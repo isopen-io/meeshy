@@ -331,12 +331,6 @@ enum AudioFullscreenKernelKeep {
                          mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType)
     }
 
-    /// Ce que la page garde quand on écoute `listening` : le son d'ORIGINE,
-    /// jamais la piste traduite qu'on entend.
-    static func request(for item: AudioFullscreenSource, listening _: String) -> MediaSaveRequest {
-        request(for: item.attachment)
-    }
-
     static func offers(_ attachment: MessageAttachment, context: KernelKeepContext, kernelAvailable: Bool) -> Bool {
         KernelKeepMenuEntry.offers(request: request(for: attachment), attachment: attachment, withheld: context.withheld,
                                    isRegistered: context.isRegistered, kernelAvailable: kernelAvailable)

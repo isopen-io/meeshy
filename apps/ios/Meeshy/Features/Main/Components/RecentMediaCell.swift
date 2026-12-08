@@ -208,13 +208,13 @@ struct ComposerSelectionCircle: View {
     }
 }
 
-/// Le strip est-il encore là quand la résolution d'« Ajouter au Kernel »
-/// aboutit ? Une boîte, que la tâche relit sans réévaluer la vue.
-@MainActor
-final class RecentMediaKernelKeepPresence {
+/// Le strip, et la feuille du Kernel qu'il monte, sont-ils encore là quand la
+/// résolution d'« Ajouter au Kernel » aboutit ? Un type valeur en `@State` :
+/// rien ne s'alloue au rendu, aucun corps ne le lit (la tâche le relit, la
+/// feuille l'écrit par sa liaison), donc il ne réévalue aucune vue.
+nonisolated struct RecentMediaKernelKeepPresence: Equatable {
     var isShown = false
-
-    nonisolated deinit {}
+    var portIsShown = false
 }
 
 /// **La feuille « Ajouter au Kernel » de la Galerie** (G5, #22800) : le
@@ -223,6 +223,7 @@ final class RecentMediaKernelKeepPresence {
 /// pris des médias résolus, elle efface leurs copies vidéo.
 struct RecentMediaKernelKeepPort: View {
     @Binding var pending: [RecentMediaAsset]?
+    @Binding var presence: RecentMediaKernelKeepPresence
     @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
 
     var body: some View {
@@ -235,7 +236,9 @@ struct RecentMediaKernelKeepPort: View {
                 pending = nil
                 Task { await coordinator.keepInKernel(galleryAssets: assets) }
             }
+            .onAppear { presence.portIsShown = true }
             .onDisappear {
+                presence.portIsShown = false
                 guard let assets = pending else { return }
                 pending = nil
                 RecentMediaAsset.discardTemporaryCopies(assets)

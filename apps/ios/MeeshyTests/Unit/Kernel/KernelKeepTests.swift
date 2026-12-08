@@ -510,26 +510,27 @@ final class KernelKeepTests: XCTestCase {
                           isViewOnce: isViewOnce, isBlurred: isBlurred)
     }
 
-    /// Seul le fichier son part au Kernel : la piste ORIGINALE, jamais la
-    /// traduction qu'on écoute, et jamais la transcription.
-    func test_audioFullscreenKeep_keepsTheOriginalSound_neverTheTrackListenedTo() {
-        let spanish = MessageTranslatedAudio(
-            id: "tts-es", attachmentId: "a1", targetLanguage: "es", url: "https://staging.meeshy.me/vocal-es.mp3",
-            transcription: "Hola", durationMs: 1_000, format: "mp3", cloned: false, quality: 1, ttsModel: "mms"
-        )
-        let item = AudioFullscreenSource(
-            id: "a1", attachment: voice(), transcription: nil, translatedAudios: [spanish],
-            originalLanguage: "fr", caption: "",
-            author: ProfileSheetUser(userId: "u1", username: "ashley", displayName: "Ashley", avatarURL: nil, accentColor: "#6366F1"),
-            createdAt: Date(), messageId: "m1", conversationId: "c1"
-        )
-        let request = AudioFullscreenKernelKeep.request(for: item, listening: "es")
+    /// Seul le fichier son part au Kernel : la piste ORIGINALE de la pièce,
+    /// avec son nom et son type, rien d'autre.
+    func test_audioFullscreenKeep_keepsTheOriginalSoundOfTheAttachment() {
+        let request = AudioFullscreenKernelKeep.request(for: voice())
         XCTAssertEqual(request.kind, .audio)
         XCTAssertEqual(request.remoteURLString, "https://staging.meeshy.me/vocal.m4a")
-        XCTAssertNotEqual(request.remoteURLString, spanish.url)
         XCTAssertEqual(request.mimeType, "audio/mp4")
         XCTAssertEqual(request.attachmentId, "a1")
         XCTAssertEqual(request.suggestedFileName, "vocal.m4a")
+    }
+
+    /// La page garde la pièce elle-même : ni la langue écoutée ni une piste
+    /// traduite n'entrent dans la requête (la loi n'a même pas de quoi les recevoir).
+    func test_audioFullscreenPage_keepsTheAttachment_neverTheLanguageListenedTo() throws {
+        let page = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenPage.swift"))
+        XCTAssertTrue(page.contains("saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source)"))
+        let rules = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenRules.swift"))
+        let law = try XCTUnwrap(rules.range(of: "enum AudioFullscreenKernelKeep").map { String(rules[$0.lowerBound...]) })
+        XCTAssertFalse(law.contains("listening"))
+        XCTAssertFalse(law.contains("translatedAudios"))
+        XCTAssertFalse(law.contains("AudioFullscreenSource"))
     }
 
     func test_audioFullscreenKeep_offersOnlyAClearSound_toAnAccount_whenTheKernelIsAvailable() {
@@ -548,7 +549,6 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(page.contains("if showsActionRail"))
         XCTAssertFalse(page.contains("if !offer.isEmpty"))
         XCTAssertTrue(page.contains("AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep"))
-        XCTAssertTrue(page.contains("AudioFullscreenKernelKeep.request(for: item, listening: selectedLanguage)"))
         let host = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+AudioFullscreen.swift"))
         XCTAssertTrue(host.contains(".environment(\\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))"))
     }
@@ -601,7 +601,7 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(strip.contains("KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)"))
         XCTAssertTrue(strip.contains("onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil"))
         XCTAssertTrue(strip.contains("if offersKernel {"))
-        XCTAssertTrue(strip.contains("if kernel { RecentMediaKernelKeepPort(pending: $kernelPending) }"))
+        XCTAssertTrue(strip.contains("if kernel { RecentMediaKernelKeepPort(pending: $kernelPending, presence: $kernelPresence) }"))
         XCTAssertTrue(cell.contains(".mediaSaveFlow(coordinator)"))
     }
 
@@ -650,6 +650,55 @@ final class KernelKeepTests: XCTestCase {
                 XCTAssertEqual(RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: true, succeeded: succeeded), .keep)
             }
         }
+    }
+
+    /// Le strip applique lui-même la loi de sortie : la sélection devient ce
+    /// que `applied(to:)` rend, et aucune sortie inconditionnelle ne la court-circuite.
+    func test_strip_keepInKernel_appliesTheExitLaw_andNeverLeavesTheSelectionUnconditionally() throws {
+        let strip = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaStrip.swift"))
+        let start = try XCTUnwrap(strip.range(of: "private func keepInKernel("))
+        let end = try XCTUnwrap(strip.range(of: "private func edit(", range: start.upperBound..<strip.endIndex))
+        let body = String(strip[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(body.contains("RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,"))
+        XCTAssertTrue(body.contains("selection = exit.applied(to: selection)"))
+        XCTAssertFalse(body.contains("exitSelection()"))
+        XCTAssertFalse(body.contains("selection.clear()"))
+        XCTAssertTrue(body.contains("RecentMediaKernelKeepDelivery.after("))
+        XCTAssertTrue(body.contains("kernelPresence.portIsShown"))
+    }
+
+    // MARK: - G5 : ce que deviennent les médias résolus
+
+    /// Le strip a disparu : personne ne prendra les médias, leurs copies
+    /// s'effacent, et rien ne parle sur un écran quitté — ni en réussite, ni en échec.
+    func test_kernelKeepDelivery_whenTheStripIsGone_discardsSilently_onSuccessAndOnFailure() {
+        XCTAssertEqual(RecentMediaKernelKeepDelivery.after(resolved: 2, requested: 2, stripShown: false, portShown: true), .discard)
+        XCTAssertEqual(RecentMediaKernelKeepDelivery.after(resolved: 1, requested: 2, stripShown: false, portShown: true), .discard)
+        XCTAssertEqual(RecentMediaKernelKeepDelivery.after(resolved: 0, requested: 2, stripShown: false, portShown: false), .discard)
+    }
+
+    /// Le Kernel n'est plus offert quand la résolution aboutit (capacités
+    /// rafraîchies, déconnexion) : la feuille n'est plus montée, rien n'attend dans `pending`.
+    func test_kernelKeepDelivery_whenTheKernelIsWithdrawnMidResolution_discardsTheCopies() {
+        XCTAssertEqual(RecentMediaKernelKeepDelivery.after(resolved: 3, requested: 3, stripShown: true, portShown: false), .discard)
+    }
+
+    /// Le strip est encore là et une partie n'a pas pu être lue : tout s'efface
+    /// (tous ou aucun) et l'utilisateur apprend combien manquent.
+    func test_kernelKeepDelivery_onPartialResolution_withTheStripShown_announcesTheMissing() {
+        XCTAssertEqual(RecentMediaKernelKeepDelivery.after(resolved: 1, requested: 3, stripShown: true, portShown: true),
+                       .discardAndAnnounce(missing: 2))
+    }
+
+    func test_kernelKeepDelivery_allResolved_withTheSheetMounted_handsThemToTheSheet() {
+        XCTAssertEqual(RecentMediaKernelKeepDelivery.after(resolved: 3, requested: 3, stripShown: true, portShown: true), .hand)
+    }
+
+    /// La feuille dit elle-même au strip qu'elle est montée.
+    func test_kernelKeepPort_reportsItsPresence() throws {
+        let cell = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaCell.swift"))
+        XCTAssertTrue(cell.contains("presence.portIsShown = true"))
+        XCTAssertTrue(cell.contains("presence.portIsShown = false"))
     }
 
     /// Une feuille déjà ouverte refuse le second lot : la copie temporaire de

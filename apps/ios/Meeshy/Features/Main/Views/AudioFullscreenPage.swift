@@ -659,7 +659,7 @@ struct AudioFullscreenPage: View, Equatable {
             ) {
                 HapticFeedback.light()
                 saveCoordinator.exitGate = exitGate
-                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: item, listening: selectedLanguage), source: kernelKeep.source) }
+                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
             }
         }
     }

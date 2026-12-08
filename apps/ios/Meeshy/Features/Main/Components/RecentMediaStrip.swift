@@ -109,6 +109,9 @@ struct RecentMediaStrip: View {
     /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
     @State private var kernelPending: [RecentMediaAsset]?
     @State private var kernelPresence = RecentMediaKernelKeepPresence()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// La loi d'« Ajouter au Kernel » : un compte, un serveur qui sert le Kernel
     /// et un build qui embarque son client. Sinon, l'action n'existe pas.
@@ -181,7 +184,7 @@ struct RecentMediaStrip: View {
         }
         .adaptiveOnChange(of: commitRequest) { _, _ in confirmSelection() }
         .overlay {
-            if kernel { RecentMediaKernelKeepPort(pending: $kernelPending) }
+            if kernel { RecentMediaKernelKeepPort(pending: $kernelPending, presence: $kernelPresence) }
         }
     }
 
@@ -525,15 +528,19 @@ struct RecentMediaStrip: View {
             }
             resolvingId = nil
             isBatchResolving = false
-            let succeeded = resolved.count == assets.count
-            let exit = RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb, succeeded: succeeded)
-            if exit == .exit { exitSelection() }
-            guard succeeded, kernelPresence.isShown else {
+            let exit = RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,
+                                                       succeeded: resolved.count == assets.count)
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { selection = exit.applied(to: selection) }
+            switch RecentMediaKernelKeepDelivery.after(resolved: resolved.count, requested: assets.count,
+                                                       stripShown: kernelPresence.isShown, portShown: kernelPresence.portIsShown) {
+            case .hand:
+                kernelPending = resolved
+            case .discard:
                 RecentMediaAsset.discardTemporaryCopies(resolved)
-                guard !succeeded else { return }
-                return announceResolutionFailure(count: assets.count - resolved.count)
+            case .discardAndAnnounce(let missing):
+                RecentMediaAsset.discardTemporaryCopies(resolved)
+                announceResolutionFailure(count: missing)
             }
-            kernelPending = resolved
         }
     }
 
