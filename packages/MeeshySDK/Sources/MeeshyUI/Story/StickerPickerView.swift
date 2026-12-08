@@ -104,6 +104,9 @@ public struct StickerPickerView: View {
     /// (#9113) : les vignettes se redessinent à la frappe (loi 7), la pose les fige.
     @State var typedStickerText: String = ""
     @State var typedInstantWeather: String = ""
+    /// La largeur du contenu, mesurée une fois posée, et la grille qu'elle donne (#22882).
+    @State var sheetContentWidth: CGFloat?
+    var grid: StickerSheetGridLayout { StickerSheetGridLayout(contentWidth: sheetContentWidth) }
 
     public init(onStickerSelected: @escaping (String) -> Void,
                 onLibraryStickerSelected: @escaping (StoryStickerLibraryItem) -> Void,

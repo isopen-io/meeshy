@@ -301,7 +301,7 @@
     "MeeshySDK::MessagePersistenceActor": 2282,
     "MeeshySDK::MessageSocketManager": 1893,
     "MeeshySDK::OfflineQueue": 2957,
-    "MeeshyUI::StickerPickerView": 1612,
+    "MeeshyUI::StickerPickerView": 1606,
     "MeeshyUI::StoryCanvasUIView": 6542,
     "MeeshyUI::StoryComposerViewModel": 4357,
     "MeeshyUI::TimelineViewModel": 1502

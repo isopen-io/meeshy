@@ -25,15 +25,18 @@ extension StickerPickerView {
                     .font(MeeshyFont.relative(12, design: .rounded))
                     .foregroundStyle(.secondary)
             }
-            ForEach(MeeInstantCatalog.rows(columns: Self.meeColumns)) { row in
+            ForEach(MeeInstantCatalog.rows(columns: grid.columns)) { row in
                 switch row {
                 case .title(let kind):
                     Text(Self.instantKindTitle(kind))
                         .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
                         .padding(.top, Self.instantTitlePull)
+                        .padding(.bottom, kind == .meteo ? 0 : Self.instantTitleGap)
                     if kind == .meteo {
-                        MeeInstantWeatherField(text: $typedInstantWeather).padding(.top, Self.instantRowPull)
+                        MeeInstantWeatherField(text: $typedInstantWeather)
+                            .padding(.top, Self.instantTitleGap - Self.rowSpacing(for: .custom))
+                            .padding(.bottom, Self.instantTitleGap)
                     }
                 case .instants(let instants):
                     instantRow(instants, typed: typed, pick: meeInstantPick)
@@ -43,8 +46,10 @@ extension StickerPickerView {
         }
     }
 
-    /// Ramène l'espacement de section de l'onglet à celui d'une rangée.
-    private static var instantRowPull: CGFloat { 8 - Self.rowSpacing(for: .custom) }
+    /// Ce qui sépare un titre, ou le champ météo, de la rangée qui le suit.
+    private static let instantTitleGap: CGFloat = 8
+    /// Ramène l'espacement de section de l'onglet à RIEN : deux rangées se touchent (#22882).
+    private static var instantRowPull: CGFloat { -Self.rowSpacing(for: .custom) }
     private static var instantTitlePull: CGFloat { 16 - Self.rowSpacing(for: .custom) }
 
     /// Ce que l'onglet sait déjà, rangé par emplacement.
@@ -57,26 +62,23 @@ extension StickerPickerView {
 
     private func instantRow(_ instants: [MeeInstant], typed: [MeeSlot: String],
                             pick: @escaping (MeeInstant, [MeeSlot: String]) -> Void) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             ForEach(instants) { instant in
                 Button {
                     HapticFeedback.medium()
                     pick(instant, instant.sentSlots(typed))
                 } label: {
-                    MeeInstantView(instant: instant, slots: typed, side: Self.meeCellSide,
-                                   pixelCap: MeeStickerFilmView.gridPixelCap)
-                        .frame(maxWidth: .infinity)
+                    MeeInstantView(instant: instant, slots: typed, side: grid.cellSide, pixelCap: grid.stillPixelCap)
+                        .frame(width: grid.cellSide, height: grid.cellSide)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(instant.title)
                 .accessibilityIdentifier(StickerAccessibilityID.instant(instant.id))
             }
-            ForEach(instants.count..<Self.meeColumns, id: \.self) { _ in
-                Color.clear.frame(maxWidth: .infinity)
-            }
         }
-        .frame(height: Self.meeCellSide)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: grid.cellSide)
     }
 
     static func instantKindTitle(_ kind: MeeInstant.Kind) -> String {

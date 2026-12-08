@@ -79,16 +79,14 @@ extension StickerPickerView {
     private func thirdPartyPackSection(_ pack: StickerPack,
                                        pick: @escaping (StickerPack, StickerPackItem) -> Void) -> some View {
         Section {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: Self.meeColumns),
-                      spacing: 10) {
+            LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
                 ForEach(pack.sendableItems) { item in
                     Button {
                         HapticFeedback.medium()
                         pick(pack, item)
                     } label: {
                         packCellArtwork(item)
-                            .frame(width: Self.meeCellSide, height: Self.meeCellSide)
-                            .frame(maxWidth: .infinity)
+                            .frame(width: grid.cellSide, height: grid.cellSide)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -115,7 +113,7 @@ extension StickerPickerView {
     private func packCellArtwork(_ item: StickerPackItem) -> some View {
         if item.isAnimated {
             AnimatedCachedImage(urlString: MeeshyConfig.resolveMediaURL(item.fileUrl)?.absoluteString ?? item.fileUrl,
-                                pointSize: Self.meeCellSide) {
+                                pointSize: grid.cellSide) {
                 packCellStill(item)
             }
         } else {
@@ -125,7 +123,7 @@ extension StickerPickerView {
 
     private func packCellStill(_ item: StickerPackItem) -> some View {
         CachedAsyncImage(url: item.fileUrl,
-                         targetSize: CGSize(width: Self.meeCellSide, height: Self.meeCellSide),
+                         targetSize: CGSize(width: grid.cellSide, height: grid.cellSide),
                          showsStatusOverlays: false,
                          autoLoad: true) {
             Text(item.emoji).font(.system(size: 40))

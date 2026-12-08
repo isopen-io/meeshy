@@ -106,7 +106,8 @@ Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moy
 
 - Les stickers se touchent : **aucun espace** entre les cases.
 - **Aucun fond**, aucun cadre derrière un sticker : le dessin est posé sur la feuille.
-- Les cases sont **plus grandes** : elles prennent toute la largeur de leur colonne.
+- Les cases sont **plus grandes** : elles prennent toute la largeur de leur colonne. Sur un téléphone, la feuille tient **trois stickers par rangée** ; sur un écran plus large, elle gagne une colonne dès qu'une case dépasserait 140 points, pour montrer plus de stickers plutôt que des stickers géants.
+- La règle de la grille est une seule fonction par client (iOS : `StickerSheetGrid`, `packages/MeeshySDK/Sources/MeeshyUI/Story/StickerSheetGrid.swift`) : toutes les familles de la feuille la lisent, donc aucune ne garde sa propre taille de case.
 - Quand une moitié attend dans la conversation, les stickers qui la complètent ouvrent la feuille, avant tout le reste.
 - Une moitié se reconnaît à un signe discret sur sa case, qui dit qu'elle se joue à deux.
 
