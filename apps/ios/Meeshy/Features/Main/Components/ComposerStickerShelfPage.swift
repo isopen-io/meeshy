@@ -220,6 +220,8 @@ struct ComposerDrawerSelection: Equatable {
     var stickerFilter: ComposerStickerShelf.Filter?
     /// Le filtre de la grille des médias touché ; `nil` : celui de la graine.
     var mediaFilter: RecentMediaFilter?
+    /// La section de Récents que sa puce montre seule ; `nil` : toutes.
+    var recentsSector: ComposerRecentsSector?
 
     static let stickers = ComposerDrawerSelection(tab: .stickers, stickerFilter: nil)
 }

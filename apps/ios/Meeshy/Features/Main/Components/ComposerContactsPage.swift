@@ -154,6 +154,7 @@ struct ComposerContactsPage: View {
             guard let contact = await ComposerContactRows.card(id: row.id) else { return }
             HapticFeedback.light()
             onSelect(contact)
+            ComposerRecentsUsage().record(contact: row)
         }
     }
 

@@ -443,6 +443,20 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         return await resolveImage(asset)
     }
 
+    /// Résout l'asset et le remet à l'hôte, depuis la grille comme depuis
+    /// Récents (#22446) : un hôte LIÉ le reçoit avec son identifiant (photo en
+    /// octets d'origine), les autres en `RecentMediaPick` décodé.
+    func deliver(_ asset: PHAsset, linked: ((RecentMediaAsset) -> Void)?, plain: (RecentMediaPick) -> Void) async -> Bool {
+        if let linked {
+            guard let resolved = await resolveForAttachment(asset) else { return false }
+            linked(resolved)
+            return true
+        }
+        guard let pick = await resolve(asset) else { return false }
+        plain(pick)
+        return true
+    }
+
     /// Résout un asset pour la zone d'attachement liée (#9683) : il garde son
     /// `localIdentifier`, et une photo part en OCTETS d'origine — aucune
     /// `UIImage` 2048 n'est décodée ici, la préparation compresse depuis les
@@ -850,18 +864,8 @@ struct RecentMediaStrip: View {
         HapticFeedback.warning()
     }
 
-    /// Resolves the asset and hands it to the host. A linked host
-    /// (`onSelectAsset`) receives it with its identifier, photo as original
-    /// bytes; the others keep the decoded `RecentMediaPick`.
     private func deliver(_ asset: PHAsset) async -> Bool {
-        if let onSelectAsset {
-            guard let resolved = await model.resolveForAttachment(asset) else { return false }
-            onSelectAsset(resolved)
-            return true
-        }
-        guard let pick = await model.resolve(asset) else { return false }
-        onSelect(pick)
-        return true
+        await model.deliver(asset, linked: onSelectAsset, plain: onSelect)
     }
 
     /// The "Ajouter" path.

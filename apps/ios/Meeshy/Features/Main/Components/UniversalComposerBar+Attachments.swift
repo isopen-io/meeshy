@@ -77,7 +77,9 @@ extension UniversalComposerBar {
             inline: drawerPages,
             door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
             mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
-            onMediaFilter: { drawerSelection.mediaFilter = $0 }
+            onMediaFilter: { drawerSelection.mediaFilter = $0 },
+            recents: .bar(pages: drawerPages, offer: offer, focus: $drawerSelection.recentsSector, sources: .init(media: recentMediaHolder.model,
+                attachedAssetIds: recentAttachedAssetIds, linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer))
         )
     }
 
@@ -143,10 +145,7 @@ extension UniversalComposerBar {
                 onPhotoLibrary?()
             }
         }
-        guard !reduceMotion else {
-            present()
-            return
-        }
+        guard !reduceMotion else { return present() }
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
         guard !isExpandingToLibrary else { return }

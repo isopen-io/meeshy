@@ -20,6 +20,21 @@ struct ComposerAddPanelWiring {
     /// Un hôte sans barre (la scène) reçoit ici les médias des récents que
     /// son verbe valide (« Poser (n) ») ; `nil`, pas d'onglet Récents.
     var recentPick: ((RecentMediaPick) -> Void)?
+    /// Récents en sections (écran P1, #22446) ; `nil`, Récents reste la grille des médias.
+    var recents: ComposerRecentsWiring?
+
+    /// La grille des médias passe sur la Galerie quand Récents est en sections
+    /// et en sert les images (décision 9 de `panneau-d-ajout-vue-finale.md`).
+    var galleryIsGrid: Bool { recents?.sectors.contains(.images) == true }
+}
+
+/// **Ce que l'hôte sert de Récents en sections** (#22446) : les types qu'il
+/// sait ajouter, rangés par l'usage, et la puce qui n'en montre qu'un.
+struct ComposerRecentsWiring {
+    var sectors: [ComposerRecentsSector]
+    var focus: ComposerRecentsSector?
+    var onFocus: (ComposerRecentsSector?) -> Void
+    var sources = ComposerRecentsSources()
 }
 
 extension ComposerAddPanelWiring {
@@ -69,7 +84,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var isDark = false
     let onClosePanel: () -> Void
     @ViewBuilder let header: () -> Header
-    /// La grille des récents, que seul l'hôte de la barre sait alimenter.
+    /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
+    /// sur la Galerie quand Récents est en sections (`galleryIsGrid`).
     @ViewBuilder let recents: () -> Recents
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
@@ -77,20 +93,36 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))
     }
 
-    /// Les puces en haut du panneau, par onglet : celles de Stickers, et celles
-    /// de la grille des médias quand l'hôte en tient le filtre.
+    /// Les puces en haut du panneau, par onglet : celles de Stickers, celles
+    /// des sections de Récents, et celles de la grille des médias (sur Récents,
+    /// ou sur la Galerie quand Récents est en sections) quand l'hôte en tient le filtre.
     static func filters(tabs: [ComposerDrawerTab], wiring: ComposerAddPanelWiring,
                         stickers: ComposerStickerDrawerState?) -> [ComposerDrawerTab: MeeshyAddPanelFilters] {
         var filters: [ComposerDrawerTab: MeeshyAddPanelFilters] = [:]
         if let stickers { filters[.stickers] = stickers.filters }
-        if tabs.contains(.recents), let choose = wiring.onMediaFilter {
-            filters[.recents] = MeeshyAddPanelFilters(
+        if tabs.contains(.recents), let recents = wiring.recents, !recents.sectors.isEmpty {
+            filters[.recents] = sectorFilters(recents)
+        }
+        let mediaTab: ComposerDrawerTab = wiring.recents == nil ? .recents : .gallery
+        let mediaGridServed = mediaTab == .recents || wiring.galleryIsGrid
+        if tabs.contains(mediaTab), mediaGridServed, let choose = wiring.onMediaFilter {
+            filters[mediaTab] = MeeshyAddPanelFilters(
                 chips: RecentMediaFilter.allCases.map { MeeshyChip(id: $0.rawValue, title: $0.label) },
                 selection: [wiring.mediaFilter.rawValue],
                 label: RecentMediaFilter.rowLabel
             ) { _, tapped in choose(RecentMediaFilter.initial(tapped)) }
         }
         return filters
+    }
+
+    /// « Tout » puis un secteur par section servie ; une puce n'en montre qu'un.
+    private static func sectorFilters(_ recents: ComposerRecentsWiring) -> MeeshyAddPanelFilters {
+        let all = MeeshyChip(id: ComposerRecentsSector.allChipId, title: ComposerRecentsSector.allChipLabel)
+        return MeeshyAddPanelFilters(
+            chips: [all] + recents.sectors.map { MeeshyChip(id: $0.rawValue, title: $0.label) },
+            selection: [recents.focus?.rawValue ?? ComposerRecentsSector.allChipId],
+            label: ComposerRecentsSector.rowLabel
+        ) { _, tapped in recents.onFocus(ComposerRecentsSector(rawValue: tapped)) }
     }
 
     var body: some View {
@@ -121,11 +153,19 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     private func page(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
         switch tab {
         case .recents:
+            if let sectioned = wiring.recents {
+                ComposerRecentsPage(sectors: sectioned.sectors, focus: sectioned.focus, sources: sectioned.sources,
+                                    tint: tint) { selection = $0.typeTab }
+            } else {
+                recents()
+            }
+        case .gallery where wiring.galleryIsGrid:
             recents()
         case .stickers:
             if let destination = wiring.stickers {
                 ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, state: stickers,
-                                          accent: tint, isDark: isDark, onPicked: wiring.onStickerPicked,
+                                          accent: tint, isDark: isDark,
+                                          onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage().record(.stickers) },
                                           onClose: onClosePanel)
             }
         case .emoji:

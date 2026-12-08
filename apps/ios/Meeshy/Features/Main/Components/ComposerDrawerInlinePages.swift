@@ -1,4 +1,5 @@
 import SwiftUI
+import Contacts
 import MeeshyUI
 
 /// **Les vues EN LIGNE d'un onglet du panneau d'ajout** (#22694) : l'hôte de
@@ -14,6 +15,9 @@ import MeeshyUI
 /// ne change pas.
 struct ComposerDrawerInlinePages {
     let page: (ComposerDrawerTab) -> AnyView?
+    /// Ce que devient une carte de contact : la section Contacts de Récents
+    /// la rejoint sans repasser par l'onglet (#22446). `nil`, pas de section.
+    var onContact: ((CNContact) -> Void)?
 
     /// Les onglets que la conversation sert EN LIGNE. Sondage et Position
     /// gardent leur porte tant que le panneau ne cède pas au clavier que lèvent

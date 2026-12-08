@@ -128,7 +128,7 @@ struct ConversationComposerPickers: ViewModifier {
     /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
     /// sous la barre. Sondage et Position gardent leur feuille (`ComposerDrawerInlinePages.conversationTabs`).
     private var drawerPages: ComposerDrawerInlinePages {
-        ComposerDrawerInlinePages { [composerState = $composerState] tab in
+        ComposerDrawerInlinePages(page: { [composerState = $composerState] tab in
             guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
             switch tab {
             case .contact:
@@ -141,7 +141,7 @@ struct ConversationComposerPickers: ViewModifier {
                     inline: true))
             case .recents, .gallery, .files, .stickers, .emoji, .poll, .location: return nil
             }
-        }
+        }, onContact: onContact)
     }
 
     /// Consommée à l'ouverture ET à chaud (la directe déjà à l'écran ne se recrée pas) : une seule fois, par la seule
