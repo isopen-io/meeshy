@@ -71,3 +71,7 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 ## `sticker-size/` (#22875)
 
 - `sticker-size.vectors.json` — la taille d'un sticker en conversation (`utils/sticker-size.ts`). `cases` : `{ _label, input: { gauge: small | medium | large | null, fused, conversationWidth, unit? }, expected }`, le côté du sticker en points ou en pixels CSS. **Calculés à part** de la loi TS, jamais générés en l'exécutant. Rejoués par `__tests__/sticker-size.test.ts` et par le miroir Swift (`StickerSizeLaw`, `StickerSizeVectorTests`, MeeshySDK), par chemin relatif ; `sdk-tests.yml` se déclenche sur ce dossier.
+
+## `sticker-combinations/` (#22857)
+
+- `sticker-combinations.vectors.json` — la table des combinaisons de stickers (`utils/sticker-combinations.ts`). `tables` : ce qu'une table admet, ce qu'elle refuse avec sa raison, et les moitiés de chaque sticker. `fusions` : le sticker entier d'une clé. `completing` : les stickers à proposer en premier pour des compléments. `catalogue` : les combinaisons que le catalogue Meeshy déclare sur ses entrées (`u: { key, role }`). **Écrits à la main.** Rejoués par `__tests__/sticker-combinations.test.ts` et par le miroir Swift (`StickerCombinationTable`, `StickerCombinationVectorTests`, MeeshySDK), par chemin relatif ; `sdk-tests.yml` se déclenche sur ce dossier.

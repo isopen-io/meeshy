@@ -79,6 +79,8 @@ on:
       - 'packages/shared/utils/sticker-pairing.ts'
       - 'packages/shared/fixtures/sticker-size/**'
       - 'packages/shared/utils/sticker-size.ts'
+      - 'packages/shared/fixtures/sticker-combinations/**'
+      - 'packages/shared/utils/sticker-combinations.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -160,6 +162,8 @@ on:
       - 'packages/shared/utils/sticker-pairing.ts'
       - 'packages/shared/fixtures/sticker-size/**'
       - 'packages/shared/utils/sticker-size.ts'
+      - 'packages/shared/fixtures/sticker-combinations/**'
+      - 'packages/shared/utils/sticker-combinations.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
