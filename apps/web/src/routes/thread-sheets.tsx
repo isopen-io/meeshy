@@ -8,6 +8,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { MessageMenu } from '@/components/message-menu';
 import { MessageReactionQuickBar } from '@/components/reaction-quick-bar';
 import { reactionEntries } from '@/components/message-blocks';
+import { StickerBuildGate } from '@/components/sticker-build-gate';
 import type { Attachment, Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import { servedMediaFile } from '@/lib/media/served-media';
@@ -328,6 +329,7 @@ export function ThreadMessageSheets({
           </ExportCatalogGate>
         );
       })(messageMenu.exportFor)}
+      <StickerBuildGate announce={announce} />
     </>
   );
 }

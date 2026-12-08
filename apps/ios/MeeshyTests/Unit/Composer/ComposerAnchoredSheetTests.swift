@@ -60,8 +60,48 @@ final class ComposerAnchoredSheetTests: XCTestCase {
     func test_header_sceneAddSheet_panelCarriesTitleAndVerb() throws {
         XCTAssertNil(ComposerPortal.sticker.anchoredTitle, "pas de second en-tête « · OK » au-dessus du panneau")
         let pickers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
-        XCTAssertTrue(pickers.contains("ComposerAddPanelSheet(seed: .scene(governedBy: selectedFormat, opening: .stickers)"))
+        XCTAssertTrue(pickers.contains("ComposerAddPanelSheet(seed: .scene(governedBy: selectedFormat, opening: opening)"))
         XCTAssertTrue(pickers.contains("title: ComposerAddPanelSheet.sceneTitle"))
+    }
+
+    // MARK: - La porte « Ajouter » ouvre le même panneau en feuille (#22454, écran C1)
+
+    /// La porte média de la scène ouvre le PANNEAU d'ajout, ancré comme la
+    /// feuille des stickers, sans second en-tête.
+    func test_addPanel_isAnchored_withoutItsOwnHeader() {
+        XCTAssertEqual(ComposerPortal.addPanel.presentation, .anchored)
+        XCTAssertTrue(ComposerPortal.addPanel.reducesScene)
+        XCTAssertNil(ComposerPortal.addPanel.anchoredTitle)
+        XCTAssertEqual(ComposerPortal.addPanel.anchoredSize, .tall)
+    }
+
+    /// Un panneau, deux portes : « Ajouter » ouvre sa Galerie (grille en
+    /// sélection multiple, « Poser (n) »), « Sticker » ses stickers.
+    func test_addPanelOpening_mediaDoorOpensTheGrid_stickerDoorTheStickers() {
+        XCTAssertEqual(ComposerPortal.addPanel.addPanelOpening, .gallery,
+                       "C1 : la feuille d'ajout s'ouvre sur la Galerie")
+        XCTAssertEqual(ComposerPortal.sticker.addPanelOpening, .stickers)
+        XCTAssertNil(ComposerPortal.emoji.addPanelOpening)
+        XCTAssertNil(ComposerPortal.camera.addPanelOpening)
+    }
+
+    /// La scène ouverte sur la grille : sélection multiple plafonnée, verbe
+    /// « Poser (3) » pour trois médias choisis.
+    func test_sceneSeed_openedOnTheGrid_posesSeveral() {
+        let seed = ComposerAddPanelSeed.scene(governedBy: .story, opening: .gallery)
+        XCTAssertEqual(seed.initialTab, .gallery)
+        XCTAssertEqual(seed.selection.limit, 10)
+        XCTAssertEqual(ComposerAddPanelVerbLaw.sheet(destination: seed.destination, picked: 3), .pose(count: 3))
+    }
+
+    /// Câblage : la porte média passe par le panneau, plus par la photothèque
+    /// du système (qui reste au toucher long, avec la caméra et les fichiers).
+    func test_mediaDoor_opensTheAddPanel() throws {
+        let intake = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Intake.swift"))
+        XCTAssertTrue(intake.contains("presentedPortal = .addPanel"))
+        let portals = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Portals.swift"))
+        XCTAssertTrue(portals.contains("case .sticker:      addPanelSheet(for: portail)") && portals.contains("case .addPanel:     addPanelSheet(for: portail)"),
+                      "un seul panneau monté pour les deux portes")
     }
 
     func test_height_staysBelowTheAvailableSpace_soTheSceneShows() {

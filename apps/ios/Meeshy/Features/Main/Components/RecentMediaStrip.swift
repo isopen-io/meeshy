@@ -157,7 +157,10 @@ struct RecentMediaStrip: View {
             }
             Group {
                 if model.needsAuthorization {
-                    authorizationTile
+                    VStack(alignment: .leading, spacing: 0) {
+                        authorizationTile
+                        if model.isAuthorizationRefused { pickWithoutAccessButton }
+                    }
                 } else {
                     grid(offersKernel: kernel)
                 }
@@ -253,6 +256,25 @@ struct RecentMediaStrip: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// **Un refus n'enferme pas** (#22454) : le sélecteur du système choisit
+    /// sans accès à la photothèque — la sortie qui existait avant la grille.
+    private var pickWithoutAccessButton: some View {
+        Button {
+            HapticFeedback.light()
+            onOpenLibrary([])
+        } label: {
+            Label(String(localized: "composer.recent.accessDenied.pick", defaultValue: "Choisir quand même dans la photothèque", bundle: .main),
+                  systemImage: "photo.badge.plus")
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .foregroundStyle(Color(hex: accentColor))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, hPadding)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("composer.recent.pickWithoutAccess")
     }
 
     /// Shown while multi-selecting: cancel on the left, a counting "Ajouter"
