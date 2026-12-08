@@ -17,6 +17,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { STICKER_CATALOGUE_PACKS } from '@meeshy/shared/types/sticker-catalogue';
+
 export type FilmEntry = readonly [source: string, loopFrom: number, digest: string];
 export type MissingEntry = readonly [source: string, cause: string];
 
@@ -95,6 +97,17 @@ const shelfText = <T,>(shelf: Shelf<T>): string => {
   return lines.length === 0 ? '{}' : `{\n${lines.join(',\n')}\n  }`;
 };
 
-export const serializeFilms = (index: FilmIndex): string => `{\n  "version": ${index.version},\n  "fps": ${index.fps},\n  "films": ${shelfText(sorted(index.films))}\n}\n`;
+/**
+ * Les packs ÉCRITS (#22995) et leurs langues, celle d'écriture en tête : un
+ * client y lit, sans connaître les packs, dans quelle langue un lecteur voit
+ * chaque sticker — `films/<dossier>/<langue>/<nom>.lottie`, l'original sinon.
+ */
+const writtenText = (): string => {
+  const lines = STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [`    ${JSON.stringify(pack.dir)}: ${JSON.stringify(pack.drawnIn)}`] : []));
+  return lines.length === 0 ? '{}' : `{\n${lines.join(',\n')}\n  }`;
+};
+
+export const serializeFilms = (index: FilmIndex): string =>
+  `{\n  "version": ${index.version},\n  "fps": ${index.fps},\n  "written": ${writtenText()},\n  "films": ${shelfText(sorted(index.films))}\n}\n`;
 
 export const serializeMissing = (index: FilmIndex): string => `{\n  "version": ${index.version},\n  "sans": ${shelfText(sorted(index.sans))}\n}\n`;

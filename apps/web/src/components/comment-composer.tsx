@@ -367,7 +367,7 @@ export function CommentComposer({
   const pasteSticker = useCallback(
     (text: string): boolean => {
       if (onSendSticker === undefined) return false;
-      const copied = copiedStickerPick(text, { fileDeps: stickerFileDeps, alone: true });
+      const copied = copiedStickerPick(text, { fileDeps: stickerFileDeps, alone: true, language });
       if (copied === null) return false;
       void copied.then((picked) => {
         if (picked !== null) return sendSticker(picked);

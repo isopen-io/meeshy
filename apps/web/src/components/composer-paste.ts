@@ -21,6 +21,8 @@ export type ComposerPasteDeps = {
   readonly onSticker: (picked: CopiedStickerPick) => void;
   readonly insertText: (text: string) => void;
   readonly fileDeps?: CatalogueFileDeps | undefined;
+  /** La langue de l'expéditeur, celle de l'image de repli d'un sticker écrit (#22995). */
+  readonly language?: string | undefined;
 };
 
 type PasteEvent = {
@@ -33,7 +35,7 @@ export function handleComposerPaste(event: PasteEvent, deps: ComposerPasteDeps):
   if (event.clipboardData === null) return;
   const el = event.currentTarget;
   const pasted = pastedContentOf(event.clipboardData);
-  const copied = pasted.files.length === 0 ? copiedStickerPick(pasted.text, { fileDeps: deps.fileDeps, alone: true }) : null;
+  const copied = pasted.files.length === 0 ? copiedStickerPick(pasted.text, { fileDeps: deps.fileDeps, alone: true, language: deps.language }) : null;
   if (copied !== null) {
     event.preventDefault();
     void copied.then((picked) => (picked === null ? deps.insertText(pasted.text) : deps.onSticker(picked)));

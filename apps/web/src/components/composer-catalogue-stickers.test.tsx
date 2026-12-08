@@ -131,4 +131,19 @@ describe('CatalogueStickerPanel', () => {
     const moods = Array.from(host.querySelectorAll('[data-catalogue-sticker]')).map((cell) => cell.getAttribute('data-mood'));
     expect(moods).toContain('tristesse');
   });
+
+  test('un sticker écrit se montre et part dans la langue de l’expéditeur (#22995)', async () => {
+    const asked: string[] = [];
+    const picked: CataloguePicked[] = [];
+    const deps = { ...fileDeps, fetchText: async (path: string) => (asked.push(path), '<svg viewBox="0 0 10 10"></svg>') };
+    const host = await mounter.mount(<CatalogueStickerPanel language="de" draft="mdr" onPick={(p) => picked.push(p)} loadIndex={loadIndex} fileDeps={deps} />);
+    for (let i = 0; i < 6 && host.querySelector('[data-catalogue-panel]') === null; i += 1) await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    const cell = host.querySelector<HTMLElement>('[data-catalogue-suggested] [data-catalogue-sticker^="moqueurs.mdr-"]');
+    const name = cell?.getAttribute('data-catalogue-sticker')?.split('.')[1];
+    expect(cell?.querySelector('img')?.getAttribute('src')).toBe(`/stickers/catalogue/svg/moqueurs/de/${name}.svg`);
+    await mounter.click(cell);
+    await act(settle);
+    expect(picked[0]?.sticker.templateId).toBe(`cat.moqueurs.${name}`);
+    expect(asked).toEqual([`/stickers/catalogue/svg/moqueurs/de/${name}.svg`]);
+  });
 });

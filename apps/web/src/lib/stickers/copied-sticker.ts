@@ -26,6 +26,8 @@ export type CopiedStickerOptions = {
   /** TÉMOIN : la relecture et le dessin du sticker. */
   readonly fileDeps?: CatalogueFileDeps | undefined;
   readonly alone?: boolean;
+  /** La langue de l'EXPÉDITEUR : l'image de repli d'un sticker écrit est celle de sa langue (#22995). */
+  readonly language?: string | undefined;
 };
 
 const isLoneLink = (text: string): boolean => {
@@ -38,11 +40,11 @@ const isLoneLink = (text: string): boolean => {
  * Sinon, la promesse du sticker refait — `null` à son tour si son image ne se
  * refait pas, et alors rien ne part.
  */
-export function copiedStickerPick(text: string, { fileDeps, alone = false }: CopiedStickerOptions = {}): Promise<CopiedStickerPick | null> | null {
+export function copiedStickerPick(text: string, { fileDeps, alone = false, language }: CopiedStickerOptions = {}): Promise<CopiedStickerPick | null> | null {
   if (alone && !isLoneLink(text)) return null;
   const copied = parseStickerCopy(text);
   if (copied === null) return null;
   return import('./catalogue-file')
-    .then(({ stickerFileOfTemplate }) => stickerFileOfTemplate(copied, fileDeps))
+    .then(({ stickerFileOfTemplate }) => stickerFileOfTemplate(copied, language === undefined ? fileDeps : { ...fileDeps, languages: [language] }))
     .then((file) => (file === null ? null : { file, sticker: copied }));
 }

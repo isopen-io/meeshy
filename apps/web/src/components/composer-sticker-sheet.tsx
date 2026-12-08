@@ -204,7 +204,7 @@ export function ComposerStickerSheet({
 
   const pasteFromClipboard = async () => {
     const copiedText = typeof navigator.clipboard?.readText === 'function' ? await navigator.clipboard.readText().catch(() => '') : '';
-    const copied = copiedStickerPick(copiedText, { fileDeps });
+    const copied = copiedStickerPick(copiedText, { fileDeps, language });
     if (copied !== null) {
       await sendCopied(copied);
       return;
@@ -218,7 +218,7 @@ export function ComposerStickerSheet({
   };
 
   const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
-    const copied = copiedStickerPick(event.clipboardData.getData('text/plain'), { fileDeps });
+    const copied = copiedStickerPick(event.clipboardData.getData('text/plain'), { fileDeps, language });
     if (copied !== null) {
       event.preventDefault();
       void sendCopied(copied);

@@ -1013,7 +1013,7 @@ export const Composer = memo(function Composer({
                 el.style.height = `${Math.min(el.scrollHeight, 5 * 22)}px`;
               }}
               onPaste={(e) =>
-                handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji })
+                handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji, language: uiLanguage })
               }
               onClick={(e) => mention.syncCaret(e.currentTarget)}
               onKeyUp={(e) => {

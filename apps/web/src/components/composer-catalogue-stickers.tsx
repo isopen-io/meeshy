@@ -132,7 +132,7 @@ export function CatalogueStickerPanel({
     setBusy(true);
     setUnavailable(false);
     const sticker = catalogueMessageSticker(entry);
-    const file = await stickerFileOfTemplate(sticker, fileDeps);
+    const file = await stickerFileOfTemplate(sticker, { ...fileDeps, languages: [language] });
     setBusy(false);
     if (file === null) {
       setUnavailable(true);
@@ -173,6 +173,7 @@ export function CatalogueStickerPanel({
         return (
           <CatalogueCell
             key={`${uid}-${entry.id}`}
+            language={language}
             entry={entry}
             title={titleOf(entry)}
             moodLabel={doc?.moods[entry.m]?.label ?? entry.m}
@@ -294,6 +295,7 @@ export function CatalogueStickerPanel({
 }
 
 function CatalogueCell({
+  language,
   entry,
   title,
   moodLabel,
@@ -303,6 +305,7 @@ function CatalogueCell({
   favorite,
   onToggleFavorite,
 }: {
+  readonly language: string;
   readonly entry: StickerCatalogueEntry;
   readonly title: string;
   readonly moodLabel: string;
@@ -312,7 +315,7 @@ function CatalogueCell({
   readonly favorite: boolean;
   readonly onToggleFavorite?: () => void;
 }) {
-  const asset = stickerCatalogueAssetPath(entry);
+  const asset = stickerCatalogueAssetPath(entry, [language]);
   const mee = asset === null ? meeStickerOfTemplate(catalogueMessageSticker(entry).templateId) : undefined;
   return (
     <li className="relative" style={{ contentVisibility: 'auto', containIntrinsicSize: '80px 80px' }}>
