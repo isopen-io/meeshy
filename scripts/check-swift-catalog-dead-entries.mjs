@@ -572,9 +572,6 @@ const PENDING_CLIENT_ENTRIES = {
   // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
   'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
   'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },
-  // La table des combinaisons des packs de stickers publiés (#22861) : `StickerCombinationCenter` la lira à côté de
-  // `combinations.json` pour afficher dans le fil iOS la fusion d'un pack de créateur.
-  'StickerCombinationsEndpoint.root': { issue: 22861, reason: 'GET /sticker-combinations — la table des combinaisons des packs publiés, servie avant sa lecture par le fil iOS' },
   // La clé KLIPY de la plateforme (#22989) : l'onglet GIF d'iOS la lira pour chercher chez KLIPY (#22998).
   'IntegrationsEndpoint.root': { issue: 22998, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // Ce que le dépôt d'un pack admet (#22860) : l'éditeur de pack du web le lit ; celui d'iOS (#9211) le lira avant

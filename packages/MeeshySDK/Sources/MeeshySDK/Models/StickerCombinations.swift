@@ -13,12 +13,32 @@ public struct StickerCombination: Equatable, Hashable, Sendable, Codable {
     public let a: String
     public let b: String
     public let fusion: String
+    /// Le sticker entier tel que son pack le sert (#22861,
+    /// `PublishedStickerCombination.fusionItem`) : son image, et son film s'il
+    /// en a un. Lire une fusion n'exige pas de posséder le pack, donc la table
+    /// des créateurs l'apporte avec la combinaison. `nil` pour une combinaison
+    /// du catalogue Meeshy, dont le film vient de l'index des films.
+    public let fusionItem: StickerPackItem?
 
-    public init(key: String, a: String, b: String, fusion: String) {
+    public init(key: String, a: String, b: String, fusion: String, fusionItem: StickerPackItem? = nil) {
         self.key = key
         self.a = a
         self.b = b
         self.fusion = fusion
+        self.fusionItem = fusionItem
+    }
+
+    enum CodingKeys: String, CodingKey { case key, a, b, fusion, fusionItem }
+
+    /// Un `fusionItem` illisible se lit comme une absence : la combinaison
+    /// reste, et c'est à qui l'affiche de dire s'il sait la montrer sans lui.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.key = try container.decode(String.self, forKey: .key)
+        self.a = try container.decode(String.self, forKey: .a)
+        self.b = try container.decode(String.self, forKey: .b)
+        self.fusion = try container.decode(String.self, forKey: .fusion)
+        self.fusionItem = try? container.decodeIfPresent(StickerPackItem.self, forKey: .fusionItem)
     }
 
     public func templateId(of role: StickerHalf.Role) -> String {

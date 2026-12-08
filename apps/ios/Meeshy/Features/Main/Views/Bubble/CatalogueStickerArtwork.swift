@@ -2,8 +2,13 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Un sticker du catalogue dans une conversation** (#22856) — l'image jointe
+/// **Un sticker qui a un film, dans une conversation** (#22856) — l'image jointe
 /// d'abord, puis son FILM dès qu'il est sur l'appareil.
+///
+/// Le film d'un sticker du catalogue Meeshy (`cat.…`) vient de l'index des
+/// films ; celui d'un sticker de pack de créateur (`pack.…`, #22862) est
+/// annoncé par son pack. `StickerFilmSources` répond pour les deux : cette vue
+/// demande le film d'un `templateId`, sans savoir d'où il vient.
 ///
 /// L'image est le message : elle s'affiche tout de suite, comme hier, et rien
 /// n'attend le film pour la montrer. Le film est ce qui s'ajoute : il vient du
@@ -39,7 +44,7 @@ struct CatalogueStickerArtwork<Still: View>: View {
         side: CGFloat,
         animates: Bool,
         holdsFilmAtRest: Bool = false,
-        store: any StickerFilmStoreProviding = StickerFilmStore.shared,
+        store: any StickerFilmStoreProviding = StickerFilmSources.shared,
         readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
         @ViewBuilder still: @escaping () -> Still
     ) {

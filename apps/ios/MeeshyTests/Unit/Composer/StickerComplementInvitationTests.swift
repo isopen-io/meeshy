@@ -270,4 +270,39 @@ final class StickerComplementInvitationTests: XCTestCase {
         XCTAssertNil(Self.invitation(in: messages))
         XCTAssertEqual(StickerPairingLaw.defaultReach, 8)
     }
+
+    // MARK: - Où attend le complément (#22861)
+
+    func test_completesFromTheCatalogue_onlyWhenACatalogueStickerCompletes() {
+        let mixed = StickerComplementInvitation(
+            messageId: "m1", templateIds: ["pack.ours.calin-b", "cat.animes.duo-calin-b"])
+        let creatorOnly = StickerComplementInvitation(messageId: "m1", templateIds: ["pack.ours.calin-b"])
+
+        XCTAssertTrue(mixed.completesFromTheCatalogue)
+        XCTAssertFalse(creatorOnly.completesFromTheCatalogue)
+    }
+
+    /// Le complément d'une moitié de créateur attend dans SON pack : la feuille ouvre le premier pack, dans
+    /// l'ordre de la table, que ce lecteur a installé, avec les clés de ses compléments.
+    func test_packComplements_namesTheFirstInstalledPackAndItsKeys() {
+        let invitation = StickerComplementInvitation(
+            messageId: "m1",
+            templateIds: ["pack.chats.ronron-b", "pack.ours.calin-b", "cat.animes.duo-calin-b", "pack.ours.calin-c"])
+        let ours = StickerPack(slug: "ours", name: "Ours")
+        let chats = StickerPack(slug: "chats", name: "Chats")
+
+        XCTAssertEqual(invitation.packComplements(installed: [ours]),
+                       StickerPackComplements(slug: "ours", keys: ["calin-b", "calin-c"]))
+        XCTAssertEqual(invitation.packComplements(installed: [ours, chats]),
+                       StickerPackComplements(slug: "chats", keys: ["ronron-b"]))
+    }
+
+    func test_packComplements_withoutAnInstalledPack_opensNothing() {
+        let invitation = StickerComplementInvitation(
+            messageId: "m1", templateIds: ["pack.ours.calin-b", "cat.animes.duo-calin-b"])
+
+        XCTAssertNil(invitation.packComplements(installed: []))
+        XCTAssertNil(invitation.packComplements(installed: nil))
+        XCTAssertNil(invitation.packComplements(installed: [StickerPack(slug: "chats", name: "Chats")]))
+    }
 }

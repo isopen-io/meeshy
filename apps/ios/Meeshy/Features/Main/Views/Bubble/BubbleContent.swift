@@ -353,6 +353,10 @@ nonisolated struct BubbleContent: Equatable {
             /// Les deux auteurs dans l'ordre des rôles, « Léa + Vous ». `nil`
             /// tant qu'un des deux noms manque.
             let signature: String?
+            /// L'image du sticker ENTIER, quand la fusion est celle d'un pack
+            /// de créateur (#22862) : sa table la sert avec la combinaison.
+            /// `nil` pour une fusion du catalogue, qui n'a que son film.
+            var whole: Picture? = nil
         }
 
         /// `nil` pour tout sticker qui n'est pas une fusion.
