@@ -155,7 +155,8 @@ export function parsePathData(d: string): readonly BezierShape[] {
       case 'C':
       case 'S': {
         const smooth = command.toUpperCase() === 'S';
-        const [c1x, c1y] = smooth ? (cubicControl === null ? [x, y] : [2 * x - cubicControl[0], 2 * y - cubicControl[1]]) : [number() + ox, number() + oy];
+        const first: Point = smooth ? (cubicControl === null ? [x, y] : [2 * x - cubicControl[0], 2 * y - cubicControl[1]]) : [number() + ox, number() + oy];
+        const [c1x, c1y] = first;
         const c2x = number() + ox;
         const c2y = number() + oy;
         cubicTo([c1x, c1y, c2x, c2y, number() + ox, number() + oy]);
@@ -165,7 +166,8 @@ export function parsePathData(d: string): readonly BezierShape[] {
       case 'Q':
       case 'T': {
         const smooth = command.toUpperCase() === 'T';
-        const [qx, qy] = smooth ? (quadControl === null ? [x, y] : [2 * x - quadControl[0], 2 * y - quadControl[1]]) : [number() + ox, number() + oy];
+        const control: Point = smooth ? (quadControl === null ? [x, y] : [2 * x - quadControl[0], 2 * y - quadControl[1]]) : [number() + ox, number() + oy];
+        const [qx, qy] = control;
         const ex = number() + ox;
         const ey = number() + oy;
         cubicTo([x + (2 / 3) * (qx - x), y + (2 / 3) * (qy - y), ex + (2 / 3) * (qx - ex), ey + (2 / 3) * (qy - ey), ex, ey]);

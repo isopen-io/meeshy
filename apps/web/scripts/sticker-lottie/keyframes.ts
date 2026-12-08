@@ -8,7 +8,7 @@
 
 export type Affine = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 
-export type LottieTransform = { readonly position: readonly [number, number]; readonly rotation: number; readonly scale: readonly [number, number] };
+export type LottieTransform = { readonly position: readonly [number, number]; readonly rotation: number; readonly scale: readonly [number, number]; readonly skew: number };
 
 export type Keyframe = { readonly t: number; readonly s: readonly number[]; readonly o?: { readonly x: number; readonly y: number }; readonly i?: { readonly x: number; readonly y: number } };
 
@@ -19,11 +19,20 @@ const round = (value: number, digits: number): number => {
   return Math.round(value * factor) / factor + 0;
 };
 
+/**
+ * Lottie compose une transformation dans l'ordre échelle, INCLINAISON, rotation :
+ * `x' = x − tan(skew)·y` sur l'axe horizontal, avant de tourner. La seconde
+ * colonne de la matrice, ramenée dans le repère tourné, porte donc l'échelle
+ * verticale et l'inclinaison — un sticker qui s'affaisse (`skewX`) la garde,
+ * au lieu d'être aplati en rotation et échelle (#22855).
+ */
 export function decomposeAffine([a, b, c, d, e, f]: Affine): LottieTransform {
   const sx = Math.hypot(a, b);
   const rotation = sx < 1e-9 ? 0 : (Math.atan2(b, a) * 180) / Math.PI;
   const sy = sx < 1e-9 ? Math.hypot(c, d) : (a * d - b * c) / sx;
-  return { position: [e, f], rotation, scale: [sx * 100, sy * 100] };
+  const lean = sx < 1e-9 ? 0 : (a * c + b * d) / sx;
+  const skew = Math.abs(sy) < 1e-9 ? 0 : (Math.atan(-lean / sy) * 180) / Math.PI;
+  return { position: [e, f], rotation, scale: [sx * 100, sy * 100], skew: skew + 0 };
 }
 
 export function unwrapDegrees(degrees: readonly number[]): readonly number[] {
