@@ -56,6 +56,8 @@ public extension PostRecord {
         let scene = storyEffectsServing
         feedPost.storyEffects = scene.effects
         feedPost.storyEffectsUndecodable = scene.undecodable
+        feedPost.isRepostSourceUnavailable = apiRepost == nil && !(repostOfId ?? "").isEmpty
+        feedPost.copiesEphemeralSource = copiesEphemeralSource ?? true
         return feedPost
     }
 }

@@ -103,20 +103,22 @@ extension KernelCategory {
     }
 }
 
-/// G6 — la feuille « Ajouter au Kernel » : la catégorie déduite et modifiable
-/// (un seul média ; plusieurs se rangent chacun selon son type), le pavé du
-/// code si le Kernel est fermé, puis « Chiffrer et garder ». La fermer, c'est
-/// SORTIR du Kernel : clés effacées, session révoquée.
+/// G6 — la feuille « Ajouter au Kernel » : chaque média se range selon son type,
+/// sans question (retour porteur § 19, décision 17 du panneau) ; le pavé
+/// du code si le Kernel est fermé, celui de la catégorie si elle a son propre
+/// code (N9), puis le média est gardé SANS autre toucher. Un échec se dit et
+/// « Réessayer » reprend au suivant. La fermer, c'est SORTIR du Kernel : clés
+/// effacées, session révoquée.
 struct KernelKeepSheet: View {
     @State private var items: [KernelIncoming]
     /// Combien sont déjà gardés : un nouvel essai reprend au suivant.
     @State private var kept = 0
     @StateObject private var model = KernelVaultModel()
+    /// L'essai appartient au lanceur, jamais à l'identité d'une tâche de vue :
+    /// un nouveau rendu ne l'annule pas.
+    @StateObject private var launcher = KernelKeepLauncher()
     @State private var failure: String?
     @State private var isKeeping = false
-    /// Un essai est parti : l'élément existe peut-être déjà dans SA catégorie
-    /// sur la passerelle, le nouvel essai le retrouve — le choix ne se rouvre pas.
-    @State private var attempted = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -124,19 +126,25 @@ struct KernelKeepSheet: View {
         _items = State(initialValue: batch.items)
     }
 
+    private var stage: KernelKeepStage {
+        KernelKeepStage.resolve(isOpen: model.isOpen, settingUp: model.setupInProgress,
+                                pending: items.dropFirst(kept).map(\.category), readable: model.isReadable)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
                 header
-                if items.count == 1 {
-                    if !attempted { categories }
-                } else {
-                    Text(KernelKeepCopy.filedByType).font(.footnote).foregroundStyle(.secondary)
-                }
-                if Self.showsKeepButton(isOpen: model.isOpen, settingUp: model.setupInProgress) {
-                    keepButton
-                } else {
+                Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
+                    .font(.footnote).foregroundStyle(.secondary)
+                switch stage {
+                case .vault:
                     KernelRootView(model: model, onLeave: { dismiss() })
+                        .environment(\.kernelUnlockIsForKeeping, true)
+                case .categoryCode(let category):
+                    KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { dismiss() })
+                case .keep:
+                    keepButton
                 }
                 Spacer(minLength: 0)
                 Text(KernelKeepSource(incomingSource: items.first?.source).footer)
@@ -154,8 +162,15 @@ struct KernelKeepSheet: View {
             }
         }
         .adaptiveOnChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
+        .task(id: stage) { launcher.autoStart(when: stage) { await keep() } }
         .modifier(KernelPrivacyShield())
-        .onDisappear { model.leave() }
+        .onDisappear {
+            if let interrupted = KernelKeepCopy.closedWhileKeeping(isKeeping: isKeeping, kept: kept, of: items.count) {
+                FeedbackToastManager.shared.showError(interrupted)
+            }
+            launcher.stop()
+            model.leave()
+        }
     }
 
     private var header: some View {
@@ -182,21 +197,11 @@ struct KernelKeepSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
     }
 
-    private var categories: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            Text(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            Picker(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans"), selection: $items[0].category) {
-                ForEach(KernelCategory.allCases) { Text(KernelCategoryLabel.title($0)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("kernel.keep.category")
-        }
-    }
-
+    /// Gardé sans autre toucher ; le bouton n'est un geste qu'après un échec.
     private var keepButton: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            MeeshyButton(String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder"), systemImage: MessageActionVerb.keepInKernel.symbol, width: .fill, isPending: isKeeping || model.isWorking) {
-                Task { await keep() }
+            MeeshyButton(failure == nil ? KernelKeepCopy.keeping : KernelKeepCopy.retry, systemImage: MessageActionVerb.keepInKernel.symbol, width: .fill, isPending: isKeeping || model.isWorking) {
+                launcher.retry { await keep() }
             }
             .accessibilityIdentifier("kernel.keep.confirm")
             if let failure {
@@ -205,26 +210,93 @@ struct KernelKeepSheet: View {
         }
     }
 
-    /// Gardé : la feuille se ferme et le toast dit où. Refusé : la feuille
-    /// reste, l'échec se dit, et un nouvel essai reprend au média suivant —
-    /// il ne double rien.
+    /// Gardé : la feuille se ferme et le toast dit où, avec « Ouvrir ». Refusé :
+    /// la feuille reste, l'échec se dit, et un nouvel essai reprend au média
+    /// suivant — il ne double rien.
     private func keep() async {
-        guard !isKeeping, !model.isWorking else { return }
+        guard !isKeeping else { return }
         isKeeping = true
         defer { isKeeping = false }
         failure = nil
         model.lastError = nil
-        attempted = true
         kept = await KernelKeepRun.resume(items, from: kept) { await model.add($0) }
         guard kept == items.count else {
             HapticFeedback.error()
-            let message = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
-            failure = KernelKeepCopy.failure(message, kept: kept, of: items.count)
+            failure = KernelKeepCopy.failure(KernelKeepCopy.reason(lastError: model.lastError), kept: kept, of: items.count)
             return
         }
         HapticFeedback.success()
-        FeedbackToastManager.shared.showSuccess(items.count == 1 ? KernelKeepCopy.kept(in: items[0].category) : KernelKeepCopy.kept(count: items.count))
+        FeedbackToastManager.shared.showSuccess(
+            items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count),
+            tapAction: { KernelOpenPresenter.shared.open() })
         dismiss()
+    }
+}
+
+/// **Ce que la feuille G6 montre** : le Kernel à ouvrir (ou son assistant), le
+/// code d'une catégorie qui a le sien (N9), ou la garde.
+nonisolated enum KernelKeepStage: Hashable {
+    case vault
+    case categoryCode(KernelCategory)
+    case keep
+
+    /// « Garder » ne remplace le Kernel qu'une fois l'assistant fini : créé
+    /// depuis cette feuille, le coffre passe à `.open` AVANT que les codes de
+    /// dossier soient posés, et démonter l'assistant à cet instant annulerait
+    /// leur pose (#22450). Puis la première catégorie illisible de ce qui
+    /// reste à garder demande son code.
+    static func resolve(isOpen: Bool, settingUp: Bool, pending: [KernelCategory],
+                        readable: (KernelCategory) -> Bool) -> KernelKeepStage {
+        guard isOpen, !settingUp else { return .vault }
+        return pending.first { !readable($0) }.map(KernelKeepStage.categoryCode) ?? .keep
+    }
+}
+
+/// **L'essai de garde, possédé hors de la vue** : la tâche d'un `.task(id:)`
+/// meurt dès que son identifiant change, et garder change ce qu'elle observe
+/// — l'essai s'annulait lui-même au premier saut d'acteur. Le lanceur garde
+/// la tâche : un nouveau rendu ne la touche pas, seule la fermeture la coupe.
+@MainActor
+final class KernelKeepLauncher: ObservableObject {
+    nonisolated deinit {}
+    @Published private(set) var attempted = false
+    private var running: Task<Void, Never>?
+    /// L'essai en vol : une tâche coupée par `stop()` qui finit APRÈS un
+    /// nouvel essai ne libère pas la place de celui-ci.
+    private var runningToken: UUID?
+
+    /// Le Kernel s'ouvre et tout est lisible ⇒ on garde, une fois. Un échec
+    /// ne se relance pas tout seul : il attend « Réessayer ».
+    func autoStart(when stage: KernelKeepStage, _ run: @escaping @MainActor () async -> Void) {
+        guard stage == .keep, !attempted else { return }
+        start(run)
+    }
+
+    func retry(_ run: @escaping @MainActor () async -> Void) {
+        start(run)
+    }
+
+    func stop() {
+        running?.cancel()
+        running = nil
+        runningToken = nil
+    }
+
+    func finished() async {
+        await running?.value
+    }
+
+    private func start(_ run: @escaping @MainActor () async -> Void) {
+        guard running == nil else { return }
+        attempted = true
+        let token = UUID()
+        runningToken = token
+        running = Task { [weak self] in
+            await run()
+            guard let self, self.runningToken == token else { return }
+            self.running = nil
+            self.runningToken = nil
+        }
     }
 }
 
@@ -308,17 +380,31 @@ enum KernelKeepCopy {
         String(localized: "kernel.keep.done", defaultValue: "Gardé dans \(KernelCategoryLabel.title(category))")
     }
 
+    static var open: String {
+        String(localized: "kernel.keep.open", defaultValue: "Ouvrir")
+    }
+
+    static func keptToast(in category: KernelCategory) -> FeedbackToast {
+        FeedbackToast(message: kept(in: category), type: .success, actionLabel: open)
+    }
+
+    static func keptToast(count: Int) -> FeedbackToast {
+        FeedbackToast(message: kept(count: count), type: .success, actionLabel: open)
+    }
+
+    static func filedIn(_ category: KernelCategory) -> String {
+        String(localized: "kernel.keep.filedIn", defaultValue: "Se range dans \(KernelCategoryLabel.title(category)).")
+    }
+
+    static var keeping: String {
+        String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder")
+    }
+
+    static var retry: String {
+        String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main)
+    }
+
     static var tooLarge: String {
         String(localized: "kernel.keep.tooLarge", defaultValue: "Ce fichier est trop volumineux pour le Kernel.")
-    }
-}
-
-extension KernelKeepSheet {
-    /// « Garder » ne remplace le Kernel qu'une fois l'assistant fini : créé
-    /// depuis cette feuille, le coffre passe à `.open` AVANT que les codes de
-    /// dossier soient posés, et démonter l'assistant à cet instant annulerait
-    /// leur pose (#22450).
-    nonisolated static func showsKeepButton(isOpen: Bool, settingUp: Bool) -> Bool {
-        isOpen && !settingUp
     }
 }

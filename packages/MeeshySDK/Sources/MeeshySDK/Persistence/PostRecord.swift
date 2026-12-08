@@ -62,6 +62,14 @@ public struct PostRecord: Codable, FetchableRecord, PersistableRecord, Sendable 
     /// antérieure à la colonne) ou `false` (scène servie mais illisible) ne
     /// prouvent rien.
     public var storyEffectsKnown: Bool?
+    /// La source IMMÉDIATE d'une republication (`APIPost.repostOfId`), servie
+    /// même quand `repostOf` vaut `null` : sans elle, le repli hors ligne
+    /// rendait une enveloppe dont la source a été retirée comme une
+    /// publication propre de son auteur.
+    public var repostOfId: String?
+    /// `APIPost.copiesEphemeralSource`. `nil` = ligne antérieure à la colonne :
+    /// elle ne sait pas dire si elle copie (`toFeedPost` ferme le doute).
+    public var copiesEphemeralSource: Bool?
 
     public init(
         id: String, authorId: String,
@@ -88,7 +96,9 @@ public struct PostRecord: Codable, FetchableRecord, PersistableRecord, Sendable 
         qualifiedViewCount: Int? = nil,
         authorRing: ServedProfileDecorItem? = nil,
         storyEffectsJson: Data? = nil,
-        storyEffectsKnown: Bool? = nil
+        storyEffectsKnown: Bool? = nil,
+        repostOfId: String? = nil,
+        copiesEphemeralSource: Bool? = nil
     ) {
         self.id = id
         self.authorId = authorId
@@ -128,6 +138,8 @@ public struct PostRecord: Codable, FetchableRecord, PersistableRecord, Sendable 
         self.qualifiedViewCount = qualifiedViewCount
         self.storyEffectsJson = storyEffectsJson
         self.storyEffectsKnown = storyEffectsKnown
+        self.repostOfId = repostOfId
+        self.copiesEphemeralSource = copiesEphemeralSource
         self.authorRingJson = authorRing.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) }
     }
 }

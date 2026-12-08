@@ -197,7 +197,7 @@
     "packages/MeeshySDK/Sources/MeeshySDK/Models/MeeshyConversation.swift::MeeshyConversation.renderFingerprint": 132,
     "packages/MeeshySDK/Sources/MeeshySDK/Models/Story/StoryTextEffect.swift::StoryTextEffect.shadow": 83,
     "packages/MeeshySDK/Sources/MeeshySDK/Models/StoryEffects+CanvasV3Rendering.swift::StoryEffects.init": 150,
-    "packages/MeeshySDK/Sources/MeeshySDK/Models/StoryItem.swift::Array.toStoryGroups": 109,
+    "packages/MeeshySDK/Sources/MeeshySDK/Models/StoryItem.swift::Array.toStoryGroups": 108,
     "packages/MeeshySDK/Sources/MeeshySDK/Networking/TusUploadManager.swift::TusUploadManager.performTusUpload": 248,
     "packages/MeeshySDK/Sources/MeeshySDK/Persistence/MessagePersistenceActor+Mutations.swift::MessagePersistenceActor.applyAttachmentEnrichment": 86,
     "packages/MeeshySDK/Sources/MeeshySDK/Persistence/MessagePersistenceActor+Writes.swift::MessagePersistenceActor.applyEvent": 83,
