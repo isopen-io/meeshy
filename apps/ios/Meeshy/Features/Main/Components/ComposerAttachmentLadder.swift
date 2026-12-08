@@ -76,11 +76,13 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
 
     /// Le verbe d'un onglet-PORTE, qui ouvre la feuille ou le sélecteur
     /// d'aujourd'hui ; `nil` pour un onglet qui porte son contenu (la bande des
-    /// récents, la feuille des stickers, la grille d'emojis). La Galerie est la
+    /// récents, la feuille des stickers, la grille d'emojis, l'espace Meeshy
+    /// qui n'existe qu'en ligne depuis le retrait de la feuille « Sources »,
+    /// #22456). La Galerie est la
     /// porte de la photothèque : la bande ne se monte qu'une fois, dans Récents.
     var doorAction: String? {
         switch self {
-        case .recents, .stickers, .emoji:
+        case .recents, .stickers, .emoji, .meeshy:
             return nil
         case .gallery:
             return String(localized: "settings.media.opening.library.title", defaultValue: "Ouvrir la photothèque", bundle: .main)
@@ -92,8 +94,6 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
             return String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main)
         case .contact:
             return String(localized: "composer.drawer.door.contact", defaultValue: "Choisir un contact", bundle: .main)
-        case .meeshy:
-            return String(localized: "composer.attach.sources", defaultValue: "Sources", bundle: .main)
         }
     }
 
