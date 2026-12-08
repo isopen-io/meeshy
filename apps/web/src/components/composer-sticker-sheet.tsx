@@ -37,6 +37,7 @@ import type { StickerFavorite } from '@/lib/stickers/favorites';
 import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
 import { stickerFileOf, stickerRefusalKey } from '@/lib/stickers/library-file';
 import { imageFilesOf, prepareStickerSource, readClipboardImages } from '@/lib/stickers/prepare';
+import { useAwaitedStickerTemplates } from '@/lib/stickers/use-sticker-duos';
 
 /**
  * **« MES STICKERS »** (#7938) — la palette de la tuile « Sticker » du tiroir,
@@ -89,6 +90,7 @@ type StickerTab = 'favorites' | 'mine' | 'shop' | typeof CATALOGUE_TAB | (string
  * en cours d'écriture, parce que c'est lui qui propose les stickers du texte.
  */
 const CATALOGUE_TAB = 'meeshy:catalogue';
+const NO_TEMPLATES: readonly string[] = [];
 
 const tabsOf = (packs: readonly StickerPackDetail[]): readonly StickerTab[] => ['favorites', CATALOGUE_TAB, ...packs.map((pack) => pack.slug), 'mine', 'shop'];
 
@@ -123,7 +125,8 @@ export function ComposerStickerSheet({
   const [busy, setBusy] = useState(false);
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [chosenTab, setTab] = useState<StickerTab>(() => (draft.trim() === '' ? 'mine' : CATALOGUE_TAB));
+  const awaited = useAwaitedStickerTemplates();
+  const [chosenTab, setTab] = useState<StickerTab>(() => (draft.trim() === '' && awaited === null ? 'mine' : CATALOGUE_TAB));
   const [favorites, setFavorites] = useState<readonly StickerFavorite[]>(() => readFavorites());
   const [favoriteNotice, setFavoriteNotice] = useState('');
   const pasteHintState = useInfoHint();
@@ -263,7 +266,7 @@ export function ComposerStickerSheet({
       {tab === CATALOGUE_TAB ? (
         <div className="px-4 pb-4">
           <Suspense fallback={MEE_FALLBACK}>
-            <CatalogueStickerPanel language={language} draft={draft} onPick={onPick} {...(fileDeps === undefined ? {} : { fileDeps })} />
+            <CatalogueStickerPanel language={language} draft={draft} onPick={onPick} completing={awaited?.templateIds ?? NO_TEMPLATES} {...(fileDeps === undefined ? {} : { fileDeps })} />
           </Suspense>
         </div>
       ) : tab === 'favorites' ? (

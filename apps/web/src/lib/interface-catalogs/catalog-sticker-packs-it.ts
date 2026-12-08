@@ -102,6 +102,7 @@ const itStickerPacks = {
   'stickerPacks.catalogue.retry': 'Riprova',
   'stickerPacks.catalogue.unavailable': 'Impossibile preparare questo sticker — riprova',
   'stickerPacks.catalogue.suggested': 'Per il tuo messaggio',
+  'stickerPacks.catalogue.complete': 'Completalo in due',
   'stickerPacks.catalogue.packs': 'Serie',
   'stickerPacks.catalogue.moods': 'Umori',
   'stickerPacks.catalogue.all': 'Tutto',

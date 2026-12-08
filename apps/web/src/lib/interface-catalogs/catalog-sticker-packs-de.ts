@@ -102,6 +102,7 @@ const deStickerPacks = {
   'stickerPacks.catalogue.retry': 'Erneut versuchen',
   'stickerPacks.catalogue.unavailable': 'Dieser Sticker konnte nicht vorbereitet werden — bitte erneut versuchen',
   'stickerPacks.catalogue.suggested': 'Für deine Nachricht',
+  'stickerPacks.catalogue.complete': 'Zu zweit vervollständigen',
   'stickerPacks.catalogue.packs': 'Serien',
   'stickerPacks.catalogue.moods': 'Stimmungen',
   'stickerPacks.catalogue.all': 'Alle',

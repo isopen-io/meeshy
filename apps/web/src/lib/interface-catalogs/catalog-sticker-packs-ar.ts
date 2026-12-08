@@ -102,6 +102,7 @@ const arStickerPacks = {
   'stickerPacks.catalogue.retry': 'إعادة المحاولة',
   'stickerPacks.catalogue.unavailable': 'تعذّر تجهيز هذا الملصق — أعد المحاولة',
   'stickerPacks.catalogue.suggested': 'لرسالتك',
+  'stickerPacks.catalogue.complete': 'أكملاه معا',
   'stickerPacks.catalogue.packs': 'السلاسل',
   'stickerPacks.catalogue.moods': 'الأمزجة',
   'stickerPacks.catalogue.all': 'الكل',

@@ -102,6 +102,7 @@ const esStickerPacks = {
   'stickerPacks.catalogue.retry': 'Reintentar',
   'stickerPacks.catalogue.unavailable': 'No se pudo preparar este sticker — inténtalo de nuevo',
   'stickerPacks.catalogue.suggested': 'Para tu mensaje',
+  'stickerPacks.catalogue.complete': 'Complétalo a dos',
   'stickerPacks.catalogue.packs': 'Series',
   'stickerPacks.catalogue.moods': 'Estados de ánimo',
   'stickerPacks.catalogue.all': 'Todo',

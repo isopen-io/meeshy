@@ -102,6 +102,7 @@ const enStickerPacks = {
   'stickerPacks.catalogue.retry': 'Try again',
   'stickerPacks.catalogue.unavailable': 'This sticker could not be prepared — try again',
   'stickerPacks.catalogue.suggested': 'For your message',
+  'stickerPacks.catalogue.complete': 'Complete it together',
   'stickerPacks.catalogue.packs': 'Series',
   'stickerPacks.catalogue.moods': 'Moods',
   'stickerPacks.catalogue.all': 'All',
