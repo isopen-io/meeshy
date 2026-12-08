@@ -106,8 +106,9 @@ struct KernelLeavesWithThePage: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: Bool.self) { proxy in
-                KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
-                                                in: CGRect(origin: .zero, size: DeviceLayout.windowSize))
+                let window = MainActor.assumeIsolated { DeviceLayout.windowSize }
+                return KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
+                                                       in: CGRect(origin: .zero, size: window))
             } action: { onScreen in
                 if departure.observe(onScreen: onScreen) { onLeave() }
             }
