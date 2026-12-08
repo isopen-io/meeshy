@@ -76,11 +76,15 @@ struct ConversationComposerPickers: ViewModifier {
     /// conversation posée, et seulement par la conversation qu'elle vise.
     let door: ConversationComposerDoorRequest?
     let conversationId: String
+    /// Retire de la zone les pièces venues d'un média Meeshy (second toucher sur sa tuile, #22448).
+    let onRemoveSourcePiece: (String) -> Void
     @Environment(\.routerCommands) var routerCommands
 
     func body(content: Content) -> some View {
         content
             .environment(\.composerDrawerPages, drawerPages)
+            .environment(\.composerSourcePieces, ComposerSourcePieces(attached: composerState.attachedSourcePieceKeys,
+                                                                       remove: onRemoveSourcePiece))
             .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -128,7 +132,7 @@ struct ConversationComposerPickers: ViewModifier {
     /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
     /// sous la barre. Sondage et Position gardent leur feuille (`ComposerDrawerInlinePages.conversationTabs`).
     private var drawerPages: ComposerDrawerInlinePages {
-        ComposerDrawerInlinePages { [composerState = $composerState] tab in
+        ComposerDrawerInlinePages(page: { [composerState = $composerState] tab in
             guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
             switch tab {
             case .contact:
@@ -141,7 +145,7 @@ struct ConversationComposerPickers: ViewModifier {
                     inline: true))
             case .recents, .gallery, .files, .stickers, .emoji, .poll, .location: return nil
             }
-        }
+        }, onContact: onContact)
     }
 
     /// Consommée à l'ouverture ET à chaud (la directe déjà à l'écran ne se recrée pas) : une seule fois, par la seule

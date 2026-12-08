@@ -1,0 +1,194 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// **S5 — les médias de toutes mes conversations** (`GET /attachments/search`).
+/// Le contenu protégé (vue unique, éphémère, flouté, chiffré) n'y figure jamais.
+/// Dans l'onglet Meeshy du panneau (#22448), une puce de famille (Médias,
+/// Audios, Documents) passe sa famille à la passerelle et liste ses plus récents
+/// sans frappe ; chaque ligne dit qui l'a envoyée, où et quand ; une ligne
+/// jointe porte son rang et se retire au second toucher ; le champ en ligne
+/// rapetisse le panneau pendant qu'il tient le clavier.
+struct ConversationSourceView: View {
+    let onPick: ([URL]) -> Void
+    let exits: SourcesExits
+    /// La famille de médias gardée (puces Médias, Audios, Documents de l'onglet Meeshy).
+    var family: MeeshySpaceFilter = .conversations
+    /// En ligne, `.searchable` n'a pas de barre de navigation où se poser : la page porte son champ.
+    var inlineField = false
+    @State private var query = ""
+    @State private var phase: SourcesPhase<Item> = .loaded([])
+    /// La requête (famille et nom) à laquelle répondent les médias servis.
+    @State private var servedKey: String?
+    @State private var join: SourcesJoin = .idle
+    @FocusState private var fieldFocused: Bool
+    @Environment(\.composerSourcePieces) private var pieces
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    @Environment(\.composerPanelTint) private var tint
+
+    /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
+    nonisolated struct Page: Decodable, Sendable {
+        let attachments: [Item]
+    }
+
+    nonisolated struct Item: Decodable, Identifiable, Sendable {
+        let id: String
+        let originalName: String?
+        let mimeType: String
+        let fileUrl: String
+        let thumbnailUrl: String?
+        let uploadedBy: String?
+        let createdAt: String?
+        /// Servis depuis #22448 ; absents d'une passerelle plus ancienne.
+        let senderName: String?
+        let conversationTitle: String?
+
+        /// Le fichier se lit par son identifiant : l'adresse nue de sa clé refuse un fichier scellé au repos (#13100).
+        var fileAddress: String { AttachmentsEndpoint.byAttachmentId(attachmentId: id).path }
+
+        func meta(me: String?) -> String {
+            ConversationSourceMeta.line(senderName: senderName, conversationTitle: conversationTitle,
+                                        mine: me != nil && uploadedBy == me, date: ConversationSourceMeta.date(createdAt))
+        }
+    }
+
+    private var searchKey: String { family.rawValue + "|" + query.trimmingCharacters(in: .whitespaces) }
+
+    /// Une passerelle d'avant #22448 ignore la famille : la page servie se filtre encore ici.
+    private var shownPhase: SourcesPhase<Item> {
+        guard case .loaded(let items) = phase else { return phase }
+        return .loaded(items.filter { family.admits(mimeType: $0.mimeType) })
+    }
+
+    private var attached: [String] { pieces?.attached ?? [] }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if inlineField {
+                ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
+                                    query: $query)
+                    .focused($fieldFocused)
+                    .submitLabel(.search)
+                    .onSubmit { fieldFocused = false }
+                    .padding(.horizontal, MeeshySpacing.md)
+                    .padding(.vertical, MeeshySpacing.xs)
+            }
+            results
+        }
+        .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
+        .task(id: searchKey) { await search(debounced: !query.trimmingCharacters(in: .whitespaces).isEmpty) }
+        .adaptiveOnChange(of: fieldFocused) { _, focused in panelFieldFocus?(focused) }
+        .onDisappear { if fieldFocused { panelFieldFocus?(false) } }
+    }
+
+    @ViewBuilder private var results: some View {
+        let phase = shownPhase
+        Group {
+            switch SourcesBlockPlan.resolve(phase: phase, query: family.searchFamily == nil ? query : nil) {
+            case .skeleton:
+                SourcesSkeletonRows()
+            case .block(let block):
+                SourcesStateBlock(block: block, emptyTitle: emptyTitle(block),
+                                  exits: exits, retry: { Task { await search(debounced: false) } })
+                    .frame(maxHeight: .infinity, alignment: block.size == .compact ? .top : .center)
+                    .padding(.top, block.size == .compact ? MeeshySpacing.lg : 0)
+            case .content:
+                List(phase.items) { item in row(item) }
+                    .listStyle(.plain)
+            }
+        }
+    }
+
+    private func emptyTitle(_ block: SourcesBlock) -> String {
+        if block.size == .compact { return String(localized: "sources.conversations.hint", defaultValue: "Cherche par nom") }
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            return String(localized: "sources.conversations.noFamily", defaultValue: "Rien de ce genre dans tes conversations")
+        }
+        return String(localized: "sources.conversations.noResult", defaultValue: "Aucun fichier à ce nom")
+    }
+
+    private func row(_ item: Item) -> some View {
+        let key = SourcePieceKey.attachment(item.id).rawValue
+        let number = SourcesTileTap.number(of: key, attached: attached)
+        let meta = item.meta(me: AuthManager.shared.currentUser?.id)
+        return Button { Task { await touch(item, key: key) } } label: {
+            HStack(spacing: MeeshySpacing.sm) {
+                Image(systemName: Self.symbol(item.mimeType))
+                    .frame(width: 28)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                    Text(item.originalName ?? item.id).lineLimit(1)
+                    if !meta.isEmpty {
+                        Text(meta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: MeeshySpacing.sm)
+                if join.isDownloading(item.id) {
+                    SourcesJoinProgress(fraction: join.fraction)
+                } else if let number {
+                    Text("\(number)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(tint ?? MeeshyColors.brandPrimary))
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) == .busy)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(number.map { String(localized: "meeshySpace.tile.rank", defaultValue: "Joint, numéro \($0)", bundle: .main) } ?? "")
+        .accessibilityAddTraits(number != nil ? .isSelected : [])
+    }
+
+    private static func symbol(_ mimeType: String) -> String {
+        if mimeType.hasPrefix("image/") { return "photo" }
+        if mimeType.hasPrefix("video/") { return "video" }
+        if mimeType.hasPrefix("audio/") { return "waveform" }
+        return "doc"
+    }
+
+    private func touch(_ item: Item, key: String) async {
+        switch SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) {
+        case .remove:
+            HapticFeedback.light()
+            pieces?.remove(key)
+        case .busy:
+            return
+        case .join:
+            await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
+                                      key: pieces == nil ? nil : key, state: $join, onPick: onPick)
+        }
+    }
+
+    /// La réponse ne s'écrit que pour la requête encore affichée ; une frappe ou une puce suivante annule celle-ci
+    /// sans rien peindre.
+    private func search(debounced: Bool) async {
+        let key = searchKey
+        guard ConversationSourceQuery.searches(query: query, family: family) else { phase = .loaded([]); servedKey = nil; return }
+        let sameFamily = servedKey?.hasPrefix(family.rawValue + "|") ?? false
+        if phase.items.isEmpty || !sameFamily { phase = .initial }
+        if debounced { do { try await Task.sleep(for: .milliseconds(300)) } catch { return } }
+        let items = ConversationSourceQuery.items(query: query, family: family)
+        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: servedKey == key, {
+            let response: APIResponse<Page> = try await APIClient.shared.request(AttachmentsEndpoint.search, queryItems: items)
+            return response.data.attachments
+        }), key == searchKey else { return }
+        phase = next
+        if case .loaded = next { servedKey = key }
+    }
+}
+
+/// `.searchable` seulement là où une barre de navigation l'accueille.
+private struct SourcesSearchable: ViewModifier {
+    @Binding var query: String
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.searchable(text: $query) } else { content }
+    }
+}

@@ -24,55 +24,6 @@ private struct ImageManagerBox: @unchecked Sendable { let manager: PHImageManage
 // MARK: - RecentMediaStripModel
 // ============================================================================
 
-// ============================================================================
-// MARK: - RecentMediaHeadFetching
-// ============================================================================
-
-/// La lecture de la tête de photothèque, isolée pour être mesurable (#22104).
-///
-/// `nonisolated` et synchrone : elle est appelée depuis `readHead`, hors du
-/// fil principal — c'est sur lui que `PHAsset.fetchAssets` gelait (+)
-/// (hang MetricKit F1000D16, 0,4 s).
-nonisolated protocol RecentMediaHeadFetching: Sendable {
-    /// `false` pour un lecteur qui n'a pas de photothèque à observer.
-    var observesLibraryChanges: Bool { get }
-    func fetchHead(limit: Int) -> [PHAsset]
-    /// La tête sous un filtre de la grille (`RecentMediaFilter`).
-    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset]
-}
-
-nonisolated extension RecentMediaHeadFetching {
-    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
-        let head = fetchHead(limit: limit)
-        guard filter != .all else { return head }
-        return head.filter { filter.admits(mediaType: $0.mediaType, isFavorite: $0.isFavorite) }
-    }
-}
-
-nonisolated struct PhotoKitRecentMediaHeadFetcher: RecentMediaHeadFetching {
-    var observesLibraryChanges: Bool { true }
-
-    func fetchHead(limit: Int) -> [PHAsset] {
-        fetchHead(limit: limit, filter: .all)
-    }
-
-    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = limit
-        options.predicate = filter.predicate
-        let result = PHAsset.fetchAssets(with: options)
-        var fetched: [PHAsset] = []
-        fetched.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in fetched.append(asset) }
-        return fetched
-    }
-}
-
-// ============================================================================
-// MARK: - RecentMediaStripModel
-// ============================================================================
-
 /// Fetches the most recent photos & videos from the photo library and resolves
 /// thumbnails / full assets on demand. Pure photo-library plumbing — no Meeshy
 /// state, so it stays app-side next to the composer that drives it.
@@ -103,8 +54,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     private let fetcher: any RecentMediaHeadFetching
     private let authorizationStatus: () -> PHAuthorizationStatus
     private var fetchLimit = RecentMediaStrip.headSampleCount
-    /// Le filtre de la grille ; en changer relit la tête depuis la première page.
-    private(set) var filter: RecentMediaFilter = .all
+    /// La portée de la grille (puce fixe ou collection, #22445) ; en changer
+    /// relit la tête depuis la première page.
+    private(set) var scope: RecentMediaScope = .filter(.all)
     /// La lecture en cours ; une demande qui arrive pendant elle est
     /// COALESCÉE en une seule relecture à sa fin.
     private var headFetch: Task<Void, Never>?
@@ -138,8 +90,13 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
     /// appelle `requestAccess()`.
     func load(limit: Int = RecentMediaStrip.headSampleCount, filter: RecentMediaFilter = .all) {
-        if filter != self.filter {
-            self.filter = filter
+        load(limit: limit, scope: .filter(filter))
+    }
+
+    func load(limit: Int = RecentMediaStrip.headSampleCount, scope: RecentMediaScope) {
+        if scope != self.scope {
+            self.scope = scope
+            anchor = nil
             fetchLimit = limit
         }
         // Une tête déjà étendue (`extendIfNeeded`) garde sa profondeur à la réouverture.
@@ -160,12 +117,35 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         revalidate()
     }
 
+    /// La fenêtre de la grille commence au premier média créé avant cette
+    /// date (le saut de la poignée de la Galerie, #22445) ; `nil`, la tête.
+    private(set) var anchor: Date?
+
+    /// Un mois tiré sur la poignée que la tête ne porte pas : la grille relit
+    /// une FENÊTRE qui commence à lui — une page, puis les pages suivantes au
+    /// défilement, jamais au-delà de `RecentMediaPaging.ceiling`. Une
+    /// photothèque de 30 000 médias ne fait donc jamais créer plus de 400
+    /// `PHAsset`, et un glissé qui survole vingt mois ne lit que vingt pages
+    /// (coalescées par `revalidate`). `nil` revient à la tête.
+    func anchor(before date: Date?) {
+        guard isActive, !needsAuthorization, date != anchor else { return }
+        anchor = date
+        fetchLimit = RecentMediaStrip.headSampleCount
+        revalidate()
+    }
+
     /// Panneau fermé : plus d'observation de la photothèque, plus de
     /// relecture armée, fenêtre de vignettes relâchée. La tête reste servie
     /// pour la réouverture, que `load()` revalidera.
     func suspend() {
         isActive = false
         needsRefetch = false
+        // Une fenêtre tirée vers le passé ne survit pas à la fermeture : la
+        // réouverture repart de la tête, sur une page.
+        if anchor != nil {
+            anchor = nil
+            fetchLimit = RecentMediaStrip.headSampleCount
+        }
         stopObservingLibrary()
         imageManager.stopCachingImagesForAllAssets()
         cachedIds = []
@@ -216,9 +196,10 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         }
         let fetcher = self.fetcher
         let limit = fetchLimit
-        let filter = self.filter
+        let scope = self.scope
+        let before = anchor
         headFetch = Task(priority: .userInitiated) { [weak self] in
-            let head = await Self.readHead(using: fetcher, limit: limit, filter: filter)
+            let head = await Self.readHead(using: fetcher, limit: limit, scope: scope, before: before)
             guard let self else { return }
             self.apply(head)
             self.headFetch = nil
@@ -233,10 +214,10 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// MainActor sans copie ni boîte.
     @concurrent
     nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int,
-                                             filter: RecentMediaFilter) async -> sending [PHAsset] {
+                                             scope: RecentMediaScope, before: Date?) async -> sending [PHAsset] {
         let interval = signposter.beginInterval("RecentMedia.headFetch")
         defer { signposter.endInterval("RecentMedia.headFetch", interval) }
-        return fetcher.fetchHead(limit: limit, filter: filter)
+        return fetcher.fetchHead(limit: limit, scope: scope, before: before)
     }
 
     private func apply(_ fetched: [PHAsset]) {
@@ -429,6 +410,20 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
             return await resolveVideo(asset)
         }
         return await resolveImage(asset)
+    }
+
+    /// Résout l'asset et le remet à l'hôte, depuis la grille comme depuis
+    /// Récents (#22446) : un hôte LIÉ le reçoit avec son identifiant (photo en
+    /// octets d'origine), les autres en `RecentMediaPick` décodé.
+    func deliver(_ asset: PHAsset, linked: ((RecentMediaAsset) -> Void)?, plain: (RecentMediaPick) -> Void) async -> Bool {
+        if let linked {
+            guard let resolved = await resolveForAttachment(asset) else { return false }
+            linked(resolved)
+            return true
+        }
+        guard let pick = await resolve(asset) else { return false }
+        plain(pick)
+        return true
     }
 
     /// Résout un asset pour la zone d'attachement liée (#9683) : il garde son

@@ -101,9 +101,11 @@ struct ComposerPanelSizedFrame: ViewModifier {
     /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.
     let libraryExpansion: CGFloat?
     let yields: Bool
+    /// La hauteur que laisse le clavier d'un champ DU panneau ; `nil` quand aucun champ du panneau ne l'a.
+    var keyboardCap: CGFloat? = nil
 
     func body(content: Content) -> some View {
-        content.modifier(ComposerPanelFrame(resting: libraryExpansion ?? drag.track.height(from: detent, in: detents),
-                                            yields: yields))
+        let resting = libraryExpansion ?? drag.track.height(from: detent, in: detents)
+        content.modifier(ComposerPanelFrame(resting: keyboardCap.map { min($0, resting) } ?? resting, yields: yields))
     }
 }
