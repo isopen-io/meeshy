@@ -3,7 +3,7 @@
  *
  *   - `GET    /me/stickers` rend la bibliothèque, la plus récemment utilisée d'abord ;
  *   - `POST   /me/stickers` crée un sticker depuis une image (multipart : `file`,
- *     et les champs `origin` et `name` facultatifs) — 201 à la création, 200 quand
+ *     et les champs `origin`, `name` et `semantics` facultatifs) — 201 à la création, 200 quand
  *     la même image était déjà là (elle remonte en tête) ;
  *   - `POST   /me/stickers/:stickerId/use` le remonte en tête quand il part dans un message ;
  *   - `DELETE /me/stickers/:stickerId` le retire, ligne et fichier.
@@ -57,6 +57,18 @@ const stickerDefinitionJsonSchema = {
     animated: { type: 'boolean' },
     createdAt: { type: 'string', format: 'date-time' },
     lastUsedAt: { type: 'string', format: 'date-time' },
+    semantics: {
+      type: 'object',
+      description: 'Ce que le sticker veut dire, gardé quand il a été copié (#22809) — `StickerSemantics`',
+      properties: {
+        templateId: { type: 'string' },
+        slots: { type: 'object', additionalProperties: { type: 'string' } },
+        mood: { type: 'string' },
+        category: { type: 'string' },
+        keywords: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } },
+        titles: { type: 'object', additionalProperties: { type: 'string' } },
+      },
+    },
   },
 } as const;
 
@@ -112,7 +124,22 @@ function ownerId(request: FastifyRequest): string | null {
   return authContext.registeredUser?.id ?? null;
 }
 
-type UploadedSticker = { readonly bytes: Buffer; readonly origin: string | undefined; readonly name: string | undefined };
+type UploadedSticker = {
+  readonly bytes: Buffer;
+  readonly origin: string | undefined;
+  readonly name: string | undefined;
+  readonly semantics: unknown;
+};
+
+/** Le champ `semantics` est un JSON : illisible, il est ignoré — une décoration ne fait jamais refuser le sticker. */
+function semanticsField(raw: string | undefined): unknown {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+}
 
 async function readUpload(request: FastifyRequest): Promise<UploadedSticker | null> {
   const fields: Record<string, string> = {};
@@ -124,7 +151,7 @@ async function readUpload(request: FastifyRequest): Promise<UploadedSticker | nu
       fields[part.fieldname] = part.value;
     }
   }
-  return bytes === null ? null : { bytes, origin: fields['origin'], name: fields['name'] };
+  return bytes === null ? null : { bytes, origin: fields['origin'], name: fields['name'], semantics: semanticsField(fields['semantics']) };
 }
 
 export async function meStickersRoutes(fastify: FastifyInstance, options: MeStickersRoutesOptions = {}) {
@@ -169,7 +196,7 @@ export async function meStickersRoutes(fastify: FastifyInstance, options: MeStic
       schema: {
         description:
           'Crée un sticker depuis une image (#7938) — multipart `file` (PNG, WebP, GIF animé ou JPEG), champs ' +
-          '`origin` (upload · paste · lift · received) et `name` facultatifs. Le type est lu dans les octets ; ' +
+          '`origin` (upload · paste · lift · received), `name` et `semantics` (JSON `StickerSemantics`, #22809) facultatifs. Le type est lu dans les octets ; ' +
           'l’image est ré-encodée, réduite au carré de 512 px, EXIF retiré ; un JPEG devient WebP. 201 à la ' +
           'création ; 200 quand la même image était déjà dans la bibliothèque (elle remonte en tête).',
         tags: ['me', 'stickers'],
@@ -201,6 +228,7 @@ export async function meStickersRoutes(fastify: FastifyInstance, options: MeStic
           bytes: upload.bytes,
           origin: originSchema.parse(upload.origin),
           name: upload.name ?? null,
+          semantics: upload.semantics,
         });
         switch (outcome.kind) {
           case 'created':
