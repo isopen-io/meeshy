@@ -21,14 +21,15 @@ platform :ios do
 
   # #22695 — un client OPAQUE construit sur le poste (apps/ios/scripts/kernel-local.sh)
   # n'a pas de somme de contrôle : il n'entre JAMAIS dans une archive.
-  # Mêmes trois signes que `refuse_local_kernel_client` de meeshy.sh.
+  # Mêmes trois signes que `refuse_local_kernel_client` de meeshy.sh ; le
+  # troisième lit la condition KERNEL_LOCAL, jamais le seul nom du paquet.
   def refuse_local_kernel_client!
     local = File.expand_path("../../../packages/KernelOpaque/.local", __dir__)
     pbxproj = File.expand_path("../Meeshy.xcodeproj/project.pbxproj", __dir__)
     signe =
       if File.exist?(local) then "#{local} existe"
       elsif !ENV["MEESHY_KERNEL_LOCAL"].to_s.empty? then "MEESHY_KERNEL_LOCAL est posé"
-      elsif File.exist?(pbxproj) && File.read(pbxproj).include?("packages/KernelOpaque") then "le pbxproj référence packages/KernelOpaque"
+      elsif File.exist?(pbxproj) && File.read(pbxproj).match?(/\bKERNEL_LOCAL\b/) then "le pbxproj porte la condition KERNEL_LOCAL (mode local)"
       end
     return unless signe
     UI.user_error!("#{signe} : `bash apps/ios/scripts/kernel-local.sh off` avant toute archive")

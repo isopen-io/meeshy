@@ -1203,13 +1203,16 @@ trap cleanup SIGINT SIGTERM
 # #22695 — un client OPAQUE construit sur le poste (scripts/kernel-local.sh on) n'a
 # ni somme de contrôle ni build reproductible : il n'entre JAMAIS dans une archive.
 # Trois signes suffisent, chacun seul : le dossier local, la variable, ou un
-# pbxproj déjà régénéré avec le paquet. Témoin : scripts/check_kernel_local_refusal.sh.
+# pbxproj régénéré en mode local (condition KERNEL_LOCAL — jamais le seul nom du
+# paquet, que la release publiée référencera un jour). Hors de ces voies, la
+# compilation elle-même refuse (#error dans KernelOpaqueProvider.swift).
+# Témoin : scripts/check_kernel_local_refusal.sh.
 refuse_local_kernel_client() {
     local signe=""
     [ -e ../../packages/KernelOpaque/.local ] && signe="packages/KernelOpaque/.local existe"
     [ -z "$signe" ] && [ -n "${MEESHY_KERNEL_LOCAL:-}" ] && signe="MEESHY_KERNEL_LOCAL est posé"
-    [ -z "$signe" ] && grep -q 'packages/KernelOpaque' "$PROJECT/project.pbxproj" 2>/dev/null \
-        && signe="$PROJECT référence packages/KernelOpaque"
+    [ -z "$signe" ] && grep -qw 'KERNEL_LOCAL' "$PROJECT/project.pbxproj" 2>/dev/null \
+        && signe="$PROJECT porte la condition KERNEL_LOCAL (mode local)"
     [ -z "$signe" ] && return 0
     err "Client OPAQUE local détecté ($signe) : aucune archive ne l'embarque."
     err "Jouer \`bash scripts/kernel-local.sh off\` (et retirer MEESHY_KERNEL_LOCAL) avant d'archiver."

@@ -74,13 +74,53 @@ for commande in archive distribute release-check; do
     attendre "$commande : MEESHY_KERNEL_LOCAL posé ⇒ refus" refusé "$(ENV_EN_PLUS=MEESHY_KERNEL_LOCAL=true jouer "$variable" "$commande")"
 
     pbxproj=$(monter "pbxproj-$commande")
-    echo 'relativePath = ../../packages/KernelOpaque;' >> "$pbxproj/apps/ios/Meeshy.xcodeproj/project.pbxproj"
-    attendre "$commande : pbxproj qui référence packages/KernelOpaque ⇒ refus" refusé "$(jouer "$pbxproj" "$commande")"
+    echo 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) KERNEL_LOCAL";' >> "$pbxproj/apps/ios/Meeshy.xcodeproj/project.pbxproj"
+    attendre "$commande : pbxproj régénéré en mode local (KERNEL_LOCAL) ⇒ refus" refusé "$(jouer "$pbxproj" "$commande")"
+
+    release=$(monter "release-$commande")
+    echo 'relativePath = ../../packages/KernelOpaque;' >> "$release/apps/ios/Meeshy.xcodeproj/project.pbxproj"
+    attendre "$commande : pbxproj qui référence le paquet publié, sans KERNEL_LOCAL ⇒ aucun refus" passé "$(jouer "$release" "$commande")"
 done
 
 andp=$(monter "local-andp")
 mkdir -p "$andp/packages/KernelOpaque/.local/KernelOpaqueFFI.xcframework"
 attendre "release --andp : packages/KernelOpaque/.local présent ⇒ refus" refusé "$(jouer "$andp" release --andp)"
+
+echo "Client OPAQUE local — refusé à la COMPILATION hors Debug"
+
+# Une archive lancée hors meeshy.sh et fastlane (Xcode › Product › Archive,
+# `xcodebuild archive` à la main) ne lit aucun des trois signes : c'est le
+# produit lui-même qui refuse. project.kernel-local.yml pose KERNEL_LOCAL, et
+# KernelOpaqueProvider.swift lève `#error` dès que DEBUG manque.
+# xcodegen n'est pas sur le runner ubuntu de `gardes-outillage` : il lit alors
+# le texte de l'inclusion ; sur un poste, la spécification RÉSOLUE.
+if command -v xcodegen >/dev/null; then
+    spec_local=$(MEESHY_KERNEL_LOCAL=true xcodegen dump --type parsed-yaml --spec project.yml 2>/dev/null | grep -cw 'KERNEL_LOCAL' || true)
+    spec_commit=$(env -u MEESHY_KERNEL_LOCAL xcodegen dump --type parsed-yaml --spec project.yml 2>/dev/null | grep -cw 'KERNEL_LOCAL' || true)
+    # L'inclusion AJOUTE une clé : elle ne remplace pas les réglages de la cible.
+    garde_bundle=$(MEESHY_KERNEL_LOCAL=true xcodegen dump --type parsed-yaml --spec project.yml 2>/dev/null | grep -c 'PRODUCT_BUNDLE_IDENTIFIER: me.meeshy.app$' || true)
+    attendre "mode local : la cible garde son identifiant de bundle me.meeshy.app" oui "$([ "${garde_bundle:-0}" -gt 0 ] && echo oui || echo non)"
+else
+    spec_local=$(grep -c 'SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KERNEL_LOCAL"' project.kernel-local.yml || true)
+    spec_commit=$(grep -cw 'KERNEL_LOCAL' project.yml Meeshy.xcodeproj/project.pbxproj | awk -F: '{s+=$2} END {print s+0}' || true)
+fi
+attendre "mode local : le projet pose la condition KERNEL_LOCAL" oui "$([ "${spec_local:-0}" -gt 0 ] && echo oui || echo non)"
+attendre "projet committé : aucune condition KERNEL_LOCAL" non "$([ "${spec_commit:-0}" -gt 0 ] && echo oui || echo non)"
+provider=Meeshy/Features/Kernel/KernelOpaqueProvider.swift
+if command -v xcrun >/dev/null; then swiftc_cmd=(xcrun swiftc)
+elif command -v swiftc >/dev/null; then swiftc_cmd=(swiftc)
+else
+    echo "  ✗ aucun swiftc : la garde de compilation n'est pas jugée" >&2
+    echec=1; swiftc_cmd=(false)
+fi
+compiler() {
+    local diagnostics
+    diagnostics=$("${swiftc_cmd[@]}" -typecheck "$provider" "$@" 2>&1 || true)
+    case "$diagnostics" in *"error: Client OPAQUE construit sur le poste"*) echo refusé ;; *) echo passé ;; esac
+}
+attendre "KERNEL_LOCAL sans DEBUG (Release, archive) ⇒ #error" refusé "$(compiler -DKERNEL_LOCAL)"
+attendre "KERNEL_LOCAL en Debug ⇒ aucun #error" passé "$(compiler -DKERNEL_LOCAL -DDEBUG)"
+attendre "projet committé, Release ⇒ aucun #error" passé "$(compiler)"
 
 [ "$echec" -eq 0 ] && echo "check_kernel_local_refusal: invariants verts." || echo "check_kernel_local_refusal: ÉCHEC" >&2
 exit "$echec"

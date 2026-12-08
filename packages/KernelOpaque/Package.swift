@@ -11,6 +11,11 @@
 // n'est pas publiée, ce paquet n'est référencé par AUCUNE cible de l'app :
 // `MeeshySDK` parle au protocole `KernelOpaqueClient`, et l'app branche
 // `NativeKernelOpaqueClient` (ce paquet) une fois la somme reportée ci-dessous.
+// Le jour de l'activation, `apps/ios/scripts/check_pbxproj_consistency.sh`
+// (qui refuse tout pbxproj committé référençant ce paquet) s'assouplit dans le
+// MÊME lot ; les refus d'archive (meeshy.sh, fastlane) et le `#error` de
+// `KernelOpaqueProvider.swift` lisent la condition `KERNEL_LOCAL`, jamais le nom
+// du paquet, et laissent donc passer la release publiée.
 
 import Foundation
 import PackageDescription

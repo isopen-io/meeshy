@@ -183,8 +183,12 @@ mod tests {
     use super::*;
     use opaque_ke::{CredentialFinalization, CredentialRequest, RegistrationRequest, RegistrationUpload, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup};
 
-    fn server_round(password: &str, wrong: Option<&str>) -> (String, Option<String>) {
+    /// Inscription auprès d'un serveur, puis connexion. `login_on_another_server`
+    /// mène la connexion contre un serveur au `ServerSetup` DIFFÉRENT (autre clé
+    /// OPRF, autre clé statique) qui sert pourtant l'enregistrement d'origine.
+    fn server_round(password: &str, wrong: Option<&str>, login_on_another_server: bool) -> (String, Option<String>) {
         let setup = ServerSetup::<KernelCipherSuite>::new(&mut OsRng);
+        let login_setup = if login_on_another_server { ServerSetup::<KernelCipherSuite>::new(&mut OsRng) } else { setup.clone() };
         let cred = b"kernel:vault:1:VAULT";
         let reg = start_registration(password.into()).unwrap();
         let req = RegistrationRequest::deserialize(&B64.decode(&reg.registration_request).unwrap()).unwrap();
@@ -196,7 +200,7 @@ mod tests {
         let login = start_login(attempt.into()).unwrap();
         let creq = CredentialRequest::deserialize(&B64.decode(&login.start_login_request).unwrap()).unwrap();
         let params = ServerLoginParameters { context: None, identifiers: identifiers() };
-        let started = ServerLogin::start(&mut OsRng, &setup, Some(record), creq, cred, params).unwrap();
+        let started = ServerLogin::start(&mut OsRng, &login_setup, Some(record), creq, cred, params).unwrap();
         let done = finish_login(attempt.into(), login.client_login_state, B64.encode(started.message.serialize())).unwrap();
         let export = done.as_ref().map(|d| d.export_key.clone());
         if let Some(d) = done {
@@ -208,21 +212,31 @@ mod tests {
 
     #[test]
     fn same_code_same_export_key() {
-        let (registered, login) = server_round("483920", None);
+        let (registered, login) = server_round("483920", None, false);
         assert_eq!(Some(registered), login);
     }
 
     #[test]
     fn wrong_code_yields_none() {
-        let (_, login) = server_round("483920", Some("483921"));
+        let (_, login) = server_round("483920", Some("483921"), false);
         assert!(login.is_none());
     }
 
-    /// Réponse bien formée d'un AUTRE serveur `@serenity-kit/opaque` 1.1.0, même
-    /// code : elle se désérialise, le MAC serveur échoue, et le client rend `None`
-    /// sans erreur. Même fixture que `KernelOpaqueProviderTests` (iOS).
+    /// Le bon code, mais la connexion est servie par un serveur qui n'est pas
+    /// celui de l'inscription (autre `ServerSetup`) : le client le refuse en
+    /// rendant `None`, sans exporter de clé et sans erreur.
     #[test]
-    fn well_formed_response_from_another_server_yields_none_without_error() {
+    fn right_code_against_a_server_with_another_setup_yields_none() {
+        let (_, login) = server_round("483920", None, true);
+        assert!(login.is_none());
+    }
+
+    /// Réponse bien formée mais calculée pour une AUTRE requête (fixture figée
+    /// `@serenity-kit/opaque` 1.1.0) : elle se désérialise, le MAC serveur ne
+    /// correspond pas à cette requête, et le client rend `None` sans erreur.
+    /// Même fixture que `KernelOpaqueProviderTests` (iOS).
+    #[test]
+    fn well_formed_response_to_another_request_yields_none_without_error() {
         const FOREIGN: &str = "BgPse4V-n0GcvgFLYut8prkKVyilAZyUAMJ9vBlqFgOiSaPhXLX6CTAjfbN1lwLvNV2-LMNACWFvnObkXc1EwmszjhRSNz7VRP5QarinssukTI-ZVY3UcWg65ZEpbmRY_fnuMeB7SCxcGm96GCcuqtTaI0zDhUmHGjCfJb3ESsTLqCYvine8Fpd90NdoDnpRU6DsZnvLK_XTDT3djq_8JzO_xuP01x25mkVyah0F9MZl6O97EAtDlZhGsZhzityKshoH_0LBG-x_LZm7WjAxdEN-TJTr0g3qrc39ScB8_UEaDt6669iVEzm_TpN9G5CJCmbi-lrpi9zCwGJXdOfETdijdsnotPrWJyyAzVUdRmslgBwrJaVuKvexQBby_WXJXoBJvkDXkfd66MznaUrj5bEkYpuMX1oc508imZmhBSE";
         assert!(CredentialResponse::<KernelCipherSuite>::deserialize(&B64.decode(FOREIGN).unwrap()).is_ok());
         let login = start_login("correct-horse-7".into()).unwrap();

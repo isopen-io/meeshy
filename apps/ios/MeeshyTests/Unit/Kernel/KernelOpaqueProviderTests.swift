@@ -28,18 +28,20 @@ final class KernelOpaqueProviderTests: XCTestCase {
         XCTAssertFalse(started.state.isEmpty)
     }
 
-    /// Une réponse BIEN FORMÉE (320 octets, points Ristretto valides), servie par
-    /// un AUTRE serveur `@serenity-kit/opaque` pour le même code : elle se
-    /// désérialise, puis l'enveloppe et le MAC serveur ne se vérifient pas. Le
-    /// client doit rendre `nil` SANS lever d'erreur — c'est ce `nil` qui déclare
-    /// l'abandon et fait compter l'échec. Aucun `try?` : une erreur ferait tomber
-    /// le témoin au lieu de le faire passer. Fixture produite par
-    /// `@serenity-kit/opaque` 1.1.0 (createSetup neuf, identité `meeshy-kernel`).
-    func test_nativeClient_finishLogin_withAWellFormedResponseFromAnotherServer_returnsNilWithoutThrowing() async throws {
+    /// Une réponse BIEN FORMÉE (320 octets, points Ristretto valides) mais
+    /// calculée pour une AUTRE requête que celle de ce `startLogin` (fixture
+    /// figée) : elle se désérialise, puis l'enveloppe et le MAC serveur ne se
+    /// vérifient pas. Le client doit rendre `nil` SANS lever d'erreur — c'est ce
+    /// `nil` qui déclare l'abandon et fait compter l'échec. Aucun `try?` : une
+    /// erreur ferait tomber le témoin au lieu de le faire passer. Le refus d'un
+    /// serveur au `ServerSetup` différent, lui, est exercé dynamiquement côté
+    /// Rust (`right_code_against_a_server_with_another_setup_yields_none`).
+    /// Fixture produite par `@serenity-kit/opaque` 1.1.0 (identité `meeshy-kernel`).
+    func test_nativeClient_finishLogin_withAWellFormedResponseToAnotherRequest_returnsNilWithoutThrowing() async throws {
         guard let client = KernelOpaqueProvider.current else { throw XCTSkip("client OPAQUE non embarqué dans ce build") }
         let login = try await client.startLogin(code: "correct-horse-7")
-        XCTAssertEqual(Data(base64URLOrStandard: Self.foreignServerLoginResponse)?.count, 320)
-        let outcome = try await client.finishLogin(code: "correct-horse-7", state: login.state, response: Self.foreignServerLoginResponse)
+        XCTAssertEqual(Data(base64URLOrStandard: Self.staleLoginResponse)?.count, 320)
+        let outcome = try await client.finishLogin(code: "correct-horse-7", state: login.state, response: Self.staleLoginResponse)
         XCTAssertNil(outcome)
     }
 
@@ -53,7 +55,7 @@ final class KernelOpaqueProviderTests: XCTestCase {
         } catch {}
     }
 
-    private static let foreignServerLoginResponse =
+    private static let staleLoginResponse =
         "BgPse4V-n0GcvgFLYut8prkKVyilAZyUAMJ9vBlqFgOiSaPhXLX6CTAjfbN1lwLvNV2-LMNACWFvnObkXc1EwmszjhRSNz7VRP5QarinssukTI-ZVY3UcWg65ZEpbmRY_fnuMeB7SCxcGm96GCcuqtTaI0zDhUmHGjCfJb3ESsTLqCYvine8Fpd90NdoDnpRU6DsZnvLK_XTDT3djq_8JzO_xuP01x25mkVyah0F9MZl6O97EAtDlZhGsZhzityKshoH_0LBG-x_LZm7WjAxdEN-TJTr0g3qrc39ScB8_UEaDt6669iVEzm_TpN9G5CJCmbi-lrpi9zCwGJXdOfETdijdsnotPrWJyyAzVUdRmslgBwrJaVuKvexQBby_WXJXoBJvkDXkfd66MznaUrj5bEkYpuMX1oc508imZmhBSE"
 }
 
