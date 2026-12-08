@@ -102,18 +102,26 @@ describe('deux moitiés envoyées par deux personnes', () => {
     return { visible: thread.visible.map((m) => m.id), fused: thread.fusions.has('m2') };
   };
 
+  test('une moitié protégée et ouverte garde sa rangée et ses protections : la fusion paraît sur celle de qui complète', () => {
+    const [a, b] = halves({ ephemeralDuration: 30, expiresAt: new Date(NOW + 30_000) });
+    const thread = stickerDuoThread([a!, b!], index, 'en', 'u-carol', nothingRevealed);
+    expect(thread.visible.map((m) => m.id)).toEqual(['m1', 'm2']);
+    expect(thread.visible[1]?.replyToId).toBe('m1');
+    expect(thread.fusions.has('m2')).toBe(true);
+  });
+
   test('une moitié à vue unique pas encore ouverte reste à sa place, et le complément reste une moitié', () => {
     expect(fusedFor(halves({ isViewOnce: true }), 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
   });
 
   test('ouverte après l’envoi du complément, la moitié à vue unique fusionne', () => {
-    expect(fusedFor(halves({ isViewOnce: true, viewOnceCount: 1 }), 'u-carol')).toEqual({ visible: ['m2'], fused: true });
+    expect(fusedFor(halves({ isViewOnce: true, viewOnceCount: 1 }), 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: true });
   });
 
   test('une moitié floutée ne fusionne qu’une fois révélée par le lecteur', () => {
     const messages = halves({ isBlurred: true });
     expect(fusedFor(messages, 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
-    expect(fusedFor(messages, 'u-carol', { now: NOW, revealedOnce: new Set(['m1']) })).toEqual({ visible: ['m2'], fused: true });
+    expect(fusedFor(messages, 'u-carol', { now: NOW, revealedOnce: new Set(['m1']) })).toEqual({ visible: ['m1', 'm2'], fused: true });
   });
 
   test('une moitié éphémère encore vivante fusionne ; échue, elle ne fusionne plus', () => {
