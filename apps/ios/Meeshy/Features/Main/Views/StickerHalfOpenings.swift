@@ -13,7 +13,7 @@ import MeeshySDK
 /// | la moitié | ouverte par ce lecteur |
 /// |---|---|
 /// | supprimée | jamais : elle ne s'apparie même pas |
-/// | à vue unique | jamais ici : elle s'ouvre en plein écran puis son contenu est purgé, il ne reste rien à réunir |
+/// | à vue unique, elle ou une de ses pièces | jamais ici : elle s'ouvre en plein écran puis son contenu est purgé, il ne reste rien à réunir |
 /// | la sienne | toujours |
 /// | floutée, elle ou une de ses pièces | dès qu'il a levé le flou une fois dans la session (`BlurRevealMemory`) |
 /// | éphémère encore vivante, ou sans protection | oui |
@@ -56,12 +56,13 @@ nonisolated extension StickerHalfOpenings.Half {
 
     /// Une ligne du fil.
     init(record: MessageRecord) {
+        let protections = record.declaredProtections
         self.init(
             ids: Self.ids(serverId: record.serverId, localId: record.localId),
             senderId: record.senderId,
             isDeleted: record.deletedAt != nil,
-            holdsViewOnce: record.holdsViewOnce,
-            isBlurred: record.holdsBlur
+            holdsViewOnce: protections.contains(.viewOnce),
+            isBlurred: protections.contains(.blurred)
         )
     }
 
@@ -83,17 +84,20 @@ nonisolated extension StickerHalfOpenings.Half {
 
 nonisolated extension MessageRecord {
 
-    /// La ligne porte-t-elle un flou, au niveau du message ou d'une de ses pièces ? Même verdict que
-    /// `MeeshyMessage.holdsBlur`, lu sur la ligne sans la décoder.
-    var holdsBlur: Bool {
-        if effectFlags & MessageEffectFlags.blurred.rawValue != 0 { return true }
+    /// Les protections que la ligne déclare : celles du message, une vue unique déjà ouverte, et celles de chaque
+    /// pièce, par son champ OU par ses seuls drapeaux (une charge qui ne pose que les drapeaux reste protégée).
+    /// Lu sur la ligne sans la décoder ; le même verdict que `MeeshyMessage.holdsViewOnce` et `holdsBlur`.
+    var declaredProtections: MessageEffectFlags {
+        let opened: MessageEffectFlags = viewOnceOpenedAt == nil ? [] : .viewOnce
+        let ofMessage = MessageEffectFlags(rawValue: effectFlags).intersection(.lifecycleMask).union(opened)
         guard let attachmentsJson,
               let pieces = try? JSONSerialization.jsonObject(with: attachmentsJson) as? [[String: Any]]
-        else { return false }
-        return pieces.contains { piece in
-            if (piece["isBlurred"] as? Bool) == true { return true }
-            guard let flags = (piece["effectFlags"] as? NSNumber)?.uint32Value else { return false }
-            return flags & MessageEffectFlags.blurred.rawValue != 0
+        else { return ofMessage }
+        return pieces.reduce(ofMessage) { found, piece in
+            let flags = MessageEffectFlags(rawValue: (piece["effectFlags"] as? NSNumber)?.uint32Value ?? 0)
+            let viewOnce: MessageEffectFlags = (piece["isViewOnce"] as? Bool) == true ? .viewOnce : []
+            let blurred: MessageEffectFlags = (piece["isBlurred"] as? Bool) == true ? .blurred : []
+            return found.union(flags.intersection(.lifecycleMask)).union(viewOnce).union(blurred)
         }
     }
 }

@@ -283,19 +283,35 @@ final class StickerFusionPlacementTests: XCTestCase {
         XCTAssertTrue(protected.isBlurred)
     }
 
-    func test_halfOfARecord_aBlurredPieceBlursTheHalf() {
-        let pieces: [(json: String, blurred: Bool)] = [
-            (#"[{"id":"a1","isBlurred":true}]"#, true),
-            (#"[{"id":"a1","effectFlags":2}]"#, true),
-            (#"[{"id":"a1","isBlurred":false,"effectFlags":256}]"#, false),
-            (#"[{"id":"a1"}]"#, false),
+    func test_halfOfARecord_aProtectedPieceProtectsTheHalf_byItsFieldOrByItsFlagsAlone() {
+        let pieces: [(json: String, blurred: Bool, viewOnce: Bool)] = [
+            (#"[{"id":"a1","isBlurred":true}]"#, true, false),
+            (#"[{"id":"a1","effectFlags":2}]"#, true, false),
+            (#"[{"id":"a1","isViewOnce":true}]"#, false, true),
+            (#"[{"id":"a1","effectFlags":4}]"#, false, true),
+            (#"[{"id":"a1"},{"id":"a2","effectFlags":6}]"#, true, true),
+            (#"[{"id":"a1","isBlurred":false,"isViewOnce":false,"effectFlags":256}]"#, false, false),
+            (#"[{"id":"a1"}]"#, false, false),
         ]
         for piece in pieces {
             let half = StickerHalfOpenings.Half(
                 record: Self.record("m1", sender: "alice", template: Self.calin.a, attachmentsJson: piece.json))
 
             XCTAssertEqual(half.isBlurred, piece.blurred, piece.json)
+            XCTAssertEqual(half.holdsViewOnce, piece.viewOnce, piece.json)
         }
+    }
+
+    func test_place_aHalfWhosePieceIsViewOnceByItsFlagsAlone_neverFuses() {
+        let records = [
+            Self.record(
+                "m1", sender: "alice", template: Self.calin.a, serverId: "s1",
+                attachmentsJson: #"[{"id":"a1","effectFlags":4}]"#),
+            Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2"),
+        ]
+
+        XCTAssertTrue(place(records, openings: Self.reader("carol", revealed: ["s1", "m1"])).fusions.isEmpty)
+        XCTAssertTrue(place(records, openings: Self.reader("alice")).fusions.isEmpty)
     }
 
     func test_place_aHalfWhosePieceIsBlurred_waitsForItsRevealToo() {
