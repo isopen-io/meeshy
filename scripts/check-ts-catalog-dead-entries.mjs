@@ -545,6 +545,9 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
+  // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
+  'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
   // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
   'me.kernel': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelAttempts': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },

@@ -10,6 +10,8 @@ import {
   BUILTIN_STICKER_PACKS,
   STICKER_KINDS,
   STICKER_PACK_AUTHOR_MEESHY,
+  publishedStickerPackCombinations,
+  storedStickerPackCombinations,
   type StickerKind,
   type StickerPackDetail,
   type StickerPackItem,
@@ -56,6 +58,8 @@ export type StickerPackRow = {
   readonly status: string;
   readonly reviewNote: string | null;
   readonly installCount: number;
+  /** Les combinaisons déclarées par le pack (#22861), telles que gardées ; absentes sur un pack d'avant ce lot. */
+  readonly combinations?: Prisma.JsonValue | null;
   readonly items: readonly StickerItemRow[];
 };
 
@@ -91,7 +95,8 @@ function filmOf(row: StickerItemRow, status: string): StickerPackItemFilm | null
   return { ...measures, fileUrl: row.filmPath, ...(status === 'approved' ? { src } : {}) };
 }
 
-function toItem(row: StickerItemRow, status: string): StickerPackItem {
+/** Un sticker tel qu'il est servi : son image, et son film s'il en a un. Les adresses du magasin ne sont annoncées que pour un pack publié. */
+export function stickerPackItem(row: StickerItemRow, status: string): StickerPackItem {
   const asset = assetOf(row, status);
   const film = filmOf(row, status);
   return {
@@ -113,6 +118,7 @@ function toItem(row: StickerItemRow, status: string): StickerPackItem {
 export function stickerPackDetail(row: StickerPackRow, installed: boolean, viewer?: PackViewer, publisher?: PackPublisherRef): StickerPackDetail {
   const cover = row.items[0] === undefined ? null : assetOf(row.items[0], row.status);
   const ownView = viewer !== undefined && (viewer.userId === row.submitterId || viewer.canModerate);
+  const combinations = publishedStickerPackCombinations(row.slug, storedStickerPackCombinations(row.combinations));
   return {
     slug: row.slug,
     name: row.name,
@@ -126,7 +132,8 @@ export function stickerPackDetail(row: StickerPackRow, installed: boolean, viewe
     coverUrl: row.items[0]?.filePath ?? null,
     installed,
     installCount: row.installCount,
-    items: row.items.map((item) => toItem(item, row.status)),
+    items: row.items.map((item) => stickerPackItem(item, row.status)),
+    ...(combinations.length === 0 ? {} : { combinations }),
     ...(cover === null ? {} : { cover }),
     ...(ownView ? { reviewNote: row.reviewNote } : {}),
   };

@@ -103,6 +103,8 @@ La liste rendue est plafonnée à 24 refus, et le travail est borné : un film h
 
 Le film d'une fusion a deux temps : une **entrée** jouée une fois, où les deux moitiés se rejoignent, puis la **boucle**. Le repère `boucle` dit où la boucle commence. Sans repère, tout le film est la boucle. Voir `docs/product/stickers-a-deux.md`.
 
+Un pack dit lui-même quels stickers se complètent : son manifeste déclare `combinations: [{ key, a, b, fusion }]`, trois clés de stickers du pack par combinaison (#22861). Le dépôt est refusé, avec l'endroit fautif, si un rôle ne nomme aucun sticker du pack, si la fusion est l'une de ses moitiés ou un Instant, si une clé est prise deux fois, ou si deux stickers sont déjà réunis. Une fois le pack publié, ses combinaisons rejoignent la table servie à tous les lecteurs (`GET /api/v1/sticker-combinations`). La grammaire et ses refus sont décrits dans `docs/product/stickers-a-deux.md`, § « Ce qu'un créateur déclare ».
+
 ## Le dépôt : ce que la passerelle reçoit, et ce qu'elle garde
 
 Un pack se propose par `POST /api/v1/sticker-packs/submissions` (multipart) : le manifeste, une image par sticker et, pour un sticker animé, **le JSON de son film**.

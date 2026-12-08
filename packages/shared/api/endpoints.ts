@@ -75,6 +75,7 @@ import * as socketioGroup from './endpoints/socketio.js';
 import * as soundsGroup from './endpoints/sounds.js';
 import * as staticGroup from './endpoints/static.js';
 import * as statusMetricsGroup from './endpoints/status-metrics.js';
+import * as stickerCombinationsGroup from './endpoints/sticker-combinations.js';
 import * as stickerPacksGroup from './endpoints/sticker-packs.js';
 import * as storiesGroup from './endpoints/stories.js';
 import * as syncGroup from './endpoints/sync.js';
@@ -142,6 +143,7 @@ export const API_ENDPOINTS = {
   sounds: soundsGroup,
   static: staticGroup,
   statusMetrics: statusMetricsGroup,
+  stickerCombinations: stickerCombinationsGroup,
   stickerPacks: stickerPacksGroup,
   stories: storiesGroup,
   sync: syncGroup,
@@ -825,6 +827,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/static/:filename',
   '/api/v1/status-metrics',
   '/api/v1/status-metrics/reset',
+  '/api/v1/sticker-combinations',
   '/api/v1/sticker-packs',
   '/api/v1/sticker-packs/:slug',
   '/api/v1/sticker-packs/:slug/install',
@@ -1603,6 +1606,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/static/:filename': ['GET'],
   '/api/v1/status-metrics': ['GET'],
   '/api/v1/status-metrics/reset': ['POST'],
+  '/api/v1/sticker-combinations': ['GET'],
   '/api/v1/sticker-packs': ['GET'],
   '/api/v1/sticker-packs/:slug': ['GET'],
   '/api/v1/sticker-packs/:slug/install': ['PUT', 'DELETE'],

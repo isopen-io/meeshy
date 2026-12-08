@@ -144,6 +144,7 @@ import { meStarredMessagesRoutes } from './me/starred-messages';
 import { meContentsSummaryRoutes } from './me/contents-summary';
 import { meStickersRoutes } from './me/stickers';
 import { stickerPacksRoutes } from './sticker-packs';
+import { stickerCombinationsRoutes } from './sticker-combinations';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
 import { captureFramePacksRoutes } from './packs-capture-frame';
 import { lensPacksRoutes } from './packs-lens';
@@ -373,6 +374,10 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // Les packs de stickers (#9141) — boutique, installation, proposition par
   // des tiers et modération. Montage AUTONOME, même patron que `me-stickers`.
   { name: 'sticker-packs', prefix: `${API_PREFIX}/sticker-packs`, module: stickerPacksRoutes },
+  // La table des combinaisons des packs publiés (#22861) — ce que lit un client
+  // pour afficher la fusion de deux moitiés d'un pack de créateur. Préfixe
+  // distinct de `/sticker-packs/` pour ne jamais croiser un segment `:slug`.
+  { name: 'sticker-combinations', prefix: `${API_PREFIX}/sticker-combinations`, module: stickerCombinationsRoutes },
   // Les packs de cadres de gloire (#10148, LP0) — le MÊME moteur que les
   // stickers, sur la spec `glory-frame` : un montage PAR DOMAINE, jamais un
   // `:domain`. Registre VIDE jusqu'au L3 (boutique `[]`, installation 404).

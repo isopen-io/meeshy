@@ -62,21 +62,30 @@ Celui qui est invité à compléter une moitié se voit alors proposer tous les 
 
 ## Ce qu'un créateur déclare
 
-Un pack déclare ses combinaisons à côté de ses stickers. Chacune nomme trois stickers par leur identifiant :
+Un pack déclare ses combinaisons à côté de ses stickers, dans le manifeste de sa proposition. Chacune nomme trois stickers **du pack** par leur clé :
 
 ```json
 {
+  "slug": "ours",
+  "items": [
+    { "key": "calin-a", "title": "Bras ouverts", "emoji": "🧸", "kind": "static", "asset": "calin-a.png" },
+    { "key": "calin-b", "title": "J'arrive", "emoji": "🧸", "kind": "static", "asset": "calin-b.png" },
+    { "key": "calin-entier", "title": "Câlin d'ours", "emoji": "🧸", "kind": "cinematic", "asset": "calin-entier.png", "film": "calin-entier.json" }
+  ],
   "combinations": [
-    { "key": "ours.calin", "a": "cat.animes.duo-calin-a", "b": "ours.calin-ours", "fusion": "ours.calin-entier" }
+    { "key": "calin", "a": "calin-a", "b": "calin-b", "fusion": "calin-entier" }
   ]
 }
 ```
 
-- `fusion` est **toujours** un sticker du pack qui déclare : le créateur propose le résultat.
-- `a` et `b` peuvent être des stickers du pack, ou des stickers déjà publiés par quelqu'un d'autre.
-- `key` commence par le nom du pack, pour qu'aucun créateur ne prenne la clé d'un autre.
+- `key` est le nom de la combinaison **dans le pack**. Elle est publiée sous `<nom du pack>.<key>` (ici `ours.calin`) : aucun créateur ne peut prendre la clé d'un autre, et il n'a pas à y penser.
+- `a`, `b` et `fusion` sont des clés de stickers du pack. Ils sont publiés par leur identifiant de message, `pack.<nom du pack>.<clé>`.
+- `fusion` est **toujours** un sticker du pack qui déclare : le créateur propose le résultat. Ce ne peut pas être un Instant, puisque personne ne l'envoie et que personne n'écrirait donc son texte.
+- Un pack déclare au plus 40 combinaisons.
 
-La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT une fusion n'a pas besoin de posséder le pack qui la propose : il voit le résultat. Seul celui qui ENVOIE la moitié d'un créateur doit la posséder.
+C'est l'état livré par #22861 : un pack réunit **ses** stickers. Nommer dans `a` ou `b` un sticker déjà publié par quelqu'un d'autre (une moitié Meeshy, la moitié d'un autre créateur) est le lot #22874 ; il attend la décision sur le consentement du premier créateur (#22876). La grammaire le prévoit : une clé de sticker ne contient pas de point, un identifiant publié en contient.
+
+La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT une fusion n'a pas besoin de posséder le pack qui la propose : il voit le résultat. Seul celui qui ENVOIE la moitié d'un créateur doit la posséder. Les combinaisons du catalogue Meeshy sont publiées dans un fichier (`combinations.json`) ; celles des packs de créateurs **publiés** sont servies par la passerelle, `GET /api/v1/sticker-combinations`, dans l'ordre de publication des packs, chacune avec le sticker entier qu'elle affiche (son image, et son film s'il en a un). Un pack en attente ou refusé n'y entre pas.
 
 ### Ce qui est refusé, et pourquoi
 
@@ -86,8 +95,10 @@ La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT un
 | deux stickers déjà réunis, dans un sens ou dans l'autre | deux stickers n'ont qu'une fusion, sinon deux lecteurs pourraient voir deux résultats |
 | une fusion qui serait l'une de ses moitiés | la réunion doit afficher autre chose que ce qu'on a envoyé |
 | une clé ou un identifiant mal formés | la table se lit par des machines |
+| un rôle qui ne nomme aucun sticker du pack | une combinaison incomplète ne fusionnerait jamais |
+| une fusion Instant | personne n'envoie la fusion, donc personne n'écrirait son texte |
 
-La première combinaison publiée l'emporte. Ces refus sont rendus au créateur au dépôt, avec leur raison, jamais découverts en conversation.
+La première combinaison publiée l'emporte. Ces refus sont rendus au créateur au dépôt, avec leur raison et l'endroit du manifeste qui les porte (`combinations.0.b`), jamais découverts en conversation. C'est le même validateur dans l'outil de dépôt et dans la passerelle (`validateStickerPackManifest`), et il juge par la table que lisent les clients.
 
 ## La taille en conversation
 
@@ -159,6 +170,8 @@ Ces points sont des décisions de produit, portées par l'issue #22876, qui fait
 | la table des combinaisons | `packages/shared/utils/sticker-combinations.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerCombinations.swift` |
 | la table publiée aux clients qui LISENT une conversation | `apps/web/public/stickers/catalogue/combinations.json`, tirée de `core.json` par `apps/web/scripts/catalogue-combinations.ts` et gardée par son témoin |
 | les combinaisons du catalogue Meeshy | les entrées `u: { key, role }` de `apps/web/public/stickers/catalogue/core.json` |
+| les combinaisons d'un pack de créateur | le champ `combinations` du manifeste (`packages/shared/types/sticker-pack.ts` : `validateStickerPackManifest`, `publishedStickerPackCombinations`), gardé sur `StickerPack.combinations` |
+| la table des packs publiés, servie aux lecteurs | `GET /api/v1/sticker-combinations` (`services/gateway/src/routes/sticker-combinations.ts`, `services/gateway/src/services/packs/stickerPackCombinations.ts`) |
 | la taille en conversation | `packages/shared/utils/sticker-size.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerSize.swift` |
 | ce que le fil iOS pose | `apps/ios/Meeshy/Features/Main/Views/StickerFusionPlacement.swift` |
 | les films, dont ceux des fusions | `apps/web/public/stickers/catalogue/films/`, index `films.json` |

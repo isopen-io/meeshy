@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 964,
+  "routeCount": 965,
   "routes": [
     {
       "method": "DELETE",
@@ -6605,6 +6605,20 @@
       "path": "/api/v1/status-metrics",
       "module": "maintenanceRoutes",
       "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-combinations",
+      "module": "stickerCombinationsRoutes",
+      "mountPrefix": "/api/v1/sticker-combinations",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",
