@@ -26,3 +26,6 @@ export const ComposerStickerSheet = lazy(() =>
     import('@/lib/i18n-sticker-packs-catalog').then((m) => m.loadStickerPacksCatalog(currentInterfaceLanguage())),
   ]).then(([m]) => ({ default: m.ComposerStickerSheet })),
 );
+
+/** LES GIF DU (+) (#22997) — chargés au premier toucher de la tuile, comme les stickers. */
+export const ComposerGifSheet = lazy(() => import('./composer-gif-sheet').then((m) => ({ default: m.ComposerGifSheet })));

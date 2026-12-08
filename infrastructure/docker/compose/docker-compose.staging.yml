@@ -510,6 +510,8 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:-noreply@meeshy.me}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Meeshy Staging}
       - BREVO_API_KEY=${BREVO_API_KEY:-}
+      # Recherche de GIF (#22996) : sans clé, /api/v1/gifs répond 503 GIFS_UNAVAILABLE.
+      - KLIPY_API_KEY=${KLIPY_API_KEY:-}
     volumes:
       - gateway_staging_uploads:/app/uploads
       - gateway_staging_sounds:/app/sounds

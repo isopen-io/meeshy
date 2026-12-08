@@ -47,6 +47,22 @@ const TEMPLATE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 const SLOT_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
 const CATEGORY_PATTERN = /^[a-z0-9-]+$/;
 
+/** Ce qu'on a répondu à un sticker pour en construire un nouveau (#22982). */
+export const STICKER_REPLY_KINDS = ['text', 'emoji', 'sticker', 'image', 'video'] as const;
+export type StickerReplyKind = (typeof STICKER_REPLY_KINDS)[number];
+export const isStickerReplyKind = (value: unknown): value is StickerReplyKind =>
+  typeof value === 'string' && (STICKER_REPLY_KINDS as readonly string[]).includes(value);
+
+/**
+ * Un sticker CONSTRUIT sur l'appareil à partir d'un sticker et de sa réponse
+ * (#22982) : le genre de la réponse et le gabarit d'origine quand il en a un.
+ * Aucun nom d'auteur : un texte libre que personne ne relit ne se garde pas.
+ */
+export type StickerComposition = {
+  readonly replyKind: StickerReplyKind;
+  readonly originTemplateId?: string;
+};
+
 export type StickerSemantics = {
   readonly templateId?: string;
   readonly slots?: Readonly<Record<string, string>>;
@@ -55,6 +71,7 @@ export type StickerSemantics = {
   readonly keywords?: Partial<Readonly<Record<StickerCatalogueLanguage, readonly string[]>>>;
   readonly titles?: Partial<Readonly<Record<StickerCatalogueLanguage, string>>>;
   readonly duo?: StickerDuo;
+  readonly composition?: StickerComposition;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -95,6 +112,12 @@ function parseDuo(value: unknown): StickerDuo | null {
   return key !== null && CATEGORY_PATTERN.test(key) && isStickerDuoRole(role) ? { key, role } : null;
 }
 
+function parseComposition(value: unknown): StickerComposition | null {
+  if (!isRecord(value) || !isStickerReplyKind(value['replyKind'])) return null;
+  const originTemplateId = parseTemplateId(value['originTemplateId']);
+  return { replyKind: value['replyKind'], ...(originTemplateId === null ? {} : { originTemplateId }) };
+}
+
 const readKeywords = (raw: unknown): readonly string[] | null => {
   if (!Array.isArray(raw)) return null;
   const kept = [...new Set(raw.flatMap((item) => {
@@ -118,6 +141,7 @@ export function parseStickerSemantics(input: unknown): StickerSemantics | null {
   const keywords = perLanguage(input['keywords'], readKeywords);
   const titles = perLanguage(input['titles'], (raw) => cleanText(raw, L.maxTitleLength));
   const duo = parseDuo(input['duo']);
+  const composition = parseComposition(input['composition']);
   const semantics: StickerSemantics = {
     ...(templateId === null ? {} : { templateId }),
     ...(slots === null ? {} : { slots }),
@@ -126,6 +150,7 @@ export function parseStickerSemantics(input: unknown): StickerSemantics | null {
     ...(keywords === null ? {} : { keywords }),
     ...(titles === null ? {} : { titles }),
     ...(duo === null ? {} : { duo }),
+    ...(composition === null ? {} : { composition }),
   };
   return Object.keys(semantics).length === 0 ? null : semantics;
 }
