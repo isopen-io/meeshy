@@ -17,6 +17,7 @@ import { sendError, sendInternalError, sendSuccess } from '../../utils/response.
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { validatePagination } from '../../utils/pagination';
 import { NOT_DELETED } from '../../services/posts/softDelete';
+import { copiesAnotherOnesWork } from '../../services/posts/copyMarker';
 
 const logger = enhancedLogger.child({ module: 'MediaLibrary' });
 
@@ -31,6 +32,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
   fastify.get('/media-library', { preValidation: [fastify.authenticate] }, async (request: FastifyRequest, reply: FastifyReply) => {
     const ctx = (request as unknown as UnifiedAuthRequest).authContext;
     if (!ctx?.isAuthenticated || !ctx.registeredUser) return sendError(reply, 401, 'Authentication required', { code: 'UNAUTHORIZED' });
+    const viewerId = ctx.registeredUser.id;
     const q = (request.query ?? {}) as Record<string, unknown>;
     const kind = mediaLibraryKind(q.kind);
     if (!kind) return sendError(reply, 400, 'kind must be story, reel or post', { code: 'INVALID_KIND' });
@@ -40,7 +42,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
     try {
       const posts = await fastify.prisma.post.findMany({
         where: {
-          authorId: ctx.registeredUser.id,
+          authorId: viewerId,
           type: KIND_TO_TYPE[kind],
           deletedAt: NOT_DELETED,
           ...(cursor ? { id: { lt: cursor } } : {}),
@@ -72,7 +74,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
             createdAt: post.createdAt.toISOString(),
             mediaIndex: index,
             mediaCount: post.media.length,
-            ...(post.snapshotAuthorId ? { copiesEphemeralSource: true } : {}),
+            ...(copiesAnotherOnesWork({ snapshotAuthorId: post.snapshotAuthorId, authorId: viewerId }) ? { copiesEphemeralSource: true } : {}),
           },
         }))
       );

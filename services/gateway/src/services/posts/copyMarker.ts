@@ -16,12 +16,26 @@
  * retire à son heure.
  */
 
-type CopyRow = { readonly snapshotAuthorId?: unknown };
+type CopyRow = { readonly snapshotAuthorId?: unknown; readonly authorId?: unknown; readonly author?: unknown };
 
-const copies = (row: CopyRow): boolean => typeof row.snapshotAuthorId === 'string' && row.snapshotAuthorId.length > 0;
+const authorOf = (row: CopyRow): string | undefined => {
+  if (typeof row.authorId === 'string') return row.authorId;
+  const author = row.author;
+  return author !== null && typeof author === 'object' && typeof (author as { id?: unknown }).id === 'string'
+    ? (author as { id: string }).id
+    : undefined;
+};
+
+/**
+ * Une copie l'est d'un AUTRE : republier sa propre story pose aussi
+ * `snapshotAuthorId`, sur soi-même, et l'œuvre reste la sienne. Un auteur
+ * inconnu de la ligne garde le marqueur : le doute ferme.
+ */
+export const copiesAnotherOnesWork = (row: CopyRow): boolean =>
+  typeof row.snapshotAuthorId === 'string' && row.snapshotAuthorId.length > 0 && row.snapshotAuthorId !== authorOf(row);
 
 function flagged<T extends object>(row: T): T {
-  return copies(row as CopyRow) ? { ...row, copiesEphemeralSource: true } : row;
+  return copiesAnotherOnesWork(row as CopyRow) ? { ...row, copiesEphemeralSource: true } : row;
 }
 
 export function withCopyMarkers<T extends object>(post: T): T {

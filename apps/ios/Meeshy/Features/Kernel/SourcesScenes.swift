@@ -21,6 +21,8 @@ struct SceneSourceView: View {
     @StateObject private var model = SceneSourceModel()
     /// « Ajouter au Kernel » d'une tuile (K4 · D, #22451) : mes scènes sortent vers mon coffre.
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    /// Un compte et un Kernel joignable, relus à l'apparition — jamais par tuile.
+    @State private var offersKeep = false
     @State private var join: SourcesJoin = .idle
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
@@ -45,7 +47,10 @@ struct SceneSourceView: View {
                 }
             }
         }
-        .task(id: shownKinds) { await model.show(shownKinds) }
+        .task(id: shownKinds) {
+            offersKeep = KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+            await model.show(shownKinds)
+        }
         .mediaSaveFlow(kernelKeep)
     }
 
@@ -124,27 +129,18 @@ struct SceneSourceView: View {
         .contextMenu { kernelMenu(for: media) }
     }
 
-    /// Appui long : « Ajouter au Kernel » — toute la scène ou ce média quand elle en a plusieurs.
+    /// Appui long : « Ajouter au Kernel ». Lu de l'index du modèle ; la garde ne
+    /// se construit qu'au toucher, et le choix « toute la publication ou ce
+    /// média » est celui de G4 (`MediaSaveCoordinator.keepOrAsk`), jamais un sous-menu.
     @ViewBuilder private func kernelMenu(for media: KernelService.SceneMedia) -> some View {
-        if KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered),
-           let section = model.months.lazy.flatMap(\.sections).first(where: { $0.id == media.origin.postId }),
-           let keep = PublicationKernelKeep.scene(section, shown: media, authorUsername: AuthManager.shared.currentUser?.username) {
-            if keep.asksFirst, let position = keep.shownPosition {
-                Menu {
-                    Button(KernelKeepCopy.wholePublication(count: keep.whole.count)) { self.keep(.whole, of: keep) }
-                    Button(KernelKeepCopy.shownMedia(position: position, of: keep.whole.count)) { self.keep(.shown, of: keep) }
-                } label: {
-                    Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
-                }
-            } else {
-                KernelKeepMenuButton { self.keep(.whole, of: keep) }
+        if offersKeep, let section = model.keepable[media.origin.postId] {
+            KernelKeepMenuButton {
+                guard let keep = PublicationKernelKeep.scene(section, shown: media,
+                                                             authorUsername: AuthManager.shared.currentUser?.username) else { return }
+                HapticFeedback.light()
+                kernelKeep.keepOrAsk(keep)
             }
         }
-    }
-
-    private func keep(_ choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) {
-        HapticFeedback.light()
-        Task { await kernelKeep.keepInKernel(choice: choice, of: keep) }
     }
 
     /// Un média joint se retire au second toucher ; un média libre se télécharge et rejoint la zone, la page reste.

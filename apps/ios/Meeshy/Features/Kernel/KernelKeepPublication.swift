@@ -69,6 +69,15 @@ extension PublicationKernelKeep {
         return PublicationKernelKeep(postId: section.id, whole: medias.map(\.1),
                                      shown: medias.first(where: { $0.0 == shown.id })?.1)
     }
+
+    /// Les scènes qu'un appui long offre au Kernel, par publication : calculé à
+    /// chaque réponse, jamais pendant le rendu d'une tuile.
+    static func keepableScenes(_ months: [MeeshySpaceMonth]) -> [String: MeeshySpaceSection] {
+        let keepable = months.flatMap(\.sections).filter { section in
+            !section.items.isEmpty && !section.items.contains(where: \.origin.copiesAnotherOnesWork)
+        }
+        return Dictionary(keepable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
 }
 
 nonisolated extension FeedPost {

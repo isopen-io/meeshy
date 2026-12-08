@@ -81,6 +81,24 @@ describe('copiesEphemeralSource — le marqueur de copie servi sans identité', 
     expect(composed.copiesEphemeralSource).toBe(true);
   });
 
+  it('test_withMentions_ownStoryRepostedByItsAuthor_isNotACopy', () => {
+    const served = withMentions({ ...copie(RELAYEUR) }) as Record<string, unknown>;
+    expect(served).not.toHaveProperty('copiesEphemeralSource');
+    expect(served).not.toHaveProperty('snapshotAuthorId');
+  });
+
+  it('test_withMentions_repostOfMyOwnRepost_sourceIsNotACopy', () => {
+    const row = repartageDeLaCopie();
+    const served = withMentions({ ...row, repostOf: { ...row.repostOf, snapshotAuthorId: RELAYEUR } }) as { repostOf: Record<string, unknown> };
+    expect(served.repostOf).not.toHaveProperty('copiesEphemeralSource');
+  });
+
+  it('test_withMentions_copyWithoutAKnownAuthor_staysFlagged', () => {
+    const { authorId: _a, author: _b, ...anonymous } = copie(ORIGINE);
+    const served = withMentions(anonymous) as Record<string, unknown>;
+    expect(served.copiesEphemeralSource).toBe(true);
+  });
+
   it('test_withMentions_servedTwice_keepsTheFlag', () => {
     const twice = withMentions(withMentions(copie(ORIGINE))) as Record<string, unknown>;
     expect(twice.copiesEphemeralSource).toBe(true);

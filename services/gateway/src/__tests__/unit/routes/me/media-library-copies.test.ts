@@ -78,4 +78,9 @@ describe('GET /me/media-library — la copie d’une source éphémère se dit',
     expect(body).not.toContain(ORIGIN_AUTHOR);
     expect(body).not.toContain('snapshotAuthorId');
   });
+
+  it('test_mediaLibrary_myOwnStoryRepostedByMe_isNotACopy', async () => {
+    const [mine] = await served([story('6b1644909fd87cfd63065164', USER_ID)]);
+    expect(mine?.origin).not.toHaveProperty('copiesEphemeralSource');
+  });
 });

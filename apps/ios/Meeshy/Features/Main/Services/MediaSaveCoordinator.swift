@@ -161,8 +161,6 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Non-nil quand une publication à plusieurs médias demande « toute la
     /// publication ou ce média » (G4, #22451).
     @Published var pendingKernelChoice: PublicationKernelKeep?
-    /// « Ouvrir » du toast « Gardé dans … » : l'hôte monte le Kernel.
-    @Published var opensKernel = false
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
@@ -260,6 +258,14 @@ final class MediaSaveCoordinator: ObservableObject {
     func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
         pendingKernelChoice = nil
         await keepInKernel(keep.requests(for: choice), source: .publication)
+    }
+
+    /// **G4, le site unique** : une publication à plusieurs médias dont on sait
+    /// lequel est montré demande « toute la publication ou ce média » ; sinon
+    /// elle se garde entière, sans question.
+    func keepOrAsk(_ keep: PublicationKernelKeep) {
+        guard !keep.asksFirst else { return askWhatToKeep(keep) }
+        Task { await keepInKernel(choice: .whole, of: keep) }
     }
 
     func askWhatToKeep(_ keep: PublicationKernelKeep) {

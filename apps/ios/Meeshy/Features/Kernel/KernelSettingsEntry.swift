@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MeeshySDK
 import MeeshyUI
 
@@ -47,17 +48,56 @@ struct KernelSettingsEntry: View {
 /// SORTIR du Kernel : clés effacées et session serveur révoquée. Réglages et
 /// le toast « Gardé dans … · Ouvrir » la montent.
 struct KernelSettingsSheet: View {
+    /// Montée par UIKit (`KernelOpenPresenter`), la feuille se referme par lui.
+    var onClose: (() -> Void)?
     @StateObject private var model = KernelVaultModel()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
-                if model.isAvailable { KernelRootView(model: model, onLeave: { dismiss() }) } else { KernelUnavailableView() }
+                if model.isAvailable { KernelRootView(model: model, onLeave: close) } else { KernelUnavailableView() }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
         .onDisappear { model.leave() }
+    }
+
+    private func close() {
+        guard let onClose else { return dismiss() }
+        onClose()
+    }
+}
+
+/// **G7 — « Ouvrir » du toast mène au Kernel, quel que soit l'hôte** (#22451).
+/// Le toast est global et vit quelques secondes : l'hôte qui a gardé (panneau
+/// replié, feuille Sources fermée, visionneuse quittée) peut ne plus être là.
+/// Le Kernel se présente donc au-dessus de ce qui est présenté à cet instant —
+/// une feuille posée à la racine y serait refusée sans bruit —, code demandé.
+@MainActor
+final class KernelOpenPresenter {
+    nonisolated deinit {}
+    static let shared = KernelOpenPresenter()
+    private weak var host: UIViewController?
+
+    func open() {
+        guard host?.presentingViewController == nil, let top = Self.topViewController() else { return }
+        let controller = UIHostingController(rootView: KernelSettingsSheet(onClose: { [weak self] in self?.close() }))
+        host = controller
+        top.present(controller, animated: true)
+    }
+
+    private func close() {
+        host?.dismiss(animated: true)
+        host = nil
+    }
+
+    private static func topViewController() -> UIViewController? {
+        var top = DeviceLayout.activeWindow?.rootViewController
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+            top = presented
+        }
+        return top
     }
 }
 

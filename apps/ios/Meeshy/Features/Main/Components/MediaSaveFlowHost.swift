@@ -116,10 +116,8 @@ private struct KernelKeepFlowModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $coordinator.kernelBatch) { batch in
-                KernelKeepSheet(batch: batch, onOpen: { coordinator.opensKernel = true })
+                KernelKeepSheet(batch: batch)
             }
-            // G7 : « Ouvrir » du toast mène au Kernel, code demandé.
-            .sheet(isPresented: $coordinator.opensKernel) { KernelSettingsSheet() }
             // G4 (#22451) : une publication à plusieurs médias demande d'abord
             // ce qu'on garde — toute la publication, ou le média affiché.
             .confirmationDialog(

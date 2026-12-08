@@ -280,8 +280,7 @@ enum PostSaveAction {
                                                        shownMediaId: shownMediaId) else { return nil }
         return {
             HapticFeedback.light()
-            guard !keep.asksFirst else { return coordinator.askWhatToKeep(keep) }
-            Task { await coordinator.keepInKernel(choice: .whole, of: keep) }
+            coordinator.keepOrAsk(keep)
         }
     }
 

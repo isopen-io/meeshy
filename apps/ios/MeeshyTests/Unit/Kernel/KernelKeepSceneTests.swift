@@ -4,9 +4,10 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Garder une scène depuis l'onglet Meeshy** (#22451, K4 · D) : l'appui long
-/// sur une tuile offre « toute la publication ou ce média », la catégorie se
-/// déduit du type, un toucher garde (code si le Kernel est fermé), et le toast
-/// dit où c'est rangé avec « Ouvrir ».
+/// sur une tuile offre « Ajouter au Kernel », G4 demande « toute la publication
+/// ou ce média », la catégorie se déduit du type sans question (retour porteur
+/// § 19), le code est demandé si le Kernel ou la catégorie sont fermés, puis la
+/// garde part sans autre toucher, et le toast dit où c'est rangé avec « Ouvrir ».
 @MainActor
 final class KernelKeepSceneTests: XCTestCase {
 
@@ -64,22 +65,129 @@ final class KernelKeepSceneTests: XCTestCase {
         XCTAssertFalse(try media("m1").origin.copiesAnotherOnesWork)
     }
 
-    // MARK: - Un toucher garde (retour porteur § 19)
-
-    func test_autoKeeps_onceTheKernelIsOpen_withoutAnotherTouch() {
-        XCTAssertTrue(KernelKeepSheet.autoKeeps(isOpen: true, settingUp: false, attempted: false))
+    func test_keepableScenes_indexesByPost_withoutCopiesNorEmptySections() throws {
+        let own = try media("m1", post: "6b1644909fd87cfd63065160")
+        let copy = try media("m2", post: "6b1644909fd87cfd63065161", extraOrigin: #","copiesEphemeralSource":true"#)
+        let months = MeeshySpaceSections.months([own, copy])
+        let index = PublicationKernelKeep.keepableScenes(months)
+        XCTAssertEqual(Set(index.keys), ["6b1644909fd87cfd63065160"])
+        XCTAssertEqual(index["6b1644909fd87cfd63065160"]?.items.map(\.id), ["m1"])
     }
 
-    func test_autoKeeps_neverWhileClosed_settingUp_orAfterAnAttempt() {
-        XCTAssertFalse(KernelKeepSheet.autoKeeps(isOpen: false, settingUp: false, attempted: false))
-        XCTAssertFalse(KernelKeepSheet.autoKeeps(isOpen: true, settingUp: true, attempted: false))
-        XCTAssertFalse(KernelKeepSheet.autoKeeps(isOpen: true, settingUp: false, attempted: true),
-                       "un échec ne relance rien tout seul : « Réessayer » le fait")
+    func test_keepOrAsk_sceneWithSeveralMedia_asksG4_insteadOfAnotherMenu() throws {
+        let items = [
+            try media("m1", type: "POST", index: 0, count: 2),
+            try media("m2", type: "POST", index: 1, count: 2),
+        ]
+        let keep = try XCTUnwrap(PublicationKernelKeep.scene(section(items), shown: items[1], authorUsername: "awa"))
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        coordinator.keepOrAsk(keep)
+        XCTAssertEqual(coordinator.pendingKernelChoice, keep)
+        XCTAssertNil(coordinator.kernelBatch)
     }
 
-    func test_keepSheet_neverAsksWhereToFile() throws {
-        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelKeepSheet.swift"))
-        XCTAssertFalse(sheet.contains("kernel.keep.category"), "la catégorie se déduit du type, elle ne se demande plus")
+    // MARK: - G6 : ce que la feuille montre
+
+    private let allReadable: (KernelCategory) -> Bool = { _ in true }
+
+    func test_stage_openKernel_everyCategoryReadable_keeps() {
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: true, settingUp: false, pending: [.image], readable: allReadable), .keep)
+    }
+
+    func test_stage_categoryWithItsOwnCode_asksThatCode_neverAnEndlessRetry() {
+        let stage = KernelKeepStage.resolve(isOpen: true, settingUp: false, pending: [.image, .video],
+                                            readable: { $0 != .video })
+        XCTAssertEqual(stage, .categoryCode(.video))
+    }
+
+    func test_stage_alreadyKeptItems_doNotAskTheirCodeAgain() {
+        let pendingAfterOne = Array([KernelCategory.video, .image].dropFirst(1))
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: true, settingUp: false, pending: pendingAfterOne,
+                                               readable: { $0 != .video }), .keep)
+    }
+
+    func test_stage_closedOrSettingUp_showsTheKernel() {
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: false, settingUp: false, pending: [.image], readable: allReadable), .vault)
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: true, settingUp: true, pending: [.image], readable: allReadable), .vault)
+    }
+
+    // MARK: - Un toucher garde : l'essai survit au rendu
+
+    @MainActor
+    private final class Probe {
+        var runs = 0
+        var cancelledAtResume: Bool?
+        var gate: CheckedContinuation<Void, Never>?
+    }
+
+    private func suspendingRun(_ probe: Probe) -> @MainActor () async -> Void {
+        {
+            probe.runs += 1
+            await withCheckedContinuation { probe.gate = $0 }
+            probe.cancelledAtResume = Task.isCancelled
+        }
+    }
+
+    private func waitUntilSuspended(_ probe: Probe) async {
+        for _ in 0..<200 where probe.gate == nil { await Task.yield() }
+    }
+
+    func test_autoStart_callerTaskCancelledWhileSuspended_keepRunsToItsEnd() async {
+        let launcher = KernelKeepLauncher()
+        let probe = Probe()
+        let caller = Task { @MainActor in launcher.autoStart(when: .keep, suspendingRun(probe)) }
+        await caller.value
+        await waitUntilSuspended(probe)
+        caller.cancel()
+        launcher.autoStart(when: .keep, suspendingRun(probe))
+        launcher.autoStart(when: .vault, suspendingRun(probe))
+        probe.gate?.resume()
+        await launcher.finished()
+        XCTAssertEqual(probe.runs, 1, "un nouveau rendu ne relance ni n'annule l'essai en vol")
+        XCTAssertEqual(probe.cancelledAtResume, false, "la garde n'est jamais annulée par l'identité d'une tâche de vue")
+        XCTAssertTrue(launcher.attempted)
+    }
+
+    func test_autoStart_neverWhileClosed_andNeverTwiceAfterAnAttempt() async {
+        let launcher = KernelKeepLauncher()
+        let probe = Probe()
+        launcher.autoStart(when: .vault, suspendingRun(probe))
+        launcher.autoStart(when: .categoryCode(.image), suspendingRun(probe))
+        XCTAssertEqual(probe.runs, 0)
+        launcher.autoStart(when: .keep, suspendingRun(probe))
+        await waitUntilSuspended(probe)
+        probe.gate?.resume()
+        await launcher.finished()
+        probe.gate = nil
+        launcher.autoStart(when: .keep, suspendingRun(probe))
+        XCTAssertEqual(probe.runs, 1, "un échec ne se relance pas tout seul : « Réessayer » le fait")
+    }
+
+    func test_retry_afterAFailedAttempt_runsAgain() async {
+        let launcher = KernelKeepLauncher()
+        let probe = Probe()
+        launcher.autoStart(when: .keep, suspendingRun(probe))
+        await waitUntilSuspended(probe)
+        probe.gate?.resume()
+        await launcher.finished()
+        probe.gate = nil
+        launcher.retry(suspendingRun(probe))
+        await waitUntilSuspended(probe)
+        probe.gate?.resume()
+        await launcher.finished()
+        XCTAssertEqual(probe.runs, 2)
+    }
+
+    func test_stop_whenTheSheetCloses_cancelsTheRun() async {
+        let launcher = KernelKeepLauncher()
+        let probe = Probe()
+        launcher.autoStart(when: .keep, suspendingRun(probe))
+        await waitUntilSuspended(probe)
+        let gate = probe.gate
+        launcher.stop()
+        gate?.resume()
+        for _ in 0..<200 where probe.cancelledAtResume == nil { await Task.yield() }
+        XCTAssertEqual(probe.cancelledAtResume, true, "fermer la feuille, c'est sortir du Kernel")
     }
 
     // MARK: - « Gardé dans … · Ouvrir »
