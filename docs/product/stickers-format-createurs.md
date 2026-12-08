@@ -25,11 +25,11 @@ Le dessin ne voyage pas. Ce qui est déposé, relu, installé et joué est un **
 
 Le film est toujours **écrit par l'exporteur de Meeshy** (`apps/web/scripts/sticker-lottie/`). L'exporteur n'interprète pas l'animation : il la **mesure**. Le navigateur joue le dessin, l'exporteur relève à chaque image la place et l'opacité de chaque pièce, puis garde le minimum d'images clés qui retrace la mesure. Le film est ensuite **jugé** contre le dessin, sur fond clair et sur fond sombre ; un film qui s'en écarte n'est pas gardé.
 
-Conséquence pour un créateur : il n'a pas à connaître Lottie. Un Lottie déposé tel quel suivra le même chemin, rejoué puis mesuré, pour que le film gardé soit toujours celui de l'exporteur. Aujourd'hui iOS joue ces films ; le web joue encore le dessin du catalogue, et jouera le film d'un créateur, dont le dessin n'est jamais servi.
+Conséquence pour un créateur : il n'a pas à connaître Lottie, l'outil de dépôt tournera le film depuis son dessin (#22861). La passerelle, elle, ne sait pas qui a écrit un film : elle n'admet que le vocabulaire de l'exporteur, et réécrit elle-même ce qu'elle garde (voir « Le dépôt »). Un Lottie écrit à la main dans ce vocabulaire est donc admis ; tout autre est refusé avec ses raisons. Aujourd'hui iOS joue ces films ; le web joue encore le dessin du catalogue, et jouera le film d'un créateur, dont le dessin n'est jamais servi.
 
 ## La loi du film
 
-`packages/shared/utils/sticker-film-format.ts` (`judgeStickerFilm`) rend la liste des refus d'un film ; une liste vide l'admet. Le tournage du catalogue juge déjà par cette fonction ; l'outil de dépôt et la passerelle jugeront par elle (#22860).
+`packages/shared/utils/sticker-film-format.ts` (`judgeStickerFilm`) rend la liste des refus d'un film ; une liste vide l'admet. Le tournage du catalogue et la passerelle jugent par cette fonction ; l'outil de dépôt jugera par elle avant tout envoi (#22861).
 
 ### Le vocabulaire admis
 
@@ -93,10 +93,39 @@ La liste rendue est plafonnée à 24 refus, et le travail est borné : un film h
 
 Le film d'une fusion a deux temps : une **entrée** jouée une fois, où les deux moitiés se rejoignent, puis la **boucle**. Le repère `boucle` dit où la boucle commence. Sans repère, tout le film est la boucle. Voir `docs/product/stickers-a-deux.md`.
 
+## Le dépôt : ce que la passerelle reçoit, et ce qu'elle garde
+
+Un pack se propose par `POST /api/v1/sticker-packs/submissions` (multipart) : le manifeste, une image par sticker et, pour un sticker animé, **le JSON de son film**.
+
+| dans le manifeste | ce que c'est |
+|---|---|
+| `asset` | l'image du sticker. Elle reste l'**affiche** du film et le repli de toute application qui ne le lit pas |
+| `film` | le nom du fichier JSON joint. Réservé au genre `cinematic` ; ailleurs, le manifeste est refusé (`film-forbidden`) |
+
+Ce que la passerelle fait d'un film, dans cet ordre :
+
+1. elle pèse le fichier **avant** de le lire ;
+2. elle le lit, et le juge par la loi ci-dessus ;
+3. elle le **réécrit** sous sa forme canonique et l'**empaquette elle-même** en `.lottie`. Ce qui est gardé ne porte donc que ce qui a été jugé, comme une image est ré-encodée avant d'être gardée ;
+4. elle pèse le paquet réellement écrit.
+
+Un film refusé rend `422 STICKER_PACK_FILM_REFUSED`, avec la clé du sticker (`key`) et la liste des refus (`refusals`, chacun avec sa raison et son chemin). Rien n'est gardé de la proposition.
+
+Un film admis est servi avec son sticker, dans un champ `film` que les anciennes applications ignorent :
+
+| champ | sens |
+|---|---|
+| `fileUrl` | le `.lottie`, lisible dès la proposition par son auteur et les modérateurs |
+| `src` | son adresse dans le magasin, `GET /api/v1/pack-assets/<sha16>.lottie`, annoncée une fois le pack publié |
+| `sha256`, `bytes` | l'empreinte et le poids du paquet ; une application vérifie l'empreinte après téléchargement |
+| `frames`, `loopFrom` | la durée du film et l'image où sa boucle commence |
+
+Le film suit le compte qui l'a proposé : il sort dans son export, et part avec une proposition non publiée quand le compte est effacé.
+
 ## Ce que la loi ne juge pas, et qui le juge
 
 - **Le cadre dessiné.** Qu'aucune pièce ne sorte du cadre pendant le mouvement se mesure en jouant le film. L'outil de dépôt le mesure dans le navigateur du créateur, et la relecture du pack le voit. La passerelle ne le remesure pas : un film qui déborde est un sticker coupé, pas un danger.
-- **Le paquet.** Un `.lottie` est un zip. L'ouvrir sans se faire piéger (taille dépliée annoncée, deux entrées et pas une de plus) est l'affaire de la passerelle qui le reçoit.
+- **Le paquet.** Aucun paquet d'un tiers n'est jamais ouvert : le créateur dépose le JSON du film, et c'est la passerelle qui écrit le `.lottie` (voir « Le dépôt »).
 - **Le sens.** Le titre, les mots-clés et l'humeur d'un sticker se relisent, comme le reste d'un pack.
 
 ## Ce que la loi a déjà trouvé
@@ -111,5 +140,8 @@ Jouée sur le catalogue le jour de son écriture, elle a refusé quatre films d'
 | ses témoins | `packages/shared/__tests__/sticker-film-format.test.ts` |
 | l'exporteur qui écrit le film | `apps/web/scripts/sticker-lottie/` |
 | le jugement d'un film du catalogue | `apps/web/scripts/sticker-lottie/film-format.ts`, appelé par `apps/web/scripts/catalogue-films.ts` et par son témoin |
+| la porte d'entrée d'un film déposé | `services/gateway/src/services/stickers/stickerFilm.ts` |
+| l'empaqueteur `.lottie` de la passerelle | `services/gateway/src/services/stickers/dotLottie.ts` |
+| le contrat du manifeste et du film servi | `packages/shared/types/sticker-pack.ts`, `packages/shared/types/sticker-pack-asset.ts` |
 | le garde « rien ne sort du cadre » | `apps/web/scripts/check-sticker-envelope.mjs` |
 | les stickers à deux et les combinaisons | `docs/product/stickers-a-deux.md` |

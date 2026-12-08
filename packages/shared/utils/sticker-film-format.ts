@@ -401,14 +401,19 @@ const loopStart = (value: unknown, frames: number): LoopStart => {
   if (value.length > 1 || !isRecord(marker)) return none(refused('marker', 'markers', { found: value.length }));
   const [cm, tm, dr] = [own(marker, 'cm'), own(marker, 'tm'), own(marker, 'dr')];
   if (cm !== STICKER_FILM_LOOP_MARKER) return none(refused('marker', 'markers[0].cm', seen(cm)));
-  if (typeof tm !== 'number' || !(tm > 0 && tm < frames)) return none(refused('marker', 'markers[0].tm', seen(tm)));
+  if (typeof tm !== 'number' || !Number.isInteger(tm) || !(tm > 0 && tm < frames)) return none(refused('marker', 'markers[0].tm', seen(tm)));
   if (typeof dr !== 'number' || !(dr >= 0 && dr <= frames)) return none(refused('marker', 'markers[0].dr', seen(dr)));
   return { from: tm, refusals: strangers(marker, ['cm', 'tm', 'dr'], 'markers[0]') };
 };
 
-const timing = (film: Rec, bounds: StickerFilmBounds): Tally => {
+const framesOf = (film: Rec): number | null => {
   const frames = own(film, 'op');
-  if (typeof frames !== 'number' || !Number.isFinite(frames) || frames <= 0) return refused('malformed', 'op');
+  return typeof frames === 'number' && Number.isInteger(frames) && frames > 0 ? frames : null;
+};
+
+const timing = (film: Rec, bounds: StickerFilmBounds): Tally => {
+  const frames = framesOf(film);
+  if (frames === null) return refused('malformed', 'op');
   const start = loopStart(own(film, 'markers'), frames);
   const loop = frames - start.from;
   return all([
@@ -454,4 +459,19 @@ export function judgeStickerFilm(
   if (!isRecord(film)) return [{ reason: 'malformed', path: '' }];
   const walked = all([strangers(film, TOP_KEYS, ''), header(film, bounds), timing(film, bounds), layers(own(film, 'layers'), bounds)]);
   return [...walked.refusals, ...complexity(walked, bounds)].slice(0, MAX_REFUSALS);
+}
+
+export type StickerFilmTiming = { readonly frames: number; readonly loopFrom: number };
+
+/**
+ * La durée d'un film et l'image où sa boucle commence, lues comme la loi les
+ * lit : `null` quand la durée ou le repère ne se lisent pas. Ne dit rien du
+ * droit du film à être déposé, qui reste l'affaire de `judgeStickerFilm`.
+ */
+export function stickerFilmTiming(film: unknown): StickerFilmTiming | null {
+  if (!isRecord(film)) return null;
+  const frames = framesOf(film);
+  if (frames === null) return null;
+  const start = loopStart(own(film, 'markers'), frames);
+  return start.refusals.refusals.length > 0 ? null : { frames, loopFrom: start.from };
 }

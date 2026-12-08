@@ -3,6 +3,7 @@ import {
   CREATOR_STICKER_FILM_BOUNDS,
   STICKER_FILM_REFUSAL_REASONS,
   judgeStickerFilm,
+  stickerFilmTiming,
   type StickerFilmBounds,
   type StickerFilmRefusal,
 } from '../utils/sticker-film-format';
@@ -195,6 +196,7 @@ describe("le format ouvert d'un film de sticker : le cadre, la cadence, la duré
   it("refuse un repère qui n'est pas « boucle », un repère hors du film et un second repère", () => {
     expect(judge(film({ markers: [{ cm: 'intro', tm: 10, dr: 20 }] }))).toEqual([{ reason: 'marker', path: 'markers[0].cm', found: 'intro' }]);
     expect(reasons(film({ markers: [{ cm: 'boucle', tm: 90, dr: 0 }] }))).toEqual(['marker']);
+    expect(reasons(film({ markers: [{ cm: 'boucle', tm: 10.5, dr: 79.5 }] }))).toEqual(['marker']);
     expect(reasons(film({ markers: [{ cm: 'boucle', tm: 10, dr: 80 }, { cm: 'boucle', tm: 20, dr: 70 }] }))).toEqual(['marker']);
   });
 
@@ -264,6 +266,7 @@ describe("le format ouvert d'un film de sticker : la complexité et les nombres"
     ["une règle de remplissage n'est pas dans sa liste", withShapes([group([{ ...fill, r: 7 }])])],
     ['un nom est démesuré', film({ nm: 'x'.repeat(81) })],
     ['le film ne commence pas à zéro', film({ ip: 12 })],
+    ["la durée n'est pas un nombre entier d'images", film({ op: 90.5 })],
     ['le film est en trois dimensions', film({ ddd: 1 })],
   ])('refuse comme malformé quand %s', (_label, candidate) => {
     const found = reasons(candidate);
@@ -320,5 +323,22 @@ describe("le format ouvert d'un film de sticker : ses bornes sont des données",
         'unknown-shape',
       ].sort()
     );
+  });
+});
+
+describe("le format ouvert d'un film de sticker : sa durée et sa boucle", () => {
+  it("dit la durée d'un film et l'image où sa boucle commence", () => {
+    expect(stickerFilmTiming(film())).toEqual({ frames: 90, loopFrom: 0 });
+    expect(stickerFilmTiming(film({ op: 228, markers: [{ cm: 'boucle', tm: 48, dr: 180 }] }))).toEqual({ frames: 228, loopFrom: 48 });
+    expect(stickerFilmTiming(film({ markers: [] }))).toEqual({ frames: 90, loopFrom: 0 });
+  });
+
+  it("ne dit rien d'un film dont la durée ou le repère ne se lisent pas", () => {
+    expect(stickerFilmTiming(film({ op: 0 }))).toBeNull();
+    expect(stickerFilmTiming(film({ op: '90' }))).toBeNull();
+    expect(stickerFilmTiming(film({ markers: [{ cm: 'intro', tm: 10, dr: 80 }] }))).toBeNull();
+    expect(stickerFilmTiming(film({ markers: [{ cm: 'boucle', tm: 90, dr: 0 }] }))).toBeNull();
+    expect(stickerFilmTiming(null)).toBeNull();
+    expect(stickerFilmTiming([])).toBeNull();
   });
 });
