@@ -22,6 +22,10 @@ private struct ComposerPanelFieldFocusKey: EnvironmentKey {
     static let defaultValue: ((Bool) -> Void)? = nil
 }
 
+private struct ComposerPanelNeedsKey: EnvironmentKey {
+    static let defaultValue: ((ComposerPanelDetent) -> Void)? = nil
+}
+
 private struct ComposerPanelTintKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
@@ -43,6 +47,13 @@ extension EnvironmentValues {
     var composerPanelFieldFocus: ((Bool) -> Void)? {
         get { self[ComposerPanelFieldFocusKey.self] }
         set { self[ComposerPanelFieldFocusKey.self] = newValue }
+    }
+
+    /// Une page du panneau a besoin d'une hauteur (le pavé du Kernel, K1) : le panneau y monte, jamais ne descend.
+    /// `nil` hors du panneau (feuille Sources, Réglages).
+    var composerPanelNeeds: ((ComposerPanelDetent) -> Void)? {
+        get { self[ComposerPanelNeedsKey.self] }
+        set { self[ComposerPanelNeedsKey.self] = newValue }
     }
 
     /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
