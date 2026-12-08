@@ -35,7 +35,7 @@ extension ConversationView {
         .modifier(ConversationComposerPickers(
             composerState: $composerState, accentColor: accentColor, peer: liveConversation, filePicker: router.pendingFilePicker,
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
-            onLocation: { handleLocationSelection($0) }, onContact: { handleContactSelection($0) },
+            onLocation: { handleLocationSelection($0) }, onLocationSend: { sendLocationNow($0) }, onContact: { handleContactSelection($0) },
             onPhotos: { handlePhotoSelection($0) },
             poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId, onRemoveSourcePiece: { detachPendingPieces(composerState.sourcePieceAttachmentIds(for: $0)) }))
         .modifier(ConversationComposerGuestSheet(
@@ -146,7 +146,7 @@ extension ConversationView {
             onSourcesRequest: guestDoor(doors.sources) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(doors.contact) { composerState.showContactPicker = true },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) },
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) },
             onSendTextSticker: textStickerDoor(allowance),
             onRecentMediaSelected: recentMediaPickDoor(allowance),
             onRecentMediaEdit: recentMediaEditDoor(allowance),
