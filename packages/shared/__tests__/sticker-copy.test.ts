@@ -58,6 +58,18 @@ describe('la sémantique gardée avec un sticker de « Mes stickers »', () => {
     expect(parseStickerSemantics({ keywords: { fr: many } })?.keywords?.fr).toHaveLength(STICKER_SEMANTICS_LIMITS.maxKeywordsPerLanguage);
   });
 
+  it('garde la moitié d’un sticker à deux : sa clé et son rôle', () => {
+    expect(parseStickerSemantics({ templateId: 'cat.animes.duo-calin-a', duo: { key: 'calin', role: 'a' } })).toEqual({
+      templateId: 'cat.animes.duo-calin-a',
+      duo: { key: 'calin', role: 'a' },
+    });
+    expect(parseStickerSemantics({ duo: { key: 'lune', role: 'fusion' } })?.duo).toEqual({ key: 'lune', role: 'fusion' });
+  });
+
+  it.each([{ key: 'calin', role: 'c' }, { key: 'Pas Une Clé', role: 'a' }, { key: 'k'.repeat(41), role: 'b' }, 'calin'])('un duo forgé %j est omis', (duo) => {
+    expect(parseStickerSemantics({ templateId: 'cat.animes.duo-calin-a', duo })).toEqual({ templateId: 'cat.animes.duo-calin-a' });
+  });
+
   it.each([null, 'texte', [], {}, { mood: 'nope' }])('%j ne porte aucune sémantique', (input) => {
     expect(parseStickerSemantics(input)).toBeNull();
   });

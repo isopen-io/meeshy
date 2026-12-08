@@ -149,6 +149,20 @@ describe('POST /stickers', () => {
     await app.close();
   });
 
+  it('a copied half of a sticker for two keeps its key and role (#22852)', async () => {
+    const { app } = await buildApp();
+    const semantics = { templateId: 'cat.animes.duo-calin-a', duo: { key: 'calin', role: 'a' } };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/stickers',
+      ...multipartBody(await png(33), { origin: 'received', semantics: JSON.stringify(semantics) }),
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.semantics).toEqual(semantics);
+    await app.close();
+  });
+
   it('unreadable semantics never refuse the sticker: it is kept, without them', async () => {
     const { app } = await buildApp();
     const res = await app.inject({ method: 'POST', url: '/stickers', ...multipartBody(await png(32), { semantics: '{pas du json' }) });

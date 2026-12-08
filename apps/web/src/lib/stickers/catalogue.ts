@@ -116,6 +116,7 @@ export function catalogueSemanticsOf(index: StickerSearchIndex, entry: StickerCa
     category: entry.c,
     titles: Object.fromEntries(views.map(([lang, view]) => [lang, view.title])),
     keywords: Object.fromEntries(views.map(([lang, view]) => [lang, view.keywords])),
+    ...(entry.u === undefined ? {} : { duo: entry.u }),
   };
   /* Les bornes et la forme sont celles que la passerelle applique : ce qui part est ce qu'elle gardera. */
   return parseStickerSemantics(raw) ?? raw;
