@@ -1,6 +1,7 @@
 import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
+import { stickerDisplaySide } from '@meeshy/shared/utils/sticker-size';
 
 import type { Attachment } from '@/lib/api/types';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -20,6 +21,7 @@ import {
 } from '@/lib/view/message-body';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { useImpressionRef } from '@/lib/view/reading-telemetry';
+import { useViewportWidth } from '@/lib/view/use-viewport-width';
 import { META_TEXT_OPACITY, QUOTED_CARD_WIDTH } from '@/lib/reading-mode/metrics';
 import '@/styles/sticker-float.css';
 
@@ -81,13 +83,15 @@ export function StickerArtwork({
   /** Le sticker complète une moitié : il montre leur FUSION (#22853). */
   readonly fusion?: StickerFusionView | undefined;
 }) {
-  const half = <StickerArt sticker={sticker} picture={picture} side={side} />;
+  const conversationWidth = useViewportWidth();
+  const shownSide = (fused: boolean): number => stickerDisplaySide({ fused, conversationWidth, unit: side }) || side;
+  const half = <StickerArt sticker={sticker} picture={picture} side={shownSide(false)} />;
   const art =
     fusion === undefined ? (
       half
     ) : (
       <Suspense fallback={half}>
-        <StickerFusion view={fusion} side={side} fallback={half} />
+        <StickerFusion view={fusion} side={shownSide(true)} fallback={half} />
       </Suspense>
     );
   const shown = fusion === undefined ? sticker : { templateId: fusion.templateId };
