@@ -139,7 +139,8 @@ export function stickerPackDetail(row: StickerPackRow, installed: boolean, viewe
   };
 }
 
-export const stickerPackSummary = ({ items: _items, reviewNote: _note, ...summary }: StickerPackDetail): StickerPackSummary => summary;
+/** Le résumé d'un pack : ni ses stickers, ni ses combinaisons, ni le mot du modérateur — ce que la vitrine sert de chaque pack. */
+export const stickerPackSummary = ({ items: _items, combinations: _combinations, reviewNote: _note, ...summary }: StickerPackDetail): StickerPackSummary => summary;
 
 export const isStickerPackVisible = (row: Pick<StickerPackRow, 'status' | 'submitterId'>, viewer: PackViewer): boolean =>
   row.status === 'approved' || row.submitterId === viewer.userId || viewer.canModerate;

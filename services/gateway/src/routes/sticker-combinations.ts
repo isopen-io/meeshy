@@ -8,13 +8,17 @@
  * propose. Préfixe distinct de `/sticker-packs/` pour ne jamais croiser un
  * segment `:slug`.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { stickerCombinationsReader, type StickerCombinationsReaderOptions } from '../services/packs/stickerPackCombinations';
+import { ifNoneMatchMatches } from '../utils/etag';
 import { sendSuccess } from '../utils/response.js';
 import { PACK_ERRORS, packEnvelope, packRouteGuard } from './pack-routes';
 import { stickerCombinationProperties, stickerPackItemJsonSchema } from './sticker-packs';
 
-/** Un client garde la table et la relit de temps en temps, comme le catalogue : cinq minutes suffisent à épargner un rafraîchissement en rafale. */
+/**
+ * Un client garde la table et la relit de temps en temps, comme le catalogue : cinq minutes sans rien demander, puis
+ * une revalidation par son empreinte (`ETag`), qui rend 304 tant que la table n'a pas changé.
+ */
 export const STICKER_COMBINATIONS_CACHE_CONTROL = 'private, max-age=300';
 
 const publishedCombinationJsonSchema = {
@@ -50,16 +54,21 @@ export async function stickerCombinationsRoutes(fastify: FastifyInstance, option
           'La table des combinaisons de stickers des packs publiés (#22861) : pour chacune, les gabarits de ses deux moitiés, ' +
           'celui du sticker entier que leur réunion affiche, et ce sticker lui-même. Dans l’ordre de publication des packs : ' +
           'la première combinaison publiée l’emporte. Servie à tout compte, qu’il possède le pack ou non ; un pack en attente ' +
-          'ou refusé n’y entre jamais, et un pack tout juste publié y entre en une minute au plus. Les combinaisons du ' +
-          'catalogue Meeshy sont publiées à part (`combinations.json`).',
+          'ou refusé n’y entre jamais. La passerelle relit la table au plus une fois par minute, et un client peut la ' +
+          'garder cinq minutes : un pack tout juste publié s’y lit en six minutes au plus. Servie avec son empreinte ' +
+          '(`ETag`) : 304 sans corps à qui la présente dans `If-None-Match`. Bornée aux premières combinaisons publiées. ' +
+          'Les combinaisons du catalogue Meeshy sont publiées à part (`combinations.json`).',
         tags: ['stickers'],
         summary: 'List the sticker combinations of published packs',
-        response: { 200: packEnvelope(tableJsonSchema), ...PACK_ERRORS },
+        response: { 200: packEnvelope(tableJsonSchema), 304: { description: 'Non modifiée — l’empreinte correspond', type: 'null' }, ...PACK_ERRORS },
       },
     },
-    guarded('[GET /sticker-combinations]', async (_request, reply) => {
+    guarded('[GET /sticker-combinations]', async (request: FastifyRequest, reply: FastifyReply) => {
+      const served = await table();
       reply.header('Cache-Control', STICKER_COMBINATIONS_CACHE_CONTROL);
-      return sendSuccess(reply, await table());
+      reply.header('ETag', served.etag);
+      if (ifNoneMatchMatches(request.headers['if-none-match'], served.etag)) return reply.code(304).send();
+      return sendSuccess(reply, served.table);
     }),
   );
 }
