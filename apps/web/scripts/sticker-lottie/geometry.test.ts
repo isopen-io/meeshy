@@ -101,17 +101,21 @@ describe('parsePathData — une donnée mal formée s’arrête là où le navig
     expect(numbersOf(d).every(Number.isFinite)).toBe(true);
   });
 
-  test.each([
+  const TRUNCATED_DATA: readonly (readonly [string, string])[] = [
     ['une ligne à qui il manque une coordonnée', 'M0 0 L10 0 L20'],
     ['une cubique incomplète', 'M0 0 L10 0 C1 2 3 4 5'],
     ['une quadratique incomplète', 'M0 0 L10 0 Q1 2 3'],
     ['un arc incomplet', 'M0 0 L10 0 A4 4 0 0 1 8'],
     ['un arc dont un drapeau n’en est pas un', 'M0 0 L10 0 A4 4 0 2 1 8 8'],
     ['un arc qui finit sur ses drapeaux', 'M0 0 L10 0 A4 4 0 0'],
-  ])('%s ne laisse que ce qui la précède', (_label, d) => {
-    const [shape] = parsePathData(d);
-    expect(shape?.vertices).toEqual([[0, 0], [10, 0]]);
-    expect(numbersOf(d).every(Number.isFinite)).toBe(true);
+  ];
+
+  TRUNCATED_DATA.forEach(([label, d]) => {
+    test(`${label} ne laisse que ce qui la précède`, () => {
+      const [shape] = parsePathData(d);
+      expect(shape?.vertices).toEqual([[0, 0], [10, 0]]);
+      expect(numbersOf(d).every(Number.isFinite)).toBe(true);
+    });
   });
 
   test('un départ incomplet ne dessine rien', () => {
