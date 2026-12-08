@@ -111,6 +111,10 @@ const enStickerPacks = {
   'stickerPacks.catalogue.noResult': 'No sticker matches this search',
   'stickerPacks.catalogue.more': 'Show more',
   'stickerPacks.catalogue.linkUnavailable': 'This copied sticker cannot be rebuilt here',
+  'stickerPacks.sheet.copy': 'Copy sticker',
+  'stickerPacks.sheet.copied': 'Sticker copied with its meaning — paste it in another conversation',
+  'stickerPacks.sheet.copyFailed': 'The sticker could not be copied',
+  'stickerPacks.sheet.meaning': 'What it means',
 } satisfies StickerPacksCatalog;
 
 export default enStickerPacks;

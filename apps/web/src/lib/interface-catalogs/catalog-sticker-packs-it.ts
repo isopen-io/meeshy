@@ -111,6 +111,10 @@ const itStickerPacks = {
   'stickerPacks.catalogue.noResult': 'Nessuno sticker corrisponde a questa ricerca',
   'stickerPacks.catalogue.more': 'Mostra altro',
   'stickerPacks.catalogue.linkUnavailable': 'Questo sticker copiato non può essere ricreato qui',
+  'stickerPacks.sheet.copy': 'Copia lo sticker',
+  'stickerPacks.sheet.copied': 'Sticker copiato con il suo significato — incollalo in un’altra conversazione',
+  'stickerPacks.sheet.copyFailed': 'Impossibile copiare lo sticker',
+  'stickerPacks.sheet.meaning': 'Cosa vuol dire',
 } satisfies StickerPacksCatalog;
 
 export default itStickerPacks;

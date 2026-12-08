@@ -111,6 +111,10 @@ const deStickerPacks = {
   'stickerPacks.catalogue.noResult': 'Kein Sticker passt zu dieser Suche',
   'stickerPacks.catalogue.more': 'Mehr anzeigen',
   'stickerPacks.catalogue.linkUnavailable': 'Dieser kopierte Sticker kann hier nicht wiederhergestellt werden',
+  'stickerPacks.sheet.copy': 'Sticker kopieren',
+  'stickerPacks.sheet.copied': 'Sticker mit seiner Bedeutung kopiert — füge ihn in einer anderen Unterhaltung ein',
+  'stickerPacks.sheet.copyFailed': 'Der Sticker konnte nicht kopiert werden',
+  'stickerPacks.sheet.meaning': 'Was er bedeutet',
 } satisfies StickerPacksCatalog;
 
 export default deStickerPacks;

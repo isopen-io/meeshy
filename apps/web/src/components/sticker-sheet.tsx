@@ -7,6 +7,7 @@ import type { Attachment } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
+import { loadStickerPacksCatalog, translateStickerPacks, type PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import { stickerAddable, stickerPackSlugOf } from '@/lib/stickers/received';
 import { useStickerLibrary } from '@/lib/stickers/use-sticker-library';
 import { useStickerMeaning } from '@/lib/stickers/use-sticker-meaning';
@@ -29,13 +30,7 @@ import { Sheet } from './sheet';
  */
 const PREVIEW_SIDE = 256;
 
-const NOTICE_KEY = {
-  idle: null,
-  added: 'message.sticker.added',
-  failed: 'message.sticker.addFailed',
-  copied: 'message.sticker.copied',
-  copyFailed: 'message.sticker.copyFailed',
-} as const;
+
 
 export function StickerSheet({
   sticker,
@@ -58,7 +53,7 @@ export function StickerSheet({
   const copyLink = encodeStickerCopy(sticker);
   useEffect(() => {
     let live = true;
-    void loadMessagePiecesCatalog(language).then(() => live && setReady(true));
+    void Promise.all([loadMessagePiecesCatalog(language), loadStickerPacksCatalog(language)]).then(() => live && setReady(true));
     return () => {
       live = false;
     };
@@ -66,10 +61,17 @@ export function StickerSheet({
   if (!ready) return null;
 
   const t = (key: Parameters<typeof translateMessagePieces>[1]) => translateMessagePieces(language, key as never);
+  const ts = (key: PlainStickerPacksKey) => translateStickerPacks(language, key);
   const inLibrary = library.has(sticker, picture);
   const addable = stickerAddable(picture);
   const packSlug = stickerPackSlugOf(sticker);
-  const noticeKey = NOTICE_KEY[outcome];
+  const notice = {
+    idle: '',
+    added: t('message.sticker.added'),
+    failed: t('message.sticker.addFailed'),
+    copied: ts('stickerPacks.sheet.copied'),
+    copyFailed: ts('stickerPacks.sheet.copyFailed'),
+  }[outcome];
 
   const add = async () => {
     setBusy(true);
@@ -108,7 +110,7 @@ export function StickerSheet({
           <StickerArtwork sticker={sticker} picture={picture} side={PREVIEW_SIDE} interactive={false} />
         </div>
         {meaning.view !== null ? (
-          <section data-sticker-meaning aria-label={t('message.sticker.meaning')} className="flex flex-col items-center gap-2 text-center">
+          <section data-sticker-meaning aria-label={ts('stickerPacks.sheet.meaning')} className="flex flex-col items-center gap-2 text-center">
             <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
               {meaning.view.title}
             </p>
@@ -147,7 +149,7 @@ export function StickerSheet({
         ) : null}
         {copyLink !== null ? (
           <button type="button" data-sticker-copy disabled={busy} onClick={() => void copy()} className="min-h-11 rounded-full px-5 text-body font-semibold active:opacity-80" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}>
-            {t('message.sticker.copy')}
+            {ts('stickerPacks.sheet.copy')}
           </button>
         ) : null}
         {packSlug !== null ? (
@@ -158,7 +160,7 @@ export function StickerSheet({
         {/* L'ÉCHEC SE VOIT (un réseau coupé, une image qui ne se relit plus) ;
             la réussite se lit déjà dans « Dans mes stickers ✓ ». */}
         <p data-sticker-notice role="status" aria-live="polite" className={outcome === 'idle' || outcome === 'added' ? 'sr-only' : 'text-center text-caption'} style={{ color: 'var(--color-ios-ink-2)' }}>
-          {noticeKey === null ? '' : t(noticeKey)}
+          {notice}
         </p>
       </div>
     </Sheet>

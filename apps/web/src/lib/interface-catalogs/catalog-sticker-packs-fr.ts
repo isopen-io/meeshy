@@ -114,6 +114,10 @@ const frStickerPacks = {
   'stickerPacks.catalogue.noResult': 'Aucun sticker ne répond à cette recherche',
   'stickerPacks.catalogue.more': 'Voir plus',
   'stickerPacks.catalogue.linkUnavailable': 'Ce sticker copié ne peut pas être refait ici',
+  'stickerPacks.sheet.copy': 'Copier le sticker',
+  'stickerPacks.sheet.copied': 'Sticker copié, avec son sens — collez-le dans une autre conversation',
+  'stickerPacks.sheet.copyFailed': 'Le sticker n’a pas pu être copié',
+  'stickerPacks.sheet.meaning': 'Ce qu’il veut dire',
 } as const;
 
 export default frStickerPacks;

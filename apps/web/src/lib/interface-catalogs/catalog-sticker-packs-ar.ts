@@ -111,6 +111,10 @@ const arStickerPacks = {
   'stickerPacks.catalogue.noResult': 'لا يوجد ملصق يطابق هذا البحث',
   'stickerPacks.catalogue.more': 'عرض المزيد',
   'stickerPacks.catalogue.linkUnavailable': 'لا يمكن إعادة إنشاء هذا الملصق المنسوخ هنا',
+  'stickerPacks.sheet.copy': 'نسخ الملصق',
+  'stickerPacks.sheet.copied': 'تم نسخ الملصق مع معناه — الصقه في محادثة أخرى',
+  'stickerPacks.sheet.copyFailed': 'تعذّر نسخ الملصق',
+  'stickerPacks.sheet.meaning': 'ما يعنيه',
 } satisfies StickerPacksCatalog;
 
 export default arStickerPacks;
