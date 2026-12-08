@@ -14,13 +14,14 @@ struct KernelUnlockView: View {
     @State private var warning: String?
     @State private var confirmedLastChance = false
     @Environment(\.composerPanelNeeds) private var panelNeeds
+    @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
 
     var body: some View {
         if info.nextFailureDestroys && !confirmedLastChance {
             KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
         } else {
             KernelPinPad(
-                title: Self.title(category: category),
+                title: Self.title(category: category, forKeeping: forKeeping),
                 subtitle: Self.remaining(info) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                 warning: warning,
                 minimumLength: 6,
@@ -32,9 +33,14 @@ struct KernelUnlockView: View {
         }
     }
 
-    static func title(category: KernelCategory?) -> String {
-        category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
-            ?? String(localized: "kernel.unlock.title", defaultValue: "Ton Kernel")
+    /// G6 nomme le CODE qu'on saisit pour garder (« Ton code Kernel ») ; N3,
+    /// le coffre qu'on ouvre (« Ton Kernel »).
+    static func title(category: KernelCategory?, forKeeping: Bool = false) -> String {
+        if let category {
+            return String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title(category))")
+        }
+        guard forKeeping else { return String(localized: "kernel.unlock.title", defaultValue: "Ton Kernel") }
+        return String(localized: "kernel.unlock.title.keep", defaultValue: "Ton code Kernel")
     }
 
     /// Une création non confirmée ne se dit jamais « la tienne » : le Kernel
@@ -153,6 +159,18 @@ struct KernelDestroyedView: View {
             MeeshyButton(String(localized: "kernel.destroyed.recreate", defaultValue: "Recréer un Kernel"), width: .fill, action: onRecreate)
         }
         .padding(MeeshySpacing.xxl)
+    }
+}
+
+private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Le pavé s'ouvre dans la feuille G6 « Ajouter au Kernel ».
+    var kernelUnlockIsForKeeping: Bool {
+        get { self[KernelUnlockIsForKeepingKey.self] }
+        set { self[KernelUnlockIsForKeepingKey.self] = newValue }
     }
 }
 

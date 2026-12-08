@@ -40,6 +40,8 @@ final class SceneSourceModel: ObservableObject {
 
     @Published private(set) var phase: SourcesPhase<KernelService.SceneMedia> = .initial
     @Published private(set) var months: [MeeshySpaceMonth] = []
+    /// Les scènes que l'appui long offre au Kernel, indexées par publication (K4 · D).
+    private(set) var keepable: [String: MeeshySpaceSection] = [:]
     private(set) var kinds: [KernelService.SceneKind] = []
     private let fetch: Fetch
     private let cache: SceneMediaCache
@@ -79,7 +81,9 @@ final class SceneSourceModel: ObservableObject {
     }
 
     private func apply(_ next: SourcesPhase<KernelService.SceneMedia>) {
+        let grouped = MeeshySpaceSections.months(next.items)
+        keepable = PublicationKernelKeep.keepableScenes(grouped)
         phase = next
-        months = MeeshySpaceSections.months(next.items)
+        months = grouped
     }
 }

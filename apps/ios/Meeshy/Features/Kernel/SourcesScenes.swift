@@ -19,11 +19,28 @@ struct SceneSourceView: View {
     var layout: Layout = .grid
     @State private var pickedKind: KernelService.SceneKind = .story
     @StateObject private var model = SceneSourceModel()
+    /// « Ajouter au Kernel » d'une tuile (K4 · D, #22451) : mes scènes sortent vers mon coffre.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    /// Le verdict du serveur, transmis par la feuille qui l'APPREND : un
+    /// serveur jamais vu passe à « servi » après l'ouverture, et l'appui long
+    /// le suit sans attendre un changement de puce.
+    var kernelVerdict: GatewayCapabilityVerdict = .unknown
+    var hasKernelClient = false
     @State private var join: SourcesJoin = .idle
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
 
     private var shownKinds: [KernelService.SceneKind] { kinds ?? [pickedKind] }
+    /// Un compte et un Kernel joignable, lus une fois par rendu — jamais par tuile.
+    private var offersKeep: Bool {
+        Self.offersKeep(kernelVerdict: kernelVerdict, hasClient: hasKernelClient,
+                        isRegistered: KernelEntryAvailability.accountIsRegistered)
+    }
+
+    static func offersKeep(kernelVerdict: GatewayCapabilityVerdict, hasClient: Bool, isRegistered: Bool) -> Bool {
+        KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isShown(kernelVerdict, hasClient: hasClient),
+                                           isRegistered: isRegistered)
+    }
     private var attached: [String] { pieces?.attached ?? [] }
 
     var body: some View {
@@ -44,6 +61,7 @@ struct SceneSourceView: View {
             }
         }
         .task(id: shownKinds) { await model.show(shownKinds) }
+        .mediaSaveFlow(kernelKeep)
     }
 
     private var kindPicker: some View {
@@ -118,6 +136,21 @@ struct SceneSourceView: View {
         }
         .buttonStyle(.plain)
         .disabled(tap == .busy)
+        .contextMenu { kernelMenu(for: media) }
+    }
+
+    /// Appui long : « Ajouter au Kernel ». Lu de l'index du modèle ; la garde ne
+    /// se construit qu'au toucher, et le choix « toute la publication ou ce
+    /// média » est celui de G4 (`MediaSaveCoordinator.keepOrAsk`), jamais un sous-menu.
+    @ViewBuilder private func kernelMenu(for media: KernelService.SceneMedia) -> some View {
+        if offersKeep, let section = model.keepable[media.origin.postId] {
+            KernelKeepMenuButton {
+                guard let keep = PublicationKernelKeep.scene(section, shown: media,
+                                                             authorUsername: AuthManager.shared.currentUser?.username) else { return }
+                HapticFeedback.light()
+                kernelKeep.keepOrAsk(keep)
+            }
+        }
     }
 
     /// Un média joint se retire au second toucher ; un média libre se télécharge et rejoint la zone, la page reste.

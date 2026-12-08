@@ -260,6 +260,14 @@ final class MediaSaveCoordinator: ObservableObject {
         await keepInKernel(keep.requests(for: choice), source: .publication)
     }
 
+    /// **G4, le site unique** : une publication à plusieurs médias dont on sait
+    /// lequel est montré demande « toute la publication ou ce média » ; sinon
+    /// elle se garde entière, sans question.
+    func keepOrAsk(_ keep: PublicationKernelKeep) {
+        guard !keep.asksFirst else { return askWhatToKeep(keep) }
+        Task { await keepInKernel(choice: .whole, of: keep) }
+    }
+
     func askWhatToKeep(_ keep: PublicationKernelKeep) {
         guard mayLeave(nil) else { return }
         lastOutcome = nil
