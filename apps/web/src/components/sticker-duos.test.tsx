@@ -17,7 +17,6 @@ import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { STICKER_SIZE_UNIT } from '@meeshy/shared/utils/sticker-size';
 import SIZE_VECTORS from '../../../../packages/shared/fixtures/sticker-size/sticker-size.vectors.json';
 import { createActMounter } from '@/test-support/act-mount';
-import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -64,14 +63,17 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 describe('la bulle qui complète une moitié', () => {
   test('le côté d’un sticker et d’une fusion suit la loi de taille partagée, vecteurs compris (#22945)', async () => {
     globalThis.fetch = catalogueFetch;
-    let rendreLargeur: RendreGlobal = () => undefined;
     const fusion = { templateId: 'cat.animes.duo-calin', title: 'Hug for two', language: 'en', authors: ['Alice', 'Bob'] as const };
     const replayed = SIZE_VECTORS.cases.filter(({ input }) => (input.gauge ?? 'medium') === 'medium' && input.conversationWidth > 0 && (input.unit ?? STICKER_SIZE_UNIT) > 0);
     expect(replayed.length).toBeGreaterThan(5);
+    // Capturé par descripteur (et non par simple lecture de `window.innerWidth`) pour que
+    // `check-test-global-restoration.mjs` reconnaisse une vraie restauration : la boucle
+    // repose `innerWidth` à chaque tour, donc un `rendre()` de `global-patch` (qui ne défait
+    // que SA PROPRE pose) resterait inerte dès le second tour.
+    const avantLargeur = Object.getOwnPropertyDescriptor(window, 'innerWidth');
     try {
       for (const { _label, input, expected } of replayed) {
-        rendreLargeur();
-        rendreLargeur = stubGlobal(window, 'innerWidth', input.conversationWidth);
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: input.conversationWidth });
         const unit = input.unit ?? STICKER_SIZE_UNIT;
         const host = input.fused
           ? await mounter.mount(<StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-b' }} picture={undefined} side={unit} interactive={false} fusion={fusion} />)
@@ -82,7 +84,7 @@ describe('la bulle qui complète une moitié', () => {
         mounter.unmountAll();
       }
     } finally {
-      rendreLargeur();
+      if (avantLargeur) Object.defineProperty(window, 'innerWidth', avantLargeur);
     }
   });
 
