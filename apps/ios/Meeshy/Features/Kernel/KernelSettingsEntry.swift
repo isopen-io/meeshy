@@ -82,7 +82,9 @@ final class KernelOpenPresenter {
 
     func open() {
         guard host?.presentingViewController == nil, let top = Self.topViewController() else { return }
-        let controller = UIHostingController(rootView: KernelSettingsSheet(onClose: { [weak self] in self?.close() }))
+        let controller = UIHostingController(rootView: KernelHostedScenePhase {
+            KernelSettingsSheet(onClose: { [weak self] in self?.close() })
+        })
         host = controller
         top.present(controller, animated: true)
     }
@@ -98,6 +100,32 @@ final class KernelOpenPresenter {
             top = presented
         }
         return top
+    }
+}
+
+/// **La phase de la scène, pour une vue montée par UIKit** : hors d'une scène
+/// SwiftUI, `scenePhase` n'est jamais `.active`, et le bouclier du Kernel
+/// floutait tout (sa sortie à l'arrière-plan, elle, n'arrivait jamais). Elle se
+/// lit donc de l'application et suit ses changements.
+struct KernelHostedScenePhase<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var phase = Self.phase(of: UIApplication.shared.applicationState)
+
+    var body: some View {
+        content()
+            .environment(\.scenePhase, phase)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in phase = .active }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in phase = .inactive }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in phase = .background }
+    }
+
+    nonisolated static func phase(of state: UIApplication.State) -> ScenePhase {
+        switch state {
+        case .active: return .active
+        case .inactive: return .inactive
+        case .background: return .background
+        @unknown default: return .background
+        }
     }
 }
 

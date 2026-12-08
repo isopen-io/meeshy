@@ -2,6 +2,7 @@ import XCTest
 @testable import Meeshy
 import MeeshySDK
 import MeeshyUI
+import SwiftUI
 
 /// **Garder une scène depuis l'onglet Meeshy** (#22451, K4 · D) : l'appui long
 /// sur une tuile offre « Ajouter au Kernel », G4 demande « toute la publication
@@ -204,6 +205,17 @@ final class KernelKeepSceneTests: XCTestCase {
         let toast = KernelKeepCopy.keptToast(count: 3)
         XCTAssertEqual(toast.message, KernelKeepCopy.kept(count: 3))
         XCTAssertEqual(toast.actionLabel, KernelKeepCopy.open)
+    }
+
+    func test_sourcesToasts_inlineInThePanel_leaveThemToTheRoot_onceOnScreen() {
+        XCTAssertFalse(SourcesSheet.hostsItsOwnToasts(inline: true), "la racine montre déjà le toast : un seul « Gardé dans … »")
+        XCTAssertTrue(SourcesSheet.hostsItsOwnToasts(inline: false), "en feuille, la racine est dessous")
+    }
+
+    func test_hostedScenePhase_followsTheApplication_soTheShieldLiftsWhenActive() {
+        XCTAssertEqual(KernelHostedScenePhase<EmptyView>.phase(of: .active), .active)
+        XCTAssertEqual(KernelHostedScenePhase<EmptyView>.phase(of: .inactive), .inactive)
+        XCTAssertEqual(KernelHostedScenePhase<EmptyView>.phase(of: .background), .background)
     }
 
     func test_plainToast_speaksItsMessageAlone() {

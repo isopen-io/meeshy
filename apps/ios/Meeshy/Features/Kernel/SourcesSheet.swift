@@ -45,7 +45,7 @@ struct SourcesSheet: View {
             .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { delivery.files(urls) }
             }
-            .feedbackToastOverlay()
+            .modifier(SourcesToastHost(hostsItsOwn: Self.hostsItsOwnToasts(inline: inline)))
             .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
             .task(id: meeshyFilter) { if let meeshyFilter { source = meeshyFilter.source } }
             // Sortir de l'onglet Kernel, de la feuille ou de la page du panneau, c'est sortir du Kernel.
@@ -492,5 +492,20 @@ struct SourcesJoinProgress: View {
         MeeshyProgressRing(progress: fraction,
                            label: String(localized: "common.downloading", defaultValue: "Téléchargement…"),
                            scrim: true)
+    }
+}
+
+extension SourcesSheet {
+    /// En feuille, la racine est dessous : la feuille montre ses toasts. En
+    /// ligne dans le panneau, la racine les montre déjà — deux couches
+    /// affichaient deux fois « Gardé dans Images · Ouvrir ».
+    nonisolated static func hostsItsOwnToasts(inline: Bool) -> Bool { !inline }
+}
+
+private struct SourcesToastHost: ViewModifier {
+    let hostsItsOwn: Bool
+
+    func body(content: Content) -> some View {
+        if hostsItsOwn { content.feedbackToastOverlay() } else { content }
     }
 }
