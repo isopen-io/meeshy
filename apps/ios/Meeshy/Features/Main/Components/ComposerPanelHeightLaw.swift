@@ -47,6 +47,14 @@ nonisolated enum ComposerPanelHeightLaw {
         horizontalSizeClass == .regular ? 460 : 324
     }
 
+    /// Le clavier d'un champ DU panneau (question du sondage, recherche d'un
+    /// lieu) : sa hauteur VIVANTE dès qu'il est levé — la dernière connue peut
+    /// être le repli ou un clavier sans suggestions, et la barre passait alors
+    /// sous l'en-tête de l'écran (#22866) ; avant qu'il ne monte, la dernière connue.
+    static func fieldKeyboardHeight(live: CGFloat, lastKnown: CGFloat) -> CGFloat {
+        live > 0 ? live : lastKnown
+    }
+
     /// Hauteur libérée par un clavier, lue sur sa trame de FIN.
     ///
     /// `nil` quand la trame n'est pas une mesure : rectangle dégénéré, ou

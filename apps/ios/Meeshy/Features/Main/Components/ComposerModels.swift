@@ -223,8 +223,13 @@ class KeyboardObserver: ObservableObject {
     /// La hauteur de la fenêtre contre laquelle le clavier se mesure — injectable pour les témoins.
     private let windowHeight: () -> CGFloat
 
-    init(windowHeight: @escaping () -> CGFloat = { DeviceLayout.windowSize.height }) {
+    /// Un observateur qui n'écoute rien : il tient la place tant que la barre
+    /// n'a pas encore adopté le sien, sans un abonnement de plus (#10544).
+    static let idle = KeyboardObserver(listens: false)
+
+    init(windowHeight: @escaping () -> CGFloat = { DeviceLayout.windowSize.height }, listens: Bool = true) {
         self.windowHeight = windowHeight
+        guard listens else { return }
         NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] notification in
@@ -295,6 +300,11 @@ final class ComposerKeyboardSource {
             return
         }
         if own == nil { own = KeyboardObserver() }
+    }
+
+    /// L'observateur que la barre lit : celui de l'hôte, sinon le sien, sinon `KeyboardObserver.idle`.
+    func observer(host: KeyboardObserver?) -> KeyboardObserver {
+        host ?? own ?? .idle
     }
 
     func lastKnownHeight(host: KeyboardObserver?) -> CGFloat {
