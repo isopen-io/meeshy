@@ -186,12 +186,16 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
 
     // MARK: - En haut : les filtres de l'onglet
 
+    /// Une rangée PAR onglet (`.id(tab)`) : les cellules de puce sont égales sur leur seule apparence,
+    /// donc une rangée partagée gardait le relais de l'onglet précédent pour une puce de même
+    /// identifiant et de même titre — « Contacts » de Contact filtrait Récents (#22494).
     @ViewBuilder
     private var filterRow: some View {
         if let tab = current, let served = filters[tab], !served.chips.isEmpty {
             MeeshyChipRow(served.chips, selection: served.selection, label: served.label, mode: served.mode,
                           layout: .scroll, semantics: .choice, surface: surface, size: .compact,
                           inset: MeeshySpacing.md, onChange: served.onChange)
+                .id(tab)
                 .padding(.vertical, MeeshySpacing.xs)
         }
     }
@@ -203,9 +207,11 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         if !tabs.isEmpty {
             AdaptiveHorizontalPager(items: pages, currentPageID: pageSelection, fillVertical: false,
                                     paging: .selection) { _, item in
-                mountedPage(item.tab)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .overlay(alignment: .trailing) { scroller(for: item.tab) }
+                HStack(spacing: 0) {
+                    mountedPage(item.tab)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    scroller(for: item.tab)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -237,11 +243,16 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         }
     }
 
+    /// La poignée vit dans une MARGE réservée à droite de la page (écran P2) :
+    /// elle ne chevauche ni tuile, ni pastille, ni bouton, et la marge est là
+    /// dès que l'onglet sert des repères — même avant qu'ils arrivent —, pour
+    /// que la page ne se relaie pas sous le doigt.
     @ViewBuilder
     private func scroller(for tab: ID) -> some View {
         if let served = marks[tab] {
             MeeshyAddPanelScroller(marks: served, tint: tint)
                 .padding(.vertical, MeeshySpacing.sm)
+                .frame(width: MeeshyAddPanelScrollRule.touchWidth)
         }
     }
 

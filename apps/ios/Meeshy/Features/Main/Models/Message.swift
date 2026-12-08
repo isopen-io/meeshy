@@ -132,6 +132,16 @@ extension Message {
         )
     }
 
+    /// **Re-joindre ailleurs une pièce de ce message** (panneau d'ajout, onglet Fichiers, #22447) : un transfert qui
+    /// n'emporte PAS la protection de la source, puisque le fichier repart comme un dépôt neuf. Il faut donc que le
+    /// message se transfère ET s'exporte, et que le serveur en lise déjà le clair (`serverReadsMessage`) — jamais une
+    /// pièce de bout en bout ne repart en clair.
+    nonisolated var mayRejoinPieces: Bool {
+        exitOffer.offers(.forward) && exitOffer.offers(.save)
+            && DeviceTranslationEligibility.serverReadsMessage(conversationEncryptionMode: nil,
+                                                               isEncrypted: isEncrypted, encryptionMode: encryptionMode)
+    }
+
     /// Ce que les visionneuses de CE message peuvent laisser sortir.
     nonisolated var exitGate: ContentExitGate { exitOffer.offers(.save) ? .open : .sealed }
 

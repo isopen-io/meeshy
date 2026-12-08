@@ -558,7 +558,66 @@
       "piste": 5,
       "curseur_largeur": 9,
       "curseur_hauteur": 36,
-      "zone": 28
-    }
+      "zone": 28,
+      "ecart_sections": 18
+    },
+    "sections_le_long": [
+      {
+        "sections": [
+          "2026",
+          "2026",
+          "2025",
+          "2024"
+        ],
+        "hauteur": 300,
+        "attendu": [
+          {
+            "libelle": "2026",
+            "fraction": 0
+          },
+          {
+            "libelle": "2025",
+            "fraction": 0.6667
+          },
+          {
+            "libelle": "2024",
+            "fraction": 1
+          }
+        ]
+      },
+      {
+        "sections": [
+          "2026",
+          "2025",
+          "2025",
+          "2025",
+          "2025"
+        ],
+        "hauteur": 40,
+        "attendu": [
+          {
+            "libelle": "2026",
+            "fraction": 0
+          }
+        ]
+      },
+      {
+        "sections": [
+          null,
+          null,
+          null
+        ],
+        "hauteur": 300,
+        "attendu": []
+      },
+      {
+        "sections": [
+          "2026",
+          "2025"
+        ],
+        "hauteur": 0,
+        "attendu": []
+      }
+    ]
   }
 }

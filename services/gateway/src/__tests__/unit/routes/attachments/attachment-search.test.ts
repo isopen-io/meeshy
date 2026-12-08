@@ -353,3 +353,101 @@ describe('GET /attachments/search — pagination par curseur', () => {
     }
   });
 });
+
+describe('GET /attachments/search — famille de médias (#22448, puces Médias · Audios · Documents)', () => {
+  async function whereFor(url: string) {
+    const prisma = makePrisma();
+    const app = await buildApp(prisma);
+    try {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+      return prisma.messageAttachment.findMany.mock.calls[0]?.[0]?.where;
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('`family=media` ne garde que les images et les vidéos, dans le `where`', async () => {
+    const where = await whereFor('/attachments/search?q=photo&family=media');
+    expect(where.OR).toEqual([{ mimeType: { startsWith: 'image/' } }, { mimeType: { startsWith: 'video/' } }]);
+  });
+
+  it('`family=audio` ne garde que les audios', async () => {
+    const where = await whereFor('/attachments/search?q=photo&family=audio');
+    expect(where.mimeType).toEqual({ startsWith: 'audio/' });
+  });
+
+  it('`family=document` écarte images, vidéos et audios', async () => {
+    const where = await whereFor('/attachments/search?q=photo&family=document');
+    expect(where.NOT).toEqual([
+      { mimeType: { startsWith: 'image/' } },
+      { mimeType: { startsWith: 'video/' } },
+      { mimeType: { startsWith: 'audio/' } },
+    ]);
+  });
+
+  it('une famille SANS frappe liste les plus récents de la famille, sans filtre de nom', async () => {
+    const where = await whereFor('/attachments/search?family=document');
+    expect(where).toBeDefined();
+    expect(where.originalName).toBeUndefined();
+    expect(where.isViewOnce).toBe(false);
+  });
+
+  it('sans famille ni frappe, la liste reste vide (contrat d\'avant inchangé)', async () => {
+    const prisma = makePrisma();
+    const app = await buildApp(prisma);
+    try {
+      const res = await app.inject({ method: 'GET', url: '/attachments/search' });
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.payload).data.attachments).toEqual([]);
+      expect(prisma.participant.findMany).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('une famille inconnue est refusée (400), jamais lue comme « toutes »', async () => {
+    const prisma = makePrisma();
+    const app = await buildApp(prisma);
+    try {
+      const res = await app.inject({ method: 'GET', url: '/attachments/search?q=photo&family=all' });
+      expect(res.statusCode).toBe(400);
+      expect(prisma.messageAttachment.findMany).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('GET /attachments/search — de quoi distinguer deux fichiers du même nom (#22448)', () => {
+  it('sert l\'expéditeur et le titre de la conversation de chaque ligne', async () => {
+    const row = baseRow({
+      message: { ...baseRow().message, sender: { displayName: 'Léa' }, conversation: { title: 'Week-end à Lyon' } },
+    });
+    const prisma = makePrisma({ messageAttachment: { findMany: jest.fn<any>().mockResolvedValue([row]) } });
+    const app = await buildApp(prisma);
+    try {
+      const res = await app.inject({ method: 'GET', url: '/attachments/search?q=photo' });
+      const item = JSON.parse(res.payload).data.attachments[0];
+      expect(item.senderName).toBe('Léa');
+      expect(item.conversationTitle).toBe('Week-end à Lyon');
+      const select = prisma.messageAttachment.findMany.mock.calls[0][0].select;
+      expect(select.message.select.sender).toEqual({ select: { displayName: true } });
+      expect(select.message.select.conversation).toEqual({ select: { title: true } });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('une conversation sans titre (tête-à-tête) sert `conversationTitle: null`', async () => {
+    const row = baseRow({ message: { ...baseRow().message, sender: { displayName: 'Léa' }, conversation: { title: null } } });
+    const prisma = makePrisma({ messageAttachment: { findMany: jest.fn<any>().mockResolvedValue([row]) } });
+    const app = await buildApp(prisma);
+    try {
+      const res = await app.inject({ method: 'GET', url: '/attachments/search?q=photo' });
+      expect(JSON.parse(res.payload).data.attachments[0].conversationTitle).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+});

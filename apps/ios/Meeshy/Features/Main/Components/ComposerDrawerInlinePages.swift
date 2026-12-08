@@ -1,4 +1,5 @@
 import SwiftUI
+import Contacts
 import MeeshyUI
 
 /// **Les vues EN LIGNE d'un onglet du panneau d'ajout** (#22694) : l'hôte de
@@ -14,6 +15,9 @@ import MeeshyUI
 /// ne change pas.
 struct ComposerDrawerInlinePages {
     let page: (ComposerDrawerTab) -> AnyView?
+    /// Ce que devient une carte de contact : la section Contacts de Récents
+    /// la rejoint sans repasser par l'onglet (#22446). `nil`, pas de section.
+    var onContact: ((CNContact) -> Void)?
 
     /// Les onglets que la conversation sert EN LIGNE. Sondage et Position
     /// gardent leur porte tant que le panneau ne cède pas au clavier que lèvent
@@ -23,15 +27,19 @@ struct ComposerDrawerInlinePages {
 }
 
 /// Ce que montre la page d'un onglet : son propre contenu (Récents, Stickers,
-/// Emoji), la vue que l'hôte sert en ligne, ou à défaut sa porte (#22694).
+/// Emoji ; la Galerie quand elle porte la grille des médias, Récents étant en
+/// sections, #22446 ; les Fichiers quand l'hôte les reçoit, #22447), la vue que l'hôte sert en ligne, ou à défaut sa porte (#22694).
 nonisolated enum ComposerDrawerPageRoute: Equatable, Sendable {
     case content
     case inline
     case door
 
-    static func route(_ tab: ComposerDrawerTab, servedInline: Bool) -> Self {
+    static func route(_ tab: ComposerDrawerTab, servedInline: Bool, galleryIsGrid: Bool = false,
+                      filesServed: Bool = false) -> Self {
         switch tab {
         case .recents, .stickers, .emoji: return .content
+        case .gallery where galleryIsGrid: return .content
+        case .files where filesServed: return .content
         case .gallery, .files, .poll, .location, .contact, .meeshy: return servedInline ? .inline : .door
         }
     }
@@ -61,6 +69,7 @@ struct ComposerDrawerRoutedPage: View {
         switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil) {
         case .inline:
             inline.environment(\.meeshySheetClose, onClosePanel)
+                .environment(\.composerPanelTint, tint)
         case .door:
             if let verb = tab.doorAction {
                 ComposerDrawerDoorPage(tab: tab, verb: verb, tint: tint, onOpen: onDoor)

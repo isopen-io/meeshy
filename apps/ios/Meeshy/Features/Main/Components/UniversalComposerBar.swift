@@ -372,6 +372,7 @@ struct UniversalComposerBar: View {
     @State var composerChromeHeight: CGFloat = 0 // la barre au-dessus du panneau, mesurée
     /// La détente du panneau d'ajout (#22694) : le (+) l'ouvre en compacte.
     @State var panelDetent = ComposerPanelDetent.compact
+    @State var panelFieldFocused = false // un champ DU panneau tient le clavier (#22448)
     @State var currentLanguage: String = "fr"
 
     @State var attachments: [ComposerAttachment] = []

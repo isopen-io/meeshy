@@ -41,6 +41,14 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
         }
     }
 
+    /// Récents en sections (#22446) : la Galerie porte la grille des médias,
+    /// son propre contenu, avant toute vue en ligne ou porte.
+    func test_route_galleryWhileItHoldsTheGrid_carriesItsOwnContent() {
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: true, galleryIsGrid: true), .content)
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: false, galleryIsGrid: true), .content)
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.files, servedInline: false, galleryIsGrid: true), .door)
+    }
+
     func test_route_recentsStickersEmoji_carryTheirOwnContent() {
         for tab in [ComposerDrawerTab.recents, .stickers, .emoji] {
             XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: true), .content, "\(tab)")
