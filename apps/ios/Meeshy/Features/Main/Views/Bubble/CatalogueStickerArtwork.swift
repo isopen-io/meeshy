@@ -1,0 +1,97 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// **Un sticker du catalogue dans une conversation** (#22856) — l'image jointe
+/// d'abord, puis son FILM dès qu'il est sur l'appareil.
+///
+/// L'image est le message : elle s'affiche tout de suite, comme hier, et rien
+/// n'attend le film pour la montrer. Le film est ce qui s'ajoute : il vient du
+/// magasin (`StickerFilmStore`, le disque d'abord, le réseau une fois), se lit
+/// hors du fil principal, et prend la place de l'image quand il est prêt.
+///
+/// Sans film — sticker que le tournage n'a pas su filmer, appareil hors ligne,
+/// « Réduire les animations », surface figée (`animates: false`) — l'image
+/// reste : le sticker perd son mouvement, pas son intention.
+///
+/// L'orchestration vit ici, côté app : c'est elle qui nomme le magasin et qui
+/// décide QUAND monter un film. `StickerFilmPlayer` ne fait que le jouer.
+struct CatalogueStickerArtwork<Still: View>: View {
+
+    let templateId: String
+    let side: CGFloat
+    let animates: Bool
+    let store: any StickerFilmStoreProviding
+    let still: () -> Still
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    @State private var film: PlayableFilm?
+
+    init(
+        templateId: String,
+        side: CGFloat,
+        animates: Bool,
+        store: any StickerFilmStoreProviding = StickerFilmStore.shared,
+        @ViewBuilder still: @escaping () -> Still
+    ) {
+        self.templateId = templateId
+        self.side = side
+        self.animates = animates
+        self.store = store
+        self.still = still
+    }
+
+    private struct PlayableFilm {
+        let source: LottieFilmSource
+        let loopFrom: Int
+    }
+
+    private var plays: Bool {
+        CatalogueStickerFilmRule.plays(
+            animates: animates,
+            systemReduceMotion: systemReduceMotion,
+            userForcedReduceMotion: userForcedReduceMotion
+        )
+    }
+
+    var body: some View {
+        ZStack {
+            if let film, plays {
+                StickerFilmPlayer(film: film.source, loopFrom: film.loopFrom)
+            } else {
+                still()
+            }
+        }
+        .frame(width: side, height: side)
+        .task(id: "\(templateId)|\(plays)") {
+            guard plays else {
+                film = nil
+                return
+            }
+            // Une bulle qui ne fait que PASSER pendant un lancer ne monte rien :
+            // sa tâche est annulée avant la fin de ce délai.
+            guard await cancellableSleep(for: .milliseconds(CatalogueStickerFilmRule.mountDelayMilliseconds)),
+                  let file = await store.film(forTemplateId: templateId),
+                  let source = await LottieFilm.load(url: file.url),
+                  !Task.isCancelled else { return }
+            film = PlayableFilm(source: source, loopFrom: file.loopFrom)
+        }
+        .onDisappear { film = nil }
+    }
+}
+
+/// Quand le film d'un sticker du catalogue se monte — la règle, pure.
+nonisolated enum CatalogueStickerFilmRule {
+
+    /// Le temps qu'une bulle reste à l'écran avant que son film se monte : le
+    /// même que celui d'un Mee, pour que deux stickers voisins s'animent
+    /// ensemble.
+    static let mountDelayMilliseconds = 150
+
+    /// Le film ne joue que si la surface anime ET qu'aucun « Réduire les
+    /// animations » — celui du système ou celui de Meeshy — ne s'y oppose.
+    static func plays(animates: Bool, systemReduceMotion: Bool, userForcedReduceMotion: Bool) -> Bool {
+        animates && !MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
+}
