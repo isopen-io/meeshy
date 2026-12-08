@@ -1,0 +1,457 @@
+/**
+ * LE FORMAT OUVERT D'UN FILM DE STICKER (#22860).
+ *
+ * Un sticker animé voyage en film : un Lottie vectoriel que chaque client joue.
+ * Ceux du catalogue sont écrits par l'exporteur de Meeshy
+ * (`apps/web/scripts/sticker-lottie/`), qui MESURE le dessin image par image.
+ * Ouvrir le dépôt aux créateurs, c'est accepter un film venu de n'importe qui :
+ * cette loi dit ce qu'il a le droit de contenir.
+ *
+ * ## Le vocabulaire est celui de l'exporteur, et rien d'autre
+ *
+ * Un film admis ne porte que ce que l'exporteur écrit : des calques de formes,
+ * des groupes, des tracés, des ellipses, des rectangles, des fonds, des traits
+ * et leurs tirets, des dégradés, la découpe d'un trait, des transformations,
+ * et l'ombre de la découpe. C'est une liste BLANCHE : une clé, une forme, un
+ * calque ou un effet qui n'y est pas est refusé, avec sa raison et son chemin.
+ * Ce qui exécute (une expression) et ce qui va chercher ailleurs (une image,
+ * une police, une précomposition) n'y sont pas, donc ne passent pas.
+ *
+ * ## Ses bornes sont des données, mesurées sur le catalogue
+ *
+ * Les 2 020 films du catalogue, mesurés le jour de cette loi : 2 calques au
+ * plus, 1 286 pièces, 2 043 images clés, 32 252 points, 8 niveaux, une
+ * coordonnée de 1 229 au plus, 44 Ko empaquetés au 99e centile. Les bornes
+ * d'un créateur (`CREATOR_STICKER_FILM_BOUNDS`) en découlent : le cadre de
+ * 240, 30 images par seconde, une boucle de six secondes au plus, une entrée
+ * de deux secondes au plus devant la boucle d'une fusion.
+ *
+ * ## Ce que cette loi ne juge pas
+ *
+ * - **Le cadre DESSINÉ.** Qu'aucune pièce ne sorte du cadre pendant le
+ *   mouvement se mesure en jouant le film : c'est l'outil de dépôt qui le
+ *   fait, dans le navigateur du créateur, et la relecture du pack qui le voit.
+ * - **Le paquet.** Le `.lottie` est un zip ; l'ouvrir sans se faire piéger
+ *   est l'affaire de celui qui le reçoit. La loi juge le film déjà lu, et son
+ *   poids lui est remis : un film trop lourd est refusé sans être parcouru.
+ *
+ * Le travail est borné pour une entrée hostile : chaque nœud est visité une
+ * fois, l'emboîtement s'arrête à sa borne, et la liste des refus est plafonnée.
+ */
+
+export type StickerFilmBounds = {
+  readonly minSide: number;
+  readonly maxSide: number;
+  readonly rate: number;
+  readonly maxLoopFrames: number;
+  readonly maxEntranceFrames: number;
+  readonly maxLayers: number;
+  readonly maxItems: number;
+  readonly maxKeyframes: number;
+  readonly maxVertices: number;
+  readonly maxDepth: number;
+  readonly maxMagnitude: number;
+  readonly maxPackedBytes: number;
+  readonly maxJsonBytes: number;
+};
+
+export const CREATOR_STICKER_FILM_BOUNDS: StickerFilmBounds = {
+  minSide: 240,
+  maxSide: 240,
+  rate: 30,
+  maxLoopFrames: 180,
+  maxEntranceFrames: 60,
+  maxLayers: 4,
+  maxItems: 1_500,
+  maxKeyframes: 2_500,
+  maxVertices: 36_000,
+  maxDepth: 12,
+  maxMagnitude: 4_096,
+  maxPackedBytes: 64 * 1024,
+  maxJsonBytes: 512 * 1024,
+};
+
+export const STICKER_FILM_REFUSAL_REASONS = [
+  'malformed',
+  'unknown-key',
+  'unknown-layer',
+  'unknown-shape',
+  'unknown-effect',
+  'expression',
+  'external-asset',
+  'frame',
+  'rate',
+  'too-long',
+  'too-heavy',
+  'too-complex',
+  'out-of-range',
+  'marker',
+] as const;
+
+export type StickerFilmRefusalReason = (typeof STICKER_FILM_REFUSAL_REASONS)[number];
+
+export type StickerFilmRefusal = {
+  readonly reason: StickerFilmRefusalReason;
+  /** Où, dans le film : `layers[0].shapes[2].it[1].r`. Vide pour le film entier. */
+  readonly path: string;
+  readonly found?: number | string;
+  readonly limit?: number;
+};
+
+export type StickerFilmWeight = { readonly packedBytes: number; readonly jsonBytes: number };
+
+/** Le repère qui sépare l'entrée d'une fusion de sa boucle. */
+export const STICKER_FILM_LOOP_MARKER = 'boucle';
+
+const MAX_REFUSALS = 24;
+const MAX_NAME = 80;
+const MAX_VECTOR = 256;
+const MAX_DASHES = 16;
+const MAX_COLOUR_STOPS = 32;
+const SHADOW_EFFECT = 25;
+const SHADOW_CONTROLS: readonly number[] = [2, 0, 0, 0, 0, 7];
+const TOP_KEYS: readonly string[] = ['v', 'fr', 'ip', 'op', 'w', 'h', 'nm', 'ddd', 'assets', 'layers', 'markers'];
+
+type Rec = Readonly<Record<string, unknown>>;
+
+type Tally = {
+  readonly refusals: readonly StickerFilmRefusal[];
+  readonly items: number;
+  readonly keyframes: number;
+  readonly vertices: number;
+};
+
+const NOTHING: Tally = { refusals: [], items: 0, keyframes: 0, vertices: 0 };
+const ONE_ITEM: Tally = { ...NOTHING, items: 1 };
+
+const both = (a: Tally, b: Tally): Tally => ({
+  refusals:
+    b.refusals.length === 0 || a.refusals.length >= MAX_REFUSALS ? a.refusals : [...a.refusals, ...b.refusals].slice(0, MAX_REFUSALS),
+  items: a.items + b.items,
+  keyframes: a.keyframes + b.keyframes,
+  vertices: a.vertices + b.vertices,
+});
+
+const all = (tallies: readonly Tally[]): Tally => tallies.reduce(both, NOTHING);
+
+const refused = (reason: StickerFilmRefusalReason, path: string, more: { readonly found?: number | string; readonly limit?: number } = {}): Tally => ({
+  ...NOTHING,
+  refusals: [{ reason, path, ...more }],
+});
+
+const isRecord = (value: unknown): value is Rec => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const own = (record: Rec, key: string): unknown => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
+
+const at = (path: string, key: string): string => (path === '' ? key : `${path}.${key}`);
+
+const seen = (value: unknown): { readonly found?: number | string } => {
+  if (typeof value === 'number') return { found: value };
+  if (typeof value === 'string') return { found: value.slice(0, MAX_NAME) };
+  return {};
+};
+
+const strangers = (record: Rec, known: readonly string[], path: string): Tally =>
+  all(
+    Object.keys(record)
+      .filter((key) => !known.includes(key))
+      .map((key) => refused('unknown-key', at(path, key)))
+  );
+
+const isName = (value: unknown): boolean => typeof value === 'string' && value.length <= MAX_NAME;
+
+const scalar = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (typeof value !== 'number') return refused('malformed', path);
+  return Number.isFinite(value) && Math.abs(value) <= bounds.maxMagnitude ? NOTHING : refused('out-of-range', path);
+};
+
+const vector = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!Array.isArray(value)) return scalar(value, path, bounds);
+  if (value.length === 0 || value.length > MAX_VECTOR) return refused('malformed', path);
+  return all(value.map((entry, index) => scalar(entry, `${path}[${index}]`, bounds)));
+};
+
+const point = (value: unknown, path: string, bounds: StickerFilmBounds): Tally =>
+  Array.isArray(value) && value.length === 2 ? vector(value, path, bounds) : refused('malformed', path);
+
+/** Un tracé : ses points et leurs deux poignées, en trois tableaux de même longueur. */
+const outline = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  const [v, i, o] = [own(value, 'v'), own(value, 'i'), own(value, 'o')];
+  if (typeof own(value, 'c') !== 'boolean' || !Array.isArray(v) || !Array.isArray(i) || !Array.isArray(o)) return refused('malformed', path);
+  if (v.length !== i.length || v.length !== o.length) return refused('malformed', path);
+  const points = (name: string, list: readonly unknown[]): readonly Tally[] =>
+    list.map((entry, index) => point(entry, `${at(path, name)}[${index}]`, bounds));
+  return all([strangers(value, ['c', 'v', 'i', 'o'], path), ...points('v', v), ...points('i', i), ...points('o', o), { ...NOTHING, vertices: v.length }]);
+};
+
+const handle = (value: unknown, path: string, bounds: StickerFilmBounds): Tally =>
+  isRecord(value)
+    ? all([strangers(value, ['x', 'y'], path), vector(own(value, 'x'), at(path, 'x'), bounds), vector(own(value, 'y'), at(path, 'y'), bounds)])
+    : refused('malformed', path);
+
+type ValueKind = 'numbers' | 'outline';
+
+const keyframeState = (value: unknown, path: string, kind: ValueKind, bounds: StickerFilmBounds): Tally => {
+  if (!Array.isArray(value)) return refused('malformed', path);
+  if (kind === 'numbers') return vector(value, path, bounds);
+  return value.length === 1 ? outline(value[0], `${path}[0]`, bounds) : refused('malformed', path);
+};
+
+const keyframe = (value: unknown, path: string, kind: ValueKind, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  const easing = ['o', 'i'].filter((key) => own(value, key) !== undefined).map((key) => handle(own(value, key), at(path, key), bounds));
+  return all([
+    strangers(value, ['t', 's', 'o', 'i'], path),
+    scalar(own(value, 't'), at(path, 't'), bounds),
+    keyframeState(own(value, 's'), at(path, 's'), kind, bounds),
+    ...easing,
+  ]);
+};
+
+/** Une propriété : fixe (`a: 0`) ou animée par ses images clés (`a: 1`). Une expression (`x`) est un script. */
+const property = (value: unknown, path: string, kind: ValueKind, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  if (typeof own(value, 'x') === 'string') return refused('expression', path);
+  const [animated, k] = [own(value, 'a'), own(value, 'k')];
+  const keys = strangers(value, ['a', 'k'], path);
+  if (animated === 0) return both(keys, kind === 'numbers' ? vector(k, at(path, 'k'), bounds) : outline(k, at(path, 'k'), bounds));
+  if (animated !== 1 || !Array.isArray(k) || k.length === 0) return refused('malformed', path);
+  return all([keys, ...k.map((frame, index) => keyframe(frame, `${at(path, 'k')}[${index}]`, kind, bounds)), { ...NOTHING, keyframes: k.length }]);
+};
+
+type Field =
+  | { readonly is: 'numbers' }
+  | { readonly is: 'outline' }
+  | { readonly is: 'number' }
+  | { readonly is: 'name' }
+  | { readonly is: 'dashes' }
+  | { readonly is: 'colours' }
+  | { readonly is: 'among'; readonly values: readonly (number | string)[] };
+
+type Rule = { readonly fields: Readonly<Record<string, Field>>; readonly optional: readonly string[] };
+
+const NUMBERS: Field = { is: 'numbers' };
+const NUMBER: Field = { is: 'number' };
+const NAME: Field = { is: 'name' };
+const among = (...values: readonly (number | string)[]): Field => ({ is: 'among', values });
+const rule = (fields: Readonly<Record<string, Field>>, optional: readonly string[] = []): Rule => ({ fields, optional });
+
+const LINE: Readonly<Record<string, Field>> = { w: NUMBERS, lc: among(1, 2, 3), lj: among(1, 2, 3), ml: NUMBER, d: { is: 'dashes' } };
+const GRADIENT: Readonly<Record<string, Field>> = { o: NUMBERS, r: among(1, 2), t: among(1, 2), s: NUMBERS, e: NUMBERS, g: { is: 'colours' } };
+
+const SHAPES: ReadonlyMap<string, Rule> = new Map([
+  ['sh', rule({ ks: { is: 'outline' } })],
+  ['el', rule({ p: NUMBERS, s: NUMBERS })],
+  ['rc', rule({ p: NUMBERS, s: NUMBERS, r: NUMBERS })],
+  ['fl', rule({ c: NUMBERS, o: NUMBERS, r: among(1, 2) })],
+  ['st', rule({ c: NUMBERS, o: NUMBERS, ...LINE }, ['d'])],
+  ['gf', rule(GRADIENT)],
+  ['gs', rule({ ...GRADIENT, ...LINE }, ['d'])],
+  ['tm', rule({ s: NUMBERS, e: NUMBERS, o: NUMBERS, m: among(1, 2) })],
+  ['tr', rule({ a: NUMBERS, p: NUMBERS, s: NUMBERS, r: NUMBERS, o: NUMBERS, sk: NUMBERS, sa: NUMBERS })],
+]);
+
+const DASH: Rule = rule({ ty: among('dash'), n: among('d', 'g', 'o'), nm: NAME, v: NUMBERS });
+const SHADOW_CONTROL: Rule = rule({ ty: NUMBER, nm: NAME, ix: NUMBER, v: NUMBERS });
+const SHADOW: Rule = rule({ ty: among(SHADOW_EFFECT), nm: NAME, np: NUMBER, ix: NUMBER, en: among(0, 1) });
+const LAYER_TRANSFORM: Rule = rule({ o: NUMBERS, r: NUMBERS, p: NUMBERS, a: NUMBERS, s: NUMBERS });
+const LAYER: Rule = rule({ ddd: among(0), ind: NUMBER, ty: among(4), nm: NAME, sr: among(1), ip: NUMBER, op: NUMBER, st: NUMBER, bm: among(0) });
+
+const dashes = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_DASHES) return refused('malformed', path);
+  return all(value.map((dash, index) => ruled(dash, `${path}[${index}]`, DASH, bounds)));
+};
+
+const colours = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  const stops = own(value, 'p');
+  const counted = typeof stops === 'number' && Number.isInteger(stops) && stops >= 2 && stops <= MAX_COLOUR_STOPS;
+  return all([
+    strangers(value, ['p', 'k'], path),
+    counted ? NOTHING : refused('malformed', at(path, 'p')),
+    property(own(value, 'k'), at(path, 'k'), 'numbers', bounds),
+  ]);
+};
+
+const field = (value: unknown, path: string, expected: Field, bounds: StickerFilmBounds): Tally => {
+  switch (expected.is) {
+    case 'numbers':
+      return property(value, path, 'numbers', bounds);
+    case 'outline':
+      return property(value, path, 'outline', bounds);
+    case 'number':
+      return scalar(value, path, bounds);
+    case 'name':
+      return isName(value) ? NOTHING : refused('malformed', path);
+    case 'dashes':
+      return dashes(value, path, bounds);
+    case 'colours':
+      return colours(value, path, bounds);
+    case 'among':
+      return expected.values.some((allowed) => allowed === value) ? NOTHING : refused('malformed', path);
+  }
+};
+
+/** Un objet jugé par sa règle : ses clés sont celles de la règle, plus `extra` que l'appelant juge lui-même. */
+const ruled = (value: unknown, path: string, expected: Rule, bounds: StickerFilmBounds, extra: readonly string[] = []): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  const required = Object.entries(expected.fields).filter(([key]) => !expected.optional.includes(key) || own(value, key) !== undefined);
+  return all([
+    strangers(value, [...Object.keys(expected.fields), ...extra], path),
+    ...required.map(([key, wanted]) => field(own(value, key), at(path, key), wanted, bounds)),
+  ]);
+};
+
+const piece = (value: unknown, path: string, depth: number, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  const ty = own(value, 'ty');
+  if (ty === 'gr') return group(value, path, depth, bounds);
+  const expected = typeof ty === 'string' ? SHAPES.get(ty) : undefined;
+  if (expected === undefined) return refused('unknown-shape', at(path, 'ty'), seen(ty));
+  return both(ONE_ITEM, ruled(value, path, expected, bounds, ['ty']));
+};
+
+const group = (value: Rec, path: string, depth: number, bounds: StickerFilmBounds): Tally => {
+  if (depth > bounds.maxDepth) return refused('too-complex', path, { found: depth, limit: bounds.maxDepth });
+  const children = own(value, 'it');
+  if (!Array.isArray(children)) return refused('malformed', at(path, 'it'));
+  return all([
+    ONE_ITEM,
+    strangers(value, ['ty', 'it'], path),
+    ...children.map((child, index) => piece(child, `${at(path, 'it')}[${index}]`, depth + 1, bounds)),
+  ]);
+};
+
+/** L'ombre de la découpe : la seule ombre que l'exporteur écrit, à ses six réglages près. */
+const shadow = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value) || own(value, 'ty') !== SHADOW_EFFECT) return refused('unknown-effect', path);
+  const controls = own(value, 'ef');
+  if (!Array.isArray(controls) || controls.length !== SHADOW_CONTROLS.length) return refused('unknown-effect', path);
+  if (!controls.every((control, index) => isRecord(control) && own(control, 'ty') === SHADOW_CONTROLS[index])) return refused('unknown-effect', path);
+  return all([
+    ruled(value, path, SHADOW, bounds, ['ef']),
+    ...controls.map((control, index) => ruled(control, `${at(path, 'ef')}[${index}]`, SHADOW_CONTROL, bounds)),
+  ]);
+};
+
+const effects = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!Array.isArray(value)) return refused('unknown-effect', path);
+  return value.length === 1 ? shadow(value[0], `${path}[0]`, bounds) : refused('unknown-effect', path, { found: value.length });
+};
+
+const layer = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
+  if (!isRecord(value)) return refused('malformed', path);
+  const ty = own(value, 'ty');
+  if (ty !== 4) return refused('unknown-layer', at(path, 'ty'), seen(ty));
+  const shapes = own(value, 'shapes');
+  const ef = own(value, 'ef');
+  return all([
+    ruled(value, path, LAYER, bounds, ['ks', 'shapes', 'ef']),
+    ruled(own(value, 'ks'), at(path, 'ks'), LAYER_TRANSFORM, bounds),
+    Array.isArray(shapes)
+      ? all(shapes.map((shape, index) => piece(shape, `${at(path, 'shapes')}[${index}]`, 1, bounds)))
+      : refused('malformed', at(path, 'shapes')),
+    ef === undefined ? NOTHING : effects(ef, at(path, 'ef'), bounds),
+  ]);
+};
+
+const layers = (value: unknown, bounds: StickerFilmBounds): Tally => {
+  if (!Array.isArray(value) || value.length === 0) return refused('malformed', 'layers');
+  if (value.length > bounds.maxLayers) return refused('too-complex', 'layers', { found: value.length, limit: bounds.maxLayers });
+  return all(value.map((entry, index) => layer(entry, `layers[${index}]`, bounds)));
+};
+
+const frame = (film: Rec, bounds: StickerFilmBounds): Tally => {
+  const [w, h] = [own(film, 'w'), own(film, 'h')];
+  if (typeof w !== 'number' || typeof h !== 'number') return refused('malformed', typeof w !== 'number' ? 'w' : 'h');
+  if (w > bounds.maxSide || !(w >= bounds.minSide)) return refused('frame', 'w', { found: w, limit: w > bounds.maxSide ? bounds.maxSide : bounds.minSide });
+  return w === h ? NOTHING : refused('frame', 'h', { found: h, limit: w });
+};
+
+const assets = (value: unknown): Tally => {
+  if (value === undefined) return NOTHING;
+  if (!Array.isArray(value)) return refused('malformed', 'assets');
+  return value.length === 0 ? NOTHING : refused('external-asset', 'assets', { found: value.length });
+};
+
+const header = (film: Rec, bounds: StickerFilmBounds): Tally => {
+  const v = own(film, 'v');
+  const fr = own(film, 'fr');
+  return all([
+    typeof v === 'string' && v.length <= 16 ? NOTHING : refused('malformed', 'v'),
+    isName(own(film, 'nm')) ? NOTHING : refused('malformed', 'nm'),
+    own(film, 'ddd') === 0 ? NOTHING : refused('malformed', 'ddd'),
+    own(film, 'ip') === 0 ? NOTHING : refused('malformed', 'ip'),
+    fr === bounds.rate ? NOTHING : refused('rate', 'fr', { ...seen(fr), limit: bounds.rate }),
+    frame(film, bounds),
+    assets(own(film, 'assets')),
+  ]);
+};
+
+type LoopStart = { readonly from: number; readonly refusals: Tally };
+
+/** Où commence la boucle : à zéro, ou à l'instant du seul repère admis, « boucle ». */
+const loopStart = (value: unknown, frames: number): LoopStart => {
+  const none = (refusals: Tally): LoopStart => ({ from: 0, refusals });
+  if (value === undefined) return none(NOTHING);
+  if (!Array.isArray(value)) return none(refused('marker', 'markers'));
+  if (value.length === 0) return none(NOTHING);
+  const marker: unknown = value[0];
+  if (value.length > 1 || !isRecord(marker)) return none(refused('marker', 'markers', { found: value.length }));
+  const [cm, tm, dr] = [own(marker, 'cm'), own(marker, 'tm'), own(marker, 'dr')];
+  if (cm !== STICKER_FILM_LOOP_MARKER) return none(refused('marker', 'markers[0].cm', seen(cm)));
+  if (typeof tm !== 'number' || !(tm > 0 && tm < frames)) return none(refused('marker', 'markers[0].tm', seen(tm)));
+  if (typeof dr !== 'number' || !(dr >= 0 && dr <= frames)) return none(refused('marker', 'markers[0].dr', seen(dr)));
+  return { from: tm, refusals: strangers(marker, ['cm', 'tm', 'dr'], 'markers[0]') };
+};
+
+const timing = (film: Rec, bounds: StickerFilmBounds): Tally => {
+  const frames = own(film, 'op');
+  if (typeof frames !== 'number' || !Number.isFinite(frames) || frames <= 0) return refused('malformed', 'op');
+  const start = loopStart(own(film, 'markers'), frames);
+  const loop = frames - start.from;
+  return all([
+    start.refusals,
+    start.from > bounds.maxEntranceFrames ? refused('too-long', 'markers[0].tm', { found: start.from, limit: bounds.maxEntranceFrames }) : NOTHING,
+    loop > bounds.maxLoopFrames ? refused('too-long', 'op', { found: loop, limit: bounds.maxLoopFrames }) : NOTHING,
+  ]);
+};
+
+const complexity = (walked: Tally, bounds: StickerFilmBounds): readonly StickerFilmRefusal[] =>
+  (
+    [
+      [walked.items, bounds.maxItems],
+      [walked.keyframes, bounds.maxKeyframes],
+      [walked.vertices, bounds.maxVertices],
+    ] as const
+  )
+    .filter(([found, limit]) => found > limit)
+    .map(([found, limit]) => ({ reason: 'too-complex' as const, path: 'layers', found, limit }));
+
+const weighed = (weight: StickerFilmWeight, bounds: StickerFilmBounds): readonly StickerFilmRefusal[] =>
+  (
+    [
+      [weight.packedBytes, bounds.maxPackedBytes],
+      [weight.jsonBytes, bounds.maxJsonBytes],
+    ] as const
+  )
+    .filter(([found, limit]) => !(found <= limit))
+    .map(([found, limit]) => ({ reason: 'too-heavy' as const, path: '', found, limit }));
+
+/**
+ * Ce film a-t-il le droit d'être déposé ? Rend ses refus, chacun avec sa raison
+ * et son chemin ; une liste vide l'admet. `film` est le JSON de l'animation,
+ * déjà lu ; `weight` son poids, empaqueté et déplié.
+ */
+export function judgeStickerFilm(
+  film: unknown,
+  weight: StickerFilmWeight,
+  bounds: StickerFilmBounds = CREATOR_STICKER_FILM_BOUNDS
+): readonly StickerFilmRefusal[] {
+  const heavy = weighed(weight, bounds);
+  if (heavy.length > 0) return heavy;
+  if (!isRecord(film)) return [{ reason: 'malformed', path: '' }];
+  const walked = all([strangers(film, TOP_KEYS, ''), header(film, bounds), timing(film, bounds), layers(own(film, 'layers'), bounds)]);
+  return [...walked.refusals, ...complexity(walked, bounds)].slice(0, MAX_REFUSALS);
+}
