@@ -319,6 +319,7 @@
     "GET /api/v1/e2ee/keys/:userId/devices",
     "GET /api/v1/gifs/search",
     "GET /api/v1/gifs/trending",
+    "GET /api/v1/integrations",
     "GET /api/v1/languages",
     "GET /api/v1/me",
     "GET /api/v1/me/categories",
