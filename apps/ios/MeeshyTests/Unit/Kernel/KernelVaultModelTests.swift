@@ -228,6 +228,60 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
     }
 
+    /// La validation passe côté serveur mais sa réponse se perd : le nouvel
+    /// essai retrouve l'élément déjà validé, n'envoie plus rien et n'en crée
+    /// pas un second.
+    func test_add_commitResponseLost_retryFindsTheCommittedItem_andCreatesNoSecond() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.loseNextCommitResponse()
+        let incoming = KernelIncoming(data: Data(repeating: 3, count: 64), name: "plage.jpg", mimeType: "image/jpeg",
+                                      category: .image, source: "publication")
+
+        let firstTry = await model.add(incoming)
+        let partsAfterFirst = await service.uploaded.count
+        let retry = await model.add(incoming)
+
+        XCTAssertFalse(firstTry, "la réponse perdue se dit")
+        XCTAssertTrue(retry)
+        let created = await service.created
+        XCTAssertEqual(Set(created.map(\.clientItemId)).count, 1, "un seul élément, retrouvé par son identifiant client")
+        let committed = await service.committed
+        XCTAssertEqual(committed, ["item-1"])
+        let uploaded = await service.uploaded
+        XCTAssertEqual(uploaded.count, partsAfterFirst, "rien n'est renvoyé pour un élément déjà validé")
+    }
+
+    /// Un échec après la création laisse un élément en attente : le nouvel
+    /// essai le reprend sous la même DEK au lieu d'en ouvrir un second.
+    func test_add_failsAfterCreation_retryResumesTheSamePendingItem_underTheSameKey() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        let plain = Data(repeating: 9, count: 64)
+        let incoming = KernelIncoming(data: plain, name: "plage.jpg", mimeType: "image/jpeg", category: .image, source: "publication")
+        await service.hold(.uploadPart)
+        let first = Task { await model.add(incoming) }
+        await service.untilWaiting(at: .uploadPart)
+        await model.scenePhaseChanged(.background)?.value
+        await service.release(.uploadPart)
+        let failed = await first.value
+        XCTAssertFalse(failed)
+
+        let reopened = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(reopened, .opened)
+        let resumed = await model.add(incoming)
+        XCTAssertTrue(resumed)
+        let created = await service.created
+        XCTAssertEqual(created.count, 2)
+        XCTAssertEqual(Set(created.map(\.clientItemId)).count, 1)
+        let committed = await service.committed
+        XCTAssertEqual(committed, ["item-1"])
+        let uploaded = await service.uploaded
+        let lastPart = try XCTUnwrap(uploaded.last)
+        let dek = try KernelCrypto.unwrapItemKey(created[0].wrappedDek, categoryKey: ck, clientItemId: created[0].clientItemId)
+        XCTAssertEqual(try KernelCrypto.openParts([lastPart.bytes], dek: dek), plain,
+                       "les parts du nouvel essai s'ouvrent sous la DEK que la passerelle a gardée du premier")
+    }
+
     /// Un fichier creux d'UN octet de trop, projeté sans être lu : `add` ne
     /// crée rien et n'envoie rien.
     func test_add_beyondThePartsThePassagewayAccepts_sendsNothing() async throws {
@@ -505,16 +559,29 @@ actor MockKernelService: KernelServiceProviding {
     private(set) var uploaded: [(index: Int, bytes: Data)] = []
 
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
-                    cipherSize: Int, partCount: Int, session: String) async throws -> String {
+                    cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem {
         created.append((clientItemId, wrappedDek, cipherSize, partCount))
-        return "item-1"
+        let id = itemIds[clientItemId] ?? "item-\(itemIds.count + 1)"
+        itemIds[clientItemId] = id
+        return KernelService.CreatedItem(id: id, isCommitted: committed.contains(id))
     }
+    /// Comme la passerelle : un `clientItemId` déjà vu rend SON élément.
+    private var itemIds: [String: String] = [:]
     private(set) var committed: [String] = []
+    /// La validation passe côté serveur, mais sa réponse se perd une fois.
+    private var losesNextCommitResponse = false
+    func loseNextCommitResponse() { losesNextCommitResponse = true }
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {
         uploaded.append((index, bytes))
         await pass(.uploadPart)
     }
-    func commitItem(itemId: String, session: String) async throws { committed.append(itemId) }
+    func commitItem(itemId: String, session: String) async throws {
+        committed.append(itemId)
+        guard !losesNextCommitResponse else {
+            losesNextCommitResponse = false
+            throw URLError(.timedOut)
+        }
+    }
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
         await pass(.items)
         return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: nil)

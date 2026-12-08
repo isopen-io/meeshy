@@ -45,6 +45,18 @@ struct StoryViewerSheets: ViewModifier {
     @State private var pendingComposeTarget: ComposerSeedTarget?
     /// La story dont le rendu est en vol pour la feuille du système.
     @State private var savingStoryId: String?
+    /// « Ajouter au Kernel » (#22451, G4) : une story est une publication, son
+    /// portillon est ouvert comme celui d'« Enregistrer ».
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
+
+    /// La story reste en pause jusqu'à la fin du geste : feuille refermée,
+    /// ou échec dit sans feuille.
+    private func keepInKernel(_ requests: [MediaSaveRequest]) {
+        Task {
+            await kernelKeep.keepInKernel(requests, source: .publication)
+            if kernelKeep.kernelBatch == nil { resumeTimer() }
+        }
+    }
 
     /// La graine du studio pour la story COURANTE — `nil` quand la slide ne se
     /// recrée pas, et la feuille n'offre alors pas le studio (loi 4).
@@ -85,6 +97,11 @@ struct StoryViewerSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+        .environment(\.storyKernelKeep, { keepInKernel($0) })
+        .mediaSaveFlow(kernelKeep)
+        .adaptiveOnChange(of: kernelKeep.kernelBatch?.id) { previous, current in
+            if previous != nil, current == nil { resumeTimer() }
+        }
         .sheet(isPresented: $showViewersSheet, onDismiss: {
             resumeTimer()
             if let pending = pendingViewerProfile {
@@ -156,5 +173,18 @@ struct StoryViewerSheets: ViewModifier {
                 senderName: currentGroup?.username
             )
         }
+    }
+}
+
+/// L'en-tête DEMANDE « Ajouter au Kernel » ; le lecteur garde. `nil` hors du
+/// lecteur : l'entrée n'existe pas.
+private struct StoryKernelKeepKey: EnvironmentKey {
+    static let defaultValue: (([MediaSaveRequest]) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var storyKernelKeep: (([MediaSaveRequest]) -> Void)? {
+        get { self[StoryKernelKeepKey.self] }
+        set { self[StoryKernelKeepKey.self] = newValue }
     }
 }

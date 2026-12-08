@@ -103,28 +103,43 @@ extension KernelCategory {
     }
 }
 
-/// G6 — la feuille « Ajouter au Kernel » : la catégorie déduite et modifiable,
-/// le pavé du code si le Kernel est fermé, puis « Chiffrer et garder ». La
-/// fermer, c'est SORTIR du Kernel : clés effacées, session révoquée.
+/// G6 — la feuille « Ajouter au Kernel » : la catégorie déduite et modifiable
+/// (un seul média ; plusieurs se rangent chacun selon son type), le pavé du
+/// code si le Kernel est fermé, puis « Chiffrer et garder ». La fermer, c'est
+/// SORTIR du Kernel : clés effacées, session révoquée.
 struct KernelKeepSheet: View {
-    @State var incoming: KernelIncoming
+    @State private var items: [KernelIncoming]
+    /// Combien sont déjà gardés : un nouvel essai reprend au suivant.
+    @State private var kept = 0
     @StateObject private var model = KernelVaultModel()
     @State private var failure: String?
+    @State private var isKeeping = false
+    /// Un essai est parti : l'élément existe peut-être déjà dans SA catégorie
+    /// sur la passerelle, le nouvel essai le retrouve — le choix ne se rouvre pas.
+    @State private var attempted = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+
+    init(batch: KernelKeepBatch) {
+        _items = State(initialValue: batch.items)
+    }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
                 header
-                categories
+                if items.count == 1 {
+                    if !attempted { categories }
+                } else {
+                    Text(KernelKeepCopy.filedByType).font(.footnote).foregroundStyle(.secondary)
+                }
                 if model.isOpen {
                     keepButton
                 } else {
                     KernelRootView(model: model, onLeave: { dismiss() })
                 }
                 Spacer(minLength: 0)
-                Text(KernelKeepSource(incomingSource: incoming.source).footer)
+                Text(KernelKeepSource(incomingSource: items.first?.source).footer)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -145,24 +160,32 @@ struct KernelKeepSheet: View {
 
     private var header: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Group {
-                if let thumb = incoming.thumbnail.flatMap(UIImage.init(data:)) {
-                    Image(uiImage: thumb).resizable().scaledToFill()
-                } else {
-                    Image(systemName: KernelCategoryLabel.icon(incoming.category)).font(.title2).foregroundStyle(MeeshyColors.indigo400)
-                }
+            HStack(spacing: -MeeshySpacing.lg) {
+                ForEach(items.prefix(3)) { thumbnail(of: $0) }
             }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
             .accessibilityHidden(true)
-            Text(incoming.name).font(.subheadline.weight(.medium)).lineLimit(2)
+            Text(items.count == 1 ? (items.first?.name ?? "") : KernelKeepCopy.mediaCount(items.count))
+                .font(.subheadline.weight(.medium)).lineLimit(2)
         }
+    }
+
+    private func thumbnail(of item: KernelIncoming) -> some View {
+        Group {
+            if let thumb = item.thumbnail.flatMap(UIImage.init(data:)) {
+                Image(uiImage: thumb).resizable().scaledToFill()
+            } else {
+                Image(systemName: KernelCategoryLabel.icon(item.category)).font(.title2).foregroundStyle(MeeshyColors.indigo400)
+            }
+        }
+        .frame(width: 56, height: 56)
+        .background(.thinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
     }
 
     private var categories: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Text(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            Picker(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans"), selection: $incoming.category) {
+            Picker(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans"), selection: $items[0].category) {
                 ForEach(KernelCategory.allCases) { Text(KernelCategoryLabel.title($0)).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -172,7 +195,7 @@ struct KernelKeepSheet: View {
 
     private var keepButton: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            MeeshyButton(String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder"), systemImage: MessageActionVerb.keepInKernel.symbol, width: .fill, isPending: model.isWorking) {
+            MeeshyButton(String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder"), systemImage: MessageActionVerb.keepInKernel.symbol, width: .fill, isPending: isKeeping || model.isWorking) {
                 Task { await keep() }
             }
             .accessibilityIdentifier("kernel.keep.confirm")
@@ -183,17 +206,24 @@ struct KernelKeepSheet: View {
     }
 
     /// Gardé : la feuille se ferme et le toast dit où. Refusé : la feuille
-    /// reste, l'échec se dit, on peut réessayer.
+    /// reste, l'échec se dit, et un nouvel essai reprend au média suivant —
+    /// il ne double rien.
     private func keep() async {
+        guard !isKeeping, !model.isWorking else { return }
+        isKeeping = true
+        defer { isKeeping = false }
         failure = nil
-        let category = incoming.category
-        guard await model.add(incoming) else {
+        model.lastError = nil
+        attempted = true
+        kept = await KernelKeepRun.resume(items, from: kept) { await model.add($0) }
+        guard kept == items.count else {
             HapticFeedback.error()
-            failure = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
+            let message = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
+            failure = KernelKeepCopy.failure(message, kept: kept, of: items.count)
             return
         }
         HapticFeedback.success()
-        FeedbackToastManager.shared.showSuccess(KernelKeepCopy.kept(in: category))
+        FeedbackToastManager.shared.showSuccess(items.count == 1 ? KernelKeepCopy.kept(in: items[0].category) : KernelKeepCopy.kept(count: items.count))
         dismiss()
     }
 }
@@ -208,14 +238,16 @@ struct KernelKeepMenuEntry: View {
     let coordinator: MediaSaveCoordinator
     @Environment(\.kernelKeep) private var keep
 
-    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, isRegistered: Bool, kernelAvailable: Bool) -> Bool {
-        guard request != nil, let attachment, !ComposableAttachment.isProtected(attachment) else { return false }
+    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, withheld: Set<String> = [],
+                       isRegistered: Bool, kernelAvailable: Bool) -> Bool {
+        guard request != nil, let attachment, !withheld.contains(attachment.id),
+              !ComposableAttachment.isProtected(attachment) else { return false }
         return KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered)
     }
 
     var body: some View {
         if let request,
-           Self.offers(request: request, attachment: attachment, isRegistered: keep.isRegistered,
+           Self.offers(request: request, attachment: attachment, withheld: keep.withheld, isRegistered: keep.isRegistered,
                        kernelAvailable: KernelEntryAvailability.isAvailable()),
            coordinator.mayLeave(request.attachmentId) {
             Button {
@@ -236,6 +268,9 @@ struct KernelKeepMenuEntry: View {
 struct KernelKeepContext: Equatable {
     var isRegistered = false
     var source: KernelKeepSource = .conversation
+    /// Les pages dont l'hôte sait que les fichiers bruts ne vont pas au Kernel
+    /// de ce spectateur : les médias de la scène d'un autre (`PostGalleryLot.kernelWithheld`).
+    var withheld: Set<String> = []
 
     @MainActor
     static func publication(isRegistered: Bool = KernelEntryAvailability.accountIsRegistered) -> KernelKeepContext {
