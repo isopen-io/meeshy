@@ -105,11 +105,16 @@ nonisolated enum ComposerTrailingSlot {
     enum Item: Equatable, Sendable {
         case sticker
         case saveEdit
+        case send
     }
 
-    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false) -> [Item] {
+    /// Retour porteur 26 : sans clavier, la touche Retour n'existe pas — du
+    /// contenu à envoyer et le clavier caché font du bouton Envoyer la place du sticker.
+    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false,
+                      canSend: Bool = false, keyboardShown: Bool = true) -> [Item] {
         guard !isRecording else { return [] }
         if isEditing { return [.saveEdit] }
+        if canSend && !keyboardShown { return [.send] }
         return hasSticker ? [.sticker] : []
     }
 }

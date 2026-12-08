@@ -436,6 +436,12 @@ extension ConversationView {
         HapticFeedback.light()
     }
 
+    /// L'onglet Position du panneau EN LIGNE : la position part aussitôt (retour porteur 27), avec ce que la zone porte.
+    func sendLocationNow(_ place: SharedPlace) {
+        composerState.pendingPlace = place
+        sendMessageWithAttachments()
+    }
+
     @discardableResult
     func handleCameraVideo(_ url: URL, capturedInApp: Bool = false) -> PreparingAttachment {
         let prep = AttachmentPreparationService.shared.prepareVideo(

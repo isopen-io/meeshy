@@ -49,7 +49,7 @@ const waitFor = (target: EventTarget, event: string, timeoutMs: number): Promise
     target.addEventListener(event, done);
   });
 
-async function imageFromUrl(url: string, doc: Document, timeoutMs: number): Promise<CardSource | null> {
+export async function imageFromUrl(url: string, doc: Document, timeoutMs: number): Promise<CardSource | null> {
   const image = doc.createElement('img');
   image.decoding = 'async';
   const loaded = waitFor(image, 'load', timeoutMs);

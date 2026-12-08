@@ -74,6 +74,7 @@ export type MessageActionId =
   | 'exportQuick'
   | 'exportDiscussion'
   | 'addSticker'
+  | 'buildSticker'
   | 'more'
   | 'e2eeNotice'
   | 'remove'
@@ -99,6 +100,7 @@ export type MessageMenuGlyph =
   | 'prohibit'
   | 'lockSimple'
   | 'chatText'
+  | 'magicWand'
   | 'trash';
 
 export type MessageMenuGroupName = MessageActionGroupName;
@@ -135,6 +137,7 @@ const INTERFACE_LABELS = {
 const PIECES_LABELS = {
   edit: 'message.edit.action',
   addSticker: 'message.sticker.add',
+  buildSticker: 'message.sticker.build',
   retry: 'message.menu.retry',
   translateOnDevice: 'message.menu.translateOnDevice',
   openLink: 'message.link.open',
@@ -184,6 +187,7 @@ const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   exportQuick: 'lightning',
   exportDiscussion: 'imageSquare',
   addSticker: 'downloadSimple',
+  buildSticker: 'magicWand',
   more: 'dotsThree',
   e2eeNotice: 'lockSimple',
   remove: 'prohibit',
@@ -232,6 +236,8 @@ export type MessageMenuContext = {
   readonly canSave?: boolean;
   /** LE MESSAGE EST UN STICKER (#10630). */
   readonly sticker?: { readonly inLibrary: boolean; readonly hasPicture: boolean };
+  /** Ce message répond à un sticker, et rien n'est protégé de part et d'autre : on peut en construire un sticker (#22985). */
+  readonly buildsSticker?: boolean;
   /**
    * LES VERDICTS DE LA LOI PARTAGÉE (#11210, `messageActionsFor`) — absents,
    * rien de ce qu'un rôle ou un auteur décide ne s'offre (fermé par défaut).
@@ -466,7 +472,9 @@ function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] 
   const exports = imageableOf(ctx) ? [entry('export', 'primary'), ...(ctx.hasDefaultExportFormat === true ? [entry('exportQuick', 'primary')] : [])] : [];
   const withSelect = insertAfter(policyCandidates(ctx), { after: SELECT_AFTER, otherwise: 'start', added: [entry('select', 'primary')] });
   const withExport = insertAfter(withSelect, { after: EXPORT_AFTER, otherwise: 'end', added: exports });
-  return insertAfter(withExport, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
+  const withSticker = insertAfter(withExport, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
+  const builds = ctx.buildsSticker === true && exportsOut(ctx);
+  return insertAfter(withSticker, { after: ['addSticker', ...STICKER_AFTER], otherwise: 'end', added: builds ? [entry('buildSticker', 'primary')] : [] });
 }
 
 function capped(candidates: readonly MessageMenuItem[]): readonly MessageMenuItem[] {

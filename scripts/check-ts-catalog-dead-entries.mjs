@@ -545,12 +545,11 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
-  // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant que l'onglet GIF du web l'appelle (#22997).
-  'gifs.search': { issue: 22997, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du (+)' },
-  'gifs.trending': { issue: 22997, reason: 'GET /gifs/trending — les tendances à l\'ouverture de l\'onglet GIF' },
   // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
   // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
+  // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
+  'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
   'me.kernel': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelAttempts': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },

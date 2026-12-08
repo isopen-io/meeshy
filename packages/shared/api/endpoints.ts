@@ -52,6 +52,7 @@ import * as gifsGroup from './endpoints/gifs.js';
 import * as guestSessionsGroup from './endpoints/guest-sessions.js';
 import * as hashtagsGroup from './endpoints/hashtags.js';
 import * as healthGroup from './endpoints/health.js';
+import * as integrationsGroup from './endpoints/integrations.js';
 import * as invitationsGroup from './endpoints/invitations.js';
 import * as lGroup from './endpoints/l.js';
 import * as languagesGroup from './endpoints/languages.js';
@@ -121,6 +122,7 @@ export const API_ENDPOINTS = {
   guestSessions: guestSessionsGroup,
   hashtags: hashtagsGroup,
   health: healthGroup,
+  integrations: integrationsGroup,
   invitations: invitationsGroup,
   l: lGroup,
   languages: languagesGroup,
@@ -511,6 +513,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/health/circuit-breakers',
   '/api/v1/health/metrics',
   '/api/v1/health/ready',
+  '/api/v1/integrations',
   '/api/v1/invitations/email',
   '/api/v1/invitations/email/:id/resend',
   '/api/v1/invitations/email/opt-out',
@@ -1292,6 +1295,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/health/circuit-breakers': ['GET'],
   '/api/v1/health/metrics': ['GET'],
   '/api/v1/health/ready': ['GET'],
+  '/api/v1/integrations': ['GET'],
   '/api/v1/invitations/email': ['GET', 'POST'],
   '/api/v1/invitations/email/:id/resend': ['POST'],
   '/api/v1/invitations/email/opt-out': ['POST'],

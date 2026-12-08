@@ -156,7 +156,7 @@ export function klipyGifProvider({
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetchImpl(`${baseUrl}/${encodeURIComponent(apiKey)}/gifs/${path}?${query.toString()}`, { signal: controller.signal });
+      const response = await fetchImpl(`${[baseUrl, encodeURIComponent(apiKey), 'gifs', path].join('/')}?${query.toString()}`, { signal: controller.signal });
       if (!response.ok) throw new GifProviderError('status', `KLIPY ${response.status}`);
       const body = pageSchema.safeParse(await response.json());
       if (!body.success) throw new GifProviderError('shape', 'KLIPY response shape');

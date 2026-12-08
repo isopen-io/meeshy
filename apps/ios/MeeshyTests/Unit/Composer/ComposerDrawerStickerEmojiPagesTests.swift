@@ -111,15 +111,26 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(staged, ["🔥"])
     }
 
-    /// Recette du 2026-12-06 : chaque toucher dans l'onglet Stickers ENVOYAIT
-    /// un message (trois messages partis, compte de pièces inchangé). Ce qu'on
-    /// choisit dans le tiroir rejoint la zone d'attachement ; la porte de la
-    /// barre du haut, elle, envoie toujours.
-    func test_theConversationDrawer_stagesTheSticker_theTopBarSheetSendsIt() throws {
+    /// **Retour porteur 27 (2026-12-08), qui remplace la recette du 2026-12-06** :
+    /// toucher un sticker dans l'onglet Stickers l'ENVOIE aussitôt — plus de
+    /// sélection puis Envoyer. Même chemin que la porte de la barre du haut.
+    func test_theConversationDrawer_sendsTheStickerAtOnce() throws {
         let composer = AppSourceGuard.stripComments(try String(
             contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
-        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) }"),
-                      "Le tiroir de la conversation envoie encore le sticker au lieu de le poser dans la zone.")
+        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) }"),
+                      "Le tiroir de la conversation pose encore le sticker dans la zone au lieu de l'envoyer.")
+        XCTAssertFalse(composer.contains("stageStickerChoice"))
+    }
+
+    /// Retour porteur 27 : choisir une position dans l'onglet Position l'ENVOIE.
+    func test_theInlineLocationPage_sendsThePlaceAtOnce() throws {
+        let layers = AppSourceGuard.stripComments(try String(
+            contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift"), encoding: .utf8))
+        XCTAssertTrue(layers.contains("LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) }"),
+                      "La position choisie en ligne doit partir aussitôt.")
+        let composer = AppSourceGuard.stripComments(try String(
+            contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
+        XCTAssertTrue(composer.contains("onLocationSend: { sendLocationNow($0) }"))
     }
 
     // MARK: - La zone garde les stickers jusqu'à l'envoi

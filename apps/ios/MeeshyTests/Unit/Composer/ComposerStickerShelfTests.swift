@@ -124,6 +124,38 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true), [])
     }
 
+    // MARK: - Retour porteur 26 (2026-12-08) : sans clavier, Retour n'existe pas
+
+    /// Du contenu à envoyer et le clavier caché : le bouton Envoyer prend la
+    /// place du sticker — sans clavier, aucune touche Retour n'envoie.
+    func test_items_contentAndKeyboardHidden_sendReplacesTheSticker() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboardShown: false), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true, keyboardShown: false), [.send])
+    }
+
+    /// Clavier affiché : le sticker contextuel reste, Retour envoie (retour 10).
+    func test_items_contentAndKeyboardShown_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboardShown: true), [.sticker])
+    }
+
+    func test_items_nothingToSendKeyboardHidden_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboardShown: false), [.sticker])
+    }
+
+    func test_items_editingKeyboardHidden_saveCheckNotSend() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboardShown: false), [.saveEdit])
+    }
+
+    func test_items_recordingKeyboardHidden_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboardShown: false), [])
+    }
+
+    func test_laRangee_poseLeBoutonEnvoyerDeLaRegle() throws {
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
+        XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
+        XCTAssertTrue(layout.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
+    }
+
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
     /// fond, ni bordure.
     func test_suggestedSticker_isFrameless() throws {

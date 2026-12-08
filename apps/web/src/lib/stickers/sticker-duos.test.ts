@@ -132,6 +132,14 @@ describe('deux moitiés envoyées par deux personnes', () => {
     expect(fusedFor(messages, 'u-carol', { now: NOW, revealedOnce: new Set(['m1']) })).toEqual({ visible: ['m1', 'm2'], fused: true });
   });
 
+  test('la contagion (#8557) : le complément qui répond à une moitié floutée arrive flouté, et la fusion attend que le lecteur ait ouvert les DEUX', () => {
+    const a = sticker('m1', 'u-alice', 'cat.animes.duo-lune-a', { isBlurred: true });
+    const b = sticker('m2', 'u-bob', 'cat.animes.duo-lune-b', { replyToId: 'm1', replyTo: a, isBlurred: true });
+    expect(fusedFor([a, b], 'u-carol', { now: NOW, revealedOnce: new Set(['m1']) })).toEqual({ visible: ['m1', 'm2'], fused: false });
+    expect(fusedFor([a, b], 'u-carol', { now: NOW, revealedOnce: new Set(['m2']) })).toEqual({ visible: ['m1', 'm2'], fused: false });
+    expect(fusedFor([a, b], 'u-carol', { now: NOW, revealedOnce: new Set(['m1', 'm2']) })).toEqual({ visible: ['m1', 'm2'], fused: true });
+  });
+
   test('une moitié éphémère encore vivante fusionne ; échue, elle ne fusionne plus', () => {
     const messages = halves({ ephemeralDuration: 30, expiresAt: new Date(NOW + 30_000) });
     expect(fusedFor(messages, 'u-carol').fused).toBe(true);
