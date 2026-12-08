@@ -33,16 +33,32 @@ extension ComposerRecentsWiring {
                     selection: Binding<ComposerDrawerSelection>, sources: ComposerRecentsSources) -> ComposerRecentsWiring? {
         guard let pages else { return nil }
         let snapshot = selection.wrappedValue.recents
-        let focus = selection.recentsSector
         var sources = sources
         sources.onContact = offer.contact && snapshot.contactsGranted ? pages.onContact : nil
         sources.contactIds = snapshot.contactIds
+        return served(offer: offer, selection: selection, sources: sources)
+    }
+
+    /// **Ce que la feuille d'une scène sert de Récents** (écran C1, #22454) :
+    /// les mêmes sections que la barre, sans le carnet (la scène ne pose pas
+    /// de contact) ; la Galerie porte alors la grille et ses albums.
+    static func sheet(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
+                      sources: ComposerRecentsSources) -> ComposerRecentsWiring? {
+        var sources = sources
+        sources.onContact = nil
+        sources.contactIds = []
+        return served(offer: offer, selection: selection, sources: sources)
+    }
+
+    private static func served(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
+                               sources: ComposerRecentsSources) -> ComposerRecentsWiring? {
+        let focus = selection.recentsSector
         let served: [ComposerRecentsSector: Bool] = [.images: sources.media != nil && sources.plain != nil,
                                                      .contacts: sources.onContact != nil,
                                                      .stickers: offer.sticker && sources.stickers != nil]
         let sectors = ComposerRecentsSector.allCases.filter { served[$0] == true }
         guard !sectors.isEmpty else { return nil }
-        return ComposerRecentsWiring(sectors: ComposerRecentsSector.ordered(sectors, usage: snapshot.usage),
+        return ComposerRecentsWiring(sectors: ComposerRecentsSector.ordered(sectors, usage: selection.wrappedValue.recents.usage),
                                      focus: focus.wrappedValue, onFocus: { focus.wrappedValue = $0 }, sources: sources)
     }
 }

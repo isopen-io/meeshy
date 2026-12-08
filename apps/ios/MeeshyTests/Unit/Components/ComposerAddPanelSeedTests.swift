@@ -203,6 +203,37 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(chosen, .favorites)
     }
 
+    /// **Écran C1 : la Galerie de la feuille MONTRE sa grille** (#22454) — la
+    /// demande porteur 4/7 vaut pour les deux montages : l'onglet ne referme
+    /// plus la feuille sur le sélecteur du système. Récents passe en sections,
+    /// la Galerie porte la grille, ses puces et ses albums.
+    @MainActor
+    func test_servingSceneGrid_withRecents_galleryShowsItsGridInline() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        var served = wiring.servingSceneGrid(head: RecentMediaStripModel(authorizationStatus: { .denied }),
+                                             gallery: ComposerGalleryIndex(observesLibrary: false),
+                                             selection: .constant(ComposerDrawerSelection()))
+        XCTAssertTrue(served.galleryIsGrid)
+        XCTAssertEqual(Set(served.recents?.sectors ?? []), [.images, .stickers], "la scène ne pose pas de contact")
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: false, galleryIsGrid: served.galleryIsGrid),
+                       .content)
+        served.onMediaFilter = { _ in }
+        let row = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents, .gallery], wiring: served, stickers: nil)
+        XCTAssertEqual(row[.gallery]?.chips.prefix(4).map(\.id), ["all", "favorites", "videos", "images"],
+                       "les puces de la grille passent sur la Galerie")
+    }
+
+    /// Sans relais des récents, la feuille ne change pas : la Galerie reste une porte.
+    @MainActor
+    func test_servingSceneGrid_withoutRecents_keepsTheDoors() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in })
+        let served = wiring.servingSceneGrid(head: RecentMediaStripModel(authorizationStatus: { .denied }),
+                                             gallery: ComposerGalleryIndex(observesLibrary: false),
+                                             selection: .constant(ComposerDrawerSelection()))
+        XCTAssertFalse(served.galleryIsGrid)
+        XCTAssertNil(served.recents)
+    }
+
     @MainActor
     func test_seed_scene_doors_openThePhotoLibraryAndTheFiles() {
         var opened: [ComposerMediaIntake] = []
