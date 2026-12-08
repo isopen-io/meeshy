@@ -44,6 +44,10 @@ nonisolated protocol RecentMediaHeadFetching: Sendable {
     func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset]
     /// La tête d'une portée : un filtre, ou une collection de la pellicule.
     func fetchHead(limit: Int, scope: RecentMediaScope) -> [PHAsset]
+    /// Une FENÊTRE de la portée qui commence au premier média créé avant
+    /// `before` (le saut de la poignée de la Galerie, #22445) ; `nil`, la tête.
+    /// Jamais plus de `limit` médias : la grille garde son plafond.
+    func fetchHead(limit: Int, scope: RecentMediaScope, before: Date?) -> [PHAsset]
 }
 
 nonisolated extension RecentMediaHeadFetching {
@@ -57,6 +61,12 @@ nonisolated extension RecentMediaHeadFetching {
         guard case .filter(let filter) = scope else { return [] }
         return fetchHead(limit: limit, filter: filter)
     }
+
+    func fetchHead(limit: Int, scope: RecentMediaScope, before: Date?) -> [PHAsset] {
+        let head = fetchHead(limit: limit, scope: scope)
+        guard let before else { return head }
+        return head.filter { ($0.creationDate ?? .distantFuture) < before }
+    }
 }
 
 nonisolated struct PhotoKitRecentMediaHeadFetcher: RecentMediaHeadFetching {
@@ -67,33 +77,48 @@ nonisolated struct PhotoKitRecentMediaHeadFetcher: RecentMediaHeadFetching {
     }
 
     func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
-        Self.assets(in: .filter(filter), limit: limit)
+        Self.assets(in: .filter(filter), limit: limit, before: nil)
     }
 
     func fetchHead(limit: Int, scope: RecentMediaScope) -> [PHAsset] {
-        Self.assets(in: scope, limit: limit)
+        Self.assets(in: scope, limit: limit, before: nil)
     }
 
-    /// Les médias d'une portée, le plus récent d'abord ; `limit` nil, tous.
-    static func assets(in scope: RecentMediaScope, limit: Int?) -> [PHAsset] {
+    func fetchHead(limit: Int, scope: RecentMediaScope, before: Date?) -> [PHAsset] {
+        Self.assets(in: scope, limit: limit, before: before)
+    }
+
+    /// Les `limit` médias d'une portée les plus récents (créés avant `before`
+    /// s'il est donné). La borne est dans la requête : PhotoKit ne crée que
+    /// les `PHAsset` rendus, quelle que soit la taille de la photothèque.
+    static func assets(in scope: RecentMediaScope, limit: Int, before: Date?) -> [PHAsset] {
         switch scope {
         case .filter(let filter):
-            return enumerate(PHAsset.fetchAssets(with: options(filter.predicate, limit: limit)))
+            return enumerate(PHAsset.fetchAssets(with: options(filter.predicate, limit: limit, before: before)))
         case .collection(let collection):
-            let albums = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: collection.identifiers, options: nil)
             var lists: [[PHAsset]] = []
-            albums.enumerateObjects { album, _, _ in
-                lists.append(enumerate(PHAsset.fetchAssets(in: album, options: options(RecentMediaFilter.all.predicate, limit: limit))))
+            albums(of: collection).enumerateObjects { album, _, _ in
+                let options = options(RecentMediaFilter.all.predicate, limit: limit, before: before)
+                lists.append(enumerate(PHAsset.fetchAssets(in: album, options: options)))
             }
             return RecentMediaScope.newestFirst(lists, id: \.localIdentifier, date: \.creationDate, limit: limit)
         }
     }
 
-    private static func options(_ predicate: NSPredicate, limit: Int?) -> PHFetchOptions {
+    static func albums(of collection: ComposerGalleryCollection) -> PHFetchResult<PHAssetCollection> {
+        PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: collection.identifiers, options: nil)
+    }
+
+    /// `limit` 0 : la requête reste PARESSEUSE (`PHFetchResult` indexé, aucun
+    /// `PHAsset` créé avant qu'on lise un rang) — c'est ce que l'index de la
+    /// Galerie échantillonne.
+    static func options(_ predicate: NSPredicate, limit: Int, before: Date? = nil) -> PHFetchOptions {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = limit ?? 0
-        options.predicate = predicate
+        options.fetchLimit = limit
+        options.predicate = before.map {
+            NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, NSPredicate(format: "creationDate < %@", $0 as NSDate)])
+        } ?? predicate
         return options
     }
 

@@ -132,8 +132,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         guard tabs.contains(.gallery), wiring.galleryIsGrid, let gallery = wiring.gallery else { return [:] }
         let byId = Dictionary(gallery.marks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return [.gallery: MeeshyAddPanelMarks(
-            marks: gallery.marks.map { MeeshyAddPanelMark(id: $0.id, label: $0.label) },
-            current: gallery.currentMark ?? gallery.marks.first?.id,
+            marks: gallery.marks.map { MeeshyAddPanelMark(id: $0.id, label: $0.label, section: $0.year) },
+            current: gallery.shownMark,
             label: String(localized: "composer.gallery.marks", defaultValue: "Défiler par date", bundle: .main)
         ) { mark in if let jumped = byId[mark.id] { gallery.onMark(jumped) } }]
     }
@@ -197,7 +197,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         case .gallery:
             VStack(spacing: 0) {
                 if let gallery = wiring.gallery, let collection = gallery.collection {
-                    ComposerGalleryCollectionCard(collection: collection, total: gallery.total, tint: tint)
+                    ComposerGalleryCollectionCard(collection: collection, total: gallery.total)
                 }
                 recents()
             }

@@ -78,10 +78,3 @@ nonisolated enum RecentMediaPaging {
         return min(current + step, ceiling)
     }
 }
-
-/// Un saut demandé par la poignée de la Galerie (#22445) : le rang du premier
-/// média du mois tiré ; `token` rejoue un même repère tiré deux fois.
-nonisolated struct RecentMediaJump: Equatable, Sendable {
-    let index: Int
-    let token: Int
-}

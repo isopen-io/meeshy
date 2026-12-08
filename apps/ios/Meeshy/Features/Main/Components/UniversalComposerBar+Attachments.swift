@@ -98,8 +98,7 @@ extension UniversalComposerBar {
         closeAttachMenu()
     }
 
-    /// La grille des récents, à sélection multiple numérotée : ce qu'on choisit
-    /// rejoint la zone d'attachement et le tiroir reste ouvert.
+    /// La grille des récents, à sélection numérotée : ce qu'on choisit rejoint la zone, le tiroir reste ouvert.
     @ViewBuilder
     private var recentMediaPage: some View {
         if let onRecentMediaSelected {
@@ -115,9 +114,10 @@ extension UniversalComposerBar {
                 selectionCap: addPanelSeed.selection.limit,
                 filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
                 collection: drawerSelection.galleryCollection,
-                jump: drawerSelection.galleryJump
+                jump: drawerSelection.galleryJump,
+                onTopDate: recentMediaHolder.gallery.topDateRelay(serves: drawerPages != nil)
             )
-            .modifier(ComposerGalleryLoading(index: recentMediaHolder.gallery, selection: drawerSelection, seed: addPanelSeed, serves: drawerPages != nil))
+            .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed, serves: drawerPages != nil))
         }
     }
 

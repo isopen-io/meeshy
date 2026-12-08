@@ -108,6 +108,7 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     func load(limit: Int = RecentMediaStrip.headSampleCount, scope: RecentMediaScope) {
         if scope != self.scope {
             self.scope = scope
+            anchor = nil
             fetchLimit = limit
         }
         // Une tête déjà étendue (`extendIfNeeded`) garde sa profondeur à la réouverture.
@@ -128,17 +129,21 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         revalidate()
     }
 
-    /// Un repère de la poignée au-delà de la tête : elle se relit jusqu'à lui,
-    /// plus une page pour que la grille ait de quoi défiler sous lui.
-    func reveal(through index: Int) {
-        let limit = Self.revealLimit(current: fetchLimit, through: index)
-        guard isActive, !needsAuthorization, limit != fetchLimit else { return }
-        fetchLimit = limit
-        revalidate()
-    }
+    /// La fenêtre de la grille commence au premier média créé avant cette
+    /// date (le saut de la poignée de la Galerie, #22445) ; `nil`, la tête.
+    private(set) var anchor: Date?
 
-    nonisolated static func revealLimit(current: Int, through index: Int) -> Int {
-        max(current, index + RecentMediaStrip.headSampleCount)
+    /// Un mois tiré sur la poignée que la tête ne porte pas : la grille relit
+    /// une FENÊTRE qui commence à lui — une page, puis les pages suivantes au
+    /// défilement, jamais au-delà de `RecentMediaPaging.ceiling`. Une
+    /// photothèque de 30 000 médias ne fait donc jamais créer plus de 400
+    /// `PHAsset`, et un glissé qui survole vingt mois ne lit que vingt pages
+    /// (coalescées par `revalidate`). `nil` revient à la tête.
+    func anchor(before date: Date?) {
+        guard isActive, !needsAuthorization, date != anchor else { return }
+        anchor = date
+        fetchLimit = RecentMediaStrip.headSampleCount
+        revalidate()
     }
 
     /// Panneau fermé : plus d'observation de la photothèque, plus de
@@ -147,6 +152,12 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     func suspend() {
         isActive = false
         needsRefetch = false
+        // Une fenêtre tirée vers le passé ne survit pas à la fermeture : la
+        // réouverture repart de la tête, sur une page.
+        if anchor != nil {
+            anchor = nil
+            fetchLimit = RecentMediaStrip.headSampleCount
+        }
         stopObservingLibrary()
         imageManager.stopCachingImagesForAllAssets()
         cachedIds = []
@@ -198,8 +209,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         let fetcher = self.fetcher
         let limit = fetchLimit
         let scope = self.scope
+        let before = anchor
         headFetch = Task(priority: .userInitiated) { [weak self] in
-            let head = await Self.readHead(using: fetcher, limit: limit, scope: scope)
+            let head = await Self.readHead(using: fetcher, limit: limit, scope: scope, before: before)
             guard let self else { return }
             self.apply(head)
             self.headFetch = nil
@@ -214,10 +226,10 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// MainActor sans copie ni boîte.
     @concurrent
     nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int,
-                                             scope: RecentMediaScope) async -> sending [PHAsset] {
+                                             scope: RecentMediaScope, before: Date?) async -> sending [PHAsset] {
         let interval = signposter.beginInterval("RecentMedia.headFetch")
         defer { signposter.endInterval("RecentMedia.headFetch", interval) }
-        return fetcher.fetchHead(limit: limit, scope: scope)
+        return fetcher.fetchHead(limit: limit, scope: scope, before: before)
     }
 
     private func apply(_ fetched: [PHAsset]) {
@@ -567,8 +579,11 @@ struct RecentMediaStrip: View {
     var filter: RecentMediaFilter = .all
     /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `filter`.
     var collection: ComposerGalleryCollection? = nil
-    /// Le dernier repère tiré sur la poignée : la grille saute à son rang.
+    /// Le dernier mois tiré sur la poignée : la grille saute à son premier média.
     var jump: RecentMediaJump? = nil
+    /// La date de la première rangée visible (le curseur de la poignée suit
+    /// la grille) ; `nil` : l'hôte n'a pas de poignée, rien n'est suivi.
+    var onTopDate: ((Date?) -> Void)? = nil
     /// En feuille, la grille choisit d'emblée et le VERBE de l'hôte valide
     /// (« Poser (n) ») : chaque nouvelle valeur de `commitRequest` le joue.
     var confirmsWithHostVerb = false
@@ -578,6 +593,7 @@ struct RecentMediaStrip: View {
     @State private var selection = RecentMediaSelection()
     @State private var isBatchResolving = false
     @State private var pendingJump: RecentMediaJump?
+    @State private var visible = RecentMediaVisibleWindowBox()
 
     nonisolated static let columnCount = 4
     private let columns = RecentMediaStrip.columnCount
@@ -778,27 +794,48 @@ struct RecentMediaStrip: View {
                         ForEach(samples, id: \.localIdentifier) { asset in
                             cellView(asset, size: c)
                                 .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
+                                .onGeometryChange(for: Bool.self) { proxy in
+                                    let frame = proxy.frame(in: .named(Self.gridSpace))
+                                    return frame.maxY > 0 && frame.minY < geo.size.height
+                                } action: { shown in track(asset, shown: shown) }
+                                .onDisappear { track(asset, shown: false) }
                         }
                     }
                     .padding(.horizontal, hPadding)
                     .padding(.vertical, MeeshySpacing.smPlus)
                 }
+                .coordinateSpace(name: Self.gridSpace)
                 .adaptiveOnChange(of: jump) { _, next in
                     guard let next else { return }
                     pendingJump = next
-                    model.reveal(through: next.index)
-                    land(proxy)
+                    if !land(proxy) { model.anchor(before: next.end) }
                 }
-                .adaptiveOnChange(of: samples.count) { _, _ in land(proxy) }
+                .adaptiveOnChange(of: RecentMediaHeadKey(samples)) { _, _ in land(proxy) }
             }
         }
     }
 
-    /// Le repère tiré se pose dès que la tête porte son rang.
-    private func land(_ proxy: ScrollViewProxy) {
-        guard let target = pendingJump, samples.indices.contains(target.index) else { return }
+    private static let gridSpace = "recentMedia.grid"
+
+    /// Une cellule entre dans la fenêtre de défilement ou en sort — par sa
+    /// géométrie tant que la grille la garde, par sa disparition quand la
+    /// grille paresseuse la retire (un saut ne la fait jamais repasser par
+    /// « hors champ ») : si la date du haut change, la poignée le suit.
+    private func track(_ asset: PHAsset, shown: Bool) {
+        guard let onTopDate else { return }
+        let changed = shown ? visible.appear(asset.localIdentifier, date: asset.creationDate)
+                            : visible.disappear(asset.localIdentifier)
+        if changed { onTopDate(visible.top) }
+    }
+
+    /// Le mois tiré se pose dès que la grille porte son premier média.
+    @discardableResult
+    private func land(_ proxy: ScrollViewProxy) -> Bool {
+        guard let target = pendingJump,
+              let index = target.landing(in: samples.map(\.creationDate)) else { return false }
         pendingJump = nil
-        proxy.scrollTo(samples[target.index].localIdentifier, anchor: .top)
+        proxy.scrollTo(samples[index].localIdentifier, anchor: .top)
+        return true
     }
 
     private func cellView(_ asset: PHAsset, size: CGFloat) -> some View {

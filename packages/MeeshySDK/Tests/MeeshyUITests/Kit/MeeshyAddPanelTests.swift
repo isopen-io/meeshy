@@ -181,6 +181,28 @@ struct MeeshyAddPanelTests {
         #expect(Double(MeeshyAddPanelScrollRule.thumbWidth) == metrics["curseur_largeur"] as? Double)
         #expect(Double(MeeshyAddPanelScrollRule.thumbHeight) == metrics["curseur_hauteur"] as? Double)
         #expect(Double(MeeshyAddPanelScrollRule.touchWidth) == metrics["zone"] as? Double)
+        #expect(Double(MeeshyAddPanelScrollRule.sectionGap) == metrics["ecart_sections"] as? Double)
+    }
+
+    @Test("les sections (les années) se posent le long de la piste, au premier repère de chacune, sans se chevaucher")
+    func sections_followTheVectors() throws {
+        for row in try #require(try Self.scroll()["sections_le_long"] as? [[String: Any]]) {
+            let sections = try #require(row["sections"] as? [Any]).map { $0 as? String }
+            let height = try #require(row["hauteur"] as? Double)
+            let expected = try #require(row["attendu"] as? [[String: Any]])
+            let placed = MeeshyAddPanelScrollRule.sections(sections, height: CGFloat(height))
+            #expect(placed.map(\.label) == expected.compactMap { $0["libelle"] as? String }, "\(row)")
+            for (got, want) in zip(placed, expected) {
+                #expect(KitAssemblyGuards.close(Double(got.fraction), try #require(want["fraction"] as? Double)), "\(row)")
+            }
+        }
+    }
+
+    @Test("la poignée vit dans une marge réservée à droite de la page, jamais posée sur elle")
+    func scroller_livesInAReservedMargin() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(!source.contains(".overlay(alignment: .trailing) { scroller("))
+        #expect(source.contains(".frame(width: MeeshyAddPanelScrollRule.touchWidth)"))
     }
 
     // MARK: - Les gardes de source

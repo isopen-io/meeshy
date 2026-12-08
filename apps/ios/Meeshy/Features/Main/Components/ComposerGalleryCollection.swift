@@ -20,9 +20,10 @@ nonisolated struct ComposerGalleryCollection: Hashable, Sendable {
     /// La puce de la collection, distincte des puces fixes de `RecentMediaFilter`.
     var chipId: String { Self.chipPrefix + Self.key(title) }
 
-    /// Deux noms identiques à la casse, aux accents et aux espaces près.
+    /// Deux noms identiques à la casse, aux accents et aux espaces près —
+    /// en bordure comme à l'intérieur (« Mes  vacances » = « Mes vacances »).
     static func key(_ title: String) -> String {
-        title.trimmingCharacters(in: .whitespacesAndNewlines)
+        title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 

@@ -410899,6 +410899,18 @@
         "ar": {
           "variations": {
             "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld عناصر"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld عنصرًا"
+                }
+              },
               "one": {
                 "stringUnit": {
                   "state": "translated",
@@ -410906,6 +410918,18 @@
                 }
               },
               "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld عنصر"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld عنصران"
+                }
+              },
+              "zero": {
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld عنصر"

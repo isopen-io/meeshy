@@ -23,6 +23,11 @@ final class ComposerGalleryTests: XCTestCase {
         XCTAssertEqual(ComposerGalleryCollection.merge([album("a", "Été"), album("b", "ete")]).count, 1)
     }
 
+    func test_merge_innerSpacesDiffer_isOneCollection() {
+        let merged = ComposerGalleryCollection.merge([album("a", "Mes  vacances"), album("b", "Mes vacances")])
+        XCTAssertEqual(merged.map(\.identifiers), [["a", "b"]], "aux espaces près, à l'intérieur aussi")
+    }
+
     func test_merge_blankTitleOrEmptyAlbum_isDropped() {
         let merged = ComposerGalleryCollection.merge([album("a", nil), album("b", "  "), album("c", "Vide", 0), album("d", "Chats")])
         XCTAssertEqual(merged.map(\.title), ["Chats"])
@@ -64,16 +69,55 @@ final class ComposerGalleryTests: XCTestCase {
         paris.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
     }
 
-    func test_marks_oneMarkPerMonthAtItsFirstMedia() {
-        let dates: [Date?] = [date(2026, 8, 20), date(2026, 8, 2), nil, date(2026, 7, 9), date(2025, 12, 31)]
+    func test_marks_sampledDatesInAnyOrder_oneMarkPerMonthNewestFirst() {
+        let dates: [Date?] = [date(2025, 12, 31), date(2026, 8, 2), nil, date(2026, 7, 9), date(2026, 8, 20)]
         let marks = ComposerGalleryDateMarks.marks(dates: dates, calendar: paris, locale: Locale(identifier: "fr_FR"))
         XCTAssertEqual(marks.map(\.id), ["2026-08", "2026-07", "2025-12"])
-        XCTAssertEqual(marks.map(\.index), [0, 3, 4])
         XCTAssertEqual(marks.first?.label, "Août 2026")
+        XCTAssertEqual(marks.map(\.year), ["2026", "2026", "2025"])
+        XCTAssertEqual(marks.first?.start, paris.date(from: DateComponents(year: 2026, month: 8, day: 1)))
+        XCTAssertEqual(marks.first?.end, paris.date(from: DateComponents(year: 2026, month: 9, day: 1)))
     }
 
     func test_marks_noDate_noMark() {
         XCTAssertTrue(ComposerGalleryDateMarks.marks(dates: [nil, nil], calendar: paris, locale: Locale(identifier: "fr_FR")).isEmpty)
+    }
+
+    // MARK: - L'échantillonnage : jamais toute la photothèque
+
+    func test_sampling_smallScope_readsEveryRank() {
+        XCTAssertEqual(ComposerGallerySampling.indexes(count: 3, budget: 4), [0, 1, 2])
+        XCTAssertEqual(ComposerGallerySampling.indexes(count: 0, budget: 4), [])
+    }
+
+    func test_sampling_hugeScope_readsTheBudgetBothEndsIncluded() {
+        let indexes = ComposerGallerySampling.indexes(count: 30_000, budget: ComposerGallerySampling.budget)
+        XCTAssertEqual(indexes.count, ComposerGallerySampling.budget, "30 000 médias : 240 dates lues, pas 30 000")
+        XCTAssertEqual(indexes.first, 0)
+        XCTAssertEqual(indexes.last, 29_999)
+        XCTAssertEqual(indexes, indexes.sorted())
+        XCTAssertEqual(ComposerGallerySampling.indexes(count: 10, budget: 4), [0, 3, 6, 9])
+    }
+
+    // MARK: - Le saut vise une date, jamais un rang
+
+    func test_jump_landing_firstMediaOfTheMonth_orNilWhenTheGridDoesNotCarryIt() {
+        let mark = ComposerGalleryDateMarks.marks(dates: [date(2026, 7, 9)], calendar: paris, locale: Locale(identifier: "fr_FR"))[0]
+        let jump = mark.jump(token: 1)
+        XCTAssertEqual(jump.landing(in: [date(2026, 8, 3), nil, date(2026, 7, 20), date(2026, 7, 2)]), 2)
+        XCTAssertNil(jump.landing(in: [date(2026, 8, 3), date(2026, 8, 1)]), "le mois est au-delà : la grille relit une fenêtre")
+    }
+
+    // MARK: - Le curseur suit la première rangée visible
+
+    func test_visibleWindow_topIsTheNewestVisibleCell() {
+        var window = RecentMediaVisibleWindow()
+        XCTAssertTrue(window.appear("a", date: date(2026, 8, 20)))
+        XCTAssertFalse(window.appear("b", date: date(2026, 7, 2)), "le haut ne change pas")
+        XCTAssertEqual(window.top, date(2026, 8, 20))
+        XCTAssertTrue(window.disappear("a"))
+        XCTAssertEqual(window.top, date(2026, 7, 2), "défilé au doigt, le haut est le mois suivant")
+        XCTAssertFalse(window.appear("n", date: nil), "un média sans date ne déplace rien")
     }
 
     // MARK: - Les puces et la poignée du panneau
@@ -108,37 +152,56 @@ final class ComposerGalleryTests: XCTestCase {
         XCTAssertEqual(filter, .videos)
     }
 
+    private func mark(_ year: Int, _ month: Int) -> ComposerGalleryMark {
+        ComposerGalleryDateMarks.marks(dates: [date(year, month, 10)], calendar: paris, locale: Locale(identifier: "fr_FR"))[0]
+    }
+
     @MainActor
-    func test_marks_gallery_announceTheMonthAndJump() {
+    func test_marks_gallery_announceTheMonthWithItsYearAndJump() {
         var jumped: ComposerGalleryMark?
-        let marks = [ComposerGalleryMark(id: "2026-08", label: "Août 2026", index: 0),
-                     ComposerGalleryMark(id: "2026-07", label: "Juillet 2026", index: 12)]
-        let wiring = conversationWiring(gallery: ComposerGalleryWiring(marks: marks, currentMark: "2026-07",
-                                                                       onMark: { jumped = $0 }))
+        let marks = [mark(2026, 8), mark(2025, 7)]
+        let wiring = conversationWiring(gallery: ComposerGalleryWiring(marks: marks, onMark: { jumped = $0 }))
         let served = ComposerAddPanelView<EmptyView, EmptyView>.marks(tabs: [.gallery], wiring: wiring)[.gallery]
-        XCTAssertEqual(served?.marks.map(\.label), ["Août 2026", "Juillet 2026"])
-        XCTAssertEqual(served?.current, "2026-07")
+        XCTAssertEqual(served?.marks.map(\.label), ["Août 2026", "Juillet 2025"])
+        XCTAssertEqual(served?.marks.map(\.section), ["2026", "2025"], "les années le long de la piste")
         served?.onJump(served!.marks[1])
-        XCTAssertEqual(jumped?.index, 12)
+        XCTAssertEqual(jumped?.id, "2025-07")
+    }
+
+    @MainActor
+    func test_marks_current_followsTheVisibleRow_notTheLastDraggedMonth() {
+        let marks = [mark(2026, 8), mark(2025, 7), mark(2011, 3)]
+        let dragged = conversationWiring(gallery: ComposerGalleryWiring(marks: marks, visibleMonth: "2011-03", currentMark: "2026-08"))
+        XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.marks(tabs: [.gallery], wiring: dragged)[.gallery]?.current, "2011-03")
+        let untouched = conversationWiring(gallery: ComposerGalleryWiring(marks: marks))
+        XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.marks(tabs: [.gallery], wiring: untouched)[.gallery]?.current, "2026-08")
+    }
+
+    @MainActor
+    func test_marks_galleryBeforeItsMarks_stillReservesTheMargin() {
+        let wiring = conversationWiring(gallery: ComposerGalleryWiring())
+        XCTAssertNotNil(ComposerAddPanelView<EmptyView, EmptyView>.marks(tabs: [.gallery], wiring: wiring)[.gallery],
+                        "la marge est là avant les repères : la grille ne se relaie pas sous le doigt")
     }
 
     @MainActor
     func test_marks_galleryWithoutGrid_hasNoHandle() {
         var wiring = ComposerAddPanelWiring(wired: Self.mediaOffer)
-        wiring.gallery = ComposerGalleryWiring(marks: [ComposerGalleryMark(id: "a", label: "A", index: 0),
-                                                       ComposerGalleryMark(id: "b", label: "B", index: 1)])
+        wiring.gallery = ComposerGalleryWiring(marks: [mark(2026, 8), mark(2026, 7)])
         XCTAssertNil(ComposerAddPanelView<EmptyView, EmptyView>.marks(tabs: [.gallery], wiring: wiring)[.gallery],
                      "sans grille sur la Galerie, la poignée n'a rien à faire défiler")
     }
 
-    // MARK: - L'index lu hors du fil principal
+    // MARK: - L'index lu hors du fil principal, gardé, observé
 
     private final class FakeReader: ComposerGalleryReading, @unchecked Sendable {
         private let lock = NSLock()
         private var onMain = false
         private var scopes: [RecentMediaScope] = []
-        let albumsServed: [ComposerGalleryAlbum]
-        let datesServed: [Date?]
+        private var budgets: [Int] = []
+        private var albumReads = 0
+        private var albumsServed: [ComposerGalleryAlbum]
+        private var datesServed: [Date?]
 
         init(albums: [ComposerGalleryAlbum], dates: [Date?]) {
             albumsServed = albums
@@ -147,17 +210,26 @@ final class ComposerGalleryTests: XCTestCase {
 
         var ranOnMain: Bool { lock.withLock { onMain } }
         var readScopes: [RecentMediaScope] { lock.withLock { scopes } }
+        var readBudgets: [Int] { lock.withLock { budgets } }
+        var albumReadCount: Int { lock.withLock { albumReads } }
+
+        func serve(albums: [ComposerGalleryAlbum], dates: [Date?]) {
+            lock.withLock { albumsServed = albums; datesServed = dates }
+        }
 
         func albums() -> [ComposerGalleryAlbum] {
             let main = Thread.isMainThread
-            lock.withLock { onMain = onMain || main }
-            return albumsServed
+            return lock.withLock { onMain = onMain || main; albumReads += 1; return albumsServed }
         }
 
-        func dates(in scope: RecentMediaScope) -> [Date?] {
+        func survey(of scope: RecentMediaScope, budget: Int) -> ComposerGallerySurvey {
             let main = Thread.isMainThread
-            lock.withLock { onMain = onMain || main; scopes.append(scope) }
-            return datesServed
+            return lock.withLock {
+                onMain = onMain || main
+                scopes.append(scope)
+                budgets.append(budget)
+                return ComposerGallerySurvey(total: datesServed.count * 100, dates: datesServed)
+            }
         }
     }
 
@@ -168,78 +240,192 @@ final class ComposerGalleryTests: XCTestCase {
     }
 
     @MainActor
-    func test_index_load_readsOffTheMainThreadAndPublishesCollectionsAndMarks() async {
+    private func makeIndex(_ reader: FakeReader, authorized: @escaping () -> Bool = { true }) -> ComposerGalleryIndex {
+        ComposerGalleryIndex(reader: reader, isAuthorized: authorized, observesLibrary: false, calendar: paris,
+                             locale: Locale(identifier: "fr_FR"), changeDelay: .milliseconds(1))
+    }
+
+    @MainActor
+    func test_index_load_readsASampleOffTheMainThreadAndPublishesCollectionsAndMarks() async {
         let reader = FakeReader(albums: [album("a", "Vacances"), album("b", "vacances")],
                                 dates: [date(2026, 8, 1), date(2026, 7, 1)])
-        let index = ComposerGalleryIndex(reader: reader, isAuthorized: { true }, calendar: paris, locale: Locale(identifier: "fr_FR"))
+        let index = makeIndex(reader)
         index.load(.filter(.videos))
         await waitUntil { !index.marks.isEmpty }
         XCTAssertFalse(reader.ranOnMain, "la pellicule se lit hors du fil principal (#22104)")
         XCTAssertEqual(index.collections.map(\.identifiers), [["a", "b"]])
         XCTAssertEqual(index.marks.map(\.id), ["2026-08", "2026-07"])
-        XCTAssertEqual(index.total, 2)
+        XCTAssertEqual(index.total, 200, "le total vient de PhotoKit, pas du compte des dates lues")
         XCTAssertEqual(reader.readScopes, [.filter(.videos)])
+        XCTAssertEqual(reader.readBudgets, [ComposerGallerySampling.budget], "un échantillon, jamais toute la portée")
     }
 
     @MainActor
-    func test_index_withoutPhotoAccess_readsNothing() async {
+    func test_index_reopenOrComeBackToAChip_readsNothingMore() async {
         let reader = FakeReader(albums: [album("a", "Vacances")], dates: [date(2026, 8, 1)])
-        let index = ComposerGalleryIndex(reader: reader, isAuthorized: { false })
+        let index = makeIndex(reader)
         index.load(.filter(.all))
-        try? await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertTrue(index.collections.isEmpty)
-        XCTAssertTrue(reader.readScopes.isEmpty, "aucune lecture, donc aucun prompt, avant l'accès")
+        await waitUntil { index.loadedScope == .filter(.all) }
+        index.load(.filter(.videos))
+        await waitUntil { index.loadedScope == .filter(.videos) }
+        index.suspend()
+        index.load(.filter(.all))
+        XCTAssertEqual(index.loadedScope, .filter(.all), "servi aussitôt depuis ce qui est gardé")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(reader.readScopes, [.filter(.all), .filter(.videos)])
+        XCTAssertEqual(reader.albumReadCount, 1, "les albums se lisent une fois")
     }
 
-    // MARK: - La grille lit la portée choisie
+    @MainActor
+    func test_index_libraryChangeWhileOpen_rereadsAndRepublishes() async {
+        let reader = FakeReader(albums: [album("a", "Vacances")], dates: [date(2026, 8, 1)])
+        let index = makeIndex(reader)
+        index.load(.filter(.all))
+        await waitUntil { !index.marks.isEmpty }
+        reader.serve(albums: [album("a", "Vacances"), album("z", "Vacances"), album("f", "Famille")],
+                     dates: [date(2026, 12, 1), date(2026, 8, 1)])
+        index.libraryDidChange()
+        await waitUntil { index.marks.count == 2 }
+        XCTAssertEqual(index.marks.map(\.id), ["2026-12", "2026-08"], "la nouvelle photo pose son mois")
+        XCTAssertEqual(index.collections.map(\.identifiers), [["a", "z"], ["f"]], "le nouvel album rejoint sa collection")
+    }
 
-    private final class ScopeFetcher: RecentMediaHeadFetching, @unchecked Sendable {
+    @MainActor
+    func test_index_libraryChangeWhileClosed_forgetsAndRereadsAtTheNextOpening() async {
+        let reader = FakeReader(albums: [album("a", "Vacances")], dates: [date(2026, 8, 1)])
+        let index = makeIndex(reader)
+        index.load(.filter(.all))
+        await waitUntil { !index.marks.isEmpty }
+        index.suspend()
+        index.libraryDidChange()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(reader.readScopes.count, 1, "fermé, aucune lecture")
+        index.load(.filter(.all))
+        await waitUntil { reader.readScopes.count == 2 }
+        XCTAssertEqual(reader.readScopes.count, 2, "rouvert, ce qui était gardé est relu")
+    }
+
+    @MainActor
+    func test_index_accessGrantedInThePanel_readsTheScopeAskedBefore() async {
+        let reader = FakeReader(albums: [album("a", "Vacances")], dates: [date(2026, 8, 1)])
+        var granted = false
+        let index = makeIndex(reader, authorized: { granted })
+        index.load(.filter(.images))
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(reader.readScopes.isEmpty, "aucune lecture, donc aucun prompt, avant l'accès")
+        granted = true
+        index.authorizationDidChange()
+        await waitUntil { !index.collections.isEmpty }
+        XCTAssertEqual(reader.readScopes, [.filter(.images)])
+        XCTAssertEqual(index.collections.map(\.title), ["Vacances"])
+    }
+
+    @MainActor
+    func test_index_seeTop_publishesTheVisibleMonth_andAnotherScopeForgetsIt() {
+        let index = makeIndex(FakeReader(albums: [], dates: []), authorized: { false })
+        index.load(.filter(.all))
+        index.see(top: date(2011, 3, 4))
+        XCTAssertEqual(index.visibleMonth, "2011-03")
+        index.load(.filter(.videos))
+        XCTAssertNil(index.visibleMonth)
+    }
+
+    // MARK: - La collection choisie suit la photothèque
+
+    @MainActor
+    func test_reconcile_collectionKeepsItsNameWithFreshIdentifiers_orFallsWhenItsNameIsGone() {
+        let old = ComposerGalleryCollection.merge([album("a", "Vacances")])[0]
+        var selection = ComposerDrawerSelection()
+        selection.galleryCollection = old
+        selection.galleryMark = "2026-08"
+        let fresh = ComposerGalleryCollection.merge([album("a", "Vacances"), album("z", "vacances")])
+        XCTAssertEqual(selection.reconciledGallery(with: fresh).galleryCollection?.identifiers, ["a", "z"])
+        let gone = selection.reconciledGallery(with: ComposerGalleryCollection.merge([album("f", "Famille")]))
+        XCTAssertNil(gone.galleryCollection)
+        XCTAssertNil(gone.galleryMark)
+        XCTAssertEqual(ComposerDrawerSelection().reconciledGallery(with: fresh), ComposerDrawerSelection())
+    }
+
+    // MARK: - La grille lit une fenêtre bornée, jamais toute la photothèque
+
+    private final class WindowFetcher: RecentMediaHeadFetching, @unchecked Sendable {
+        struct Read: Equatable { let limit: Int; let scope: RecentMediaScope; let before: Date? }
         private let lock = NSLock()
-        private var scopes: [RecentMediaScope] = []
+        private var log: [Read] = []
+        let pageFull: Bool
+        init(pageFull: Bool = false) { self.pageFull = pageFull }
         var observesLibraryChanges: Bool { false }
-        var readScopes: [RecentMediaScope] { lock.withLock { scopes } }
+        var reads: [Read] { lock.withLock { log } }
         func fetchHead(limit: Int) -> [PHAsset] { [] }
-        func fetchHead(limit: Int, scope: RecentMediaScope) -> [PHAsset] {
-            lock.withLock { scopes.append(scope) }
-            return []
+        func fetchHead(limit: Int, scope: RecentMediaScope, before: Date?) -> [PHAsset] {
+            lock.withLock { log.append(Read(limit: limit, scope: scope, before: before)) }
+            return pageFull ? (0..<limit).map { _ in PHAsset() } : []
         }
     }
 
     @MainActor
     func test_model_loadCollection_readsThatCollection() async {
-        let fetcher = ScopeFetcher()
+        let fetcher = WindowFetcher()
         let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
         let vacances = ComposerGalleryCollection.merge([album("a", "Vacances")])[0]
         model.load(scope: .collection(vacances))
-        await waitUntil { !fetcher.readScopes.isEmpty }
-        XCTAssertEqual(fetcher.readScopes.first, .collection(vacances))
+        await waitUntil { !fetcher.reads.isEmpty }
+        XCTAssertEqual(fetcher.reads.first?.scope, .collection(vacances))
     }
 
     @MainActor
-    func test_model_reveal_extendsTheHeadThroughTheMark() async {
-        let fetcher = ScopeFetcher()
+    func test_model_anchor_readsOnePageStartingAtTheMonth_notTheWholeLibraryAboveIt() async {
+        let fetcher = WindowFetcher()
         let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
         model.load()
-        await waitUntil { fetcher.readScopes.count == 1 }
-        XCTAssertEqual(RecentMediaStripModel.revealLimit(current: 40, through: 130), 170)
-        XCTAssertEqual(RecentMediaStripModel.revealLimit(current: 200, through: 10), 200)
-        model.reveal(through: 130)
-        await waitUntil { fetcher.readScopes.count == 2 }
-        XCTAssertEqual(fetcher.readScopes.count, 2, "un repère au-delà de la tête la relit jusqu'à lui")
+        await waitUntil { fetcher.reads.count == 1 }
+        let month2015 = date(2015, 5, 1)
+        model.anchor(before: month2015)
+        await waitUntil { fetcher.reads.count == 2 }
+        XCTAssertEqual(fetcher.reads.last, .init(limit: RecentMediaStrip.headSampleCount, scope: .filter(.all), before: month2015),
+                       "tirer vers 2015 lit 40 médias à partir de mai 2015, pas les 25 000 d'avant")
+    }
+
+    @MainActor
+    func test_model_dragAcrossManyMonths_neverReadsBeyondTheCeiling() async {
+        let fetcher = WindowFetcher(pageFull: true)
+        let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
+        model.load()
+        await waitUntil { model.assets.count == RecentMediaStrip.headSampleCount }
+        for year in stride(from: 2026, through: 2010, by: -1) { model.anchor(before: date(year, 1, 1)) }
+        await waitUntil { fetcher.reads.last?.before == self.date(2010, 1, 1) }
+        XCTAssertEqual(fetcher.reads.count, 3, "un glissé de dix-sept mois : une lecture en vol, une seule relecture coalescée")
+        for _ in 0..<20 {
+            let count = model.assets.count
+            model.extendIfNeeded()
+            await waitUntil { model.assets.count != count || count >= RecentMediaPaging.ceiling }
+        }
+        XCTAssertLessThanOrEqual(fetcher.reads.map(\.limit).max() ?? 0, RecentMediaPaging.ceiling, "le plafond tient")
+        XCTAssertLessThanOrEqual(model.assets.count, RecentMediaPaging.ceiling)
+    }
+
+    @MainActor
+    func test_model_closingThePanel_returnsToTheHead() async {
+        let fetcher = WindowFetcher()
+        let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
+        model.load()
+        model.anchor(before: date(2015, 5, 1))
+        model.suspend()
+        XCTAssertNil(model.anchor, "rouvert, le panneau repart de la tête")
     }
 
     // MARK: - Le choix gardé par la barre
 
     @MainActor
-    func test_barWiring_markJumpsAndReplaysTheSameMonth_collectionStartsFromTheTop() {
+    func test_barWiring_markJumpsToItsDatesAndReplaysTheSameMonth_collectionStartsFromTheTop() {
         var selection = ComposerDrawerSelection()
         let binding = Binding(get: { selection }, set: { selection = $0 })
-        let index = ComposerGalleryIndex(reader: FakeReader(albums: [], dates: []), isAuthorized: { false })
-        let mark = ComposerGalleryMark(id: "2026-07", label: "Juillet 2026", index: 12)
-        ComposerGalleryWiring.bar(index: index, selection: binding).onMark(mark)
-        XCTAssertEqual(selection.galleryJump, RecentMediaJump(index: 12, token: 1))
+        let index = makeIndex(FakeReader(albums: [], dates: []), authorized: { false })
+        let july = mark(2026, 7)
+        ComposerGalleryWiring.bar(index: index, selection: binding).onMark(july)
+        XCTAssertEqual(selection.galleryJump, RecentMediaJump(start: july.start, end: july.end, token: 1))
         XCTAssertEqual(selection.galleryMark, "2026-07")
-        ComposerGalleryWiring.bar(index: index, selection: binding).onMark(mark)
+        ComposerGalleryWiring.bar(index: index, selection: binding).onMark(july)
         XCTAssertEqual(selection.galleryJump?.token, 2, "le même mois tiré deux fois saute deux fois")
         let vacances = ComposerGalleryCollection.merge([album("a", "Vacances")])[0]
         ComposerGalleryWiring.bar(index: index, selection: binding).onCollection(vacances)
@@ -248,10 +434,15 @@ final class ComposerGalleryTests: XCTestCase {
         XCTAssertNil(selection.galleryMark)
     }
 
-    func test_card_saysHowManyAlbumsAreMerged() {
+    func test_card_saysTheCountAndHowManyAlbumsAreMerged() {
         let merged = ComposerGalleryCollection.merge([album("a", "Vacances"), album("b", "vacances"), album("c", "Vacances")])[0]
         XCTAssertEqual(ComposerGalleryCollectionCard.headline(collection: merged, total: nil), "Vacances")
-        XCTAssertTrue(ComposerGalleryCollectionCard.headline(collection: merged, total: 214).contains("214"))
-        XCTAssertTrue(ComposerGalleryCollectionCard.mergedLine(count: 3, title: "Vacances").contains("3"))
+        let expectedItems = String(localized: "composer.gallery.items", defaultValue: "\(214) éléments", bundle: .main)
+        XCTAssertEqual(ComposerGalleryCollectionCard.headline(collection: merged, total: 214), "Vacances · \(expectedItems)")
+        XCTAssertTrue(expectedItems.contains("214"))
+        XCTAssertNotEqual(expectedItems, "composer.gallery.items", "la clé est au catalogue")
+        let line = ComposerGalleryCollectionCard.mergedLine(count: 3, title: "Vacances")
+        XCTAssertTrue(line.contains("3") && line.contains("Vacances"), line)
+        XCTAssertNotEqual(line, "composer.gallery.merged")
     }
 }

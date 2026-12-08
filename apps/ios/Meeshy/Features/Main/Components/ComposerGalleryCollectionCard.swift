@@ -6,7 +6,6 @@ import MeeshyUI
 struct ComposerGalleryCollectionCard: View {
     let collection: ComposerGalleryCollection
     let total: Int?
-    let tint: Color
 
     @Environment(\.colorScheme) private var colorScheme
 
