@@ -131,7 +131,7 @@ export function StickerVideoWindow({
             insetInlineStart: percent(value.start, mediaDuration),
             width: percent(length, mediaDuration),
             border: '3px solid var(--accent, var(--color-ios-brand))',
-            boxShadow: '0 0 0 9999px color-mix(in srgb, black 45%, transparent)',
+            boxShadow: '0 0 0 9999px color-mix(in srgb, var(--color-media-backdrop) 45%, transparent)',
           }}
         >
           <div
