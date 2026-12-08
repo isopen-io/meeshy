@@ -3,7 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
-import { loadStickerCatalogue } from '@/lib/stickers/catalogue';
+import type { StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
+
+import { completeStickerCatalogue, loadStickerCatalogue } from '@/lib/stickers/catalogue';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
@@ -41,8 +43,12 @@ const fileDeps = {
   rasterize: async () => new Blob([new Uint8Array(4)], { type: 'image/png' }),
 };
 
-const open = async (props: { readonly draft?: string; readonly onPick?: (picked: CataloguePicked) => void } = {}) => {
-  const host = await mounter.mount(<CatalogueStickerPanel language="fr" draft={props.draft ?? ''} onPick={props.onPick ?? (() => {})} loadIndex={loadIndex} fileDeps={fileDeps} />);
+type Load = (language: string, onComplete?: (index: StickerSearchIndex) => void) => Promise<StickerSearchIndex>;
+
+const open = async (props: { readonly draft?: string; readonly onPick?: (picked: CataloguePicked) => void; readonly load?: Load } = {}) => {
+  const host = await mounter.mount(
+    <CatalogueStickerPanel language="fr" draft={props.draft ?? ''} onPick={props.onPick ?? (() => {})} loadIndex={props.load ?? loadIndex} fileDeps={fileDeps} />,
+  );
   for (let i = 0; i < 6 && host.querySelector('[data-catalogue-panel]') === null; i += 1) await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
   return host;
 };
@@ -91,5 +97,38 @@ describe('CatalogueStickerPanel', () => {
     expect(picked).toHaveLength(1);
     expect(picked[0]?.sticker.templateId).toBe('cat.fait-main.jeune-jpp');
     expect(picked[0]?.file.type).toBe('image/png');
+  });
+
+  test('les sept langues arrivent APRÈS la première vague : un mot allemand, introuvable d’abord, trouve ensuite ses stickers', async () => {
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const load: Load = (language, onComplete) => {
+      const first = loadStickerCatalogue(language, catalogueFileFetch);
+      if (onComplete !== undefined) {
+        void released
+          .then(() => first)
+          .then((index) => completeStickerCatalogue(index, { fetcher: catalogueFileFetch, idle: (run) => run() }))
+          .then(onComplete);
+      }
+      return first;
+    };
+    const host = await open({ load });
+    const field = host.querySelector<HTMLInputElement>('[data-catalogue-search]');
+    if (field === null) throw new Error('champ absent');
+    await act(async () => {
+      field.value = 'traurig';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(host.querySelector('[data-catalogue-empty]')).not.toBeNull();
+
+    await act(async () => {
+      release();
+      for (let i = 0; i < 20 && host.querySelector('[data-catalogue-empty]') !== null; i += 1) await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    });
+    const moods = Array.from(host.querySelectorAll('[data-catalogue-sticker]')).map((cell) => cell.getAttribute('data-mood'));
+    expect(moods).toContain('tristesse');
   });
 });

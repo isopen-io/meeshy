@@ -4,7 +4,6 @@ import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent
 
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { StickerDefinition, StickerOrigin } from '@meeshy/shared/types/sticker-definition';
-import { parseStickerCopy } from '@meeshy/shared/types/sticker-copy';
 import { stickerPackText } from '@meeshy/shared/types/sticker-pack';
 import type { StickerPackDetail } from '@meeshy/shared/types/sticker-pack';
 
@@ -32,9 +31,10 @@ import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { isMeeBuiltinPack } from '@/lib/mee/types';
 import { appelNatifMethode, coqueCourante } from '@/lib/native-shell';
-import { isFavorite, readFavorites, toggleFavorite, writeFavorites } from '@/lib/stickers/favorites';
+import { hasCatalogueFavorite, isFavorite, pinnedPackItems, readFavorites, toggleFavorite, writeFavorites } from '@/lib/stickers/favorites';
 import type { StickerFavorite } from '@/lib/stickers/favorites';
 import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
+import { copiedStickerPick, type CopiedStickerPick } from '@/lib/stickers/copied-sticker';
 import { stickerFileOf, stickerRefusalKey } from '@/lib/stickers/library-file';
 import { imageFilesOf, prepareStickerSource, readClipboardImages } from '@/lib/stickers/prepare';
 import { useAwaitedStickerTemplates } from '@/lib/stickers/use-sticker-duos';
@@ -74,6 +74,8 @@ const StickerShop = lazy(() => import('./composer-sticker-shop').then((m) => ({ 
  * ÉPINGLER : l'appui long d'iOS, ici l'évènement `contextmenu` — le navigateur
  * le lève au clic droit, à l'appui long tactile (coque Android comprise) et à
  * la touche Menu ou Maj+F10 du clavier. Le geste bascule : épingle, ou retire.
+ * Tout sticker s'épingle (#22968) — « Mes stickers », Mee et Meo, catalogue,
+ * packs des tiers — et « Favoris » le rejoue comme son propre onglet.
  *
  * Les libellés des packs (`stickerPacks.*`) arrivent AVEC la feuille
  * (`composer.tsx`), jamais au démarrage.
@@ -164,6 +166,8 @@ export function ComposerStickerSheet({
   const tabs = tabsOf(packs);
   const tab = tabs.includes(chosenTab) ? chosenTab : 'mine';
   const pack = packs.find((candidate) => candidate.slug === tab);
+  /* Les packs des tiers qui ont un sticker épinglé ; ceux de Mee et Meo passent par leurs favoris `mee`. */
+  const pinnedPacks = packs.filter((candidate) => !isMeeBuiltinPack(candidate.slug) && pinnedPackItems(candidate, favorites).length > 0);
 
   const writeLibrary = (update: (list: readonly StickerDefinition[]) => readonly StickerDefinition[]) =>
     queryClient.setQueryData<readonly StickerDefinition[]>(STICKERS_QUERY_KEY, (list) => update(list ?? []));
@@ -186,25 +190,25 @@ export function ComposerStickerSheet({
     setBusy(false);
   };
 
-  /** Un sticker COPIÉ (#22809) — le lien `meeshy-sticker:` refait l'image et repart avec son gabarit. */
-  const sendCopied = async (text: string): Promise<boolean> => {
-    const copied = parseStickerCopy(text);
-    if (copied === null) return false;
+  /** Un sticker COPIÉ (#22809) — le lien `meeshy-sticker:` refait l'image et repart avec son gabarit (`copiedStickerPick`). */
+  const sendCopied = async (pending: Promise<CopiedStickerPick | null>): Promise<void> => {
     setBusy(true);
-    const { stickerFileOfTemplate } = await import('@/lib/stickers/catalogue-file');
-    const file = await stickerFileOfTemplate(copied, fileDeps);
+    const picked = await pending;
     setBusy(false);
-    if (file === null) {
+    if (picked === null) {
       setNotice(translateStickerPacks(language, 'stickerPacks.catalogue.linkUnavailable'));
-      return true;
+      return;
     }
-    onPick({ file, sticker: copied });
-    return true;
+    onPick(picked);
   };
 
   const pasteFromClipboard = async () => {
     const copiedText = typeof navigator.clipboard?.readText === 'function' ? await navigator.clipboard.readText().catch(() => '') : '';
-    if (await sendCopied(copiedText)) return;
+    const copied = copiedStickerPick(copiedText, { fileDeps });
+    if (copied !== null) {
+      await sendCopied(copied);
+      return;
+    }
     const images = await readClipboardImages(navigator.clipboard, appelNatifMethode(coqueCourante(), 'MeeshyClipboard', 'readImage'));
     if (images.length === 0) {
       setNotice(translate(language, 'composer.sticker.nothingToPaste'));
@@ -214,10 +218,10 @@ export function ComposerStickerSheet({
   };
 
   const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
-    const text = event.clipboardData.getData('text/plain');
-    if (parseStickerCopy(text) !== null) {
+    const copied = copiedStickerPick(event.clipboardData.getData('text/plain'), { fileDeps });
+    if (copied !== null) {
       event.preventDefault();
-      void sendCopied(text);
+      void sendCopied(copied);
       return;
     }
     const images = imageFilesOf(event.clipboardData);
@@ -266,12 +270,20 @@ export function ComposerStickerSheet({
       {tab === CATALOGUE_TAB ? (
         <div className="px-4 pb-4">
           <Suspense fallback={MEE_FALLBACK}>
-            <CatalogueStickerPanel language={language} draft={draft} onPick={onPick} completing={awaited?.templateIds ?? NO_TEMPLATES} {...(fileDeps === undefined ? {} : { fileDeps })} />
+            <CatalogueStickerPanel
+              language={language}
+              draft={draft}
+              onPick={onPick}
+              completing={awaited?.templateIds ?? NO_TEMPLATES}
+              favorites={favorites}
+              onToggleFavorite={toggle}
+              {...(fileDeps === undefined ? {} : { fileDeps })}
+            />
           </Suspense>
         </div>
       ) : tab === 'favorites' ? (
         <div data-sticker-favorites className="flex flex-col gap-3 px-4 pb-4">
-          {favoriteLibrary(favorites, stickers).length === 0 && !favorites.some((entry) => entry.kind === 'mee') ? (
+          {favoriteLibrary(favorites, stickers).length === 0 && !favorites.some((entry) => entry.kind === 'mee') && !hasCatalogueFavorite(favorites) && pinnedPacks.length === 0 ? (
             <p data-sticker-favorites-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
               {translate(language, 'composer.sticker.favorites.empty')}
             </p>
@@ -292,6 +304,19 @@ export function ComposerStickerSheet({
               </ul>
               <Suspense fallback={MEE_FALLBACK}>
                 <MeeStickerPanel mode="favorites" language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+                {hasCatalogueFavorite(favorites) ? (
+                  <CatalogueStickerPanel
+                    mode="favorites"
+                    language={language}
+                    onPick={onPick}
+                    favorites={favorites}
+                    onToggleFavorite={toggle}
+                    {...(fileDeps === undefined ? {} : { fileDeps })}
+                  />
+                ) : null}
+                {pinnedPacks.map((candidate) => (
+                  <PackStickerPanel key={candidate.slug} mode="favorites" pack={candidate} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+                ))}
               </Suspense>
             </>
           )}
@@ -302,7 +327,7 @@ export function ComposerStickerSheet({
             {isMeeBuiltinPack(pack.slug) ? (
               <MeeStickerPanel key={pack.slug} mode={pack.slug} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
             ) : (
-              <PackStickerPanel key={pack.slug} pack={pack} language={language} onPick={onPick} />
+              <PackStickerPanel key={pack.slug} pack={pack} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
             )}
           </Suspense>
         </div>
