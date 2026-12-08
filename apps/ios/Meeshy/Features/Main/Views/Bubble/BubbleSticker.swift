@@ -40,6 +40,15 @@ struct BubbleSticker: View, Equatable {
     /// UNIQUE des deux clients (#10705): en bulle
     /// ~200, proportionnelle en Focal / rangée plate (`FocalMetrics.Sticker`).
     static let side: CGFloat = 200
+    /// **Le côté de CE sticker dans le fil** (#22875) : la fusion de deux
+    /// moitiés est le plus grand des stickers, et dans une conversation
+    /// étroite tous rétrécissent du même rapport (`StickerSizeLaw`, la même
+    /// règle que le web). Sans largeur connue, rien ne rétrécit.
+    static func displaySide(fused: Bool, containerWidth: CGFloat?, unit: CGFloat = side) -> CGFloat {
+        let width = containerWidth.map { Double($0) } ?? Double.greatestFiniteMagnitude
+        return CGFloat(StickerSizeLaw.side(gauge: nil, fused: fused, conversationWidth: width, unit: Double(unit)))
+    }
+
     /// La boîte maximale d'un GABARIT — un cartouche (« Depuis le 12 mai »)
     /// est plus large que haut, et ne doit pas être écrasé dans un carré.
     /// Proportionnelle au côté, comme celle de `MessageStickerArtwork`.
@@ -59,6 +68,9 @@ struct BubbleSticker: View, Equatable {
     /// mesurable, et pour qu'aucune seconde surface n'en réécrive une version
     /// qui divergerait au premier ajustement.
     nonisolated enum RenderSource: Equatable {
+        /// Deux moitiés réunies (#22858) : le film du sticker ENTIER. Tant
+        /// qu'il n'est pas sur l'appareil, les deux moitiés côte à côte.
+        case fusion(templateId: String, halves: BubbleContent.Sticker.Fusion, ownPicture: BubbleContent.Sticker.Picture?)
         /// Un sticker Mee ou Meo dont ce binaire embarque le FILM (#9053).
         case mee(id: String)
         /// Un Instant (#9069) : son film, et le texte saisi redessiné dessus.
@@ -75,6 +87,10 @@ struct BubbleSticker: View, Equatable {
             sticker: BubbleContent.Sticker,
             registryKnows: (String) -> Bool
         ) -> RenderSource {
+            if let halves = sticker.fusion, let id = sticker.templateId,
+               StickerCatalogueTemplate(templateId: id) != nil {
+                return .fusion(templateId: id, halves: halves, ownPicture: usablePicture(of: sticker))
+            }
             if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
                 return .mee(id: mee.id)
             }
@@ -156,7 +172,11 @@ struct BubbleSticker: View, Equatable {
         if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
             return mee.title
         }
-        return StoryStickerAccessibility.description(for: storyProjection(of: sticker))
+        let drawing = StoryStickerAccessibility.description(for: storyProjection(of: sticker))
+        // Une fusion se dit avec ses deux auteurs : c'est ce qui la distingue
+        // d'un sticker que quelqu'un aurait envoyé seul.
+        guard let signature = sticker.fusion?.signature else { return drawing }
+        return "\(drawing), \(signature)"
     }
 
     /// Le sticker de conversation vu comme un objet de scène — position et
@@ -245,7 +265,12 @@ struct BubbleSticker: View, Equatable {
     @StateObject private var blurController = BubbleBlurRevealController()
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    @Environment(\.bubbleContainerWidth) private var containerWidth
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    private var displaySide: CGFloat {
+        Self.displaySide(fused: sticker.fusion != nil, containerWidth: containerWidth)
+    }
 
     /// La règle unique — jamais réécrite ici.
     private var isVeiled: Bool { protection.requiresVeil && !blurController.isRevealed }
@@ -267,6 +292,12 @@ struct BubbleSticker: View, Equatable {
             MessageProtectionChrome(descriptor: protection, isDark: isDark)
                 .equatable()
 
+            // Une fusion est signée de ses deux auteurs, au-dessus d'elle : le
+            // strip de réactions garde le bas pour lui.
+            if let signature = sticker.fusion?.signature {
+                StickerFusionSignature(text: signature)
+            }
+
             HStack(alignment: .bottom, spacing: 6) {
                 // **Le dessin est l'ATOME PARTAGÉ**, pas une copie locale.
                 // Focal, Script et Rivière montent le même
@@ -275,7 +306,7 @@ struct BubbleSticker: View, Equatable {
                 // ne peuvent plus diverger d'une surface à l'autre. Reduce
                 // Motion est honoré DANS l'atome — la bulle n'a plus à le lire.
                 ZStack {
-                    MessageStickerArtwork(sticker: sticker, side: Self.side)
+                    MessageStickerArtwork(sticker: sticker, side: displaySide)
                         // Les effets du message se posent sur le sticker lui-même,
                         // jamais sur la rangée — même doctrine que la bulle.
                         .messageEffects(effects)

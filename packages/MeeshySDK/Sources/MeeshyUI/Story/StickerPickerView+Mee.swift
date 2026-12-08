@@ -5,9 +5,6 @@ import MeeshySDK
 
 extension StickerPickerView {
 
-    static let meeCellSide: CGFloat = 96
-    static let meeColumns = 3
-
     /// **Une section par INTENTION** — ce que le sticker permet de dire —, dans
     /// l'ordre du web : son titre, puis la phrase qui dit quand l'employer.
     /// Mee, Meo et leurs duos y sont rangés ENSEMBLE.
@@ -22,8 +19,8 @@ extension StickerPickerView {
     /// entière.
     @ViewBuilder
     func meeSections(cast: MeeSticker.Character?) -> some View {
-        let rows = cast.map { MeeStickerCatalog.rows(columns: Self.meeColumns, cast: $0) }
-            ?? MeeStickerCatalog.rows(columns: Self.meeColumns)
+        let rows = cast.map { MeeStickerCatalog.rows(columns: grid.columns, cast: $0) }
+            ?? MeeStickerCatalog.rows(columns: grid.columns)
         let firstIntent = rows.first.flatMap { row -> MeeSticker.Intent? in
             if case .title(let intent) = row { return intent }
             return nil
@@ -39,6 +36,7 @@ extension StickerPickerView {
                 }
                 .padding(.top, intent == firstIntent
                          ? 0 : MeeshySpacing.xxl - Self.rowSpacing(for: StickerSheetTab.meeAndMeo))
+                .padding(.bottom, MeeshySpacing.sm)
             case .stickers(let stickers):
                 meeRow(stickers)
             }
@@ -48,25 +46,25 @@ extension StickerPickerView {
     /// La grille des Mee de Favoris et Récents — les mêmes rangées.
     @ViewBuilder
     func meeGrid(_ stickers: [MeeSticker]) -> some View {
-        VStack(spacing: 8) {
-            ForEach(Array(stride(from: 0, to: stickers.count, by: Self.meeColumns)), id: \.self) { debut in
-                meeRow(Array(stickers[debut..<min(debut + Self.meeColumns, stickers.count)]))
+        let columns = grid.columns
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(stride(from: 0, to: stickers.count, by: columns)), id: \.self) { debut in
+                meeRow(Array(stickers[debut..<min(debut + columns, stickers.count)]))
             }
         }
     }
 
-    /// Une rangée : trois places, même incomplète, pour que la dernière case
-    /// d'une intention reste dans sa colonne.
+    /// Une rangée : des cases qui se touchent, chacune du côté de sa colonne
+    /// (`StickerSheetGrid`, #22882). Rangée à gauche, une rangée incomplète
+    /// garde ses cases dans leurs colonnes.
     private func meeRow(_ stickers: [MeeSticker]) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             ForEach(stickers) { sticker in
                 meeCell(sticker)
             }
-            ForEach(stickers.count..<Self.meeColumns, id: \.self) { _ in
-                Color.clear.frame(maxWidth: .infinity)
-            }
         }
-        .frame(height: Self.meeCellSide)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: grid.cellSide)
     }
 
     private func meeCell(_ sticker: MeeSticker) -> some View {
@@ -75,9 +73,7 @@ extension StickerPickerView {
             usage.noteUse(.mee(sticker))
             meeStickerPick?(sticker)
         } label: {
-            MeeStickerFilmView(sticker: sticker, side: Self.meeCellSide,
-                               pixelCap: MeeStickerFilmView.gridPixelCap)
-                .frame(maxWidth: .infinity)
+            MeeStickerFilmView(sticker: sticker, side: grid.cellSide, pixelCap: grid.stillPixelCap)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

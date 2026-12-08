@@ -60,8 +60,16 @@ struct MessageListSnapshotPrep: Equatable {
         /// (voyage, réglage système) laissait des séparateurs périmés tant que
         /// la fenêtre ne bougeait pas — avant le mémo, chaque pose les refaisait.
         let calendarIdentity: String
+        /// Ce qui décide des fusions de stickers (#22858) : la table des combinaisons et, de chaque message qui
+        /// porte un sticker, ce que la loi d'appariement lit. `0` tant que la table est vide : une conversation
+        /// qui ne joue pas de sticker à deux garde l'empreinte d'hier, au prix d'hier.
+        let pairingHash: Int
 
-        init(records: [MessageRecord], calendar: Calendar = .current) {
+        init(
+            records: [MessageRecord],
+            calendar: Calendar = .current,
+            combinations: StickerCombinationTable = .empty
+        ) {
             count = records.count
             firstLocalId = records.first?.localId
             lastLocalId = records.last?.localId
@@ -73,6 +81,23 @@ struct MessageListSnapshotPrep: Equatable {
             }
             orderHash = hasher.finalize()
             calendarIdentity = "\(calendar.identifier)|\(calendar.timeZone.identifier)"
+            pairingHash = Self.pairingHash(of: records, combinations: combinations)
+        }
+
+        private static func pairingHash(of records: [MessageRecord], combinations: StickerCombinationTable) -> Int {
+            guard !combinations.combinations.isEmpty else { return 0 }
+            var hasher = Hasher()
+            hasher.combine(combinations.combinations)
+            for record in records where record.stickerJson != nil {
+                hasher.combine(record.localId)
+                hasher.combine(record.stickerJson)
+                hasher.combine(record.senderId)
+                hasher.combine(record.replyToId)
+                hasher.combine(record.deletedAt == nil)
+                hasher.combine(record.expiresAt == nil)
+                hasher.combine(record.effectFlags & MessageEffectFlags.lifecycleMask.rawValue)
+            }
+            return hasher.finalize()
         }
     }
 
@@ -97,16 +122,23 @@ struct MessageListSnapshotPrep: Equatable {
     /// d'un appel manqué suit le résumé de son appel (#21265). Le regroupement des bulles lit ses voisins ICI,
     /// pour que la queue et la tête d'un groupe soient celles que l'œil voit.
     let displayedRecords: [MessageRecord]
+    /// La fusion de chaque ligne qui porte un sticker à deux réuni (#22858), par `localId`. La moitié absorbée
+    /// n'est plus dans la fenêtre affichée : la ligne de l'autre porte le sticker entier.
+    let fusions: [String: StickerFusionPlacement.Fusion]
     private let displayedIndexByLocalId: [String: Int]
 
-    /// La préparation d'une fenêtre dans l'ordre du STORE : la messagerie y est rangée sous son appel avant
-    /// le renversement, et l'empreinte reste celle de la composition du store.
-    init(records: [MessageRecord], calendar: Calendar) {
-        let displayed = VoicemailPlacement.underTheirCall(records)
+    /// La préparation d'une fenêtre dans l'ordre du STORE : les moitiés de stickers s'y réunissent telles que
+    /// la conversation se lit (la même fenêtre que le web), puis la messagerie est rangée sous son appel avant
+    /// le renversement. L'empreinte reste celle de la composition du store.
+    init(records: [MessageRecord], calendar: Calendar, combinations: StickerCombinationTable = .empty) {
+        let placement = StickerFusionPlacement.place(records, combinations: combinations)
+        let displayed = VoicemailPlacement.underTheirCall(placement.displayed)
         self.init(
             reversedRecords: Array(displayed.reversed()),
-            fingerprint: Fingerprint(records: records, calendar: calendar),
-            calendar: calendar
+            fingerprint: Fingerprint(records: records, calendar: calendar, combinations: combinations),
+            calendar: calendar,
+            fusions: placement.fusions,
+            absorbedServerIds: placement.absorbedServerIds
         )
     }
 
@@ -118,14 +150,21 @@ struct MessageListSnapshotPrep: Equatable {
     /// récent). `fingerprint` : celle des records dans l'ordre du store,
     /// calculée par l'appelant — c'est la MÊME valeur qui décide du rebuild et
     /// qui estampille le résultat, sans quoi le mémo ne se reconnaîtrait jamais.
-    init(reversedRecords: [MessageRecord], fingerprint: Fingerprint, calendar: Calendar) {
+    init(
+        reversedRecords: [MessageRecord],
+        fingerprint: Fingerprint,
+        calendar: Calendar,
+        fusions: [String: StickerFusionPlacement.Fusion] = [:],
+        absorbedServerIds: [String: String] = [:]
+    ) {
         self.fingerprint = fingerprint
+        self.fusions = fusions
 
         let items = reversedRecords.map { MessageListItem.message(localId: $0.localId) }
         self.messageItems = items
 
-        var map: [String: String] = [:]
-        map.reserveCapacity(reversedRecords.count)
+        var map: [String: String] = absorbedServerIds
+        map.reserveCapacity(reversedRecords.count + absorbedServerIds.count)
         for record in reversedRecords {
             if let serverId = record.serverId, !serverId.isEmpty {
                 map[serverId] = record.localId
@@ -176,6 +215,40 @@ struct MessageListSnapshotPrep: Equatable {
             guard present.contains(item) else { return nil }
             guard baseline[record.localId] != record.changeVersion else { return nil }
             return item
+        }
+    }
+
+    /// **Les items qu'une pose redessine, selon sa portée** — la règle, pure : elle ne lit que ce qu'on lui remet.
+    ///
+    /// Seuls les items DÉJÀ dans le snapshot appliqué (`previousItems`) se reconfigurent. `records` sont les
+    /// records VIVANTS du store, jamais ceux d'une préparation mémoïsée (#4944). La cellule de frappe et la
+    /// rangée « Début de la conversation » n'ont pas de version : l'appelant dit si leur empreinte a bougé.
+    static func reconfigureCandidates(
+        scope: MessageListViewController.SnapshotReconfigureScope,
+        items: [MessageListItem],
+        previousItems: Set<MessageListItem>,
+        records: [MessageRecord],
+        baseline: [String: Int64],
+        typingRosterChanged: Bool,
+        conversationStartChanged: Bool
+    ) -> [MessageListItem] {
+        switch scope {
+        case .allItems:
+            return items.filter { previousItems.contains($0) }
+        case .items(let targetLocalIds):
+            return targetLocalIds.compactMap { localId in
+                let item = MessageListItem.message(localId: localId)
+                return previousItems.contains(item) ? item : nil
+            }
+        case .changedRecords:
+            var changed = changedItems(records: records, baseline: baseline, presentIn: previousItems)
+            if typingRosterChanged, previousItems.contains(.typingIndicator) {
+                changed.append(.typingIndicator)
+            }
+            if conversationStartChanged, items.last == .conversationStart, previousItems.contains(.conversationStart) {
+                changed.append(.conversationStart)
+            }
+            return changed
         }
     }
 
