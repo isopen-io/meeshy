@@ -126,12 +126,6 @@ Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la
 
 Tableau des écrans relu (décisions 16 à 23) : l'écran 2 n'a plus d'« envoi » à droite — le sticker seul, Retour envoie ; l'écran 8 se lit « la frappe continue ; « −12 » en couleur d'erreur ; Retour vibre et n'envoie pas ; verbe ou coche éteints ». Les captures `vues/Ecriture.png` et `vues/CompteurDepasse.png` montrent encore le bouton d'envoi : elles sont PÉRIMÉES sur ce point et se régénèrent (`build.py` puis `capture.js`) au prochain passage de la planche ; le tableau ci-dessus fait foi en attendant.
 
-### Retour du porteur du 2026-12-08, 22 h
-
-| # | Décision | Ce que ça veut dire |
-|---|---|---|
-| 24 | **Clavier absent : le bouton Envoyer est à droite du champ** | Quand ce n'est pas le clavier qui est affiché (panneau du (+) à sa place, ou clavier rangé) et qu'il y a quelque chose à envoyer, le bouton d'envoi (flèche dans un disque, teinte de l'accent) prend la place du sticker à droite du champ ; il envoie puis referme le panneau, Retour du clavier matériel le déclenche, VoiceOver lit « Envoyer (n) » avec des pièces. Clavier affiché : rien ne change, Retour envoie et le sticker reste (décision 16). Remplace la décision 20 : le panneau sous la barre ne porte plus « Envoyer (n) », un seul envoi à l'écran. Le Sondage montré garde son propre envoi, la rangée n'en pose pas un second ; l'édition garde sa coche (décision 21). Web et Android montraient déjà un bouton d'envoi dès qu'il y a quelque chose à envoyer. Loi : `ComposerTrailingSlot` (#23001). |
-
 ## Les issues
 
 | Issue | Sujet |

@@ -1,26 +1,51 @@
 import XCTest
 @testable import Meeshy
 
-/// **Le verbe du panneau d'ajout** (#22700, relecture du lot) : en feuille, il
-/// dit ce que devient la sélection selon la destination de la graine (écran
-/// C1). Sous la barre, l'envoi n'est plus dans le panneau : il est à droite du
-/// champ, quand le clavier n'est pas là (#23001).
+/// **Le verbe du panneau d'ajout** (#22700, relecture du lot) : sans bouton
+/// d'envoi dans la barre, le panneau qui a pris la place du clavier porte
+/// l'envoi — un geste, comme la touche Retour. En feuille, il dit ce que
+/// devient la sélection selon la destination de la graine (écran C1).
 final class ComposerAddPanelVerbLawTests: XCTestCase {
 
     // MARK: - Sous la barre
 
-    /// Le Sondage porte son propre envoi : aucun autre « Envoyer » ne se pose
-    /// tant qu'il est la page montrée (la règle de la rangée le lit ici).
-    func test_pageSendsItself_onlyThePoll() {
-        XCTAssertTrue(ComposerAddPanelVerbLaw.pageSendsItself(.poll))
-        XCTAssertFalse(ComposerAddPanelVerbLaw.pageSendsItself(.location))
-        XCTAssertFalse(ComposerAddPanelVerbLaw.pageSendsItself(.recents))
+    func test_embedded_attachmentsOnly_sendsThemInOneGesture() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 2, hasText: false, isEditing: false), .send(count: 2))
+    }
+
+    func test_embedded_textOnly_sendsTheText() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: false), .send(count: 0))
+    }
+
+    func test_embedded_nothingToSend_noVerb() {
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: false, isEditing: false))
+    }
+
+    func test_embedded_editing_savesOnlyWithText() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: true), .save)
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 3, hasText: false, isEditing: true))
+    }
+
+    /// Le Sondage porte son propre envoi : deux « Envoyer » à l'écran, et
+    /// celui du panneau envoyait le texte de la barre puis refermait le
+    /// panneau, emportant le brouillon du sondage.
+    func test_embedded_pollIsTheCurrentPage_noPanelVerb() {
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: false, currentPage: .poll))
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 2, hasText: true, isEditing: true, currentPage: .poll))
+    }
+
+    func test_embedded_otherCurrentPage_keepsTheVerb() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: false, currentPage: .location),
+                       .send(count: 0))
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 1, hasText: false, isEditing: false, currentPage: .recents),
+                       .send(count: 1))
     }
 
     @MainActor
-    func test_title_countsThePickedPieces() {
+    func test_title_sendWithPieces_countsThem_sendTextOnly_saysSend() {
+        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))
+        XCTAssertFalse(ComposerAddPanelVerbLaw.Action.send(count: 0).title.contains("0"))
         XCTAssertTrue(ComposerAddPanelVerbLaw.Action.pose(count: 3).title.contains("3"))
-        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.attach(count: 2).title.contains("2"))
     }
 
     // MARK: - En feuille (écran C1)
@@ -41,12 +66,10 @@ final class ComposerAddPanelVerbLawTests: XCTestCase {
 
     // MARK: - Câblage
 
-    /// Sous la barre, le panneau ne porte plus d'envoi : il est à droite du
-    /// champ (#23001). Deux « Envoyer » à l'écran feraient la même chose à
-    /// deux places.
-    func test_bar_panelCarriesNoSendVerb() throws {
+    /// Le panneau de la barre reçoit le verbe d'envoi, et l'envoi le referme.
+    func test_bar_passesTheSendVerbToItsPanel() throws {
         let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift"))
-        XCTAssertTrue(source.contains("verb: nil"))
-        XCTAssertFalse(source.contains("panelSendVerb"))
+        XCTAssertTrue(source.contains("verb: panelSendVerb"))
+        XCTAssertTrue(source.contains("ComposerAddPanelVerbLaw.embedded("))
     }
 }

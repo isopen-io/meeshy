@@ -3149,7 +3149,6 @@
 		946BC22F27A1590A87F5918A /* CallManager+MuteSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562CE18625CBAE224B3D9B0A /* CallManager+MuteSync.swift */; };
 		947118BFB9F264EC888D7C6C /* ComposerSoundCreditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C857F7336DEABE137D924932 /* ComposerSoundCreditTests.swift */; };
 		947D8BB1F64993AE5D6B2A93 /* ComposerSaveEditButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 649C1387032A2ED3C04DCA82 /* ComposerSaveEditButton.swift */; };
-		DD336475F7C0D90AADEF7328 /* ComposerRowSendButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B466A33E37D749869A1DEC /* ComposerRowSendButton.swift */; };
 		947DDBACE187E851732C867D /* MeeshyComposerHost+SceneMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6474E00895FC0A15A466643B /* MeeshyComposerHost+SceneMenu.swift */; };
 		948CBBE0C339871A8874C121 /* DependencyContainerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E75FBA68E95B0DC9C9C31339 /* DependencyContainerTests.swift */; };
 		94997F5129EF5511DAD1C332 /* ComposerExportProgressVeil.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92CB450E2326247AD74D8698 /* ComposerExportProgressVeil.swift */; };
@@ -7683,7 +7682,6 @@
 		6474E00895FC0A15A466643B /* MeeshyComposerHost+SceneMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeeshyComposerHost+SceneMenu.swift"; sourceTree = "<group>"; };
 		649745B3206A16A94412770E /* RouterSheetTargets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouterSheetTargets.swift; sourceTree = "<group>"; };
 		649C1387032A2ED3C04DCA82 /* ComposerSaveEditButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSaveEditButton.swift; sourceTree = "<group>"; };
-		62B466A33E37D749869A1DEC /* ComposerRowSendButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerRowSendButton.swift; sourceTree = "<group>"; };
 		64A9C099FB54285CFDC2F725 /* AddChannelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddChannelSheet.swift; sourceTree = "<group>"; };
 		64B0B8AF379864F058F20DB7 /* StickerSendPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerSendPipeline.swift; sourceTree = "<group>"; };
 		64C1870B59B35832ECCEE210 /* MeeshyComposerHost+MountedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeeshyComposerHost+MountedView.swift"; sourceTree = "<group>"; };
@@ -12195,7 +12193,6 @@
 				EF56C1DF7B26479A1725E29F /* ComposerReturnKey.swift */,
 				04AA30A666C426852E355E05 /* ComposerRowDragRoute.swift */,
 				649C1387032A2ED3C04DCA82 /* ComposerSaveEditButton.swift */,
-				62B466A33E37D749869A1DEC /* ComposerRowSendButton.swift */,
 				436ED8F83430097FA67D9873 /* ComposerSendAlignment.swift */,
 				E1E99077FBA398EEB94EC40D /* ComposerShutterClock.swift */,
 				31F7CDF9A99F19BA58D14614 /* ComposerStickerShelf.swift */,
@@ -19268,7 +19265,6 @@
 				DE7CE3463F120A34A461E501 /* ComposerReturnMedia.swift in Sources */,
 				3D0F1B882DEF01A68E2259B0 /* ComposerRowDragRoute.swift in Sources */,
 				947D8BB1F64993AE5D6B2A93 /* ComposerSaveEditButton.swift in Sources */,
-				DD336475F7C0D90AADEF7328 /* ComposerRowSendButton.swift in Sources */,
 				6B75D3F35DF240403B947B24 /* ComposerSceneArrangement.swift in Sources */,
 				FD6C353AB1DF1A7CF5FDCEBE /* ComposerSceneArrangementRelay.swift in Sources */,
 				4FC92A5C01BE313DB355BBB2 /* ComposerSceneAssetCarriage.swift in Sources */,

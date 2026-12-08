@@ -96,11 +96,10 @@ extension UniversalComposerBar {
                                 }
                             }
 
-                        // Loi 11 : le sticker posé à droite, seul — Retour envoie (retour porteur 10) ; clavier absent, l'envoi (#23001).
+                        // Loi 11 : le sticker posé à droite, seul — la touche Retour envoie (retour porteur 10).
                         let sticker = shownSticker
                         let trailing = ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: sticker != nil,
-                                                                  isEditing: isEditMode && hasText, keyboardShown: isFocused, hasContent: hasContent,
-                                                                  pageSendsItself: drawerSelection.showsPageSendingItself(isOpen: showAttachOptions, offer: drawerOffer, servesInline: drawerPages != nil))
+                                                                  isEditing: isEditMode && hasText)
                         if let sticker, trailing.contains(.sticker) {
                             ComposerSuggestedStickerButton(pick: sticker, onOpen: openStickerDrawer,
                                                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil)
@@ -108,9 +107,6 @@ extension UniversalComposerBar {
                         if trailing.contains(.saveEdit) {
                             ComposerSaveEditButton(tint: servedAccent, isEnabled: !characterBudget.blocksSend,
                                                    action: handleSend)
-                        }
-                        if trailing.contains(.send) {
-                            ComposerRowSendButton(tint: servedAccent, pending: plusCount, isEnabled: !characterBudget.blocksSend) { handleSend(); closeAttachMenu() }
                         }
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)
