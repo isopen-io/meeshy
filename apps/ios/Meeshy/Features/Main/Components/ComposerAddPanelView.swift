@@ -181,25 +181,26 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
 
     var body: some View {
         let tabs = Self.tabs(seed: seed, wired: wiring.wired)
-        let stickers = tabs.contains(.stickers) ? wiring.stickerState : nil
-        MeeshyAddPanel(
-            label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
-            tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
-            tabs: tabs.map(\.panelTab),
-            presentation: presentation,
-            initialTab: seed.openingTab(among: tabs),
-            selection: $selection,
-            title: title,
-            verb: verb,
-            surface: surface,
-            tint: tint,
-            filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
-            marks: Self.marks(tabs: tabs, wiring: wiring)
-                .merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 }
-                .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
-            header: header
-        ) { tab in
-            page(tab, stickers: stickers, tabs: tabs)
+        ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
+            MeeshyAddPanel(
+                label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
+                tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
+                tabs: tabs.map(\.panelTab),
+                presentation: presentation,
+                initialTab: seed.openingTab(among: tabs),
+                selection: $selection,
+                title: title,
+                verb: verb,
+                surface: surface,
+                tint: tint,
+                filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
+                marks: Self.marks(tabs: tabs, wiring: wiring)
+                    .merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 }
+                    .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
+                header: header
+            ) { tab in
+                page(tab, stickers: stickers, tabs: tabs)
+            }
         }
     }
 
