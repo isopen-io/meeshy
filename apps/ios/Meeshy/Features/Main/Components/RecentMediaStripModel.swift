@@ -6,6 +6,12 @@ import os
 import MeeshySDK
 import MeeshyUI
 
+/// Ferries a non-`Sendable` `UIImage` back across the PhotoKit completion
+/// boundary (callbacks run off the main actor). The image is only read on the
+/// main actor after the continuation resumes, so the unchecked conformance is
+/// safe.
+struct RecentMediaImageBox: @unchecked Sendable { let image: UIImage? }
+
 /// Same boundary-crossing pattern as `RecentMediaImageBox`, for the `AVPlayerItem`
 /// resolved for the long-press video preview.
 private struct PlayerItemBox: @unchecked Sendable { let item: AVPlayerItem? }

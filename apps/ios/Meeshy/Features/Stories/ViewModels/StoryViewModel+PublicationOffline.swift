@@ -76,7 +76,6 @@ extension StoryViewModel {
             tempStoryId: intent.tempStoryId,
             visibility: visibility
         )
-
         HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(StoryPublishCopy.queuedForOffline(targetType))
 

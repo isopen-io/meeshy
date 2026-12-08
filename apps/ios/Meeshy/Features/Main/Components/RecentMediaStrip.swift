@@ -18,12 +18,6 @@ enum RecentMediaPick {
     case video(URL)
 }
 
-/// Ferries a non-`Sendable` `UIImage` back across the PhotoKit completion
-/// boundary (callbacks run off the main actor). The image is only read on the
-/// main actor after the continuation resumes, so the unchecked conformance is
-/// safe.
-struct RecentMediaImageBox: @unchecked Sendable { let image: UIImage? }
-
 // ============================================================================
 // MARK: - RecentMediaStripModelHolder
 // ============================================================================
