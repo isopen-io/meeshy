@@ -135,12 +135,13 @@ describe('PackSubmitEditor', () => {
  * l'affiche. L'éditeur le juge par la loi de la passerelle et dit, sur SON sticker, ce qu'elle refuse et où.
  */
 describe('PackSubmitEditor — le film d’un sticker', () => {
+  const OPEN = { films: true, combinations: true } as const;
   const row = (host: HTMLElement, key: string) => host.querySelector<HTMLElement>(`[data-draft-item="${key}"]`);
   const send = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-pack-submit-send]');
 
   test('un film admis fait de son sticker un animé, dit sa durée, et le pack part avec lui', async () => {
     const submitted: StickerPackDetail[] = [];
-    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={(pack) => submitted.push(pack)} />);
+    const host = await mounter.mount(<PackSubmitEditor language="fr" rules={OPEN} onClose={() => {}} onSubmitted={(pack) => submitted.push(pack)} />);
     await threeStickers(host);
     expect(row(host, 'a')?.querySelector('[data-draft-kind]')?.textContent).toBe('Fixes');
 
@@ -158,7 +159,7 @@ describe('PackSubmitEditor — le film d’un sticker', () => {
   });
 
   test('un film que la loi refuse est dit sur SON sticker, avec l’endroit, et rien ne part tant qu’il reste', async () => {
-    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    const host = await mounter.mount(<PackSubmitEditor language="fr" rules={OPEN} onClose={() => {}} onSubmitted={() => {}} />);
     await threeStickers(host);
 
     await attachFilm(host, 'b', stickerFilmFile(sampleStickerFilm({ fr: 60 })));
@@ -176,7 +177,7 @@ describe('PackSubmitEditor — le film d’un sticker', () => {
   });
 
   test('un fichier qui n’est pas une animation est refusé sans faire tomber l’éditeur', async () => {
-    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    const host = await mounter.mount(<PackSubmitEditor language="fr" rules={OPEN} onClose={() => {}} onSubmitted={() => {}} />);
     await threeStickers(host);
 
     await attachFilm(host, 'c', new File(['<svg/>'], 'dessin.json', { type: 'application/json' }));
@@ -187,7 +188,7 @@ describe('PackSubmitEditor — le film d’un sticker', () => {
   });
 
   test('un Instant ne porte pas de film : l’éditeur le dit, ne propose plus d’en joindre, et retirer le film suffit', async () => {
-    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    const host = await mounter.mount(<PackSubmitEditor language="fr" rules={OPEN} onClose={() => {}} onSubmitted={() => {}} />);
     await threeStickers(host);
     await attachFilm(host, 'c', stickerFilmFile(sampleStickerFilm()));
 
@@ -200,5 +201,17 @@ describe('PackSubmitEditor — le film d’un sticker', () => {
     expect(row(host, 'c')?.querySelector('[data-draft-film-add]')).toBe(null);
     expect(row(host, 'b')?.querySelector('[data-draft-film-add]')).not.toBe(null);
     expect(send(host)?.disabled).toBe(false);
+  });
+
+  test('là où le dépôt de films est fermé, rien ne propose de joindre un film, et un pack d’images part comme avant', async () => {
+    const submitted: StickerPackDetail[] = [];
+    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={(pack) => submitted.push(pack)} />);
+    await threeStickers(host);
+
+    expect(host.querySelector('[data-draft-film-add]')).toBe(null);
+    expect(host.querySelector('[data-draft-film]')).toBe(null);
+    await mounter.click(send(host));
+    await act(settle);
+    expect(submitted.map((pack) => pack.kinds)).toEqual([['static']]);
   });
 });

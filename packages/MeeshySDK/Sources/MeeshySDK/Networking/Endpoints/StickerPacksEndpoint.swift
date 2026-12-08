@@ -19,6 +19,7 @@ public enum StickerPacksEndpoint: MeeshyEndpoint, Sendable {
     case pending
     case root
     case submissions
+    case submissionsRules
 
     public var path: String {
         switch self {
@@ -29,6 +30,7 @@ public enum StickerPacksEndpoint: MeeshyEndpoint, Sendable {
         case .pending: return "/api/v1/sticker-packs/pending"
         case .root: return "/api/v1/sticker-packs"
         case .submissions: return "/api/v1/sticker-packs/submissions"
+        case .submissionsRules: return "/api/v1/sticker-packs/submissions/rules"
         }
     }
 }

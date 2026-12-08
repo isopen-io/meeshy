@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 
-import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
-import type { StickerPackDetail, StickerTextZone } from '@meeshy/shared/types/sticker-pack';
+import { CLOSED_STICKER_PACK_SUBMISSION_RULES, STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
+import type { StickerPackDetail, StickerPackSubmissionRules, StickerTextZone } from '@meeshy/shared/types/sticker-pack';
 
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone, type InfoHint } from '@/components/info-hint';
@@ -28,7 +28,9 @@ import { renderInstantSvg } from '@/lib/sticker-packs/render';
  * qu'elle refuserait, au sticker près, avant tout envoi.
  *
  * Un sticker qui bouge joint son FILM à son image (`sticker-pack-film-row.tsx`,
- * #22860) : tant que la loi du format refuse un film, rien ne part.
+ * #22860) : tant que la loi du format refuse un film, rien ne part. Le film
+ * n'est offert que là où la passerelle dit son dépôt ouvert (`rules`) ; sans
+ * réponse, il est tenu pour fermé.
  */
 
 const KIND_KEYS = {
@@ -48,10 +50,12 @@ const INPUT_STYLE = { backgroundColor: 'var(--color-ios-fill)', color: 'var(--co
 
 export function PackSubmitEditor({
   language,
+  rules = CLOSED_STICKER_PACK_SUBMISSION_RULES,
   onClose,
   onSubmitted,
 }: {
   readonly language: InterfaceLanguage;
+  readonly rules?: StickerPackSubmissionRules;
   readonly onClose: () => void;
   readonly onSubmitted: (pack: StickerPackDetail) => void;
 }) {
@@ -157,6 +161,7 @@ export function PackSubmitEditor({
             item={item}
             url={urls.get(item.id) ?? ''}
             language={language}
+            filmsOpen={rules.films}
             problems={[...new Set(problems.filter((p) => problemItem(p) === index).map(problemKey))]}
             onChange={(update) => patchItem(item.id, update)}
             onRemove={() => setDraft((current) => ({ ...current, items: current.items.filter((candidate) => candidate.id !== item.id) }))}
@@ -221,6 +226,7 @@ function DraftItemRow({
   item,
   url,
   language,
+  filmsOpen,
   problems,
   onChange,
   onRemove,
@@ -228,6 +234,7 @@ function DraftItemRow({
   readonly item: DraftItem;
   readonly url: string;
   readonly language: InterfaceLanguage;
+  readonly filmsOpen: boolean;
   readonly problems: readonly PlainStickerPacksKey[];
   readonly onChange: (update: Partial<DraftItem>) => void;
   readonly onRemove: () => void;
@@ -290,7 +297,7 @@ function DraftItemRow({
           </div>
         </div>
       </div>
-      <DraftFilmRow item={item} language={language} onFilm={(film) => onChange({ film })} />
+      <DraftFilmRow item={item} language={language} open={filmsOpen} onFilm={(film) => onChange({ film })} />
       {item.instant && zone !== undefined ? (
         <div className="flex flex-col gap-2">
           <InfoAlone hint={packHint(language, 'stickerPacks.submit.zoneHint.question', 'stickerPacks.submit.zoneHint')} />

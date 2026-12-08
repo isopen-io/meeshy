@@ -119,6 +119,7 @@ L'éditeur de pack de la boutique (web, « Proposer un pack ») reçoit le film 
 | il fait du sticker un **animé** dès qu'un film est joint | l'image, fixe, n'est plus que l'affiche |
 | il ne propose pas de film à un **Instant**, et le dit si l'on en coche un qui en porte un | un Instant écrit du texte sur son image, il ne se filme pas |
 | il n'envoie rien tant qu'un film est refusé | les fichiers d'un pack sont gardés tous, ou aucun |
+| il ne propose « Joindre le film » que **là où le dépôt de films est ouvert** : la boutique le demande à la passerelle (`GET /api/v1/sticker-packs/submissions/rules`), et sans réponse lisible elle le tient pour fermé | un contrôle qui mène toujours à un refus n'est pas offert |
 | il garde ses couleurs **hors d'une conversation** : ouvert depuis les réglages, où aucune conversation ne pose d'accent, il retombe sur la couleur de marque | « Envoyer à la relecture » s'y écrivait en blanc sur du vide |
 
 Le fichier part sous le nom `<clé du sticker>.json`, que le manifeste désigne par `film`. Un fichier de plus de 512 Ko n'est pas lu. Le poids du paquet `.lottie` n'est connu qu'une fois le film empaqueté : c'est la passerelle qui le pèse, et son refus revient en une phrase (« Un film a été refusé »), comme le dépôt fermé et l'envoi trop fréquent.
@@ -156,7 +157,7 @@ Un film refusé rend `422 STICKER_PACK_FILM_REFUSED`, avec la clé du sticker (`
 
 La relecture d'un pack montre aujourd'hui l'affiche de chaque sticker, pas son film. Un modérateur approuverait donc un film que personne n'a regardé, et ce film serait ensuite public et immuable. Tant que la relecture ne le joue pas (#22935), le dépôt de films reste **fermé** : une proposition qui nomme un film rend `422 STICKER_PACK_FILMS_CLOSED`, et rien n'est gardé. Un pack sans film se propose comme avant.
 
-L'ouverture est un drapeau d'environnement de la passerelle, `STICKER_PACK_FILMS_ENABLED=true`, lu par un seul site (`stickerPackFilmsEnabled`). Il s'ouvre sur le staging d'abord.
+L'ouverture est un drapeau d'environnement de la passerelle, `STICKER_PACK_FILMS_ENABLED=true`, lu par un seul site (`stickerPackFilmsEnabled`). Il s'ouvre sur le staging d'abord. Un client lit l'état des deux dépôts, films et combinaisons, par `GET /api/v1/sticker-packs/submissions/rules` (`{ films, combinations }`, compte inscrit, jamais gardé en cache).
 
 Un film admis est servi avec son sticker, dans un champ `film` que les anciennes applications ignorent :
 

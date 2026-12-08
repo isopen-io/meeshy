@@ -13,7 +13,8 @@ import type { DraftFilm, DraftItem } from '@/lib/sticker-packs/draft';
  * l'image qu'il a déposée, qui en devient l'affiche. Le film est jugé à l'instant, dans son navigateur, par la
  * loi même de la passerelle : ce qu'elle refuserait se lit ici, sur le sticker en cause, avec l'endroit du
  * film qui fâche. Un Instant ne porte pas de film : la rangée ne lui propose pas d'en joindre, et ne reste que
- * pour retirer celui qu'il porterait encore.
+ * pour retirer celui qu'il porterait encore. Il en va de même là où le dépôt de films est fermé (`open`) : un
+ * contrôle qui mènerait à un refus n'est pas offert.
  */
 
 /**
@@ -42,20 +43,24 @@ export function DraftFilmPoster({ item, url }: { readonly item: DraftItem; reado
 export function DraftFilmRow({
   item,
   language,
+  open,
   onFilm,
 }: {
   readonly item: DraftItem;
   readonly language: InterfaceLanguage;
+  /** Le dépôt de films est-il ouvert ? Fermé, la rangée ne propose pas d'en joindre. */
+  readonly open: boolean;
   readonly onFilm: (film: DraftFilm | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const film = item.film;
-  if (film === null && item.instant) return null;
+  const offered = open && !item.instant;
+  if (film === null && !offered) return null;
   const pick = translateStickerPacks(language, film === null ? 'stickerPacks.submit.film.add' : 'stickerPacks.submit.film.replace');
   return (
     <div data-draft-film className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        {item.instant ? null : (
+        {offered ? (
           <button
             type="button"
             data-draft-film-add
@@ -65,8 +70,8 @@ export function DraftFilmRow({
           >
             {pick}
           </button>
-        )}
-        {item.instant ? null : (
+        ) : null}
+        {offered ? (
           <InfoAlone
             hint={{
               label: translateStickerPacks(language, 'stickerPacks.submit.film.hint.question'),
@@ -74,7 +79,7 @@ export function DraftFilmRow({
               glyph: SETTINGS_GLYPHS.info,
             }}
           />
-        )}
+        ) : null}
         {film === null ? null : (
           <button type="button" data-draft-film-remove className="min-h-11 rounded-full px-3 text-caption" style={{ color: 'var(--ios-error)' }} onClick={() => onFilm(null)}>
             {translateStickerPacks(language, 'stickerPacks.submit.film.remove')}
