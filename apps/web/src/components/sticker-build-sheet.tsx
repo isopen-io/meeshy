@@ -193,7 +193,7 @@ export function StickerBuildSheet({
         <div
           data-build-preview
           aria-busy={phase === 'building'}
-          className="mx-auto grid aspect-square w-56 place-items-center rounded-card"
+          className="mx-auto grid aspect-square w-56 place-items-center rounded-ios-lg"
           style={{ backgroundImage: 'repeating-conic-gradient(color-mix(in srgb, var(--color-ios-ink) 6%, transparent) 0% 25%, transparent 0% 50%)', backgroundSize: '24px 24px' }}
         >
           {phase === 'ready' && preview !== null ? (
@@ -223,7 +223,7 @@ export function StickerBuildSheet({
             {favorite ? t('message.sticker.build.unfavorite') : t('message.sticker.build.favorite')}
           </button>
           {send === null ? null : (
-            <button type="button" data-build-send disabled={locked} onClick={onSend(send)} className={`${action} active:opacity-80`} style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--color-on-brand)' }}>
+            <button type="button" data-build-send disabled={locked} onClick={onSend(send)} className={`${action} active:opacity-80`} style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--color-ios-on-brand)' }}>
               {t('message.sticker.build.send')}
             </button>
           )}
