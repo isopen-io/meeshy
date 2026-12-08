@@ -60,6 +60,16 @@ public protocol StickerFilmStoreProviding: Sendable {
     /// n'a pas de film, n'est pas du catalogue, ou que rien ne répond —
     /// l'appelant garde alors l'image qu'il montre déjà. Ne jette jamais.
     func film(forTemplateId templateId: String?) async -> StickerFilmFile?
+
+    /// Le même, tel que CE lecteur le voit : un sticker écrit se joue dans la
+    /// première langue de son prisme où il est dessiné (#22995).
+    func film(forTemplateId templateId: String?, readerLanguages: [String]) async -> StickerFilmFile?
+}
+
+public extension StickerFilmStoreProviding {
+    func film(forTemplateId templateId: String?, readerLanguages: [String]) async -> StickerFilmFile? {
+        await film(forTemplateId: templateId)
+    }
 }
 
 /// Ce qui dit QUELS stickers ont un film — une feuille n'offre que ceux-là.
@@ -127,13 +137,17 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
     }
 
     public func film(forTemplateId templateId: String?) async -> StickerFilmFile? {
+        await film(forTemplateId: templateId, readerLanguages: [])
+    }
+
+    public func film(forTemplateId templateId: String?, readerLanguages: [String]) async -> StickerFilmFile? {
         guard let template = StickerCatalogueTemplate(templateId: templateId),
-              let announced = await reference(for: template) else { return nil }
+              let announced = await reference(for: template, readerLanguages: readerLanguages) else { return nil }
         if let file = await file(for: announced) { return file }
         // Le film a pu être retourné depuis la copie de l'index : elle se relit
         // une fois, et seul un film annoncé sous une AUTRE empreinte se retente.
         guard await refreshIfDue(),
-              let fresh = index?.film(for: template), fresh != announced else { return nil }
+              let fresh = index?.film(for: template, readerLanguages: readerLanguages), fresh != announced else { return nil }
         return await file(for: fresh)
     }
 
@@ -162,14 +176,14 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
 
     // MARK: - L'index
 
-    private func reference(for template: StickerCatalogueTemplate) async -> StickerFilmRef? {
+    private func reference(for template: StickerCatalogueTemplate, readerLanguages: [String]) async -> StickerFilmRef? {
         primeFromDisk()
-        if let known = index?.film(for: template) {
+        if let known = index?.film(for: template, readerLanguages: readerLanguages) {
             revalidateIfStale()
             return known
         }
         guard await refreshIfDue() else { return nil }
-        return index?.film(for: template)
+        return index?.film(for: template, readerLanguages: readerLanguages)
     }
 
     /// Une relecture, si la dernière tentative est assez ancienne.

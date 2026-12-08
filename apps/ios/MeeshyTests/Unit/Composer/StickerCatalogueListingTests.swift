@@ -377,3 +377,33 @@ private actor MockStickerFilmIndex: StickerFilmIndexProviding {
         return index
     }
 }
+
+/// **#22995 — l'image d'un sticker écrit part dans la langue de l'expéditeur.**
+@MainActor
+final class StickerCatalogueFilmStillsLanguageTests: XCTestCase {
+
+    private actor RecordingFilmStore: StickerFilmStoreProviding {
+        private(set) var asked: [[String]] = []
+
+        func film(forTemplateId templateId: String?) async -> StickerFilmFile? { nil }
+
+        func film(forTemplateId templateId: String?, readerLanguages: [String]) async -> StickerFilmFile? {
+            asked.append(readerLanguages)
+            return nil
+        }
+    }
+
+    func test_image_writtenSticker_asksTheFilmInTheSendersLanguages() async {
+        let store = RecordingFilmStore()
+        let stills = StickerCatalogueFilmStills(store: store, readerLanguages: { ["de", "fr"] })
+        let entry = StickerCatalogueEntry(
+            id: "moqueurs.mdr-bd", pack: "meeshy-moqueurs", title: "MDR", mood: "rire", category: "mort-de-rire",
+            keywords: ["mdr"])
+
+        let image = await stills.image(of: entry)
+
+        XCTAssertNil(image)
+        let asked = await store.asked
+        XCTAssertEqual(asked, [["de", "fr"]])
+    }
+}

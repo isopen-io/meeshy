@@ -7,6 +7,7 @@ import {
   STICKER_CATALOGUE_PACKS,
   STICKER_MOODS,
   stickerCatalogueAssetPath,
+  stickerCatalogueDrawnLanguage,
   stickerCatalogueIdOf,
   stickerCatalogueTemplateId,
   STICKER_DUO_ROLES,
@@ -160,5 +161,63 @@ describe('la sémantique d’un sticker dans une langue', () => {
     expect(en.keywords.length).toBeGreaterThan(0);
     expect(en.moodLabel).not.toBe(fr.moodLabel);
     expect(stickerSemanticsIn(index, 'inconnu.x', 'fr')).toBeNull();
+  });
+});
+
+describe('un sticker à texte se lit dans la langue du lecteur (#22995)', () => {
+  const written = STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [pack] : []));
+  const sample = core.stickers.find((entry) => written.some((pack) => pack.slug === entry.f));
+
+  it('au moins un pack est dessiné dans les sept langues, sa langue d’écriture en tête', () => {
+    expect(written.length).toBeGreaterThan(0);
+    written.forEach((pack) => {
+      expect([...pack.drawnIn].sort()).toEqual([...STICKER_CATALOGUE_LANGUAGES].sort());
+      expect(pack.drawnIn[0]).toBe('fr');
+    });
+  });
+
+  it('chaque sticker d’un pack écrit a son fichier dans chaque langue où le pack est dessiné', () => {
+    core.stickers
+      .filter((entry) => written.some((pack) => pack.slug === entry.f))
+      .forEach((entry) => {
+        const pack = written.find((candidate) => candidate.slug === entry.f)!;
+        pack.drawnIn.forEach((lang) => {
+          const path = stickerCatalogueAssetPath(entry, [lang])!;
+          expect(() => readFileSync(join(ROOT, '..', '..', path.replace(/^\//, '')))).not.toThrow();
+        });
+      });
+  });
+
+  it('le lecteur reçoit la première de ses langues où le sticker est dessiné', () => {
+    const [dir, name] = sample!.id.split('.');
+    expect(stickerCatalogueAssetPath(sample!, ['de', 'fr'])).toBe(`/stickers/catalogue/svg/${dir}/de/${name}.svg`);
+    expect(stickerCatalogueAssetPath(sample!, ['ja', 'ar'])).toBe(`/stickers/catalogue/svg/${dir}/ar/${name}.svg`);
+    expect(stickerCatalogueDrawnLanguage(sample!.id, ['ja', 'ar'])).toBe('ar');
+  });
+
+  it('une langue régionale se ramène à sa langue, sans casse', () => {
+    const [dir, name] = sample!.id.split('.');
+    expect(stickerCatalogueAssetPath(sample!, ['PT-br'])).toBe(`/stickers/catalogue/svg/${dir}/pt/${name}.svg`);
+    expect(stickerCatalogueAssetPath(sample!, ['es_MX'])).toBe(`/stickers/catalogue/svg/${dir}/es/${name}.svg`);
+  });
+
+  it('la langue d’écriture concourt à son rang : un lecteur fr puis en garde l’original', () => {
+    const [dir, name] = sample!.id.split('.');
+    expect(stickerCatalogueAssetPath(sample!, ['fr', 'en'])).toBe(`/stickers/catalogue/svg/${dir}/${name}.svg`);
+    expect(stickerCatalogueDrawnLanguage(sample!.id, ['fr', 'en'])).toBe('fr');
+  });
+
+  it('sans langue servie, ou sans prisme, l’original', () => {
+    const [dir, name] = sample!.id.split('.');
+    expect(stickerCatalogueAssetPath(sample!, ['ja'])).toBe(`/stickers/catalogue/svg/${dir}/${name}.svg`);
+    expect(stickerCatalogueAssetPath(sample!)).toBe(`/stickers/catalogue/svg/${dir}/${name}.svg`);
+    expect(stickerCatalogueDrawnLanguage(sample!.id, ['ja'])).toBe('fr');
+  });
+
+  it('un pack qui n’est dessiné que dans une langue sert toujours son fichier', () => {
+    const plain = core.stickers.find((entry) => entry.r === 'svg' && !written.some((pack) => pack.slug === entry.f))!;
+    const [dir, name] = plain.id.split('.');
+    expect(stickerCatalogueAssetPath(plain, ['de'])).toBe(`/stickers/catalogue/svg/${dir}/${name}.svg`);
+    expect(stickerCatalogueDrawnLanguage(plain.id, ['de'])).toBeNull();
   });
 });
