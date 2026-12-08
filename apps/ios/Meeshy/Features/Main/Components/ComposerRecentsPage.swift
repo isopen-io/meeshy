@@ -170,12 +170,12 @@ struct ComposerRecentsPage: View {
         case .contacts:
             ForEach(capped(contacts, limit)) { row in
                 Button { pick(row) } label: {
-                    MeeshyAvatar(name: row.name, context: .custom(tile), accentColor: DynamicColorGenerator.colorForName(row.name))
+                    MeeshyAvatar(name: row.name, context: .custom(tile), accentColor: DynamicColorGenerator.colorForName(row.name), avatarURL: nil)
                         .opacity(busy == row.id ? 0.5 : 1)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(row.name)
-                .accessibilityHint(String(localized: "composer.contacts.rowHint", defaultValue: "Joint la carte de ce contact", bundle: .main))
+                .accessibilityHint(String(localized: "composer.panel.attachHint", defaultValue: "Le joint au message", bundle: .main))
             }
         }
     }

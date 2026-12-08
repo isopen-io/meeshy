@@ -472,7 +472,7 @@ final class PostDetailViewModelTests: PostDetailViewModelTestCase {
         XCTAssertTrue(entete[corps.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
                         .hasPrefix("if PendingPublicationMarker.isPending(postId: postId) {\n            PendingSendClock(color: color)"),
                       "l'horloge à la place de l'heure, au détail comme sur la carte")
-        XCTAssertTrue(detail.contains("!PendingPublicationMarker.isPending(postId: postId) {\n                VStack(spacing: 0) {"),
+        XCTAssertTrue(detail.contains("!PendingPublicationMarker.isPending(postId: postId) {\n                composer.foldableComment("),
                       "commenter une publication qui n'existe pas encore n'aboutirait jamais")
     }
 

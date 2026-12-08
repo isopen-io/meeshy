@@ -356,6 +356,6 @@ private struct ComposerFileRow: View {
         .accessibilityLabel("\(file.name), \(meta)")
         .accessibilityValue(isPreparing
             ? String(localized: "composer.files.preparing", defaultValue: "Préparation du fichier", bundle: .main) : "")
-        .accessibilityHint(String(localized: "composer.files.rowHint", defaultValue: "Joint ce fichier au message", bundle: .main))
+        .accessibilityHint(String(localized: "composer.panel.attachHint", defaultValue: "Le joint au message", bundle: .main))
     }
 }

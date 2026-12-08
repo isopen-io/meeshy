@@ -469,7 +469,7 @@ struct StoryViewerView: View {
             currentGroup: currentGroup,
             showViewersSheet: $showViewersSheet,
             storySaveRequested: $storySaveRequested,
-            sharedContentWrapper: $sharedContentWrapper,
+            sharedContentWrapper: $sharedContentCell.value,
             readerFullscreenPlace: $readerFullscreenPlace,
             selectedProfileUser: $selectedProfileUser,
             saveService: .shared,
@@ -490,7 +490,7 @@ struct StoryViewerView: View {
     /// sidebar.
     @State private var heartBouncePulse: Int = 0
     @State var delays = DelayedActions() // internal : extensions cross-fichiers
-    @State var sharedContentWrapper: SharedContentWrapper? // internal : cause de boucle (#9821)
+    @State var sharedContentCell = Indirect<SharedContentWrapper?>(wrappedValue: nil) // `Indirect` : 6 896 octets hors de la vue ; cause de boucle (#9821)
     /// Lieu de la story ouvert plein écran (tap sur une pastille de position).
     @State private var readerFullscreenPlace: StoryReaderPlaceWrapper?
 
@@ -588,7 +588,7 @@ struct StoryViewerView: View {
             isGlobalMutedBinding: $isGlobalMuted,
             isComposerEngaged: $isComposerEngaged,
             hasComposerContent: $hasComposerContent,
-            sharedContentWrapper: $sharedContentWrapper,
+            sharedContentWrapper: $sharedContentCell.value,
             readerFullscreenPlace: $readerFullscreenPlace,
             isPresented: $isPresented,
             selectedProfileUser: $selectedProfileUser,
