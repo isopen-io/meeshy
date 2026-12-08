@@ -68,6 +68,8 @@ struct ConversationSourceView: View {
                 ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
                                     query: $query)
                     .focused($fieldFocused)
+                    .submitLabel(.search)
+                    .onSubmit { fieldFocused = false }
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.xs)
             }

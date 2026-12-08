@@ -159,26 +159,30 @@ struct SceneTile: View {
         String(localized: "sources.scenes.tile", defaultValue: "Média du \(media.origin.createdAt.formatted(date: .abbreviated, time: .omitted))")
     }
 
+    /// Le fond prend le cadre de la tuile ; l'image le remplit sans le déborder, le cercle reste dans le coin.
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(media.thumbnailUrl ?? media.fileUrl)?.absoluteString,
-                             thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
-                Color(.secondarySystemBackground)
+        Color(.secondarySystemBackground)
+            .overlay {
+                CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(media.thumbnailUrl ?? media.fileUrl)?.absoluteString,
+                                 thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
+                    Color(.secondarySystemBackground)
+                }
+                .scaledToFill()
             }
-            .scaledToFill()
-            if showsDate {
-                Text(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated)))
-                    .font(.caption2.weight(.semibold)).padding(MeeshySpacing.xs)
-                    .background(.ultraThinMaterial, in: Capsule()).padding(MeeshySpacing.xs)
+            .overlay(alignment: .topLeading) {
+                if showsDate {
+                    Text(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated)))
+                        .font(.caption2.weight(.semibold)).padding(MeeshySpacing.xs)
+                        .background(.ultraThinMaterial, in: Capsule()).padding(MeeshySpacing.xs)
+                }
             }
-            ComposerSelectionCircle(number: number, tint: tint ?? MeeshyColors.brandPrimary)
-        }
-        .modifier(SceneTileFrame(aspect: aspect))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(accessibilityValue)
-        .accessibilityAddTraits(number != nil ? [.isButton, .isSelected] : .isButton)
+            .overlay { ComposerSelectionCircle(number: number, tint: tint ?? MeeshyColors.brandPrimary) }
+            .modifier(SceneTileFrame(aspect: aspect))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(accessibilityValue)
+            .accessibilityAddTraits(number != nil ? [.isButton, .isSelected] : .isButton)
     }
 
     private var accessibilityValue: String {
