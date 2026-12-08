@@ -353,6 +353,12 @@ jobs:
       - name: Numéro de build local — la dernière livraison, sans réécrire le dépôt
         run: bash apps/ios/scripts/check_build_number_resolution.sh
 
+      # Un client OPAQUE construit sur le poste (scripts/kernel-local.sh on) n'a
+      # ni somme de contrôle ni build reproductible : archive, distribute,
+      # release-check et release --andp le refusent avant Xcode (#22695).
+      - name: Client OPAQUE local — refusé à toute archive
+        run: bash apps/ios/scripts/check_kernel_local_refusal.sh
+
       # Un `.swift` de test présent sur disque mais absent du `pbxproj` COMMITTÉ
       # n'entre dans aucune compilation : son rouge n'a jamais lieu, et l'issue
       # se ferme sur une absence. Mesuré deux fois le 2026-09-16.

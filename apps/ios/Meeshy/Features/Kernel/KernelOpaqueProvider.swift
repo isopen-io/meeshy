@@ -1,5 +1,8 @@
 import Foundation
 import MeeshySDK
+#if KERNEL_LOCAL && !DEBUG
+#error("Client OPAQUE construit sur le poste dans un build non Debug : jouer `bash apps/ios/scripts/kernel-local.sh off` avant toute archive (#22695).")
+#endif
 #if canImport(KernelOpaque)
 import KernelOpaque
 
