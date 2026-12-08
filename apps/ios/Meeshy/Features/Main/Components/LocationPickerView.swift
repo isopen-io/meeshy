@@ -20,6 +20,11 @@ struct LocationPickerView: View {
     var inline = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    @FocusState private var searchFocused: Bool
+    /// En ligne, les lieux proches se listent sous la carte une fois la première position connue.
+    @State private var listedNearby = false
     /// L'auteur a choisi un résultat de recherche (`LocationPickerOffer`).
     @State private var searched = false
     // Plus de référence à `ThemeManager.shared` : tout ce que cette vue pose
@@ -91,12 +96,22 @@ struct LocationPickerView: View {
     private var precision: LocationPrecision { preferencesStore.preferences.precision }
 
     var body: some View {
-        chrome(picker)
+        chrome(layout)
             .sheet(isPresented: $isShowingSettings) {
                 LocationSharingSettingsSheet(accentColor: accentColor)
             }
-            .onAppear { viewModel.requestPermission() }
+            .onAppear { askPermissionIfShown() }
+            .adaptiveOnChange(of: isCurrentPage) { _, current in
+                if !current { searchFocused = false }
+                askPermissionIfShown()
+            }
+            .adaptiveOnChange(of: searchFocused) { _, focused in if inline { panelFieldFocus?(focused) } }
+            .onDisappear { if inline, searchFocused { panelFieldFocus?(false) } }
             .onReceive(viewModel.userLocationUpdates) { loc in
+                if inline, !listedNearby {
+                    listedNearby = true
+                    viewModel.searchNearby(around: loc)
+                }
                 // The adaptive map opens on a fixed neutral region on EVERY OS
                 // version now — `.userLocation(fallback: .automatic)` resolved
                 // synchronously on the main thread inside `updateUIView` and
@@ -107,6 +122,53 @@ struct LocationPickerView: View {
                 didCenterOnUser = true
                 mapTarget = MapTarget(center: loc, latitudinalMeters: 1000, longitudinalMeters: 1000)
             }
+    }
+
+    private func askPermissionIfShown() {
+        guard LocationPickerOffer.asksPermission(inline: inline, isCurrentPage: isCurrentPage) else { return }
+        viewModel.requestPermission()
+    }
+
+    @ViewBuilder private var layout: some View {
+        if inline { compactPicker } else { picker }
+    }
+
+    /// **En ligne dans le panneau** (écran P5, #22112) : la recherche, la carte compacte et son pin, le lieu à
+    /// envoyer, puis les lieux proches SOUS la carte. Pendant une recherche, les résultats prennent la place de
+    /// la carte : le champ et la liste restent au-dessus du clavier, que le panneau laisse monter.
+    private var compactPicker: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: MeeshySpacing.sm) {
+                searchBar
+                if viewModel.isLocationRefused {
+                    locationDeniedBanner
+                }
+                if isTypingSearch {
+                    searchResultsList
+                } else {
+                    ZStack {
+                        mapView
+                        centerPin
+                    }
+                    .frame(height: Self.compactMapHeight)
+                    .overlay(alignment: .topTrailing) { floatingControls }
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+                    .padding(.horizontal, MeeshySpacing.md)
+                    bottomCard
+                    if !viewModel.searchResults.isEmpty {
+                        searchResultsList
+                    }
+                }
+            }
+            .padding(.bottom, MeeshySpacing.sm)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    static let compactMapHeight: CGFloat = 170
+
+    private var isTypingSearch: Bool {
+        (searchFocused || !searchText.isEmpty) && !viewModel.searchResults.isEmpty
     }
 
     /// La carte, sa recherche et sa carte du bas : identiques en feuille et en ligne.
@@ -339,6 +401,7 @@ struct LocationPickerView: View {
                 .font(MeeshyFont.relative(MeeshyFont.labelSize))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
+                .focused($searchFocused)
                 .onSubmit { viewModel.search(query: searchText) }
                 // La recherche suit la frappe, 300 ms après la dernière touche :
                 // assez pour ne pas lancer une requête par lettre, assez peu
@@ -395,7 +458,7 @@ struct LocationPickerView: View {
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
         .overlay(alignment: .top) {
-            if !viewModel.searchResults.isEmpty {
+            if !inline, !viewModel.searchResults.isEmpty {
                 searchResultsList
                     .padding(.top, 52)
             }
@@ -426,6 +489,7 @@ struct LocationPickerView: View {
                         longitudinalMeters: 500
                     )
                     searchText = item.name ?? ""
+                    searchFocused = false
                     viewModel.searchResults.removeAll()
                 } label: {
                     HStack(spacing: MeeshySpacing.smPlus) {

@@ -176,7 +176,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         let recents = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { recents.removePersistentDomain(forName: suite) }
         var written: [String] = []
-        let page = ComposerDrawerEmojiPage(isDark: false, onPick: { written.append($0) }, recents: recents)
+        let page = ComposerDrawerEmojiPage(emojis: ["🙂"], onPick: { written.append($0) }, recents: recents)
 
         page.pick("🙂")
 
@@ -214,7 +214,9 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     func test_hostEmojiPanels_areGone_theDrawerTabIsTheOnlyGrid() {
         XCTAssertEqual(appFiles(containing: "showTextEmojiPicker"), [])
         XCTAssertEqual(appFiles(containing: "closeComposerEmojiPanel"), [])
-        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("), ["ComposerDrawerPages.swift"],
+        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("), [],
+                       "ses catégories sont devenues les puces du panneau (écran P5, #22112)")
+        XCTAssertEqual(appFiles(containing: "EmojiGridPage("), ["ComposerDrawerPages.swift"],
                        "la feuille des emojis rapides est partie avec leur rangée (#22692)")
     }
 }

@@ -235,8 +235,10 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
 
     /// **Autour de moi** : les lieux nommés dans un rayon d'un kilomètre, les
     /// plus proches d'abord, rendus dans la même liste que la recherche.
-    func searchNearby() {
-        guard let centre = userLocation else {
+    /// `around` : le relevé que `userLocationUpdates` vient de remettre — il part
+    /// AVANT que `userLocation` ne soit écrit (`willSet`).
+    func searchNearby(around fix: CLLocationCoordinate2D? = nil) {
+        guard let centre = fix ?? userLocation else {
             requestPermission()
             return
         }

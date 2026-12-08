@@ -73,7 +73,7 @@ extension UniversalComposerBar {
             stickers: resolvedStickerDrawer,
             stickerState: offer.sticker ? stickerDrawerState : nil,
             onStickerPicked: { onAnyInteraction?(); HapticFeedback.light() },
-            emoji: { onAnyInteraction?(); text += $0 },
+            emoji: { onAnyInteraction?(); text += $0 }, emojiState: offer.emoji ? .bar(selection: $drawerSelection) : nil,
             inline: drawerPages,
             door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
             mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),

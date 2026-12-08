@@ -130,7 +130,7 @@ struct ConversationComposerPickers: ViewModifier {
     }
 
     /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
-    /// sous la barre. Sondage et Position gardent leur feuille (`ComposerDrawerInlinePages.conversationTabs`).
+    /// sous la barre, le sondage et la carte compris (écran P5, #22112).
     private var drawerPages: ComposerDrawerInlinePages {
         ComposerDrawerInlinePages(page: { [composerState = $composerState] tab in
             guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
@@ -143,7 +143,11 @@ struct ConversationComposerPickers: ViewModifier {
                     onPick: { onFileImport(.success($0)) },
                     onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) },
                     inline: true))
-            case .recents, .gallery, .files, .stickers, .emoji, .poll, .location: return nil
+            case .poll:
+                return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
+            case .location:
+                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocation($0) })
+            case .recents, .gallery, .files, .stickers, .emoji: return nil
             }
         }, onContact: onContact)
     }

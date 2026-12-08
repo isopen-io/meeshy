@@ -58,7 +58,8 @@ extension ComposerRecentsSnapshot {
     /// Lu UNE fois, quand le panneau s'ouvre.
     @MainActor static func opening() -> ComposerRecentsSnapshot {
         let access = ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
-        return ComposerRecentsSnapshot(reading: .current, contactsGranted: access == .granted)
+        return ComposerRecentsSnapshot(reading: .current, contactsGranted: access == .granted,
+                                       emojis: RecentEmojiStore.load())
     }
 }
 

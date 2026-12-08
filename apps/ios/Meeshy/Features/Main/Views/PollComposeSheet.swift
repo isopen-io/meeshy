@@ -76,7 +76,9 @@ struct PollComposeSheet: View {
     @StateObject private var viewModel: PollComposeViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
-    @FocusState private var questionFocused: Bool
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @FocusState private var focused: PollComposeField?
 
     init(context: PollComposeContext, accentColor: String, inline: Bool = false,
          service: PollServiceProviding = PollService.shared) {
@@ -103,14 +105,19 @@ struct PollComposeSheet: View {
     @ViewBuilder
     private var chrome: some View {
         if inline {
-            form
-                .scrollContentBackground(.hidden)
-                .safeAreaInset(edge: .bottom) {
-                    sendButton
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .padding(.vertical, MeeshySpacing.sm)
-                }
+            // En ligne (écran P5, #22785) : « Envoyer » ferme le formulaire au lieu de flotter dessus, et un
+            // champ qui prend le clavier le dit au panneau, qui cède pour que le champ reste à l'écran.
+            Form {
+                formSections
+                Section { inlineSendButton }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
+            .scrollContentBackground(.hidden)
+            .adaptiveOnChange(of: focused) { _, field in panelFieldFocus?(field != nil) }
+            // Le panneau garde la page montée : quitter l'onglet rend le clavier, et le panneau sa détente.
+            .adaptiveOnChange(of: isCurrentPage) { _, current in if !current { focused = nil } }
+            .onDisappear { if focused != nil { panelFieldFocus?(false) } }
         } else {
             NavigationStack {
                 form
@@ -126,17 +133,19 @@ struct PollComposeSheet: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .interactiveDismissDisabled(viewModel.isSending)
-            .onAppear { questionFocused = true }
+            .onAppear { focused = .question }
         }
     }
 
     private var form: some View {
-        Form {
-            questionSection
-            optionsSection
-            settingsSection
-            failureSection
-        }
+        Form { formSections }
+    }
+
+    @ViewBuilder private var formSections: some View {
+        questionSection
+        optionsSection
+        settingsSection
+        failureSection
     }
 
     /// Une feuille se ferme ; un montage en ligne rend la main au panneau, jamais à l'écran qui le porte.
@@ -149,7 +158,7 @@ struct PollComposeSheet: View {
     private var questionSection: some View {
         Section(PollComposeCopy.question) {
             TextField(PollComposeCopy.questionPlaceholder, text: $viewModel.question, axis: .vertical)
-                .focused($questionFocused)
+                .focused($focused, equals: .question)
                 .accessibilityLabel(PollComposeCopy.question)
                 .accessibilityIdentifier("poll.compose.question")
         }
@@ -185,6 +194,7 @@ struct PollComposeSheet: View {
     private func optionRow(_ option: PollDraftOption, position: Int) -> some View {
         HStack(spacing: MeeshySpacing.sm) {
             TextField(PollComposeCopy.option(position), text: optionText(option.id))
+                .focused($focused, equals: .option(option.id))
                 .accessibilityLabel(PollComposeCopy.option(position))
                 .accessibilityIdentifier("poll.compose.option.\(position)")
             if viewModel.canRemoveOption {
@@ -234,22 +244,39 @@ struct PollComposeSheet: View {
         }
     }
 
+    /// Le bouton du kit, pleine largeur, en fin de formulaire : atteint au défilement, jamais posé sur une option.
+    private var inlineSendButton: some View {
+        MeeshyButton(PollComposeCopy.send, systemImage: "paperplane.fill", width: .fill, tint: Color(hex: accentColor),
+                     isPending: viewModel.isSending, action: send)
+            .disabled(!viewModel.canSend)
+            .accessibilityIdentifier("poll.compose.send")
+            .padding(.vertical, MeeshySpacing.sm)
+    }
+
+    private func send() {
+        Task {
+            guard await viewModel.send() else { return }
+            HapticFeedback.success()
+            close()
+        }
+    }
+
     @ViewBuilder
     private var sendButton: some View {
         if viewModel.isSending {
             ProgressView()
                 .accessibilityLabel(PollComposeCopy.sending)
         } else {
-            Button(PollComposeCopy.send) {
-                Task {
-                    guard await viewModel.send() else { return }
-                    HapticFeedback.success()
-                    close()
-                }
-            }
+            Button(PollComposeCopy.send, action: send)
             .fontWeight(.semibold)
             .disabled(!viewModel.canSend)
             .accessibilityIdentifier("poll.compose.send")
         }
     }
+}
+
+/// Le champ du sondage qui tient le clavier : la question ou une option.
+enum PollComposeField: Hashable {
+    case question
+    case option(UUID)
 }
