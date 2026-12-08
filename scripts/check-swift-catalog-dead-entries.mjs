@@ -630,7 +630,9 @@ const PENDING_CLIENT_ENTRIES = {
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
 // présentée, `GameService.acknowledgePhotoMomentsPresented`).
-const BASELINE_DEAD_ENTRIES = 324;
+// 324 -> 323 (#22878) : `AttachmentsEndpoint.signedByTokenByWildcard` gagne son appelant iOS
+// (`ComposerFileAddress.signedURLMarker` le dérive, au lieu de dupliquer la route en littéral à la main).
+const BASELINE_DEAD_ENTRIES = 323;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de
