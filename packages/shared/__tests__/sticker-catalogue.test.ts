@@ -9,7 +9,9 @@ import {
   stickerCatalogueAssetPath,
   stickerCatalogueIdOf,
   stickerCatalogueTemplateId,
+  STICKER_DUO_ROLES,
   type StickerCatalogueCore,
+  type StickerCatalogueEntry,
   type StickerCatalogueLanguage,
   type StickerCatalogueLanguageDoc,
 } from '../types/sticker-catalogue';
@@ -65,6 +67,24 @@ describe('le catalogue servi', () => {
       keys.forEach((key) => expect(d.keywords[key]?.length ?? 0).toBeGreaterThan(0));
       core.stickers.forEach((entry) => expect(d.titles[entry.id]).toBeTruthy());
     });
+  });
+});
+
+describe('les stickers à deux', () => {
+  const duos = core.stickers.filter((entry) => entry.u !== undefined);
+
+  it('chaque clé a sa moitié qui ouvre, celle qui complète et leur fusion, dans le même pack', () => {
+    const byKey = new Map<string, StickerCatalogueEntry[]>();
+    duos.forEach((entry) => byKey.set(entry.u!.key, [...(byKey.get(entry.u!.key) ?? []), entry]));
+    expect(byKey.size).toBeGreaterThanOrEqual(5);
+    byKey.forEach((entries) => {
+      expect(entries.map((entry) => entry.u!.role).sort()).toEqual(['a', 'b', 'fusion']);
+      expect(new Set(entries.map((entry) => entry.f)).size).toBe(1);
+    });
+  });
+
+  it('chaque rôle est déclaré', () => {
+    duos.forEach((entry) => expect(STICKER_DUO_ROLES).toContain(entry.u!.role));
   });
 });
 

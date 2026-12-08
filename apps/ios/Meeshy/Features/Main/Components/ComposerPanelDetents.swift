@@ -68,6 +68,17 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         }
     }
 
+    /// La hauteur que garde le panneau quand un champ EN LUI prend le clavier.
+    /// Le clavier couvre la marge du bas : la place restante est la grande
+    /// hauteur, plus cette marge, moins le clavier — la barre MESURÉE (zone de
+    /// pièces jointes comprise) et la rangée d'onglets restent à l'écran. Une
+    /// rangée de vignettes reste toujours atteignable.
+    func height(_ detent: ComposerPanelDetent, besideKeyboard keyboard: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
+        let room = largeHeight + safeAreaBottom - keyboard
+        let floor = min(ComposerPanelHandleLaw.minimumHeight, compact)
+        return max(floor, min(height(detent), room))
+    }
+
     /// Le relâcher : la détente la plus proche de la PROJECTION, mais un lancé
     /// ne porte qu'à UNE détente au-delà de celle de départ ou de celle sous
     /// le doigt — jamais deux d'un coup. Seule la compacte se referme : depuis

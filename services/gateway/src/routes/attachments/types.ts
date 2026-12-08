@@ -49,8 +49,11 @@ export interface ConversationAttachmentsQuery {
   offset?: number;
 }
 
+export type AttachmentSearchFamily = 'media' | 'audio' | 'document';
+
 export interface AttachmentSearchQuery {
-  q: string;
+  q?: string;
+  family?: AttachmentSearchFamily;
   cursor?: string;
   limit?: number;
 }

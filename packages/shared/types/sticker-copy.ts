@@ -20,7 +20,14 @@
  * @see schema.prisma — `UserSticker.semantics`
  */
 import type { MessageSticker } from './message-sticker.js';
-import { STICKER_CATALOGUE_LANGUAGES, isStickerMood, type StickerCatalogueLanguage, type StickerMood } from './sticker-catalogue.js';
+import {
+  STICKER_CATALOGUE_LANGUAGES,
+  isStickerDuoRole,
+  isStickerMood,
+  type StickerCatalogueLanguage,
+  type StickerDuo,
+  type StickerMood,
+} from './sticker-catalogue.js';
 
 export const STICKER_COPY_SCHEME = 'meeshy-sticker:';
 
@@ -47,6 +54,7 @@ export type StickerSemantics = {
   readonly category?: string;
   readonly keywords?: Partial<Readonly<Record<StickerCatalogueLanguage, readonly string[]>>>;
   readonly titles?: Partial<Readonly<Record<StickerCatalogueLanguage, string>>>;
+  readonly duo?: StickerDuo;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -80,6 +88,13 @@ function perLanguage<T>(value: unknown, read: (raw: unknown) => T | null): Parti
   return entries.length === 0 ? null : Object.fromEntries(entries);
 }
 
+function parseDuo(value: unknown): StickerDuo | null {
+  if (!isRecord(value)) return null;
+  const key = cleanText(value['key'], L.maxCategoryLength);
+  const role = value['role'];
+  return key !== null && CATEGORY_PATTERN.test(key) && isStickerDuoRole(role) ? { key, role } : null;
+}
+
 const readKeywords = (raw: unknown): readonly string[] | null => {
   if (!Array.isArray(raw)) return null;
   const kept = [...new Set(raw.flatMap((item) => {
@@ -102,6 +117,7 @@ export function parseStickerSemantics(input: unknown): StickerSemantics | null {
   const category = cleanText(input['category'], L.maxCategoryLength);
   const keywords = perLanguage(input['keywords'], readKeywords);
   const titles = perLanguage(input['titles'], (raw) => cleanText(raw, L.maxTitleLength));
+  const duo = parseDuo(input['duo']);
   const semantics: StickerSemantics = {
     ...(templateId === null ? {} : { templateId }),
     ...(slots === null ? {} : { slots }),
@@ -109,6 +125,7 @@ export function parseStickerSemantics(input: unknown): StickerSemantics | null {
     ...(category === null || !CATEGORY_PATTERN.test(category) ? {} : { category }),
     ...(keywords === null ? {} : { keywords }),
     ...(titles === null ? {} : { titles }),
+    ...(duo === null ? {} : { duo }),
   };
   return Object.keys(semantics).length === 0 ? null : semantics;
 }

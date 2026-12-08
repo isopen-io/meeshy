@@ -183,8 +183,8 @@ extension UniversalComposerBar {
                 let detents = attachmentPanelDetents
                 attachmentCarouselPanel
                     .modifier(ComposerPanelSizedFrame(drag: panelDrag, detent: panelDetent, detents: detents,
-                                                      libraryExpansion: libraryExpansionHeight(in: detents),
-                                                      yields: panelYieldsToHost))
+                                                      libraryExpansion: libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
+                                                      keyboardCap: panelFieldFocused ? detents.height(panelDetent, besideKeyboard: ownKeyboard.lastKnownHeight(host: hostKeyboard), safeAreaBottom: hostInsets.bottom) : nil))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

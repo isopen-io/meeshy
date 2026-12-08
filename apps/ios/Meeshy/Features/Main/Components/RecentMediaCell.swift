@@ -164,15 +164,27 @@ struct RecentMediaCell: View {
 
     /// Le cercle, en haut à droite : vide, ou plein à l'accent avec son rang.
     private var selectionBadge: some View {
+        ComposerSelectionCircle(number: badge.number, tint: Color(hex: accentColor))
+    }
+}
+
+/// **Le cercle de sélection d'une tuile du panneau d'ajout**, en haut à droite :
+/// vide, il invite à choisir ; plein, il porte le rang de la pièce dans la zone.
+/// Récents et l'onglet Meeshy le partagent (#22448).
+struct ComposerSelectionCircle: View {
+    let number: Int?
+    let tint: Color
+
+    var body: some View {
         VStack {
             HStack {
                 Spacer()
                 ZStack {
                     Circle()
-                        .fill(badge.number != nil ? Color(hex: accentColor) : Color.black.opacity(0.25))
+                        .fill(number != nil ? tint : Color.black.opacity(0.25))
                         .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
                         .frame(width: 22, height: 22)
-                    if let number = badge.number {
+                    if let number {
                         Text("\(number)")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Color.white)

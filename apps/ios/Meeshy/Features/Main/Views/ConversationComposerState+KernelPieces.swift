@@ -30,7 +30,23 @@ extension ConversationComposerState {
         pendingMediaFiles[attachmentId] = copy.tempURL
         pendingAttachments.append(attachment)
         if copy.isKernelExit { kernelPieceIds.insert(attachmentId) }
+        if let key = copy.sourceKey {
+            sourcePieceLinks = RecentMediaAttachmentLink.linking(key, to: attachmentId, in: sourcePieceLinks,
+                                                                 liveAttachmentIds: liveAttachmentIds)
+        }
         return attachmentId
+    }
+
+    /// Les médias Meeshy de la zone, dans son ordre (#22448).
+    /// Dérivées de la zone comme les assets de la photothèque : retirer, échouer ou envoyer libère la tuile.
+    var attachedSourcePieceKeys: [String] {
+        RecentMediaAttachmentLink.attachedAssetIds(links: sourcePieceLinks, liveAttachmentIds: liveAttachmentIds)
+    }
+
+    /// Les pièces de la zone venues du média Meeshy `key`.
+    func sourcePieceAttachmentIds(for key: String) -> [String] {
+        let live = Set(liveAttachmentIds)
+        return sourcePieceLinks.filter { $0.value == key && live.contains($0.key) }.map(\.key).sorted()
     }
 
     /// Ce que le brouillon durable a le droit de recopier : tout, sauf les

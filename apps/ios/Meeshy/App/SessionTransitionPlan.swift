@@ -19,6 +19,8 @@ enum SessionClosingStep: Equatable {
     case untagCrashReports
     case resetNotifications
     case clearFriendships
+    /// Les récents du panneau d'ajout (contacts partagés, usage) : `ComposerRecentsUsage.purgeAll()`.
+    case clearComposerRecents
     case clearE2EESessions
     case stopEndToEnd
     case unbindCache
@@ -51,7 +53,7 @@ enum SessionTransitionPlan {
     static func closing(_ context: SessionTransitionContext) -> [SessionClosingStep] {
         let endCall: [SessionClosingStep] = context.hasActiveCall ? [.endActiveCall] : []
         return [
-            [.untagCrashReports, .resetNotifications, .clearFriendships, .clearE2EESessions, .stopEndToEnd, .unbindCache, .unregisterVoIP],
+            [.untagCrashReports, .resetNotifications, .clearFriendships, .clearComposerRecents, .clearE2EESessions, .stopEndToEnd, .unbindCache, .unregisterVoIP],
             endCall,
             [.disconnectSockets, .stopSocketRelays, .cancelBackgroundTasks],
         ].flatMap { $0 }

@@ -37,7 +37,7 @@ extension ConversationView {
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
             onLocation: { handleLocationSelection($0) }, onContact: { handleContactSelection($0) },
             onPhotos: { handlePhotoSelection($0) },
-            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId))
+            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId, onRemoveSourcePiece: { detachPendingPieces(composerState.sourcePieceAttachmentIds(for: $0)) }))
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))

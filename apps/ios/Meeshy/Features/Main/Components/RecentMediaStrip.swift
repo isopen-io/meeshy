@@ -30,6 +30,15 @@ enum RecentMediaPick {
 final class RecentMediaStripModelHolder: ObservableObject {
     private let make: () -> RecentMediaStripModel
     private(set) lazy var model: RecentMediaStripModel = make()
+    /// La tête NON filtrée de Récents en sections (#22446), son propre modèle :
+    /// la puce choisie sur la grille de la Galerie ne la réécrit pas, et
+    /// chacune suit son propre cycle `load()` / `suspend()`.
+    private(set) lazy var head: RecentMediaStripModel = make()
+    /// Les collections et les repères de la Galerie (#22445), lus à part :
+    /// seul le panneau les observe (`ComposerGalleryObserving`).
+    private(set) lazy var gallery = ComposerGalleryIndex()
+    /// Les fichiers déjà passés par Meeshy (#22447) : seule la page Fichiers les observe.
+    private(set) lazy var files = ComposerRecentFilesModel()
 
     init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
         self.make = make
@@ -80,6 +89,13 @@ struct RecentMediaStrip: View {
     var selectionCap: Int? = nil
     /// Le filtre de la grille (puces du panneau, `RecentMediaFilter`).
     var filter: RecentMediaFilter = .all
+    /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `filter`.
+    var collection: ComposerGalleryCollection? = nil
+    /// Le dernier mois tiré sur la poignée : la grille saute à son premier média.
+    var jump: RecentMediaJump? = nil
+    /// La date de la première rangée visible (le curseur de la poignée suit
+    /// la grille) ; `nil` : l'hôte n'a pas de poignée, rien n'est suivi.
+    var onTopDate: ((Date?) -> Void)? = nil
     /// En feuille, la grille choisit d'emblée et le VERBE de l'hôte valide
     /// (« Poser (n) ») : chaque nouvelle valeur de `commitRequest` le joue.
     var confirmsWithHostVerb = false
@@ -88,6 +104,8 @@ struct RecentMediaStrip: View {
     @State private var resolvingId: String?
     @State private var selection = RecentMediaSelection()
     @State private var isBatchResolving = false
+    @State private var pendingJump: RecentMediaJump?
+    @State private var visible = RecentMediaVisibleWindowBox()
 
     nonisolated static let columnCount = 4
     private let columns = RecentMediaStrip.columnCount
@@ -133,7 +151,9 @@ struct RecentMediaStrip: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .task(id: filter) { model.load(filter: filter) }
+        .task(id: RecentMediaScope.of(filter: filter, collection: collection)) {
+            model.load(scope: .of(filter: filter, collection: collection))
+        }
         .onDisappear { model.suspend() }
         .onAppear {
             selection.cap = selectionCap
@@ -279,18 +299,55 @@ struct RecentMediaStrip: View {
         GeometryReader { geo in
             let c = cell(forContainerWidth: geo.size.width)
             let cols = Array(repeating: GridItem(.fixed(c), spacing: spacing), count: columns)
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
-                    openLibraryTile(c)
-                    ForEach(samples, id: \.localIdentifier) { asset in
-                        cellView(asset, size: c)
-                            .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
+                        openLibraryTile(c)
+                        ForEach(samples, id: \.localIdentifier) { asset in
+                            cellView(asset, size: c)
+                                .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
+                                .onGeometryChange(for: Bool.self) { proxy in
+                                    let frame = proxy.frame(in: .named(Self.gridSpace))
+                                    return frame.maxY > 0 && frame.minY < geo.size.height
+                                } action: { shown in track(asset, shown: shown) }
+                                .onDisappear { track(asset, shown: false) }
+                        }
                     }
+                    .padding(.horizontal, hPadding)
+                    .padding(.vertical, MeeshySpacing.smPlus)
                 }
-                .padding(.horizontal, hPadding)
-                .padding(.vertical, MeeshySpacing.smPlus)
+                .coordinateSpace(name: Self.gridSpace)
+                .adaptiveOnChange(of: jump) { _, next in
+                    guard let next else { return }
+                    pendingJump = next
+                    if !land(proxy) { model.anchor(before: next.end) }
+                }
+                .adaptiveOnChange(of: RecentMediaHeadKey(samples)) { _, _ in land(proxy) }
             }
         }
+    }
+
+    private static let gridSpace = "recentMedia.grid"
+
+    /// Une cellule entre dans la fenêtre de défilement ou en sort — par sa
+    /// géométrie tant que la grille la garde, par sa disparition quand la
+    /// grille paresseuse la retire (un saut ne la fait jamais repasser par
+    /// « hors champ ») : si la date du haut change, la poignée le suit.
+    private func track(_ asset: PHAsset, shown: Bool) {
+        guard let onTopDate else { return }
+        let changed = shown ? visible.appear(asset.localIdentifier, date: asset.creationDate)
+                            : visible.disappear(asset.localIdentifier)
+        if changed { onTopDate(visible.top) }
+    }
+
+    /// Le mois tiré se pose dès que la grille porte son premier média.
+    @discardableResult
+    private func land(_ proxy: ScrollViewProxy) -> Bool {
+        guard let target = pendingJump,
+              let index = target.landing(in: samples.map(\.creationDate)) else { return false }
+        pendingJump = nil
+        proxy.scrollTo(samples[index].localIdentifier, anchor: .top)
+        return true
     }
 
     private func cellView(_ asset: PHAsset, size: CGFloat) -> some View {
@@ -355,18 +412,8 @@ struct RecentMediaStrip: View {
         HapticFeedback.warning()
     }
 
-    /// Resolves the asset and hands it to the host. A linked host
-    /// (`onSelectAsset`) receives it with its identifier, photo as original
-    /// bytes; the others keep the decoded `RecentMediaPick`.
     private func deliver(_ asset: PHAsset) async -> Bool {
-        if let onSelectAsset {
-            guard let resolved = await model.resolveForAttachment(asset) else { return false }
-            onSelectAsset(resolved)
-            return true
-        }
-        guard let pick = await model.resolve(asset) else { return false }
-        onSelect(pick)
-        return true
+        await model.deliver(asset, linked: onSelectAsset, plain: onSelect)
     }
 
     /// The "Ajouter" path.

@@ -220,6 +220,25 @@ struct ComposerDrawerSelection: Equatable {
     var stickerFilter: ComposerStickerShelf.Filter?
     /// Le filtre de la grille des médias touché ; `nil` : celui de la graine.
     var mediaFilter: RecentMediaFilter?
+    /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `mediaFilter`.
+    var galleryCollection: ComposerGalleryCollection?
+    /// Le dernier repère tiré sur la poignée de la Galerie, et son saut.
+    var galleryMark: String?
+    var galleryJump: RecentMediaJump?
+    /// La section de Récents que sa puce montre seule ; `nil` : toutes.
+    var recentsSector: ComposerRecentsSector?
+    /// Le filtre de l'onglet Fichiers (#22447).
+    var filesFilter: ComposerFilesFilter = .recents
+    /// La puce de l'onglet Meeshy (#22448).
+    var meeshyFilter: MeeshySpaceFilter = .scenes
+    /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
+    var contactsFilter: ComposerContactsFilter?
+    /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
+    /// ne bouge pas tant que le panneau reste ouvert.
+    var recents = ComposerRecentsSnapshot()
 
-    static let stickers = ComposerDrawerSelection(tab: .stickers, stickerFilter: nil)
+    /// Le sticker de la barre ouvre Stickers ; un panneau déjà ouvert garde ce qu'il a lu.
+    static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents)
+    }
 }
