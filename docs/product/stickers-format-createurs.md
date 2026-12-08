@@ -121,10 +121,16 @@ L'éditeur de pack de la boutique (web, « Proposer un pack ») reçoit le film 
 | il n'envoie rien tant qu'un film est refusé | les fichiers d'un pack sont gardés tous, ou aucun |
 | il ne propose « Joindre le film » que **là où le dépôt de films est ouvert** : la boutique le demande à la passerelle (`GET /api/v1/sticker-packs/submissions/rules`), et sans réponse lisible elle le tient pour fermé | un contrôle qui mène toujours à un refus n'est pas offert |
 | il garde ses couleurs **hors d'une conversation** : ouvert depuis les réglages, où aucune conversation ne pose d'accent, il retombe sur la couleur de marque | « Envoyer à la relecture » s'y écrivait en blanc sur du vide |
+| il reçoit les **stickers à deux** d'un pack : sous les stickers, « Stickers à deux » ajoute une combinaison, et trois listes y choisissent la première moitié, la seconde et le résultat parmi les stickers du brouillon (#22861) | le créateur ne tape aucune clé : il désigne ses stickers, et l'outil écrit `combinations` |
+| il montre la combinaison telle qu'elle se lira, « A + B = résultat », par les images déposées | on voit ce qu'on déclare avant de l'envoyer |
+| il dit chaque refus **sur la combinaison en cause** : un rôle vide, le même sticker pris deux fois, un résultat Instant, deux stickers déjà réunis | c'est le validateur de la passerelle, joué dans le navigateur |
+| il ne propose la section que **là où le dépôt de combinaisons est ouvert**, par la même lecture que pour les films, et à partir de deux stickers | même règle : pas de contrôle qui mène à un refus |
 
 Le fichier part sous le nom `<clé du sticker>.json`, que le manifeste désigne par `film`. Un fichier de plus de 512 Ko n'est pas lu. Le poids du paquet `.lottie` n'est connu qu'une fois le film empaqueté : c'est la passerelle qui le pèse, et son refus revient en une phrase (« Un film a été refusé »), comme le dépôt fermé et l'envoi trop fréquent.
 
-Ce que l'outil ne fait pas encore, chacun dans #22860 : tourner le film depuis un dessin SVG, mesurer qu'aucune pièce ne sort du cadre pendant le mouvement, et déclarer les combinaisons d'un pack.
+Une combinaison porte un nom que l'outil donne lui-même (`duo-1`, `duo-2`, le premier libre) : il est publié sous `<nom du pack>.duo-1` et personne ne le lit. Retirer un sticker du brouillon ne retire pas la combinaison qui le nommait : elle devient incomplète, l'outil le dit sur elle, et rien ne part tant qu'elle l'est.
+
+Ce que l'outil ne fait pas encore, chacun dans #22860 : tourner le film depuis un dessin SVG, et mesurer qu'aucune pièce ne sort du cadre pendant le mouvement. Compléter la moitié d'un autre créateur est le lot #22874, qui attend la décision #22876.
 
 ## Le dépôt : ce que la passerelle reçoit, et ce qu'elle garde
 
@@ -192,6 +198,7 @@ Jouée sur le catalogue le jour de son écriture, elle a refusé quatre films d'
 | l'empaqueteur `.lottie` de la passerelle | `services/gateway/src/services/stickers/dotLottie.ts` |
 | l'ouverture du dépôt de films | `services/gateway/src/services/stickers/stickerFilmsFlag.ts` (`STICKER_PACK_FILMS_ENABLED`, #22935) |
 | l'ouverture du dépôt de combinaisons | `services/gateway/src/services/stickers/stickerCombinationsFlag.ts` (`STICKER_PACK_COMBINATIONS_ENABLED`, #22935) |
+| l'éditeur de pack, son film et ses combinaisons | `apps/web/src/components/sticker-pack-submit.tsx`, `sticker-pack-film-row.tsx`, `sticker-pack-duos.tsx`, sur le brouillon `apps/web/src/lib/sticker-packs/draft.ts` |
 | la table des combinaisons des packs publiés | `services/gateway/src/services/packs/stickerPackCombinations.ts`, servie par `services/gateway/src/routes/sticker-combinations.ts` |
 | le contrat du manifeste et du film servi | `packages/shared/types/sticker-pack.ts`, `packages/shared/types/sticker-pack-asset.ts` |
 | le garde « rien ne sort du cadre » | `apps/web/scripts/check-sticker-envelope.mjs` |

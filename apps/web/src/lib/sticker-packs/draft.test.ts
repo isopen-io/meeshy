@@ -3,8 +3,24 @@ import { describe, expect, test } from 'bun:test';
 import { STICKER_LINE_HEIGHT, fitStickerText, stickerTextWidth } from '@meeshy/shared/types/sticker-pack';
 import { CREATOR_STICKER_FILM_BOUNDS, STICKER_FILM_REFUSAL_REASONS } from '@meeshy/shared/utils/sticker-film-format';
 
-import { boxFromDrag, defaultZone, draftFilmOf, draftFilmRefusals, draftItemOf, draftProblems, filmRefusalKey, kindOf, manifestOf, problemItem, problemKey, slugOf, submitRefusalKey } from './draft';
-import type { DraftItem, PackDraft } from './draft';
+import {
+  boxFromDrag,
+  defaultZone,
+  draftFilmOf,
+  draftFilmRefusals,
+  draftItemOf,
+  draftProblems,
+  filmRefusalKey,
+  freshCombinationId,
+  kindOf,
+  manifestOf,
+  problemCombination,
+  problemItem,
+  problemKey,
+  slugOf,
+  submitRefusalKey,
+} from './draft';
+import type { DraftCombination, DraftItem, PackDraft } from './draft';
 import { packSlotsFor, renderInstantSvg } from './render';
 
 import { sampleStickerFilm, stickerFilmFile } from '@/test-support/sticker-film-sample';
@@ -54,6 +70,7 @@ describe('le brouillon d’un pack', () => {
       description: 'Des chats sur les quais',
       author: 'Studio Minou',
       items: [await item('a.png'), await item('b.gif', ANIMATED_GIF, 'image/gif'), { ...(await item('c.png')), instant: true, zones: [defaultZone(0)] }],
+      combinations: [],
     };
     expect(draftProblems(draft)).toEqual([]);
     const { manifest, files } = manifestOf(draft);
@@ -72,13 +89,14 @@ describe('le brouillon d’un pack', () => {
       description: 'Desc',
       author: 'Moi',
       items: [await item('a.png'), await item('b.png'), { ...(await item('c.png')), instant: true, zones: [tight] }],
+      combinations: [],
     };
     const problems = draftProblems(draft);
     expect(problems.map((p) => [problemItem(p), problemKey(p)])).toContainEqual([2, 'stickerPacks.problem.longestOverflows']);
   });
 
   test('un pack de moins de trois stickers le dit', async () => {
-    const problems = draftProblems({ name: 'Pack', description: 'D', author: 'A', items: [await item('a.png')] });
+    const problems = draftProblems({ name: 'Pack', description: 'D', author: 'A', items: [await item('a.png')], combinations: [] });
     expect(problems.map(problemKey)).toContain('stickerPacks.problem.count');
   });
 
@@ -127,7 +145,7 @@ describe('le film d’un sticker animé', () => {
   test('un film fait de son sticker un cinématique, et part sous le nom que le manifeste lui donne', async () => {
     const film = await draftFilmOf(stickerFilmFile(sampleStickerFilm()));
     const animated = { ...(await item('a.png')), film };
-    const draft: PackDraft = { name: 'Chats de Paris', description: 'Des chats', author: 'Studio Minou', items: [animated, await item('b.png'), await item('c.png')] };
+    const draft: PackDraft = { name: 'Chats de Paris', description: 'Des chats', author: 'Studio Minou', items: [animated, await item('b.png'), await item('c.png')], combinations: [] };
     expect(kindOf(animated)).toBe('cinematic');
     expect(draftProblems(draft)).toEqual([]);
     expect(draftFilmRefusals(draft)).toEqual([]);
@@ -144,7 +162,7 @@ describe('le film d’un sticker animé', () => {
   test('un Instant ne porte pas de film : le problème est dit sur SON sticker', async () => {
     const film = await draftFilmOf(stickerFilmFile(sampleStickerFilm()));
     const instant = { ...(await item('c.png')), instant: true, zones: [defaultZone(0)], film };
-    const draft: PackDraft = { name: 'Chats', description: 'Des chats', author: 'Minou', items: [await item('a.png'), await item('b.png'), instant] };
+    const draft: PackDraft = { name: 'Chats', description: 'Des chats', author: 'Minou', items: [await item('a.png'), await item('b.png'), instant], combinations: [] };
     const problems = draftProblems(draft);
     expect(problems.map((p) => [p.code, problemItem(p)])).toEqual([['film-forbidden', 2]]);
     expect(problems.map(problemKey)).toEqual(['stickerPacks.problem.filmForbidden']);
@@ -157,6 +175,7 @@ describe('le film d’un sticker animé', () => {
       description: 'Des chats',
       author: 'Minou',
       items: [await item('a.png'), { ...(await item('b.png')), film: refused }, await item('c.png')],
+      combinations: [],
     };
     expect(draftProblems(draft)).toEqual([]);
     expect(draftFilmRefusals(draft).map(({ index, refusal }) => [index, refusal.reason])).toEqual([[1, 'rate']]);
@@ -209,5 +228,67 @@ describe('ce que la passerelle refuse à l’envoi', () => {
   test('un code inconnu, ou absent, garde la phrase générale', () => {
     expect(submitRefusalKey('AUTRE')).toBe('stickerPacks.submit.failed');
     expect(submitRefusalKey(undefined)).toBe('stickerPacks.submit.failed');
+  });
+});
+
+/**
+ * LES STICKERS À DEUX D'UN PACK (#22861) — un créateur dit quels stickers de son pack se complètent et lequel
+ * est leur résultat. L'éditeur le dit par les clés de ses stickers ; la validation est celle de la passerelle.
+ */
+describe('les combinaisons d’un pack', () => {
+  const trio = async (combinations: readonly DraftCombination[], third: Partial<DraftItem> = {}): Promise<PackDraft> => ({
+    name: 'Chats',
+    description: 'Des chats',
+    author: 'Minou',
+    items: [await item('a.png'), await item('b.png'), { ...(await item('c.png')), ...third }],
+    combinations,
+  });
+
+  test('une combinaison complète part dans le manifeste, sous une clé à elle', async () => {
+    const draft = await trio([{ id: 'duo-1', a: 'a', b: 'b', fusion: 'c' }]);
+    expect(draftProblems(draft)).toEqual([]);
+    expect(manifestOf(draft).manifest.combinations).toEqual([{ key: 'duo-1', a: 'a', b: 'b', fusion: 'c' }]);
+  });
+
+  test('un pack sans combinaison n’en déclare aucune', async () => {
+    expect(Object.hasOwn(manifestOf(await trio([])).manifest, 'combinations')).toBe(false);
+  });
+
+  test('une combinaison incomplète est dite sur ELLE, jamais sur le pack ni sur un sticker', async () => {
+    const problems = draftProblems(await trio([{ id: 'duo-1', a: 'a', b: '', fusion: '' }]));
+    expect(problems.length).toBeGreaterThan(0);
+    expect(new Set(problems.map(problemCombination))).toEqual(new Set([0]));
+    expect(new Set(problems.map(problemItem))).toEqual(new Set([null]));
+    expect(new Set(problems.map(problemKey))).toEqual(new Set(['stickerPacks.problem.combinationIncomplete']));
+  });
+
+  test('chaque refus d’une combinaison a sa phrase, sur la combinaison en cause', async () => {
+    const said = async (combinations: readonly DraftCombination[], third: Partial<DraftItem> = {}) =>
+      draftProblems(await trio(combinations, third)).map((problem) => [problemCombination(problem), problemKey(problem)]);
+
+    expect(await said([{ id: 'duo-1', a: 'a', b: 'b', fusion: 'a' }])).toEqual([[0, 'stickerPacks.problem.combinationFusionIsAHalf']]);
+    expect(await said([{ id: 'duo-1', a: 'a', b: 'b', fusion: 'c' }], { instant: true, zones: [defaultZone(0)] })).toEqual([[0, 'stickerPacks.problem.combinationFusionInstant']]);
+    expect(await said([{ id: 'duo-1', a: 'a', b: 'b', fusion: 'parti' }])).toEqual([[0, 'stickerPacks.problem.combinationUnknownSticker']]);
+    expect(
+      await said([
+        { id: 'duo-1', a: 'a', b: 'b', fusion: 'c' },
+        { id: 'duo-2', a: 'b', b: 'a', fusion: 'c' },
+      ]),
+    ).toEqual([[1, 'stickerPacks.problem.combinationPairTaken']]);
+  });
+
+  test('un problème de sticker ne vise aucune combinaison', async () => {
+    const problems = draftProblems({ ...(await trio([])), items: [await item('a.png')] });
+    expect(problems.map(problemCombination)).toEqual(problems.map(() => null));
+  });
+
+  test('une nouvelle combinaison prend la première clé libre', () => {
+    expect(freshCombinationId([])).toBe('duo-1');
+    expect(freshCombinationId([{ id: 'duo-1' }])).toBe('duo-2');
+    expect(freshCombinationId([{ id: 'duo-2' }])).toBe('duo-1');
+  });
+
+  test('le dépôt de combinaisons fermé a sa phrase', () => {
+    expect(submitRefusalKey('STICKER_PACK_COMBINATIONS_CLOSED')).toBe('stickerPacks.submit.combinationsClosed');
   });
 });

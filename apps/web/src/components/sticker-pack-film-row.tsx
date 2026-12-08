@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { LottieLayer } from '@/components/lottie-layer';
+import { PACK_EDITOR_TINT } from '@/components/sticker-pack-editor-kit';
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { draftFilmOf, filmRefusalKey, filmSeconds } from '@/lib/sticker-packs/draft';
@@ -16,12 +17,6 @@ import type { DraftFilm, DraftItem } from '@/lib/sticker-packs/draft';
  * pour retirer celui qu'il porterait encore. Il en va de même là où le dépôt de films est fermé (`open`) : un
  * contrôle qui mènerait à un refus n'est pas offert.
  */
-
-/**
- * L'accent de l'éditeur. Dans une conversation, c'est le sien ; ouvert depuis les réglages, aucune conversation
- * ne le pose, et il retombe sur la couleur de marque : un bouton n'est jamais écrit en blanc sur du vide.
- */
-export const PACK_EDITOR_ACCENT = 'var(--accent, var(--color-ios-brand))';
 
 const filmSourceKey = (item: DraftItem, film: DraftFilm): string => `draft:${item.id}:${film.file.name}:${film.file.size}:${film.file.lastModified}`;
 
@@ -66,7 +61,7 @@ export function DraftFilmRow({
             data-draft-film-add
             onClick={() => input.current?.click()}
             className="min-h-11 rounded-full px-4 text-caption"
-            style={{ backgroundColor: `color-mix(in srgb, ${PACK_EDITOR_ACCENT} 14%, transparent)`, color: 'var(--color-ios-ink)' }}
+            style={PACK_EDITOR_TINT}
           >
             {pick}
           </button>

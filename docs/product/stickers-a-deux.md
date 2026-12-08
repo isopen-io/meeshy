@@ -123,6 +123,8 @@ La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT un
 
 Le dépôt de combinaisons par un créateur reste **fermé** tant que la relecture d'un pack ne les montre pas au modérateur (#22935) : approuver un pack publierait une réunion que personne n'a regardée. Le régime est celui du dépôt de films, décrit dans `docs/product/stickers-format-createurs.md`.
 
+Le créateur n'écrit pas ce manifeste à la main. Dans l'éditeur de pack de la boutique (web, « Proposer un pack »), la section « Stickers à deux » ajoute une combinaison et lui fait choisir la première moitié, la seconde et le résultat parmi les stickers qu'il vient de déposer ; l'outil montre « A + B = résultat » par leurs images, nomme la combinaison lui-même, et dit chaque refus du tableau ci-dessous sur la combinaison en cause, avant l'envoi. La section n'apparaît que là où le dépôt de combinaisons est ouvert. Détail : `docs/product/stickers-format-createurs.md`, § « L'outil de dépôt ».
+
 ### Ce qui est refusé, et pourquoi
 
 | refus | raison |

@@ -1,18 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 
 import { CLOSED_STICKER_PACK_SUBMISSION_RULES, STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 import type { StickerPackDetail, StickerPackSubmissionRules, StickerTextZone } from '@meeshy/shared/types/sticker-pack';
 
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone, type InfoHint } from '@/components/info-hint';
-import { DraftFilmPoster, DraftFilmRow, PACK_EDITOR_ACCENT } from '@/components/sticker-pack-film-row';
+import { DraftCombinations } from '@/components/sticker-pack-duos';
+import { Field, PACK_EDITOR_ACCENT, PACK_EDITOR_INPUT as INPUT, PACK_EDITOR_INPUT_STYLE as INPUT_STYLE, PACK_EDITOR_TINT, ProblemList } from '@/components/sticker-pack-editor-kit';
+import { DraftFilmPoster, DraftFilmRow } from '@/components/sticker-pack-film-row';
 import { apiDeps } from '@/lib/api/deps';
 import { submitPack } from '@/lib/api/sticker-packs';
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { EMPTY_DRAFT, boxFromDrag, defaultZone, draftFilmRefusals, draftItemOf, draftProblems, kindOf, manifestOf, problemItem, problemKey, submitRefusalKey } from '@/lib/sticker-packs/draft';
+import {
+  EMPTY_DRAFT,
+  boxFromDrag,
+  defaultZone,
+  draftFilmRefusals,
+  draftItemOf,
+  draftProblems,
+  kindOf,
+  manifestOf,
+  problemCombination,
+  problemItem,
+  problemKey,
+  submitRefusalKey,
+} from '@/lib/sticker-packs/draft';
 import type { DraftItem, PackDraft } from '@/lib/sticker-packs/draft';
 import { renderInstantSvg } from '@/lib/sticker-packs/render';
 
@@ -30,7 +45,8 @@ import { renderInstantSvg } from '@/lib/sticker-packs/render';
  * Un sticker qui bouge joint son FILM à son image (`sticker-pack-film-row.tsx`,
  * #22860) : tant que la loi du format refuse un film, rien ne part. Le film
  * n'est offert que là où la passerelle dit son dépôt ouvert (`rules`) ; sans
- * réponse, il est tenu pour fermé.
+ * réponse, il est tenu pour fermé. Il en va de même des STICKERS À DEUX du
+ * pack (`sticker-pack-duos.tsx`, #22861).
  */
 
 const KIND_KEYS = {
@@ -44,9 +60,6 @@ const packHint = (language: InterfaceLanguage, question: PlainStickerPacksKey, t
   text: translateStickerPacks(language, text),
   glyph: SETTINGS_GLYPHS.info,
 });
-
-const INPUT = 'min-h-11 rounded-xl px-3 text-body';
-const INPUT_STYLE = { backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' } as const;
 
 export function PackSubmitEditor({
   language,
@@ -67,10 +80,10 @@ export function PackSubmitEditor({
 
   const urls = useObjectUrls(draft.items);
   const problems = useMemo(() => draftProblems(draft), [draft]);
-  const packProblems = [...new Set(problems.filter((p) => problemItem(p) === null).map(problemKey))];
+  const packProblems = [...new Set(problems.filter((p) => problemItem(p) === null && problemCombination(p) === null).map(problemKey))];
   const blocked = problems.length > 0 || draftFilmRefusals(draft).length > 0;
 
-  const patch = (update: Partial<Omit<PackDraft, 'items'>>) => setDraft((current) => ({ ...current, ...update }));
+  const patch = (update: Partial<Omit<PackDraft, 'items' | 'combinations'>>) => setDraft((current) => ({ ...current, ...update }));
   const patchItem = (id: string, update: Partial<DraftItem>) =>
     setDraft((current) => ({ ...current, items: current.items.map((item) => (item.id === id ? { ...item, ...update } : item)) }));
 
@@ -135,7 +148,7 @@ export function PackSubmitEditor({
         data-pack-add
         onClick={() => fileInput.current?.click()}
         className="min-h-11 self-start rounded-full px-4 text-body"
-        style={{ backgroundColor: `color-mix(in srgb, ${PACK_EDITOR_ACCENT} 14%, transparent)`, color: 'var(--color-ios-ink)' }}
+        style={PACK_EDITOR_TINT}
       >
         {translateStickerPacks(language, 'stickerPacks.submit.add')}
       </button>
@@ -169,6 +182,17 @@ export function PackSubmitEditor({
         ))}
       </ul>
 
+      {rules.combinations || draft.combinations.length > 0 ? (
+        <DraftCombinations
+          items={draft.items}
+          combinations={draft.combinations}
+          urls={urls}
+          language={language}
+          problemsOf={(index) => [...new Set(problems.filter((p) => problemCombination(p) === index).map(problemKey))]}
+          onChange={(combinations) => setDraft((current) => ({ ...current, combinations }))}
+        />
+      ) : null}
+
       <ProblemList keys={packProblems} language={language} />
       <p className="text-caption" role="status" aria-live="polite" style={{ color: 'var(--ios-error)' }}>
         {refusal !== null ? translateStickerPacks(language, refusal) : ''}
@@ -200,26 +224,6 @@ function useObjectUrls(items: readonly DraftItem[]): ReadonlyMap<string, string>
   }, [items]);
   useEffect(() => () => cache.current.forEach((url) => URL.revokeObjectURL(url)), []);
   return urls;
-}
-
-function Field({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function ProblemList({ keys, language }: { readonly keys: readonly PlainStickerPacksKey[]; readonly language: InterfaceLanguage }) {
-  if (keys.length === 0) return null;
-  return (
-    <ul data-pack-problems className="flex flex-col gap-0.5 text-caption" style={{ color: 'var(--ios-error)' }}>
-      {keys.map((key) => (
-        <li key={key}>{translateStickerPacks(language, key)}</li>
-      ))}
-    </ul>
-  );
 }
 
 function DraftItemRow({

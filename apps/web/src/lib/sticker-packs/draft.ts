@@ -55,14 +55,28 @@ export type DraftItem = {
   readonly film: DraftFilm | null;
 };
 
+/**
+ * Deux stickers du pack qui se complètent, et leur résultat (#22861) : chaque rôle porte la clé d'un sticker
+ * du brouillon, ou rien tant qu'il n'est pas choisi. `id` devient la clé de la combinaison dans le manifeste.
+ */
+export type DraftCombination = { readonly id: string; readonly a: string; readonly b: string; readonly fusion: string };
+
 export type PackDraft = {
   readonly name: string;
   readonly description: string;
   readonly author: string;
   readonly items: readonly DraftItem[];
+  readonly combinations: readonly DraftCombination[];
 };
 
-export const EMPTY_DRAFT: PackDraft = { name: '', description: '', author: '', items: [] };
+export const EMPTY_DRAFT: PackDraft = { name: '', description: '', author: '', items: [], combinations: [] };
+
+/** La première clé `duo-<n>` qu'aucune combinaison du brouillon ne porte. */
+export const freshCombinationId = (combinations: readonly Pick<DraftCombination, 'id'>[]): string => {
+  const taken = new Set(combinations.map((combination) => combination.id));
+  const free = Array.from({ length: combinations.length + 1 }, (_, index) => `duo-${index + 1}`).find((id) => !taken.has(id));
+  return free ?? `duo-${combinations.length + 1}`;
+};
 
 /** `Chats de Paris` → `chats-de-paris` ; borné, sans accent, sans tiret en bord. */
 export function slugOf(value: string, max: number = STICKER_PACK_LIMITS.maxSlugLength): string {
@@ -166,6 +180,7 @@ export function manifestOf(draft: PackDraft): { readonly manifest: StickerPackMa
         ...(item.instant ? { zones: item.zones } : {}),
         ...(item.film === null ? {} : { film: filmAssetOf(item) }),
       })),
+      ...(draft.combinations.length === 0 ? {} : { combinations: draft.combinations.map(({ id, a, b, fusion }) => ({ key: id, a, b, fusion })) }),
     },
     files: new Map(
       draft.items.flatMap((item): readonly (readonly [string, Blob])[] => [
@@ -214,6 +229,7 @@ const SUBMIT_REFUSAL_KEYS: Readonly<Record<string, PlainStickerPacksKey>> = {
   STICKER_PACK_TOO_LARGE: 'stickerPacks.submit.tooLarge',
   STICKER_PACK_FILM_REFUSED: 'stickerPacks.submit.filmRefused',
   STICKER_PACK_FILMS_CLOSED: 'stickerPacks.submit.filmsClosed',
+  STICKER_PACK_COMBINATIONS_CLOSED: 'stickerPacks.submit.combinationsClosed',
   RATE_LIMITED: 'stickerPacks.submit.rateLimited',
 };
 
@@ -236,15 +252,16 @@ const PROBLEM_KEYS: Readonly<Record<StickerPackProblemCode, PlainStickerPacksKey
   'default-overflows': 'stickerPacks.problem.defaultOverflows',
   'longest-overflows': 'stickerPacks.problem.longestOverflows',
   'film-forbidden': 'stickerPacks.problem.filmForbidden',
-  'combination-unknown-sticker': 'stickerPacks.problem.invalid',
-  'combination-fusion-instant': 'stickerPacks.problem.invalid',
-  'combination-fusion-is-a-half': 'stickerPacks.problem.invalid',
-  'duplicate-combination-key': 'stickerPacks.problem.invalid',
-  'combination-pair-taken': 'stickerPacks.problem.invalid',
+  'combination-unknown-sticker': 'stickerPacks.problem.combinationUnknownSticker',
+  'combination-fusion-instant': 'stickerPacks.problem.combinationFusionInstant',
+  'combination-fusion-is-a-half': 'stickerPacks.problem.combinationFusionIsAHalf',
+  'duplicate-combination-key': 'stickerPacks.problem.combinationKeyTaken',
+  'combination-pair-taken': 'stickerPacks.problem.combinationPairTaken',
 };
 
 export const problemKey = (problem: StickerPackProblem): PlainStickerPacksKey => {
   if (problem.code !== 'invalid') return PROBLEM_KEYS[problem.code];
+  if (problemCombination(problem) !== null) return 'stickerPacks.problem.combinationIncomplete';
   if (problem.path === 'items') return 'stickerPacks.problem.count';
   if (['name', 'description', 'author', 'slug'].includes(problem.path)) return 'stickerPacks.problem.packField';
   return PROBLEM_KEYS.invalid;
@@ -255,6 +272,12 @@ export const problemItem = (problem: StickerPackProblem): number | null => {
   const match = /^items\.(\d+)/.exec(problem.path);
   return match === null ? null : Number(match[1]);
 };
+
+/** L'indice de la combinaison qu'un problème vise (`combinations.1.fusion` → 1), `null` pour le reste. */
+export function problemCombination(problem: StickerPackProblem): number | null {
+  const match = /^combinations\.(\d+)/.exec(problem.path);
+  return match === null ? null : Number(match[1]);
+}
 
 /** Un rectangle tracé à la souris ou au doigt, ramené dans le carré de 512 et à une taille utile. */
 export function boxFromDrag(a: { readonly x: number; readonly y: number }, b: { readonly x: number; readonly y: number }, scale: number): StickerTextBox {
