@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'bun:test';
 
 import { parseStickerSemantics } from '@meeshy/shared/types/sticker-copy';
@@ -26,7 +27,7 @@ import { stickerMeaningOf } from './use-sticker-meaning';
  */
 
 const GATEWAY_TEMPLATE_ID = /^[a-z0-9][a-z0-9._-]*$/i;
-const PUBLIC = join(import.meta.dir, '..', '..', '..', 'public');
+const PUBLIC = fileURLToPath(new URL('../../../public/', import.meta.url));
 const load = (language = 'fr') => loadStickerCatalogue(language, catalogueFileFetch);
 
 describe('le catalogue de stickers', () => {

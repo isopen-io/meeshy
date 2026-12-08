@@ -42,7 +42,7 @@ const fileDeps = {
 };
 
 const open = async (props: { readonly draft?: string; readonly onPick?: (picked: CataloguePicked) => void } = {}) => {
-  const host = await mounter.mount(<CatalogueStickerPanel language="fr" draft={props.draft} onPick={props.onPick ?? (() => {})} loadIndex={loadIndex} fileDeps={fileDeps} />);
+  const host = await mounter.mount(<CatalogueStickerPanel language="fr" draft={props.draft ?? ''} onPick={props.onPick ?? (() => {})} loadIndex={loadIndex} fileDeps={fileDeps} />);
   for (let i = 0; i < 6 && host.querySelector('[data-catalogue-panel]') === null; i += 1) await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
   return host;
 };

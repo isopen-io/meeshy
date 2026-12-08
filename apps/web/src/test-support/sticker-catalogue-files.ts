@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * LE VRAI CATALOGUE DE STICKERS, LU SUR LE DISQUE (#22809) — les témoins
  * cherchent dans les fichiers servis (`public/stickers/catalogue/`), jamais
  * dans une copie réduite : un mot-clé retiré ou mal traduit rougit ici.
  */
-const PUBLIC = join(import.meta.dir, '..', '..', 'public');
+const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 
 export const readCatalogueFile = (path: string): string => readFileSync(join(PUBLIC, path), 'utf8');
 

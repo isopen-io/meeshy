@@ -130,7 +130,7 @@ describe('coller un sticker copié dans la feuille de stickers', () => {
     await loadStickerPacksCatalog('fr');
     return mounter.mount(
       <QueryClientProvider client={appQueryClient}>
-        <ComposerStickerSheet draft={props.draft} onPick={props.onPick ?? (() => {})} onClose={() => {}} fileDeps={fileDeps} />
+        <ComposerStickerSheet draft={props.draft ?? ''} onPick={props.onPick ?? (() => {})} onClose={() => {}} fileDeps={fileDeps} />
       </QueryClientProvider>,
     );
   };
