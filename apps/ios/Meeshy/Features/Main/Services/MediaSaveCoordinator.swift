@@ -258,7 +258,9 @@ final class MediaSaveCoordinator: ObservableObject {
     /// PhotoKit. Tous prêts ou aucun, comme une publication ; la copie
     /// temporaire d'une vidéo ne reste pas en clair dans `tmp`, même en échec.
     func keepInKernel(galleryAssets assets: [RecentMediaAsset]) async {
-        guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else { return }
+        guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else {
+            return RecentMediaAsset.discardTemporaryCopies(assets)
+        }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }

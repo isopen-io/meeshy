@@ -513,9 +513,20 @@ final class KernelKeepTests: XCTestCase {
     /// Seul le fichier son part au Kernel : la piste ORIGINALE, jamais la
     /// traduction qu'on écoute, et jamais la transcription.
     func test_audioFullscreenKeep_keepsTheOriginalSound_neverTheTrackListenedTo() {
-        let request = AudioFullscreenKernelKeep.request(for: voice())
+        let spanish = MessageTranslatedAudio(
+            id: "tts-es", attachmentId: "a1", targetLanguage: "es", url: "https://staging.meeshy.me/vocal-es.mp3",
+            transcription: "Hola", durationMs: 1_000, format: "mp3", cloned: false, quality: 1, ttsModel: "mms"
+        )
+        let item = AudioFullscreenSource(
+            id: "a1", attachment: voice(), transcription: nil, translatedAudios: [spanish],
+            originalLanguage: "fr", caption: "",
+            author: ProfileSheetUser(userId: "u1", username: "ashley", displayName: "Ashley", avatarURL: nil, accentColor: "#6366F1"),
+            createdAt: Date(), messageId: "m1", conversationId: "c1"
+        )
+        let request = AudioFullscreenKernelKeep.request(for: item, listening: "es")
         XCTAssertEqual(request.kind, .audio)
         XCTAssertEqual(request.remoteURLString, "https://staging.meeshy.me/vocal.m4a")
+        XCTAssertNotEqual(request.remoteURLString, spanish.url)
         XCTAssertEqual(request.mimeType, "audio/mp4")
         XCTAssertEqual(request.attachmentId, "a1")
         XCTAssertEqual(request.suggestedFileName, "vocal.m4a")
@@ -537,6 +548,7 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(page.contains("if showsActionRail"))
         XCTAssertFalse(page.contains("if !offer.isEmpty"))
         XCTAssertTrue(page.contains("AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep"))
+        XCTAssertTrue(page.contains("AudioFullscreenKernelKeep.request(for: item, listening: selectedLanguage)"))
         let host = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+AudioFullscreen.swift"))
         XCTAssertTrue(host.contains(".environment(\\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))"))
     }
@@ -587,10 +599,80 @@ final class KernelKeepTests: XCTestCase {
         try assertInOrder(["ControlGroup { contextActionButtons }", "if let onKeepInKernel"], in: cell, "RecentMediaCell")
         let strip = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaStrip.swift"))
         XCTAssertTrue(strip.contains("KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)"))
-        XCTAssertTrue(strip.contains("onKeepInKernel: offersKernel ? { keepInKernel([asset]) } : nil"))
+        XCTAssertTrue(strip.contains("onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil"))
         XCTAssertTrue(strip.contains("if offersKernel {"))
-        XCTAssertTrue(strip.contains(".modifier(RecentMediaKernelKeepHost(pending: $kernelPending))"))
+        XCTAssertTrue(strip.contains("if kernel { RecentMediaKernelKeepPort(pending: $kernelPending) }"))
         XCTAssertTrue(cell.contains(".mediaSaveFlow(coordinator)"))
+    }
+
+    // MARK: - G5 : ce que « Ajouter au Kernel » laisse de la sélection
+
+    private func picking(_ ids: [String]) -> RecentMediaSelection {
+        var selection = RecentMediaSelection()
+        selection.activate()
+        ids.forEach { selection.toggle($0) }
+        return selection
+    }
+
+    /// En feuille, la sélection est le mode même de la grille : garder une
+    /// tuile au Kernel ne perd aucun choix, et le toucher suivant choisit encore.
+    func test_kernelKeepExit_fromATile_inTheSheet_keepsEveryPickAndStillSelects() {
+        let exit = RecentMediaKernelKeepExit.after(origin: .tile, confirmsWithHostVerb: true, succeeded: true)
+        var selection = exit.applied(to: picking(["A", "B", "C"]))
+        XCTAssertEqual(selection.ids, ["A", "B", "C"])
+        XCTAssertTrue(selection.isActive)
+        XCTAssertTrue(selection.toggle("D"))
+        XCTAssertEqual(selection.ids, ["A", "B", "C", "D"])
+    }
+
+    /// Sous la barre, l'appui long sur une AUTRE tuile n'efface pas une sélection en cours.
+    func test_kernelKeepExit_fromATile_inline_keepsASelectionInProgress() {
+        let exit = RecentMediaKernelKeepExit.after(origin: .tile, confirmsWithHostVerb: false, succeeded: true)
+        XCTAssertEqual(exit, .keep)
+        XCTAssertEqual(exit.applied(to: picking(["A", "B"])).ids, ["A", "B"])
+    }
+
+    /// La barre de sélection referme la sélection seulement quand tout est parti à la feuille.
+    func test_kernelKeepExit_fromTheSelectionBar_closesTheSelectionOnlyOnSuccess() {
+        let done = RecentMediaKernelKeepExit.after(origin: .selectionBar, confirmsWithHostVerb: false, succeeded: true)
+        XCTAssertEqual(done, .exit)
+        XCTAssertFalse(done.applied(to: picking(["A", "B"])).isActive)
+        XCTAssertTrue(done.applied(to: picking(["A", "B"])).ids.isEmpty)
+        let failed = RecentMediaKernelKeepExit.after(origin: .selectionBar, confirmsWithHostVerb: false, succeeded: false)
+        XCTAssertEqual(failed, .keep)
+        XCTAssertEqual(failed.applied(to: picking(["A", "B"])).ids, ["A", "B"])
+    }
+
+    /// Le verbe de l'hôte tient la sélection : rien ne la quitte, quelle que soit l'origine.
+    func test_kernelKeepExit_withTheHostVerb_neverLeavesTheSelection() {
+        for origin in [RecentMediaKernelKeepExit.Origin.tile, .selectionBar] {
+            for succeeded in [true, false] {
+                XCTAssertEqual(RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: true, succeeded: succeeded), .keep)
+            }
+        }
+    }
+
+    /// Une feuille déjà ouverte refuse le second lot : la copie temporaire de
+    /// sa vidéo ne reste pas en clair dans `tmp` pour autant.
+    func test_galleryKeep_refusedWhileASheetIsOpen_stillRemovesTheVideoCopy() async throws {
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))])
+        XCTAssertNotNil(coordinator.kernelBatch)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
+        try Data([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70]).write(to: file)
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V", payload: .video(file))])
+        XCTAssertEqual(coordinator.kernelBatch?.items.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// Des médias résolus que personne ne prendra (strip refermé, résolution
+    /// incomplète) : leurs copies vidéo s'effacent, les octets d'une photo n'ont rien à effacer.
+    func test_galleryAssets_discardingTemporaryCopies_removesOnlyVideoFiles() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
+        try Data([0x00]).write(to: file)
+        RecentMediaAsset.discardTemporaryCopies([RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF]))),
+                                                 RecentMediaAsset(assetId: "V", payload: .video(file))])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     // MARK: - Attente

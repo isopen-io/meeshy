@@ -108,6 +108,7 @@ struct RecentMediaStrip: View {
     @State private var visible = RecentMediaVisibleWindowBox()
     /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
     @State private var kernelPending: [RecentMediaAsset]?
+    @State private var kernelPresence = RecentMediaKernelKeepPresence()
 
     /// La loi d'« Ajouter au Kernel » : un compte, un serveur qui sert le Kernel
     /// et un build qui embarque son client. Sinon, l'action n'existe pas.
@@ -140,11 +141,12 @@ struct RecentMediaStrip: View {
     private var samples: [PHAsset] { model.assets }
 
     var body: some View {
+        let kernel = offersKernel
         VStack(spacing: 0) {
             if confirmsWithHostVerb {
                 EmptyView()
             } else if selection.isActive {
-                selectionBar
+                selectionBar(offersKernel: kernel)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else if !model.needsAuthorization && !model.assets.isEmpty {
                 selectButtonRow
@@ -154,7 +156,7 @@ struct RecentMediaStrip: View {
                 if model.needsAuthorization {
                     authorizationTile
                 } else {
-                    grid
+                    grid(offersKernel: kernel)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -162,8 +164,12 @@ struct RecentMediaStrip: View {
         .task(id: RecentMediaScope.of(filter: filter, collection: collection)) {
             model.load(scope: .of(filter: filter, collection: collection))
         }
-        .onDisappear { model.suspend() }
+        .onDisappear {
+            model.suspend()
+            kernelPresence.isShown = false
+        }
         .onAppear {
+            kernelPresence.isShown = true
             selection.cap = selectionCap
             selection.committed = attachedAssetIds
             if confirmsWithHostVerb { selection.activate() }
@@ -174,7 +180,9 @@ struct RecentMediaStrip: View {
             selection.discard(Set(attached))
         }
         .adaptiveOnChange(of: commitRequest) { _, _ in confirmSelection() }
-        .modifier(RecentMediaKernelKeepHost(pending: $kernelPending))
+        .overlay {
+            if kernel { RecentMediaKernelKeepPort(pending: $kernelPending) }
+        }
     }
 
     /// La sélection multiple se voit (#9683) : un « Sélectionner » à droite,
@@ -250,7 +258,7 @@ struct RecentMediaStrip: View {
     /// prominent) via the SDK Compatibility wrappers, grouped in a glass
     /// container so the adjacent shapes blend; earlier versions degrade to
     /// `.ultraThinMaterial` / solid accent — same layout, no behavior change.
-    private var selectionBar: some View {
+    private func selectionBar(offersKernel: Bool) -> some View {
         AdaptiveGlassContainer(spacing: 12) {
             HStack(spacing: MeeshySpacing.smPlus) {
                 Button {
@@ -271,7 +279,7 @@ struct RecentMediaStrip: View {
 
                 if offersKernel {
                     Button {
-                        keepInKernel(selection.ids.compactMap { id in model.assets.first { $0.localIdentifier == id } })
+                        keepInKernel(selection.ids.compactMap { id in model.assets.first { $0.localIdentifier == id } }, from: .selectionBar)
                     } label: {
                         Label(String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
                               systemImage: MessageActionVerb.keepInKernel.symbol)
@@ -321,7 +329,7 @@ struct RecentMediaStrip: View {
     /// the REAL container width and scrolling inside the height the panel
     /// gives it. The former iPhone strip — two fixed rows scrolling sideways —
     /// sat mid-panel with a void above and below, and showed 7 media.
-    private var grid: some View {
+    private func grid(offersKernel: Bool) -> some View {
         GeometryReader { geo in
             let c = cell(forContainerWidth: geo.size.width)
             let cols = Array(repeating: GridItem(.fixed(c), spacing: spacing), count: columns)
@@ -330,7 +338,7 @@ struct RecentMediaStrip: View {
                     LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
                         openLibraryTile(c)
                         ForEach(samples, id: \.localIdentifier) { asset in
-                            cellView(asset, size: c)
+                            cellView(asset, size: c, offersKernel: offersKernel)
                                 .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
                                 .onGeometryChange(for: Bool.self) { proxy in
                                     let frame = proxy.frame(in: .named(Self.gridSpace))
@@ -376,7 +384,7 @@ struct RecentMediaStrip: View {
         return true
     }
 
-    private func cellView(_ asset: PHAsset, size: CGFloat) -> some View {
+    private func cellView(_ asset: PHAsset, size: CGFloat, offersKernel: Bool) -> some View {
         RecentMediaCell(
             asset: asset,
             model: model,
@@ -390,7 +398,7 @@ struct RecentMediaStrip: View {
             onAdd: { addSingle(asset) },
             onToggleSelect: { toggleSelection(asset) },
             onEditTap: { edit(asset) },
-            onKeepInKernel: offersKernel ? { keepInKernel([asset]) } : nil
+            onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil
         )
     }
 
@@ -503,8 +511,9 @@ struct RecentMediaStrip: View {
     }
 
     /// G5 (#22800) : les médias résolus en octets d'origine partent ensemble
-    /// vers la feuille « Ajouter au Kernel », tous ou aucun ; la sélection se referme.
-    private func keepInKernel(_ assets: [PHAsset]) {
+    /// vers la feuille « Ajouter au Kernel », tous ou aucun. Ce qu'il reste de
+    /// la sélection, `RecentMediaKernelKeepExit` le dit.
+    private func keepInKernel(_ assets: [PHAsset], from origin: RecentMediaKernelKeepExit.Origin) {
         guard !assets.isEmpty, resolvingId == nil, !isBatchResolving else { return }
         HapticFeedback.light()
         isBatchResolving = true
@@ -516,9 +525,12 @@ struct RecentMediaStrip: View {
             }
             resolvingId = nil
             isBatchResolving = false
-            if selection.isActive { exitSelection() }
-            guard resolved.count == assets.count else {
-                resolved.forEach { if case .video(let file) = $0.payload { FileManager.default.removeItemLogging(at: file, context: "recent-media kernel temporary cleanup") } }
+            let succeeded = resolved.count == assets.count
+            let exit = RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb, succeeded: succeeded)
+            if exit == .exit { exitSelection() }
+            guard succeeded, kernelPresence.isShown else {
+                RecentMediaAsset.discardTemporaryCopies(resolved)
+                guard !succeeded else { return }
                 return announceResolutionFailure(count: assets.count - resolved.count)
             }
             kernelPending = resolved

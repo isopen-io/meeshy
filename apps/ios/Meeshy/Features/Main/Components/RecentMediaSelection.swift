@@ -65,6 +65,32 @@ nonisolated struct RecentMediaSelection: Equatable {
     }
 }
 
+/// **Ce qu'« Ajouter au Kernel » laisse de la sélection** (G5, #22800). Seule
+/// la barre de sélection referme la sélection, et seulement quand tout est
+/// parti à la feuille ; l'appui long sur une tuile n'y touche jamais. Quand le
+/// verbe de l'hôte valide (le montage en feuille), la sélection est le mode
+/// même de la grille : elle ne se quitte pas.
+nonisolated enum RecentMediaKernelKeepExit: Equatable {
+    nonisolated enum Origin: Equatable {
+        case tile
+        case selectionBar
+    }
+
+    case keep
+    case exit
+
+    static func after(origin: Origin, confirmsWithHostVerb: Bool, succeeded: Bool) -> Self {
+        origin == .selectionBar && succeeded && !confirmsWithHostVerb ? .exit : .keep
+    }
+
+    func applied(to selection: RecentMediaSelection) -> RecentMediaSelection {
+        guard self == .exit else { return selection }
+        var next = selection
+        next.clear()
+        return next
+    }
+}
+
 /// **La tête des récents se lit par pages** (#22694) : la grande hauteur du
 /// panneau montre vite la dernière tuile ; la tête s'étend alors d'une page,
 /// seulement si la précédente était pleine (il en reste), jamais au-delà du

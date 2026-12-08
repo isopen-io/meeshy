@@ -208,19 +208,37 @@ struct ComposerSelectionCircle: View {
     }
 }
 
+/// Le strip est-il encore là quand la résolution d'« Ajouter au Kernel »
+/// aboutit ? Une boîte, que la tâche relit sans réévaluer la vue.
+@MainActor
+final class RecentMediaKernelKeepPresence {
+    var isShown = false
+
+    nonisolated deinit {}
+}
+
 /// **La feuille « Ajouter au Kernel » de la Galerie** (G5, #22800) : le
 /// coordinateur vit ici, jamais dans le strip, qui ne tient aucun objet observé.
-struct RecentMediaKernelKeepHost: ViewModifier {
+/// Le strip ne la monte que si le Kernel est offert ; refermée avant d'avoir
+/// pris des médias résolus, elle efface leurs copies vidéo.
+struct RecentMediaKernelKeepPort: View {
     @Binding var pending: [RecentMediaAsset]?
     @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
 
-    func body(content: Content) -> some View {
-        content
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
             .mediaSaveFlow(coordinator)
             .adaptiveOnChange(of: pending?.map(\.assetId)) { _, ids in
                 guard ids != nil, let assets = pending else { return }
                 pending = nil
                 Task { await coordinator.keepInKernel(galleryAssets: assets) }
+            }
+            .onDisappear {
+                guard let assets = pending else { return }
+                pending = nil
+                RecentMediaAsset.discardTemporaryCopies(assets)
             }
     }
 }
