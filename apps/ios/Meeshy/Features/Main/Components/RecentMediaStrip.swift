@@ -539,6 +539,10 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
 final class RecentMediaStripModelHolder: ObservableObject {
     private let make: () -> RecentMediaStripModel
     private(set) lazy var model: RecentMediaStripModel = make()
+    /// La tête NON filtrée de Récents en sections (#22446), son propre modèle :
+    /// la puce choisie sur la grille de la Galerie ne la réécrit pas, et
+    /// chacune suit son propre cycle `load()` / `suspend()`.
+    private(set) lazy var head: RecentMediaStripModel = make()
 
     init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
         self.make = make

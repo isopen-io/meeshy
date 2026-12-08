@@ -147,35 +147,54 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         }
     }
 
-    /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets
-    /// montrent la vue que l'hôte sert en ligne (#22694), à défaut leur porte.
+    /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
+    /// elle porte la grille) ; les autres onglets montrent la vue que l'hôte
+    /// sert en ligne (#22694), à défaut leur porte : `ComposerDrawerPageRoute` décide.
     @ViewBuilder
     private func page(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
+        let inline = wiring.inline?.page(tab)
+        switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil, galleryIsGrid: wiring.galleryIsGrid) {
+        case .content:
+            content(tab, stickers: stickers)
+        case .inline, .door:
+            ComposerDrawerRoutedPage(tab: tab, inline: inline, tint: tint,
+                                     onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
         switch tab {
         case .recents:
             if let sectioned = wiring.recents {
-                ComposerRecentsPage(sectors: sectioned.sectors, focus: sectioned.focus, sources: sectioned.sources,
-                                    tint: tint) { selection = $0.typeTab }
+                recentsSections(sectioned)
             } else {
                 recents()
             }
-        case .gallery where wiring.galleryIsGrid:
+        case .gallery:
             recents()
         case .stickers:
             if let destination = wiring.stickers {
                 ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, state: stickers,
                                           accent: tint, isDark: isDark,
-                                          onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage().record(.stickers) },
+                                          onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage.current?.record(.stickers) },
                                           onClose: onClosePanel)
             }
         case .emoji:
             if let emoji = wiring.emoji {
                 ComposerDrawerEmojiPage(isDark: isDark, onPick: emoji)
             }
-        case .gallery, .files, .poll, .location, .contact, .meeshy:
-            ComposerDrawerRoutedPage(tab: tab, inline: wiring.inline?.page(tab), tint: tint,
-                                     onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
+        case .files, .poll, .location, .contact, .meeshy:
+            EmptyView()
         }
+    }
+
+    /// Un sticker choisi dans Récents passe par le même relais que la page Stickers.
+    private func recentsSections(_ sectioned: ComposerRecentsWiring) -> some View {
+        var sources = sectioned.sources
+        sources.onStickerPicked = wiring.onStickerPicked
+        return ComposerRecentsPage(sectors: sectioned.sectors, focus: sectioned.focus, sources: sources,
+                                   tint: tint) { selection = $0.typeTab }
     }
 }
 

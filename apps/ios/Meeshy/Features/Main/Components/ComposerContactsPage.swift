@@ -91,6 +91,29 @@ nonisolated enum ComposerContactRows {
         return served(rows)
     }
 
+    /// Le nom seul : ce que Récents relit du carnet à l'affichage (#22446).
+    static var nameKeys: [CNKeyDescriptor] {
+        [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey] as [CNKeyDescriptor]
+            + [CNContactFormatter.descriptorForRequiredKeys(for: .fullName)]
+    }
+
+    /// Les fiches encore au carnet, dans l'ordre des identifiants, sans
+    /// numéro ni adresse ; `nil` si le carnet n'a pas pu être lu.
+    @concurrent
+    static func rows(ids: [String]) async -> [ComposerContactRow]? {
+        let request = CNContactFetchRequest(keysToFetch: nameKeys)
+        request.predicate = CNContact.predicateForContacts(withIdentifiers: ids)
+        var byId: [String: ComposerContactRow] = [:]
+        do {
+            try CNContactStore().enumerateContacts(with: request) { contact, _ in
+                byId[contact.identifier] = ComposerContactRow(contact: contact)
+            }
+        } catch {
+            return nil
+        }
+        return ids.compactMap { byId[$0] }.filter { !$0.name.isEmpty }
+    }
+
     /// La fiche entière, pour la carte vCard qui part.
     @concurrent
     static func card(id: String) async -> CNContact? {
@@ -154,7 +177,7 @@ struct ComposerContactsPage: View {
             guard let contact = await ComposerContactRows.card(id: row.id) else { return }
             HapticFeedback.light()
             onSelect(contact)
-            ComposerRecentsUsage().record(contact: row)
+            ComposerRecentsUsage.current?.record(contactId: row.id)
         }
     }
 

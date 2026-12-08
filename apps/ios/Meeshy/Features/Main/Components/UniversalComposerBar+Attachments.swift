@@ -78,8 +78,8 @@ extension UniversalComposerBar {
             door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
             mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
             onMediaFilter: { drawerSelection.mediaFilter = $0 },
-            recents: .bar(pages: drawerPages, offer: offer, focus: $drawerSelection.recentsSector, sources: .init(media: recentMediaHolder.model,
-                attachedAssetIds: recentAttachedAssetIds, linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer))
+            recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
+                linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() }))
         )
     }
 
@@ -216,7 +216,7 @@ extension UniversalComposerBar {
     func showAttachmentCarousel(_ show: Bool) {
         if show {
             // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
-            if !showAttachOptions { panelDetent = .compact }
+            if !showAttachOptions { panelDetent = .compact; drawerSelection.recents = .opening() }
             attachRotation += 90
             isFocused = false
             // Let the host dismiss any other bottom surface (e.g. an emoji
@@ -268,7 +268,7 @@ extension UniversalComposerBar {
     /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker ; ouvert, il change d'onglet sans se reconstruire.
     func openStickerDrawer() {
         onAnyInteraction?()
-        drawerSelection = .stickers
+        drawerSelection = .stickers(keeping: drawerSelection)
         if !showAttachOptions { showAttachmentCarousel(true) }
     }
 

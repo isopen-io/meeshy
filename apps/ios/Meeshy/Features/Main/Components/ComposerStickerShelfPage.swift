@@ -222,6 +222,12 @@ struct ComposerDrawerSelection: Equatable {
     var mediaFilter: RecentMediaFilter?
     /// La section de Récents que sa puce montre seule ; `nil` : toutes.
     var recentsSector: ComposerRecentsSector?
+    /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
+    /// ne bouge pas tant que le panneau reste ouvert.
+    var recents = ComposerRecentsSnapshot()
 
-    static let stickers = ComposerDrawerSelection(tab: .stickers, stickerFilter: nil)
+    /// Le sticker de la barre ouvre Stickers ; un panneau déjà ouvert garde ce qu'il a lu.
+    static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents)
+    }
 }

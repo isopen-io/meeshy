@@ -7,6 +7,8 @@ import MeeshyUI
 /// Ce que la page des récents remet à l'hôte, par section : chaque champ
 /// `nil` retire sa section (loi 3).
 struct ComposerRecentsSources {
+    /// La tête NON filtrée de la photothèque, à Récents seul
+    /// (`RecentMediaStripModelHolder.head`) : la puce de la Galerie n'y touche pas.
     var media: RecentMediaStripModel?
     var attachedAssetIds: [String] = []
     /// Les deux remises de la grille (`RecentMediaStripModel.deliver`).
@@ -14,45 +16,77 @@ struct ComposerRecentsSources {
     var plain: ((RecentMediaPick) -> Void)?
     var stickers: StickerSheetDestination?
     var onContact: ((CNContact) -> Void)?
+    /// Les contacts partagés, lus à l'ouverture du panneau (`ComposerRecentsSnapshot`).
+    var contactIds: [String] = []
+    /// Le relais commun aux autres onglets : un même ajout a le même effet de
+    /// bord, qu'il parte de Récents, de Stickers ou d'une porte.
+    var onStickerPicked: () -> Void = {}
+    var onInteraction: () -> Void = {}
 }
 
 extension ComposerRecentsWiring {
     /// **Ce que la barre sert de Récents** (#22446) : des sections chez l'hôte
     /// qui sert ses pages en ligne (la conversation), une par type qu'il sait
-    /// ajouter, rangées par l'usage ; ailleurs, Récents reste la grille.
+    /// ajouter, rangées par l'usage LU À L'OUVERTURE (`ComposerDrawerSelection.recents`) ; ailleurs,
+    /// Récents reste la grille. Sans accès au carnet, pas de section Contacts.
     static func bar(pages: ComposerDrawerInlinePages?, offer: ComposerAttachmentOffer,
-                    focus: Binding<ComposerRecentsSector?>, sources: ComposerRecentsSources) -> ComposerRecentsWiring? {
+                    selection: Binding<ComposerDrawerSelection>, sources: ComposerRecentsSources) -> ComposerRecentsWiring? {
         guard let pages else { return nil }
+        let snapshot = selection.wrappedValue.recents
+        let focus = selection.recentsSector
         var sources = sources
-        sources.onContact = offer.contact ? pages.onContact : nil
+        sources.onContact = offer.contact && snapshot.contactsGranted ? pages.onContact : nil
+        sources.contactIds = snapshot.contactIds
         let served: [ComposerRecentsSector: Bool] = [.images: sources.media != nil && sources.plain != nil,
                                                      .contacts: sources.onContact != nil,
                                                      .stickers: offer.sticker && sources.stickers != nil]
         let sectors = ComposerRecentsSector.allCases.filter { served[$0] == true }
         guard !sectors.isEmpty else { return nil }
-        return ComposerRecentsWiring(sectors: ComposerRecentsSector.ordered(sectors, usage: ComposerRecentsUsage().counts),
+        return ComposerRecentsWiring(sectors: ComposerRecentsSector.ordered(sectors, usage: snapshot.usage),
                                      focus: focus.wrappedValue, onFocus: { focus.wrappedValue = $0 }, sources: sources)
     }
 }
 
+extension ComposerRecentsUsage {
+    /// Les récents du compte connecté ; `nil` sans compte (invité) : rien ne s'écrit.
+    @MainActor static var current: ComposerRecentsUsage? {
+        AuthManager.shared.currentUser.map { ComposerRecentsUsage(owner: $0.id) }
+    }
+}
+
+extension ComposerRecentsSnapshot {
+    /// Lu UNE fois, quand le panneau s'ouvre.
+    @MainActor static func opening() -> ComposerRecentsSnapshot {
+        let access = ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
+        return ComposerRecentsSnapshot(reading: .current, contactsGranted: access == .granted)
+    }
+}
+
 /// Une carte de contact partagée depuis Récents : la fiche relue du carnet,
-/// remise à l'hôte, puis gardée en tête des contacts récents.
+/// remise à l'hôte, puis gardée en tête des contacts récents. Une fiche que
+/// le carnet ne connaît plus quitte les récents.
 enum ComposerRecentContact {
+    enum Outcome: Equatable { case joined, gone }
+
     @MainActor
-    static func join(_ row: ComposerContactRow, with join: (CNContact) -> Void) async -> Bool {
-        guard let contact = await ComposerContactRows.card(id: row.id) else { return false }
+    static func join(_ row: ComposerContactRow, with join: (CNContact) -> Void,
+                     usage: ComposerRecentsUsage? = .current) async -> Outcome {
+        guard let contact = await ComposerContactRows.card(id: row.id) else {
+            usage?.forget(contactIds: [row.id])
+            return .gone
+        }
         join(contact)
-        ComposerRecentsUsage().record(contact: row)
-        return true
+        usage?.record(contactId: row.id)
+        return .joined
     }
 }
 
 /// **Récents** (écran P1 de `panneau-d-ajout-vue-finale.md`, #22446) : ce qui
-/// se partage, une section par type, rangées selon l'usage. Chaque section
-/// s'ouvre sur la tuile « Tout », qui mène à l'onglet du type entier ; la puce
-/// d'un secteur n'en montre qu'un, en grille. Tout est lu d'un cache local
-/// (photothèque déjà lue, bibliothèque de stickers, contacts partagés) :
-/// jamais de squelette ni d'attente.
+/// se partage, une section par type, rangées selon l'usage lu à l'ouverture.
+/// Chaque section s'ouvre sur la tuile « Tout », qui mène à l'onglet du type
+/// entier ; la puce d'un secteur n'en montre qu'un, en grille. Tout est lu
+/// d'un cache local (photothèque, bibliothèque de stickers, carnet) : jamais
+/// de squelette ni d'attente.
 struct ComposerRecentsPage: View {
     let sectors: [ComposerRecentsSector]
     let focus: ComposerRecentsSector?
@@ -61,11 +95,12 @@ struct ComposerRecentsPage: View {
     let onOpenType: (ComposerRecentsSector) -> Void
 
     @State private var stickers: [StoryStickerLibraryItem] = []
-    @State private var contacts: [ComposerContactRow] = ComposerRecentsUsage().contacts
+    @State private var contacts: [ComposerContactRow] = []
     @State private var busy: String?
+    /// La tuile suit la taille du texte : « Toutes » ne se tronque pas.
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 52
 
     static let rowCount = 8
-    private let tile: CGFloat = 56
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -81,11 +116,21 @@ struct ComposerRecentsPage: View {
             sources.media?.load(filter: .all)
             if sources.stickers != nil { stickers = await StickerLibraryPaste.recents() }
         }
-        .onAppear { contacts = ComposerRecentsUsage().contacts }
+        // Le modèle de la tête n'observe la photothèque que tant que Récents est à l'écran.
+        .onDisappear { sources.media?.suspend() }
+        .task(id: sources.contactIds) { await resolveContacts() }
     }
 
     private var shown: [ComposerRecentsSector] {
         focus.map { [$0] } ?? sectors
+    }
+
+    /// Les noms relus du carnet ; une fiche disparue quitte les récents.
+    private func resolveContacts() async {
+        guard sources.onContact != nil, !sources.contactIds.isEmpty,
+              let found = await ComposerContactRows.rows(ids: sources.contactIds) else { return }
+        ComposerRecentsUsage.current?.forget(contactIds: Set(sources.contactIds).subtracting(found.map(\.id)))
+        contacts = found
     }
 
     private func section(_ sector: ComposerRecentsSector) -> some View {
@@ -125,11 +170,8 @@ struct ComposerRecentsPage: View {
         case .contacts:
             ForEach(capped(contacts, limit)) { row in
                 Button { pick(row) } label: {
-                    VStack(spacing: MeeshySpacing.xxs) {
-                        MeeshyAvatar(name: row.name, context: .userListItem, accentColor: DynamicColorGenerator.colorForName(row.name))
-                        Text(row.name).font(MeeshyFont.relative(MeeshyFont.footnoteSize)).lineLimit(1).frame(width: tile)
-                    }
-                    .opacity(busy == row.id ? 0.5 : 1)
+                    MeeshyAvatar(name: row.name, context: .custom(tile), accentColor: DynamicColorGenerator.colorForName(row.name))
+                        .opacity(busy == row.id ? 0.5 : 1)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(row.name)
@@ -150,6 +192,9 @@ struct ComposerRecentsPage: View {
         } label: {
             Text(sector.allLabel)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, MeeshySpacing.xxs)
                 .foregroundStyle(tint)
                 .frame(width: tile, height: tile)
                 .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
@@ -165,31 +210,42 @@ struct ComposerRecentsPage: View {
         guard busy == nil, let media = sources.media, let plain = sources.plain else { return }
         guard !sources.attachedAssetIds.contains(asset.localIdentifier) else { return HapticFeedback.warning() }
         HapticFeedback.light()
+        sources.onInteraction()
         let linked = sources.linked
-        run(asset.localIdentifier, sector: .images) { await media.deliver(asset, linked: linked, plain: plain) }
+        run(asset.localIdentifier) {
+            guard await media.deliver(asset, linked: linked, plain: plain) else {
+                return FeedbackToastManager.shared.showNotice(String(localized: "recentMedia.resolveFailed",
+                    defaultValue: "Ce média n'a pas pu être préparé — passez par la photothèque complète", bundle: .main))
+            }
+            ComposerRecentsUsage.current?.record(.images)
+        }
     }
 
     private func pick(_ item: StoryStickerLibraryItem) {
         guard let stickers = sources.stickers else { return }
-        HapticFeedback.light()
         stickers.onChoice(.library(item))
-        ComposerRecentsUsage().record(.stickers)
+        sources.onStickerPicked()
+        ComposerRecentsUsage.current?.record(.stickers)
     }
 
     private func pick(_ row: ComposerContactRow) {
         guard busy == nil, let onContact = sources.onContact else { return }
         HapticFeedback.light()
-        run(row.id, sector: nil) { await ComposerRecentContact.join(row, with: onContact) }
+        sources.onInteraction()
+        run(row.id) {
+            guard await ComposerRecentContact.join(row, with: onContact) == .gone else { return }
+            contacts.removeAll { $0.id == row.id }
+            FeedbackToastManager.shared.showNotice(String(localized: "composer.recents.contactGone",
+                defaultValue: "Ce contact n’est plus dans votre carnet", bundle: .main))
+        }
     }
 
     /// Une pièce à la fois : un double toucher ne la joint pas deux fois.
-    private func run(_ id: String, sector: ComposerRecentsSector?, _ work: @escaping () async -> Bool) {
+    private func run(_ id: String, _ work: @escaping () async -> Void) {
         busy = id
         Task {
-            let done = await work()
+            await work()
             busy = nil
-            if done, let sector { ComposerRecentsUsage().record(sector) }
-            if done { contacts = ComposerRecentsUsage().contacts }
         }
     }
 }
@@ -208,7 +264,7 @@ private struct ComposerRecentAssetTiles: View {
     var body: some View {
         ForEach(limit.map { Array(model.assets.prefix($0)) } ?? model.assets, id: \.localIdentifier) { asset in
             ComposerRecentAssetTile(asset: asset, model: model, side: side, tint: tint,
-                                    isAttached: attached.contains(asset.localIdentifier),
+                                    rank: attached.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
                                     isBusy: busy == asset.localIdentifier) { onTap(asset) }
         }
     }
@@ -220,7 +276,8 @@ private struct ComposerRecentAssetTile: View {
     let model: RecentMediaStripModel
     let side: CGFloat
     let tint: Color
-    let isAttached: Bool
+    /// Son rang dans la zone d'attachement (pastille numérotée de la planche) ; `nil`, pas jointe.
+    let rank: Int?
     let isBusy: Bool
     let onTap: () -> Void
 
@@ -237,15 +294,24 @@ private struct ComposerRecentAssetTile: View {
             }
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous)
-                .stroke(tint, lineWidth: isAttached ? 2 : 0))
+            .overlay(alignment: .topTrailing) {
+                if let rank {
+                    Text("\(rank)")
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 20, minHeight: 20)
+                        .background(tint, in: Circle())
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .padding(MeeshySpacing.xxs)
+                }
+            }
             .opacity(isBusy ? 0.5 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(asset.mediaType == .video
             ? String(localized: "composer.a11y.recentVideo", defaultValue: "Vidéo récente", bundle: .main)
             : String(localized: "composer.a11y.recentPhoto", defaultValue: "Photo récente", bundle: .main))
-        .accessibilityValue(isAttached
+        .accessibilityValue(rank != nil
             ? String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
             : "")
         .task(id: asset.localIdentifier) {

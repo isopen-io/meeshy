@@ -57,48 +57,84 @@ nonisolated enum ComposerRecentsSector: String, CaseIterable, Sendable {
 }
 
 /// **L'usage qui range les sections, et les contacts partagés** : ce que
-/// l'utilisateur a ajouté depuis le panneau, compté par type, et les dernières
-/// cartes de contact parties. Lu de façon synchrone : Récents s'affiche
-/// rangé d'emblée, sans attente ni squelette (loi 7).
+/// l'utilisateur a ajouté depuis le panneau, compté par type, et les
+/// IDENTIFIANTS du carnet des dernières cartes parties — jamais un nom, un
+/// numéro ni une adresse (#9225 / #9230) : le nom se relit du carnet à
+/// l'affichage. Rangé par compte (`owner`), purgé à la déconnexion (`purgeAll`).
 nonisolated struct ComposerRecentsUsage {
     static let contactCap = 12
-    private static let countsKey = "composer.recents.usage"
-    private static let contactsKey = "composer.recents.contacts"
+    /// Au-delà de ce total, les compteurs sont divisés par deux : l'usage
+    /// récent pèse plus que celui des premiers jours.
+    static let decayCeiling = 60
+    private static let prefix = "composer.recents."
 
     private let defaults: UserDefaults
+    private let owner: String
 
-    init(defaults: UserDefaults = .standard) {
+    init(owner: String, defaults: UserDefaults = .standard) {
+        self.owner = owner
         self.defaults = defaults
     }
 
+    private var countsKey: String { "\(Self.prefix)usage.\(owner)" }
+    private var contactsKey: String { "\(Self.prefix)contacts.\(owner)" }
+
     var counts: [ComposerRecentsSector: Int] {
-        let raw = defaults.dictionary(forKey: Self.countsKey) as? [String: Int] ?? [:]
+        let raw = defaults.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
         return raw.reduce(into: [:]) { counts, entry in
             if let sector = ComposerRecentsSector(rawValue: entry.key) { counts[sector] = entry.value }
         }
     }
 
     func record(_ sector: ComposerRecentsSector) {
-        var raw = defaults.dictionary(forKey: Self.countsKey) as? [String: Int] ?? [:]
+        var raw = defaults.dictionary(forKey: countsKey) as? [String: Int] ?? [:]
         raw[sector.rawValue, default: 0] += 1
-        defaults.set(raw, forKey: Self.countsKey)
+        let decayed = raw.values.reduce(0, +) > Self.decayCeiling ? raw.mapValues { $0 / 2 } : raw
+        defaults.set(decayed, forKey: countsKey)
     }
 
-    /// Les contacts partagés, du plus récent au plus ancien.
-    var contacts: [ComposerContactRow] {
-        let raw = defaults.array(forKey: Self.contactsKey) as? [[String: String]] ?? []
-        return raw.compactMap { entry in
-            guard let id = entry["id"], let name = entry["name"], !name.isEmpty else { return nil }
-            return ComposerContactRow(id: id, name: name, detail: entry["detail"])
-        }
+    /// Les identifiants du carnet des contacts partagés, du plus récent au plus ancien.
+    var contactIds: [String] {
+        defaults.stringArray(forKey: contactsKey) ?? []
     }
 
-    func record(contact: ComposerContactRow) {
-        let kept = [contact] + contacts.filter { $0.id != contact.id }
-        let raw = kept.prefix(Self.contactCap).map { row in
-            ["id": row.id, "name": row.name, "detail": row.detail].compactMapValues { $0 }
-        }
-        defaults.set(Array(raw), forKey: Self.contactsKey)
+    func record(contactId: String) {
+        let kept = [contactId] + contactIds.filter { $0 != contactId }
+        defaults.set(Array(kept.prefix(Self.contactCap)), forKey: contactsKey)
         record(.contacts)
+    }
+
+    /// Une fiche que le carnet ne connaît plus quitte les récents.
+    func forget(contactIds gone: Set<String>) {
+        guard !gone.isEmpty else { return }
+        defaults.set(contactIds.filter { !gone.contains($0) }, forKey: contactsKey)
+    }
+
+    /// La déconnexion efface les récents de TOUS les comptes de l'appareil.
+    static func purgeAll(in defaults: UserDefaults = .standard) {
+        defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(prefix) }
+            .forEach { defaults.removeObject(forKey: $0) }
+    }
+}
+
+/// **Ce que Récents lit à l'ouverture du panneau, et garde jusqu'à sa
+/// fermeture** : l'ordre des sections ne bouge pas sous le doigt pendant qu'on
+/// choisit, et rien n'est relu de `UserDefaults` à chaque rendu.
+nonisolated struct ComposerRecentsSnapshot: Equatable, Sendable {
+    var usage: [ComposerRecentsSector: Int] = [:]
+    var contactIds: [String] = []
+    /// L'accès au carnet : sans lui, pas de section Contacts.
+    var contactsGranted = false
+
+    init(usage: [ComposerRecentsSector: Int] = [:], contactIds: [String] = [], contactsGranted: Bool = false) {
+        self.usage = usage
+        self.contactIds = contactIds
+        self.contactsGranted = contactsGranted
+    }
+
+    init(reading usage: ComposerRecentsUsage?, contactsGranted: Bool) {
+        self.init(usage: usage?.counts ?? [:], contactIds: contactsGranted ? usage?.contactIds ?? [] : [],
+                  contactsGranted: contactsGranted)
     }
 }
