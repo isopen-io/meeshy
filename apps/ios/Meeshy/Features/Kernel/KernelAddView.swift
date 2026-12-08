@@ -120,18 +120,31 @@ struct KernelAddView: View {
     }
 }
 
-/// Le nom d'un élément de la pellicule, qui n'en livre aucun : son genre et
-/// l'instant de l'ajout, numéroté au-delà du premier.
+/// Le nom d'un élément qui n'en livre aucun (pellicule, URL de publication) :
+/// son genre et l'instant de l'ajout, numéroté au-delà du premier.
 nonisolated enum KernelIncomingName {
     static var photoWord: String { String(localized: "kernel.add.name.photo", defaultValue: "Photo") }
     static var videoWord: String { String(localized: "kernel.add.name.video", defaultValue: "Vidéo") }
+    static var audioWord: String { String(localized: "kernel.add.name.audio", defaultValue: "Audio") }
+    static var documentWord: String { String(localized: "kernel.add.name.document", defaultValue: "Document") }
+
+    /// Le mot qui dit le genre : une photo, une vidéo, un audio, un document —
+    /// jamais « Photo » pour un PDF.
+    static func word(for category: KernelCategory) -> String {
+        switch category {
+        case .image: photoWord
+        case .video: videoWord
+        case .audio: audioWord
+        case .document: documentWord
+        }
+    }
 
     /// Numéroté (« (2) », « (3) »…) seulement si le nom est déjà pris : deux
     /// sélections de la même seconde ne se répètent pas, un élément sauté ne
     /// laisse pas de trou.
     static func libraryItem(mimeType: String, fileExtension: String, at date: Date, taken: Set<String>,
                             timeZone: TimeZone = .current) -> String {
-        let word = mimeType.hasPrefix("video/") ? videoWord : photoWord
+        let word = word(for: KernelCategory.inferred(fromMimeType: mimeType))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)

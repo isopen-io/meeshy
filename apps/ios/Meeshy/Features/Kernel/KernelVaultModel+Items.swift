@@ -110,9 +110,12 @@ extension KernelVaultModel {
                 wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
                 partCount: partCount, session: token)
             for index in 0..<partCount {
+                try stillInside(since: startedAt)
                 let part = try await Self.seal(incoming.data, part: index, dek: dek)
+                try stillInside(since: startedAt)
                 try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
             }
+            try stillInside(since: startedAt)
             try await service.commitItem(itemId: itemId, session: token)
             guard epoch == startedAt else { return true }
             await loadEntries(incoming.category)
@@ -141,6 +144,12 @@ extension KernelVaultModel {
         let data = try await Self.open(parts, dek: dek)
         guard epoch == startedAt else { throw KernelLeftDuringOperation() }
         return data
+    }
+
+    /// Quitter le Kernel (verrouillage, arrière-plan) ARRÊTE l'opération : plus
+    /// aucune part ne se lit, ne se scelle ni ne part, et la DEK locale meurt avec elle.
+    private func stillInside(since startedAt: Int) throws {
+        guard epoch == startedAt else { throw KernelLeftDuringOperation() }
     }
 
     /// Ce que la passerelle accepte : au plus `KernelCrypto.maxParts` parts.
