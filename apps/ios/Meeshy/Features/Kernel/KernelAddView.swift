@@ -87,7 +87,7 @@ struct KernelAddView: View {
             let taken = Set(pending.map(\.name)).union(await model.takenNames(in: category))
             let name = KernelIncomingName.libraryItem(mimeType: mime, fileExtension: staged.pathExtension, at: now, taken: taken)
             pending.append(KernelIncoming(data: data, name: name, mimeType: mime, category: category,
-                                          thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: "camera-roll"))
+                                          thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: KernelKeepSource.gallery.rawValue))
         }
         photoItems = []
     }
