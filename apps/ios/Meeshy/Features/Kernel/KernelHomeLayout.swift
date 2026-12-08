@@ -12,7 +12,6 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     case category(KernelCategory)
     case settings
 
-    static let ordered: [KernelHomeChip] = scrolling + pinned
     /// Ce qui défile : les puces qui filtrent.
     static let scrolling: [KernelHomeChip] = [.all] + KernelCategory.allCases.map(KernelHomeChip.category)
     /// Ce qui ne défile jamais : l'action.
@@ -21,9 +20,6 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     static func selected(opened: KernelCategory?) -> KernelHomeChip {
         opened.map(KernelHomeChip.category) ?? .all
     }
-
-    /// Une action ouvre (les réglages), une puce de choix filtre : la vue en tire le `kind` de la puce.
-    var isAction: Bool { self == .settings }
 
     /// Le dossier que la puce ouvre ; `nil` pour « Tout » (l'accueil) et « Réglages ».
     var opens: KernelCategory? {

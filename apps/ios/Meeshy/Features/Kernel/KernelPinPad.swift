@@ -24,7 +24,6 @@ struct KernelPinPad: View {
     @State private var shake: CGFloat = 0
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
-    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
     /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
     @ScaledMetric(relativeTo: .title) private var keyWidth: CGFloat = 72
     @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 56
@@ -34,8 +33,7 @@ struct KernelPinPad: View {
         ScrollView {
             pinContent.frame(maxWidth: .infinity)
         }
-        .adaptiveOnChange(of: focus) { _, focused in panelFieldFocus?(focused == .code) }
-        .onDisappear { if focus == .code { panelFieldFocus?(false) } }
+        .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
     }
 
     private var pinContent: some View {

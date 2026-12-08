@@ -18,6 +18,8 @@ struct KernelHomeView: View {
     @State private var viewing: KernelEntry?
     @State private var leaving: KernelEntry?
     @State private var recents: [KernelEntry] = []
+    /// La clé des récents affichés : revenir d'un dossier sans rien changer ne relance aucune requête.
+    @State private var recentsShownFor: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -46,57 +48,16 @@ struct KernelHomeView: View {
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { opened = category }
     }
 
-    /// K3 — « Kernel » ramène à l'accueil, le nom du dossier est l'en-tête que VoiceOver annonce.
     private func folderHeader(_ category: KernelCategory) -> some View {
-        HStack {
-            Button { open(nil) } label: {
-                Label(KernelHomeCopy.back, systemImage: "chevron.backward")
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
-            }
-            Spacer(minLength: 0)
-        }
-        .overlay { Text(KernelCategoryLabel.title(category)).font(.headline).accessibilityAddTraits(.isHeader) }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.top, MeeshySpacing.sm)
+        KernelFolderHeader(title: KernelCategoryLabel.title(category)) { open(nil) }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.top, MeeshySpacing.sm)
     }
 
-    /// Les puces qui filtrent défilent ; « Réglages » reste épinglée au bout.
     private var chips: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            MeeshyChipRow(
-                KernelHomeChip.scrolling.map(chip),
-                selection: [KernelHomeChip.selected(opened: opened)],
-                label: KernelHomeCopy.chips,
-                surface: .theme,
-                size: .compact,
-                inset: MeeshySpacing.lg,
-                onChange: { _, tapped in open(tapped.opens) }
-            )
-            MeeshyChipRow(
-                KernelHomeChip.pinned.map(chip),
-                selection: [],
-                label: KernelHomeCopy.settings,
-                mode: .actions,
-                layout: .equal,
-                surface: .theme,
-                size: .compact,
-                onChange: { _, _ in },
-                onAction: { _ in settings = true }
-            )
-            .fixedSize()
-            .padding(.trailing, MeeshySpacing.lg)
-        }
-        .padding(.top, MeeshySpacing.sm)
-    }
-
-    private func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
-        let title: String
-        switch chip {
-        case .all: title = KernelHomeCopy.all
-        case .category(let category): title = KernelCategoryLabel.title(category)
-        case .settings: title = KernelHomeCopy.settings
-        }
-        return MeeshyChip(id: chip, title: title, kind: chip.isAction ? .action : .choice)
+        KernelHomeChipsBar(selected: KernelHomeChip.selected(opened: opened),
+                           onOpen: open, onSettings: { settings = true })
+            .padding(.top, MeeshySpacing.sm)
     }
 
     /// Ce qui change les récents : un compte, un dossier qui devient lisible ou change de code.
@@ -122,14 +83,26 @@ struct KernelHomeView: View {
                 }
                 .padding(.horizontal, MeeshySpacing.lg)
             }
-            HStack(spacing: MeeshySpacing.sm) {
-                MeeshyButton(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"), kind: .outline, width: .fill) { adding = true }
-                MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
+            // Aux tailles d'accessibilité, les deux libellés ne tiennent plus côte à côte : ils s'empilent
+            // plutôt que d'élargir la page au-delà du panneau. Le libellé d'un `MeeshyButton` ne passe jamais à
+            // la ligne : au-delà d'AX3, « Ajouter au Kernel » ne tient plus dans la largeur d'un iPhone (#22933).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: MeeshySpacing.sm) { addButton; exitButton }
+                VStack(spacing: MeeshySpacing.xs) { addButton; exitButton }
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.bottom, MeeshySpacing.sm)
         }
-        .task(id: recentsKey) { recents = await model.recentEntries() }
+        .task(id: recentsKey) { await loadRecents() }
+    }
+
+    private var addButton: some View {
+        MeeshyButton(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"), kind: .outline, width: .fill) { adding = true }
+    }
+
+    private var exitButton: some View {
+        MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
     }
 
     private var recentsRow: some View {
@@ -153,9 +126,110 @@ struct KernelHomeView: View {
         }
     }
 
+    private func loadRecents() async {
+        let key = recentsKey
+        guard key != recentsShownFor else { return }
+        let loaded = await model.recentEntries()
+        guard !Task.isCancelled else { return }
+        recents = loaded
+        recentsShownFor = key
+    }
+
     /// Parcourir : la visionneuse. Choisir : l'avertissement de sortie (S7), sans détour par le dossier.
     private func touch(_ entry: KernelEntry) {
         if case .pick = mode { leaving = entry } else { viewing = entry }
+    }
+}
+
+/// K3 — l'en-tête d'un dossier ouvert : « ‹ Kernel » ramène à l'accueil, le
+/// nom du dossier est l'en-tête que VoiceOver annonce. Trois colonnes (retour ·
+/// titre · réplique invisible du retour) pour un titre vraiment centré ; quand
+/// le titre n'y tient pas (nom traduit long, tailles d'accessibilité), il passe
+/// à côté du retour et se tronque, sans jamais le recouvrir.
+struct KernelFolderHeader: View {
+    let title: String
+    let onBack: () -> Void
+
+    static let backIdentifier = "kernel.folder.back"
+    static let titleIdentifier = "kernel.folder.title"
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: MeeshySpacing.sm) {
+                back
+                heading.fixedSize().frame(maxWidth: .infinity)
+                back.hidden().accessibilityHidden(true)
+            }
+            HStack(spacing: MeeshySpacing.sm) {
+                back
+                heading.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var back: some View {
+        Button(action: onBack) {
+            Label(KernelHomeCopy.back, systemImage: "chevron.backward")
+                .lineLimit(1)
+                .frame(minHeight: MeeshyControlSize.tapTarget)
+        }
+        .fixedSize()
+        .accessibilityIdentifier(Self.backIdentifier)
+    }
+
+    private var heading: some View {
+        Text(title)
+            .font(.headline)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(Self.titleIdentifier)
+    }
+}
+
+/// K2 — les puces du Kernel ouvert : celles qui filtrent défilent, « Réglages »
+/// reste ÉPINGLÉE au bout, hors du défilement, quelle que soit la largeur ou
+/// la taille du texte.
+struct KernelHomeChipsBar: View {
+    let selected: KernelHomeChip
+    let onOpen: (KernelCategory?) -> Void
+    let onSettings: () -> Void
+
+    static let settingsIdentifier = "kernel.home.settings"
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            MeeshyChipRow(
+                KernelHomeChip.scrolling.map(Self.chip),
+                selection: [selected],
+                label: KernelHomeCopy.chips,
+                surface: .theme,
+                size: .compact,
+                inset: MeeshySpacing.lg,
+                onChange: { _, tapped in onOpen(tapped.opens) }
+            )
+            MeeshyChipRow(
+                KernelHomeChip.pinned.map(Self.chip),
+                selection: [],
+                label: KernelHomeCopy.settings,
+                mode: .actions,
+                layout: .equal,
+                surface: .theme,
+                size: .compact,
+                onChange: { _, _ in },
+                onAction: { _ in onSettings() }
+            )
+            .fixedSize()
+            .padding(.trailing, MeeshySpacing.lg)
+        }
+    }
+
+    private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
+        switch chip {
+        case .all: return MeeshyChip(id: chip, title: KernelHomeCopy.all)
+        case .category(let category): return MeeshyChip(id: chip, title: KernelCategoryLabel.title(category))
+        case .settings: return MeeshyChip(id: chip, title: KernelHomeCopy.settings, accessibilityIdentifier: settingsIdentifier)
+        }
     }
 }
 
@@ -209,12 +283,23 @@ struct KernelFolderPage: View {
             KernelCategoryView(model: model, category: category, mode: mode, onBack: onBack)
                 .frame(maxHeight: .infinity)
             if KernelLockRules.isShown(for: model.mode(of: category)) && model.isReadable(category) {
-                KernelLockRulesCard()
+                KernelLockRulesFooter()
                     .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.bottom, MeeshySpacing.sm)
+                .padding(.bottom, MeeshySpacing.sm)
             }
         }
         .id(category)
+    }
+}
+
+/// Au pied d'un dossier à code propre : la carte entière quand elle tient, sinon (tailles d'accessibilité,
+/// panneau bas) elle défile, plutôt que de pousser l'en-tête du dossier hors du panneau.
+struct KernelLockRulesFooter: View {
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            KernelLockRulesCard()
+            ScrollView { KernelLockRulesCard() }
+        }
     }
 }
 

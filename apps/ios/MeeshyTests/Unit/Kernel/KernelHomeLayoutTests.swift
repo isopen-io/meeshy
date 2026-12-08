@@ -73,8 +73,8 @@ final class KernelHomeLayoutTests: XCTestCase {
     // MARK: - K2 · les puces
 
     func test_chips_planche_allThenTheFourFoldersThenSettings() {
-        XCTAssertEqual(KernelHomeChip.ordered, [.all, .category(.image), .category(.video),
-                                               .category(.document), .category(.audio), .settings])
+        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned,
+                       [.all, .category(.image), .category(.video), .category(.document), .category(.audio), .settings])
     }
 
     func test_selection_homeIsAll_anOpenedFolderIsItsChip() {
@@ -82,10 +82,162 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(KernelHomeChip.selected(opened: .document), .category(.document))
     }
 
-    func test_settings_pinnedOutOfTheScroll_theOnlyAction() {
-        XCTAssertEqual(KernelHomeChip.pinned, [.settings])
-        XCTAssertFalse(KernelHomeChip.scrolling.contains(.settings))
-        XCTAssertEqual(KernelHomeChip.ordered.filter(\.isAction), [.settings])
+    /// Le RENDU, pas la constante : sur un écran étroit et à une taille d'accessibilité, les puces qui filtrent
+    /// débordent et défilent, « Réglages » reste entière à l'écran.
+    func test_settingsChip_narrowScreenAtAccessibilitySize_staysEntirelyOnScreen() throws {
+        let width: CGFloat = 320
+        let screen = RenderedScreen(
+            KernelHomeChipsBar(selected: .all, onOpen: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
+            size: CGSize(width: width, height: 400))
+
+        let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
+
+        XCTAssertGreaterThan(settings.minX, 0)
+        XCTAssertLessThanOrEqual(settings.maxX, width)
+        screen.dismount()
+    }
+
+    /// Le Kernel ouvert entier, à la plus grande taille, à la largeur d'un iPhone : rien ne déborde du panneau —
+    /// ni « Réglages », ni « Ajouter au Kernel » (qui passent l'un sous l'autre avec « Sortir »).
+    func test_home_largestAccessibilitySize_nothingSpillsOutOfThePanel() async throws {
+        let width: CGFloat = 402
+        let model = try await Self.openedModel()
+        let screen = RenderedScreen(KernelHomeView(model: model, onExit: {}).dynamicTypeSize(.accessibility5),
+                                    size: CGSize(width: width, height: 874))
+
+        let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
+        let add = try XCTUnwrap(screen.frame(labeledPrefix: String(localized: "kernel.add")))
+
+        XCTAssertGreaterThanOrEqual(settings.minX, 0)
+        XCTAssertLessThanOrEqual(settings.maxX, width, "Réglages déborde : \(settings)")
+        XCTAssertGreaterThanOrEqual(add.minX, 0, "Ajouter au Kernel déborde : \(add)")
+        XCTAssertLessThanOrEqual(add.maxX, width, "Ajouter au Kernel déborde : \(add)")
+        try Self.keepCapture(of: screen, named: "kernel-k2-ax5")
+        screen.dismount()
+    }
+
+    /// La recette visuelle d'un témoin de disposition : la capture rendue, dans le dossier temporaire de l'hôte.
+    private static func keepCapture(of screen: RenderedScreen, named name: String) throws {
+        guard let data = screen.snapshotPNG() else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).png")
+        try data.write(to: url)
+        print("RECETTE-22450 capture : \(url.path)")
+    }
+
+    private static func openedModel() async throws -> KernelVaultModel {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey())
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant),
+                                     opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        _ = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertTrue(model.isOpen)
+        return model
+    }
+
+    // MARK: - K3 · l'en-tête d'un dossier
+
+    func test_folderHeader_shortTitle_centeredOnTheScreen() throws {
+        let width: CGFloat = 402
+        let screen = RenderedScreen(KernelFolderHeader(title: "Documents", onBack: {}).dynamicTypeSize(.large),
+                                    size: CGSize(width: width, height: 200))
+
+        let title = try XCTUnwrap(screen.frame(of: KernelFolderHeader.titleIdentifier))
+
+        XCTAssertEqual(title.midX, width / 2, accuracy: 1)
+        screen.dismount()
+    }
+
+    func test_folderHeader_longTitleAtAccessibilitySize_neverCoversTheBackButton() throws {
+        let screen = RenderedScreen(
+            KernelFolderHeader(title: "Documentos e arquivos importantes da família", onBack: {})
+                .dynamicTypeSize(.accessibility5),
+            size: CGSize(width: 320, height: 300))
+
+        let back = try XCTUnwrap(screen.frame(of: KernelFolderHeader.backIdentifier))
+        let title = try XCTUnwrap(screen.frame(of: KernelFolderHeader.titleIdentifier))
+
+        XCTAssertFalse(back.intersects(title), "le titre \(title) recouvre le retour \(back)")
+        XCTAssertLessThanOrEqual(title.maxX, 320)
+        XCTAssertGreaterThanOrEqual(back.height, MeeshyControlSize.tapTarget)
+        screen.dismount()
+    }
+
+    /// K3 dans un panneau bas, à la plus grande taille : la carte défile, l'en-tête reste à l'écran.
+    func test_folderWithRules_lowPanelAtAccessibilitySize_headerStaysOnScreen() throws {
+        let screen = RenderedScreen(
+            VStack(spacing: 8) {
+                KernelFolderHeader(title: "Musique", onBack: {})
+                Color.clear.frame(maxHeight: .infinity)
+                KernelLockRulesFooter()
+            }
+            .dynamicTypeSize(.accessibility5),
+            size: CGSize(width: 402, height: 420), hostSafeArea: false)
+
+        let back = try XCTUnwrap(screen.frame(of: KernelFolderHeader.backIdentifier))
+
+        XCTAssertGreaterThanOrEqual(back.minY, 0, "l'en-tête est poussé hors du panneau : \(back)")
+        try Self.keepCapture(of: screen, named: "kernel-k3-ax5")
+        screen.dismount()
+    }
+
+    // MARK: - Le champ alphanumérique rend la place au clavier
+
+    func test_fieldFocusReport_focusThenLeave_thePanelShrinksThenGetsItsHeightBack() {
+        let driver = FocusDriver()
+        let recorder = FocusRecorder()
+        render(FocusHarness(driver: driver, recorder: recorder))
+
+        driver.focused = true
+        pump()
+        driver.mounted = false
+        pump()
+
+        XCTAssertEqual(recorder.values, [true, false])
+    }
+
+    func test_fieldFocusReport_pageDisappearsWithoutFocus_saysNothing() {
+        let driver = FocusDriver()
+        let recorder = FocusRecorder()
+        render(FocusHarness(driver: driver, recorder: recorder))
+
+        driver.mounted = false
+        pump()
+
+        XCTAssertEqual(recorder.values, [])
+    }
+
+    private final class FocusDriver: ObservableObject {
+        @Published var focused = false
+        @Published var mounted = true
+    }
+
+    private final class FocusRecorder {
+        var values: [Bool] = []
+    }
+
+    /// Le panneau tel que la barre le monte (`ComposerPanelPageRequests`) : on lit ce qu'il RÉPOND, pas l'appel.
+    private struct FocusHarness: View {
+        @ObservedObject var driver: FocusDriver
+        let recorder: FocusRecorder
+        @State private var detent = ComposerPanelDetent.medium
+        @State private var fieldFocused = false
+
+        var body: some View {
+            ZStack {
+                Color.clear
+                if driver.mounted { Color.clear.modifier(ComposerPanelFieldFocusReport(focused: driver.focused)) }
+            }
+            .modifier(ComposerPanelPageRequests(fieldFocused: $fieldFocused, detent: $detent, reduceMotion: true))
+            .adaptiveOnChange(of: fieldFocused) { _, value in recorder.values.append(value) }
+        }
+    }
+
+    private func pump() {
+        for _ in 0..<6 {
+            window?.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
     }
 
     func test_opened_tappingAFolderChipOpensIt_tappingAllComesBackHome() {

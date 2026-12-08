@@ -63,6 +63,19 @@ extension EnvironmentValues {
     }
 }
 
+/// Un champ d'une page du panneau dit au panneau qu'il prend le clavier, puis qu'il le rend — y compris quand la
+/// page disparaît champ actif (le panneau retrouverait sinon une détente rapetissée pour rien).
+struct ComposerPanelFieldFocusReport: ViewModifier {
+    let focused: Bool
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: focused) { _, now in panelFieldFocus?(now) }
+            .onDisappear { if focused { panelFieldFocus?(false) } }
+    }
+}
+
 /// **Ce que le panneau répond à ses pages** (#22448, #22450) : un champ qui prend le clavier
 /// le rapetisse, une page qui a besoin de place (le pavé du Kernel, K1) le monte — jamais ne le baisse.
 /// Un seul site pour les deux clés, hors du type de la barre.
