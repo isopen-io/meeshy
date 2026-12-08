@@ -23,7 +23,6 @@ struct ConversationSourceView: View {
     @State private var join: SourcesJoin = .idle
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
-    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
     @Environment(\.composerPanelTint) private var tint
 
     /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
@@ -77,8 +76,7 @@ struct ConversationSourceView: View {
         }
         .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
         .task(id: searchKey) { await search(debounced: !query.trimmingCharacters(in: .whitespaces).isEmpty) }
-        .adaptiveOnChange(of: fieldFocused) { _, focused in panelFieldFocus?(focused) }
-        .onDisappear { if fieldFocused { panelFieldFocus?(false) } }
+        .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
     }
 
     @ViewBuilder private var results: some View {

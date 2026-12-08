@@ -10,6 +10,9 @@ nonisolated enum ComposerPanelDetent: Int, CaseIterable, Comparable, Sendable {
     case large
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// Une page qui a besoin de place (le pavé du Kernel, K1) monte le panneau, jamais ne le baisse.
+    func raised(to needed: ComposerPanelDetent) -> ComposerPanelDetent { max(self, needed) }
 }
 
 /// Ce que décide le relâcher de la poignée.

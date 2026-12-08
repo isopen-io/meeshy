@@ -13,21 +13,28 @@ struct KernelUnlockView: View {
     @State private var rejection = 0
     @State private var warning: String?
     @State private var confirmedLastChance = false
+    @Environment(\.composerPanelNeeds) private var panelNeeds
 
     var body: some View {
         if info.nextFailureDestroys && !confirmedLastChance {
             KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
         } else {
             KernelPinPad(
-                title: category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
-                    ?? String(localized: "kernel.unlock.title", defaultValue: "Ouvre ton Kernel"),
+                title: Self.title(category: category),
                 subtitle: Self.remaining(info) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                 warning: warning,
                 minimumLength: 6,
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
+            // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
+            .onAppear { panelNeeds?(.large) }
         }
+    }
+
+    static func title(category: KernelCategory?) -> String {
+        category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
+            ?? String(localized: "kernel.unlock.title", defaultValue: "Ton Kernel")
     }
 
     /// Une création non confirmée ne se dit jamais « la tienne » : le Kernel

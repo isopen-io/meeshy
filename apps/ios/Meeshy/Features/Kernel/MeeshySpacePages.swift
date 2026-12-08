@@ -22,6 +22,10 @@ private struct ComposerPanelFieldFocusKey: EnvironmentKey {
     static let defaultValue: ((Bool) -> Void)? = nil
 }
 
+private struct ComposerPanelNeedsKey: EnvironmentKey {
+    static let defaultValue: ((ComposerPanelDetent) -> Void)? = nil
+}
+
 private struct ComposerPanelTintKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
@@ -45,10 +49,49 @@ extension EnvironmentValues {
         set { self[ComposerPanelFieldFocusKey.self] = newValue }
     }
 
+    /// Une page du panneau a besoin d'une hauteur (le pavé du Kernel, K1) : le panneau y monte, jamais ne descend.
+    /// `nil` hors du panneau (feuille Sources, Réglages).
+    var composerPanelNeeds: ((ComposerPanelDetent) -> Void)? {
+        get { self[ComposerPanelNeedsKey.self] }
+        set { self[ComposerPanelNeedsKey.self] = newValue }
+    }
+
     /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
     var composerPanelTint: Color? {
         get { self[ComposerPanelTintKey.self] }
         set { self[ComposerPanelTintKey.self] = newValue }
+    }
+}
+
+/// Un champ d'une page du panneau dit au panneau qu'il prend le clavier, puis qu'il le rend — y compris quand la
+/// page disparaît champ actif (le panneau retrouverait sinon une détente rapetissée pour rien).
+struct ComposerPanelFieldFocusReport: ViewModifier {
+    let focused: Bool
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: focused) { _, now in panelFieldFocus?(now) }
+            .onDisappear { if focused { panelFieldFocus?(false) } }
+    }
+}
+
+/// **Ce que le panneau répond à ses pages** (#22448, #22450) : un champ qui prend le clavier
+/// le rapetisse, une page qui a besoin de place (le pavé du Kernel, K1) le monte — jamais ne le baisse.
+/// Un seul site pour les deux clés, hors du type de la barre.
+struct ComposerPanelPageRequests: ViewModifier {
+    @Binding var fieldFocused: Bool
+    @Binding var detent: ComposerPanelDetent
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.composerPanelFieldFocus) { focused in
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { fieldFocused = focused }
+            }
+            .environment(\.composerPanelNeeds) { needed in
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { detent = detent.raised(to: needed) }
+            }
     }
 }
 

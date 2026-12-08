@@ -47,6 +47,13 @@ struct KernelIncoming: Identifiable {
     var source: String?
 }
 
+/// Un récent ouvert hors du fil principal : sa ligne, son manifeste, sa vignette décodée.
+nonisolated struct KernelOpenedRecent: Sendable {
+    let row: KernelItemRow
+    let manifest: KernelManifest
+    let image: UIImage?
+}
+
 extension KernelVaultModel {
 
     // MARK: - Lister (N8)
@@ -72,8 +79,77 @@ extension KernelVaultModel {
             decoded.forEach { thumbnails.store($0.image, for: $0.id) }
             setEntries(collected, for: category)
         } catch {
-            guard epoch == startedAt else { return }
+            guard epoch == startedAt, !Self.isCancellation(error) else { return }
             handle(error)
+        }
+    }
+
+    // MARK: - Récents (K2)
+
+    /// K2 — les derniers éléments gardés. UNE page par dossier, demandée à
+    /// tous les dossiers EN MÊME TEMPS (la passerelle sert les plus récents
+    /// d'abord), et seuls les `limit` retenus sont déchiffrés et décodés, hors
+    /// du fil principal. Rien n'est écrit dans `entries` : ouvrir un dossier le
+    /// liste en entier, comme avant. Un dossier qui échoue n'efface pas les
+    /// autres ; une annulation (la vue part) ne publie aucune erreur.
+    func recentEntries(limit: Int = KernelRecents.limit) async -> [KernelEntry] {
+        let startedAt = epoch
+        do {
+            let token = try session()
+            let folders = KernelRecents.folders(readable: { isReadable($0) }, mode: { mode(of: $0) })
+            let pages = await Self.firstPages(of: folders, service: service, session: token)
+            guard epoch == startedAt else { return [] }
+            if pages.rows.isEmpty, let failure = pages.failures.first(where: { !Self.isCancellation($0) }) {
+                handle(failure)
+                return []
+            }
+            let chosen = KernelRecents.latest(pages.rows, limit: limit)
+            var keys: [KernelCategory: SymmetricKey] = [:]
+            for category in Set(chosen.map(\.category)) { keys[category] = try key(for: category) }
+            let opened = await Self.openRecents(chosen, keys: keys)
+            guard epoch == startedAt else { return [] }
+            opened.forEach { if let image = $0.image { thumbnails.store(image, for: $0.row.id) } }
+            return opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
+        } catch {
+            guard epoch == startedAt, !Self.isCancellation(error) else { return [] }
+            handle(error)
+            return []
+        }
+    }
+
+    /// La première page de chaque dossier, toutes en parallèle : les lignes servies, et les échecs à part.
+    nonisolated private static func firstPages(of folders: [KernelCategory], service: any KernelServiceProviding,
+                                               session: String) async -> (rows: [KernelItemRow], failures: [Error]) {
+        await withTaskGroup(of: Result<[KernelItemRow], Error>.self) { group in
+            for category in folders {
+                group.addTask {
+                    do { return .success(try await service.items(category: category, cursor: nil, session: session).items) }
+                    catch { return .failure(error) }
+                }
+            }
+            var rows: [KernelItemRow] = []
+            var failures: [Error] = []
+            for await result in group {
+                switch result {
+                case .success(let page): rows += page
+                case .failure(let error): failures.append(error)
+                }
+            }
+            return (rows, failures)
+        }
+    }
+
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError { return urlError.code == .cancelled }
+        return false
+    }
+
+    @concurrent nonisolated private static func openRecents(_ rows: [KernelItemRow],
+                                                            keys: [KernelCategory: SymmetricKey]) async -> [KernelOpenedRecent] {
+        rows.compactMap { row in
+            guard let key = keys[row.category], let manifest = try? manifest(of: row, categoryKey: key) else { return nil }
+            return KernelOpenedRecent(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:)))
         }
     }
 
