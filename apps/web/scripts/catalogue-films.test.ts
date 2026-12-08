@@ -13,8 +13,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { strFromU8, unzipSync } from 'fflate';
-
+import { judgeOpenedFilm, openPackedFilm } from './sticker-lottie/film-format';
 import { filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
@@ -43,16 +42,42 @@ const entryOf = <T,>(shelf: Readonly<Record<string, Readonly<Record<string, T>>>
 
 type Marker = { readonly cm: string; readonly tm: number };
 type Animation = { readonly fr: number; readonly ip: number; readonly op: number; readonly markers?: readonly Marker[] };
-const animationOf = (key: string): Animation => {
-  const entries = unzipSync(new Uint8Array(readFileSync(join(CATALOGUE, 'films', `${key}.lottie`))));
-  const path = Object.keys(entries).find((name) => name.startsWith('animations/'));
-  if (path === undefined || entries['manifest.json'] === undefined) throw new Error(`${key} : paquet dotLottie incomplet`);
-  return JSON.parse(strFromU8(entries[path] as Uint8Array)) as Animation;
+type FilmReading = {
+  readonly key: string;
+  readonly bytes: number;
+  readonly digest: string;
+  /** `null` : le paquet n'a pas la forme d'un dotLottie de l'exporteur. */
+  readonly timing: { readonly fr: number; readonly ip: number; readonly op: number; readonly loopMark: number } | null;
+  readonly refusal: string | null;
+};
+
+/**
+ * Chaque film est lu, ouvert et jugé UNE fois, et chaque témoin relit ce qui
+ * en a été retenu : ouvrir deux mille films coûte des secondes, et la suite du
+ * web n'en a pas à donner deux fois.
+ */
+const readFilm = (key: string): FilmReading => {
+  const packed = new Uint8Array(readFileSync(join(CATALOGUE, 'films', `${key}.lottie`)));
+  const opened = openPackedFilm(packed);
+  const animation = opened?.animation as Animation | undefined;
+  const [refusal] = judgeOpenedFilm(opened, packed.length);
+  return {
+    key,
+    bytes: packed.byteLength,
+    digest: filmDigest(packed),
+    timing:
+      animation === undefined
+        ? null
+        : { fr: animation.fr, ip: animation.ip, op: animation.op, loopMark: animation.markers?.find((marker) => marker.cm === 'boucle')?.tm ?? 0 },
+    refusal: refusal === undefined ? null : `${refusal.reason} ${refusal.path}`,
+  };
 };
 
 const drawings = filesOf(join(CATALOGUE, 'svg'), '.svg');
 const filmed = keysOf(index.films);
 const missing = keysOf(index.sans);
+const onDisk = new Set(filesOf(join(CATALOGUE, 'films'), '.lottie'));
+const readings: readonly FilmReading[] = filmed.filter((key) => onDisk.has(key)).map(readFilm);
 
 describe('les films du catalogue de stickers', () => {
   test('le catalogue a été tourné (le témoin ne passe pas à vide)', () => {
@@ -80,21 +105,27 @@ describe('les films du catalogue de stickers', () => {
   });
 
   test('chaque film de l’index est sur le disque, et aucun film n’y traîne sans index', () => {
-    expect([...filesOf(join(CATALOGUE, 'films'), '.lottie')].sort()).toEqual([...filmed].sort());
+    expect([...onDisk].sort()).toEqual([...filmed].sort());
+    expect(readings.length).toBe(filmed.length);
   });
 
   test('chaque film est un dotLottie lisible, à la cadence de l’index, dont la boucle commence dans le film', () => {
-    const broken = filmed.filter((key) => {
-      const animation = animationOf(key);
-      const loopFrom = entryOf(index.films, key)?.[1] ?? -1;
-      const marked = animation.markers?.find((marker) => marker.cm === 'boucle')?.tm ?? 0;
-      return animation.fr !== index.fps || animation.ip !== 0 || loopFrom < 0 || loopFrom >= animation.op || marked !== loopFrom;
-    });
+    const broken = readings
+      .filter(({ key, timing }) => {
+        const loopFrom = entryOf(index.films, key)?.[1] ?? -1;
+        return timing === null || timing.fr !== index.fps || timing.ip !== 0 || loopFrom < 0 || loopFrom >= timing.op || timing.loopMark !== loopFrom;
+      })
+      .map(({ key }) => key);
     expect(broken).toEqual([]);
   });
 
+  test('chaque film est écrit dans le vocabulaire du format ouvert : ni coordonnée vide, ni clé inconnue, ni ressource (#22930)', () => {
+    const refused = readings.flatMap(({ key, refusal }) => (refusal === null ? [] : [`${key} : ${refusal}`]));
+    expect(refused).toEqual([]);
+  });
+
   test('chaque film porte l’empreinte que l’index annonce (celle qu’un client vérifie)', () => {
-    const altered = filmed.filter((key) => filmDigest(new Uint8Array(readFileSync(join(CATALOGUE, 'films', `${key}.lottie`)))) !== entryOf(index.films, key)?.[2]);
+    const altered = readings.filter(({ key, digest }) => digest !== entryOf(index.films, key)?.[2]).map(({ key }) => key);
     expect(altered).toEqual([]);
   });
 
@@ -110,8 +141,7 @@ describe('les films du catalogue de stickers', () => {
   });
 
   test('un film reste léger, et le catalogue de films tient dans son budget', () => {
-    const sizes = filmed.map((key) => [key, readFileSync(join(CATALOGUE, 'films', `${key}.lottie`)).byteLength] as const);
-    expect(sizes.filter(([, bytes]) => bytes > FILM_BUDGET).map(([key]) => key)).toEqual([]);
-    expect(sizes.reduce((sum, [, bytes]) => sum + bytes, 0)).toBeLessThan(CATALOGUE_BUDGET);
+    expect(readings.filter(({ bytes }) => bytes > FILM_BUDGET).map(({ key }) => key)).toEqual([]);
+    expect(readings.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThan(CATALOGUE_BUDGET);
   });
 });

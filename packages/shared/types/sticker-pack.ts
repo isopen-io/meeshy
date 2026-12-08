@@ -39,6 +39,7 @@ import {
   type PackStatus,
   type PackSummaryBase,
 } from './content-pack.js';
+import type { StickerPackFilm } from './sticker-pack-asset.js';
 
 export const STICKER_KINDS = ['static', 'cinematic', 'instant'] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
@@ -111,6 +112,11 @@ export type StickerPackItemManifest = {
   /** Le nom du fichier joint à la proposition. */
   readonly asset: string;
   readonly zones?: readonly StickerTextZone[];
+  /**
+   * Le nom du fichier joint qui porte le FILM de ce sticker (#22860) : le JSON de son animation,
+   * jugé par `judgeStickerFilm`. Réservé au genre « cinematic » ; l'image reste son affiche.
+   */
+  readonly film?: string;
 };
 
 export type StickerPackManifest = {
@@ -152,6 +158,7 @@ const itemSchema = z.object({
   kind: z.enum(STICKER_KINDS),
   asset: text(120),
   zones: z.optional(z.array(zoneSchema).check(z.maxLength(L.maxZones))),
+  film: z.optional(text(120)),
 });
 
 const manifestSchema = z.object({
@@ -179,7 +186,8 @@ export type StickerPackProblemCode =
   | 'font-range'
   | 'default-too-long'
   | 'default-overflows'
-  | 'longest-overflows';
+  | 'longest-overflows'
+  | 'film-forbidden';
 
 export type StickerPackProblem = { readonly path: string; readonly code: StickerPackProblemCode };
 
@@ -208,7 +216,18 @@ function zoneProblems(zone: StickerTextZone, path: string): readonly StickerPack
   return problems;
 }
 
-function itemProblems(item: StickerPackItemManifest, path: string): readonly StickerPackProblem[] {
+/** Un film fait bouger un « cinématique » ; un fixe ne bouge pas, et un Instant écrit son texte sur une image. */
+const filmProblems = (item: StickerPackItemManifest, path: string): readonly StickerPackProblem[] =>
+  item.film !== undefined && item.kind !== 'cinematic' ? [{ path: `${path}.film`, code: 'film-forbidden' }] : [];
+
+/** Chaque fichier joint d'une proposition, image ou film, avec l'endroit du manifeste qui le nomme. */
+const attachedFiles = (items: readonly StickerPackItemManifest[]): readonly { readonly name: string; readonly path: string }[] =>
+  items.flatMap((item, i) => [
+    { name: item.asset, path: `items.${i}.asset` },
+    ...(item.film === undefined ? [] : [{ name: item.film, path: `items.${i}.film` }]),
+  ]);
+
+function zoneAndTextProblems(item: StickerPackItemManifest, path: string): readonly StickerPackProblem[] {
   const zones = item.zones ?? [];
   if (item.kind !== 'instant') return zones.length > 0 ? [{ path: `${path}.zones`, code: 'zones-forbidden' }] : [];
   if (zones.length === 0) return [{ path: `${path}.zones`, code: 'zones-required' }];
@@ -218,6 +237,11 @@ function itemProblems(item: StickerPackItemManifest, path: string): readonly Sti
   );
   return [...slots, ...crossing, ...zones.flatMap((zone, i) => zoneProblems(zone, `${path}.zones.${i}`))];
 }
+
+const itemProblems = (item: StickerPackItemManifest, path: string): readonly StickerPackProblem[] => [
+  ...zoneAndTextProblems(item, path),
+  ...filmProblems(item, path),
+];
 
 /**
  * Valide un manifeste de pack — la MÊME fonction dans l'éditeur web (le tiers
@@ -230,10 +254,11 @@ export function validateStickerPackManifest(input: unknown): StickerPackValidati
     return { ok: false, problems: parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), code: 'invalid' as const })) };
   }
   const manifest: StickerPackManifest = parsed.data;
+  const files = attachedFiles(manifest.items);
   const problems: readonly StickerPackProblem[] = [
     ...(isReservedStickerPackSlug(manifest.slug) ? [{ path: 'slug', code: 'reserved-slug' as const }] : []),
     ...duplicates(manifest.items.map((item) => item.key)).map((i) => ({ path: `items.${i}.key`, code: 'duplicate-key' as const })),
-    ...duplicates(manifest.items.map((item) => item.asset)).map((i) => ({ path: `items.${i}.asset`, code: 'duplicate-asset' as const })),
+    ...duplicates(files.map((file) => file.name)).map((i) => ({ path: (files[i] as (typeof files)[number]).path, code: 'duplicate-asset' as const })),
     ...manifest.items.flatMap((item, i) => itemProblems(item, `items.${i}`)),
   ];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, manifest };
@@ -350,7 +375,18 @@ export type StickerPackItem = {
   readonly width: number;
   readonly height: number;
   readonly zones: readonly StickerTextZone[];
+  /**
+   * Le film de ce sticker (#22860, additif) : un `.lottie` empaqueté par la passerelle depuis l'animation
+   * qu'elle a jugée. Absent ⇒ le client affiche l'image, qui reste l'affiche et le repli du film.
+   */
+  readonly film?: StickerPackItemFilm;
 };
+
+/**
+ * `fileUrl` sert le film par l'ancien chemin, lisible avant la publication ; `src` l'adresse dans le magasin
+ * `GET /api/v1/pack-assets/<src>` et n'est annoncé qu'une fois le pack publié, comme `asset` pour l'image.
+ */
+export type StickerPackItemFilm = Omit<StickerPackFilm, 'src'> & { readonly fileUrl: string; readonly src?: string };
 
 /**
  * La projection `sticker` du résumé du moteur (`PackSummaryBase`), plus ses

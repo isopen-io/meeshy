@@ -42,7 +42,7 @@ public struct MeeStickerFilmView: View {
     }
 
     /// La définition de l'image fixe d'une case de la feuille.
-    public static let gridPixelCap = 180
+    public static let gridPixelCap = StickerSheetGrid.stillPixelFloor
 
     /// Le temps qu'une case reste à l'écran avant que son film se monte.
     static let filmDelayMilliseconds = 150

@@ -269,4 +269,46 @@ struct StickerFilmStoreTests {
         #expect(!FileManager.default.fileExists(atPath: old.url.path))
         #expect(await store.film(forTemplateId: "cat.animes.duo-calin") == nil)
     }
+
+    // MARK: - L'index, pour qui liste les stickers
+
+    @Test("l'index dit quels stickers ont un film, sans télécharger aucun film")
+    func tellsWhichStickersHaveAFilm() async throws {
+        let server = Server(index: Self.index(["duo-calin": (48, Self.calin)]), films: ["duo-calin": Self.calin])
+        let store = Self.store(server)
+
+        let index = try #require(await store.filmIndex())
+
+        #expect(index.hasFilm(templateId: "cat.animes.duo-calin"))
+        #expect(!index.hasFilm(templateId: "cat.animes.soleil"))
+        #expect(!index.hasFilm(templateId: "mee.coeur"))
+        #expect(!index.hasFilm(templateId: nil))
+        #expect(await server.indexCalls == 1)
+        #expect(await server.filmCalls == 0)
+    }
+
+    @Test("la copie de l'index répond au lancement suivant, sans réseau")
+    func servesTheStoredIndexAfterRelaunch() async throws {
+        let directory = Self.freshDirectory()
+        let clock = Clock()
+        let server = Server(index: Self.index(["duo-calin": (48, Self.calin)]))
+        _ = await Self.store(server, directory: directory, clock: clock).filmIndex()
+        await server.serve(index: nil)
+
+        let relaunched = Self.store(server, directory: directory, clock: clock)
+        let index = try #require(await relaunched.filmIndex())
+
+        #expect(index.count == 1)
+        #expect(await server.indexCalls == 1)
+    }
+
+    @Test("sans copie ni réseau, il n'y a pas d'index, et la relecture ne martèle pas")
+    func hasNoIndexWithoutCopyNorNetwork() async {
+        let server = Server(index: nil)
+        let store = Self.store(server)
+
+        #expect(await store.filmIndex() == nil)
+        #expect(await store.filmIndex() == nil)
+        #expect(await server.indexCalls == 1)
+    }
 }

@@ -7268,11 +7268,22 @@ model StickerPackItem {
   /// `StickerTextZone[]` d'un Instant, validées à la proposition
   zones     Json?
   position  Int
+  /// Le FILM de ce sticker (#22860) : un `.lottie` écrit par la passerelle depuis l'animation
+  /// qu'elle a jugée (`judgeStickerFilm`). Absent ⇒ le sticker n'a que son image, qui reste
+  /// l'affiche et le repli du film.
+  filmPath     String?
+  /// SHA-256 (hex) du `.lottie` gardé — son adresse `GET /api/v1/pack-assets/<sha16>.lottie`
+  filmSha256   String?
+  filmBytes    Int?
+  filmFrames   Int?
+  /// L'image où la boucle du film commence : 0, ou la fin de l'entrée d'une fusion
+  filmLoopFrom Int?
 
   pack StickerPack @relation(fields: [packId], references: [id], onDelete: Cascade)
 
   @@unique([packId, key])
   @@index([sha256])
+  @@index([filmSha256])
 }
 
 /// Un pack d'APPARENCE proposé par un vendeur tiers (#10709) : fonds, contours ou bannières.

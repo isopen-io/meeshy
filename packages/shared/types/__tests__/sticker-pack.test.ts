@@ -166,3 +166,35 @@ describe('pack template id', () => {
     expect(stickerPackTemplateId('x'.repeat(STICKER_PACK_LIMITS.maxSlugLength), 'y'.repeat(STICKER_PACK_LIMITS.maxKeyLength)).length).toBeLessThanOrEqual(64);
   });
 });
+
+describe('le film d’un sticker de pack (#22860)', () => {
+  const cinematic = (key: string, over: Record<string, unknown> = {}) => item(key, { kind: 'cinematic', ...over });
+
+  it('admet un film sur un sticker cinématique, à côté de son image', () => {
+    const result = validateStickerPackManifest(manifest({ items: [item('a'), cinematic('b', { film: 'b.json' }), item('c')] }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.manifest.items[1]?.film).toBe('b.json');
+    expect(result.manifest.items[0]).not.toHaveProperty('film');
+  });
+
+  it('refuse un film sur un fixe et sur un Instant : seul un cinématique bouge par son film', () => {
+    expect(codes(manifest({ items: [item('a', { film: 'a.json' }), item('b', { kind: 'instant', zones: [zone()], film: 'b.json' }), item('c')] }))).toEqual([
+      'items.0.film:film-forbidden',
+      'items.1.film:film-forbidden',
+    ]);
+  });
+
+  it('refuse un film qui prend le nom d’un autre fichier joint, image ou film', () => {
+    expect(codes(manifest({ items: [cinematic('a', { film: 'a.png' }), cinematic('b', { film: 'film.json' }), cinematic('c', { film: 'film.json' })] }))).toEqual([
+      'items.0.film:duplicate-asset',
+      'items.2.film:duplicate-asset',
+    ]);
+    expect(codes(manifest({ items: [cinematic('a', { film: 'b.png' }), cinematic('b'), cinematic('c')] }))).toEqual(['items.1.asset:duplicate-asset']);
+  });
+
+  it('refuse un nom de film vide ou démesuré', () => {
+    expect(codes(manifest({ items: [cinematic('a', { film: ' ' }), item('b'), item('c')] }))).toEqual(['items.0.film:invalid']);
+    expect(codes(manifest({ items: [cinematic('a', { film: 'x'.repeat(121) }), item('b'), item('c')] }))).toEqual(['items.0.film:invalid']);
+  });
+});

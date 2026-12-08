@@ -83,3 +83,54 @@ describe('parsePathData — un tracé SVG devient des sous-tracés de Bézier Lo
     expect(() => parsePathData('M0 0 X1 1 2 2')).toThrow(/X/);
   });
 });
+
+const numbersOf = (d: string): readonly number[] =>
+  parsePathData(d).flatMap((shape) => [...shape.vertices, ...shape.inTangents, ...shape.outTangents].flat());
+
+describe('parsePathData — une donnée mal formée s’arrête là où le navigateur s’arrête (#22930)', () => {
+  test('un nombre seul devant la commande suivante arrête le tracé au dernier segment complet', () => {
+    const [shape, ...others] = parsePathData('M0 0 l10 0 0 10 5 a4 4 0 0 1 8 8 h20');
+    expect(others).toHaveLength(0);
+    expect(shape?.vertices).toEqual([[0, 0], [10, 0], [10, 10]]);
+  });
+
+  test('la donnée du catalogue qui écrivait des coordonnées vides ne rend plus que des nombres', () => {
+    const d = 'M248,121.5a15.7,15.7,0,0,1-11.2,15l-.2-78,21.8-21.8,78-.06.2a15.7,15.7,0,0,1-15,11.2h-.3a15.7,15.7,0,0,1-15-10.6Z';
+    const [shape] = parsePathData(d);
+    expect(shape?.vertices).toHaveLength(5);
+    expect(numbersOf(d).every(Number.isFinite)).toBe(true);
+  });
+
+  const TRUNCATED_DATA: readonly (readonly [string, string])[] = [
+    ['une ligne à qui il manque une coordonnée', 'M0 0 L10 0 L20'],
+    ['une cubique incomplète', 'M0 0 L10 0 C1 2 3 4 5'],
+    ['une quadratique incomplète', 'M0 0 L10 0 Q1 2 3'],
+    ['un arc incomplet', 'M0 0 L10 0 A4 4 0 0 1 8'],
+    ['un arc dont un drapeau n’en est pas un', 'M0 0 L10 0 A4 4 0 2 1 8 8'],
+    ['un arc qui finit sur ses drapeaux', 'M0 0 L10 0 A4 4 0 0'],
+  ];
+
+  TRUNCATED_DATA.forEach(([label, d]) => {
+    test(`${label} ne laisse que ce qui la précède`, () => {
+      const [shape] = parsePathData(d);
+      expect(shape?.vertices).toEqual([[0, 0], [10, 0]]);
+      expect(numbersOf(d).every(Number.isFinite)).toBe(true);
+    });
+  });
+
+  test('un départ incomplet ne dessine rien', () => {
+    expect(parsePathData('M5')).toEqual([]);
+  });
+
+  test('un arc de rayon nul est une ligne droite, comme le dit la norme', () => {
+    const [shape] = parsePathData('M0 0 A0 5 0 0 1 10 10 L20 10');
+    expect(shape?.vertices).toEqual([[0, 0], [10, 10], [20, 10]]);
+    expect(numbersOf('M0 0 A0 5 0 0 1 10 10 L20 10').every(Number.isFinite)).toBe(true);
+  });
+
+  test('un arc qui revient à son point de départ ne dessine rien', () => {
+    const [shape] = parsePathData('M10 10 A5 5 0 0 1 10 10 L20 10');
+    expect(shape?.vertices).toEqual([[10, 10], [20, 10]]);
+    expect(numbersOf('M10 10 A5 5 0 0 1 10 10 L20 10').every(Number.isFinite)).toBe(true);
+  });
+});

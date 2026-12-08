@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
+  STICKER_COMBINATION_REFUSALS,
   stickerCombinationTable,
   stickerCombinationsOfCatalogue,
   stickerFusionTemplateOf,
@@ -7,7 +10,70 @@ import {
   stickerTemplatesCompleting,
   type StickerCombination,
 } from '../utils/sticker-combinations';
-import { awaitedStickerHalf, resolveStickerPairings, type StickerPairingMessage } from '../utils/sticker-pairing';
+import { awaitedStickerHalf, resolveStickerPairings, type StickerHalf, type StickerPairingMessage } from '../utils/sticker-pairing';
+
+type TableVector = {
+  readonly _label: string;
+  readonly input: readonly StickerCombination[];
+  readonly expected: {
+    readonly admitted: readonly string[];
+    readonly refused: readonly (readonly [string, string])[];
+    readonly halves: Readonly<Record<string, readonly StickerHalf[]>>;
+  };
+};
+type FusionVector = {
+  readonly _label: string;
+  readonly input: { readonly combinations: readonly StickerCombination[]; readonly key: string };
+  readonly expected: string | null;
+};
+type CompletingVector = {
+  readonly _label: string;
+  readonly input: { readonly combinations: readonly StickerCombination[]; readonly complements: readonly StickerHalf[] };
+  readonly expected: readonly string[];
+};
+type CatalogueVector = {
+  readonly _label: string;
+  readonly input: readonly { readonly id: string; readonly u?: { readonly key: string; readonly role: 'a' | 'b' | 'fusion' } }[];
+  readonly expected: readonly StickerCombination[];
+};
+
+const VECTORS = JSON.parse(
+  readFileSync(join(__dirname, '..', 'fixtures', 'sticker-combinations', 'sticker-combinations.vectors.json'), 'utf8'),
+) as {
+  readonly tables: readonly TableVector[];
+  readonly fusions: readonly FusionVector[];
+  readonly completing: readonly CompletingVector[];
+  readonly catalogue: readonly CatalogueVector[];
+};
+
+describe('les vecteurs partagés (fixtures/sticker-combinations), que Swift rejoue', () => {
+  it('existent, et couvrent chaque refus', () => {
+    expect(VECTORS.tables.length).toBeGreaterThanOrEqual(12);
+    expect(VECTORS.catalogue.length).toBeGreaterThanOrEqual(7);
+    const reasons = new Set(VECTORS.tables.flatMap((vector) => vector.expected.refused.map(([, reason]) => reason)));
+    expect([...reasons].sort()).toEqual([...STICKER_COMBINATION_REFUSALS].sort());
+  });
+
+  it.each(VECTORS.tables.map((vector) => [vector._label, vector] as const))('table : %s', (_label, vector) => {
+    const table = stickerCombinationTable(vector.input);
+    expect(table.combinations.map((combination) => combination.key)).toEqual(vector.expected.admitted);
+    expect(table.refused.map(({ combination, reason }) => [combination.key, reason])).toEqual(vector.expected.refused);
+    expect(Object.fromEntries(table.halves)).toEqual(vector.expected.halves);
+  });
+
+  it.each(VECTORS.fusions.map((vector) => [vector._label, vector] as const))('fusion : %s', (_label, vector) => {
+    expect(stickerFusionTemplateOf(stickerCombinationTable(vector.input.combinations), vector.input.key)).toBe(vector.expected);
+  });
+
+  it.each(VECTORS.completing.map((vector) => [vector._label, vector] as const))('compléments : %s', (_label, vector) => {
+    const table = stickerCombinationTable(vector.input.combinations);
+    expect(stickerTemplatesCompleting(table, vector.input.complements)).toEqual(vector.expected);
+  });
+
+  it.each(VECTORS.catalogue.map((vector) => [vector._label, vector] as const))('catalogue : %s', (_label, vector) => {
+    expect(stickerCombinationsOfCatalogue(vector.input)).toEqual(vector.expected);
+  });
+});
 
 const CALIN: StickerCombination = {
   key: 'calin',
