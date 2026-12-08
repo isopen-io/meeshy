@@ -121,7 +121,7 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
     /// `.isMounted(` ne peut pas matcher.
     func test_versionFlag_sharesTheReactionsLine_flagFirst_notInsideTheTextBlock() throws {
         let code = try stripped(rowPath)
-        guard let rowStart = code.range(of: "private var flagAndReactionsRow") else {
+        guard let rowStart = code.range(of: "var flagAndReactionsRow") else {
             return XCTFail("`flagAndReactionsRow` introuvable — drapeau + réactions vivent sur LA MÊME ligne, en bas de la rangée")
         }
         let rowBody = String(code[rowStart.lowerBound...].prefix(1400))
