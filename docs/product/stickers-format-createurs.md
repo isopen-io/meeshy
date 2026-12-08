@@ -174,6 +174,8 @@ Un film admis est servi avec son sticker, dans un champ `film` que les anciennes
 | `sha256`, `bytes` | l'empreinte et le poids du paquet ; une application vérifie l'empreinte après téléchargement |
 | `frames`, `loopFrom` | la durée du film et l'image où sa boucle commence |
 
+**iOS joue ce film (#22862).** Il ne lit que le film d'un pack publié, par `src` : il le télécharge une fois, vérifie l'empreinte entière (`sha256`), le garde sur l'appareil sous son nom d'empreinte, et le joue dans la feuille et dans le fil à la place de l'image, qui reste son affiche. Un film dont les octets ne sont pas ceux annoncés, ou plus lourd que quatre fois la borne d'un film de créateur, ne se joue pas. Détail : `docs/product/stickers-a-deux.md` § « Les packs de créateurs dans iOS ».
+
 Le film suit le compte qui l'a proposé : il sort dans son export, et part avec une proposition non publiée quand le compte est effacé.
 
 ## Ce que la loi ne juge pas, et qui le juge

@@ -177,6 +177,16 @@ Ce que la page règle :
 - Un sticker n'est offert que s'il a son **film** : la case le joue, et l'image qui part est l'image de repos de ce film. Sous « Réduire les animations », la case montre cette image.
 - Les sources : `StickerCatalogueSource`, `StickerCatalogueListing` et `StickerComplementInvitation` (`apps/ios/Meeshy/Features/Main/Components/StickerCatalogueSource.swift`), `StickerComplementReply` (`StickerCataloguePick.swift`).
 
+### Les packs de créateurs dans iOS (#22861, #22862)
+
+iOS lit les deux tables de combinaisons et les réunit en une : celle du catalogue Meeshy d'abord, puis celle des packs publiés, que la passerelle sert aux comptes inscrits. À clé ou à paire égale, la combinaison du catalogue tient. Les deux se gardent sur l'appareil : une conversation s'ouvre avec ses fusions déjà en place, et la table relue arrive ensuite.
+
+- **La fusion d'un créateur se montre sans posséder son pack.** La table apporte le sticker entier avec la combinaison (`fusionItem`) : son image, et son film s'il en a un. La ligne dessine l'image tout de suite, puis le film la remplace. Une combinaison servie sans son sticker entier n'est pas jouée : les deux moitiés restent deux stickers, comme chez un client plus ancien.
+- **Un sticker de pack joue son film**, dans la feuille comme dans le fil. Le film est nommé par l'empreinte de ses octets : iOS le télécharge une fois, vérifie l'empreinte entière, et le garde. Un film altéré ne se joue pas ; le sticker reste son image. Seul le film d'un pack **publié** se lit (`GET /api/v1/pack-assets/<empreinte>.lottie`). Sous « Réduire les animations », l'image reste.
+- **La feuille s'ouvre où attend le complément.** Si un sticker du catalogue complète la moitié ouverte, la page « Meeshy » passe devant. Sinon, la feuille s'ouvre sur le premier pack installé qui porte un complément, et ce pack présente ses compléments en premier.
+- Ce qui manque encore : le complément choisi dans l'onglet d'un pack ne part pas en réponse à sa moitié (#23048) ; rien n'est proposé quand le pack du complément n'est pas installé (#23049) ; la table des créateurs se relit en entier toutes les six heures (#23050).
+- Les sources : `StickerCombinationCenter` (`apps/ios/Meeshy/Features/Main/Services/`), `StickerCombinationStore.creators`, `StickerPackFilmStore` et `StickerFilmSources` (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/`), `StickerPackFilmView` (`packages/MeeshySDK/Sources/MeeshyUI/Story/`).
+
 ## L'animation
 
 - La fusion est un film à deux temps : une **entrée**, jouée une fois, où les deux moitiés se rejoignent, puis une **boucle**.
@@ -212,4 +222,5 @@ Ces points sont des décisions de produit, portées par l'issue #22876, qui fait
 | la table des packs publiés, servie aux lecteurs | `GET /api/v1/sticker-combinations` (`services/gateway/src/routes/sticker-combinations.ts`, `services/gateway/src/services/packs/stickerPackCombinations.ts`) |
 | la taille en conversation | `packages/shared/utils/sticker-size.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerSize.swift` |
 | ce que le fil iOS pose | `apps/ios/Meeshy/Features/Main/Views/StickerFusionPlacement.swift` |
+| ce qu'iOS lit des packs de créateurs | `StickerCombinationStore.creators`, `StickerPackFilmStore` (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/`), `StickerCombinationCenter` (`apps/ios/Meeshy/Features/Main/Services/`) |
 | les films, dont ceux des fusions | `apps/web/public/stickers/catalogue/films/`, index `films.json` |
