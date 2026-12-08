@@ -94,7 +94,8 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meo', dir: 'meo', render: 'mee', stage: 'stable' },
   { slug: 'mee-et-meo', dir: 'mee-et-meo', render: 'mee', stage: 'stable' },
   { slug: 'meeshy-animes', dir: 'animes', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-moqueurs', dir: 'moqueurs', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-moqueurs', dir: 'moqueurs', render: 'svg', stage: 'stable', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
+  { slug: 'meeshy-moqueurs-dessins', dir: 'moqueurs-dessins', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
@@ -178,11 +179,40 @@ export function stickerCatalogueIdOf(templateId: string | undefined): string | n
   return ID_PATTERN.test(id) ? id : null;
 }
 
-/** L'adresse du SVG d'un sticker servi tel quel ; `null` pour un Mee, que le client redessine. */
-export function stickerCatalogueAssetPath(entry: Pick<StickerCatalogueEntry, 'id' | 'r'>): string | null {
+const drawnInOf = (dir: string): readonly StickerCatalogueLanguage[] | null => {
+  const pack = STICKER_CATALOGUE_PACKS.find((candidate) => candidate.dir === dir);
+  return pack !== undefined && 'drawnIn' in pack ? pack.drawnIn : null;
+};
+
+const primaryLanguage = (language: string): string => language.toLowerCase().split(/[-_]/)[0] ?? '';
+
+/**
+ * La langue dans laquelle un lecteur VOIT un sticker écrit (#22995) — `null`
+ * pour un pack dessiné dans une seule langue. Le prisme du lecteur se descend
+ * dans l'ordre : la première de ses langues où le sticker est dessiné gagne,
+ * la langue d'écriture (`drawnIn[0]`) concourant à son rang comme les autres ;
+ * aucune ⇒ la langue d'écriture.
+ */
+export function stickerCatalogueDrawnLanguage(id: string, readerLanguages: readonly string[] = []): StickerCatalogueLanguage | null {
+  if (!ID_PATTERN.test(id)) return null;
+  const drawnIn = drawnInOf(id.split('.')[0] ?? '');
+  if (drawnIn === null) return null;
+  const served = readerLanguages.map(primaryLanguage).find((language) => (drawnIn as readonly string[]).includes(language));
+  return (served as StickerCatalogueLanguage | undefined) ?? drawnIn[0] ?? null;
+}
+
+/**
+ * L'adresse du SVG d'un sticker servi tel quel ; `null` pour un Mee, que le
+ * client redessine. Un sticker écrit se sert dans la langue du lecteur :
+ * `svg/<dossier>/<langue>/<nom>.svg`, l'original restant à `svg/<dossier>/<nom>.svg`.
+ */
+export function stickerCatalogueAssetPath(entry: Pick<StickerCatalogueEntry, 'id' | 'r'>, readerLanguages: readonly string[] = []): string | null {
   if (entry.r !== 'svg' || !ID_PATTERN.test(entry.id)) return null;
   const [dir, name] = entry.id.split('.');
-  return `${STICKER_CATALOGUE_ROOT}/svg/${dir}/${name}.svg`;
+  const drawn = stickerCatalogueDrawnLanguage(entry.id, readerLanguages);
+  const original = drawnInOf(dir ?? '')?.[0];
+  const folder = drawn === null || drawn === original ? '' : `${drawn}/`;
+  return `${STICKER_CATALOGUE_ROOT}/svg/${dir}/${folder}${name}.svg`;
 }
 
 export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage): string => `${STICKER_CATALOGUE_ROOT}/${doc}.json`;

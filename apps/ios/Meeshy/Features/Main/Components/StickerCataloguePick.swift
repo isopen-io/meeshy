@@ -71,13 +71,20 @@ struct StickerCatalogueFilmStills: StickerCatalogueStillProviding {
     static let sentPixelSide = 512
 
     let store: any StickerFilmStoreProviding
+    /// Les langues de l'EXPÉDITEUR : l'image qui part est écrite dans la sienne (#22995).
+    let readerLanguages: @MainActor () -> [String]
 
-    init(store: any StickerFilmStoreProviding = StickerFilmStore.shared) {
+    init(
+        store: any StickerFilmStoreProviding = StickerFilmStore.shared,
+        readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    ) {
         self.store = store
+        self.readerLanguages = readerLanguages
     }
 
     func image(of entry: StickerCatalogueEntry) async -> UIImage? {
-        guard let file = await store.film(forTemplateId: entry.templateId),
+        let languages = readerLanguages()
+        guard let file = await store.film(forTemplateId: entry.templateId, readerLanguages: languages),
               let source = await LottieFilm.load(url: file.url),
               let still = LottieFilm.restStill(source, loopFrom: file.loopFrom, pixelSize: Self.sentPixelSide) else {
             return nil

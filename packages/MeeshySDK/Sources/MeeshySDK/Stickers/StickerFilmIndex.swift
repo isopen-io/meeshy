@@ -45,11 +45,14 @@ public struct StickerFilmRef: Hashable, Sendable {
     public let loopFrom: Int
     /// Les seize premiers caractères du SHA-256 des octets du film.
     public let digest: String
+    /// La langue de la VARIANTE d'un sticker écrit (#22995) ; `nil` pour l'original.
+    public let language: String?
 
-    public init(template: StickerCatalogueTemplate, loopFrom: Int, digest: String) {
+    public init(template: StickerCatalogueTemplate, loopFrom: Int, digest: String, language: String? = nil) {
         self.template = template
         self.loopFrom = loopFrom
         self.digest = digest
+        self.language = language
     }
 
     /// Le nom du film sur l'appareil : son empreinte. Un film retourné change
@@ -59,7 +62,8 @@ public struct StickerFilmRef: Hashable, Sendable {
     /// Le chemin du film sous l'origine web. L'empreinte en paramètre évite
     /// qu'un intermédiaire serve l'ancien film sous la même adresse.
     public var path: String {
-        "/stickers/catalogue/films/\(template.directory)/\(template.name).lottie?v=\(digest)"
+        let folder = language.map { $0 + "/" } ?? ""
+        return "/stickers/catalogue/films/\(template.directory)/\(folder)\(template.name).lottie?v=\(digest)"
     }
 }
 
@@ -81,6 +85,8 @@ public struct StickerFilmIndex: Sendable, Equatable {
 
     public let framesPerSecond: Double
     private let entries: [String: [String: Entry]]
+    /// Les packs ÉCRITS et leurs langues, celle d'écriture en tête (#22995).
+    private let written: [String: [String]]
 
     public init?(data: Data) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -91,6 +97,38 @@ public struct StickerFilmIndex: Sendable, Equatable {
         self.entries = films.compactMapValues { names in
             (names as? [String: Any])?.compactMapValues { Self.entry($0) }
         }
+        self.written = ((object["written"] as? [String: Any]) ?? [:]).compactMapValues { languages in
+            let codes = (languages as? [String])?.filter { StickerCatalogueTemplate.isSegment(Substring($0)) } ?? []
+            return codes.isEmpty ? nil : codes
+        }
+    }
+
+    /// La langue dans laquelle ce lecteur VOIT un sticker écrit (#22995) —
+    /// `nil` pour un pack dessiné dans une seule langue. Le prisme se descend
+    /// dans l'ordre : la première de ses langues où le sticker est dessiné
+    /// gagne, la langue d'écriture concourant à son rang ; aucune ⇒ la langue
+    /// d'écriture. Miroir de `stickerCatalogueDrawnLanguage()` (`packages/shared`).
+    public func drawnLanguage(for template: StickerCatalogueTemplate, readerLanguages: [String]) -> String? {
+        guard let languages = written[template.directory], let original = languages.first else { return nil }
+        let served = readerLanguages
+            .map { Self.primaryLanguage($0) }
+            .first { languages.contains($0) }
+        return served ?? original
+    }
+
+    /// Le film de ce sticker tel que CE lecteur le voit : la variante de sa
+    /// langue pour un sticker écrit, l'original sinon. Une variante que le
+    /// tournage n'a pas su filmer n'a pas de film : la bulle garde l'image.
+    public func film(for template: StickerCatalogueTemplate, readerLanguages: [String]) -> StickerFilmRef? {
+        guard let drawn = drawnLanguage(for: template, readerLanguages: readerLanguages),
+              drawn != written[template.directory]?.first else { return film(for: template) }
+        return entries["\(template.directory)/\(drawn)"]?[template.name].map {
+            StickerFilmRef(template: template, loopFrom: $0.loopFrom, digest: $0.digest, language: drawn)
+        }
+    }
+
+    static func primaryLanguage(_ code: String) -> String {
+        String(code.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "")
     }
 
     /// Le film de ce sticker, ou `nil` s'il n'en a pas.
