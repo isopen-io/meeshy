@@ -227,6 +227,8 @@ struct ComposerDrawerSelection: Equatable {
     var galleryJump: RecentMediaJump?
     /// La section de Récents que sa puce montre seule ; `nil` : toutes.
     var recentsSector: ComposerRecentsSector?
+    /// Le filtre de l'onglet Fichiers (#22447).
+    var filesFilter: ComposerFilesFilter = .recents
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()

@@ -24,6 +24,8 @@ struct ComposerAddPanelWiring {
     var recents: ComposerRecentsWiring?
     /// Les collections et la poignée de la Galerie (écran P2, #22445) ; `nil`, les puces fixes seules.
     var gallery: ComposerGalleryWiring?
+    /// Les fichiers déjà passés par Meeshy (écran P3, #22447) ; `nil`, l'onglet Fichiers reste une porte.
+    var files: ComposerFilesWiring?
 
     /// La grille des médias passe sur la Galerie quand Récents est en sections
     /// et en sert les images (décision 9 de `panneau-d-ajout-vue-finale.md`).
@@ -105,6 +107,9 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         if tabs.contains(.recents), let recents = wiring.recents, !recents.sectors.isEmpty {
             filters[.recents] = sectorFilters(recents)
         }
+        if tabs.contains(.files), let files = wiring.files {
+            filters[.files] = fileFilters(files, browse: { wiring.door(.files) })
+        }
         let mediaTab: ComposerDrawerTab = wiring.recents == nil ? .recents : .gallery
         let mediaGridServed = mediaTab == .recents || wiring.galleryIsGrid
         if tabs.contains(mediaTab), mediaGridServed, let choose = wiring.onMediaFilter {
@@ -148,6 +153,19 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         ) { _, tapped in recents.onFocus(ComposerRecentsSector(rawValue: tapped)) }
     }
 
+    /// Récents puis chaque type, et « Parcourir… » en fin de rangée, qui ouvre l'app Fichiers (écran P3).
+    static func fileFilters(_ files: ComposerFilesWiring, browse: @escaping () -> Void) -> MeeshyAddPanelFilters {
+        let browseChip = MeeshyChip(id: ComposerFilesFilter.browseChipId, title: ComposerFilesFilter.browseLabel)
+        return MeeshyAddPanelFilters(
+            chips: ComposerFilesFilter.allCases.map { MeeshyChip(id: $0.rawValue, title: $0.label) } + [browseChip],
+            selection: [files.filter.rawValue],
+            label: ComposerFilesFilter.rowLabel
+        ) { _, tapped in
+            guard let filter = ComposerFilesFilter(rawValue: tapped) else { return browse() }
+            files.onFilter(filter)
+        }
+    }
+
     var body: some View {
         let tabs = Self.tabs(seed: seed, wired: wiring.wired)
         let stickers = tabs.contains(.stickers) ? wiring.stickerState : nil
@@ -171,12 +189,13 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
-    /// elle porte la grille) ; les autres onglets montrent la vue que l'hôte
+    /// elle porte la grille, les Fichiers quand l'hôte les reçoit) ; les autres onglets montrent la vue que l'hôte
     /// sert en ligne (#22694), à défaut leur porte : `ComposerDrawerPageRoute` décide.
     @ViewBuilder
     private func page(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
         let inline = wiring.inline?.page(tab)
-        switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil, galleryIsGrid: wiring.galleryIsGrid) {
+        switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil, galleryIsGrid: wiring.galleryIsGrid,
+                                             filesServed: wiring.files != nil) {
         case .content:
             content(tab, stickers: stickers)
         case .inline, .door:
@@ -212,7 +231,11 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             if let emoji = wiring.emoji {
                 ComposerDrawerEmojiPage(isDark: isDark, onPick: emoji)
             }
-        case .files, .poll, .location, .contact, .meeshy:
+        case .files:
+            if let files = wiring.files {
+                ComposerFilesPage(wiring: files, tint: tint) { wiring.door(.files) }
+            }
+        case .poll, .location, .contact, .meeshy:
             EmptyView()
         }
     }

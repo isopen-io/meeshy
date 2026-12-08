@@ -28,16 +28,18 @@ struct ComposerDrawerInlinePages {
 
 /// Ce que montre la page d'un onglet : son propre contenu (Récents, Stickers,
 /// Emoji ; la Galerie quand elle porte la grille des médias, Récents étant en
-/// sections, #22446), la vue que l'hôte sert en ligne, ou à défaut sa porte (#22694).
+/// sections, #22446 ; les Fichiers quand l'hôte les reçoit, #22447), la vue que l'hôte sert en ligne, ou à défaut sa porte (#22694).
 nonisolated enum ComposerDrawerPageRoute: Equatable, Sendable {
     case content
     case inline
     case door
 
-    static func route(_ tab: ComposerDrawerTab, servedInline: Bool, galleryIsGrid: Bool = false) -> Self {
+    static func route(_ tab: ComposerDrawerTab, servedInline: Bool, galleryIsGrid: Bool = false,
+                      filesServed: Bool = false) -> Self {
         switch tab {
         case .recents, .stickers, .emoji: return .content
         case .gallery where galleryIsGrid: return .content
+        case .files where filesServed: return .content
         case .gallery, .files, .poll, .location, .contact, .meeshy: return servedInline ? .inline : .door
         }
     }

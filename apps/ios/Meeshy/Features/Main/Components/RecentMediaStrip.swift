@@ -527,6 +527,8 @@ final class RecentMediaStripModelHolder: ObservableObject {
     /// Les collections et les repères de la Galerie (#22445), lus à part :
     /// seul le panneau les observe (`ComposerGalleryObserving`).
     private(set) lazy var gallery = ComposerGalleryIndex()
+    /// Les fichiers déjà passés par Meeshy (#22447) : seule la page Fichiers les observe.
+    private(set) lazy var files = ComposerRecentFilesModel()
 
     init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
         self.make = make

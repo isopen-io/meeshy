@@ -79,23 +79,18 @@ extension UniversalComposerBar {
             onMediaFilter: { drawerSelection.chooseMediaFilter($0) },
             recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
                 linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
-            gallery: .bar(index: gallery, selection: $drawerSelection)
+            gallery: .bar(index: gallery, selection: $drawerSelection),
+            files: .bar(offer: offer, model: recentMediaHolder.files, selection: $drawerSelection, onIngest: onIngest, onInteraction: onAnyInteraction)
         )
     }
 
     /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) »
-    /// (« Enregistrer » en édition), éteint au-delà de la limite (écran 8).
+    /// (« Enregistrer » en édition), éteint au-delà de la limite (écran 8) ; parti, il referme le panneau.
     var panelSendVerb: MeeshyAddPanelVerb? {
         ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode).map { action in
             MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
-                               identifier: MeeshyA11yID.composerSend) { sendFromPanel() }
+                               identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
         }
-    }
-
-    /// L'envoi parti du panneau le referme : ce qu'il préparait est parti.
-    func sendFromPanel() {
-        handleSend()
-        closeAttachMenu()
     }
 
     /// La grille des récents, à sélection numérotée : ce qu'on choisit rejoint la zone, le tiroir reste ouvert.
