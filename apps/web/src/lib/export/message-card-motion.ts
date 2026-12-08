@@ -162,6 +162,8 @@ export async function recordCardGif(params: {
   readonly sources: readonly (CardSource | null)[];
   readonly track: MotionTrack;
   readonly durationMs: number;
+  /** Le départ de la fenêtre exportée dans la vidéo (#22984) ; 0 par défaut. */
+  readonly startMs?: number;
   readonly env?: Pick<MotionEnvironment, 'doc'>;
   /** Rend la main au fil entre deux images — l'interface reste vivante pendant l'encodage. */
   readonly yieldFrame?: () => Promise<void>;
@@ -170,7 +172,8 @@ export async function recordCardGif(params: {
   if (params.track.kind !== 'video') return null;
   const stage = await stageOf(params.input, params.sources, doc, GIF_WIDTH);
   if (stage === null) return null;
-  const video = await videoAt(params.track.url, doc, 0);
+  const startMs = Number.isFinite(params.startMs) ? Math.max(0, params.startMs ?? 0) : 0;
+  const video = await videoAt(params.track.url, doc, startMs / 1000);
   if (video === null) return null;
   const sources = withSource(params.sources, params.track.index, video);
   const count = Math.max(1, Math.floor((params.durationMs / 1000) * GIF_FPS));
@@ -183,7 +186,7 @@ export async function recordCardGif(params: {
       video.addEventListener('seeked', done, { once: true });
       setTimeout(done, 1500);
     });
-    video.currentTime = i / GIF_FPS;
+    video.currentTime = (startMs + (i * 1000) / GIF_FPS) / 1000;
     await seeked;
     paintFrame(stage, sources, (i + 1) / count);
     const { data } = stage.ctx.getImageData(0, 0, stage.canvas.width, stage.canvas.height);
