@@ -156,6 +156,7 @@ struct MeeshyAddPanelTests {
 
     /// Le pas VoiceOver part du repère que la liste MONTRE (`current`) : sans lui, chaque balayage
     /// ramenait au premier ou au dernier repère (#22494, onglet Contact).
+    @MainActor
     @Test("le pas VoiceOver part du repère courant des repères servis")
     func marksStep_startsFromTheCurrentMark() {
         let marks = MeeshyAddPanelMarks(marks: ["A", "B", "C"].map { MeeshyAddPanelMark(id: $0, label: $0) },
