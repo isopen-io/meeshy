@@ -228,10 +228,47 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
     }
 
+    /// Un fichier creux d'UN octet de trop, projeté sans être lu : `add` ne
+    /// crée rien et n'envoie rien.
     func test_add_beyondThePartsThePassagewayAccepts_sendsNothing() async throws {
-        XCTAssertTrue(KernelVaultModel.fitsTheKernel(plainSize: KernelCrypto.maxPlainSize))
-        XCTAssertFalse(KernelVaultModel.fitsTheKernel(plainSize: KernelCrypto.maxPlainSize + 1))
         XCTAssertEqual(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize), KernelCrypto.maxParts)
+        let (model, service, _) = try await openedModel()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-trop-\(UUID().uuidString)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: nil))
+        defer { try? FileManager.default.removeItem(at: file) }
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: UInt64(KernelCrypto.maxPlainSize + 1))
+        try handle.close()
+        let sparse = try Data(contentsOf: file, options: .alwaysMapped)
+
+        let kept = await model.add(KernelIncoming(data: sparse, name: "trop.mp4", mimeType: "video/mp4", category: .video, source: "publication"))
+
+        XCTAssertFalse(kept)
+        let created = await service.created
+        let uploaded = await service.uploaded
+        XCTAssertTrue(created.isEmpty)
+        XCTAssertTrue(uploaded.isEmpty)
+    }
+
+    /// Le verrouillage pendant l'envoi ARRÊTE la boucle : aucune part ne se
+    /// scelle ni ne part après, rien n'est validé — la DEK ne survit pas à la sortie.
+    func test_add_backgroundAfterTheFirstPart_sendsNoFurtherPart_andCommitsNothing() async throws {
+        let (model, service, _) = try await openedModel()
+        let plain = Data(repeating: 7, count: KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)
+        await service.hold(.uploadPart)
+
+        let adding = Task { await model.add(KernelIncoming(data: plain, name: "vague.mp4", mimeType: "video/mp4", category: .video, source: "publication")) }
+        await service.untilWaiting(at: .uploadPart)
+        await model.scenePhaseChanged(.background)?.value
+        await service.release(.uploadPart)
+        let kept = await adding.value
+
+        XCTAssertFalse(kept)
+        let uploaded = await service.uploaded
+        XCTAssertEqual(uploaded.map(\.index), [0])
+        let committed = await service.committed
+        XCTAssertTrue(committed.isEmpty)
+        XCTAssertNil(model.lastError)
     }
 
     // MARK: - Compteur (N9, L2)
@@ -416,7 +453,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart }
+    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart }
 
     private var held: Set<Step> = []
     private var gates: [Step: CheckedContinuation<Void, Never>] = [:]
@@ -472,8 +509,12 @@ actor MockKernelService: KernelServiceProviding {
         created.append((clientItemId, wrappedDek, cipherSize, partCount))
         return "item-1"
     }
-    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws { uploaded.append((index, bytes)) }
-    func commitItem(itemId: String, session: String) async throws {}
+    private(set) var committed: [String] = []
+    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {
+        uploaded.append((index, bytes))
+        await pass(.uploadPart)
+    }
+    func commitItem(itemId: String, session: String) async throws { committed.append(itemId) }
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
         await pass(.items)
         return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: nil)
