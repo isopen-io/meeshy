@@ -616,7 +616,7 @@ final class ComposerSceneCapabilitiesWiringGuardTests: XCTestCase {
         let source = compact(try hostSource())
         XCTAssertTrue(source.contains("case.sticker:HapticFeedback.light()presentedPortal=.sticker"),
                       "La porte doit poser le portail du meuble.")
-        XCTAssertTrue(source.contains("case.sticker:stickerPickerSheet"),
+        XCTAssertTrue(source.contains("case.sticker:addPanelSheet(for:portail)"),
                       "Sans cas dans le switch du portail unique, rien ne s'ouvre (#4467).")
     }
 
@@ -692,13 +692,16 @@ final class ComposerMediaSourceWiringGuardTests: XCTestCase {
         t.components(separatedBy: .whitespacesAndNewlines).joined()
     }
 
-    /// **L'intention du rail reste LIÉE au retour de la présentation** (#6008)
-    /// et la porte ne court-circuite pas vers l'outil PHOTO de la rangée du
-    /// document : c'est la règle des sources qu'elle lit.
-    func test_laPorteMedia_lieSonIntentionALaPresentation() throws {
+    /// **La porte « Ajouter » ouvre le panneau en feuille** (#22454, écran C1),
+    /// qui arme la pose au choix ; elle ne court-circuite pas vers l'outil
+    /// PHOTO de la rangée du document. Le toucher long garde la photothèque,
+    /// liée au retour de sa présentation (#6008).
+    func test_laPorteMedia_ouvreLePanneauEnFeuille() throws {
         let source = compact(try hostSource())
-        XCTAssertTrue(source.contains("case.media:railPosesNextMedia=presentMediaSources()"),
-                      "La porte LIE l'intention de pose au RETOUR de la présentation (#6008).")
+        XCTAssertTrue(source.contains("case.media:HapticFeedback.light()presentedPortal=.addPanel"),
+                      "La porte « Ajouter » ouvre le panneau d'ajout en feuille (#22454).")
+        XCTAssertTrue(source.contains("case.photoLibrary:railPosesNextMedia=presentMediaSources()"),
+                      "Le toucher long LIE l'intention de pose au RETOUR de la présentation (#6008).")
         XCTAssertFalse(source.contains("case.media:handleDocumentTool(.photo)"),
                        "La porte du rail n'est pas la rangée du document.")
         XCTAssertFalse(source.contains("railPosesNextMedia=true;presentMediaSources()"),

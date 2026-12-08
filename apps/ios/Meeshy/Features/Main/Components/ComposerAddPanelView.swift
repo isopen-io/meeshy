@@ -67,6 +67,21 @@ extension ComposerAddPanelWiring {
         )
     }
 
+    /// **La feuille d'une scène montre ses médias EN LIGNE** (écran C1,
+    /// #22454) : Récents en sections, la Galerie en grille avec ses albums et
+    /// « Poser (n) ». Sans relais des récents, rien ne change : l'onglet
+    /// Galerie garde sa porte.
+    func servingSceneGrid(head: RecentMediaStripModel, gallery: ComposerGalleryIndex,
+                          selection: Binding<ComposerDrawerSelection>) -> ComposerAddPanelWiring {
+        guard let recentPick else { return self }
+        var served = self
+        served.recents = .sheet(offer: wired, selection: selection,
+                                sources: ComposerRecentsSources(media: head, plain: recentPick, stickers: stickers,
+                                                                onStickerPicked: onStickerPicked))
+        served.gallery = .bar(index: gallery, selection: selection)
+        return served
+    }
+
     /// La source qu'ouvre la porte d'un onglet de la scène.
     static func sceneSource(for tab: ComposerDrawerTab) -> ComposerMediaIntake? {
         switch tab {
@@ -297,7 +312,8 @@ struct ComposerAddPanelSheet: View {
     @State private var picked: [String] = []
     @State private var commitRequest = 0
     @State private var committing = false
-    @State private var mediaFilter: RecentMediaFilter?
+    /// La puce, l'album et le repère de la grille, comme sous la barre.
+    @State private var drawer = ComposerDrawerSelection()
     @State private var emojiFilter: ComposerEmojiShelf.Filter?
     /// Lus UNE fois, à l'installation de la feuille : `@StateObject` n'évalue son
     /// initialiseur qu'une fois, là où celui d'un `@State` se rejoue à chaque
@@ -307,10 +323,12 @@ struct ComposerAddPanelSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ComposerAddPanelView(seed: seed, wiring: servedWiring, presentation: .sheet, title: title, verb: verb,
-                             selection: $selection, tint: tint, accentHex: accentHex,
-                             isDark: colorScheme == .dark, onClosePanel: onClose,
-                             header: { EmptyView() }, recents: { recentsPage })
+        ComposerGalleryObserving(index: recentMedia.gallery) { gallery in
+            ComposerAddPanelView(seed: seed, wiring: servedWiring(gallery: gallery), presentation: .sheet, title: title,
+                                 verb: verb, selection: $selection, tint: tint, accentHex: accentHex,
+                                 isDark: colorScheme == .dark, onClosePanel: onClose,
+                                 header: { EmptyView() }, recents: { recentsPage })
+        }
             .padding(.top, MeeshySpacing.md)
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -322,10 +340,10 @@ struct ComposerAddPanelSheet: View {
             }
     }
 
-    private var servedWiring: ComposerAddPanelWiring {
-        var wiring = wiring
-        wiring.mediaFilter = seed.mediaFilter(chosen: mediaFilter)
-        wiring.onMediaFilter = { mediaFilter = $0 }
+    private func servedWiring(gallery: ComposerGalleryIndex) -> ComposerAddPanelWiring {
+        var wiring = wiring.servingSceneGrid(head: recentMedia.head, gallery: gallery, selection: $drawer)
+        wiring.mediaFilter = seed.mediaFilter(chosen: drawer.mediaFilter)
+        wiring.onMediaFilter = { drawer.chooseMediaFilter($0) }
         if wiring.emoji != nil {
             wiring.emojiState = ComposerEmojiDrawerState(recents: emojiRecents.emojis, chosen: emojiFilter) { emojiFilter = $0 }
         }
@@ -351,10 +369,14 @@ struct ComposerAddPanelSheet: View {
                 onSelect: recentPick,
                 onSelectionChanged: { picked = $0 },
                 selectionCap: seed.selection.limit,
-                filter: seed.mediaFilter(chosen: mediaFilter),
+                filter: seed.mediaFilter(chosen: drawer.mediaFilter),
+                collection: drawer.galleryCollection,
+                jump: drawer.galleryJump,
+                onTopDate: recentMedia.gallery.topDateRelay(serves: true),
                 confirmsWithHostVerb: true,
                 commitRequest: commitRequest
             )
+            .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed, serves: true))
         }
     }
 
