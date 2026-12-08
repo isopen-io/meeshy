@@ -1,6 +1,7 @@
 import XCTest
 import GRDB
 import MeeshySDK
+@testable import Meeshy
 
 /// **Les fichiers déjà passés par Meeshy, lus du cache** (#22447, écran P3 du panneau d'ajout).
 ///
@@ -48,10 +49,11 @@ final class ShareableFileAttachmentsTests: XCTestCase {
             try message("6ab3e5ac5654dc8abab48f01", at: "2026-12-03T10:00:00.000Z",
                         attachments: [file("att-billet", mime: "application/pdf", name: "Billet-train.pdf")]),
             try message("6ab3e5ac5654dc8abab48f02", sender: Self.me, senderName: "Moi", at: "2026-12-07T18:00:00.000Z",
-                        attachments: [file("att-interview", mime: "audio/mp4", name: "Interview.m4a")]),
+                        attachments: [file("att-interview", mime: "audio/mp4", name: "Interview.m4a",
+                                           extra: ["audioKind": "file"])]),
         ])
 
-        let files = try ShareableFileAttachments.read(in: actor)
+        let files = try ShareableFileAttachments.rejoinable(in: actor)
 
         XCTAssertEqual(files.map(\.attachmentId), ["att-interview", "att-billet"])
         XCTAssertEqual(files.first?.name, "Interview.m4a")
@@ -70,10 +72,11 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                 file("att-card", mime: "text/vcard", name: "Marc.vcf"),
                 file("att-voice", mime: "audio/mp4", name: "voice.m4a", extra: ["audioKind": "voice"]),
                 file("att-talkie", mime: "audio/mp4", name: "talkie.m4a", extra: ["audioKind": "talkie"]),
+                file("att-undeclared", mime: "audio/mp4", name: "voice.m4a"),
             ]),
         ])
 
-        XCTAssertTrue(try ShareableFileAttachments.read(in: actor).isEmpty)
+        XCTAssertTrue(try ShareableFileAttachments.rejoinable(in: actor).isEmpty)
     }
 
     func test_read_neverServesAProtectedMessageOrPiece() async throws {
@@ -89,9 +92,43 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                 file("a6", mime: "application/pdf", name: "a6.pdf", extra: ["isViewOnce": true]),
                 file("a7", mime: "application/pdf", name: "a7.pdf", extra: ["isBlurred": true]),
             ]),
+            try message("6ab3e5ac5654dc8abab48f0e", attachments: [pdf("a8")], extra: ["encryptionMode": "e2ee"]),
+            try message("6ab3e5ac5654dc8abab48f00", at: "2026-12-01T10:00:00.000Z", attachments: [pdf("a0")]),
         ])
 
-        XCTAssertTrue(try ShareableFileAttachments.read(in: actor).isEmpty)
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["a0"])
+    }
+
+    /// Une rafale de photos plus récentes ne cache jamais un document plus ancien : l'état vide ne ment pas.
+    func test_read_aBurstOfNewerPhotos_neverHidesAnOlderDocument() async throws {
+        let actor = try makeActor()
+        let photos = try (0..<300).map { index in
+            try message(String(format: "6ab3e5ac5654dc8abab4%04x", index), at: "2026-12-07T10:00:00.000Z",
+                        attachments: [file("photo-\(index)", mime: "image/jpeg", name: "IMG_\(index).jpg")])
+        }
+        try await actor.upsertFromAPIMessages(photos + [
+            try message("6ab3e5ac5654dc8abab5ffff", at: "2026-11-02T10:00:00.000Z",
+                        attachments: [file("att-bail", mime: "application/pdf", name: "Bail.pdf")]),
+        ])
+
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["att-bail"])
+    }
+
+    /// La lecture tourne les pages (ici de deux messages) tant que la limite n'est pas atteinte : des vocaux plus
+    /// récents ne cachent pas un document.
+    func test_read_pagesPastRecordedVoices_untilItFindsTheDocuments() async throws {
+        let actor = try makeActor()
+        let voices = try (0..<5).map { index in
+            try message("6ab3e5ac5654dc8abab48f2\(index)", at: "2026-12-0\(index + 3)T10:00:00.000Z",
+                        attachments: [file("voice-\(index)", mime: "audio/mp4", name: "v\(index).m4a",
+                                           extra: ["audioKind": "voice"])])
+        }
+        try await actor.upsertFromAPIMessages(voices + [
+            try message("6ab3e5ac5654dc8abab48f2f", at: "2026-12-01T10:00:00.000Z",
+                        attachments: [file("att-devis", mime: "application/pdf", name: "Devis.pdf")]),
+        ])
+
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, pageSize: 2).map(\.attachmentId), ["att-devis"])
     }
 
     func test_read_sameFileForwardedTwice_isServedOnce_atItsNewestPassage() async throws {
@@ -104,7 +141,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                         attachments: [file("att-new", mime: "application/pdf", name: "Contrat.pdf", url: url)]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.read(in: actor).map(\.attachmentId), ["att-new"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["att-new"])
     }
 
     /// Le même document envoyé trois fois (trois téléversements, trois adresses) ne fait qu'une ligne.
@@ -117,7 +154,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                         attachments: [file("att-b", mime: "application/pdf", name: "Recette-billets.pdf")]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.read(in: actor).map(\.attachmentId), ["att-b"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["att-b"])
     }
 
     func test_read_keepsTheLimit() async throws {
@@ -127,6 +164,6 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                          attachments: [file("att-\(index)", mime: "application/zip", name: "\(index).zip")])
         })
 
-        XCTAssertEqual(try ShareableFileAttachments.read(in: actor, limit: 2).map(\.attachmentId), ["att-4", "att-3"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, limit: 2).map(\.attachmentId), ["att-4", "att-3"])
     }
 }

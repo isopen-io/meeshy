@@ -28,8 +28,9 @@ extension ComposerFilesWiring {
     }
 }
 
-/// Les fichiers déjà passés par Meeshy, lus une fois de la base locale (cache d'abord, jamais le réseau), et le
-/// fichier en cours de préparation (un double toucher ne le joint pas deux fois).
+/// Les fichiers déjà passés par Meeshy (cache d'abord, jamais le réseau), relus en silence à chaque ouverture de
+/// l'onglet : la liste servie reste à l'écran pendant la relecture. Le fichier en cours de préparation ne se joint
+/// pas deux fois, et une pièce que le serveur ne sert plus quitte la liste.
 @MainActor
 final class ComposerRecentFilesModel: ObservableObject {
     // iOS 26.1 : deinit synthétisée ISOLÉE → double-free au démontage hors d'une tâche.
@@ -40,27 +41,35 @@ final class ComposerRecentFilesModel: ObservableObject {
     @Published private(set) var preparing: String?
 
     private let read: @Sendable () async -> [ShareableFileAttachment]
+    private var gone: Set<String> = []
 
     init(read: @escaping @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead) {
         self.read = read
     }
 
     func load() async {
-        guard !isLoaded else { return }
-        files = await read()
+        let fresh = await read()
+        files = fresh.filter { !gone.contains($0.attachmentId) }
         isLoaded = true
     }
 
     /// Prépare une copie locale du fichier et la remet à `attach` ; `false` si elle n'a pas pu être faite.
     @discardableResult
     func pick(_ file: ShareableFileAttachment, attach: ([ComposerIngest]) -> Void,
-              copy: (ShareableFileAttachment) async throws -> URL = ComposerFileCopier.copy) async -> Bool {
+              copy: (ShareableFileAttachment) async throws -> URL = { try await ComposerFileCopier.copy($0) }) async -> Bool {
         guard preparing == nil else { return false }
         preparing = file.attachmentId
         defer { preparing = nil }
-        guard let url = try? await copy(file) else { return false }
-        attach([.file(url: url, name: file.name, mime: file.mimeType)])
-        return true
+        do {
+            attach([.file(url: try await copy(file), name: file.name, mime: file.mimeType)])
+            return true
+        } catch ComposerFilePickFailure.gone {
+            gone.insert(file.attachmentId)
+            files.removeAll { $0.attachmentId == file.attachmentId }
+            return false
+        } catch {
+            return false
+        }
     }
 
     nonisolated static let liveRead: @Sendable () async -> [ShareableFileAttachment] = {
@@ -70,14 +79,94 @@ final class ComposerRecentFilesModel: ObservableObject {
     /// La base locale, lue hors du fil principal.
     @concurrent
     private nonisolated static func read(_ persistence: MessagePersistenceActor) async -> [ShareableFileAttachment] {
-        (try? ShareableFileAttachments.read(in: persistence)) ?? []
+        (try? ShareableFileAttachments.rejoinable(in: persistence)) ?? []
     }
 }
 
-/// La copie locale d'un fichier déjà passé par Meeshy : celle du cache audio quand elle existe, sinon téléchargée.
-/// Le fichier rendu est dans notre conteneur, sous son nom d'origine ; l'ingestion en devient propriétaire.
+extension ShareableFileAttachments {
+    /// Les fichiers que la loi de sortie laisse re-joindre ailleurs (`Message.mayRejoinPieces`).
+    nonisolated static func rejoinable(in persistence: MessagePersistenceActor, limit: Int = 60,
+                                       pageSize: Int = 120) throws -> [ShareableFileAttachment] {
+        try read(in: persistence, limit: limit, pageSize: pageSize) { $0.mayRejoinPieces }
+    }
+}
+
+/// Pourquoi un fichier n'a pas pu être préparé : la pièce n'est plus servie (supprimée, hors de portée, chiffrée),
+/// ou elle ne se joint pas pour l'instant (réseau absent et adresse gardée échue).
+nonisolated enum ComposerFilePickFailure: Error, Equatable {
+    case gone
+    case unreachable
+}
+
+/// Ce que la passerelle répond quand on lui redemande une pièce : une adresse fraîche, une pièce qu'elle ne sert
+/// plus à ce lecteur, ou rien pour l'instant (panne passagère).
+nonisolated enum ComposerFileAddressAnswer: Equatable, Sendable {
+    case fresh(String)
+    case gone
+    case unavailable
+}
+
+/// **L'adresse d'où télécharger un fichier déjà passé par Meeshy.** Celle que garde la base locale est signée pour
+/// ce lecteur et ÉCHOIT (six heures et un pas, `readerFileSignature.ts`) : elle se redemande à la passerelle avant
+/// chaque copie, et ne sert telle quelle que si la passerelle ne répond pas ET qu'elle vaut encore.
+nonisolated enum ComposerFileAddress {
+    static func resolve(_ file: ShareableFileAttachment, now: Date = Date(),
+                        ask: (String) async -> ComposerFileAddressAnswer) async throws -> String {
+        switch await ask(file.attachmentId) {
+        case .fresh(let url): return url
+        case .gone: throw ComposerFilePickFailure.gone
+        case .unavailable:
+            guard !isExpired(file.fileUrl, now: now) else { throw ComposerFilePickFailure.unreachable }
+            return file.fileUrl
+        }
+    }
+
+    /// Une adresse signée (`/attachments/signed/<pièce>.<lecteur>.<échéance>.<mac>/…`) dont l'échéance est passée.
+    /// Une adresse non signée n'échoit pas.
+    static func isExpired(_ fileUrl: String, now: Date) -> Bool {
+        let marker = "/attachments/signed/"
+        guard let range = fileUrl.range(of: marker) else { return false }
+        let token = fileUrl[range.upperBound...].prefix { $0 != "/" }
+        let parts = token.split(separator: ".")
+        guard parts.count == 4, let deadline = TimeInterval(parts[2]) else { return true }
+        return Date(timeIntervalSince1970: deadline) <= now
+    }
+
+    /// Une pièce disparue ou refusée à ce lecteur — jamais une panne passagère.
+    static let goneStatuses: Set<Int> = [403, 404, 410]
+
+    private nonisolated struct Metadata: Decodable {
+        nonisolated struct Attachment: Decodable {
+            let fileUrl: String?
+            let isEncrypted: Bool?
+        }
+        let attachment: Attachment
+    }
+
+    /// La passerelle relit la pièce pour ce lecteur (appartenance et vie du message rejouées) et la resigne.
+    @concurrent
+    static func ask(_ attachmentId: String) async -> ComposerFileAddressAnswer {
+        do {
+            let response: APIResponse<Metadata> = try await APIClient.shared.request(
+                AttachmentsEndpoint.byAttachmentIdMetadata(attachmentId: attachmentId),
+                method: "GET", body: nil, queryItems: nil
+            )
+            let piece = response.data.attachment
+            guard piece.isEncrypted != true, let url = piece.fileUrl, !url.isEmpty else { return .gone }
+            return .fresh(url)
+        } catch {
+            guard let status = PackHTTPStatus.code(of: error), goneStatuses.contains(status) else { return .unavailable }
+            return .gone
+        }
+    }
+}
+
+/// La copie locale d'un fichier déjà passé par Meeshy : celle du cache audio quand elle existe, sinon téléchargée
+/// depuis une adresse fraîche. Le fichier rendu est dans notre conteneur, sous son nom d'origine ; l'ingestion en
+/// devient propriétaire.
 nonisolated enum ComposerFileCopier {
-    static func copy(_ file: ShareableFileAttachment) async throws -> URL {
+    static func copy(_ file: ShareableFileAttachment,
+                     ask: (String) async -> ComposerFileAddressAnswer = { await ComposerFileAddress.ask($0) }) async throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("composer-files", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -87,10 +176,11 @@ nonisolated enum ComposerFileCopier {
             try FileManager.default.copyItem(at: cached, to: destination)
             return destination
         }
-        guard let remote = MeeshyConfig.resolveMediaURL(file.fileUrl) else { throw URLError(.badURL) }
+        let address = try await ComposerFileAddress.resolve(file, ask: ask)
+        guard let remote = MeeshyConfig.resolveMediaURL(address) else { throw URLError(.badURL) }
         let (downloaded, response) = try await URLSession.shared.download(from: remote)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
+            throw ComposerFileAddress.goneStatuses.contains(http.statusCode) ? ComposerFilePickFailure.gone : ComposerFilePickFailure.unreachable
         }
         try FileManager.default.moveItem(at: downloaded, to: destination)
         return destination
@@ -264,6 +354,8 @@ private struct ComposerFileRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(file.name), \(meta)")
+        .accessibilityValue(isPreparing
+            ? String(localized: "composer.files.preparing", defaultValue: "Préparation du fichier", bundle: .main) : "")
         .accessibilityHint(String(localized: "composer.files.rowHint", defaultValue: "Joint ce fichier au message", bundle: .main))
     }
 }

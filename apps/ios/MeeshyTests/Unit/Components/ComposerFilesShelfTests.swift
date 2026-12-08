@@ -117,18 +117,100 @@ final class ComposerFilesShelfTests: XCTestCase {
 
     // MARK: - Le modèle de l'onglet
 
+    /// Chaque ouverture relit la base en silence : la liste servie reste, et un fichier passé depuis y entre.
     @MainActor
-    func test_load_readsOnce_cacheFirst() async {
+    func test_load_eachOpening_rereadsSilently_andServesTheNewFiles() async {
         let reads = ReadCounter()
-        let model = ComposerRecentFilesModel { await reads.next(Self.all) }
+        let later = Self.file("5", name: "Nouveau.pdf", mime: "application/pdf")
+        let model = ComposerRecentFilesModel { await reads.next(Self.all, then: [later] + Self.all) }
 
         await model.load()
-        await model.load()
-
         XCTAssertEqual(model.files.map(\.attachmentId), ["1", "2", "3", "4"])
+        await model.load()
+
+        XCTAssertEqual(model.files.map(\.attachmentId), ["5", "1", "2", "3", "4"])
         XCTAssertTrue(model.isLoaded)
         let count = await reads.count
-        XCTAssertEqual(count, 1)
+        XCTAssertEqual(count, 2)
+    }
+
+    /// Une pièce que la passerelle ne sert plus quitte la liste, et n'y revient pas à la relecture suivante :
+    /// on ne la retouche pas sans fin.
+    @MainActor
+    func test_pick_pieceGone_leavesTheList_andStaysOutAfterReload() async {
+        let model = ComposerRecentFilesModel { Self.all }
+        await model.load()
+
+        let attached = await model.pick(Self.contrat, attach: { _ in }, copy: { _ in throw ComposerFilePickFailure.gone })
+        await model.load()
+
+        XCTAssertFalse(attached)
+        XCTAssertEqual(model.files.map(\.attachmentId), ["2", "3", "4"])
+    }
+
+    /// Une panne passagère laisse la ligne : le fichier se rejoindra quand le réseau reviendra.
+    @MainActor
+    func test_pick_unreachable_keepsTheRow() async {
+        let model = ComposerRecentFilesModel { Self.all }
+        await model.load()
+
+        let attached = await model.pick(Self.contrat, attach: { _ in }, copy: { _ in throw ComposerFilePickFailure.unreachable })
+
+        XCTAssertFalse(attached)
+        XCTAssertEqual(model.files.count, 4)
+    }
+
+    // MARK: - L'adresse d'où télécharger
+
+    private static let now = Date(timeIntervalSince1970: 1_796_000_000)
+
+    private static func signed(expiringAt deadline: Int) -> ShareableFileAttachment {
+        ShareableFileAttachment(attachmentId: "att", conversationId: "conv", senderId: "s", senderName: nil,
+                                name: "Billet.pdf", mimeType: "application/pdf",
+                                fileUrl: "/api/v1/attachments/signed/att.part.\(deadline).mac0123/2026%2F12%2FBillet.pdf",
+                                fileSize: 1_000, kind: .document, passedAt: now)
+    }
+
+    /// L'adresse gardée a échu (une conversation non rouverte depuis sept heures) : on en redemande une fraîche.
+    func test_resolve_storedAddressExpired_downloadsFromAFreshOne() async throws {
+        let expired = Self.signed(expiringAt: 1_795_990_000)
+
+        let address = try await ComposerFileAddress.resolve(expired, now: Self.now) { _ in .fresh("/api/v1/attachments/signed/neuve/x.pdf") }
+
+        XCTAssertEqual(address, "/api/v1/attachments/signed/neuve/x.pdf")
+    }
+
+    func test_resolve_pieceGone_throwsGone() async {
+        do {
+            _ = try await ComposerFileAddress.resolve(Self.contrat, now: Self.now) { _ in .gone }
+            XCTFail("une pièce disparue ne se télécharge pas")
+        } catch {
+            XCTAssertEqual(error as? ComposerFilePickFailure, .gone)
+        }
+    }
+
+    func test_resolve_gatewayUnavailable_expiredAddress_isUnreachable() async {
+        do {
+            _ = try await ComposerFileAddress.resolve(Self.signed(expiringAt: 1_795_990_000), now: Self.now) { _ in .unavailable }
+            XCTFail("une adresse échue ne se tente pas")
+        } catch {
+            XCTAssertEqual(error as? ComposerFilePickFailure, .unreachable)
+        }
+    }
+
+    func test_resolve_gatewayUnavailable_stillValidAddress_isUsedAsIs() async throws {
+        let valid = Self.signed(expiringAt: 1_796_010_000)
+
+        let address = try await ComposerFileAddress.resolve(valid, now: Self.now) { _ in .unavailable }
+
+        XCTAssertEqual(address, valid.fileUrl)
+    }
+
+    func test_isExpired_onlyASignedAddressPastItsDeadline() {
+        XCTAssertTrue(ComposerFileAddress.isExpired(Self.signed(expiringAt: 1_795_990_000).fileUrl, now: Self.now))
+        XCTAssertFalse(ComposerFileAddress.isExpired(Self.signed(expiringAt: 1_796_010_000).fileUrl, now: Self.now))
+        XCTAssertFalse(ComposerFileAddress.isExpired("/api/v1/attachments/file/2026%2F12%2Fa.pdf", now: Self.now))
+        XCTAssertTrue(ComposerFileAddress.isExpired("/api/v1/attachments/signed/illisible/a.pdf", now: Self.now))
     }
 
     @MainActor
@@ -179,8 +261,8 @@ final class ComposerFilesShelfTests: XCTestCase {
 
 private actor ReadCounter {
     private(set) var count = 0
-    func next(_ files: [ShareableFileAttachment]) -> [ShareableFileAttachment] {
+    func next(_ first: [ShareableFileAttachment], then later: [ShareableFileAttachment]? = nil) -> [ShareableFileAttachment] {
         count += 1
-        return files
+        return count == 1 ? first : (later ?? first)
     }
 }
