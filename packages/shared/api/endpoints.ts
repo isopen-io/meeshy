@@ -48,6 +48,7 @@ import * as conversationsGroup from './endpoints/conversations.js';
 import * as directoryGroup from './endpoints/directory.js';
 import * as e2EeGroup from './endpoints/e2-ee.js';
 import * as friendRequestsGroup from './endpoints/friend-requests.js';
+import * as gifsGroup from './endpoints/gifs.js';
 import * as guestSessionsGroup from './endpoints/guest-sessions.js';
 import * as hashtagsGroup from './endpoints/hashtags.js';
 import * as healthGroup from './endpoints/health.js';
@@ -115,6 +116,7 @@ export const API_ENDPOINTS = {
   directory: directoryGroup,
   e2Ee: e2EeGroup,
   friendRequests: friendRequestsGroup,
+  gifs: gifsGroup,
   guestSessions: guestSessionsGroup,
   hashtags: hashtagsGroup,
   health: healthGroup,
@@ -500,6 +502,8 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/friend-requests/:id',
   '/api/v1/friend-requests/received',
   '/api/v1/friend-requests/sent',
+  '/api/v1/gifs/search',
+  '/api/v1/gifs/trending',
   '/api/v1/guest-sessions/me',
   '/api/v1/hashtags/trending',
   '/api/v1/health/circuit-breakers',
@@ -1278,6 +1282,8 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/friend-requests/:id': ['PATCH', 'DELETE'],
   '/api/v1/friend-requests/received': ['GET'],
   '/api/v1/friend-requests/sent': ['GET'],
+  '/api/v1/gifs/search': ['GET'],
+  '/api/v1/gifs/trending': ['GET'],
   '/api/v1/guest-sessions/me': ['PATCH', 'DELETE'],
   '/api/v1/hashtags/trending': ['GET'],
   '/api/v1/health/circuit-breakers': ['GET'],

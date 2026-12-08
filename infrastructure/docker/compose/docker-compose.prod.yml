@@ -389,6 +389,8 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:-noreply@meeshy.me}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Meeshy Sama}
       - BREVO_API_KEY=${BREVO_API_KEY:-}
+      # Recherche de GIF (#22996) : sans clé, /api/v1/gifs répond 503 GIFS_UNAVAILABLE.
+      - KLIPY_API_KEY=${KLIPY_API_KEY:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
       - MAILGUN_API_KEY=${MAILGUN_API_KEY:-}
       - MAILGUN_DOMAIN=${MAILGUN_DOMAIN:-}
