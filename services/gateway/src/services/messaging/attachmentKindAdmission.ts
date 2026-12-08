@@ -18,7 +18,14 @@
  * Un compte n'a pas de lien d'invité : seul le second régime le concerne.
  */
 
+import { createHash } from 'crypto';
+import path from 'path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import {
+  CATALOG_STICKER_SEND_RIGHT,
+  catalogPackItemTemplateId,
+  isCatalogStickerProven,
+} from '@meeshy/shared/utils/catalog-sticker-proof';
 import {
   GUEST_ATTACHMENT_REFUSAL_CODES,
   guestAttachmentKindOfMimeType,
@@ -27,6 +34,8 @@ import {
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 import { guestAttachmentKindsOf } from '../attachments/ContentSignature';
 import { attachmentSendRightForMimeType, type ParticipantRightsOverride } from '../participantRights';
+import { readStoredFileBytes } from '../attachments/atRest/atRestFiles';
+import { parseMessageSticker } from '../stickers/messageSticker';
 
 const ATTACHMENT_RIGHT_NOT_PERMITTED = 'ATTACHMENT_RIGHT_NOT_PERMITTED';
 
@@ -96,14 +105,79 @@ export async function loadCarriedAttachmentMimeTypes(
   return attachments.map((attachment) => attachment.mimeType);
 }
 
-/** Le refus, ou `null` quand chaque pièce peut être rattachée. */
+/** Les octets GARDÉS d'une pièce, sous la racine des dépôts ; `null` quand ils ne se lisent pas. */
+export type StoredAttachmentBytesReader = (filePath: string) => Promise<Buffer | null>;
+
+export const readUploadedAttachmentBytes: StoredAttachmentBytesReader = async (filePath) => {
+  const uploadRoot = path.resolve(process.env.UPLOAD_PATH || '/app/uploads');
+  const absolutePath = path.resolve(uploadRoot, filePath);
+  if (!absolutePath.startsWith(`${uploadRoot}${path.sep}`)) return null;
+  return readStoredFileBytes(absolutePath, { uploadRoot }).catch(() => null);
+};
+
+const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+/**
+ * #23026 — la pièce rattachée est-elle un sticker du CATALOGUE, PROUVÉ ? Seule
+ * l'empreinte des octets gardés le dit, confrontée aux éléments des packs
+ * PUBLIÉS (`StickerPackItem.sha256`) et au gabarit que le descripteur nomme
+ * (`isCatalogStickerProven`, `@meeshy/shared`). Le descripteur seul ne prouve
+ * rien. Tout ce qui ne se lit pas — ligne absente, pièce chiffrée, octets
+ * illisibles — n'est pas prouvé : la pièce garde le droit de son type.
+ */
+export async function proveCatalogSticker(
+  prisma: Pick<PrismaClient, 'messageAttachment' | 'stickerPackItem'>,
+  params: {
+    readonly carried: CarriedAttachments;
+    readonly sticker: unknown;
+    readonly readBytes?: StoredAttachmentBytesReader;
+  },
+): Promise<boolean> {
+  const { carried } = params;
+  const sticker = parseMessageSticker(params.sticker);
+  const copiesFromSource = Boolean(carried.forwardedFromId || carried.copyAttachmentsFromMessageId);
+  const attachmentIds = carried.attachmentIds ?? [];
+  if (!sticker?.templateId || sticker.slots !== undefined || copiesFromSource || attachmentIds.length !== 1) return false;
+
+  const attachments = await prisma.messageAttachment.findMany({
+    where: { id: { in: [...attachmentIds] } },
+    select: { mimeType: true, filePath: true, isEncrypted: true },
+  });
+  const [attachment] = attachments;
+  if (attachments.length !== 1 || !attachment || attachment.isEncrypted) return false;
+  const bytes = await (params.readBytes ?? readUploadedAttachmentBytes)(attachment.filePath);
+  if (!bytes) return false;
+  const sha256 = sha256Of(bytes);
+
+  const items = await prisma.stickerPackItem.findMany({
+    where: { sha256, pack: { is: { status: 'approved' } } },
+    select: { key: true, pack: { select: { slug: true } } },
+  });
+  const templateIds = items.map((item) => catalogPackItemTemplateId({ packSlug: item.pack.slug, itemKey: item.key }));
+  return isCatalogStickerProven({
+    sticker,
+    pieces: [{ mimeType: attachment.mimeType, sha256 }],
+    copiesFromSource,
+    catalogTemplateIdsByDigest: new Map([[sha256, templateIds]]),
+  });
+}
+
+/**
+ * Le refus, ou `null` quand chaque pièce peut être rattachée.
+ *
+ * `provenCatalogSticker` (#23026) : la seule pièce est un sticker du catalogue
+ * prouvé par `proveCatalogSticker` — elle relève alors du droit d'ÉCRIRE, plus
+ * de celui des images. Le régime de l'invité d'un lien à familles n'est pas
+ * concerné : ses familles restent souveraines.
+ */
 export function attachmentSendRefusal(params: {
   readonly mimeTypes: readonly (string | null | undefined)[];
   readonly guestKinds: readonly GuestAttachmentKind[] | null;
   readonly senderRights: ParticipantPermissions | null;
   readonly hostOverride: ParticipantRightsOverride | null | undefined;
+  readonly provenCatalogSticker?: boolean;
 }): AttachmentSendRefusal | null {
-  const { mimeTypes, guestKinds, senderRights, hostOverride } = params;
+  const { mimeTypes, guestKinds, senderRights, hostOverride, provenCatalogSticker } = params;
   if (guestKinds !== null) {
     const outsideKinds = mimeTypes.some((mimeType) => {
       const kind = guestAttachmentKindOfMimeType(mimeType);
@@ -118,5 +192,8 @@ export function attachmentSendRefusal(params: {
     return mimeTypes.some((mimeType) => hostOverride?.[attachmentSendRightForMimeType(mimeType)] === false) ? RIGHT_REFUSAL : null;
   }
   if (!senderRights) return null;
+  if (provenCatalogSticker && mimeTypes.length === 1) {
+    return senderRights[CATALOG_STICKER_SEND_RIGHT] === false ? RIGHT_REFUSAL : null;
+  }
   return mimeTypes.some((mimeType) => senderRights[attachmentSendRightForMimeType(mimeType)] === false) ? RIGHT_REFUSAL : null;
 }
