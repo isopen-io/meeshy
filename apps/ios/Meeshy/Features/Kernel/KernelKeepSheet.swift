@@ -28,18 +28,67 @@ enum KernelKeepSource: String {
 extension KernelIncoming {
     /// Un média de Meeshy à garder (N15, #22453) : son nom d'origine, son type,
     /// la catégorie qui s'en déduit. Les octets restent en mémoire jusqu'au
-    /// chiffrement : rien n'est réécrit sur disque. Sans type MIME ni extension
-    /// (l'URL d'une publication), la nature du média range l'élément.
+    /// chiffrement : rien n'est réécrit sur disque. Le type MIME se SCELLE dans
+    /// le manifeste et le lecteur aiguille sur lui : sans type déclaré ni
+    /// extension (l'URL d'une publication), les octets le disent, puis la
+    /// nature du média — jamais « application/octet-stream » pour un média.
     static func fromConversation(_ data: Data, request: MediaSaveRequest, fileExtension: String,
                                  source: KernelKeepSource, at date: Date) -> KernelIncoming {
-        let known = request.mimeType ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType
-        let mime = known ?? "application/octet-stream"
+        let declared = request.mimeType ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType
+        let resolved = declared ?? KernelMimeSniffer.mimeType(of: data, kind: request.kind) ?? KernelMimeSniffer.fallback(for: request.kind)
+        let mime = resolved ?? "application/octet-stream"
+        let ext = fileExtension.isEmpty ? (UTType(mimeType: mime)?.preferredFilenameExtension ?? "") : fileExtension
         let name = request.suggestedFileName
-            ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: fileExtension, at: date, taken: [])
-        let category = known.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: request.kind)
+            ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: ext, at: date, taken: [])
+        let category = resolved.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: request.kind)
         return KernelIncoming(data: data, name: name, mimeType: mime, category: category,
                               thumbnail: KernelThumbnail.make(from: data, mimeType: mime),
                               source: source.rawValue)
+    }
+}
+
+/// Le type que les OCTETS déclarent par leur signature, quand ni la requête ni
+/// l'URL n'en portent.
+nonisolated enum KernelMimeSniffer {
+    static func mimeType(of data: Data, kind: AttachmentKind) -> String? {
+        let head = [UInt8](data.prefix(16))
+        func has(_ signature: [UInt8], at offset: Int = 0) -> Bool {
+            head.count >= offset + signature.count && Array(head[offset..<(offset + signature.count)]) == signature
+        }
+        func hasText(_ text: String, at offset: Int = 0) -> Bool { has(Array(text.utf8), at: offset) }
+        if has([0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if has([0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        if hasText("GIF8") { return "image/gif" }
+        if hasText("RIFF"), hasText("WEBP", at: 8) { return "image/webp" }
+        if hasText("RIFF"), hasText("WAVE", at: 8) { return "audio/wav" }
+        if hasText("%PDF") { return "application/pdf" }
+        if hasText("OggS") { return "audio/ogg" }
+        if hasText("ID3") || has([0xFF, 0xFB]) { return "audio/mpeg" }
+        if has([0x1A, 0x45, 0xDF, 0xA3]) { return "video/webm" }
+        guard hasText("ftyp", at: 4) else { return nil }
+        return isoMediaType(brand: head.count >= 12 ? String(decoding: head[8..<12], as: UTF8.self) : "", kind: kind)
+    }
+
+    /// Ce que la nature du média dit quand les octets se taisent.
+    static func fallback(for kind: AttachmentKind) -> String? {
+        switch kind {
+        case .video: "video/mp4"
+        case .image: "image/jpeg"
+        case .audio: "audio/mp4"
+        default: nil
+        }
+    }
+
+    /// La famille ISO (ftyp) couvre vidéo, audio et HEIF : la marque tranche,
+    /// la nature du média départage une marque générique.
+    private static func isoMediaType(brand: String, kind: AttachmentKind) -> String {
+        switch brand {
+        case "heic", "heix", "heim", "heis", "mif1", "msf1": return "image/heic"
+        case "avif", "avis": return "image/avif"
+        case "M4A ", "M4B ": return "audio/mp4"
+        case "qt  ": return "video/quicktime"
+        default: return kind == .audio ? "audio/mp4" : "video/mp4"
+        }
     }
 }
 

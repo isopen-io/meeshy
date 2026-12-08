@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import MeeshySDK
 @testable import Meeshy
 
@@ -208,6 +209,7 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertEqual(incoming.mimeType, "application/pdf")
         XCTAssertEqual(incoming.category, .document)
         XCTAssertTrue(incoming.name.hasSuffix(".pdf"))
+        XCTAssertTrue(incoming.name.hasPrefix(KernelIncomingName.documentWord), "reçu \(incoming.name)")
     }
 
     /// Une URL de publication sans extension, sans type MIME : la nature du
@@ -217,6 +219,51 @@ final class KernelKeepTests: XCTestCase {
         let image = MediaSaveRequest(kind: .image, origin: .composed, remoteURLString: "https://cdn.meeshy.test/photo")
         XCTAssertEqual(KernelIncoming.fromConversation(Data([0]), request: video, fileExtension: "", source: .publication, at: Date()).category, .video)
         XCTAssertEqual(KernelIncoming.fromConversation(Data([0]), request: image, fileExtension: "", source: .publication, at: Date()).category, .image)
+    }
+
+    /// Le manifeste se SCELLE : un type MIME faux s'y grave pour toujours, et le
+    /// lecteur, qui aiguille sur lui, dirait « Aperçu indisponible ». Les octets
+    /// le disent d'abord, la nature du média ensuite.
+    func test_incoming_withoutMimeNorExtension_deducesTheTypeFromTheBytes_thenNamesItByIt() {
+        let ftyp = Data([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D])
+        let v = KernelIncoming.fromConversation(ftyp, request: MediaSaveRequest(kind: .video, origin: .composed, remoteURLString: "https://cdn.meeshy.test/reel"),
+                                                fileExtension: "", source: .publication, at: Date())
+        XCTAssertTrue(v.mimeType.hasPrefix("video/"), "reçu \(v.mimeType)")
+        XCTAssertTrue(v.name.hasPrefix(KernelIncomingName.videoWord), "reçu \(v.name)")
+        XCTAssertEqual(v.category, .video)
+    }
+
+    func test_incoming_photoWithoutMimeNorExtension_isAJpeg_withAThumbnail() throws {
+        let jpeg = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { ctx in
+            UIColor.red.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }.jpegData(compressionQuality: 0.8))
+        let i = KernelIncoming.fromConversation(jpeg, request: MediaSaveRequest(kind: .image, origin: .composed, remoteURLString: "https://cdn.meeshy.test/photo"),
+                                                fileExtension: "", source: .publication, at: Date())
+        XCTAssertEqual(i.mimeType, "image/jpeg")
+        XCTAssertNotNil(i.thumbnail)
+        XCTAssertTrue(i.name.hasPrefix(KernelIncomingName.photoWord))
+        XCTAssertTrue(i.name.hasSuffix(".jpg") || i.name.hasSuffix(".jpeg"), "reçu \(i.name)")
+    }
+
+    func test_incoming_unrecognisedBytes_fallBackOnTheKindOfMedia() {
+        let bytes = Data([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        let mime = { (kind: AttachmentKind) in
+            KernelIncoming.fromConversation(bytes, request: MediaSaveRequest(kind: kind, origin: .composed, remoteURLString: "https://x/y"),
+                                            fileExtension: "", source: .publication, at: Date()).mimeType
+        }
+        XCTAssertEqual(mime(.video), "video/mp4")
+        XCTAssertEqual(mime(.image), "image/jpeg")
+        XCTAssertEqual(mime(.audio), "audio/mp4")
+        XCTAssertEqual(mime(.document), "application/octet-stream")
+    }
+
+    func test_libraryItem_namesEachKindByItsOwnWord_neverAPhotoForADocument() {
+        let at = Date(timeIntervalSince1970: 0)
+        XCTAssertTrue(KernelIncomingName.libraryItem(mimeType: "application/pdf", fileExtension: "pdf", at: at, taken: []).hasPrefix(KernelIncomingName.documentWord))
+        XCTAssertTrue(KernelIncomingName.libraryItem(mimeType: "audio/mp4", fileExtension: "m4a", at: at, taken: []).hasPrefix(KernelIncomingName.audioWord))
+        XCTAssertTrue(KernelIncomingName.libraryItem(mimeType: "image/heic", fileExtension: "heic", at: at, taken: []).hasPrefix(KernelIncomingName.photoWord))
+        XCTAssertNotEqual(KernelIncomingName.documentWord, KernelIncomingName.photoWord)
+        XCTAssertNotEqual(KernelIncomingName.audioWord, KernelIncomingName.photoWord)
     }
 
     // MARK: - La source est DÉCLARÉE par l'appelant, et la note la suit
@@ -341,12 +388,14 @@ final class KernelKeepTests: XCTestCase {
         return post.toFeedPost(preferredLanguages: [])
     }
 
-    private func videoReel() -> FeedPost {
+    private func videoReel(bare: Bool = false) -> FeedPost {
+        let media = bare
+            ? #"{"id":"6aa868a7d5f0ce06898b8305","mimeType":"video/mp4","fileUrl":"https://cdn.meeshy.test/reel","order":0}"#
+            : #"{"id":"6aa868a7d5f0ce06898b8305","fileName":"vague.mp4","mimeType":"video/mp4","fileUrl":"https://cdn.meeshy.test/vague.mp4","order":0}"#
         let post: APIPost = JSONStub.decode("""
         {"id":"6aa868a7d5f0ce06898b8304","type":"REEL","content":"","createdAt":"2026-12-07T10:00:00.000Z",
          "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"},
-         "media":[{"id":"6aa868a7d5f0ce06898b8305","fileName":"vague.mp4","mimeType":"video/mp4",
-                   "fileUrl":"https://cdn.meeshy.test/vague.mp4","order":0}]}
+         "media":[\(media)]}
         """)
         return post.toFeedPost(preferredLanguages: [])
     }
@@ -384,18 +433,23 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertEqual(request.kind, .image)
     }
 
-    func test_postKeep_reelVideo_isFiledInVideos() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("keep-reel-\(UUID().uuidString).mp4")
-        try Data([0x00, 0x00, 0x00, 0x18]).write(to: file)
+    /// Une URL de réel SANS extension ni nom : le cache ne recopie aucune
+    /// extension, la requête ne porte aucun type MIME — la catégorie, le type
+    /// scellé et le nom viennent des octets et de la nature du média.
+    func test_postKeep_reelVideo_withoutExtension_isFiledInVideos_asAVideo() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("keep-reel-\(UUID().uuidString)")
+        try Data([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32]).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let resolver = StubKeepResolver()
         resolver.result = .success(file)
         let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: videoReel(), coordinator: coordinator,
+        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: videoReel(bare: true), coordinator: coordinator,
                                                                      isRegistered: true, kernelAvailable: true))
         action()
         let incoming = try await XCTUnwrapAsync(await kernelIncoming(of: coordinator))
         XCTAssertEqual(incoming.category, .video)
+        XCTAssertTrue(incoming.mimeType.hasPrefix("video/"), "reçu \(incoming.mimeType)")
+        XCTAssertTrue(incoming.name.hasPrefix(KernelIncomingName.videoWord), "reçu \(incoming.name)")
         XCTAssertEqual(incoming.source, "publication")
     }
 
