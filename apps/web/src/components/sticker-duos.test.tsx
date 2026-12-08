@@ -17,7 +17,6 @@ import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { STICKER_SIZE_UNIT } from '@meeshy/shared/utils/sticker-size';
 import SIZE_VECTORS from '../../../../packages/shared/fixtures/sticker-size/sticker-size.vectors.json';
 import { createActMounter } from '@/test-support/act-mount';
-import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -67,9 +66,14 @@ describe('la bulle qui complète une moitié', () => {
     const fusion = { templateId: 'cat.animes.duo-calin', title: 'Hug for two', language: 'en', authors: ['Alice', 'Bob'] as const };
     const replayed = SIZE_VECTORS.cases.filter(({ input }) => (input.gauge ?? 'medium') === 'medium' && input.conversationWidth > 0 && (input.unit ?? STICKER_SIZE_UNIT) > 0);
     expect(replayed.length).toBeGreaterThan(5);
-    for (const { _label, input, expected } of replayed) {
-      const giveWidthBack = stubGlobal(window, 'innerWidth', input.conversationWidth);
-      try {
+    // Capturé par descripteur (et non par simple lecture de `window.innerWidth`) pour que
+    // `check-test-global-restoration.mjs` reconnaisse une vraie restauration : la boucle
+    // repose `innerWidth` à chaque tour, donc un `rendre()` de `global-patch` (qui ne défait
+    // que SA PROPRE pose) resterait inerte dès le second tour.
+    const avantLargeur = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    try {
+      for (const { _label, input, expected } of replayed) {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: input.conversationWidth });
         const unit = input.unit ?? STICKER_SIZE_UNIT;
         const host = input.fused
           ? await mounter.mount(<StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-b' }} picture={undefined} side={unit} interactive={false} fusion={fusion} />)
@@ -78,9 +82,9 @@ describe('la bulle qui complète une moitié', () => {
         for (let i = 0; i < 50 && host.querySelector(selector) === null; i += 1) await act(settle);
         expect({ _label, side: Number(host.querySelector(selector)?.getAttribute('width')) }).toEqual({ _label, side: expected });
         mounter.unmountAll();
-      } finally {
-        giveWidthBack();
       }
+    } finally {
+      if (avantLargeur) Object.defineProperty(window, 'innerWidth', avantLargeur);
     }
   });
 

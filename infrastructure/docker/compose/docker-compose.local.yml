@@ -306,6 +306,7 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-noreply@meeshy.me}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Meeshy}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
+      KLIPY_API_KEY: ${KLIPY_API_KEY:-}
       # Captcha bypass for development
       BYPASS_CAPTCHA: ${BYPASS_CAPTCHA:-true}
       # User initialization

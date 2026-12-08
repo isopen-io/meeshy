@@ -94,6 +94,7 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meo', dir: 'meo', render: 'mee', stage: 'stable' },
   { slug: 'mee-et-meo', dir: 'mee-et-meo', render: 'mee', stage: 'stable' },
   { slug: 'meeshy-animes', dir: 'animes', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-moqueurs', dir: 'moqueurs', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },

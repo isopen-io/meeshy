@@ -65,6 +65,48 @@ nonisolated struct RecentMediaSelection: Equatable {
     }
 }
 
+/// **Ce qu'« Ajouter au Kernel » laisse de la sélection** (G5, #22800). Seule
+/// la barre de sélection referme la sélection, et seulement quand tout est
+/// parti à la feuille ; l'appui long sur une tuile n'y touche jamais. Quand le
+/// verbe de l'hôte valide (le montage en feuille), la sélection est le mode
+/// même de la grille : elle ne se quitte pas.
+nonisolated enum RecentMediaKernelKeepExit: Equatable {
+    nonisolated enum Origin: Equatable {
+        case tile
+        case selectionBar
+    }
+
+    case keep
+    case exit
+
+    static func after(origin: Origin, confirmsWithHostVerb: Bool, succeeded: Bool) -> Self {
+        origin == .selectionBar && succeeded && !confirmsWithHostVerb ? .exit : .keep
+    }
+
+    func applied(to selection: RecentMediaSelection) -> RecentMediaSelection {
+        guard self == .exit else { return selection }
+        var next = selection
+        next.clear()
+        return next
+    }
+}
+
+/// **Ce que deviennent les médias résolus pour « Ajouter au Kernel »** (G5,
+/// #22800). Seule une feuille encore montée, sous un strip encore là, les
+/// prend ; sinon leurs copies s'effacent. Un écran quitté ne parle plus, en
+/// réussite comme en échec ; sur un écran présent, ce qui manque s'annonce.
+nonisolated enum RecentMediaKernelKeepDelivery: Equatable {
+    case hand
+    case discard
+    case discardAndAnnounce(missing: Int)
+
+    static func after(resolved: Int, requested: Int, stripShown: Bool, portShown: Bool) -> Self {
+        guard stripShown else { return .discard }
+        guard resolved >= requested else { return .discardAndAnnounce(missing: requested - resolved) }
+        return portShown ? .hand : .discard
+    }
+}
+
 /// **La tête des récents se lit par pages** (#22694) : la grande hauteur du
 /// panneau montre vite la dernière tuile ; la tête s'étend alors d'une page,
 /// seulement si la précédente était pleine (il en reste), jamais au-delà du

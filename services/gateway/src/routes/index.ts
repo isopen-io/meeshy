@@ -143,6 +143,7 @@ import { meBirthDateRoutes } from './me/birth-date';
 import { meStarredMessagesRoutes } from './me/starred-messages';
 import { meContentsSummaryRoutes } from './me/contents-summary';
 import { meStickersRoutes } from './me/stickers';
+import { gifsRoutes } from './gifs';
 import { stickerPacksRoutes } from './sticker-packs';
 import { stickerCombinationsRoutes } from './sticker-combinations';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
@@ -371,6 +372,8 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // image ou un collage. Montage AUTONOME, même patron que
   // `me-starred-messages` juste au-dessus.
   { name: 'me-stickers', prefix: `${API_PREFIX}/me`, module: meStickersRoutes },
+  // La recherche de GIF (#22996) — relais KLIPY, la clé reste sur le serveur.
+  { name: 'gifs', prefix: `${API_PREFIX}/gifs`, module: gifsRoutes },
   // Les packs de stickers (#9141) — boutique, installation, proposition par
   // des tiers et modération. Montage AUTONOME, même patron que `me-stickers`.
   { name: 'sticker-packs', prefix: `${API_PREFIX}/sticker-packs`, module: stickerPacksRoutes },

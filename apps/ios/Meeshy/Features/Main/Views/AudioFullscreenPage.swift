@@ -65,6 +65,7 @@ struct AudioFullscreenPage: View, Equatable {
 
     @StateObject var saveCoordinator = MediaSaveCoordinator()
     @Environment(\.contentExitGate) var exitGate
+    @Environment(\.kernelKeep) var kernelKeep
     @Environment(\.isCaptureShielded) private var isCaptureShielded // #9574 : un son protégé ne part pas sur AirPlay
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -271,7 +272,7 @@ struct AudioFullscreenPage: View, Equatable {
                             insets: EdgeInsets(top: headerHeight, leading: 0, bottom: footerHeight, trailing: 0),
                             anchor: UnitPoint(x: 0.5, y: anchor))
                 // Les paroles s'arrêtent au bord du rail : aucun mot ne passe dessous.
-                .padding(.trailing, offer.isEmpty ? 0 : FullscreenChromeMetrics.tapTarget)
+                .padding(.trailing, showsActionRail ? FullscreenChromeMetrics.tapTarget : 0)
                 .padding(.horizontal, MeeshySpacing.lg)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             VStack(spacing: 0) {
@@ -295,7 +296,7 @@ struct AudioFullscreenPage: View, Equatable {
                     .padding(.bottom, bottomInset)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
             }
-            if !offer.isEmpty {
+            if showsActionRail {
                 actionRail
                     .padding(.trailing, MeeshySpacing.lg)
                     .padding(.bottom, footerHeight)
@@ -563,7 +564,7 @@ struct AudioFullscreenPage: View, Equatable {
         HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
             captionAndLanguages
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !offer.isEmpty { actionRail }
+            if showsActionRail { actionRail }
         }
     }
 
@@ -601,6 +602,15 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
+    /// G3 (#22799) : la rangée porte « Kernel » derrière la porte de sortie de
+    /// la page, même quand Réagir et Répondre n'y sont pas.
+    var offersKernelKeep: Bool {
+        exitGate.mayLeave(attachment.id)
+            && AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep, kernelAvailable: KernelEntryAvailability.isAvailable())
+    }
+
+    private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep }
+
     @ViewBuilder
     private var actionButtons: some View {
         if offer.react {
@@ -637,6 +647,19 @@ struct AudioFullscreenPage: View, Equatable {
             ) {
                 HapticFeedback.light()
                 onCompose()
+            }
+        }
+        if offersKernelKeep {
+            FullscreenActionButton(
+                systemImage: MessageActionVerb.keepInKernel.symbol,
+                label: MessageActionVerb.keepInKernel.label,
+                hint: String(localized: "kernel.keep.audio.hint",
+                             defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
+                style: .disc(.adaptive)
+            ) {
+                HapticFeedback.light()
+                saveCoordinator.exitGate = exitGate
+                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
             }
         }
     }

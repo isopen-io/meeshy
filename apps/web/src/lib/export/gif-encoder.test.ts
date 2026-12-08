@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 
-import { GIF_PALETTE, encodeGif, lzwEncode, quantize } from './gif-encoder';
+import { GIF_PALETTE, GIF_TRANSPARENT_INDEX, encodeGif, lzwEncode, quantize } from './gif-encoder';
 
 /** Un décodeur LZW de GIF écrit à part, d'après le format — le témoin ne relit pas l'encodeur. */
 function lzwDecode(data: Uint8Array, minCodeSize: number): number[] {
@@ -79,6 +79,17 @@ describe('l’encodeur GIF de « Imager »', () => {
     expect(gif[gif.length - 1]).toBe(0x3b);
     const controls = [...gif].filter((byte, i) => byte === 0x21 && gif[i + 1] === 0xf9).length;
     expect(controls).toBe(2);
+  });
+
+  test('un sticker détouré garde sa transparence : le pixel transparent prend l’index transparent, que le GIF déclare (#22983)', async () => {
+    const rgba = Uint8Array.from([255, 255, 255, 255, 255, 255, 255, 10]);
+    expect([...quantize(rgba, 2, 1, { transparent: true })]).toEqual([251, GIF_TRANSPARENT_INDEX]);
+    expect([...quantize(rgba, 2, 1)]).toEqual([251, 251]);
+
+    const gif = await encodeGif(2, 1, [{ indices: Uint8Array.from([251, GIF_TRANSPARENT_INDEX]), delayMs: 100 }], { transparent: true });
+    const control = [...gif].findIndex((byte, i) => byte === 0x21 && gif[i + 1] === 0xf9);
+    expect(gif[control + 3]).toBe(0x09);
+    expect(gif[control + 6]).toBe(GIF_TRANSPARENT_INDEX);
   });
 
   test('rendre la main ne change aucun octet : l’empreinte est celle de l’encodeur d’avant', async () => {
