@@ -35,14 +35,15 @@ final class KernelKeepPublicationTests: XCTestCase {
     // MARK: - Fabriques
 
     private func post(media: [(name: String, mime: String)], type: String = "POST",
-                      authorId: String = "68f33afa8ae497b2054c84d7", username: String = "auteur") -> FeedPost {
+                      authorId: String = "68f33afa8ae497b2054c84d7", username: String = "auteur",
+                      extraJSON: String = "") -> FeedPost {
         let items = media.enumerated().map { index, item in
             #"{"id":"6aa868a7d5f0ce06898b83\#(String(format: "%02d", 10 + index))","fileName":"\#(item.name)","mimeType":"\#(item.mime)","fileUrl":"https://cdn.meeshy.test/\#(item.name)","order":\#(index)}"#
         }.joined(separator: ",")
         let api: APIPost = JSONStub.decode("""
         {"id":"6aa868a7d5f0ce06898b8301","type":"\(type)","content":"Trois souvenirs","createdAt":"2026-12-08T10:00:00.000Z",
          "author":{"id":"\(authorId)","username":"\(username)"},
-         "media":[\(items)]}
+         "media":[\(items)]\(extraJSON)}
         """)
         return api.toFeedPost(preferredLanguages: [])
     }
@@ -211,6 +212,49 @@ final class KernelKeepPublicationTests: XCTestCase {
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId))
         XCTAssertEqual(keep.whole.map(\.authorUsername), ["republieur"])
         XCTAssertEqual(keep.whole.first?.authorUsername, republication.savedWorkAuthorUsername)
+    }
+
+    /// Forme DÉTACHÉE de la copie d'une source éphémère : B a republié la
+    /// story de A en POST, la passerelle a recopié les octets entiers et la
+    /// scène sous B, puis `detachReposts` a effacé `repostOfId` au balayage des
+    /// stories expirées. Seul `copiesEphemeralSource` dit encore que l'œuvre
+    /// n'est pas celle de B.
+    func test_resolve_detachedCopyOfAStory_servedAsAPost_isNotKeptByTheReposter() {
+        var copy = post(media: [("copie-plage.jpg", "image/jpeg"), ("copie-vague.mp4", "video/mp4")],
+                        authorId: viewerId, username: "republieur", extraJSON: #","copiesEphemeralSource":true"#)
+        copy.storyEffects = boundedScene()
+        XCTAssertNil(copy.repost)
+        XCTAssertFalse(copy.isRepostSourceUnavailable)
+        XCTAssertTrue(copy.copiesEphemeralSource)
+        XCTAssertNil(copy.kernelWorkAuthorId, "l'auteur de l'œuvre n'est pas celui de l'enveloppe")
+        XCTAssertNil(PublicationKernelKeep.resolve(for: copy, mayLeave: true, viewerId: viewerId))
+    }
+
+    /// Un tiers repartage NU la copie détachée de B : les fichiers montrés sont
+    /// ceux de la copie, que B n'a pas composés.
+    func test_resolve_bareRepostOfADetachedCopy_isNotKeptByTheCopier() {
+        let source = post(media: [("copie-plage.jpg", "image/jpeg")])
+        var outer = post(media: [], authorId: "68f33afa8ae497b2054c84f1", username: "tiers", extraJSON: """
+        ,"repostOfId":"6aa868a7d5f0ce06898b8350","repostOf":{"id":"6aa868a7d5f0ce06898b8350","type":"POST","createdAt":"2026-12-08T09:00:00.000Z","author":{"id":"\(viewerId)","username":"republieur"},"copiesEphemeralSource":true,"media":[{"id":"6aa868a7d5f0ce06898b8360","fileName":"copie-plage.jpg","mimeType":"image/jpeg","fileUrl":"https://cdn.meeshy.test/copie-plage.jpg","order":0}]}
+        """)
+        XCTAssertEqual(outer.repost?.copiesEphemeralSource, true)
+        outer.repost = outer.repost.map { repost in
+            var scened = RepostContent(id: repost.id, author: repost.author, authorId: repost.authorId,
+                                       authorUsername: repost.authorUsername, content: "", type: "POST",
+                                       storyEffects: boundedScene(), media: source.media)
+            scened.copiesEphemeralSource = repost.copiesEphemeralSource
+            return scened
+        }
+        XCTAssertNil(outer.kernelWorkAuthorId)
+        XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
+    }
+
+    /// Une copie SANS scène (une photo republiée telle quelle) reste prouvée
+    /// simple : son fichier est ce qu'elle montre.
+    func test_resolve_plainDetachedCopy_staysKeepable() {
+        let copy = post(media: [("copie-plage.jpg", "image/jpeg")], authorId: viewerId, username: "republieur",
+                        extraJSON: #","copiesEphemeralSource":true"#)
+        XCTAssertNotNil(PublicationKernelKeep.resolve(for: copy, mayLeave: true, viewerId: authorId))
     }
 
     /// Une source repartagée d'une autre, ou retirée : l'auteur de l'œuvre est
@@ -454,6 +498,16 @@ final class KernelKeepPublicationTests: XCTestCase {
         let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/source.jpg", thumbnailColor: "000000")]
         let reposted = story(media: media, repostOfId: "6aa868a7d5f0ce06898b8399")
         XCTAssertTrue(StoryKernelKeep.requests(for: reposted, in: group(of: viewerId, [reposted]), viewerId: viewerId).isEmpty)
+    }
+
+    /// La copie détachée d'une story d'un autre se range dans MON groupe, sans
+    /// `repostOfId` : seul le marqueur de copie la dit étrangère.
+    func test_story_detachedCopyInMyOwnGroup_offersNothing() {
+        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/copie.jpg", thumbnailColor: "000000")]
+        var copy = story(media: media)
+        copy.copiesEphemeralSource = true
+        XCTAssertNil(copy.repostOfId)
+        XCTAssertTrue(StoryKernelKeep.requests(for: copy, in: group(of: viewerId, [copy]), viewerId: viewerId).isEmpty)
     }
 
     func test_storyMenu_offersKeepRightAfterSave_onlyWhenTheKernelCanTakeIt() throws {

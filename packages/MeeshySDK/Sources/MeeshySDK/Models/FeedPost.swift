@@ -89,6 +89,11 @@ public struct FeedPost: Identifiable, Sendable {
     /// `repostOfId` et sert `repostOf: null`. La carte le dit au lieu de passer
     /// pour un post vide de son reposteur.
     public var isRepostSourceUnavailable: Bool = false
+    /// La COPIE d'une source éphémère (`APIPost.copiesEphemeralSource`) : ses
+    /// médias et sa scène sont l'œuvre d'un autre, même quand `repost` vaut
+    /// `nil` parce que la passerelle a détaché la source. Ce qui ouvre des
+    /// fichiers bruts au seul auteur de l'œuvre (le Kernel) le lit.
+    public var copiesEphemeralSource: Bool = false
     public var isQuote: Bool = false
     public var media: [FeedMedia] = []
     public var originalLanguage: String?
@@ -259,7 +264,7 @@ extension FeedPost: Codable {
         case originalLanguage, translations, translatedContent
         case storyEffects, storyEffectsUndecodable, audioUrl, location, mentions
         case visibility, visibilityUserIds, trackedLinkMap, viewerPoints, authorRing
-        case commentsDisabled
+        case commentsDisabled, copiesEphemeralSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -322,6 +327,7 @@ extension FeedPost: Codable {
         viewerPoints = try? c.decodeIfPresent(Int.self, forKey: .viewerPoints)
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? false
+        copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
         let stableId = authorId.isEmpty ? author : authorId
         authorColor = DynamicColorGenerator.colorForPost(authorId: stableId, type: type, originalLanguage: originalLanguage)
     }
@@ -372,6 +378,7 @@ extension FeedPost: Codable {
         try c.encodeIfPresent(viewerPoints, forKey: .viewerPoints)
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         if commentsDisabled { try c.encode(commentsDisabled, forKey: .commentsDisabled) }
+        if copiesEphemeralSource { try c.encode(true, forKey: .copiesEphemeralSource) }
     }
 }
 

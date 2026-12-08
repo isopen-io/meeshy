@@ -314,6 +314,13 @@ export interface Post {
    * (`repostTargetId`, `utils/repost-target.ts`).
    */
   readonly originalRepostOfId?: string | null;
+  /**
+   * Ce post est la COPIE d'une source éphémère (`PostService.repostPost` en a
+   * recopié les médias et la scène) — vrai même après que `detachReposts` a
+   * effacé `repostOfId`. Servi seulement quand il est vrai, jamais avec
+   * l'identifiant de l'auteur d'origine (`copyMarker.ts`) : absent vaut faux.
+   */
+  readonly copiesEphemeralSource?: boolean;
   readonly expiresAt?: string | Date | null;
   readonly createdAt: string | Date;
   readonly updatedAt: string | Date;

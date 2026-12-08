@@ -49,6 +49,9 @@ public struct RepostContent: Identifiable, Sendable {
     /// Les commentaires de la publication citée sont fermés (#16541) : la
     /// republication l'est aussi (`FeedPost.commentsClosed`).
     public var commentsDisabled: Bool = false
+    /// La publication citée est la COPIE d'une source éphémère : ses fichiers
+    /// ne sont pas l'œuvre de son auteur apparent (`FeedPost.copiesEphemeralSource`).
+    public var copiesEphemeralSource: Bool = false
 
     /// Les pseudos que le texte cité a le droit de rendre cliquables — miroir
     /// exact de `FeedPost.validMentionUsernames`, même règle, même casse.
@@ -97,7 +100,7 @@ extension RepostContent: Codable {
         case id, author, authorId, authorUsername, authorAvatarURL, content, timestamp, likes, isQuote
         case type, originalLanguage, audioUrl, moodEmoji, storyEffects, storyEffectsUndecodable, media, translations
         case originalRepostOfId, visibility, expiresAt, location, mentions, authorRing
-        case translatedContent, commentsDisabled
+        case translatedContent, commentsDisabled, copiesEphemeralSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -136,6 +139,7 @@ extension RepostContent: Codable {
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
         translatedContent = try c.decodeIfPresent(String.self, forKey: .translatedContent)
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? false
+        copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
         authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
     }
 
@@ -166,6 +170,7 @@ extension RepostContent: Codable {
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         try c.encodeIfPresent(translatedContent, forKey: .translatedContent)
         if commentsDisabled { try c.encode(commentsDisabled, forKey: .commentsDisabled) }
+        if copiesEphemeralSource { try c.encode(true, forKey: .copiesEphemeralSource) }
     }
 }
 

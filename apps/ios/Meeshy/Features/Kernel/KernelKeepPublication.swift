@@ -72,10 +72,12 @@ nonisolated extension FeedPost {
     /// fichiers de l'enveloppe à côté de l'œuvre de la source : deux auteurs
     /// sont en jeu, et seul un auteur unique ouvre l'entrée. Le critère est
     /// celui des fichiers, jamais `isQuote` : `POST /posts` ne l'écrit pas.
+    /// Une COPIE d'une source éphémère n'a pas d'auteur d'œuvre connu, même
+    /// détachée de sa source (`copiesEphemeralSource`), ni le repartage d'une copie.
     var kernelWorkAuthorId: String? {
-        guard !isRepostSourceUnavailable else { return nil }
+        guard !isRepostSourceUnavailable, !copiesEphemeralSource else { return nil }
         guard let repost else { return authorId }
-        guard repost.originalRepostOfId == nil else { return nil }
+        guard repost.originalRepostOfId == nil, !repost.copiesEphemeralSource else { return nil }
         guard showsTheRepostFiles else { return authorId == repost.authorId ? authorId : nil }
         return repost.authorId
     }
@@ -106,11 +108,13 @@ nonisolated extension FeedPost {
 /// recadrage et coupe en bornes, la source entière part. Seul son auteur la
 /// garde, lue sur le groupe qui la porte ; une story repartagée se range dans
 /// le groupe de celui qui repartage mais montre les médias de la SOURCE, elle
-/// ne se garde donc jamais. Aucune permission de sortie de l'auteur n'est servie.
+/// ne se garde donc jamais — pas plus que la copie d'une story d'un autre,
+/// même détachée de sa source. Aucune permission de sortie de l'auteur n'est servie.
 enum StoryKernelKeep {
     static func requests(for story: StoryItem, in group: StoryGroup?, viewerId: String?) -> [MediaSaveRequest] {
         guard let group, let viewerId, !viewerId.isEmpty, group.id == viewerId,
-              story.repostOfId == nil, story.originalRepostOfId == nil else { return [] }
+              story.repostOfId == nil, story.originalRepostOfId == nil,
+              story.copiesEphemeralSource != true else { return [] }
         return story.media.compactMap { media in
             guard let url = media.url, !url.isEmpty else { return nil }
             return PostSaveMedia(kind: media.type.attachmentKind, url: url, fileName: media.fileName,
