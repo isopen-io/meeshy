@@ -94,6 +94,102 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
+    // MARK: - K2 · les récents ne déchiffrent pas le coffre
+
+    func test_recentEntries_onePagePerFolder_onlyTheFourNewestOpened_entriesUntouched() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        let rows = try (1...6).map { try Self.sealedRow(id: "p\($0)", categoryKey: ck, createdAt: "2026-12-0\($0)T10:00:00.000Z") }
+            + [try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")]
+        await service.serve(rows: rows)
+        await service.serveEndlessPages()
+
+        let recents = await model.recentEntries()
+
+        XCTAssertEqual(recents.map(\.id), ["doc", "p6", "p5", "p4"])
+        XCTAssertEqual(recents.first?.manifest.name, "secret-doc.jpg")
+        let requests = await service.itemRequests
+        XCTAssertEqual(requests.count, KernelCategory.allCases.count)
+        XCTAssertTrue(requests.allSatisfy { $0.cursor == nil })
+        XCTAssertNotNil(thumbnails.image(for: "p6"))
+        XCTAssertNil(thumbnails.image(for: "p3"))
+        XCTAssertTrue(model.entries.isEmpty)
+    }
+
+    func test_recentEntries_leaveDuringTheFetch_handsNothingBack() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let listing = Task { await model.recentEntries() }
+        await service.untilWaiting(at: .items)
+        await model.leave().value
+        await service.release(.items)
+
+        let recents = await listing.value
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNil(thumbnails.image(for: "photo"))
+    }
+
+    func test_recentEntries_theFoldersAreAskedAtTheSameTime_notOneAfterTheOther() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let listing = Task { await model.recentEntries() }
+        var simultaneous = 0
+        for _ in 0..<200 where simultaneous < KernelCategory.allCases.count {
+            simultaneous = await service.waiting(at: .items)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await service.release(.items)
+        let recents = await listing.value
+
+        XCTAssertEqual(simultaneous, KernelCategory.allCases.count)
+        XCTAssertEqual(recents.map(\.id), ["photo"])
+    }
+
+    func test_recentEntries_oneFolderFails_theOthersAreStillShown_noErrorPublished() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck),
+                                   try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")])
+        await service.failItems(of: .document, with: URLError(.timedOut))
+
+        let recents = await model.recentEntries()
+
+        XCTAssertEqual(recents.map(\.id), ["photo"])
+        XCTAssertNil(model.lastError)
+    }
+
+    func test_recentEntries_cancelledRequests_publishNoError() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        for category in KernelCategory.allCases {
+            await service.failItems(of: category, with: category == .image ? CancellationError() : URLError(.cancelled))
+        }
+
+        let recents = await model.recentEntries()
+
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNil(model.lastError)
+    }
+
+    func test_recentEntries_everyFolderFailsForReal_saysSo() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        for category in KernelCategory.allCases { await service.failItems(of: category, with: URLError(.notConnectedToInternet)) }
+
+        let recents = await model.recentEntries()
+
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNotNil(model.lastError)
+    }
+
     // MARK: - Une opération en vol ne repeuple pas un Kernel quitté
 
     func test_leave_duringAListingInFlight_keepsNoDecryptedNameNorThumbnail() async throws {
@@ -409,15 +505,16 @@ final class KernelVaultModelTests: XCTestCase {
     }
 
     /// Une ligne scellée comme le serveur la rend : manifeste et vignette chiffrés sous la clé de catégorie.
-    static func sealedRow(id: String, categoryKey: SymmetricKey) throws -> KernelItemRow {
+    static func sealedRow(id: String, categoryKey: SymmetricKey, category: KernelCategory = .image,
+                          createdAt: String = "2026-12-07T10:00:00.000Z") throws -> KernelItemRow {
         let dek = KernelCrypto.randomKey()
         let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { _ in }
         let manifest = KernelManifest(name: "secret-\(id).jpg", mimeType: "image/jpeg", plainSize: 10, thumbnail: thumbnail)
         let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: categoryKey, clientItemId: "c-\(id)")
         let sealed = try KernelCrypto.sealManifest(manifest, dek: dek)
         let json = """
-        {"id":"\(id)","clientItemId":"c-\(id)","category":"IMAGE","cipherSize":64,"partCount":1,
-         "encryptedManifest":"\(sealed)","wrappedDek":"\(wrappedDek)","createdAt":"2026-12-07T10:00:00.000Z"}
+        {"id":"\(id)","clientItemId":"c-\(id)","category":"\(category.rawValue)","cipherSize":64,"partCount":1,
+         "encryptedManifest":"\(sealed)","wrappedDek":"\(wrappedDek)","createdAt":"\(createdAt)"}
         """
         return try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
     }
@@ -524,25 +621,29 @@ actor MockKernelService: KernelServiceProviding {
     enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart }
 
     private var held: Set<Step> = []
-    private var gates: [Step: CheckedContinuation<Void, Never>] = [:]
+    /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
+    private var gates: [Step: [CheckedContinuation<Void, Never>]] = [:]
     private var waiters: [Step: [CheckedContinuation<Void, Never>]] = [:]
 
     func hold(_ step: Step) { held.insert(step) }
 
     func untilWaiting(at step: Step) async {
-        guard gates[step] == nil else { return }
+        guard gates[step, default: []].isEmpty else { return }
         await withCheckedContinuation { waiters[step, default: []].append($0) }
     }
 
+    /// Combien de requêtes attendent EN MÊME TEMPS à cette étape.
+    func waiting(at step: Step) -> Int { gates[step, default: []].count }
+
     func release(_ step: Step) {
         held.remove(step)
-        gates.removeValue(forKey: step)?.resume()
+        gates.removeValue(forKey: step)?.forEach { $0.resume() }
     }
 
     private func pass(_ step: Step) async {
         guard held.contains(step) else { return }
         await withCheckedContinuation { continuation in
-            gates[step] = continuation
+            gates[step, default: []].append(continuation)
             waiters.removeValue(forKey: step)?.forEach { $0.resume() }
         }
     }
@@ -598,9 +699,20 @@ actor MockKernelService: KernelServiceProviding {
             throw URLError(.timedOut)
         }
     }
+    /// Chaque page demandée, et une passerelle qui annonce toujours une page suivante.
+    private(set) var itemRequests: [(category: KernelCategory, cursor: String?)] = []
+    private var endlessPages = false
+    func serveEndlessPages() { endlessPages = true }
+
+    private var failingItems: [KernelCategory: Error] = [:]
+    /// La page d'un dossier échoue : réseau coupé, requête annulée.
+    func failItems(of category: KernelCategory, with error: Error) { failingItems[category] = error }
+
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
+        itemRequests.append((category, cursor))
         await pass(.items)
-        return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: nil)
+        if let error = failingItems[category] { throw error }
+        return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: endlessPages ? "more" : nil)
     }
     func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
         await pass(.downloadPart)

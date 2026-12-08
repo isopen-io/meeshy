@@ -22,6 +22,8 @@ struct KernelPinPad: View {
     @State private var entry = KernelPinEntry()
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
+    /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
+    @FocusState private var focus: KernelPinField?
     /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
     @ScaledMetric(relativeTo: .title) private var keyWidth: CGFloat = 72
     @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 56
@@ -31,6 +33,7 @@ struct KernelPinPad: View {
         ScrollView {
             pinContent.frame(maxWidth: .infinity)
         }
+        .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
     }
 
     private var pinContent: some View {
@@ -67,6 +70,7 @@ struct KernelPinPad: View {
                        : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
                 entry.clear()
                 alphanumeric.toggle()
+                focus = alphanumeric ? .code : nil
             }
             .font(.footnote)
     }
@@ -94,7 +98,8 @@ struct KernelPinPad: View {
     }
 
     private var alphanumericField: some View {
-        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $entry.code, role: .secret)
+        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $entry.code, role: .secret,
+                            focus: $focus, equals: .code)
             .submitLabel(.go)
             .onSubmit(submit)
             .padding(MeeshySpacing.md)
@@ -255,4 +260,9 @@ nonisolated enum KernelCodeRule {
             }
         }
     }
+}
+
+/// Le seul champ du pavé : le code alphanumérique.
+enum KernelPinField: Hashable {
+    case code
 }

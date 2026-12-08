@@ -58,7 +58,7 @@ extension UniversalComposerBar {
                 recentMediaPage
             }
         }
-        .environment(\.composerPanelFieldFocus) { f in meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelFieldFocused = f } }
+        .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
