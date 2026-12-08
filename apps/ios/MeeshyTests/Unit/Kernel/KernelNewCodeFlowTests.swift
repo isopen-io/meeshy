@@ -72,6 +72,7 @@ final class KernelNewCodeFlowTests: XCTestCase {
     }
 }
 
+@MainActor
 private extension KernelNewCodeFlow {
     func receivingOnce(_ code: String) -> Step {
         var flow = self

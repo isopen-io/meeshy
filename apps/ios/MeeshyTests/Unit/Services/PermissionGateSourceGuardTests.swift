@@ -258,7 +258,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// Le strip est monté à l'ouverture du composer : y prompter revenait à
     /// réclamer l'accès aux photos avant toute intention de l'utilisateur.
     func test_recentMediaStrip_doesNotPromptOnLoad() throws {
-        let src = try source("Meeshy/Features/Main/Components/RecentMediaStrip.swift")
+        let src = try source("Meeshy/Features/Main/Components/RecentMediaStripModel.swift")
         let fn = try body(from: "func load(limit: Int", to: "func requestAccess()", in: src)
 
         XCTAssertFalse(
