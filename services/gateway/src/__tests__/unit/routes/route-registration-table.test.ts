@@ -293,7 +293,8 @@ describe('ROUTE_TABLE (#4278)', () => {
     // (`PUT /api/v1/directory/people/:userId/contact-name`). Aucun alias, aucune route retirée ni renommée.
     // 105 : #19398 ajoute `me-contents-summary` — les trois comptes de « Mes contenus »
     // (`GET /api/v1/users/me/contents/summary`). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(105);
+    // 106 : #22996 ajoute `gifs` — le relais KLIPY de la recherche de GIF
+    expect(ROUTE_TABLE.length).toBe(106);
   });
 });
 
