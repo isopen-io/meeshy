@@ -36,7 +36,8 @@ import { catalogueLanguageOf } from './catalogue';
  * lecteur qu'une fois LES DEUX moitiés ouvertes PAR LUI (vue unique
  * consommée, flou révélé au moins une fois, éphémère encore vivant ; l'auteur
  * a toujours vu la sienne). Avant, chaque moitié reste à sa place et rien ne
- * s'absorbe. La fusion vit dans le message de celui qui complète, sous SES
+ * s'absorbe ; après, une moitié protégée garde quand même sa rangée et ses
+ * protections, la fusion paraissant sur celle de qui complète. La fusion vit dans le message de celui qui complète, sous SES
  * protections. Un message supprimé ou échu ne fusionne jamais.
  */
 
@@ -80,6 +81,9 @@ export type StickerHalfOpenings = {
 };
 
 const NOTHING_REVEALED: StickerHalfOpenings = { now: 0, revealedOnce: new Set() };
+
+const isProtected = (message: Message): boolean =>
+  message.isViewOnce || message.isBlurred || (message.ephemeralDuration ?? 0) > 0 || message.expiresAt != null;
 
 const isGone = (kind: ProtectionKind): boolean => kind === 'deleted' || kind === 'expired';
 
@@ -134,7 +138,7 @@ export function stickerDuoThread(
   pairings.forEach((pairing, position) => {
     const message = messages[position];
     if (message === undefined) return;
-    if (pairing.kind === 'absorbed' && opened(message.id) && opened(pairing.intoId)) absorbed.add(message.id);
+    if (pairing.kind === 'absorbed' && !isProtected(message) && opened(message.id) && opened(pairing.intoId)) absorbed.add(message.id);
     if (pairing.kind !== 'fusion' || !opened(message.id) || !opened(pairing.withId)) return;
     const templateId = stickerFusionTemplateOf(table, pairing.key);
     if (templateId === null) return;
