@@ -22,6 +22,10 @@ enum PrimaryAction: String, Equatable {
     /// de transfert PUBLIE ; cette entrée-ci ouvre un atelier, où rien ne part
     /// tant que l'auteur n'a pas pressé la flèche.
     case compose
+    /// **Post it** (#23013) — l'ancien « Composer » : l'atelier s'ouvre sur le
+    /// message tel quel. « Composer » y pose désormais une carte Imager tirée
+    /// au hasard et ouvre la caméra pour le fond ; « Post it » le suit partout.
+    case postIt
     /// Feuille de détail d'un appel (durée précise, données, qualité réseau,
     /// transcript). Elle vivait sur l'appui long de la CARTE d'appel jusqu'au
     /// 2026-08-24 ; l'appui long étant rendu au menu du message, la
@@ -444,7 +448,10 @@ enum MessageActionResolver {
         // cherche à côté du premier. La CONDITION, elle, n'est pas ici : elle
         // vit dans `ComposableAttachment.offers`, que les lecteurs de ce geste
         // partagent. Le résolveur n'en tient qu'un fait.
-        if ctx.canComposeMedia && showsContent && ctx.exits.offers(.publish) { out.append(.compose) }
+        // #23013 — « Composer » pose une carte Imager : il s'offre là où le
+        // message s'image ET se publie. « Post it » garde l'ancienne règle.
+        if ctx.canComposeMedia && ctx.canImagine && showsContent && ctx.exits.offers(.imagine) && ctx.exits.offers(.publish) { out.append(.compose) }
+        if ctx.canComposeMedia && showsContent && ctx.exits.offers(.publish) { out.append(.postIt) }
         return out
     }
 

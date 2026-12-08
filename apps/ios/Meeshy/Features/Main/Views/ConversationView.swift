@@ -637,7 +637,8 @@ struct ConversationView: View {
             requestDelete: { requestDeleteMessage($0) },
             beginEdit: { beginEdit($0) },
             export: { beginMessageExport($0, quick: $1) },
-            compose: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
+            compose: { beginCardCompose($0) },
+            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
         )
     }
 

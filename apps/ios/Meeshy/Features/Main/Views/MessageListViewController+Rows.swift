@@ -331,17 +331,7 @@ extension MessageListViewController {
     }
 
     func messageEditMenuActions(message: MeeshyMessage, callbacks: MessageCellCallbacks, offer: MessageRowOffer) -> [MessageEditMenuAction] {
-        MessageEditMenuAction.primaires(
-            messageId: message.id,
-            peutEditer: offer.canEdit,
-            editer: callbacks.edit,
-            selectionner: callbacks.select,
-            composer: message.exitOffer.offers(.publish) ? callbacks.compose : nil,
-            imager: message.exitOffer.offers(.imagine) && MessageCardSubject.isExportable(message, now: Date()) ? callbacks.imagine : nil,
-            repondre: offer.canReply ? callbacks.swipeReply : nil,
-            transferer: offer.canForward ? callbacks.swipeForward : nil,
-            plus: callbacks.moreSheet
-        )
+        MessageEditMenuAction.primaires(of: message, callbacks: callbacks, offer: offer)
     }
 
     func applyMessageContent(

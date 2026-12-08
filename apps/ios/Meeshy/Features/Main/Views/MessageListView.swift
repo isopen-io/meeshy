@@ -138,9 +138,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// « Sélectionner » du menu Meeshy. Distinct de `onToggleSelection`,
     /// qui BASCULE une coche dans un mode déjà actif : le menu doit armer.
     var onSelectMessage: ((String) -> Void)?
-    var onComposeFromMessage: ((String) -> Void)?
-    /// « Imager » au double tap — remplace « Composer » en tête de barre.
-    var onImagineFromMessage: ((String) -> Void)?
+    /// Composer, Imager et Post it au double tap (#23013) — Imager en tête de barre.
+    var onCreateFromMessage: ((MessageCreation, String) -> Void)?
     /// « Plus… » ouvre le **GRAND** menu (`MessageMoreSheet`), pas l'overlay
     /// d'appui long — directive porteur : « le plus doit ouvrir le grand menu
     /// et non le menu longpress ». Les deux sont distincts : l'appui long
@@ -284,8 +283,7 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onToggleSelection = onToggleSelection
         vc.onEditMessage = onEditMessage
         vc.onSelectMessage = onSelectMessage
-        vc.onComposeFromMessage = onComposeFromMessage
-        vc.onImagineFromMessage = onImagineFromMessage
+        vc.onCreateFromMessage = onCreateFromMessage
         vc.onOpenMoreSheet = onOpenMoreSheet
         vc.rowOffer = rowOffer
         vc.onAddReaction = onAddReaction
@@ -403,8 +401,7 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onToggleSelection = onToggleSelection
         vc.onEditMessage = onEditMessage
         vc.onSelectMessage = onSelectMessage
-        vc.onComposeFromMessage = onComposeFromMessage
-        vc.onImagineFromMessage = onImagineFromMessage
+        vc.onCreateFromMessage = onCreateFromMessage
         vc.onOpenMoreSheet = onOpenMoreSheet
         vc.rowOffer = rowOffer
         vc.onAddReaction = onAddReaction

@@ -88,6 +88,8 @@ extension MessageOverlayMenu {
             onKeepInKernel?()
         case .compose:
             onCompose?()
+        case .postIt:
+            onPostIt?()
         case .select:
             onSelect?()
         case .more:

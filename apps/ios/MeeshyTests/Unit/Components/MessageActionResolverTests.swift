@@ -141,7 +141,22 @@ final class MessageActionResolverTests: XCTestCase {
             ctx(hasText: false, hasMedia: true,
                 saveableAttachmentCount: 1, canComposeMedia: true))
 
-        XCTAssertEqual(a, [.reply, .select, .saveMedia, .compose, .more])
+        XCTAssertEqual(a, [.reply, .select, .saveMedia, .postIt, .more],
+                       "un média qui ne s'image pas n'a pas « Composer » (#23013) : « Post it » garde l'ancien geste")
+    }
+
+    /// **#23013 — « Composer » pose une carte Imager ; « Post it » le suit.**
+    func test_primaryActions_imageableComposableMessage_offersComposeThenPostIt() throws {
+        let a = MessageActionResolver.primaryActions(ctx(hasText: true, canComposeMedia: true))
+        let compose = try XCTUnwrap(a.firstIndex(of: .compose))
+        let postIt = try XCTUnwrap(a.firstIndex(of: .postIt))
+        XCTAssertEqual(postIt, compose + 1)
+    }
+
+    func test_primaryActions_composeNeedsTheImagineExit() {
+        let noImagine = MessageExitOffer(law: .afterReadFlame, holdsBlur: false, isEncrypted: false)
+        let a = MessageActionResolver.primaryActions(ctx(hasText: true, canComposeMedia: true, exits: noImagine))
+        XCTAssertFalse(a.contains(.compose), "ce qui ne s'image pas ne se compose pas en carte")
     }
 
     /// Le voisinage n'est pas décoratif : « Composer » suit immédiatement
@@ -153,9 +168,9 @@ final class MessageActionResolverTests: XCTestCase {
             ctx(hasText: false, hasMedia: true,
                 saveableAttachmentCount: 1, canComposeMedia: true))
         let save = try XCTUnwrap(a.firstIndex(of: .saveMedia))
-        let compose = try XCTUnwrap(a.firstIndex(of: .compose))
+        let postIt = try XCTUnwrap(a.firstIndex(of: .postIt))
 
-        XCTAssertEqual(compose, save + 1)
+        XCTAssertEqual(postIt, save + 1)
     }
 
     /// **Le résolveur ne connaît QUE le fait, jamais le mime.** Ce témoin
@@ -814,7 +829,7 @@ final class MessageExitOfferTests: XCTestCase {
                            hasDefaultExportFormat: true, hasPaintableMedia: true)
     }
 
-    private let exitActions: Set<PrimaryAction> = [.copy, .exportImage, .exportQuick, .saveMedia, .compose]
+    private let exitActions: Set<PrimaryAction> = [.copy, .exportImage, .exportQuick, .saveMedia, .compose, .postIt]
     private let exitItems: Set<MoreItem> = [.forward, .copy, .share, .imager]
 
     private func primaryExits(_ message: Message) -> Set<PrimaryAction> {

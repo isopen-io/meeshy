@@ -240,11 +240,9 @@ struct ConversationMessageListLayer: View {
                 messageActions.beginEdit(msg)
             },
             onSelectMessage: { messageId in messageActions.beginSelection(messageId) },
-            onComposeFromMessage: { messageId in
-                guard let msg = viewModel.messages.first(where: { $0.id == messageId }) else { return }
-                messageActions.compose(msg)
+            onCreateFromMessage: { creation, messageId in
+                if let msg = viewModel.messages.first(where: { $0.id == messageId }) { messageActions.create(creation, msg) }
             },
-            onImagineFromMessage: { messageId in if let msg = viewModel.messages.first(where: { $0.id == messageId }) { messageActions.export(msg, false) } },
             // « Plus… » ouvre le GRAND menu — `MessageMoreSheet`, présentée
             // par `overlayState.detailSheetMessage` — et non l'overlay
             // d'appui long. Directive porteur : « le plus doit ouvrir le
