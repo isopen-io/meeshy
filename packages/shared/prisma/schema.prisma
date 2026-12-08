@@ -7208,6 +7208,11 @@ model UserSticker {
   createdAt   DateTime @default(now())
   /// Récence dans la grille ; posée à la création, remontée à chaque envoi
   lastUsedAt  DateTime @default(now())
+  /// Ce que le sticker veut dire, gardé quand il a été copié (#22809) : gabarit,
+  /// valeurs d'un Instant, humeur, catégorie, mots-clés et titres par langue.
+  /// Forme : `StickerSemantics` (`types/sticker-copy.ts`), relue par
+  /// `parseStickerSemantics`. Absent sur les stickers faits d'une image.
+  semantics   Json?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

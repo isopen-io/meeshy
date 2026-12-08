@@ -6,6 +6,7 @@ import {
   type StickerDefinition,
   type StickerOrigin,
 } from '@meeshy/shared/types/sticker-definition';
+import { parseStickerSemantics, type StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
 import type { ConversationsDeps } from './conversations';
@@ -43,13 +44,16 @@ const WireSticker = z.object({
   animated: z.boolean(),
   createdAt: z.string(),
   lastUsedAt: z.string(),
+  semantics: z.optional(z.unknown()),
 });
 
 /** Une ligne malformée tombe SEULE — la bibliothèque reste lisible. */
 export function decodeSticker(raw: unknown): StickerDefinition | null {
   const parsed = WireSticker.safeParse(raw);
   if (!parsed.success) return null;
-  return { ...parsed.data, name: parsed.data.name ?? null };
+  const { semantics: rawSemantics, ...rest } = parsed.data;
+  const semantics = parseStickerSemantics(rawSemantics);
+  return { ...rest, name: rest.name ?? null, ...(semantics === null ? {} : { semantics }) };
 }
 
 let fixtureStickers: readonly StickerDefinition[] = [];
@@ -82,7 +86,13 @@ const CREATE_TIMEOUT_MS = 60_000;
 
 export async function createSticker(
   deps: ConversationsDeps,
-  params: { readonly file: Blob; readonly origin: StickerOrigin; readonly name?: string },
+  params: {
+    readonly file: Blob;
+    readonly origin: StickerOrigin;
+    readonly name?: string;
+    /** Ce que le sticker VEUT DIRE (#22809) — gardé par la passerelle, relu par la recherche. */
+    readonly semantics?: StickerSemantics;
+  },
 ): Promise<ApiResult<StickerDefinition>> {
   if (__FIXTURES__ && deps.source === 'fixtures') {
     const now = new Date().toISOString();
@@ -98,6 +108,7 @@ export async function createSticker(
       animated: false,
       createdAt: now,
       lastUsedAt: now,
+      ...(params.semantics === undefined ? {} : { semantics: params.semantics }),
     };
     fixtureStickers = [sticker, ...fixtureStickers];
     return { ok: true, data: sticker };
@@ -105,6 +116,7 @@ export async function createSticker(
   const form = new FormData();
   form.append('origin', params.origin);
   if (params.name !== undefined && params.name.trim() !== '') form.append('name', params.name);
+  if (params.semantics !== undefined) form.append('semantics', JSON.stringify(params.semantics));
   form.append('file', params.file, params.file instanceof File ? params.file.name : 'sticker');
   const result = await deps.transport.request<unknown>({
     method: 'POST',

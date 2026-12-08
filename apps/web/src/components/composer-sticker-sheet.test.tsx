@@ -142,13 +142,14 @@ describe('ComposerStickerSheet', () => {
       await settle();
     });
 
-  test('UN onglet par pack installé — Mee, Meo, Mee & Meo — entre « Favoris » et « Personnalisés », puis « Boutique »', async () => {
+  test('UN onglet par pack installé — Mee, Meo, Mee & Meo — entre « Favoris » (puis le catalogue « Meeshy », #22809) et « Personnalisés », puis « Boutique »', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
     const host = await mount();
     await act(settle);
     const tabs = Array.from(host.querySelectorAll('[role="tab"]')).map((tab) => [tab.getAttribute('data-sticker-tab'), tab.textContent]);
     expect(tabs).toEqual([
       ['favorites', 'Favoris'],
+      ['meeshy:catalogue', 'Meeshy'],
       ['mee', 'Mee'],
       ['meo', 'Meo'],
       ['mee-et-meo', 'Mee & Meo'],
