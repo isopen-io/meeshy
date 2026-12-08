@@ -1,0 +1,64 @@
+import SwiftUI
+import MeeshySDK
+@preconcurrency import Lottie
+
+// MARK: - Un film de sticker, joué (#22856)
+
+/// **Un film de sticker en mouvement** — building block AGNOSTIQUE : il prend
+/// un film déjà lu et l'image où sa boucle commence, jamais une décision
+/// « quel sticker, quand l'animer ». Celle-là est à qui le monte.
+///
+/// Le `.lottie` est joué par `LottieView` sur le moteur Core Animation : le
+/// mouvement tourne dans le serveur de rendu, à la cadence de l'écran, sans
+/// aucune image à décoder ni à garder en mémoire.
+///
+/// - `loopFrom == 0` : le film boucle en entier (un Mee, un sticker simple).
+/// - `loopFrom > 0` : l'entrée se joue une fois, puis la boucle seule reprend
+///   (`StickerFilmPlayback`).
+/// - Transparent aux touchers : un sticker animé ne change pas la bulle qui le
+///   porte — appui long, double tap, glisser-répondre partent comme sur une
+///   image.
+public struct StickerFilmPlayer: View {
+
+    let film: LottieFilmSource
+    let loopFrom: Int
+
+    @State private var entered = false
+
+    public init(film: LottieFilmSource, loopFrom: Int = 0) {
+        self.film = film
+        self.loopFrom = loopFrom
+    }
+
+    private var playback: StickerFilmPlayback {
+        StickerFilmPlayback.resolve(
+            loopFrom: loopFrom,
+            startFrame: film.animation.startFrame,
+            endFrame: film.animation.endFrame,
+            entered: entered
+        )
+    }
+
+    static func mode(_ playback: StickerFilmPlayback) -> LottiePlaybackMode {
+        guard !playback.wholeFilm else {
+            return .playing(.fromProgress(nil, toProgress: 1, loopMode: .loop))
+        }
+        return .playing(.fromFrame(
+            playback.fromFrame,
+            toFrame: playback.toFrame,
+            loopMode: playback.loops ? .loop : .playOnce
+        ))
+    }
+
+    public var body: some View {
+        LottieView(animation: film.animation)
+            .configuration(LottieConfiguration(renderingEngine: .automatic))
+            .playbackMode(Self.mode(playback))
+            .animationDidFinish { finished in
+                guard finished, !entered else { return }
+                entered = true
+            }
+            .resizable()
+            .allowsHitTesting(false)
+    }
+}
