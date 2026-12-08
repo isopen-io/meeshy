@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import { guardedTimeout } from '../../utils/guarded-timer';
+import { logger } from '../../utils/logger';
+
 /**
  * **LE RELAIS KLIPY** (#22996, décision porteur du 2026-12-07) — la recherche
  * de GIF passe par la passerelle : la clé KLIPY ne quitte jamais le serveur,
@@ -154,7 +157,7 @@ export function klipyGifProvider({
     if (known !== undefined && now() - known.at < cacheTtlMs) return known.page;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = guardedTimeout({ name: 'gifs-provider-timeout', afterMs: timeoutMs, logger, run: () => controller.abort() });
     try {
       const response = await fetchImpl(`${[baseUrl, encodeURIComponent(apiKey), 'gifs', path].join('/')}?${query.toString()}`, { signal: controller.signal });
       if (!response.ok) throw new GifProviderError('status', `KLIPY ${response.status}`);

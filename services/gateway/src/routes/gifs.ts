@@ -4,6 +4,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 
 import { isRegisteredUser, type UnifiedAuthRequest } from '../middleware/auth';
 import { GifProviderError, klipyGifProvider, type GifPage, type GifProvider, type GifQuery } from '../services/gifs/klipyGifs';
+import { logWarn } from '../utils/logger';
 import { sendBadRequest, sendError, sendForbidden, sendSuccess } from '../utils/response.js';
 
 /**
@@ -93,7 +94,7 @@ export async function gifsRoutes(fastify: FastifyInstance, options: GifsRoutesOp
       return sendSuccess(reply, page);
     } catch (error) {
       const reason = error instanceof GifProviderError ? error.reason : 'unknown';
-      fastify.log.warn({ reason }, '[GET /gifs] provider failed');
+      logWarn(fastify.log, `[GET /gifs] provider failed: ${reason}`);
       return sendError(reply, 502, 'GIF provider unavailable', { code: GIF_ERROR_CODES.upstream });
     }
   };
