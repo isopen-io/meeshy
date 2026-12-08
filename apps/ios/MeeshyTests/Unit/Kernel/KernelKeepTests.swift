@@ -667,6 +667,18 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(body.contains("kernelPresence.portIsShown"))
     }
 
+    /// Présentée depuis une hiérarchie qui impose le sombre (la feuille du
+    /// panneau sur la scène), la feuille G6 héritait d'un texte clair sur un
+    /// fond de présentation clair : « Ton code Kernel » était illisible. Elle
+    /// prend le schéma RENDU par son hôte, comme la bibliothèque de sons.
+    func test_kernelKeepSheet_takesTheSchemeRenderedByItsHost() throws {
+        let flow = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/MediaSaveFlowHost.swift"))
+        let sheet = try XCTUnwrap(flow.range(of: ".sheet(item: $coordinator.kernelBatch)"))
+        let presented = String(flow[sheet.upperBound...].prefix(200))
+        XCTAssertTrue(presented.contains("KernelKeepSheet(batch: batch)"))
+        XCTAssertTrue(presented.contains(".preferredColorScheme(colorScheme)"))
+    }
+
     // MARK: - G5 : ce que deviennent les médias résolus
 
     /// Le strip a disparu : personne ne prendra les médias, leurs copies

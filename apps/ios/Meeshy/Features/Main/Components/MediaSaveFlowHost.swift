@@ -112,11 +112,13 @@ struct MediaSaveFlowModifier: ViewModifier {
 /// plusieurs médias demande d'abord ce qu'on garde.
 private struct KernelKeepFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $coordinator.kernelBatch) { batch in
                 KernelKeepSheet(batch: batch)
+                    .preferredColorScheme(colorScheme)
             }
             // G4 (#22451) : une publication à plusieurs médias demande d'abord
             // ce qu'on garde — toute la publication, ou le média affiché.
