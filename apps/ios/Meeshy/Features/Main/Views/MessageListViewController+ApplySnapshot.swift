@@ -28,14 +28,16 @@ extension MessageListViewController {
         let rosterFingerprint = typingRosterFingerprint()
         let startFingerprint = (conversationViewModel?.currentConversationName ?? "")
             + "|" + (prep.oldestLocalId ?? "")
-        var itemsToReconfigure = reconfigureCandidates(
+        var itemsToReconfigure = MessageListSnapshotPrep.reconfigureCandidates(
             scope: reconfigure,
             items: items,
             previousItems: previousItems,
-            showTyping: showTyping,
-            rosterFingerprint: rosterFingerprint,
-            startFingerprint: startFingerprint
+            records: store.messages,
+            baseline: lastReconfigureBaseline,
+            typingRosterChanged: showTyping && rosterFingerprint != lastTypingRosterFingerprint,
+            conversationStartChanged: startFingerprint != lastConversationStartFingerprint
         )
+        itemsToReconfigure = stickerFusions.rows(addedTo: itemsToReconfigure, previousItems: previousItems)
         // §4.7ter : aucun reconfigure global pendant le geste, tous modes ; la BASE du diff n'avance pas pendant le report, le flush (`flushDeferredReconfigureAtSettle`) retrouve tout le delta.
         let isDeferringReconfigure = !itemsToReconfigure.isEmpty && (collectionView.isDragging || collectionView.isDecelerating)
         if isDeferringReconfigure {
@@ -56,6 +58,7 @@ extension MessageListViewController {
             itemsToReconfigure = []
         } else {
             lastReconfigureBaseline = MessageListSnapshotPrep.baseline(of: store.messages)
+            stickerFusions.settle()
             lastTypingRosterFingerprint = rosterFingerprint
             lastConversationStartFingerprint = startFingerprint
         }
@@ -74,47 +77,14 @@ extension MessageListViewController {
 
     /// Mémoïsation par empreinte (#4944) : la préparation ne dépend que de la composition de la fenêtre, jamais d'un événement de contenu.
     func snapshotPrep() -> MessageListSnapshotPrep {
-        let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages)
+        let combinations = stickerFusions.combinations
+        let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages, combinations: combinations)
         if let memo = lastSnapshotPrep, memo.fingerprint == fingerprint { return memo }
-        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current)
+        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current, combinations: combinations)
+        stickerFusions.note(from: lastSnapshotPrep?.fusions ?? [:], to: prep.fusions)
         lastSnapshotPrep = prep
         snapshotPrepBuildsForTesting += 1
         return prep
-    }
-
-    func reconfigureCandidates(
-        scope: SnapshotReconfigureScope,
-        items: [MessageListItem],
-        previousItems: Set<MessageListItem>,
-        showTyping: Bool,
-        rosterFingerprint: String,
-        startFingerprint: String
-    ) -> [MessageListItem] {
-        switch scope {
-        case .allItems:
-            return items.filter { previousItems.contains($0) }
-        case .items(let targetLocalIds):
-            return targetLocalIds.compactMap { localId in
-                let item = MessageListItem.message(localId: localId)
-                return previousItems.contains(item) ? item : nil
-            }
-        case .changedRecords:
-            // La version se lit sur les records VIVANTS du store, jamais sur la préparation mémoïsée (#4944).
-            var changed = MessageListSnapshotPrep.changedItems(
-                records: store.messages,
-                baseline: lastReconfigureBaseline,
-                presentIn: previousItems
-            )
-            if showTyping, previousItems.contains(.typingIndicator),
-               rosterFingerprint != lastTypingRosterFingerprint {
-                changed.append(.typingIndicator)
-            }
-            if items.last == .conversationStart, previousItems.contains(.conversationStart),
-               startFingerprint != lastConversationStartFingerprint {
-                changed.append(.conversationStart)
-            }
-            return changed
-        }
     }
 
     /// Jamais de reconfigure HORS ÉCRAN: la hauteur retomberait à l'estimée et le contentSize s'effondrerait; la prochaine réalisation relit le record frais.

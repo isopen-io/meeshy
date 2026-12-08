@@ -15,6 +15,8 @@ enum StickerSheetChoice {
     case mee(MeeSticker)
     case instant(MeeInstant, slots: [MeeSlot: String])
     case packItem(StickerPack, StickerPackItem)
+    /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
+    case catalogue(StickerCataloguePick)
 }
 
 /// **La seule chose qui distingue une feuille d'une autre** : ce que devient
@@ -62,6 +64,8 @@ struct MeeshyStickerSheet: View {
     var accentColor: String
     var presentation: StickerSheetPresentation
     @ObservedObject var packs: StickerPackStore
+    /// Ce que l'endroit où la feuille s'ouvre sait (#22810) : le message en cours, la moitié qui attend.
+    @Environment(\.stickerCatalogueContext) private var catalogueContext
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
          presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared) {
@@ -73,6 +77,8 @@ struct MeeshyStickerSheet: View {
 
     var body: some View {
         let choose = destination.onChoice
+        let invitation = catalogueContext?.invitation()
+        let draft = catalogueContext?.draft() ?? ""
         StickerPickerView(onStickerSelected: { choose(.emoji($0)) },
                           onLibraryStickerSelected: { choose(.library($0)) },
                           onTemplateSelected: { choose(.template($0, slots: $1)) },
@@ -86,15 +92,40 @@ struct MeeshyStickerSheet: View {
             .stickerPackShelfProvided(StickerPackShelf(
                 installed: packs.installed,
                 onPick: { choose(.packItem($0, $1)) },
-                shop: { [packs, leadsToVitrine = destination.leadsToVitrine] in
-                    AnyView(StickerPackShopScreen(store: packs, leadsToVitrine: leadsToVitrine))
-                }
+                shop: { erased(.shop) }
             ))
+            // Le catalogue Meeshy (#22810) : il s'ouvre en premier quand une moitié de sticker à deux attend
+            // son complément.
+            .stickerCatalogueShelfProvided(StickerCatalogueShelf(opensFirst: invitation != nil) {
+                erased(.catalogue(draft: draft, invitation: invitation))
+            })
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
             // puce n'est pas rendue.
             .storyLocationPickerProvided(accentColor: accentColor)
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
+    }
+
+    /// Les pages entières que l'app sert à la feuille du SDK.
+    private enum HostPage {
+        case shop
+        case catalogue(draft: String, invitation: StickerComplementInvitation?)
+    }
+
+    /// La feuille reçoit ces pages par l'environnement, qui ne porte aucun type générique : elles s'effacent
+    /// ICI, en un seul site.
+    private func erased(_ page: HostPage) -> AnyView {
+        AnyView(hostPage(page))
+    }
+
+    @ViewBuilder
+    private func hostPage(_ page: HostPage) -> some View {
+        switch page {
+        case .shop:
+            StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
+        case .catalogue(let draft, let invitation):
+            StickerCataloguePage(draft: draft, invitation: invitation) { destination.onChoice(.catalogue($0)) }
+        }
     }
 }
 

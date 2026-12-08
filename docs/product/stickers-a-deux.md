@@ -45,6 +45,7 @@ Quatre conséquences voulues :
 - **Une moitié ne fusionne qu'une fois.** Si deux personnes la complètent, la plus ancienne l'emporte.
 - **Une fusion ne se défait pas.** La candidate d'une moitié est toujours plus ancienne qu'elle : un message ajouté ne change rien à ce qui est déjà réuni.
 - **On ne se complète pas soi-même.** Il faut être deux.
+- **Un message protégé reste seul.** Un sticker éphémère, à vue unique ou flouté ne se réunit à rien, pas plus qu'un message supprimé : sa moitié ne doit pas continuer de se lire dans une fusion qui, elle, resterait.
 
 Une moitié restée seule est proposée à compléter pendant les **huit** messages qui la suivent. Au-delà, elle reste un sticker ordinaire.
 
@@ -105,9 +106,27 @@ Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moy
 
 - Les stickers se touchent : **aucun espace** entre les cases.
 - **Aucun fond**, aucun cadre derrière un sticker : le dessin est posé sur la feuille.
-- Les cases sont **plus grandes** : elles prennent toute la largeur de leur colonne.
+- Les cases sont **plus grandes** : elles prennent toute la largeur de leur colonne. Sur un téléphone, la feuille tient **trois stickers par rangée** ; sur un écran plus large, elle gagne une colonne dès qu'une case dépasserait 140 points, pour montrer plus de stickers plutôt que des stickers géants.
+- La règle de la grille est une seule fonction par client (iOS : `StickerSheetGrid`, `packages/MeeshySDK/Sources/MeeshyUI/Story/StickerSheetGrid.swift`) : toutes les familles de la feuille la lisent, donc aucune ne garde sa propre taille de case.
 - Quand une moitié attend dans la conversation, les stickers qui la complètent ouvrent la feuille, avant tout le reste.
 - Une moitié se reconnaît à un signe discret sur sa case, qui dit qu'elle se joue à deux.
+
+### La page du catalogue (iOS, #22810)
+
+Le catalogue a sa page dans la feuille, « Meeshy ». De haut en bas :
+
+1. la **recherche** : un mot ou une humeur, dans la langue du lecteur. Elle traverse toutes les séries. Rien ne part au serveur : l'index se bâtit sur l'appareil, que la conversation soit chiffrée ou non ;
+2. **« Pour compléter »** : les stickers qui complètent la moitié la plus récente qu'une autre personne a laissée ouverte, dans l'ordre de la table des combinaisons. Quand cette section existe, la feuille s'ouvre sur cette page ;
+3. **« Pour votre message »** : ce que le message en cours d'écriture appelle, huit stickers au plus ;
+4. les **séries** et les **humeurs**, en puces, puis les stickers de la série choisie.
+
+Ce que la page règle :
+
+- Le complément choisi part **en réponse** à la moitié qu'il complète, sans autre geste. Une réponse que l'auteur a déjà posée garde la main, et la loi du menu décide comme pour tout geste de réponse.
+- La ligne qui porte le sticker entier **ne cite pas** la moitié qu'elle a absorbée : la citation mènerait à la ligne elle-même. Une moitié complétée de loin garde sa citation.
+- Le **sticker entier** d'un duo ne se choisit pas : il n'existe que par la réunion de ses deux moitiés.
+- Un sticker n'est offert que s'il a son **film** : la case le joue, et l'image qui part est l'image de repos de ce film. Sous « Réduire les animations », la case montre cette image.
+- Les sources : `StickerCatalogueSource`, `StickerCatalogueListing` et `StickerComplementInvitation` (`apps/ios/Meeshy/Features/Main/Components/StickerCatalogueSource.swift`), `StickerComplementReply` (`StickerCataloguePick.swift`).
 
 ## L'animation
 
@@ -116,7 +135,8 @@ Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moy
 - La légende de la fusion n'est pas dans le dessin : chaque client l'écrit dans la langue du lecteur.
 - Avec « Réduire les animations », la fusion s'affiche à son image de repos, sans entrée ni boucle.
 - Un lecteur d'écran lit la fusion comme un seul message : son titre, puis ses deux auteurs.
-- Sans film disponible, le client montre l'image fixe de la fusion. Le sticker reste entier.
+- Tant que le film de la fusion n'est pas sur l'appareil, le client montre les deux moitiés côte à côte, à la taille de la fusion : rien ne saute quand le film arrive.
+- La fusion est signée de ses deux auteurs, dans l'ordre des rôles : « Alice + Bob ». Le lecteur s'y lit « Vous ».
 
 ## Les anciens clients
 
@@ -136,6 +156,9 @@ Ces points sont des décisions de produit, portées par l'issue #22876, qui fait
 |---|---|
 | la loi d'appariement | `packages/shared/utils/sticker-pairing.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerPairing.swift` |
 | les vecteurs que les deux lois rejouent | `packages/shared/fixtures/sticker-pairing/sticker-pairing.vectors.json` |
-| la table des combinaisons | `packages/shared/utils/sticker-combinations.ts` |
+| la table des combinaisons | `packages/shared/utils/sticker-combinations.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerCombinations.swift` |
+| la table publiée aux clients qui LISENT une conversation | `apps/web/public/stickers/catalogue/combinations.json`, tirée de `core.json` par `apps/web/scripts/catalogue-combinations.ts` et gardée par son témoin |
 | les combinaisons du catalogue Meeshy | les entrées `u: { key, role }` de `apps/web/public/stickers/catalogue/core.json` |
+| la taille en conversation | `packages/shared/utils/sticker-size.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerSize.swift` |
+| ce que le fil iOS pose | `apps/ios/Meeshy/Features/Main/Views/StickerFusionPlacement.swift` |
 | les films, dont ceux des fusions | `apps/web/public/stickers/catalogue/films/`, index `films.json` |

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "combinations": [
+    {"key":"calin","a":"cat.animes.duo-calin-a","b":"cat.animes.duo-calin-b","fusion":"cat.animes.duo-calin"},
+    {"key":"tope","a":"cat.animes.duo-tope-a","b":"cat.animes.duo-tope-b","fusion":"cat.animes.duo-tope"},
+    {"key":"arc","a":"cat.animes.duo-arc-a","b":"cat.animes.duo-arc-b","fusion":"cat.animes.duo-arc"},
+    {"key":"coeur","a":"cat.animes.duo-coeur-a","b":"cat.animes.duo-coeur-b","fusion":"cat.animes.duo-coeur"},
+    {"key":"lune","a":"cat.animes.duo-lune-a","b":"cat.animes.duo-lune-b","fusion":"cat.animes.duo-lune"}
+  ]
+}

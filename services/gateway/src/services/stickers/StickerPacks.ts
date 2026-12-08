@@ -19,6 +19,7 @@ import { PackSubmissions, type ReviewDecision, type SubmitStickerPackOutcome } f
 import { stickerPackSpec } from '../packs/stickerPackSpec';
 import { defaultPackPublishers, type PackPublishers } from '../packs/PackPublishers';
 import { normalizeStickerImage, type StickerImageOutcome } from './stickerImage';
+import { normalizeStickerFilm, type StickerFilmOutcome } from './stickerFilm';
 import type { StickerFileStore } from './StickerLibrary';
 
 export type { StickerAssetRefusal, SubmitStickerPackOutcome, ReviewDecision } from '../packs/PackSubmissions';
@@ -29,6 +30,8 @@ export type StickerPacksDeps = {
   readonly prisma: PrismaClient;
   readonly files: StickerFileStore;
   readonly normalize?: (bytes: Buffer) => Promise<StickerImageOutcome>;
+  /** La porte du film d'un sticker (#22860) ; par défaut, la loi du format ouvert et l'empaqueteur de la passerelle. */
+  readonly normalizeFilm?: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
   readonly now?: () => Date;
   readonly newFileId?: () => string;
   /** `pack:installation-updated` vers les autres appareils du compte ; absent ⇒ rien n'est diffusé. */
@@ -48,7 +51,12 @@ export class StickerPacks {
     this.proposals = new PackSubmissions({
       prisma: deps.prisma,
       publishers,
-      spec: { validateManifest: validateStickerPackManifest, normalizeAsset: deps.normalize ?? normalizeStickerImage, files: deps.files },
+      spec: {
+        validateManifest: validateStickerPackManifest,
+        normalizeAsset: deps.normalize ?? normalizeStickerImage,
+        normalizeFilm: deps.normalizeFilm ?? normalizeStickerFilm,
+        files: deps.files,
+      },
       now: deps.now,
       newFileId: deps.newFileId,
     });

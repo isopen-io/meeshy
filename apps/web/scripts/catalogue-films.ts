@@ -6,7 +6,8 @@
  * joué par lottie-web sont comparés à plusieurs instants. Un film qui passe
  * est écrit sous `films/<dossier>/<nom>.lottie` ; un film qui échoue n'est PAS
  * écrit, et sa cause est rangée sous `sans` — iOS garde alors l'image, jamais
- * un film faux.
+ * un film faux. Un film juste à l'œil doit encore tenir dans le vocabulaire
+ * du format ouvert (`sticker-lottie/film-format.ts`, #22930).
  *
  * L'index `films.json` porte, par film, l'empreinte du SVG tourné, l'image
  * où sa boucle commence et l'empreinte du film ; `films-sans.json` garde les
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 import { FILM_FPS, filmDocument, shootFilm, type Film } from './sticker-lottie/film';
+import { judgePackedFilm, refusalCause } from './sticker-lottie/film-format';
 import { FILMS_FILE, MISSING_FILE, filmSourceHash, mergeFilmIndex, readFilmIndex, serializeFilms, serializeMissing, type FilmVerdict } from './sticker-lottie/film-index';
 import { browserLaunch, lottieWebSource, openJudge, openStage, playFilm } from './sticker-lottie/parity';
 
@@ -119,6 +121,8 @@ const judgeOne = async (job: Job, bench: Bench): Promise<FilmVerdict> => {
     const losses = film.lossy.length > 0 ? ` (${film.lossy.join(', ')})` : '';
     if (worst > SOLID || widest > WORST) return { ...base, ...facts, film: null, cause: `parité ${pct(worst)}${losses}` };
     if (cut > CUT) return { ...base, ...facts, film: null, cause: `découpe ${pct(cut)}${losses}` };
+    const [refusal] = judgePackedFilm(film.bytes);
+    if (refusal !== undefined) return { ...base, ...facts, film: null, cause: refusalCause(refusal) };
     return { ...base, ...facts, film: { bytes: film.bytes, loopFrom }, cause: null };
   } catch (error) {
     await bench.stage.page.setContent(filmDocument('', SIZE)).catch(() => undefined);

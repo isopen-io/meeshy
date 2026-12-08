@@ -118,4 +118,46 @@ final class StickerSheetPageTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Le catalogue Meeshy (#22810)
+
+    /// Sans hôte qui le sert, la feuille est celle d'hier, à l'onglet près.
+    func test_theCatalogue_isAbsentUnlessTheHostServesIt() {
+        let pages = StickerSheetPage.offered(hasMee: true, installed: nil, hasPackPick: true, hasShop: true)
+        XCTAssertFalse(pages.contains(.catalogue))
+    }
+
+    func test_theCatalogue_followsTheShortcuts_andPrecedesThePacks() {
+        let pages = StickerSheetPage.offered(hasMee: true, installed: nil, hasPackPick: true, hasShop: true,
+                                             hasCatalogue: true)
+        XCTAssertEqual(pages, [.fixed(.search), .fixed(.favorites), .fixed(.recents), .catalogue,
+                               .pack("mee"), .pack("meo"), .pack("mee-et-meo"),
+                               .fixed(.custom), .fixed(.smileys), .shop])
+    }
+
+    func test_theSheetOpensOnSearch_orOnTheCatalogueWhenTheHostCallsIt() {
+        XCTAssertEqual(StickerSheetPage.opening(catalogueFirst: false), .fixed(.search))
+        XCTAssertEqual(StickerSheetPage.opening(catalogueFirst: true), .catalogue)
+    }
+
+    /// Une ouverture sur le catalogue que l'hôte ne sert pas retombe sur la première page servie.
+    func test_anOpeningOnAnUnservedCatalogue_fallsBackToTheFirstPage() {
+        let pages = StickerSheetPage.offered(hasMee: false, installed: nil, hasPackPick: false, hasShop: false)
+        XCTAssertEqual(StickerSheetPage.resolved(.opening(catalogueFirst: true), among: pages), .fixed(.search))
+    }
+
+    func test_everyPage_hasItsOwnIdentity_itsWordAndItsGlyph() {
+        let pages = StickerSheetPage.offered(hasMee: true, installed: [pack("chats", items: [still])],
+                                             hasPackPick: true, hasShop: true, hasCatalogue: true)
+        XCTAssertEqual(Set(pages.map(\.id)).count, pages.count)
+        XCTAssertEqual(StickerSheetPage.catalogue.id, "catalogue")
+        XCTAssertTrue(pages.allSatisfy { !$0.title(packs: nil).isEmpty && !$0.symbolName.isEmpty })
+    }
+
+    /// Un pack porte le nom que le serveur lui donne ; un pack intégré a le sien avant toute réponse.
+    func test_aPackTab_isNamedByTheServer_andABuiltinBeforeAnyAnswer() {
+        XCTAssertEqual(StickerSheetPage.pack("chats").title(packs: [pack("chats")]), "chats")
+        XCTAssertEqual(StickerSheetPage.pack("mee-et-meo").title(packs: nil), "Mee & Meo")
+        XCTAssertEqual(StickerSheetPage.pack("inconnu").title(packs: nil), "inconnu")
+    }
 }

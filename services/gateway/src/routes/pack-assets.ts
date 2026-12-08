@@ -20,7 +20,9 @@
  * même porte, sous leur adresse `<sha16>.png|webp|gif` : lus dans le volume des
  * téléversements (`StickerPackAssets`), d'un pack publié seulement, et relus
  * contre leur empreinte. Leur ancien chemin, `/attachments/file/*`, reste servi
- * aux clients publiés tant que sa mesure n'est pas à zéro (#9223).
+ * aux clients publiés tant que sa mesure n'est pas à zéro (#9223). Le film d'un
+ * sticker animé (#22860) y a sa propre adresse, `<sha16>.lottie`, servie comme
+ * une archive (`application/zip`) : c'est la passerelle qui l'a écrite.
  *
  * Un seau de débit PROPRE (`config.rateLimit`), monté par `@fastify/rate-limit`
  * à la place du plafond global : derrière un CGNAT mobile, les GET de
@@ -31,7 +33,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
-import { STICKER_PACK_ASSET_SRC } from '@meeshy/shared/types/sticker-pack-asset';
+import { STICKER_PACK_ASSET_SRC, STICKER_PACK_FILM_SRC } from '@meeshy/shared/types/sticker-pack-asset';
 import { CommunityAppearancePacks } from '../services/packs/CommunityAppearancePacks';
 import { LensPacks } from '../services/packs/LensPacks';
 import { resolvePackAssetsDir, startupPackIndex, type PackIndex } from '../services/packs/PackIndex';
@@ -97,7 +99,7 @@ export async function packAssetsRoutes(fastify: FastifyInstance, options: PackAs
       onSend: crossOriginPackHeaders,
       schema: {
         description:
-          'Un fichier d’un pack officiel ou intégré (#10157), ou d’un pack de stickers de tiers publié (#10188), adressé par son contenu : `<sha16>.webp|png|gif|json|woff2`. Public, immuable, ETag fort égal à l’empreinte. 404 pour tout fichier hors de la liste blanche calculée au démarrage depuis les registres des packs.',
+          'Un fichier d’un pack officiel ou intégré (#10157), ou d’un pack de stickers de tiers publié (#10188), adressé par son contenu : `<sha16>.webp|png|gif|json|woff2`, ou `<sha16>.lottie` pour le film d’un sticker animé (#22860). Public, immuable, ETag fort égal à l’empreinte. 404 pour tout fichier hors de la liste blanche calculée au démarrage depuis les registres des packs.',
         tags: ['packs'],
         summary: 'Get a pack asset',
         params: { type: 'object', required: ['file'], properties: { file: { type: 'string', maxLength: 32 } } },
@@ -131,7 +133,7 @@ export async function packAssetsRoutes(fastify: FastifyInstance, options: PackAs
         const revalidating = ifNoneMatchMatches(request.headers['if-none-match'], communityEtag);
         const contract = COMMUNITY_CONTRACT.test(file) ? await community.approvedContract(file) : null;
         const lensFile = contract === null && LENS_FILE.test(file) ? await lens.approvedFile(file) : null;
-        const stickerShaped = contract === null && lensFile === null && STICKER_PACK_ASSET_SRC.test(file);
+        const stickerShaped = contract === null && lensFile === null && (STICKER_PACK_ASSET_SRC.test(file) || STICKER_PACK_FILM_SRC.test(file));
         const stickerRevalidated = stickerShaped && revalidating && (await stickers.isApproved(file));
         const stickerFile = stickerShaped && !revalidating ? await stickers.approvedFile(file) : null;
         if (contract === null && lensFile === null && stickerFile === null && !stickerRevalidated) return sendNotFound(reply, 'Pack asset not found', { code: NOT_FOUND_CODE });

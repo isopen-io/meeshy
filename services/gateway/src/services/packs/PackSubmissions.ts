@@ -11,6 +11,11 @@
  *   RÉELLE. L'empreinte des octets GARDÉS (`sha256`) est gravée avec eux :
  *   c'est l'adresse du fichier dans le magasin `/pack-assets` (#10188). Le
  *   pack naît `pending` ;
+ * - **le film d'un sticker animé** (#22860) — un « cinématique » peut joindre
+ *   le JSON de son animation. `normalizeFilm` le juge par la loi du format
+ *   ouvert et l'empaquette LUI-MÊME : aucune archive d'un tiers n'est jamais
+ *   ouverte ni gardée. L'image reste l'affiche, et le repli des clients qui
+ *   ne lisent pas le film ;
  * - **modérer** — `approved` le publie, `rejected` le renvoie à son auteur
  *   avec un mot, et l'auteur peut reproposer sous le même slug.
  */
@@ -25,6 +30,8 @@ import {
   type StickerPackProblem,
 } from '@meeshy/shared/types/sticker-pack';
 import type { StickerMimeType } from '@meeshy/shared/types/sticker-definition';
+import type { StickerFilmRefusal } from '@meeshy/shared/utils/sticker-film-format';
+import type { NormalizedStickerFilm, StickerFilmOutcome } from '../stickers/stickerFilm';
 import type { NormalizedStickerImage, StickerImageOutcome } from '../stickers/stickerImage';
 import type { StickerFileStore } from '../stickers/StickerLibrary';
 import { claimedPublisherSlug } from '@meeshy/shared/types/pack-publisher';
@@ -38,6 +45,7 @@ export type SubmitStickerPackOutcome =
   | { readonly kind: 'submitted'; readonly pack: StickerPackDetail }
   | { readonly kind: 'invalid'; readonly problems: readonly StickerPackProblem[] }
   | { readonly kind: 'asset-refused'; readonly key: string; readonly reason: StickerAssetRefusal }
+  | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] }
   | { readonly kind: 'slug-taken' }
   | { readonly kind: 'too-many-pending' }
   | { readonly kind: 'refused'; readonly reason: PublicationRefusal };
@@ -48,6 +56,8 @@ export type ReviewDecision = 'approve' | 'reject';
 export type SubmissionSpec = {
   readonly validateManifest: typeof validateStickerPackManifest;
   readonly normalizeAsset: (bytes: Buffer) => Promise<StickerImageOutcome>;
+  /** La porte du film d'un sticker : son JSON jugé, puis empaqueté sous l'identifiant donné. */
+  readonly normalizeFilm: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
   readonly files: StickerFileStore;
 };
 
@@ -62,9 +72,23 @@ export type PackSubmissionsDeps = {
 
 const EXTENSION: Readonly<Record<StickerMimeType, string>> = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 
-/** Un « fixe » ne bouge pas, un « cinématique » bouge ; un Instant peut l'un ou l'autre. */
+/** Un « fixe » ne bouge pas, un « cinématique » bouge, par son image ou par son film ; un Instant peut l'un ou l'autre. */
 const kindMatches = (kind: StickerKind, animated: boolean): boolean =>
   kind === 'static' ? !animated : kind === 'cinematic' ? animated : true;
+
+type KeptSticker = { readonly image: NormalizedStickerImage; readonly film: NormalizedStickerFilm | null };
+
+type RefusedSticker =
+  | { readonly kind: 'asset-refused'; readonly key: string; readonly reason: StickerAssetRefusal }
+  | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] };
+
+const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+/** Les colonnes du film d'un sticker : toutes posées, ou aucune. */
+const filmColumns = (film: NormalizedStickerFilm | null, filmPath: string | null) =>
+  film === null || filmPath === null
+    ? {}
+    : { filmPath, filmSha256: sha256Of(film.bytes), filmBytes: film.bytes.length, filmFrames: film.frames, filmLoopFrom: film.loopFrom };
 
 export class PackSubmissions {
   private readonly prisma: PrismaClient;
@@ -94,18 +118,23 @@ export class PackSubmissions {
     const pending = await this.prisma.stickerPack.count({ where: { submitterId: userId, status: 'pending' } });
     if (pending >= STICKER_PACK_LIMITS.maxPendingPerAuthor) return { kind: 'too-many-pending' };
 
-    const images = await this.normalizeAll(manifest.items, assets);
-    if ('reason' in images) return { kind: 'asset-refused', key: images.key, reason: images.reason };
+    const kept = await this.normalizeAll(manifest.items, assets);
+    if ('kind' in kept) return kept;
     const authorization = await vetting.commit();
     if (authorization.kind === 'refused') return authorization;
 
     const folder = `sticker-packs/${this.newFileId()}`;
     const stored = manifest.items.map((item, position) => {
-      const image = images.byKey.get(item.key) as NormalizedStickerImage;
-      return { item, image, position, filePath: `${folder}/${item.key}.${EXTENSION[image.mimeType]}` };
+      const { image, film } = kept.byKey.get(item.key) as KeptSticker;
+      const filePath = `${folder}/${item.key}.${EXTENSION[image.mimeType]}`;
+      return { item, image, film, position, filePath, filmPath: film === null ? null : `${folder}/${item.key}.lottie` };
     });
+    const written = stored.flatMap(({ filePath, image, film, filmPath }) => [
+      { path: filePath, bytes: image.bytes },
+      ...(film === null || filmPath === null ? [] : [{ path: filmPath, bytes: film.bytes }]),
+    ]);
     try {
-      await Promise.all(stored.map(({ filePath, image }) => this.spec.files.write(filePath, image.bytes)));
+      await Promise.all(written.map(({ path, bytes }) => this.spec.files.write(path, bytes)));
       if (existing !== null) await this.discard(existing);
       const row = await this.prisma.stickerPack.create({
         data: {
@@ -117,19 +146,20 @@ export class PackSubmissions {
           status: 'pending',
           createdAt: this.now(),
           items: {
-            create: stored.map(({ item, image, position, filePath }) => ({
+            create: stored.map(({ item, image, film, position, filePath, filmPath }) => ({
               key: item.key,
               title: item.title,
               emoji: item.emoji,
               kind: item.kind,
               mimeType: image.mimeType,
               filePath,
-              sha256: createHash('sha256').update(image.bytes).digest('hex'),
+              sha256: sha256Of(image.bytes),
               width: image.width,
               height: image.height,
               sizeBytes: image.bytes.length,
               zones: item.kind === 'instant' ? ((item.zones ?? []) as unknown as Prisma.InputJsonValue) : undefined,
               position,
+              ...filmColumns(film, filmPath),
             })),
           },
         },
@@ -137,7 +167,7 @@ export class PackSubmissions {
       });
       return { kind: 'submitted', pack: stickerPackDetail(row, false, { userId, canModerate: false }, authorization.publisher) };
     } catch (error) {
-      await Promise.all(stored.map(({ filePath }) => this.spec.files.remove(filePath).catch(() => undefined)));
+      await Promise.all(written.map(({ path }) => this.spec.files.remove(path).catch(() => undefined)));
       if (isUniqueViolation(error)) return { kind: 'slug-taken' };
       throw error;
     }
@@ -175,21 +205,32 @@ export class PackSubmissions {
   private async normalizeAll(
     items: readonly StickerPackItemManifest[],
     assets: ReadonlyMap<string, Buffer>,
-  ): Promise<{ ok: true; byKey: ReadonlyMap<string, NormalizedStickerImage> } | { ok: false; key: string; reason: StickerAssetRefusal }> {
-    const byKey = new Map<string, NormalizedStickerImage>();
+  ): Promise<{ readonly byKey: ReadonlyMap<string, KeptSticker> } | RefusedSticker> {
+    const byKey = new Map<string, KeptSticker>();
     for (const item of items) {
-      const bytes = assets.get(item.asset);
-      if (bytes === undefined) return { ok: false, key: item.key, reason: 'missing' };
-      const outcome = await this.spec.normalizeAsset(bytes);
-      if ('reason' in outcome) return { ok: false, key: item.key, reason: outcome.reason };
-      if (!kindMatches(item.kind, outcome.image.animated)) return { ok: false, key: item.key, reason: 'kind-mismatch' };
-      byKey.set(item.key, outcome.image);
+      const kept = await this.normalizeOne(item, assets);
+      if ('kind' in kept) return kept;
+      byKey.set(item.key, kept);
     }
-    return { ok: true, byKey };
+    return { byKey };
+  }
+
+  private async normalizeOne(item: StickerPackItemManifest, assets: ReadonlyMap<string, Buffer>): Promise<KeptSticker | RefusedSticker> {
+    const refused = (reason: StickerAssetRefusal): RefusedSticker => ({ kind: 'asset-refused', key: item.key, reason });
+    const bytes = assets.get(item.asset);
+    if (bytes === undefined) return refused('missing');
+    const outcome = await this.spec.normalizeAsset(bytes);
+    if ('reason' in outcome) return refused(outcome.reason);
+    if (item.film === undefined) return kindMatches(item.kind, outcome.image.animated) ? { image: outcome.image, film: null } : refused('kind-mismatch');
+    const source = assets.get(item.film);
+    if (source === undefined) return refused('missing');
+    const film = await this.spec.normalizeFilm(source, item.key);
+    return 'refusals' in film ? { kind: 'film-refused', key: item.key, refusals: film.refusals } : { image: outcome.image, film: film.film };
   }
 
   private async discard(row: StickerPackRow): Promise<void> {
     await this.prisma.stickerPack.delete({ where: { id: row.id } });
-    await Promise.all(row.items.map((item) => this.spec.files.remove(item.filePath).catch(() => undefined)));
+    const paths = row.items.flatMap((item) => [item.filePath, ...(typeof item.filmPath === 'string' ? [item.filmPath] : [])]);
+    await Promise.all(paths.map((path) => this.spec.files.remove(path).catch(() => undefined)));
   }
 }

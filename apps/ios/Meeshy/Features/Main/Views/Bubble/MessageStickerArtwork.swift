@@ -14,7 +14,7 @@ import MeeshyUI
 /// quatre.
 ///
 /// Extraire plutôt que recopier n'est pas un confort : le dessin porte quatre
-/// règles qui divergeraient une par une — la priorité `template → film du
+/// règles qui divergeraient une par une — la priorité `fusion → template → film du
 /// catalogue → image → emoji`, la boîte d'un gabarit (plus large que haute), la place RÉSERVÉE
 /// avant la première rasterisation (sans quoi la cellule saute), et le
 /// mouvement, qui est une fonction pure du temps.
@@ -65,7 +65,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .mee, .meeInstant, .catalogue: return CGSize(width: side, height: side)
+        case .fusion, .mee, .meeInstant, .catalogue: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -98,6 +98,16 @@ struct MessageStickerArtwork: View {
     @ViewBuilder
     private var artwork: some View {
         switch source {
+        case .fusion(let templateId, let halves, let ownPicture):
+            // Le film du sticker ENTIER ; en l'attendant, les deux moitiés.
+            // À l'arrêt, le film reste : une fusion n'a pas d'autre dessin.
+            CatalogueStickerArtwork(templateId: templateId, side: side, animates: animates, holdsFilmAtRest: true) {
+                StickerFusionHalves(halves: halves, side: side, animates: animates) {
+                    if let ownPicture {
+                        pictureArtwork(ownPicture, side: side / 2)
+                    }
+                }
+            }
         case .mee(let id):
             // Le FILM porte son propre mouvement : `effectiveAnimation` reste
             // `nil` pour un Mee (aucune `StickerAnimation` au fil), donc aucune
@@ -148,8 +158,9 @@ struct MessageStickerArtwork: View {
     /// remplace pas le chemin progressif : elle le garde en repli, et une
     /// image fixe — la quasi-totalité des stickers — suit exactement le chemin
     /// d'hier, au prix d'hier.
-    private func pictureArtwork(_ picture: BubbleContent.Sticker.Picture) -> some View {
-        AnimatedCachedImage(
+    private func pictureArtwork(_ picture: BubbleContent.Sticker.Picture, side requested: CGFloat? = nil) -> some View {
+        let side = requested ?? self.side
+        return AnimatedCachedImage(
             urlString: picture.fileUrl,
             animates: animates,
             pointSize: side

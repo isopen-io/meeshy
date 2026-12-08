@@ -13,12 +13,13 @@ import {
   type StickerKind,
   type StickerPackDetail,
   type StickerPackItem,
+  type StickerPackItemFilm,
   type StickerPackStatus,
   type StickerPackSummary,
   type StickerTextZone,
 } from '@meeshy/shared/types/sticker-pack';
 import type { PackAssetRef } from '@meeshy/shared/types/content-pack';
-import { stickerPackAssetRef } from '@meeshy/shared/types/sticker-pack-asset';
+import { stickerPackAssetRef, stickerPackFilm } from '@meeshy/shared/types/sticker-pack-asset';
 import { MEESHY_PUBLISHER, type PackPublisherRef } from '@meeshy/shared/types/pack-publisher';
 import type { CommunityPackStore, PackDomainSpec, PackViewer, RegistryPack } from './PackCatalog';
 import { defaultPackPublishers, servedAuthor, withPublishers, type PackPublishers } from './PackPublishers';
@@ -37,6 +38,12 @@ export type StickerItemRow = {
   readonly height: number;
   readonly zones: Prisma.JsonValue | null;
   readonly position: number;
+  /** Le film d'un « cinématique » (#22860) : cinq colonnes posées ensemble, ou aucune. */
+  readonly filmPath?: string | null;
+  readonly filmSha256?: string | null;
+  readonly filmBytes?: number | null;
+  readonly filmFrames?: number | null;
+  readonly filmLoopFrom?: number | null;
 };
 
 export type StickerPackRow = {
@@ -72,8 +79,21 @@ const kindsOf = (items: readonly { readonly kind: string }[]): readonly StickerK
 const assetOf = (row: StickerItemRow, status: string): PackAssetRef | null =>
   status === 'approved' ? stickerPackAssetRef({ sha256: row.sha256, mimeType: row.mimeType, sizeBytes: row.sizeBytes ?? -1 }) : null;
 
+/**
+ * Le film servi avec un sticker (#22860) : lisible par `fileUrl` dès la proposition, comme l'image, et par son
+ * adresse `src` du magasin une fois le pack publié. Une ligne dont le film est incomplet n'en annonce aucun.
+ */
+function filmOf(row: StickerItemRow, status: string): StickerPackItemFilm | null {
+  if (typeof row.filmPath !== 'string') return null;
+  const film = stickerPackFilm({ sha256: row.filmSha256, sizeBytes: row.filmBytes, frames: row.filmFrames, loopFrom: row.filmLoopFrom });
+  if (film === null) return null;
+  const { src, ...measures } = film;
+  return { ...measures, fileUrl: row.filmPath, ...(status === 'approved' ? { src } : {}) };
+}
+
 function toItem(row: StickerItemRow, status: string): StickerPackItem {
   const asset = assetOf(row, status);
+  const film = filmOf(row, status);
   return {
     key: row.key,
     title: row.title,
@@ -85,6 +105,7 @@ function toItem(row: StickerItemRow, status: string): StickerPackItem {
     height: row.height,
     zones: asZones(row.zones),
     ...(asset === null ? {} : { asset }),
+    ...(film === null ? {} : { film }),
   };
 }
 

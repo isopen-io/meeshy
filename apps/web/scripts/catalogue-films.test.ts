@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import { strFromU8, unzipSync } from 'fflate';
 
+import { judgePackedFilm } from './sticker-lottie/film-format';
 import { filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
@@ -92,6 +93,14 @@ describe('les films du catalogue de stickers', () => {
     });
     expect(broken).toEqual([]);
   });
+
+  test('chaque film est écrit dans le vocabulaire du format ouvert : ni coordonnée vide, ni clé inconnue, ni ressource (#22930)', () => {
+    const refused = filmed.flatMap((key) => {
+      const [refusal] = judgePackedFilm(new Uint8Array(readFileSync(join(CATALOGUE, 'films', `${key}.lottie`))));
+      return refusal === undefined ? [] : [`${key} : ${refusal.reason} ${refusal.path}`];
+    });
+    expect(refused).toEqual([]);
+  }, 120_000);
 
   test('chaque film porte l’empreinte que l’index annonce (celle qu’un client vérifie)', () => {
     const altered = filmed.filter((key) => filmDigest(new Uint8Array(readFileSync(join(CATALOGUE, 'films', `${key}.lottie`)))) !== entryOf(index.films, key)?.[2]);

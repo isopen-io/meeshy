@@ -100,6 +100,11 @@ public struct StickerFilmIndex: Sendable, Equatable {
         }
     }
 
+    /// Ce `templateId` désigne-t-il un sticker du catalogue qui a un film ?
+    public func hasFilm(templateId: String?) -> Bool {
+        StickerCatalogueTemplate(templateId: templateId).flatMap { film(for: $0) } != nil
+    }
+
     /// Le nombre de stickers qui ont un film.
     public var count: Int {
         entries.values.reduce(0) { $0 + $1.count }
