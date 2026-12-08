@@ -5,15 +5,18 @@ import MeeshySDK
 
 /// **Ce que CE lecteur a déjà ouvert des moitiés de stickers à deux (#22947, `docs/product/stickers-a-deux.md`).**
 ///
-/// Une moitié protégée s'apparie comme une autre : la loi (`StickerPairingLaw`) ne lit pas les protections. Ce type
-/// dit ce que le fil en FAIT pour un lecteur, et c'est la règle du web (`sticker-duos.ts`, `openedBy`) : la fusion
-/// ne paraît qu'une fois LES DEUX moitiés ouvertes par lui, et une moitié qu'il n'a pas ouverte ne fait rien
-/// proposer dans la feuille. Avant, chaque moitié reste à sa place, sous sa protection.
+/// La loi (`StickerPairingLaw`) ne lit pas les protections : ce type dit quelles moitiés elle REÇOIT pour un
+/// lecteur. Elle se joue par lecteur, sur les seules moitiés qu'il a ouvertes (#22976) : un message voilé qu'il
+/// n'a pas ouvert n'est pas une moitié pour lui. Il ne se réunit donc avec rien, ne prend pas son complément, et
+/// ne fait rien proposer dans la feuille ; son complément, lui, reste une moitié seule. La fusion ne paraît ainsi
+/// qu'une fois LES DEUX moitiés ouvertes par ce lecteur, et lever le voile rejoue l'appariement. Avant, chaque
+/// moitié reste à sa place, sous sa protection. Deux lecteurs peuvent donc lire deux fusions différentes : c'est
+/// le prix de ne rien laisser deviner d'un message voilé.
 ///
 /// | la moitié | ouverte par ce lecteur |
 /// |---|---|
 /// | supprimée | jamais : elle ne s'apparie même pas |
-/// | à vue unique, elle ou une de ses pièces | jamais ici : elle s'ouvre en plein écran puis son contenu est purgé, il ne reste rien à réunir |
+/// | à vue unique, elle ou une de ses pièces | jamais, son auteur compris : elle s'ouvre en plein écran puis son contenu est purgé, il ne reste rien à réunir (#22952) |
 /// | la sienne | toujours |
 /// | floutée, elle ou une de ses pièces | dès qu'il a levé le flou une fois dans la session (`BlurRevealMemory`) |
 /// | éphémère encore vivante, ou sans protection | oui |

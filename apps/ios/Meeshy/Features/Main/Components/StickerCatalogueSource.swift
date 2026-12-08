@@ -149,7 +149,9 @@ nonisolated struct StickerCatalogueListing: Equatable {
 /// autre message s'intercale.
 ///
 /// Une moitié que ce lecteur n'a pas ouverte ne fait rien proposer (#22947) : la proposition dirait ce que le
-/// voile cache. Floutée, elle invite dès que le flou a été levé une fois ; à vue unique, jamais.
+/// voile cache. Floutée, elle invite dès que le flou a été levé une fois ; à vue unique, jamais. Et elle ne PREND
+/// rien (#22976) : pour ce lecteur elle n'est pas une moitié, donc son complément reste proposé, et elle ne cache
+/// pas la moitié ouverte qui la précède. La feuille se tient exactement comme si le message voilé était ordinaire.
 nonisolated struct StickerComplementInvitation: Equatable, Sendable {
     let messageId: String
     /// Les `templateId` qui complètent la moitié, dans l'ordre de la table.
@@ -164,26 +166,31 @@ nonisolated struct StickerComplementInvitation: Equatable, Sendable {
         revealedOnce: Set<String> = []
     ) -> StickerComplementInvitation? {
         guard !combinations.combinations.isEmpty, !viewerId.isEmpty else { return nil }
+        let openings = StickerHalfOpenings(viewerId: viewerId, revealedOnce: revealedOnce)
         let pairing = messages.map { message in
             StickerPairingMessage(
                 id: message.id,
                 senderId: message.senderId,
                 replyToId: message.replyToId,
-                halves: halves(of: message, in: combinations)
+                halves: halves(of: message, in: combinations, openedBy: openings)
             )
         }
         guard pairing.contains(where: { !$0.halves.isEmpty }),
-              let awaited = StickerPairingLaw.awaitedHalf(in: pairing, viewerId: viewerId),
-              let half = messages.first(where: { $0.id == awaited.messageId }),
-              StickerHalfOpenings(viewerId: viewerId, revealedOnce: revealedOnce)
-                .hasOpened(StickerHalfOpenings.Half(message: half)) else { return nil }
+              let awaited = StickerPairingLaw.awaitedHalf(in: pairing, viewerId: viewerId) else { return nil }
         let templateIds = combinations.templateIds(completing: awaited.complements)
         guard !templateIds.isEmpty else { return nil }
         return StickerComplementInvitation(messageId: awaited.messageId, templateIds: templateIds)
     }
 
-    private static func halves(of message: MeeshyMessage, in combinations: StickerCombinationTable) -> [StickerHalf] {
+    /// Les moitiés que la loi lit de ce message POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouvert.
+    private static func halves(
+        of message: MeeshyMessage,
+        in combinations: StickerCombinationTable,
+        openedBy openings: StickerHalfOpenings
+    ) -> [StickerHalf] {
         guard message.deletedAt == nil else { return [] }
-        return combinations.halves(ofTemplateId: message.sticker?.templateId)
+        let halves = combinations.halves(ofTemplateId: message.sticker?.templateId)
+        guard !halves.isEmpty, openings.hasOpened(StickerHalfOpenings.Half(message: message)) else { return [] }
+        return halves
     }
 }

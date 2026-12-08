@@ -9,6 +9,9 @@ import XCTest
 ///
 /// **#22947 — une moitié que ce lecteur n'a pas ouverte ne fait rien proposer.** Floutée, elle invite dès que le
 /// flou a été levé une fois ; à vue unique, jamais ; éphémère, tant qu'elle vit.
+///
+/// **#22976 — et elle ne prend rien.** Son complément reste proposé, et elle ne cache pas la moitié ouverte qui la
+/// précède : la feuille se tient comme si le message voilé était ordinaire.
 @MainActor
 final class StickerComplementInvitationTests: XCTestCase {
 
@@ -167,15 +170,57 @@ final class StickerComplementInvitationTests: XCTestCase {
         XCTAssertEqual(Self.invitation(in: [ephemeral])?.messageId, "m1")
     }
 
-    func test_awaited_anUnopenedHalf_stillHidesTheOlderOneBehindIt() {
+    // MARK: - Une moitié non ouverte ne prend rien (#22976)
+
+    func test_awaited_anUnopenedHalf_noLongerHidesTheOlderOneBehindIt() {
         let messages = [
             Self.message("m1", sender: "alice", template: Self.calin.a),
             Self.message("m2", sender: "bob", template: Self.ours.b, effects: MessageEffects(flags: .blurred)),
         ]
 
-        XCTAssertNil(
+        XCTAssertEqual(
             Self.invitation(in: messages),
-            "la moitié de Bob a complété celle d'Alice : sous son voile elle ne propose rien, et celle d'Alice n'attend plus")
+            StickerComplementInvitation(messageId: "m1", templateIds: [Self.calin.b, Self.ours.b]),
+            "sous son voile, la moitié de Bob n'a rien pris : celle d'Alice attend toujours")
+        XCTAssertNil(Self.invitation(in: messages, revealedOnce: ["m2"]), "le voile levé, Bob a complété Alice")
+    }
+
+    func test_awaited_theComplementOfAVeiledHalf_staysProposed_untilTheVeilIsLifted() {
+        let messages = [
+            Self.message("m1", sender: "alice", template: Self.calin.a, effects: MessageEffects(flags: .blurred)),
+            Self.message("m2", sender: "bob", template: Self.calin.b, replyTo: "m1"),
+        ]
+
+        XCTAssertEqual(
+            Self.invitation(in: messages),
+            StickerComplementInvitation(messageId: "m2", templateIds: [Self.calin.a]),
+            "la moitié de Bob est seule pour qui n'a pas levé le voile : elle se propose comme une autre")
+        XCTAssertNil(Self.invitation(in: messages, revealedOnce: ["m1"]))
+    }
+
+    func test_awaited_theComplementOfAViewOnceHalf_staysProposed_whateverWasNoted() {
+        let messages = [
+            Self.message("m1", sender: "alice", template: Self.calin.a, effects: MessageEffects(flags: .viewOnce)),
+            Self.message("m2", sender: "bob", template: Self.calin.b, replyTo: "m1"),
+        ]
+
+        XCTAssertEqual(Self.invitation(in: messages)?.messageId, "m2")
+        XCTAssertEqual(Self.invitation(in: messages, revealedOnce: ["m1"])?.messageId, "m2")
+    }
+
+    func test_awaited_aVeiledMessage_invitesExactlyLikeAnOrdinaryOne() {
+        let veiled = [
+            Self.message("m1", sender: "alice", template: Self.calin.a, effects: MessageEffects(flags: .blurred)),
+            Self.message("m2", sender: "bob", template: Self.calin.b, replyTo: "m1"),
+        ]
+        let ordinary = [
+            Self.message("m1", sender: "alice", template: "cat.fait-main.jeune-tkt"),
+            veiled[1],
+        ]
+
+        XCTAssertEqual(
+            Self.invitation(in: veiled), Self.invitation(in: ordinary),
+            "rien dans la feuille ne dit que le message voilé est une moitié")
     }
 
     func test_living_dropsAnEphemeralWhoseTimeIsUp_andKeepsTheOthers() {

@@ -49,21 +49,24 @@ Quatre conséquences voulues :
 
 ### Une moitié protégée se réunit une fois ouverte
 
-Règle du porteur (#22944, web #22946, iOS #22947). Une moitié éphémère, à vue unique ou floutée **s'apparie comme une autre** : la loi ne lit pas les protections. Ce qui change, c'est ce que chaque lecteur en voit.
+Règle du porteur (#22944, web #22946, iOS #22947), précisée par ses deux décisions du 2026-12-08 (#22952, #22953 ; web #22977, iOS #22976). La loi d'appariement ne lit pas les protections, mais **elle se joue par lecteur, sur les seules moitiés que ce lecteur a ouvertes**. Une moitié éphémère, floutée ou à vue unique qu'il n'a pas ouverte n'est pas une moitié pour lui.
 
-- **La fusion ne paraît, pour un lecteur, qu'une fois les deux moitiés ouvertes par lui.** Avant, chaque moitié reste à sa place, sous sa protection, et rien ne s'absorbe. Deux lecteurs de la même conversation peuvent donc voir, l'un le sticker entier, l'autre deux moitiés voilées.
+- **La fusion ne paraît, pour un lecteur, qu'une fois les deux moitiés ouvertes par lui.** Avant, chaque moitié reste à sa place, sous sa protection, et rien ne s'absorbe.
+- **Une moitié voilée ne prend pas son complément tant qu'elle n'est pas ouverte** (#22953). Pour qui n'a pas levé le voile, le complément reste une moitié seule : la feuille le propose à compléter, et une autre moitié peut le rejoindre. Lever le voile rejoue l'appariement.
+- **Une moitié que le lecteur n'a pas ouverte ne fait rien proposer dans la feuille**, et ne cache pas la moitié ouverte qui la précède. Le fil et la feuille se tiennent exactement comme si le message voilé était un message ordinaire : rien ne laisse deviner qu'il est l'autre moitié d'un duo.
 - **La fusion vit dans le message de celui qui complète, sous les protections de CE message.** Flouté, il montre la fusion sous son flou ; éphémère, la fusion part avec lui et la première moitié revient seule.
-- **Une moitié que le lecteur n'a pas ouverte ne fait rien proposer dans la feuille.** La proposition dirait ce que le voile cache.
+
+Conséquence assumée : **deux lecteurs de la même conversation peuvent lire deux fusions différentes.** Alice envoie une moitié floutée, Bob la complète. Carol, qui n'a pas levé le flou, voit le sticker de Bob seul et le complète à son tour : elle lit sa fusion avec Bob, quand Alice lit la sienne. Si Carol lève ensuite le flou, elle lit la fusion d'Alice et de Bob, et son propre sticker redevient une moitié seule. Ce qui reste visible sans lever le voile : un complément part en réponse à sa moitié, donc sa citation désigne le message voilé.
 
 | la moitié | ouverte par ce lecteur |
 |---|---|
 | sans protection, ou éphémère encore vivante | oui |
-| la sienne | oui |
+| la sienne, hors vue unique | oui |
 | floutée, elle ou une de ses pièces | dès qu'il a levé le flou une fois dans la session ; relancer l'application la remet sous son voile |
-| à vue unique | voir ci-dessous |
+| à vue unique | jamais chez qui la reçoit : voir ci-dessous |
 | supprimée, échue | jamais : elle ne s'apparie même pas |
 
-**La vue unique, client par client.** Ouvrir une vue unique la consomme, et le serveur ne sert plus son contenu à ce lecteur : il ne reste rien à réunir. Sur le web, la fusion paraît donc le temps de la session où la vue unique a été ouverte, puis disparaît au rechargement. Dans iOS, une vue unique s'ouvre en plein écran et son contenu est retiré de l'appareil à la fermeture : sa moitié ne fusionne jamais dans le fil, même pour son auteur, à qui le fil ne la montre pas non plus à sa place. Ce que le porteur veut d'une vue unique consommée est une décision ouverte (#22952).
+**Une vue unique ne se réunit pas** (#22952). Tant qu'elle n'est pas ouverte, elle ne prend rien, comme toute moitié voilée. Une fois ouverte, elle est consommée : le serveur ne sert plus son contenu à ce lecteur, l'application ne le connaît plus, et il ne reste rien à réunir. Le web retire désormais le sticker au scellement, comme le reste du contenu. Dans iOS, la vue unique s'ouvre en plein écran et son contenu est retiré de l'appareil à la fermeture ; sa moitié n'entre jamais dans la loi, **son auteur compris**, à qui le fil ne la montre pas non plus à sa place. Sur le web, la règle porte sur celui qui la reçoit.
 
 **Dans iOS, une moitié protégée garde sa ligne.** Deux moitiés voisines tiennent d'ordinaire sur une ligne : la plus ancienne quitte le fil. Une moitié protégée ne le quitte jamais, même une fois sa fusion formée, parce que sa ligne est la seule à tenir ce que sa protection demande : le flou qui revient, la flamme et son échéance, la capture d'écran noire ou déclarée, l'accusé de lecture qui fait partir une flamme-œil. Le fil montre alors la moitié à sa place et, sur la ligne de celui qui complète, le sticker entier, comme pour une moitié complétée de loin (`MessageRecord.keepsItsRowWhenFused`).
 

@@ -8,6 +8,9 @@ import XCTest
 ///
 /// **#22947 — une moitié protégée fusionne une fois ouverte par le lecteur.** Floutée, dès que le flou a été levé
 /// une fois ; éphémère, tant qu'elle vit ; à vue unique, jamais ici. Avant, chaque moitié reste à sa place.
+///
+/// **#22976 — une moitié que le lecteur n'a pas ouverte ne prend rien.** La loi se joue par lecteur, sur les seules
+/// moitiés ouvertes : le complément d'une moitié voilée reste une moitié seule, et lever le voile rejoue tout.
 @MainActor
 final class StickerFusionPlacementTests: XCTestCase {
 
@@ -330,17 +333,95 @@ final class StickerFusionPlacementTests: XCTestCase {
         }
     }
 
-    func test_place_aHalfNotYetOpened_stillTakesItsComplement() {
-        let records = [
-            Self.record("m1", sender: "alice", template: Self.calin.a, effectFlags: MessageEffectFlags.blurred.rawValue),
-            Self.record("m2", sender: "bob", template: Self.calin.b),
-            Self.record("m3", sender: "carol", template: Self.calin.a),
+    // MARK: - Une moitié non ouverte ne prend rien (#22976)
+
+    /// La moitié voilée d'Alice, le complément de Bob, puis une autre première moitié, de Carol, posée dessous.
+    private static func veiledHalfThenItsComplementThenAnother(protecting flags: MessageEffectFlags) -> [MessageRecord] {
+        [
+            record("m1", sender: "alice", template: calin.a, serverId: "s1", effectFlags: flags.rawValue),
+            record("m2", sender: "bob", template: calin.b, serverId: "s2", replyTo: "s1"),
+            record("m3", sender: "carol", template: calin.a, serverId: "s3"),
         ]
+    }
+
+    func test_place_aHalfNotYetOpened_takesNothing_soItsComplementJoinsAnother() {
+        let records = Self.veiledHalfThenItsComplementThenAnother(protecting: .blurred)
 
         let placement = place(records, openings: Self.reader("dave"))
 
+        XCTAssertEqual(placement.fusions.keys.sorted(), ["m3"], "pour qui n'a pas levé le voile, la moitié de Bob est restée seule")
+        XCTAssertEqual(placement.fusions["m3"]?.partnerLocalId, "m2")
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m3"])
+        XCTAssertEqual(placement.absorbedServerIds, ["s2": "m3"])
+    }
+
+    func test_place_liftingTheVeil_replaysThePairing() {
+        let records = Self.veiledHalfThenItsComplementThenAnother(protecting: .blurred)
+
+        let placement = place(records, openings: Self.reader("dave", revealed: ["s1"]))
+
+        XCTAssertEqual(placement.fusions.keys.sorted(), ["m2"], "le voile levé, Bob a complété Alice, et Carol attend")
+        XCTAssertEqual(placement.fusions["m2"]?.partnerLocalId, "m1")
         XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2", "m3"])
-        XCTAssertTrue(placement.fusions.isEmpty, "la moitié de Bob est prise par la moitié floutée : elle n'en rejoint pas une autre")
+        XCTAssertTrue(placement.absorbedServerIds.isEmpty)
+    }
+
+    func test_place_theAuthorOfTheVeiledHalf_readsTheFusionTheOthersDoNotYet() {
+        let records = Self.veiledHalfThenItsComplementThenAnother(protecting: .blurred)
+
+        XCTAssertEqual(place(records, openings: Self.reader("alice")).fusions.keys.sorted(), ["m2"])
+        XCTAssertEqual(place(records, openings: Self.reader("carol")).fusions.keys.sorted(), ["m3"])
+    }
+
+    func test_place_aVeiledCompletingHalf_takesNothingEither() {
+        let records = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"),
+            Self.record(
+                "m2", sender: "bob", template: Self.calin.b, serverId: "s2",
+                effectFlags: MessageEffectFlags.blurred.rawValue),
+            Self.record("m3", sender: "carol", template: Self.calin.b, serverId: "s3", replyTo: "s1"),
+        ]
+
+        let veiled = place(records, openings: Self.reader("dave"))
+        let lifted = place(records, openings: Self.reader("dave", revealed: ["s2"]))
+
+        XCTAssertEqual(veiled.fusions.keys.sorted(), ["m3"], "sous son voile, la moitié de Bob n'a pas pris celle d'Alice")
+        XCTAssertEqual(veiled.displayed.map(\.localId), ["m1", "m2", "m3"], "complétée de loin, la moitié d'Alice reste à sa place")
+        XCTAssertEqual(lifted.fusions.keys.sorted(), ["m2"])
+        XCTAssertEqual(lifted.displayed.map(\.localId), ["m2", "m3"])
+    }
+
+    func test_place_aViewOnceHalf_takesNothing_forAnyone_itsAuthorIncluded() {
+        let unopened = Self.veiledHalfThenItsComplementThenAnother(protecting: .viewOnce)
+        let consumed = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1", viewOnceOpenedAt: Self.t0),
+            Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2", replyTo: "s1"),
+            Self.record("m3", sender: "carol", template: Self.calin.a, serverId: "s3"),
+        ]
+        for (label, records) in [("non ouverte", unopened), ("consommée", consumed)] {
+            for viewer in ["alice", "dave"] {
+                let placement = place(records, openings: Self.reader(viewer, revealed: ["s1", "m1"]))
+
+                XCTAssertEqual(placement.fusions.keys.sorted(), ["m3"], "\(label), lue par \(viewer)")
+                XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m3"], "\(label), lue par \(viewer)")
+            }
+        }
+    }
+
+    func test_place_aMessageNobodyHereHasOpened_behavesLikeAnOrdinaryOne() {
+        let veiled = Self.veiledHalfThenItsComplementThenAnother(protecting: .blurred)
+        let ordinary = [
+            Self.record("m1", sender: "alice", template: "cat.fait-main.jeune-tkt", serverId: "s1"),
+            veiled[1],
+            veiled[2],
+        ]
+
+        let behindTheVeil = place(veiled, openings: Self.reader("dave"))
+        let withoutAnyHalf = place(ordinary, openings: Self.reader("dave"))
+
+        XCTAssertEqual(behindTheVeil.fusions, withoutAnyHalf.fusions, "rien dans le fil ne dit que le message voilé est une moitié")
+        XCTAssertEqual(behindTheVeil.displayed.map(\.localId), withoutAnyHalf.displayed.map(\.localId))
+        XCTAssertEqual(behindTheVeil.absorbedServerIds, withoutAnyHalf.absorbedServerIds)
     }
 
     func test_halfOfARecord_readsWhatTheOpeningsRuleNeeds() {
