@@ -4,7 +4,7 @@ import MeeshySDK
 import SwiftUI
 
 /// L'état du Kernel vu par l'app : ce que l'écran rend à chaque instant.
-enum KernelPhase: Equatable {
+nonisolated enum KernelPhase: Equatable {
     case loading
     case unavailable
     case intro
@@ -15,7 +15,7 @@ enum KernelPhase: Equatable {
     case failed(String)
 }
 
-struct KernelLockInfo: Equatable {
+nonisolated struct KernelLockInfo: Equatable {
     var failures: Int
     var attemptsBeforeNextConsequence: Int
     var nextConsequenceIsDestroy: Bool
@@ -34,9 +34,13 @@ struct KernelLeftDuringOperation: Error, Equatable {}
 
 /// L'issue d'une création (N1). Quitter pendant la création laisse un coffre
 /// qui EXISTE côté serveur : on le dit, on ne le présente pas comme un refus.
+/// `unconfirmed` : la requête finale est partie et sa réponse s'est perdue
+/// (transport) — seul cas où l'état relu peut dire « créé par moi ». Un refus
+/// de la passerelle (dont un Kernel déjà créé ailleurs) est `failed`.
 enum KernelCreateOutcome: Equatable {
     case created
     case createdButLocked
+    case unconfirmed
     case failed
 }
 
@@ -65,6 +69,18 @@ final class KernelVaultModel: ObservableObject {
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
     /// d'ouverture le dit, jusqu'à la prochaine ouverture.
     @Published private(set) var createdWhileLeaving = false
+    /// L'assistant de création a quitté la bienvenue : chaque hôte le garde
+    /// monté jusqu'à sa fin, même quand le coffre, créé, passe à `.open` (N2c).
+    @Published var setupInProgress = false
+    /// L'assistant lui-même (N0 → N2d), EN MÉMOIRE : il survit au démontage de
+    /// la vue qui le montre (autre source, autre onglet), et chaque sortie du
+    /// Kernel le ramène à ce qui a encore un sens (`setupPageLeft`).
+    @Published var setupFlow = KernelSetupFlow()
+    /// La création en vol, portée par le modèle : la tâche d'une vue démontée ne la coupe pas.
+    var setupCreation: Task<Void, Never>?
+    /// La réponse de création s'est perdue et aucun écho de NOTRE origine n'est
+    /// arrivé : le Kernel trouvé peut venir d'un autre appareil, le pavé le dit.
+    @Published var creationUnconfirmed = false
 
     let service: any KernelServiceProviding
     let opaque: (any KernelOpaqueClient)?
@@ -75,7 +91,12 @@ final class KernelVaultModel: ObservableObject {
     private var sessionExpiresAt: Date?
     /// Avance à chaque sortie : une opération encore en vol quand on sort
     /// (ouverture, création, liste, lecture, ajout) n'adopte ni ne publie rien.
-    private(set) var epoch = 0
+    @Published private(set) var epoch = 0
+    /// K3 — la minute des dossiers à code propre dont on vient de sortir.
+    var categoryGrace = KernelCategoryGrace()
+    var graceExpiry: Task<Void, Never>?
+    /// Les `kernel:state` que cet appareil vient de provoquer.
+    var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
 
     init(service: any KernelServiceProviding = KernelService.shared,
@@ -154,6 +175,8 @@ final class KernelVaultModel: ObservableObject {
         isWorking = true
         defer { isWorking = false }
         let startedAt = epoch
+        var finishSent = false
+        var origin: String?
         do {
             let reg = try await opaque.startRegistration(code: code)
             let response = try await service.setupStart(registrationRequest: reg.request)
@@ -168,7 +191,10 @@ final class KernelVaultModel: ObservableObject {
                 keys[category] = ck
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
-            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped)
+            let echo = expectOwnEcho("created")
+            origin = echo
+            finishSent = true
+            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped, origin: echo)
             guard epoch == startedAt else {
                 await revoke(grant.sessionToken).value
                 createdWhileLeaving = true
@@ -180,8 +206,36 @@ final class KernelVaultModel: ObservableObject {
             return .created
         } catch {
             lastError = Self.message(for: error)
-            return .failed
+            guard finishSent, Self.mayHaveBeenApplied(error) else {
+                if let origin { cancelOwnEcho(origin) }
+                return .failed
+            }
+            // L'écho de cette origine, déjà là ou à venir, prouve que la création était la nôtre.
+            creationUnconfirmed = !(origin.map(ownEchoes.wasAbsorbed) ?? false)
+            return .unconfirmed
         }
+    }
+
+    /// Après l'envoi de setupFinish, seule une réponse de la passerelle qui
+    /// REFUSE prouve que rien n'a été créé. Un transport coupé, une annulation,
+    /// une réponse illisible ou un 5xx (Traefik en délai dépassé, exception
+    /// après l'écriture) peuvent suivre une création appliquée : on relit l'état.
+    nonisolated static func mayHaveBeenApplied(_ error: Error) -> Bool {
+        switch error as? KernelServiceError {
+        case nil, .unavailable: return true
+        case .server(let status): return status >= 500 || status == 0
+        default: return false
+        }
+    }
+
+    /// Les codes propres choisis à la création (N2b), appliqués un par un ; rend
+    /// ceux qui ne l'ont PAS été, pour qu'aucun ne se perde en silence.
+    func applyOwnCodes(_ codes: [KernelCategory: String]) async -> [KernelCategory: String] {
+        var remaining = codes
+        for (category, own) in codes.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where isOpen {
+            if await setOwnCode(own, for: category) { remaining[category] = nil }
+        }
+        return remaining
     }
 
     // MARK: - Ouverture (N3, N9)
@@ -271,6 +325,7 @@ final class KernelVaultModel: ObservableObject {
         self.sessionExpiresAt = grant.expiresAt
         self.openedCategories = Set(categoryKeys.keys)
         createdWhileLeaving = false
+        creationUnconfirmed = false
         phase = .open
     }
 
@@ -312,8 +367,12 @@ final class KernelVaultModel: ObservableObject {
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
+        categoryGrace.reset()
+        graceExpiry?.cancel()
+        graceExpiry = nil
         thumbnails.removeAll()
         if phase == .open { phase = .loading }
+        setupPageLeft()
     }
 
     /// L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en
@@ -345,6 +404,15 @@ final class KernelVaultModel: ObservableObject {
     var masterKeyIfOpen: SymmetricKey? { masterKey }
 
     func didTouchSession(until: Date) { sessionExpiresAt = until }
+
+    /// Referme des dossiers sans toucher au coffre : leur clé et leurs manifestes s'effacent.
+    func closeCategories(_ categories: Set<KernelCategory>) {
+        for category in categories {
+            categoryKeys[category] = nil
+            entries[category] = nil
+        }
+        openedCategories.subtract(categories)
+    }
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
 

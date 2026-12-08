@@ -946,6 +946,17 @@ jobs:
           cd apps/web
           node scripts/check-avatar-pixels.mjs
 
+      # #22809 — AUCUNE ANIMATION DE STICKER NE SORT DE SON CADRE. Le porteur a
+      # vu l'épingle de « Je suis ici » coupée en plein rebond : un SVG d'image
+      # rogne ce qui dépasse sa boîte de vue, et aucun aperçu fixe ne le montre.
+      # Chaque animation du catalogue est rejouée en trente pas et mesurée.
+      - name: Gate enveloppe des stickers animés (catalogue)
+        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-sticker-envelope.mjs --self-test
+          node scripts/check-sticker-envelope.mjs
+
       # #6277 / #6133 — aucun disque flottant ne recouvre, au repos, un texte de
       # carte du Flux, un libellé du plateau ni un contrôle du chrome
       # (elementFromPoint, deux schémas, 390×844 et 320×568) ; l'en-tête du Flux

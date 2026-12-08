@@ -490,8 +490,21 @@ actor MockKernelService: KernelServiceProviding {
 
     func status() async throws -> KernelStatus { currentStatus }
     func setupStart(registrationRequest: String) async throws -> String { "reg-response" }
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory]) async throws -> KernelSessionGrant {
+    /// Les origines jointes aux requêtes qui font diffuser `kernel:state`.
+    private(set) var origins: [String?] = []
+    private var setupFinishError: Error?
+    private var failingCodeTargets: Set<String> = []
+    private var categoryGrant: KernelSessionGrant?
+
+    func failSetupFinish(with error: Error) { setupFinishError = error }
+    func failCodeFinish(for target: String) { failingCodeTargets.insert(target) }
+    /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
+    func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
+
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
+        origins.append(origin)
         await pass(.setupFinish)
+        if let setupFinishError { throw setupFinishError }
         guard let grant else { throw KernelServiceError.server(status: 500) }
         return grant
     }
@@ -502,6 +515,7 @@ actor MockKernelService: KernelServiceProviding {
     }
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
         await pass(.unlockFinish)
+        if session != nil, let categoryGrant { return categoryGrant }
         guard let grant else { throw KernelServiceError.server(status: 500) }
         return grant
     }
@@ -551,8 +565,10 @@ actor MockKernelService: KernelServiceProviding {
         codeTargets.append(target)
         return "reg-response"
     }
-    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus {
-        currentStatus
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
+        origins.append(origin)
+        if failingCodeTargets.contains(target) { throw KernelServiceError.server(status: 500) }
+        return currentStatus
     }
     /// Ce que `createItem` et `uploadPart` ont reçu, dans l'ordre.
     private(set) var created: [(clientItemId: String, wrappedDek: String, cipherSize: Int, partCount: Int)] = []

@@ -108,6 +108,8 @@ struct SourcesSheet: View {
     private var kernelRoot: some View {
         KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), delivery.kernelItem),
                        onLeave: delivery.leaveKernel)
+            // #22450 — le panneau garde la page montée : quitter l'onglet, c'est quitter le Kernel.
+            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
     }
 
     /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille, le Kernel tel quel.
