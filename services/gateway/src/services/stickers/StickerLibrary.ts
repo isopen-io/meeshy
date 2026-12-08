@@ -27,6 +27,7 @@ import {
   type StickerOrigin,
 } from '@meeshy/shared/types/sticker-definition';
 import type { StickerLibraryUpdatedEventData } from '@meeshy/shared/types/socketio-events';
+import { parseStickerSemantics, type StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import { normalizeStickerImage, type StickerImageOutcome, type StickerImageRefusal } from './stickerImage';
 import { EngagementService } from '../engagement/EngagementService';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -67,12 +68,15 @@ type StickerRow = {
   readonly animated: boolean;
   readonly createdAt: Date;
   readonly lastUsedAt: Date;
+  readonly semantics?: unknown;
 };
 
 export type CreateStickerInput = {
   readonly bytes: Buffer;
   readonly origin: StickerOrigin;
   readonly name?: string | null;
+  /** Ce que le sticker veut dire, quand il est copié depuis un sticker reçu (#22809) ; relu champ par champ. */
+  readonly semantics?: unknown;
 };
 
 export type CreateStickerOutcome =
@@ -123,7 +127,14 @@ export function toStickerDefinition(row: StickerRow): StickerDefinition {
     animated: row.animated,
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt.toISOString(),
+    ...semanticsOf(row.semantics),
   };
+}
+
+/** La base ne rend que ce que `parseStickerSemantics` reconnaît : une ligne abîmée sert le sticker sans sa sémantique. */
+function semanticsOf(raw: unknown): { readonly semantics?: StickerSemantics } {
+  const semantics = raw === undefined || raw === null ? null : parseStickerSemantics(raw);
+  return semantics === null ? {} : { semantics };
 }
 
 export class StickerLibrary {
@@ -156,7 +167,8 @@ export class StickerLibrary {
 
   async create(userId: string, input: CreateStickerInput): Promise<CreateStickerOutcome> {
     const contentHash = createHash('sha256').update(input.bytes).digest('hex');
-    const known = await this.touchByHash(userId, contentHash);
+    const semantics = input.semantics === undefined ? null : parseStickerSemantics(input.semantics);
+    const known = await this.touchByHash(userId, contentHash, semantics);
     if (known) return { kind: 'existing', sticker: known };
 
     const count = await this.prisma.userSticker.count({ where: { userId } });
@@ -185,6 +197,7 @@ export class StickerLibrary {
           contentHash,
           createdAt: at,
           lastUsedAt: at,
+          ...(semantics === null ? {} : { semantics }),
         },
       });
       if (input.origin !== 'received') this.creditCreation(userId);
@@ -194,7 +207,7 @@ export class StickerLibrary {
     } catch (error) {
       await this.files.remove(filePath).catch(() => undefined);
       if (!isUniqueViolation(error)) throw error;
-      const raced = await this.touchByHash(userId, contentHash);
+      const raced = await this.touchByHash(userId, contentHash, semantics);
       if (!raced) throw error;
       return { kind: 'existing', sticker: raced };
     }
@@ -237,10 +250,19 @@ export class StickerLibrary {
     }
   }
 
-  private async touchByHash(userId: string, contentHash: string): Promise<StickerDefinition | null> {
-    const existing = await this.prisma.userSticker.findFirst({ where: { userId, contentHash }, select: { id: true } });
+  /**
+   * Recopier une image déjà rangée la remonte en tête ; si elle arrive avec une
+   * sémantique et que le sticker n'en avait pas, elle la lui apporte. Une
+   * sémantique déjà gardée n'est jamais écrasée : le premier sens reste.
+   */
+  private async touchByHash(userId: string, contentHash: string, semantics: StickerSemantics | null): Promise<StickerDefinition | null> {
+    const existing = await this.prisma.userSticker.findFirst({ where: { userId, contentHash }, select: { id: true, semantics: true } });
     if (!existing) return null;
-    const row = await this.prisma.userSticker.update({ where: { id: existing.id }, data: { lastUsedAt: this.now() } });
+    const enrich = semantics !== null && semanticsOf(existing.semantics).semantics === undefined;
+    const row = await this.prisma.userSticker.update({
+      where: { id: existing.id },
+      data: { lastUsedAt: this.now(), ...(enrich ? { semantics } : {}) },
+    });
     const sticker = toStickerDefinition(row);
     this.tell({ userId, change: 'promoted', sticker, at: sticker.lastUsedAt });
     return sticker;

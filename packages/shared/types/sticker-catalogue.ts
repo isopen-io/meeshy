@@ -1,0 +1,172 @@
+/**
+ * LE CATALOGUE DES STICKERS MEESHY (#22809) — le contrat des données que le
+ * client charge à la demande depuis `/stickers/catalogue/` :
+ * - `core.json` : chaque sticker, son pack, son humeur, sa catégorie et ses
+ *   mots-clés FRANÇAIS, qui sont aussi les CLÉS du lexique ;
+ * - `<langue>.json` : pour chacune des sept langues de l'application, le
+ *   titre de chaque sticker, la traduction de chaque mot-clé, le libellé et
+ *   les mots déclencheurs de chaque humeur, les libellés des catégories et
+ *   des packs.
+ *
+ * Le français porte les clés parce que les sources dessinées l'étaient en
+ * français ; il n'a aucune autre préséance : la recherche lit les langues du
+ * prisme du lecteur, dans leur ordre.
+ *
+ * Un sticker du catalogue part comme tous les stickers : l'image jointe pour
+ * les clients qui ne le redessinent pas, et le descripteur
+ * `{ templateId: 'cat.<id>' }`. Sa sémantique ne voyage PAS dans le message :
+ * elle se relit ici depuis son identifiant, et elle se GARDE avec un sticker
+ * copié dans « Mes stickers » (`sticker-copy.ts`).
+ */
+import { PACK_LANGUAGES, type PackLanguage } from './content-pack.js';
+
+export const STICKER_CATALOGUE_LANGUAGES = PACK_LANGUAGES;
+export type StickerCatalogueLanguage = PackLanguage;
+
+/** Les 29 humeurs, ordonnées comme le panneau les présente : de la joie au quotidien. */
+export const STICKER_MOODS = [
+  'joie',
+  'rire',
+  'fete',
+  'amour',
+  'tendresse',
+  'coquin',
+  'cool',
+  'fierte',
+  'surprise',
+  'peur',
+  'stress',
+  'rage',
+  'agacement',
+  'refus',
+  'boude',
+  'jalousie',
+  'tristesse',
+  'coeur-brise',
+  'morose',
+  'nostalgie',
+  'fatigue',
+  'douleur',
+  'gene',
+  'faim',
+  'salut',
+  'soutien',
+  'defi',
+  'morbide',
+  'quotidien',
+] as const;
+export type StickerMood = (typeof STICKER_MOODS)[number];
+
+export const isStickerMood = (value: unknown): value is StickerMood =>
+  typeof value === 'string' && (STICKER_MOODS as readonly string[]).includes(value);
+
+/** La donnée qu'un Instant met en scène — l'heure, le lieu, la météo… */
+export const STICKER_INSTANT_DATA = [
+  'heure',
+  'date',
+  'duree',
+  'distance',
+  'lieu',
+  'meteo',
+  'temperature',
+  'saison',
+  'batterie',
+  'evenement',
+  'combinaison',
+  'appareil',
+  'musique',
+  'sante',
+  'jeu',
+  'texte',
+] as const;
+export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
+
+/**
+ * Les packs du catalogue. Les trois premiers sont les packs Mee historiques,
+ * dessinés par le client (`apps/web/src/lib/mee`) : le catalogue ne porte que
+ * leur sémantique. Les autres sont des SVG servis tels quels.
+ *
+ * `stage` dit ce que le porteur a validé : `apercu` montre un travail dont le
+ * dessin attend encore sa décision, `archive` garde les premiers tours.
+ */
+export const STICKER_CATALOGUE_PACKS = [
+  { slug: 'mee', dir: 'mee', render: 'mee', stage: 'stable' },
+  { slug: 'meo', dir: 'meo', render: 'mee', stage: 'stable' },
+  { slug: 'mee-et-meo', dir: 'mee-et-meo', render: 'mee', stage: 'stable' },
+  { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
+  { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-v1', dir: 'v1', render: 'svg', stage: 'archive' },
+] as const;
+export type StickerCataloguePack = (typeof STICKER_CATALOGUE_PACKS)[number];
+export type StickerCataloguePackSlug = StickerCataloguePack['slug'];
+export type StickerCatalogueSvgPackSlug = Extract<StickerCataloguePack, { readonly render: 'svg' }>['slug'];
+
+export const STICKER_CATALOGUE_SVG_PACKS: readonly StickerCatalogueSvgPackSlug[] = STICKER_CATALOGUE_PACKS.flatMap((pack) =>
+  pack.render === 'svg' ? [pack.slug] : [],
+);
+
+export const isStickerCatalogueSvgPack = (slug: string): slug is StickerCatalogueSvgPackSlug =>
+  (STICKER_CATALOGUE_SVG_PACKS as readonly string[]).includes(slug);
+
+/**
+ * Une entrée de `core.json`. Les clés sont COURTES parce que le fichier porte
+ * plus de deux mille entrées : `f` pack, `t` titre français, `m` humeur,
+ * `c` catégorie, `k` mots-clés (clés du lexique), `d` donnée d'un Instant,
+ * `e` emoji de repli, `s` style de dessin, `w` personnage, `r` moteur de rendu.
+ */
+export type StickerCatalogueEntry = {
+  /** `<dossier du pack>.<nom>` — il devient `cat.<id>` dans le `templateId` du message. */
+  readonly id: string;
+  readonly f: StickerCataloguePackSlug;
+  readonly t: string;
+  readonly m: StickerMood;
+  readonly c: string;
+  readonly k?: readonly string[];
+  readonly d?: StickerInstantData;
+  readonly e?: string;
+  readonly s?: string;
+  readonly w?: string;
+  readonly r: 'svg' | 'mee';
+};
+
+export type StickerCatalogueCore = {
+  readonly version: number;
+  readonly count: number;
+  readonly moods: readonly StickerMood[];
+  readonly stickers: readonly StickerCatalogueEntry[];
+};
+
+export type StickerCatalogueLanguageDoc = {
+  readonly lang: StickerCatalogueLanguage;
+  readonly moods: Readonly<Record<StickerMood, { readonly label: string; readonly words: readonly string[] }>>;
+  readonly categories: Readonly<Record<string, string>>;
+  readonly packs: Readonly<Record<string, { readonly name: string; readonly description: string }>>;
+  /** Absents en français : le titre de `core.json` en tient lieu. */
+  readonly titles: Readonly<Record<string, string>>;
+  /** Absents en français : la clé EST le mot-clé. */
+  readonly keywords: Readonly<Record<string, readonly string[]>>;
+};
+
+export const STICKER_CATALOGUE_TEMPLATE_PREFIX = 'cat.';
+export const STICKER_CATALOGUE_ROOT = '/stickers/catalogue';
+const ID_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
+
+export const stickerCatalogueTemplateId = (id: string): string => `${STICKER_CATALOGUE_TEMPLATE_PREFIX}${id}`;
+
+/** L'identifiant de catalogue qu'un `templateId` désigne — `null` s'il n'en vient pas. */
+export function stickerCatalogueIdOf(templateId: string | undefined): string | null {
+  if (templateId === undefined || !templateId.startsWith(STICKER_CATALOGUE_TEMPLATE_PREFIX)) return null;
+  const id = templateId.slice(STICKER_CATALOGUE_TEMPLATE_PREFIX.length);
+  return ID_PATTERN.test(id) ? id : null;
+}
+
+/** L'adresse du SVG d'un sticker servi tel quel ; `null` pour un Mee, que le client redessine. */
+export function stickerCatalogueAssetPath(entry: Pick<StickerCatalogueEntry, 'id' | 'r'>): string | null {
+  if (entry.r !== 'svg' || !ID_PATTERN.test(entry.id)) return null;
+  const [dir, name] = entry.id.split('.');
+  return `${STICKER_CATALOGUE_ROOT}/svg/${dir}/${name}.svg`;
+}
+
+export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage): string => `${STICKER_CATALOGUE_ROOT}/${doc}.json`;

@@ -860,7 +860,7 @@ export const Composer = memo(function Composer({
 
       {stickerSheetOpen ? (
         <Suspense fallback={null}>
-          <ComposerStickerSheet onPick={sendSticker} onClose={() => setStickerSheetOpen(false)} />
+          <ComposerStickerSheet draft={text} onPick={sendSticker} onClose={() => setStickerSheetOpen(false)} />
         </Suspense>
       ) : null}
 
