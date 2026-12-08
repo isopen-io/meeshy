@@ -630,6 +630,7 @@ final class ConversationMenuSystemDesignGuardTests: XCTestCase {
     /// lui remet, et la feuille « Plus… » lit la même fabrique.
     func test_liveMenus_composeFromTheResolver_onTheFactoryContext() throws {
         let overlay = try source("Meeshy/Features/Main/Components/MessageOverlayMenu.swift")
+            + "\n" + source("Meeshy/Features/Main/Components/MessageOverlayMenu+PrimaryActions.swift")
         XCTAssertTrue(
             overlay.contains("MessageActionResolver.primaryActions(menuContext)"),
             "L'overlay doit composer sa liste par MessageActionResolver (SSOT)."

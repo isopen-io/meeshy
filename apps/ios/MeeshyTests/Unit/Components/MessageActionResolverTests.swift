@@ -1082,7 +1082,7 @@ final class MessageExitOfferTests: XCTestCase {
     /// une requête d'enregistrement lui-même : tous passent par le transport.
     func test_conversationSurfaces_neverExitWithoutTheTransport() throws {
         for path in ["Views/ConversationView.swift", "Views/ConversationView+MessageRow.swift",
-                     "Components/MessageOverlayMenu.swift",
+                     "Components/MessageOverlayMenu.swift", "Components/MessageOverlayMenu+PrimaryActions.swift",
                      "Components/MessageMoreSheet.swift", "Views/ConversationView+MessageSheets.swift",
                      "Views/ConversationView+OverlayMenu.swift", "Views/ConversationView+MessageListLayer.swift"] {
             let code = try source(path)
