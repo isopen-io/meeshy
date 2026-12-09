@@ -64,12 +64,17 @@ struct KernelUnlockView: View {
         return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essai(s) avant une pause de \(pause).")
     }
 
+    /// N3 : le sous-titre relit déjà les essais restants ; l'alerte dit seulement que le code est faux.
+    static func warningAfterWrong() -> String {
+        String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
+    }
+
     private func submit(_ code: String) {
         Task {
             switch await model.unlock(code: code, category: category) {
             case .opened: onOpened()
-            case .wrong(let next):
-                warning = Self.remaining(next) ?? String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
+            case .wrong:
+                warning = Self.warningAfterWrong()
                 rejection += 1
             case .paused, .destroyed:
                 rejection += 1

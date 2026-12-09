@@ -283,6 +283,28 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertTrue(KernelLockRules.all.allSatisfy { !$0.text.isEmpty })
     }
 
+    // MARK: - L'assistant tient dans le panneau (N1a–N2c)
+
+    func test_setupPanelNeed_welcome_leavesThePanelWhereItIs() {
+        XCTAssertNil(KernelSetupView.panelNeed(stepNumber: nil))
+    }
+
+    func test_setupPanelNeed_numberedStep_raisesThePanelToItsLargeHeight() {
+        for step in 1...5 {
+            XCTAssertEqual(KernelSetupView.panelNeed(stepNumber: step), .large, "étape \(step)")
+        }
+    }
+
+    // MARK: - N3 : un code faux ne répète pas deux fois la même ligne
+
+    @MainActor
+    func test_wrongCodeWarning_doesNotRepeatTheRemainingLineShownAsSubtitle() {
+        let next = KernelLockInfo(failures: 1, attemptsBeforeNextConsequence: 2, nextConsequenceIsDestroy: false,
+                                  nextPause: 3600, nextFailureDestroys: false)
+        XCTAssertNotNil(KernelUnlockView.remaining(next))
+        XCTAssertNotEqual(KernelUnlockView.warningAfterWrong(), KernelUnlockView.remaining(next))
+    }
+
     // MARK: - Fabriques
 
     private static let decoder = MeeshyCoders.decoder(.api)
