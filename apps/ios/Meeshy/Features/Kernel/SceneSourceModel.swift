@@ -41,10 +41,12 @@ final class SceneSourceModel: ObservableObject {
 
     @Published private(set) var phase: SourcesPhase<KernelService.SceneMedia> = .initial
     @Published private(set) var months: [MeeshySpaceMonth] = []
+    /// La recherche à laquelle `months` RÉPOND (vide : toutes) ; la vue ne refiltre jamais cette réponse.
+    @Published private(set) var servedQuery = ""
     /// Les scènes que l'appui long offre au Kernel, indexées par publication (K4 · D).
     private(set) var keepable: [String: MeeshySpaceSection] = [:]
     private(set) var kinds: [KernelService.SceneKind] = []
-    /// La recherche à laquelle la page servie répond ; vide, toutes les publications.
+    /// La recherche demandée ; vide, toutes les publications.
     private(set) var query = ""
     private let fetch: Fetch
     private let cache: SceneMediaCache
@@ -66,7 +68,7 @@ final class SceneSourceModel: ObservableObject {
         self.kinds = kinds
         self.query = needle
         if needle.isEmpty || !sameKinds {
-            apply(cache.items(kinds: kinds, owner: owner()).map { .loaded($0) } ?? .initial)
+            apply(cache.items(kinds: kinds, owner: owner()).map { .loaded($0) } ?? .initial, answering: "")
         }
         await load()
     }
@@ -82,15 +84,17 @@ final class SceneSourceModel: ObservableObject {
         let reader = owner()
         if case .failed = phase { apply(.initial) }
         let fetch = fetch
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: true, {
+        // Une page d'une AUTRE recherche ne reste pas sous une relecture en échec : on la croirait sa réponse.
+        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: needle == servedQuery, {
             try await MeeshySpaceScenes.load(kinds: requested) { try await fetch($0, needle.isEmpty ? nil : needle) }
         }) else { return }
         if needle.isEmpty, case .loaded(let items) = next { cache.store(items, kinds: requested, owner: reader) }
         guard requested == kinds, needle == query else { return }
-        apply(next)
+        apply(next, answering: needle)
     }
 
-    private func apply(_ next: SourcesPhase<KernelService.SceneMedia>) {
+    private func apply(_ next: SourcesPhase<KernelService.SceneMedia>, answering needle: String? = nil) {
+        if let needle, case .loaded = next { servedQuery = needle }
         let grouped = MeeshySpaceSections.months(next.items)
         keepable = PublicationKernelKeep.keepableScenes(grouped)
         phase = next

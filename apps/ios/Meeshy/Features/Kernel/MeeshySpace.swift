@@ -141,16 +141,30 @@ nonisolated enum MeeshySpaceSections {
     }
 }
 
-/// **Chercher dans mes publications** (écran P4) : les scènes dont le texte contient la recherche, sans casse ni
-/// accents, sur ce qui est déjà servi — la réponse arrive sous le doigt ; la passerelle cherche aussi (`q`) au-delà.
+/// **Chercher dans mes publications** (écran P4). La passerelle cherche dans TOUT le texte (`q`, regex `/i` de
+/// Mongo : sans casse, sensible aux accents) ; ce qui est servi n'en porte que la première ligne (`excerpt`).
+/// Sa réponse se montre donc telle quelle ; le filtre local ne sert que sous le doigt, en attendant la relecture,
+/// et suit la même sémantique (sans casse, accents comptés) pour ne pas montrer ce que la passerelle retirera.
 nonisolated enum MeeshySpaceSearch {
+    /// Ce que la vue montre, et si l'absence de résultat peut se dire (la passerelle a répondu à cette recherche).
+    struct Shown: Equatable, Sendable {
+        let months: [MeeshySpaceMonth]
+        let concluded: Bool
+    }
+
     /// Le champ n'existe que s'il peut trouver quelque chose : une publication servie avec son texte.
     static func isOffered(_ months: [MeeshySpaceMonth]) -> Bool {
         months.contains { $0.sections.contains { $0.excerpt != nil } }
     }
 
+    static func shown(_ months: [MeeshySpaceMonth], servedQuery: String, typed: String) -> Shown {
+        let needle = normalized(typed)
+        guard needle != normalized(servedQuery) else { return Shown(months: months, concluded: true) }
+        return Shown(months: filter(months, query: needle), concluded: false)
+    }
+
     static func filter(_ months: [MeeshySpaceMonth], query: String) -> [MeeshySpaceMonth] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
+        let needle = normalized(query)
         guard !needle.isEmpty else { return months }
         return months.compactMap { month in
             let kept = month.sections.filter { matches($0, needle: needle) }
@@ -158,8 +172,10 @@ nonisolated enum MeeshySpaceSearch {
         }
     }
 
+    private static func normalized(_ query: String) -> String { query.trimmingCharacters(in: .whitespaces) }
+
     private static func matches(_ section: MeeshySpaceSection, needle: String) -> Bool {
-        section.excerpt?.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        section.excerpt?.range(of: needle, options: [.caseInsensitive]) != nil
     }
 }
 

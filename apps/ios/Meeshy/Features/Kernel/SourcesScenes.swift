@@ -46,22 +46,23 @@ struct SceneSourceView: View {
     }
     private var attached: [String] { pieces?.attached ?? [] }
 
-    /// Une recherche servie sans résultat le dit, plutôt que « Aucun média dans tes Scènes ».
-    private var searchFoundNothing: Bool {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty, case .loaded(let items) = model.phase else { return false }
+    /// Une recherche à laquelle la passerelle a répondu sans résultat le dit, plutôt que « Aucun média dans tes Scènes ».
+    private func searchFoundNothing(_ shown: MeeshySpaceSearch.Shown) -> Bool {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty, shown.concluded, case .loaded(let items) = model.phase else { return false }
         return items.isEmpty
     }
-    private var shownMonths: [MeeshySpaceMonth] { MeeshySpaceSearch.filter(model.months, query: query) }
     private var searchKey: String { shownKinds.map(\.rawValue).joined(separator: ",") + "|" + query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
+        // Calculé une fois par rendu : la réponse de la passerelle telle quelle, le filtre local en attendant.
+        let shown = MeeshySpaceSearch.shown(model.months, servedQuery: model.servedQuery, typed: query)
         VStack(spacing: MeeshySpacing.xs) {
             if kinds == nil { kindPicker }
             if layout == .sections, !query.isEmpty || MeeshySpaceSearch.isOffered(model.months) { searchField }
             switch SourcesBlockPlan.resolve(phase: model.phase) {
             case .skeleton:
                 SourcesSkeletonGrid()
-            case .block where searchFoundNothing:
+            case .block where searchFoundNothing(shown):
                 noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
             case .block(let block):
                 SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
@@ -70,7 +71,7 @@ struct SceneSourceView: View {
             case .content:
                 switch layout {
                 case .grid: ScrollView { grid }
-                case .sections: sectionsScroll
+                case .sections: sectionsScroll(shown)
                 }
             }
         }
@@ -112,12 +113,12 @@ struct SceneSourceView: View {
 
     /// Les scènes par section ; le mois vit dans la poignée de défilement du panneau (planche P4 : « Nov. 2026 »
     /// dans sa bulle), la même que celle de l'onglet Fichiers. Moins de deux mois : pas de poignée (loi du kit).
-    private var sectionsScroll: some View {
+    private func sectionsScroll(_ shown: MeeshySpaceSearch.Shown) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: MeeshySpacing.md) {
-                    if shownMonths.isEmpty { noMatch }
-                    ForEach(shownMonths) { month in
+                    if shown.concluded, shown.months.isEmpty { noMatch }
+                    ForEach(shown.months) { month in
                         ForEach(month.sections) { section in sectionRow(section).id(section.id) }
                     }
                 }
@@ -127,11 +128,11 @@ struct SceneSourceView: View {
             }
             .overlay(alignment: .trailing) {
                 MeeshyAddPanelScroller(marks: MeeshyAddPanelMarks(
-                    marks: shownMonths.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
+                    marks: shown.months.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
                     current: nil,
                     label: String(localized: "composer.files.marks", defaultValue: "Défiler par date", bundle: .main)
                 ) { mark in
-                    guard let first = shownMonths.first(where: { $0.id == mark.id })?.sections.first else { return }
+                    guard let first = shown.months.first(where: { $0.id == mark.id })?.sections.first else { return }
                     proxy.scrollTo(first.id, anchor: .top)
                 }, tint: tint ?? MeeshyColors.brandPrimary)
                 .padding(.vertical, MeeshySpacing.sm)

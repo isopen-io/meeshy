@@ -16,21 +16,7 @@ extension UniversalComposerBar {
     // MARK: - Attachments Preview
 
     var attachmentsPreview: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(allAttachments) { attachment in
-                    attachmentChip(attachment)
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .padding(.vertical, MeeshySpacing.sm)
-        }
-    }
-
-    func attachmentChip(_ attachment: ComposerAttachment) -> some View {
-        ComposerAttachmentChip(attachment: attachment, isDarkStyle: style == .dark) {
-            removeAttachment(id: attachment.id)
-        }
+        ComposerAttachmentsStrip(attachments: allAttachments, isDarkStyle: style == .dark) { removeAttachment(id: $0) }
     }
 
     /// Une pièce de la barre se retire chez elle ; celle d'un hôte se rend à l'hôte (#21921).
@@ -136,13 +122,7 @@ extension UniversalComposerBar {
     /// s'étire vers le haut, la feuille prolonge le geste et, à son retour, le tiroir est là (#22110,
     /// `ComposerLibraryHandoff`). Reduce Motion garde le chemin direct.
     func openFullPhotoLibrary(preselecting ids: [String]) {
-        let present: () -> Void = {
-            if let onPhotoLibraryPreselecting {
-                onPhotoLibraryPreselecting(ids)
-            } else {
-                onPhotoLibrary?()
-            }
-        }
+        let present: () -> Void = { onPhotoLibraryPreselecting.map { $0(ids) } ?? onPhotoLibrary?() }
         guard !reduceMotion else { return present() }
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
@@ -211,7 +191,8 @@ extension UniversalComposerBar {
     /// Shows or hides the attachment carousel. Showing it resigns the keyboard
     /// first so the carousel can occupy the freed keyboard space.
     func showAttachmentCarousel(_ show: Bool) {
-        let arrival = ComposerPanelArrival.resolve(keyboardShown: keyboardShown)
+        let keyboardShown = isFocused || ownKeyboard.observer(host: hostKeyboard).isVisible // le clavier tient encore la place
+        let arrival = ComposerPanelArrival.resolve(keyboardShown: keyboardShown, margin: keyboardMargin)
         if show {
             // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
             if !showAttachOptions { panelDetent = .compact; panelFieldFocused = false; drawerSelection.recents = .opening() }
@@ -221,74 +202,35 @@ extension UniversalComposerBar {
             // panel) so the carousel never stacks on top of it.
             onShowAttachments?()
         }
-        guard show else {
-            return meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showAttachOptions = false }
-        }
+        guard show else { return closeAttachMenu() }
         setPanel(open: true, arrival: arrival)
     }
-
-    /// Le clavier tient la place sous la barre : le champ a le focus, ou le clavier est encore levé.
-    var keyboardShown: Bool { isFocused || ownKeyboard.observer(host: hostKeyboard).isVisible }
 
     /// Clavier levé, le panneau prend ou rend sa place dans la passe où le clavier bouge, sans ressort à lui
     /// (`ComposerPanelArrival`) ; sans clavier, il suit le ressort du kit.
     func setPanel(open: Bool, arrival: ComposerPanelArrival) {
         panelArrival = arrival
-        guard arrival.animatesLayout else {
-            var still = Transaction()
-            still.disablesAnimations = true
-            return withTransaction(still) { showAttachOptions = open }
-        }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showAttachOptions = open }
+        arrival.apply(reduceMotion: reduceMotion) { showAttachOptions = open }
     }
 
-    /// Le clavier est demandé ; le panneau reste jusqu'à son arrivée (`ComposerPanelKeyboardReturn`).
-    func returnPanelToKeyboard() {
-        awaitKeyboardForPanel()
-        isFocused = true
-    }
-
-    /// Le champ prend le focus panneau ouvert (toucher du champ, (+) devenu ×) : le panneau attend le clavier.
+    /// Le champ prend le focus panneau ouvert (toucher du champ, (+) devenu ×) : `ComposerPanelKeyboardDriver`.
     func awaitKeyboardForPanel() {
-        guard !keyboardReturn.awaiting else { return }
-        keyboardReturn.request()
-        Task { @MainActor in
-            guard await cancellableSleep(for: ComposerPanelKeyboardReturn.wait), keyboardReturn.timedOut() else { return }
-            setPanel(open: false, arrival: .rises)
-        }
+        panelKeyboard.awaitKeyboard(margin: keyboardMargin) { setPanel(open: false, arrival: $0) }
     }
 
-    /// `keyboardDidShow` : le clavier couvre le panneau ; il part d'un coup, la barre reprend la marge du clavier.
+    /// Le clavier est posé : l'écart sous la barre se fixe, puis un panneau qui l'attendait part.
     func keyboardArrivesForPanel() {
-        guard keyboardReturn.keyboardArrived(), showAttachOptions else { return }
-        setPanel(open: false, arrival: .ridesKeyboard)
-    }
-
-    /// La barre ignore la marge du clavier tant que le panneau tient sa place.
-    var panelHoldsKeyboardSpace: Bool {
-        ComposerPanelArrival.holdsKeyboardSpace(open: showAttachOptions, fieldFocused: panelFieldFocused)
-    }
-
-    /// Clavier levé, la marge du bas est celle du clavier, qui contient la zone sûre : un hôte posé jusqu'au bas
-    /// de l'écran (le fil) les ignore toutes deux, sinon la barre montait de la zone sûre pendant que le clavier
-    /// glissait sur le panneau. Une feuille comptée (`composerPanelYieldsToHost`) garde sa zone sûre.
-    var panelHeldRegions: SafeAreaRegions { panelYieldsToHost ? .keyboard : .all }
-
-    /// L'écart sous la barre, lu champ actif et panneau fermé ; un écart qui n'est pas le clavier
-    /// (clavier physique, clavier pas encore levé) est écarté par `restingKeyboard`.
-    func recordDockedKeyboard(barMaxY: CGFloat) {
-        guard isFocused, !showAttachOptions,
-              let gap = ComposerPanelHeightLaw.dockedKeyboardHeight(windowHeight: hostWindowHeight, barMaxY: barMaxY,
-                                                                    ownBottomPadding: MeeshySpacing.xs),
-              gap != dockedKeyboardHeight else { return }
-        dockedKeyboardHeight = gap
+        if let gap = panelKeyboard.probe.settle(focused: isFocused, panelOpen: showAttachOptions, margin: keyboardMargin,
+                                                windowHeight: hostWindowHeight, ownBottomPadding: MeeshySpacing.xs),
+           gap != dockedKeyboardHeight { dockedKeyboardHeight = gap }
+        panelKeyboard.keyboardDidShow(panelOpen: showAttachOptions) { setPanel(open: false, arrival: $0) }
     }
 
     /// Panneau → clavier sans saut : replié d'abord sur la compacte (`ComposerPanelKeyboardHandoff`).
     func handPanelToKeyboard() {
         let rise = reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
         let delay = ComposerPanelKeyboardHandoff.foldDelay(from: panelDetent, riseMilliseconds: rise)
-        let reveal = { returnPanelToKeyboard() }
+        let reveal = { awaitKeyboardForPanel(); isFocused = true } // le panneau reste jusqu'à l'arrivée du clavier
         guard delay > 0 else { return reveal() }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact }
         Task { @MainActor in
@@ -334,11 +276,7 @@ extension UniversalComposerBar {
 
     // MARK: - Close Attach Menu
 
-    func closeAttachMenu() {
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            showAttachOptions = false
-        }
-    }
+    func closeAttachMenu() { setPanel(open: false, arrival: .rises) }
 
     // MARK: - Clipboard Content Handling
 
@@ -400,5 +338,24 @@ struct ComposerPanelGrabCapsule: View {
             .frame(width: 36, height: 4)
             .padding(.top, MeeshySpacing.sm)
             .padding(.bottom, MeeshySpacing.xs)
+    }
+}
+
+/// Les pièces en attente, en rangée défilante dans l'en-tête du verre ; une croix rend chacune à son propriétaire.
+struct ComposerAttachmentsStrip: View {
+    let attachments: [ComposerAttachment]
+    let isDarkStyle: Bool
+    let onRemove: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: MeeshySpacing.sm) {
+                ForEach(attachments) { attachment in
+                    ComposerAttachmentChip(attachment: attachment, isDarkStyle: isDarkStyle) { onRemove(attachment.id) }
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.mdPlus)
+            .padding(.vertical, MeeshySpacing.sm)
+        }
     }
 }

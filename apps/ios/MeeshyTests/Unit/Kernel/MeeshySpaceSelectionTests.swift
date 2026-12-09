@@ -155,7 +155,22 @@ final class MeeshySpaceSelectionTests: XCTestCase {
         let queries = await asked.all
         XCTAssertEqual(queries, [nil, "dakar"])
         XCTAssertEqual(model.phase.items.map(\.id), ["b"])
+        XCTAssertEqual(model.servedQuery, "dakar", "La page servie répond à « dakar » : la vue ne la refiltre pas")
         XCTAssertEqual(cache.items(kinds: [.post], owner: "me")?.map(\.id), ["a", "b"])
+    }
+
+    @MainActor
+    func test_search_failedReread_keepsAnsweringThePreviousQuery() async throws {
+        let all = [try media("a", post: "p1")]
+        let model = SceneSourceModel(fetch: { _, query in
+            if query != nil { throw URLError(.badServerResponse) }
+            return all
+        }, cache: SceneMediaCache(), owner: { "me" })
+
+        await model.show([.post])
+        await model.show([.post], query: "dakar")
+
+        XCTAssertEqual(model.servedQuery, "", "Une relecture en échec ne fait pas passer la page d'avant pour la réponse")
     }
 
     @MainActor

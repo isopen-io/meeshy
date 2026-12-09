@@ -44,10 +44,10 @@ extension UniversalComposerBar {
         }
         // Le fil cache le panneau comme le clavier (`KeyboardFirstScrollGate`).
         .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
-        .ignoresSafeArea(panelHeldRegions, edges: panelHoldsKeyboardSpace ? .bottom : [])
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            keyboardArrivesForPanel()
-        }
+        .modifier(ComposerPanelKeyboardEvents(
+            holdsSpace: ComposerPanelArrival.holdsKeyboardSpace(open: showAttachOptions, fieldFocused: panelFieldFocused, margin: keyboardMargin),
+            yieldsToHost: panelYieldsToHost, onWillShow: { panelKeyboard.keyboardWillShow { setPanel(open: false, arrival: $0) } },
+            onDidShow: keyboardArrivesForPanel))
         .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
             if showAttachOptions { closeAttachMenu() }
         }
@@ -187,7 +187,7 @@ extension UniversalComposerBar {
             }
         }
         .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { recordDockedKeyboard(barMaxY: $0) }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
         .meeshyMotion(.rise, value: showEphemeralPicker)

@@ -13,7 +13,11 @@
  *
  * Écran P4 : chaque origine porte l'EXTRAIT du texte de sa publication (le
  * titre de sa section), et `q` ne garde que les publications de l'appelant
- * dont le texte le contient — « Chercher dans mes publications ».
+ * dont le texte le contient — « Chercher dans mes publications ». Le texte
+ * d'une COPIE n'est pas l'œuvre de l'appelant : il ne part pas en extrait et
+ * `q` ne le cherche pas (seules ses propres œuvres répondent à une recherche).
+ * `contains` insensible est, sur MongoDB, un `$regex` `i` : sans casse,
+ * sensible aux accents — le client filtre sous le doigt avec la même règle.
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
@@ -64,7 +68,10 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
           type: KIND_TO_TYPE[kind],
           deletedAt: NOT_DELETED,
           ...(cursor ? { id: { lt: cursor } } : {}),
-          ...(needle ? { content: { contains: needle, mode: 'insensitive' as const } } : {}),
+          ...(needle ? {
+            content: { contains: needle, mode: 'insensitive' as const },
+            AND: [{ OR: [{ snapshotAuthorId: null }, { snapshotAuthorId: { isSet: false } }, { snapshotAuthorId: viewerId }] }],
+          } : {}),
         },
         orderBy: { id: 'desc' },
         take: limit + 1,
@@ -86,7 +93,8 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
       const hasMore = posts.length > limit;
       const page = posts.slice(0, limit);
       const items = page.flatMap((post) => {
-        const excerpt = mediaLibraryExcerpt(post.content);
+        const isCopy = copiesAnotherOnesWork({ snapshotAuthorId: post.snapshotAuthorId, authorId: viewerId });
+        const excerpt = isCopy ? undefined : mediaLibraryExcerpt(post.content);
         return post.media.map((m, index) => ({
           ...m,
           origin: {
@@ -96,7 +104,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
             mediaIndex: index,
             mediaCount: post.media.length,
             ...(excerpt ? { excerpt } : {}),
-            ...(copiesAnotherOnesWork({ snapshotAuthorId: post.snapshotAuthorId, authorId: viewerId }) ? { copiesEphemeralSource: true } : {}),
+            ...(isCopy ? { copiesEphemeralSource: true } : {}),
           },
         }));
       });

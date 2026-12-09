@@ -112,11 +112,36 @@ final class MeeshySpaceTests: XCTestCase {
 
     // MARK: - Chercher dans mes publications (P4)
 
-    func test_search_keepsScenesWhoseTextMatches_ignoringCaseAndAccents() throws {
+    func test_search_keepsScenesWhoseTextMatches_ignoringCaseOnly() throws {
         let months = MeeshySpaceSections.months([try media("a", post: "p1", excerpt: "Soirée chez Inès"),
                                                  try media("b", post: "p2", excerpt: "Marché de Dakar")])
-        let kept = MeeshySpaceSearch.filter(months, query: "  SOIREE ")
-        XCTAssertEqual(kept.flatMap(\.sections).map(\.id), ["p1"])
+        XCTAssertEqual(MeeshySpaceSearch.filter(months, query: "  SOIRÉE ").flatMap(\.sections).map(\.id), ["p1"])
+    }
+
+    func test_search_withoutAccent_findsWhatTheGatewayFinds_nothing() throws {
+        let months = MeeshySpaceSections.months([try media("a", post: "p1", excerpt: "Soirée chez Inès")])
+        XCTAssertTrue(MeeshySpaceSearch.filter(months, query: "soiree").isEmpty,
+                      "La passerelle cherche par regex /i, sensible aux accents : un résultat local clignotait puis disparaissait")
+    }
+
+    func test_shown_theServedAnswerToTheTypedQuery_isNeverRefiltered() throws {
+        let served = MeeshySpaceSections.months([try media("a", post: "p1", excerpt: "Vacances")])
+        let shown = MeeshySpaceSearch.shown(served, servedQuery: "dakar", typed: " dakar ")
+        XCTAssertEqual(shown.months, served, "« Vacances\nà Dakar avec Inès » : la passerelle l'a trouvée hors de la première ligne")
+        XCTAssertTrue(shown.concluded)
+    }
+
+    func test_shown_whileTheGatewayRereads_filtersWhatIsServedUnderTheFinger_withoutConcluding() throws {
+        let served = MeeshySpaceSections.months([try media("a", post: "p1", excerpt: "Vacances"),
+                                                 try media("b", post: "p2", excerpt: "Marché de Dakar")])
+        let shown = MeeshySpaceSearch.shown(served, servedQuery: "", typed: "dakar")
+        XCTAssertEqual(shown.months.flatMap(\.sections).map(\.id), ["p2"])
+        XCTAssertFalse(shown.concluded, "« Aucune publication » n'est dit qu'une fois la passerelle a répondu")
+    }
+
+    func test_shown_noQuery_showsEverythingServed() throws {
+        let served = MeeshySpaceSections.months([try media("a", post: "p1")])
+        XCTAssertEqual(MeeshySpaceSearch.shown(served, servedQuery: "", typed: "  ").months, served)
     }
 
     func test_search_offeredOnlyWhenSomePublicationHasText() throws {
