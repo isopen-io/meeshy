@@ -170,4 +170,10 @@ extension View {
                              usage: StickerUsageStore) -> some View {
         modifier(StickerFavoriteMenu(entree: entree, usage: usage))
     }
+
+    /// Le même appui long, pour une case que l'APP dessine (le panneau du (+), la page du catalogue Meeshy,
+    /// #22939) : un seul geste et un seul libellé pour épingler, où que soit la case.
+    public func stickerFavoriteMenu(_ entree: StickerUsageEntry) -> some View {
+        modifier(StickerFavoriteMenu(entree: entree, usage: .shared))
+    }
 }

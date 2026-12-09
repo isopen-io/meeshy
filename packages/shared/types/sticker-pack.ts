@@ -40,6 +40,7 @@ import {
   type PackSummaryBase,
 } from './content-pack.js';
 import type { StickerPackFilm } from './sticker-pack-asset.js';
+import { stickerCombinationTable, type StickerCombination, type StickerCombinationRefusal } from '../utils/sticker-combinations.js';
 
 export const STICKER_KINDS = ['static', 'cinematic', 'instant'] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
@@ -66,6 +67,8 @@ export const STICKER_PACK_LIMITS = {
   maxKeyLength: 32,
   maxTitleLength: 40,
   maxZones: 3,
+  /** Chaque combinaison affiche une fusion, et une fusion est un sticker du pack. */
+  maxCombinations: 40,
   maxLines: 3,
   /** Plus petit qu'un 14 px sur 512, le texte ne se lit plus dans une bulle. */
   minFontSize: 14,
@@ -119,12 +122,25 @@ export type StickerPackItemManifest = {
   readonly film?: string;
 };
 
+/**
+ * Une combinaison déclarée par un pack (#22861) : deux moitiés et le sticker entier que leur réunion
+ * affiche, tous trois des stickers DU PACK, nommés par leur clé. `key` est son nom dans le pack ; elle
+ * est publiée sous `<slug>.<key>`, donc aucun créateur ne prend la clé d'un autre.
+ */
+export type StickerPackCombinationManifest = {
+  readonly key: string;
+  readonly a: string;
+  readonly b: string;
+  readonly fusion: string;
+};
+
 export type StickerPackManifest = {
   readonly slug: string;
   readonly name: string;
   readonly description: string;
   readonly author: string;
   readonly items: readonly StickerPackItemManifest[];
+  readonly combinations?: readonly StickerPackCombinationManifest[];
 };
 
 const L = STICKER_PACK_LIMITS;
@@ -161,12 +177,17 @@ const itemSchema = z.object({
   film: z.optional(text(120)),
 });
 
+const itemKey = pattern(STICKER_ITEM_KEY_PATTERN, L.maxKeyLength);
+const combinationSchema = z.object({ key: itemKey, a: itemKey, b: itemKey, fusion: itemKey });
+const combinationsSchema = z.array(combinationSchema).check(z.maxLength(L.maxCombinations));
+
 const manifestSchema = z.object({
   slug: pattern(STICKER_PACK_SLUG_PATTERN, L.maxSlugLength),
   name: text(L.maxNameLength),
   description: text(L.maxDescriptionLength),
   author: text(L.maxAuthorLength),
   items: z.array(itemSchema).check(z.minLength(L.minItems), z.maxLength(L.maxItems)),
+  combinations: z.optional(combinationsSchema),
 });
 
 /**
@@ -187,7 +208,12 @@ export type StickerPackProblemCode =
   | 'default-too-long'
   | 'default-overflows'
   | 'longest-overflows'
-  | 'film-forbidden';
+  | 'film-forbidden'
+  | 'combination-unknown-sticker'
+  | 'combination-fusion-instant'
+  | 'combination-fusion-is-a-half'
+  | 'duplicate-combination-key'
+  | 'combination-pair-taken';
 
 export type StickerPackProblem = { readonly path: string; readonly code: StickerPackProblemCode };
 
@@ -243,6 +269,39 @@ const itemProblems = (item: StickerPackItemManifest, path: string): readonly Sti
   ...filmProblems(item, path),
 ];
 
+const COMBINATION_ROLES = ['a', 'b', 'fusion'] as const;
+
+/** Où le manifeste porte chaque refus de la table des combinaisons, et sous quel nom l'éditeur le dit. */
+const COMBINATION_REFUSALS: Readonly<Record<StickerCombinationRefusal, { readonly at: string; readonly code: StickerPackProblemCode }>> = {
+  malformed: { at: '', code: 'invalid' },
+  'fusion-is-a-half': { at: '.fusion', code: 'combination-fusion-is-a-half' },
+  'key-taken': { at: '.key', code: 'duplicate-combination-key' },
+  'pair-taken': { at: '', code: 'combination-pair-taken' },
+};
+
+/**
+ * Ce qu'un pack déclare de travers dans ses combinaisons (#22861). Un rôle qui ne nomme aucun sticker du
+ * pack est dit d'abord ; le reste est jugé par la table partagée (`stickerCombinationTable`), la même
+ * que lisent les clients, sur la forme PUBLIÉE des combinaisons.
+ */
+function combinationProblems(manifest: StickerPackManifest): readonly StickerPackProblem[] {
+  const declared = manifest.combinations ?? [];
+  const kinds = new Map(manifest.items.map((item) => [item.key, item.kind]));
+  const unknown = declared.flatMap((combination, i) =>
+    COMBINATION_ROLES.filter((role) => !kinds.has(combination[role])).map((role) => ({ path: `combinations.${i}.${role}`, code: 'combination-unknown-sticker' as const })),
+  );
+  if (unknown.length > 0) return unknown;
+  const instant = declared.flatMap((combination, i) =>
+    kinds.get(combination.fusion) === 'instant' ? [{ path: `combinations.${i}.fusion`, code: 'combination-fusion-instant' as const }] : [],
+  );
+  const published = publishedStickerPackCombinations(manifest.slug, declared);
+  const refused = stickerCombinationTable(published).refused.map(({ combination, reason }) => {
+    const { at, code } = COMBINATION_REFUSALS[reason];
+    return { path: `combinations.${published.indexOf(combination)}${at}`, code };
+  });
+  return [...instant, ...refused];
+}
+
 /**
  * Valide un manifeste de pack — la MÊME fonction dans l'éditeur web (le tiers
  * voit ses erreurs avant d'envoyer) et dans la passerelle (qui ne se fie à
@@ -253,13 +312,15 @@ export function validateStickerPackManifest(input: unknown): StickerPackValidati
   if (!parsed.success) {
     return { ok: false, problems: parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), code: 'invalid' as const })) };
   }
-  const manifest: StickerPackManifest = parsed.data;
+  const { combinations, ...rest } = parsed.data;
+  const manifest: StickerPackManifest = combinations === undefined ? rest : { ...rest, combinations };
   const files = attachedFiles(manifest.items);
   const problems: readonly StickerPackProblem[] = [
     ...(isReservedStickerPackSlug(manifest.slug) ? [{ path: 'slug', code: 'reserved-slug' as const }] : []),
     ...duplicates(manifest.items.map((item) => item.key)).map((i) => ({ path: `items.${i}.key`, code: 'duplicate-key' as const })),
     ...duplicates(files.map((file) => file.name)).map((i) => ({ path: (files[i] as (typeof files)[number]).path, code: 'duplicate-asset' as const })),
     ...manifest.items.flatMap((item, i) => itemProblems(item, `items.${i}`)),
+    ...combinationProblems(manifest),
   ];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, manifest };
 }
@@ -411,6 +472,11 @@ export type StickerPackSummary = PackSummaryBase & {
 
 export type StickerPackDetail = StickerPackSummary & {
   readonly items: readonly StickerPackItem[];
+  /**
+   * Les combinaisons que ce pack déclare (#22861, additif), sous leur forme publiée : clé `<slug>.<nom>`,
+   * stickers nommés par leur gabarit. Absent ⇒ le pack n'en déclare aucune.
+   */
+  readonly combinations?: readonly StickerCombination[];
   /** Le mot du modérateur, servi au seul auteur. */
   readonly reviewNote?: string | null;
 };
@@ -530,3 +596,35 @@ export function parseStickerPackTemplateId(templateId: string | undefined): { re
   if (slug === undefined || key === undefined || rest.length > 0) return null;
   return STICKER_PACK_SLUG_PATTERN.test(slug) && STICKER_ITEM_KEY_PATTERN.test(key) ? { slug, key } : null;
 }
+
+// ── Les combinaisons d'un pack ──────────────────────────────────────────
+
+/** La forme PUBLIÉE des combinaisons d'un pack : la clé préfixée de son slug, chaque sticker nommé par son gabarit. */
+export const publishedStickerPackCombinations = (
+  slug: string,
+  declared: readonly StickerPackCombinationManifest[],
+): readonly StickerCombination[] =>
+  declared.map(({ key, a, b, fusion }) => ({
+    key: `${slug}.${key}`,
+    a: stickerPackTemplateId(slug, a),
+    b: stickerPackTemplateId(slug, b),
+    fusion: stickerPackTemplateId(slug, fusion),
+  }));
+
+/** Les combinaisons relues de la base : une colonne absente, nulle ou abîmée n'en déclare aucune. */
+export const storedStickerPackCombinations = (value: unknown): readonly StickerPackCombinationManifest[] => {
+  const parsed = combinationsSchema.safeParse(value);
+  return parsed.success ? parsed.data : [];
+};
+
+/**
+ * La table des combinaisons des packs PUBLIÉS, servie à qui lit une conversation (#22861) : lire une
+ * fusion n'exige pas de posséder le pack, donc chaque combinaison vient avec le sticker entier qu'elle
+ * affiche.
+ */
+export type PublishedStickerCombination = StickerCombination & { readonly fusionItem: StickerPackItem };
+
+export type PublishedStickerCombinations = {
+  readonly version: 1;
+  readonly combinations: readonly PublishedStickerCombination[];
+};

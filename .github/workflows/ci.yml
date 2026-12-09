@@ -2041,12 +2041,19 @@ jobs:
             zone: toujours
             timeoutMinutes: 20
             testTimeoutMinutes: 15
+          # #22975 — la suite web tournait à 11 min 56 s, 13 min 58 s et
+          # 14 min 35 s sur trois runs de `dev` du même jour, contre un budget
+          # d'étape de 15 : la marge était celle du runner, et un runner lent
+          # rendait « has timed out after 15 minutes » sans qu'aucun témoin
+          # tombe (deux fois sur trois sur la PR #22959, même arbre). Relevé à
+          # 20/25 : c'est le filet, le remède (tranches ou accélération) reste
+          # dans l'issue.
           - name: web
             path: apps/web
             filter: '@meeshy/web'
             zone: tests_web
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 25
+            testTimeoutMinutes: 20
 
     steps:
       - name: Checkout

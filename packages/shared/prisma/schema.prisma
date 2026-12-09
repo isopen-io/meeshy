@@ -7239,6 +7239,10 @@ model StickerPack {
   reviewedAt   DateTime?
   installCount Int       @default(0)
   createdAt    DateTime  @default(now())
+  /// Les combinaisons que le pack déclare (#22861) : `StickerPackCombinationManifest[]`, deux
+  /// moitiés et le sticker entier que leur réunion affiche, nommés par leur clé dans le pack et
+  /// validés à la proposition. Absent ou nul ⇒ le pack n'en déclare aucune.
+  combinations Json?
 
   items StickerPackItem[]
 

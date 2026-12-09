@@ -8,12 +8,14 @@ import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition'
 import { appQueryClient } from '@/lib/api/query-client';
 import { resetFixturePacksForTests } from '@/lib/api/sticker-packs';
 import { STICKERS_QUERY_KEY, resetFixtureStickersForTests } from '@/lib/api/stickers';
+import { resetStickerCatalogueForTests } from '@/lib/stickers/catalogue';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
 import type { PendingAttachment } from '@/lib/send/attachments';
 import type { RecorderEngine, RecorderEngineResult } from '@/lib/view/use-recorder';
 import { EXTENDED_REACTIONS } from '@/lib/view/message-actions';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { catalogueFetch } from '@/test-support/sticker-catalogue-files';
 
 import { CommentComposer, type CommentComposerProps, type CommentComposerResult } from './comment-composer';
 import type { PickedSticker } from './composer-sticker-sheet';
@@ -286,11 +288,113 @@ describe('CommentComposer — le sticker (#9318)', () => {
     const open = host.querySelector('[data-comment-sticker-open]');
     expect(open?.getAttribute('aria-label')).toBe('Envoyer un sticker');
     await cliquer(open);
+    /* Un brouillon ouvre la feuille sur le catalogue (#22968) : « Mes stickers » est à un onglet. */
+    await attendre(() => document.querySelector('[data-sticker-tab="mine"]') !== null);
+    await cliquer(document.querySelector('[data-sticker-tab="mine"]'));
     await attendre(() => document.querySelector('[data-sticker="a"]') !== null);
     await cliquer(document.querySelector('[data-sticker="a"]'));
     await attendre(() => picked.length > 0);
     expect(picked.map((p) => p.sticker.stickerId)).toEqual(['a']);
     expect(document.querySelector('[data-sticker="a"]')).toBeNull();
     expect(field?.value).toBe('brouillon');
+  });
+});
+
+const taper = async (field: HTMLTextAreaElement | null, value: string) => {
+  await act(async () => {
+    if (field === null) return;
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+const coller = async (field: HTMLTextAreaElement | null, text: string): Promise<Event> => {
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { files: [], items: [], getData: (type: string) => (type === 'text/plain' ? text : '') } });
+  await act(async () => {
+    field?.dispatchEvent(event);
+  });
+  return event;
+};
+
+const stickerFileDeps = {
+  fetchText: async () => '<svg viewBox="0 0 10 10"></svg>',
+  rasterize: async () => new Blob([new Uint8Array(4)], { type: 'image/png' }),
+};
+
+/**
+ * #22968 — LE COMMENTAIRE A LE MÊME NOYAU DE STICKERS QUE LE MESSAGE : la
+ * feuille reçoit le texte en cours (le catalogue en propose les stickers), et
+ * un sticker COPIÉ collé dans le champ part comme un sticker, avec son sens.
+ */
+describe('CommentComposer — le noyau des stickers (#22968)', () => {
+  afterEach(() => resetStickerCatalogueForTests());
+
+  test('avec un commentaire en cours, la feuille s’ouvre sur le catalogue, qui en propose les stickers', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, [stickerDe('a')]);
+    globalThis.fetch = catalogueFetch;
+    const host = await monter({ onSendSticker: async () => ({ ok: true }) });
+    await taper(host.querySelector<HTMLTextAreaElement>('[data-comment-field]'), 'jpp');
+    await cliquer(host.querySelector('[data-comment-sticker-open]'));
+    await attendre(() => document.querySelector('[data-catalogue-suggested]') !== null);
+    expect(document.querySelector('[data-sticker-tab="meeshy:catalogue"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[data-catalogue-suggested] [data-catalogue-sticker="fait-main.jeune-jpp"]')).not.toBeNull();
+  });
+
+  test('coller un sticker copié dans le champ l’envoie, avec son gabarit et ses valeurs — le brouillon reste', async () => {
+    const picked: PickedSticker[] = [];
+    const host = await monter({
+      stickerFileDeps,
+      onSendSticker: async (sticker) => {
+        picked.push(sticker);
+        return { ok: true };
+      },
+    });
+    const field = host.querySelector<HTMLTextAreaElement>('[data-comment-field]');
+    await taper(field, 'brouillon');
+    const event = await coller(field, 'meeshy-sticker:cat.instants.heure-cadran?time=18%3A42');
+    await attendre(() => picked.length > 0);
+    expect(event.defaultPrevented).toBe(true);
+    expect(picked.map((p) => p.sticker)).toEqual([{ templateId: 'cat.instants.heure-cadran', slots: { time: '18:42' } }]);
+    expect(picked[0]?.file.type).toBe('image/png');
+    expect(field?.value).toBe('brouillon');
+  });
+
+  test('un texte ordinaire se colle comme avant, et une phrase qui CONTIENT un lien reste du texte', async () => {
+    const picked: PickedSticker[] = [];
+    const host = await monter({
+      stickerFileDeps,
+      onSendSticker: async (sticker) => {
+        picked.push(sticker);
+        return { ok: true };
+      },
+    });
+    const field = host.querySelector<HTMLTextAreaElement>('[data-comment-field]');
+    expect((await coller(field, 'Bonjour')).defaultPrevented).toBe(false);
+    expect((await coller(field, 'regarde meeshy-sticker:cat.fait-main.jeune-jpp')).defaultPrevented).toBe(false);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(picked).toEqual([]);
+  });
+
+  test('sans hôte qui envoie un sticker, le lien collé reste du texte', async () => {
+    const host = await monter({ stickerFileDeps });
+    const event = await coller(host.querySelector<HTMLTextAreaElement>('[data-comment-field]'), 'meeshy-sticker:cat.fait-main.jeune-jpp');
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  test('un sticker copié dont l’image ne se refait pas : rien ne part, et le composeur le DIT', async () => {
+    const picked: PickedSticker[] = [];
+    const host = await monter({
+      stickerFileDeps,
+      onSendSticker: async (sticker) => {
+        picked.push(sticker);
+        return { ok: true };
+      },
+    });
+    const event = await coller(host.querySelector<HTMLTextAreaElement>('[data-comment-field]'), 'meeshy-sticker:pack.tiers.x');
+    await attendre(() => host.querySelector('[data-comment-notice]') !== null);
+    expect(event.defaultPrevented).toBe(true);
+    expect(picked).toEqual([]);
+    expect(host.querySelector('[data-comment-notice]')?.textContent).toContain('n’a pas pu être relu');
   });
 });

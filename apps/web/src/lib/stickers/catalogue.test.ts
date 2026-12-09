@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
+import { STICKER_CATALOGUE_LANGUAGES } from '@meeshy/shared/types/sticker-catalogue';
 import { parseStickerSemantics } from '@meeshy/shared/types/sticker-copy';
-import { searchStickers, suggestStickers } from '@meeshy/shared/utils/sticker-search';
+import { searchStickers, suggestStickers, type StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import { meeStickerOfTemplate } from '@/lib/mee/catalog';
-import { catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
+import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
 
 import {
   catalogueAssetOfTemplate,
@@ -15,7 +17,10 @@ import {
   catalogueLanguagesFor,
   catalogueSemanticsOf,
   catalogueTemplateIdOf,
+  completeStickerCatalogue,
   loadStickerCatalogue,
+  resetStickerCatalogueForTests,
+  stickerCatalogue,
 } from './catalogue';
 import { staticCatalogueSvg, stickerFileOfTemplate } from './catalogue-file';
 import { stickerMeaningOf } from './use-sticker-meaning';
@@ -122,6 +127,83 @@ describe('l’image de repli d’un sticker du catalogue', () => {
     expect(await stickerFileOfTemplate({ templateId: 'mee.meo-salut' }, { fetchText, rasterize })).not.toBeNull();
     expect(drawn).toHaveLength(2);
     expect(await stickerFileOfTemplate({ templateId: 'pack.tiers.x' }, { fetchText, rasterize })).toBeNull();
+  });
+});
+
+/**
+ * LES SEPT LANGUES (#22968) — la langue du lecteur sert d'abord, sans attendre
+ * les autres ; les autres documents arrivent ensuite et l'index les intègre :
+ * un mot qui n'existe qu'en allemand trouve alors son sticker, chez un
+ * lecteur français. Le catalogue reste lu une fois par session.
+ */
+describe('les sept langues du catalogue', () => {
+  const now = (run: () => void) => run();
+
+  test('l’index de la première vague ignore un mot allemand ; complété, il le trouve, et la langue du lecteur reste en tête', async () => {
+    const first = await load('fr');
+    expect(searchStickers(first, 'traurig')).toEqual([]);
+    const complete = await completeStickerCatalogue(first, { fetcher: catalogueFileFetch, idle: now });
+    expect([...complete.languages].sort()).toEqual([...STICKER_CATALOGUE_LANGUAGES].sort());
+    expect(complete.languages.slice(0, first.languages.length)).toEqual(first.languages);
+    expect(searchStickers(complete, 'traurig').some((match) => match.entry.k?.includes('triste'))).toBe(true);
+    expect(suggestStickers(complete, 'ich bin so traurig').length).toBeGreaterThan(0);
+  });
+
+  test('un index déjà complet ne relit aucun document', async () => {
+    const complete = await completeStickerCatalogue(await load('it'), { fetcher: catalogueFileFetch, idle: now });
+    const asked: string[] = [];
+    const again = await completeStickerCatalogue(complete, {
+      fetcher: async (path) => {
+        asked.push(path);
+        return catalogueFileFetch(path);
+      },
+      idle: now,
+    });
+    expect(asked).toEqual([]);
+    expect(again).toBe(complete);
+  });
+});
+
+describe('le catalogue de la session', () => {
+  const asked: string[] = [];
+  let rendre: RendreGlobal = () => {};
+  beforeAll(() => {
+    rendre = stubGlobal(globalThis, 'fetch', (async (input: RequestInfo | URL) => {
+      asked.push(new URL(String(input), 'http://localhost/').pathname);
+      return catalogueFetch(input);
+    }) as typeof fetch);
+  });
+  beforeEach(() => {
+    resetStickerCatalogueForTests();
+    asked.length = 0;
+  });
+  afterEach(() => resetStickerCatalogueForTests());
+  afterAll(() => rendre());
+
+  const until = async (ready: () => boolean) => {
+    for (let i = 0; i < 300 && !ready(); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+
+  test('la première vague sert sans attendre ; les sept langues arrivent ensuite ; rien ne se relit à la seconde ouverture', async () => {
+    const completed: StickerSearchIndex[] = [];
+    const first = await stickerCatalogue('de', (index) => completed.push(index));
+    expect(first.languages).toEqual(['de', 'fr', 'en']);
+    await until(() => completed.length === 1);
+    expect(completed[0]?.languages[0]).toBe('de');
+    expect(completed[0]?.languages).toHaveLength(STICKER_CATALOGUE_LANGUAGES.length);
+
+    const again = await stickerCatalogue('de', (index) => completed.push(index));
+    await until(() => completed.length === 2);
+    expect(again).toBe(first);
+    expect(completed[1]).toBe(completed[0]);
+    expect(asked).toHaveLength(new Set(asked).size);
+    expect(asked).toHaveLength(1 + STICKER_CATALOGUE_LANGUAGES.length);
+  });
+
+  test('sans demande des sept langues, seule la première vague est lue', async () => {
+    await stickerCatalogue('es');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect([...asked].sort()).toEqual(['/stickers/catalogue/core.json', '/stickers/catalogue/en.json', '/stickers/catalogue/es.json', '/stickers/catalogue/fr.json']);
   });
 });
 

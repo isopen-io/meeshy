@@ -467,6 +467,13 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Table des combinaisons de stickers des packs de créateurs (#22861) : la passerelle la sert aux comptes inscrits, iOS la lit pour réunir deux moitiés d'un pack (#22862). Android la portera avec la fusion des stickers à deux (#22938).",
+   "routes": [
+    "GET /api/v1/sticker-combinations"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [
