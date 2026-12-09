@@ -195,6 +195,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
             MeeshyChipRow(served.chips, selection: served.selection, label: served.label, mode: served.mode,
                           layout: .scroll, semantics: .choice, surface: surface, size: .compact,
                           inset: MeeshySpacing.md, onChange: served.onChange)
+                .glidingSelection(MeeshyAddPanelRule.selectionGlides(row: .filters))
                 .id(tab)
                 .padding(.vertical, MeeshySpacing.xs)
         }
@@ -264,6 +265,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
             MeeshyChipRow(tabs.map(\.chip), selection: [tab], label: tabsLabel, mode: .single, layout: .scroll,
                           semantics: .tabs, surface: surface, size: .compact, inset: MeeshySpacing.md,
                           onChange: { _, tapped in select(tapped, animated: true) })
+                .glidingSelection(MeeshyAddPanelRule.selectionGlides(row: .tabs))
                 .padding(.vertical, MeeshySpacing.xsPlus)
         }
     }

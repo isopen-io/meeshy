@@ -29,14 +29,14 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
 
     /// Un hôte qui sert l'onglet en ligne le montre dans le panneau, avant toute porte.
     func test_route_tabServedInline_showsTheInlinePage() {
-        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+        for tab in [ComposerDrawerTab.gallery, .meeshy, .poll, .location, .contact, .kernel] {
             XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: true), .inline, "\(tab)")
         }
     }
 
     /// Un hôte sans vues en ligne (commentaires, story, réponse à un média) garde chaque porte.
     func test_route_hostWithoutInlinePages_keepsEveryDoor() {
-        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+        for tab in [ComposerDrawerTab.gallery, .meeshy, .poll, .location, .contact, .kernel] {
             XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: false), .door, "\(tab)")
         }
     }
@@ -46,7 +46,7 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
     func test_route_galleryWhileItHoldsTheGrid_carriesItsOwnContent() {
         XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: true, galleryIsGrid: true), .content)
         XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: false, galleryIsGrid: true), .content)
-        XCTAssertEqual(ComposerDrawerPageRoute.route(.files, servedInline: false, galleryIsGrid: true), .door)
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.meeshy, servedInline: false, galleryIsGrid: true), .door)
     }
 
     func test_route_recentsStickersEmoji_carryTheirOwnContent() {
@@ -59,8 +59,8 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
     /// Écran P5 (#22112, #22785) : le panneau cède au clavier qu'ouvre un champ
     /// de ses pages (`composerPanelFieldFocus`), donc le sondage se compose et
     /// le lieu se cherche EN LIGNE — plus aucune feuille pour ces deux onglets.
-    func test_conversation_servesContactMeeshyPollAndLocationInline() {
-        XCTAssertEqual(ComposerDrawerInlinePages.conversationTabs, [.contact, .meeshy, .poll, .location])
+    func test_conversation_servesContactMeeshyKernelPollAndLocationInline() {
+        XCTAssertEqual(ComposerDrawerInlinePages.conversationTabs, [.contact, .meeshy, .kernel, .poll, .location])
     }
 
     /// Une vue en ligne se ferme vers le panneau, jamais vers l'écran qui le porte.

@@ -94,13 +94,13 @@ struct SourcesSheet: View {
             .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
     }
 
-    /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille, le Kernel tel quel.
+    /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille. Le Kernel est
+    /// l'onglet My Kernel (`MyKernelPage`), aucune puce de l'espace n'y mène.
     @ViewBuilder private func spaceContent(_ filter: MeeshySpaceFilter) -> some View {
         switch filter.source {
         case .scenes: SceneSourceView(onPick: delivery.files, exits: exits, kinds: filter.sceneKinds, layout: .sections,
                                       kernelVerdict: kernelVerdict, hasKernelClient: kernel.isAvailable)
         case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits, family: filter, inlineField: true)
-        // Lu de la puce, jamais de `source` : l'image d'avant `.task(id:)` ne montre pas l'ancienne origine.
         case .kernel: kernelRoot
         }
     }
@@ -467,5 +467,21 @@ struct SourcesJoinProgress: View {
         MeeshyProgressRing(progress: fraction,
                            label: String(localized: "common.downloading", defaultValue: "Téléchargement…"),
                            scrim: true)
+    }
+}
+
+/// **L'onglet My Kernel** (#23087) : le Kernel seul, déverrouillage et coffre, monté EN LIGNE dans le panneau.
+/// Un élément choisi part EN MÉMOIRE (`onKernelPick`, #22449) ; quitter la page ou l'onglet, c'est quitter le
+/// Kernel (#22450), et « Annuler » le referme sans fermer le panneau.
+struct MyKernelPage: View {
+    let onKernelPick: (KernelPickedItem) -> Void
+    @StateObject private var kernel = KernelVaultModel()
+
+    var body: some View {
+        KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), onKernelPick),
+                       onLeave: { kernel.leave() })
+            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
+            .frame(maxHeight: .infinity)
+            .onDisappear { kernel.leave() }
     }
 }
