@@ -51,5 +51,8 @@ lecteur, à peu près 26 Mo, et le catalogue grandit.
   sortie ou sa réécriture : le dossier paraît alors plus lourd qu'il n'est,
   jamais plus léger.
 - La précision de l'ordre entre deux lancements est d'une heure.
+- La première vue d'un lancement relit le dossier (une lecture de répertoire,
+  hors du fil principal) : estimée à quelques dizaines de millisecondes pour
+  3 000 films, non mesurée sur appareil.
 - Non vérifié sur appareil (#23063). Le noyau embarqué, qui garde l'onglet plein
   après une purge du système, reste à #23103 et attend la liste de #23101.
