@@ -165,7 +165,7 @@ extension StickerPickerView {
     @ViewBuilder
     private func usageSections(_ entrees: [StickerUsageEntry],
                                vide: StickerSheetTab) -> some View {
-        let entrees = meeStickerPick == nil ? entrees.filter { $0.kind != .mee } : entrees
+        let entrees = StickerUsageEntry.drawnBySheet(entrees, hasMee: meeStickerPick != nil)
         if entrees.isEmpty {
             emptyState(symbole: vide.symbolName, texte: Self.emptyLabel(for: vide))
         } else {

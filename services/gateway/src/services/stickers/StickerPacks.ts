@@ -21,6 +21,7 @@ import { defaultPackPublishers, type PackPublishers } from '../packs/PackPublish
 import { normalizeStickerImage, type StickerImageOutcome } from './stickerImage';
 import { CREATOR_PACK_FILMS_MAX_JSON_BYTES } from '@meeshy/shared/utils/sticker-film-format';
 import { normalizeStickerFilm, type StickerFilmOutcome } from './stickerFilm';
+import { stickerPackCombinationsEnabled } from './stickerCombinationsFlag';
 import { stickerPackFilmsEnabled } from './stickerFilmsFlag';
 import type { StickerFileStore } from './StickerLibrary';
 
@@ -36,6 +37,8 @@ export type StickerPacksDeps = {
   readonly normalizeFilm?: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
   /** Le dépôt de films est-il ouvert ? Par défaut, le drapeau de l'environnement, fermé tant que la relecture ne joue pas le film (#22935). */
   readonly acceptsFilms?: () => boolean;
+  /** Le dépôt de combinaisons est-il ouvert (#22861) ? Par défaut, le drapeau de l'environnement. */
+  readonly acceptsCombinations?: () => boolean;
   /** Le poids de tous les films d'une proposition ; par défaut, celui du format ouvert. */
   readonly maxFilmsBytes?: number;
   readonly now?: () => Date;
@@ -62,6 +65,7 @@ export class StickerPacks {
         normalizeAsset: deps.normalize ?? normalizeStickerImage,
         normalizeFilm: deps.normalizeFilm ?? normalizeStickerFilm,
         acceptsFilms: deps.acceptsFilms ?? stickerPackFilmsEnabled,
+        acceptsCombinations: deps.acceptsCombinations ?? stickerPackCombinationsEnabled,
         maxFilmsBytes: deps.maxFilmsBytes ?? CREATOR_PACK_FILMS_MAX_JSON_BYTES,
         files: deps.files,
       },

@@ -5,15 +5,21 @@ import MeeshyUI
 /// **La page Stickers du panneau** (écran 11) : les sections de
 /// `ComposerStickerShelf` en rangées de quatre stickers qui se touchent, sans
 /// fond de case (#22882), le sticker de la barre encadré de l'accent. Les filtres sont ceux du panneau (en haut) : en
-/// choisir un amène sa section en tête.
+/// choisir un amène sa section en tête. Une case est un Mee ou un sticker du catalogue Meeshy (#22939) ;
+/// l'appui long l'épingle aux favoris, comme dans la feuille.
 struct ComposerStickerShelfPage: View {
     let sections: [ComposerStickerShelf.Section]
     let filter: ComposerStickerShelf.Filter
     let highlighted: String?
     let destination: StickerSheetDestination
     let accent: Color
+    var stills: any StickerCatalogueStillProviding = StickerCatalogueFilmStills()
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// La moitié de sticker à deux qu'une autre personne a laissée ouverte : un récent qui la complète part
+    /// en réponse à elle, comme depuis la page du catalogue.
+    @Environment(\.stickerCatalogueContext) private var catalogueContext
+    @State private var preparing: String? = nil
 
     var body: some View {
         shelf
@@ -27,8 +33,8 @@ struct ComposerStickerShelfPage: View {
                         ComposerStickerShelfHeader(section: section)
                             .id(section.id)
                         ForEach(rows(of: section), id: \.self) { row in
-                            ComposerStickerShelfRow(stickers: row, highlighted: highlighted, accent: accent,
-                                                    onPick: pick)
+                            ComposerStickerShelfRow(items: row, highlighted: highlighted, preparing: preparing,
+                                                    accent: accent, onPick: pick)
                         }
                     }
                 }
@@ -42,16 +48,44 @@ struct ComposerStickerShelfPage: View {
         }
     }
 
-    private func rows(of section: ComposerStickerShelf.Section) -> [[MeeSticker]] {
-        stride(from: 0, to: section.stickers.count, by: ComposerStickerShelf.columns).map {
-            Array(section.stickers[$0..<min($0 + ComposerStickerShelf.columns, section.stickers.count)])
+    private func rows(of section: ComposerStickerShelf.Section) -> [[ComposerStickerShelf.Item]] {
+        stride(from: 0, to: section.items.count, by: ComposerStickerShelf.columns).map {
+            Array(section.items[$0..<min($0 + ComposerStickerShelf.columns, section.items.count)])
         }
     }
 
-    private func pick(_ sticker: MeeSticker) {
+    private func pick(_ item: ComposerStickerShelf.Item) {
+        switch item {
+        case .mee(let sticker):
+            HapticFeedback.medium()
+            StickerUsageStore.shared.noteUse(item.usage)
+            destination.onChoice(.mee(sticker))
+        case .catalogue(let entry, _):
+            send(entry, noting: item.usage)
+        }
+    }
+
+    /// Un sticker du catalogue part avec l'image de repos de son film, rendue au toucher : le film est déjà
+    /// sur l'appareil, la case le joue.
+    private func send(_ entry: StickerCatalogueEntry, noting usage: StickerUsageEntry) {
+        guard preparing == nil else { return }
+        preparing = entry.templateId
         HapticFeedback.medium()
-        StickerUsageStore.shared.noteUse(.mee(sticker))
-        destination.onChoice(.mee(sticker))
+        let invitation = catalogueContext?.invitation()
+        Task {
+            let image = await stills.image(of: entry)
+            preparing = nil
+            guard let image else {
+                FeedbackToastManager.shared.showError(StickerCatalogueCopy.unavailable)
+                return
+            }
+            StickerUsageStore.shared.noteUse(usage)
+            destination.onChoice(.catalogue(StickerCataloguePick(
+                entry: entry,
+                image: image,
+                completes: StickerCataloguePick.completedMessage(by: entry, invitation: invitation)
+            )))
+        }
     }
 }
 
@@ -72,27 +106,68 @@ private struct ComposerStickerShelfHeader: View {
 
 /// Une rangée de quatre places qui se touchent, même incomplète : la dernière case reste dans sa colonne.
 private struct ComposerStickerShelfRow: View {
-    let stickers: [MeeSticker]
+    let items: [ComposerStickerShelf.Item]
     let highlighted: String?
+    let preparing: String?
     let accent: Color
-    let onPick: (MeeSticker) -> Void
+    let onPick: (ComposerStickerShelf.Item) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(stickers) { sticker in
-                Button { onPick(sticker) } label: {
-                    ComposerStickerCell(sticker: sticker, highlighted: sticker.id == highlighted, accent: accent,
-                                        animates: true)
+            ForEach(items) { item in
+                Button { onPick(item) } label: {
+                    ComposerStickerShelfArtwork(item: item, highlighted: item.id == highlighted, accent: accent)
                         .aspectRatio(1, contentMode: .fit)
+                        .opacity(item.id == preparing ? MeeshyOpacity.medium : 1)
                 }
                 .buttonStyle(MeeshyGlassPressStyle())
-                .accessibilityLabel(sticker.emoji)
-                .accessibilityAddTraits(sticker.id == highlighted ? .isSelected : [])
+                .accessibilityLabel(ComposerStickerShelfCopy.label(item))
+                .accessibilityAddTraits(item.id == highlighted ? .isSelected : [])
+                .stickerFavoriteMenu(item.usage)
             }
-            ForEach(stickers.count..<ComposerStickerShelf.columns, id: \.self) { _ in
+            ForEach(items.count..<ComposerStickerShelf.columns, id: \.self) { _ in
                 Color.clear.frame(maxWidth: .infinity)
             }
         }
+    }
+}
+
+/// Le dessin d'une case : le film du Mee, ou celui du sticker du catalogue.
+private struct ComposerStickerShelfArtwork: View {
+    let item: ComposerStickerShelf.Item
+    let highlighted: Bool
+    let accent: Color
+
+    var body: some View {
+        switch item {
+        case .mee(let sticker):
+            ComposerStickerCell(sticker: sticker, highlighted: highlighted, accent: accent, animates: true)
+        case .catalogue(let entry, _):
+            ComposerCatalogueStickerCell(entry: entry)
+        }
+    }
+}
+
+/// **La case d'un sticker du catalogue** : son film sur toute la case, sans fond (#22882). Tant que le film
+/// n'est pas là, son emoji tient la place ; sous « Réduire les animations », le film se tient à son image de
+/// repos.
+struct ComposerCatalogueStickerCell: View {
+    let entry: StickerCatalogueEntry
+
+    static let placeholderEmojiSize: CGFloat = 32
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            CatalogueStickerArtwork(templateId: entry.templateId, side: side, animates: true, holdsFilmAtRest: true) {
+                Text(entry.emoji ?? "")
+                    .font(MeeshyFont.relative(Self.placeholderEmojiSize))
+                    .minimumScaleFactor(0.5)
+                    .opacity(MeeshyOpacity.medium)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -139,6 +214,14 @@ enum ComposerStickerShelfCopy {
                                      bundle: .main), word)
     }
 
+    /// Ce que le lecteur d'écran dit d'une case : l'emoji du Mee, le titre du sticker du catalogue.
+    static func label(_ item: ComposerStickerShelf.Item) -> String {
+        switch item {
+        case .mee(let sticker): sticker.emoji
+        case .catalogue(_, let title): title
+        }
+    }
+
     static var filtersLabel: String {
         String(localized: "composer.stickerShelf.filters", defaultValue: "Filtres des stickers", bundle: .main)
     }
@@ -170,14 +253,30 @@ struct ComposerStickerDrawerState {
     let sections: [ComposerStickerShelf.Section]
     let filter: ComposerStickerShelf.Filter
     let choose: (ComposerStickerShelf.Filter?) -> Void
+    private let reading: ComposerTextReading
+    private let chosen: ComposerStickerShelf.Filter?
+    private let usage: StickerUsageStore
 
     init(reading: ComposerTextReading, pick: ComposerStickerSuggestion.Pick?, chosen: ComposerStickerShelf.Filter?,
-         usage: StickerUsageStore = .shared, choose: @escaping (ComposerStickerShelf.Filter?) -> Void) {
+         usage: StickerUsageStore = .shared, catalogue: StickerCatalogueSource? = nil,
+         choose: @escaping (ComposerStickerShelf.Filter?) -> Void) {
         self.pick = pick
+        self.reading = reading
+        self.chosen = chosen
+        self.usage = usage
         sections = ComposerStickerShelf.sections(reading: reading, recents: usage.recents, favorites: usage.favorites,
-                                                 catalog: MeeStickerCatalog.all, intentOrder: ComposerStickerShelf.intentOrder)
+                                                 catalog: MeeStickerCatalog.all, intentOrder: ComposerStickerShelf.intentOrder,
+                                                 catalogue: catalogue)
         filter = chosen ?? ComposerStickerShelf.opening(for: pick, sections: sections)
         self.choose = choose
+    }
+
+    /// Le même état, relu à l'instant où le panneau se dessine : ses sections servent le catalogue Meeshy une
+    /// fois lu (#22939), et les récents et favoris tels que la palette les tient maintenant. La barre n'attend
+    /// pas après le catalogue.
+    func serving(_ catalogue: StickerCatalogueSource?) -> ComposerStickerDrawerState {
+        ComposerStickerDrawerState(reading: reading, pick: pick, chosen: chosen, usage: usage,
+                                   catalogue: catalogue, choose: choose)
     }
 
     /// Le sticker encadré dans la grille : celui que le texte a appelé.

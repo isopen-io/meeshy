@@ -183,6 +183,8 @@ private struct KernelWindowSceneReader: UIViewRepresentable {
     final class SceneProbe: UIView {
         var onScene: ((UIWindowScene) -> Void)?
 
+        nonisolated deinit {}
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard let scene = window?.windowScene else { return }

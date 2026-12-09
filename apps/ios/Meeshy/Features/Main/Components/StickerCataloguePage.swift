@@ -151,6 +151,7 @@ struct StickerCataloguePage: View {
                 FeedbackToastManager.shared.showError(StickerCatalogueCopy.unavailable)
                 return
             }
+            StickerUsageStore.shared.noteUse(.catalogue(templateId: entry.templateId))
             onPick(StickerCataloguePick(
                 entry: entry,
                 image: image,
@@ -290,6 +291,7 @@ private struct StickerCatalogueCell: View {
         .accessibilityLabel(title)
         .accessibilityValue(playsInPair ? StickerCatalogueCopy.playsInPair : "")
         .accessibilityIdentifier(StickerAccessibilityID.catalogue(entry.id))
+        .stickerFavoriteMenu(.catalogue(templateId: entry.templateId))
     }
 
     private var playsInPair: Bool { StickerCatalogueListing.playsInPair(entry) }

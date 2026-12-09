@@ -98,16 +98,28 @@ export function memoryPrisma(accounts: Readonly<Record<string, PublisherUserSeed
     ...pack,
     items: items.filter((i) => i.packId === pack.id).sort((a, b) => (a.position as number) - (b.position as number)),
   });
-  const sortBy = (rows: Row[], orderBy?: Record<string, 'asc' | 'desc'>) => {
-    if (!orderBy) return rows;
-    const [[key, dir]] = Object.entries(orderBy) as [[string, 'asc' | 'desc']];
-    const value = (r: Row) => (r[key] instanceof Date ? (r[key] as Date).getTime() : (r[key] as number));
-    return [...rows].sort((a, b) => (dir === 'asc' ? value(a) - value(b) : value(b) - value(a)));
+  type Order = Record<string, 'asc' | 'desc'>;
+  const compare = (a: unknown, b: unknown): number => {
+    if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+    if (typeof a === 'string' && typeof b === 'string') return a < b ? -1 : a > b ? 1 : 0;
+    return (a as number) - (b as number);
+  };
+  /** Un tri sur une clé, ou sur plusieurs dans l'ordre donné (`orderBy: [{ reviewedAt: 'asc' }, { id: 'asc' }]`). */
+  const sortBy = (rows: Row[], orderBy?: Order | readonly Order[]) => {
+    const orders = (orderBy === undefined ? [] : Array.isArray(orderBy) ? orderBy : [orderBy]).map((order) => Object.entries(order)[0] as [string, 'asc' | 'desc']);
+    if (orders.length === 0) return rows;
+    return [...rows].sort((a, b) => orders.reduce((verdict, [key, dir]) => (verdict !== 0 ? verdict : (dir === 'asc' ? 1 : -1) * compare(a[key], b[key])), 0));
   };
 
+  /** Une ligne de pack ne sort que par la projection demandée : un `select` qui oublie une colonne la perd ici aussi. */
+  const projectPack = (pack: Row, select?: Record<string, unknown>): Row =>
+    select === undefined ? withItems(pack) : (Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, withItems(pack)[key as keyof Row]])) as Row);
+
   const stickerPack = {
-    findMany: async ({ where, orderBy }: { where?: Where; orderBy?: Record<string, 'asc' | 'desc'> }) =>
-      sortBy(packs.filter((p) => matches(p, where)), orderBy).map(withItems),
+    findMany: async ({ where, orderBy, select, take }: { where?: Where; orderBy?: Order | readonly Order[]; select?: Record<string, unknown>; take?: number }) => {
+      const sorted = sortBy(packs.filter((p) => matches(p, where)), orderBy);
+      return sorted.slice(0, take ?? sorted.length).map((pack) => projectPack(pack, select));
+    },
     findUnique: async ({ where }: { where: Where }) => {
       const found = packs.find((p) => matches(p, where));
       return found ? withItems(found) : null;

@@ -10,9 +10,16 @@ import MeeshySDK
 /// absorbée quitte le fil, et la ligne de l'autre porte le sticker entier. Une moitié complétée plus loin reste à
 /// sa place.
 ///
-/// Un message supprimé ou protégé (éphémère, vue unique, flouté) ne se joue pas à deux : il reste seul. La loi ne
-/// lit que le blob du sticker, en facette minimale, et seulement si la table connaît au moins une combinaison : une
-/// conversation sans sticker à deux ne paie qu'un parcours.
+/// Un message supprimé ne se joue pas à deux. Une moitié protégée (floutée, éphémère, à vue unique) ne se joue à
+/// deux que pour le lecteur qui l'a OUVERTE (`StickerHalfOpenings`, #22947, #22976) : la loi se joue par lecteur,
+/// sur les seules moitiés qu'il a ouvertes. Avant, le message voilé n'est pas une moitié pour lui : il ne se réunit
+/// avec rien et ne PREND rien, donc son complément reste une moitié seule, que la feuille propose et qu'une autre
+/// peut rejoindre. Lever le voile rejoue l'appariement. La fusion vit dans la ligne de celui qui complète, sous les
+/// protections de CETTE ligne ; une moitié protégée n'est donc jamais absorbée, même une fois sa fusion formée :
+/// elle garde sa ligne, et ses protections avec.
+///
+/// La loi ne lit que le blob du sticker, en facette minimale, et seulement si la table connaît au moins une
+/// combinaison : une conversation sans sticker à deux ne paie qu'un parcours.
 nonisolated enum StickerFusionPlacement {
 
     /// Ce que la ligne qui porte une fusion doit savoir pour la dessiner.
@@ -41,10 +48,14 @@ nonisolated enum StickerFusionPlacement {
         Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }
     }
 
-    static func place(_ records: [MessageRecord], combinations: StickerCombinationTable) -> Placement {
+    static func place(
+        _ records: [MessageRecord],
+        combinations: StickerCombinationTable,
+        openings: StickerHalfOpenings = .closed
+    ) -> Placement {
         let untouched = Placement(displayed: records, fusions: [:], absorbedServerIds: [:])
         guard !combinations.combinations.isEmpty else { return untouched }
-        let halvesByRecord = records.map { Self.halves(of: $0, in: combinations) }
+        let halvesByRecord = records.map { Self.halves(of: $0, in: combinations, openedBy: openings) }
         guard halvesByRecord.contains(where: { !$0.isEmpty }) else { return untouched }
 
         let messages = zip(records, halvesByRecord).map { record, recordHalves in
@@ -56,17 +67,17 @@ nonisolated enum StickerFusionPlacement {
             )
         }
         let pairings = StickerPairingLaw.resolve(messages)
-        let localIdByPairingId = Dictionary(
-            records.map { (pairingId(of: $0), $0.localId) },
+        let recordByPairingId = Dictionary(
+            records.map { (pairingId(of: $0), $0) },
             uniquingKeysWith: { _, last in last }
         )
         let fusions = zip(records, pairings).reduce(into: [String: Fusion]()) { found, entry in
             guard case .fusion(let key, let withId, let authorA, let authorB) = entry.1,
                   let combination = combinations.combination(forKey: key),
-                  let partner = localIdByPairingId[withId] else { return }
+                  let partner = recordByPairingId[withId] else { return }
             found[entry.0.localId] = Fusion(
                 combination: combination,
-                partnerLocalId: partner,
+                partnerLocalId: partner.localId,
                 authorAId: authorA,
                 authorBId: authorB
             )
@@ -74,7 +85,8 @@ nonisolated enum StickerFusionPlacement {
         guard !fusions.isEmpty else { return untouched }
         let absorbed = zip(records, pairings).reduce(into: [String: String]()) { found, entry in
             guard case .absorbed(let intoId) = entry.1,
-                  let into = localIdByPairingId[intoId],
+                  !entry.0.keepsItsRowWhenFused,
+                  let into = recordByPairingId[intoId]?.localId,
                   fusions[into] != nil else { return }
             found[entry.0.localId] = into
         }
@@ -132,12 +144,18 @@ nonisolated enum StickerFusionPlacement {
         let templateId: String?
     }
 
-    private static func halves(of record: MessageRecord, in combinations: StickerCombinationTable) -> [StickerHalf] {
+    /// Les moitiés que la loi lit de cette ligne POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouverte. La règle
+    /// des ouvertures n'est interrogée que pour une ligne qui porte une moitié : elle relit ses pièces.
+    private static func halves(
+        of record: MessageRecord,
+        in combinations: StickerCombinationTable,
+        openedBy openings: StickerHalfOpenings
+    ) -> [StickerHalf] {
         guard record.deletedAt == nil,
-              record.expiresAt == nil,
-              MessageEffectFlags(rawValue: record.effectFlags).isDisjoint(with: .lifecycleMask),
               let json = record.stickerJson,
               let facet = try? JSONDecoder().decode(StickerFacet.self, from: Data(json.utf8)) else { return [] }
-        return combinations.halves(ofTemplateId: facet.templateId)
+        let halves = combinations.halves(ofTemplateId: facet.templateId)
+        guard !halves.isEmpty, openings.hasOpened(StickerHalfOpenings.Half(record: record)) else { return [] }
+        return halves
     }
 }

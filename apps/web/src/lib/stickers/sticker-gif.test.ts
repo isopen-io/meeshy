@@ -10,6 +10,12 @@ import { downscaleRgba, encodeStickerGif, thinFrames, type StickerRgbaFrame } fr
  */
 
 const SIDE = 512;
+/**
+ * Jusqu'à quatre encodages complets à la suite : 4,8 s mesurés sur la CI
+ * (run 48165081652), au ras des 5 s par défaut de `bun test`. Le budget
+ * déclaré vaut quatre fois la mesure (#23062).
+ */
+const RICH_VIDEO_BUDGET_MS = 20_000;
 const noop = () => Promise.resolve();
 
 const frame = (paint: (x: number, y: number, f: number) => readonly [number, number, number, number], f: number, side = SIDE): StickerRgbaFrame => {
@@ -43,7 +49,7 @@ describe('le poids d’un sticker animé', () => {
     expect(gif).not.toBeNull();
     expect(gif?.bytes.length).toBeLessThanOrEqual(STICKER_LIMITS.maxBytes);
     expect((gif?.side ?? SIDE) < SIDE || (gif?.frames ?? 30) < 30).toBe(true);
-  });
+  }, RICH_VIDEO_BUDGET_MS);
 
   test('si rien ne tient, rien n’est rendu', async () => {
     expect(await encodeStickerGif([frame(grain, 0, 64)], 64, { maxBytes: 10, pause: noop })).toBeNull();

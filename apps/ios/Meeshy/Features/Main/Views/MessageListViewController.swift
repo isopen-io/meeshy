@@ -733,7 +733,7 @@ final class MessageListViewController: UIViewController {
         applyTopInsetToViews()
         configureDataSource()
         observeStore()
-        stickerFusions.follow { [weak self] in self?.applySnapshot() }
+        stickerFusions.follow(viewerId: currentUserId) { [weak self] in self?.applySnapshot() }
         // `syncThreadQuiescence()` et non `startSeenTracking()` : le mode de
         // lecture est PERSISTANT et arrive AVANT le chargement de la vue, si
         // bien que son `didSet` y sort sur `isViewLoaded`. Une conversation

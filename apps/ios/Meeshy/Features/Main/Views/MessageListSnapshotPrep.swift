@@ -60,15 +60,17 @@ struct MessageListSnapshotPrep: Equatable {
         /// (voyage, réglage système) laissait des séparateurs périmés tant que
         /// la fenêtre ne bougeait pas — avant le mémo, chaque pose les refaisait.
         let calendarIdentity: String
-        /// Ce qui décide des fusions de stickers (#22858) : la table des combinaisons et, de chaque message qui
-        /// porte un sticker, ce que la loi d'appariement lit. `0` tant que la table est vide : une conversation
-        /// qui ne joue pas de sticker à deux garde l'empreinte d'hier, au prix d'hier.
+        /// Ce qui décide des fusions de stickers (#22858, #22947) : la table des combinaisons, ce que ce lecteur a
+        /// ouvert et, de chaque message qui porte un sticker, ce que la loi d'appariement et la règle des
+        /// ouvertures lisent. `0` tant que la table est vide : une conversation qui ne joue pas de sticker à deux
+        /// garde l'empreinte d'hier, au prix d'hier.
         let pairingHash: Int
 
         init(
             records: [MessageRecord],
             calendar: Calendar = .current,
-            combinations: StickerCombinationTable = .empty
+            combinations: StickerCombinationTable = .empty,
+            openings: StickerHalfOpenings = .closed
         ) {
             count = records.count
             firstLocalId = records.first?.localId
@@ -81,13 +83,18 @@ struct MessageListSnapshotPrep: Equatable {
             }
             orderHash = hasher.finalize()
             calendarIdentity = "\(calendar.identifier)|\(calendar.timeZone.identifier)"
-            pairingHash = Self.pairingHash(of: records, combinations: combinations)
+            pairingHash = Self.pairingHash(of: records, combinations: combinations, openings: openings)
         }
 
-        private static func pairingHash(of records: [MessageRecord], combinations: StickerCombinationTable) -> Int {
+        private static func pairingHash(
+            of records: [MessageRecord],
+            combinations: StickerCombinationTable,
+            openings: StickerHalfOpenings
+        ) -> Int {
             guard !combinations.combinations.isEmpty else { return 0 }
             var hasher = Hasher()
             hasher.combine(combinations.combinations)
+            hasher.combine(openings.viewerId)
             for record in records where record.stickerJson != nil {
                 hasher.combine(record.localId)
                 hasher.combine(record.stickerJson)
@@ -95,7 +102,13 @@ struct MessageListSnapshotPrep: Equatable {
                 hasher.combine(record.replyToId)
                 hasher.combine(record.deletedAt == nil)
                 hasher.combine(record.expiresAt == nil)
+                hasher.combine((record.ephemeralDuration ?? 0) > 0)
+                hasher.combine(record.viewOnceOpenedAt == nil)
                 hasher.combine(record.effectFlags & MessageEffectFlags.lifecycleMask.rawValue)
+                hasher.combine(record.attachmentsJson)
+                hasher.combine(
+                    openings.hasRevealed(StickerHalfOpenings.Half.ids(serverId: record.serverId, localId: record.localId))
+                )
             }
             return hasher.finalize()
         }
@@ -125,17 +138,30 @@ struct MessageListSnapshotPrep: Equatable {
     /// La fusion de chaque ligne qui porte un sticker à deux réuni (#22858), par `localId`. La moitié absorbée
     /// n'est plus dans la fenêtre affichée : la ligne de l'autre porte le sticker entier.
     let fusions: [String: StickerFusionPlacement.Fusion]
+    /// L'identifiant serveur de chaque moitié absorbée, vers la ligne qui porte sa fusion. Cette moitié n'a plus
+    /// de ligne : c'est par celle de sa fusion qu'elle est vue (`MessageListStickerFusions.seen`).
+    let absorbedServerIds: [String: String]
     private let displayedIndexByLocalId: [String: Int]
 
     /// La préparation d'une fenêtre dans l'ordre du STORE : les moitiés de stickers s'y réunissent telles que
     /// la conversation se lit (la même fenêtre que le web), puis la messagerie est rangée sous son appel avant
     /// le renversement. L'empreinte reste celle de la composition du store.
-    init(records: [MessageRecord], calendar: Calendar, combinations: StickerCombinationTable = .empty) {
-        let placement = StickerFusionPlacement.place(records, combinations: combinations)
+    init(
+        records: [MessageRecord],
+        calendar: Calendar,
+        combinations: StickerCombinationTable = .empty,
+        openings: StickerHalfOpenings = .closed
+    ) {
+        let placement = StickerFusionPlacement.place(records, combinations: combinations, openings: openings)
         let displayed = VoicemailPlacement.underTheirCall(placement.displayed)
         self.init(
             reversedRecords: Array(displayed.reversed()),
-            fingerprint: Fingerprint(records: records, calendar: calendar, combinations: combinations),
+            fingerprint: Fingerprint(
+                records: records,
+                calendar: calendar,
+                combinations: combinations,
+                openings: openings
+            ),
             calendar: calendar,
             fusions: placement.fusions,
             absorbedServerIds: placement.absorbedServerIds
@@ -159,6 +185,7 @@ struct MessageListSnapshotPrep: Equatable {
     ) {
         self.fingerprint = fingerprint
         self.fusions = fusions
+        self.absorbedServerIds = absorbedServerIds
 
         let items = reversedRecords.map { MessageListItem.message(localId: $0.localId) }
         self.messageItems = items

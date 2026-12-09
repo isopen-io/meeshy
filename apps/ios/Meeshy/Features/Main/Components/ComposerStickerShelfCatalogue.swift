@@ -1,0 +1,150 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+// MARK: - Le catalogue Meeshy dans l'onglet Stickers du panneau (#22939)
+
+/// **Ce qu'une case de l'onglet Stickers montre** : un Mee, ou un sticker du catalogue Meeshy.
+///
+/// Les sections « Suggérés », « Récents » et « Favoris » ne lisaient que les Mee : un sticker du catalogue
+/// qu'on venait d'envoyer n'y revenait jamais. La case porte maintenant l'un ou l'autre, et la section garde
+/// l'ordre dans lequel la palette les a retenus.
+nonisolated extension ComposerStickerShelf {
+
+    nonisolated enum Item: Hashable, Identifiable, Sendable {
+        case mee(MeeSticker)
+        /// `title` : le titre du sticker dans la langue de l'interface, celui que le lecteur d'écran dit.
+        case catalogue(StickerCatalogueEntry, title: String)
+
+        var id: String {
+            switch self {
+            case .mee(let sticker): sticker.id
+            case .catalogue(let entry, _): entry.templateId
+            }
+        }
+
+        var meeSticker: MeeSticker? {
+            guard case .mee(let sticker) = self else { return nil }
+            return sticker
+        }
+
+        /// Ce que la palette retient de cette case : la même entrée à l'envoi et à l'épinglage.
+        var usage: StickerUsageEntry {
+            switch self {
+            case .mee(let sticker): .mee(sticker)
+            case .catalogue(let entry, _): .catalogue(templateId: entry.templateId)
+            }
+        }
+    }
+
+    /// Au plus deux rangées de stickers du catalogue dans « Suggérés » : les Mee que le texte appelle gardent
+    /// la tête, leurs voisins d'intention la fin.
+    static let catalogueSuggestionLimit = 8
+    /// Le sens appelle aussi des stickers que ce binaire n'offre pas : on en demande assez pour remplir.
+    static let catalogueSuggestionReach = 32
+
+    /// Les stickers d'une liste de récents ou de favoris, dans son ordre : les Mee, et les stickers du
+    /// catalogue que ce binaire offre. Ce qui a quitté l'un ou l'autre catalogue est ignoré, jamais purgé.
+    static func items(_ entries: [StickerUsageEntry], catalog: [MeeSticker],
+                      catalogue: StickerCatalogueSource?) -> [Item] {
+        entries.compactMap { entry -> Item? in
+            switch entry.kind {
+            case .mee:
+                return catalog.first { $0.id == entry.value }.map(Item.mee)
+            case .catalogue:
+                return catalogue.flatMap { item(templateId: entry.value, in: $0) }
+            case .emoji, .template, .library:
+                return nil
+            }
+        }
+    }
+
+    /// Le sticker du catalogue qu'un `templateId` désigne, s'il est offert ici.
+    static func item(templateId: String, in catalogue: StickerCatalogueSource) -> Item? {
+        guard let entry = catalogue.index.entry(templateId: templateId),
+              catalogue.offeredIds.contains(entry.id) else { return nil }
+        return .catalogue(entry, title: catalogue.title(of: entry))
+    }
+
+    /// Les stickers du catalogue que le SENS du texte appelle, par mot, dernier mot et humeur. Tout se lit
+    /// sur l'appareil : aucun texte ne part au serveur.
+    static func suggestions(for reading: ComposerTextReading, in catalogue: StickerCatalogueSource) -> [Item] {
+        guard !reading.isBlank else { return [] }
+        let matches = catalogue.index.suggestions(
+            for: reading.text,
+            options: StickerQueryOptions(limit: catalogueSuggestionReach)
+        )
+        let offered = matches.map(\.entry).filter { catalogue.offeredIds.contains($0.id) }
+        return offered.prefix(catalogueSuggestionLimit).map { .catalogue($0, title: catalogue.title(of: $0)) }
+    }
+
+    /// Le catalogue tel que ce binaire l'offre, la copie de l'appareil d'abord. `nil` tant qu'il n'a jamais
+    /// répondu : les sections ne portent alors que des Mee.
+    static func loadCatalogue(
+        store: any StickerCatalogueStoreProviding = StickerCatalogueStore.shared,
+        films: any StickerFilmIndexProviding = StickerFilmStore.shared,
+        language: String = StickerCatalogueInterface.language
+    ) async -> StickerCatalogueSource? {
+        await StickerCatalogueSource.load(catalogue: store, films: films, language: language)
+    }
+}
+
+/// **Le catalogue Meeshy que l'onglet Stickers du panneau sert** (#22939), gardé pour la session.
+///
+/// Le panneau le relit à chaque ouverture, la copie de l'appareil d'abord ; ce qu'il a déjà lu reste servi
+/// pendant la relecture, et une relecture qui échoue ne le retire pas. Le panneau s'ouvre donc avec ses
+/// sections complètes dès sa deuxième ouverture, sans attendre.
+@MainActor
+final class ComposerStickerCatalogue: ObservableObject {
+    static let shared = ComposerStickerCatalogue()
+
+    @Published private(set) var source: StickerCatalogueSource?
+    private var isReading = false
+    private let read: @Sendable () async -> StickerCatalogueSource?
+
+    init(read: @escaping @Sendable () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() }) {
+        self.read = read
+    }
+
+    /// Relit le catalogue. Un appel pendant une lecture en cours ne fait rien.
+    func refresh() async {
+        guard !isReading else { return }
+        isReading = true
+        let fresh = await read()
+        isReading = false
+        guard let fresh else { return }
+        source = fresh
+    }
+
+    /// Une classe de l'app est isolée au MainActor par défaut : sans ceci, sa libération passerait par
+    /// l'exécuteur principal.
+    nonisolated deinit {}
+}
+
+/// **Ce qui remet au panneau l'état de son onglet Stickers** (#22939) : le même état, relu avec le catalogue
+/// Meeshy et la palette tels qu'ils sont maintenant. Épingler un sticker depuis une case, ou la fin de la
+/// lecture du catalogue, refait les sections aussitôt ; le catalogue se relit à l'ouverture du panneau.
+struct ComposerStickerShelfServing<Content: View>: View {
+    let state: ComposerStickerDrawerState?
+    @ObservedObject var catalogue: ComposerStickerCatalogue
+    @ObservedObject var usage: StickerUsageStore
+    let content: (ComposerStickerDrawerState?) -> Content
+
+    init(state: ComposerStickerDrawerState?, catalogue: ComposerStickerCatalogue = .shared,
+         usage: StickerUsageStore = .shared,
+         @ViewBuilder content: @escaping (ComposerStickerDrawerState?) -> Content) {
+        self.state = state
+        self.catalogue = catalogue
+        self.usage = usage
+        self.content = content
+    }
+
+    var body: some View {
+        let servesShelf = state != nil
+        content(state?.serving(catalogue.source))
+            .task(id: servesShelf) {
+                guard servesShelf else { return }
+                await catalogue.refresh()
+            }
+    }
+}
