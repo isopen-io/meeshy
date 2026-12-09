@@ -71,64 +71,173 @@ final class ComposerPanelKeyboardTests: XCTestCase {
         XCTAssertEqual(hosts.count, ComposerBarHost.allCases.count, "Un hôte ajouté se déclare et reçoit son témoin")
     }
 
-    func test_bar_readsTheHostMargin_beforeHoldingTheKeyboardSpace() throws {
-        let attachments = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift")
-        XCTAssertTrue(attachments.contains("resolve(keyboardShown: keyboardShown, margin: keyboardMargin)"),
-                      "L'arrivée du panneau lit la marge déclarée par l'hôte")
-        XCTAssertTrue(attachments.contains("panelKeyboard.awaitKeyboard(margin: keyboardMargin)"),
-                      "L'attente du clavier lit la marge déclarée par l'hôte")
-        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("holdsKeyboardSpace(open: showAttachOptions, fieldFocused: panelFieldFocused, margin: keyboardMargin)"),
-                      "La tenue de place (ignoresSafeArea) lit la marge déclarée par l'hôte")
-        XCTAssertTrue(layout.contains("panelKeyboard.probe.observe"), "La géométrie ne fait que noter : aucune écriture d'état par image")
-        XCTAssertFalse(layout.contains("recordDockedKeyboard"), "L'écart ne se relève plus pendant l'animation du clavier")
-        let law = try source("Meeshy/Features/Main/Components/ComposerPanelKeyboardLaw.swift")
-        XCTAssertTrue(law.contains("keyboardWillShowNotification"), "Le clavier qui monte prolonge l'attente du panneau")
-        XCTAssertTrue(law.contains(".ignoresSafeArea(yieldsToHost ? .keyboard : .all, edges: holdsSpace ? .bottom : [])"))
-    }
-
     // MARK: - Le relais
 
     @MainActor
-    func test_driver_onAHostThatLiftsTheBar_closesAtOnceOnTheSpring() {
+    func test_driver_whenThePanelDoesNotWait_closesAtOnceOnTheSpring() {
         var closes: [ComposerPanelArrival] = []
-        ComposerPanelKeyboardDriver().awaitKeyboard(margin: .host) { closes.append($0) }
+        ComposerPanelKeyboardDriver().awaitKeyboard(waits: false) { closes.append($0) }
         XCTAssertEqual(closes, [.rises], "Story, feuilles : le panneau cède au clavier qui monte, sans l'attendre")
     }
 
     @MainActor
-    func test_driver_onASystemHost_waitsForTheKeyboard_thenLeavesWithIt() {
+    func test_driver_whenThePanelWaits_closesWithTheArrivalTheKeyboardAllows() {
         var closes: [ComposerPanelArrival] = []
-        let driver = ComposerPanelKeyboardDriver()
-        driver.awaitKeyboard(margin: .system) { closes.append($0) }
+        let driver = ComposerPanelKeyboardDriver(sleep: { _ in false })
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
         XCTAssertEqual(closes, [], "Le fil : le panneau reste sous le clavier qui monte")
-        driver.keyboardDidShow(panelOpen: true) { closes.append($0) }
-        XCTAssertEqual(closes, [.ridesKeyboard])
+        driver.keyboardDidShow(panelOpen: true, arrival: .rises) { closes.append($0) }
+        XCTAssertEqual(closes, [.rises], "Un panneau plus haut que le clavier redescend sur le ressort, jamais d'un coup")
     }
 
     @MainActor
     func test_driver_keyboardWithoutRequest_leavesThePanelAlone() {
         var closes: [ComposerPanelArrival] = []
-        ComposerPanelKeyboardDriver().keyboardDidShow(panelOpen: true) { closes.append($0) }
+        ComposerPanelKeyboardDriver().keyboardDidShow(panelOpen: true, arrival: .ridesKeyboard) { closes.append($0) }
         XCTAssertEqual(closes, [])
+    }
+
+    @MainActor
+    func test_driver_staleWaitOfAPreviousRequest_doesNotCloseTheNextOne() async {
+        let clock = ManualClock()
+        var closes: [ComposerPanelArrival] = []
+        let driver = ComposerPanelKeyboardDriver(sleep: clock.sleep)
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
+        await clock.settle()
+        driver.keyboardDidShow(panelOpen: true, arrival: .ridesKeyboard) { closes.append($0) }
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
+        await clock.settle()
+        await clock.fire(0)
+        XCTAssertEqual(closes, [.ridesKeyboard], "Le délai de la demande précédente ne conclut pas la suivante")
+        await clock.fire(1)
+        XCTAssertEqual(closes, [.ridesKeyboard, .rises], "Le délai de la demande en cours la conclut")
+    }
+
+    @MainActor
+    func test_driver_keyboardLanding_cancelsTheRisingCap() async {
+        let clock = ManualClock()
+        var closes: [ComposerPanelArrival] = []
+        let driver = ComposerPanelKeyboardDriver(sleep: clock.sleep)
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
+        driver.keyboardWillShow { closes.append($0) }
+        await clock.settle()
+        driver.keyboardDidShow(panelOpen: true, arrival: .ridesKeyboard) { closes.append($0) }
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
+        driver.keyboardWillShow { closes.append($0) }
+        await clock.settle()
+        XCTAssertEqual(clock.waits.count, 4)
+        for stale in 0..<3 { await clock.fire(stale) }
+        XCTAssertEqual(closes, [.ridesKeyboard], "Le plafond de la demande précédente ne ferme pas le panneau sous le clavier qui monte")
+        await clock.fire(3)
+        XCTAssertEqual(closes, [.ridesKeyboard, .rises], "Seul le plafond de la demande en cours ferme le panneau")
+        XCTAssertEqual(clock.waits.last, ComposerPanelKeyboardReturn.risingCap)
+    }
+
+    @MainActor
+    func test_driver_panelReopened_forgetsThePendingRequest() async {
+        let clock = ManualClock()
+        var closes: [ComposerPanelArrival] = []
+        let driver = ComposerPanelKeyboardDriver(sleep: clock.sleep)
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
+        await clock.settle()
+        driver.forget()
+        await clock.fireAll()
+        XCTAssertEqual(closes, [], "Un panneau rouvert ne se referme pas sur le délai d'une demande abandonnée")
+        driver.awaitKeyboard(waits: true) { closes.append($0) }
+        driver.keyboardDidShow(panelOpen: true, arrival: .ridesKeyboard) { closes.append($0) }
+        XCTAssertEqual(closes, [.ridesKeyboard], "La demande suivante n'est pas bloquée par l'abandonnée")
+        await clock.settle()
+        await clock.fireAll()
+    }
+
+    @MainActor
+    func test_driver_panelTallerThanTheKeyboard_foldsOntoIt_thenLeavesAtOnce() async {
+        let clock = ManualClock()
+        var closes: [ComposerPanelArrival] = []
+        var folds: [CGFloat?] = []
+        let driver = ComposerPanelKeyboardDriver(sleep: clock.sleep)
+        let bar = ComposerPanelKeyboardDriver.Bar(
+            seam: ComposerPanelKeyboardSeam(margin: .system, compactHeight: 460, keyboardHeight: 313),
+            reduceMotion: false, close: { closes.append($0) }, fold: { folds.append($0) })
+        driver.awaitKeyboard(bar)
+        await clock.settle()
+        driver.keyboardDidShow(panelOpen: true, bar)
+        await clock.settle()
+        XCTAssertEqual(folds, [313], "iPad : le panneau de 460 se replie d'abord sur le clavier de 313")
+        XCTAssertEqual(closes, [])
+        await clock.fire(1)
+        XCTAssertEqual(closes, [.ridesKeyboard], "Replié, il part d'un coup : la barre ne bouge plus")
+        XCTAssertEqual(folds, [313, nil])
+        await clock.fireAll()
+    }
+
+    @MainActor
+    func test_driver_panelReopenedDuringTheFold_staysOpen() async {
+        let clock = ManualClock()
+        var closes: [ComposerPanelArrival] = []
+        let driver = ComposerPanelKeyboardDriver(sleep: clock.sleep)
+        let bar = ComposerPanelKeyboardDriver.Bar(
+            seam: ComposerPanelKeyboardSeam(margin: .system, compactHeight: 460, keyboardHeight: 313),
+            reduceMotion: false, close: { closes.append($0) }, fold: { _ in })
+        driver.awaitKeyboard(bar)
+        driver.keyboardDidShow(panelOpen: true, bar)
+        await clock.settle()
+        driver.forget()
+        await clock.fireAll()
+        XCTAssertEqual(closes, [], "Rouvert pendant le repli, le panneau reste")
     }
 
     // MARK: - Arrivée du panneau
 
-    func test_arrival_keyboardShown_onASystemHost_ridesTheKeyboard() {
-        let arrival = ComposerPanelArrival.resolve(keyboardShown: true, margin: .system)
-        XCTAssertEqual(arrival, .ridesKeyboard)
-        XCTAssertFalse(arrival.animatesLayout, "Le clavier s'en va sur SA courbe ; un ressort de plus creusait la barre de ~200 pt")
+    private func arrival(shown: Bool = true, margin: ComposerKeyboardMargin = .system,
+                         compact: CGFloat, keyboard: CGFloat) -> ComposerPanelArrival {
+        ComposerPanelArrival.resolve(keyboardShown: shown, margin: margin, compactHeight: compact, keyboardHeight: keyboard)
+    }
+
+    func test_arrival_keyboardShown_onASystemHost_panelOfTheKeyboardHeight_ridesTheKeyboard() {
+        let ride = arrival(compact: 325, keyboard: 325)
+        XCTAssertEqual(ride, .ridesKeyboard)
+        XCTAssertFalse(ride.animatesLayout, "Le clavier s'en va sur SA courbe ; un ressort de plus creusait la barre de ~200 pt")
+        XCTAssertEqual(arrival(compact: 327, keyboard: 325), .ridesKeyboard, "Deux points d'écart ne se voient pas")
+    }
+
+    func test_arrival_iPadFloorAboveTheKeyboard_risesWithTheSpring() {
+        XCTAssertEqual(arrival(compact: 460, keyboard: 313), .rises,
+                       "iPad : plancher 460 sur un clavier de 313, poser le panneau d'un coup ferait sauter la barre de 147 pt")
+    }
+
+    func test_arrival_smallPhoneFloorAboveTheKeyboard_risesWithTheSpring() {
+        XCTAssertEqual(arrival(compact: 324, keyboard: 291), .rises, "iPhone SE / mini : plancher 324 sur un clavier de 291")
+        XCTAssertEqual(arrival(compact: 325, keyboard: 322), .rises, "Trois points d'écart se voient déjà")
+    }
+
+    func test_arrival_ceilingBelowTheKeyboard_risesWithTheSpring() {
+        XCTAssertEqual(arrival(compact: 200, keyboard: 290), .rises, "Paysage : le plafond coupe le panneau sous le clavier")
     }
 
     func test_arrival_keyboardShown_onAHostThatLiftsTheBar_risesWithTheSpring() {
-        let arrival = ComposerPanelArrival.resolve(keyboardShown: true, margin: .host)
-        XCTAssertEqual(arrival, .rises, "L'hôte compte encore le clavier : un panneau posé d'un coup dépassait vers le haut")
+        XCTAssertEqual(arrival(margin: .host, compact: 325, keyboard: 325), .rises,
+                       "L'hôte compte encore le clavier : un panneau posé d'un coup dépassait vers le haut")
     }
 
     func test_arrival_noKeyboard_risesWithTheKitSpring() {
-        XCTAssertEqual(ComposerPanelArrival.resolve(keyboardShown: false, margin: .system), .rises)
-        XCTAssertEqual(ComposerPanelArrival.resolve(keyboardShown: false, margin: .host), .rises)
+        XCTAssertEqual(arrival(shown: false, compact: 325, keyboard: 325), .rises)
+        XCTAssertEqual(arrival(shown: false, margin: .host, compact: 325, keyboard: 325), .rises)
+    }
+
+    // MARK: - Clavier posé sous un panneau plus haut
+
+    func test_landing_panelOfTheKeyboardHeight_leavesAtOnce() {
+        XCTAssertNil(ComposerPanelKeyboardLanding.foldHeight(arrival: .ridesKeyboard, keyboardHeight: 325))
+    }
+
+    func test_landing_iPadPanelTallerThanTheKeyboard_foldsOntoItFirst() {
+        XCTAssertEqual(ComposerPanelKeyboardLanding.foldHeight(arrival: .rises, keyboardHeight: 313), 313,
+                       "Fermé sur le ressort, le panneau de 460 laissait la barre bondir au-dessus du clavier")
+    }
+
+    func test_landing_unknownKeyboard_leavesAsItIs() {
+        XCTAssertNil(ComposerPanelKeyboardLanding.foldHeight(arrival: .rises, keyboardHeight: 0))
     }
 
     func test_motionKey_ridingTheKeyboard_neverTriggersTheImplicitSpring() {
@@ -153,9 +262,19 @@ final class ComposerPanelKeyboardTests: XCTestCase {
     }
 
     func test_waitsForKeyboard_onlyOnASystemHost() {
-        XCTAssertTrue(ComposerPanelKeyboardReturn.waitsForKeyboard(margin: .system))
-        XCTAssertFalse(ComposerPanelKeyboardReturn.waitsForKeyboard(margin: .host),
+        XCTAssertTrue(ComposerPanelKeyboardReturn.waitsForKeyboard(margin: .system, compactHeight: 325, keyboardHeight: 325))
+        XCTAssertFalse(ComposerPanelKeyboardReturn.waitsForKeyboard(margin: .host, compactHeight: 325, keyboardHeight: 325),
                        "Ailleurs le panneau part sur le ressort pendant que le clavier monte, comme avant")
+    }
+
+    func test_waitsForKeyboard_panelTallerThanTheKeyboard_stillWaits_theKeyboardSlidesOverIt() {
+        XCTAssertTrue(ComposerPanelKeyboardReturn.waitsForKeyboard(margin: .system, compactHeight: 460, keyboardHeight: 313),
+                      "iPad : le clavier glisse sur le panneau sans cacher la barre, puis le panneau redescend sur le ressort")
+    }
+
+    func test_waitsForKeyboard_panelShorterThanTheKeyboard_leavesAtOnce() {
+        XCTAssertFalse(ComposerPanelKeyboardReturn.waitsForKeyboard(margin: .system, compactHeight: 200, keyboardHeight: 290),
+                       "Le clavier qui monte sur un panneau plus bas que lui cacherait la barre")
     }
 
     // MARK: - Le panneau attend le clavier
@@ -236,5 +355,31 @@ final class ComposerPanelKeyboardTests: XCTestCase {
     func test_restingKeyboard_ignoresAGapThatIsNotTheKeyboard() {
         XCTAssertEqual(ComposerPanelHeightLaw.restingKeyboard(docked: nil, frame: 336), 336)
         XCTAssertEqual(ComposerPanelHeightLaw.restingKeyboard(docked: 120, frame: 336), 336)
+    }
+}
+
+/// Une horloge que le témoin avance lui-même : les délais du relais (900 ms, 2,5 s) sans attente réelle.
+@MainActor
+private final class ManualClock {
+    private(set) var waits: [Duration] = []
+    private var pending: [CheckedContinuation<Bool, Never>?] = []
+
+    func sleep(_ duration: Duration) async -> Bool {
+        waits.append(duration)
+        return await withCheckedContinuation { pending.append($0) }
+    }
+
+    func settle() async {
+        for _ in 0..<20 { await Task.yield() }
+    }
+
+    func fire(_ index: Int) async {
+        pending[index]?.resume(returning: true)
+        pending[index] = nil
+        await settle()
+    }
+
+    func fireAll() async {
+        for index in pending.indices { await fire(index) }
     }
 }

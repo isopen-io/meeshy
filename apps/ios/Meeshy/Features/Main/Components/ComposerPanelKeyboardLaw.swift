@@ -53,16 +53,23 @@ struct ComposerBarHostDeclaration: ViewModifier {
     }
 }
 
-/// **Clavier → panneau sans saut.** Chez un hôte `.system`, clavier levé, le
-/// panneau PREND sa place d'un coup, dans la passe où le clavier s'en va : la
-/// barre ne bouge pas, le clavier glisse et le découvre. Ailleurs, ou sans
-/// clavier, il monte dans le ressort du kit.
+/// **Clavier → panneau sans saut.** Chez un hôte `.system`, clavier levé, un
+/// panneau de LA HAUTEUR du clavier prend sa place d'un coup, dans la passe où
+/// le clavier s'en va : la barre ne bouge pas, le clavier glisse et le découvre.
+/// Un panneau d'une autre hauteur (plancher de 460 sur l'iPad, de 324 sur un
+/// iPhone SE, plafond en paysage), un autre hôte ou l'absence de clavier : il
+/// monte dans le ressort du kit — posé d'un coup, il ferait sauter la barre.
 nonisolated enum ComposerPanelArrival: Equatable, Sendable {
     case ridesKeyboard
     case rises
 
-    static func resolve(keyboardShown: Bool, margin: ComposerKeyboardMargin) -> Self {
-        keyboardShown && margin.panelHoldsKeyboardSpace ? .ridesKeyboard : .rises
+    /// L'écart que l'œil ne voit pas entre la compacte et le clavier.
+    static let seamTolerance: CGFloat = 2
+
+    static func resolve(keyboardShown: Bool, margin: ComposerKeyboardMargin,
+                        compactHeight: CGFloat, keyboardHeight: CGFloat) -> Self {
+        let sameHeight = abs(compactHeight - keyboardHeight) <= seamTolerance
+        return keyboardShown && margin.panelHoldsKeyboardSpace && sameHeight ? .ridesKeyboard : .rises
     }
 
     var animatesLayout: Bool { self == .rises }
@@ -99,7 +106,11 @@ nonisolated struct ComposerPanelKeyboardReturn: Equatable, Sendable {
     static let wait: Duration = .milliseconds(900)
     static let risingCap: Duration = .milliseconds(2500)
 
-    static func waitsForKeyboard(margin: ComposerKeyboardMargin) -> Bool { margin.panelHoldsKeyboardSpace }
+    /// Le panneau attend le clavier là où il tient sa place, s'il ne lui est pas plus BAS : le clavier qui monte
+    /// le recouvre sans cacher la barre, puis le panneau part (`resolve` dit s'il part d'un coup ou sur le ressort).
+    static func waitsForKeyboard(margin: ComposerKeyboardMargin, compactHeight: CGFloat, keyboardHeight: CGFloat) -> Bool {
+        margin.panelHoldsKeyboardSpace && compactHeight >= keyboardHeight - ComposerPanelArrival.seamTolerance
+    }
 
     private enum Phase: Equatable, Sendable { case idle, awaiting, rising }
     private var phase = Phase.idle
@@ -107,6 +118,9 @@ nonisolated struct ComposerPanelKeyboardReturn: Equatable, Sendable {
     var awaiting: Bool { phase != .idle }
 
     mutating func request() { phase = .awaiting }
+
+    /// Le panneau s'est rouvert : la demande en cours n'a plus d'objet.
+    mutating func forget() { phase = .idle }
 
     /// Vrai si l'attente passe au plafond long : le clavier demandé est en route.
     mutating func keyboardWillShow() -> Bool {
@@ -131,6 +145,37 @@ nonisolated struct ComposerPanelKeyboardReturn: Equatable, Sendable {
     }
 }
 
+/// **La couture panneau ↔ clavier d'une barre** : l'hôte et les deux hauteurs, lus une fois par geste.
+nonisolated struct ComposerPanelKeyboardSeam: Equatable, Sendable {
+    let margin: ComposerKeyboardMargin
+    let compactHeight: CGFloat
+    let keyboardHeight: CGFloat
+
+    func arrival(keyboardShown: Bool) -> ComposerPanelArrival {
+        .resolve(keyboardShown: keyboardShown, margin: margin, compactHeight: compactHeight, keyboardHeight: keyboardHeight)
+    }
+
+    var waitsForKeyboard: Bool {
+        ComposerPanelKeyboardReturn.waitsForKeyboard(margin: margin, compactHeight: compactHeight, keyboardHeight: keyboardHeight)
+    }
+
+    /// Clavier posé, la hauteur où le panneau se replie avant de partir ; `nil`, il part tel quel.
+    var landingFold: CGFloat? {
+        ComposerPanelKeyboardLanding.foldHeight(arrival: arrival(keyboardShown: true), keyboardHeight: keyboardHeight)
+    }
+}
+
+/// **Clavier posé sous un panneau plus haut que lui** (plancher de 460 sur l'iPad, de 324 sur un iPhone SE) :
+/// fermer le panneau sur le ressort faisait bondir la barre — la marge du clavier s'appliquait d'un coup pendant
+/// que le panneau sortait encore. Il se replie donc d'abord à la hauteur du clavier, sur le ressort du kit, puis
+/// part d'un coup, comme un panneau qui a la hauteur du clavier.
+nonisolated enum ComposerPanelKeyboardLanding {
+    /// `nil` : le panneau part tel quel ; sinon la hauteur sur laquelle il se replie avant de partir.
+    static func foldHeight(arrival: ComposerPanelArrival, keyboardHeight: CGFloat) -> CGFloat? {
+        arrival == .rises && keyboardHeight > 0 ? keyboardHeight : nil
+    }
+}
+
 /// **L'écart sous la barre, relevé clavier POSÉ.** La géométrie ne fait que
 /// NOTER le bas de la barre (aucun état écrit, donc aucun recalcul de la barre
 /// par image) ; l'écart se fixe au `keyboardDidShow`, où un relevé pris pendant
@@ -149,41 +194,99 @@ final class ComposerDockedKeyboardProbe {
     }
 }
 
-/// **Le relais panneau ↔ clavier de la barre**, hors du corps de la vue : l'attente du clavier et l'écart relevé
-/// ne sont pas dessinés, donc ne vivent pas dans un `@State` qui recalculerait la barre à chaque écriture.
-/// `close` ferme le panneau avec l'arrivée donnée (`UniversalComposerBar.setPanel`).
+/// **Le relais panneau ↔ clavier de la barre**, hors du corps de la vue : l'attente du clavier, le repli et l'écart
+/// relevé ne sont pas dessinés, donc ne vivent pas dans un `@State` qui recalculerait la barre à chaque écriture.
+/// Un seul délai vit à la fois, annulé dès que sa demande se conclut ou s'abandonne : celui d'une demande passée
+/// ne conclut jamais la suivante.
 final class ComposerPanelKeyboardDriver {
     nonisolated deinit {}
     typealias Close = @MainActor (ComposerPanelArrival) -> Void
+    typealias Sleep = @MainActor (Duration) async -> Bool
+
+    /// Ce que le relais lit et écrit de la barre, le temps d'un geste.
+    struct Bar {
+        let seam: ComposerPanelKeyboardSeam
+        let reduceMotion: Bool
+        /// Ferme le panneau avec l'arrivée donnée (`UniversalComposerBar.setPanel`).
+        let close: Close
+        /// Pose la hauteur de repli du panneau (`nil` : sa détente).
+        let fold: @MainActor (CGFloat?) -> Void
+    }
 
     private var handoff = ComposerPanelKeyboardReturn()
+    private var deadline: Task<Void, Never>?
+    private var landing: Task<Void, Never>?
+    private let sleep: Sleep
     let probe = ComposerDockedKeyboardProbe()
 
-    /// Le champ prend le focus panneau ouvert : chez un hôte `.system`, le panneau attend le clavier ; ailleurs il
-    /// cède sur le ressort pendant que le clavier monte, comme avant la recette 1.
-    func awaitKeyboard(margin: ComposerKeyboardMargin, close: @escaping Close) {
-        guard ComposerPanelKeyboardReturn.waitsForKeyboard(margin: margin) else { return close(.rises) }
+    init(sleep: @escaping Sleep = { await cancellableSleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    /// Le champ prend le focus panneau ouvert : s'il `waits` (`ComposerPanelKeyboardReturn.waitsForKeyboard`), le
+    /// panneau attend le clavier ; sinon il cède sur le ressort pendant que le clavier monte, comme avant la recette 1.
+    func awaitKeyboard(waits: Bool, close: @escaping Close) {
+        guard waits else { return close(.rises) }
         guard !handoff.awaiting else { return }
         handoff.request()
-        Task { @MainActor [weak self] in
-            guard await cancellableSleep(for: ComposerPanelKeyboardReturn.wait), self?.handoff.timedOut() == true else { return }
-            close(.rises)
-        }
+        arm(after: ComposerPanelKeyboardReturn.wait, close: close) { $0.timedOut() }
     }
+
+    func awaitKeyboard(_ bar: Bar) { awaitKeyboard(waits: bar.seam.waitsForKeyboard, close: bar.close) }
 
     /// `keyboardWillShow` : le clavier demandé est en route ; un clavier lent garde le panneau jusqu'au plafond long.
     func keyboardWillShow(close: @escaping Close) {
         guard handoff.keyboardWillShow() else { return }
-        Task { @MainActor [weak self] in
-            guard await cancellableSleep(for: ComposerPanelKeyboardReturn.risingCap), self?.handoff.risingTimedOut() == true else { return }
-            close(.rises)
+        arm(after: ComposerPanelKeyboardReturn.risingCap, close: close) { $0.risingTimedOut() }
+    }
+
+    /// `keyboardDidShow` : le clavier couvre le panneau, qui part avec l'`arrival` que les hauteurs permettent.
+    func keyboardDidShow(panelOpen: Bool, arrival: ComposerPanelArrival, close: Close) {
+        guard handoff.keyboardArrived() else { return }
+        disarm()
+        guard panelOpen else { return }
+        close(arrival)
+    }
+
+    /// Clavier posé : un panneau de sa hauteur part d'un coup ; plus haut, il s'y replie sur le ressort du kit,
+    /// puis part d'un coup (`ComposerPanelKeyboardLanding`).
+    func keyboardDidShow(panelOpen: Bool, _ bar: Bar) {
+        keyboardDidShow(panelOpen: panelOpen, arrival: bar.seam.arrival(keyboardShown: true)) { arrival in
+            guard let fold = bar.seam.landingFold else { return bar.close(arrival) }
+            meeshyWithMotion(.rise, reduceMotion: bar.reduceMotion) { bar.fold(fold) }
+            let rise = bar.reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
+            let sleep = sleep
+            landing = Task { @MainActor in
+                if rise > 0, !(await sleep(.milliseconds(rise))) { return }
+                guard !Task.isCancelled else { return }
+                bar.close(.ridesKeyboard)
+                bar.fold(nil)
+            }
         }
     }
 
-    /// `keyboardDidShow` : le clavier couvre le panneau, qui part d'un coup ; la barre reprend la marge du clavier.
-    func keyboardDidShow(panelOpen: Bool, close: Close) {
-        guard handoff.keyboardArrived(), panelOpen else { return }
-        close(.ridesKeyboard)
+    /// Le panneau se rouvre : la demande en cours, son délai et un repli en route s'oublient.
+    func forget() {
+        handoff.forget()
+        disarm()
+        landing?.cancel()
+        landing = nil
+    }
+
+    private func disarm() {
+        deadline?.cancel()
+        deadline = nil
+    }
+
+    private func arm(after duration: Duration, close: @escaping Close,
+                     settles: @escaping @MainActor (inout ComposerPanelKeyboardReturn) -> Bool) {
+        disarm()
+        let sleep = sleep
+        deadline = Task { @MainActor [weak self] in
+            guard await sleep(duration), !Task.isCancelled, let self, settles(&self.handoff) else { return }
+            self.deadline = nil
+            close(.rises)
+        }
     }
 }
 

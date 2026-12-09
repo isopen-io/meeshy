@@ -73,10 +73,12 @@ extension UniversalComposerBar {
         )
     }
 
-    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) » (« Enregistrer » en édition),
-    /// éteint au-delà de la limite (écran 8), absent sur le Sondage en ligne qui a son envoi ; parti, il referme le panneau.
+    /// **L'envoi quand le clavier n'est pas là** (#22700) : le ↑ de la barre ; le panneau ne porte « Envoyer (n) »
+    /// que si la barre n'en montre pas, éteint au-delà de la limite (écran 8), absent sur le Sondage en ligne.
     var panelSendVerb: MeeshyAddPanelVerb? {
-        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode, currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil)).map { action in
+        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode,
+                                         currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil),
+                                         barSends: ComposerTrailingSlot.barSends(items: trailingItems, fieldFocused: isFocused)).map { action in
             MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
                                identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
         }
@@ -192,8 +194,9 @@ extension UniversalComposerBar {
     /// first so the carousel can occupy the freed keyboard space.
     func showAttachmentCarousel(_ show: Bool) {
         let keyboardShown = isFocused || ownKeyboard.observer(host: hostKeyboard).isVisible // le clavier tient encore la place
-        let arrival = ComposerPanelArrival.resolve(keyboardShown: keyboardShown, margin: keyboardMargin)
+        let arrival = panelBar.seam.arrival(keyboardShown: keyboardShown)
         if show {
+            panelKeyboard.forget()
             // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
             if !showAttachOptions { panelDetent = .compact; panelFieldFocused = false; drawerSelection.recents = .opening() }
             attachRotation += 90
@@ -213,9 +216,17 @@ extension UniversalComposerBar {
         arrival.apply(reduceMotion: reduceMotion) { showAttachOptions = open }
     }
 
-    /// Le champ prend le focus panneau ouvert (toucher du champ, (+) devenu ×) : `ComposerPanelKeyboardDriver`.
-    func awaitKeyboardForPanel() {
-        panelKeyboard.awaitKeyboard(margin: keyboardMargin) { setPanel(open: false, arrival: $0) }
+    /// Ce que le relais panneau ↔ clavier lit et écrit de la barre (`ComposerPanelKeyboardDriver.Bar`).
+    var panelBar: ComposerPanelKeyboardDriver.Bar {
+        .init(seam: ComposerPanelKeyboardSeam(margin: keyboardMargin, compactHeight: attachmentPanelDetents.compact, keyboardHeight: restingKeyboardHeight),
+              reduceMotion: reduceMotion, close: { setPanel(open: false, arrival: $0) }, fold: { panelLanding = $0 })
+    }
+
+    /// Le champ a pris le focus panneau ouvert, d'où qu'il vienne (toucher, glisser pour répondre, hôte) : le panneau
+    /// se replie sur la compacte pendant que le clavier monte, et l'attend.
+    func panelMeetsFocusedField() {
+        if panelDetent != .compact { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact } }
+        panelKeyboard.awaitKeyboard(panelBar)
     }
 
     /// Le clavier est posé : l'écart sous la barre se fixe, puis un panneau qui l'attendait part.
@@ -223,14 +234,14 @@ extension UniversalComposerBar {
         if let gap = panelKeyboard.probe.settle(focused: isFocused, panelOpen: showAttachOptions, margin: keyboardMargin,
                                                 windowHeight: hostWindowHeight, ownBottomPadding: MeeshySpacing.xs),
            gap != dockedKeyboardHeight { dockedKeyboardHeight = gap }
-        panelKeyboard.keyboardDidShow(panelOpen: showAttachOptions) { setPanel(open: false, arrival: $0) }
+        panelKeyboard.keyboardDidShow(panelOpen: showAttachOptions, panelBar)
     }
 
     /// Panneau → clavier sans saut : replié d'abord sur la compacte (`ComposerPanelKeyboardHandoff`).
     func handPanelToKeyboard() {
         let rise = reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
         let delay = ComposerPanelKeyboardHandoff.foldDelay(from: panelDetent, riseMilliseconds: rise)
-        let reveal = { awaitKeyboardForPanel(); isFocused = true } // le panneau reste jusqu'à l'arrivée du clavier
+        let reveal = { panelKeyboard.awaitKeyboard(panelBar); isFocused = true } // le panneau reste jusqu'à l'arrivée du clavier
         guard delay > 0 else { return reveal() }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact }
         Task { @MainActor in
@@ -282,48 +293,18 @@ extension UniversalComposerBar {
 
     /// `previous` : le texte d'AVANT l'écriture — dans `onChange`, `text` vaut déjà `newText`.
     func handleClipboardCheck(_ newText: String, previous: String) {
-        // Collage d'une URL `file://` → pièce jointe, pas du texte : seule
-        // une INSERTION assez grande pour contenir « file:// » déclenche la
-        // détection — un utilisateur qui tape ces caractères un par un n'a
-        // jamais une insertion de cette taille.
-        let insertedCount = newText.count - previous.count
-        if insertedCount >= "file://".count, newText.contains("file://") {
-            let (cleaned, urls) = FileURLPasteDetector.detect(in: newText)
-            if !urls.isEmpty {
-                // Le champ garde le texte débarrassé des URLs ; les fichiers
-                // partent par `onIngest`, comme un dépôt.
-                DispatchQueue.main.async {
-                    text = cleaned
-                }
-                ingestPastedFileURLs(urls)
-                HapticFeedback.medium()
-                // Pas de tuile presse-papier pour un collage de fichiers :
-                // la spec exige « une pièce jointe — pas du texte, pas une
-                // tuile presse-papier ».
-                return
-            }
+        switch PastedContentRouter.rescue(from: previous, to: newText, limit: pasteLimit) {
+        case let .files(cleaned, urls)?: // une pièce jointe, ni texte ni tuile presse-papier
+            DispatchQueue.main.async { text = cleaned }
+            ingestPastedFileURLs(urls)
+        case let .textFile(restored, inserted)?: // jamais un texte perdu, jamais un message refusé
+            guard let onIngest = pasteSink?.ingest ?? onIngest, let file = try? PastedTextFile.write(inserted) else { return }
+            DispatchQueue.main.async { text = restored }
+            onIngest([file])
+        case nil: return
         }
-
-        // **Le filet de la limite d'un message** (#9037). L'intercepteur du
-        // champ (`ComposerPasteInterceptor`) décide AVANT l'insertion ; si la
-        // vue de texte ne lui a pas été trouvée, un collage massif arrive
-        // ici. Ce qui ferait dépasser la limite part en `.txt` et le champ
-        // retrouve son texte d'avant — jamais un texte perdu, jamais un
-        // message refusé. Une frappe n'insère jamais 500 unités d'un coup.
-        guard let onIngest = pasteSink?.ingest ?? onIngest,
-              PastedContentRouter.length(newText) > pasteLimit,
-              let run = PastedContentRouter.insertion(from: previous, to: newText),
-              PastedContentRouter.length(run.inserted) >= Self.pasteInsertionFloor,
-              let ingest = try? PastedTextFile.write(run.inserted) else { return }
-        DispatchQueue.main.async {
-            text = run.restored
-        }
-        onIngest([ingest])
         HapticFeedback.medium()
     }
-
-    /// En deçà, une écriture est une frappe, une dictée ou une correction.
-    static var pasteInsertionFloor: Int { 500 }
 }
 
 /// La capsule de la poignée du panneau (+) : 36 × 4, plus ou moins appuyée

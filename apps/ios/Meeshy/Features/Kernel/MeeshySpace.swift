@@ -157,10 +157,20 @@ nonisolated enum MeeshySpaceSearch {
         months.contains { $0.sections.contains { $0.excerpt != nil } }
     }
 
+    /// Pendant la relecture, ce que la passerelle a trouvé pour une recherche VOISINE (une lettre de plus ou de moins)
+    /// reste : elle cherche dans tout le texte, l'extrait n'en montre que la première ligne, et filtrer sur lui faisait
+    /// clignoter une publication trouvée plus bas. Une recherche sans rapport filtre sous le doigt.
     static func shown(_ months: [MeeshySpaceMonth], servedQuery: String, typed: String) -> Shown {
         let needle = normalized(typed)
-        guard needle != normalized(servedQuery) else { return Shown(months: months, concluded: true) }
+        let served = normalized(servedQuery)
+        guard needle != served else { return Shown(months: months, concluded: true) }
+        guard !isNeighbour(needle, of: served) else { return Shown(months: months, concluded: false) }
         return Shown(months: filter(months, query: needle), concluded: false)
+    }
+
+    private static func isNeighbour(_ needle: String, of served: String) -> Bool {
+        guard !served.isEmpty, !needle.isEmpty else { return false }
+        return needle.range(of: served, options: .caseInsensitive) != nil || served.range(of: needle, options: .caseInsensitive) != nil
     }
 
     static func filter(_ months: [MeeshySpaceMonth], query: String) -> [MeeshySpaceMonth] {

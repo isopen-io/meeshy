@@ -374,6 +374,7 @@ struct UniversalComposerBar: View {
     @State var panelFieldFocused = false // un champ DU panneau tient le clavier (#22448)
     @State var panelArrival = ComposerPanelArrival.rises // clavier levé : le panneau prend sa place d'un coup
     @State var dockedKeyboardHeight: CGFloat? // la place que le clavier laisse vraiment sous la barre
+    @State var panelLanding: CGFloat? // clavier posé sous un panneau plus haut : la hauteur où il se replie avant de partir
     @State var panelKeyboard = ComposerPanelKeyboardDriver() // le relais panneau ↔ clavier, hors du corps
     @State var currentLanguage: String = "fr"
 
@@ -437,11 +438,15 @@ struct UniversalComposerBar: View {
     /// Les marges de la fenêtre qui porte la barre, la fenêtre clé en repli.
     var hostInsets: WindowInsets { WindowInsets(published: sceneSafeAreaInsets) }
 
+    /// La place du clavier sous la barre : l'écart relevé quand il est le clavier, sa trame sinon.
+    var restingKeyboardHeight: CGFloat {
+        ComposerPanelHeightLaw.restingKeyboard(docked: dockedKeyboardHeight, frame: ownKeyboard.lastKnownHeight(host: hostKeyboard))
+    }
+
     /// Les trois hauteurs du panneau (#22694), la barre mesurée au-dessus (`ComposerPanelDetents.forComposer`).
     var attachmentPanelDetents: ComposerPanelDetents {
         ComposerPanelDetents.forComposer(
-            lastKeyboardHeight: ComposerPanelHeightLaw.restingKeyboard(docked: dockedKeyboardHeight,
-                                                                       frame: ownKeyboard.lastKnownHeight(host: hostKeyboard)),
+            lastKeyboardHeight: restingKeyboardHeight,
             contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
             windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
             measuredChrome: composerChromeHeight)

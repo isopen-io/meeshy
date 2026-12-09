@@ -102,10 +102,9 @@ extension UniversalComposerBar {
 
                         // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
                         ComposerTrailingActions(
-                            items: ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
-                                                              isEditing: isEditMode && hasText, canSend: hasContent, keyboardShown: isFocused),
+                            items: trailingItems,
                             sticker: shownSticker, tint: servedAccent, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
-                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: handleSend)
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: sendFromTrailingSlot)
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)
                     // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
@@ -181,7 +180,7 @@ extension UniversalComposerBar {
                 let detents = attachmentPanelDetents
                 attachmentCarouselPanel
                     .modifier(ComposerPanelKeyboardSizedFrame(keyboard: ownKeyboard.observer(host: hostKeyboard), drag: panelDrag, detent: panelDetent,
-                                                              detents: detents, libraryExpansion: libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
+                                                              detents: detents, libraryExpansion: panelLanding ?? libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
                                                               fieldFocused: panelFieldFocused, safeAreaBottom: hostInsets.bottom))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -236,7 +235,7 @@ extension UniversalComposerBar {
             if focused {
                 onAnyInteraction?()
             }
-            if focused && showAttachOptions { awaitKeyboardForPanel() }
+            if focused && showAttachOptions { panelMeetsFocusedField() }
             onFocusChange?(focused)
         }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,

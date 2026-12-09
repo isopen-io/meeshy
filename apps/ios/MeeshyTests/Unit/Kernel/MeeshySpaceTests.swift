@@ -139,6 +139,22 @@ final class MeeshySpaceTests: XCTestCase {
         XCTAssertFalse(shown.concluded, "« Aucune publication » n'est dit qu'une fois la passerelle a répondu")
     }
 
+    func test_shown_typingOnAfterAServedSearch_keepsWhatTheGatewayFound_untilItRereads() throws {
+        let served = MeeshySpaceSections.months([try media("a", post: "p1", excerpt: "Vacances")])
+        let refined = MeeshySpaceSearch.shown(served, servedQuery: "dak", typed: "dakar")
+        XCTAssertEqual(refined.months, served, "Trouvée plus bas que la première ligne : elle ne clignote pas pendant la relecture")
+        XCTAssertFalse(refined.concluded)
+        XCTAssertEqual(MeeshySpaceSearch.shown(served, servedQuery: "dakar", typed: "Dak").months, served,
+                       "Une lettre effacée : ce qui répondait à « dakar » répond à « dak »")
+    }
+
+    func test_shown_anUnrelatedQueryAfterAServedSearch_filtersUnderTheFinger() throws {
+        let served = MeeshySpaceSections.months([try media("a", post: "p1", excerpt: "Vacances"),
+                                                 try media("b", post: "p2", excerpt: "Soirée")])
+        let shown = MeeshySpaceSearch.shown(served, servedQuery: "vacances", typed: "soirée")
+        XCTAssertEqual(shown.months.flatMap(\.sections).map(\.id), ["p2"])
+    }
+
     func test_shown_noQuery_showsEverythingServed() throws {
         let served = MeeshySpaceSections.months([try media("a", post: "p1")])
         XCTAssertEqual(MeeshySpaceSearch.shown(served, servedQuery: "", typed: "  ").months, served)

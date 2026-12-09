@@ -150,10 +150,27 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboardShown: false), [])
     }
 
+    func test_barSends_keyboardHiddenWithContent_theBarCarriesTheSend() {
+        XCTAssertTrue(ComposerTrailingSlot.barSends(items: [.send], fieldFocused: false))
+        XCTAssertTrue(ComposerTrailingSlot.barSends(items: [.saveEdit], fieldFocused: false))
+    }
+
+    func test_barSends_onlyASticker_andNoFocus_theBarDoesNotSend() {
+        XCTAssertFalse(ComposerTrailingSlot.barSends(items: [.sticker], fieldFocused: false))
+        XCTAssertFalse(ComposerTrailingSlot.barSends(items: [], fieldFocused: false))
+    }
+
+    func test_barSends_fieldFocused_theKeyboardCarriesTheSend_evenBesideASticker() {
+        XCTAssertTrue(ComposerTrailingSlot.barSends(items: [.sticker], fieldFocused: true),
+                      "le panneau qui attend le clavier ne fait pas reparaître « Envoyer » le temps de la montée")
+    }
+
     func test_laRangee_poseLeBoutonEnvoyerDeLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
-        XCTAssertTrue(layout.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
+        XCTAssertTrue(layout.contains("items: trailingItems"), "la rangée pose les éléments de la règle")
+        let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
+        XCTAssertTrue(send.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
