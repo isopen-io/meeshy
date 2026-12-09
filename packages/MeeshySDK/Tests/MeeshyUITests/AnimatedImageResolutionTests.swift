@@ -197,13 +197,20 @@ final class AnimatedImageResolutionTests: XCTestCase {
     /// **La vignette d'un sticker cinématique JOUE dans la feuille** (#9210) :
     /// elle s'affichait par `CachedAsyncImage`, qui ne rend que la première
     /// image. Le film passe par `AnimatedCachedImage`, budgété à la case, et
-    /// la vignette fixe reste son repli.
+    /// la vignette fixe reste son repli. La vignette a son type
+    /// (`StickerPackCellArtwork`, #22862) : la garde la suit, et tient les deux
+    /// bouts — la vignette décode à SON côté, et la feuille lui remet celui de
+    /// la case.
     func test_laFeuille_joueLaVignetteDUnStickerCinematique() throws {
-        let code = try ComposerSourceGuard.source("StickerPickerView+Packs.swift")
+        let artwork = try ComposerSourceGuard.source("StickerPackCellArtwork.swift")
             .components(separatedBy: .whitespacesAndNewlines).joined()
-        XCTAssertTrue(code.contains("ifitem.isAnimated{AnimatedCachedImage("),
+        XCTAssertTrue(artwork.contains("ifitem.isAnimated{AnimatedCachedImage("),
                       "un sticker cinématique doit monter le lecteur animé dans sa case")
-        XCTAssertTrue(code.contains("pointSize:grid.cellSide"),
+        XCTAssertTrue(artwork.contains("pointSize:side"),
                       "le décodage se borne à la case : jamais N bitmaps pleine résolution")
+        let sheet = try ComposerSourceGuard.source("StickerPickerView+Packs.swift")
+            .components(separatedBy: .whitespacesAndNewlines).joined()
+        XCTAssertTrue(sheet.contains("side:grid.cellSide"),
+                      "la feuille remet à la vignette le côté de SA case : c'est lui qui borne le décodage")
     }
 }
