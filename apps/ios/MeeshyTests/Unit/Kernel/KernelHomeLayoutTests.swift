@@ -283,6 +283,18 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertTrue(KernelLockRules.all.allSatisfy { !$0.text.isEmpty })
     }
 
+    // MARK: - L'assistant tient dans le panneau (N1a–N2c)
+
+    func test_setupPanelNeed_welcome_leavesThePanelWhereItIs() {
+        XCTAssertNil(KernelSetupView.panelNeed(stepNumber: nil))
+    }
+
+    func test_setupPanelNeed_numberedStep_raisesThePanelToItsLargeHeight() {
+        for step in 1...5 {
+            XCTAssertEqual(KernelSetupView.panelNeed(stepNumber: step), .large, "étape \(step)")
+        }
+    }
+
     // MARK: - Fabriques
 
     private static let decoder = MeeshyCoders.decoder(.api)
