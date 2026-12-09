@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STICKER_CATALOGUE_LANGUAGES,
   STICKER_CATALOGUE_PACKS,
+  STICKER_INSTANT_DATA,
   STICKER_MOODS,
   stickerCatalogueAssetPath,
   stickerCatalogueDrawnLanguage,
@@ -219,5 +220,60 @@ describe('un sticker à texte se lit dans la langue du lecteur (#22995)', () => 
     const [dir, name] = plain.id.split('.');
     expect(stickerCatalogueAssetPath(plain, ['de'])).toBe(`/stickers/catalogue/svg/${dir}/${name}.svg`);
     expect(stickerCatalogueDrawnLanguage(plain.id, ['de'])).toBeNull();
+  });
+});
+
+describe('les Instants typés, les duos et l’humour entrés le 2026-12-09 (#23123)', () => {
+  const lot = [
+    'meeshy-calendrier',
+    'meeshy-meteo-fetes',
+    'meeshy-lieux',
+    'meeshy-monuments',
+    'meeshy-duos',
+    'meeshy-kawaii',
+    'meeshy-droles',
+    'meeshy-culture',
+    'meeshy-geek',
+  ] as const;
+  const entriesOf = (slug: string) => core.stickers.filter((entry) => entry.f === slug);
+  const entered = lot.flatMap(entriesOf);
+  const docs = STICKER_CATALOGUE_LANGUAGES.map(doc);
+
+  it('les neuf packs sont déclarés et portent leurs 343 stickers', () => {
+    lot.forEach((slug) => {
+      expect(STICKER_CATALOGUE_PACKS.some((pack) => pack.slug === slug)).toBe(true);
+      expect(entriesOf(slug).length).toBeGreaterThanOrEqual(34);
+    });
+    expect(entered.length).toBeGreaterThanOrEqual(343);
+  });
+
+  it('chaque pack a son nom et sa description dans les sept langues', () => {
+    docs.forEach((d) =>
+      lot.forEach((slug) => {
+        expect(d.packs[slug]?.name).toBeTruthy();
+        expect(d.packs[slug]?.description).toBeTruthy();
+      }),
+    );
+  });
+
+  it('douze duos de plus : chaque sticker du pack est une moitié ou une fusion', () => {
+    const duos = entriesOf('meeshy-duos');
+    expect(new Set(duos.map((entry) => entry.u?.key)).size).toBe(12);
+    expect(duos.every((entry) => entry.u !== undefined)).toBe(true);
+  });
+
+  it('chaque sticker entré garde un emoji de repli, que le natif montre tant que son film n’est pas là', () => {
+    expect(entered.filter((entry) => !entry.e).map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('la donnée d’un Instant reste une donnée que les clients livrés connaissent', () => {
+    const unknown = core.stickers.filter((entry) => entry.d !== undefined && !(STICKER_INSTANT_DATA as readonly string[]).includes(entry.d));
+    expect(unknown.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('les mots du calendrier se lisent dans la langue du lecteur', () => {
+    const tuesday = entered.find((entry) => entry.id === 'calendrier.jour-mardi')!;
+    expect(stickerCatalogueAssetPath(tuesday, ['ar'])).toBe('/stickers/catalogue/svg/calendrier/ar/jour-mardi.svg');
+    expect(stickerCatalogueAssetPath(tuesday, ['fr'])).toBe('/stickers/catalogue/svg/calendrier/jour-mardi.svg');
   });
 });
