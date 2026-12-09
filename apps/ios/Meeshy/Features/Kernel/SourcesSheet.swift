@@ -281,7 +281,10 @@ nonisolated enum SourceFiles {
     /// `key` : la clé du média Meeshy dont vient le fichier (`SourcePieceKey`) ; elle voyage dans le nom de son
     /// dossier, que l'import relit (`sourceKey(of:)`), et la zone la numérote.
     static func move(_ temporary: URL, name: String, key: String? = nil) -> URL? {
-        let url = destination(for: name, key: key)
+        place(temporary, at: destination(for: name, key: key))
+    }
+
+    private static func place(_ temporary: URL, at url: URL) -> URL? {
         do {
             try FileManager.default.moveItem(at: temporary, to: url)
             try (url as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
@@ -326,20 +329,35 @@ nonisolated enum SourceFiles {
         return folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
     }
 
-    /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée.
-    static func download(_ urlString: String, name: String, key: String? = nil,
+    /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée. Un fichier
+    /// déjà sur l'appareil (étagère `MeeshyFileShelf`, #23119) se remet sans téléchargement ; un fichier téléchargé
+    /// y laisse sa copie.
+    static func download(_ urlString: String, name: String, mimeType: String = "", key: String? = nil,
                          progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async -> URL? {
-        guard let remote = MeeshyDownloadOrigin.url(for: urlString) else { return nil }
+        let shelf = await MeeshyFileShelf.current()
+        let owner = await MainActor.run { AuthManager.shared.currentUser?.id }
+        let addresses = [urlString, MeeshyConfig.resolveMediaURL(urlString)?.absoluteString].compactMap { $0 }
+        let target = destination(for: name, key: key)
+        if let kept = await shelf.handOver(addresses, mimeType: mimeType, owner: owner, to: target) {
+            try? (kept as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            return kept
+        }
+        guard let remote = MeeshyDownloadOrigin.url(for: urlString) else { discard(target); return nil }
         var request = URLRequest(url: remote)
         if let token = APIClient.shared.currentTokens().auth { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Téléchargé vers un fichier, jamais rapatrié entier en mémoire (#9863).
         let relay = SourceDownloadProgress(report: progress)
-        guard let (temporary, response) = try? await URLSession.shared.download(for: request, delegate: relay) else { return nil }
-        guard isServed(response) else {
-            try? FileManager.default.removeItem(at: temporary)
+        guard let (temporary, response) = try? await URLSession.shared.download(for: request, delegate: relay) else {
+            discard(target)
             return nil
         }
-        return move(temporary, name: name, key: key)
+        guard isServed(response) else {
+            try? FileManager.default.removeItem(at: temporary)
+            discard(target)
+            return nil
+        }
+        await shelf.keep(temporary, address: urlString, mimeType: mimeType, owner: owner)
+        return place(temporary, at: target)
     }
 
     /// Seule une réponse HTTP 2xx est le fichier : une page d'erreur (401, 404, 500) n'est jamais jointe.
@@ -419,11 +437,11 @@ nonisolated enum SourcesJoin: Equatable, Sendable {
 /// Joindre un média distant, une seule loi pour les Scènes et les Conversations : la tuile avance, l'échec se dit par
 /// un toast — la feuille porte son hôte de toast, elle couvre la racine.
 enum SourcesJoining {
-    static func join(_ id: String, address: String, name: String, key: String? = nil,
+    static func join(_ id: String, address: String, name: String, mimeType: String = "", key: String? = nil,
                      state: Binding<SourcesJoin>, onPick: ([URL]) -> Void) async {
         guard let started = state.wrappedValue.starting(id) else { return }
         state.wrappedValue = started
-        let url = await SourceFiles.download(address, name: name, key: key) { fraction in
+        let url = await SourceFiles.download(address, name: name, mimeType: mimeType, key: key) { fraction in
             let next = state.wrappedValue.progressing(id, fraction)
             if next != state.wrappedValue { state.wrappedValue = next }
         }

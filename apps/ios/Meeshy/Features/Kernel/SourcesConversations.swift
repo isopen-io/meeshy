@@ -21,9 +21,8 @@ struct ConversationSourceView: View {
     var hasKernelClient = false
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
     @State private var query = ""
-    @State private var phase: SourcesPhase<Item> = .loaded([])
-    /// La requête (famille et nom) à laquelle répondent les médias servis.
-    @State private var servedKey: String?
+    /// Cache d'abord (#23119) : ce qui a été servi pour la même famille se peint avant le réseau.
+    @StateObject private var model = ConversationSourceModel()
     @State private var join: SourcesJoin = .idle
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
@@ -34,12 +33,14 @@ struct ConversationSourceView: View {
         let attachments: [Item]
     }
 
-    nonisolated struct Item: Decodable, Identifiable, Sendable {
+    nonisolated struct Item: Codable, Identifiable, CacheIdentifiable, Sendable {
         let id: String
         let originalName: String?
         let mimeType: String
         let fileUrl: String
         let thumbnailUrl: String?
+        /// Le flou de la miniature, quand la passerelle le sert.
+        let thumbHash: String?
         let uploadedBy: String?
         let createdAt: String?
         /// Servis depuis #22448 ; absents d'une passerelle plus ancienne.
@@ -59,6 +60,7 @@ struct ConversationSourceView: View {
 
     /// Une passerelle d'avant #22448 ignore la famille : la page servie se filtre encore ici.
     private var shownPhase: SourcesPhase<Item> {
+        let phase = model.phase
         guard case .loaded(let items) = phase else { return phase }
         return .loaded(items.filter { family.admits(mimeType: $0.mimeType) })
     }
@@ -99,7 +101,7 @@ struct ConversationSourceView: View {
             Task {
                 await kernelKeep.keepInKernel(fetching: {
                     let name = item.originalName ?? item.id
-                    guard let url = await SourceFiles.download(item.fileAddress, name: name) else { return nil }
+                    guard let url = await SourceFiles.download(item.fileAddress, name: name, mimeType: item.mimeType) else { return nil }
                     return KernelLocalFile(url: url, name: name, mimeType: item.mimeType)
                 }, discard: SourceFiles.discard)
             }
@@ -141,10 +143,7 @@ struct ConversationSourceView: View {
         let meta = item.meta(me: AuthManager.shared.currentUser?.id)
         return Button { Task { await touch(item, key: key) } } label: {
             HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: Self.symbol(item.mimeType))
-                    .frame(width: 28)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                ConversationSourceThumb(item: item)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(item.originalName ?? item.id).lineLimit(1)
                     if !meta.isEmpty {
@@ -173,13 +172,6 @@ struct ConversationSourceView: View {
         .accessibilityAddTraits(number != nil ? .isSelected : [])
     }
 
-    private static func symbol(_ mimeType: String) -> String {
-        if mimeType.hasPrefix("image/") { return "photo" }
-        if mimeType.hasPrefix("video/") { return "video" }
-        if mimeType.hasPrefix("audio/") { return "waveform" }
-        return "doc"
-    }
-
     private func touch(_ item: Item, key: String) async {
         switch SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) {
         case .remove:
@@ -189,25 +181,54 @@ struct ConversationSourceView: View {
             return
         case .join:
             await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
-                                      key: pieces == nil ? nil : key, state: $join, onPick: onPick)
+                                      mimeType: item.mimeType, key: pieces == nil ? nil : key, state: $join, onPick: onPick)
         }
     }
 
     /// La réponse ne s'écrit que pour la requête encore affichée ; une frappe ou une puce suivante annule celle-ci
-    /// sans rien peindre.
+    /// sans rien peindre. Le cache se sert d'abord (`ConversationSourceModel`).
     private func search(debounced: Bool) async {
-        let key = searchKey
-        guard ConversationSourceQuery.searches(query: query, family: family) else { phase = .loaded([]); servedKey = nil; return }
-        let sameFamily = servedKey?.hasPrefix(family.rawValue + "|") ?? false
-        if phase.items.isEmpty || !sameFamily { phase = .initial }
-        if debounced { do { try await Task.sleep(for: .milliseconds(300)) } catch { return } }
-        let items = ConversationSourceQuery.items(query: query, family: family)
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: servedKey == key, {
-            let response: APIResponse<Page> = try await APIClient.shared.request(AttachmentsEndpoint.search, queryItems: items)
-            return response.data.attachments
-        }), key == searchKey else { return }
-        phase = next
-        if case .loaded = next { servedKey = key }
+        await model.search(query: query, family: family, debounced: debounced)
+    }
+}
+
+/// La miniature d'une ligne (#23119) : celle que la passerelle sert pour une image ou une vidéo, avec son flou en
+/// attendant ; sinon l'icône du genre. Un fichier vidéo n'est jamais décodé comme une image.
+struct ConversationSourceThumb: View {
+    let item: ConversationSourceView.Item
+    static let side: CGFloat = 36
+
+    static func address(of item: ConversationSourceView.Item) -> String? {
+        guard item.mimeType.hasPrefix("image/") || item.mimeType.hasPrefix("video/"),
+              let thumb = item.thumbnailUrl, !thumb.isEmpty else { return nil }
+        return thumb
+    }
+
+    static func symbol(_ mimeType: String) -> String {
+        if mimeType.hasPrefix("image/") { return "photo" }
+        if mimeType.hasPrefix("video/") { return "video" }
+        if mimeType.hasPrefix("audio/") { return "waveform" }
+        return "doc"
+    }
+
+    var body: some View {
+        Group {
+            if let address = Self.address(of: item) {
+                CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(address)?.absoluteString, thumbHash: item.thumbHash,
+                                 showsStatusOverlays: false, autoLoad: true) { icon }
+                    .scaledToFill()
+                    .frame(width: Self.side, height: Self.side)
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs, style: .continuous))
+            } else {
+                icon
+            }
+        }
+        .frame(width: Self.side, height: Self.side)
+        .accessibilityHidden(true)
+    }
+
+    private var icon: some View {
+        Image(systemName: Self.symbol(item.mimeType)).foregroundStyle(.secondary)
     }
 }
 

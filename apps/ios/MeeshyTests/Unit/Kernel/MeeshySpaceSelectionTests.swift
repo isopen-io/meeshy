@@ -229,7 +229,7 @@ final class MeeshySpaceSelectionTests: XCTestCase {
 }
 
 /// Une passerelle tenue à la main : chaque genre répond quand le témoin le relâche.
-private actor SceneFetchGate {
+actor SceneFetchGate {
     private var waiting: [KernelService.SceneKind: [CheckedContinuation<[KernelService.SceneMedia], Error>]] = [:]
     private var ready: [KernelService.SceneKind: Result<[KernelService.SceneMedia], Error>] = [:]
     private var asked: [KernelService.SceneKind: Int] = [:]

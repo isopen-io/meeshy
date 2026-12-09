@@ -1,0 +1,78 @@
+import Foundation
+import MeeshySDK
+
+/// **L'étagère des fichiers déjà passés par Meeshy** (#23119) : avant tout téléchargement d'un document, d'un son,
+/// d'une vidéo ou d'une image retrouvés dans mes conversations, on regarde si l'appareil l'a déjà — dans son
+/// propre disque (`files`, par compte), ou dans les caches médias du SDK (images, sons, vidéos) sous l'une de ses
+/// adresses. Ce qui se télécharge s'y garde en COPIE : l'appelant reste propriétaire de son fichier.
+///
+/// La clé du disque `files` porte le compte : un fichier gardé pour Alice ne se sert jamais à Bob, et sans compte
+/// rien ne se garde ni ne se sert.
+nonisolated struct MeeshyFileShelf: Sendable {
+    static let filesPolicy = CachePolicy(ttl: .months(6), staleTTL: nil, maxItemCount: nil,
+                                         storageLocation: .disk(subdir: "Files", maxBytes: 300_000_000))
+    static let filesStore = DiskCacheStore(policy: filesPolicy, memoryBudgetBytes: 4 * 1024 * 1024,
+                                           networkTransfer: .streamedToFile)
+    /// L'étagère de l'app : le disque `files` et les caches médias du SDK.
+    static func current() async -> MeeshyFileShelf {
+        let media = CacheCoordinator.shared
+        return MeeshyFileShelf(images: await media.images, audio: await media.audio, video: await media.video,
+                               files: filesStore)
+    }
+
+    let images: DiskCacheStore
+    let audio: DiskCacheStore
+    let video: DiskCacheStore
+    let files: DiskCacheStore
+
+    /// Le fichier déjà sur l'appareil pour l'une de ces adresses, dans le cache (à copier, jamais à déplacer).
+    func localCopy(of addresses: [String], mimeType: String, owner: String?) async -> URL? {
+        if let owner = Self.owner(owner) {
+            for address in addresses {
+                if let kept = await files.localFileURL(for: Self.key(address, owner: owner)) { return kept }
+            }
+        }
+        guard let media = mediaStore(for: mimeType) else { return nil }
+        for address in addresses {
+            if let cached = await media.localFileURL(for: address) { return cached }
+        }
+        return nil
+    }
+
+    /// Garde une copie d'un fichier téléchargé, sous son adresse, pour ce compte.
+    func keep(_ file: URL, address: String, mimeType: String, owner: String?) async {
+        guard let owner = Self.owner(owner) else { return }
+        await files.seed(copyingLocalFile: file, for: Self.key(address, owner: owner))
+    }
+
+    /// Copie le fichier déjà sur l'appareil vers `destination` (son dossier créé) ; `nil` s'il n'y est pas.
+    func handOver(_ addresses: [String], mimeType: String, owner: String?, to destination: URL) async -> URL? {
+        guard let cached = await localCopy(of: addresses, mimeType: mimeType, owner: owner) else { return nil }
+        let manager = FileManager.default
+        do {
+            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if manager.fileExists(atPath: destination.path) { try manager.removeItem(at: destination) }
+            try manager.copyItem(at: cached, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
+    }
+
+    private func mediaStore(for mimeType: String) -> DiskCacheStore? {
+        if mimeType.hasPrefix("image/") { return images }
+        if mimeType.hasPrefix("audio/") { return audio }
+        if mimeType.hasPrefix("video/") { return video }
+        return nil
+    }
+
+    private static func owner(_ owner: String?) -> String? {
+        guard let owner, !owner.isEmpty else { return nil }
+        return owner
+    }
+
+    /// Le nom du fichier garde l'extension de l'adresse : le cache la reprend pour nommer son fichier.
+    private static func key(_ address: String, owner: String) -> String {
+        "meeshy-file://" + owner + "/" + address
+    }
+}

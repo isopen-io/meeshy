@@ -41,7 +41,8 @@ extension StickerCatalogueSource {
 }
 
 /// **Une case du catalogue** : le film du sticker, sur toute la case, sans fond ni marge (#22882). Tant que le film
-/// n'est pas là, son emoji tient la place ; sous « Réduire les animations », le film se tient à son image de repos.
+/// n'est pas là, son image fixe tient la place (#23119), l'emoji seulement au tout premier passage ; sous « Réduire
+/// les animations », le film se tient à son image de repos.
 /// Une moitié de sticker à deux porte un signe discret dans son coin. Le toucher rend l'image de repos et l'envoie ;
 /// l'appui long l'épingle aux favoris.
 struct StickerCatalogueCell: View {
@@ -65,10 +66,7 @@ struct StickerCatalogueCell: View {
     var body: some View {
         Button(action: pick) {
             CatalogueStickerArtwork(templateId: entry.templateId, side: side, animates: true, holdsFilmAtRest: true) {
-                Text(entry.emoji ?? "")
-                    .font(MeeshyFont.relative(Self.placeholderEmojiSize))
-                    .minimumScaleFactor(0.5)
-                    .opacity(MeeshyOpacity.medium)
+                CatalogueStickerStill(templateId: entry.templateId, emoji: entry.emoji, emojiSize: Self.placeholderEmojiSize)
             }
             .opacity(isPreparing ? MeeshyOpacity.medium : 1)
             .overlay(alignment: .topTrailing) {

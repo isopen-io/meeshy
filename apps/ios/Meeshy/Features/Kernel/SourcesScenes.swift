@@ -108,6 +108,14 @@ struct SceneSourceView: View {
             ForEach(model.phase.items) { media in
                 tile(media, aspect: nil, label: SceneTile.dateLabel(media))
             }
+            nextPage
+        }
+    }
+
+    /// Le bout de la liste : la page suivante se lit d'elle-même (#23119).
+    @ViewBuilder private var nextPage: some View {
+        if model.hasMore {
+            Color.clear.frame(height: 1).onAppear { Task { await model.loadMore() } }
         }
     }
 
@@ -121,6 +129,7 @@ struct SceneSourceView: View {
                     ForEach(shown.months) { month in
                         ForEach(month.sections) { section in sectionRow(section).id(section.id) }
                     }
+                    if !shown.concluded || query.trimmingCharacters(in: .whitespaces).isEmpty { nextPage }
                 }
                 .padding(.leading, MeeshySpacing.md)
                 .padding(.trailing, MeeshySpacing.xl)
@@ -202,8 +211,8 @@ struct SceneSourceView: View {
         case .join:
             let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
             let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
-            await SourcesJoining.join(media.id, address: media.fileUrl, name: name, key: pieces == nil ? nil : key,
-                                      state: $join, onPick: onPick)
+            await SourcesJoining.join(media.id, address: media.fileUrl, name: name, mimeType: media.mimeType,
+                                      key: pieces == nil ? nil : key, state: $join, onPick: onPick)
         }
     }
 }
@@ -230,15 +239,35 @@ struct SceneTile: View {
         String(localized: "sources.scenes.tile", defaultValue: "Média du \(media.origin.createdAt.formatted(date: .abbreviated, time: .omitted))")
     }
 
+    /// L'adresse de l'image de la tuile : la miniature servie, sinon le fichier d'une IMAGE. Le fichier d'une vidéo
+    /// ne se décode pas en image (#23119) : sans miniature, la tuile garde son fond, son flou et le signe vidéo.
+    static func imageAddress(of media: KernelService.SceneMedia) -> String? {
+        if let thumb = media.thumbnailUrl, !thumb.isEmpty { return thumb }
+        return media.mimeType.hasPrefix("video/") ? nil : media.fileUrl
+    }
+
     /// Le fond prend le cadre de la tuile ; l'image le remplit sans le déborder, le cercle reste dans le coin.
     var body: some View {
         Color(.secondarySystemBackground)
             .overlay {
-                CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(media.thumbnailUrl ?? media.fileUrl)?.absoluteString,
-                                 thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
-                    Color(.secondarySystemBackground)
+                if let address = Self.imageAddress(of: media) {
+                    CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(address)?.absoluteString,
+                                     thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
+                        Color(.secondarySystemBackground)
+                    }
+                    .scaledToFill()
+                } else if let hash = media.thumbHash, let blur = ThumbHashDecoder.decodeIfAvailable(hash) {
+                    Image(uiImage: blur).resizable().scaledToFill()
                 }
-                .scaledToFill()
+            }
+            .overlay {
+                if media.mimeType.hasPrefix("video/") {
+                    Image(systemName: "play.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 2)
+                        .accessibilityHidden(true)
+                }
             }
             .overlay(alignment: .topLeading) {
                 if showsDate {
