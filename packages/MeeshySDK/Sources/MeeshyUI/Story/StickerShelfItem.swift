@@ -41,7 +41,8 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
 
 /// **Les humeurs du catalogue, lues pour la vue à plat** : l'humeur de chaque
 /// élément (un Mee prend celle de son entrée du catalogue), et les catégories
-/// d'un ensemble — les intertitres et le filtre.
+/// d'un ensemble — les intertitres et le filtre. Un Instant de Mee aussi :
+/// le catalogue le porte sous le même `templateId`.
 nonisolated public struct StickerShelfMoods: Sendable {
     private let moodByTemplateID: [String: String]
     private let order: [String]
@@ -55,7 +56,8 @@ nonisolated public struct StickerShelfMoods: Sendable {
         switch item {
         case .catalogue(let entry): entry.mood
         case .mee(let sticker): moodByTemplateID[sticker.templateId]
-        case .meeInstant, .pack, .library: nil
+        case .meeInstant(let instant): moodByTemplateID[instant.templateId]
+        case .pack, .library: nil
         }
     }
 

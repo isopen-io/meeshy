@@ -60,6 +60,18 @@ struct StickerShelfItemTests {
         #expect(moods.mood(of: .pack(slug: "tiers", item: Self.packItem)) == nil)
     }
 
+    @Test("un Instant de Mee prend l'humeur de son entrée du catalogue, comme un Mee")
+    func meeInstantMoodComesFromTheCatalogue() throws {
+        let instant = try #require(MeeInstantCatalog.sections.first?.instants.first)
+        let name = String(instant.templateId.dropFirst(MeeStickerCatalog.templatePrefix.count))
+        let moods = StickerShelfMoods(catalogue: [
+            Self.entry("meo.\(name)", pack: "meo", mood: "cool", instantData: "meteo", render: .mee),
+        ], order: ["cool"])
+
+        #expect(moods.mood(of: .meeInstant(instant)) == "cool")
+        #expect(moods.categories(of: [.meeInstant(instant)]) == ["cool"])
+    }
+
     @Test("les catégories d'un ensemble suivent l'ordre du catalogue, sans doublon, l'inconnue à la fin")
     func categoriesInCatalogueOrder() {
         let moods = StickerShelfMoods(catalogue: [], order: ["joie", "rire", "amour"])
