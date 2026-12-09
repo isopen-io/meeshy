@@ -55,6 +55,12 @@ final class ComposerKlipyGifTests: XCTestCase {
         XCTAssertEqual(pending.original?.data, Self.gif)
     }
 
+    /// Un GIF plus lourd que le plafond ne part pas : le téléchargement d'un média tiers reste borné.
+    func test_pendingSticker_fromAGifOverTheCeiling_doesNotLeave() {
+        let heavy = Self.gif + Data(count: KlipyGifPayload.maxBytes)
+        XCTAssertNil(KlipyGifPayload.pending(from: heavy))
+    }
+
     func test_pendingSticker_fromNonImageBytes_doesNotLeave() {
         XCTAssertNil(KlipyGifPayload.pending(from: Data("<html>".utf8)))
     }

@@ -144,6 +144,14 @@ nonisolated enum KernelPendingKeep {
         type != .location && file != nil
             && KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: viewerIsRegistered)
     }
+
+    /// Le fichier à garder, sous son nom d'origine, sinon celui de son fichier ; `nil` quand l'offre est absente.
+    static func file(type: MessageAttachment.AttachmentType, at url: URL?, originalName: String, mimeType: String?,
+                     viewerIsRegistered: Bool, kernelAvailable: Bool) -> KernelLocalFile? {
+        guard offers(type: type, file: url, viewerIsRegistered: viewerIsRegistered, kernelAvailable: kernelAvailable),
+              let url else { return nil }
+        return KernelLocalFile(url: url, name: originalName.isEmpty ? url.lastPathComponent : originalName, mimeType: mimeType)
+    }
 }
 
 extension AttachmentKind {

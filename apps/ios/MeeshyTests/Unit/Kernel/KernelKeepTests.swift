@@ -810,6 +810,20 @@ final class KernelKeepEverywhereTests: XCTestCase {
         XCTAssertFalse(KernelPendingKeep.offers(type: .location, file: file, viewerIsRegistered: true, kernelAvailable: true))
     }
 
+    /// La pièce gardée porte son nom d'origine, sinon celui de son fichier ; rien n'est rendu quand l'offre est absente.
+    func test_aPendingPiece_isKeptUnderItsOriginalName_elseItsFileName() {
+        let url = URL(fileURLWithPath: "/tmp/IMG_0001.jpg")
+        XCTAssertEqual(KernelPendingKeep.file(type: .image, at: url, originalName: "vacances.jpg", mimeType: "image/jpeg",
+                                              viewerIsRegistered: true, kernelAvailable: true),
+                       KernelLocalFile(url: url, name: "vacances.jpg", mimeType: "image/jpeg"))
+        XCTAssertEqual(KernelPendingKeep.file(type: .image, at: url, originalName: "", mimeType: nil,
+                                              viewerIsRegistered: true, kernelAvailable: true)?.name, "IMG_0001.jpg")
+        XCTAssertNil(KernelPendingKeep.file(type: .image, at: url, originalName: "a.jpg", mimeType: nil,
+                                            viewerIsRegistered: false, kernelAvailable: true))
+        XCTAssertNil(KernelPendingKeep.file(type: .location, at: url, originalName: "a.jpg", mimeType: nil,
+                                            viewerIsRegistered: true, kernelAvailable: true))
+    }
+
     func test_filesSource_footerSaysTheOriginalStaysWhereItWasTaken() {
         XCTAssertFalse(KernelKeepSource.files.footer.isEmpty)
         XCTAssertNotEqual(KernelKeepSource.files.footer, KernelKeepSource.gallery.footer)

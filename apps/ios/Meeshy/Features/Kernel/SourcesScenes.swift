@@ -232,7 +232,7 @@ struct SceneTile: View {
     static let sectionWidth: CGFloat = 84
 
     static func aspect(of kind: KernelService.SceneKind) -> CGFloat {
-        kind == .post ? 4.0 / 5.0 : 9.0 / 16.0
+        kind == .post ? 4.0 / 5.0 : SceneShape.aspect
     }
 
     static func dateLabel(_ media: KernelService.SceneMedia) -> String {

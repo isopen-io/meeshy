@@ -71,7 +71,7 @@ nonisolated struct ConversationSourceDisk: ConversationSourcePersisting {
     }
 
     @concurrent func save(_ items: [ConversationSourceView.Item], for key: ConversationSourceKey) async {
-        try? await Self.store.save(items, for: key.raw)
+        await bestEffort("conversationSourceDisk.store.save", category: .cache) { try await Self.store.save(items, for: key.raw) }
     }
 
     @concurrent func purge() async {

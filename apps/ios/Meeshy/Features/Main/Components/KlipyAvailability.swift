@@ -47,11 +47,13 @@ final class KlipyAvailability: ObservableObject {
 /// forme de message qui porte une référence KLIPY (reste du lot #22998).
 enum KlipyGifPayload {
     static let gifMimeType = "image/gif"
+    /// Le plafond d'un GIF choisi : un média tiers téléchargé en mémoire reste borné.
+    static let maxBytes = 15 * 1024 * 1024
 
     /// Les octets téléchargés deviennent un sticker en attente ; des octets qui ne sont pas un GIF ne partent pas
     /// étiquetés `image/gif`.
     static func pending(from data: Data) -> PendingSticker? {
-        guard isGif(data), let image = UIImage(data: data) else { return nil }
+        guard data.count <= maxBytes, isGif(data), let image = UIImage(data: data) else { return nil }
         return PendingSticker(image: image, sticker: nil,
                               original: StickerSendPipeline.OriginalFile(data: data, mimeType: gifMimeType))
     }
@@ -64,7 +66,8 @@ enum KlipyGifPayload {
     /// Le fichier GIF du média, chargé depuis le CDN de KLIPY.
     static func data(of media: KlipyMedia) async -> Data? {
         guard let (data, response) = try? await URLSession.shared.data(from: media.full.url),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
+              data.count <= maxBytes else { return nil }
         return data
     }
 

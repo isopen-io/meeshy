@@ -55,6 +55,7 @@ extension View {
 /// nouvelle requête est ignorée.
 @MainActor
 public final class StickerGifFeed: ObservableObject {
+    nonisolated deinit {}
     public enum State: Equatable { case idle, loading, loaded, empty, failed }
 
     @Published public private(set) var items: [KlipyMedia] = []

@@ -26,7 +26,7 @@ nonisolated struct SceneMediaDisk: SceneMediaPersisting {
     }
 
     @concurrent func save(_ items: [KernelService.SceneMedia], for key: String) async {
-        try? await Self.store.save(items.map(StoredSceneMedia.init), for: key)
+        await bestEffort("sceneMediaDisk.store.save", category: .cache) { try await Self.store.save(items.map(StoredSceneMedia.init), for: key) }
     }
 
     @concurrent func purge() async {

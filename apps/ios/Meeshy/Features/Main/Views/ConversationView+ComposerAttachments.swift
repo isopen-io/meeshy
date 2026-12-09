@@ -61,18 +61,11 @@ extension ConversationView {
         )
     }
 
-    /// « Ajouter au Kernel » d'une pièce en attente (#23117) : image, son, document ou vidéo dont le fichier est
-    /// sur l'appareil, pour un lecteur inscrit du fil qui a un Kernel. Absent sinon (un lieu, une pièce encore en préparation).
+    /// « Ajouter au Kernel » d'une pièce en attente (#23117), absent sinon (un lieu, une pièce encore en préparation).
     private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
-        let file = composerState.pendingMediaFiles[attachment.id]
-        guard KernelPendingKeep.offers(type: attachment.type, file: file, viewerIsRegistered: menuAuthority.viewer.isRegistered,
-                                       kernelAvailable: KernelEntryAvailability.isAvailable()),
-              let url = file else { return nil }
-        let name = attachment.originalName.isEmpty ? url.lastPathComponent : attachment.originalName
-        return {
-            HapticFeedback.light()
-            kernelKeepFiles = [KernelLocalFile(url: url, name: name, mimeType: attachment.mimeType)]
-        }
+        KernelPendingKeep.file(type: attachment.type, at: composerState.pendingMediaFiles[attachment.id], originalName: attachment.originalName,
+                               mimeType: attachment.mimeType, viewerIsRegistered: menuAuthority.viewer.isRegistered,
+                               kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { HapticFeedback.light(); kernelKeepFiles = [file] } }
     }
 
     /// Removes a staged attachment: drops it from the tray, deletes its temp
@@ -91,15 +84,7 @@ extension ConversationView {
         guard !gone.isEmpty else { return }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if pendingAudioPlayer.isPlaying { pendingAudioPlayer.stop() }
-            composerState.pendingAttachments.removeAll { gone.contains($0.id) }
-            composerState.preparingAttachments.removeAll { gone.contains($0.id) }
-            for id in gone {
-                if let url = composerState.pendingMediaFiles.removeValue(forKey: id) {
-                    try? FileManager.default.removeItem(at: url)
-                }
-                composerState.pendingThumbnails.removeValue(forKey: id)
-            }
-            composerState.kernelPieceIds.subtract(gone)
+            composerState.detach(gone).forEach { try? FileManager.default.removeItem(at: $0) }
         }
     }
 
