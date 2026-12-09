@@ -190,6 +190,12 @@ iOS lit les deux tables de combinaisons et les réunit en une : celle du catalog
 - Ce qui manque encore : la table des créateurs se relit en entier toutes les six heures (#23050).
 - Les sources : `StickerCombinationCenter` (`apps/ios/Meeshy/Features/Main/Services/`), `StickerCombinationStore.creators`, `StickerPackFilmStore` et `StickerFilmSources` (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/`), `StickerPackFilmView` (`packages/MeeshySDK/Sources/MeeshyUI/Story/`).
 
+### Garder un sticker reçu (iOS, #23113)
+
+Un sticker reçu se garde de deux façons : en favori (son identité : emoji, gabarit du catalogue, Mee) ou dans « Mes stickers » (son image, pour ce qu'on ne possède pas). **Les deux suivent la loi de sortie du message qui le porte.** Un sticker flouté, à flamme (à durée ou après lecture) ou à vue unique ne se garde pas : ni par le menu du message, ni par sa fiche. Le favori est refusé lui aussi, bien qu'il ne garde que l'identité du sticker : une flamme ne laisse rien derrière elle. Cette lecture est une décision de la session, à infirmer par le porteur (`apps/ios/decisions/2026-12-09-garder-un-sticker-suit-la-loi-de-sortie-de-son-message.md`).
+
+La fiche d'un sticker ne s'ouvre ni sous un voile ni depuis l'aperçu d'appui long, au toucher comme par VoiceOver. Ouverte sur un flou levé, elle se referme quand le flou revient, et son aperçu sort noir d'une capture quand la bulle sort noire. « Voir le pack » reste offert : il ne garde rien.
+
 ## L'animation
 
 - La fusion est un film à deux temps : une **entrée**, jouée une fois, où les deux moitiés se rejoignent, puis une **boucle**.

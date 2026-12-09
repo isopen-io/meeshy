@@ -217,39 +217,6 @@ final class ReceivedStickerTests: XCTestCase {
         XCTAssertGreaterThan(ReceivedSticker.doubleTapWindow, 0)
         XCTAssertLessThan(ReceivedSticker.doubleTapWindow, 0.5)
     }
-}
-
-/// Taille, ombre et flottement d'un sticker (#10630).
-@MainActor
-final class StickerFloatAndSizeTests: XCTestCase {
-
-    func test_stickerSide_isInTheTwoHundredToTwoTwentyRange() {
-        XCTAssertGreaterThanOrEqual(BubbleSticker.side, 200)
-        XCTAssertLessThanOrEqual(BubbleSticker.side, 220)
-    }
-
-    func test_stickerSide_isTheSharedConstant_twoHundred() {
-        XCTAssertEqual(BubbleSticker.side, 200)
-        XCTAssertEqual(FocalMetrics.Sticker.side, 140)
-    }
-
-    func test_focalSticker_keepsTheBubbleRatio() {
-        XCTAssertEqual(FocalMetrics.Sticker.side / BubbleSticker.side, 112.0 / 160.0, accuracy: 0.01)
-    }
-
-    func test_templateBox_isProportionalToTheSide() {
-        XCTAssertEqual(BubbleSticker.templateBox.height, BubbleSticker.side)
-        XCTAssertEqual(BubbleSticker.templateBox.width, BubbleSticker.side * 1.5)
-    }
-
-    func test_float_liftsWhenMotionAllowed() {
-        XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: true, reduceMotion: false), -StickerFloatLaw.lift)
-        XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: false, reduceMotion: false), 0)
-    }
-
-    func test_float_isCutByReduceMotion() {
-        XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: true, reduceMotion: true), 0)
-    }
 
     // MARK: - Garder un sticker suit la loi de sortie de son message (#23113)
 
@@ -317,5 +284,90 @@ final class StickerFloatAndSizeTests: XCTestCase {
             XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.unfavoriteSticker), nature)
             XCTAssertFalse(moreItems(ctx).contains(.unpinSticker), nature)
         }
+    }
+
+    // MARK: - Le câblage de la fiche (#23113)
+
+    private func code(_ relativePath: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        return AppSourceGuard.stripComments(try AppSourceGuard.text(at: root.appendingPathComponent(relativePath)))
+    }
+
+    /// La fiche lit le portillon de sortie de son hôte, et ses deux hôtes le posent : sans lui elle lit le
+    /// défaut, fermé. Son aperçu se rend dans la couche sécurisée quand la bulle d'origine y est.
+    func test_wiring_theSheetReadsTheExitGateItsHostsPost() throws {
+        let fiche = try code("Meeshy/Features/Main/Views/StickerSheetView.swift")
+        XCTAssertTrue(fiche.contains("keeps: exitGate.mayLeave()"))
+        XCTAssertTrue(fiche.contains("isCaptureShielded: isCaptureShielded"))
+        XCTAssertTrue(fiche.contains(".captureShield(isCaptureShielded)"))
+        XCTAssertTrue(try code("Meeshy/Features/Main/Views/ThemedMessageBubble.swift")
+            .contains(".contentExitGate(content.exitGate)"), "la bulle sticker pose le portillon de son message")
+        XCTAssertTrue(try code("Meeshy/Features/Focal/Row/FocalRow.swift")
+            .contains(".contentExitGate(content.exitGate)"), "la rangée plate pose le portillon de son message")
+    }
+
+    /// Le toucher et l'action d'accessibilité lisent la MÊME réponse, que le voile et l'aperçu d'appui long
+    /// ferment : une porte fermée au doigt ne reste pas ouverte à VoiceOver.
+    func test_wiring_theSheetOpensThroughOneAnswer_thatVeilAndPreviewClose() throws {
+        let fiche = try code("Meeshy/Features/Main/Views/StickerSheetView.swift")
+        XCTAssertTrue(fiche.contains("including: opens ? .all : .subviews"))
+        XCTAssertTrue(fiche.contains(".accessibilityAction { if opens { isPresented = true } }"))
+        XCTAssertFalse(fiche.contains("if isEnabled { isPresented = true }"))
+        let previews = ["Meeshy/Features/Main/Components/MessageOverlayMenu.swift": 1,
+                        "Meeshy/Features/Main/Views/MessageMenuPreviewContainer.swift": 1,
+                        "Meeshy/Features/Main/Views/ConversationRecentMessagesPreview.swift": 2]
+        try previews.forEach { path, mounts in
+            let closes = try code(path).components(separatedBy: ".environment(\\.stickerSheetOpens, false)").count - 1
+            XCTAssertEqual(closes, mounts, "\(path) : chaque aperçu ferme la fiche")
+        }
+        XCTAssertTrue(try code("Meeshy/Features/Focal/Row/FocalProtectedContent.swift")
+            .contains(".transformEnvironment(\\.stickerSheetOpens) { $0 = $0 && !isMasked }"),
+                      "le voile de la rangée plate ferme la fiche")
+    }
+
+    /// Les deux gestes du favori passent par celui qui relit la loi avant d'écrire.
+    func test_wiring_everyFavoriteGestureRereadsTheLaw() throws {
+        let sites = ["Meeshy/Features/Main/Views/ConversationView+MessageSheets.swift",
+                     "Meeshy/Features/Main/Components/MessageOverlayMenu+PrimaryActions.swift"]
+        try sites.forEach { site in
+            let source = try code(site)
+            XCTAssertTrue(source.contains("MessageStickerFavorite.toggle(of:"), site)
+            XCTAssertFalse(source.contains("MessageStickerFavorite.toggle(for:"), site)
+        }
+    }
+}
+
+/// Taille, ombre et flottement d'un sticker (#10630).
+@MainActor
+final class StickerFloatAndSizeTests: XCTestCase {
+
+    func test_stickerSide_isInTheTwoHundredToTwoTwentyRange() {
+        XCTAssertGreaterThanOrEqual(BubbleSticker.side, 200)
+        XCTAssertLessThanOrEqual(BubbleSticker.side, 220)
+    }
+
+    func test_stickerSide_isTheSharedConstant_twoHundred() {
+        XCTAssertEqual(BubbleSticker.side, 200)
+        XCTAssertEqual(FocalMetrics.Sticker.side, 140)
+    }
+
+    func test_focalSticker_keepsTheBubbleRatio() {
+        XCTAssertEqual(FocalMetrics.Sticker.side / BubbleSticker.side, 112.0 / 160.0, accuracy: 0.01)
+    }
+
+    func test_templateBox_isProportionalToTheSide() {
+        XCTAssertEqual(BubbleSticker.templateBox.height, BubbleSticker.side)
+        XCTAssertEqual(BubbleSticker.templateBox.width, BubbleSticker.side * 1.5)
+    }
+
+    func test_float_liftsWhenMotionAllowed() {
+        XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: true, reduceMotion: false), -StickerFloatLaw.lift)
+        XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: false, reduceMotion: false), 0)
+    }
+
+    func test_float_isCutByReduceMotion() {
+        XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: true, reduceMotion: true), 0)
     }
 }
