@@ -78,6 +78,8 @@ export const STICKER_INSTANT_DATA = [
   'sante',
   'jeu',
   'texte',
+  'pas',
+  'reference',
 ] as const;
 export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
 
@@ -216,3 +218,20 @@ export function stickerCatalogueAssetPath(entry: Pick<StickerCatalogueEntry, 'id
 }
 
 export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage): string => `${STICKER_CATALOGUE_ROOT}/${doc}.json`;
+
+/**
+ * LES TROIS TYPES DE STICKER (#23115) : tout sticker est `normal`, `instant`
+ * (il porte une donnée vivante — heure, lieu, météo, référence…) ou `duo`
+ * (une moitié ou la fusion d'un sticker à deux). Le type se CALCULE depuis
+ * l'entrée : le catalogue servi ne change pas de forme.
+ */
+export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
+export type StickerKind = (typeof STICKER_KINDS)[number];
+
+const STICKER_INSTANTS_PACK: StickerCataloguePackSlug = 'meeshy-instants';
+
+export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'f' | 'd' | 'u'>): StickerKind {
+  if (entry.d !== undefined || entry.f === STICKER_INSTANTS_PACK) return 'instant';
+  if (entry.u !== undefined) return 'duo';
+  return 'normal';
+}
