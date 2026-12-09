@@ -186,6 +186,31 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         )
     }
 
+    // MARK: - En-tête de la grille (P2, retour porteur § 20)
+
+    func test_header_notSelectingInConversation_showsNoSelectButton() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false), .none)
+    }
+
+    func test_header_selecting_showsTheSelectionBar() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true), .selectionBar)
+    }
+
+    func test_header_sheetConfirmedByHostVerb_showsNothing() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: true), .none)
+    }
+
+    // MARK: - Croix de la zone d'attachement (cible 44 pt)
+
+    func test_removeBadge_hitTarget_isAtLeast44Points() {
+        XCTAssertGreaterThanOrEqual(ComposerAttachmentRemoveBadge.hitTarget, 44)
+    }
+
+    func test_removeBadge_offset_keepsTheGlyphWhereItWas() {
+        let glyphCenterFromCorner = ComposerAttachmentRemoveBadge.hitTarget / 2 - ComposerAttachmentRemoveBadge.offset
+        XCTAssertEqual(glyphCenterFromCorner, ComposerAttachmentRemoveBadge.glyph / 2 - 5, accuracy: 0.01)
+    }
+
     // MARK: - Sélection de la grille
 
     func test_selection_activate_entersSelectionWithoutPickingAnything() {

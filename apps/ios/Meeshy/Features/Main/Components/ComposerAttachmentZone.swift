@@ -216,26 +216,35 @@ extension ComposerAttachmentTile where Control == EmptyView {
 // MARK: - ComposerAttachmentRemoveBadge
 // ============================================================================
 
-/// Le ✕ rouge posé sur le coin haut-droit d'une tuile.
+/// Le ✕ rouge posé sur le coin haut-droit d'une tuile. Le disque reste de
+/// 18 pt, mais la cible touchable fait 44 pt (dimension 5) ; le décalage garde
+/// le disque exactement là où il était dessiné.
 struct ComposerAttachmentRemoveBadge: View {
     let accessibilityLabel: String
     let action: () -> Void
 
+    nonisolated static let glyph: CGFloat = 18
+    nonisolated static let hitTarget: CGFloat = 44
+    nonisolated static let offset: CGFloat = (hitTarget - glyph) / 2 + 5
+
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                // Doctrine 82i : glyphe de suppression dans un cadre tap fixe 18×18 → figé.
+                // Doctrine 82i : glyphe de suppression dans un disque fixe 18×18 → figé.
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(Color.white)
-                .frame(width: 18, height: 18)
+                .frame(width: Self.glyph, height: Self.glyph)
                 .background(
                     Circle()
                         .fill(MeeshyColors.error)
                         .shadow(color: MeeshyColors.error.opacity(0.4), radius: 3, y: 1)
                 )
+                .frame(width: Self.hitTarget, height: Self.hitTarget)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
-        .offset(x: 5, y: -5)
+        .offset(x: Self.offset, y: -Self.offset)
     }
 }
 
