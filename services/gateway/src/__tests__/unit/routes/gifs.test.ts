@@ -7,7 +7,7 @@
 import { describe, it, expect } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 
-import { gifsRoutes } from '../../../routes/gifs';
+import { gifProviderFromEnv, gifsRoutes } from '../../../routes/gifs';
 import { gifItemFromKlipy, klipyGifProvider, type GifProvider } from '../../../services/gifs/klipyGifs';
 
 const KEY = 'sk-klipy-secret';
@@ -145,5 +145,21 @@ describe('ce que le relais garde de la réponse amont', () => {
       fetch: (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
     });
     await expect(provider.trending({ page: 1 })).rejects.toMatchObject({ reason: 'timeout' });
+  });
+});
+
+describe('le relais lit la clé KLIPY de la plateforme web, la seule qui l’appelle (#23011)', () => {
+  const WEB_KEY = 'klipy-web-key-0123456789abcdef';
+
+  it('la clé web suffit à configurer le relais', () => {
+    expect(gifProviderFromEnv({ KLIPY_WEB_API_KEY: WEB_KEY })).not.toBeNull();
+  });
+
+  it('une variable sans plateforme ne configure rien : KLIPY_API_KEY n’existe pas', () => {
+    expect(gifProviderFromEnv({ KLIPY_API_KEY: WEB_KEY })).toBeNull();
+  });
+
+  it('la clé d’une autre plateforme ne configure pas le relais du web', () => {
+    expect(gifProviderFromEnv({ KLIPY_IOS_API_KEY: WEB_KEY, KLIPY_ANDROID_API_KEY: WEB_KEY })).toBeNull();
   });
 });
