@@ -136,9 +136,7 @@ struct ConversationComposerPickers: ViewModifier {
                 return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
                                                                   onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
             case .meeshy:
-                return ComposerBarSlot.erase(SourcesSheet(
-                    onPick: { onFileImport(.success($0)) },
-                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
+                return ComposerBarSlot.erase(SourcesSheet(onPick: { onFileImport(.success($0)) }))
             case .kernel:
                 return ComposerBarSlot.erase(MyKernelPage(
                     onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))

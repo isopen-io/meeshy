@@ -3,50 +3,44 @@ import MeeshyUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// L'espace Meeshy de l'onglet Meeshy du panneau d'ajout : trois origines.
-/// Scènes (mes stories, réels, publications), Conversations, Kernel. La pellicule a
-/// sa porte dans le (+) : l'espace ne la redouble pas (#22001).
+/// L'espace Meeshy de l'onglet Meeshy du panneau d'ajout : deux origines,
+/// Scènes (mes stories, réels, publications) et Conversations. Le Kernel est
+/// l'onglet « My Kernel » (`MyKernelPage`, #23087) : l'espace n'en garde plus ni
+/// origine ni coffre (#23117). La pellicule a sa porte dans le (+) : l'espace
+/// ne la redouble pas (#22001).
 /// Il n'est monté qu'EN LIGNE, sans barre de navigation : l'ancienne feuille
 /// modale « Sources » est retirée (#22456, écran F) ; « Parcourir… » reste la
 /// seule feuille du système. Chaque choix arrive à l'hôte sous forme de fichiers
 /// temporaires prêts à joindre ; l'hôte les fait passer par son pipeline habituel.
 struct SourcesSheet: View {
     enum Source: String, CaseIterable, Identifiable {
-        case scenes, conversations, kernel
+        case scenes, conversations
         var id: String { rawValue }
         var title: String {
             switch self {
             case .scenes: return String(localized: "sources.scenes", defaultValue: "Scènes")
             case .conversations: return String(localized: "sources.conversations", defaultValue: "Conversations")
-            case .kernel: return String(localized: "sources.kernel", defaultValue: "Kernel")
             }
         }
     }
 
     let onPick: ([URL]) -> Void
-    /// Un élément du Kernel part EN MÉMOIRE : rien n'est écrit en clair ici.
-    let onKernelPick: (KernelPickedItem) -> Void
-    @StateObject private var kernel = KernelVaultModel()
     @State private var source: Source = .scenes
+    /// « Ajouter au Kernel » des scènes suit la loi de l'entrée des réglages : serveur ET client.
     @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
     @State private var importingFiles = false
     /// La puce de l'onglet Meeshy (#22448) : posée, le panneau porte les filtres et la page ses sections.
     @Environment(\.composerMeeshyFilter) private var meeshyFilter
 
-    private var sources: [Source] {
-        KernelEntryAvailability.sources(kernelVerdict, hasClient: kernel.isAvailable)
-    }
+    private var hasKernelClient: Bool { KernelOpaqueProvider.isEmbedded }
 
     var body: some View {
         chrome
             .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { delivery.files(urls) }
             }
-            .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
+            .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: hasKernelClient) }
             .task(id: meeshyFilter) { if let meeshyFilter { source = meeshyFilter.source } }
-            // Sortir de l'onglet Kernel ou de la page du panneau, c'est sortir du Kernel.
-            .adaptiveOnChange(of: source) { previous, _ in if previous == .kernel { kernel.leave() } }
-            .onDisappear { kernel.leave() }
     }
 
     /// La puce posée, le panneau porte les filtres et la page ses sections ; sans puce, l'origine se choisit ici.
@@ -73,7 +67,7 @@ struct SourcesSheet: View {
 
     private var sourcePicker: some View {
         Picker(String(localized: "sources.title", defaultValue: "Sources"), selection: $source) {
-            ForEach(sources) { Text($0.title).tag($0) }
+            ForEach(Source.allCases) { Text($0.title).tag($0) }
         }
         .pickerStyle(.segmented)
     }
@@ -81,27 +75,19 @@ struct SourcesSheet: View {
     @ViewBuilder private var content: some View {
         switch source {
         case .scenes: SceneSourceView(onPick: delivery.files, exits: exits,
-                                      kernelVerdict: kernelVerdict, hasKernelClient: kernel.isAvailable)
-        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits)
-        case .kernel: kernelRoot
+                                      kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
+        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits,
+                                                    kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
         }
     }
 
-    private var kernelRoot: some View {
-        KernelRootView(model: kernel, mode: delivery.kernelMode,
-                       onLeave: delivery.leaveKernel)
-            // #22450 — le panneau garde la page montée : quitter l'onglet, c'est quitter le Kernel.
-            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
-    }
-
-    /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille. Le Kernel est
-    /// l'onglet My Kernel (`MyKernelPage`), aucune puce de l'espace n'y mène.
+    /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille.
     @ViewBuilder private func spaceContent(_ filter: MeeshySpaceFilter) -> some View {
         switch filter.source {
         case .scenes: SceneSourceView(onPick: delivery.files, exits: exits, kinds: filter.sceneKinds, layout: .sections,
-                                      kernelVerdict: kernelVerdict, hasKernelClient: kernel.isAvailable)
-        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits, family: filter, inlineField: true)
-        case .kernel: kernelRoot
+                                      kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
+        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits, family: filter, inlineField: true,
+                                                    kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)
         }
     }
 
@@ -111,31 +97,19 @@ struct SourcesSheet: View {
 
     /// Un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
     private var delivery: SourcesDelivery {
-        SourcesDelivery(onPick: onPick, onKernelPick: onKernelPick, show: { source = $0 })
+        SourcesDelivery(onPick: onPick)
     }
 }
 
-/// Ce que la feuille remet à son hôte. Un élément du Kernel part EN MÉMOIRE par
-/// `onKernelPick`, jamais comme fichier par `onPick` (#22449) ; « Annuler » du
-/// Kernel (N5) revient aux Scènes sans fermer l'hôte.
+/// Ce que l'espace remet à son hôte : des fichiers prêts à joindre, jamais une liste vide. Rien du Kernel ne
+/// passe ici : ses éléments partent EN MÉMOIRE depuis l'onglet My Kernel (#22449).
 struct SourcesDelivery {
     let onPick: ([URL]) -> Void
-    let onKernelPick: (KernelPickedItem) -> Void
-    let show: (SourcesSheet.Source) -> Void
 
     func files(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         onPick(urls)
     }
-
-    func kernelItem(_ item: KernelPickedItem) {
-        onKernelPick(item)
-    }
-
-    func leaveKernel() { show(.scenes) }
-
-    /// Le Kernel de la feuille CHOISIT, et son élément part en mémoire.
-    var kernelMode: KernelRootView.Mode { .pick(exit: KernelExitNotice(), kernelItem) }
 }
 
 // MARK: - Ce que la feuille montre, selon ce qu'elle sait (#22098)
@@ -470,18 +444,30 @@ struct SourcesJoinProgress: View {
     }
 }
 
-/// **L'onglet My Kernel** (#23087) : le Kernel seul, déverrouillage et coffre, monté EN LIGNE dans le panneau.
-/// Un élément choisi part EN MÉMOIRE (`onKernelPick`, #22449) ; quitter la page ou l'onglet, c'est quitter le
-/// Kernel (#22450), et « Annuler » le referme sans fermer le panneau.
+/// **L'onglet My Kernel** (#23087, #23117) : le Kernel seul, déverrouillage et coffre, monté EN LIGNE dans le
+/// panneau. Aucune porte vers la Galerie ni l'app Fichiers : on y ajoute par l'appui long « Ajouter au Kernel »
+/// des autres navigations. Un élément choisi part EN MÉMOIRE (`onKernelPick`, #22449). Quitter la page ou
+/// l'onglet, c'est quitter le Kernel (#22450) ; « Sortir » (et « Annuler » du pavé) verrouille PUIS rend
+/// l'onglet d'où l'on venait, sans fermer le panneau.
 struct MyKernelPage: View {
     let onKernelPick: (KernelPickedItem) -> Void
     @StateObject private var kernel = KernelVaultModel()
+    @Environment(\.composerPanelReturn) private var panelReturn
+
+    /// Choisir : l'élément, déchiffré en mémoire, part vers l'hôte après l'avertissement S7.
+    static func mode(onKernelPick: @escaping (KernelPickedItem) -> Void) -> KernelRootView.Mode {
+        .pick(exit: KernelExitNotice(), onKernelPick)
+    }
 
     var body: some View {
-        KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), onKernelPick),
-                       onLeave: { kernel.leave() })
+        KernelRootView(model: kernel, mode: Self.mode(onKernelPick: onKernelPick), onLeave: leave)
             .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
             .frame(maxHeight: .infinity)
             .onDisappear { kernel.leave() }
+    }
+
+    private func leave() {
+        kernel.leave()
+        panelReturn?()
     }
 }

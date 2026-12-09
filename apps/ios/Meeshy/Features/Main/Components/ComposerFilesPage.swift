@@ -210,6 +210,8 @@ struct ComposerFilesPage: View {
     let onBrowse: () -> Void
 
     @ObservedObject private var model: ComposerRecentFilesModel
+    /// « Ajouter au Kernel » à l'appui long (#23117) : la copie locale se range selon son type, puis s'efface.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
     init(wiring: ComposerFilesWiring, filter: ComposerFilesFilter, tint: Color = MeeshyColors.brandPrimary,
          onBrowse: @escaping () -> Void) {
@@ -221,7 +223,9 @@ struct ComposerFilesPage: View {
     }
 
     var body: some View {
-        content.task { await model.load() }
+        content
+            .task { await model.load() }
+            .mediaSaveFlow(kernelKeep)
     }
 
     @ViewBuilder
@@ -245,6 +249,7 @@ struct ComposerFilesPage: View {
 
     private func list(_ shown: [ShareableFileAttachment]) -> some View {
         let marks = ComposerFilesShelf.marks(for: shown)
+        let offered = KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: MeeshySpacing.sm) {
@@ -253,6 +258,7 @@ struct ComposerFilesPage: View {
                                         meta: ComposerFileMeta.text(for: file, me: wiring.me),
                                         tone: ComposerFileRow.tone(for: file),
                                         isPreparing: model.preparing == file.attachmentId) { pick(file) }
+                            .contextMenu { KernelKeepMenuButton(action: offered ? { keep(file) } : nil) }
                             .id(file.attachmentId)
                     }
                 }
@@ -271,6 +277,18 @@ struct ComposerFilesPage: View {
                 }, tint: tint)
                 .padding(.vertical, MeeshySpacing.sm)
             }
+        }
+    }
+
+    /// La copie que poserait « joindre » (cache audio d'abord, sinon une adresse fraîche), gardée puis effacée avec
+    /// son dossier.
+    private func keep(_ file: ShareableFileAttachment) {
+        HapticFeedback.light()
+        Task {
+            await kernelKeep.keepInKernel(fetching: {
+                guard let url = try? await ComposerFileCopier.copy(file) else { return nil }
+                return KernelLocalFile(url: url, name: file.name, mimeType: file.mimeType)
+            }, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
         }
     }
 

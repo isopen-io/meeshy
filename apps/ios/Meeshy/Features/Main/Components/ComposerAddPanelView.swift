@@ -113,6 +113,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
     /// sur la Galerie quand Récents est en sections (`galleryIsGrid`).
     @ViewBuilder let recents: () -> Recents
+    /// L'onglet quitté pour le courant : « Sortir » d'une page (My Kernel) y revient (#23117).
+    @State private var previousTab: ComposerDrawerTab?
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
     static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
@@ -209,6 +211,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 page(tab, stickers: stickers, tabs: tabs)
             }
         }
+        .adaptiveOnChange(of: selection) { old, _ in previousTab = old ?? seed.openingTab(among: tabs) }
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
@@ -234,6 +237,9 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
+            .environment(\.composerPanelReturn) {
+                selection = ComposerPanelReturn.target(leaving: tab, previous: previousTab, tabs: tabs)
+            }
     }
 
     private var shownMeeshyChip: ComposerMeeshyChip? {

@@ -37,6 +37,7 @@ extension ConversationView {
                 ComposerPlaceTile(place: place, onRemove: removePendingPlace)
             }
         }
+        .modifier(KernelLocalKeepPort(files: $kernelKeepFiles))
     }
 
     // MARK: - Attachment Preview Tile
@@ -52,11 +53,24 @@ extension ConversationView {
             player: pendingAudioPlayer,
             onTap: { handleAttachmentPreviewTap(attachment) },
             onRemove: { removePendingAttachment(attachment) },
+            onKeepInKernel: kernelKeepAction(for: attachment),
             onToggleAudio: {
                 PendingAudioPlayback(player: pendingAudioPlayer)
                     .toggle(attachmentId: attachment.id, fileURL: composerState.pendingMediaFiles[attachment.id])
             }
         )
+    }
+
+    /// « Ajouter au Kernel » d'une pièce en attente (#23117) : image, son, document ou vidéo dont le fichier est
+    /// sur l'appareil, pour un compte qui a un Kernel. Absent sinon (un lieu, une pièce encore en préparation).
+    private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
+        guard attachment.type != .location, let url = composerState.pendingMediaFiles[attachment.id],
+              KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered) else { return nil }
+        let name = attachment.originalName.isEmpty ? url.lastPathComponent : attachment.originalName
+        return {
+            HapticFeedback.light()
+            kernelKeepFiles = [KernelLocalFile(url: url, name: name, mimeType: attachment.mimeType)]
+        }
     }
 
     /// Removes a staged attachment: drops it from the tray, deletes its temp

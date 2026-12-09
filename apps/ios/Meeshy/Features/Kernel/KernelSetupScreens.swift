@@ -215,15 +215,15 @@ struct KernelSetupCategories: View {
     }
 }
 
-/// N2c — prêt : ce qui a été créé, les premiers ajouts.
+/// N2c — prêt : ce qui a été créé, et comment ajouter (#23117 : l'appui long
+/// « Ajouter au Kernel » des autres navigations, jamais une porte vers la
+/// pellicule ou l'app Fichiers depuis le Kernel).
 struct KernelSetupReady: View {
     let ownCount: Int
-    let onAdd: () -> Void
-    let onLater: () -> Void
+    let onOpen: () -> Void
 
     var body: some View {
-        KernelSetupPage(primary: KernelSetupCopy.addFirstFiles, onPrimary: onAdd,
-                        secondary: KernelSetupCopy.later, onSecondary: onLater) {
+        KernelSetupPage(primary: KernelSetupCopy.openKernel, onPrimary: onOpen) {
             Image(systemName: "checkmark").font(.title.weight(.bold)).foregroundStyle(MeeshyColors.success)
                 .frame(width: 72, height: 72)
                 .background(Circle().fill(MeeshyColors.success.opacity(0.2)))
@@ -240,6 +240,8 @@ struct KernelSetupReady: View {
             .padding(MeeshySpacing.mdPlus)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+            Text(KernelHomeCopy.addHint).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

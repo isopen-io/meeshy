@@ -16,6 +16,10 @@ struct ConversationSourceView: View {
     var family: MeeshySpaceFilter = .conversations
     /// En ligne, `.searchable` n'a pas de barre de navigation où se poser : la page porte son champ.
     var inlineField = false
+    /// « Ajouter au Kernel » à l'appui long (#23117) : la loi de l'entrée des réglages, apprise par la feuille.
+    var kernelVerdict: GatewayCapabilityVerdict = .unknown
+    var hasKernelClient = false
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
     @State private var query = ""
     @State private var phase: SourcesPhase<Item> = .loaded([])
     /// La requête (famille et nom) à laquelle répondent les médias servis.
@@ -77,6 +81,29 @@ struct ConversationSourceView: View {
         .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
         .task(id: searchKey) { await search(debounced: !query.trimmingCharacters(in: .whitespaces).isEmpty) }
         .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
+        .mediaSaveFlow(kernelKeep)
+    }
+
+    /// Un compte et un Kernel joignable, lus une fois par rendu — jamais par ligne.
+    private var offersKeep: Bool {
+        SceneSourceView.offersKeep(kernelVerdict: kernelVerdict, hasClient: hasKernelClient,
+                                   isRegistered: KernelEntryAvailability.accountIsRegistered)
+    }
+
+    /// Appui long : « Ajouter au Kernel ». Le fichier se télécharge (comme pour le joindre), se range selon son
+    /// type, puis sa copie s'efface.
+    private func keepAction(_ item: Item, offered: Bool) -> (() -> Void)? {
+        guard offered else { return nil }
+        return {
+            HapticFeedback.light()
+            Task {
+                await kernelKeep.keepInKernel(fetching: {
+                    let name = item.originalName ?? item.id
+                    guard let url = await SourceFiles.download(item.fileAddress, name: name) else { return nil }
+                    return KernelLocalFile(url: url, name: name, mimeType: item.mimeType)
+                }, discard: SourceFiles.discard)
+            }
+        }
     }
 
     @ViewBuilder private var results: some View {
@@ -91,8 +118,11 @@ struct ConversationSourceView: View {
                     .frame(maxHeight: .infinity, alignment: block.size == .compact ? .top : .center)
                     .padding(.top, block.size == .compact ? MeeshySpacing.lg : 0)
             case .content:
-                List(phase.items) { item in row(item) }
-                    .listStyle(.plain)
+                let offered = offersKeep
+                List(phase.items) { item in
+                    row(item).contextMenu { KernelKeepMenuButton(action: keepAction(item, offered: offered)) }
+                }
+                .listStyle(.plain)
             }
         }
     }

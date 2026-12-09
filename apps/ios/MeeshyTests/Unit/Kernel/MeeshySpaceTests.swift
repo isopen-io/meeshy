@@ -31,7 +31,7 @@ final class MeeshySpaceTests: XCTestCase {
     /// La puce Kernel a quitté l'espace : le Kernel est l'onglet « My Kernel » (#23087).
     func test_spaceFilters_carryNoKernelChip() {
         XCTAssertFalse(MeeshySpaceFilter.allCases.map(\.rawValue).contains("kernel"))
-        XCTAssertFalse(MeeshySpaceFilter.available(mediaLibrary: .unknown).map(\.source).contains(.kernel))
+        XCTAssertFalse(MeeshySpaceFilter.available(mediaLibrary: .unknown).map(\.source.rawValue).contains("kernel"))
     }
 
     func test_available_gatewayWithoutMediaLibrary_dropsEverySceneChip() {

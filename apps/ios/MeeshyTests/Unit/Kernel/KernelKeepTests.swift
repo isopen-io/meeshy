@@ -750,3 +750,123 @@ final class KernelKeepTests: XCTestCase {
         try XCTUnwrap(value, "rien n'est arrivé à la feuille", file: file, line: line)
     }
 }
+
+/// #23117 — « Ajouter au Kernel » à l'appui long, partout où un média ou un fichier se montre : Galerie, onglet
+/// Meeshy (fichiers déjà passés, médias et documents des conversations, scènes publication · réel · story) et
+/// chaque pièce en attente de la zone (donc ce que rendent l'app Fichiers et la photothèque). La catégorie se
+/// déduit du type, sans question : image, son, document, vidéo.
+@MainActor
+final class KernelKeepEverywhereTests: XCTestCase {
+
+    func test_aLocalFile_isFiledByItsType() {
+        let at = Date(timeIntervalSince1970: 1_000)
+        let cases: [(String, String?, KernelCategory)] = [
+            ("photo.jpg", "image/jpeg", .image),
+            ("note.m4a", "audio/mp4", .audio),
+            ("contrat.pdf", "application/pdf", .document),
+            ("clip.mp4", "video/mp4", .video),
+            ("chanson.mp3", nil, .audio),
+            ("film.mov", nil, .video),
+        ]
+        for (name, mime, category) in cases {
+            let file = KernelLocalFile(url: URL(fileURLWithPath: "/tmp/\(name)"), name: name, mimeType: mime)
+            let incoming = KernelIncoming.fromLocalFile(Data([0, 1, 2]), file: file, at: at)
+            XCTAssertEqual(incoming.category, category, name)
+            XCTAssertEqual(incoming.name, name, "le nom d'origine est gardé")
+            XCTAssertEqual(KernelKeepSource(incomingSource: incoming.source), .files)
+        }
+    }
+
+    func test_aLocalFile_withoutTypeNorExtension_saysItsTypeByItsBytes() {
+        let pdf = Data("%PDF-1.7".utf8)
+        let file = KernelLocalFile(url: URL(fileURLWithPath: "/tmp/sans-extension"), name: "sans-extension", mimeType: nil)
+        let incoming = KernelIncoming.fromLocalFile(pdf, file: file, at: Date())
+        XCTAssertEqual(incoming.mimeType, "application/pdf")
+        XCTAssertEqual(incoming.category, .document)
+    }
+
+    func test_filesSource_footerSaysTheOriginalStaysWhereItWasTaken() {
+        XCTAssertFalse(KernelKeepSource.files.footer.isEmpty)
+        XCTAssertNotEqual(KernelKeepSource.files.footer, KernelKeepSource.gallery.footer)
+    }
+
+    func test_coordinator_keepsPendingPieces_inOneSheet_filedByType() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = folder.appendingPathComponent("photo.jpg")
+        let pdf = folder.appendingPathComponent("contrat.pdf")
+        try Data([0xFF, 0xD8, 0xFF, 0xE0]).write(to: image)
+        try Data("%PDF-1.7".utf8).write(to: pdf)
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+
+        await coordinator.keepInKernel(localFiles: [
+            KernelLocalFile(url: image, name: "photo.jpg", mimeType: "image/jpeg"),
+            KernelLocalFile(url: pdf, name: "contrat.pdf", mimeType: nil),
+        ])
+
+        let batch = try XCTUnwrap(coordinator.kernelBatch, "la feuille G6 s'ouvre")
+        XCTAssertEqual(batch.items.map(\.category), [.image, .document])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "une pièce en attente reste dans la zone")
+    }
+
+    func test_coordinator_aFetchedCopy_isKept_thenItsTemporaryIsErased() async throws {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-son.m4a")
+        try Data([1, 2, 3]).write(to: temporary)
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+
+        await coordinator.keepInKernel(fetching: { KernelLocalFile(url: temporary, name: "son.m4a", mimeType: "audio/mp4") })
+
+        XCTAssertEqual(coordinator.kernelBatch?.items.map(\.category), [.audio])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "la copie téléchargée ne reste pas en clair")
+    }
+
+    func test_coordinator_aFetchThatFails_opensNothing_andSaysIt() async {
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        await coordinator.keepInKernel(fetching: { nil })
+        XCTAssertNil(coordinator.kernelBatch)
+        XCTAssertNotNil(coordinator.lastOutcome)
+    }
+
+    func test_coordinator_withAClosedGate_keepsNothing() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+        try Data([0xFF, 0xD8, 0xFF]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let coordinator = MediaSaveCoordinator()
+        await coordinator.keepInKernel(localFiles: [KernelLocalFile(url: file, name: "a.jpg", mimeType: "image/jpeg")])
+        XCTAssertNil(coordinator.kernelBatch)
+    }
+
+    /// Chaque surface qui montre un média ou un fichier porte l'appui long « Ajouter au Kernel ».
+    func test_everySurfaceShowingAMediaOrAFile_offersAddToKernelOnLongPress() throws {
+        let surfaces: [(String, String)] = [
+            ("Features/Main/Components/RecentMediaStrip.swift", "keepInKernel("),
+            ("Features/Kernel/SourcesScenes.swift", "KernelKeepMenuButton {"),
+            ("Features/Kernel/SourcesConversations.swift", "KernelKeepMenuButton("),
+            ("Features/Main/Components/ComposerFilesPage.swift", "KernelKeepMenuButton("),
+            ("Features/Main/Views/ConversationPendingAttachmentTile.swift", "KernelKeepMenuButton(action: onKeepInKernel)"),
+            ("Features/Main/Views/ConversationView+ComposerAttachments.swift", "onKeepInKernel:"),
+        ]
+        for (path, marker) in surfaces {
+            let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(source.contains(marker), "\(path) n'offre pas « Ajouter au Kernel »")
+        }
+    }
+
+    /// Une scène se garde quel que soit son genre : publication, réel, story passent par la même porte.
+    func test_scenes_everyKind_reachesTheSameKeep() throws {
+        let scenes = try String(contentsOf: Self.app.appendingPathComponent("Features/Kernel/SourcesScenes.swift"), encoding: .utf8)
+        let menu = try XCTUnwrap(scenes.range(of: "private func kernelMenu(for media: KernelService.SceneMedia)"))
+        let rest = scenes[menu.lowerBound...]
+        let end = try XCTUnwrap(rest.range(of: "\n    }\n"))
+        let body = String(rest[..<end.lowerBound])
+        XCTAssertTrue(body.contains("KernelKeepMenuButton"))
+        XCTAssertFalse(body.contains("kind") || body.contains("Kind"), "aucun genre de scène n'est exclu de « Ajouter au Kernel »")
+    }
+
+    private static var app: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+    }
+}
