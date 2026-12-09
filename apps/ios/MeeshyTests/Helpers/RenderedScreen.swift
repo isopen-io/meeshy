@@ -252,6 +252,19 @@ final class RenderedScreen {
         labels.contains { $0.contains(fragment) }
     }
 
+    /// Active le premier élément posé qui ANNONCE exactement ce libellé, comme
+    /// le double toucher de VoiceOver : le bouton joue son action, sans
+    /// coordonnées d'écran. `false` si rien ne l'annonce avant `borne`.
+    @discardableResult
+    func activate(labeled libelle: String, borne: TimeInterval = 5) -> Bool {
+        var cible: NSObject?
+        _ = RenderedScreen.attendre(borne: borne) {
+            cible = RenderedScreen.objets(racine).first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }
+            return cible != nil
+        }
+        return cible?.accessibilityActivate() ?? false
+    }
+
     // MARK: - La descente
 
     /// Les éléments d'accessibilité d'un objet — la liste explicite quand elle
@@ -263,8 +276,26 @@ final class RenderedScreen {
         return (0..<compte).compactMap { objet.accessibilityElement(at: $0) as? NSObject }
     }
 
-    private static func noeuds(_ objet: NSObject, profondeur: Int = 0) -> [Node] {
+    /// Tous les objets de l'arbre, éléments d'accessibilité et sous-vues, dans l'ordre de l'arbre.
+    private static func objets(_ objet: NSObject, profondeur: Int = 0) -> [NSObject] {
         guard profondeur < 60 else { return [] }
+        var trouves = [objet]
+        for element in elements(de: objet) {
+            trouves.append(contentsOf: objets(element, profondeur: profondeur + 1))
+        }
+        if let vue = objet as? UIView {
+            for sous in vue.subviews {
+                trouves.append(contentsOf: objets(sous, profondeur: profondeur + 1))
+            }
+        }
+        return trouves
+    }
+
+    private static func noeuds(_ objet: NSObject) -> [Node] {
+        objets(objet).map(noeud(de:))
+    }
+
+    private static func noeud(de objet: NSObject) -> Node {
         // Les éléments que SwiftUI synthétise ne DÉCLARENT pas
         // `UIAccessibilityIdentification` : le cast échouait en silence et rendait
         // `nil` pour tout l'arbre, alors que les objets répondent bien au
@@ -277,16 +308,7 @@ final class RenderedScreen {
             ?? (objet.responds(to: Selector(("accessibilityIdentifier")))
                 ? objet.value(forKey: "accessibilityIdentifier") as? String
                 : nil)
-        var trouves = [Node(identifier: identifier, label: objet.accessibilityLabel, frame: cadre(de: objet))]
-        for element in elements(de: objet) {
-            trouves.append(contentsOf: noeuds(element, profondeur: profondeur + 1))
-        }
-        if let vue = objet as? UIView {
-            for sous in vue.subviews {
-                trouves.append(contentsOf: noeuds(sous, profondeur: profondeur + 1))
-            }
-        }
-        return trouves
+        return Node(identifier: identifier, label: objet.accessibilityLabel, frame: cadre(de: objet))
     }
 
     private static func cadre(de objet: NSObject) -> CGRect {
