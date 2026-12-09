@@ -22,6 +22,8 @@ struct ComposerLanguageMenu: View {
             ComposerLanguagePillLabel(flag: current.flag, code: current.code)
                 .adaptiveLiquidGlass(in: Capsule(), tint: glassTint)
                 .foregroundColor(tint)
+                .frame(minHeight: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(String(localized: "a11y.composer.language", defaultValue: "Langue du message", bundle: .main))
         .accessibilityValue(current.name)

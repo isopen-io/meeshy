@@ -5,7 +5,10 @@
 #
 #   bash packages/KernelOpaque/scripts/build-kernel-opaque-xcframework.sh <dossier de sortie>
 #
-# Imprime « checksum: … » : la somme à reporter dans Package.swift.
+# Imprime « checksum: … ». Seule la somme imprimée par le job de la CI qui
+# PUBLIE la release se reporte dans Package.swift : la construction n'est pas
+# reproductible d'un Xcode à l'autre, une somme du poste ne vaut que pour la
+# recette locale (kernel-local.sh).
 set -euo pipefail
 
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -14,6 +17,14 @@ CRATE="$HERE/rust"
 export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$CRATE/target}"
 TARGET_DIR="$CARGO_TARGET_DIR"
+# uniffi-bindgen lit `cargo metadata` depuis le dossier courant : sans ce cd,
+# lancé depuis la racine du dépôt, il rend « could not find Cargo.toml ».
+cd "$CRATE"
+# La chaîne est ÉPINGLÉE par rust/rust-toolchain.toml ; un cargo hors rustup
+# (Homebrew) l'ignore en silence et construirait sur une autre version.
+PINNED=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+ACTUAL=$(rustc --version | cut -d' ' -f2)
+[ "$ACTUAL" = "$PINNED" ] || { echo "build-kernel-opaque: rustc $ACTUAL au lieu de $PINNED (rust-toolchain.toml) — mettre ~/.cargo/bin (rustup) en tête du PATH" >&2; exit 1; }
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
 
 TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios)
@@ -23,7 +34,8 @@ done
 
 # La liaison Swift est générée depuis la bibliothèque HÔTE (métadonnées UniFFI identiques).
 cargo build --manifest-path "$CRATE/Cargo.toml" --release --lib
-HOST_LIB=$(ls "$TARGET_DIR/release/libkernel_opaque_ffi.dylib" "$TARGET_DIR/release/libkernel_opaque_ffi.so" 2>/dev/null | head -1)
+HOST_LIB=$(ls "$TARGET_DIR/release/libkernel_opaque_ffi.dylib" "$TARGET_DIR/release/libkernel_opaque_ffi.so" 2>/dev/null | head -1 || true)
+[ -n "$HOST_LIB" ] || { echo "build-kernel-opaque: bibliothèque hôte introuvable dans $TARGET_DIR/release" >&2; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cargo run --manifest-path "$CRATE/Cargo.toml" --release --bin uniffi-bindgen -- \

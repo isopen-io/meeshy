@@ -38,7 +38,9 @@ let ffi: Target = hasLocalFFI
     : .binaryTarget(
         name: "KernelOpaqueFFI",
         url: "https://github.com/isopen-io/meeshy/releases/download/kernel-opaque-ffi-v0.1.0/KernelOpaqueFFI.xcframework.zip",
-        // À remplacer par la ligne « checksum: » du workflow kernel-opaque-ffi.yml.
+        // À remplacer par la somme du RÉSUMÉ du job qui a publié la release
+        // (kernel-opaque-ffi.yml), jamais par une somme construite sur un poste :
+        // la construction n'est pas reproductible d'un Xcode à l'autre.
         checksum: "0000000000000000000000000000000000000000000000000000000000000000"
     )
 
