@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -229,10 +230,7 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: box.minX + 1, y: box.minY + 1)))
     }
 
-    func test_removeTarget_box_is44PointsAndCoversTheFaceOnlyUnderTheDisk() {
-        let box = ComposerAttachmentRemoveTarget.box
-        XCTAssertGreaterThanOrEqual(box.width, 44)
-        XCTAssertGreaterThanOrEqual(box.height, 44)
+    func test_removeTarget_touchableRects_coverTheFaceOnlyUnderTheDisk() {
         let underDisk = ComposerAttachmentRemoveTarget.glyphRect.intersection(ComposerAttachmentRemoveTarget.face)
         for rect in ComposerAttachmentRemoveTarget.touchableRects {
             let overFace = rect.intersection(ComposerAttachmentRemoveTarget.face)
@@ -240,9 +238,8 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         }
     }
 
-    func test_removeTarget_neverRisesAboveTheZoneNorReachesTheNextTile() {
+    func test_removeTarget_neverReachesTheNextTile() {
         let box = ComposerAttachmentRemoveTarget.box
-        XCTAssertGreaterThanOrEqual(box.minY, -ComposerAttachmentRemoveTarget.topRoom, "le haut de la cible serait coupé par la zone")
         let nextFaceMinX = ComposerAttachmentRemoveTarget.labelWidth + ComposerAttachmentRemoveTarget.rowSpacing
         XCTAssertLessThanOrEqual(box.maxX, nextFaceMinX, "la cible volerait les touchers de la tuile suivante")
     }
@@ -371,13 +368,36 @@ final class RecentMediaBadgeTests: XCTestCase {
 @MainActor
 final class RecentMediaHeaderAndRemoveTargetRenderTests: XCTestCase {
 
-    func test_selectButton_rendered_isOnScreen() throws {
+    /// Décision 12 : l'en-tête que la grille monte rend « Sélectionner » pour
+    /// une Galerie en conversation, accès accordé et médias montrés — la loi
+    /// ET la vue qui la rend, pas le bouton seul.
+    func test_headerBar_conversationGalleryWithMedia_rendersTheSelectButton() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: true)
         let screen = RenderedScreen(
-            VStack { RecentMediaSelectButton(accentColor: "6366F1", horizontalPadding: 12, action: {}); Spacer() },
+            VStack {
+                RecentMediaStripHeaderBar(header: header, accentColor: "6366F1", horizontalPadding: 12, onSelect: {},
+                                          selectionBar: { Text("barre") })
+                Spacer()
+            },
             size: CGSize(width: 402, height: 200), hostSafeArea: false)
         defer { screen.dismount() }
 
-        XCTAssertNotNil(screen.frame(of: RecentMediaSelectButton.identifier, borne: 5))
+        XCTAssertNotNil(screen.frame(of: RecentMediaSelectButton.identifier, borne: 5), "« Sélectionner » absent : \(screen.identifiers)")
+    }
+
+    func test_headerBar_selecting_rendersTheSelectionBarInstead() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, gridShown: true)
+        let screen = RenderedScreen(
+            VStack {
+                RecentMediaStripHeaderBar(header: header, accentColor: "6366F1", horizontalPadding: 12, onSelect: {},
+                                          selectionBar: { Text("barre de sélection") })
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 200), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.says("barre de sélection"))
+        XCTAssertNil(screen.node(RecentMediaSelectButton.identifier))
     }
 
     func test_removeBadge_rendered_sitsExactlyOnItsTargetBox() throws {
@@ -403,6 +423,9 @@ final class RecentMediaHeaderAndRemoveTargetRenderTests: XCTestCase {
         XCTAssertEqual(remove.minY, expected.minY, accuracy: 0.5, "croix \(remove), attendu \(expected)")
         XCTAssertEqual(remove.width, expected.width, accuracy: 0.5)
         XCTAssertEqual(remove.height, expected.height, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(remove.minY, 0, "le haut de la cible déborde de la zone")
+        XCTAssertGreaterThanOrEqual(remove.width, 44)
+        XCTAssertGreaterThanOrEqual(remove.height, 44)
+        let zone = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.zoneIdentifier, borne: 5))
+        XCTAssertGreaterThanOrEqual(remove.minY, zone.minY - 0.5, "le haut de la cible \(remove) sort de la zone \(zone)")
     }
 }

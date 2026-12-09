@@ -34,6 +34,8 @@ struct ComposerAttachmentZone<Content: View>: View {
             .padding(.vertical, ComposerAttachmentRemoveTarget.topRoom)
         }
         .frame(height: Self.height)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(ComposerAttachmentRemoveTarget.zoneIdentifier)
         .background(
             RoundedRectangle(cornerRadius: MeeshyRadius.lg)
                 .fill(theme.surfaceGradient(tint: accentColor))
@@ -227,6 +229,7 @@ extension ComposerAttachmentTile where Control == EmptyView {
 nonisolated enum ComposerAttachmentRemoveTarget {
     static let tileIdentifier = "composer.attachment.tile"
     static let removeIdentifier = "composer.attachment.remove"
+    static let zoneIdentifier = "composer.attachment.zone"
 
     static let glyph: CGFloat = 18
     /// Le disque déborde de la tuile de 5 pt en haut et à droite.

@@ -40,10 +40,10 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(recorder.detents.last, .large)
     }
 
-    /// La bienvenue N0 laisse le panneau où il est.
+    /// La bienvenue N0 (l'état d'un assistant neuf, avant « Commencer ») laisse le panneau où il est.
     func test_setupView_welcomeUnderThePanel_leavesThePanelWhereItIs() throws {
         let model = try Self.setupModel()
-        model.beginSetup()
+        XCTAssertEqual(model.setupFlow.step, .welcome)
         XCTAssertNil(model.setupFlow.stepNumber)
         let recorder = DetentRecorder()
 
@@ -368,11 +368,110 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertNotNil(KernelUnlockView.remaining(line))
     }
 
-    func test_lockLine_hostRereadFurther_winsOverAnOlderFailure() {
-        let older = Self.lockInfo(failures: 1)
+    func test_lockLine_withoutAFailureAnswer_isTheHost() {
         let host = Self.lockInfo(failures: 2)
-        XCTAssertEqual(KernelUnlockView.lockLine(host: host, lastFailure: older), host)
         XCTAssertEqual(KernelUnlockView.lockLine(host: host, lastFailure: nil), host)
+    }
+
+    // MARK: - N3 / N5 rendus : ce que l'écran dit après un code faux
+
+    /// Un code faux, puis une relecture de l'état qui échoue (réseau) : l'alerte
+    /// dit le code faux, le sous-titre garde les essais rendus par l'échec.
+    func test_unlockView_wrongCodeThenStatusReadFails_showsWrongAndTheRemainingAttempts() async throws {
+        let (model, service) = try await Self.lockedModel()
+        await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
+        await service.failStatusReads()
+        let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        try await Self.typeCode(on: screen)
+
+        let wrong = try XCTUnwrap(KernelUnlockView.warning(for: .wrong(Self.lockInfo(failures: 1))))
+        let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
+        let shown = await Self.waitUntil { screen.says(wrong) && screen.says(remaining) }
+        XCTAssertTrue(shown, "après un code faux, l'écran dit : \(screen.labels)")
+    }
+
+    /// N5 : l'échec annonce que le prochain détruit, la relecture échoue —
+    /// le dernier avertissement paraît quand même, avant tout nouvel essai.
+    func test_unlockView_failureSaysNextDestroysButHostIsStale_showsTheFinalWarning() async throws {
+        let (model, service) = try await Self.lockedModel()
+        XCTAssertFalse(model.lockInfo.nextFailureDestroys)
+        await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 9, before: 1, nextFailureDestroys: true))
+        await service.failStatusReads()
+        let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        try await Self.typeCode(on: screen)
+
+        let warned = await Self.waitUntil { screen.node(KernelFinalWarningView.identifier) != nil }
+        XCTAssertTrue(warned, "le dernier avertissement manque : \(screen.identifiers)")
+    }
+
+    /// Une relecture qui aboutit fait foi, même revenue au même état que l'hôte
+    /// (compteur remis à zéro ailleurs) : l'ancien échec ne s'affiche plus.
+    func test_unlockView_afterAFailure_aSuccessfulReread_dropsTheStaleRemainingLine() async throws {
+        let (model, service) = try await Self.lockedModel()
+        await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
+        await service.failStatusReads()
+        let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
+        defer { screen.dismount() }
+        try await Self.typeCode(on: screen)
+        let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
+        let failed = await Self.waitUntil { screen.says(remaining) }
+        XCTAssertTrue(failed)
+
+        await service.failStatusReads(false)
+        await model.refresh()
+
+        let dropped = await Self.waitUntil { !screen.says(remaining) }
+        XCTAssertTrue(dropped, "l'échec périmé reste affiché : \(screen.labels)")
+    }
+
+    private struct UnlockHarness: View {
+        @ObservedObject var model: KernelVaultModel
+
+        var body: some View {
+            KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
+        }
+    }
+
+    private static func lockedModel() async throws -> (KernelVaultModel, MockKernelService) {
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        return (model, service)
+    }
+
+    private static func typeCode(on screen: RenderedScreen) async throws {
+        for digit in ["1", "2", "3", "4", "5", "6"] {
+            XCTAssertTrue(screen.activate(labeled: digit), "touche \(digit) introuvable : \(screen.labels)")
+            try await Task.sleep(for: .milliseconds(60))
+        }
+    }
+
+    private static func waitUntil(_ timeout: TimeInterval = 5, _ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
+    /// La ligne que le modèle sert pour un échec rendu par le serveur.
+    private static func served(failures: Int, before: Int) -> KernelLockInfo {
+        let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: failures)
+        return KernelLockInfo(failures: failures, attemptsBeforeNextConsequence: before,
+                              nextConsequenceIsDestroy: plan.consequence == .destroy, nextPause: plan.lockFor,
+                              nextFailureDestroys: false)
+    }
+
+    private static func unlockFailure(failures: Int, before: Int, nextFailureDestroys: Bool) throws -> KernelUnlockFailure {
+        let json = """
+        {"consecutiveFailures":\(failures),"destroyed":false,"attemptsBeforeNextConsequence":\(before),"nextFailureDestroys":\(nextFailureDestroys)}
+        """
+        return try decoder.decode(KernelUnlockFailure.self, from: Data(json.utf8))
     }
 
     private static func lockInfo(failures: Int) -> KernelLockInfo {

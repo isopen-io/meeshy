@@ -146,23 +146,20 @@ struct RecentMediaStrip: View {
     var body: some View {
         let kernel = offersKernel
         VStack(spacing: 0) {
-            switch RecentMediaStripHeader.of(
-                confirmsWithHostVerb: confirmsWithHostVerb,
-                selectionActive: selection.isActive,
-                gridShown: !model.needsAuthorization && !model.assets.isEmpty
-            ) {
-            case .selectionBar:
-                selectionBar(offersKernel: kernel)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            case .selectButton:
-                RecentMediaSelectButton(accentColor: accentColor, horizontalPadding: hPadding) {
+            RecentMediaStripHeaderBar(
+                header: RecentMediaStripHeader.of(
+                    confirmsWithHostVerb: confirmsWithHostVerb,
+                    selectionActive: selection.isActive,
+                    gridShown: !model.needsAuthorization && !model.assets.isEmpty
+                ),
+                accentColor: accentColor,
+                horizontalPadding: hPadding,
+                onSelect: {
                     HapticFeedback.light()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection.activate() }
-                }
-                .transition(.opacity)
-            case .none:
-                EmptyView()
-            }
+                },
+                selectionBar: { selectionBar(offersKernel: kernel) }
+            )
             Group {
                 if model.needsAuthorization {
                     VStack(alignment: .leading, spacing: 0) {
@@ -616,5 +613,28 @@ struct RecentMediaSelectButton: View {
         .padding(.horizontal, horizontalPadding)
         .padding(.top, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xxs)
+    }
+}
+
+/// L'en-tête de la grille : rend EXACTEMENT le cas que `RecentMediaStripHeader`
+/// a tranché — la barre de sélection, « Sélectionner », ou rien.
+struct RecentMediaStripHeaderBar<SelectionBar: View>: View {
+    let header: RecentMediaStripHeader
+    let accentColor: String
+    let horizontalPadding: CGFloat
+    let onSelect: () -> Void
+    @ViewBuilder let selectionBar: () -> SelectionBar
+
+    var body: some View {
+        switch header {
+        case .selectionBar:
+            selectionBar()
+                .transition(.move(edge: .top).combined(with: .opacity))
+        case .selectButton:
+            RecentMediaSelectButton(accentColor: accentColor, horizontalPadding: horizontalPadding, action: onSelect)
+                .transition(.opacity)
+        case .none:
+            EmptyView()
+        }
     }
 }
