@@ -235,6 +235,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                                  onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
             .environment(\.composerMeeshyFilter, tab == .meeshy ? shownSpace : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
+            .environment(\.composerPanelDoor, wiring.door)
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
             .environment(\.composerPanelReturn) {

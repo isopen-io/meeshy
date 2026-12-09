@@ -34,6 +34,10 @@ private struct ComposerPanelReturnKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+private struct ComposerPanelDoorKey: EnvironmentKey {
+    static let defaultValue: ((ComposerDrawerTab) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// La puce de l'onglet Meeshy que le panneau a posée ; `nil` hors du panneau (la feuille Sources garde ses segments).
     var composerMeeshyFilter: MeeshySpaceFilter? {
@@ -64,6 +68,13 @@ extension EnvironmentValues {
     var composerPanelReturn: (() -> Void)? {
         get { self[ComposerPanelReturnKey.self] }
         set { self[ComposerPanelReturnKey.self] = newValue }
+    }
+
+    /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le
+    /// sélecteur de l'hôte, jamais un second. `nil` hors du panneau.
+    var composerPanelDoor: ((ComposerDrawerTab) -> Void)? {
+        get { self[ComposerPanelDoorKey.self] }
+        set { self[ComposerPanelDoorKey.self] = newValue }
     }
 
     /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.

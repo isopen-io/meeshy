@@ -72,12 +72,12 @@ final class SourcesKernelTabAvailabilityTests: XCTestCase {
     }
 
     /// Aucune porte Galerie ni Fichiers dans My Kernel : ni `PhotosPicker`, ni `fileImporter` dans les vues du
-    /// Kernel. Seule la feuille de l'espace Meeshy garde « Parcourir les fichiers » (porte de l'onglet Meeshy).
+    /// Kernel ni dans l'espace Meeshy : « Parcourir les fichiers » y ouvre la porte de l'hôte (#23118).
     func test_myKernel_hasNoGalleryNorFilesDoor() throws {
         let folder = Self.kernelFolder
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
         XCTAssertFalse(files.isEmpty)
-        for file in files where file != "SourcesSheet.swift" {
+        for file in files {
             let source = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
             XCTAssertFalse(source.contains("PhotosPicker("), "\(file) ouvre la pellicule depuis le Kernel")
             XCTAssertFalse(source.contains(".fileImporter("), "\(file) ouvre l'app Fichiers depuis le Kernel")

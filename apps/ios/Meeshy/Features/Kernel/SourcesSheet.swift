@@ -1,7 +1,6 @@
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// L'espace Meeshy de l'onglet Meeshy du panneau d'ajout : deux origines,
 /// Scènes (mes stories, réels, publications) et Conversations. Le Kernel est
@@ -9,9 +8,10 @@ import UniformTypeIdentifiers
 /// origine ni coffre (#23117). La pellicule a sa porte dans le (+) : l'espace
 /// ne la redouble pas (#22001).
 /// Il n'est monté qu'EN LIGNE, sans barre de navigation : l'ancienne feuille
-/// modale « Sources » est retirée (#22456, écran F) ; « Parcourir… » reste la
-/// seule feuille du système. Chaque choix arrive à l'hôte sous forme de fichiers
-/// temporaires prêts à joindre ; l'hôte les fait passer par son pipeline habituel.
+/// modale « Sources » est retirée (#22456, écran F). « Parcourir les fichiers »
+/// ouvre LE sélecteur de l'hôte, par la porte que le panneau remet (#23118) :
+/// l'espace n'en tient aucun à lui. Chaque choix arrive à l'hôte sous forme de
+/// fichiers temporaires prêts à joindre ; l'hôte les fait passer par son pipeline habituel.
 struct SourcesSheet: View {
     enum Source: String, CaseIterable, Identifiable {
         case scenes, conversations
@@ -28,17 +28,15 @@ struct SourcesSheet: View {
     @State private var source: Source = .scenes
     /// « Ajouter au Kernel » des scènes suit la loi de l'entrée des réglages : serveur ET client.
     @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
-    @State private var importingFiles = false
     /// La puce de l'onglet Meeshy (#22448) : posée, le panneau porte les filtres et la page ses sections.
     @Environment(\.composerMeeshyFilter) private var meeshyFilter
+    /// La porte de l'hôte (#23118) : « Parcourir les fichiers » ouvre son sélecteur, jamais un second.
+    @Environment(\.composerPanelDoor) private var panelDoor
 
     private var hasKernelClient: Bool { KernelOpaqueProvider.isEmbedded }
 
     var body: some View {
         chrome
-            .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { delivery.files(urls) }
-            }
             .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: hasKernelClient) }
             .task(id: meeshyFilter) { if let meeshyFilter { source = meeshyFilter.source } }
     }
@@ -49,17 +47,9 @@ struct SourcesSheet: View {
             spaceContent(meeshyFilter).frame(maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    sourcePicker
-                    Button { importingFiles = true } label: {
-                        Image(systemName: "folder")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers"))
-                }
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.xs)
+                sourcePicker
+                    .padding(.horizontal, MeeshySpacing.md)
+                    .padding(.vertical, MeeshySpacing.xs)
                 content.frame(maxHeight: .infinity)
             }
         }
@@ -92,7 +82,7 @@ struct SourcesSheet: View {
     }
 
     private var exits: SourcesExits {
-        SourcesExits(browseFiles: { importingFiles = true })
+        SourcesExits.through { panelDoor?($0) }
     }
 
     /// Un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
@@ -202,6 +192,11 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
 /// Les gestes que la feuille confie à ses origines.
 struct SourcesExits {
     let browseFiles: () -> Void
+
+    /// Les sorties d'un hôte : « Parcourir les fichiers » ouvre la porte Fichiers de son onglet Meeshy (#23118).
+    static func through(_ door: @escaping (ComposerDrawerTab) -> Void) -> SourcesExits {
+        SourcesExits(browseFiles: { door(.meeshy) })
+    }
 }
 
 /// Le bloc d'état d'une origine, dessiné par le kit : chaque sortie nommée a son effet.
