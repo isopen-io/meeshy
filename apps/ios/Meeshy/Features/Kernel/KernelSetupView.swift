@@ -24,6 +24,7 @@ struct KernelSetupView: View {
     @State private var rejection = 0
     @State private var warning: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.composerPanelNeeds) private var panelNeeds
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +36,14 @@ struct KernelSetupView: View {
         .sheet(isPresented: $explaining) { KernelSetupInfoSheet(step: flow.step) }
         .sheet(isPresented: $adding, onDismiss: finish) { KernelAddView(model: model) }
         .task(id: flow.step) { model.startSetupCreation() }
+        .task(id: flow.stepNumber) { Self.panelNeed(stepNumber: flow.stepNumber).map { panelNeeds?($0) } }
+    }
+
+    /// Dès l'étape 1, le champ du code et son bouton tiennent dans le panneau :
+    /// il monte à sa grande hauteur, comme pour le pavé (K1). La bienvenue N0
+    /// laisse le panneau où il est.
+    nonisolated static func panelNeed(stepNumber: Int?) -> ComposerPanelDetent? {
+        stepNumber == nil ? nil : .large
     }
 
     private var flow: KernelSetupFlow { model.setupFlow }
