@@ -74,6 +74,8 @@ struct MeeshyStickerSheet: View {
     /// Ce que l'endroit où la feuille s'ouvre sait (#22810) : le message en cours, la moitié qui attend.
     @Environment(\.stickerCatalogueContext) private var catalogueContext
     @Environment(\.dismiss) private var dismiss
+    /// La fiche du pack qui porte le complément, au-dessus de la feuille (#23105).
+    @StateObject private var packFiche = PackShowcaseModel()
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
          presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared) {
@@ -116,8 +118,11 @@ struct MeeshyStickerSheet: View {
             // Le complément attend dans un pack que ce lecteur n'a pas (#23049) : une ligne le dit et y mène.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let missingPack {
-                    StickerComplementPackNotice(packName: packName(missingPack)) { leave(toPack: missingPack) }
+                    StickerComplementPackNotice(packName: packName(missingPack)) { open(pack: missingPack) }
                 }
+            }
+            .stickerPackShowcase(packFiche, packs: packs.state.catalogue, pending: packs.state.pending) { pack in
+                Task { await packs.toggle(pack) }
             }
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
@@ -138,11 +143,17 @@ struct MeeshyStickerSheet: View {
         packs.state.catalogue?.first { $0.slug == slug }?.name
     }
 
-    /// Vers la vitrine unique, centrée sur ce pack : le geste de « Voir le pack » de la fiche d'un sticker
-    /// reçu (#10703). Le pack installé, la feuille rouverte s'ouvre sur lui, compléments en premier.
-    private func leave(toPack slug: String) {
-        dismiss()
-        DeepLinkRouter.shared.pendingDeepLink = StickerComplementPackDoor.vitrine(slug: slug)
+    /// La fiche du pack s'ouvre au-dessus de la feuille, sans quitter la conversation (#23105) : le pack
+    /// installé, la fiche refermée, la feuille est sur lui, compléments en premier. Un pack que la Boutique ne
+    /// connaît pas encore garde le chemin de la vitrine unique (#10703).
+    private func open(pack slug: String) {
+        switch StickerComplementPackDoor.opening(slug: slug, shop: packs.state.catalogue) {
+        case .fiche(let slug):
+            packFiche.openDetail(domain: .sticker, slug: slug)
+        case .vitrine(let link):
+            dismiss()
+            DeepLinkRouter.shared.pendingDeepLink = link
+        }
     }
 
     /// Les pages entières que l'app sert à la feuille du SDK.
@@ -163,7 +174,11 @@ struct MeeshyStickerSheet: View {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
         case .catalogue(let draft, let invitation):
-            StickerCataloguePage(draft: draft, invitation: invitation) { destination.onChoice(.catalogue($0)) }
+            StickerCataloguePage(
+                draft: draft, invitation: invitation,
+                onPick: { destination.onChoice(.catalogue($0)) },
+                onPickMee: { destination.onChoice(.mee($0)) }
+            )
         }
     }
 }
@@ -229,6 +244,21 @@ struct StickerPackShopScreen: View {
 
 /// **Où mène la ligne, et ce qu'elle dit.** Fonctions pures : la vue ne fait que les afficher.
 enum StickerComplementPackDoor {
+    /// Où un toucher de la ligne mène.
+    enum Opening: Equatable {
+        /// La fiche du pack, au-dessus de la feuille : on ne quitte pas la conversation.
+        case fiche(slug: String)
+        /// La vitrine unique, centrée sur ce pack.
+        case vitrine(DeepLink)
+    }
+
+    /// La fiche s'ouvre sur place quand la Boutique connaît ce pack : elle sait alors le montrer et
+    /// l'installer. Tant qu'elle ne l'a pas lu, ou si elle ne le liste pas, la ligne mène à la vitrine.
+    static func opening(slug: String, shop: [StickerPack]?) -> Opening {
+        guard shop?.contains(where: { $0.slug == slug }) == true else { return .vitrine(vitrine(slug: slug)) }
+        return .fiche(slug: slug)
+    }
+
     /// La vitrine des stickers, centrée sur le pack qui porte le complément.
     static func vitrine(slug: String) -> DeepLink {
         .packShop(domain: .sticker, pack: slug)
@@ -247,7 +277,7 @@ enum StickerComplementPackDoor {
 
 /// **La ligne qui mène au pack du complément** (`docs/product/stickers-a-deux.md`). Une moitié de créateur dont
 /// le complément n'est sur aucune page de ce lecteur ne reste pas sans chemin : la ligne porte le signe des
-/// stickers à deux, dit où est le complément, et un toucher ouvre ce pack dans la vitrine.
+/// stickers à deux, dit où est le complément, et un toucher ouvre la fiche de ce pack.
 struct StickerComplementPackNotice: View {
     let packName: String?
     let onOpen: () -> Void

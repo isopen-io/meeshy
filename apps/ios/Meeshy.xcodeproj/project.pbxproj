@@ -3573,6 +3573,7 @@
 		A911E20EE8CE594798DD28A5 /* MediaGalleryStagePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B64E5DE4A17A5D18AD0EC414 /* MediaGalleryStagePresentationTests.swift */; };
 		A923E45E80A2F6509F45EB77 /* DeepLinkRouterTrackedDestinationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E896535ACC04675488DD5E7 /* DeepLinkRouterTrackedDestinationTests.swift */; };
 		A926A849DD6D112E1D0CBC88 /* StickerCombinationCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E4E4C87E4F6B1CB44B60B5 /* StickerCombinationCenter.swift */; };
+		B2039E468E275C59235F1959 /* StickerFilmPins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9064DF21A77AA23958B4B2B6 /* StickerFilmPins.swift */; };
 		A926B7BC92145C563FBC01FE /* ConversationForMeRemoval.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6B9018EACF9AD874943389 /* ConversationForMeRemoval.swift */; };
 		A934975D8E9E3EAA2AFEFBB3 /* MediaPermissionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73AD57F196E4292C73C2C594 /* MediaPermissionCoordinator.swift */; };
 		A940FE3BF07B0C049D47FA35 /* LiveActivityHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4084D396AE20EE8F4E873C3A /* LiveActivityHost.swift */; };
@@ -4103,6 +4104,7 @@
 		C155DBA7DC41C19972231C2E /* MeeshyFocusFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C42F142B9C0642560892C41 /* MeeshyFocusFilter.swift */; };
 		C178219ADB367BCFF3581991 /* NativeMessageEditMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BF41DC10291662E61A497A /* NativeMessageEditMenu.swift */; };
 		C1838BD6BDD6F3F92A2F875A /* StickerCombinationCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8A1EFBE08FD10E9DA3C700 /* StickerCombinationCenterTests.swift */; };
+		78DBE8B2A95DD820FFE33E46 /* StickerFilmPinsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61AA0A3A4EF359D8A338FDA /* StickerFilmPinsTests.swift */; };
 		C184958E212A43174F241FE1 /* ComposerSceneFrise+Ruler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AD9E0D5BE321DEF33490623 /* ComposerSceneFrise+Ruler.swift */; };
 		C184EAA2819432A72B3FDD5B /* ShareExtractionReductionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42E624AB1BB6F7DF1A64F7A /* ShareExtractionReductionTests.swift */; };
 		C18570A9AC847A809015AE02 /* ComposerObjectEditorView+Mentions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81ED00C124955F6D32236575 /* ComposerObjectEditorView+Mentions.swift */; };
@@ -6631,6 +6633,7 @@
 		33C703A06ECB3AD9676950B5 /* MessageStorePerAccountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStorePerAccountTests.swift; sourceTree = "<group>"; };
 		33CA8CFE421A13D061EBBDF9 /* DraftStoryReplyScopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStoryReplyScopeTests.swift; sourceTree = "<group>"; };
 		33E4E4C87E4F6B1CB44B60B5 /* StickerCombinationCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCombinationCenter.swift; sourceTree = "<group>"; };
+		9064DF21A77AA23958B4B2B6 /* StickerFilmPins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerFilmPins.swift; sourceTree = "<group>"; };
 		33EE2EBA835851C1C98DA69A /* CallEndReason.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallEndReason.swift; sourceTree = "<group>"; };
 		33FF91136B12B1551B87164A /* ShareSourceCommentStrippingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSourceCommentStrippingTests.swift; sourceTree = "<group>"; };
 		340650B9B3C9E7D6998FD3AD /* StoryCanvasAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryCanvasAccessibility.swift; sourceTree = "<group>"; };
@@ -7896,6 +7899,7 @@
 		6E66F2B22C2D0ABC25C0C9D2 /* CallQualityIndicatorsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallQualityIndicatorsUITests.swift; sourceTree = "<group>"; };
 		6E8932AD8DEB56639E79B10D /* BubbleLanguageFlagController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubbleLanguageFlagController.swift; sourceTree = "<group>"; };
 		6E8A1EFBE08FD10E9DA3C700 /* StickerCombinationCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCombinationCenterTests.swift; sourceTree = "<group>"; };
+		B61AA0A3A4EF359D8A338FDA /* StickerFilmPinsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerFilmPinsTests.swift; sourceTree = "<group>"; };
 		6E907CEEF154DEAF1266FD98 /* ConversationGroupChallengeSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationGroupChallengeSection.swift; sourceTree = "<group>"; };
 		6EA4FF73750C876DF52A8CFF /* PiPCallControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiPCallControllerTests.swift; sourceTree = "<group>"; };
 		6EBFD4032067875481376AAE /* OnboardingVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingVisuals.swift; sourceTree = "<group>"; };
@@ -13228,6 +13232,7 @@
 				85A9DA52A2806CCDFB24119F /* StatusBubbleHostPlacementTests.swift */,
 				16C2A5BBA4EEC989E8A71E9E /* StatusBubbleHostScopeTests.swift */,
 				6E8A1EFBE08FD10E9DA3C700 /* StickerCombinationCenterTests.swift */,
+				B61AA0A3A4EF359D8A338FDA /* StickerFilmPinsTests.swift */,
 				F698E1CC6ACABA801DBD7907 /* StickerSendPipelineTests.swift */,
 				EEF9D1240213C915BF496DF1 /* StoryExportDressingTests.swift */,
 				A66E16E8EA352BC3F587D3AF /* StoryExportPreflightTests.swift */,
@@ -16359,6 +16364,7 @@
 				810FD95C737DDEE3A43C43A3 /* StatusBubbleController.swift */,
 				313A7DD7608F909F08DA11E3 /* StickerAltText.swift */,
 				33E4E4C87E4F6B1CB44B60B5 /* StickerCombinationCenter.swift */,
+				9064DF21A77AA23958B4B2B6 /* StickerFilmPins.swift */,
 				C571D5F724323CABB7CFFB75 /* StickerPackStore.swift */,
 				64B0B8AF379864F058F20DB7 /* StickerSendPipeline.swift */,
 				228EF515998003034DCAA900 /* StreakActivityMark.swift */,
@@ -21073,6 +21079,7 @@
 				F0869BA151B473CCEAF3985D /* StickerCataloguePick.swift in Sources */,
 				CAEC861EB4F4D90A164F6A31 /* StickerCatalogueSource.swift in Sources */,
 				A926A849DD6D112E1D0CBC88 /* StickerCombinationCenter.swift in Sources */,
+				B2039E468E275C59235F1959 /* StickerFilmPins.swift in Sources */,
 				1DB3E9403C061956549DB57A /* StickerFusionHalves.swift in Sources */,
 				651D067231DC89C62F3031FE /* StickerFusionPlacement.swift in Sources */,
 				7ABF7F82ECF25E4D59762E75 /* StickerHalfOpenings.swift in Sources */,
@@ -23451,6 +23458,7 @@
 				07BB8D77AD64940088AA8F37 /* StickerCataloguePickTests.swift in Sources */,
 				C1838BD6BDD6F3F92A2F875A /* StickerCombinationCenterTests.swift in Sources */,
 				305097DCB6C04CFBF9B0BD66 /* StickerComplementInvitationTests.swift in Sources */,
+				78DBE8B2A95DD820FFE33E46 /* StickerFilmPinsTests.swift in Sources */,
 				02AA6AE36F5FA33DF7FBD194 /* StickerFusionPlacementTests.swift in Sources */,
 				1E41CB344CDB6F810D87667A /* StickerFusionRenderingTests.swift in Sources */,
 				8CFB375FC2AA40A472335473 /* StickerHalfOpeningsTests.swift in Sources */,
