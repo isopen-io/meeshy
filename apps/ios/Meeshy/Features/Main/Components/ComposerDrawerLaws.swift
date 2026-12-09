@@ -18,11 +18,11 @@ enum ComposerPlusBadge {
         return "\(action), \(pieces)"
     }
 
-    /// Le nom du (+) : ce qu'il fait (ouvrir le panneau, ou le fermer — il devient ×), puis le compte.
+    /// Le nom du (+) : ce qu'il fait (ouvrir le panneau, ou rendre le clavier — il devient le clavier), puis le compte.
     static func buttonLabel(drawerOpen: Bool, count: Int) -> String {
         accessibilityLabel(
             action: drawerOpen
-                ? String(localized: "composer.a11y.closeAttachPanel", defaultValue: "Fermer le panneau d’ajout", bundle: .main)
+                ? String(localized: "composer.a11y.backToKeyboard", defaultValue: "Revenir au clavier", bundle: .main)
                 : String(localized: "composer.a11y.openAttachMenu", defaultValue: "Ouvrir le menu des pièces jointes", bundle: .main),
             count: count
         )
@@ -48,8 +48,9 @@ struct ComposerPlusBadgeView: View {
     }
 }
 
-/// **Le (+) de la barre** (écran P, loi 1) : fermé, le + en verre ; ouvert, le
-/// × sur l'accent. Dans les deux cas il porte le compte des pièces.
+/// **Le (+) de la barre** (écran P, loi 1 ; écrans 10 et 11 de la barre) : fermé,
+/// le + en verre ; ouvert, le clavier sur un voile de l'accent — son toucher rend
+/// le clavier. Dans les deux cas il porte le compte des pièces.
 struct ComposerPlusButton: View {
     let isOpen: Bool
     let count: Int
@@ -58,18 +59,27 @@ struct ComposerPlusButton: View {
     let rotation: Double
     let action: () -> Void
 
+    static func symbol(isOpen: Bool) -> String { isOpen ? "keyboard" : "plus" }
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: isOpen ? "xmark" : "plus")
+            Image(systemName: Self.symbol(isOpen: isOpen))
                 .font((isOpen ? Font.body : Font.title3).weight(.semibold))
-                .foregroundColor(isOpen ? .white : iconColor)
+                .foregroundColor(isOpen ? tint : iconColor)
                 .rotationEffect(.degrees(isOpen ? 0 : rotation))
                 .frame(width: 44, height: 44)
-                .background { if isOpen { Circle().fill(tint) } }
+                .background { if isOpen { Circle().fill(tint.opacity(0.16)) } }
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
                 .overlay(alignment: .topTrailing) { ComposerPlusBadgeView(count: count, tint: tint) }
                 .meeshyMotion(.rise, value: isOpen)
         }
         .accessibilityLabel(ComposerPlusBadge.buttonLabel(drawerOpen: isOpen, count: count))
     }
+}
+
+/// **La rangée d'outils** (éphémère, vue unique, effets, langue, caméra) ne se
+/// montre qu'au repos : panneau d'ajout ouvert ou prise en cours, elle s'efface
+/// (écrans 10, 11 et 12 de la barre).
+nonisolated enum ComposerToolbarRowLaw {
+    static func shows(recording: Bool, panelOpen: Bool) -> Bool { !recording && !panelOpen }
 }

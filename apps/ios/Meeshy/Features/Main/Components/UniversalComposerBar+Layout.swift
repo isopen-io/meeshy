@@ -141,7 +141,7 @@ extension UniversalComposerBar {
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest, engaged: isFocused || hasText,
                               onInsertEmoji: insertAtCaret) { toolOptions }
 
-            if !effectiveIsRecording {
+            if ComposerToolbarRowLaw.shows(recording: effectiveIsRecording, panelOpen: showAttachOptions) {
                 topToolbar
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.top, MeeshySpacing.xsPlus)

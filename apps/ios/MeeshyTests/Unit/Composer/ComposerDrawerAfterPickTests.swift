@@ -128,12 +128,21 @@ final class ComposerPlusBadgeTests: XCTestCase {
         XCTAssertEqual(ComposerPlusBadge.count(allAttachments: pieces(2), hostPieces: -5), 2)
     }
 
-    /// Ouvert, le (+) devient × (écran P) : son nom dit qu'il ferme le panneau.
-    func test_buttonLabel_openPanel_saysItClosesThePanel_andKeepsTheCount() {
-        let close = String(localized: "composer.a11y.closeAttachPanel", bundle: .main)
-        XCTAssertNotEqual(close, "composer.a11y.closeAttachPanel", "la clé existe au catalogue")
-        XCTAssertEqual(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 0), close)
-        XCTAssertTrue(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 2).hasPrefix(close + ", "))
+    /// Ouvert, le (+) devient le clavier (écrans 10 et 11 de la barre) : son nom dit qu'il rend le clavier.
+    func test_buttonLabel_openPanel_saysItReturnsToTheKeyboard_andKeepsTheCount() {
+        let back = String(localized: "composer.a11y.backToKeyboard", bundle: .main)
+        XCTAssertNotEqual(back, "composer.a11y.backToKeyboard", "la clé existe au catalogue")
+        XCTAssertEqual(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 0), back)
+        XCTAssertTrue(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 2).hasPrefix(back + ", "))
+    }
+
+    /// Le glyphe dit ce que fait le toucher : fermé il ouvre (+), ouvert il rend le clavier (planche, jamais ×).
+    func test_symbol_openPanel_isTheKeyboard() {
+        XCTAssertEqual(ComposerPlusButton.symbol(isOpen: true), "keyboard")
+    }
+
+    func test_symbol_closedPanel_isThePlus() {
+        XCTAssertEqual(ComposerPlusButton.symbol(isOpen: false), "plus")
     }
 
     func test_accessibilityLabel_noPiece_isTheActionAlone() {
@@ -146,5 +155,21 @@ final class ComposerPlusBadgeTests: XCTestCase {
         )
         XCTAssertNotEqual(catalogue, "composer.a11y.plusBadgeCount", "la clé existe au catalogue")
         XCTAssertEqual(ComposerPlusBadge.accessibilityLabel(action: "Action", count: 3), "Action, \(catalogue)")
+    }
+}
+
+/// La rangée d'outils (éphémère, vue unique, effets, langue, caméra) s'efface quand le panneau
+/// d'ajout est ouvert, comme pendant une prise (écrans 10 et 11 de la barre).
+final class ComposerToolbarRowLawTests: XCTestCase {
+    func test_shows_atRest_isTrue() {
+        XCTAssertTrue(ComposerToolbarRowLaw.shows(recording: false, panelOpen: false))
+    }
+
+    func test_shows_panelOpen_isFalse() {
+        XCTAssertFalse(ComposerToolbarRowLaw.shows(recording: false, panelOpen: true))
+    }
+
+    func test_shows_recording_isFalse() {
+        XCTAssertFalse(ComposerToolbarRowLaw.shows(recording: true, panelOpen: false))
     }
 }
