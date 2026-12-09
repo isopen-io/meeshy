@@ -305,4 +305,71 @@ final class StickerComplementInvitationTests: XCTestCase {
         XCTAssertNil(invitation.packComplements(installed: nil))
         XCTAssertNil(invitation.packComplements(installed: [StickerPack(slug: "chats", name: "Chats")]))
     }
+
+    // MARK: - #23049 — le complément attend dans un pack que ce lecteur n'a pas
+
+    /// Aucune page de ce lecteur ne propose le complément : le pack à aller chercher est le premier de la table.
+    func test_missingPack_whenNoPageOffersTheComplement_namesTheFirstPackOfTheTable() {
+        let invitation = StickerComplementInvitation(
+            messageId: "m1", templateIds: ["pack.ours.calin-b", "pack.chats.ronron-b"])
+
+        XCTAssertEqual(invitation.missingPack(installed: []), "ours")
+        XCTAssertEqual(invitation.missingPack(installed: [StickerPack(slug: "lapins", name: "Lapins")]), "ours")
+    }
+
+    /// Un pack installé propose le complément, même s'il n'est pas le premier de la table : la feuille s'ouvre
+    /// sur lui, il n'y a rien à aller chercher.
+    func test_missingPack_whenAnInstalledPackOffersTheComplement_isNil() {
+        let invitation = StickerComplementInvitation(
+            messageId: "m1", templateIds: ["pack.ours.calin-b", "pack.chats.ronron-b"])
+
+        XCTAssertNil(invitation.missingPack(installed: [StickerPack(slug: "chats", name: "Chats")]))
+    }
+
+    /// Le catalogue Meeshy passe devant : sa page propose déjà un complément à ce lecteur.
+    func test_missingPack_whenTheCatalogueOffersTheComplement_isNil() {
+        let invitation = StickerComplementInvitation(
+            messageId: "m1", templateIds: ["pack.ours.calin-b", "cat.animes.duo-calin-b"])
+
+        XCTAssertNil(invitation.missingPack(installed: []))
+    }
+
+    /// Tant que les packs installés ne sont pas connus, la feuille ne dit pas « vous ne l'avez pas ».
+    func test_missingPack_beforeInstalledPacksAreKnown_isNil() {
+        let invitation = StickerComplementInvitation(messageId: "m1", templateIds: ["pack.ours.calin-b"])
+
+        XCTAssertNil(invitation.missingPack(installed: nil))
+    }
+
+    func test_missingPack_withoutAPackComplement_isNil() {
+        let invitation = StickerComplementInvitation(messageId: "m1", templateIds: ["mee-coucou"])
+
+        XCTAssertNil(invitation.missingPack(installed: []))
+    }
+
+    /// La ligne ne paraît que là où la feuille mène à la vitrine : ailleurs, elle serait une porte sur rien.
+    func test_missingComplementPack_onlyWhereTheSheetLeadsToTheVitrine() {
+        let invitation = StickerComplementInvitation(messageId: "m1", templateIds: ["pack.ours.calin-b"])
+        let conversation = StickerSheetDestination(diesCut: true, leadsToVitrine: true) { _ in }
+        let scene = StickerSheetDestination(diesCut: false) { _ in }
+
+        XCTAssertEqual(conversation.missingComplementPack(for: invitation, installed: []), "ours")
+        XCTAssertNil(scene.missingComplementPack(for: invitation, installed: []))
+        XCTAssertNil(conversation.missingComplementPack(for: nil, installed: []))
+    }
+
+    func test_packDoor_leadsToThePackInTheStickerVitrine() {
+        XCTAssertEqual(StickerComplementPackDoor.vitrine(slug: "ours"), .packShop(domain: .sticker, pack: "ours"))
+    }
+
+    /// La ligne nomme le pack quand la Boutique le connaît ; sinon elle le dit sans le nommer.
+    func test_packDoor_namesThePackWhenItIsKnown() {
+        let named = StickerComplementPackDoor.line(packName: "Ours polaires")
+        let unnamed = StickerComplementPackDoor.line(packName: nil)
+
+        XCTAssertTrue(named.contains("Ours polaires"))
+        XCTAssertFalse(unnamed.isEmpty)
+        XCTAssertFalse(unnamed.contains("%@"))
+        XCTAssertEqual(StickerComplementPackDoor.line(packName: "  "), unnamed)
+    }
 }

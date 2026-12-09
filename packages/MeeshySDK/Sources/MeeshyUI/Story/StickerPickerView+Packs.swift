@@ -53,17 +53,8 @@ extension StickerPickerView {
         Section {
             LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
                 ForEach(packShelf?.offered(of: pack) ?? pack.sendableItems) { item in
-                    Button {
-                        HapticFeedback.medium()
-                        pick(pack, item)
-                    } label: {
-                        StickerPackCellArtwork(item: item, side: grid.cellSide)
-                            .frame(width: grid.cellSide, height: grid.cellSide)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
-                    .accessibilityIdentifier(StickerAccessibilityID.pack(pack.slug, item: item.id))
+                    StickerPackCell(pack: pack, item: item, side: grid.cellSide,
+                                    completes: packShelf?.completes(item, of: pack) == true) { pick(pack, item) }
                 }
             }
         } header: {

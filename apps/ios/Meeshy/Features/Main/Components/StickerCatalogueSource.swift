@@ -197,6 +197,18 @@ nonisolated struct StickerComplementInvitation: Equatable, Sendable {
         return StickerPackComplements(slug: slug, keys: named.filter { $0.slug == slug }.map { $0.key })
     }
 
+    /// Le pack de créateur à aller chercher (#23049) : le premier, dans l'ordre de la table, qui porte un
+    /// complément quand AUCUNE page de ce lecteur n'en propose, ni le catalogue Meeshy ni un pack installé.
+    /// `nil` tant que ses packs installés ne sont pas connus : la feuille ne dit pas « vous ne l'avez pas »
+    /// avant de le savoir.
+    func missingPack(installed: [StickerPack]?) -> String? {
+        guard !completesFromTheCatalogue, let installed else { return nil }
+        let owned = Set(installed.map { $0.slug })
+        let named = templateIds.compactMap { StickerPackTemplateID.parse($0) }
+        guard !named.contains(where: { owned.contains($0.slug) }) else { return nil }
+        return named.first?.slug
+    }
+
     /// Les moitiés que la loi lit de ce message POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouvert.
     private static func halves(
         of message: MeeshyMessage,

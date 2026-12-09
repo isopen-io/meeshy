@@ -152,11 +152,7 @@ struct StickerCataloguePage: View {
                 return
             }
             StickerUsageStore.shared.noteUse(.catalogue(templateId: entry.templateId))
-            onPick(StickerCataloguePick(
-                entry: entry,
-                image: image,
-                completes: StickerCataloguePick.completedMessage(by: entry, invitation: invitation)
-            ))
+            onPick(StickerCataloguePick(entry: entry, image: image))
         }
     }
 }
@@ -300,11 +296,7 @@ private struct StickerCatalogueCell: View {
     @ViewBuilder
     private var pairSign: some View {
         if playsInPair {
-            Image(systemName: "person.2.fill")
-                .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(MeeshySpacing.xs)
-                .accessibilityHidden(true)
+            StickerPairSign()
         }
     }
 }
