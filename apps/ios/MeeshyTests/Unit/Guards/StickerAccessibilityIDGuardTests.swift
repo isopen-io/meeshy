@@ -15,7 +15,7 @@ final class StickerAccessibilityIDGuardTests: XCTestCase {
         ("Story/StickerSheetTabBar.swift", "StickerAccessibilityID.tab("),
         ("Story/StickerPickerView+Mee.swift", "StickerAccessibilityID.mee("),
         ("Story/StickerPickerView+MeeInstants.swift", "StickerAccessibilityID.instant("),
-        ("Story/StickerPickerView+Packs.swift", "StickerAccessibilityID.pack("),
+        ("Story/StickerPackCellArtwork.swift", "StickerAccessibilityID.pack("),
         ("Story/StickerPickerView+Emoji.swift", "StickerAccessibilityID.emoji("),
         ("Story/StickerPickerView+Emoji.swift", "StickerAccessibilityID.library("),
     ]

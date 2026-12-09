@@ -8,6 +8,8 @@ import type {
   StickerTextBox,
   StickerTextZone,
 } from '@meeshy/shared/types/sticker-pack';
+import { CREATOR_STICKER_FILM_BOUNDS, judgeStickerFilm, stickerFilmTiming } from '@meeshy/shared/utils/sticker-film-format';
+import type { StickerFilmRefusal, StickerFilmRefusalReason, StickerFilmTiming } from '@meeshy/shared/utils/sticker-film-format';
 
 import type { PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import { INK } from '@/lib/mee/art';
@@ -24,7 +26,20 @@ import { INK } from '@/lib/mee/art';
  * - une zone d'Instant naît en bandeau en bas du sticker, déjà valide.
  * La validation est celle de la passerelle (`validateStickerPackManifest`) :
  * ce que l'éditeur accepte, la passerelle l'accepte.
+ *
+ * Un sticker peut joindre son FILM (#22860) : le JSON de son animation, jugé ici
+ * par la loi même de la passerelle (`judgeStickerFilm`). Son image devient
+ * l'affiche, et le sticker un cinématique.
  */
+
+/** Le film joint à un sticker : son fichier, et ce que la loi du format en dit avant tout envoi. */
+export type DraftFilm = {
+  readonly file: File;
+  /** Vide : la loi l'admet. Le poids empaqueté, lui, n'est connu que de la passerelle. */
+  readonly refusals: readonly StickerFilmRefusal[];
+  /** Sa durée et le début de sa boucle, quand ils se lisent. */
+  readonly timing: StickerFilmTiming | null;
+};
 
 export type DraftItem = {
   readonly id: string;
@@ -36,16 +51,32 @@ export type DraftItem = {
   readonly animated: boolean;
   readonly instant: boolean;
   readonly zones: readonly StickerTextZone[];
+  /** `null` : le sticker n'a que son image. */
+  readonly film: DraftFilm | null;
 };
+
+/**
+ * Deux stickers du pack qui se complètent, et leur résultat (#22861) : chaque rôle porte la clé d'un sticker
+ * du brouillon, ou rien tant qu'il n'est pas choisi. `id` devient la clé de la combinaison dans le manifeste.
+ */
+export type DraftCombination = { readonly id: string; readonly a: string; readonly b: string; readonly fusion: string };
 
 export type PackDraft = {
   readonly name: string;
   readonly description: string;
   readonly author: string;
   readonly items: readonly DraftItem[];
+  readonly combinations: readonly DraftCombination[];
 };
 
-export const EMPTY_DRAFT: PackDraft = { name: '', description: '', author: '', items: [] };
+export const EMPTY_DRAFT: PackDraft = { name: '', description: '', author: '', items: [], combinations: [] };
+
+/** La première clé `duo-<n>` qu'aucune combinaison du brouillon ne porte. */
+export const freshCombinationId = (combinations: readonly Pick<DraftCombination, 'id'>[]): string => {
+  const taken = new Set(combinations.map((combination) => combination.id));
+  const free = Array.from({ length: combinations.length + 1 }, (_, index) => `duo-${index + 1}`).find((id) => !taken.has(id));
+  return free ?? `duo-${combinations.length + 1}`;
+};
 
 /** `Chats de Paris` → `chats-de-paris` ; borné, sans accent, sans tiret en bord. */
 export function slugOf(value: string, max: number = STICKER_PACK_LIMITS.maxSlugLength): string {
@@ -102,13 +133,35 @@ export async function draftItemOf(file: File, taken: ReadonlySet<string>, id: st
   const mime = stickerMimeFromSignature(head);
   if (mime === null) return null;
   const bytes = mime === 'image/gif' ? new Uint8Array(await file.arrayBuffer()) : head;
-  return { id, file, key: freshKey(file.name, taken), title: titleOf(file.name), emoji: '✨', animated: isStickerAnimated(bytes), instant: false, zones: [] };
+  return { id, file, key: freshKey(file.name, taken), title: titleOf(file.name), emoji: '✨', animated: isStickerAnimated(bytes), instant: false, zones: [], film: null };
 }
 
-export const kindOf = (item: Pick<DraftItem, 'animated' | 'instant'>): StickerKind => (item.instant ? 'instant' : item.animated ? 'cinematic' : 'static');
+const parsedJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Ce que la loi du format dit d'un fichier déposé comme film. Un fichier trop lourd n'est pas lu ; un fichier
+ * qui n'est pas du JSON est un film mal formé, jamais une erreur.
+ */
+export async function draftFilmOf(file: File): Promise<DraftFilm> {
+  const limit = CREATOR_STICKER_FILM_BOUNDS.maxJsonBytes;
+  if (file.size > limit) return { file, refusals: [{ reason: 'too-heavy', path: '', found: file.size, limit }], timing: null };
+  const film = parsedJson(await file.text());
+  return { file, refusals: judgeStickerFilm(film, { packedBytes: 0, jsonBytes: file.size }), timing: stickerFilmTiming(film) };
+}
+
+/** Un film fait bouger son sticker : son image, fixe, n'en est plus que l'affiche. */
+export const kindOf = (item: Pick<DraftItem, 'animated' | 'instant' | 'film'>): StickerKind =>
+  item.instant ? 'instant' : item.animated || item.film !== null ? 'cinematic' : 'static';
 
 const EXTENSION: Readonly<Record<string, string>> = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/jpeg': 'jpg' };
 const assetOf = (item: DraftItem): string => `${item.key}.${EXTENSION[item.file.type] ?? 'png'}`;
+const filmAssetOf = (item: DraftItem): string => `${item.key}.json`;
 
 /** Le manifeste du brouillon et les fichiers à joindre, nommés comme le manifeste les désigne. */
 export function manifestOf(draft: PackDraft): { readonly manifest: StickerPackManifest; readonly files: ReadonlyMap<string, Blob> } {
@@ -125,9 +178,16 @@ export function manifestOf(draft: PackDraft): { readonly manifest: StickerPackMa
         kind: kindOf(item),
         asset: assetOf(item),
         ...(item.instant ? { zones: item.zones } : {}),
+        ...(item.film === null ? {} : { film: filmAssetOf(item) }),
       })),
+      ...(draft.combinations.length === 0 ? {} : { combinations: draft.combinations.map(({ id, a, b, fusion }) => ({ key: id, a, b, fusion })) }),
     },
-    files: new Map(draft.items.map((item) => [assetOf(item), item.file])),
+    files: new Map(
+      draft.items.flatMap((item): readonly (readonly [string, Blob])[] => [
+        [assetOf(item), item.file],
+        ...(item.film === null ? [] : [[filmAssetOf(item), item.film.file] as const]),
+      ]),
+    ),
   };
 }
 
@@ -135,6 +195,47 @@ export const draftProblems = (draft: PackDraft): readonly StickerPackProblem[] =
   const result = validateStickerPackManifest(manifestOf(draft).manifest);
   return result.ok ? [] : result.problems;
 };
+
+/** Les films que la loi refuse, chacun avec l'indice de son sticker : tant qu'il en reste un, rien ne part. */
+export const draftFilmRefusals = (draft: PackDraft): readonly { readonly index: number; readonly refusal: StickerFilmRefusal }[] =>
+  draft.items.flatMap((item, index) => (item.film?.refusals ?? []).map((refusal) => ({ index, refusal })));
+
+const FILM_REFUSAL_KEYS: Readonly<Record<StickerFilmRefusalReason, PlainStickerPacksKey>> = {
+  malformed: 'stickerPacks.film.refusal.malformed',
+  'unknown-key': 'stickerPacks.film.refusal.unknownKey',
+  'unknown-layer': 'stickerPacks.film.refusal.unknownLayer',
+  'unknown-shape': 'stickerPacks.film.refusal.unknownShape',
+  'unknown-effect': 'stickerPacks.film.refusal.unknownEffect',
+  expression: 'stickerPacks.film.refusal.expression',
+  'external-asset': 'stickerPacks.film.refusal.externalAsset',
+  frame: 'stickerPacks.film.refusal.frame',
+  rate: 'stickerPacks.film.refusal.rate',
+  'too-long': 'stickerPacks.film.refusal.tooLong',
+  'too-heavy': 'stickerPacks.film.refusal.tooHeavy',
+  'too-complex': 'stickerPacks.film.refusal.tooComplex',
+  'out-of-range': 'stickerPacks.film.refusal.outOfRange',
+  marker: 'stickerPacks.film.refusal.marker',
+};
+
+export const filmRefusalKey = (refusal: Pick<StickerFilmRefusal, 'reason'>): PlainStickerPacksKey => FILM_REFUSAL_KEYS[refusal.reason];
+
+/** La durée d'un film en secondes, à la cadence que la loi impose. */
+export const filmSeconds = (timing: StickerFilmTiming): number => timing.frames / CREATOR_STICKER_FILM_BOUNDS.rate;
+
+const SUBMIT_REFUSAL_KEYS: Readonly<Record<string, PlainStickerPacksKey>> = {
+  STICKER_PACK_SLUG_TAKEN: 'stickerPacks.submit.slugTaken',
+  STICKER_PACK_TOO_MANY_PENDING: 'stickerPacks.submit.tooMany',
+  STICKER_PACK_ASSET_REFUSED: 'stickerPacks.submit.assetRefused',
+  STICKER_PACK_TOO_LARGE: 'stickerPacks.submit.tooLarge',
+  STICKER_PACK_FILM_REFUSED: 'stickerPacks.submit.filmRefused',
+  STICKER_PACK_FILMS_CLOSED: 'stickerPacks.submit.filmsClosed',
+  STICKER_PACK_COMBINATIONS_CLOSED: 'stickerPacks.submit.combinationsClosed',
+  RATE_LIMITED: 'stickerPacks.submit.rateLimited',
+};
+
+/** La phrase d'un refus de la passerelle à l'envoi ; un code qu'on ne connaît pas garde la phrase générale. */
+export const submitRefusalKey = (code: string | undefined): PlainStickerPacksKey =>
+  (code === undefined ? undefined : SUBMIT_REFUSAL_KEYS[code]) ?? 'stickerPacks.submit.failed';
 
 const PROBLEM_KEYS: Readonly<Record<StickerPackProblemCode, PlainStickerPacksKey>> = {
   invalid: 'stickerPacks.problem.invalid',
@@ -150,16 +251,17 @@ const PROBLEM_KEYS: Readonly<Record<StickerPackProblemCode, PlainStickerPacksKey
   'default-too-long': 'stickerPacks.problem.defaultTooLong',
   'default-overflows': 'stickerPacks.problem.defaultOverflows',
   'longest-overflows': 'stickerPacks.problem.longestOverflows',
-  'film-forbidden': 'stickerPacks.problem.invalid',
-  'combination-unknown-sticker': 'stickerPacks.problem.invalid',
-  'combination-fusion-instant': 'stickerPacks.problem.invalid',
-  'combination-fusion-is-a-half': 'stickerPacks.problem.invalid',
-  'duplicate-combination-key': 'stickerPacks.problem.invalid',
-  'combination-pair-taken': 'stickerPacks.problem.invalid',
+  'film-forbidden': 'stickerPacks.problem.filmForbidden',
+  'combination-unknown-sticker': 'stickerPacks.problem.combinationUnknownSticker',
+  'combination-fusion-instant': 'stickerPacks.problem.combinationFusionInstant',
+  'combination-fusion-is-a-half': 'stickerPacks.problem.combinationFusionIsAHalf',
+  'duplicate-combination-key': 'stickerPacks.problem.combinationKeyTaken',
+  'combination-pair-taken': 'stickerPacks.problem.combinationPairTaken',
 };
 
 export const problemKey = (problem: StickerPackProblem): PlainStickerPacksKey => {
   if (problem.code !== 'invalid') return PROBLEM_KEYS[problem.code];
+  if (problemCombination(problem) !== null) return 'stickerPacks.problem.combinationIncomplete';
   if (problem.path === 'items') return 'stickerPacks.problem.count';
   if (['name', 'description', 'author', 'slug'].includes(problem.path)) return 'stickerPacks.problem.packField';
   return PROBLEM_KEYS.invalid;
@@ -170,6 +272,12 @@ export const problemItem = (problem: StickerPackProblem): number | null => {
   const match = /^items\.(\d+)/.exec(problem.path);
   return match === null ? null : Number(match[1]);
 };
+
+/** L'indice de la combinaison qu'un problème vise (`combinations.1.fusion` → 1), `null` pour le reste. */
+export function problemCombination(problem: StickerPackProblem): number | null {
+  const match = /^combinations\.(\d+)/.exec(problem.path);
+  return match === null ? null : Number(match[1]);
+}
 
 /** Un rectangle tracé à la souris ou au doigt, ramené dans le carré de 512 et à une taille utile. */
 export function boxFromDrag(a: { readonly x: number; readonly y: number }, b: { readonly x: number; readonly y: number }, scale: number): StickerTextBox {

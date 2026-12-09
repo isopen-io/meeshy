@@ -204,6 +204,20 @@ public nonisolated enum MeeshyChipRowRule {
         let added = current.subtracting(previous)
         return order.first { added.contains($0) } ?? order.first { current.contains($0) }
     }
+
+    /// La pastille de la courante GLISSE d'une puce à l'autre quand l'hôte le
+    /// demande, en choix simple seulement : plusieurs courantes ne partagent
+    /// pas une pastille. Sinon la puce bascule sur place.
+    static func selectionGlides(requested: Bool, mode: MeeshyChipRowMode) -> Bool {
+        requested && (mode == .single || mode == .singleOrNone)
+    }
+
+    /// Le glissement de la pastille : le ressort `rise`, et AUCUN mouvement
+    /// sous « Réduire les animations » — la pastille change de place sans
+    /// traverser la rangée.
+    static func glideAnimation(reduce: Bool) -> Animation? {
+        reduce ? nil : MeeshyMotion.animation(.rise, reduce: false)
+    }
 }
 
 // MARK: - L'activation

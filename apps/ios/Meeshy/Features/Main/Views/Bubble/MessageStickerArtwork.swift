@@ -65,7 +65,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .fusion, .mee, .meeInstant, .catalogue: return CGSize(width: side, height: side)
+        case .fusion, .mee, .meeInstant, .filmed: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -137,9 +137,9 @@ struct MessageStickerArtwork: View {
                 let size = BubbleSticker.fittedSize(measured, within: templateBox)
                 Color.clear.frame(width: size.width, height: size.height)
             }
-        case .catalogue(let templateId, let picture):
+        case .filmed(let templateId, let picture):
             // Le FILM porte son propre mouvement, comme un Mee : un sticker du
-            // catalogue n'a aucune `StickerAnimation` au fil.
+            // catalogue ou d'un pack n'a aucune `StickerAnimation` au fil.
             CatalogueStickerArtwork(templateId: templateId, side: side, animates: animates) {
                 if let picture {
                     pictureArtwork(picture)

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -186,6 +187,63 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         )
     }
 
+    // MARK: - En-tête de la grille (décision 12 : « Sélectionner » reste)
+
+    func test_header_notSelectingWithMediaShown_offersTheSelectButton() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: true), .selectButton)
+    }
+
+    func test_header_notSelectingWithoutMedia_showsNothing() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: false), .none)
+    }
+
+    func test_header_selecting_showsTheSelectionBar() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, gridShown: true), .selectionBar)
+    }
+
+    func test_header_sheetConfirmedByHostVerb_showsNothing() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: true, gridShown: true), .none)
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: false, gridShown: true), .none)
+    }
+
+    // MARK: - Croix de la zone d'attachement (cible 44 pt, hors de la face)
+
+    func test_removeTarget_touchOnTheThumbnailCornerOutsideTheDisk_staysWithTheTile() {
+        let face = ComposerAttachmentRemoveTarget.face
+        let disk = ComposerAttachmentRemoveTarget.glyphRect
+        let corner = [
+            CGPoint(x: disk.minX - 1, y: 2),
+            CGPoint(x: face.maxX - 2, y: disk.maxY + 1),
+            CGPoint(x: face.maxX - 14, y: 20),
+            CGPoint(x: face.midX, y: face.midY),
+        ]
+        for point in corner {
+            XCTAssertFalse(ComposerAttachmentRemoveTarget.removes(at: point), "\(point) est sur la vignette")
+        }
+    }
+
+    func test_removeTarget_theDiskAndItsOutsideMargin_remove() {
+        let disk = ComposerAttachmentRemoveTarget.glyphRect
+        let box = ComposerAttachmentRemoveTarget.box
+        XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: disk.midX, y: disk.midY)))
+        XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: box.maxX - 1, y: box.maxY - 1)))
+        XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: box.minX + 1, y: box.minY + 1)))
+    }
+
+    func test_removeTarget_touchableRects_coverTheFaceOnlyUnderTheDisk() {
+        let underDisk = ComposerAttachmentRemoveTarget.glyphRect.intersection(ComposerAttachmentRemoveTarget.face)
+        for rect in ComposerAttachmentRemoveTarget.touchableRects {
+            let overFace = rect.intersection(ComposerAttachmentRemoveTarget.face)
+            XCTAssertTrue(overFace.isNull || overFace.isEmpty || underDisk.contains(overFace), "\(rect) mord sur la vignette")
+        }
+    }
+
+    func test_removeTarget_neverReachesTheNextTile() {
+        let box = ComposerAttachmentRemoveTarget.box
+        let nextFaceMinX = ComposerAttachmentRemoveTarget.labelWidth + ComposerAttachmentRemoveTarget.rowSpacing
+        XCTAssertLessThanOrEqual(box.maxX, nextFaceMinX, "la cible volerait les touchers de la tuile suivante")
+    }
+
     // MARK: - Sélection de la grille
 
     func test_selection_activate_entersSelectionWithoutPickingAnything() {
@@ -302,5 +360,72 @@ final class RecentMediaBadgeTests: XCTestCase {
             let panel = MeeshyAddPanelSelection(committed: attached, picked: selection).number(of: id)
             XCTAssertEqual(RecentMediaBadge.of(id, attached: attached, selection: selection).number, panel, id)
         }
+    }
+}
+
+// MARK: - Ce que l'écran REND (l'en-tête, la croix)
+
+@MainActor
+final class RecentMediaHeaderAndRemoveTargetRenderTests: XCTestCase {
+
+    /// Décision 12 : l'en-tête que la grille monte rend « Sélectionner » pour
+    /// une Galerie en conversation, accès accordé et médias montrés — la loi
+    /// ET la vue qui la rend, pas le bouton seul.
+    func test_headerBar_conversationGalleryWithMedia_rendersTheSelectButton() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: true)
+        let screen = RenderedScreen(
+            VStack {
+                RecentMediaStripHeaderBar(header: header, accentColor: "6366F1", horizontalPadding: 12, onSelect: {},
+                                          selectionBar: { Text("barre") })
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 200), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        XCTAssertNotNil(screen.frame(of: RecentMediaSelectButton.identifier, borne: 5), "« Sélectionner » absent : \(screen.identifiers)")
+    }
+
+    func test_headerBar_selecting_rendersTheSelectionBarInstead() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, gridShown: true)
+        let screen = RenderedScreen(
+            VStack {
+                RecentMediaStripHeaderBar(header: header, accentColor: "6366F1", horizontalPadding: 12, onSelect: {},
+                                          selectionBar: { Text("barre de sélection") })
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 200), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.says("barre de sélection"))
+        XCTAssertNil(screen.node(RecentMediaSelectButton.identifier))
+    }
+
+    func test_removeBadge_rendered_sitsExactlyOnItsTargetBox() throws {
+        let screen = RenderedScreen(
+            VStack {
+                ComposerAttachmentZone(accentColor: "6366F1") {
+                    ComposerAttachmentTile(
+                        thumbnail: nil, tint: "6366F1", typeGlyph: "photo", centerGlyph: "pencil",
+                        label: "photo.jpg", tapAccessibilityLabel: "Éditer", removeAccessibilityLabel: "Supprimer",
+                        onTap: {}, onRemove: {})
+                }
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 300), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        let tile = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.tileIdentifier, borne: 5))
+        let remove = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.removeIdentifier, borne: 5))
+        let expected = ComposerAttachmentRemoveTarget.box.offsetBy(dx: tile.minX, dy: tile.minY)
+
+        XCTAssertEqual(tile.width, ComposerAttachmentRemoveTarget.tileSide, accuracy: 0.5)
+        XCTAssertEqual(remove.minX, expected.minX, accuracy: 0.5, "croix \(remove), attendu \(expected)")
+        XCTAssertEqual(remove.minY, expected.minY, accuracy: 0.5, "croix \(remove), attendu \(expected)")
+        XCTAssertEqual(remove.width, expected.width, accuracy: 0.5)
+        XCTAssertEqual(remove.height, expected.height, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(remove.width, 44)
+        XCTAssertGreaterThanOrEqual(remove.height, 44)
+        let zone = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.zoneIdentifier, borne: 5))
+        XCTAssertGreaterThanOrEqual(remove.minY, zone.minY - 0.5, "le haut de la cible \(remove) sort de la zone \(zone)")
     }
 }

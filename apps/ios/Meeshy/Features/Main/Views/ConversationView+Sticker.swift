@@ -44,9 +44,9 @@ enum ConversationStickerPayload {
     }
 
     /// Un sticker du catalogue (#22810) : l'image de repos de son film, et `templateId: "cat.<id>"`, que le web
-    /// et iOS rejouent animé. `completes` nomme la moitié qu'il complète : il part en réponse à elle.
+    /// et iOS rejouent animé.
     static func catalogue(_ pick: StickerCataloguePick) -> PendingSticker {
-        PendingSticker(image: pick.image, sticker: pick.messageSticker, completes: pick.completes)
+        PendingSticker(image: pick.image, sticker: pick.messageSticker)
     }
 
     /// Sticker emoji : le glyphe rendu en PNG + `MessageSticker.emoji`.

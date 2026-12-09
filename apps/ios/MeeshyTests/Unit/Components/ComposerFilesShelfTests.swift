@@ -36,27 +36,27 @@ final class ComposerFilesShelfTests: XCTestCase {
         XCTAssertEqual(ComposerFilesShelf.shown(Self.all, filter: .archives).map(\.attachmentId), ["4"])
     }
 
-    /// Les puces de la planche : Récents, chaque type, puis « Parcourir… », qui ouvre l'app Fichiers sans changer
-    /// le filtre ; une puce de type choisit son filtre.
+    /// Les puces de la planche, sans espace (un invité) : Récents, chaque type, puis « Parcourir… », qui ouvre
+    /// l'app Fichiers sans changer le filtre ; une puce de type choisit son filtre (#23087 : l'onglet Meeshy).
     @MainActor
-    func test_fileFilters_typesThenBrowse_browseOpensFiles_typeChoosesItsFilter() {
-        var chosen: ComposerFilesFilter?
+    func test_fileChips_typesThenBrowse_browseOpensFiles_typeChoosesItsFilter() {
+        var chosen: ComposerMeeshyChip?
         var browsed = 0
-        let wiring = ComposerFilesWiring(filter: .recents, onFilter: { chosen = $0 },
-                                         model: ComposerRecentFilesModel { [] }, attach: { _ in }, me: Self.me)
+        let wiring = ComposerMeeshyWiring(chosen: nil, onChip: { chosen = $0 }, space: [])
 
-        let filters = ComposerAddPanelView<EmptyView, EmptyView>.fileFilters(wiring) { browsed += 1 }
+        let filters = wiring.filters(files: true) { browsed += 1 }
 
-        XCTAssertEqual(filters.chips.map(\.id), ["recents", "pdf", "sounds", "documents", "archives", ComposerFilesFilter.browseChipId])
-        XCTAssertEqual(filters.selection, ["recents"])
+        XCTAssertEqual(filters.chips.map(\.id), ["recents", "pdf", "sounds", "documents", "archives"]
+                        .map { ComposerMeeshyChip.file(ComposerFilesFilter(rawValue: $0)!).id } + [ComposerFilesFilter.browseChipId])
+        XCTAssertEqual(filters.selection, [ComposerMeeshyChip.file(.recents).id])
         filters.onChange([], ComposerFilesFilter.browseChipId)
         XCTAssertEqual(browsed, 1)
         XCTAssertNil(chosen)
-        filters.onChange([], "pdf")
-        XCTAssertEqual(chosen, .pdf)
+        filters.onChange([], ComposerMeeshyChip.file(.pdf).id)
+        XCTAssertEqual(chosen, .file(.pdf))
     }
 
-    /// Sans `onIngest`, ou quand la graine n'offre pas les fichiers, l'onglet garde sa porte.
+    /// Sans `onIngest`, ou quand la graine n'offre pas les fichiers, l'onglet ne sert pas la liste des fichiers.
     @MainActor
     func test_bar_withoutIngestOrFileOffer_servesNoInlineFiles() {
         var selection = ComposerDrawerSelection()
@@ -67,11 +67,21 @@ final class ComposerFilesShelfTests: XCTestCase {
         let noFile = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: true, file: false, sources: true,
                                              contact: true, poll: true, location: true, emoji: true, sticker: true)
 
-        XCTAssertNil(ComposerFilesWiring.bar(offer: all, model: model, selection: binding, onIngest: nil, onInteraction: nil))
-        XCTAssertNil(ComposerFilesWiring.bar(offer: noFile, model: model, selection: binding, onIngest: { _ in }, onInteraction: nil))
-        let served = ComposerFilesWiring.bar(offer: all, model: model, selection: binding, onIngest: { _ in }, onInteraction: nil)
-        served?.onFilter(.sounds)
-        XCTAssertEqual(selection.filesFilter, .sounds)
+        XCTAssertNil(ComposerFilesWiring.bar(offer: all, model: model, onIngest: nil, onInteraction: nil))
+        XCTAssertNil(ComposerFilesWiring.bar(offer: noFile, model: model, onIngest: { _ in }, onInteraction: nil))
+        XCTAssertNotNil(ComposerFilesWiring.bar(offer: all, model: model, onIngest: { _ in }, onInteraction: nil))
+        ComposerMeeshyWiring.bar(offer: all, selection: binding)?.onChip(.file(.sounds))
+        XCTAssertEqual(selection.meeshyChip, .file(.sounds))
+    }
+
+    /// Ni fichiers ni espace : l'onglet Meeshy n'a pas de puces à tenir.
+    @MainActor
+    func test_meeshyBar_neitherFilesNorSpace_servesNoWiring() {
+        var selection = ComposerDrawerSelection()
+        let binding = Binding(get: { selection }, set: { selection = $0 })
+        let none = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: true, file: false, sources: false,
+                                           contact: true, poll: true, location: true, emoji: true, sticker: true)
+        XCTAssertNil(ComposerMeeshyWiring.bar(offer: none, selection: binding))
     }
 
     func test_badge_isTheExtension_shortAndUppercased() {
@@ -107,11 +117,12 @@ final class ComposerFilesShelfTests: XCTestCase {
         XCTAssertEqual(Set(marks.map(\.id)).count, 2)
     }
 
-    /// Un hôte qui reçoit les fichiers (`onIngest`) montre l'onglet Fichiers en ligne, avant toute porte ;
+    /// Un hôte qui reçoit les fichiers (`onIngest`) montre l'onglet Meeshy en ligne, avant toute porte ;
     /// sans lui, la porte reste (commentaires d'une scène, feuille d'une scène).
     func test_route_filesServed_carriesItsOwnContent_otherwiseKeepsItsDoor() {
-        XCTAssertEqual(ComposerDrawerPageRoute.route(.files, servedInline: false, filesServed: true), .content)
-        XCTAssertEqual(ComposerDrawerPageRoute.route(.files, servedInline: false, filesServed: false), .door)
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.meeshy, servedInline: false, filesServed: true), .content)
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.meeshy, servedInline: true, filesServed: true), .content)
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.meeshy, servedInline: false, filesServed: false), .door)
         XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: false, filesServed: true), .door)
     }
 

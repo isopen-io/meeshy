@@ -7,6 +7,10 @@ import UIKit
 ///
 /// En conversation il part avec son descripteur (`cat.<id>`, celui du web) et, s'il complète la moitié d'une
 /// autre personne, en RÉPONSE à elle ; sur une scène il se pose en image ; dans un commentaire, son image part.
+///
+/// **#23048 — et ce qu'un sticker complète se lit au moment où il PART, quelle que soit la page où on l'a pris** :
+/// le complément d'un pack de créateur répond à sa moitié comme celui du catalogue, et une invitation relue
+/// entre-temps décide (#23007).
 @MainActor
 final class StickerCataloguePickTests: XCTestCase {
 
@@ -25,12 +29,12 @@ final class StickerCataloguePickTests: XCTestCase {
         }
     }
 
-    private static func pick(
-        _ entry: StickerCatalogueEntry = calinB,
-        image: UIImage = image(),
-        completes: String? = nil
-    ) -> StickerCataloguePick {
-        StickerCataloguePick(entry: entry, image: image, completes: completes)
+    private static func pick(_ entry: StickerCatalogueEntry = calinB, image: UIImage = image()) -> StickerCataloguePick {
+        StickerCataloguePick(entry: entry, image: image)
+    }
+
+    private static func sticker(_ templateId: String?) -> MessageSticker {
+        MessageSticker(templateId: templateId, emoji: "🤗")
     }
 
     private static func message(_ id: String) -> MeeshyMessage {
@@ -55,35 +59,61 @@ final class StickerCataloguePickTests: XCTestCase {
         XCTAssertNil(sticker.emoji)
     }
 
-    // MARK: - Ce qu'un choix complète
+    // MARK: - Ce qu'un sticker complète, lu au moment où il part
 
-    func test_completedMessage_aComplementOfTheInvitation_completesItsMessage() {
-        XCTAssertEqual(StickerCataloguePick.completedMessage(by: Self.calinB, invitation: Self.invitation), "m1")
+    func test_completedMessage_aCatalogueComplementOfTheInvitation_completesItsMessage() {
+        let completed = StickerComplementReply.completedMessage(
+            by: Self.pick().messageSticker, invitation: Self.invitation)
+
+        XCTAssertEqual(completed, "m1")
     }
 
-    func test_completedMessage_anotherSticker_completesNothing() {
-        XCTAssertNil(StickerCataloguePick.completedMessage(by: Self.tkt, invitation: Self.invitation))
+    func test_completedMessage_aCreatorPackComplement_completesItsMessageToo() {
+        let completed = StickerComplementReply.completedMessage(
+            by: Self.sticker("pack.ours.calin-ours"), invitation: Self.invitation)
+
+        XCTAssertEqual(completed, "m1", "choisi dans l'onglet de son pack, il répond à la moitié comme celui du catalogue")
+    }
+
+    func test_completedMessage_anotherStickerOfTheSamePack_completesNothing() {
+        XCTAssertNil(StickerComplementReply.completedMessage(
+            by: Self.sticker("pack.ours.salut"), invitation: Self.invitation))
+    }
+
+    func test_completedMessage_anotherCatalogueSticker_completesNothing() {
+        XCTAssertNil(StickerComplementReply.completedMessage(
+            by: Self.pick(Self.tkt).messageSticker, invitation: Self.invitation))
+    }
+
+    func test_completedMessage_aStickerWithoutATemplate_completesNothing() {
+        XCTAssertNil(StickerComplementReply.completedMessage(by: Self.sticker(nil), invitation: Self.invitation))
+        XCTAssertNil(StickerComplementReply.completedMessage(by: nil, invitation: Self.invitation))
     }
 
     func test_completedMessage_withoutAnInvitation_completesNothing() {
-        XCTAssertNil(StickerCataloguePick.completedMessage(by: Self.calinB, invitation: nil))
+        XCTAssertNil(StickerComplementReply.completedMessage(by: Self.pick().messageSticker, invitation: nil))
+    }
+
+    /// La feuille a été ouverte sur une invitation ; entre-temps la moitié a été complétée, et c'est une autre
+    /// moitié qui attend. L'invitation RELUE décide : le sticker ne répond pas à un message déjà réuni.
+    func test_completedMessage_theInvitationReadAgainDecides() {
+        let moved = StickerComplementInvitation(messageId: "m7", templateIds: ["cat.animes.duo-calin-b"])
+        let other = StickerComplementInvitation(messageId: "m7", templateIds: ["cat.animes.duo-tope-b"])
+
+        XCTAssertEqual(StickerComplementReply.completedMessage(by: Self.pick().messageSticker, invitation: moved), "m7")
+        XCTAssertNil(StickerComplementReply.completedMessage(by: Self.pick().messageSticker, invitation: other))
     }
 
     // MARK: - En conversation
 
-    func test_conversationPayload_sendsThePickedImage_withItsDescriptor_andWhatItCompletes() {
+    func test_conversationPayload_sendsThePickedImage_withItsDescriptor() {
         let image = Self.image()
 
-        let pending = ConversationStickerPayload.catalogue(Self.pick(image: image, completes: "m1"))
+        let pending = ConversationStickerPayload.catalogue(Self.pick(image: image))
 
         XCTAssertTrue(pending.image === image, "l'image de repos rendue au choix part telle quelle")
         XCTAssertEqual(pending.sticker?.templateId, "cat.animes.duo-calin-b")
-        XCTAssertEqual(pending.completes, "m1")
         XCTAssertNil(pending.original, "aucun fichier d'origine : le lecteur rejoue le film depuis le catalogue")
-    }
-
-    func test_conversationPayload_anOrdinaryPick_completesNothing() {
-        XCTAssertNil(ConversationStickerPayload.catalogue(Self.pick(Self.tkt)).completes)
     }
 
     // MARK: - Le complément part en réponse

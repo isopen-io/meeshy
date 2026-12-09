@@ -2,12 +2,12 @@ import Foundation
 import MeeshySDK
 import MeeshyUI
 
-/// **Les puces de l'onglet Meeshy** (écran P4, #22448) : ce que l'utilisateur a
-/// créé, rangé par scène, puis les médias de ses conversations par famille, puis
-/// son Kernel. Une passerelle qui ne sert pas `/me/media-library` (#22601) ne
-/// montre aucune puce de scène ; le Kernel suit `KernelEntryAvailability`.
+/// **Les puces de l'espace Meeshy** (écran P4, #22448) : ce que l'utilisateur a
+/// créé, rangé par scène, puis les médias de ses conversations par famille. Une
+/// passerelle qui ne sert pas `/me/media-library` (#22601) ne montre aucune puce
+/// de scène. Le Kernel n'est plus une puce : c'est l'onglet My Kernel (#23087).
 nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
-    case scenes, stories, reels, posts, conversations, media, audios, documents, kernel
+    case scenes, stories, reels, posts, conversations, media, audios, documents
 
     var label: String {
         switch self {
@@ -19,7 +19,6 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .media: return String(localized: "meeshySpace.filter.media", defaultValue: "Médias", bundle: .main)
         case .audios: return String(localized: "meeshySpace.filter.audios", defaultValue: "Audios", bundle: .main)
         case .documents: return String(localized: "meeshySpace.filter.documents", defaultValue: "Documents", bundle: .main)
-        case .kernel: return String(localized: "meeshySpace.filter.kernel", defaultValue: "Kernel", bundle: .main)
         }
     }
 
@@ -27,14 +26,14 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         String(localized: "meeshySpace.filters", defaultValue: "Filtrer mon espace Meeshy", bundle: .main)
     }
 
-    /// Les genres de scène que la puce lit ; vide pour les conversations et le Kernel.
+    /// Les genres de scène que la puce lit ; vide pour les conversations.
     var sceneKinds: [KernelService.SceneKind] {
         switch self {
         case .scenes: return [.story, .reel, .post]
         case .stories: return [.story]
         case .reels: return [.reel]
         case .posts: return [.post]
-        case .conversations, .media, .audios, .documents, .kernel: return []
+        case .conversations, .media, .audios, .documents: return []
         }
     }
 
@@ -42,7 +41,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
     var searchesConversations: Bool {
         switch self {
         case .conversations, .media, .audios, .documents: return true
-        case .scenes, .stories, .reels, .posts, .kernel: return false
+        case .scenes, .stories, .reels, .posts: return false
         }
     }
 
@@ -54,7 +53,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .media: return visual
         case .audios: return audio
         case .documents: return !visual && !audio
-        case .conversations, .scenes, .stories, .reels, .posts, .kernel: return true
+        case .conversations, .scenes, .stories, .reels, .posts: return true
         }
     }
 
@@ -64,7 +63,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .media: return "media"
         case .audios: return "audio"
         case .documents: return "document"
-        case .scenes, .stories, .reels, .posts, .conversations, .kernel: return nil
+        case .scenes, .stories, .reels, .posts, .conversations: return nil
         }
     }
 
@@ -73,15 +72,13 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         switch self {
         case .scenes, .stories, .reels, .posts: return .scenes
         case .conversations, .media, .audios, .documents: return .conversations
-        case .kernel: return .kernel
         }
     }
 
     /// Ce qui ne peut pas agir n'apparaît pas (loi 3).
-    static func available(mediaLibrary: GatewayCapabilityVerdict, kernelShown: Bool) -> [MeeshySpaceFilter] {
+    static func available(mediaLibrary: GatewayCapabilityVerdict) -> [MeeshySpaceFilter] {
         allCases.filter { filter in
             switch filter {
-            case .kernel: return kernelShown
             case .scenes, .stories, .reels, .posts: return mediaLibrary != .absent
             case .conversations, .media, .audios, .documents: return true
             }
