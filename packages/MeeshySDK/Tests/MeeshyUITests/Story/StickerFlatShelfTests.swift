@@ -181,6 +181,16 @@ struct StickerFlatShelfTests {
         #expect(typed.setting(.lieu, to: "  ").over(device).filled[.lieu] == "Lyon")
     }
 
+    @Test("un champ montre la frappe telle que tapée : ses espaces tiennent, et il peut s'effacer")
+    func shownKeepsTheTyping() {
+        let device = StickerInstantValues([.heure: "14:05", .lieu: "Lyon"])
+        let typed = StickerInstantValues([.texte: "bonne ", .heure: ""])
+        #expect(typed.shown(.texte, over: device) == "bonne ", "l'espace tapé n'est pas mangé à la frappe")
+        #expect(typed.shown(.heure, over: device) == "", "un champ effacé reste vide pendant qu'on le retape")
+        #expect(typed.shown(.lieu, over: device) == "Lyon", "un champ jamais touché montre l'appareil")
+        #expect(typed.over(device).filled[.heure] == "14:05", "la vignette garde la valeur de l'appareil")
+    }
+
     @Test("la saison suit le mois dans l'hémisphère nord")
     func seasons() {
         #expect(StickerInstantPrefill.season(month: 1) == .winter)

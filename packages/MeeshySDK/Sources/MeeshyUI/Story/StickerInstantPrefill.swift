@@ -73,8 +73,15 @@ extension StickerInstantValues {
         StickerInstantValues(base.filled.merging(filled) { _, typed in typed })
     }
 
-    /// La valeur affichée d'un champ, saisie ou préremplie.
+    /// La valeur retenue d'un champ, saisie ou préremplie.
     nonisolated public func value(_ datum: StickerInstantData) -> String {
         filled[datum] ?? ""
+    }
+
+    /// Ce que le champ MONTRE : la frappe telle que tapée, espaces et vide
+    /// compris, sinon la valeur de l'appareil. Montrer la valeur retenue
+    /// mangerait l'espace à la frappe et rendrait un champ impossible à effacer.
+    nonisolated public func shown(_ datum: StickerInstantData, over base: StickerInstantValues) -> String {
+        values[datum] ?? base.value(datum)
     }
 }

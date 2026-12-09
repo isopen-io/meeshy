@@ -105,14 +105,23 @@ extension StickerPickerView {
 
     // MARK: Les champs des Instants
 
-    /// Ce que l'appareil sait, sous ce que l'auteur a saisi.
-    var instantValues: StickerInstantValues {
+    /// Ce que l'appareil sait remplir.
+    var instantDevice: StickerInstantValues {
         let device = StickerInstantPrefill.values(at: openedAt, calendar: .current, locale: .current,
                                                   battery: batteryLevel, device: UIDevice.current.model,
                                                   place: currentPlace?.name)
         let clock = StickerSlotFiller.timeSlots(at: openedAt)[StickerSlotFiller.timeSlot]
-        return typedInstant.setting(.texte, to: typedStickerText)
-            .over(clock.map { device.setting(.heure, to: $0) } ?? device)
+        return clock.map { device.setting(.heure, to: $0) } ?? device
+    }
+
+    /// Ce que l'auteur a tapé, tel quel ; le message est celui de la famille Texte.
+    var instantTyped: StickerInstantValues {
+        typedInstant.setting(.texte, to: typedStickerText)
+    }
+
+    /// Ce que l'appareil sait, sous ce que l'auteur a saisi.
+    var instantValues: StickerInstantValues {
+        instantTyped.over(instantDevice)
     }
 
     /// Ce que les Instants de Mee écrivent, rangé par emplacement.
@@ -121,7 +130,7 @@ extension StickerPickerView {
     }
 
     var instantFieldsBand: some View {
-        StickerInstantFieldsBand(values: instantValues, accent: accent) { datum, value in
+        StickerInstantFieldsBand(typed: instantTyped, device: instantDevice, accent: accent) { datum, value in
             if datum == .texte {
                 typedStickerText = value
             } else {
@@ -131,9 +140,13 @@ extension StickerPickerView {
         .padding(.bottom, MeeshySpacing.md)
     }
 
+    /// Le niveau lu une fois, la surveillance rendue dans l'état où on l'a trouvée.
     static func readBatteryLevel() -> Float {
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        return UIDevice.current.batteryLevel
+        let device = UIDevice.current
+        let wasMonitoring = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        defer { device.isBatteryMonitoringEnabled = wasMonitoring }
+        return device.batteryLevel
     }
 
     // MARK: La boutique

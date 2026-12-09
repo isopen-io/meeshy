@@ -8,7 +8,10 @@ import MeeshySDK
 /// préremplis par l'appareil ; tout se modifie, et les vignettes du dessous se
 /// redessinent à la frappe (loi 7). La bande défile à l'horizontale.
 struct StickerInstantFieldsBand: View {
-    let values: StickerInstantValues
+    /// Ce que l'auteur a tapé, tel quel.
+    let typed: StickerInstantValues
+    /// Ce que l'appareil sait.
+    let device: StickerInstantValues
     let accent: Color
     let onChange: (StickerInstantData, String) -> Void
 
@@ -31,7 +34,7 @@ struct StickerInstantFieldsBand: View {
                 .meeshyScaledFont(12, weight: .semibold)
                 .foregroundStyle(accent)
                 .accessibilityHidden(true)
-            TextField(Self.label(datum), text: Binding(get: { values.value(datum) }, set: { onChange(datum, $0) }))
+            TextField(Self.label(datum), text: Binding(get: { typed.shown(datum, over: device) }, set: { onChange(datum, $0) }))
                 .meeshyScaledFont(13)
                 .fixedSize()
                 .frame(minWidth: 64)

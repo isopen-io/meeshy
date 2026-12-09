@@ -61,8 +61,14 @@ extension StickerPickerView {
             .union(StickerFlatChip.families(of: .instant, offered: offeredTabs).isEmpty ? [] : [.instant])
             .union(hasComplements ? [.duo] : [])
         return StickerFlatChip.offered(suggested: !(flatHost?.suggested.isEmpty ?? true),
-                                       favorites: !usage.favorites.isEmpty, recents: !usage.recents.isEmpty,
+                                       favorites: !drawn(usage.favorites).isEmpty, recents: !drawn(usage.recents).isEmpty,
                                        kinds: kinds, gif: false)
+    }
+
+    /// Ce que Favoris et Récents savent dessiner ICI : une puce faite d'entrées qu'aucune case ne rend serait
+    /// une puce blanche, servie et vide (loi 3).
+    private func drawn(_ entries: [StickerUsageEntry]) -> [StickerUsageEntry] {
+        StickerUsageEntry.drawnBySheet(entries, hasMee: meeStickerPick != nil, hasCatalogue: catalogueShelf != nil)
     }
 
     var displayedChip: StickerFlatChip {
@@ -84,10 +90,7 @@ extension StickerPickerView {
             label: String(localized: "sticker.flat.chips.label", defaultValue: "Types de stickers", bundle: .module),
             surface: .theme,
             inset: MeeshySpacing.xl,
-            onChange: { _, tapped in
-                chosenChip = tapped
-                category = nil
-            }
+            onChange: { _, tapped in chosenChip = tapped }
         )
     }
 
@@ -113,6 +116,9 @@ extension StickerPickerView {
         .scrollDismissesKeyboard(.interactively)
         // Changer de puce repart du début : une liste qu'on découvre ne garde pas l'offset d'une autre.
         .id(displayedChip)
+        // Et sans filtre : celui d'une puce ne restreint pas en silence la suivante, que la puce soit
+        // touchée ici ou dans la rangée du panneau.
+        .adaptiveOnChange(of: displayedChip) { _, _ in category = nil }
     }
 
     var isSearching: Bool {
