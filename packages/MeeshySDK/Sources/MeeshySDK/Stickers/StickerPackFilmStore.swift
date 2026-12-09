@@ -82,7 +82,7 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
 
     private let directory: URL
     private let fetcher: any StickerPackFilmFetching
-    private let detail: @Sendable (String) async throws -> StickerPack
+    private let detail: @Sendable @concurrent (String) async throws -> StickerPack
     private let now: @Sendable () -> Date
 
     private var noted: [String: StickerPackItemFilm] = [:]
@@ -97,7 +97,7 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
     public init(
         directory: URL = StickerPackFilmStore.defaultDirectory,
         fetcher: any StickerPackFilmFetching = StickerPackFilmHTTPFetcher(),
-        detail: @escaping @Sendable (String) async throws -> StickerPack = { slug in
+        detail: @escaping @Sendable @concurrent (String) async throws -> StickerPack = { slug in
             try await StickerPackService.shared.detail(slug: slug)
         },
         now: @escaping @Sendable () -> Date = { Date() }

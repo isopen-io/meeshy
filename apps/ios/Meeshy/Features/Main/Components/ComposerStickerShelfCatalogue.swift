@@ -100,9 +100,9 @@ final class ComposerStickerCatalogue: ObservableObject {
 
     @Published private(set) var source: StickerCatalogueSource?
     private var isReading = false
-    private let read: @Sendable () async -> StickerCatalogueSource?
+    private let read: @MainActor () async -> StickerCatalogueSource?
 
-    init(read: @escaping @Sendable () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() }) {
+    init(read: @escaping @MainActor () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() }) {
         self.read = read
     }
 
