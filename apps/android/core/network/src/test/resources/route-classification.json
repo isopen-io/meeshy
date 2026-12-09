@@ -474,6 +474,13 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Règles du dépôt d'un pack de stickers (#22860) : ce que la passerelle accepte d'un créateur, film et stickers à deux compris. L'éditeur de pack du web la lit avant d'offrir ces champs ; Android la portera avec son dépôt de pack, comme POST /sticker-packs/submissions.",
+   "routes": [
+    "GET /api/v1/sticker-packs/submissions/rules"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

@@ -2,27 +2,24 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Ce que l'hôte sert de l'onglet Fichiers** (#22447, écran P3) : le filtre tenu par le panneau, les fichiers
-/// déjà passés par Meeshy, et l'ingestion qui reçoit le fichier choisi (la même voie qu'un dépôt ou un collage).
+/// **Ce que l'hôte sert des fichiers de l'onglet Meeshy** (#22447, #23087, écran P3) : les fichiers déjà passés
+/// par Meeshy, et l'ingestion qui reçoit le fichier choisi (la même voie qu'un dépôt ou un collage). La puce
+/// montrée est celle de l'onglet (`ComposerMeeshyWiring`).
 struct ComposerFilesWiring {
-    var filter: ComposerFilesFilter
-    var onFilter: (ComposerFilesFilter) -> Void
     let model: ComposerRecentFilesModel
     let attach: ([ComposerIngest]) -> Void
     var me: String?
 }
 
 extension ComposerFilesWiring {
-    /// **Ce que la barre sert** : l'onglet Fichiers en ligne quand son hôte reçoit les fichiers (`onIngest`, la voie
-    /// d'un dépôt, qui garde la règle de l'invité) et que la graine offre les fichiers ; sinon l'onglet garde sa porte.
+    /// **Ce que la barre sert** : les fichiers en ligne quand l'hôte les reçoit (`onIngest`, la voie d'un dépôt,
+    /// qui garde la règle de l'invité) et que la graine offre les fichiers.
     @MainActor
     static func bar(offer: ComposerAttachmentOffer, model: ComposerRecentFilesModel,
-                    selection: Binding<ComposerDrawerSelection>, onIngest: (([ComposerIngest]) -> Void)?,
+                    onIngest: (([ComposerIngest]) -> Void)?,
                     onInteraction: (() -> Void)?, me: String? = AuthManager.shared.currentUser?.id) -> ComposerFilesWiring? {
         guard offer.file, let onIngest else { return nil }
-        return ComposerFilesWiring(filter: selection.wrappedValue.filesFilter,
-                                   onFilter: { selection.wrappedValue.filesFilter = $0 },
-                                   model: model,
+        return ComposerFilesWiring(model: model,
                                    attach: { onInteraction?(); onIngest($0) },
                                    me: me)
     }
@@ -208,13 +205,16 @@ nonisolated enum ComposerFileCopier {
 /// ouvert pour le suivant. Rien encore : « Parcourir… » ouvre l'app Fichiers.
 struct ComposerFilesPage: View {
     let wiring: ComposerFilesWiring
+    let filter: ComposerFilesFilter
     var tint: Color = MeeshyColors.brandPrimary
     let onBrowse: () -> Void
 
     @ObservedObject private var model: ComposerRecentFilesModel
 
-    init(wiring: ComposerFilesWiring, tint: Color = MeeshyColors.brandPrimary, onBrowse: @escaping () -> Void) {
+    init(wiring: ComposerFilesWiring, filter: ComposerFilesFilter, tint: Color = MeeshyColors.brandPrimary,
+         onBrowse: @escaping () -> Void) {
         self.wiring = wiring
+        self.filter = filter
         self.tint = tint
         self.onBrowse = onBrowse
         _model = ObservedObject(wrappedValue: wiring.model)
@@ -226,12 +226,12 @@ struct ComposerFilesPage: View {
 
     @ViewBuilder
     private var content: some View {
-        let shown = ComposerFilesShelf.shown(model.files, filter: wiring.filter)
+        let shown = ComposerFilesShelf.shown(model.files, filter: filter)
         if model.isLoaded, shown.isEmpty {
             ScrollView(.vertical, showsIndicators: false) {
                 MeeshyStateBlock(
                     kind: .empty,
-                    title: wiring.filter == .recents
+                    title: filter == .recents
                         ? String(localized: "composer.files.empty", defaultValue: "Aucun fichier passé par Meeshy", bundle: .main)
                         : String(localized: "composer.files.emptyType", defaultValue: "Aucun fichier de ce type", bundle: .main),
                     primary: MeeshyStateBlockAction(title: ComposerFilesFilter.browseLabel, systemImage: "folder") { onBrowse() },

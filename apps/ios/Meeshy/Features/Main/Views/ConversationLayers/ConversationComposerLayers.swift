@@ -139,11 +139,14 @@ struct ConversationComposerPickers: ViewModifier {
                 return ComposerBarSlot.erase(SourcesSheet(
                     onPick: { onFileImport(.success($0)) },
                     onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
+            case .kernel:
+                return ComposerBarSlot.erase(MyKernelPage(
+                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
             case .poll:
                 return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
             case .location:
                 return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) })
-            case .recents, .gallery, .files, .stickers, .emoji: return nil
+            case .recents, .gallery, .stickers, .emoji: return nil
             }
         }, onContact: onContact, served: ComposerDrawerInlinePages.conversationTabs)
     }

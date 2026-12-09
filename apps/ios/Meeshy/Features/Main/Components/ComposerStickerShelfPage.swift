@@ -315,10 +315,8 @@ struct ComposerDrawerSelection: Equatable {
     var galleryJump: RecentMediaJump?
     /// La section de Récents que sa puce montre seule ; `nil` : toutes.
     var recentsSector: ComposerRecentsSector?
-    /// Le filtre de l'onglet Fichiers (#22447).
-    var filesFilter: ComposerFilesFilter = .recents
-    /// La puce de l'onglet Meeshy (#22448).
-    var meeshyFilter: MeeshySpaceFilter = .scenes
+    /// La puce de l'onglet Meeshy, fichiers ou espace (#22447, #22448, #23087) ; `nil` : la première servie.
+    var meeshyChip: ComposerMeeshyChip?
     /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
     var contactsFilter: ComposerContactsFilter?
     /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.

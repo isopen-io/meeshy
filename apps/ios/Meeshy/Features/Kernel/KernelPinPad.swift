@@ -4,6 +4,7 @@ import UIKit
 
 /// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, pavé de
 /// 44 pt, bascule vers un code alphanumérique, secousse et haptique d'échec.
+/// Vivant (#23088) : les touches rebondissent, les points grossissent à la couleur de l'hôte (`KernelPinPadLook`).
 /// VoiceOver annonce « chiffre saisi », jamais le chiffre.
 struct KernelPinPad: View {
     let title: String
@@ -27,6 +28,12 @@ struct KernelPinPad: View {
     /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
     @ScaledMetric(relativeTo: .title) private var keyWidth: CGFloat = 72
     @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 56
+    /// L'accent de l'hôte : la conversation dans le fil, le post ou la scène dans le compositeur.
+    @Environment(\.composerPanelTint) private var hostTint
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
@@ -87,10 +94,15 @@ struct KernelPinPad: View {
     private var dots: some View {
         HStack(spacing: 14) {
             ForEach(0..<max(KernelPinEntry.pinLength, entry.code.count), id: \.self) { index in
+                let filled = index < entry.code.count
+                let accent = KernelPinPadLook.accent(host: hostTint)
                 Circle()
-                    .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5)
-                    .background(Circle().fill(index < entry.code.count ? Color.primary : Color.clear))
+                    .strokeBorder(filled ? accent : Color.primary.opacity(0.4), lineWidth: 1.5)
+                    .background(Circle().fill(filled ? accent : Color.clear))
                     .frame(width: 14, height: 14)
+                    .scaleEffect(KernelPinPadLook.dotScale(filled: filled))
+                    .shadow(color: filled ? accent.opacity(0.45) : .clear, radius: filled ? 4 : 0)
+                    .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: filled)
             }
         }
         .accessibilityElement()
@@ -125,7 +137,7 @@ struct KernelPinPad: View {
                             .frame(maxWidth: keyWidth, minHeight: keyHeight)
                             .background(Circle().fill(Color(.secondarySystemBackground)))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KernelPinKeyStyle(reduceMotion: reduceMotion))
                     .accessibilityLabel(key == "⌫"
                         ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
                         : key)
@@ -147,6 +159,36 @@ struct KernelPinPad: View {
 
     private func submit() {
         entry.submit(minimumLength: minimumLength).map(onSubmit)
+    }
+}
+
+/// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point
+/// rempli. Sous « Réduire les animations », aucun ressort : le changement d'état reste, le mouvement part.
+nonisolated enum KernelPinPadLook {
+    static let pressedKeyScale: CGFloat = 0.86
+    static let filledDotScale: CGFloat = 1.35
+
+    /// L'accent de l'hôte (`composerPanelTint`), la marque Meeshy à défaut (les réglages).
+    static func accent(host: Color?) -> Color { host ?? MeeshyColors.brandPrimary }
+
+    static func keyScale(pressed: Bool, reduceMotion: Bool) -> CGFloat {
+        pressed && !reduceMotion ? pressedKeyScale : 1
+    }
+
+    static func dotScale(filled: Bool) -> CGFloat { filled ? filledDotScale : 1 }
+
+    /// Le ressort `morph` de K26 ; son fondu court sous réduction.
+    static func motion(reduceMotion: Bool) -> Animation? { MeeshyMotion.animation(.morph, reduce: reduceMotion) }
+}
+
+/// Une touche du pavé s'enfonce sous le doigt et rebondit en le quittant.
+private struct KernelPinKeyStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(KernelPinPadLook.keyScale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 

@@ -446,8 +446,23 @@ extension BubbleContent {
                 halfATemplateId: fusion.combination.a,
                 halfBTemplateId: fusion.combination.b,
                 ownHalfIsA: fusion.authorAId == senderId,
-                signature: fusionSignature(fusion)
+                signature: fusionSignature(fusion),
+                whole: fusionWhole(fusion.combination.fusionItem)
             )
+        )
+    }
+
+    /// L'image du sticker entier d'une fusion de créateur (#22862), telle que
+    /// la table des combinaisons la sert. Elle n'est la pièce jointe d'aucun
+    /// message : elle ne porte ni identifiant ni vignette.
+    static func fusionWhole(_ item: StickerPackItem?) -> Sticker.Picture? {
+        guard let item, !item.fileUrl.isEmpty else { return nil }
+        return Sticker.Picture(
+            attachmentId: "",
+            fileUrl: MeeshyConfig.resolveMediaURL(item.fileUrl)?.absoluteString ?? item.fileUrl,
+            thumbnailUrl: nil,
+            thumbHash: nil,
+            thumbnailColor: MeeshyMessageAttachment.image().thumbnailColor
         )
     }
 

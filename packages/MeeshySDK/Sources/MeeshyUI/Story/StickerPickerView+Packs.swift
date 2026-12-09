@@ -17,7 +17,8 @@ extension StickerPickerView {
     /// La page RENDUE : la choisie si elle est encore servie, sinon la première
     /// — un pack retiré depuis la Boutique ne laisse pas un onglet fantôme.
     var displayedPage: StickerSheetPage {
-        StickerSheetPage.resolved(selectedPage ?? .opening(catalogueFirst: catalogueShelf?.opensFirst == true),
+        StickerSheetPage.resolved(selectedPage ?? .opening(catalogueFirst: catalogueShelf?.opensFirst == true,
+                                                           completingPack: packShelf?.completing?.slug),
                                   among: offeredPages)
     }
 
@@ -51,12 +52,12 @@ extension StickerPickerView {
                                        pick: @escaping (StickerPack, StickerPackItem) -> Void) -> some View {
         Section {
             LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
-                ForEach(pack.sendableItems) { item in
+                ForEach(packShelf?.offered(of: pack) ?? pack.sendableItems) { item in
                     Button {
                         HapticFeedback.medium()
                         pick(pack, item)
                     } label: {
-                        packCellArtwork(item)
+                        StickerPackCellArtwork(item: item, side: grid.cellSide)
                             .frame(width: grid.cellSide, height: grid.cellSide)
                             .contentShape(Rectangle())
                     }
@@ -73,33 +74,6 @@ extension StickerPickerView {
                     .foregroundStyle(.secondary)
             }
         }
-    }
-
-    /// **La vignette d'un sticker de pack — ANIMÉE s'il est cinématique**
-    /// (#9210). Le film passe par `AnimatedCachedImage`, décodé hors du fil
-    /// principal et borné à la case ; la première image reste son repli, donc
-    /// la case n'est jamais vide le temps du décodage. L'état décodé vit dans
-    /// la case : il part avec elle au défilement et à la fermeture de la feuille.
-    @ViewBuilder
-    private func packCellArtwork(_ item: StickerPackItem) -> some View {
-        if item.isAnimated {
-            AnimatedCachedImage(urlString: MeeshyConfig.resolveMediaURL(item.fileUrl)?.absoluteString ?? item.fileUrl,
-                                pointSize: grid.cellSide) {
-                packCellStill(item)
-            }
-        } else {
-            packCellStill(item)
-        }
-    }
-
-    private func packCellStill(_ item: StickerPackItem) -> some View {
-        CachedAsyncImage(url: item.fileUrl,
-                         targetSize: CGSize(width: grid.cellSide, height: grid.cellSide),
-                         showsStatusOverlays: false,
-                         autoLoad: true) {
-            Text(item.emoji).font(.system(size: 40))
-        }
-        .scaledToFit()
     }
 
     // MARK: - La Boutique

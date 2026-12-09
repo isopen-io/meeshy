@@ -140,6 +140,27 @@ final class StickerSheetPageTests: XCTestCase {
         XCTAssertEqual(StickerSheetPage.opening(catalogueFirst: true), .catalogue)
     }
 
+    /// Le complément d'une moitié de créateur attend dans SON pack (#22861) : la feuille s'y ouvre, sauf si
+    /// l'hôte appelle le catalogue, qui passe devant.
+    func test_theSheetOpensOnThePackThatHoldsTheComplement() {
+        XCTAssertEqual(StickerSheetPage.opening(catalogueFirst: false, completingPack: "ours"), .pack("ours"))
+        XCTAssertEqual(StickerSheetPage.opening(catalogueFirst: true, completingPack: "ours"), .catalogue)
+        XCTAssertEqual(StickerSheetPage.opening(catalogueFirst: false, completingPack: nil), .fixed(.search))
+    }
+
+    /// Un pack qui propose le complément mais que la feuille ne sert pas (retiré, ou sans rien qu'iOS sache
+    /// poser) ne laisse pas la feuille sur une page disparue.
+    func test_anOpeningOnAnUnservedPack_fallsBackToTheFirstPage() {
+        let pages = StickerSheetPage.offered(hasMee: false, installed: [pack("chats", items: [still])],
+                                             hasPackPick: true, hasShop: false)
+        XCTAssertEqual(
+            StickerSheetPage.resolved(.opening(catalogueFirst: false, completingPack: "ours"), among: pages),
+            .fixed(.search))
+        XCTAssertEqual(
+            StickerSheetPage.resolved(.opening(catalogueFirst: false, completingPack: "chats"), among: pages),
+            .pack("chats"))
+    }
+
     /// Une ouverture sur le catalogue que l'hôte ne sert pas retombe sur la première page servie.
     func test_anOpeningOnAnUnservedCatalogue_fallsBackToTheFirstPage() {
         let pages = StickerSheetPage.offered(hasMee: false, installed: nil, hasPackPick: false, hasShop: false)

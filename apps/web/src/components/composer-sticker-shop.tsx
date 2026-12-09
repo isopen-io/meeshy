@@ -15,8 +15,10 @@ import {
   PACKS_STALE_TIME,
   PACK_CATALOGUE_QUERY_KEY,
   PACK_SUBMISSIONS_QUERY_KEY,
+  PACK_SUBMISSION_RULES_QUERY_KEY,
   builtinPackDetail,
   loadMySubmissions,
+  loadSubmissionRules,
   loadPack,
   loadPackCatalogue,
   setPackInstalled,
@@ -141,11 +143,18 @@ export function StickerShop({ language, focusSlug }: { readonly language: Interf
     staleTime: PACKS_STALE_TIME,
   });
 
+  const rules = useQuery({
+    queryKey: PACK_SUBMISSION_RULES_QUERY_KEY,
+    queryFn: ({ signal }) => loadSubmissionRules({ ...apiDeps, signal }),
+    staleTime: PACKS_STALE_TIME,
+  });
+
   if (submitting) {
     return (
       <Suspense fallback={FALLBACK}>
         <PackSubmitEditor
           language={language}
+          {...(rules.data === undefined ? {} : { rules: rules.data })}
           onClose={() => setSubmitting(false)}
           onSubmitted={(pack) => {
             queryClient.setQueryData<readonly StickerPackDetail[]>(PACK_SUBMISSIONS_QUERY_KEY, (list) => [
