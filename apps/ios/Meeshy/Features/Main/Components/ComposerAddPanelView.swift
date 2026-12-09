@@ -203,7 +203,6 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 tint: tint,
                 filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
                 marks: Self.marks(tabs: tabs, wiring: wiring)
-                    .merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 }
                     .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
                 header: header
             ) { tab in

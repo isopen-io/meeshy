@@ -1,14 +1,15 @@
 import XCTest
+import SwiftUI
 import Combine
 import MeeshyUI
 @testable import MeeshySDK
 @testable import Meeshy
 
-/// **#22939 — l'onglet Stickers du panneau (+) sert aussi le catalogue Meeshy.**
+/// **#22939, #23116 — la vue Stickers à plat sert le catalogue Meeshy.**
 ///
-/// « Suggérés », « Récents » et « Favoris » ne lisaient que les Mee : un sticker du catalogue qu'on venait
-/// d'envoyer n'y revenait jamais, ne s'épinglait pas, et le sens du texte n'en appelait aucun. Une case est
-/// maintenant un Mee ou un sticker du catalogue, et seul ce que ce binaire sait dessiner est servi.
+/// Le catalogue n'est plus une page de la feuille : ses stickers se rangent sous leur puce et leur humeur, la
+/// recherche unique les trouve par le sens, le texte en appelle dans « Suggérés », et seul ce que ce binaire sait
+/// dessiner est servi.
 @MainActor
 final class ComposerStickerShelfCatalogueTests: XCTestCase {
 
@@ -64,88 +65,64 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
          mee("danse", "💃", .fete), mee("rose", "🌹", .amour)]
     }
 
-    private let order: [MeeSticker.Intent] = [.bonjour, .amour, .fete]
-
-    private func shelf(_ text: String, recents: [StickerUsageEntry] = [], favorites: [StickerUsageEntry] = [],
-                       catalogue: StickerCatalogueSource?) -> [ComposerStickerShelf.Section] {
-        ComposerStickerShelf.sections(reading: ComposerTextReading(text: text), recents: recents, favorites: favorites,
-                                      catalog: catalog, intentOrder: order, catalogue: catalogue)
+    private func suggested(_ text: String, catalogue: StickerCatalogueSource?) -> ComposerStickerShelf.Suggested? {
+        ComposerStickerShelf.suggested(reading: ComposerTextReading(text: text), catalog: catalog, catalogue: catalogue)
     }
 
-    private func section(_ filter: ComposerStickerShelf.Filter,
-                         in sections: [ComposerStickerShelf.Section]) -> ComposerStickerShelf.Section? {
-        sections.first { $0.filter == filter }
+    // MARK: - Le catalogue servi à la vue à plat (#23116)
+
+    /// Seul ce que ce binaire sait dessiner est servi : ni le sticker sans film, ni l'entier d'un duo.
+    func test_shelf_servesOnlyWhatThisBuildDraws_withItsMoodsInTheReaderLanguage() throws {
+        let source = try Self.source()
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
+
+        XCTAssertEqual(shelf.entries.map(\.id), ["animes.duo-calin-a", "fait-main.jeune-tkt", "fait-main.bravo-main"])
+        XCTAssertEqual(shelf.moodOrder, ["joie", "tendresse", "cool"])
+        XCTAssertEqual(shelf.moodTitle("joie"), source.moodLabel("joie"))
     }
 
-    // MARK: - Récents et favoris
+    /// La recherche unique de la vue trouve le catalogue par le sens, sans jamais rendre ce qui n'est pas offert.
+    func test_shelf_search_findsByMeaning_andOnlyWhatIsOffered() throws {
+        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: []) { _, _ in AnyView(EmptyView()) }
 
-    func test_sections_recentCatalogueSticker_isServedAmongTheMee_inThePaletteOrder() throws {
-        let recents: [StickerUsageEntry] = [
-            .catalogue(templateId: Self.tkt.templateId), .mee(catalog[4]), .catalogue(templateId: Self.bravo.templateId),
-        ]
-
-        let served = try XCTUnwrap(section(.recents, in: shelf("", recents: recents, catalogue: try Self.source())))
-
-        XCTAssertEqual(served.items.map(\.id), ["cat.fait-main.jeune-tkt", "rose", "cat.fait-main.bravo-main"])
-        XCTAssertEqual(served.stickers.map(\.id), ["rose"], "la lecture Mee de la section garde les seuls Mee")
+        XCTAssertEqual(shelf.search("bravo"), ["fait-main.bravo-main"], "le sticker sans film n'est pas rendu")
+        XCTAssertEqual(shelf.search("   "), [])
     }
 
-    func test_sections_favouriteCatalogueSticker_isServed_withItsTitleInTheInterfaceLanguage() throws {
-        let favorites: [StickerUsageEntry] = [.catalogue(templateId: Self.bravo.templateId)]
-        let english = try Self.source(language: "en", documents: [Self.english, Self.french])
+    /// Les compléments de la moitié qui attend ouvrent la vue sur Duo, en tête.
+    func test_shelf_complements_areThoseOfTheAwaitedHalf() throws {
+        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: [Self.calinA.templateId]) { _, _ in AnyView(EmptyView()) }
 
-        let served = try XCTUnwrap(section(.favorites, in: shelf("", favorites: favorites, catalogue: english)))
-
-        XCTAssertEqual(served.items, [.catalogue(Self.bravo, title: "Well done")])
-        XCTAssertEqual(ComposerStickerShelfCopy.label(served.items[0]), "Well done")
+        XCTAssertEqual(shelf.complements.map(\.id), ["animes.duo-calin-a"])
     }
 
-    func test_sections_catalogueStickerThisBuildCannotDraw_isIgnored_neverServedBlank() throws {
-        let recents: [StickerUsageEntry] = [
-            .catalogue(templateId: Self.sansFilm.templateId),
-            .catalogue(templateId: Self.calinEntier.templateId),
-            .catalogue(templateId: "cat.fait-main.parti-du-catalogue"),
-            .catalogue(templateId: "pas-un-gabarit"),
-        ]
-
-        let sections = shelf("", recents: recents, catalogue: try Self.source())
-
-        XCTAssertNil(section(.recents, in: sections),
-                     "sans film, entier d'un duo, ou parti du catalogue : rien à dessiner, donc pas de section")
-    }
-
-    func test_sections_beforeTheCatalogueIsRead_serveTheMeeOnly() {
-        let recents: [StickerUsageEntry] = [.catalogue(templateId: Self.tkt.templateId), .mee(catalog[4])]
-
-        let served = section(.recents, in: shelf("", recents: recents, catalogue: nil))
-
-        XCTAssertEqual(served?.items.map(\.id), ["rose"])
-        XCTAssertNil(section(.recents, in: shelf("", recents: [recents[0]], catalogue: nil)))
+    func test_cell_aHalfOfAPair_isSigned_theWholeNever() {
+        XCTAssertTrue(StickerCatalogueCell.playsInPair(Self.calinA))
+        XCTAssertFalse(StickerCatalogueCell.playsInPair(Self.calinEntier), "le sticker entier n'appelle personne")
+        XCTAssertFalse(StickerCatalogueCell.playsInPair(Self.tkt))
     }
 
     // MARK: - Ce que le sens du texte appelle
 
-    func test_sections_aWordThatMeansACatalogueSticker_opensSuggested_evenWithoutAnyMee() throws {
-        let sections = shelf("bravo à toi", catalogue: try Self.source())
+    func test_suggested_aWordThatMeansACatalogueSticker_isSuggested_evenWithoutAnyMee() throws {
+        let served = try XCTUnwrap(suggested("bravo à toi", catalogue: try Self.source()))
 
-        let suggested = try XCTUnwrap(sections.first)
-        XCTAssertEqual(suggested.filter, .suggested)
-        XCTAssertEqual(suggested.items.map(\.id), ["cat.fait-main.bravo-main"], "le sticker sans film n'est pas proposé")
-        XCTAssertNil(suggested.word, "le mot affiché est celui qui appelle un Mee ; sans Mee, le titre reste « Suggérés »")
-        XCTAssertNil(section(.suggested, in: shelf("bravo à toi", catalogue: nil)))
+        XCTAssertEqual(served.items.map(\.id), ["cat.fait-main.bravo-main"], "le sticker sans film n'est pas proposé")
+        XCTAssertNil(served.word, "le mot affiché est celui qui appelle un Mee ; sans Mee, le titre reste « Suggérés »")
+        XCTAssertNil(suggested("bravo à toi", catalogue: nil))
     }
 
-    func test_sections_suggested_keepsTheMeeOfTheText_first_andAddsTheCatalogue() throws {
+    func test_suggested_keepsTheMeeOfTheText_first_andAddsTheCatalogue() throws {
         let text = "Bon anniversaire, bravo !"
-        let alone = try XCTUnwrap(section(.suggested, in: shelf(text, catalogue: nil)))
+        let alone = try XCTUnwrap(suggested(text, catalogue: nil))
 
-        let suggested = try XCTUnwrap(section(.suggested, in: shelf(text, catalogue: try Self.source())))
+        let served = try XCTUnwrap(suggested(text, catalogue: try Self.source()))
 
-        XCTAssertEqual(suggested.items.first?.id, "gateau")
-        XCTAssertEqual(suggested.word, alone.word)
-        XCTAssertEqual(suggested.stickers, alone.stickers, "les Mee gardent leur ordre")
-        XCTAssertTrue(suggested.items.map(\.id).contains("cat.fait-main.bravo-main"))
-        XCTAssertEqual(suggested.items.count, alone.items.count + 1)
+        XCTAssertEqual(served.items.first?.id, "gateau")
+        XCTAssertEqual(served.word, alone.word)
+        XCTAssertEqual(served.stickers, alone.stickers, "les Mee gardent leur ordre")
+        XCTAssertTrue(served.items.map(\.id).contains("cat.fait-main.bravo-main"))
+        XCTAssertEqual(served.items.count, alone.items.count + 1)
     }
 
     func test_suggestions_ofABlankText_callNothing() throws {
@@ -162,6 +139,8 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
                        .catalogue(templateId: "cat.fait-main.jeune-tkt"))
         XCTAssertEqual(ComposerStickerShelf.Item.catalogue(Self.tkt, title: "TKT").id, "cat.fait-main.jeune-tkt")
         XCTAssertNil(ComposerStickerShelf.Item.catalogue(Self.tkt, title: "TKT").meeSticker)
+        XCTAssertEqual(ComposerStickerShelf.Item.catalogue(Self.tkt, title: "TKT").shelfItem, .catalogue(Self.tkt))
+        XCTAssertEqual(ComposerStickerShelf.Item.mee(rose).shelfItem, .mee(rose))
     }
 
     // MARK: - L'état que le panneau sert
@@ -169,17 +148,17 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     func test_drawerState_serving_readsThePaletteAgain_andServesTheCatalogue() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
         let usage = StickerUsageStore(defaults: defaults, accountChanges: Just(nil).eraseToAnyPublisher())
-        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil,
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: "tkt"), pick: nil, chosen: nil,
                                                usage: usage) { _ in }
-        XCTAssertNil(section(.recents, in: state.sections))
+        XCTAssertFalse(state.chips.contains(.recents))
+        XCTAssertFalse(state.chips.contains(.suggested), "tant que le catalogue n'est pas lu, son sens n'appelle rien")
 
         usage.noteUse(.catalogue(templateId: Self.tkt.templateId))
         let served = state.serving(try Self.source())
 
-        XCTAssertEqual(section(.recents, in: served.sections)?.items.map(\.id), ["cat.fait-main.jeune-tkt"])
-        XCTAssertEqual(served.filter, .recents, "la première section servie ouvre le panneau")
-        XCTAssertNil(section(.recents, in: state.serving(nil).sections),
-                     "tant que le catalogue n'est pas lu, son sticker ne se dessine pas")
+        XCTAssertEqual(served.chips, [.suggested, .recents, .normal, .instant, .duo])
+        XCTAssertEqual(served.chip, .recents, "sans sticker tiré du texte, Récents ouvre le panneau")
+        XCTAssertEqual(served.host(accent: .red).suggested.map(\.id), ["cat:fait-main.jeune-tkt"])
     }
 
     // MARK: - Le catalogue gardé pour la session

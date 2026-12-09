@@ -1,0 +1,84 @@
+import SwiftUI
+import MeeshySDK
+
+// MARK: - La bande des champs sous Instant (#23116)
+
+/// **Les données que les Instants mettent en scène**, une capsule par champ :
+/// l'heure, la date, la saison, la batterie, l'appareil et le lieu arrivent
+/// préremplis par l'appareil ; tout se modifie, et les vignettes du dessous se
+/// redessinent à la frappe (loi 7). La bande défile à l'horizontale.
+struct StickerInstantFieldsBand: View {
+    let values: StickerInstantValues
+    let accent: Color
+    let onChange: (StickerInstantData, String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: MeeshySpacing.sm) {
+                ForEach(StickerInstantData.fields, id: \.self) { datum in
+                    field(datum)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "sticker.instant.fields.label", defaultValue: "Données des instants",
+                                   bundle: .module))
+    }
+
+    private func field(_ datum: StickerInstantData) -> some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Image(systemName: Self.symbol(datum))
+                .meeshyScaledFont(12, weight: .semibold)
+                .foregroundStyle(accent)
+                .accessibilityHidden(true)
+            TextField(Self.label(datum), text: Binding(get: { values.value(datum) }, set: { onChange(datum, $0) }))
+                .meeshyScaledFont(13)
+                .fixedSize()
+                .frame(minWidth: 64)
+                .submitLabel(.done)
+                .accessibilityLabel(Self.label(datum))
+                .accessibilityIdentifier("sticker.instant.field.\(datum.rawValue)")
+        }
+        .padding(.horizontal, MeeshySpacing.md)
+        .frame(minHeight: 44)
+        .background(Color.primary.opacity(MeeshyOpacity.subtle), in: Capsule())
+    }
+
+    static func symbol(_ datum: StickerInstantData) -> String {
+        switch datum {
+        case .heure: "clock"
+        case .date: "calendar"
+        case .duree: "timer"
+        case .saison: "leaf"
+        case .meteo: "cloud.sun"
+        case .temperature: "thermometer.medium"
+        case .lieu: "mappin.and.ellipse"
+        case .distance: "point.topleft.down.to.point.bottomright.curvepath"
+        case .pas: "figure.walk"
+        case .batterie: "battery.75percent"
+        case .appareil: "iphone"
+        case .texte: "text.bubble"
+        case .reference: "link"
+        default: "sparkles"
+        }
+    }
+
+    static func label(_ datum: StickerInstantData) -> String {
+        switch datum {
+        case .heure: String(localized: "sticker.instant.field.heure", defaultValue: "Heure", bundle: .module)
+        case .date: String(localized: "sticker.instant.field.date", defaultValue: "Date", bundle: .module)
+        case .duree: String(localized: "sticker.instant.field.duree", defaultValue: "Durée", bundle: .module)
+        case .saison: String(localized: "sticker.instant.field.saison", defaultValue: "Saison", bundle: .module)
+        case .meteo: String(localized: "sticker.instant.field.meteo", defaultValue: "Météo", bundle: .module)
+        case .temperature: String(localized: "sticker.instant.field.temperature", defaultValue: "Température", bundle: .module)
+        case .lieu: String(localized: "sticker.instant.field.lieu", defaultValue: "Lieu", bundle: .module)
+        case .distance: String(localized: "sticker.instant.field.distance", defaultValue: "Distance de", bundle: .module)
+        case .pas: String(localized: "sticker.instant.field.pas", defaultValue: "Pas", bundle: .module)
+        case .batterie: String(localized: "sticker.instant.field.batterie", defaultValue: "Batterie", bundle: .module)
+        case .appareil: String(localized: "sticker.instant.field.appareil", defaultValue: "Appareil", bundle: .module)
+        case .texte: String(localized: "sticker.instant.field.texte", defaultValue: "Message", bundle: .module)
+        case .reference: String(localized: "sticker.instant.field.reference", defaultValue: "Référence", bundle: .module)
+        default: datum.rawValue
+        }
+    }
+}

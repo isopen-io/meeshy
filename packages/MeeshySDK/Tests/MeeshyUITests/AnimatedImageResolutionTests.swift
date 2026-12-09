@@ -208,7 +208,7 @@ final class AnimatedImageResolutionTests: XCTestCase {
                       "un sticker cinématique doit monter le lecteur animé dans sa case")
         XCTAssertTrue(artwork.contains("pointSize:side"),
                       "le décodage se borne à la case : jamais N bitmaps pleine résolution")
-        let sheet = try ComposerSourceGuard.source("StickerPickerView+Packs.swift")
+        let sheet = try ComposerSourceGuard.source("StickerPickerView+FlatCells.swift")
             .components(separatedBy: .whitespacesAndNewlines).joined()
         XCTAssertTrue(sheet.contains("side:grid.cellSide"),
                       "la feuille remet à la vignette le côté de SA case : c'est lui qui borne le décodage")
