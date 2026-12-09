@@ -182,6 +182,21 @@ nonisolated struct StickerComplementInvitation: Equatable, Sendable {
         return StickerComplementInvitation(messageId: awaited.messageId, templateIds: templateIds)
     }
 
+    /// Au moins un complément est un sticker du catalogue Meeshy : sa page le propose en premier.
+    var completesFromTheCatalogue: Bool {
+        templateIds.contains { StickerCatalogueTemplate(templateId: $0) != nil }
+    }
+
+    /// Les compléments qu'un pack de créateur INSTALLÉ propose (#22861) : le premier pack, dans l'ordre de la
+    /// table, que ce lecteur possède, et les clés de ses compléments. `nil` quand aucun complément n'est dans
+    /// un pack installé : la feuille n'a alors aucune page à ouvrir pour lui.
+    func packComplements(installed: [StickerPack]?) -> StickerPackComplements? {
+        let named = templateIds.compactMap { StickerPackTemplateID.parse($0) }
+        let owned = Set((installed ?? []).map { $0.slug })
+        guard let slug = named.first(where: { owned.contains($0.slug) })?.slug else { return nil }
+        return StickerPackComplements(slug: slug, keys: named.filter { $0.slug == slug }.map { $0.key })
+    }
+
     /// Les moitiés que la loi lit de ce message POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouvert.
     private static func halves(
         of message: MeeshyMessage,

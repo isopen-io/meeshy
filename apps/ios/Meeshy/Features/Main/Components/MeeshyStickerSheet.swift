@@ -89,14 +89,16 @@ struct MeeshyStickerSheet: View {
             .stickerSheetDieCut(destination.diesCut)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1)) }
+            // Le complément d'une moitié de créateur attend dans SON pack (#22861) : la feuille s'y ouvre.
             .stickerPackShelfProvided(StickerPackShelf(
                 installed: packs.installed,
                 onPick: { choose(.packItem($0, $1)) },
-                shop: { erased(.shop) }
+                shop: { erased(.shop) },
+                completing: invitation?.packComplements(installed: packs.installed)
             ))
-            // Le catalogue Meeshy (#22810) : il s'ouvre en premier quand une moitié de sticker à deux attend
-            // son complément.
-            .stickerCatalogueShelfProvided(StickerCatalogueShelf(opensFirst: invitation != nil) {
+            // Le catalogue Meeshy (#22810) : il s'ouvre en premier quand le complément de la moitié qui attend
+            // est l'un de ses stickers.
+            .stickerCatalogueShelfProvided(StickerCatalogueShelf(opensFirst: invitation?.completesFromTheCatalogue == true) {
                 erased(.catalogue(draft: draft, invitation: invitation))
             })
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
@@ -104,6 +106,13 @@ struct MeeshyStickerSheet: View {
             .storyLocationPickerProvided(accentColor: accentColor)
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
+            // Les films des packs installés sont connus avec eux (#22862) : une bulle les joue sans redemander
+            // le pack.
+            .task(id: packs.installed?.map(\.slug)) {
+                for pack in packs.installed ?? [] {
+                    await StickerPackFilmStore.shared.note(pack: pack)
+                }
+            }
     }
 
     /// Les pages entières que l'app sert à la feuille du SDK.

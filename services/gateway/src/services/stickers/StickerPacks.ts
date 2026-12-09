@@ -13,7 +13,7 @@
  * tout autre, il rend le même « absent » qu'un slug inconnu.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { validateStickerPackManifest, type StickerPackDetail, type StickerPackSummary } from '@meeshy/shared/types/sticker-pack';
+import { validateStickerPackManifest, type StickerPackDetail, type StickerPackSubmissionRules, type StickerPackSummary } from '@meeshy/shared/types/sticker-pack';
 import { PackCatalog, type PackInstallationBroadcast, type PackViewer } from '../packs/PackCatalog';
 import { PackSubmissions, type ReviewDecision, type SubmitStickerPackOutcome } from '../packs/PackSubmissions';
 import { stickerPackSpec } from '../packs/stickerPackSpec';
@@ -97,6 +97,11 @@ export class StickerPacks {
 
   submit(userId: string, input: unknown, assets: ReadonlyMap<string, Buffer>): Promise<SubmitStickerPackOutcome> {
     return this.proposals.submit(userId, input, assets);
+  }
+
+  /** Ce que le dépôt admet à cet instant : films, combinaisons (#22860). */
+  submissionRules(): StickerPackSubmissionRules {
+    return this.proposals.rules();
   }
 
   /** Les propositions d'un auteur, les plus récentes d'abord — avec le mot du modérateur. */

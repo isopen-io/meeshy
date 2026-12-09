@@ -158,7 +158,7 @@ final class ConversationCatchUpLawTests: XCTestCase {
         XCTAssertGreaterThan(model.count, 40_000)
 
         XCTAssertTrue(
-            controller.contains("onMessagesSeen?(seen, visibleServerMessageIds())"),
+            controller.contains("onMessagesSeen?(stickerFusions.seen(seen, prep: lastSnapshotPrep), visibleServerMessageIds())"),
             "La liste doit servir ce qu'elle MONTRE à chaque drain, en regard du lot."
         )
         XCTAssertTrue(

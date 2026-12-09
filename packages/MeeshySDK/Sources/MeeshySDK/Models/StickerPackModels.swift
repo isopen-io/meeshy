@@ -59,6 +59,11 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
     public let width: Int
     public let height: Int
     public let zones: [StickerPackTextZone]
+    /// Le FILM de ce sticker (#22862), quand son créateur en a déposé un : un
+    /// `.lottie` que chaque client joue. L'image reste son affiche, et ce
+    /// qu'il montre partout où rien ne bouge. Un film illisible se lit comme
+    /// une absence de film : le sticker reste son image.
+    public let film: StickerPackItemFilm?
 
     public var id: String { key }
 
@@ -69,7 +74,7 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
 
     public init(key: String, title: String, emoji: String, kind: StickerPackKind,
                 mimeType: String, fileUrl: String, width: Int, height: Int,
-                zones: [StickerPackTextZone] = []) {
+                zones: [StickerPackTextZone] = [], film: StickerPackItemFilm? = nil) {
         self.key = key
         self.title = title
         self.emoji = emoji
@@ -79,10 +84,11 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
         self.width = width
         self.height = height
         self.zones = zones
+        self.film = film
     }
 
     enum CodingKeys: String, CodingKey {
-        case key, title, emoji, kind, mimeType, fileUrl, width, height, zones
+        case key, title, emoji, kind, mimeType, fileUrl, width, height, zones, film
     }
 
     public init(from decoder: Decoder) throws {
@@ -96,6 +102,7 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
         width = try c.decodeIfPresent(Int.self, forKey: .width) ?? 0
         height = try c.decodeIfPresent(Int.self, forKey: .height) ?? 0
         zones = (try? c.decodeIfPresent([StickerPackTextZone].self, forKey: .zones)) ?? []
+        film = try? c.decodeIfPresent(StickerPackItemFilm.self, forKey: .film)
     }
 }
 

@@ -194,6 +194,16 @@ const manifestSchema = z.object({
  * Ce qu'une proposition a de travers, nommé pour que l'éditeur le DISE à
  * l'endroit fautif. `path` suit le manifeste (`items.3.zones.0.box`).
  */
+/**
+ * Ce que le dépôt d'un pack admet AUJOURD'HUI (#22860) : le dépôt de films et
+ * celui de combinaisons s'ouvrent chacun par son drapeau. L'outil de dépôt le
+ * lit avant d'offrir de joindre un film ou de déclarer une combinaison ; une
+ * réponse absente ou illisible (ancienne passerelle, réseau) vaut « fermé ».
+ */
+export type StickerPackSubmissionRules = { readonly films: boolean; readonly combinations: boolean };
+
+export const CLOSED_STICKER_PACK_SUBMISSION_RULES: StickerPackSubmissionRules = { films: false, combinations: false };
+
 export type StickerPackProblemCode =
   | 'invalid'
   | 'reserved-slug'
