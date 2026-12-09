@@ -24,13 +24,19 @@ extension StickerCatalogueShelf {
 extension StickerCatalogueSource {
     static let searchLimit = 240
 
-    /// Les stickers offerts que la requête appelle, par mot, humeur et sens, dans la langue du lecteur. Tout se
-    /// lit sur l'appareil : aucun texte ne part au serveur.
+    /// Les cases de la vue que la requête appelle, par mot, humeur et sens, dans la langue du lecteur : les
+    /// stickers offerts et les Mee que ce binaire redessine (#22958). Tout se lit sur l'appareil : aucun texte
+    /// ne part au serveur.
     func hits(for query: String) -> Set<String> {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return [] }
-        let found = index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit)).map(\.entry.id)
-        return Set(found).intersection(offeredIds)
+        let found = index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit)).map(\.entry)
+        return Set(found.compactMap(shelfId(of:)))
+    }
+
+    private func shelfId(of entry: StickerCatalogueEntry) -> String? {
+        if offeredIds.contains(entry.id) { return StickerShelfItem.catalogue(entry).id }
+        return mee[entry.id].map { StickerShelfItem.mee($0).id }
     }
 }
 

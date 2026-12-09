@@ -149,4 +149,31 @@ final class MessageStickerMenuEntryTests: XCTestCase {
         XCTAssertTrue(items.contains(.star), "le favori du MESSAGE reste offert")
         XCTAssertTrue(items.contains(.pinSticker), "…et celui de la DÉCORATION s'y ajoute")
     }
+
+    // MARK: - Un sticker sous son voile ne s'épingle pas (#23010)
+
+    private func floute(sticker: Bool?) -> MessageMenuContext {
+        var ctx = contexte(sticker: sticker)
+        ctx.isBlurred = true
+        return ctx
+    }
+
+    /// **Épingler garde le sticker dans la palette** : sur un sticker flouté, le geste le sortait de sous son
+    /// voile par « Plus… », alors que le menu compact le refusait déjà. Ce que la production sert, fabrique
+    /// comprise, est témoigné dans `MessageMenuContextMakeTests`.
+    func test_unStickerFloute_nOffreNiEpinglerNiRetirer() {
+        XCTAssertFalse(actions(floute(sticker: false)).contains(.pinSticker))
+        XCTAssertFalse(actions(floute(sticker: true)).contains(.unpinSticker))
+    }
+
+    /// Non-régression : une vue unique ne servait déjà que Supprimer et Infos.
+    func test_unStickerAVueUnique_nOffreJamaisSaDecoration() {
+        var scelle = contexte(sticker: false)
+        scelle.isViewOnce = true
+
+        let items = actions(scelle)
+
+        XCTAssertFalse(items.contains(.pinSticker))
+        XCTAssertFalse(items.contains(.unpinSticker))
+    }
 }

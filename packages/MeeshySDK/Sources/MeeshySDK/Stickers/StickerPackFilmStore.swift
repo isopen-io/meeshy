@@ -60,6 +60,10 @@ public protocol StickerPackFilmFileProviding: Sendable {
 ///   revalide jamais. Ses octets sont vérifiés avant d'être écrits, et relus
 ///   vérifiés ; un fichier altéré s'efface et se retélécharge.
 ///
+/// - LE DOSSIER a un plafond (`ceiling`) : au-delà, les films sortent du moins
+///   récemment vu au plus récent, et un film sorti se retélécharge à la vue
+///   suivante.
+///
 /// `Caches/meeshy-sticker-pack-films` : tout s'y retélécharge, et le système
 /// peut le reprendre quand la place manque.
 public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFileProviding {
@@ -74,6 +78,8 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
     static let maxFilmBytes = 256 * 1024
     /// Au-delà, les refus gardés s'oublient : un fil hostile ne fait pas grossir la mémoire.
     static let maxRememberedFailures = 256
+    /// Ce que le dossier des films de créateurs peut peser.
+    public static let ceiling = StickerFilmCeiling(bytes: 10 * 1024 * 1024)
 
     private struct PackFilms {
         let films: [String: StickerPackItemFilm]
@@ -84,6 +90,7 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
     private let fetcher: any StickerPackFilmFetching
     private let detail: @Sendable @concurrent (String) async throws -> StickerPack
     private let now: @Sendable () -> Date
+    private var ledger: StickerFilmLedger
 
     private var noted: [String: StickerPackItemFilm] = [:]
     private var packs: [String: PackFilms] = [:]
@@ -100,11 +107,13 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
         detail: @escaping @Sendable @concurrent (String) async throws -> StickerPack = { slug in
             try await StickerPackService.shared.detail(slug: slug)
         },
+        ceiling: StickerFilmCeiling = StickerPackFilmStore.ceiling,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.directory = directory
         self.fetcher = fetcher
         self.detail = detail
+        self.ledger = StickerFilmLedger(directory: directory, ceiling: ceiling)
         self.now = now
     }
 
@@ -183,7 +192,10 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
         guard film.bytes <= Self.maxFilmBytes else { return nil }
         let url = directory.appendingPathComponent(film.fileName)
         let ready = StickerFilmFile(url: url, loopFrom: film.loopFrom, framesPerSecond: Self.framesPerSecond)
-        if isIntact(url, film) { return ready }
+        if isIntact(url, film) {
+            ledger.served(film.fileName, at: now())
+            return ready
+        }
         guard age(of: failures[film.fileName]) >= Self.filmRetryFloor else { return nil }
         guard let data = await download(film), Self.matches(data, film), write(data, name: film.fileName) else {
             if failures.count >= Self.maxRememberedFailures { failures.removeAll() }
@@ -192,7 +204,17 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
         }
         failures[film.fileName] = nil
         intact.insert(film.fileName)
+        ledger.wrote(film.fileName, bytes: data.count, at: now())
+        relieve(sparing: film.fileName)
         return ready
+    }
+
+    /// Ramène le dossier sous son plafond. Ne sortent ni le film qu'on vient
+    /// d'écrire, ni ceux qu'un téléchargement écrit en ce moment.
+    private func relieve(sparing written: String) {
+        guard ledger.isOverCeiling() else { return }
+        let leaving = ledger.relieve(keeping: Set(downloads.keys).union([written]))
+        intact.subtract(leaving)
     }
 
     private func isIntact(_ url: URL, _ film: StickerPackItemFilm) -> Bool {
@@ -201,6 +223,7 @@ public actor StickerPackFilmStore: StickerFilmStoreProviding, StickerPackFilmFil
         guard let data = try? Data(contentsOf: url) else { return false }
         guard Self.matches(data, film) else {
             try? FileManager.default.removeItem(at: url)
+            ledger.removed(film.fileName)
             return false
         }
         intact.insert(film.fileName)

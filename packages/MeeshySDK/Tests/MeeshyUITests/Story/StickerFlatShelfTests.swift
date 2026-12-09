@@ -128,7 +128,7 @@ struct StickerFlatShelfTests {
 
     // MARK: - La recherche unique
 
-    @Test("la recherche trouve un Mee par son titre sans casse ni accent, un sticker du catalogue par le sens")
+    @Test("la recherche trouve un Mee par son titre sans casse ni accent, toute case par le sens du catalogue")
     func search() {
         let mee = StickerShelfItem.mee(Self.mee("mee-fete", .mee, title: "Fête"))
         let other = StickerShelfItem.mee(Self.mee("mee-dodo", .mee, title: "Dodo"))
@@ -136,8 +136,10 @@ struct StickerFlatShelfTests {
         let library = StickerShelfItem.library(StoryStickerLibraryItem(id: "l", thumbnail: UIImage()))
         let found = StickerFlatListing.matching([mee, other, meant, library], query: " fete ", catalogueHits: [])
         #expect(found.map(\.id) == ["mee:mee-fete"])
-        let bySense = StickerFlatListing.matching([mee, meant], query: "amoureux", catalogueHits: ["cat.coeur"])
+        let bySense = StickerFlatListing.matching([mee, meant], query: "amoureux", catalogueHits: [meant.id])
         #expect(bySense.map(\.id) == ["cat:cat.coeur"])
+        let meeBySense = StickerFlatListing.matching([mee, other, meant], query: "salut", catalogueHits: [other.id])
+        #expect(meeBySense.map(\.id) == ["mee:mee-dodo"], "le sens du catalogue trouve aussi un Mee (#22958)")
         #expect(StickerFlatListing.matching([mee, other], query: "  ", catalogueHits: []).count == 2)
     }
 

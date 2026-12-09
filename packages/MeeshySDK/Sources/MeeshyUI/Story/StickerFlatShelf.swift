@@ -169,14 +169,15 @@ nonisolated public enum StickerFlatListing {
     }
 
     /// **La recherche unique** : par le titre, sans casse ni accent, et par le
-    /// SENS pour le catalogue (`catalogueHits` : les identifiants que l'index
-    /// du catalogue a trouvés). Une requête vide laisse tout passer.
+    /// SENS que lit l'index du catalogue (`catalogueHits` : les identifiants de
+    /// CASES qu'il a trouvées, stickers du catalogue comme Mee — #22958). Une
+    /// requête vide laisse tout passer.
     public static func matching(_ items: [StickerShelfItem], query: String,
                                 catalogueHits: Set<String>) -> [StickerShelfItem] {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return items }
         return items.filter { item in
-            if case .catalogue(let entry) = item, catalogueHits.contains(entry.id) { return true }
+            if catalogueHits.contains(item.id) { return true }
             return words(of: item).contains { $0.range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
     }

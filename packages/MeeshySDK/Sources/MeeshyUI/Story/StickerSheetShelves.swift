@@ -77,7 +77,7 @@ public struct StickerCatalogueShelf {
     /// Les `templateId` qui complètent la moitié qu'une autre personne a laissée ouverte.
     public let completing: [String]
     public let moodTitle: (String) -> String
-    /// Les identifiants d'entrée que le SENS de la requête appelle.
+    /// Les identifiants de cases (`StickerShelfItem.id`) que le SENS de la requête appelle, Mee compris (#22958).
     public let search: (String) -> Set<String>
     public let cell: (StickerCatalogueEntry, CGFloat) -> AnyView
 

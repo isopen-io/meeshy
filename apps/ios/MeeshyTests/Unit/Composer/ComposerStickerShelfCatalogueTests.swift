@@ -41,7 +41,9 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
 
     private static func source(
         language: String = "fr",
-        documents: [StickerCatalogueLanguageDocument] = [french]
+        documents: [StickerCatalogueLanguageDocument] = [french],
+        stickers: [StickerCatalogueEntry] = stickers,
+        redrawn: [MeeSticker] = []
     ) throws -> StickerCatalogueSource {
         let rows = filmed.reduce(into: [String: [String: [Any]]]()) { rows, entry in
             let parts = entry.id.split(separator: ".").map(String.init)
@@ -51,7 +53,8 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         let filmIndex = try XCTUnwrap(StickerFilmIndex(data: try JSONSerialization.data(withJSONObject: films)))
         let index = StickerSearchIndex(
             core: StickerCatalogueCore(moods: ["joie", "tendresse", "cool"], stickers: stickers), documents: documents)
-        return StickerCatalogueSource(index: index, films: filmIndex, language: language)
+        return StickerCatalogueSource(index: index, films: filmIndex, language: language,
+                                      mee: { templateId in redrawn.first { $0.templateId == templateId } })
     }
 
     // MARK: - Les Mee de l'épreuve
@@ -82,11 +85,40 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     }
 
     /// La recherche unique de la vue trouve le catalogue par le sens, sans jamais rendre ce qui n'est pas offert.
+    /// Elle rend les identifiants des CASES de la vue.
     func test_shelf_search_findsByMeaning_andOnlyWhatIsOffered() throws {
         let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: []) { _, _ in AnyView(EmptyView()) }
 
-        XCTAssertEqual(shelf.search("bravo"), ["fait-main.bravo-main"], "le sticker sans film n'est pas rendu")
+        XCTAssertEqual(shelf.search("bravo"), [StickerShelfItem.catalogue(Self.bravo).id], "le sticker sans film n'est pas rendu")
         XCTAssertEqual(shelf.search("   "), [])
+    }
+
+    // MARK: - La recherche trouve aussi les Mee (#22958)
+
+    private static let meeCoucou = MeeSticker(
+        id: "mee-coucou", tab: .mee, intent: .bonjour, title: "Coucou", emoji: "👋", animated: true)
+    /// Rangé par le catalogue sous un mot que son titre ne porte pas : seul le SENS le trouve.
+    private static let coucouDeMee = StickerCatalogueEntry(
+        id: "mee.mee-coucou", pack: "mee", title: "Coucou", mood: "joie", category: "bonjour",
+        keywords: ["salut"], emoji: "👋", render: .mee)
+    private static let coucouEncore = StickerCatalogueEntry(
+        id: "mee-et-meo.mee-coucou", pack: "mee-et-meo", title: "Coucou", mood: "joie", category: "bonjour",
+        keywords: ["salut"], emoji: "👋", render: .mee)
+
+    func test_shelf_search_findsTheMeeThisBinaryRedraws_byMeaning_once() throws {
+        let source = try Self.source(stickers: Self.stickers + [Self.coucouDeMee, Self.coucouEncore],
+                                     redrawn: [Self.meeCoucou])
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
+
+        XCTAssertEqual(shelf.search("salut"), [StickerShelfItem.mee(Self.meeCoucou).id])
+        XCTAssertFalse(shelf.entries.map(\.id).contains(Self.coucouDeMee.id), "un Mee ne se parcourt pas en double")
+    }
+
+    func test_shelf_search_aMeeThisBinaryDoesNotRedraw_isNotFound() throws {
+        let source = try Self.source(stickers: Self.stickers + [Self.coucouDeMee])
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
+
+        XCTAssertEqual(shelf.search("salut"), [])
     }
 
     /// Les compléments de la moitié qui attend ouvrent la vue sur Duo, en tête.

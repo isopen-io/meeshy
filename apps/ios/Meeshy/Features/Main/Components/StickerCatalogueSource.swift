@@ -2,12 +2,14 @@
 
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// **Le catalogue tel que CE binaire sait l'offrir (#22810).**
 ///
 /// Le catalogue lu (`StickerSearchIndex`), réduit à ce qui se dessine ici : un dessin du catalogue qui a son FILM
-/// (`StickerFilmIndex`). Un Mee n'y est pas — la feuille a déjà ses pages — et le sticker ENTIER d'un duo non plus :
-/// il n'existe que par la réunion de ses deux moitiés (`docs/product/stickers-a-deux.md`).
+/// (`StickerFilmIndex`). Un Mee n'y est pas OFFERT — la feuille a déjà ses pages — et le sticker ENTIER d'un duo
+/// non plus : il n'existe que par la réunion de ses deux moitiés (`docs/product/stickers-a-deux.md`). La
+/// RECHERCHE, elle, trouve aussi les Mee que ce binaire redessine (#22958) : on cherche un sens, pas une page.
 nonisolated struct StickerCatalogueSource: Sendable {
     let index: StickerSearchIndex
     /// Les stickers offerts, dans l'ordre du catalogue.
@@ -19,8 +21,12 @@ nonisolated struct StickerCatalogueSource: Sendable {
     let moods: [String]
     /// Le document de la langue du lecteur : titres, noms des séries, libellés des humeurs.
     let document: StickerCatalogueLanguageDocument?
+    /// Les Mee que le catalogue range ET que ce binaire redessine, par identifiant d'entrée (#22958). La page ne
+    /// les parcourt pas ; sa recherche les trouve.
+    let mee: [String: MeeSticker]
 
-    init(index: StickerSearchIndex, films: StickerFilmIndex, language: String) {
+    init(index: StickerSearchIndex, films: StickerFilmIndex, language: String,
+         mee: (String) -> MeeSticker? = { MeeStickerCatalog.sticker(forTemplateID: $0) }) {
         let offered = index.entries.filter { Self.offers($0, films: films) }
         let moodsPresent = Set(offered.map(\.mood))
         self.index = index
@@ -29,6 +35,10 @@ nonisolated struct StickerCatalogueSource: Sendable {
         self.packs = StickerCataloguePack.offered(for: offered)
         self.moods = index.moods.filter { moodsPresent.contains($0) }
         self.document = index.document(for: StickerCatalogueLanguages.language(for: language))
+        self.mee = index.entries.reduce(into: [:]) { redrawn, entry in
+            guard entry.render == .mee, let sticker = mee(entry.templateId) else { return }
+            redrawn[entry.id] = sticker
+        }
     }
 
     static func offers(_ entry: StickerCatalogueEntry, films: StickerFilmIndex) -> Bool {

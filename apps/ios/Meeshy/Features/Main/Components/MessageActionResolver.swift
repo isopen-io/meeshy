@@ -481,8 +481,10 @@ enum MessageActionResolver {
         if ctx.canStar { actions.append(ctx.isStarred ? .unstar : .star) }
         // **La décoration, juste après le favori du MESSAGE** — c'est le
         // voisin qu'on cherche quand on vient d'y penser, et le libellé fait
-        // la différence entre les deux objets.
-        if let epinglee = ctx.stickerFavorite {
+        // la différence entre les deux objets. Épingler GARDE le sticker dans
+        // la palette : sous un flou, le geste le sortirait de son voile, et
+        // le menu compact le refuse déjà (#23010).
+        if let epinglee = ctx.stickerFavorite, showsContent {
             actions.append(epinglee ? .unpinSticker : .pinSticker)
         }
         if ctx.canDeleteOnServer && ctx.hasMedia && !ctx.isLocation { actions.append(.media) }
