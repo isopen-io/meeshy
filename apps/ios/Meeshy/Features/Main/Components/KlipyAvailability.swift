@@ -48,11 +48,17 @@ final class KlipyAvailability: ObservableObject {
 enum KlipyGifPayload {
     static let gifMimeType = "image/gif"
 
-    /// Les octets téléchargés deviennent un sticker en attente ; des octets qui ne sont pas une image ne partent pas.
+    /// Les octets téléchargés deviennent un sticker en attente ; des octets qui ne sont pas un GIF ne partent pas
+    /// étiquetés `image/gif`.
     static func pending(from data: Data) -> PendingSticker? {
-        guard let image = UIImage(data: data) else { return nil }
+        guard isGif(data), let image = UIImage(data: data) else { return nil }
         return PendingSticker(image: image, sticker: nil,
                               original: StickerSendPipeline.OriginalFile(data: data, mimeType: gifMimeType))
+    }
+
+    /// La signature d'un GIF (`GIF87a` / `GIF89a`).
+    static func isGif(_ data: Data) -> Bool {
+        data.prefix(6).elementsEqual(Data("GIF87a".utf8)) || data.prefix(6).elementsEqual(Data("GIF89a".utf8))
     }
 
     /// Le fichier GIF du média, chargé depuis le CDN de KLIPY.

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -56,6 +57,11 @@ final class ComposerKlipyGifTests: XCTestCase {
 
     func test_pendingSticker_fromNonImageBytes_doesNotLeave() {
         XCTAssertNil(KlipyGifPayload.pending(from: Data("<html>".utf8)))
+    }
+
+    func test_pendingSticker_fromPngBytes_doesNotLeaveLabelledAsGif() throws {
+        let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }.pngData())
+        XCTAssertNil(KlipyGifPayload.pending(from: png))
     }
 
     // MARK: Une conversation chiffrée le dit

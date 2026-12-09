@@ -15,11 +15,20 @@ public protocol KlipyTransport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, Int)
 }
 
+/// **Rien de ce qui part chez KLIPY ne s'écrit sur l'appareil** : l'URL porte la
+/// clé et la recherche tapée, que le cache disque partagé (`Cache.db`) garderait.
 public struct URLSessionKlipyTransport: KlipyTransport {
-    public init() {}
+    public let session: URLSession
+
+    public init() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: configuration)
+    }
 
     public func send(_ request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 }

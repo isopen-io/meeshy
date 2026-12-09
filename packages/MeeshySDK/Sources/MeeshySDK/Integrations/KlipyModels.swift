@@ -112,7 +112,8 @@ public enum KlipyDecoding {
     }
 
     private static func media(from item: Item, kind: KlipyKind) -> KlipyMedia? {
-        guard item.type != "ad", !item.slug.isEmpty, let sizes = item.file ?? item.files,
+        guard item.type != "ad", isServableSlug(item.slug), (item.title?.count ?? 0) <= 300,
+              let sizes = item.file ?? item.files,
               let preview = first(in: sizes, order: previewOrder),
               let full = first(in: sizes, order: fullOrder) else { return nil }
         return KlipyMedia(id: item.slug, kind: kind, title: (item.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
@@ -126,6 +127,12 @@ public enum KlipyDecoding {
             return KlipyRendition(url: url, width: Int(raw.width), height: Int(raw.height))
         }
         return nil
+    }
+
+    /// Le slug s'écrit dans le CHEMIN du signalement d'envoi : une barre oblique en sortirait ;
+    /// la longueur est celle que le relais admet.
+    static func isServableSlug(_ slug: String) -> Bool {
+        (1...200).contains(slug.count) && !slug.contains("/")
     }
 
     /// Seul le CDN de KLIPY, en https, est chargé par l'appareil.

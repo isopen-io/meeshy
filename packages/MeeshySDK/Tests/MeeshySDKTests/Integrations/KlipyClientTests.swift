@@ -60,6 +60,22 @@ struct KlipyClientTests {
         #expect(page.items.map(\.id) == ["ok"])
     }
 
+    @Test("un slug qui ne tient pas dans un chemin (barre oblique) ou plus long que le relais ne l admet (200), un titre de plus de 300, ne se sert pas")
+    func slugAndTitleFollowTheRelayGrammar() throws {
+        let slash = Self.item("../../a")
+        let long = Self.item(String(repeating: "s", count: 201))
+        let title = Self.item("titre").replacingOccurrences(of: "Titre titre", with: String(repeating: "t", count: 301))
+        let page = try KlipyDecoding.page(Self.page([slash, long, title, Self.item("ok")]), kind: .gifs, requested: 1)
+        #expect(page.items.map(\.id) == ["ok"])
+    }
+
+    @Test("les requêtes KLIPY (clé, recherche tapée) ne s'écrivent pas dans le cache disque de l'appareil")
+    func transportKeepsNothingOnDisk() {
+        let configuration = URLSessionKlipyTransport().session.configuration
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
+    }
+
     @Test("la forme « files » au pluriel se lit aussi")
     func pluralFilesDecodes() throws {
         let raw = Self.item("pluriel").replacingOccurrences(of: #""file":"#, with: #""files":"#)
