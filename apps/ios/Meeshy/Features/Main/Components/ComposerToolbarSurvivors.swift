@@ -47,8 +47,9 @@ struct ComposerToolbarSurvivorRow<Fold: View>: View {
     }
 }
 
-/// **(@) juste avant (FR), dans le champ** (loi 10, écrans 1, 4, 10 et 11) : posés
-/// en verre par-dessus un texte long, sans le repousser ; au repos comme panneau ouvert.
+/// **(@) juste avant (FR), dans le champ** (loi 10, écrans 1, 4, 10 et 11) : une
+/// colonne du champ, après le texte — un texte long passe à la ligne AVANT elles,
+/// jamais dessous ; au repos comme panneau ouvert.
 struct ComposerFieldTrailingDoors<Language: View>: View {
     let offersMentions: Bool
     let accent: Color
@@ -64,4 +65,10 @@ struct ComposerFieldTrailingDoors<Language: View>: View {
                 .padding(.trailing, MeeshySpacing.xs)
         }
     }
+}
+
+/// La capsule de verre du champ, désignée pour la mesure : la pastille de langue
+/// vit dedans (#9254, loi 10).
+nonisolated enum ComposerFieldCapsule {
+    static let accessibilityID = "composer.field.capsule"
 }

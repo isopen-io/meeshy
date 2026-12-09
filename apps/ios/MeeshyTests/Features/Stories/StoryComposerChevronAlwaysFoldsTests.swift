@@ -54,7 +54,7 @@ final class StoryComposerChevronAlwaysFoldsTests: XCTestCase {
     /// Réponse à une story, panneau ouvert : le ⌄ « Masquer la zone de commentaire » reste (recette 2).
     func test_theFoldRow_survivesTheOpenPanel_onTheStory() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
-                                                       offersFold: true, foldSurvivesRecording: true), [.fold])
+                                                       offersFold: true, foldSurvivesRecording: true, foldSurvivesPanel: true), [.fold])
     }
 
     func test_theFoldRow_survivesARecording_onlyWhenTheHostAsks() {

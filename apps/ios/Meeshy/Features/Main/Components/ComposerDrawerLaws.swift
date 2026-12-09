@@ -86,7 +86,9 @@ struct ComposerPlusButton: View {
 /// rangée de secours (décision 19) : le ⌄ de l'hôte, qui doit toujours pouvoir
 /// replier, et le compteur de la loi 13, seule raison visible d'un envoi éteint.
 /// Pendant une prise, le texte n'est pas ce qui part et seul un ⌄ qui le
-/// demande survit (#9893).
+/// demande survit (#9893). Panneau ouvert, seul un ⌄ qui y survit reste :
+/// celui de la conversation n'y survit pas, ouvrir le panneau c'est composer
+/// (écran 10, `ConversationComposerFold.foldSurvivesPanel`).
 nonisolated enum ComposerToolbarRowLaw {
     enum Survivor: Hashable, Sendable {
         case counter
@@ -96,13 +98,34 @@ nonisolated enum ComposerToolbarRowLaw {
     static func shows(recording: Bool, panelOpen: Bool) -> Bool { !recording && !panelOpen }
 
     static func survivors(recording: Bool, panelOpen: Bool, hasCounter: Bool,
-                          offersFold: Bool, foldSurvivesRecording: Bool) -> [Survivor] {
+                          offersFold: Bool, foldSurvivesRecording: Bool, foldSurvivesPanel: Bool) -> [Survivor] {
         guard !shows(recording: recording, panelOpen: panelOpen) else { return [] }
         guard !recording else {
             return offersFold && ComposerFoldPlacement.rowDuringRecording(isRecording: true,
                                                                           survivesRecording: foldSurvivesRecording)
                 ? [.fold] : []
         }
-        return (hasCounter ? [.counter] : []) + (offersFold ? [.fold] : [])
+        return (hasCounter ? [.counter] : []) + (offersFold && foldSurvivesPanel ? [.fold] : [])
+    }
+}
+
+/// **Replier une barre dont le panneau est ouvert le ferme d'abord** : repliée à
+/// hauteur nulle, la barre ne laisse aucun panneau annoncé ouvert
+/// (`ComposerAddPanelPresence`, `KeyboardFirstScrollGate`).
+nonisolated enum ComposerFoldTap {
+    enum Step: Equatable, Sendable {
+        case closePanel
+        case fold
+    }
+
+    static func steps(panelOpen: Bool) -> [Step] { (panelOpen ? [.closePanel] : []) + [.fold] }
+}
+
+/// **Le micro du champ ne vit qu'au REPOS** : clavier levé ou panneau ouvert à sa
+/// place, le champ garde la disposition de la saisie — même retrait, même largeur
+/// de texte — et ne saute pas quand l'un remplace l'autre (écran 10, décision 19).
+nonisolated enum ComposerFieldMic {
+    static func shows(voiceOffered: Bool, fieldFocused: Bool, panelOpen: Bool) -> Bool {
+        voiceOffered && !fieldFocused && !panelOpen
     }
 }

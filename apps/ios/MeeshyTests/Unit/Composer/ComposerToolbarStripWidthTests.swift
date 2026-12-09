@@ -292,6 +292,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
     private struct Reach {
         let pill: CGRect
         let field: CGRect
+        let text: CGRect
     }
 
     private func measure(width: CGFloat, protectionsActive: Bool) throws -> Reach {
@@ -302,9 +303,10 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                                  "Pastille de langue introuvable à \(width) pt — libellés : \(screen.labels)")
         let text = try XCTUnwrap(posed(Self.fieldLabel, in: screen),
                                  "Champ introuvable à \(width) pt — libellés : \(screen.labels)")
-        // VoiceOver annonce le TEXTE ; la capsule l'entoure de ses marges (`textInputField`).
-        let field = text.insetBy(dx: -MeeshySpacing.lg, dy: -MeeshySpacing.md)
-        return Reach(pill: pill, field: field)
+        // La CAPSULE réelle, mesurée sur le verre lui-même — jamais déduite du texte et d'une marge supposée.
+        let field = try XCTUnwrap(screen.frame(of: ComposerFieldCapsule.accessibilityID, borne: 10),
+                                  "Capsule du champ introuvable à \(width) pt — identifiants : \(screen.identifiers)")
+        return Reach(pill: pill, field: field, text: text)
     }
 
     /// Le cadre ANNONCÉ du premier nœud posé sous ce libellé, attendu jusqu'à
@@ -340,6 +342,11 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                       file: file, line: line)
         XCTAssertEqual(reach.pill.width, wide.pill.width, accuracy: 0.5,
                        "La pastille est rognée — \(figures)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(reach.pill.minX, reach.text.maxX - 0.5,
+                                    "Le texte passe SOUS la pastille : rien ne doit la recouvrir — \(figures), texte x \(reach.text.minX)→\(reach.text.maxX)",
+                                    file: file, line: line)
+        XCTAssertGreaterThanOrEqual(reach.pill.height, MeeshyControlSize.tapTarget - 0.5,
+                                    "La pastille est sous la cible de 44 pt — \(figures)", file: file, line: line)
     }
 
     func test_pill_readsWhole_at402() throws {

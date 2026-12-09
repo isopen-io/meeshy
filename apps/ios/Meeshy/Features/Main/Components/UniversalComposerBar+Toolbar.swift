@@ -101,7 +101,14 @@ extension UniversalComposerBar {
     /// `trailing` ne défile jamais — Dynamic Type ne peut pas le pousser hors de
     /// l'écran. Glyphe au format des outils (30 pt), cible de 44 pt.
     func foldButton(_ fold: ComposerFoldControl) -> some View {
-        Button(action: fold.action) {
+        Button {
+            for step in ComposerFoldTap.steps(panelOpen: showAttachOptions) {
+                switch step {
+                case .closePanel: closeAttachMenu()
+                case .fold: fold.action()
+                }
+            }
+        } label: {
             Image(systemName: fold.symbol)
                 .font(.footnote.weight(.bold))
                 .foregroundColor(iconTint)
@@ -333,6 +340,8 @@ struct ComposerFoldControl {
     var hint: String? = nil
     /// Le ⌄ reste visible pendant une prise vocale (`ComposerFoldPlacement`).
     var survivesRecording: Bool = false
+    /// Le ⌄ reste visible panneau d'ajout ouvert (`ComposerToolbarRowLaw.survivors`).
+    var survivesPanel: Bool = true
     let action: () -> Void
 }
 

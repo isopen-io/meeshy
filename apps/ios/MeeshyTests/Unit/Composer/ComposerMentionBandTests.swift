@@ -153,8 +153,9 @@ final class ComposerMentionBandTests: XCTestCase {
 
     /// Un hôte qui n'offre pas les mentions n'a ni (@) ni chips (loi 8).
     func test_leArobase_nExisteQueSiLHoteOffreLesMentions() throws {
+        let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains("ComposerFieldTrailingDoors(offersMentions: mentionSource != nil"))
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("ComposerFieldTrailingDoors(offersMentions: mentionSource != nil"))
         XCTAssertTrue(layout.contains("mentions: mentionSource"))
     }
 
@@ -223,14 +224,14 @@ final class ComposerMentionBandTests: XCTestCase {
     /// Le (@) prend l'accent servi (celui de la protection armée, sinon de
     /// l'hôte), jamais la teinte commune des icônes de la rangée.
     func test_leArobase_prendLAccentServi() throws {
-        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("offersMentions: mentionSource != nil, accent: servedAccent"))
+        let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains("offersMentions: mentionSource != nil, accent: servedAccent"))
     }
 
     /// Le (@) ouvre la même liste que taper « @ », par la règle `opening`.
     func test_leArobase_ouvreLaListeEtDonneLeFocus() throws {
-        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("text = ComposerMentionTrigger.opening(text); focusTextField()"))
+        let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains("text = ComposerMentionTrigger.opening(text); focusTextField()"))
     }
 
     /// La bande unique se monte à l'emplacement des options de l'éphémère,

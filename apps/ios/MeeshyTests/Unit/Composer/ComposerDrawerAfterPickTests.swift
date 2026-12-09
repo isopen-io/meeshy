@@ -177,46 +177,107 @@ final class ComposerToolbarRowLawTests: XCTestCase {
 
     func test_survivors_atRest_isEmpty_theRowCarriesEverything() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: false, hasCounter: true,
-                                                       offersFold: true, foldSurvivesRecording: true), [])
+                                                       offersFold: true, foldSurvivesRecording: true, foldSurvivesPanel: true), [])
     }
 
     /// Réponse à une story : son ⌄ « Masquer la zone de commentaire » reste là, panneau ouvert.
     func test_survivors_storyReply_panelOpen_keepsTheFold() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
-                                                       offersFold: true, foldSurvivesRecording: true), [.fold])
+                                                       offersFold: true, foldSurvivesRecording: true, foldSurvivesPanel: true), [.fold])
     }
 
     /// Feuille de commentaires du fil : son ⌄ ne survit pas à une prise, mais survit au panneau.
     func test_survivors_feedComments_panelOpen_keepsTheFold() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
-                                                       offersFold: true, foldSurvivesRecording: false), [.fold])
+                                                       offersFold: true, foldSurvivesRecording: false, foldSurvivesPanel: true), [.fold])
     }
 
     func test_survivors_feedComments_recording_leavesTheBarBare() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: true, panelOpen: false, hasCounter: true,
-                                                       offersFold: true, foldSurvivesRecording: false), [])
+                                                       offersFold: true, foldSurvivesRecording: false, foldSurvivesPanel: true), [])
     }
 
     func test_survivors_storyReply_recording_keepsOnlyTheFold() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: true, panelOpen: true, hasCounter: true,
-                                                       offersFold: true, foldSurvivesRecording: true), [.fold])
+                                                       offersFold: true, foldSurvivesRecording: true, foldSurvivesPanel: true), [.fold])
     }
 
-    /// Conversation (aucun ⌄) : texte à −12, panneau ouvert ⇒ le compteur reste rendu, raison
-    /// de l'envoi éteint (écran 8 de la barre).
-    func test_survivors_conversation_panelOpen_budgetExceeded_keepsTheCounter() {
-        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: true,
-                                                       offersFold: false, foldSurvivesRecording: false), [.counter])
+    /// La conversation telle qu'elle TOURNE : ouvrir le panneau retire le focus, donc son ⌄ est
+    /// offert (`ConversationComposerFold`) — c'est sa propre loi qui dit s'il survit au panneau.
+    private func conversationSurvivors(hasCounter: Bool) -> [ComposerToolbarRowLaw.Survivor] {
+        ComposerToolbarRowLaw.survivors(
+            recording: false, panelOpen: true, hasCounter: hasCounter,
+            offersFold: ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false),
+            foldSurvivesRecording: false, foldSurvivesPanel: ConversationComposerFold.foldSurvivesPanel)
+    }
+
+    /// Le panneau retire toujours le focus : le ⌄ de la conversation EST offert à cet instant.
+    func test_conversationFold_panelOpen_isOffered_soTheLawMustDecide() {
+        XCTAssertTrue(ConversationComposerFold.offersFoldButton(presentation: .expanded, isComposing: false))
+    }
+
+    /// Conversation : texte à −12, panneau ouvert ⇒ le compteur reste rendu, raison de l'envoi
+    /// éteint (écran 8 de la barre) — et le ⌄ ne l'accompagne pas (écran 10, décision 19).
+    func test_survivors_conversation_panelOpen_budgetExceeded_keepsOnlyTheCounter() {
+        XCTAssertEqual(conversationSurvivors(hasCounter: true), [.counter])
     }
 
     func test_survivors_panelOpen_counterAndFold_counterFirst() {
         XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: true,
-                                                       offersFold: true, foldSurvivesRecording: false), [.counter, .fold])
+                                                       offersFold: true, foldSurvivesRecording: false, foldSurvivesPanel: true), [.counter, .fold])
     }
 
+    /// Écran 10 (`vues/Panneau.png`) : panneau ouvert, la conversation n'a AUCUNE rangée de secours.
     func test_survivors_conversation_panelOpen_noCounter_isEmpty() {
-        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
-                                                       offersFold: false, foldSurvivesRecording: false), [])
+        XCTAssertEqual(conversationSurvivors(hasCounter: false), [])
+    }
+
+    func test_survivors_foldThatDoesNotSurviveThePanel_stillSurvivesAtRestRecording() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: true, panelOpen: false, hasCounter: false,
+                                                       offersFold: true, foldSurvivesRecording: true, foldSurvivesPanel: false), [.fold])
+    }
+
+    // MARK: - Replier panneau ouvert ferme le panneau
+
+    func test_foldTap_panelOpen_closesThePanelBeforeFolding() {
+        XCTAssertEqual(ComposerFoldTap.steps(panelOpen: true), [.closePanel, .fold])
+    }
+
+    func test_foldTap_panelClosed_onlyFolds() {
+        XCTAssertEqual(ComposerFoldTap.steps(panelOpen: false), [.fold])
+    }
+
+    func test_bar_foldButton_followsTheFoldTapSteps() throws {
+        let toolbar = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
+        guard let start = toolbar.range(of: "func foldButton(_ fold: ComposerFoldControl)") else { return XCTFail("foldButton introuvable") }
+        let body = toolbar[start.upperBound...].prefix(500)
+        XCTAssertTrue(body.contains("ComposerFoldTap.steps(panelOpen: showAttachOptions)"), "le ⌄ consulte la loi du repli")
+        XCTAssertTrue(body.contains("closeAttachMenu()"), "panneau ouvert, le repli le ferme")
+    }
+
+    // MARK: - Le champ ne change pas de disposition panneau ouvert (sans saut)
+
+    func test_fieldMic_atRest_shows() {
+        XCTAssertTrue(ComposerFieldMic.shows(voiceOffered: true, fieldFocused: false, panelOpen: false))
+    }
+
+    func test_fieldMic_keyboardUp_hides() {
+        XCTAssertFalse(ComposerFieldMic.shows(voiceOffered: true, fieldFocused: true, panelOpen: false))
+    }
+
+    /// Écran 10 : le panneau tient la place du clavier, le champ garde la disposition de la saisie.
+    func test_fieldMic_panelOpen_hides_likeTheKeyboard() {
+        XCTAssertFalse(ComposerFieldMic.shows(voiceOffered: true, fieldFocused: false, panelOpen: true))
+    }
+
+    func test_fieldMic_voiceNotOffered_neverShows() {
+        XCTAssertFalse(ComposerFieldMic.shows(voiceOffered: false, fieldFocused: false, panelOpen: false))
+    }
+
+    func test_field_readsTheMicFromTheLaw() throws {
+        let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains("ComposerFieldMic.shows(voiceOffered: resolvedShowVoice, fieldFocused: isFocused, panelOpen: showAttachOptions)"))
+        XCTAssertFalse(field.contains("resolvedShowVoice && !isFocused"), "plus de micro décidé par le seul focus")
     }
 
     // MARK: - La barre CONSULTE la loi
@@ -247,15 +308,19 @@ final class ComposerToolbarRowLawTests: XCTestCase {
     }
 
     /// Loi 10 : (FR) vit DANS le champ, juste après (@), y compris panneau ouvert (écrans 10 et 11).
-    func test_field_carriesTheLanguagePill_afterTheMentionDoor_aboveThePanelTapCatcher() throws {
-        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        guard let catcher = layout.range(of: "if showAttachOptions {\n"),
-              let doors = layout.range(of: "ComposerFieldTrailingDoors(offersMentions: mentionSource != nil") else {
+    /// Les portes sont une COLONNE du champ, pas un calque posé sur le texte : le texte et le
+    /// placeholder s'arrêtent avant elles, et le capteur du panneau ne couvre que le texte.
+    func test_field_carriesTheLanguagePill_afterTheMentionDoor_besideThePanelTapCatcher() throws {
+        let field = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        guard let catcher = field.range(of: "if showAttachOptions {\n"),
+              let doors = field.range(of: "ComposerFieldTrailingDoors(offersMentions: mentionSource != nil") else {
             return XCTFail("le capteur du panneau ou les portes du champ manquent")
         }
         XCTAssertLessThan(catcher.lowerBound, doors.lowerBound,
-                          "les portes du champ se posent PAR-DESSUS le capteur : (@) et (FR) restent touchables panneau ouvert")
-        XCTAssertTrue(layout[doors.lowerBound...].prefix(300).contains("languageSelectorPill"), "(FR) dans le champ")
+                          "les portes suivent le texte et son capteur : (@) et (FR) restent touchables panneau ouvert")
+        XCTAssertTrue(field[doors.lowerBound...].prefix(300).contains("languageSelectorPill"), "(FR) dans le champ")
+        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        XCTAssertFalse(layout.contains("ComposerFieldTrailingDoors("), "plus de portes posées en calque sur le champ")
         let survivors = try source("Meeshy/Features/Main/Components/ComposerToolbarSurvivors.swift")
         guard let start = survivors.range(of: "struct ComposerFieldTrailingDoors") else {
             return XCTFail("ComposerFieldTrailingDoors introuvable")
