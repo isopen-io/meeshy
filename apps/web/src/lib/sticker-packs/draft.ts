@@ -151,6 +151,11 @@ const PROBLEM_KEYS: Readonly<Record<StickerPackProblemCode, PlainStickerPacksKey
   'default-overflows': 'stickerPacks.problem.defaultOverflows',
   'longest-overflows': 'stickerPacks.problem.longestOverflows',
   'film-forbidden': 'stickerPacks.problem.invalid',
+  'combination-unknown-sticker': 'stickerPacks.problem.invalid',
+  'combination-fusion-instant': 'stickerPacks.problem.invalid',
+  'combination-fusion-is-a-half': 'stickerPacks.problem.invalid',
+  'duplicate-combination-key': 'stickerPacks.problem.invalid',
+  'combination-pair-taken': 'stickerPacks.problem.invalid',
 };
 
 export const problemKey = (problem: StickerPackProblem): PlainStickerPacksKey => {

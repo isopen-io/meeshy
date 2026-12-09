@@ -11,6 +11,9 @@ import UIKit
 /// La préparation de la liste retire la moitié absorbée et marque la ligne qui porte la fusion ; l'empreinte
 /// bouge avec tout ce que la loi d'appariement lit, et avec rien d'autre ; le contrôleur pose la fusion sur le
 /// message au moment de dessiner sa ligne, et redessine la ligne quand c'est l'AUTRE moitié qui change.
+///
+/// **#22947 — une moitié protégée se réunit une fois ouverte par le lecteur**, sans quitter sa ligne ; une moitié
+/// ordinaire absorbée garde ce que sa ligne lui devait : être comptée comme vue.
 @MainActor
 final class MessageListStickerFusionTests: XCTestCase {
 
@@ -84,16 +87,34 @@ final class MessageListStickerFusionTests: XCTestCase {
 
     private func prep(
         _ records: [MessageRecord],
-        table: StickerCombinationTable = MessageListStickerFusionTests.table
+        table: StickerCombinationTable = MessageListStickerFusionTests.table,
+        openings: StickerHalfOpenings = .closed
     ) -> MessageListSnapshotPrep {
-        MessageListSnapshotPrep(records: records, calendar: Self.calendar, combinations: table)
+        MessageListSnapshotPrep(records: records, calendar: Self.calendar, combinations: table, openings: openings)
     }
 
     private func fingerprint(
         _ records: [MessageRecord],
-        table: StickerCombinationTable = MessageListStickerFusionTests.table
+        table: StickerCombinationTable = MessageListStickerFusionTests.table,
+        openings: StickerHalfOpenings = .closed
     ) -> MessageListSnapshotPrep.Fingerprint {
-        MessageListSnapshotPrep.Fingerprint(records: records, calendar: Self.calendar, combinations: table)
+        MessageListSnapshotPrep.Fingerprint(
+            records: records, calendar: Self.calendar, combinations: table, openings: openings)
+    }
+
+    private static func reader(_ viewerId: String, revealed: Set<String> = []) -> StickerHalfOpenings {
+        StickerHalfOpenings(viewerId: viewerId, revealedOnce: revealed)
+    }
+
+    /// Les deux moitiés, celle d'Alice floutée. Des identifiants à elles : la mémoire des flous levés est celle de
+    /// la session, et un autre témoin a pu y noter un identifiant courant.
+    private static func aVeiledHalfAndItsComplement() -> [MessageRecord] {
+        [
+            record(
+                "voile-1", sender: "alice", name: "Alice", template: calin.a, serverId: "sv-22947-1",
+                effectFlags: MessageEffectFlags.blurred.rawValue),
+            record("voile-2", sender: "bob", name: "Bob", template: calin.b, serverId: "sv-22947-2", after: 60),
+        ]
     }
 
     // MARK: - La préparation
@@ -132,6 +153,28 @@ final class MessageListStickerFusionTests: XCTestCase {
         XCTAssertTrue(prep(records).fusions.isEmpty)
     }
 
+    func test_prep_aBlurredHalf_joinsOnceThisReaderHasLiftedItsBlur() {
+        let records = Self.aVeiledHalfAndItsComplement()
+
+        let veiled = prep(records, openings: Self.reader("carol"))
+        let lifted = prep(records, openings: Self.reader("carol", revealed: ["sv-22947-1"]))
+
+        XCTAssertEqual(veiled.messageItems, [.message(localId: "voile-2"), .message(localId: "voile-1")])
+        XCTAssertTrue(veiled.fusions.isEmpty)
+        XCTAssertTrue(veiled.absorbedServerIds.isEmpty)
+        XCTAssertEqual(
+            lifted.messageItems, [.message(localId: "voile-2"), .message(localId: "voile-1")],
+            "la moitié floutée garde sa ligne : c'est elle qui tient son voile"
+        )
+        XCTAssertEqual(lifted.fusions["voile-2"]?.combination, Self.calin)
+        XCTAssertTrue(lifted.absorbedServerIds.isEmpty)
+    }
+
+    func test_prep_keepsWhereEachAbsorbedHalfWent() {
+        XCTAssertEqual(prep(Self.twoHalves()).absorbedServerIds, ["s1": "m2"])
+        XCTAssertTrue(prep(Self.twoHalves(), table: .empty).absorbedServerIds.isEmpty)
+    }
+
     // MARK: - L'empreinte
 
     func test_fingerprint_withoutTheTable_isBlindToStickers() {
@@ -158,12 +201,38 @@ final class MessageListStickerFusionTests: XCTestCase {
         otherTarget[1].replyToId = "s0"
         var protected = base
         protected[1].effectFlags = MessageEffectFlags.viewOnce.rawValue
+        var veiledPiece = base
+        veiledPiece[1].attachmentsJson = Data(#"[{"id":"a1","isBlurred":true}]"#.utf8)
+        var erasedMessage = base
+        erasedMessage[0].deletedAt = Self.t0.addingTimeInterval(120)
         var expiring = base
-        expiring[1].expiresAt = Self.t0.addingTimeInterval(3600)
+        expiring[0].expiresAt = Self.t0.addingTimeInterval(3600)
+        var timed = base
+        timed[0].ephemeralDuration = 30
+        var openedOnce = base
+        openedOnce[0].viewOnceOpenedAt = Self.t0.addingTimeInterval(90)
 
-        for changed in [otherSticker, erased, otherSender, otherTarget, protected, expiring] {
-            XCTAssertNotEqual(fingerprint(base), fingerprint(changed))
+        let changes = [
+            otherSticker, erased, otherSender, otherTarget, protected, veiledPiece, erasedMessage,
+            expiring, timed, openedOnce,
+        ]
+        for (index, changed) in changes.enumerated() {
+            XCTAssertNotEqual(fingerprint(base), fingerprint(changed), "changement \(index)")
         }
+    }
+
+    func test_fingerprint_changesWithWhatThisReaderHasOpened() {
+        let records = Self.aVeiledHalfAndItsComplement()
+        let carol = fingerprint(records, openings: Self.reader("carol"))
+
+        XCTAssertNotEqual(carol, fingerprint(records, openings: Self.reader("alice")), "l'auteur a toujours vu sa moitié")
+        XCTAssertNotEqual(carol, fingerprint(records, openings: Self.reader("carol", revealed: ["sv-22947-1"])))
+        XCTAssertNotEqual(carol, fingerprint(records, openings: Self.reader("carol", revealed: ["voile-1"])))
+        XCTAssertEqual(
+            carol,
+            fingerprint(records, openings: Self.reader("carol", revealed: ["ailleurs"])),
+            "un flou levé dans une autre conversation ne refait pas la préparation de celle-ci"
+        )
     }
 
     func test_fingerprint_ignoresWhatThePairingLawDoesNotRead() {
@@ -244,6 +313,75 @@ final class MessageListStickerFusionTests: XCTestCase {
             [.message(localId: "m2"), .message(localId: "m1")]
         )
         XCTAssertNil(vc.lastSnapshotPrep?.fusions["m2"])
+    }
+
+    func test_controller_whenThisReaderLiftsTheBlurOfAHalf_theHalvesJoin() async throws {
+        let vc = try await makeMountedSUT(records: Self.aVeiledHalfAndItsComplement(), table: Self.table)
+        XCTAssertEqual(
+            vc.dataSource.snapshot().itemIdentifiers.filter(Self.isMessage),
+            [.message(localId: "voile-2"), .message(localId: "voile-1")],
+            "sous son voile, la moitié reste à sa place"
+        )
+
+        XCTAssertTrue(vc.stickerFusions.adopt(revealed: ["sv-22947-1"]))
+        vc.applySnapshot()
+
+        XCTAssertEqual(
+            vc.dataSource.snapshot().itemIdentifiers.filter(Self.isMessage),
+            [.message(localId: "voile-2"), .message(localId: "voile-1")],
+            "la moitié floutée garde sa ligne, celle qui la complète porte le sticker entier"
+        )
+        XCTAssertEqual(vc.lastSnapshotPrep?.fusions["voile-2"]?.combination, Self.calin)
+        XCTAssertTrue(vc.stickerFusions.pendingRows.isEmpty, "la ligne a été redessinée dans la même pose")
+    }
+
+    func test_controller_theSameLiftedBlursTwice_rebuildNothing() async throws {
+        let vc = try await makeMountedSUT(records: Self.aVeiledHalfAndItsComplement(), table: Self.table)
+        XCTAssertTrue(vc.stickerFusions.adopt(revealed: ["sv-22947-1"]))
+        vc.applySnapshot()
+        let builds = vc.snapshotPrepBuildsForTesting
+
+        XCTAssertFalse(vc.stickerFusions.adopt(revealed: ["sv-22947-1"]))
+        vc.update(isDark: true, accentColor: "#111111")
+
+        XCTAssertEqual(vc.snapshotPrepBuildsForTesting, builds)
+    }
+
+    // MARK: - Ce que la ligne d'une moitié absorbée lui devait (#22947)
+
+    func test_seen_aProtectedHalf_isCountedByItsOwnRowOnly() {
+        let fusions = MessageListStickerFusions()
+        let prepared = prep(
+            Self.aVeiledHalfAndItsComplement(), openings: Self.reader("carol", revealed: ["sv-22947-1"]))
+
+        XCTAssertEqual(
+            fusions.seen(["sv-22947-2"], prep: prepared), ["sv-22947-2"],
+            "voir la fusion n'est pas voir la moitié protégée : sa ligne le dira"
+        )
+    }
+
+    func test_seen_theFusedRow_alsoCountsTheHalfItAbsorbed() {
+        let fusions = MessageListStickerFusions()
+        let prepared = prep(Self.twoHalves())
+
+        XCTAssertEqual(fusions.seen(["s2"], prep: prepared), ["s2", "s1"])
+        XCTAssertEqual(fusions.seen(["s2", "s1"], prep: prepared), ["s2", "s1"], "déjà comptée : pas deux fois")
+        XCTAssertEqual(fusions.seen([], prep: prepared), [])
+    }
+
+    func test_seen_anotherRow_countsOnlyItself() {
+        let fusions = MessageListStickerFusions()
+        let records = Self.twoHalves() + [Self.record("m3", sender: "carol", serverId: "s3", after: 120)]
+
+        XCTAssertEqual(fusions.seen(["s3"], prep: prep(records)), ["s3"])
+        XCTAssertEqual(fusions.seen(["s3", "s2"], prep: prep(records)), ["s3", "s2", "s1"])
+    }
+
+    func test_seen_withoutAnyFusion_leavesTheListAlone() {
+        let fusions = MessageListStickerFusions()
+
+        XCTAssertEqual(fusions.seen(["s1", "s2"], prep: prep(Self.twoHalves(), table: .empty)), ["s1", "s2"])
+        XCTAssertEqual(fusions.seen(["s1"], prep: nil), ["s1"])
     }
 
     // MARK: - La citation de la ligne réunie
@@ -344,13 +482,55 @@ final class MessageListStickerFusionTests: XCTestCase {
         let fusions = MessageListStickerFusions()
         var changes = 0
 
-        fusions.follow(center) { changes += 1 }
+        fusions.follow(center, viewerId: "user_me") { changes += 1 }
         XCTAssertEqual(fusions.combinations, Self.table)
         XCTAssertEqual(changes, 0, "la table lue à l'abonnement n'est pas un changement")
 
         await center.adoptRevalidated()
 
         XCTAssertEqual(fusions.combinations, .empty)
+        XCTAssertEqual(changes, 1)
+    }
+
+    func test_follow_readsTheLiftedBlursAtOnce_thenCallsBackOnEachNewOne() {
+        let center = StickerCombinationCenter(store: FixedStore(stored: Self.table, fresh: nil))
+        let reveals = BlurRevealMemory(currentAccountId: { "user_me" })
+        reveals.note("s0")
+        let fusions = MessageListStickerFusions()
+        var changes = 0
+
+        fusions.follow(center, reveals: reveals, viewerId: "user_me") { changes += 1 }
+        XCTAssertEqual(fusions.revealedOnce, ["s0"])
+        XCTAssertEqual(changes, 0, "les flous lus à l'abonnement ne sont pas un changement")
+
+        reveals.note("s1")
+        reveals.note("s1")
+
+        XCTAssertEqual(changes, 1, "le même flou levé deux fois n'appelle qu'une pose")
+        XCTAssertEqual(
+            fusions.openings(viewerId: "user_me"),
+            StickerHalfOpenings(viewerId: "user_me", revealedOnce: ["s0", "s1"])
+        )
+    }
+
+    func test_follow_ignoresTheBlursAnotherAccountLifted() {
+        let center = StickerCombinationCenter(store: FixedStore(stored: Self.table, fresh: nil))
+        let account = AccountBox("autre_compte")
+        let reveals = BlurRevealMemory(currentAccountId: { account.id })
+        reveals.note("s0")
+        let fusions = MessageListStickerFusions()
+        var changes = 0
+
+        fusions.follow(center, reveals: reveals, viewerId: "user_me") { changes += 1 }
+        reveals.note("s1")
+
+        XCTAssertTrue(fusions.revealedOnce.isEmpty, "ce qu'un autre compte a levé n'ouvre rien à celui-ci")
+        XCTAssertEqual(changes, 0)
+
+        account.id = "user_me"
+        reveals.note("s1")
+
+        XCTAssertEqual(fusions.revealedOnce, ["s1"])
         XCTAssertEqual(changes, 1)
     }
 
@@ -374,10 +554,7 @@ final class MessageListStickerFusionTests: XCTestCase {
         return false
     }
 
-    private func makeMountedSUT(
-        records: [MessageRecord],
-        table: StickerCombinationTable
-    ) async throws -> MessageListViewController {
+    private func makeStore(records: [MessageRecord]) async throws -> MessageStore {
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
         try await pool.write { db in
@@ -387,6 +564,14 @@ final class MessageListStickerFusionTests: XCTestCase {
         }
         let store = MessageStore(conversationId: "c1", persistence: MessagePersistenceActor(dbWriter: pool))
         await store.refreshFromDB()
+        return store
+    }
+
+    private func makeMountedSUT(
+        records: [MessageRecord],
+        table: StickerCombinationTable
+    ) async throws -> MessageListViewController {
+        let store = try await makeStore(records: records)
         let vc = MessageListViewController(
             store: store,
             currentUserId: "user_me",
@@ -408,4 +593,11 @@ final class MessageListStickerFusionTests: XCTestCase {
         }
         return vc
     }
+}
+
+/// Le compte connecté, que le témoin change en cours de route.
+@MainActor
+private final class AccountBox {
+    var id: String?
+    init(_ id: String?) { self.id = id }
 }

@@ -458,6 +458,22 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
+   "routes": [
+    "GET /api/v1/gifs/search",
+    "GET /api/v1/gifs/trending",
+    "GET /api/v1/integrations"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Table des combinaisons de stickers des packs de créateurs (#22861) : la passerelle la sert aux comptes inscrits, iOS la lit pour réunir deux moitiés d'un pack (#22862). Android la portera avec la fusion des stickers à deux (#22938).",
+   "routes": [
+    "GET /api/v1/sticker-combinations"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

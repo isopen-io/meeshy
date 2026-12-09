@@ -297,7 +297,10 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 107 : #22989 ajoute `client-integrations` (`GET /api/v1/integrations`) — la passerelle
     // distribue au client la clé de chaque service tiers qu'il appelle lui-même. Aucun alias,
     // aucune route retirée ; `gifs` reste, déprécié, jusqu'à usage nul.
-    expect(ROUTE_TABLE.length).toBe(107);
+    // 108 : #22861 ajoute `sticker-combinations` — la table des combinaisons des packs de stickers publiés
+    // (`GET /api/v1/sticker-combinations`). Aucun alias, aucune route retirée ni renommée ; le manifeste
+    // gagne exactement cette route.
+    expect(ROUTE_TABLE.length).toBe(108);
   });
 });
 

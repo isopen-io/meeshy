@@ -57,6 +57,7 @@ export const STICKER_PACK_ERROR_CODES = {
   ASSET_REFUSED: 'STICKER_PACK_ASSET_REFUSED',
   FILM_REFUSED: 'STICKER_PACK_FILM_REFUSED',
   FILMS_CLOSED: 'STICKER_PACK_FILMS_CLOSED',
+  COMBINATIONS_CLOSED: 'STICKER_PACK_COMBINATIONS_CLOSED',
   SLUG_TAKEN: 'STICKER_PACK_SLUG_TAKEN',
   TOO_MANY_PENDING: 'STICKER_PACK_TOO_MANY_PENDING',
   TOO_LARGE: 'STICKER_PACK_TOO_LARGE',
@@ -133,7 +134,7 @@ const filmJsonSchema = {
   },
 } as const;
 
-const itemJsonSchema = {
+export const stickerPackItemJsonSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
@@ -149,6 +150,23 @@ const itemJsonSchema = {
     zones: { type: 'array', items: zoneJsonSchema },
     film: filmJsonSchema,
   },
+} as const;
+
+const itemJsonSchema = stickerPackItemJsonSchema;
+
+/** Une combinaison d'un pack sous sa forme publiée (#22861) : clé `<slug>.<nom>`, trois stickers nommés par leur gabarit. */
+export const stickerCombinationProperties = {
+  key: { type: 'string', description: '`<slug du pack>.<nom>`' },
+  a: { type: 'string', description: 'Le gabarit de la moitié qui ouvre, `pack.<slug>.<clé>`' },
+  b: { type: 'string', description: 'Le gabarit de la moitié qui complète' },
+  fusion: { type: 'string', description: 'Le gabarit du sticker entier que leur réunion affiche' },
+} as const;
+
+const combinationJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['key', 'a', 'b', 'fusion'],
+  properties: stickerCombinationProperties,
 } as const;
 
 const summaryProperties = {
@@ -171,7 +189,12 @@ const summaryJsonSchema = { type: 'object', additionalProperties: false, propert
 const detailJsonSchema = {
   type: 'object',
   additionalProperties: false,
-  properties: { ...summaryProperties, items: { type: 'array', items: itemJsonSchema }, reviewNote: { type: 'string', nullable: true } },
+  properties: {
+    ...summaryProperties,
+    items: { type: 'array', items: itemJsonSchema },
+    combinations: { type: 'array', description: 'Les combinaisons que le pack déclare (#22861) — additif, absent quand il n’en déclare aucune', items: combinationJsonSchema },
+    reviewNote: { type: 'string', nullable: true },
+  },
 } as const;
 
 
@@ -306,7 +329,11 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           'Propose un pack de stickers (#9141) — multipart : champ `manifest` (JSON, `StickerPackManifest`) et un fichier ' +
           'par sticker, nommé comme son `asset`. Le manifeste est validé par `validateStickerPackManifest` (zones de texte ' +
           'des Instants comprises : le texte le plus long admis doit tenir) ; chaque image est ré-encodée et son genre ' +
-          'confronté à son animation réelle. Un sticker « cinematic » peut joindre le JSON de son film, nommé comme son ' +
+          'confronté à son animation réelle. Le manifeste peut déclarer des `combinations` (#22861) : deux moitiés et le ' +
+          'sticker entier que leur réunion affiche, tous trois des stickers du pack nommés par leur clé ; un rôle qui ne ' +
+          'nomme aucun sticker du pack, une clé prise deux fois ou deux stickers déjà réunis sont refusés avec le manifeste ; ' +
+          'tant que le dépôt de combinaisons est fermé, une proposition qui en déclare rend 422 STICKER_PACK_COMBINATIONS_CLOSED (#22935). ' +
+          'Un sticker « cinematic » peut joindre le JSON de son film, nommé comme son ' +
           '`film` (#22860) : la passerelle le juge par la loi du format ouvert (`judgeStickerFilm`) et l’empaquette ' +
           'elle-même en `.lottie` ; son image reste l’affiche. Le pack naît en attente de modération. 422 avec `problems` ' +
           'si le manifeste est refusé (STICKER_PACK_INVALID), ou avec `key` et `refusals` si un film l’est ' +
@@ -366,6 +393,13 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
             error: 'Sticker films cannot be submitted yet',
             message: 'Sticker films cannot be submitted yet',
             code: STICKER_PACK_ERROR_CODES.FILMS_CLOSED,
+          });
+        case 'combinations-closed':
+          return reply.status(422).send({
+            success: false,
+            error: 'Sticker combinations cannot be submitted yet',
+            message: 'Sticker combinations cannot be submitted yet',
+            code: STICKER_PACK_ERROR_CODES.COMBINATIONS_CLOSED,
           });
         case 'too-large':
           return sendPayloadTooLarge(reply, 'Sticker pack too large', { code: STICKER_PACK_ERROR_CODES.TOO_LARGE });

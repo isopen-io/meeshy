@@ -17,6 +17,11 @@
  *   ouverte ni gardée. L'image reste l'affiche, et le repli des clients qui
  *   ne lisent pas le film. Le dépôt de films s'ouvre par `acceptsFilms`, et
  *   une proposition n'apporte pas plus de films que `maxFilmsBytes` ;
+ * - **les combinaisons d'un pack** (#22861) — un pack peut déclarer deux
+ *   moitiés et le sticker entier que leur réunion affiche. Le validateur les
+ *   a jugées avec le manifeste ; elles sont gardées telles quelles, et ne
+ *   rejoignent la table servie aux lecteurs qu'une fois le pack publié. Leur
+ *   dépôt s'ouvre par `acceptsCombinations` ;
  * - **garder** — les fichiers d'une proposition sont écrits tous, ou aucun :
  *   une écriture qui échoue attend la fin des autres avant que tout soit
  *   retiré, sans quoi celles encore en vol laisseraient des orphelins ;
@@ -29,6 +34,7 @@ import {
   STICKER_PACK_LIMITS,
   validateStickerPackManifest,
   type StickerKind,
+  type StickerPackCombinationManifest,
   type StickerPackDetail,
   type StickerPackItemManifest,
   type StickerPackProblem,
@@ -51,6 +57,7 @@ export type SubmitStickerPackOutcome =
   | { readonly kind: 'asset-refused'; readonly key: string; readonly reason: StickerAssetRefusal }
   | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] }
   | { readonly kind: 'films-closed' }
+  | { readonly kind: 'combinations-closed' }
   | { readonly kind: 'too-large' }
   | { readonly kind: 'slug-taken' }
   | { readonly kind: 'too-many-pending' }
@@ -66,6 +73,8 @@ export type SubmissionSpec = {
   readonly normalizeFilm: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
   /** Le dépôt de films est-il ouvert ? Fermé, une proposition qui en nomme un est refusée. */
   readonly acceptsFilms: () => boolean;
+  /** Le dépôt de combinaisons est-il ouvert ? Fermé, une proposition qui en déclare est refusée. */
+  readonly acceptsCombinations: () => boolean;
   /** Le poids de tous les films d'une proposition, tels que déposés. */
   readonly maxFilmsBytes: number;
   readonly files: StickerFileStore;
@@ -100,6 +109,10 @@ const filmColumns = (film: NormalizedStickerFilm | null, filmPath: string | null
     ? {}
     : { filmPath, filmSha256: sha256Of(film.bytes), filmBytes: film.bytes.length, filmFrames: film.frames, filmLoopFrom: film.loopFrom };
 
+/** La colonne des combinaisons : posée quand le pack en déclare, absente sinon. */
+const declaredCombinations = (combinations: readonly StickerPackCombinationManifest[] | undefined) =>
+  combinations === undefined || combinations.length === 0 ? {} : { combinations: combinations as unknown as Prisma.InputJsonValue };
+
 export class PackSubmissions {
   private readonly prisma: PrismaClient;
   private readonly spec: SubmissionSpec;
@@ -121,6 +134,7 @@ export class PackSubmissions {
     const { manifest } = validation;
     const films = manifest.items.flatMap((item) => (item.film === undefined ? [] : [item.film]));
     if (films.length > 0 && !this.spec.acceptsFilms()) return { kind: 'films-closed' };
+    if ((manifest.combinations ?? []).length > 0 && !this.spec.acceptsCombinations()) return { kind: 'combinations-closed' };
     if (films.reduce((sum, name) => sum + (assets.get(name)?.length ?? 0), 0) > this.spec.maxFilmsBytes) return { kind: 'too-large' };
     const vetting = await this.publishers.vetPublication(userId, { author: manifest.author, claimed: claimedPublisherSlug(input) });
     if (vetting.kind === 'refused') return vetting;
@@ -158,6 +172,7 @@ export class PackSubmissions {
           submitterId: userId,
           status: 'pending',
           createdAt: this.now(),
+          ...declaredCombinations(manifest.combinations),
           items: {
             create: stored.map(({ item, image, film, position, filePath, filmPath }) => ({
               key: item.key,
