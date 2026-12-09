@@ -45,42 +45,61 @@ export type StickerCombinationTable = {
   readonly byKey: ReadonlyMap<string, StickerCombination>;
 };
 
-type Verdicts = Pick<StickerCombinationTable, 'combinations' | 'refused'>;
+type Refused = StickerCombinationTable['refused'][number];
 
-const samePair = (left: StickerCombination, right: StickerCombination): boolean =>
-  (left.a === right.a && left.b === right.b) || (left.a === right.b && left.b === right.a);
+/**
+ * Ce que la table a déjà admis, tenu pour que juger une combinaison ne relise pas les précédentes : la table
+ * se construit en un passage, chez le serveur comme chez chaque client, quelle que soit sa longueur.
+ */
+type Admitted = { readonly keys: Set<string>; readonly partners: Map<string, Set<string>> };
 
-const refusalOf = (combination: StickerCombination, admitted: readonly StickerCombination[]): StickerCombinationRefusal | null => {
+const areJoined = ({ partners }: Admitted, a: string, b: string): boolean => partners.get(a)?.has(b) === true;
+
+const join = ({ partners }: Admitted, from: string, to: string): void => {
+  const known = partners.get(from);
+  if (known === undefined) partners.set(from, new Set([to]));
+  else known.add(to);
+};
+
+const refusalOf = (combination: StickerCombination, admitted: Admitted): StickerCombinationRefusal | null => {
   const { key, a, b, fusion } = combination;
   if (!STICKER_COMBINATION_KEY_PATTERN.test(key) || a === '' || b === '' || fusion === '') return 'malformed';
   if (fusion === a || fusion === b) return 'fusion-is-a-half';
-  if (admitted.some((other) => other.key === key)) return 'key-taken';
-  if (admitted.some((other) => samePair(other, combination))) return 'pair-taken';
+  if (admitted.keys.has(key)) return 'key-taken';
+  if (areJoined(admitted, a, b)) return 'pair-taken';
   return null;
 };
 
 const halvesByTemplate = (combinations: readonly StickerCombination[]): ReadonlyMap<string, readonly StickerHalf[]> => {
-  const declared = combinations.flatMap(({ key, a, b }) => [
-    { templateId: a, half: { key, role: 'a' } as const },
-    { templateId: b, half: { key, role: 'b' } as const },
-  ]);
-  const templateIds = [...new Set(declared.map((entry) => entry.templateId))];
-  return new Map(
-    templateIds.map((templateId) => [templateId, declared.filter((entry) => entry.templateId === templateId).map((entry) => entry.half)]),
-  );
+  const halves = new Map<string, StickerHalf[]>();
+  const carry = (templateId: string, half: StickerHalf): void => {
+    const known = halves.get(templateId);
+    if (known === undefined) halves.set(templateId, [half]);
+    else known.push(half);
+  };
+  combinations.forEach(({ key, a, b }) => {
+    carry(a, { key, role: 'a' });
+    carry(b, { key, role: 'b' });
+  });
+  return halves;
 };
 
 /** La table que lisent les clients. Les combinaisons se présentent dans l'ordre de leur publication : la première l'emporte. */
 export const stickerCombinationTable = (declared: readonly StickerCombination[]): StickerCombinationTable => {
-  const { combinations, refused } = declared.reduce<Verdicts>(
-    (verdicts, combination) => {
-      const reason = refusalOf(combination, verdicts.combinations);
-      return reason === null
-        ? { ...verdicts, combinations: [...verdicts.combinations, combination] }
-        : { ...verdicts, refused: [...verdicts.refused, { combination, reason }] };
-    },
-    { combinations: [], refused: [] },
-  );
+  const admitted: Admitted = { keys: new Set(), partners: new Map() };
+  const combinations: StickerCombination[] = [];
+  const refused: Refused[] = [];
+  declared.forEach((combination) => {
+    const reason = refusalOf(combination, admitted);
+    if (reason !== null) {
+      refused.push({ combination, reason });
+      return;
+    }
+    combinations.push(combination);
+    admitted.keys.add(combination.key);
+    join(admitted, combination.a, combination.b);
+    join(admitted, combination.b, combination.a);
+  });
   return {
     combinations,
     refused,

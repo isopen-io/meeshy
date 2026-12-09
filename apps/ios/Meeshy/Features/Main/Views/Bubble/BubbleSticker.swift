@@ -293,8 +293,9 @@ struct BubbleSticker: View, Equatable {
                 .equatable()
 
             // Une fusion est signée de ses deux auteurs, au-dessus d'elle : le
-            // strip de réactions garde le bas pour lui.
-            if let signature = sticker.fusion?.signature {
+            // strip de réactions garde le bas pour lui. Sous le voile, la
+            // signature se tait avec le sticker : elle en dit les auteurs.
+            if !isVeiled, let signature = sticker.fusion?.signature {
                 StickerFusionSignature(text: signature)
             }
 

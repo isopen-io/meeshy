@@ -53,23 +53,38 @@ nonisolated enum ComposerStickerShelf {
 
     struct Section: Equatable, Identifiable, Sendable {
         let filter: Filter
-        let stickers: [MeeSticker]
+        /// Ce que la section montre, dans l'ordre : des Mee et des stickers du catalogue Meeshy (#22939).
+        let items: [Item]
         /// Le mot du texte qui a appelé « Suggérés », tel qu'écrit.
         let word: String?
 
         var id: String { filter.key }
+        /// Les Mee de la section, dans son ordre.
+        var stickers: [MeeSticker] { items.compactMap(\.meeSticker) }
+
+        init(filter: Filter, items: [Item], word: String?) {
+            self.filter = filter
+            self.items = items
+            self.word = word
+        }
+
+        init(filter: Filter, stickers: [MeeSticker], word: String?) {
+            self.init(filter: filter, items: stickers.map(Item.mee), word: word)
+        }
     }
 
+    /// `catalogue` : le catalogue Meeshy tel que ce binaire sait l'offrir, une fois lu. Sans lui, les sections
+    /// ne portent que des Mee.
     static func sections(reading: ComposerTextReading, recents: [StickerUsageEntry], favorites: [StickerUsageEntry],
-                         catalog: [MeeSticker], intentOrder: [MeeSticker.Intent]) -> [Section] {
-        let suggested = suggestedSection(reading: reading, catalog: catalog)
-        let used = Section(filter: .recents, stickers: ComposerStickerSuggestion.meeStickers(recents, catalog: catalog), word: nil)
-        let pinned = Section(filter: .favorites, stickers: ComposerStickerSuggestion.meeStickers(favorites, catalog: catalog),
-                             word: nil)
+                         catalog: [MeeSticker], intentOrder: [MeeSticker.Intent],
+                         catalogue: StickerCatalogueSource? = nil) -> [Section] {
+        let suggested = suggestedSection(reading: reading, catalog: catalog, catalogue: catalogue)
+        let used = Section(filter: .recents, items: items(recents, catalog: catalog, catalogue: catalogue), word: nil)
+        let pinned = Section(filter: .favorites, items: items(favorites, catalog: catalog, catalogue: catalogue), word: nil)
         let intents = intentOrder.map { intent in
             Section(filter: .intent(intent), stickers: catalog.filter { $0.intent == intent }, word: nil)
         }
-        return ([suggested, used, pinned] + intents).compactMap { $0 }.filter { !$0.stickers.isEmpty }
+        return ([suggested, used, pinned] + intents).compactMap { $0 }.filter { !$0.items.isEmpty }
     }
 
     static func filters(_ sections: [Section]) -> [Filter] {
@@ -85,17 +100,21 @@ nonisolated enum ComposerStickerShelf {
         return sections.first?.filter ?? .all
     }
 
-    /// Les stickers que le texte appelle, dans l'ordre de ses emojis, puis
-    /// leurs voisins d'intention, sans doublon.
-    private static func suggestedSection(reading: ComposerTextReading, catalog: [MeeSticker]) -> Section? {
+    /// Les stickers que le texte appelle : les Mee de ses emojis, dans leur ordre, puis ceux du catalogue que
+    /// son sens appelle, puis les voisins d'intention des Mee, sans doublon.
+    private static func suggestedSection(reading: ComposerTextReading, catalog: [MeeSticker],
+                                         catalogue: StickerCatalogueSource?) -> Section? {
         let called = reading.emojis.flatMap { emoji in catalog.filter { $0.emoji == emoji } }
-        guard let first = called.first else { return nil }
-        let word = reading.cues.first { cue in cue.emojis.contains(first.emoji) }?.word
+        let meant = catalogue.map { suggestions(for: reading, in: $0) } ?? []
+        guard !called.isEmpty || !meant.isEmpty else { return nil }
+        let word = called.first.flatMap { first in reading.cues.first { cue in cue.emojis.contains(first.emoji) }?.word }
         let intents = called.map(\.intent)
         let neighbours = catalog.filter { intents.contains($0.intent) }
-        let stickers = (called + neighbours).reduce(into: [MeeSticker]()) { acc, sticker in
-            if !acc.contains(sticker) { acc.append(sticker) }
+        let head: [Item] = called.map(Item.mee)
+        let tail: [Item] = neighbours.map(Item.mee)
+        let ordered = (head + meant + tail).reduce(into: [Item]()) { acc, item in
+            if !acc.contains(item) { acc.append(item) }
         }
-        return Section(filter: .suggested, stickers: Array(stickers.prefix(suggestedLimit)), word: word)
+        return Section(filter: .suggested, items: Array(ordered.prefix(suggestedLimit)), word: word)
     }
 }

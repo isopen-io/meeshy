@@ -128,7 +128,7 @@ const LIBRARY_SELECT = {
 
 const SUBMISSION_SELECT = {
   slug: true, name: true, description: true, author: true, status: true, reviewNote: true,
-  reviewedAt: true, installCount: true, createdAt: true,
+  reviewedAt: true, installCount: true, createdAt: true, combinations: true,
   items: {
     select: {
       key: true, title: true, emoji: true, kind: true, mimeType: true, filePath: true, width: true, height: true, sizeBytes: true, zones: true, position: true,

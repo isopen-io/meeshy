@@ -17,12 +17,32 @@ enum ConversationStickerCatalogue {
             draft: { text.text },
             invitation: {
                 StickerComplementInvitation.awaited(
-                    in: viewModel.messages,
+                    in: living(viewModel.messages),
                     combinations: StickerCombinationCenter.shared.table.value,
-                    viewerId: viewModel.currentUserId
+                    viewerId: viewModel.currentUserId,
+                    revealedOnce: BlurRevealMemory.shared.lifted(by: viewModel.currentUserId)
                 )
             }
         )
+    }
+
+    /// Les messages que le fil montre : un éphémère échu n'y est plus (`ExpiredEphemeralRow`), donc il n'invite à
+    /// rien et ne compte pas comme le message d'avant.
+    static func living(
+        _ messages: [MeeshyMessage],
+        ledger: EphemeralReceiptRecording = EphemeralReceiptLedger.shared,
+        now: Date = Date()
+    ) -> [MeeshyMessage] {
+        messages.filter { message in
+            !ExpiredEphemeralRow.isGone(
+                id: message.id,
+                flags: message.protectionFlags,
+                expiresAt: message.expiresAt,
+                ephemeralDuration: message.effects.ephemeralDuration,
+                ledger: ledger,
+                now: now
+            )
+        }
     }
 
     /// Pose la citation d'un complément juste avant son envoi (`StickerComplementReply`) : l'envoi la lit, puis

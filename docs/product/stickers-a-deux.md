@@ -45,7 +45,41 @@ Quatre conséquences voulues :
 - **Une moitié ne fusionne qu'une fois.** Si deux personnes la complètent, la plus ancienne l'emporte.
 - **Une fusion ne se défait pas.** La candidate d'une moitié est toujours plus ancienne qu'elle : un message ajouté ne change rien à ce qui est déjà réuni.
 - **On ne se complète pas soi-même.** Il faut être deux.
-- **Un message protégé reste seul.** Un sticker éphémère, à vue unique ou flouté ne se réunit à rien, pas plus qu'un message supprimé : sa moitié ne doit pas continuer de se lire dans une fusion qui, elle, resterait.
+- **Un message supprimé ou échu reste seul.** Il ne se réunit à rien, et ne compte plus comme le message d'avant.
+
+### Une moitié protégée se réunit une fois ouverte
+
+Règle du porteur (#22944, web #22946, iOS #22947), précisée par ses deux décisions du 2026-12-08 (#22952, #22953 ; web #22977, iOS #22976). La loi d'appariement ne lit pas les protections, mais **elle se joue par lecteur, sur les seules moitiés que ce lecteur a ouvertes**. Une moitié éphémère, floutée ou à vue unique qu'il n'a pas ouverte n'est pas une moitié pour lui.
+
+- **La fusion ne paraît, pour un lecteur, qu'une fois les deux moitiés ouvertes par lui.** Avant, chaque moitié reste à sa place, sous sa protection, et rien ne s'absorbe.
+- **Une moitié voilée ne prend pas son complément tant qu'elle n'est pas ouverte** (#22953). Pour qui n'a pas levé le voile, le complément reste une moitié seule : la feuille le propose à compléter, et une autre moitié peut le rejoindre. Lever le voile rejoue l'appariement.
+- **Une moitié que le lecteur n'a pas ouverte ne fait rien proposer dans la feuille**, et ne cache pas la moitié ouverte qui la précède. Le fil et la feuille se tiennent exactement comme si le message voilé était un message ordinaire : rien ne laisse deviner qu'il est l'autre moitié d'un duo.
+- **La fusion vit dans le message de celui qui complète, sous les protections de CE message.** Flouté, il montre la fusion sous son flou ; éphémère, la fusion part avec lui et la première moitié revient seule.
+
+Conséquence assumée : **deux lecteurs de la même conversation peuvent lire deux fusions différentes.** Le chemin ordinaire y mène rarement, parce qu'une réponse à un message flouté est floutée à son tour (la contagion, #8557) : Alice envoie une moitié floutée, Bob lève le flou et la complète depuis la feuille, son complément part en réponse et arrive donc flouté. Carol, qui n'a rien levé, voit deux voiles, et sa feuille ne propose rien. Les lectures divergent dans trois cas :
+
+- Carol lève le flou de Bob sans lever celui d'Alice. Le sticker de Bob est alors, pour elle, une moitié seule : la feuille le propose, et si elle le complète elle lit sa fusion avec Bob, quand Alice lit la sienne. Si Carol lève ensuite le flou d'Alice, elle lit la fusion d'Alice et de Bob, et son propre sticker redevient une moitié seule.
+- Bob pose son complément juste dessous **sans répondre**, donc sans contagion : son sticker est en clair, et seul pour qui n'a pas levé le flou d'Alice.
+- La moitié est à vue unique, qui ne se transmet pas à la réponse : son complément reste en clair, et seul pour tout le monde, puisqu'une vue unique ne se réunit pas.
+
+Ce qui reste visible sans lever le voile : un complément part en réponse à sa moitié, donc sa citation désigne le message voilé. Et celui qui complète un sticker déjà pris chez les autres leur montre qu'il n'a pas levé le voile, puisque son sticker reste seul chez eux.
+
+| la moitié | ouverte par ce lecteur |
+|---|---|
+| sans protection, ou éphémère encore vivante | oui |
+| la sienne, hors vue unique | oui |
+| floutée, elle ou une de ses pièces | dès qu'il a levé le flou une fois dans la session ; relancer l'application la remet sous son voile |
+| à vue unique | jamais chez qui la reçoit : voir ci-dessous |
+| supprimée, échue | jamais : elle ne s'apparie même pas |
+
+**Une vue unique ne se réunit pas** (#22952). Tant qu'elle n'est pas ouverte, elle ne prend rien, comme toute moitié voilée. Une fois ouverte, elle est consommée : le serveur ne sert plus son contenu à ce lecteur, l'application ne le connaît plus, et il ne reste rien à réunir. Le web retire désormais le sticker au scellement, comme le reste du contenu. Dans iOS, la vue unique s'ouvre en plein écran et son contenu est retiré de l'appareil à la fermeture ; sa moitié n'entre jamais dans la loi, **son auteur compris**, à qui le fil ne la montre pas non plus à sa place. Sur le web, la règle porte sur celui qui la reçoit.
+
+**Dans iOS, une moitié protégée garde sa ligne.** Deux moitiés voisines tiennent d'ordinaire sur une ligne : la plus ancienne quitte le fil. Une moitié protégée ne le quitte jamais, même une fois sa fusion formée, parce que sa ligne est la seule à tenir ce que sa protection demande : le flou qui revient, la flamme et son échéance, la capture d'écran noire ou déclarée, l'accusé de lecture qui fait partir une flamme-œil. Le fil montre alors la moitié à sa place et, sur la ligne de celui qui complète, le sticker entier, comme pour une moitié complétée de loin (`MessageRecord.keepsItsRowWhenFused`).
+
+- **La ligne du sticker entier suit en tout le message qui complète**, capture d'écran comprise : c'est la règle « sous les protections de CE message », appliquée sans exception.
+- **Sous le voile, la signature se tait.** « Alice + Bob » dit qui a envoyé quoi : elle ne paraît qu'avec le sticker.
+- **Les flous levés se retiennent par compte**, le temps de la session : ce qu'un compte a levé n'ouvre rien à un autre compte sur le même appareil.
+- **Une moitié sans protection, absorbée, est comptée comme vue** quand la ligne de sa fusion l'est : elle n'a plus de ligne pour le dire (`MessageListStickerFusions.seen`).
 
 Une moitié restée seule est proposée à compléter pendant les **huit** messages qui la suivent. Au-delà, elle reste un sticker ordinaire.
 
@@ -62,21 +96,32 @@ Celui qui est invité à compléter une moitié se voit alors proposer tous les 
 
 ## Ce qu'un créateur déclare
 
-Un pack déclare ses combinaisons à côté de ses stickers. Chacune nomme trois stickers par leur identifiant :
+Un pack déclare ses combinaisons à côté de ses stickers, dans le manifeste de sa proposition. Chacune nomme trois stickers **du pack** par leur clé :
 
 ```json
 {
+  "slug": "ours",
+  "items": [
+    { "key": "calin-a", "title": "Bras ouverts", "emoji": "🧸", "kind": "static", "asset": "calin-a.png" },
+    { "key": "calin-b", "title": "J'arrive", "emoji": "🧸", "kind": "static", "asset": "calin-b.png" },
+    { "key": "calin-entier", "title": "Câlin d'ours", "emoji": "🧸", "kind": "cinematic", "asset": "calin-entier.png", "film": "calin-entier.json" }
+  ],
   "combinations": [
-    { "key": "ours.calin", "a": "cat.animes.duo-calin-a", "b": "ours.calin-ours", "fusion": "ours.calin-entier" }
+    { "key": "calin", "a": "calin-a", "b": "calin-b", "fusion": "calin-entier" }
   ]
 }
 ```
 
-- `fusion` est **toujours** un sticker du pack qui déclare : le créateur propose le résultat.
-- `a` et `b` peuvent être des stickers du pack, ou des stickers déjà publiés par quelqu'un d'autre.
-- `key` commence par le nom du pack, pour qu'aucun créateur ne prenne la clé d'un autre.
+- `key` est le nom de la combinaison **dans le pack**. Elle est publiée sous `<nom du pack>.<key>` (ici `ours.calin`) : aucun créateur ne peut prendre la clé d'un autre, et il n'a pas à y penser.
+- `a`, `b` et `fusion` sont des clés de stickers du pack. Ils sont publiés par leur identifiant de message, `pack.<nom du pack>.<clé>`.
+- `fusion` est **toujours** un sticker du pack qui déclare : le créateur propose le résultat. Ce ne peut pas être un Instant, puisque personne ne l'envoie et que personne n'écrirait donc son texte.
+- Un pack déclare au plus 40 combinaisons.
 
-La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT une fusion n'a pas besoin de posséder le pack qui la propose : il voit le résultat. Seul celui qui ENVOIE la moitié d'un créateur doit la posséder.
+C'est l'état livré par #22861 : un pack réunit **ses** stickers. Nommer dans `a` ou `b` un sticker déjà publié par quelqu'un d'autre (une moitié Meeshy, la moitié d'un autre créateur) est le lot #22874 ; il attend la décision sur le consentement du premier créateur (#22876). La grammaire le prévoit : une clé de sticker ne contient pas de point, un identifiant publié en contient.
+
+La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT une fusion n'a pas besoin de posséder le pack qui la propose : il voit le résultat. Seul celui qui ENVOIE la moitié d'un créateur doit la posséder. Les combinaisons du catalogue Meeshy sont publiées dans un fichier (`combinations.json`) ; celles des packs de créateurs **publiés** sont servies par la passerelle à tout compte inscrit, `GET /api/v1/sticker-combinations`, dans l'ordre de publication des packs, chacune avec le sticker entier qu'elle affiche (son image, et son film s'il en a un). Un pack en attente ou refusé n'y entre pas. Une combinaison publiée arrive chez un lecteur en six minutes au plus : la passerelle relit ses packs une fois par minute, et un client garde la table cinq minutes avant de la revalider par son empreinte (`ETag`). Un participant anonyme ne lit pas cette table : il voit les deux moitiés, comme un ancien client.
+
+Le dépôt de combinaisons par un créateur reste **fermé** tant que la relecture d'un pack ne les montre pas au modérateur (#22935) : approuver un pack publierait une réunion que personne n'a regardée. Le régime est celui du dépôt de films, décrit dans `docs/product/stickers-format-createurs.md`.
 
 ### Ce qui est refusé, et pourquoi
 
@@ -86,8 +131,10 @@ La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT un
 | deux stickers déjà réunis, dans un sens ou dans l'autre | deux stickers n'ont qu'une fusion, sinon deux lecteurs pourraient voir deux résultats |
 | une fusion qui serait l'une de ses moitiés | la réunion doit afficher autre chose que ce qu'on a envoyé |
 | une clé ou un identifiant mal formés | la table se lit par des machines |
+| un rôle qui ne nomme aucun sticker du pack | une combinaison incomplète ne fusionnerait jamais |
+| une fusion Instant | personne n'envoie la fusion, donc personne n'écrirait son texte |
 
-La première combinaison publiée l'emporte. Ces refus sont rendus au créateur au dépôt, avec leur raison, jamais découverts en conversation.
+La première combinaison publiée l'emporte. Ces refus sont rendus au créateur au dépôt, avec leur raison et l'endroit du manifeste qui les porte (`combinations.0.b`), jamais découverts en conversation. C'est le même validateur dans l'outil de dépôt et dans la passerelle (`validateStickerPackManifest`), et il juge par la table que lisent les clients.
 
 ## La taille en conversation
 
@@ -159,6 +206,8 @@ Ces points sont des décisions de produit, portées par l'issue #22876, qui fait
 | la table des combinaisons | `packages/shared/utils/sticker-combinations.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerCombinations.swift` |
 | la table publiée aux clients qui LISENT une conversation | `apps/web/public/stickers/catalogue/combinations.json`, tirée de `core.json` par `apps/web/scripts/catalogue-combinations.ts` et gardée par son témoin |
 | les combinaisons du catalogue Meeshy | les entrées `u: { key, role }` de `apps/web/public/stickers/catalogue/core.json` |
+| les combinaisons d'un pack de créateur | le champ `combinations` du manifeste (`packages/shared/types/sticker-pack.ts` : `validateStickerPackManifest`, `publishedStickerPackCombinations`), gardé sur `StickerPack.combinations` |
+| la table des packs publiés, servie aux lecteurs | `GET /api/v1/sticker-combinations` (`services/gateway/src/routes/sticker-combinations.ts`, `services/gateway/src/services/packs/stickerPackCombinations.ts`) |
 | la taille en conversation | `packages/shared/utils/sticker-size.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerSize.swift` |
 | ce que le fil iOS pose | `apps/ios/Meeshy/Features/Main/Views/StickerFusionPlacement.swift` |
 | les films, dont ceux des fusions | `apps/web/public/stickers/catalogue/films/`, index `films.json` |

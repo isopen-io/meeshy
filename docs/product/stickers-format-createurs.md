@@ -103,6 +103,10 @@ La liste rendue est plafonnée à 24 refus, et le travail est borné : un film h
 
 Le film d'une fusion a deux temps : une **entrée** jouée une fois, où les deux moitiés se rejoignent, puis la **boucle**. Le repère `boucle` dit où la boucle commence. Sans repère, tout le film est la boucle. Voir `docs/product/stickers-a-deux.md`.
 
+Un pack dit lui-même quels stickers se complètent : son manifeste déclare `combinations: [{ key, a, b, fusion }]`, trois clés de stickers du pack par combinaison (#22861). Le dépôt est refusé, avec l'endroit fautif, si un rôle ne nomme aucun sticker du pack, si la fusion est l'une de ses moitiés ou un Instant, si une clé est prise deux fois, ou si deux stickers sont déjà réunis. Une fois le pack publié, ses combinaisons rejoignent la table servie à tout compte inscrit (`GET /api/v1/sticker-combinations`), et y arrivent en six minutes au plus : la passerelle relit ses packs une fois par minute, et un client garde la table cinq minutes, puis la revalide par son empreinte (`ETag`).
+
+Comme pour les films, la relecture d'un pack ne montre pas encore ses combinaisons, et approuver un pack les publierait à tous. Tant que la relecture ne les affiche pas (#22935), le dépôt de combinaisons reste **fermé** : une proposition qui en déclare une rend `422 STICKER_PACK_COMBINATIONS_CLOSED`, et rien n'est gardé. Le drapeau est `STICKER_PACK_COMBINATIONS_ENABLED=true`, lu par un seul site (`stickerPackCombinationsEnabled`). La grammaire et ses refus sont décrits dans `docs/product/stickers-a-deux.md`, § « Ce qu'un créateur déclare ».
+
 ## Le dépôt : ce que la passerelle reçoit, et ce qu'elle garde
 
 Un pack se propose par `POST /api/v1/sticker-packs/submissions` (multipart) : le manifeste, une image par sticker et, pour un sticker animé, **le JSON de son film**.
@@ -168,6 +172,8 @@ Jouée sur le catalogue le jour de son écriture, elle a refusé quatre films d'
 | la porte d'entrée d'un film déposé | `services/gateway/src/services/stickers/stickerFilm.ts` |
 | l'empaqueteur `.lottie` de la passerelle | `services/gateway/src/services/stickers/dotLottie.ts` |
 | l'ouverture du dépôt de films | `services/gateway/src/services/stickers/stickerFilmsFlag.ts` (`STICKER_PACK_FILMS_ENABLED`, #22935) |
+| l'ouverture du dépôt de combinaisons | `services/gateway/src/services/stickers/stickerCombinationsFlag.ts` (`STICKER_PACK_COMBINATIONS_ENABLED`, #22935) |
+| la table des combinaisons des packs publiés | `services/gateway/src/services/packs/stickerPackCombinations.ts`, servie par `services/gateway/src/routes/sticker-combinations.ts` |
 | le contrat du manifeste et du film servi | `packages/shared/types/sticker-pack.ts`, `packages/shared/types/sticker-pack-asset.ts` |
 | le garde « rien ne sort du cadre » | `apps/web/scripts/check-sticker-envelope.mjs` |
 | les stickers à deux et les combinaisons | `docs/product/stickers-a-deux.md` |
