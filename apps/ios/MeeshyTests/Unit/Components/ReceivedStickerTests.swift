@@ -250,4 +250,72 @@ final class StickerFloatAndSizeTests: XCTestCase {
     func test_float_isCutByReduceMotion() {
         XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: true, reduceMotion: true), 0)
     }
+
+    // MARK: - Garder un sticker suit la loi de sortie de son message (#23113)
+
+    private func carried(by effects: MessageEffects) -> MeeshyMessage {
+        var message = makeMessage()
+        message.effects = effects
+        return message
+    }
+
+    /// Les natures que la loi de sortie retient : aucune ne laisse garder son sticker.
+    private var retained: [(nature: String, message: MeeshyMessage)] {
+        [
+            ("flou", carried(by: MessageEffects(flags: .blurred))),
+            ("flamme à durée", carried(by: MessageEffects(flags: .ephemeral, ephemeralDuration: 300))),
+            ("flamme après lecture", carried(by: MessageEffects(flags: [.ephemeral, .ephemeralAfterRead]))),
+            ("vue unique", carried(by: MessageEffects(flags: .viewOnce))),
+        ]
+    }
+
+    private func moreItems(_ ctx: MessageMenuContext) -> [MoreItem] {
+        MessageActionResolver.moreSections(ctx).flatMap { section -> [MoreItem] in
+            if case .actions(let items) = section { return items }
+            return []
+        }
+    }
+
+    func test_keeps_anOrdinarySticker_isKept() {
+        XCTAssertTrue(ReceivedSticker.keeps(from: makeMessage()))
+    }
+
+    func test_keeps_whatTheExitLawRetains_isNeverKept() {
+        retained.forEach { XCTAssertFalse(ReceivedSticker.keeps(from: $0.message), $0.nature) }
+    }
+
+    /// Le voile de la bulle ne lit que le message ; la loi de sortie lit aussi la pièce.
+    func test_keeps_aStickerWhosePictureAloneIsBlurred_isNotKept() {
+        var picture = makeImage()
+        picture.isBlurred = true
+        XCTAssertFalse(ReceivedSticker.keeps(from: makeMessage(attachments: [picture])))
+    }
+
+    func test_deposit_anOrdinarySticker_isItsPicture() throws {
+        let deposit = try XCTUnwrap(ReceivedSticker.deposit(from: makeMessage()))
+        XCTAssertEqual(deposit.id, "received-att1")
+    }
+
+    /// Le geste relit la loi : un menu composé avant que le message change de nature ne dépose rien.
+    func test_deposit_whatTheExitLawRetains_isNothing() {
+        retained.forEach { XCTAssertNil(ReceivedSticker.deposit(from: $0.message), $0.nature) }
+    }
+
+    /// Le favori ne garde que l'identité du sticker, et c'est déjà garder : une flamme n'en laisse rien, par
+    /// aucune des deux portes du menu.
+    func test_menu_whatTheExitLawRetains_offersTheFavoriteThroughNeitherDoor() {
+        retained.forEach { nature, message in
+            let ctx = menu(isSticker: true, addable: false, favorite: false, exits: message.exitOffer)
+            XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.favoriteSticker), nature)
+            XCTAssertFalse(moreItems(ctx).contains(.pinSticker), nature)
+        }
+    }
+
+    func test_menu_aFavoriteAlreadyKept_isNotOfferedForRemovalFromARetainedMessage() {
+        retained.forEach { nature, message in
+            let ctx = menu(isSticker: true, addable: false, favorite: true, exits: message.exitOffer)
+            XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.unfavoriteSticker), nature)
+            XCTAssertFalse(moreItems(ctx).contains(.unpinSticker), nature)
+        }
+    }
 }
