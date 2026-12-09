@@ -34,7 +34,9 @@ public struct MeeshyChipRow<ID: Hashable & Sendable, ChipLabel: View>: View {
     private let onChange: (Set<ID>, ID) -> Void
     private let onAction: ((ID) -> Void)?
     private var previewPressed: ID?
+    private var glidesSelection = false
 
+    @Namespace private var glide
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
@@ -80,10 +82,25 @@ public struct MeeshyChipRow<ID: Hashable & Sendable, ChipLabel: View>: View {
         return copy
     }
 
+    /// La pastille de la courante GLISSE d'une puce à l'autre au lieu de
+    /// basculer sur place (choix simple seulement, aucun mouvement sous
+    /// « Réduire les animations »). Seule la rangée d'onglets du panneau
+    /// d'ajout la demande ; par défaut, aucune rangée ne glisse.
+    func glidingSelection(_ glides: Bool = true) -> MeeshyChipRow {
+        var copy = self
+        copy.glidesSelection = glides
+        return copy
+    }
+
+    private var glides: Bool {
+        MeeshyChipRowRule.selectionGlides(requested: glidesSelection, mode: mode)
+    }
+
     @ViewBuilder
     public var body: some View {
         if !chips.isEmpty {
             layoutBody
+                .environment(\.meeshyChipGlide, glides ? glide : nil)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(label)
                 .modifier(MeeshyChipGroupTraits(isTabs: semantics == .tabs))
@@ -149,7 +166,8 @@ public struct MeeshyChipRow<ID: Hashable & Sendable, ChipLabel: View>: View {
             size: size,
             haptic: haptic,
             fillsWidth: layout == .equal,
-            forcedPressed: previewPressed == chip.id
+            forcedPressed: previewPressed == chip.id,
+            glides: glides
         )
     }
 
