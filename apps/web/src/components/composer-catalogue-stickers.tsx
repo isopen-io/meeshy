@@ -8,25 +8,46 @@ import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { meeStickerOfTemplate } from '@/lib/mee/catalog';
 import { renderMeeSticker } from '@/lib/mee/render';
-import { CATALOGUE_PACKS, catalogueEntryOfTemplate, catalogueLanguageOf, catalogueMessageSticker, stickerCatalogue } from '@/lib/stickers/catalogue';
+import {
+  CATALOGUE_PACKS,
+  catalogueEntryOfTemplate,
+  catalogueLanguageOf,
+  catalogueMessageSticker,
+  catalogueTemplateIdOf,
+  richerStickerIndex,
+  stickerCatalogue,
+  type StickerCatalogueLoad,
+} from '@/lib/stickers/catalogue';
 import { stickerFileOfTemplate, type CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
+import { favoriteOfTemplate, isFavorite, type StickerFavorite } from '@/lib/stickers/favorites';
+
+import { FavoriteStar } from './sticker-favorite-star';
 
 /**
  * **L'ONGLET « MEESHY » — LE CATALOGUE COMPLET** (#22809). Plus de deux mille
  * stickers de toutes les séries du projet, trouvés par leur SENS :
  * - le message en cours d'écriture propose ses stickers (« Pour votre
  *   message »), par mot, dernier mot et humeur, dans la langue du lecteur ;
- * - le champ cherche dans les sept langues, chaque mot tapé étant un préfixe ;
+ * - le champ cherche dans les sept langues, chaque mot tapé étant un préfixe
+ *   (la langue du lecteur sert tout de suite, les autres rejoignent l'index
+ *   dès qu'elles sont lues, #22968) ;
  * - les puces rangent par série puis par humeur.
  *
  * Toucher un sticker dessine son image fixe (le repli des clients qui ne le
  * connaissent pas encore) et rend à l'hôte le descripteur `cat.<id>` — ou
  * `mee.<id>` pour un Mee, que tous les clients redessinent déjà.
+ *
+ * L'appui long (ou clic droit) l'épingle aux favoris (#22968) ; en mode
+ * `favorites`, le panneau ne montre que les stickers du catalogue épinglés,
+ * dans l'ordre des favoris — sans champ ni puces.
  */
 
 export type CataloguePicked = { readonly file: File; readonly sticker: MessageSticker };
 
+export type CataloguePanelMode = 'browse' | 'favorites';
+
 const PAGE = 48;
+const NO_FAVORITES: readonly StickerFavorite[] = [];
 const NONE_COMPLETING: readonly string[] = [];
 const ALL = 'all' as const;
 
@@ -48,14 +69,23 @@ export function CatalogueStickerPanel({
   loadIndex = stickerCatalogue,
   fileDeps,
   completing = NONE_COMPLETING,
+  mode = 'browse',
+  favorites = NO_FAVORITES,
+  onToggleFavorite,
 }: {
+  /** `favorites` : les seuls stickers du catalogue épinglés (l'onglet « Favoris » de la feuille). */
+  readonly mode?: CataloguePanelMode;
+  /** Les favoris de la feuille : une case épinglée porte son étoile. */
+  readonly favorites?: readonly StickerFavorite[];
+  /** L'appui long (ou clic droit) épingle ou retire ; absent, rien ne s'épingle. */
+  readonly onToggleFavorite?: (entry: StickerFavorite) => void;
   readonly language: InterfaceLanguage;
   /** Le texte en cours dans le composeur : il appelle ses stickers. */
   readonly draft?: string;
   /** Les stickers qui complètent une moitié laissée ouverte dans le fil (#22853) : proposés AVANT tout le reste. */
   readonly completing?: readonly string[];
   readonly onPick: (picked: CataloguePicked) => void;
-  readonly loadIndex?: (language: string) => Promise<StickerSearchIndex>;
+  readonly loadIndex?: StickerCatalogueLoad;
   readonly fileDeps?: CatalogueFileDeps;
 }) {
   const [index, setIndex] = useState<StickerSearchIndex | null>(null);
@@ -71,14 +101,13 @@ export function CatalogueStickerPanel({
   useEffect(() => {
     let live = true;
     setFailed(false);
-    loadIndex(language).then(
-      (loaded) => live && setIndex(loaded),
-      () => live && setFailed(true),
-    );
+    const keep = (loaded: StickerSearchIndex) => live && setIndex((current) => richerStickerIndex(current, loaded));
+    /* Les favoris ne cherchent rien : la première vague leur suffit. */
+    loadIndex(language, mode === 'browse' ? keep : undefined).then(keep, () => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [language, loadIndex, attempt]);
+  }, [language, loadIndex, attempt, mode]);
 
   const doc = index?.docs.find((candidate) => candidate.lang === catalogueLanguageOf(language)) ?? index?.docs[0];
   const titleOf = (entry: StickerCatalogueEntry): string => doc?.titles[entry.id] ?? entry.t;
@@ -139,11 +168,44 @@ export function CatalogueStickerPanel({
 
   const grid = (entries: readonly StickerCatalogueEntry[], uid: string) => (
     <ul className="grid grid-cols-4 gap-2">
-      {entries.map((entry) => (
-        <CatalogueCell key={`${uid}-${entry.id}`} language={language} entry={entry} title={titleOf(entry)} moodLabel={doc?.moods[entry.m]?.label ?? entry.m} uid={uid} busy={busy} onPick={() => void pick(entry)} />
-      ))}
+      {entries.map((entry) => {
+        const favorite = favoriteOfTemplate(catalogueTemplateIdOf(entry));
+        return (
+          <CatalogueCell
+            key={`${uid}-${entry.id}`}
+            language={language}
+            entry={entry}
+            title={titleOf(entry)}
+            moodLabel={doc?.moods[entry.m]?.label ?? entry.m}
+            uid={uid}
+            busy={busy}
+            onPick={() => void pick(entry)}
+            favorite={onToggleFavorite !== undefined && isFavorite(favorites, favorite)}
+            {...(onToggleFavorite === undefined ? {} : { onToggleFavorite: () => onToggleFavorite(favorite) })}
+          />
+        );
+      })}
     </ul>
   );
+
+  const status = (
+    <p className="text-caption" role="status" aria-live="polite" style={{ color: unavailable ? 'var(--ios-error)' : 'var(--color-ios-ink-3)' }}>
+      {unavailable ? t('stickerPacks.catalogue.unavailable') : ''}
+    </p>
+  );
+
+  if (mode === 'favorites') {
+    const pinned = favorites.flatMap((entry) => {
+      const found = entry.kind === 'template' ? catalogueEntryOfTemplate(index, entry.value) : undefined;
+      return found === undefined ? [] : [found];
+    });
+    return (
+      <div data-catalogue-favorites className="flex flex-col gap-2">
+        {status}
+        {grid(pinned, 'favorite')}
+      </div>
+    );
+  }
 
   return (
     <div data-catalogue-panel className="flex flex-col gap-3">
@@ -161,9 +223,7 @@ export function CatalogueStickerPanel({
         className="min-h-11 rounded-xl px-3 text-body"
         style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
       />
-      <p className="text-caption" role="status" aria-live="polite" style={{ color: unavailable ? 'var(--ios-error)' : 'var(--color-ios-ink-3)' }}>
-        {unavailable ? t('stickerPacks.catalogue.unavailable') : ''}
-      </p>
+      {status}
 
       {halves.length > 0 && query.trim() === '' ? (
         <section data-catalogue-completing className="flex flex-col gap-2">
@@ -242,6 +302,8 @@ function CatalogueCell({
   uid,
   busy,
   onPick,
+  favorite,
+  onToggleFavorite,
 }: {
   readonly language: string;
   readonly entry: StickerCatalogueEntry;
@@ -250,19 +312,30 @@ function CatalogueCell({
   readonly uid: string;
   readonly busy: boolean;
   readonly onPick: () => void;
+  readonly favorite: boolean;
+  readonly onToggleFavorite?: () => void;
 }) {
   const asset = stickerCatalogueAssetPath(entry, [language]);
   const mee = asset === null ? meeStickerOfTemplate(catalogueMessageSticker(entry).templateId) : undefined;
   return (
-    <li style={{ contentVisibility: 'auto', containIntrinsicSize: '80px 80px' }}>
+    <li className="relative" style={{ contentVisibility: 'auto', containIntrinsicSize: '80px 80px' }}>
       <button
         type="button"
         data-catalogue-sticker={entry.id}
         data-mood={entry.m}
+        data-favorite={favorite ? 'true' : undefined}
         aria-label={`${title} · ${moodLabel}`}
         title={`${title} · ${moodLabel}`}
         disabled={busy}
         onClick={onPick}
+        onContextMenu={
+          onToggleFavorite === undefined
+            ? undefined
+            : (event) => {
+                event.preventDefault();
+                onToggleFavorite();
+              }
+        }
         className="block aspect-square w-full rounded-xl p-1 active:scale-95"
         style={{ backgroundColor: 'var(--color-ios-card)' }}
       >
@@ -276,6 +349,7 @@ function CatalogueCell({
           </span>
         )}
       </button>
+      {favorite ? <FavoriteStar /> : null}
     </li>
   );
 }

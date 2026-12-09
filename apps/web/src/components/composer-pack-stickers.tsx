@@ -13,6 +13,9 @@ import { packStickerFile } from '@/lib/sticker-packs/file';
 import { stickerPackFileSrc } from '@/lib/sticker-packs/src';
 import { packSlotsFor, renderInstantSvg } from '@/lib/sticker-packs/render';
 import type { PackSlots } from '@/lib/sticker-packs/render';
+import { favoriteOfTemplate, isFavorite, pinnedPackItems, type StickerFavorite } from '@/lib/stickers/favorites';
+
+import { FavoriteStar } from './sticker-favorite-star';
 
 /**
  * **UN PACK DE STICKERS D'UN TIERS** (#9141) — son onglet dans la feuille de
@@ -24,11 +27,17 @@ import type { PackSlots } from '@/lib/sticker-packs/render';
  *
  * Ce qui part : l'image de repli (`packStickerFile`) et le descripteur
  * `{ templateId: 'pack.<slug>.<clé>', slots, emoji }`, que le web redessine.
+ *
+ * L'appui long (ou clic droit) épingle un sticker aux favoris (#22968) ; en
+ * mode `favorites`, le panneau ne montre que les stickers épinglés du pack,
+ * qui partent exactement comme depuis son onglet.
  */
 
 export type PackPicked = { readonly file: File; readonly sticker: MessageSticker };
 
 type Fetcher = (url: string) => Promise<Response>;
+
+const NO_FAVORITES: readonly StickerFavorite[] = [];
 
 export function PackStickerPanel({
   pack,
@@ -36,7 +45,14 @@ export function PackStickerPanel({
   onPick,
   fetcher,
   rasterize,
+  mode = 'tab',
+  favorites = NO_FAVORITES,
+  onToggleFavorite,
 }: {
+  readonly mode?: 'tab' | 'favorites';
+  readonly favorites?: readonly StickerFavorite[];
+  /** L'appui long (ou clic droit) épingle ou retire ; absent, rien ne s'épingle. */
+  readonly onToggleFavorite?: (entry: StickerFavorite) => void;
   readonly pack: StickerPackDetail;
   readonly language: InterfaceLanguage;
   readonly onPick: (picked: PackPicked) => void;
@@ -75,32 +91,50 @@ export function PackStickerPanel({
     setOpen(item);
   };
 
+  const items = mode === 'favorites' ? pinnedPackItems(pack, favorites) : pack.items;
+  const favoriteOf = (item: StickerPackItem): StickerFavorite => favoriteOfTemplate(stickerPackTemplateId(pack.slug, item.key));
+
   return (
     <div data-pack-panel={pack.slug} className="flex flex-col gap-3">
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translateStickerPacks(language, 'stickerPacks.by', { author: pack.author })}
-      </p>
+      {mode === 'favorites' ? null : (
+        <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {translateStickerPacks(language, 'stickerPacks.by', { author: pack.author })}
+        </p>
+      )}
       <p className="text-caption" role="status" aria-live="polite" style={{ color: failed ? 'var(--ios-error)' : 'var(--color-ios-ink-3)' }}>
         {failed ? translate(language, 'composer.sticker.unavailable') : ''}
       </p>
       <ul className="grid grid-cols-4 gap-2">
-        {pack.items.map((item) => (
-          <li key={item.key} style={{ contentVisibility: 'auto', containIntrinsicSize: '80px 80px' }}>
-            <button
-              type="button"
-              data-pack-sticker={item.key}
-              data-kind={item.kind}
-              aria-label={item.title}
-              aria-expanded={item.kind === 'instant' ? open?.key === item.key : undefined}
-              disabled={busy}
-              onClick={() => choose(item)}
-              className="block aspect-square w-full rounded-xl p-0.5"
-              style={{ backgroundColor: 'var(--color-ios-card)', outline: open?.key === item.key ? '2px solid var(--accent)' : undefined }}
-            >
-              <PackStickerArt item={item} slots={{}} uid={`cell-${pack.slug}-${item.key}`} />
-            </button>
-          </li>
-        ))}
+        {items.map((item) => {
+          const pinned = onToggleFavorite !== undefined && isFavorite(favorites, favoriteOf(item));
+          return (
+            <li key={item.key} className="relative" style={{ contentVisibility: 'auto', containIntrinsicSize: '80px 80px' }}>
+              <button
+                type="button"
+                data-pack-sticker={item.key}
+                data-kind={item.kind}
+                data-favorite={pinned ? 'true' : undefined}
+                aria-label={item.title}
+                aria-expanded={item.kind === 'instant' ? open?.key === item.key : undefined}
+                disabled={busy}
+                onClick={() => choose(item)}
+                onContextMenu={
+                  onToggleFavorite === undefined
+                    ? undefined
+                    : (event) => {
+                        event.preventDefault();
+                        onToggleFavorite(favoriteOf(item));
+                      }
+                }
+                className="block aspect-square w-full rounded-xl p-0.5"
+                style={{ backgroundColor: 'var(--color-ios-card)', outline: open?.key === item.key ? '2px solid var(--accent)' : undefined }}
+              >
+                <PackStickerArt item={item} slots={{}} uid={`cell-${pack.slug}-${item.key}`} />
+              </button>
+              {pinned ? <FavoriteStar /> : null}
+            </li>
+          );
+        })}
       </ul>
 
       {open !== null ? (

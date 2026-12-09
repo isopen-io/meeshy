@@ -71,7 +71,8 @@ public class StickerLibraryShelf(
  * L'onglet Personnalisés : « Mes stickers » (si l'hôte sert une bibliothèque), puis les cadres à MOTS — un champ, dix
  * cadres qui montrent les mots tapés et ne se posent qu'avec eux —, puis les décorations d'HEURE, figées à
  * [openedAt] : ce qu'on voit est ce qui se pose. [instants] : les Instants de Mee et Meo (#14345), seulement chez un hôte
- * qui sait les ENVOYER (iOS `meeInstantsProvided`, la conversation) — ils écrivent les mots tapés et l'heure de l'ouverture.
+ * qui sait les envoyer ou les poser (iOS `meeInstantsProvided` : la conversation et la scène, #22970) — ils écrivent les
+ * mots tapés et l'heure de l'ouverture.
  */
 @Composable
 public fun StickerCustomPage(
