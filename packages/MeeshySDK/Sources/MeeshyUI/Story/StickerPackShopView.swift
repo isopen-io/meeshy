@@ -31,10 +31,7 @@ public struct StickerPackShopView: View {
                      onOpen: { showcase.openDetail(domain: .sticker, slug: $0) },
                      onOpenCover: { showcase.openViewer(domain: .sticker, slug: $0) },
                      onToggle: toggle)
-            .task(id: packs) { showcase.seed(stickerPacks: packs ?? []) }
-            .packShowcase(showcase) { _ in
-                PackShowcaseContext(rows: packs?.map(Self.row) ?? [], pending: pending, wearer: .current, onToggle: toggle)
-            }
+            .stickerPackShowcase(showcase, packs: packs, pending: pending, onToggle: onToggle)
     }
 
     private func toggle(_ slug: String) {

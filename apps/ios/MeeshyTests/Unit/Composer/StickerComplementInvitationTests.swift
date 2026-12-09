@@ -362,6 +362,27 @@ final class StickerComplementInvitationTests: XCTestCase {
         XCTAssertEqual(StickerComplementPackDoor.vitrine(slug: "ours"), .packShop(domain: .sticker, pack: "ours"))
     }
 
+    /// #23105 : la Boutique connaît le pack, sa fiche s'ouvre au-dessus de la feuille et on reste dans la
+    /// conversation.
+    func test_packDoor_packKnownToTheShop_opensItsFicheInPlace() {
+        let shop = [StickerPack(slug: "chats", name: "Chats"), StickerPack(slug: "ours", name: "Ours")]
+
+        XCTAssertEqual(StickerComplementPackDoor.opening(slug: "ours", shop: shop), .fiche(slug: "ours"))
+    }
+
+    /// Tant que la Boutique n'est pas lue, ou si elle ne liste pas ce pack, la ligne garde le chemin de la
+    /// vitrine : une fiche sans pack serait une feuille vide.
+    func test_packDoor_packUnknownToTheShop_leadsToTheVitrine() {
+        let vitrine = StickerComplementPackDoor.Opening.vitrine(.packShop(domain: .sticker, pack: "ours"))
+
+        XCTAssertEqual(StickerComplementPackDoor.opening(slug: "ours", shop: nil), vitrine)
+        XCTAssertEqual(StickerComplementPackDoor.opening(slug: "ours", shop: []), vitrine)
+        XCTAssertEqual(
+            StickerComplementPackDoor.opening(slug: "ours", shop: [StickerPack(slug: "chats", name: "Chats")]),
+            vitrine
+        )
+    }
+
     /// La ligne nomme le pack quand la Boutique le connaît ; sinon elle le dit sans le nommer.
     func test_packDoor_namesThePackWhenItIsKnown() {
         let named = StickerComplementPackDoor.line(packName: "Ours polaires")
