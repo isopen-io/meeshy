@@ -36,18 +36,23 @@ final class SceneMediaCache {
 @MainActor
 final class SceneSourceModel: ObservableObject {
     nonisolated deinit {}
-    typealias Fetch = @Sendable (KernelService.SceneKind) async throws -> [KernelService.SceneMedia]
+    /// Un genre, et la recherche dans le texte des publications (`nil` : toutes).
+    typealias Fetch = @Sendable (KernelService.SceneKind, String?) async throws -> [KernelService.SceneMedia]
 
     @Published private(set) var phase: SourcesPhase<KernelService.SceneMedia> = .initial
     @Published private(set) var months: [MeeshySpaceMonth] = []
+    /// La recherche à laquelle `months` RÉPOND (vide : toutes) ; la vue ne refiltre jamais cette réponse.
+    @Published private(set) var servedQuery = ""
     /// Les scènes que l'appui long offre au Kernel, indexées par publication (K4 · D).
     private(set) var keepable: [String: MeeshySpaceSection] = [:]
     private(set) var kinds: [KernelService.SceneKind] = []
+    /// La recherche demandée ; vide, toutes les publications.
+    private(set) var query = ""
     private let fetch: Fetch
     private let cache: SceneMediaCache
     private let owner: () -> String?
 
-    init(fetch: @escaping Fetch = { try await KernelService.shared.sceneMedia(kind: $0, cursor: nil).items },
+    init(fetch: @escaping Fetch = { try await KernelService.shared.sceneMedia(kind: $0, cursor: nil, query: $1).items },
          cache: SceneMediaCache = .shared,
          owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id }) {
         self.fetch = fetch
@@ -55,10 +60,16 @@ final class SceneSourceModel: ObservableObject {
         self.owner = owner
     }
 
-    /// Montre `kinds` : le cache tout de suite s'il en a, le squelette sinon, puis la relecture.
-    func show(_ kinds: [KernelService.SceneKind]) async {
+    /// Montre `kinds` : le cache tout de suite s'il en a, le squelette sinon, puis la relecture. Une recherche
+    /// garde ce qui est montré (la vue le filtre sous le doigt) et relit la passerelle avec `q`.
+    func show(_ kinds: [KernelService.SceneKind], query: String = "") async {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let sameKinds = kinds == self.kinds
         self.kinds = kinds
-        apply(cache.items(kinds: kinds, owner: owner()).map { .loaded($0) } ?? .initial)
+        self.query = needle
+        if needle.isEmpty || !sameKinds {
+            apply(cache.items(kinds: kinds, owner: owner()).map { .loaded($0) } ?? .initial, answering: "")
+        }
         await load()
     }
 
@@ -69,18 +80,21 @@ final class SceneSourceModel: ObservableObject {
 
     private func load() async {
         let requested = kinds
+        let needle = query
         let reader = owner()
         if case .failed = phase { apply(.initial) }
         let fetch = fetch
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: true, {
-            try await MeeshySpaceScenes.load(kinds: requested, fetch: fetch)
+        // Une page d'une AUTRE recherche ne reste pas sous une relecture en échec : on la croirait sa réponse.
+        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: needle == servedQuery, {
+            try await MeeshySpaceScenes.load(kinds: requested) { try await fetch($0, needle.isEmpty ? nil : needle) }
         }) else { return }
-        if case .loaded(let items) = next { cache.store(items, kinds: requested, owner: reader) }
-        guard requested == kinds else { return }
-        apply(next)
+        if needle.isEmpty, case .loaded(let items) = next { cache.store(items, kinds: requested, owner: reader) }
+        guard requested == kinds, needle == query else { return }
+        apply(next, answering: needle)
     }
 
-    private func apply(_ next: SourcesPhase<KernelService.SceneMedia>) {
+    private func apply(_ next: SourcesPhase<KernelService.SceneMedia>, answering needle: String? = nil) {
+        if let needle, case .loaded = next { servedQuery = needle }
         let grouped = MeeshySpaceSections.months(next.items)
         keepable = PublicationKernelKeep.keepableScenes(grouped)
         phase = next

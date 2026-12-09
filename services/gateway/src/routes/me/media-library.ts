@@ -10,6 +10,14 @@
  * La COPIE d'une story d'un autre (`snapshotAuthorId`) est rangée sous
  * l'appelant : son origine porte `copiesEphemeralSource`, l'identifiant de
  * l'auteur d'origine ne part jamais. Le client ne l'offre pas au Kernel.
+ *
+ * Écran P4 : chaque origine porte l'EXTRAIT du texte de sa publication (le
+ * titre de sa section), et `q` ne garde que les publications de l'appelant
+ * dont le texte le contient — « Chercher dans mes publications ». Le texte
+ * d'une COPIE n'est pas l'œuvre de l'appelant : il ne part pas en extrait et
+ * `q` ne le cherche pas (seules ses propres œuvres répondent à une recherche).
+ * `contains` insensible est, sur MongoDB, un `$regex` `i` : sans casse,
+ * sensible aux accents — le client filtre sous le doigt avec la même règle.
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
@@ -23,6 +31,19 @@ const logger = enhancedLogger.child({ module: 'MediaLibrary' });
 
 const KIND_TO_TYPE = { story: 'STORY', reel: 'REEL', post: 'POST' } as const;
 export type MediaLibraryKind = keyof typeof KIND_TO_TYPE;
+
+const EXCERPT_LENGTH = 80;
+
+/** La première ligne du texte d'une publication, bornée ; rien pour un texte vide. */
+export function mediaLibraryExcerpt(content: string | null | undefined): string | undefined {
+  const line = (content ?? '').trim().split('\n')[0]?.trim() ?? '';
+  return line ? line.slice(0, EXCERPT_LENGTH) : undefined;
+}
+
+function mediaLibraryQuery(value: unknown): string | null {
+  const needle = typeof value === 'string' ? value.trim().slice(0, EXCERPT_LENGTH) : '';
+  return needle || null;
+}
 
 export function mediaLibraryKind(value: unknown): MediaLibraryKind | null {
   return value === 'story' || value === 'reel' || value === 'post' ? value : null;
@@ -38,6 +59,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
     if (!kind) return sendError(reply, 400, 'kind must be story, reel or post', { code: 'INVALID_KIND' });
     // SSOT de la pagination (#21564) : une seule source décode une borne de page.
     const { limit } = validatePagination(undefined, typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 30, maxLimit: 60 });
+    const needle = mediaLibraryQuery(q.q);
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     try {
       const posts = await fastify.prisma.post.findMany({
@@ -46,6 +68,10 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
           type: KIND_TO_TYPE[kind],
           deletedAt: NOT_DELETED,
           ...(cursor ? { id: { lt: cursor } } : {}),
+          ...(needle ? {
+            content: { contains: needle, mode: 'insensitive' as const },
+            AND: [{ OR: [{ snapshotAuthorId: null }, { snapshotAuthorId: { isSet: false } }, { snapshotAuthorId: viewerId }] }],
+          } : {}),
         },
         orderBy: { id: 'desc' },
         take: limit + 1,
@@ -53,6 +79,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
           id: true,
           type: true,
           createdAt: true,
+          content: true,
           snapshotAuthorId: true,
           media: {
             orderBy: { order: 'asc' },
@@ -65,8 +92,10 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
       });
       const hasMore = posts.length > limit;
       const page = posts.slice(0, limit);
-      const items = page.flatMap((post) =>
-        post.media.map((m, index) => ({
+      const items = page.flatMap((post) => {
+        const isCopy = copiesAnotherOnesWork({ snapshotAuthorId: post.snapshotAuthorId, authorId: viewerId });
+        const excerpt = isCopy ? undefined : mediaLibraryExcerpt(post.content);
+        return post.media.map((m, index) => ({
           ...m,
           origin: {
             postId: post.id,
@@ -74,10 +103,11 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
             createdAt: post.createdAt.toISOString(),
             mediaIndex: index,
             mediaCount: post.media.length,
-            ...(copiesAnotherOnesWork({ snapshotAuthorId: post.snapshotAuthorId, authorId: viewerId }) ? { copiesEphemeralSource: true } : {}),
+            ...(excerpt ? { excerpt } : {}),
+            ...(isCopy ? { copiesEphemeralSource: true } : {}),
           },
-        }))
-      );
+        }));
+      });
       reply.header('Cache-Control', 'private, no-cache');
       return sendSuccess(reply, items, {
         pagination: { limit, hasMore, nextCursor: hasMore ? page[page.length - 1]!.id : null },

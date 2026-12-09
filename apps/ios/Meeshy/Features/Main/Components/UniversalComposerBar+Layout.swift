@@ -44,6 +44,10 @@ extension UniversalComposerBar {
         }
         // Le fil cache le panneau comme le clavier (`KeyboardFirstScrollGate`).
         .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
+        .modifier(ComposerPanelKeyboardEvents(
+            holdsSpace: ComposerPanelArrival.holdsKeyboardSpace(open: showAttachOptions, fieldFocused: panelFieldFocused, margin: keyboardMargin),
+            yieldsToHost: panelYieldsToHost, onWillShow: { panelKeyboard.keyboardWillShow { setPanel(open: false, arrival: $0) } },
+            onDidShow: keyboardArrivesForPanel))
         .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
             if showAttachOptions { closeAttachMenu() }
         }
@@ -98,10 +102,9 @@ extension UniversalComposerBar {
 
                         // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
                         ComposerTrailingActions(
-                            items: ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
-                                                              isEditing: isEditMode && hasText, canSend: hasContent, keyboardShown: isFocused),
+                            items: trailingItems,
                             sticker: shownSticker, tint: servedAccent, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
-                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: handleSend)
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: sendFromTrailingSlot)
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)
                     // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
@@ -177,19 +180,20 @@ extension UniversalComposerBar {
                 let detents = attachmentPanelDetents
                 attachmentCarouselPanel
                     .modifier(ComposerPanelKeyboardSizedFrame(keyboard: ownKeyboard.observer(host: hostKeyboard), drag: panelDrag, detent: panelDetent,
-                                                              detents: detents, libraryExpansion: libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
+                                                              detents: detents, libraryExpansion: panelLanding ?? libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
                                                               fieldFocused: panelFieldFocused, safeAreaBottom: hostInsets.bottom))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
         .meeshyMotion(.rise, value: showEphemeralPicker)
         .meeshyMotion(.rise, value: dominantProtection)
         .meeshyMotion(.rise, value: showPermanentEffectsPicker)
         .meeshyMotion(.rise, value: showEffectsPanel)
-        .meeshyMotion(.rise, value: showAttachOptions)
+        .meeshyMotion(.rise, value: ComposerPanelArrival.motionKey(open: showAttachOptions, arrival: panelArrival))
         .meeshyMotion(.rise, value: allAttachments.count)
         .meeshyMotion(.rise, value: effectiveIsRecording)
         .adaptiveOnChange(of: attachments.count) { _, _ in notifyContentChange() }
@@ -231,11 +235,7 @@ extension UniversalComposerBar {
             if focused {
                 onAnyInteraction?()
             }
-            if focused && showAttachOptions {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showAttachOptions = false
-                }
-            }
+            if focused && showAttachOptions { panelMeetsFocusedField() }
             onFocusChange?(focused)
         }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,

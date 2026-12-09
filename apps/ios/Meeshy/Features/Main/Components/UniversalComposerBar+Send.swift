@@ -187,6 +187,21 @@ extension UniversalComposerBar {
         onExpand?()
     }
 
+    // MARK: - L'envoi à droite du champ
+
+    /// Ce que montre la droite du champ (loi 11, retours porteur 10 et 26) : le sticker, ou l'envoi clavier caché.
+    var trailingItems: [ComposerTrailingSlot.Item] {
+        ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
+                                   isEditing: isEditMode && hasText, canSend: hasContent, keyboardShown: isFocused)
+    }
+
+    /// Le ↑ est l'unique envoi, panneau ouvert compris : parti, il referme le panneau comme le faisait son verbe.
+    func sendFromTrailingSlot() {
+        let panelWasOpen = showAttachOptions
+        handleSend()
+        if panelWasOpen { closeAttachMenu() }
+    }
+
     // MARK: - Focus the text field (bring the keyboard back)
 
     /// Brings the system keyboard back, dismissing the attachment carousel if it

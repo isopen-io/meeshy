@@ -123,4 +123,37 @@ final class PastedContentRouterTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), text)
         XCTAssertEqual(ComposerIngestRouter.route(mime: mime), .file)
     }
+
+    // MARK: - Le filet du changement de texte (`handleClipboardCheck`)
+
+    func test_rescue_pastedFileURL_becomesAnAttachment_andLeavesTheCleanedText() {
+        let rescue = PastedContentRouter.rescue(from: "Voir ", to: "Voir file:///tmp/a.pdf", limit: 2000)
+        guard case let .files(cleaned, urls)? = rescue else { return XCTFail("une URL file:// collée part en pièce jointe") }
+        XCTAssertEqual(urls.map(\.path), ["/tmp/a.pdf"])
+        XCTAssertFalse(cleaned.contains("file://"))
+    }
+
+    func test_rescue_fileURLTypedOneCharacterAtATime_staysText() {
+        XCTAssertNil(PastedContentRouter.rescue(from: "file:///tmp/a.pd", to: "file:///tmp/a.pdf", limit: 2000),
+                     "une frappe n'insère jamais « file:// » d'un coup")
+    }
+
+    func test_rescue_massivePasteOverTheLimit_becomesATextFile_andRestoresTheField() {
+        let pasted = String(repeating: "a", count: 600)
+        guard case let .textFile(restored, inserted)? = PastedContentRouter.rescue(from: "Bonjour", to: "Bonjour" + pasted, limit: 500) else {
+            return XCTFail("au-delà de la limite, le collage part en .txt")
+        }
+        XCTAssertEqual(restored, "Bonjour")
+        XCTAssertEqual(inserted, pasted)
+    }
+
+    func test_rescue_smallInsertionOverTheLimit_staysText() {
+        let long = String(repeating: "a", count: 2000)
+        XCTAssertNil(PastedContentRouter.rescue(from: long, to: long + "bc", limit: 2000),
+                     "une frappe, une dictée ou une correction n'insère pas 500 unités d'un coup")
+    }
+
+    func test_rescue_pasteWithinTheLimit_staysText() {
+        XCTAssertNil(PastedContentRouter.rescue(from: "", to: String(repeating: "a", count: 600), limit: 2000))
+    }
 }
