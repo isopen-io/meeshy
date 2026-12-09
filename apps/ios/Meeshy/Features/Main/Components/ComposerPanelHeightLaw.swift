@@ -68,6 +68,26 @@ nonisolated enum ComposerPanelHeightLaw {
         return min(endFrame.height, windowHeight - endFrame.minY)
     }
 
+    /// La place que le clavier laisse VRAIMENT sous la barre : l'écart entre
+    /// son bas et celui de la fenêtre, sa marge propre ôtée. La trame du
+    /// clavier la dépasse de quelques points (11 pt mesurés sur iPhone 17 Pro) ;
+    /// le panneau qui reprenait la trame reposait le champ plus haut.
+    static func dockedKeyboardHeight(windowHeight: CGFloat, barMaxY: CGFloat, ownBottomPadding: CGFloat) -> CGFloat? {
+        let gap = (windowHeight - barMaxY - ownBottomPadding).rounded()
+        return gap > 0 ? gap : nil
+    }
+
+    /// L'écart mesuré n'est le clavier que s'il en est proche : un hôte qui
+    /// pose la barre lui-même (lecteur de story, feuille) mesure autre chose.
+    static let dockedTolerance: CGFloat = 48
+
+    /// La hauteur que la compacte reprend : l'écart mesuré quand il est le
+    /// clavier, la trame sinon.
+    static func restingKeyboard(docked: CGFloat?, frame: CGFloat) -> CGFloat {
+        guard let docked, abs(docked - frame) <= dockedTolerance else { return frame }
+        return docked
+    }
+
     /// Hauteur qui SOULÈVE ce qui est posé sur le clavier (#10544).
     ///
     /// Une trame dégénérée n'annonce rien : la hauteur en cours est gardée —

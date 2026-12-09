@@ -27,6 +27,7 @@ struct ConversationComposerCore: View {
         ComposerAudioHost(recorder: recorder) { isRecording, recordingDuration, audioLevels in
             ComposerTextHost(model: composerText) { textBinding in
                 bar(textBinding, isRecording, recordingDuration, audioLevels)
+                    .modifier(ComposerBarHostDeclaration(host: .conversation)) // SwiftUI lève la barre : le panneau tient la place du clavier
             }
             .meeshyMotion(.rise, value: animationKeys)
             .adaptiveOnChange(of: replyToId, initial: true) { _, replyToId in

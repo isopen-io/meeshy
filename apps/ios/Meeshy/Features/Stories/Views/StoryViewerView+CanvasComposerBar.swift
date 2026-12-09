@@ -268,7 +268,7 @@ struct StoryComposerBarView: View {
             onHasContentChange: { hasContent in
                 barHasContent = hasContent
             }
-        ))
+        ).modifier(ComposerBarHostDeclaration(host: .storyViewer)))
         .adaptiveOnChange(of: holdsStory) { _, holds in hasComposerContent = holds }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, recording in isRecordingVoice = recording }
     }

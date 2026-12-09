@@ -103,7 +103,7 @@ final class MeeshySpaceSelectionTests: XCTestCase {
         let story = try media("s", post: "ps")
         let reel = try media("r", post: "pr", type: "REEL")
         let gate = SceneFetchGate()
-        let model = SceneSourceModel(fetch: { kind in try await gate.serve(kind) }, cache: SceneMediaCache(), owner: { "me" })
+        let model = SceneSourceModel(fetch: { kind, _ in try await gate.serve(kind) }, cache: SceneMediaCache(), owner: { "me" })
 
         await gate.fail(.story)
         await model.show([.story])
@@ -125,11 +125,11 @@ final class MeeshySpaceSelectionTests: XCTestCase {
         let story = try media("s", post: "ps")
         let cache = SceneMediaCache()
         let gate = SceneFetchGate()
-        let first = SceneSourceModel(fetch: { kind in try await gate.serve(kind) }, cache: cache, owner: { "me" })
+        let first = SceneSourceModel(fetch: { kind, _ in try await gate.serve(kind) }, cache: cache, owner: { "me" })
         await gate.release(.story, with: [story])
         await first.show([.story])
 
-        let reopened = SceneSourceModel(fetch: { kind in try await gate.serve(kind) }, cache: cache, owner: { "me" })
+        let reopened = SceneSourceModel(fetch: { kind, _ in try await gate.serve(kind) }, cache: cache, owner: { "me" })
         let refresh = Task { await reopened.show([.story]) }
         await gate.waitUntilAsked(.story, count: 2)
         XCTAssertEqual(reopened.phase.items.map(\.id), ["s"], "le cache se sert avant la relecture, sans squelette")
@@ -137,6 +137,40 @@ final class MeeshySpaceSelectionTests: XCTestCase {
         await gate.release(.story, with: [story])
         await gate.drain()
         await refresh.value
+    }
+
+    @MainActor
+    func test_search_asksTheGatewayWithQ_andNeverOverwritesTheUnfilteredCache() async throws {
+        let all = [try media("a", post: "p1"), try media("b", post: "p2")]
+        let cache = SceneMediaCache()
+        let asked = SceneQueries()
+        let model = SceneSourceModel(fetch: { _, query in
+            await asked.note(query)
+            return query == nil ? all : [all[1]]
+        }, cache: cache, owner: { "me" })
+
+        await model.show([.post])
+        await model.show([.post], query: "  dakar ")
+
+        let queries = await asked.all
+        XCTAssertEqual(queries, [nil, "dakar"])
+        XCTAssertEqual(model.phase.items.map(\.id), ["b"])
+        XCTAssertEqual(model.servedQuery, "dakar", "La page servie répond à « dakar » : la vue ne la refiltre pas")
+        XCTAssertEqual(cache.items(kinds: [.post], owner: "me")?.map(\.id), ["a", "b"])
+    }
+
+    @MainActor
+    func test_search_failedReread_keepsAnsweringThePreviousQuery() async throws {
+        let all = [try media("a", post: "p1")]
+        let model = SceneSourceModel(fetch: { _, query in
+            if query != nil { throw URLError(.badServerResponse) }
+            return all
+        }, cache: SceneMediaCache(), owner: { "me" })
+
+        await model.show([.post])
+        await model.show([.post], query: "dakar")
+
+        XCTAssertEqual(model.servedQuery, "", "Une relecture en échec ne fait pas passer la page d'avant pour la réponse")
     }
 
     @MainActor
@@ -233,4 +267,9 @@ private actor SceneFetchGate {
         queue.removeFirst().resume(with: result)
         waiting[kind] = queue
     }
+}
+
+private actor SceneQueries {
+    private(set) var all: [String?] = []
+    func note(_ query: String?) { all.append(query) }
 }
