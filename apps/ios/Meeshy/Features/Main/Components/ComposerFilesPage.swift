@@ -37,10 +37,10 @@ final class ComposerRecentFilesModel: ObservableObject {
     @Published private(set) var isLoaded = false
     @Published private(set) var preparing: String?
 
-    private let read: @Sendable () async -> [ShareableFileAttachment]
+    private let read: @concurrent @Sendable () async -> [ShareableFileAttachment]
     private var gone: Set<String> = []
 
-    init(read: @escaping @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead) {
+    init(read: @escaping @concurrent @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead) {
         self.read = read
     }
 
@@ -69,7 +69,7 @@ final class ComposerRecentFilesModel: ObservableObject {
         }
     }
 
-    nonisolated static let liveRead: @Sendable () async -> [ShareableFileAttachment] = {
+    nonisolated static let liveRead: @concurrent @Sendable () async -> [ShareableFileAttachment] = {
         await read(DependencyContainer.shared.messagePersistence)
     }
 
