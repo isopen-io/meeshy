@@ -188,8 +188,10 @@ class RouteManifestRatchetTest {
          * Android portera son sélecteur de GIF avec le panneau d'ajout.
          * 179 : plus `GET /sticker-combinations` (#22861 : la table des combinaisons de stickers des packs de
          * créateurs), servie par la passerelle et lue par iOS ; #22938 la portera avec la fusion des stickers à deux.
+         * 180 : plus `GET /sticker-packs/submissions/rules` (#22860 : ce que la passerelle accepte d'un dépôt de pack),
+         * lue par l'éditeur de pack du web ; Android la portera avec son dépôt de pack.
          */
-        const val TO_PORT_CEILING = 179
+        const val TO_PORT_CEILING = 180
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

@@ -12,25 +12,33 @@ struct KernelUnlockView: View {
     var onOpened: () -> Void = {}
     @State private var rejection = 0
     @State private var warning: String?
+    /// N3 : l'état que le serveur a rendu avec le dernier échec — la source
+    /// des essais restants, même si la relecture de l'hôte échoue ensuite.
+    @State private var lastFailure: KernelLockInfo?
     @State private var confirmedLastChance = false
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
 
     var body: some View {
-        if info.nextFailureDestroys && !confirmedLastChance {
-            KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
-        } else {
-            KernelPinPad(
-                title: Self.title(category: category, forKeeping: forKeeping),
-                subtitle: Self.remaining(info) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
-                warning: warning,
-                minimumLength: 6,
-                isWorking: model.isWorking,
-                rejection: rejection,
-                onSubmit: submit)
-            // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
-            .onAppear { panelNeeds?(.large) }
+        let line = Self.lockLine(host: info, lastFailure: lastFailure)
+        Group {
+            if line.nextFailureDestroys && !confirmedLastChance {
+                KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
+            } else {
+                KernelPinPad(
+                    title: Self.title(category: category, forKeeping: forKeeping),
+                    subtitle: Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
+                    warning: warning,
+                    minimumLength: 6,
+                    isWorking: model.isWorking,
+                    rejection: rejection,
+                    onSubmit: submit)
+                // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
+                .onAppear { panelNeeds?(.large) }
+            }
         }
+        // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
+        .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
     }
 
     /// G6 nomme le CODE qu'on saisit pour garder (« Ton code Kernel ») ; N3,
@@ -64,19 +72,37 @@ struct KernelUnlockView: View {
         return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essai(s) avant une pause de \(pause).")
     }
 
+    /// N3 et N5 lisent la MÊME ligne : la réponse que l'échec vient de rendre,
+    /// tant que l'hôte n'a pas relu d'état (la vue l'efface dès qu'il en relit
+    /// un). Une relecture qui échoue ne l'efface pas.
+    static func lockLine(host: KernelLockInfo, lastFailure: KernelLockInfo?) -> KernelLockInfo {
+        lastFailure ?? host
+    }
+
+    /// L'alerte sous le pavé après un essai. N3 : le sous-titre porte déjà les
+    /// essais restants ; l'alerte dit seulement que le code est faux. `nil` ⇒
+    /// l'alerte en place ne change pas (pause, destruction : l'hôte change d'écran).
+    static func warning(for outcome: KernelVaultModel.UnlockOutcome) -> String? {
+        switch outcome {
+        case .wrong: String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
+        case .error(let message): message
+        case .opened, .paused, .destroyed: nil
+        }
+    }
+
+    /// L'état d'échec que l'essai a rendu, s'il en a rendu un.
+    static func failure(after outcome: KernelVaultModel.UnlockOutcome) -> KernelLockInfo? {
+        guard case .wrong(let next) = outcome else { return nil }
+        return next
+    }
+
     private func submit(_ code: String) {
         Task {
-            switch await model.unlock(code: code, category: category) {
-            case .opened: onOpened()
-            case .wrong(let next):
-                warning = Self.remaining(next) ?? String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
-                rejection += 1
-            case .paused, .destroyed:
-                rejection += 1
-            case .error(let message):
-                warning = message
-                rejection += 1
-            }
+            let outcome = await model.unlock(code: code, category: category)
+            if outcome == .opened { onOpened(); return }
+            if let line = Self.warning(for: outcome) { warning = line }
+            if let next = Self.failure(after: outcome) { lastFailure = next }
+            rejection += 1
         }
     }
 }
@@ -100,7 +126,11 @@ struct KernelFinalWarningView: View {
         .padding(MeeshySpacing.xxxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MeeshyColors.errorDark.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(Self.identifier)
     }
+
+    static let identifier = "kernel.final.warning"
 }
 
 /// N4 — pause imposée : compte à rebours lu à la demande.

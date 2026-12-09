@@ -19,4 +19,5 @@ public object ApiRoutesStickerPacks {
     public const val PENDING: String = "sticker-packs/pending"
     public const val ROOT: String = "sticker-packs"
     public const val SUBMISSIONS: String = "sticker-packs/submissions"
+    public const val SUBMISSIONS_RULES: String = "sticker-packs/submissions/rules"
 }

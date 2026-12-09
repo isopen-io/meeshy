@@ -16,9 +16,6 @@ struct ComposerStickerShelfPage: View {
     var stills: any StickerCatalogueStillProviding = StickerCatalogueFilmStills()
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// La moitié de sticker à deux qu'une autre personne a laissée ouverte : un récent qui la complète part
-    /// en réponse à elle, comme depuis la page du catalogue.
-    @Environment(\.stickerCatalogueContext) private var catalogueContext
     @State private var preparing: String? = nil
 
     var body: some View {
@@ -71,7 +68,6 @@ struct ComposerStickerShelfPage: View {
         guard preparing == nil else { return }
         preparing = entry.templateId
         HapticFeedback.medium()
-        let invitation = catalogueContext?.invitation()
         Task {
             let image = await stills.image(of: entry)
             preparing = nil
@@ -80,11 +76,7 @@ struct ComposerStickerShelfPage: View {
                 return
             }
             StickerUsageStore.shared.noteUse(usage)
-            destination.onChoice(.catalogue(StickerCataloguePick(
-                entry: entry,
-                image: image,
-                completes: StickerCataloguePick.completedMessage(by: entry, invitation: invitation)
-            )))
+            destination.onChoice(.catalogue(StickerCataloguePick(entry: entry, image: image)))
         }
     }
 }
@@ -315,10 +307,8 @@ struct ComposerDrawerSelection: Equatable {
     var galleryJump: RecentMediaJump?
     /// La section de Récents que sa puce montre seule ; `nil` : toutes.
     var recentsSector: ComposerRecentsSector?
-    /// Le filtre de l'onglet Fichiers (#22447).
-    var filesFilter: ComposerFilesFilter = .recents
-    /// La puce de l'onglet Meeshy (#22448).
-    var meeshyFilter: MeeshySpaceFilter = .scenes
+    /// La puce de l'onglet Meeshy, fichiers ou espace (#22447, #22448, #23087) ; `nil` : la première servie.
+    var meeshyChip: ComposerMeeshyChip?
     /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
     var contactsFilter: ComposerContactsFilter?
     /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.

@@ -38,6 +38,7 @@ import {
   type StickerPackDetail,
   type StickerPackItemManifest,
   type StickerPackProblem,
+  type StickerPackSubmissionRules,
 } from '@meeshy/shared/types/sticker-pack';
 import type { StickerMimeType } from '@meeshy/shared/types/sticker-definition';
 import type { StickerFilmRefusal } from '@meeshy/shared/utils/sticker-film-format';
@@ -126,6 +127,11 @@ export class PackSubmissions {
     this.publishers = deps.publishers ?? defaultPackPublishers(deps.prisma);
     this.now = deps.now ?? (() => new Date());
     this.newFileId = deps.newFileId ?? randomUUID;
+  }
+
+  /** Ce que `submit` admet à cet instant, dit par les juges mêmes qu'il consulte. */
+  rules(): StickerPackSubmissionRules {
+    return { films: this.spec.acceptsFilms(), combinations: this.spec.acceptsCombinations() };
   }
 
   async submit(userId: string, input: unknown, assets: ReadonlyMap<string, Buffer>): Promise<SubmitStickerPackOutcome> {

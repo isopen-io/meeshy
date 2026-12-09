@@ -182,6 +182,33 @@ nonisolated struct StickerComplementInvitation: Equatable, Sendable {
         return StickerComplementInvitation(messageId: awaited.messageId, templateIds: templateIds)
     }
 
+    /// Au moins un complément est un sticker du catalogue Meeshy : sa page le propose en premier.
+    var completesFromTheCatalogue: Bool {
+        templateIds.contains { StickerCatalogueTemplate(templateId: $0) != nil }
+    }
+
+    /// Les compléments qu'un pack de créateur INSTALLÉ propose (#22861) : le premier pack, dans l'ordre de la
+    /// table, que ce lecteur possède, et les clés de ses compléments. `nil` quand aucun complément n'est dans
+    /// un pack installé : la feuille n'a alors aucune page à ouvrir pour lui.
+    func packComplements(installed: [StickerPack]?) -> StickerPackComplements? {
+        let named = templateIds.compactMap { StickerPackTemplateID.parse($0) }
+        let owned = Set((installed ?? []).map { $0.slug })
+        guard let slug = named.first(where: { owned.contains($0.slug) })?.slug else { return nil }
+        return StickerPackComplements(slug: slug, keys: named.filter { $0.slug == slug }.map { $0.key })
+    }
+
+    /// Le pack de créateur à aller chercher (#23049) : le premier, dans l'ordre de la table, qui porte un
+    /// complément quand AUCUNE page de ce lecteur n'en propose, ni le catalogue Meeshy ni un pack installé.
+    /// `nil` tant que ses packs installés ne sont pas connus : la feuille ne dit pas « vous ne l'avez pas »
+    /// avant de le savoir.
+    func missingPack(installed: [StickerPack]?) -> String? {
+        guard !completesFromTheCatalogue, let installed else { return nil }
+        let owned = Set(installed.map { $0.slug })
+        let named = templateIds.compactMap { StickerPackTemplateID.parse($0) }
+        guard !named.contains(where: { owned.contains($0.slug) }) else { return nil }
+        return named.first?.slug
+    }
+
     /// Les moitiés que la loi lit de ce message POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouvert.
     private static func halves(
         of message: MeeshyMessage,

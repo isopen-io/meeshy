@@ -37,7 +37,7 @@ final class SceneMediaCache {
 final class SceneSourceModel: ObservableObject {
     nonisolated deinit {}
     /// Un genre, et la recherche dans le texte des publications (`nil` : toutes).
-    typealias Fetch = @Sendable (KernelService.SceneKind, String?) async throws -> [KernelService.SceneMedia]
+    typealias Fetch = @concurrent @Sendable (KernelService.SceneKind, String?) async throws -> [KernelService.SceneMedia]
 
     @Published private(set) var phase: SourcesPhase<KernelService.SceneMedia> = .initial
     @Published private(set) var months: [MeeshySpaceMonth] = []

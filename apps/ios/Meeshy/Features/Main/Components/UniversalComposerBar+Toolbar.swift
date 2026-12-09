@@ -60,19 +60,9 @@ extension UniversalComposerBar {
             }
 
         } pinned: {
-            // **La langue d'écriture ferme la bande sans y défiler** (#9254,
-            // jumelle web D-164) : dernière de la bande défilante, elle passait
-            // sous les portes de droite dès que la rangée débordait.
-            languageSelectorPill
+            EmptyView() // la langue vit dans le champ (loi 10)
         } trailing: {
-            // Loi 13 (#22490) : visible à 50 restants, négatif et rouge au-delà.
-            let budget = characterBudget
-            if let compte = budget.label {
-                Text(compte).font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
-                    .foregroundColor(budget.blocksSend ? MeeshyColors.error : mutedColor)
-                    .accessibilityLabel(budget.spoken() ?? compte)
-                    .transition(.opacity)
-            }
+            ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
 
             // **La caméra à l'angle droit du verre** (#9082), juste avant le ⌄ ;
             // son appui long ouvre la photothèque (#22113, loi 3).
@@ -111,7 +101,14 @@ extension UniversalComposerBar {
     /// `trailing` ne défile jamais — Dynamic Type ne peut pas le pousser hors de
     /// l'écran. Glyphe au format des outils (30 pt), cible de 44 pt.
     func foldButton(_ fold: ComposerFoldControl) -> some View {
-        Button(action: fold.action) {
+        Button {
+            for step in ComposerFoldTap.steps(panelOpen: showAttachOptions) {
+                switch step {
+                case .closePanel: closeAttachMenu()
+                case .fold: fold.action()
+                }
+            }
+        } label: {
             Image(systemName: fold.symbol)
                 .font(.footnote.weight(.bold))
                 .foregroundColor(iconTint)
@@ -145,7 +142,7 @@ extension UniversalComposerBar {
     // MARK: - Language Selector Pill
     // ========================================================================
 
-    private var languageSelectorPill: some View {
+    var languageSelectorPill: some View {
         ComposerLanguageMenu(options: availableLanguages, current: currentLangOption, tint: iconTint,
                              glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage)
     }
@@ -343,6 +340,8 @@ struct ComposerFoldControl {
     var hint: String? = nil
     /// Le ⌄ reste visible pendant une prise vocale (`ComposerFoldPlacement`).
     var survivesRecording: Bool = false
+    /// Le ⌄ reste visible panneau d'ajout ouvert (`ComposerToolbarRowLaw.survivors`).
+    var survivesPanel: Bool = true
     let action: () -> Void
 }
 

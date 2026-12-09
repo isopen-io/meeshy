@@ -61,7 +61,10 @@ struct KernelEntry: Identifiable, Equatable {
 @MainActor
 final class KernelVaultModel: ObservableObject {
     @Published private(set) var phase: KernelPhase = .loading
-    @Published private(set) var status: KernelStatus?
+    @Published private(set) var status: KernelStatus? { didSet { statusReads += 1 } }
+    /// L'époque des réponses : chaque état posé, même identique au précédent.
+    /// Le pavé N3 y lit qu'une relecture a abouti et que l'hôte fait foi.
+    @Published private(set) var statusReads = 0
     @Published private(set) var entries: [KernelCategory: [KernelEntry]] = [:]
     @Published private(set) var openedCategories: Set<KernelCategory> = []
     @Published var isWorking = false
