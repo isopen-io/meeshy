@@ -174,7 +174,11 @@ struct MeeshyStickerSheet: View {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
         case .catalogue(let draft, let invitation):
-            StickerCataloguePage(draft: draft, invitation: invitation) { destination.onChoice(.catalogue($0)) }
+            StickerCataloguePage(
+                draft: draft, invitation: invitation,
+                onPick: { destination.onChoice(.catalogue($0)) },
+                onPickMee: { destination.onChoice(.mee($0)) }
+            )
         }
     }
 }

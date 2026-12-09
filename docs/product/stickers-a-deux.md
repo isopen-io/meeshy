@@ -164,7 +164,7 @@ Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moy
 
 Le catalogue a sa page dans la feuille, « Meeshy ». De haut en bas :
 
-1. la **recherche** : un mot ou une humeur, dans la langue du lecteur. Elle traverse toutes les séries. Rien ne part au serveur : l'index se bâtit sur l'appareil, que la conversation soit chiffrée ou non ;
+1. la **recherche** : un mot ou une humeur, dans la langue du lecteur. Elle traverse toutes les séries, et trouve aussi les Mee et les Meo qui répondent au mot (#22958) : on cherche un sens, pas une page. Un Mee trouvé là se redessine par le moteur Mee et part comme depuis son onglet ; hors recherche, la page ne les liste pas, ils ont leur onglet. Rien ne part au serveur : l'index se bâtit sur l'appareil, que la conversation soit chiffrée ou non ;
 2. **« Pour compléter »** : les stickers qui complètent la moitié la plus récente qu'une autre personne a laissée ouverte, dans l'ordre de la table des combinaisons. Quand cette section existe, la feuille s'ouvre sur cette page ;
 3. **« Pour votre message »** : ce que le message en cours d'écriture appelle, huit stickers au plus ;
 4. les **séries** et les **humeurs**, en puces, puis les stickers de la série choisie.

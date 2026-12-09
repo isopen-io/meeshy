@@ -6,9 +6,10 @@ import MeeshyUI
 
 /// **La page « Meeshy » de la feuille de stickers (#22810)** — le catalogue, cherché et parcouru.
 ///
-/// De haut en bas : la recherche (un mot, une humeur, dans la langue du lecteur) ; les stickers qui COMPLÈTENT la
-/// moitié qu'une autre personne a laissée ouverte ; ceux que le message en cours appelle ; les séries et les
-/// humeurs ; puis les stickers, qui se touchent, sans fond de case (#22882).
+/// De haut en bas : la recherche (un mot, une humeur, dans la langue du lecteur), qui trouve aussi les Mee et les
+/// Meo (#22958) ; les stickers qui COMPLÈTENT la moitié qu'une autre personne a laissée ouverte ; ceux que le
+/// message en cours appelle ; les séries et les humeurs ; puis les stickers, qui se touchent, sans fond de case
+/// (#22882).
 ///
 /// La page défile dans SA pile paresseuse, et chaque rangée en est un enfant direct d'une hauteur connue : seules
 /// les rangées de l'écran existent, et seuls leurs films sont lus. Le catalogue vient de la copie de l'appareil
@@ -17,6 +18,9 @@ struct StickerCataloguePage: View {
     let draft: String
     let invitation: StickerComplementInvitation?
     let onPick: (StickerCataloguePick) -> Void
+    /// Un Mee que la recherche a trouvé part par le chemin des Mee de la feuille (#22958). Sans ce chemin, la
+    /// recherche ne les montre pas : une case qu'on ne peut pas envoyer n'existe pas.
+    var onPickMee: ((MeeSticker) -> Void)?
     var catalogue: any StickerCatalogueStoreProviding = StickerCatalogueStore.shared
     var films: any StickerFilmIndexProviding = StickerFilmStore.shared
     var stills: any StickerCatalogueStillProviding = StickerCatalogueFilmStills()
@@ -81,7 +85,8 @@ struct StickerCataloguePage: View {
         let filter = chosenFilter ?? StickerCatalogueListing.openingFilter(for: source)
         let listing = StickerCatalogueListing.make(
             source: source, query: query, draft: draft, filter: filter,
-            completing: invitation?.templateIds ?? []
+            completing: invitation?.templateIds ?? [],
+            offersMee: onPickMee != nil
         )
         section(StickerCatalogueCopy.complements, entries: listing.complements, source: source)
         section(StickerCatalogueCopy.suggested, entries: listing.suggested, source: source)
@@ -115,15 +120,28 @@ struct StickerCataloguePage: View {
         return ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
             HStack(spacing: 0) {
                 ForEach(row) { entry in
-                    StickerCatalogueCell(
-                        entry: entry,
-                        title: source.title(of: entry),
-                        side: grid.cellSide,
-                        isPreparing: preparing == entry.id
-                    ) { pick(entry) }
+                    cell(of: entry, source: source)
                 }
             }
             .frame(height: grid.cellSide, alignment: .leading)
+        }
+    }
+
+    /// La case d'une entrée : un Mee que la recherche a trouvé se redessine par le moteur Mee, tout autre
+    /// sticker par son film.
+    @ViewBuilder
+    private func cell(of entry: StickerCatalogueEntry, source: StickerCatalogueSource) -> some View {
+        if let sticker = source.mee[entry.id] {
+            StickerCatalogueMeeCell(sticker: sticker, title: source.title(of: entry), side: grid.cellSide) {
+                pick(mee: sticker)
+            }
+        } else {
+            StickerCatalogueCell(
+                entry: entry,
+                title: source.title(of: entry),
+                side: grid.cellSide,
+                isPreparing: preparing == entry.id
+            ) { pick(entry) }
         }
     }
 
@@ -154,6 +172,13 @@ struct StickerCataloguePage: View {
             StickerUsageStore.shared.noteUse(.catalogue(templateId: entry.templateId))
             onPick(StickerCataloguePick(entry: entry, image: image))
         }
+    }
+
+    /// Un Mee part comme depuis son onglet : retenu parmi les récents, puis remis à la destination.
+    private func pick(mee sticker: MeeSticker) {
+        HapticFeedback.medium()
+        StickerUsageStore.shared.noteUse(.mee(sticker))
+        onPickMee?(sticker)
     }
 }
 
@@ -298,6 +323,26 @@ private struct StickerCatalogueCell: View {
         if playsInPair {
             StickerPairSign()
         }
+    }
+}
+
+/// **Un Mee que la recherche a trouvé (#22958)** : redessiné par le moteur Mee, sur toute la case, comme dans son
+/// onglet. Son titre est celui du catalogue, dans la langue du lecteur.
+private struct StickerCatalogueMeeCell: View {
+    let sticker: MeeSticker
+    let title: String
+    let side: CGFloat
+    let onPick: () -> Void
+
+    var body: some View {
+        Button(action: onPick) {
+            MeeStickerFilmView(sticker: sticker, side: side, pixelCap: StickerSheetGrid.stillPixelCap(cellSide: side))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(StickerAccessibilityID.mee(sticker.id))
+        .stickerFavoriteMenu(.mee(sticker))
     }
 }
 

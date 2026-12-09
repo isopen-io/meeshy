@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import MeeshySDK
 @testable import Meeshy
 
@@ -7,6 +8,7 @@ import XCTest
 /// La page n'offre que ce que ce binaire sait dessiner : un dessin du catalogue qui a son film, jamais un Mee
 /// (la feuille a déjà ses pages) ni le sticker entier d'un duo (il n'existe que par ses deux moitiés). Elle pose,
 /// dans l'ordre, ce qui complète une moitié ouverte, ce que le message en cours appelle, puis la série choisie.
+/// Sa RECHERCHE, elle, trouve aussi les Mee que ce binaire redessine (#22958).
 @MainActor
 final class StickerCatalogueListingTests: XCTestCase {
 
@@ -73,9 +75,13 @@ final class StickerCatalogueListingTests: XCTestCase {
 
     private static func source(
         language: String = "fr",
-        documents: [StickerCatalogueLanguageDocument] = [french]
+        documents: [StickerCatalogueLanguageDocument] = [french],
+        stickers: [StickerCatalogueEntry] = stickers,
+        redrawn: [MeeSticker] = []
     ) throws -> StickerCatalogueSource {
-        StickerCatalogueSource(index: index(documents: documents), films: try films(of: filmed), language: language)
+        StickerCatalogueSource(
+            index: index(stickers, documents: documents), films: try films(of: filmed), language: language,
+            mee: { templateId in redrawn.first { $0.templateId == templateId } })
     }
 
     private static func ids(_ entries: [StickerCatalogueEntry]) -> [String] {
@@ -283,6 +289,92 @@ final class StickerCatalogueListingTests: XCTestCase {
 
         XCTAssertEqual(Self.ids(found.complements), ["animes.duo-calin-b"])
         XCTAssertEqual(Self.ids(found.listed), ["v1.vieux-merci"])
+    }
+
+    // MARK: - La recherche trouve aussi les Mee (#22958)
+
+    private static let meeCoucou = MeeSticker(
+        id: "mee-coucou", tab: .mee, intent: .bonjour, title: "Coucou", emoji: "👋", animated: true)
+    private static let meeBravo = MeeSticker(
+        id: "mee-bravo", tab: .mee, intent: .fete, title: "Bravo", emoji: "👏", animated: true)
+    /// Le même Mee, rangé une seconde fois par le catalogue dans la série des duos.
+    private static let coucouEncore = StickerCatalogueEntry(
+        id: "mee-et-meo.mee-coucou", pack: "mee-et-meo", title: "Coucou", mood: "salut", category: "bonjour",
+        keywords: ["coucou"], emoji: "👋", render: .mee)
+    private static let bravoDeMee = StickerCatalogueEntry(
+        id: "mee.mee-bravo", pack: "mee", title: "Bravo", mood: "joie", category: "felicitations",
+        keywords: ["bravo"], emoji: "👏", render: .mee)
+
+    /// Les Mee que le binaire de l'épreuve redessine.
+    private static let redrawn = [meeCoucou, meeBravo]
+
+    private static func search(
+        _ query: String, in source: StickerCatalogueSource, offersMee: Bool
+    ) -> StickerCatalogueListing {
+        StickerCatalogueListing.make(
+            source: source, query: query, draft: "", filter: .init(pack: nil, mood: nil), completing: [],
+            offersMee: offersMee)
+    }
+
+    func test_source_knowsTheMeeThisBinaryRedraws_withoutOfferingThemToBrowse() throws {
+        let source = try Self.source(redrawn: Self.redrawn)
+
+        XCTAssertEqual(source.mee, ["mee.mee-coucou": Self.meeCoucou])
+        XCTAssertFalse(source.offeredIds.contains("mee.mee-coucou"), "un Mee ne se parcourt pas ici : la feuille a ses pages")
+    }
+
+    func test_make_search_whereThePageSendsMee_alsoFindsTheMeeThatAnswer() throws {
+        let source = try Self.source(redrawn: Self.redrawn)
+
+        let found = Self.search("coucou", in: source, offersMee: true)
+
+        XCTAssertEqual(Self.ids(found.listed), ["mee.mee-coucou"])
+    }
+
+    func test_make_search_whereThePageCannotSendAMee_leavesThemOut() throws {
+        let source = try Self.source(redrawn: Self.redrawn)
+
+        let found = StickerCatalogueListing.make(
+            source: source, query: "coucou", draft: "", filter: .init(pack: nil, mood: nil), completing: [])
+
+        XCTAssertEqual(found.listed, [], "une case qu'on ne peut pas envoyer n'existe pas")
+    }
+
+    func test_make_search_aMeeThisBinaryDoesNotRedraw_isNotFound() throws {
+        let source = try Self.source()
+
+        XCTAssertEqual(Self.search("coucou", in: source, offersMee: true).listed, [])
+    }
+
+    func test_make_search_theSameMeeRangedTwice_showsOnce() throws {
+        let source = try Self.source(stickers: Self.stickers + [Self.coucouEncore], redrawn: Self.redrawn)
+
+        let found = Self.search("coucou", in: source, offersMee: true)
+
+        XCTAssertEqual(found.listed.compactMap { source.mee[$0.id]?.id }, ["mee-coucou"])
+        XCTAssertEqual(found.listed.count, 1)
+    }
+
+    func test_make_search_mixesDrawingsAndMee_inTheOrderOfTheSearch() throws {
+        let source = try Self.source(stickers: Self.stickers + [Self.bravoDeMee], redrawn: Self.redrawn)
+        let ranked = source.index.search("bravo", options: StickerQueryOptions(limit: StickerCatalogueListing.searchLimit))
+            .map(\.entry.id)
+            .filter { $0 != Self.sansFilm.id }
+
+        let found = Self.search("bravo", in: source, offersMee: true)
+
+        XCTAssertEqual(Set(Self.ids(found.listed)), ["fait-main.bravo-main", "mee.mee-bravo"])
+        XCTAssertEqual(Self.ids(found.listed), ranked, "le dessin et le Mee gardent le rang que la recherche leur donne")
+    }
+
+    func test_make_withoutASearch_neverListsAMee_evenWhereThePageSendsThem() throws {
+        let source = try Self.source(redrawn: Self.redrawn)
+
+        let listing = StickerCatalogueListing.make(
+            source: source, query: "", draft: "coucou", filter: .init(pack: nil, mood: nil), completing: [],
+            offersMee: true)
+
+        XCTAssertFalse(Self.ids(listing.listed + listing.suggested).contains("mee.mee-coucou"))
     }
 
     // MARK: - Le signe d'une moitié
