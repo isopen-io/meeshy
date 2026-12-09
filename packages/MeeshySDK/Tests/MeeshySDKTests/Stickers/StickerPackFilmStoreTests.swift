@@ -329,6 +329,39 @@ struct StickerPackFilmStoreTests {
         #expect(await sources.film(forTemplateId: nil)?.url.lastPathComponent == "catalogue")
     }
 
+    // MARK: - Le plafond du dossier
+
+    @Test("au-delà du plafond, le film vu il y a le plus longtemps sort, et revient à la vue suivante")
+    func theLeastRecentlySeenFilmLeavesOverTheCeiling() async throws {
+        let bytes = ([0x61, 0x62, 0x63] as [UInt8]).map { Data(repeating: $0, count: 100) }
+        let films = try bytes.map { try Self.film($0) }
+        let server = Server(films: Dictionary(uniqueKeysWithValues: zip(films.map(\.sha256), bytes)))
+        let directory = Self.freshDirectory()
+        let clock = Clock()
+        let store = StickerPackFilmStore(
+            directory: directory,
+            fetcher: server,
+            detail: { _ in throw URLError(.fileDoesNotExist) },
+            ceiling: StickerFilmCeiling(bytes: 250, relief: 200),
+            now: { clock.now }
+        )
+        let isKept = { (film: StickerPackItemFilm) in
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent(film.fileName).path)
+        }
+
+        for film in films {
+            _ = await store.file(for: film)
+            clock.advance(10)
+        }
+        #expect(films.map(isKept) == [false, true, true])
+
+        let back = await store.file(for: films[0])
+
+        #expect(back != nil)
+        #expect(films.map(isKept) == [true, false, true])
+        #expect(await server.filmCalls == 4)
+    }
+
     /// Répond sous le nom de la première langue qu'on lui remet, pour dire ce
     /// qui lui est parvenu.
     private struct LanguageEchoStore: StickerFilmStoreProviding {
