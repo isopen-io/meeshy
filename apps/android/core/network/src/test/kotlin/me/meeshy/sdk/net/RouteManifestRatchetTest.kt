@@ -183,8 +183,11 @@ class RouteManifestRatchetTest {
          * depuis la fiche de la carte), que porte `RelationsApi.requestLocation`.
          * 175 : plus `POST /directory/friend-requests/:id/remind` (#22743 : relancer une demande d'ami de la vue Amis v3),
          * servie par la passerelle avant son écran Android ; #22741 la portera.
+         * 178 : plus `GET /gifs/search`, `GET /gifs/trending` (#22999) et `GET /integrations` (#22989) — la recherche
+         * de GIF KLIPY et la distribution de sa clé par plateforme (KLIPY_ANDROID_API_KEY déjà provisionnée) ;
+         * Android portera son sélecteur de GIF avec le panneau d'ajout.
          */
-        const val TO_PORT_CEILING = 175
+        const val TO_PORT_CEILING = 178
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
