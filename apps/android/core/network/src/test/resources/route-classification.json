@@ -312,6 +312,7 @@
     "GET /api/v1/conversations/check-identifier/:identifier",
     "GET /api/v1/directory/availability",
     "GET /api/v1/directory/people",
+    "POST /api/v1/directory/friend-requests/:id/remind",
     "GET /api/v1/e2ee/devices/self/prekey-count",
     "GET /api/v1/e2ee/envelopes",
     "GET /api/v1/e2ee/keys/:userId",
@@ -417,7 +418,6 @@
     "POST /api/v1/invitations/email/:id/resend",
     "POST /api/v1/invitations/email/opt-out",
     "POST /api/v1/me/contact-exchange",
-    "POST /api/v1/relations/:userId/location/request",
     "PUT /api/v1/me/location/ghost",
     "GET /api/v1/users/:id/highlights",
     "GET /api/v1/users/me/highlights",
@@ -425,6 +425,7 @@
     "PATCH /api/v1/users/me/highlights/:id",
     "DELETE /api/v1/users/me/highlights/:id",
     "PUT /api/v1/users/me/highlights/order",
+    "GET /api/v1/users/me/contents/summary",
     "GET /api/v1/communities/:id/entries/stats",
     "GET /api/v1/me/location/ghost",
     "GET /api/v1/me/location/blood-settings",
@@ -454,6 +455,22 @@
     "POST /api/v1/me/sos/position",
     "POST /api/v1/relations/:userId/sos/ack",
     "PUT /api/v1/me/sos/settings"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
+   "routes": [
+    "GET /api/v1/gifs/search",
+    "GET /api/v1/gifs/trending",
+    "GET /api/v1/integrations"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Table des combinaisons de stickers des packs de créateurs (#22861) : la passerelle la sert aux comptes inscrits, iOS la lit pour réunir deux moitiés d'un pack (#22862). Android la portera avec la fusion des stickers à deux (#22938).",
+   "routes": [
+    "GET /api/v1/sticker-combinations"
    ]
   },
   {

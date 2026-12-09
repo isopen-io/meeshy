@@ -134,6 +134,58 @@ describe('POST /stickers', () => {
     await app.close();
   });
 
+  it('a copied Instant keeps its meaning: the `semantics` field is stored and served back, list included (#22809)', async () => {
+    const { app } = await buildApp();
+    const semantics = { templateId: 'cat.instants.heure-cadran', slots: { time: '18:42' }, mood: 'cool', keywords: { fr: ['heure'], en: ['time'] } };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/stickers',
+      ...multipartBody(await png(31), { origin: 'received', semantics: JSON.stringify(semantics) }),
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.semantics).toEqual(semantics);
+    expect((await app.inject({ method: 'GET', url: '/stickers' })).json().data[0].semantics).toEqual(semantics);
+    await app.close();
+  });
+
+  it('a copied half of a sticker for two keeps its key and role (#22852)', async () => {
+    const { app } = await buildApp();
+    const semantics = { templateId: 'cat.animes.duo-calin-a', duo: { key: 'calin', role: 'a' } };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/stickers',
+      ...multipartBody(await png(33), { origin: 'received', semantics: JSON.stringify(semantics) }),
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.semantics).toEqual(semantics);
+    await app.close();
+  });
+
+  it('a sticker built on the device from a reply keeps how it was built (#22982)', async () => {
+    const { app } = await buildApp();
+    const semantics = { mood: 'amour', keywords: { fr: ['câlin', 'plage'] }, composition: { replyKind: 'video', originTemplateId: 'cat.animes.calin' } };
+    const res = await app.inject({
+      method: 'POST',
+      url: '/stickers',
+      ...multipartBody(await png(34), { origin: 'upload', semantics: JSON.stringify(semantics) }),
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.semantics).toEqual(semantics);
+    await app.close();
+  });
+
+  it('unreadable semantics never refuse the sticker: it is kept, without them', async () => {
+    const { app } = await buildApp();
+    const res = await app.inject({ method: 'POST', url: '/stickers', ...multipartBody(await png(32), { semantics: '{pas du json' }) });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.semantics).toBeUndefined();
+    await app.close();
+  });
+
   it('refuses what is not an image with 415 and a named code', async () => {
     const { app, rows } = await buildApp();
     const res = await app.inject({ method: 'POST', url: '/stickers', ...multipartBody(Buffer.from('<svg/>')) });

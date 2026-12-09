@@ -122,18 +122,18 @@ final class ComposerSceneExportController: ObservableObject {
                 languages: [],
                 watermark: watermark,
                 intro: identite,
+                // La carte de fin peint l'auteur — celui qui compose (#22721).
+                outro: identite,
                 // La scène entière, pas seulement ses médias (#8599) : bitmaps
                 // retouchés et stickers collés, fichiers adoptés, sons de
                 // session. Un index vide peignait les stickers en 🖼️ et
                 // bakait un MP4 muet pour tout son pas encore téléversé.
                 inputs: inputs,
-                // **La carte de fin est DUE ici** (#7052). L'exception que ce
-                // paramètre porte vise l'export d'une SCÈNE DE POST, voulue
-                // sans habillage — ni interlude, ni carte, ni jingle. Ce
-                // contrôleur est l'autre cas : le partage hors-Meeshy de la
-                // composition de l'auteur, qui peint déjà son interlude
-                // d'identité douze lignes plus haut. Retirer la carte ici
-                // livrerait une story amputée de sa signature.
+                // **La carte de fin est DUE ici**, comme sur toute vidéo qui
+                // sort (#22721). La seule exception que ce paramètre porte est
+                // la tête d'une carte Imager, que la carte signe déjà. Retirer
+                // la carte ici livrerait une composition amputée de sa
+                // signature.
                 //
                 // Le paramètre n'a DÉLIBÉRÉMENT pas de valeur par défaut —
                 // « porté par l'EXIGENCE et non par un relais à défaut »

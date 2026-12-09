@@ -13,30 +13,19 @@ struct PendingSticker: Identifiable {
     let image: UIImage
     let sticker: MessageSticker?
     var original: StickerSendPipeline.OriginalFile? = nil
+    /// Le message dont ce sticker complète la moitié (#22810) : il part en réponse à lui.
+    var completes: String? = nil
 }
 
 extension ConversationView {
 
-    /// La porte de la barre du haut : le choix part aussitôt en message.
+    /// La porte de la barre du haut ET l'onglet Stickers du tiroir : le choix part aussitôt en message (retour porteur 27).
     func sendStickerChoice(_ choice: StickerSheetChoice) {
-        Task {
-            guard let pending = await ConversationStickerPayload.of(choice) else { return }
-            sendPendingSticker(pending)
-        }
-    }
-
-    /// L'onglet Stickers du tiroir : le choix rejoint la zone d'attachement,
-    /// le tiroir reste ouvert, et (+) le compte.
-    func stageStickerChoice(_ choice: StickerSheetChoice) {
-        Task {
-            guard let pending = await ConversationStickerPayload.of(choice) else { return }
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                composerState.pendingStickers.append(pending)
-            }
-        }
+        ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) }
     }
 
     func sendPendingSticker(_ pending: PendingSticker) {
+        ConversationStickerCatalogue.armReply(of: pending, in: &composerState, viewModel: viewModel, authority: menuAuthority)
         sendStickerImage(pending.image, sticker: pending.sticker, original: pending.original)
     }
 }

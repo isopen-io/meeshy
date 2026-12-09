@@ -387,7 +387,7 @@ export function GameMissions(props: GameMissionsProps) {
           {gameText('game.missions.title')}
         </h2>
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
-          {gameText('game.missions.locked', { level: formatCount(level) })}
+          {gameText('game.missions.locked')}
         </p>
         <GameRequirementLine concept="missions" current={level} required={MISSIONS_MIN_LEVEL} />
       </GameCard>

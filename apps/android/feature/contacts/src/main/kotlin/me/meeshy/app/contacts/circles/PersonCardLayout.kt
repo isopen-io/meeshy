@@ -2,6 +2,7 @@ package me.meeshy.app.contacts.circles
 
 import androidx.compose.runtime.Composable
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 
 /** Une tuile posée par l'hôte (Talkie se tient, Bring se confirme) : la carte n'en connaît que la place. */
@@ -14,6 +15,9 @@ public data class LocationMapActions(
     val onCall: (() -> Unit)? = null,
     val talkie: PersonCardTile? = null,
     val bring: PersonCardTile? = null,
+    /** « Demander à prolonger » (#22569), offert seulement si la demande l'est ; une fois partie, l'entrée dit « Demandé ». */
+    val onAskExtend: (() -> Unit)? = null,
+    val hasAskedExtend: Boolean = false,
 ) {
     public companion object {
         /**
@@ -29,8 +33,11 @@ public data class LocationMapActions(
 /** Les actions sous le pouce, dans l'ordre d'iOS (`UnifiedMapCardLaw.visibleActions`). */
 public enum class PersonCardAction { CALL, WRITE, TALKIE, BRING }
 
-/** Ce qui vit derrière ⋯, dans l'ordre du menu d'iOS (`UnifiedMapCardOverflow`) ; Android n'offre que ces deux-là. */
-internal enum class PersonCardMore { DIRECTIONS, SHARE_MINE }
+/**
+ * Ce qui vit derrière ⋯, dans l'ordre du menu d'iOS (`UnifiedMapCardOverflow`). « Historique » et « Charge de la batterie »
+ * n'existent pas encore sur Android (#22569).
+ */
+internal enum class PersonCardMore { DIRECTIONS, SHARE_MINE, ASK_EXTEND }
 
 /** La ligne sous l'en-tête : la distance à moi, ou l'invitation à autoriser ma position (vue E3), ou rien. */
 internal sealed interface PersonCardDistance {
@@ -49,15 +56,26 @@ internal data class PersonCardLayout(val actions: List<PersonCardAction>, val mo
 
         fun of(actions: LocationMapActions): PersonCardLayout = PersonCardLayout(
             actions = VISIBLE.filter { actions.offers(it) },
-            more = PersonCardMore.entries.filter { it != PersonCardMore.SHARE_MINE || actions.onShareMine != null },
+            more = PersonCardMore.entries.filter { item ->
+                when (item) {
+                    PersonCardMore.DIRECTIONS -> true
+                    PersonCardMore.SHARE_MINE -> actions.onShareMine != null
+                    PersonCardMore.ASK_EXTEND -> actions.onAskExtend != null
+                }
+            },
         )
 
-        /** Sans ma position, la distance devient une invitation — seulement si l'hôte sait la demander. */
-        fun distance(meters: Double?, precision: SharedLocationPrecision, canAuthorize: Boolean): PersonCardDistance = when {
-            meters != null -> PersonCardDistance.Known(meters, isApproximate = precision != SharedLocationPrecision.EXACT)
-            canAuthorize -> PersonCardDistance.Invite
-            else -> PersonCardDistance.Unknown
-        }
+        /**
+         * La distance à moi, dite à la maille de la position servie (#22644, iso `UnifiedMapDistance`) : un partage flou ne
+         * rend jamais un chiffre qui affinerait ce que la personne a choisi d'arrondir. Sans ma position, la distance
+         * devient une invitation — seulement si l'hôte sait la demander.
+         */
+        fun distance(meters: Double?, precision: SharedLocationPrecision, canAuthorize: Boolean): PersonCardDistance =
+            when (val said = UnifiedMapDistance.ofMeters(meters, precision)) {
+                is UnifiedMapDistance.Exact -> PersonCardDistance.Known(said.meters, isApproximate = false)
+                is UnifiedMapDistance.Approximate -> PersonCardDistance.Known(said.meters, isApproximate = true)
+                UnifiedMapDistance.Unknown -> if (canAuthorize) PersonCardDistance.Invite else PersonCardDistance.Unknown
+            }
 
         private fun LocationMapActions.offers(action: PersonCardAction): Boolean = when (action) {
             PersonCardAction.CALL -> onCall != null

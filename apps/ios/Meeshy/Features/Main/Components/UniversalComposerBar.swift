@@ -33,7 +33,6 @@ struct UniversalComposerBar: View {
 
     /// When true, the composer starts as a minimized floating button.
     /// Tapping it expands to full bar + keyboard + (+) menu.
-    /// Swipe-down collapses it back.
     var startMinimized: Bool = false
 
     /// Called when the composer expands from minimized state
@@ -159,6 +158,17 @@ struct UniversalComposerBar: View {
     /// deux lignes plus bas. Le repli disparaît avec ce qu'il repliait.
     let externalIsRecording: Bool
     let externalRecordingDuration: TimeInterval
+    /// **La graine du panneau d'ajout, obligatoire** (#22700) : chaque hôte
+    /// déclare ce qu'il offre et où s'ouvre le panneau. Elle était facultative
+    /// et seule la conversation la passait — les autres retombaient sur une
+    /// graine ouverte à tout, et les témoins « une graine par hôte » testaient
+    /// des valeurs que personne ne lisait. Comme les relais d'enregistrement,
+    /// le garde-fou est le COMPILATEUR : un hôte neuf ne compile pas sans elle.
+    let addPanelSeed: ComposerAddPanelSeed
+    /// La rangée d'emojis au repos (décision 18). Un hôte posé par-dessus un
+    /// média (story, réponse à un média) passe `false` : elle ne paraît que
+    /// la barre engagée (décision 20 de `barre-de-saisie-vue-finale.md`).
+    var emojiBandAtRest: Bool = true
     var externalAudioLevels: [CGFloat]? = nil
     var recordingLimit: TimeInterval? = nil
 
@@ -166,24 +176,11 @@ struct UniversalComposerBar: View {
 
     var externalHasContent: Bool = false
 
-    // MARK: - External send state (disables button while a send is in flight)
-
-    /// When true, the send button is non-interactive. Réservé aux hosts dont le
-    /// flux d'envoi est LOCAL et COURT (ex. ThreadView et son `isSending`
-    /// éphémère). ⚠️ Ne JAMAIS passer `ConversationViewModel.isSending` : il
-    /// couvre tout le cycle REST+fallback (~22s en réseau dégradé) et gèlerait
-    /// le composer pendant qu'un message est sur l'horloge ⏳ — les envois de
-    /// messages DISTINCTS doivent s'enchaîner (outbox FIFO), un double-tap ne
-    /// renvoie rien (le champ est vidé au premier), et la seule
-    /// déduplication est celle du MESSAGE, par `clientMessageId` (#7985).
-    var externalIsSending: Bool = false
-
     // MARK: - Attachment ladder callbacks
 
     var onPhotoLibrary: (() -> Void)? = nil
     var onCamera: (() -> Void)? = nil
     var onFilePicker: (() -> Void)? = nil
-    var onSourcesRequest: (() -> Void)? = nil
     /// Tuile « Contact » (#8101) : l'hôte ouvre le sélecteur du carnet, et le
     /// contact choisi part en pièce jointe vCard. Absente si l'hôte ne câble
     /// rien — une tuile sans effet n'est jamais rendue (loi 4).
@@ -352,20 +349,6 @@ struct UniversalComposerBar: View {
     /// La feuille des dix cadres à mots, ouverte par un appui long sur le
     /// bouton d'envoi (#5326).
     @State var showTextStickerSheet = false
-    /// La feuille des emojis, ouverte par un appui long sur un emoji rapide
-    /// (#7931).
-    @State var showQuickEmojiPicker = false
-    /// L'instant où la rangée des emojis rapides est revenue — la garde
-    /// d'arrivée (`QuickEmojiArrivalGuard`) s'y mesure (#7985).
-    @State var quickEmojiArrivedAt: Date?
-    /// Le défilement de la rangée des emojis rapides : posé, et en cours (#10842).
-    @State var quickEmojiScroll: CGFloat = 0
-    @State var quickEmojiDrag: CGFloat = 0
-    /// L'élargissement que la bande garde après le relâcher, jusqu'au texte
-    /// touché ou à l'émoji choisi (#12440).
-    @State var quickEmojiHeld: CGFloat = 0
-    /// La largeur du champ quand la bande est au repos : celle qu'il peut lui céder.
-    @State var quickEmojiFieldWidth: CGFloat = 0
 
     @FocusState var isFocused: Bool
     @State var focusBounce = false
@@ -384,15 +367,16 @@ struct UniversalComposerBar: View {
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.
     @State var isExpandingToLibrary = false
-    /// Le doigt sur la poignée du tiroir (#21963) : le tiroir le suit, la loi
-    /// décide au relâcher. Non-`private` : lié depuis `+Attachments`.
-    @State var panelHandle = ComposerPanelHandleTrack()
+    @State var panelDrag = ComposerPanelDrag() // le doigt sur la poignée, que la barre ne suit pas (#22694)
+    @State var composerChromeHeight: CGFloat = 0 // la barre au-dessus du panneau, mesurée
+    /// La détente du panneau d'ajout (#22694) : le (+) l'ouvre en compacte.
+    @State var panelDetent = ComposerPanelDetent.compact
+    @State var panelFieldFocused = false // un champ DU panneau tient le clavier (#22448)
     @State var currentLanguage: String = "fr"
 
     @State var attachments: [ComposerAttachment] = []
 
     @State var isMinimized: Bool = false
-    @State var dragOffsetY: CGFloat = 0
 
     @State var showEphemeralPicker = false
     /// Le petit panneau des effets du message, ouvert par la baguette (#7967).
@@ -402,6 +386,9 @@ struct UniversalComposerBar: View {
     // Text analysis (sentiment + language detection from MessageComposer)
     @StateObject var textAnalyzer = TextAnalyzer()
     @State var attachRotation: Double = 0
+    @State var drawerSelection = ComposerDrawerSelection() // l'onglet du panneau et le filtre des stickers (#22767)
+    @State var textReadingMemo = ComposerTextReadingMemo() // le texte lu une fois par valeur
+    @State var stickerPick: ComposerStickerSuggestion.Pick? // le sticker posé à droite, après la pause de frappe
     @State var typeWave: Bool = false
 
     @Environment(\.colorScheme) var colorScheme
@@ -425,6 +412,7 @@ struct UniversalComposerBar: View {
     /// Caméra (#9736) et sticker (#14335) confiés par l'ENVIRONNEMENT : `commentMediaDoors` les pose sans toucher à l'appel.
     @Environment(\.composerCameraDoor) var environmentCameraDoor
     @Environment(\.composerStickerDoor) var environmentStickerDoor
+    @Environment(\.composerDrawerPages) var drawerPages // les onglets en ligne (#22694)
     var resolvedOnCamera: (() -> Void)? { onCamera ?? environmentCameraDoor?.open }
     var resolvedOnStickerPicker: (() -> Void)? { onRequestStickerPicker ?? environmentStickerDoor?.open }
     var resolvedStickerDrawer: StickerSheetDestination? { stickerDrawer ?? environmentStickerDoor?.drawer }
@@ -449,24 +437,19 @@ struct UniversalComposerBar: View {
     /// Les marges de la fenêtre qui porte la barre, la fenêtre clé en repli.
     var hostInsets: WindowInsets { WindowInsets(published: sceneSafeAreaInsets) }
 
-    var attachmentPanelHeight: CGFloat {
-        let keyboard = max(ownKeyboard.lastKnownHeight(host: hostKeyboard), 260)
-        // Une largeur « regular » a un plancher plus haut pour la grille aérée des médias récents ; une largeur
-        // compacte — iPhone, ou iPad en Slide Over / Split View étroit — garde celui qui montre deux rangées.
-        let recentFloor = ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass)
-        let contentFloor: CGFloat = onRecentMediaSelected != nil ? recentFloor : 150
-        let resting = ComposerPanelHeightLaw.restingHeight(
-            lastKeyboardHeight: keyboard,
-            contentFloor: contentFloor,
-            windowHeight: hostWindowHeight,
-            safeAreaTop: hostInsets.top,
-            safeAreaBottom: hostInsets.bottom
-        )
-        let expanded = ComposerLibraryHandoff.expandedHeight(resting: resting, windowHeight: hostWindowHeight)
-        guard isExpandingToLibrary else {
-            return resting + panelHandle.heightDelta(resting: resting, expanded: expanded)
-        }
-        return expanded
+    /// Les trois hauteurs du panneau (#22694), la barre mesurée au-dessus (`ComposerPanelDetents.forComposer`).
+    var attachmentPanelDetents: ComposerPanelDetents {
+        ComposerPanelDetents.forComposer(
+            lastKeyboardHeight: ownKeyboard.lastKnownHeight(host: hostKeyboard),
+            contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
+            windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
+            measuredChrome: composerChromeHeight)
+    }
+
+    /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.
+    func libraryExpansionHeight(in detents: ComposerPanelDetents) -> CGFloat? {
+        guard isExpandingToLibrary else { return nil }
+        return ComposerLibraryHandoff.expandedHeight(resting: detents.height(panelDetent), windowHeight: hostWindowHeight)
     }
 
     // MARK: - Recording constants

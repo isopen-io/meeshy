@@ -14,8 +14,8 @@ import MeeshyUI
 /// quatre.
 ///
 /// Extraire plutôt que recopier n'est pas un confort : le dessin porte quatre
-/// règles qui divergeraient une par une — la priorité `template → image →
-/// emoji`, la boîte d'un gabarit (plus large que haute), la place RÉSERVÉE
+/// règles qui divergeraient une par une — la priorité `fusion → template → film du
+/// catalogue → image → emoji`, la boîte d'un gabarit (plus large que haute), la place RÉSERVÉE
 /// avant la première rasterisation (sans quoi la cellule saute), et le
 /// mouvement, qui est une fonction pure du temps.
 ///
@@ -65,7 +65,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .mee, .meeInstant: return CGSize(width: side, height: side)
+        case .fusion, .mee, .meeInstant, .catalogue: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -98,6 +98,16 @@ struct MessageStickerArtwork: View {
     @ViewBuilder
     private var artwork: some View {
         switch source {
+        case .fusion(let templateId, let halves, let ownPicture):
+            // Le film du sticker ENTIER ; en l'attendant, les deux moitiés.
+            // À l'arrêt, le film reste : une fusion n'a pas d'autre dessin.
+            CatalogueStickerArtwork(templateId: templateId, side: side, animates: animates, holdsFilmAtRest: true) {
+                StickerFusionHalves(halves: halves, side: side, animates: animates) {
+                    if let ownPicture {
+                        pictureArtwork(ownPicture, side: side / 2)
+                    }
+                }
+            }
         case .mee(let id):
             // Le FILM porte son propre mouvement : `effectiveAnimation` reste
             // `nil` pour un Mee (aucune `StickerAnimation` au fil), donc aucune
@@ -127,36 +137,55 @@ struct MessageStickerArtwork: View {
                 let size = BubbleSticker.fittedSize(measured, within: templateBox)
                 Color.clear.frame(width: size.width, height: size.height)
             }
-        case .picture(let picture):
-            // **Animé si les octets animent, figé sinon** (#4925). L'enveloppe
-            // ne remplace pas le chemin progressif : elle le garde en repli, et
-            // une image fixe — la quasi-totalité des stickers — suit exactement
-            // le chemin d'hier, au prix d'hier.
-            AnimatedCachedImage(
-                urlString: picture.fileUrl,
-                animates: animates,
-                pointSize: side
-            ) {
-                // `autoLoad: true` : le PNG EST le message — pas une pièce
-                // jointe qu'on choisit de télécharger. Sans lui, un sticker
-                // d'une version plus récente n'aurait rien à montrer.
-                ProgressiveCachedImage(
-                    thumbHash: picture.thumbHash,
-                    thumbnailUrl: picture.thumbnailUrl,
-                    fullUrl: picture.fileUrl,
-                    autoLoad: true,
-                    targetSize: CGSize(width: side, height: side)
-                ) {
-                    Color(hex: picture.thumbnailColor).shimmer()
+        case .catalogue(let templateId, let picture):
+            // Le FILM porte son propre mouvement, comme un Mee : un sticker du
+            // catalogue n'a aucune `StickerAnimation` au fil.
+            CatalogueStickerArtwork(templateId: templateId, side: side, animates: animates) {
+                if let picture {
+                    pictureArtwork(picture)
+                } else {
+                    emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
                 }
-                .aspectRatio(contentMode: .fit)
             }
-            .frame(width: side, height: side)
+        case .picture(let picture):
+            pictureArtwork(picture)
         case .emoji(let emoji):
-            Text(emoji)
-                .font(MeeshyFont.relative(BubbleSticker.emojiGlyphSize))
-                .fixedSize()
+            emojiArtwork(emoji)
         }
+    }
+
+    /// **Animé si les octets animent, figé sinon** (#4925). L'enveloppe ne
+    /// remplace pas le chemin progressif : elle le garde en repli, et une
+    /// image fixe — la quasi-totalité des stickers — suit exactement le chemin
+    /// d'hier, au prix d'hier.
+    private func pictureArtwork(_ picture: BubbleContent.Sticker.Picture, side requested: CGFloat? = nil) -> some View {
+        let side = requested ?? self.side
+        return AnimatedCachedImage(
+            urlString: picture.fileUrl,
+            animates: animates,
+            pointSize: side
+        ) {
+            // `autoLoad: true` : le PNG EST le message — pas une pièce jointe
+            // qu'on choisit de télécharger. Sans lui, un sticker d'une version
+            // plus récente n'aurait rien à montrer.
+            ProgressiveCachedImage(
+                thumbHash: picture.thumbHash,
+                thumbnailUrl: picture.thumbnailUrl,
+                fullUrl: picture.fileUrl,
+                autoLoad: true,
+                targetSize: CGSize(width: side, height: side)
+            ) {
+                Color(hex: picture.thumbnailColor).shimmer()
+            }
+            .aspectRatio(contentMode: .fit)
+        }
+        .frame(width: side, height: side)
+    }
+
+    private func emojiArtwork(_ emoji: String) -> some View {
+        Text(emoji)
+            .font(MeeshyFont.relative(BubbleSticker.emojiGlyphSize))
+            .fixedSize()
     }
 
     private func renderTemplateIfNeeded() {

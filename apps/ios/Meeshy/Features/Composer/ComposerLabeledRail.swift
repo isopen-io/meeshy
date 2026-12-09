@@ -53,6 +53,7 @@ nonisolated enum ComposerLabeledRailLayout {
     private static func entry(_ portal: ComposerPortal) -> ComposerLabeledRailEntry? {
         switch portal {
         case .sticker: return .tool(.sticker)
+        case .addPanel: return .tool(.media)
         case .sound, .soundLibrary: return .tool(.sound)
         case .background: return .tool(.background)
         case .slideDuration: return .more(.slideDuration)

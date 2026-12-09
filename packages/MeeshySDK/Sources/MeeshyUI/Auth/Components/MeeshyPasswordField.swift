@@ -4,15 +4,28 @@ import UIKit
 /// Ce que le champ attend : le mot de passe EXISTANT (AutoFill le pré-remplit
 /// depuis le trousseau) ou un NOUVEAU (AutoFill propose un mot de passe fort et
 /// met à jour l'entrée du trousseau).
+///
+/// `secret` : un code qui ne doit JAMAIS être un identifiant du domaine (code
+/// du Kernel). Aucun type mot de passe : le trousseau ne le propose pas, ne le
+/// remplit pas et n'offre pas de l'enregistrer contre meeshy.me — sinon un
+/// toucher sur la suggestion ferait du mot de passe du compte, que le serveur
+/// voit, le code censé lui rester inconnu.
 public enum MeeshyPasswordRole: Sendable {
     case current
     case new
+    case secret
 
     public var textContentType: UITextContentType {
         switch self {
         case .current: return .password
         case .new: return .newPassword
+        case .secret: return .oneTimeCode
         }
+    }
+
+    /// Le champ peut-il recevoir ou enregistrer un identifiant du trousseau ?
+    public var offersKeychainCredentials: Bool {
+        textContentType == .password || textContentType == .newPassword || textContentType == .username
     }
 }
 

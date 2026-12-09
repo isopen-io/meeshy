@@ -292,7 +292,7 @@ extension BubbleContent {
         // rendrait le sticker natif ET, dessous, son propre repli en photo.
         // Un sticker sans rien à peindre vaut absent et laisse la
         // pièce jointe à la grille — mieux vaut la photo qu'un vide.
-        let sticker = Self.resolveSticker(message.sticker, attachments: message.attachments)
+        let sticker = Self.resolveSticker(of: message)
         self.sticker = sticker
         let stickerPictureId = sticker?.picture?.attachmentId
 
@@ -403,9 +403,15 @@ extension BubbleContent {
     /// qu'une, et un lecteur qui en verrait deux n'aurait aucun moyen de dire
     /// laquelle est le repli. La projection en `Picture` est faite ICI, une
     /// fois, pour que la feuille ne relise jamais `MeeshyMessageAttachment`.
+    ///
+    /// Une moitié réunie à sa complémentaire (`fusion`, #22858) se dessine
+    /// comme le sticker ENTIER de la combinaison : ni emplacements, ni
+    /// mouvement de décoration, ni sticker de bibliothèque. Le film porte tout.
     static func resolveSticker(
         _ sticker: MessageSticker?,
-        attachments: [MeeshyMessageAttachment]
+        attachments: [MeeshyMessageAttachment],
+        fusion: StickerFusion? = nil,
+        senderId: String? = nil
     ) -> Sticker? {
         guard let sticker = sticker?.ifWireWorthy else { return nil }
         let picture = attachments.first(where: { $0.type == .image }).map {
@@ -420,14 +426,48 @@ extension BubbleContent {
         // #10655 — un sticker de bibliothèque envoyé du web ne porte que son `stickerId` :
         // il se dessine par son image jointe. Sans image, ni gabarit ni emoji : rien à peindre.
         guard sticker.isRenderable || picture != nil else { return nil }
+        guard let fusion else {
+            return Sticker(
+                templateId: sticker.templateId,
+                slots: sticker.slots,
+                animation: sticker.animation,
+                emoji: sticker.emoji,
+                picture: picture,
+                libraryStickerId: sticker.stickerId
+            )
+        }
         return Sticker(
-            templateId: sticker.templateId,
-            slots: sticker.slots,
-            animation: sticker.animation,
+            templateId: fusion.templateId,
+            slots: [:],
+            animation: nil,
             emoji: sticker.emoji,
             picture: picture,
-            libraryStickerId: sticker.stickerId
+            fusion: Sticker.Fusion(
+                halfATemplateId: fusion.combination.a,
+                halfBTemplateId: fusion.combination.b,
+                ownHalfIsA: fusion.authorAId == senderId,
+                signature: fusionSignature(fusion)
+            )
         )
+    }
+
+    /// Le sticker d'un message tel que la liste le lui a posé : sa moitié, ou la
+    /// fusion qui l'a réunie à sa complémentaire.
+    static func resolveSticker(of message: MeeshyMessage) -> Sticker? {
+        resolveSticker(
+            message.sticker,
+            attachments: message.attachments,
+            fusion: message.stickerFusion,
+            senderId: message.senderId
+        )
+    }
+
+    /// Les deux auteurs d'une fusion, dans l'ordre des rôles. Sans les deux
+    /// noms, pas de signature : un nom seul dirait que le sticker est à lui.
+    static func fusionSignature(_ fusion: StickerFusion) -> String? {
+        guard let first = fusion.authorAName, !first.isEmpty,
+              let second = fusion.authorBName, !second.isEmpty else { return nil }
+        return "\(first) + \(second)"
     }
 
     /// **La phrase d'un avis de capture** (#9617) pour CE lecteur : langue

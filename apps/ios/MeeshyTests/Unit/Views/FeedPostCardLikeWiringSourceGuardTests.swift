@@ -291,7 +291,10 @@ final class FeedPostCardLikeWiringSourceGuardTests: XCTestCase {
 
         XCTAssertTrue(bar.contains("MeeshySendSheet(sent: $sent, onSave: onSaveMedia)"),
                       "la barre doit remettre `onSaveMedia` tel quel à sa vue d'envoi")
-        XCTAssertTrue(sendSheet.contains("onSave: onSave),"), "la vue d'envoi doit remettre `onSave` à l'écran d'envoi")
+        XCTAssertTrue(sendSheet.contains("onSave: onSave ?? MeeshySendSave.action(for: wrapper, coordinator: saver)),"),
+                      "la vue d'envoi remet `onSave`, et à défaut l'enregistrement de la publication s'il est possible (fc2d464973)")
+        XCTAssertTrue(sendSheet.contains("PostSaveAction.route(for: post, coordinator: coordinator) != .unavailable else { return nil }"),
+                      "sans enregistrement possible, le repli rend `nil` : « Enregistrer » disparaît")
         XCTAssertTrue(actions.contains("case .save: return actions.onSave != nil"),
                       "« Enregistrer » doit disparaître de l'écran d'envoi sans `onSave`")
     }

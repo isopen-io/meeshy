@@ -44,51 +44,59 @@ extension UniversalComposerBar {
 
     // MARK: - Le panneau d'ajout du (+)
 
-    /// **Le panneau d'ajout du (+)** (K56, #22444) : il prend la place du
-    /// clavier (hauteur posée par l'hôte de la barre), les onglets servis en
-    /// bas, la poignée en tête. Ce qu'on choisit rejoint la zone ; il reste ouvert.
+    /// **Le panneau d'ajout du (+)** (K56, #22444) : le montage `.embedded` du composant
+    /// unique (`ComposerAddPanelView`, #22700), à la place du clavier ; seul lui observe la Galerie.
     var attachmentCarouselPanel: some View {
-        let offer = drawerOffer
-        return MeeshyAddPanel(
-            label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
-            tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
-            tabs: ComposerDrawerTabs.tabs(offer: offer).map(\.panelTab),
-            surface: style == .dark ? .onMedia : .theme,
-            tint: servedAccent
-        ) {
-            mediaPanelGrabHandle
-        } page: { tab in
-            drawerPage(tab)
+        ComposerGalleryObserving(index: recentMediaHolder.gallery) { gallery in
+            ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
+                                 selection: $drawerSelection.tab,
+                                 surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
+                                 accentHex: servedAccentHex, isDark: style == .dark,
+                                 onClosePanel: { closeAttachMenu() }) {
+                mediaPanelGrabHandle
+            } recents: {
+                recentMediaPage
+            }
         }
+        .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
     }
 
-    /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets,
-    /// la Galerie comprise, sont des portes. La bande n'est montée qu'une fois.
-    @ViewBuilder
-    private func drawerPage(_ tab: ComposerDrawerTab) -> some View {
-        switch tab {
-        case .recents:
-            recentMediaPage
-        case .stickers:
-            if let destination = resolvedStickerDrawer {
-                ComposerDrawerStickerPage(destination: destination, accentColor: servedAccentHex,
-                                          onPicked: { onAnyInteraction?(); HapticFeedback.light() },
-                                          onClose: { closeAttachMenu() })
-            }
-        case .emoji:
-            ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
-        case .gallery, .files, .poll, .location, .contact, .meeshy:
-            if let verb = tab.doorAction {
-                ComposerDrawerDoorPage(tab: tab, verb: verb, tint: servedAccent) { onAnyInteraction?(); carouselDoor(for: tab)() }
-            }
+    /// Ce que la barre branche sur le panneau : ses portes, sa destination de
+    /// stickers et son champ pour l'emoji.
+    private func addPanelWiring(gallery: ComposerGalleryIndex) -> ComposerAddPanelWiring {
+        let offer = drawerOffer
+        return ComposerAddPanelWiring(
+            wired: offer,
+            stickers: resolvedStickerDrawer,
+            stickerState: offer.sticker ? stickerDrawerState : nil,
+            onStickerPicked: { onAnyInteraction?(); HapticFeedback.light() },
+            emoji: { onAnyInteraction?(); text += $0 }, emojiState: offer.emoji ? .bar(selection: $drawerSelection) : nil,
+            inline: drawerPages,
+            door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
+            mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
+            onMediaFilter: { drawerSelection.chooseMediaFilter($0) },
+            recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
+                linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
+            gallery: .bar(index: gallery, selection: $drawerSelection),
+            files: .bar(offer: offer, model: recentMediaHolder.files, selection: $drawerSelection, onIngest: onIngest, onInteraction: onAnyInteraction),
+            meeshy: .bar(offer: offer, selection: $drawerSelection),
+            contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest)
+        )
+    }
+
+    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) » (« Enregistrer » en édition),
+    /// éteint au-delà de la limite (écran 8), absent sur le Sondage en ligne qui a son envoi ; parti, il referme le panneau.
+    var panelSendVerb: MeeshyAddPanelVerb? {
+        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode, currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil)).map { action in
+            MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
+                               identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
         }
     }
 
-    /// La grille des récents, à sélection multiple numérotée : ce qu'on choisit
-    /// rejoint la zone d'attachement et le tiroir reste ouvert.
+    /// La grille des récents, à sélection numérotée : ce qu'on choisit rejoint la zone, le tiroir reste ouvert.
     @ViewBuilder
     private var recentMediaPage: some View {
         if let onRecentMediaSelected {
@@ -100,40 +108,33 @@ extension UniversalComposerBar {
                 onEdit: onRecentMediaEdit,
                 onSelectionChanged: { recentStripSelectionIds = $0 },
                 onSelectAsset: onRecentLibraryAssetSelected,
-                attachedAssetIds: recentAttachedAssetIds
+                attachedAssetIds: recentAttachedAssetIds,
+                selectionCap: addPanelSeed.selection.limit,
+                filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
+                collection: drawerSelection.galleryCollection,
+                jump: drawerSelection.galleryJump,
+                onTopDate: recentMediaHolder.gallery.topDateRelay(serves: drawerPages != nil)
             )
+            .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed, serves: drawerPages != nil))
         }
     }
 
     // MARK: - Grab Handle
 
-    /// La poignée suit le doigt et décide au relâcher (`ComposerPanelGrabHandle`,
-    /// #21963). La sélection multiple en cours est reportée au picker : partir
-    /// vers la photothèque ne fait jamais perdre ses choix — même invariant que
-    /// la tuile « + » du strip.
+    /// La poignée porte le panneau entre ses détentes (`ComposerPanelGrabHandle`, #22694).
     var mediaPanelGrabHandle: some View {
         ComposerPanelGrabHandle(
-            track: $panelHandle, color: mutedColor,
-            reachesLibrary: onRecentMediaSelected != nil, reduceMotion: reduceMotion,
-            onOpenLibrary: { openFullPhotoLibraryKeepingRecentSelection() },
+            drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
+            color: mutedColor, reduceMotion: reduceMotion,
             onClose: { closeAttachMenu() })
     }
 
-    /// Le relais de la poignée et de la porte Galerie : la photothèque, la sélection en cours des récents comprise.
+    /// Le relais de « Toute la photothèque » (porte Galerie) : la photothèque, la sélection en cours des récents comprise.
     func openFullPhotoLibraryKeepingRecentSelection() { openFullPhotoLibrary(preselecting: recentStripSelectionIds) }
 
-    /// Point unique d'ouverture de la photothèque système : la tuile « + » du strip
-    /// et, par le relais de sa sélection, la poignée (geste, VoiceOver) et la Galerie.
-    ///
-    /// Le panneau s'étire vers le haut pendant le délai qui précède la
-    /// présentation, au lieu de se refermer vers le bas : la feuille système
-    /// prolonge alors le geste au lieu de le contredire (cf.
-    /// `ComposerLibraryHandoff`). Il reprend sa hauteur SOUS la feuille qui
-    /// monte et reste ouvert : au retour du picker, le tiroir est là et les
-    /// photos choisies sont dans la zone d'attachement (#22110).
-    ///
-    /// Reduce Motion garde le chemin direct : l'étirement est une animation
-    /// décorative, pas une information.
+    /// Point unique d'ouverture de la photothèque système (tuile « + », « Toute la photothèque ») : le panneau
+    /// s'étire vers le haut, la feuille prolonge le geste et, à son retour, le tiroir est là (#22110,
+    /// `ComposerLibraryHandoff`). Reduce Motion garde le chemin direct.
     func openFullPhotoLibrary(preselecting ids: [String]) {
         let present: () -> Void = {
             if let onPhotoLibraryPreselecting {
@@ -142,10 +143,7 @@ extension UniversalComposerBar {
                 onPhotoLibrary?()
             }
         }
-        guard !reduceMotion else {
-            present()
-            return
-        }
+        guard !reduceMotion else { return present() }
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
         guard !isExpandingToLibrary else { return }
@@ -158,14 +156,19 @@ extension UniversalComposerBar {
         }
     }
 
-    /// Les portes que l'hôte a câblées : `ComposerDrawerTabs` (pure, testée) en
-    /// tire les onglets ; une porte non câblée n'a pas d'onglet (loi 3).
+    /// Les portes câblées que la graine offre : une porte non câblée, ou que la
+    /// graine de l'hôte n'offre pas, n'a pas d'onglet (loi 3, #22700).
     private var drawerOffer: ComposerAttachmentOffer {
+        addPanelSeed.offer.served(by: wiredOffer)
+    }
+
+    /// Les portes que l'hôte a câblées.
+    private var wiredOffer: ComposerAttachmentOffer {
         ComposerAttachmentOffer(
             photoLibrary: onPhotoLibrary != nil,
             recentMediaStrip: onRecentMediaSelected != nil,
             file: onFilePicker != nil,
-            sources: onSourcesRequest != nil,
+            sources: drawerPages?.serves(.meeshy) == true,
             contact: onContactPicker != nil,
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
@@ -180,45 +183,25 @@ extension UniversalComposerBar {
         case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibraryKeepingRecentSelection() }
         case .gallery: return { onPhotoLibrary?() }
         case .files: return { onFilePicker?() }
-        case .meeshy: return { onSourcesRequest?() }
         case .contact: return { onContactPicker?() }
         case .poll: return { onPollRequest?() }
         case .location: return { onLocationRequest?() }
-        case .recents, .stickers, .emoji: return {}
+        case .recents, .stickers, .emoji, .meeshy: return {}
         }
     }
 
     // MARK: - Attach / Keyboard Toggle Button
 
-    /// The left-side composer control. It toggles between the text keyboard and
-    /// the attachment carousel:
-    /// - When the carousel is hidden it shows a `plus` — tapping resigns the
-    ///   keyboard and slides the carousel up in its place.
-    /// - When the carousel is shown it shows a `keyboard` glyph — tapping hides
-    ///   the carousel and brings the system keyboard back.
+    /// Le (+) ouvre le panneau ; ouvert, il devient × et rend le clavier (`ComposerPlusButton`).
     var attachButton: some View {
-        let iconColor = iconTint
-
-        return Button(action: {
+        ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
+                           rotation: attachRotation) {
             onAnyInteraction?()
             HapticFeedback.light()
-            if showAttachOptions {
-                showAttachmentCarousel(false)
-                isFocused = true
-            } else {
-                showAttachmentCarousel(true)
-            }
-        }) {
-            Image(systemName: showAttachOptions ? "keyboard" : "plus")
-                .font((showAttachOptions ? Font.callout : Font.title3).weight(.semibold))
-                .foregroundColor(iconColor)
-                .rotationEffect(.degrees(showAttachOptions ? 0 : attachRotation))
-                .frame(width: 44, height: 44)
-                .adaptiveLiquidGlass(in: Circle(), interactive: true)
-                .overlay(alignment: .topTrailing) { ComposerPlusBadgeView(count: plusCount, tint: servedAccent) }
-                .meeshyMotion(.rise, value: showAttachOptions)
+            guard !showAttachOptions else { return handPanelToKeyboard() }
+            drawerSelection = ComposerDrawerSelection()
+            showAttachmentCarousel(true)
         }
-        .accessibilityLabel(ComposerPlusBadge.buttonLabel(drawerOpen: showAttachOptions, count: plusCount))
     }
 
     var plusCount: Int { ComposerPlusBadge.count(allAttachments: allAttachments, hostPieces: hostAttachmentCount) }
@@ -229,6 +212,8 @@ extension UniversalComposerBar {
     /// first so the carousel can occupy the freed keyboard space.
     func showAttachmentCarousel(_ show: Bool) {
         if show {
+            // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
+            if !showAttachOptions { panelDetent = .compact; panelFieldFocused = false; drawerSelection.recents = .opening() }
             attachRotation += 90
             isFocused = false
             // Let the host dismiss any other bottom surface (e.g. an emoji
@@ -238,6 +223,54 @@ extension UniversalComposerBar {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
         }
+    }
+
+    /// Panneau → clavier sans saut : replié d'abord sur la compacte (`ComposerPanelKeyboardHandoff`).
+    func handPanelToKeyboard() {
+        let rise = reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
+        let delay = ComposerPanelKeyboardHandoff.foldDelay(from: panelDetent, riseMilliseconds: rise)
+        let reveal = { showAttachmentCarousel(false); isFocused = true }
+        guard delay > 0 else { return reveal() }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact }
+        Task { @MainActor in
+            guard await cancellableSleep(for: .seconds(delay)), showAttachOptions else { return }
+            reveal()
+        }
+    }
+
+    // MARK: - Le sticker suggéré (loi 11, #22767)
+
+    var textReading: ComposerTextReading { textReadingMemo.reading(for: text) }
+
+    /// Le sticker à droite du champ, là où l'hôte sert l'onglet Stickers.
+    var stickerSuggestion: ComposerStickerSuggestion.Pick? {
+        ComposerStickerSuggestion.served(offered: stickerOffered, reading: textReading)
+    }
+
+    var stickerOffered: Bool {
+        ComposerStickerSuggestion.isOffered(showsAttachment: resolvedShowAttachment,
+                                            servesStickers: drawerOffer.sticker, isEditing: isEditMode)
+    }
+
+    /// Le sticker posé à droite : celui de la dernière pause, tant que Stickers est servi.
+    var shownSticker: ComposerStickerSuggestion.Pick? {
+        ComposerStickerSuggestion.shown(pick: stickerPick, offered: stickerOffered)
+    }
+
+    var stickerKey: ComposerStickerSuggestion.Key {
+        ComposerStickerSuggestion.Key(text: text, editing: isEditMode, offered: stickerOffered,
+                                      recentHead: StickerUsageStore.shared.recents.first)
+    }
+
+    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker ; ouvert, il change d'onglet sans se reconstruire.
+    func openStickerDrawer() {
+        onAnyInteraction?()
+        drawerSelection = .stickers(keeping: drawerSelection)
+        if !showAttachOptions { showAttachmentCarousel(true) }
+    }
+
+    var stickerDrawerState: ComposerStickerDrawerState {
+        ComposerStickerDrawerState(reading: textReading, pick: stickerSuggestion, chosen: drawerSelection.stickerFilter) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu

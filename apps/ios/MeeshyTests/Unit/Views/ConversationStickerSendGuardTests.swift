@@ -78,14 +78,15 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         // famille garde son chemin, dans `ConversationStickerPayload`.
         for famille in ["case .emoji(let emoji):", "case .library(let item):", "case .template(let gabarit, let slots):",
                         "case .locationTemplate(let lieu, let gabarit):", "case .mee(let mee):",
-                        "case .instant(let instant, let slots):", "case .packItem(let pack, let item):"] {
+                        "case .instant(let instant, let slots):", "case .packItem(let pack, let item):",
+                        "case .catalogue(let pick):"] {
             XCTAssertTrue(sticker.contains(famille), "chaque famille de la palette a son chemin : \(famille)")
         }
         XCTAssertTrue(sticker.contains("sticker: pack.messageSticker(for: item)"),
                       "un sticker de pack part comme un Mee : image de repli + descripteur (#9190)")
         let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
-        XCTAssertTrue(choix.contains("func sendStickerChoice(") && choix.contains("func stageStickerChoice("),
-                      "la porte du haut envoie, le tiroir pose dans la zone")
+        XCTAssertTrue(choix.contains("func sendStickerChoice("),
+                      "la porte du haut et le tiroir envoient aussitôt (retour porteur 27)")
     }
 
     // MARK: - Le rejeu hors-ligne

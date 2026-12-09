@@ -165,11 +165,11 @@ final class StoryExportShareViewModel: ObservableObject {
                 languages: langs,
                 watermark: watermark,
                 intro: plan.intro,
+                outro: plan.outro,
                 inputs: StoryExportInputs(stickerImageSources: stickerImageSources),
                 // **La carte de fin est DUE** (#7052) : on partage une STORY
                 // publiée, et l'habillage `.story` la porte. L'exception —
-                // l'œuvre seule d'un réel, d'un post, d'une scène de post — est
-                // l'autre cas de `StoryExportDressing`, jamais un `false` posé ici.
+                // la tête d'une carte Imager — vit dans `StoryExportDressing`.
                 appendsBrandOutro: plan.appendsBrandOutro,
                 onProgress: { [weak self] fraction in
                     self?.progress = fraction

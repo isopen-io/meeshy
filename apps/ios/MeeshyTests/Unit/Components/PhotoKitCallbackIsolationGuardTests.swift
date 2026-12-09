@@ -52,7 +52,7 @@ final class PhotoKitCallbackIsolationGuardTests: XCTestCase {
     /// est ce qui rend le fichier queue-agnostique : ajouter un sixième appel
     /// sans son local casse ce test.
     func test_recentMediaStrip_everyPhotoKitRequest_passesAnExplicitlySendableHandler() throws {
-        let src = try source("Meeshy/Features/Main/Components/RecentMediaStrip.swift")
+        let src = try source("Meeshy/Features/Main/Components/RecentMediaStripModel.swift")
 
         let requests = occurrences(of: "imageManager.request", in: src)
         XCTAssertGreaterThan(requests, 0, "Le strip doit toujours interroger PhotoKit — marqueur introuvable")
@@ -70,7 +70,7 @@ final class PhotoKitCallbackIsolationGuardTests: XCTestCase {
     /// videoPlayerItem, resolveForAttachment (octets, #9683), resolveImage,
     /// resolveVideo.
     func test_recentMediaStrip_declaresOneSendableCompletionPerPhotoKitCallback() throws {
-        let src = try source("Meeshy/Features/Main/Components/RecentMediaStrip.swift")
+        let src = try source("Meeshy/Features/Main/Components/RecentMediaStripModel.swift")
 
         XCTAssertEqual(
             occurrences(of: "let completion: @Sendable", in: src), 6,
@@ -127,7 +127,7 @@ final class PhotoKitCallbackIsolationGuardTests: XCTestCase {
     /// l'écran ne laisse aucune requête PhotoKit derrière elle — et le
     /// gestionnaire pré-charge la fenêtre qui va défiler.
     func test_recentMediaStrip_thumbnails_streamCancellablyThroughTheCachingManager() throws {
-        let src = try source("Meeshy/Features/Main/Components/RecentMediaStrip.swift")
+        let src = try source("Meeshy/Features/Main/Components/RecentMediaStripModel.swift")
         let start = try XCTUnwrap(src.range(of: "func thumbnails(for asset: PHAsset"))
         let end = try XCTUnwrap(src.range(of: "func cacheThumbnails(", range: start.upperBound..<src.endIndex))
         let body = String(src[start.lowerBound..<end.lowerBound])

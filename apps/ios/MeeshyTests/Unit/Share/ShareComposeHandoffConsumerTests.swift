@@ -150,4 +150,65 @@ final class ShareComposeHandoffConsumerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cid_a.json").path),
                       "la mémoire part ; le disque, c'est le wipe de logout qui le purge")
     }
+
+    // MARK: - L'arrivée dans une app déjà ouverte (#22724)
+
+    private func pending(_ shareId: String) throws -> ShareComposeHandoffConsumer.PendingCompose {
+        let seed = try XCTUnwrap(StoryComposerSeed.text("Texte partagé"))
+        return ShareComposeHandoffConsumer.PendingCompose(shareId: shareId, seed: seed, servedTo: "alice")
+    }
+
+    private func awaitShown(_ events: @escaping () -> [String], count: Int) async {
+        let deadline = Date().addingTimeInterval(2)
+        while events().count < count, Date() < deadline { await Task.yield() }
+    }
+
+    func test_arrival_overAComposerAtWork_savesItsDraftBeforeTheStudioOpens() async throws {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var events: [String] = []
+        _ = registry.declare(.composer, answer: { .closes }, close: { events.append("brouillon enregistré, composer fermé") })
+        let piece = try pending("cid_a")
+
+        ShareComposeArrival.admit(piece, shown: nil, clearing: router) { events.append("studio: \($0?.shareId ?? "-")") }
+        await awaitShown({ events }, count: 2)
+
+        XCTAssertEqual(events, ["brouillon enregistré, composer fermé", "studio: cid_a"])
+    }
+
+    func test_arrival_overASurfaceThatRetains_opensTheStudioWhenItLeaves() async throws {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var events: [String] = []
+        let game = registry.declare(.game, answer: { .retains }, close: { events.append("partie perdue") })
+
+        ShareComposeArrival.admit(try pending("cid_a"), shown: nil, clearing: router) { events.append("studio: \($0?.shareId ?? "-")") }
+        await Task.yield()
+        XCTAssertEqual(events, [], "une partie en cours ne se perd pas")
+
+        registry.retire(game)
+        await awaitShown({ events }, count: 1)
+        XCTAssertEqual(events, ["studio: cid_a"])
+    }
+
+    func test_arrival_ofThePieceAlreadyShown_clearsNothing() throws {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var events: [String] = []
+        _ = registry.declare(.composer, answer: { .closes }, close: { events.append("fermé") })
+        let piece = try pending("cid_a")
+
+        ShareComposeArrival.admit(piece, shown: piece, clearing: router) { _ in events.append("studio") }
+
+        XCTAssertEqual(events, [], "le studio ouvert sur cette pièce ne se referme pas sur lui-même")
+    }
+
+    func test_departure_ofThePiece_closesTheStudio() throws {
+        let router = Router(surfaces: PresentedSurfaceRegistry(), surfaceHandoff: .zero)
+        var shown: [String?] = []
+
+        ShareComposeArrival.admit(nil, shown: try pending("cid_a"), clearing: router) { shown.append($0?.shareId) }
+
+        XCTAssertEqual(shown, [nil])
+    }
 }

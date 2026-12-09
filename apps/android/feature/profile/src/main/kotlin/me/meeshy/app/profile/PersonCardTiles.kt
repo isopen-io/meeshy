@@ -18,6 +18,7 @@ import me.meeshy.app.contacts.circles.PersonCardTile
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.TalkieHoldLook
+import me.meeshy.sdk.model.relation.UnifiedMapCardBring
 import me.meeshy.sdk.relation.BringLook
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.bring.BringConfirmDialog
@@ -56,7 +57,9 @@ fun rememberTalkieTile(
 
 /**
  * LA TUILE BRING (#22546, iso `ProfileBringAction`) : la même machine que [ProfileBringRow] (`bring-<id>`). Offerte
- * seulement quand la passerelle l'ouvre ; le toucher demande confirmation, un Bring qui sonne s'annule d'un toucher.
+ * seulement quand la passerelle l'ouvre ; le toucher demande confirmation, un Bring qui sonne s'annule d'un toucher. Sur la
+ * fiche de la carte, un quota épuisé la retire, sauf pendant que le Bring sonne (#22681, iso `UnifiedMapCardBring`) : le
+ * profil, lui, garde sa rangée grisée.
  */
 @Composable
 fun rememberBringTile(
@@ -66,7 +69,7 @@ fun rememberBringTile(
 ): PersonCardTile? {
     LaunchedEffect(userId) { viewModel.load(userId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    if (!state.isOffered) return null
+    if (!UnifiedMapCardBring.isShown(state.availability, isRinging = state.look == BringLook.RINGING)) return null
     return remember(viewModel, displayName) { { size -> ProfileBringTile(viewModel, displayName, size) } }
 }
 

@@ -109,6 +109,8 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift": "entité — groupe, communauté, conversation, message sans compte",
         "Main/Components/ContactCard/ContactCardDetailSheet.swift": "contexte qui ne peint aucun point (showsOnlineDot == false) ou carte de présence séparée",
         "Stories/Views/StoryAuthorIdentityCard.swift": "contexte qui ne peint aucun point (showsOnlineDot == false) ou carte de présence séparée",
+        "Main/Components/ComposerContactsPage.swift": "contact du carnet de l'appareil — pas un compte Meeshy, aucune présence servie",
+        "Main/Components/ComposerRecentsPage.swift": "contact du carnet de l'appareil — pas un compte Meeshy, aucune présence servie",
         "Bring/BringRingView.swift": "Bring qui sonne — `BringIncoming` (la charge du push) ne porte aucune présence servie (#13936)",
         "Contacts/BlockedTab.swift": "bloqué — aucune présence ne se montre",
         "Settings/Views/BlockedUsersView.swift": "bloqué — aucune présence ne se montre",

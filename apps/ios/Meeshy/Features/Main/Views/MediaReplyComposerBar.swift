@@ -78,15 +78,6 @@ struct MediaReplyComposerBar: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            MentionSuggestionOverlay(controller: mentionController, accentColor: accentColor) { candidate in
-                draft = mentionController.insertMention(candidate, into: draft)
-            }
-            composerBar
-        }
-    }
-
-    private var composerBar: some View {
         UniversalComposerBar(
             style: .dark,
             // **Pas de `mode:`, et c'est une décision.** `.message` allumerait
@@ -127,13 +118,16 @@ struct MediaReplyComposerBar: View {
             onCancelRecording: {},
             externalIsRecording: false,
             externalRecordingDuration: 0,
+            addPanelSeed: .mediaReply,
+            emojiBandAtRest: false,
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $composerBlurEnabled,
             pendingEffects: $composerEffects,
             storyId: pieceId,
             onSaveDraft: { _, text, _ in draft = text },
             getDraft: { _ in draft.isEmpty ? nil : (text: draft, attachments: []) },
-            focusTrigger: $focusTrigger
+            focusTrigger: $focusTrigger,
+            mentionSource: ComposerMentionHost.mediaReply.source { .writing(into: $draft, controller: mentionController) }
         )
         .onAppear {
             // La barre monte PARCE QU'on a touché « répondre » : le clavier

@@ -43,6 +43,11 @@ public nonisolated struct StickerUsageEntry: Codable, Hashable, Identifiable, Se
         /// Une quatrième nature, et pas un `template` : son dessin est un FILM
         /// du catalogue Mee, que la feuille relit par `MeeStickerCatalog`.
         case mee
+        /// **Un sticker du catalogue Meeshy** (#22939) — `value` est son
+        /// gabarit (`cat.<dossier>.<nom>`), celui qui voyage avec le message.
+        /// Son dessin est un film du catalogue servi : une entrée dont le
+        /// sticker a quitté le catalogue est ignorée à l'affichage.
+        case catalogue
     }
 
     public let kind: Kind
@@ -72,6 +77,31 @@ public nonisolated struct StickerUsageEntry: Codable, Hashable, Identifiable, Se
 
     public static func mee(_ sticker: MeeSticker) -> StickerUsageEntry {
         StickerUsageEntry(kind: .mee, value: sticker.id)
+    }
+
+    public static func catalogue(templateId: String) -> StickerUsageEntry {
+        StickerUsageEntry(kind: .catalogue, value: templateId)
+    }
+}
+
+extension StickerUsageEntry {
+    /// **Ce que les onglets Récents et Favoris de la FEUILLE savent dessiner.** Un sticker du catalogue Meeshy
+    /// se relit dans le panneau de l'app, pas ici ; un Mee, seulement là où l'hôte les sert. Sans ce tri, une
+    /// liste faite de ces seules entrées rendrait un onglet blanc au lieu de son état vide.
+    nonisolated static func drawnBySheet(_ entries: [StickerUsageEntry], hasMee: Bool) -> [StickerUsageEntry] {
+        entries.filter { $0.kind != .catalogue && (hasMee || $0.kind != .mee) }
+    }
+}
+
+/// **Une entrée lue sans jamais faire échouer la liste.** Une nature que ce
+/// binaire ne connaît pas — écrite par une version plus récente de l'app sur
+/// le même appareil — rend `nil` : elle est ignorée, et les autres entrées
+/// restent. Sans cela, UNE entrée inconnue vidait tous les récents.
+nonisolated struct StickerUsageStoredEntry: Decodable {
+    let entry: StickerUsageEntry?
+
+    init(from decoder: Decoder) throws {
+        entry = try? StickerUsageEntry(from: decoder)
     }
 }
 
@@ -223,9 +253,9 @@ public final class StickerUsageStore: ObservableObject {
     /// s'ouvre pas.
     private func decode(_ key: String) -> [StickerUsageEntry] {
         guard let data = defaults.data(forKey: key),
-              let liste = try? JSONDecoder().decode([StickerUsageEntry].self, from: data)
+              let liste = try? JSONDecoder().decode([StickerUsageStoredEntry].self, from: data)
         else { return [] }
-        return liste
+        return liste.compactMap(\.entry)
     }
 
     private func encode(_ liste: [StickerUsageEntry], forKey key: String) {

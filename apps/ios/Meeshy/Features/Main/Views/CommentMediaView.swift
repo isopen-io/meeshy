@@ -192,7 +192,7 @@ struct CommentMediaView: View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .fullScreenCover(isPresented: $showFullscreen) {
-                fullscreenViewer
+                fullscreenViewer.environment(\.kernelKeep, .publication())
             }
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
     }

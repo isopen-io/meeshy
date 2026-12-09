@@ -1,6 +1,7 @@
 import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
+import { stickerDisplaySide } from '@meeshy/shared/utils/sticker-size';
 
 import type { Attachment } from '@/lib/api/types';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -8,6 +9,9 @@ import { isMediaAbsent, noteMediaAbsent } from '@/lib/api/media-absent';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isMeeTemplate } from '@/lib/mee/template';
+import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
+import { useReaderLanguages } from '@/lib/view/use-reader';
+import type { StickerFusionView } from '@/lib/stickers/sticker-duos';
 import { coqueCourante } from '@/lib/native-shell';
 import {
   STICKER_EMOJI_GLYPH_SIZE,
@@ -18,6 +22,7 @@ import {
 } from '@/lib/view/message-body';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { useImpressionRef } from '@/lib/view/reading-telemetry';
+import { useViewportWidth } from '@/lib/view/use-viewport-width';
 import { META_TEXT_OPACITY, QUOTED_CARD_WIDTH } from '@/lib/reading-mode/metrics';
 import '@/styles/sticker-float.css';
 
@@ -49,6 +54,8 @@ import { QuoteRail } from './message-blocks';
 /** Le catalogue de Mee et Meo n'est chargé qu'au premier sticker qui le demande (#9034). */
 const MeeBubbleSticker = lazy(() => import('./mee-sticker-bubble'));
 
+const StickerFusion = lazy(() => import('./sticker-fusion'));
+
 const StickerSheet = lazy(() => import('./sticker-sheet').then((m) => ({ default: m.StickerSheet })));
 
 /** Un appui plus long que ceci est l'appui long du MENU du message, pas un toucher. */
@@ -66,6 +73,7 @@ export function StickerArtwork({
   side,
   interactive = true,
   senderName,
+  fusion,
 }: {
   readonly sticker: MessageSticker;
   readonly picture: Pick<Attachment, 'fileUrl'> | undefined;
@@ -73,10 +81,23 @@ export function StickerArtwork({
   readonly interactive?: boolean;
   /** L'expéditeur, nommé sur la fiche (#10703). */
   readonly senderName?: string | undefined;
+  /** Le sticker complète une moitié : il montre leur FUSION (#22853). */
+  readonly fusion?: StickerFusionView | undefined;
 }) {
-  const art = <StickerArt sticker={sticker} picture={picture} side={side} />;
+  const conversationWidth = useViewportWidth();
+  const shownSide = (fused: boolean): number => stickerDisplaySide({ fused, conversationWidth, unit: side }) || side;
+  const half = <StickerArt sticker={sticker} picture={picture} side={shownSide(false)} />;
+  const art =
+    fusion === undefined ? (
+      half
+    ) : (
+      <Suspense fallback={half}>
+        <StickerFusion view={fusion} side={shownSide(true)} fallback={half} />
+      </Suspense>
+    );
+  const shown = fusion === undefined ? sticker : { templateId: fusion.templateId };
   return interactive ? (
-    <StickerTouch sticker={sticker} picture={picture} senderName={senderName}>
+    <StickerTouch sticker={shown} picture={picture} senderName={senderName}>
       {art}
     </StickerTouch>
   ) : (
@@ -145,6 +166,7 @@ function StickerArt({
   readonly side: number;
 }) {
   const alt = stickerAltOf(sticker);
+  const { languages: readerLanguages } = useReaderLanguages();
   const hasTemplate = sticker.templateId !== undefined && sticker.templateId !== '';
 
   if (!hasTemplate && sticker.emoji !== undefined && sticker.emoji !== '') {
@@ -161,7 +183,45 @@ function StickerArt({
       </Suspense>
     );
   }
+  const catalogueAsset = catalogueAssetOfTemplate(sticker.templateId, readerLanguages);
+  if (catalogueAsset !== null) {
+    return <CatalogueBubbleSticker asset={catalogueAsset} sticker={sticker} picture={picture} side={side} alt={alt} />;
+  }
   return <StickerPicture sticker={sticker} picture={picture} side={side} alt={alt} />;
+}
+
+/**
+ * UN STICKER DU CATALOGUE (#22809) — servi par son SVG animé, à la taille de
+ * la bulle et sans flou ; l'image jointe le remplace si le SVG manque (un
+ * binaire plus ancien que le gabarit, un réseau coupé).
+ */
+function CatalogueBubbleSticker({
+  asset,
+  sticker,
+  picture,
+  side,
+  alt,
+}: {
+  readonly asset: string;
+  readonly sticker: MessageSticker;
+  readonly picture: Pick<Attachment, 'fileUrl'> | undefined;
+  readonly side: number;
+  readonly alt: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <StickerPicture sticker={sticker} picture={picture} side={side} alt={alt} />;
+  return (
+    <img
+      data-catalogue-bubble
+      alt={alt}
+      width={side}
+      height={side}
+      decoding="async"
+      style={{ objectFit: 'contain', maxWidth: '100%', height: 'auto' }}
+      src={asset}
+      onError={() => setBroken(true)}
+    />
+  );
 }
 
 function StickerPicture({

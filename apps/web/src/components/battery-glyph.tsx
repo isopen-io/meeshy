@@ -1,3 +1,4 @@
+import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 import { BATTERY_TONE_COLOR as TONE_INK, type BatteryTone } from '@/lib/battery/battery-tone';
 
 /**
@@ -8,7 +9,7 @@ import { BATTERY_TONE_COLOR as TONE_INK, type BatteryTone } from '@/lib/battery/
  */
 
 /** Sous cette taille d'avatar, l'icône ne se lirait plus : elle ne se pose pas, l'avatar la DIT quand même. */
-export const AVATAR_BATTERY_MIN_SIZE = 24;
+export const AVATAR_BATTERY_MIN_SIZE = AVATAR_ADORNMENT_LAW.battery.minAvatar;
 
 /** Sous cette largeur dessinée, le chiffre ne se lirait plus : l'icône garde son remplissage, sans chiffre. */
 export const BATTERY_LEVEL_MIN_WIDTH = 22;
@@ -17,26 +18,32 @@ export const BATTERY_LEVEL_MIN_WIDTH = 22;
  * **L'ICÔNE BATTERIE SUR L'AVATAR** (#14147, spec 2026-12-06 § 3) — EN HAUT À GAUCHE (côté début de ligne), posée
  * par-dessus l'avatar : la présence garde le bas côté fin de ligne, le niveau de cercle le bas côté début. Le chiffre
  * du niveau s'écrit DANS l'icône quand elle est assez grande. Cachée hors épisode (l'hôte ne la pose que si un état
- * est servi).
+ * est servi). Sa taille et sa place sont celles de la loi partagée (#22621), lues sur l'EMPREINTE de l'avatar.
  */
-export function AvatarBatteryBadge({ badge, size }: { readonly badge: { readonly tone: BatteryTone; readonly level: number; readonly charging: boolean }; readonly size: number }) {
-  if (size < AVATAR_BATTERY_MIN_SIZE) return null;
-  const width = Math.max(16, Math.round(size * 0.46));
+export function AvatarBatteryBadge({
+  badge,
+  size,
+}: {
+  readonly badge: { readonly tone: BatteryTone; readonly level: number; readonly charging: boolean };
+  readonly size: number;
+}) {
+  const { battery } = resolveAvatarAdornments({ nominal: size });
+  if (!battery.drawn) return null;
   return (
     <span
       data-avatar-battery={badge.tone}
       aria-hidden="true"
       className="pointer-events-none absolute grid place-items-center rounded-chip"
       style={{
-        top: -Math.round(size * 0.04),
-        insetInlineStart: -Math.round(size * 0.1),
+        top: Math.round(battery.offset.y),
+        insetInlineStart: Math.round(battery.offset.x),
         padding: '2px 3px',
         background: 'var(--color-ios-surface)',
         boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-ios-ink-3) 30%, transparent)',
         color: 'var(--color-ios-ink)',
       }}
     >
-      <BatteryGlyph level={badge.level} tone={badge.tone} charging={badge.charging} width={width} showLevel />
+      <BatteryGlyph level={badge.level} tone={badge.tone} charging={badge.charging} width={Math.round(battery.iconWidth)} showLevel={battery.showsLevel} />
     </span>
   );
 }

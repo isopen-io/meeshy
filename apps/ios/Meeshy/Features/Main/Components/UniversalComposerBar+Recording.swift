@@ -53,32 +53,21 @@ extension UniversalComposerBar {
                     .padding(.vertical, MeeshySpacing.md)
                     .lineLimit(textLineRange)
                     .font(.callout)
-                    // **La touche RETOUR ENVOIE, et elle porte l'accent**
+                    // **La touche RETOUR ENVOIE, toujours, et elle porte l'accent**
                     //
-                    // `.submitLabel(.send)` remplace « retour » par « envoi » et
-                    // fait peindre au système sa touche PROÉMINENTE — celle qui
-                    // prend la couleur de teinte plutôt que le gris des autres.
-                    // `.tint` la fixe à l'accent de la conversation, le MÊME que
-                    // le bouton d'envoi rond douze points plus loin : deux
-                    // chemins vers le même geste ne doivent pas avoir deux
-                    // couleurs.
-                    // AU-DELÀ DE SEPT MOTS, la touche PASSE À LA LIGNE (#6537).
-                    // Le libellé suit la fonction : annoncer « envoi » sur une
-                    // touche qui insère un retour mentirait, et c'est le genre
-                    // de mensonge qu'on ne remarque qu'après avoir perdu un
-                    // paragraphe.
-                    .submitLabel(ComposerActionSlot.exceedsTextStickerLimit(text) ? .return : .send)
+                    // Il n'y a plus de bouton d'envoi dans la barre (retour
+                    // porteur 10) : Retour est LE geste d'envoi,
+                    // texte long compris — jamais un saut de ligne (un texte
+                    // multi-lignes reste possible par collage). `.submitLabel(.send)`
+                    // fait peindre au système sa touche PROÉMINENTE, `.tint` la
+                    // fixe à l'accent de la conversation.
+                    .submitLabel(.send)
                     .tint(servedAccent)
                     // `.onSubmit` est posé POUR les versions qui l'honorent sur
                     // un champ à axe vertical ; il ne suffit pas, et la règle
                     // ci-dessous dit pourquoi. Les deux chemins mènent au même
                     // `handleSend`, qui est idempotent sur un texte vide.
-                    .onSubmit {
-                        // Rien à envoyer au-delà de la borne : la touche y est
-                        // un saut de ligne, et `onSubmit` ne doit pas la doubler.
-                        guard !ComposerActionSlot.exceedsTextStickerLimit(text) else { return }
-                        handleSend()
-                    }
+                    .onSubmit { handleSend() }
                     // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne (iOS 17+, `onKeyPress` ;
                     // iOS 16 garde la règle du texte seule).
                     .modifier(HardwareReturnModifiers { literalNewlinePending = true })
@@ -95,22 +84,15 @@ extension UniversalComposerBar {
                         // La règle regarde ce que le champ observe toujours :
                         // son propre texte. Elle refuse un collage
                         // multi-lignes, dont l'envoi serait irréversible.
-                        // La BORNE se lit sur le texte d'AVANT la frappe : celui
-                        // d'après porte déjà le saut de ligne que la touche vient
-                        // d'insérer, et un retour ne fait pas un mot de plus —
-                        // mais lire `oldValue` dit sans ambiguïté ce que l'auteur
-                        // avait sous les yeux en appuyant (#6537).
-                        let passeALaLigne = ComposerActionSlot.exceedsTextStickerLimit(oldValue)
                         let literal = literalNewlinePending
                         literalNewlinePending = false
-                        if !passeALaLigne, ComposerReturnKey.submits(previous: oldValue, current: newValue, literalNewline: literal) {
+                        if ComposerReturnKey.submits(previous: oldValue, current: newValue, literalNewline: literal) {
                             // Le texte SANS son saut de ligne est poussé à
                             // l'hôte AVANT l'envoi : `onCustomSend` lit la
                             // source de l'hôte SYNCHRONEMENT, alors que la
                             // synchro `text` → `textBinding` est différée d'un
                             // tour de rendu — sans ça, l'hôte enverrait le
-                            // texte d'AVANT la frappe (même écart que
-                            // `sendQuickEmoji`).
+                            // texte d'AVANT la frappe (#5961).
                             let sansRetour = ComposerReturnKey.stripped(newValue)
                             text = sansRetour
                             textBinding?.wrappedValue = sansRetour

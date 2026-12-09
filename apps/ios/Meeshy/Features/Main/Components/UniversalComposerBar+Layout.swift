@@ -30,12 +30,6 @@ extension UniversalComposerBar {
             } else {
                 expandedComposer
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .offset(y: dragOffsetY)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { swipeDownChanged($0.translation) }
-                            .onEnded { swipeDownEnded($0.translation) }
-                    )
             }
         }
         .meeshyMotion(.rise, value: isMinimized)
@@ -48,34 +42,13 @@ extension UniversalComposerBar {
             isMinimized = startMinimized
             ownKeyboard.adopt(host: hostKeyboard)
         }
+        // Le fil cache le panneau comme le clavier (`KeyboardFirstScrollGate`).
+        .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
+        .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
+            if showAttachOptions { closeAttachMenu() }
+        }
+        .onDisappear { if showAttachOptions { ComposerAddPanelPresence.announce(isOpen: false) } }
         // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560).
-    }
-
-    /// Le glissé vers le bas (`ComposerSwipeDownLaw`), du verre comme de la rangée.
-    func swipeDownChanged(_ translation: CGSize) {
-        dragOffsetY = ComposerSwipeDownLaw.offset(for: translation)
-    }
-
-    /// Au-delà du seuil : ferme le clavier ou le panneau du (+), réduit la barre.
-    func swipeDownEnded(_ translation: CGSize) {
-        guard ComposerSwipeDownLaw.dismisses(translation) else {
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dragOffsetY = 0 }
-            return
-        }
-        isFocused = false
-        if showAttachOptions {
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showAttachOptions = false }
-        }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            if startMinimized { isMinimized = true }
-            dragOffsetY = 0
-        }
-        if startMinimized { onCollapse?() }
-    }
-
-    private func recordQuickEmojiFieldWidth(_ width: CGFloat) {
-        guard actionSlot == .quickEmoji, quickEmojiDrag == 0, quickEmojiHeld == 0 else { return }
-        quickEmojiFieldWidth = width
     }
 
     /// Clavier fermé, au moins un bouton d'air sous la barre (#11565).
@@ -97,9 +70,6 @@ extension UniversalComposerBar {
                 // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
                 // pose la barre de format AU-DESSUS de la rangée.
                 VStack(spacing: 0) {
-                    // La bande au-dessus du champ : mentions (#22484), emojis du texte (#22483), détail d'une protection (#22489).
-                    ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
-                                      mentions: mentionSource, onInsertEmoji: insertAtCaret)
                     if showsFormatBar {
                         ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
                             .padding(.horizontal, MeeshySpacing.md)
@@ -116,10 +86,8 @@ extension UniversalComposerBar {
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
                             .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
-                                if mentionSource != nil { ComposerMentionDoor(tint: iconTint) { insertAtCaret("@"); focusTextField() } }
+                                if mentionSource != nil { ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
                             }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { recordQuickEmojiFieldWidth($0) }
-                            .simultaneousGesture(TapGesture().onEnded { collapseQuickEmojiBand(after: .textTouched) })
                             .overlay {
                                 if showAttachOptions {
                                     Color.clear
@@ -128,9 +96,22 @@ extension UniversalComposerBar {
                                 }
                             }
 
-                        actionButton
+                        // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
+                        ComposerTrailingActions(
+                            items: ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
+                                                              isEditing: isEditMode && hasText, canSend: hasContent, keyboardShown: isFocused),
+                            sticker: shownSticker, tint: servedAccent, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: handleSend)
                     }
-                    .meeshyMotion(.rise, value: hasContent)
+                    .meeshyMotion(.rise, value: shownSticker?.sticker.id)
+                    // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
+                    // les récents comptent aussi dans la clé, sinon un sticker périmé resterait posé.
+                    .task(id: stickerKey) {
+                        if let delay = ComposerStickerSuggestion.delay(for: text) {
+                            do { try await Task.sleep(for: delay) } catch { return }
+                        }
+                        stickerPick = stickerSuggestion
+                    }
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.smPlus)
                 }
@@ -138,48 +119,24 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, recordedDuration: effectiveDuration,
-                                            onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording,
-                                            onSwipeChanged: swipeDownChanged, onSwipeEnded: swipeDownEnded))
+                                            onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording))
     }
 
-    private var expandedComposer: some View {
+    /// La barre au-dessus du panneau — zone d'attachement, bande, outils,
+    /// champ —, MESURÉE : la grande hauteur du panneau la laisse visible (#22694).
+    private var composerChrome: some View {
         VStack(spacing: 0) {
-            if startMinimized {
-                swipeHandle
-            }
-
             // Ce qui accompagne le message — réponse, édition, pièces
             // jointes, presse-papiers — vit DANS le verre (#8417).
             panelHeader
 
-            // Les rails qui s'ouvrent au-dessus de la barre d'outils gardent
-            // une marge avec le bord du verre (#7966) : leur propre
-            // `.padding(.horizontal, 8)` sur les côtés, celle-ci en haut.
-            if showEphemeralPicker {
-                ephemeralDurationPicker
-                    .padding(.top, Self.railTopInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Les effets du message s'ouvrent comme la durée éphémère : un
-            // petit panneau dans le verre, jamais une feuille (#7967).
-            if showEffectsPanel {
-                EffectsPickerView(
-                    flags: pendingEffects.flags,
-                    accent: servedAccent,
-                    muted: mutedColor,
-                    surface: railSurface
-                )
-                .padding(.horizontal, MeeshySpacing.sm)
-                .padding(.top, Self.railTopInset)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            if showPermanentEffectsPicker {
-                permanentEffectsInlinePicker
-                    .padding(.top, Self.railTopInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            // **Une seule bande au-dessus de la rangée d'outils** (#22692) : les options ouvertes d'un outil, les
+            // mentions (#22484), le détail d'une protection (#22489), les emojis
+            // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ni pendant une prise (loi 5).
+            ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
+                              recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
+                              mentions: mentionSource, emojisAtRest: emojiBandAtRest, engaged: isFocused || hasText,
+                              onInsertEmoji: insertAtCaret) { toolOptions }
 
             if !effectiveIsRecording {
                 topToolbar
@@ -204,14 +161,24 @@ extension UniversalComposerBar {
             }
 
             composerRow
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerChromeHeight = $0 }
+    }
+
+    private var expandedComposer: some View {
+        VStack(spacing: 0) {
+            composerChrome
 
             // Attachment carousel — slides up in the keyboard's place when
             // the (+) toggle is active. Sized to the last known keyboard
             // height so swapping keyboard <-> carousel keeps the input row
             // perfectly still.
             if showAttachOptions && !effectiveIsRecording {
+                let detents = attachmentPanelDetents
                 attachmentCarouselPanel
-                    .modifier(ComposerPanelFrame(resting: attachmentPanelHeight, yields: panelYieldsToHost))
+                    .modifier(ComposerPanelKeyboardSizedFrame(keyboard: ownKeyboard.observer(host: hostKeyboard), drag: panelDrag, detent: panelDetent,
+                                                              detents: detents, libraryExpansion: libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
+                                                              fieldFocused: panelFieldFocused, safeAreaBottom: hostInsets.bottom))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -263,7 +230,6 @@ extension UniversalComposerBar {
             }
             if focused {
                 onAnyInteraction?()
-                collapseQuickEmojiBand(after: .textTouched)
             }
             if focused && showAttachOptions {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
@@ -272,28 +238,9 @@ extension UniversalComposerBar {
             }
             onFocusChange?(focused)
         }
-        // Détection de langue en temps réel (Prisme Linguistique).
-        //
-        // `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence`
-        // dans le **même** `DispatchQueue.main.async` — observer la confiance
-        // seule suffit (elle change toujours en même temps que la langue).
-        // Évite un double-fire de `applyDetectedLanguage` par cycle de
-        // détection.
-        //
-        // Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`).
-        // Tant qu'aucune langue n'a atteint 86 %, le pill et la langue
-        // envoyée restent sur le défaut « fr ». À 10 mots, le détecteur se
-        // verrouille — la dernière langue à ≥ 86 % (ou « fr » si rien) est
-        // définitive pour ce message.
-        //
-        // Override manuel (menu) : prioritaire, propagé immédiatement
-        // (force=true) quelle que soit la confiance.
-        .adaptiveOnChange(of: textAnalyzer.languageConfidence) { _, _ in
-            applyDetectedLanguage()
-        }
-        .adaptiveOnChange(of: textAnalyzer.languageOverride?.code) { _, _ in
-            applyDetectedLanguage(force: true)
-        }
+        .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
+                                                    override: textAnalyzer.languageOverride?.code,
+                                                    apply: applyDetectedLanguage))
         .adaptiveOnChange(of: text) { oldValue, newValue in
             caretFollowsWrite(newValue)
             onAnyInteraction?()
@@ -312,10 +259,8 @@ extension UniversalComposerBar {
                     onLanguageChange?(defaultLanguage)
                 }
             }
-            onTextChange?(newValue)
-            if let binding = textBinding, binding.wrappedValue != newValue {
-                binding.wrappedValue = newValue
-            }
+            onTextChange?(text)
+            ComposerFieldAfterSend.align(textBinding, to: text)
             if isFocused && !typeWave {
                 typeWave = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -329,33 +274,13 @@ extension UniversalComposerBar {
             guard let newValue, newValue != text else { return }
             text = newValue
         }
-        .sheet(isPresented: $textAnalyzer.showLanguagePicker) {
-            LanguagePickerSheet(
-                style: isDark ? .dark : .light,
-                onSelect: { lang in
-                    let detected = DetectedLanguage.find(code: lang.id) ??
-                        DetectedLanguage(id: lang.id, code: lang.id, flag: lang.flag, name: lang.name)
-                    textAnalyzer.lockToLanguage(detected)
-                    currentLanguage = detected.code
-                    onLanguageChange?(detected.code)
-                },
-                onDismiss: { textAnalyzer.showLanguagePicker = false }
-            )
-        }
-        // **Les dix cadres à mots, ouverts par un appui long sur la pastille**
-        // (#5326). La feuille est montée ICI, sur la barre, et pas chez l'hôte :
-        // le texte qu'elle rend est celui du champ, qui vit dans la barre.
-        // Chez l'hôte, elle aurait relu un binding et se serait redessinée un
-        // tour de run loop plus tard que la frappe.
-        .sheet(isPresented: $showTextStickerSheet) {
-            ComposerTextStickerSheet(
-                text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                accentColor: servedAccentHex,
-                onPick: { gabarit in sendTextSticker(gabarit) }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
+        .modifier(ComposerBarSheets(
+            languagePicker: $textAnalyzer.showLanguagePicker, textStickers: $showTextStickerSheet, isDark: isDark,
+            text: text, accentColor: servedAccentHex, onSendTextSticker: sendTextSticker) { detected in
+                textAnalyzer.lockToLanguage(detected)
+                currentLanguage = detected.code
+                onLanguageChange?(detected.code)
+            })
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
                 text += emoji
@@ -398,6 +323,31 @@ extension UniversalComposerBar {
         }
     }
 
+    /// Un outil a ses options ouvertes dans la bande.
+    var toolOptionsOpen: Bool {
+        showEphemeralPicker || showEffectsPanel || showPermanentEffectsPicker
+    }
+
+    /// Les options des outils — la durée de l'éphémère, les effets d'un
+    /// message (#7967), les effets permanents — en petits panneaux dans le
+    /// verre, jamais une feuille, avec la marge des rails (#7966).
+    @ViewBuilder
+    var toolOptions: some View {
+        VStack(spacing: 0) {
+            if showEphemeralPicker {
+                ephemeralDurationPicker
+            }
+            if showEffectsPanel {
+                EffectsPickerView(flags: pendingEffects.flags, accent: servedAccent, muted: mutedColor, surface: railSurface)
+                    .padding(.horizontal, MeeshySpacing.sm)
+            }
+            if showPermanentEffectsPicker {
+                permanentEffectsInlinePicker
+            }
+        }
+        .padding(.top, Self.railTopInset)
+    }
+
     static let bannerShape = RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
 
     // ========================================================================
@@ -437,5 +387,31 @@ struct ComposerBarTriggers: ViewModifier {
                 attachments.wrappedValue = false
                 onAttachments()
             }
+    }
+}
+
+/// **La détection de langue en temps réel** (Prisme Linguistique).
+///
+/// `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence` dans
+/// le **même** `DispatchQueue.main.async` — observer la confiance seule suffit
+/// (elle change toujours en même temps que la langue), sans double-fire de
+/// `applyDetectedLanguage` par cycle de détection.
+///
+/// Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`). Tant
+/// qu'aucune langue n'a atteint 86 %, le pill et la langue envoyée restent sur
+/// le défaut « fr ». À 10 mots, le détecteur se verrouille — la dernière langue
+/// à ≥ 86 % (ou « fr » si rien) est définitive pour ce message.
+///
+/// Override manuel (menu) : prioritaire, propagé immédiatement (`force`)
+/// quelle que soit la confiance.
+struct ComposerLanguageDetectionTriggers: ViewModifier {
+    let confidence: Double
+    let override: String?
+    let apply: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: confidence) { _, _ in apply(false) }
+            .adaptiveOnChange(of: override) { _, _ in apply(true) }
     }
 }

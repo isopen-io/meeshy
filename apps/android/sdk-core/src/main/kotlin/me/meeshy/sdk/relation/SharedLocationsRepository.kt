@@ -25,6 +25,7 @@ import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.relation.SharedLocation
 import me.meeshy.sdk.model.relation.SharedLocationBounds
 import me.meeshy.sdk.model.relation.SharedLocationEndedEvent
+import me.meeshy.sdk.model.relation.SharedLocationEndings
 import me.meeshy.sdk.model.relation.SharedLocationEntry
 import me.meeshy.sdk.model.relation.SharedLocationsState
 import me.meeshy.sdk.net.NetworkResult
@@ -41,8 +42,18 @@ interface SharedLocationsGateway {
     /** Par personne, la position servie et son échéance ; jamais rien de plus précis que ce que l'émetteur m'a donné. */
     val byUser: StateFlow<Map<String, SharedLocationEntry>>
 
-    /** `GET /relations/locations?bbox=` : fait foi dans [bounds] (`null` = toute la carte). Une panne ne change rien. */
-    suspend fun catchUp(bounds: SharedLocationBounds?)
+    /**
+     * Les partages qui viennent de finir (#22679, iso `SharedLocationEndingsLog`) : un journal par magasin, donc par compte,
+     * qui le suit dès sa naissance, carte ouverte ou non. Qui et depuis quand, jamais une position ; il oublie après la plus
+     * longue durée d'un partage, et au changement de compte.
+     */
+    val endings: StateFlow<SharedLocationEndings>
+
+    /**
+     * `GET /relations/locations?bbox=` : fait foi dans [bounds] (`null` = toute la carte). Une panne ne change rien, mais
+     * elle se DIT : `false` quand rien n'a été servi, pour que la carte lève l'échec de sa couche Personnes (#22678).
+     */
+    suspend fun catchUp(bounds: SharedLocationBounds?): Boolean
 }
 
 /** Les flux qui nourrissent le magasin — isolés pour que les tests les pilotent à la main. */
@@ -95,6 +106,8 @@ class SharedLocationsRepository internal constructor(
     private val state = MutableStateFlow(SharedLocationsState())
     private val _byUser = MutableStateFlow<Map<String, SharedLocationEntry>>(emptyMap())
     override val byUser: StateFlow<Map<String, SharedLocationEntry>> = _byUser.asStateFlow()
+    private val _endings = MutableStateFlow(SharedLocationEndings())
+    override val endings: StateFlow<SharedLocationEndings> = _endings.asStateFlow()
 
     init {
         scope.launch { sources.changed.collect { location -> reduce { it.receive(location, sources.viewerId(), now()) } } }
@@ -111,23 +124,29 @@ class SharedLocationsRepository internal constructor(
         }
     }
 
-    override suspend fun catchUp(bounds: SharedLocationBounds?) {
+    override suspend fun catchUp(bounds: SharedLocationBounds?): Boolean {
         val viewer = sources.viewerId()
         val mark = state.value.mark
-        val items = sources.snapshot(bounds) ?: return
-        if (sources.viewerId() != viewer) return
+        val items = sources.snapshot(bounds) ?: return false
+        if (sources.viewerId() != viewer) return true
         reduce { it.reconcile(items, mark, bounds, viewer, now()) }
+        return true
     }
 
     override suspend fun clear() {
-        reduce { SharedLocationsState(arrivals = it.arrivals) }
+        reduce(journals = false) { SharedLocationsState(arrivals = it.arrivals) }
+        _endings.value = SharedLocationEndings()
     }
 
-    private fun reduce(transition: (SharedLocationsState) -> SharedLocationsState) {
+    private fun reduce(journals: Boolean = true, transition: (SharedLocationsState) -> SharedLocationsState) {
         synchronized(state) {
-            val next = transition(state.value)
+            val previous = state.value
+            val next = transition(previous)
             state.value = next
             _byUser.value = next.byUser
+            if (journals) {
+                _endings.value = _endings.value.advancing(previous.byUser, next.byUser, now())
+            }
         }
     }
 }

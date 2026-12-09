@@ -312,6 +312,13 @@ public enum SharePlanner {
         return .file
     }
 
+    /// Une pièce venue d'une autre app s'enregistre dans Photos quand elle n'y
+    /// porte que des images et des vidéos (#22723) — un son ou un fichier n'y a
+    /// pas de place. Le plafond de publication ne la retient pas.
+    private static func savableToPhotos(_ media: [ShareMedia]) -> Bool {
+        !media.isEmpty && media.allSatisfy { [.image, .video].contains(family(of: $0)) }
+    }
+
     /// Visuels homogènes, ou sons seuls (D13) ; jamais un fichier.
     private static func publicationOffer(_ media: [ShareMedia]) -> Offer {
         let families = media.map(family(of:))
@@ -434,7 +441,10 @@ public enum SharePlanner {
         case .link:
             return sendDraft(.plain(.send, .caption, .publishPost, .publishStory, .studio, .copyLink, .shareOut), caption: .messageText)
         case .media(let media, _):
-            let offer = Offer.merged(.plain(.send, .caption), media.count > 1 ? .plain(.reorder, .grouping) : .none, publicationOffer(media))
+            let offer = Offer.merged(
+                .plain(.send, .caption), media.count > 1 ? .plain(.reorder, .grouping) : .none,
+                publicationOffer(media), savableToPhotos(media) ? .plain(.save) : .none
+            )
             return sendDraft(offer, caption: .messageText, media: media)
         case .piece(let message, let attachmentId):
             return pieceDraft(message: message, attachmentId: attachmentId)

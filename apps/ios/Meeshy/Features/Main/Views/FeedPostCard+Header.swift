@@ -202,7 +202,7 @@ extension FeedPostCard {
                 if !PendingPublicationMarker.isPending(postId: post.id) {
                     FeedPostOnlineMenuItems(
                         post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers,
-                        imagerAction: imagerAction, requestSaveMedia: requestSaveMedia,
+                        imagerAction: imagerAction, requestSaveMedia: requestSaveMedia, saveCoordinator: mediaSaveCoordinator,
                         showViewers: { showViewersSheet = true },
                         onShare: onShare, onBookmark: onBookmark, onPin: onPin, onEdit: onEdit
                     )
@@ -242,6 +242,7 @@ struct FeedPostOnlineMenuItems: View {
     let canListViewers: Bool
     let imagerAction: (() -> Void)?
     let requestSaveMedia: () -> Void
+    let saveCoordinator: MediaSaveCoordinator
     let showViewers: () -> Void
     var onShare: ((String) -> Void)?
     var onBookmark: ((String) -> Void)?
@@ -267,7 +268,8 @@ struct FeedPostOnlineMenuItems: View {
                 onBookmark?(post.id)
                 HapticFeedback.light()
             },
-            imager: imagerAction
+            imager: imagerAction,
+            keepInKernel: PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)
         )
         if canListViewers {
             PublicationViewersMenuButton(action: showViewers)

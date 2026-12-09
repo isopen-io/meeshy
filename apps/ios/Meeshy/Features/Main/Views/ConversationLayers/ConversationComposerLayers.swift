@@ -69,6 +69,8 @@ struct ConversationComposerPickers: ViewModifier {
     let onFileImport: (Result<[URL], Error>) -> Void
     let onCapture: (CameraResult) -> Void
     let onLocation: (SharedPlace) -> Void
+    /// L'onglet Position EN LIGNE envoie aussitôt (retour porteur 27) ; la feuille garde la tuile dans la zone.
+    let onLocationSend: (SharedPlace) -> Void
     let onContact: (CNContact) -> Void
     let onPhotos: ([PhotosPickerItem]) -> Void
     let poll: PollComposeContext
@@ -76,10 +78,15 @@ struct ConversationComposerPickers: ViewModifier {
     /// conversation posée, et seulement par la conversation qu'elle vise.
     let door: ConversationComposerDoorRequest?
     let conversationId: String
+    /// Retire de la zone les pièces venues d'un média Meeshy (second toucher sur sa tuile, #22448).
+    let onRemoveSourcePiece: (String) -> Void
     @Environment(\.routerCommands) var routerCommands
 
     func body(content: Content) -> some View {
         content
+            .environment(\.composerDrawerPages, drawerPages)
+            .environment(\.composerSourcePieces, ComposerSourcePieces(attached: composerState.attachedSourcePieceKeys,
+                                                                       remove: onRemoveSourcePiece))
             .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -109,11 +116,6 @@ struct ConversationComposerPickers: ViewModifier {
             .sheet(isPresented: $composerState.showPollComposer) {
                 PollComposeSheet(context: poll, accentColor: accentColor)
             }
-            .sheet(isPresented: $composerState.showSourcesSheet,
-                   onDismiss: { composerState.attachmentSheetOnScreen = false }) {
-                SourcesSheet { urls in onFileImport(.success(urls)) }
-                    .onAppear { composerState.attachmentSheetOnScreen = true }
-            }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
                 onPhotos(items)
             }
@@ -121,6 +123,28 @@ struct ConversationComposerPickers: ViewModifier {
             .adaptiveOnChange(of: filePicker) { _, request in
                 if request != nil { Task { await openRequestedFilePicker() } }
             }
+    }
+
+    /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
+    /// sous la barre, le sondage et la carte compris (écran P5, #22112).
+    private var drawerPages: ComposerDrawerInlinePages {
+        ComposerDrawerInlinePages(page: { [composerState = $composerState] tab in
+            guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
+            switch tab {
+            case .contact:
+                return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
+                                                                  onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
+            case .meeshy:
+                return ComposerBarSlot.erase(SourcesSheet(
+                    onPick: { onFileImport(.success($0)) },
+                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
+            case .poll:
+                return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
+            case .location:
+                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) })
+            case .recents, .gallery, .files, .stickers, .emoji: return nil
+            }
+        }, onContact: onContact, served: ComposerDrawerInlinePages.conversationTabs)
     }
 
     /// Consommée à l'ouverture ET à chaud (la directe déjà à l'écran ne se recrée pas) : une seule fois, par la seule
@@ -152,6 +176,9 @@ struct ConversationComposerPickers: ViewModifier {
 struct ConversationComposerStickerSheet: ViewModifier {
     @Binding var composerState: ConversationComposerState
     let accentColor: String
+    /// Ce que le catalogue de la feuille lit de la conversation (#22810). Posé ICI, autour du composer entier :
+    /// la feuille de la barre du haut et l'onglet Stickers du tiroir le reçoivent tous deux.
+    var catalogue: StickerCatalogueContext? = nil
     let onChoice: (StickerSheetChoice) -> Void
 
     func body(content: Content) -> some View {
@@ -161,6 +188,7 @@ struct ConversationComposerStickerSheet: ViewModifier {
                 onChoice(choice)
             }, accentColor: accentColor)
         }
+        .environment(\.stickerCatalogueContext, catalogue)
     }
 }
 

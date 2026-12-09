@@ -171,7 +171,7 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // colonne montent les briques du chrome plein écran de MeeshyUI
         // (`FullscreenCloseButton`, `FullscreenMoreMenu`, `FullscreenActionButton`),
         // qui portent LEURS glyphes figés dans leur disque.
-        "Features/Main/Views/ConversationMediaGalleryView+Pages.swift",
+        "Features/Main/Views/ConversationMediaGalleryView+PagesVideo.swift",
         // #9736 — RELOCALISATION pure : la tuile d'une pièce en attente quitte
         // `ConversationView+ComposerAttachments.swift` pour le composant que
         // le message et les commentaires montent ensemble. Ses glyphes figés
@@ -728,9 +728,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         EmojiSite(file: "Features/Stories/Views/StoryReactionFlightView.swift",
                   head: "Text(flight.emoji)",
                   marker: ".font(MeeshyFont.emoji(MeeshyFont.displaySize))"),
-        EmojiSite(file: "Features/Main/Components/UniversalComposerBar+Send.swift",
-                  head: "Text(emoji)",
-                  marker: ".font(MeeshyFont.emoji(QuickEmojiGrid.emojiSize))"),
         EmojiSite(file: "Features/Main/Views/ConversationAnimatedBackground.swift",
                   head: "Text(flags[i])",
                   marker: ".font(MeeshyFont.emoji(24))"),

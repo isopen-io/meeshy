@@ -569,6 +569,14 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
+  'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
+  'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },
+  // La table des combinaisons des packs de stickers publiés (#22861) : `StickerCombinationCenter` la lira à côté de
+  // `combinations.json` pour afficher dans le fil iOS la fusion d'un pack de créateur.
+  'StickerCombinationsEndpoint.root': { issue: 22861, reason: 'GET /sticker-combinations — la table des combinaisons des packs publiés, servie avant sa lecture par le fil iOS' },
+  // La clé KLIPY de la plateforme (#22989) : l'onglet GIF d'iOS la lira pour chercher chez KLIPY (#22998).
+  'IntegrationsEndpoint.root': { issue: 22998, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // Les entrées d'un lien de communauté (#19429, besoin #19290) : la fiche iOS `Lien-Communaute` les lira.
   'CommunitiesEndpoint.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
   // Routes déjà servies par cette branche (#19375, #19394, chantier #18857), dont l'énumération Swift n'avait pas été régénérée.
@@ -621,11 +629,18 @@ const PENDING_CLIENT_ENTRIES = {
   'MeEndpoint.sosSettings': { issue: 21115, reason: 'GET · PUT /me/sos/settings — Proches désignés pour l’escalade et code d’annulation (lot client iOS)' },
   'RelationsEndpoint.sos': { issue: 14148, reason: 'GET /relations/sos — lire les SOS en cours reçus de ses Sangs (lot client iOS)' },
   'RelationsEndpoint.byUserIdSosAck': { issue: 14148, reason: 'POST /relations/:userId/sos/ack — accuser un SOS reçu, « Je l’ai vu » ou « J’arrive » (lot client iOS)' },
+  // « Mes contenus » (#19398, passerelle `34ae83d847`, adresses régénérées `9cd01090e5`) : la passerelle sert les
+  // trois comptes avant que les tuiles iOS de la face Actions (#18590, posées sans chiffre) ne les lisent.
+  'UsersEndpoint.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — les comptes des tuiles « Mes contenus » de la face Actions (iOS)' },
+  // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » d'iOS (#22740).
+  'DirectoryEndpoint.friendRequestsByIdRemind': { issue: 22740, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client iOS)' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
 // présentée, `GameService.acknowledgePhotoMomentsPresented`).
-const BASELINE_DEAD_ENTRIES = 324;
+// 324 -> 323 (#22878) : `AttachmentsEndpoint.signedByTokenByWildcard` gagne son appelant iOS
+// (`ComposerFileAddress.signedURLMarker` le dérive, au lieu de dupliquer la route en littéral à la main).
+const BASELINE_DEAD_ENTRIES = 323;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

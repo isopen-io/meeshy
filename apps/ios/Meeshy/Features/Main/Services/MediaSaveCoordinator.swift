@@ -30,13 +30,17 @@ struct MediaSaveRequest: Identifiable, Equatable {
     /// L'auteur d'une œuvre COMPOSÉE, que la marque nomme (« "" » = inconnu :
     /// aucun nom). `nil` = l'œuvre de l'utilisateur connecté lui-même.
     let authorUsername: String?
+    /// Le type MIME de la pièce, quand le point d'entrée le connaît — ce que le
+    /// Kernel range sous sa catégorie (#22453).
+    let mimeType: String?
 
     init(kind: AttachmentKind,
          origin: MediaOrigin,
          remoteURLString: String,
          suggestedFileName: String? = nil,
          attachmentId: String? = nil,
-         authorUsername: String? = nil) {
+         authorUsername: String? = nil,
+         mimeType: String? = nil) {
         self.id = UUID()
         self.kind = kind
         self.origin = origin
@@ -44,6 +48,7 @@ struct MediaSaveRequest: Identifiable, Equatable {
         self.suggestedFileName = suggestedFileName
         self.attachmentId = attachmentId
         self.authorUsername = authorUsername
+        self.mimeType = mimeType
     }
 
     var destinations: [MediaSaveDestination] {
@@ -150,6 +155,13 @@ final class MediaSaveCoordinator: ObservableObject {
     @Published var shareURL: URL?
     @Published private(set) var isProcessing = false
     @Published private(set) var lastOutcome: Outcome?
+    /// Non-nil quand la feuille « Ajouter au Kernel » doit s'afficher (#22453) :
+    /// les médias, résolus par le MÊME résolveur qu'« Enregistrer », en mémoire.
+    @Published var kernelBatch: KernelKeepBatch?
+    /// Non-nil quand une publication à plusieurs médias demande « toute la
+    /// publication ou ce média » (G4, #22451).
+    @Published var pendingKernelChoice: PublicationKernelKeep?
+    var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
     ///
@@ -208,6 +220,115 @@ final class MediaSaveCoordinator: ObservableObject {
         activeRequest = nil
         pendingRequest = nil
         Task { await pick(.photoLibrary, request: request) }
+    }
+
+    /// **« Ajouter au Kernel »** (#22453) — même portillon, même résolveur
+    /// qu'« Enregistrer ». Le fichier est PROJETÉ en mémoire (jamais copié), la
+    /// feuille le scelle part par part ; au-delà de ce qu'accepte la passerelle,
+    /// le refus se dit avant toute lecture. Le temporaire que le résolveur a posé
+    /// lui-même ne reste pas en clair dans `tmp` ; un fichier du cache, si.
+    func keepInKernel(_ request: MediaSaveRequest, source: KernelKeepSource) async {
+        await keepInKernel([request], source: source)
+    }
+
+    /// Plusieurs médias d'un coup (une publication entière, une story) : tous
+    /// préparés, ou aucun — un média trop lourd ou injoignable se dit, et la
+    /// feuille ne s'ouvre pas sur une publication amputée en silence. Seul
+    /// chaque média est borné, jamais leur total : chacun est PROJETÉ depuis
+    /// son fichier, et la feuille les scelle un à un, une part à la fois — une
+    /// publication à plusieurs vidéos se garde donc entière.
+    func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource) async {
+        guard !isProcessing, kernelBatch == nil, !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        var items: [KernelIncoming] = []
+        for request in requests {
+            switch await kernelIncoming(for: request, source: source) {
+            case .success(let incoming): items.append(incoming)
+            case .failure(let message):
+                lastOutcome = .failed(message)
+                return
+            }
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    /// **G5 (#22800) : des médias de la Galerie du panneau**, déjà lus par
+    /// PhotoKit. Tous prêts ou aucun, comme une publication ; la copie
+    /// temporaire d'une vidéo ne reste pas en clair dans `tmp`, même en échec.
+    func keepInKernel(galleryAssets assets: [RecentMediaAsset]) async {
+        guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else {
+            return RecentMediaAsset.discardTemporaryCopies(assets)
+        }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        let now = Date()
+        let prepared = assets.map { Self.galleryIncoming($0, at: now) }
+        let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
+        if let failure = prepared.lazy.compactMap({ if case .failure(let message) = $0 { message } else { nil } }).first {
+            lastOutcome = .failed(failure)
+            return
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    private static func galleryIncoming(_ asset: RecentMediaAsset, at date: Date) -> KernelPreparation {
+        switch asset.payload {
+        case .imageData(let data):
+            guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .failure(KernelKeepCopy.tooLarge) }
+            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date))
+        case .video(let file):
+            defer { FileManager.default.removeItemLogging(at: file, context: "media-save kernel gallery temporary cleanup") }
+            do {
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
+                let data = try Data(contentsOf: file, options: .alwaysMapped)
+                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date))
+            } catch {
+                return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            }
+        }
+    }
+
+    /// G4 : la publication entière ou le média affiché.
+    func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
+        pendingKernelChoice = nil
+        await keepInKernel(keep.requests(for: choice), source: .publication)
+    }
+
+    /// **G4, le site unique** : une publication à plusieurs médias dont on sait
+    /// lequel est montré demande « toute la publication ou ce média » ; sinon
+    /// elle se garde entière, sans question.
+    func keepOrAsk(_ keep: PublicationKernelKeep) {
+        guard !keep.asksFirst else { return askWhatToKeep(keep) }
+        Task { await keepInKernel(choice: .whole, of: keep) }
+    }
+
+    func askWhatToKeep(_ keep: PublicationKernelKeep) {
+        guard mayLeave(nil) else { return }
+        lastOutcome = nil
+        pendingKernelChoice = keep
+    }
+
+    private enum KernelPreparation {
+        case success(KernelIncoming)
+        case failure(String)
+    }
+
+    private func kernelIncoming(for request: MediaSaveRequest, source: KernelKeepSource) async -> KernelPreparation {
+        do {
+            let file = try await resolver.resolveLocalFile(for: request)
+            defer { AttachmentMediaSaveResolver.discardOwnedTemporary(file) }
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
+            let data = try Data(contentsOf: file, options: .mappedIfSafe)
+            return .success(KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension,
+                                                            source: source, at: Date()))
+        } catch {
+            return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+        }
     }
 
     nonisolated static func savesStraightToAlbum(_ kind: AttachmentKind) -> Bool {
@@ -401,6 +522,22 @@ final class MediaSaveCoordinator: ObservableObject {
 /// familles sans cache typé (documents, archives…). Miroir des chemins
 /// historiques `AttachmentDownloader` / `DocumentViewerView.saveDocument`.
 struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
+    /// Le préfixe des temporaires que CE résolveur pose dans `tmp` — les seuls
+    /// fichiers qu'un appelant a le droit de supprimer après lecture.
+    nonisolated static let ownedTemporaryPrefix = "media-save-dl-"
+
+    nonisolated static func isOwnedTemporary(_ url: URL) -> Bool {
+        url.isFileURL
+            && url.lastPathComponent.hasPrefix(ownedTemporaryPrefix)
+            && url.deletingLastPathComponent().standardizedFileURL.path
+                == FileManager.default.temporaryDirectory.standardizedFileURL.path
+    }
+
+    nonisolated static func discardOwnedTemporary(_ url: URL) {
+        guard isOwnedTemporary(url) else { return }
+        FileManager.default.removeItemLogging(at: url, context: "media-save kernel temporary cleanup")
+    }
+
     func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL {
         let raw = request.remoteURLString
         if raw.hasPrefix("file://") {
@@ -424,7 +561,7 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
             let (tempURL, _) = try await URLSession.shared.download(from: resolved)
             let suffix = resolved.pathExtension.isEmpty ? "" : ".\(resolved.pathExtension)"
             let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("media-save-dl-\(UUID().uuidString)\(suffix)")
+                .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
             try FileManager.default.moveItem(at: tempURL, to: destination)
             return destination
         }
@@ -466,7 +603,7 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         }
         let suffix = ext.isEmpty ? "" : ".\(ext)"
         let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("media-save-dl-\(UUID().uuidString)\(suffix)")
+            .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
         try data.write(to: destination)
         return destination
     }

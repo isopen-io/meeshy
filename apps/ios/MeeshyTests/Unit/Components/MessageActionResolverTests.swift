@@ -1082,7 +1082,7 @@ final class MessageExitOfferTests: XCTestCase {
     /// une requête d'enregistrement lui-même : tous passent par le transport.
     func test_conversationSurfaces_neverExitWithoutTheTransport() throws {
         for path in ["Views/ConversationView.swift", "Views/ConversationView+MessageRow.swift",
-                     "Components/MessageOverlayMenu.swift",
+                     "Components/MessageOverlayMenu.swift", "Components/MessageOverlayMenu+PrimaryActions.swift",
                      "Components/MessageMoreSheet.swift", "Views/ConversationView+MessageSheets.swift",
                      "Views/ConversationView+OverlayMenu.swift", "Views/ConversationView+MessageListLayer.swift"] {
             let code = try source(path)
@@ -1142,6 +1142,8 @@ final class MessageExitOfferTests: XCTestCase {
             "Views/PostDetailView.swift": 1, "Views/ReelFeedCard.swift": 1,
             "Views/ReelsPlayerView.swift": 1, "Views/FeedPostCard.swift": 1,
             "Components/ContentCard/ContentLinkCard.swift": 1,  // contenu d'une publication PARTAGÉE, pas de conversation
+            "Views/MeeshySendSheet.swift": 1,  // repli « Enregistrer » de la fiche Meeshy : une publication, pas une conversation (fc2d464973)
+            "Features/Stories/Views/StoryViewerSheets.swift": 1,  // « Ajouter au Kernel » d'une story : une story est une publication (#22451, G4)
         ]
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -1156,7 +1158,9 @@ final class MessageExitOfferTests: XCTestCase {
         for file in files {
             let code = AppSourceGuard.stripComments(try String(contentsOf: file, encoding: .utf8))
                 .components(separatedBy: .whitespacesAndNewlines).joined()
-            let name = file.path.replacingOccurrences(of: prefix, with: "")
+            let name = file.path.hasPrefix(prefix)
+                ? String(file.path.dropFirst(prefix.count))
+                : file.path.components(separatedBy: "/apps/ios/Meeshy/").last ?? file.path
             let posed = code.components(separatedBy: "contentExitGate(.open)").count - 1
                 + code.components(separatedBy: "contentExitGate(ContentExitGate.open)").count - 1
             if posed > 0 { gates[name] = posed }

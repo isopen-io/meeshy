@@ -195,15 +195,7 @@ private fun LazyListScope.mineSection(
 ) {
     when (league.access) {
         LeagueAccess.Locked -> item(key = "locked") {
-            GameCard {
-                GameNote(
-                    stringResource(
-                        R.string.game2_league_locked,
-                        count(GameLeague.MIN_LEVEL),
-                        count(game.level.shown.record),
-                    ),
-                )
-            }
+            GameCard { LeagueLockedDoor(record = game.level.shown.record) }
         }
         LeagueAccess.Minor -> item(key = "minor") {
             GameCard { GameNote(stringResource(R.string.game2_league_minor)) }

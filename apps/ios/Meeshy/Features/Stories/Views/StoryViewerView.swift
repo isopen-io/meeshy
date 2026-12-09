@@ -215,8 +215,7 @@ struct StoryViewerView: View {
     /// de départ retombe sur son comportement conservateur.
     @State var scrollableSurfaceTopY: CGFloat? // internal for cross-file extension access
     @State var showViewersSheet = false
-    @State var showExportShareSheet = false
-    @StateObject var exportShareViewModel = StoryExportShareViewModel()
+    @State var storySaveRequested = false
     @State var showCommentsOverlay = false
     /// The current story's reaction count and this viewer's emojis, the
     /// optimistic append and its rollback (`StoryReactionLedger`, #13135).
@@ -437,10 +436,10 @@ struct StoryViewerView: View {
         }
         // Realtime story reactions (it.23) : le `StoryViewModel` applique le delta
         // `story:reacted`/`story:unreacted` sur l'item (`storyGroups` @Published). On
-        // re-dérive ici le @State affiché par la sidebar dès que le compteur de la story
-        // COURANTE change — sinon une réaction d'un autre viewer ne se voyait pas en direct.
-        .adaptiveOnChange(of: currentStory?.reactionCount) { _, newCount in
-            reactions.begin(count: newCount ?? 0, userReactions: currentStory?.currentUserReactions ?? [])
+        // re-dérive ici le @State de la sidebar dès que le compteur OU mon j'aime de la story
+        // COURANTE change (réaction d'un autre viewer, version servie relue par `StoryDoor`).
+        .adaptiveOnChange(of: StoryServedReactions(currentStory)) { _, served in
+            reactions.begin(count: served.count, userReactions: served.userReactions)
         }
         // Mirror of the reaction sink above (asymmetry fix): `StoryViewModel`
         // applies `comment:added`/`comment:deleted` to `storyGroups` the same
@@ -468,12 +467,12 @@ struct StoryViewerView: View {
         .modifier(StoryViewerSheets(
             currentStory: currentStory,
             currentGroup: currentGroup,
-            exportShareViewModel: exportShareViewModel,
             showViewersSheet: $showViewersSheet,
-            showExportShareSheet: $showExportShareSheet,
-            sharedContentWrapper: $sharedContentWrapper,
+            storySaveRequested: $storySaveRequested,
+            sharedContentWrapper: $sharedContentCell.value,
             readerFullscreenPlace: $readerFullscreenPlace,
             selectedProfileUser: $selectedProfileUser,
+            saveService: .shared,
             resumeTimer: { resumeTimer() }
         ))
     }
@@ -491,7 +490,7 @@ struct StoryViewerView: View {
     /// sidebar.
     @State private var heartBouncePulse: Int = 0
     @State var delays = DelayedActions() // internal : extensions cross-fichiers
-    @State var sharedContentWrapper: SharedContentWrapper? // internal : cause de boucle (#9821)
+    @State var sharedContentCell = Indirect<SharedContentWrapper?>(wrappedValue: nil) // `Indirect` : 6 896 octets hors de la vue ; cause de boucle (#9821)
     /// Lieu de la story ouvert plein écran (tap sur une pastille de position).
     @State private var readerFullscreenPlace: StoryReaderPlaceWrapper?
 
@@ -585,11 +584,11 @@ struct StoryViewerView: View {
             showLanguageOptions: $showLanguageOptions,
             showFullLanguagePicker: $showFullLanguagePicker,
             showViewersSheet: $showViewersSheet,
-            showExportShareSheet: $showExportShareSheet,
+            storySaveRequested: $storySaveRequested,
             isGlobalMutedBinding: $isGlobalMuted,
             isComposerEngaged: $isComposerEngaged,
             hasComposerContent: $hasComposerContent,
-            sharedContentWrapper: $sharedContentWrapper,
+            sharedContentWrapper: $sharedContentCell.value,
             readerFullscreenPlace: $readerFullscreenPlace,
             isPresented: $isPresented,
             selectedProfileUser: $selectedProfileUser,

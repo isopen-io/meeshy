@@ -1,0 +1,386 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// **Ce que l'hôte branche sur le panneau d'ajout** (#22700) : chaque page
+/// n'existe que si l'hôte sait la servir. `wired` dit les portes câblées ; le
+/// panneau les croise avec la graine (`ComposerAttachmentOffer.served(by:)`).
+struct ComposerAddPanelWiring {
+    var wired: ComposerAttachmentOffer
+    var stickers: StickerSheetDestination?
+    var stickerState: ComposerStickerDrawerState?
+    var onStickerPicked: () -> Void = {}
+    var emoji: ((String) -> Void)?
+    /// Les puces « Récents · catégories » et la poignée de l'onglet Emoji (écran P5, #22112).
+    var emojiState: ComposerEmojiDrawerState?
+    var inline: ComposerDrawerInlinePages?
+    /// La porte d'un onglet qui ouvre la feuille ou le sélecteur d'aujourd'hui.
+    var door: (ComposerDrawerTab) -> Void = { _ in }
+    /// Le filtre de la grille des médias et sa puce ; sans relais, pas de rangée.
+    var mediaFilter: RecentMediaFilter = .all
+    var onMediaFilter: ((RecentMediaFilter) -> Void)?
+    /// Un hôte sans barre (la scène) reçoit ici les médias des récents que
+    /// son verbe valide (« Poser (n) ») ; `nil`, pas d'onglet Récents.
+    var recentPick: ((RecentMediaPick) -> Void)?
+    /// Récents en sections (écran P1, #22446) ; `nil`, Récents reste la grille des médias.
+    var recents: ComposerRecentsWiring?
+    /// Les collections et la poignée de la Galerie (écran P2, #22445) ; `nil`, les puces fixes seules.
+    var gallery: ComposerGalleryWiring?
+    /// Les fichiers déjà passés par Meeshy (écran P3, #22447) ; `nil`, l'onglet Fichiers reste une porte.
+    var files: ComposerFilesWiring?
+    /// Les puces de l'onglet Meeshy (écran P4, #22448) ; `nil`, la page garde ses segments.
+    var meeshy: ComposerMeeshyWiring?
+    /// Les puces de l'onglet Contact (écran P5, #22494) ; `nil`, la liste du carnet seule.
+    var contacts: ComposerContactsWiring?
+
+    /// La grille des médias passe sur la Galerie quand Récents est en sections
+    /// et en sert les images (décision 9 de `panneau-d-ajout-vue-finale.md`).
+    var galleryIsGrid: Bool { recents?.sectors.contains(.images) == true }
+}
+
+/// **Ce que l'hôte sert de Récents en sections** (#22446) : les types qu'il
+/// sait ajouter, rangés par l'usage, et la puce qui n'en montre qu'un.
+struct ComposerRecentsWiring {
+    var sectors: [ComposerRecentsSector]
+    var focus: ComposerRecentsSector?
+    var onFocus: (ComposerRecentsSector?) -> Void
+    var sources = ComposerRecentsSources()
+}
+
+extension ComposerAddPanelWiring {
+    /// **Ce qu'une scène branche** : la feuille des stickers, l'emoji posé
+    /// comme un sticker, la photothèque et les fichiers par leurs portes.
+    ///
+    /// Avec `recent`, la grille des récents choisit et « Poser (n) » pose
+    /// (écran C1). Sans espace Meeshy ni Kernel posable sur une scène, l'onglet
+    /// Meeshy reste absent (loi 3) : la scène ne sait pas encore les poser.
+    static func scene(pose: @escaping (StickerSheetChoice) -> Void,
+                      open: @escaping (ComposerMediaIntake) -> Void,
+                      recent: ((RecentMediaPick) -> Void)? = nil) -> ComposerAddPanelWiring {
+        ComposerAddPanelWiring(
+            wired: ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: recent != nil, file: true, sources: false,
+                                           contact: false, poll: false, location: false, emoji: true, sticker: true),
+            stickers: StickerSheetDestination(diesCut: false) { pose($0) },
+            emoji: { pose(.emoji($0)) },
+            door: { tab in if let source = sceneSource(for: tab) { open(source) } },
+            recentPick: recent
+        )
+    }
+
+    /// **La feuille d'une scène montre ses médias EN LIGNE** (écran C1,
+    /// #22454) : Récents en sections, la Galerie en grille avec ses albums et
+    /// « Poser (n) ». Sans relais des récents, rien ne change : l'onglet
+    /// Galerie garde sa porte.
+    func servingSceneGrid(head: RecentMediaStripModel, gallery: ComposerGalleryIndex,
+                          selection: Binding<ComposerDrawerSelection>) -> ComposerAddPanelWiring {
+        guard let recentPick else { return self }
+        var served = self
+        served.recents = .sheet(offer: wired, selection: selection,
+                                sources: ComposerRecentsSources(media: head, plain: recentPick, stickers: stickers,
+                                                                onStickerPicked: onStickerPicked))
+        served.gallery = .bar(index: gallery, selection: selection)
+        return served
+    }
+
+    /// La source qu'ouvre la porte d'un onglet de la scène.
+    static func sceneSource(for tab: ComposerDrawerTab) -> ComposerMediaIntake? {
+        switch tab {
+        case .gallery: return .photoLibrary
+        case .files: return .files
+        case .recents, .stickers, .poll, .location, .contact, .emoji, .meeshy: return nil
+        }
+    }
+}
+
+/// **Le panneau d'ajout de l'app : UN composant, deux montages** (#22700,
+/// décision 6 de `panneau-d-ajout-vue-finale.md`). Sous la barre (`.embedded`,
+/// la poignée en tête, redimensionnable) ou en feuille autonome (`.sheet`,
+/// titre et verbe de l'hôte) : la même vue, la même graine, les mêmes pages.
+struct ComposerAddPanelView<Header: View, Recents: View>: View {
+    let seed: ComposerAddPanelSeed
+    let wiring: ComposerAddPanelWiring
+    var presentation: MeeshyAddPanelPresentation = .embedded
+    var title: String?
+    var verb: MeeshyAddPanelVerb?
+    @Binding var selection: ComposerDrawerTab?
+    var surface: MeeshyChipRowSurface = .theme
+    var tint: Color = MeeshyColors.brandPrimary
+    var accentHex: String = MeeshyColors.brandPrimaryHex
+    var isDark = false
+    let onClosePanel: () -> Void
+    @ViewBuilder let header: () -> Header
+    /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
+    /// sur la Galerie quand Récents est en sections (`galleryIsGrid`).
+    @ViewBuilder let recents: () -> Recents
+
+    /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
+    static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
+        ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))
+    }
+
+    /// Les puces en haut du panneau, par onglet : celles de Stickers, celles
+    /// des sections de Récents, et celles de la grille des médias (sur Récents,
+    /// ou sur la Galerie quand Récents est en sections) quand l'hôte en tient le filtre.
+    static func filters(tabs: [ComposerDrawerTab], wiring: ComposerAddPanelWiring,
+                        stickers: ComposerStickerDrawerState?) -> [ComposerDrawerTab: MeeshyAddPanelFilters] {
+        var filters: [ComposerDrawerTab: MeeshyAddPanelFilters] = [:]
+        if let stickers { filters[.stickers] = stickers.filters }
+        if tabs.contains(.emoji), wiring.emoji != nil, let emoji = wiring.emojiState { filters[.emoji] = emoji.filters }
+        if tabs.contains(.recents), let recents = wiring.recents, !recents.sectors.isEmpty {
+            filters[.recents] = sectorFilters(recents)
+        }
+        if tabs.contains(.files), let files = wiring.files {
+            filters[.files] = fileFilters(files, browse: { wiring.door(.files) })
+        }
+        if tabs.contains(.meeshy), wiring.inline?.page(.meeshy) != nil, let meeshy = wiring.meeshy {
+            filters[.meeshy] = meeshy.filters
+        }
+        if tabs.contains(.contact), wiring.inline?.page(.contact) != nil, let contacts = wiring.contacts {
+            filters[.contact] = contacts.filters
+        }
+        let mediaTab: ComposerDrawerTab = wiring.recents == nil ? .recents : .gallery
+        let mediaGridServed = mediaTab == .recents || wiring.galleryIsGrid
+        if tabs.contains(mediaTab), mediaGridServed, let choose = wiring.onMediaFilter {
+            let gallery = mediaTab == .gallery ? wiring.gallery : nil
+            let collections = gallery?.collections ?? []
+            filters[mediaTab] = MeeshyAddPanelFilters(
+                chips: RecentMediaFilter.allCases.map { MeeshyChip(id: $0.rawValue, title: $0.label) }
+                    + collections.map { MeeshyChip(id: $0.chipId, title: $0.title) },
+                selection: [gallery?.collection?.chipId ?? wiring.mediaFilter.rawValue],
+                label: RecentMediaFilter.rowLabel
+            ) { _, tapped in
+                if let collection = ComposerGalleryCollection.chosen(chipId: tapped, among: collections) {
+                    gallery?.onCollection(collection)
+                    return
+                }
+                gallery?.onCollection(nil)
+                choose(RecentMediaFilter.initial(tapped))
+            }
+        }
+        return filters
+    }
+
+    /// La poignée de défilement rapide par mois, sur la Galerie qui porte la grille.
+    static func marks(tabs: [ComposerDrawerTab], wiring: ComposerAddPanelWiring) -> [ComposerDrawerTab: MeeshyAddPanelMarks] {
+        guard tabs.contains(.gallery), wiring.galleryIsGrid, let gallery = wiring.gallery else { return [:] }
+        let byId = Dictionary(gallery.marks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return [.gallery: MeeshyAddPanelMarks(
+            marks: gallery.marks.map { MeeshyAddPanelMark(id: $0.id, label: $0.label, section: $0.year) },
+            current: gallery.shownMark,
+            label: String(localized: "composer.gallery.marks", defaultValue: "Défiler par date", bundle: .main)
+        ) { mark in if let jumped = byId[mark.id] { gallery.onMark(jumped) } }]
+    }
+
+    /// « Tout » puis un secteur par section servie ; une puce n'en montre qu'un.
+    private static func sectorFilters(_ recents: ComposerRecentsWiring) -> MeeshyAddPanelFilters {
+        let all = MeeshyChip(id: ComposerRecentsSector.allChipId, title: ComposerRecentsSector.allChipLabel)
+        return MeeshyAddPanelFilters(
+            chips: [all] + recents.sectors.map { MeeshyChip(id: $0.rawValue, title: $0.label) },
+            selection: [recents.focus?.rawValue ?? ComposerRecentsSector.allChipId],
+            label: ComposerRecentsSector.rowLabel
+        ) { _, tapped in recents.onFocus(ComposerRecentsSector(rawValue: tapped)) }
+    }
+
+    /// Récents puis chaque type, et « Parcourir… » en fin de rangée, qui ouvre l'app Fichiers (écran P3).
+    static func fileFilters(_ files: ComposerFilesWiring, browse: @escaping () -> Void) -> MeeshyAddPanelFilters {
+        let browseChip = MeeshyChip(id: ComposerFilesFilter.browseChipId, title: ComposerFilesFilter.browseLabel)
+        return MeeshyAddPanelFilters(
+            chips: ComposerFilesFilter.allCases.map { MeeshyChip(id: $0.rawValue, title: $0.label) } + [browseChip],
+            selection: [files.filter.rawValue],
+            label: ComposerFilesFilter.rowLabel
+        ) { _, tapped in
+            guard let filter = ComposerFilesFilter(rawValue: tapped) else { return browse() }
+            files.onFilter(filter)
+        }
+    }
+
+    var body: some View {
+        let tabs = Self.tabs(seed: seed, wired: wiring.wired)
+        ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
+            MeeshyAddPanel(
+                label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
+                tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
+                tabs: tabs.map(\.panelTab),
+                presentation: presentation,
+                initialTab: seed.openingTab(among: tabs),
+                selection: $selection,
+                title: title,
+                verb: verb,
+                surface: surface,
+                tint: tint,
+                filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
+                marks: Self.marks(tabs: tabs, wiring: wiring)
+                    .merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 }
+                    .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
+                header: header
+            ) { tab in
+                page(tab, stickers: stickers, tabs: tabs)
+            }
+        }
+    }
+
+    /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
+    /// elle porte la grille, les Fichiers quand l'hôte les reçoit) ; les autres onglets montrent la vue que l'hôte
+    /// sert en ligne (#22694), à défaut leur porte : `ComposerDrawerPageRoute` décide.
+    @ViewBuilder
+    private func page(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?, tabs: [ComposerDrawerTab]) -> some View {
+        let inline = wiring.inline?.page(tab)
+        switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil, galleryIsGrid: wiring.galleryIsGrid,
+                                             filesServed: wiring.files != nil) {
+        case .content:
+            content(tab, stickers: stickers)
+        case .inline, .door:
+            ComposerDrawerRoutedPage(tab: tab, inline: inline, tint: tint,
+                                     onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
+                .environment(\.composerMeeshyFilter, tab == .meeshy ? wiring.meeshy?.shown : nil)
+                .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
+                .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
+                    tab, selection: selection, tabs: tabs))
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
+        switch tab {
+        case .recents:
+            if let sectioned = wiring.recents {
+                recentsSections(sectioned)
+            } else {
+                recents()
+            }
+        case .gallery:
+            VStack(spacing: 0) {
+                if let gallery = wiring.gallery, let collection = gallery.collection {
+                    ComposerGalleryCollectionCard(collection: collection, total: gallery.total)
+                }
+                recents()
+            }
+        case .stickers:
+            if let destination = wiring.stickers {
+                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, state: stickers,
+                                          accent: tint,
+                                          onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage.current?.record(.stickers) },
+                                          onClose: onClosePanel)
+            }
+        case .emoji:
+            if let emoji = wiring.emoji {
+                ComposerDrawerEmojiPage(emojis: (wiring.emojiState ?? ComposerEmojiDrawerState(recents: [], chosen: nil) { _ in }).emojis,
+                                        onPick: emoji)
+            }
+        case .files:
+            if let files = wiring.files {
+                ComposerFilesPage(wiring: files, tint: tint) { wiring.door(.files) }
+            }
+        case .poll, .location, .contact, .meeshy:
+            EmptyView()
+        }
+    }
+
+    /// Un sticker choisi dans Récents passe par le même relais que la page Stickers.
+    private func recentsSections(_ sectioned: ComposerRecentsWiring) -> some View {
+        var sources = sectioned.sources
+        sources.onStickerPicked = wiring.onStickerPicked
+        return ComposerRecentsPage(sectors: sectioned.sectors, focus: sectioned.focus, sources: sources,
+                                   tint: tint) { selection = $0.typeTab }
+    }
+}
+
+extension ComposerAddPanelView where Header == EmptyView, Recents == EmptyView {
+    init(seed: ComposerAddPanelSeed, wiring: ComposerAddPanelWiring, presentation: MeeshyAddPanelPresentation,
+         title: String?, verb: MeeshyAddPanelVerb?, selection: Binding<ComposerDrawerTab?>,
+         tint: Color, accentHex: String, isDark: Bool, onClosePanel: @escaping () -> Void) {
+        self.init(seed: seed, wiring: wiring, presentation: presentation, title: title, verb: verb,
+                  selection: selection, tint: tint, accentHex: accentHex, isDark: isDark,
+                  onClosePanel: onClosePanel, header: { EmptyView() }, recents: { EmptyView() })
+    }
+}
+
+/// **Le second montage : la feuille autonome** (écran C1) — pour tout hôte
+/// sans barre (scène, story, publication, réel). Elle porte le titre de
+/// l'hôte et, dès qu'un média des récents est choisi, son verbe (« Poser (n) »,
+/// `ComposerAddPanelVerbLaw.sheet`), qui les remet à l'hôte puis la referme.
+/// La grille suit le plafond et le filtre de la graine.
+struct ComposerAddPanelSheet: View {
+    let seed: ComposerAddPanelSeed
+    let title: String?
+    let wiring: ComposerAddPanelWiring
+    var tint: Color = MeeshyColors.brandPrimary
+    var accentHex: String = MeeshyColors.brandPrimaryHex
+    let onClose: () -> Void
+
+    @State private var selection: ComposerDrawerTab?
+    @State private var picked: [String] = []
+    @State private var commitRequest = 0
+    @State private var committing = false
+    /// La puce, l'album et le repère de la grille, comme sous la barre.
+    @State private var drawer = ComposerDrawerSelection()
+    @State private var emojiFilter: ComposerEmojiShelf.Filter?
+    /// Lus UNE fois, à l'installation de la feuille : `@StateObject` n'évalue son
+    /// initialiseur qu'une fois, là où celui d'un `@State` se rejoue à chaque
+    /// reconstruction de la struct par le parent.
+    @StateObject private var emojiRecents = ComposerEmojiRecentsSnapshot()
+    @StateObject private var recentMedia = RecentMediaStripModelHolder()
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ComposerGalleryObserving(index: recentMedia.gallery) { gallery in
+            ComposerAddPanelView(seed: seed, wiring: servedWiring(gallery: gallery), presentation: .sheet, title: title,
+                                 verb: verb, selection: $selection, tint: tint, accentHex: accentHex,
+                                 isDark: colorScheme == .dark, onClosePanel: onClose,
+                                 header: { EmptyView() }, recents: { recentsPage })
+        }
+            .padding(.top, MeeshySpacing.md)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            // Tout est posé quand la grille a vidé sa sélection : la feuille se referme.
+            .adaptiveOnChange(of: picked) { _, now in
+                guard committing, now.isEmpty else { return }
+                committing = false
+                onClose()
+            }
+    }
+
+    private func servedWiring(gallery: ComposerGalleryIndex) -> ComposerAddPanelWiring {
+        var wiring = wiring.servingSceneGrid(head: recentMedia.head, gallery: gallery, selection: $drawer)
+        wiring.mediaFilter = seed.mediaFilter(chosen: drawer.mediaFilter)
+        wiring.onMediaFilter = { drawer.chooseMediaFilter($0) }
+        if wiring.emoji != nil {
+            wiring.emojiState = ComposerEmojiDrawerState(recents: emojiRecents.emojis, chosen: emojiFilter) { emojiFilter = $0 }
+        }
+        return wiring
+    }
+
+    private var verb: MeeshyAddPanelVerb? {
+        ComposerAddPanelVerbLaw.sheet(destination: seed.destination, picked: picked.count).map { action in
+            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb") {
+                committing = true
+                commitRequest += 1
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recentsPage: some View {
+        if let recentPick = wiring.recentPick {
+            RecentMediaStrip(
+                model: recentMedia.model,
+                accentColor: accentHex,
+                onOpenLibrary: { _ in wiring.door(.gallery) },
+                onSelect: recentPick,
+                onSelectionChanged: { picked = $0 },
+                selectionCap: seed.selection.limit,
+                filter: seed.mediaFilter(chosen: drawer.mediaFilter),
+                collection: drawer.galleryCollection,
+                jump: drawer.galleryJump,
+                onTopDate: recentMedia.gallery.topDateRelay(serves: true),
+                confirmsWithHostVerb: true,
+                commitRequest: commitRequest
+            )
+            .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed, serves: true))
+        }
+    }
+
+    static var sceneTitle: String {
+        String(localized: "composer.addPanel.sceneTitle", defaultValue: "Ajouter à la scène", bundle: .main)
+    }
+}

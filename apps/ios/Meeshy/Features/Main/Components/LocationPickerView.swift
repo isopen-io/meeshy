@@ -15,8 +15,16 @@ struct LocationPickerView: View {
     /// signature `(CLLocationCoordinate2D, String?) -> Void` aux quatre call
     /// sites, dont un littéral `{ coordinate, _ in }`.
     let onSelect: (SharedPlace) -> Void
+    /// Monté EN LIGNE dans le panneau d'ajout (#22694) : sans barre de
+    /// navigation, la fermeture rendue au panneau par `meeshySheetClose`.
+    var inline = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    @FocusState private var searchFocused: Bool
+    /// En ligne, les lieux proches se listent sous la carte une fois la première position connue.
+    @State private var listedNearby = false
     /// L'auteur a choisi un résultat de recherche (`LocationPickerOffer`).
     @State private var searched = false
     // Plus de référence à `ThemeManager.shared` : tout ce que cette vue pose
@@ -64,8 +72,9 @@ struct LocationPickerView: View {
     private let onMapDark: OnMapColors
     private var onMap: OnMapColors { isDark ? onMapDark : onMapLight }
 
-    init(accentColor: String, onSelect: @escaping (SharedPlace) -> Void,
+    init(accentColor: String, inline: Bool = false, onSelect: @escaping (SharedPlace) -> Void,
          preferencesStore: LocationSharingPreferencesStore = .shared) {
+        self.inline = inline
         self.preferencesStore = preferencesStore
         let accent = DynamicColorGenerator.hueShiftedHex(accentColor, degrees: -30)
         self.accentColor = accentColor
@@ -87,44 +96,22 @@ struct LocationPickerView: View {
     private var precision: LocationPrecision { preferencesStore.preferences.precision }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                mapView
-
-                centerPin
-
-                VStack(spacing: 0) {
-                    searchBar
-                    if viewModel.isLocationRefused {
-                        locationDeniedBanner
-                    }
-                    // DANS le flux, sous la barre — pas en calque séparé avec un
-                    // décalage deviné. Une constante aurait dû anticiper la
-                    // hauteur de la barre, qui grandit avec le Dynamic Type :
-                    // aux tailles d'accessibilité elle serait repassée
-                    // par-dessus la colonne, c'est-à-dire le bug d'origine.
-                    floatingControls
-                    Spacer()
-                    bottomCard
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { close() }
-                        .foregroundStyle(Color(hex: accentColor))
-                }
-                ToolbarItem(placement: .principal) {
-                    Text(String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
+        chrome(layout)
             .sheet(isPresented: $isShowingSettings) {
                 LocationSharingSettingsSheet(accentColor: accentColor)
             }
-            .onAppear { viewModel.requestPermission() }
+            .onAppear { askPermissionIfShown() }
+            .adaptiveOnChange(of: isCurrentPage) { _, current in
+                if !current { searchFocused = false }
+                askPermissionIfShown()
+            }
+            .adaptiveOnChange(of: searchFocused) { _, focused in if inline { panelFieldFocus?(focused) } }
+            .onDisappear { if inline, searchFocused { panelFieldFocus?(false) } }
             .onReceive(viewModel.userLocationUpdates) { loc in
+                if inline, !listedNearby {
+                    listedNearby = true
+                    viewModel.listNearby(around: loc)
+                }
                 // The adaptive map opens on a fixed neutral region on EVERY OS
                 // version now — `.userLocation(fallback: .automatic)` resolved
                 // synchronously on the main thread inside `updateUIView` and
@@ -134,6 +121,99 @@ struct LocationPickerView: View {
                 guard !didCenterOnUser else { return }
                 didCenterOnUser = true
                 mapTarget = MapTarget(center: loc, latitudinalMeters: 1000, longitudinalMeters: 1000)
+            }
+    }
+
+    private func askPermissionIfShown() {
+        guard LocationPickerOffer.asksPermission(inline: inline, isCurrentPage: isCurrentPage) else { return }
+        viewModel.requestPermission()
+    }
+
+    @ViewBuilder private var layout: some View {
+        if inline { compactPicker } else { picker }
+    }
+
+    /// **En ligne dans le panneau** (écran P5, #22112) : la recherche, la carte compacte et son pin, le lieu à
+    /// envoyer, puis les lieux proches SOUS la carte. Pendant une recherche, les résultats prennent la place de
+    /// la carte : le champ et la liste restent au-dessus du clavier, que le panneau laisse monter.
+    private var compactPicker: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: MeeshySpacing.sm) {
+                searchBar
+                if viewModel.isLocationRefused {
+                    locationDeniedBanner
+                }
+                if isTypingSearch {
+                    searchResultsList(viewModel.searchResults)
+                } else {
+                    ZStack {
+                        mapView
+                        centerPin
+                    }
+                    .frame(height: Self.compactMapHeight)
+                    .overlay(alignment: .topTrailing) { floatingControls }
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+                    .padding(.horizontal, MeeshySpacing.md)
+                    bottomCard
+                    if !viewModel.nearbyPlaces.isEmpty {
+                        searchResultsList(viewModel.nearbyPlaces)
+                    }
+                }
+            }
+            .padding(.bottom, MeeshySpacing.sm)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    static let compactMapHeight: CGFloat = 170
+
+    private var isTypingSearch: Bool {
+        (searchFocused || !searchText.isEmpty) && !viewModel.searchResults.isEmpty
+    }
+
+    /// La carte, sa recherche et sa carte du bas : identiques en feuille et en ligne.
+    private var picker: some View {
+        ZStack {
+            mapView
+
+            centerPin
+
+            VStack(spacing: 0) {
+                searchBar
+                if viewModel.isLocationRefused {
+                    locationDeniedBanner
+                }
+                // DANS le flux, sous la barre — pas en calque séparé avec un
+                // décalage deviné. Une constante aurait dû anticiper la
+                // hauteur de la barre, qui grandit avec le Dynamic Type :
+                // aux tailles d'accessibilité elle serait repassée
+                // par-dessus la colonne, c'est-à-dire le bug d'origine.
+                floatingControls
+                Spacer()
+                bottomCard
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chrome<Content: View>(_ content: Content) -> some View {
+        if inline {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { close() }
+                                .foregroundStyle(Color(hex: accentColor))
+                        }
+                        ToolbarItem(placement: .principal) {
+                            Text(String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main))
+                                .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
             }
         }
     }
@@ -321,6 +401,7 @@ struct LocationPickerView: View {
                 .font(MeeshyFont.relative(MeeshyFont.labelSize))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
+                .focused($searchFocused)
                 .onSubmit { viewModel.search(query: searchText) }
                 // La recherche suit la frappe, 300 ms après la dernière touche :
                 // assez pour ne pas lancer une requête par lettre, assez peu
@@ -339,7 +420,7 @@ struct LocationPickerView: View {
             if searchText.isEmpty {
                 Button {
                     HapticFeedback.light()
-                    viewModel.searchNearby()
+                    if inline { viewModel.listNearby() } else { viewModel.searchNearby() }
                 } label: {
                     Label(String(localized: "location.nearby", defaultValue: "Autour de moi", bundle: .main),
                           systemImage: "location.circle.fill")
@@ -377,8 +458,8 @@ struct LocationPickerView: View {
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
         .overlay(alignment: .top) {
-            if !viewModel.searchResults.isEmpty {
-                searchResultsList
+            if !inline, !viewModel.searchResults.isEmpty {
+                searchResultsList(viewModel.searchResults)
                     .padding(.top, 52)
             }
         }
@@ -386,9 +467,9 @@ struct LocationPickerView: View {
 
     // MARK: - Search Results
 
-    private var searchResultsList: some View {
+    private func searchResultsList(_ items: [MKMapItem]) -> some View {
         VStack(spacing: 0) {
-            ForEach(viewModel.searchResults, id: \.self) { item in
+            ForEach(items, id: \.self) { item in
                 Button {
                     let coord = item.placemark.coordinate
                     viewModel.updateSelectedLocation(coord)
@@ -408,6 +489,7 @@ struct LocationPickerView: View {
                         longitudinalMeters: 500
                     )
                     searchText = item.name ?? ""
+                    searchFocused = false
                     viewModel.searchResults.removeAll()
                 } label: {
                     HStack(spacing: MeeshySpacing.smPlus) {
@@ -447,7 +529,7 @@ struct LocationPickerView: View {
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.sm)
                 }
-                if item != viewModel.searchResults.last {
+                if item != items.last {
                     Divider().padding(.leading, 50)
                 }
             }

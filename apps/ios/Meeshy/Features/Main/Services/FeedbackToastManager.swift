@@ -80,6 +80,12 @@ final class FeedbackToastManager: ObservableObject {
         present(FeedbackToast(message: message, type: .success))
     }
 
+    /// Un succès qui mène quelque part : le toast porte son verbe (« Ouvrir »).
+    func showSuccess(_ toast: FeedbackToast, tapAction: @escaping () -> Void) {
+        HapticFeedback.success()
+        present(toast, tapAction: tapAction)
+    }
+
     func dismiss() {
         dismissTask?.cancel()
         currentToast = nil
@@ -94,7 +100,7 @@ final class FeedbackToastManager: ObservableObject {
         onTapAction = tapAction
         currentToast = toast
         let priority: AdaptiveAccessibility.AnnouncementPriority = toast.type == .error ? .high : .normal
-        AdaptiveAccessibility.announce(toast.message, priority: priority)
+        AdaptiveAccessibility.announce(toast.spokenLabel, priority: priority)
         scheduleDismiss(duration: Self.dismissDelay(
             isTappable: toast.isTappable,
             voiceOverRunning: UIAccessibility.isVoiceOverRunning

@@ -256,6 +256,12 @@ export function meeshyPwa(): PluginOption {
            comme n'importe quelle photo de conversation : ni leurs
            sources SVG ni leurs PNG n'ont à peser sur l'installation. */
         'brand/world-wide/**',
+        /* LE CATALOGUE DE STICKERS (#22809) — plus de deux mille SVG et
+           leur sémantique en sept langues : un lecteur n'en ouvre que
+           quelques-uns, à la demande. Le motif `svg` générique les
+           précacherait TOUS à l'installation (~34 Mo). Ils passent par le
+           seau `medias` (CacheFirst) au premier affichage. */
+        'stickers/catalogue/**',
         'sw-legacy-purge.js',
         'sw-retired-caches.js',
         'sw-push.js',

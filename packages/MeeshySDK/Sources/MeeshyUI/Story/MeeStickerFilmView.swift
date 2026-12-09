@@ -1,16 +1,15 @@
 import SwiftUI
 import UIKit
 import MeeshySDK
-@preconcurrency import Lottie
 
 /// **Un sticker Mee ou Meo, animé** (#9053, #10639) — la même vue dans la
 /// feuille et dans la bulle.
 ///
 /// La première image, réduite à la case et rendue hors du geste, puis le film
-/// lui-même : le `.lottie` joué par `LottieView` sur le moteur Core Animation
-/// — le mouvement tourne dans le serveur de rendu, à la cadence de l'écran,
-/// sans aucune image à décoder ni à garder en mémoire. Le film ne se monte que
-/// si la case reste à l'écran. `animates: false` (vignettes de la feuille) ou
+/// lui-même, joué par `StickerFilmPlayer` sur le moteur Core Animation — le
+/// mouvement tourne dans le serveur de rendu, à la cadence de l'écran, sans
+/// aucune image à décoder ni à garder en mémoire. Le film ne se monte que si
+/// la case reste à l'écran. `animates: false` (vignettes de la feuille) ou
 /// Reduce Motion ⇒ l'image reste fixe : le sticker perd son mouvement, pas son
 /// intention.
 public struct MeeStickerFilmView: View {
@@ -43,7 +42,7 @@ public struct MeeStickerFilmView: View {
     }
 
     /// La définition de l'image fixe d'une case de la feuille.
-    public static let gridPixelCap = 180
+    public static let gridPixelCap = StickerSheetGrid.stillPixelFloor
 
     /// Le temps qu'une case reste à l'écran avant que son film se monte.
     static let filmDelayMilliseconds = 150
@@ -59,14 +58,7 @@ public struct MeeStickerFilmView: View {
     public var body: some View {
         Group {
             if let film, animates, !reduceMotion {
-                // Transparente aux touchers : un Mee ne change pas la bulle qui
-                // le porte — appui long, double tap, glisser-répondre partent
-                // comme sur un gabarit.
-                LottieView(animation: film.animation)
-                    .configuration(LottieConfiguration(renderingEngine: .automatic))
-                    .playing(loopMode: .loop)
-                    .resizable()
-                    .allowsHitTesting(false)
+                StickerFilmPlayer(film: film)
             } else if let still {
                 Image(uiImage: still).resizable().scaledToFit()
             } else {

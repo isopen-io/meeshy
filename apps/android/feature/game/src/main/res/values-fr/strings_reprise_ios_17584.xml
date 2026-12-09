@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">Il te faut un ami accepté pour faire alliance.</string>
-    <string name="game2_league_locked">La joute s’ouvre au niveau %1$s · tu es au niveau %2$s</string>
     <string name="game2_settings_hidden_card">Le jeu est masqué sur cet appareil.</string>
     <string name="game_atlas_tiers_prestige">La renaissance s’offre au niveau %1$s : elle est facultative, ta lumière peut aussi grandir encore.</string>
     <string name="game_concept_atlas_tip_2">Attends sa réponse : il faut un message dans chaque sens.</string>

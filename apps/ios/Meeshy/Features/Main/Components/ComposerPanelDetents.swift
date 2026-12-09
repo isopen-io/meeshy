@@ -1,0 +1,115 @@
+import CoreGraphics
+
+/// Les trois hauteurs du panneau d'ajout (#22694, écran P de
+/// `panneau-d-ajout-vue-finale.md`).
+nonisolated enum ComposerPanelDetent: Int, CaseIterable, Comparable, Sendable {
+    /// La hauteur du clavier : la rangée du champ ne bouge pas au va-et-vient.
+    case compact
+    case medium
+    /// Le composeur reste visible au-dessus (`chromeReserve`).
+    case large
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// Une page qui a besoin de place (le pavé du Kernel, K1) monte le panneau, jamais ne le baisse.
+    func raised(to needed: ComposerPanelDetent) -> ComposerPanelDetent { max(self, needed) }
+}
+
+/// Ce que décide le relâcher de la poignée.
+nonisolated enum ComposerPanelSettle: Equatable, Sendable {
+    case detent(ComposerPanelDetent)
+    case close
+}
+
+/// Les hauteurs d'une fenêtre et la loi du relâcher — pure, testée dans
+/// `ComposerPanelDetentsTests`. La vélocité projetée ne compte que dans le
+/// sens du doigt, et un flick franc fait franchir une détente : même
+/// grammaire que `MessageOverlayDragLaw`.
+nonisolated struct ComposerPanelDetents: Equatable, Sendable {
+    let compact: CGFloat
+    private let largeHeight: CGFloat
+
+    /// En deçà, la grande hauteur ne se distingue pas de la compacte : une
+    /// seule détente reste (paysage, fenêtre courte).
+    static let minimumSpan: CGFloat = 120
+    /// Un flick dont la projection dépasse cette course franchit une détente.
+    static let flickDistance: CGFloat = ComposerPanelHandleLaw.closeThreshold * 2
+
+    /// `chromeReserve` : ce qui reste visible au-dessus du panneau à la grande
+    /// hauteur — la barre MESURÉE (pièces jointes, réponse, Dynamic Type) et
+    /// l'en-tête de l'écran (`ComposerPanelHeightLaw.chromeReserve`).
+    init(compact: CGFloat, windowHeight: CGFloat, safeAreaTop: CGFloat, safeAreaBottom: CGFloat,
+         chromeReserve: CGFloat = ComposerPanelHeightLaw.composerChromeReserve) {
+        self.compact = compact
+        let usable = windowHeight - safeAreaTop - safeAreaBottom - chromeReserve
+        self.largeHeight = max(compact, usable)
+    }
+
+    /// Les détentes d'une barre : compacte = la hauteur de repos de
+    /// `ComposerPanelHeightLaw` (le clavier, sous plancher et plafond), la
+    /// grande laisse visible la barre MESURÉE et l'en-tête de l'hôte. Une
+    /// largeur « regular » passe un plancher plus haut pour la grille aérée des récents.
+    static func forComposer(lastKeyboardHeight: CGFloat, contentFloor: CGFloat, windowHeight: CGFloat,
+                            safeAreaTop: CGFloat, safeAreaBottom: CGFloat, measuredChrome: CGFloat) -> Self {
+        let resting = ComposerPanelHeightLaw.restingHeight(
+            lastKeyboardHeight: max(lastKeyboardHeight, 260), contentFloor: contentFloor,
+            windowHeight: windowHeight, safeAreaTop: safeAreaTop, safeAreaBottom: safeAreaBottom)
+        return Self(compact: resting, windowHeight: windowHeight, safeAreaTop: safeAreaTop, safeAreaBottom: safeAreaBottom,
+                    chromeReserve: ComposerPanelHeightLaw.chromeReserve(measuredChrome: measuredChrome))
+    }
+
+    var offered: [ComposerPanelDetent] {
+        largeHeight - compact < Self.minimumSpan ? [.compact] : ComposerPanelDetent.allCases
+    }
+
+    func height(_ detent: ComposerPanelDetent) -> CGFloat {
+        guard offered.contains(detent) else { return compact }
+        switch detent {
+        case .compact: return compact
+        case .medium: return ((compact + largeHeight) / 2).rounded()
+        case .large: return largeHeight
+        }
+    }
+
+    /// La hauteur que garde le panneau quand un champ EN LUI prend le clavier.
+    /// Le clavier couvre la marge du bas : la place restante est la grande
+    /// hauteur, plus cette marge, moins le clavier — la barre MESURÉE (zone de
+    /// pièces jointes comprise) et la rangée d'onglets restent à l'écran. Une
+    /// rangée de vignettes reste toujours atteignable.
+    func height(_ detent: ComposerPanelDetent, besideKeyboard keyboard: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
+        let room = largeHeight + safeAreaBottom - keyboard
+        let floor = min(ComposerPanelHandleLaw.minimumHeight, compact)
+        return max(floor, min(height(detent), room))
+    }
+
+    /// Le relâcher : la détente la plus proche de la PROJECTION, mais un lancé
+    /// ne porte qu'à UNE détente au-delà de celle de départ ou de celle sous
+    /// le doigt — jamais deux d'un coup. Seule la compacte se referme : depuis
+    /// la moyenne ou la grande, le bas de la course pose la compacte.
+    func settle(from detent: ComposerPanelDetent, translation: CGFloat, predicted: CGFloat) -> ComposerPanelSettle {
+        let sameSense = translation != 0 && (predicted > 0) == (translation > 0)
+        let projection = sameSense ? predicted : translation
+        if detent == .compact, translation > 0,
+           height(.compact) - projection <= compact - ComposerPanelHandleLaw.closeThreshold {
+            return .close
+        }
+        let underFinger = nearest(to: height(detent) - translation)
+        let lowest = min(underFinger, step(from: detent, up: false))
+        let highest = max(underFinger, step(from: detent, up: true))
+        let landing = min(max(nearest(to: height(detent) - projection), lowest), highest)
+        guard sameSense, abs(predicted) >= Self.flickDistance, landing == detent else { return .detent(landing) }
+        if translation < 0 { return .detent(step(from: detent, up: true)) }
+        return detent == .compact ? .close : .detent(step(from: detent, up: false))
+    }
+
+    private func nearest(to target: CGFloat) -> ComposerPanelDetent {
+        offered.min { abs(height($0) - target) < abs(height($1) - target) } ?? .compact
+    }
+
+    func step(from detent: ComposerPanelDetent, up: Bool) -> ComposerPanelDetent {
+        let ladder = offered
+        guard let index = ladder.firstIndex(of: detent) else { return .compact }
+        let next = up ? min(index + 1, ladder.count - 1) : max(index - 1, 0)
+        return ladder[next]
+    }
+}

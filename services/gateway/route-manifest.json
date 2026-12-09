@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 962,
+  "routeCount": 968,
   "routes": [
     {
       "method": "DELETE",
@@ -3868,6 +3868,34 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/gifs/search",
+      "module": "gifsRoutes",
+      "mountPrefix": "/api/v1/gifs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gifs/trending",
+      "module": "gifsRoutes",
+      "mountPrefix": "/api/v1/gifs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/hashtags/trending",
       "module": "anonyme~10",
       "mountPrefix": "/api/v1",
@@ -3919,6 +3947,20 @@
         "S1"
       ],
       "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/integrations",
+      "module": "clientIntegrationRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -6605,6 +6647,20 @@
       "path": "/api/v1/status-metrics",
       "module": "maintenanceRoutes",
       "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-combinations",
+      "module": "stickerCombinationsRoutes",
+      "mountPrefix": "/api/v1/sticker-combinations",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",
@@ -10167,6 +10223,20 @@
     {
       "method": "POST",
       "path": "/api/v1/directory/friend-requests",
+      "module": "directoryFriendRequestsRoutes",
+      "mountPrefix": "/api/v1/directory",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/directory/friend-requests/:id/remind",
       "module": "directoryFriendRequestsRoutes",
       "mountPrefix": "/api/v1/directory",
       "securityLevel": "inconnu",

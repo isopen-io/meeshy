@@ -56,7 +56,81 @@ describe('parsePathData — un tracé SVG devient des sous-tracés de Bézier Lo
     expect(shapes[0]?.closed).toBe(false);
   });
 
+  test('une cubique lissée (S) reprend la poignée précédente en miroir', () => {
+    const [shape] = parsePathData('M0 0 C0 10 10 10 10 0 S20 -10 20 0');
+    expect(shape?.vertices).toEqual([[0, 0], [10, 0], [20, 0]]);
+    near(shape?.outTangents[1] ?? [], [0, -10]);
+    near(shape?.inTangents[2] ?? [], [0, -10]);
+  });
+
+  test('une cubique lissée sans cubique avant elle part du point courant', () => {
+    const [shape] = parsePathData('M0 0 L10 0 S20 -10 20 0');
+    near(shape?.outTangents[1] ?? [], [0, 0]);
+    near(shape?.inTangents[2] ?? [], [0, -10]);
+  });
+
+  test('une quadratique lissée (T) prolonge le point de contrôle précédent, en relatif comme en absolu', () => {
+    const [absolute] = parsePathData('M0 0 Q6 6 12 0 T24 0');
+    const [relative] = parsePathData('M0 0 q6 6 12 0 t12 0');
+    expect(absolute?.vertices).toEqual([[0, 0], [12, 0], [24, 0]]);
+    near(absolute?.outTangents[1] ?? [], [4, -4]);
+    near(absolute?.inTangents[2] ?? [], [-4, -4]);
+    expect(relative?.vertices).toEqual(absolute?.vertices ?? []);
+    near(relative?.outTangents[1] ?? [], [4, -4]);
+  });
+
   test('une commande inconnue est refusée, jamais ignorée en silence', () => {
-    expect(() => parsePathData('M0 0 S1 1 2 2')).toThrow(/S/);
+    expect(() => parsePathData('M0 0 X1 1 2 2')).toThrow(/X/);
+  });
+});
+
+const numbersOf = (d: string): readonly number[] =>
+  parsePathData(d).flatMap((shape) => [...shape.vertices, ...shape.inTangents, ...shape.outTangents].flat());
+
+describe('parsePathData — une donnée mal formée s’arrête là où le navigateur s’arrête (#22930)', () => {
+  test('un nombre seul devant la commande suivante arrête le tracé au dernier segment complet', () => {
+    const [shape, ...others] = parsePathData('M0 0 l10 0 0 10 5 a4 4 0 0 1 8 8 h20');
+    expect(others).toHaveLength(0);
+    expect(shape?.vertices).toEqual([[0, 0], [10, 0], [10, 10]]);
+  });
+
+  test('la donnée du catalogue qui écrivait des coordonnées vides ne rend plus que des nombres', () => {
+    const d = 'M248,121.5a15.7,15.7,0,0,1-11.2,15l-.2-78,21.8-21.8,78-.06.2a15.7,15.7,0,0,1-15,11.2h-.3a15.7,15.7,0,0,1-15-10.6Z';
+    const [shape] = parsePathData(d);
+    expect(shape?.vertices).toHaveLength(5);
+    expect(numbersOf(d).every(Number.isFinite)).toBe(true);
+  });
+
+  const TRUNCATED_DATA: readonly (readonly [string, string])[] = [
+    ['une ligne à qui il manque une coordonnée', 'M0 0 L10 0 L20'],
+    ['une cubique incomplète', 'M0 0 L10 0 C1 2 3 4 5'],
+    ['une quadratique incomplète', 'M0 0 L10 0 Q1 2 3'],
+    ['un arc incomplet', 'M0 0 L10 0 A4 4 0 0 1 8'],
+    ['un arc dont un drapeau n’en est pas un', 'M0 0 L10 0 A4 4 0 2 1 8 8'],
+    ['un arc qui finit sur ses drapeaux', 'M0 0 L10 0 A4 4 0 0'],
+  ];
+
+  TRUNCATED_DATA.forEach(([label, d]) => {
+    test(`${label} ne laisse que ce qui la précède`, () => {
+      const [shape] = parsePathData(d);
+      expect(shape?.vertices).toEqual([[0, 0], [10, 0]]);
+      expect(numbersOf(d).every(Number.isFinite)).toBe(true);
+    });
+  });
+
+  test('un départ incomplet ne dessine rien', () => {
+    expect(parsePathData('M5')).toEqual([]);
+  });
+
+  test('un arc de rayon nul est une ligne droite, comme le dit la norme', () => {
+    const [shape] = parsePathData('M0 0 A0 5 0 0 1 10 10 L20 10');
+    expect(shape?.vertices).toEqual([[0, 0], [10, 10], [20, 10]]);
+    expect(numbersOf('M0 0 A0 5 0 0 1 10 10 L20 10').every(Number.isFinite)).toBe(true);
+  });
+
+  test('un arc qui revient à son point de départ ne dessine rien', () => {
+    const [shape] = parsePathData('M10 10 A5 5 0 0 1 10 10 L20 10');
+    expect(shape?.vertices).toEqual([[10, 10], [20, 10]]);
+    expect(numbersOf('M10 10 A5 5 0 0 1 10 10 L20 10').every(Number.isFinite)).toBe(true);
   });
 });

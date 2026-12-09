@@ -105,7 +105,7 @@ struct FeedPostCard: View {
     @State var fullscreenPlace: BubbleFullscreenPlace?
     /// Flux « Enregistrer en local » du menu « … » — déclenché uniquement
     /// quand le post a un média (sinon Enregistrer bascule le favori in-app).
-    @StateObject private var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
+    @StateObject var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
 
     var accentColor: String { post.authorColor }
 
@@ -404,8 +404,8 @@ struct FeedPostCard: View {
                     StoryRepostSurface(
                         coordinator: reelAutoplay,
                         post: post,
-                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-                    )
+                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        onTap: { post.repost.map { onTapRepost?($0.id) } })
                 } else if isReelRepost {
                     // Repost-of-REEL: a reel's content lives in media/caption, never
                     // in `content`, so the legacy quote block rendered blank (and the

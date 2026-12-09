@@ -143,7 +143,10 @@ import { meBirthDateRoutes } from './me/birth-date';
 import { meStarredMessagesRoutes } from './me/starred-messages';
 import { meContentsSummaryRoutes } from './me/contents-summary';
 import { meStickersRoutes } from './me/stickers';
+import { gifsRoutes } from './gifs';
+import { clientIntegrationRoutes } from './integrations';
 import { stickerPacksRoutes } from './sticker-packs';
+import { stickerCombinationsRoutes } from './sticker-combinations';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
 import { captureFramePacksRoutes } from './packs-capture-frame';
 import { lensPacksRoutes } from './packs-lens';
@@ -370,9 +373,20 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // image ou un collage. Montage AUTONOME, même patron que
   // `me-starred-messages` juste au-dessus.
   { name: 'me-stickers', prefix: `${API_PREFIX}/me`, module: meStickersRoutes },
+  // La recherche de GIF (#22996) — relais KLIPY, la clé reste sur le serveur.
+  // DÉPRÉCIÉ par décision du porteur (#22989) : le client cherche chez KLIPY avec
+  // la clé que `integrations` lui distribue. Se retire à usage nul (#23011).
+  { name: 'gifs', prefix: `${API_PREFIX}/gifs`, module: gifsRoutes },
+  // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
+  // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
+  { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
   // Les packs de stickers (#9141) — boutique, installation, proposition par
   // des tiers et modération. Montage AUTONOME, même patron que `me-stickers`.
   { name: 'sticker-packs', prefix: `${API_PREFIX}/sticker-packs`, module: stickerPacksRoutes },
+  // La table des combinaisons des packs publiés (#22861) — ce que lit un client
+  // pour afficher la fusion de deux moitiés d'un pack de créateur. Préfixe
+  // distinct de `/sticker-packs/` pour ne jamais croiser un segment `:slug`.
+  { name: 'sticker-combinations', prefix: `${API_PREFIX}/sticker-combinations`, module: stickerCombinationsRoutes },
   // Les packs de cadres de gloire (#10148, LP0) — le MÊME moteur que les
   // stickers, sur la spec `glory-frame` : un montage PAR DOMAINE, jamais un
   // `:domain`. Registre VIDE jusqu'au L3 (boutique `[]`, installation 404).

@@ -56,7 +56,8 @@ enum MessageExitTransport {
             origin: .transmitted,
             remoteURLString: attachment.fileUrl.isEmpty ? (attachment.thumbnailUrl ?? "") : attachment.fileUrl,
             suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
-            attachmentId: attachment.id.isEmpty ? nil : attachment.id
+            attachmentId: attachment.id.isEmpty ? nil : attachment.id,
+            mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType
         )
     }
 
@@ -68,6 +69,16 @@ enum MessageExitTransport {
         coordinator.exitGate = message.exitGate
         guard let request = saveRequest(for: message, piece: attachmentId) else { return false }
         coordinator.save(request)
+        return true
+    }
+
+    /// « Ajouter au Kernel » (#22453) : la MÊME requête qu'« Enregistrer », la
+    /// même loi de sortie, le même portillon — seule la destination change.
+    @discardableResult
+    static func keepInKernel(_ message: Message, piece attachmentId: String? = nil, through coordinator: MediaSaveCoordinator) -> Bool {
+        coordinator.exitGate = message.exitGate
+        guard let request = saveRequest(for: message, piece: attachmentId) else { return false }
+        Task { await coordinator.keepInKernel(request, source: .conversation) }
         return true
     }
 

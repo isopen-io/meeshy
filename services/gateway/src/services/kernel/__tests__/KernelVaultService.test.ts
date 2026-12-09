@@ -30,11 +30,12 @@ function harness() {
   const alerts: KernelAlertRequest[] = [];
   const events: string[] = [];
   const states: string[] = [];
+  const origins: Array<string | undefined> = [];
   const removed: string[] = [];
   const effects: KernelSideEffects = {
     async sendAlert(r) { alerts.push(r); },
     async recordSecurityEvent(e) { events.push(e.eventType); },
-    emitState(_u, reason) { states.push(reason); },
+    emitState(_u, reason, _epoch, origin) { states.push(reason); origins.push(origin); },
     async removeBlobs(keys) { removed.push(...keys); },
   };
   const service = new KernelVaultService({ prisma, opaque: serenityKernelOpaqueServer(serverSetup), effects, now: () => clock });
@@ -66,7 +67,7 @@ function harness() {
     return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
   }
 
-  return { prisma, service, alerts, events, states, removed, advance, create, attempt };
+  return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt };
 }
 
 describe('KernelVaultService — création et ouverture', () => {
@@ -295,6 +296,23 @@ describe('KernelVaultService — éléments et destruction', () => {
     await expect(h.service.listItems(USER, s, 'DOCUMENT', null, 10)).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
   });
 
+  it('un nouvel essai après une validation dont la réponse s’est perdue retrouve l’élément VALIDÉ, sans en créer un second', async () => {
+    const h = harness();
+    await h.create('483920');
+    const opened = await h.attempt('483920');
+    if (!opened.ok) throw new Error('open');
+    const s = opened.grant.sessionToken;
+    const first = { clientItemId: 'c-stable', category: 'IMAGE', encryptedManifest: 'm1', wrappedDek: 'd1', cipherSize: 1_000, partCount: 1 };
+    const created = await h.service.createItem(USER, s, first);
+    await h.service.commitItem(USER, s, created.id, async () => true);
+
+    const retry = await h.service.createItem(USER, s, { ...first, encryptedManifest: 'm2', wrappedDek: 'd2' });
+    expect(retry.id).toBe(created.id);
+    expect(retry.state).toBe('COMMITTED');
+    expect(retry.wrappedDek).toBe('d1');
+    expect(h.prisma.kernelItem.rows).toHaveLength(1);
+  });
+
   it('le lien du courriel ne détruit que pour le compte propriétaire, une seule fois', async () => {
     const h = harness();
     await h.create('483920');
@@ -317,5 +335,56 @@ describe('KernelVaultService — éléments et destruction', () => {
     expect(status.state === 'ACTIVE' && status.epoch).toBe(2);
     expect((await h.attempt('483920')).ok).toBe(false);
     expect((await h.attempt('777333')).ok).toBe(true);
+  });
+});
+
+describe('KernelVaultService — l’origine de l’écho kernel:state (#22450)', () => {
+  const ORIGIN = 'Zk3pQ9vXbT2mL8rW5sYa1c';
+
+  it('la création rend dans kernel:state l’origine que le client a envoyée', async () => {
+    const h = harness();
+    const start = opaque.client.startRegistration({ password: '483920' });
+    const { registrationResponse } = await h.service.startSetup(USER, start.registrationRequest);
+    const finish = opaque.client.finishRegistration({
+      password: '483920', registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    await h.service.finishSetup(USER, {
+      registrationRecord: finish.registrationRecord,
+      wrappedMasterKey: 'wrapped-mk',
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+      origin: ORIGIN,
+    });
+    expect(h.states.at(-1)).toBe('created');
+    expect(h.origins.at(-1)).toBe(ORIGIN);
+  });
+
+  it('le code propre d’un dossier rend l’origine ; sans origine, l’événement n’en porte aucune', async () => {
+    const h = harness();
+    await h.create('483920');
+    expect(h.origins.at(-1)).toBeUndefined();
+    const opened = await h.attempt('483920');
+    if (!opened.ok) throw new Error('vault should open');
+    const reg = opaque.client.startRegistration({ password: 'photos-42' });
+    const { registrationResponse } = await h.service.startCodeChange(USER, opened.grant.sessionToken, 'IMAGE', reg.registrationRequest);
+    const fin = opaque.client.finishRegistration({ password: 'photos-42', registrationResponse, clientRegistrationState: reg.clientRegistrationState, identifiers, keyStretching: 'memory-constrained' });
+    await h.service.finishCodeChange(USER, opened.grant.sessionToken, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: 'w', origin: ORIGIN });
+    expect(h.states.at(-1)).toBe('category-code-changed');
+    expect(h.origins.at(-1)).toBe(ORIGIN);
+  });
+
+  it('une origine mal formée n’est jamais rediffusée', async () => {
+    const h = harness();
+    const start = opaque.client.startRegistration({ password: '483920' });
+    const { registrationResponse } = await h.service.startSetup(USER, start.registrationRequest);
+    const finish = opaque.client.finishRegistration({
+      password: '483920', registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    await h.service.finishSetup(USER, {
+      registrationRecord: finish.registrationRecord,
+      wrappedMasterKey: 'wrapped-mk',
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+      origin: '<script>' + 'x'.repeat(200),
+    });
+    expect(h.origins.at(-1)).toBeUndefined();
   });
 });

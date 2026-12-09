@@ -345,7 +345,11 @@
           "iosKey": "game2.league.week",
           "status": "adopted"
         },
-        { "androidName": "game2_league_locked", "status": "android-only" },
+        {
+          "catalog": "app",
+          "iosKey": "game2.league.locked.what",
+          "status": "adopted"
+        },
         {
           "catalog": "app",
           "iosKey": "game2.league.minor",

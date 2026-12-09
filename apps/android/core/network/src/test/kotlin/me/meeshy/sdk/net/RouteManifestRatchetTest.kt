@@ -177,8 +177,19 @@ class RouteManifestRatchetTest {
          * /users/me/addresses/order`, #22381 : depuis la face Liens, on ajoute, modifie, masque, supprime et réordonne ses adresses).
          * 174 : moins `GET` / `POST /e2ee/devices/self/verifications` et `POST …/verifications/ack` (#19189 : le relais de la
          * confirmation d'un appareil par code), que porte `E2eeDeviceVerificationApi` pour le client `RetrofitE2eeDeviceVerificationClient`.
+         * 175 : plus `GET /users/me/contents/summary` (#19398 : les trois comptes de « Mes contenus »), servie par la
+         * passerelle avant son écran Android ; #18594 la portera.
+         * 174 : moins `POST /relations/:userId/location/request` (#22569 : « Demander à prolonger » un partage de position
+         * depuis la fiche de la carte), que porte `RelationsApi.requestLocation`.
+         * 175 : plus `POST /directory/friend-requests/:id/remind` (#22743 : relancer une demande d'ami de la vue Amis v3),
+         * servie par la passerelle avant son écran Android ; #22741 la portera.
+         * 178 : plus `GET /gifs/search`, `GET /gifs/trending` (#22999) et `GET /integrations` (#22989) — la recherche
+         * de GIF KLIPY et la distribution de sa clé par plateforme (KLIPY_ANDROID_API_KEY déjà provisionnée) ;
+         * Android portera son sélecteur de GIF avec le panneau d'ajout.
+         * 179 : plus `GET /sticker-combinations` (#22861 : la table des combinaisons de stickers des packs de
+         * créateurs), servie par la passerelle et lue par iOS ; #22938 la portera avec la fusion des stickers à deux.
          */
-        const val TO_PORT_CEILING = 174
+        const val TO_PORT_CEILING = 179
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

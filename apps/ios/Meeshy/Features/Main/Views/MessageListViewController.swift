@@ -64,6 +64,9 @@ final class MessageListViewController: UIViewController {
     /// dans l'empreinte — et ce qui n'y entre volontairement pas.
     var lastSnapshotPrep: MessageListSnapshotPrep?
 
+    /// Les stickers à deux du fil (#22858) : la table des combinaisons, et les lignes dont la fusion vient de changer.
+    let stickerFusions = MessageListStickerFusions()
+
     /// Point d'accès de test — `internal`, lu par `@testable import
     /// Meeshy`, jamais par une autre cible app. Compte les préparations
     /// RÉELLEMENT construites : c'est le seul témoin qui distingue « la liste
@@ -730,6 +733,7 @@ final class MessageListViewController: UIViewController {
         applyTopInsetToViews()
         configureDataSource()
         observeStore()
+        stickerFusions.follow(viewerId: currentUserId) { [weak self] in self?.applySnapshot() }
         // `syncThreadQuiescence()` et non `startSeenTracking()` : le mode de
         // lecture est PERSISTANT et arrive AVANT le chargement de la vue, si
         // bien que son `didSet` y sort sur `isViewLoaded`. Une conversation

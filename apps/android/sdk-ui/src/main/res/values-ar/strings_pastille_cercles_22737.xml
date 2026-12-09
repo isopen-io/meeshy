@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_attention_level_request">، طلب لدائرة %1$s</string>
+    <string name="friends_attention_level_eligible">، يمكن اقتراح دائرة %1$s</string>
+    <string name="friends_attention_friend_request">، طلب صداقة</string>
+    <string name="friends_attention_acquaintance">، معرفة جديدة</string>
+</resources>

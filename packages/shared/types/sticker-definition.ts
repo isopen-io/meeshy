@@ -18,6 +18,7 @@
  *
  * @see schema.prisma — `UserSticker`
  */
+import type { StickerSemantics } from './sticker-copy.js';
 
 export const STICKER_MIME_TYPES = ['image/png', 'image/webp', 'image/gif'] as const;
 export type StickerMimeType = (typeof STICKER_MIME_TYPES)[number];
@@ -60,6 +61,13 @@ export type StickerDefinition = {
   readonly animated: boolean;
   readonly createdAt: string;
   readonly lastUsedAt: string;
+  /**
+   * Ce que le sticker VEUT DIRE, gardé quand il a été copié depuis un sticker
+   * reçu (#22809) : gabarit, valeurs, humeur, mots-clés par langue. Absent
+   * pour un sticker fait d'une image — un ancien client l'ignore sans rien
+   * perdre.
+   */
+  readonly semantics?: StickerSemantics;
 };
 
 const startsWith = (data: Uint8Array, signature: readonly number[], offset = 0): boolean =>

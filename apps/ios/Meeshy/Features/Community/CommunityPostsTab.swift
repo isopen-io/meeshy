@@ -153,7 +153,7 @@ struct CommunityPostsTab: View {
                     onLike: { id in Task { await viewModel.toggleLike(id) } },
                     onRepost: { id in Task { await viewModel.toggleRepost(id) } },
                     onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                    onShare: { _ in sentPost = SharedContentWrapper(subject: .publication(post)) },
+                    onShare: { _ in sentPost = SharedContentWrapper.publication(post) },
                     onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
                     onTapPost: { tapped in open(tapped) }
                 )

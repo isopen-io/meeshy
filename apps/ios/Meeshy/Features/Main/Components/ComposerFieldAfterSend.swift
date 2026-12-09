@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// **Ce que vaut le champ APRÈS un envoi — et pourquoi ce n'est pas « rien »**
 /// (directive porteur 2026-09-06, #5326 : « lorsqu'on envoie par le bouton du
@@ -12,8 +12,8 @@ import Foundation
 /// `text` local de la barre, lui, vaut encore « Bonjour », et
 /// `.adaptiveOnChange(of: text)` le repousse vers `textBinding` au rendu
 /// suivant : **le texte ressuscite dans le champ juste après son envoi.** C'est
-/// mot pour mot le défaut déjà payé sur `sendQuickEmoji` (2026-08-27, documenté
-/// dans `UniversalComposerBar+Send.swift`) ; il n'avait pas été porté ici.
+/// mot pour mot le défaut déjà payé sur l'envoi direct d'un emoji rapide
+/// (retiré avec la rangée, #22692) ; il n'avait pas été porté ici.
 ///
 /// ## Pourquoi pas `text = ""`
 ///
@@ -63,5 +63,27 @@ nonisolated enum ComposerFieldAfterSend {
         case .host: host ?? local
         case .composer: local
         }
+    }
+
+    /// **La source de l'hôte suit le champ** (retour porteur 25).
+    ///
+    /// Rend la valeur à pousser vers `textBinding`, ou `nil` quand il n'y a
+    /// rien à faire. Deux sites l'appellent, et c'est la même cause : une
+    /// source d'hôte qui garde le texte envoyé le RÉINJECTE dans le champ par
+    /// la synchro hôte → champ — « le texte reste parfois », selon l'ordre où
+    /// SwiftUI joue les deux `onChange`.
+    /// - après un envoi par la barre, la source s'aligne sur le champ vidé ;
+    /// - la synchro champ → hôte pousse le champ COURANT, jamais la valeur
+    ///   capturée par le changement (encore « Bonjour\n » quand l'envoi vient
+    ///   de vider le champ dans le même tour).
+    static func hostPush(field: String, host: String?) -> String? {
+        guard let host, host != field else { return nil }
+        return field
+    }
+
+    /// Applique `hostPush` à la source de l'hôte.
+    static func align(_ host: Binding<String>?, to field: String) {
+        guard let host, let pushed = hostPush(field: field, host: host.wrappedValue) else { return }
+        host.wrappedValue = pushed
     }
 }

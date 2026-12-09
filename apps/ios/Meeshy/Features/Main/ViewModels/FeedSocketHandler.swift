@@ -345,7 +345,11 @@ extension PostRecord {
             playCount: post.playCount,
             qualifiedViewCount: post.qualifiedViewCount,
             // #10946 — le contour de l'auteur survit au repli hors ligne.
-            authorRing: post.author.avatarRing
+            authorRing: post.author.avatarRing,
+            storyEffectsJson: Self.encode(post.storyEffects),
+            storyEffectsKnown: !post.storyEffectsUndecodable,
+            repostOfId: post.repostOfId,
+            copiesEphemeralSource: post.copiesEphemeralSource
         )
     }
 

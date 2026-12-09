@@ -135,7 +135,7 @@ private struct SocialMediaGalleryLayer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $isPresented, onDismiss: promote) {
-                galerie.closesForConversationOpening(.mediaGallery)
+                galerie.closesForConversationOpening(.mediaGallery).environment(\.kernelKeep, .publication())
             }
             // **La porte vit sur un HÔTE À ELLE** — SwiftUI ne présente qu'UNE
             // modale par vue, et celle du dessus occupe déjà la place de cet
@@ -361,7 +361,7 @@ struct SocialMediaGalleryContent: View {
         // Une pièce de publication n'est pas un contenu de conversation qui
         // disparaît : ses sorties sont offertes. Le portillon est FERMÉ par
         // défaut (#9573) ; l'hôte l'ouvre, et le dit.
-        .contentExitGate(.open)
+        .modifier(PublicationExits(kernelWithheld: lot.kernelWithheld(in: affiche, viewerId: AuthManager.shared.currentUser?.id)))
         .task(id: post.id) { await refreshComments() }
         .onReceive(SocialSocketManager.shared.commentAdded.receive(on: DispatchQueue.main)) { recu in
             guard recu.postId == post.id else { return }
@@ -477,5 +477,16 @@ nonisolated enum SocialFullscreenRoute {
             .filter { $0.kind == .media }
             .count
         return visuelsDuCanvas >= visuelsDuPost
+    }
+}
+
+/// Les sorties d'une pièce de publication : le portillon ouvert, sauf vers le
+/// Kernel pour les pages dont les fichiers bruts n'y vont pas (la scène d'un
+/// autre, `PostGalleryLot.kernelWithheld`).
+private struct PublicationExits: ViewModifier {
+    let kernelWithheld: Set<String>
+
+    func body(content: Content) -> some View {
+        content.contentExitGate(.open).transformEnvironment(\.kernelKeep) { $0.withheld = kernelWithheld }
     }
 }

@@ -98,6 +98,7 @@ const HOOK_NAMES = [
   // ont quitté la liste avec lui : elle dit ce que l'hôte APPELLE.
   'useThreadReadingMode',
   'useThreadCompose',
+  'useThreadStickerDuos',
   'useThreadJump',
   // #9898, #9899 — la traduction de l'appareil, la lecture de ce que les autres
   // membres ont traduit, et la photo d'un frappeur (sortie de l'hôte pour le

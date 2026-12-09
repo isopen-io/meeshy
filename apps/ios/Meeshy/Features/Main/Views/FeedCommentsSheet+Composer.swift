@@ -20,7 +20,7 @@ extension CommentsSheetView {
     // MARK: - Comment Composer (UniversalComposerBar)
 
     var commentComposer: some View {
-        UniversalComposerBar(
+        commentAttachmentDoors(on: UniversalComposerBar(
             style: .light,
             mode: .comment,
             onIngest: { ingests in handleComposerIngest(ingests) },
@@ -54,6 +54,7 @@ extension CommentsSheetView {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
             externalRecordingDuration: audioRecorder.duration,
+            addPanelSeed: .comment,
             externalAudioLevels: audioRecorder.audioLevels,
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,
             onPhotoLibrary: { openCommentLibraryPreselecting([]) },
@@ -67,8 +68,15 @@ extension CommentsSheetView {
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
-            focusTrigger: $composerFocusTrigger
-        )
+            focusTrigger: $composerFocusTrigger,
+            mentionSource: ComposerMentionHost.comments.source { .writing(into: $composerText, controller: mentionController) }
+        ))
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
+    /// fichiers, lieu), retouche dans la scène, caméra et sticker.
+    func commentAttachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
         // `photoLibrary: .shared()` est requis pour la présélection : les
         // PhotosPickerItem(itemIdentifier:) injectés depuis le strip ne
         // matchent les assets du picker que sur la photothèque partagée.

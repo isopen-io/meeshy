@@ -137,6 +137,28 @@ struct FeedV5PostReachCountersMigration: DatabaseMigration {
     }
 }
 
+struct FeedV7PostStoryEffectsMigration: DatabaseMigration {
+    let identifier = "feed_v7_post_story_effects"
+
+    func migrate(_ db: Database) throws {
+        try db.alter(table: "feed_posts") { t in
+            t.add(column: "storyEffectsJson", .blob)
+            t.add(column: "storyEffectsKnown", .boolean)
+        }
+    }
+}
+
+struct FeedV8PostRepostProvenanceMigration: DatabaseMigration {
+    let identifier = "feed_v8_post_repost_provenance"
+
+    func migrate(_ db: Database) throws {
+        try db.alter(table: "feed_posts") { t in
+            t.add(column: "repostOfId", .text)
+            t.add(column: "copiesEphemeralSource", .boolean)
+        }
+    }
+}
+
 struct FeedV6PostAuthorRingMigration: DatabaseMigration {
     let identifier = "feed_v6_post_author_ring"
 

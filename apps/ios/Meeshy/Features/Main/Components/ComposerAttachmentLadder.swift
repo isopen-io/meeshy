@@ -21,24 +21,12 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     /// L'onglet Stickers : la feuille unique du produit, dont le choix rejoint l'hôte.
     var sticker: Bool
 
-    /// **L'offre d'une conversation** : les portes que la conversation câble,
-    /// lues des lois de ses pièces. `allowance` est déjà scellée par le refus
-    /// de bout en bout (`GuestAttachmentAllowance.sealing`) : une conversation
-    /// chiffrée ne garde que l'emoji.
+    /// **L'offre d'une conversation** : la projection de sa graine
+    /// (`ComposerAddPanelSeed.conversation`, #22700).
     static func conversation(allowance: GuestAttachmentAllowance,
                              endToEndRefusal: EndToEndSendRefusal?,
                              isGuest: Bool) -> ComposerAttachmentOffer {
-        ComposerAttachmentOffer(
-            photoLibrary: allowance.offersVisualMedia,
-            recentMediaStrip: allowance.offersVisualMedia,
-            file: allowance.offersFiles,
-            sources: ConversationFileDoor.offersSources(allowance: allowance, isGuest: isGuest),
-            contact: allowance.offersContactsAndPlaces,
-            poll: PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest),
-            location: allowance.offersContactsAndPlaces,
-            emoji: true,
-            sticker: allowance.offersVisualMedia
-        )
+        ComposerAddPanelSeed.conversation(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest).offer
     }
 }
 
@@ -88,11 +76,13 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
 
     /// Le verbe d'un onglet-PORTE, qui ouvre la feuille ou le sélecteur
     /// d'aujourd'hui ; `nil` pour un onglet qui porte son contenu (la bande des
-    /// récents, la feuille des stickers, la grille d'emojis). La Galerie est la
+    /// récents, la feuille des stickers, la grille d'emojis, l'espace Meeshy
+    /// qui n'existe qu'en ligne depuis le retrait de la feuille « Sources »,
+    /// #22456). La Galerie est la
     /// porte de la photothèque : la bande ne se monte qu'une fois, dans Récents.
     var doorAction: String? {
         switch self {
-        case .recents, .stickers, .emoji:
+        case .recents, .stickers, .emoji, .meeshy:
             return nil
         case .gallery:
             return String(localized: "settings.media.opening.library.title", defaultValue: "Ouvrir la photothèque", bundle: .main)
@@ -104,21 +94,21 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
             return String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main)
         case .contact:
             return String(localized: "composer.drawer.door.contact", defaultValue: "Choisir un contact", bundle: .main)
-        case .meeshy:
-            return String(localized: "composer.attach.sources", defaultValue: "Sources", bundle: .main)
         }
     }
 
-    /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes — une
-    /// feuille entière (Stickers, Emoji) — attendent leur première visite.
+    /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes
+    /// attendent leur première visite.
     var panelTab: MeeshyAddPanelTab<ComposerDrawerTab> {
         MeeshyAddPanelTab(id: self, title: label, systemImage: systemImage, defersMount: defersMount)
     }
 
+    /// Une feuille entière, une carte (MapKit et la demande de position), le
+    /// carnet ou le coffre Meeshy : construits à la première visite seulement.
     private var defersMount: Bool {
         switch self {
-        case .stickers, .emoji: return true
-        case .recents, .gallery, .files, .poll, .location, .contact, .meeshy: return false
+        case .stickers, .emoji, .poll, .location, .contact, .meeshy: return true
+        case .recents, .gallery, .files: return false
         }
     }
 }

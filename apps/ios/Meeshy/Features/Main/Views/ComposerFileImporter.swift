@@ -15,6 +15,10 @@ nonisolated struct ImportedFileCopy: Sendable {
     let fileName: String
     let mimeType: String
     let fileSize: Int
+    /// Sortie du Kernel (#22449) : sa copie ne rejoint jamais le brouillon durable.
+    var isKernelExit = false
+    /// La clé du média Meeshy dont vient le fichier (#22448) : la zone la numérote dans l'onglet Meeshy.
+    var sourceKey: String? = nil
 }
 
 /// Ce qui a empêché un fichier de rejoindre la zone d'attachement (#22103).
@@ -34,6 +38,8 @@ nonisolated struct FileImportReport: Sendable {
 nonisolated struct FileImportRequest: Identifiable, Sendable {
     let id = UUID()
     let urls: [URL]
+    /// Les éléments sortis du Kernel, en mémoire jusqu'à leur seule copie (#22449).
+    var kernelExits: [KernelPickedItem] = []
 }
 
 nonisolated enum ComposerFileImporter {
@@ -71,6 +77,38 @@ nonisolated enum ComposerFileImporter {
         )
     }
 
+    /// Une requête entière, hors du fil principal : fichiers puis sorties du Kernel.
+    @concurrent
+    static func importInBackground(_ request: FileImportRequest) async -> FileImportReport {
+        let files = importFiles(request.urls)
+        let exits = importKernelExits(request.kernelExits)
+        return FileImportReport(copies: files.copies + exits.copies, issues: files.issues + exits.issues)
+    }
+
+    /// Un élément sorti du Kernel (S7 accepté) est écrit UNE fois, là où vit
+    /// la pièce jointe qui part, protégé tant que l'appareil est verrouillé —
+    /// jamais dans un dossier intermédiaire.
+    static func importKernelExits(_ items: [KernelPickedItem],
+                                  byteCount: (KernelPickedItem) -> Int = { $0.data.count }) -> FileImportReport {
+        let outcomes = items.map { item -> Result<ImportedFileCopy, Refusal> in
+            let size = byteCount(item)
+            if case .refused(let maxMB) = AttachmentSizeCeiling.verdict(mimeType: item.mimeType, byteCount: size) {
+                return .failure(Refusal(value: .tooLarge(fileName: item.name, maxMB: maxMB)))
+            }
+            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(ImportedCopyName.copyName(of: item.name, through: .conversationFile))
+            do {
+                try item.data.write(to: tempURL, options: [.atomic, .completeFileProtection])
+            } catch {
+                return .failure(Refusal(value: .unreadable(fileName: item.name)))
+            }
+            return .success(ImportedFileCopy(tempURL: tempURL, fileName: item.name, mimeType: item.mimeType, fileSize: size, isKernelExit: true))
+        }
+        return FileImportReport(
+            copies: outcomes.compactMap { if case .success(let copy) = $0 { copy } else { nil } },
+            issues: outcomes.compactMap { if case .failure(let issue) = $0 { issue.value } else { nil } }
+        )
+    }
+
     private struct Refusal: Error { let value: FileImportIssue }
 
     private static func importFile(_ url: URL) -> Result<ImportedFileCopy, Refusal> {
@@ -94,7 +132,8 @@ nonisolated enum ComposerFileImporter {
             Logger.messages.error("File import copy failed for \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return .failure(Refusal(value: .unreadable(fileName: fileName)))
         }
-        return .success(ImportedFileCopy(tempURL: tempURL, fileName: fileName, mimeType: mimeType, fileSize: size))
+        return .success(ImportedFileCopy(tempURL: tempURL, fileName: fileName, mimeType: mimeType, fileSize: size,
+                                         sourceKey: SourceFiles.sourceKey(of: url)))
     }
 
     private static func measuredSize(of url: URL) -> Int? {

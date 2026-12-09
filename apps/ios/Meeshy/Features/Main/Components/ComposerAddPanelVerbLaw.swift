@@ -1,0 +1,75 @@
+import Foundation
+import MeeshyUI
+
+/// **Le verbe du panneau d'ajout** (#22700) : le geste qui valide, dans les
+/// deux montages du composant unique.
+///
+/// - **Sous la barre**, le panneau prend la place du clavier : la touche
+///   Retour n'est plus là (ni pour le clavier matériel d'un iPad, le champ
+///   n'ayant plus le focus, ni pour VoiceOver). Sans bouton d'envoi dans la
+///   barre (décision 16), le panneau porte donc l'envoi — « Envoyer (n) » —
+///   dès qu'il y a quelque chose à envoyer, et « Enregistrer » en édition.
+/// - **En feuille**, le verbe dit ce que devient la sélection, selon la
+///   destination de la graine : « Poser (n) » sur une scène ou une
+///   publication, « Ajouter (n) » ailleurs. Rien de choisi : pas de verbe.
+nonisolated enum ComposerAddPanelVerbLaw {
+
+    enum Action: Equatable, Sendable {
+        case send(count: Int)
+        case save
+        case pose(count: Int)
+        case attach(count: Int)
+    }
+
+    /// Sous la barre : `pending` compte les pièces de la zone (celles de la
+    /// barre et celles de l'hôte), `hasText` le texte du champ.
+    /// `currentPage` : la page que montre le panneau. Une page qui porte son
+    /// propre envoi (le Sondage) éteint le verbe du panneau : deux « Envoyer »
+    /// à l'écran feraient deux choses, et celui du panneau refermerait la page
+    /// en emportant son brouillon.
+    static func embedded(pending: Int, hasText: Bool, isEditing: Bool, currentPage: ComposerDrawerTab? = nil) -> Action? {
+        if let currentPage, pageSendsItself(currentPage) { return nil }
+        if isEditing { return hasText ? .save : nil }
+        guard pending > 0 || hasText else { return nil }
+        return .send(count: pending)
+    }
+
+    static func pageSendsItself(_ page: ComposerDrawerTab) -> Bool {
+        page == .poll
+    }
+
+    /// En feuille : `picked` compte la sélection en cours.
+    static func sheet(destination: ComposerAddPanelSeed.Destination, picked: Int) -> Action? {
+        guard picked > 0 else { return nil }
+        switch destination {
+        case .scene, .publication: return .pose(count: picked)
+        case .conversation, .comment: return .attach(count: picked)
+        }
+    }
+}
+
+extension ComposerAddPanelVerbLaw.Action {
+    /// Le mot du bouton, dans la langue de l'app.
+    var title: String {
+        switch self {
+        case .send(let count) where count > 0:
+            return String(localized: "composer.addPanel.verb.send", defaultValue: "Envoyer (\(count))", bundle: .main)
+        case .send:
+            return String(localized: "common.send", defaultValue: "Envoyer", bundle: .main)
+        case .save:
+            return String(localized: "composer.edit.save", defaultValue: "Enregistrer", bundle: .main)
+        case .pose(let count):
+            return String(localized: "composer.addPanel.verb.pose", defaultValue: "Poser (\(count))", bundle: .main)
+        case .attach(let count):
+            return String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(count))", bundle: .main)
+        }
+    }
+}
+
+extension ComposerDrawerSelection {
+    /// La page que montre le panneau quand l'hôte sert des vues en ligne ; `nil` sinon (des portes, aucun envoi propre).
+    func inlinePage(offer: ComposerAttachmentOffer, servesInline: Bool) -> ComposerDrawerTab? {
+        guard servesInline else { return nil }
+        return MeeshyAddPanelRule.current(chosen: tab, order: ComposerDrawerTabs.tabs(offer: offer))
+    }
+}

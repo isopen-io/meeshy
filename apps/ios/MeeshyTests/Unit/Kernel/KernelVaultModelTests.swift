@@ -1,0 +1,742 @@
+import CryptoKit
+import XCTest
+@testable import Meeshy
+import MeeshySDK
+import UIKit
+
+/// #22449 — le Kernel tient sa promesse : quitter révoque la session serveur,
+/// l'arrière-plan efface les clés SUR-LE-CHAMP, et chaque appel passe par le
+/// client et le service injectés.
+@MainActor
+final class KernelVaultModelTests: XCTestCase {
+
+    // MARK: - Ouverture et sortie
+
+    func test_leave_afterOpening_forgetsKeysAtOnce_andRevokesTheServerSession() async throws {
+        let (model, service, _) = try await openedModel()
+
+        let revocation = model.leave()
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        await revocation.value
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_reopenAfterLeave_asksForTheCodeAgain() async throws {
+        let (model, _, _) = try await openedModel()
+
+        await model.leave().value
+        await model.refresh()
+
+        guard case .locked = model.phase else { return XCTFail("après la sortie, le Kernel redemande son code ; reçu \(model.phase)") }
+    }
+
+    func test_background_forgetsKeysBeforeAnyTaskRuns_andRevokes() async throws {
+        let (model, service, _) = try await openedModel()
+
+        let revocation = model.scenePhaseChanged(.background)
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        await revocation?.value
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_hostedKernel_itsWindowGoesToBackgroundWhileTheAppStaysActive_forgetsKeysAndRevokes() async throws {
+        let (model, service, _) = try await openedModel()
+        let center = NotificationCenter()
+        let kernelWindow = NSObject()
+        let tracker = KernelScenePhaseTracker(center: center)
+        tracker.attach(to: kernelWindow, initial: .active)
+
+        center.post(name: UIScene.didEnterBackgroundNotification, object: kernelWindow)
+        let revocation = model.scenePhaseChanged(tracker.phase)
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        await revocation?.value
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_background_duringAnUnlockInFlight_neverOpensTheKernel_andRevokesTheLateSession() async throws {
+        let (model, service) = try unopenedModel()
+        await service.holdUnlockFinish()
+
+        let unlocking = Task { await model.unlock(code: "code-du-kernel-1") }
+        await service.untilUnlockFinishWaits()
+        await model.scenePhaseChanged(.background)?.value
+        await service.releaseUnlockFinish()
+        _ = await unlocking.value
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_leave_duringAnUnlockInFlight_revokesTheLateSession() async throws {
+        let (model, service) = try unopenedModel()
+        await service.holdUnlockFinish()
+
+        let unlocking = Task { await model.unlock(code: "code-du-kernel-1") }
+        await service.untilUnlockFinishWaits()
+        await model.leave().value
+        await service.releaseUnlockFinish()
+        _ = await unlocking.value
+
+        XCTAssertFalse(model.isOpen)
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_leave_duringACreationInFlight_saysTheKernelExists_andRevokesTheLateSession() async throws {
+        let (model, service) = try unopenedModel()
+        await service.hold(.setupFinish)
+
+        let creating = Task { await model.create(code: "code-du-kernel-1") }
+        await service.untilWaiting(at: .setupFinish)
+        await model.leave().value
+        await service.release(.setupFinish)
+        let outcome = await creating.value
+
+        XCTAssertEqual(outcome, .createdButLocked)
+        XCTAssertTrue(model.createdWhileLeaving)
+        guard case .locked = model.phase else { return XCTFail("le coffre créé redemande son code ; reçu \(model.phase)") }
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    // MARK: - K2 · les récents ne déchiffrent pas le coffre
+
+    func test_recentEntries_onePagePerFolder_onlyTheFourNewestOpened_entriesUntouched() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        let rows = try (1...6).map { try Self.sealedRow(id: "p\($0)", categoryKey: ck, createdAt: "2026-12-0\($0)T10:00:00.000Z") }
+            + [try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")]
+        await service.serve(rows: rows)
+        await service.serveEndlessPages()
+
+        let recents = await model.recentEntries()
+
+        XCTAssertEqual(recents.map(\.id), ["doc", "p6", "p5", "p4"])
+        XCTAssertEqual(recents.first?.manifest.name, "secret-doc.jpg")
+        let requests = await service.itemRequests
+        XCTAssertEqual(requests.count, KernelCategory.allCases.count)
+        XCTAssertTrue(requests.allSatisfy { $0.cursor == nil })
+        XCTAssertNotNil(thumbnails.image(for: "p6"))
+        XCTAssertNil(thumbnails.image(for: "p3"))
+        XCTAssertTrue(model.entries.isEmpty)
+    }
+
+    func test_recentEntries_leaveDuringTheFetch_handsNothingBack() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let listing = Task { await model.recentEntries() }
+        await service.untilWaiting(at: .items)
+        await model.leave().value
+        await service.release(.items)
+
+        let recents = await listing.value
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNil(thumbnails.image(for: "photo"))
+    }
+
+    func test_recentEntries_theFoldersAreAskedAtTheSameTime_notOneAfterTheOther() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let listing = Task { await model.recentEntries() }
+        var simultaneous = 0
+        for _ in 0..<200 where simultaneous < KernelCategory.allCases.count {
+            simultaneous = await service.waiting(at: .items)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await service.release(.items)
+        let recents = await listing.value
+
+        XCTAssertEqual(simultaneous, KernelCategory.allCases.count)
+        XCTAssertEqual(recents.map(\.id), ["photo"])
+    }
+
+    func test_recentEntries_oneFolderFails_theOthersAreStillShown_noErrorPublished() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck),
+                                   try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")])
+        await service.failItems(of: .document, with: URLError(.timedOut))
+
+        let recents = await model.recentEntries()
+
+        XCTAssertEqual(recents.map(\.id), ["photo"])
+        XCTAssertNil(model.lastError)
+    }
+
+    func test_recentEntries_cancelledRequests_publishNoError() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        for category in KernelCategory.allCases {
+            await service.failItems(of: category, with: category == .image ? CancellationError() : URLError(.cancelled))
+        }
+
+        let recents = await model.recentEntries()
+
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNil(model.lastError)
+    }
+
+    func test_recentEntries_everyFolderFailsForReal_saysSo() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        for category in KernelCategory.allCases { await service.failItems(of: category, with: URLError(.notConnectedToInternet)) }
+
+        let recents = await model.recentEntries()
+
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNotNil(model.lastError)
+    }
+
+    // MARK: - Une opération en vol ne repeuple pas un Kernel quitté
+
+    func test_leave_duringAListingInFlight_keepsNoDecryptedNameNorThumbnail() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let listing = Task { await model.loadEntries(.image) }
+        await service.untilWaiting(at: .items)
+        await model.leave().value
+        await service.release(.items)
+        await listing.value
+
+        XCTAssertTrue(model.entries.isEmpty)
+        XCTAssertNil(thumbnails.image(for: "photo"))
+        XCTAssertNil(model.lastError)
+    }
+
+    func test_leave_duringAReadInFlight_handsNothingBack() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        let row = try Self.sealedRow(id: "photo", categoryKey: ck)
+        await service.serve(rows: [row])
+        await model.loadEntries(.image)
+        let entry = try XCTUnwrap(model.entries[.image]?.first)
+        await service.hold(.downloadPart)
+
+        let reading = Task { try await model.content(of: entry) }
+        await service.untilWaiting(at: .downloadPart)
+        await model.leave().value
+        await service.release(.downloadPart)
+
+        do {
+            _ = try await reading.value
+            XCTFail("une lecture partie avant la sortie ne rend rien après")
+        } catch {
+            XCTAssertEqual(error as? KernelLeftDuringOperation, KernelLeftDuringOperation())
+        }
+    }
+
+    func test_leave_revokesUnderABackgroundTask_endedOnceTheRequestIsDone() async throws {
+        let scheduler = RecordingBackgroundTasks()
+        let (model, service, _) = try await openedModel(backgroundTasks: scheduler)
+
+        let revocation = model.leave()
+
+        XCTAssertEqual(scheduler.begun, ["kernel.lock"])
+        await revocation.value
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+        XCTAssertEqual(scheduler.ended.count, 1)
+    }
+
+    func test_backgroundTaskExpiry_endsTheTaskBeforeTheHandlerReturns() {
+        let scheduler = RecordingBackgroundTasks()
+        let lease = BackgroundTaskLease(scheduler: scheduler, name: "kernel.lock")
+
+        scheduler.expirationHandlers.first?()
+
+        XCTAssertEqual(scheduler.ended.count, 1, "UIKit exige une fin synchrone dans le gestionnaire d'expiration")
+        lease.end()
+        XCTAssertEqual(scheduler.ended.count, 1)
+    }
+
+    func test_inactive_keepsTheKernelOpen() async throws {
+        let (model, _, _) = try await openedModel()
+
+        XCTAssertNil(model.scenePhaseChanged(.inactive))
+
+        XCTAssertTrue(model.isOpen)
+    }
+
+    // MARK: - Réglages
+
+    func test_changeVaultCode_registersWithTheInjectedClient() async throws {
+        let (model, service, opaque) = try await openedModel()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertTrue(changed)
+        let registrations = await opaque.registrations
+        XCTAssertEqual(registrations, ["nouveau-code-7"])
+        let targets = await service.codeTargets
+        XCTAssertEqual(targets, ["VAULT"])
+    }
+
+    // MARK: - Éléments
+
+    func test_takenNames_listsACategoryNotYetOpened_soANewNameNeverRepeatsIt() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        XCTAssertNil(model.entries[.image])
+
+        let taken = await model.takenNames(in: .image)
+
+        XCTAssertEqual(taken, ["secret-photo.jpg"])
+    }
+
+    func test_delete_dropsOnlyTheDeletedThumbnail() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let (model, _, _) = try await openedModel(thumbnails: thumbnails)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
+        thumbnails.store(image, for: "kept")
+        thumbnails.store(image, for: "gone")
+
+        await model.delete(try Self.entry(id: "gone"))
+
+        XCTAssertNotNil(thumbnails.image(for: "kept"))
+        XCTAssertNil(thumbnails.image(for: "gone"))
+    }
+
+    /// Une vidéo de réel se scelle PART PAR PART pendant l'envoi : chaque part
+    /// part dans l'ordre, et leur suite s'ouvre en l'original.
+    func test_add_sealsAndSendsEachPartInTurn_andTheirSequenceOpensToTheOriginal() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        let plain = Data((0..<(KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)).map { UInt8(truncatingIfNeeded: $0) })
+
+        let kept = await model.add(KernelIncoming(data: plain, name: "vague.mp4", mimeType: "video/mp4", category: .video, source: "publication"))
+
+        XCTAssertTrue(kept)
+        let allCreated = await service.created
+        let created = try XCTUnwrap(allCreated.first)
+        XCTAssertEqual(created.partCount, 3)
+        XCTAssertEqual(created.cipherSize, KernelCrypto.cipherSize(plainSize: plain.count))
+        let uploaded = await service.uploaded
+        XCTAssertEqual(uploaded.map(\.index), [0, 1, 2])
+        let dek = try KernelCrypto.unwrapItemKey(created.wrappedDek, categoryKey: ck, clientItemId: created.clientItemId)
+        XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
+    }
+
+    /// La validation passe côté serveur mais sa réponse se perd : le nouvel
+    /// essai retrouve l'élément déjà validé, n'envoie plus rien et n'en crée
+    /// pas un second.
+    func test_add_commitResponseLost_retryFindsTheCommittedItem_andCreatesNoSecond() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.loseNextCommitResponse()
+        let incoming = KernelIncoming(data: Data(repeating: 3, count: 64), name: "plage.jpg", mimeType: "image/jpeg",
+                                      category: .image, source: "publication")
+
+        let firstTry = await model.add(incoming)
+        let partsAfterFirst = await service.uploaded.count
+        let retry = await model.add(incoming)
+
+        XCTAssertFalse(firstTry, "la réponse perdue se dit")
+        XCTAssertTrue(retry)
+        let created = await service.created
+        XCTAssertEqual(Set(created.map(\.clientItemId)).count, 1, "un seul élément, retrouvé par son identifiant client")
+        let committed = await service.committed
+        XCTAssertEqual(committed, ["item-1"])
+        let uploaded = await service.uploaded
+        XCTAssertEqual(uploaded.count, partsAfterFirst, "rien n'est renvoyé pour un élément déjà validé")
+    }
+
+    /// Un échec après la création laisse un élément en attente : le nouvel
+    /// essai le reprend sous la même DEK au lieu d'en ouvrir un second.
+    func test_add_failsAfterCreation_retryResumesTheSamePendingItem_underTheSameKey() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        let plain = Data(repeating: 9, count: 64)
+        let incoming = KernelIncoming(data: plain, name: "plage.jpg", mimeType: "image/jpeg", category: .image, source: "publication")
+        await service.hold(.uploadPart)
+        let first = Task { await model.add(incoming) }
+        await service.untilWaiting(at: .uploadPart)
+        await model.scenePhaseChanged(.background)?.value
+        await service.release(.uploadPart)
+        let failed = await first.value
+        XCTAssertFalse(failed)
+
+        let reopened = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(reopened, .opened)
+        let resumed = await model.add(incoming)
+        XCTAssertTrue(resumed)
+        let created = await service.created
+        XCTAssertEqual(created.count, 2)
+        XCTAssertEqual(Set(created.map(\.clientItemId)).count, 1)
+        let committed = await service.committed
+        XCTAssertEqual(committed, ["item-1"])
+        let uploaded = await service.uploaded
+        let lastPart = try XCTUnwrap(uploaded.last)
+        let dek = try KernelCrypto.unwrapItemKey(created[0].wrappedDek, categoryKey: ck, clientItemId: created[0].clientItemId)
+        XCTAssertEqual(try KernelCrypto.openParts([lastPart.bytes], dek: dek), plain,
+                       "les parts du nouvel essai s'ouvrent sous la DEK que la passerelle a gardée du premier")
+    }
+
+    /// Un fichier creux d'UN octet de trop, projeté sans être lu : `add` ne
+    /// crée rien et n'envoie rien.
+    func test_add_beyondThePartsThePassagewayAccepts_sendsNothing() async throws {
+        XCTAssertEqual(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize), KernelCrypto.maxParts)
+        let (model, service, _) = try await openedModel()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-trop-\(UUID().uuidString)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: nil))
+        defer { try? FileManager.default.removeItem(at: file) }
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: UInt64(KernelCrypto.maxPlainSize + 1))
+        try handle.close()
+        let sparse = try Data(contentsOf: file, options: .alwaysMapped)
+
+        let kept = await model.add(KernelIncoming(data: sparse, name: "trop.mp4", mimeType: "video/mp4", category: .video, source: "publication"))
+
+        XCTAssertFalse(kept)
+        let created = await service.created
+        let uploaded = await service.uploaded
+        XCTAssertTrue(created.isEmpty)
+        XCTAssertTrue(uploaded.isEmpty)
+    }
+
+    /// Le verrouillage pendant l'envoi ARRÊTE la boucle : aucune part ne se
+    /// scelle ni ne part après, rien n'est validé — la DEK ne survit pas à la sortie.
+    func test_add_backgroundAfterTheFirstPart_sendsNoFurtherPart_andCommitsNothing() async throws {
+        let (model, service, _) = try await openedModel()
+        let plain = Data(repeating: 7, count: KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)
+        await service.hold(.uploadPart)
+
+        let adding = Task { await model.add(KernelIncoming(data: plain, name: "vague.mp4", mimeType: "video/mp4", category: .video, source: "publication")) }
+        await service.untilWaiting(at: .uploadPart)
+        await model.scenePhaseChanged(.background)?.value
+        await service.release(.uploadPart)
+        let kept = await adding.value
+
+        XCTAssertFalse(kept)
+        let uploaded = await service.uploaded
+        XCTAssertEqual(uploaded.map(\.index), [0])
+        let committed = await service.committed
+        XCTAssertTrue(committed.isEmpty)
+        XCTAssertNil(model.lastError)
+    }
+
+    // MARK: - Compteur (N9, L2)
+
+    func test_categoryCode_showsTheVaultCounter() async throws {
+        let model = KernelVaultModel(service: MockKernelService(status: try Self.status(failures: 4, before: 1)), opaque: MockKernelOpaque())
+        await model.refresh()
+
+        XCTAssertEqual(model.lockInfo.failures, 4)
+        XCTAssertEqual(model.lockInfo.attemptsBeforeNextConsequence, 1)
+    }
+
+    // MARK: - Pause (N4)
+
+    func test_phase_whenThePauseIsOver_isLockedAgain() throws {
+        let status = try Self.status(failures: 3, before: 2, lockedUntil: "2026-12-07T10:00:00.000Z")
+        let after = ISO8601DateFormatter().date(from: "2026-12-07T10:00:01Z")!
+
+        guard case .locked = KernelVaultModel.phase(for: status, isOpen: false, now: after) else {
+            return XCTFail("la pause finie rend le pavé")
+        }
+    }
+
+    func test_phase_duringThePause_isPaused() throws {
+        let status = try Self.status(failures: 3, before: 2, lockedUntil: "2026-12-07T10:00:00.000Z")
+        let before = ISO8601DateFormatter().date(from: "2026-12-07T09:59:59Z")!
+
+        guard case .pausedUntil = KernelVaultModel.phase(for: status, isOpen: false, now: before) else {
+            return XCTFail("pendant la pause, le pavé reste fermé")
+        }
+    }
+
+    // MARK: - Fabrique
+
+    private func unopenedModel() throws -> (KernelVaultModel, MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let grant = try Self.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey())
+        let service = MockKernelService(status: try Self.status(failures: 0, before: 3), grant: grant)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        return (model, service)
+    }
+
+    private func openedModel(thumbnails: KernelThumbnailCache = KernelThumbnailCache(),
+                             backgroundTasks: any BackgroundTaskScheduling = RecordingBackgroundTasks(),
+                             categoryKey: SymmetricKey? = nil) async throws
+        -> (KernelVaultModel, MockKernelService, MockKernelOpaque) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let mk = KernelCrypto.randomKey()
+        let grant = try Self.grant(exportKey: exportKey, masterKey: mk, categoryKey: categoryKey)
+        let service = MockKernelService(status: try Self.status(failures: 0, before: 3), grant: grant)
+        let opaque = MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel())
+        let model = KernelVaultModel(service: service, opaque: opaque, thumbnails: thumbnails, backgroundTasks: backgroundTasks)
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        XCTAssertTrue(model.isOpen)
+        return (model, service, opaque)
+    }
+
+    private static let decoder = MeeshyCoders.decoder(.api)
+
+    static func status(failures: Int, before: Int, lockedUntil: String? = nil) throws -> KernelStatus {
+        let until = lockedUntil.map { "\"lockedUntil\":\"\($0)\"," } ?? ""
+        let json = """
+        {"state":"ACTIVE","ready":true,\(until)"consecutiveFailures":\(failures),"attemptsBeforeNextConsequence":\(before),
+         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,
+         "categories":[{"category":"IMAGE","mode":"INHERITED","itemCount":2},{"category":"VIDEO","mode":"INHERITED","itemCount":0},
+                       {"category":"DOCUMENT","mode":"INHERITED","itemCount":0},{"category":"AUDIO","mode":"INHERITED","itemCount":0}]}
+        """
+        return try decoder.decode(KernelStatus.self, from: Data(json.utf8))
+    }
+
+    static func grant(exportKey: Data, masterKey: SymmetricKey, categoryKey: SymmetricKey? = nil) throws -> KernelSessionGrant {
+        let wrappedMk = try KernelCrypto.wrapMasterKey(masterKey, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
+        let categories = try KernelCategory.allCases.map { category in
+            let wrapped = try KernelCrypto.wrapCategoryKey(categoryKey ?? KernelCrypto.randomKey(), with: masterKey, category: category.rawValue)
+            return "{\"category\":\"\(category.rawValue)\",\"mode\":\"INHERITED\",\"wrappedKey\":\"\(wrapped)\"}"
+        }
+        let json = """
+        {"sessionToken":"session-1","expiresAt":"2099-01-01T00:00:00.000Z","epoch":1,"target":"VAULT",
+         "wrappedMasterKey":"\(wrappedMk)","categories":[\(categories.joined(separator: ","))]}
+        """
+        return try decoder.decode(KernelSessionGrant.self, from: Data(json.utf8))
+    }
+
+    /// Une ligne scellée comme le serveur la rend : manifeste et vignette chiffrés sous la clé de catégorie.
+    static func sealedRow(id: String, categoryKey: SymmetricKey, category: KernelCategory = .image,
+                          createdAt: String = "2026-12-07T10:00:00.000Z") throws -> KernelItemRow {
+        let dek = KernelCrypto.randomKey()
+        let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { _ in }
+        let manifest = KernelManifest(name: "secret-\(id).jpg", mimeType: "image/jpeg", plainSize: 10, thumbnail: thumbnail)
+        let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: categoryKey, clientItemId: "c-\(id)")
+        let sealed = try KernelCrypto.sealManifest(manifest, dek: dek)
+        let json = """
+        {"id":"\(id)","clientItemId":"c-\(id)","category":"\(category.rawValue)","cipherSize":64,"partCount":1,
+         "encryptedManifest":"\(sealed)","wrappedDek":"\(wrappedDek)","createdAt":"\(createdAt)"}
+        """
+        return try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
+    }
+
+    static func entry(id: String) throws -> KernelEntry {
+        let json = """
+        {"id":"\(id)","clientItemId":"c-\(id)","category":"IMAGE","cipherSize":64,"partCount":1,
+         "encryptedManifest":"x","wrappedDek":"y","createdAt":"2026-12-07T10:00:00.000Z"}
+        """
+        let row = try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
+        return KernelEntry(id: id, row: row, manifest: KernelManifest(name: "\(id).jpg", mimeType: "image/jpeg", plainSize: 10))
+    }
+}
+
+// MARK: - Doublures
+
+@MainActor
+final class RecordingBackgroundTasks: BackgroundTaskScheduling {
+    nonisolated deinit {}
+    private(set) var begun: [String] = []
+    private(set) var ended: [UIBackgroundTaskIdentifier] = []
+    private(set) var expirationHandlers: [@Sendable () -> Void] = []
+
+    func beginTask(name: String, expirationHandler: (@Sendable () -> Void)?) -> UIBackgroundTaskIdentifier {
+        begun.append(name)
+        if let expirationHandler { expirationHandlers.append(expirationHandler) }
+        return UIBackgroundTaskIdentifier(rawValue: begun.count)
+    }
+
+    func endTask(_ identifier: UIBackgroundTaskIdentifier) { ended.append(identifier) }
+}
+
+actor MockKernelOpaque: KernelOpaqueClient {
+    private let exportKey: String
+    private(set) var registrations: [String] = []
+
+    init(exportKey: String = Data(repeating: 1, count: 64).base64URLEncodedKernel()) {
+        self.exportKey = exportKey
+    }
+
+    func startRegistration(code: String) async throws -> (state: String, request: String) {
+        registrations.append(code)
+        return ("reg-state", "reg-request")
+    }
+
+    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String) {
+        ("record", exportKey)
+    }
+
+    func startLogin(code: String) async throws -> (state: String, request: String) {
+        ("login-state", "login-request")
+    }
+
+    func finishLogin(code: String, state: String, response: String) async throws -> (finishRequest: String, exportKey: String)? {
+        ("finish", exportKey)
+    }
+}
+
+actor MockKernelService: KernelServiceProviding {
+    private var currentStatus: KernelStatus
+    private let grant: KernelSessionGrant?
+    private(set) var lockedSessions: [String] = []
+    private(set) var codeTargets: [String] = []
+    private(set) var deleted: [String] = []
+
+    init(status: KernelStatus, grant: KernelSessionGrant? = nil) {
+        self.currentStatus = status
+        self.grant = grant
+    }
+
+    func status() async throws -> KernelStatus { currentStatus }
+    func setupStart(registrationRequest: String) async throws -> String { "reg-response" }
+    /// Les origines jointes aux requêtes qui font diffuser `kernel:state`.
+    private(set) var origins: [String?] = []
+    private var setupFinishError: Error?
+    private var failingCodeTargets: Set<String> = []
+    private var categoryGrant: KernelSessionGrant?
+
+    func failSetupFinish(with error: Error) { setupFinishError = error }
+    func failCodeFinish(for target: String) { failingCodeTargets.insert(target) }
+    /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
+    func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
+
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
+        origins.append(origin)
+        await pass(.setupFinish)
+        if let setupFinishError { throw setupFinishError }
+        guard let grant else { throw KernelServiceError.server(status: 500) }
+        return grant
+    }
+    func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted {
+        try MeeshyCoders.decoder(.api).decode(KernelService.UnlockStarted.self, from: Data("""
+        {"loginId":"login-1","loginResponse":"resp","expiresAt":"2099-01-01T00:00:00.000Z"}
+        """.utf8))
+    }
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
+        await pass(.unlockFinish)
+        if session != nil, let categoryGrant { return categoryGrant }
+        guard let grant else { throw KernelServiceError.server(status: 500) }
+        return grant
+    }
+
+    /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
+    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart }
+
+    private var held: Set<Step> = []
+    /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
+    private var gates: [Step: [CheckedContinuation<Void, Never>]] = [:]
+    private var waiters: [Step: [CheckedContinuation<Void, Never>]] = [:]
+
+    func hold(_ step: Step) { held.insert(step) }
+
+    func untilWaiting(at step: Step) async {
+        guard gates[step, default: []].isEmpty else { return }
+        await withCheckedContinuation { waiters[step, default: []].append($0) }
+    }
+
+    /// Combien de requêtes attendent EN MÊME TEMPS à cette étape.
+    func waiting(at step: Step) -> Int { gates[step, default: []].count }
+
+    func release(_ step: Step) {
+        held.remove(step)
+        gates.removeValue(forKey: step)?.forEach { $0.resume() }
+    }
+
+    private func pass(_ step: Step) async {
+        guard held.contains(step) else { return }
+        await withCheckedContinuation { continuation in
+            gates[step, default: []].append(continuation)
+            waiters.removeValue(forKey: step)?.forEach { $0.resume() }
+        }
+    }
+
+    func holdUnlockFinish() { hold(.unlockFinish) }
+    func untilUnlockFinishWaits() async { await untilWaiting(at: .unlockFinish) }
+    func releaseUnlockFinish() { release(.unlockFinish) }
+
+    /// Les lignes que `items` rend, et le contenu que `downloadPart` sert.
+    private var rows: [KernelItemRow] = []
+    private var partBytes = Data()
+
+    func serve(rows: [KernelItemRow], part: Data = Data()) {
+        self.rows = rows
+        self.partBytes = part
+    }
+    func unlockAbort(loginId: String) async -> KernelServiceError { .server(status: 200) }
+    func lock(session: String) async { lockedSessions.append(session) }
+    func codeStart(target: String, registrationRequest: String, session: String) async throws -> String {
+        codeTargets.append(target)
+        return "reg-response"
+    }
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
+        origins.append(origin)
+        if failingCodeTargets.contains(target) { throw KernelServiceError.server(status: 500) }
+        return currentStatus
+    }
+    /// Ce que `createItem` et `uploadPart` ont reçu, dans l'ordre.
+    private(set) var created: [(clientItemId: String, wrappedDek: String, cipherSize: Int, partCount: Int)] = []
+    private(set) var uploaded: [(index: Int, bytes: Data)] = []
+
+    func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
+                    cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem {
+        created.append((clientItemId, wrappedDek, cipherSize, partCount))
+        let id = itemIds[clientItemId] ?? "item-\(itemIds.count + 1)"
+        itemIds[clientItemId] = id
+        return KernelService.CreatedItem(id: id, isCommitted: committed.contains(id))
+    }
+    /// Comme la passerelle : un `clientItemId` déjà vu rend SON élément.
+    private var itemIds: [String: String] = [:]
+    private(set) var committed: [String] = []
+    /// La validation passe côté serveur, mais sa réponse se perd une fois.
+    private var losesNextCommitResponse = false
+    func loseNextCommitResponse() { losesNextCommitResponse = true }
+    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {
+        uploaded.append((index, bytes))
+        await pass(.uploadPart)
+    }
+    func commitItem(itemId: String, session: String) async throws {
+        committed.append(itemId)
+        guard !losesNextCommitResponse else {
+            losesNextCommitResponse = false
+            throw URLError(.timedOut)
+        }
+    }
+    /// Chaque page demandée, et une passerelle qui annonce toujours une page suivante.
+    private(set) var itemRequests: [(category: KernelCategory, cursor: String?)] = []
+    private var endlessPages = false
+    func serveEndlessPages() { endlessPages = true }
+
+    private var failingItems: [KernelCategory: Error] = [:]
+    /// La page d'un dossier échoue : réseau coupé, requête annulée.
+    func failItems(of category: KernelCategory, with error: Error) { failingItems[category] = error }
+
+    func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
+        itemRequests.append((category, cursor))
+        await pass(.items)
+        if let error = failingItems[category] { throw error }
+        return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: endlessPages ? "more" : nil)
+    }
+    func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
+        await pass(.downloadPart)
+        return partBytes
+    }
+    func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
+    func attempts(session: String) async throws -> [KernelAttemptRow] { [] }
+    func destroy(accountPassword: String) async throws {}
+}

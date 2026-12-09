@@ -743,8 +743,6 @@ public struct EmojiKeyboardPanel: View {
     public var onSelect: ((String) -> Void)?
 
     @State private var selectedCategory = 0
-    @State private var tappedEmoji: String?
-    @ScaledMetric(relativeTo: .largeTitle) private var emojiSize: CGFloat = MeeshyFont.displaySize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -781,21 +779,7 @@ public struct EmojiKeyboardPanel: View {
                     }
                 }.padding(.horizontal, MeeshySpacing.md)
             }.padding(.vertical, MeeshySpacing.xsPlus)
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 8), spacing: MeeshySpacing.sm) {
-                    ForEach(EmojiCategory.all[selectedCategory].emojis, id: \.self) { emoji in
-                        Button {
-                            HapticFeedback.light()
-                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { tappedEmoji = emoji }
-                            onSelect?(emoji)
-                        } label: {
-                            Text(emoji).font(.system(size: emojiSize)).frame(maxWidth: .infinity)
-                                .scaleEffect(tappedEmoji == emoji ? 1.3 : 1.0)
-                                .meeshyMotion(.morph, value: tappedEmoji)
-                        }
-                    }
-                }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xs)
-            }
+            EmojiGridPage(emojis: EmojiCategory.all[selectedCategory].emojis) { onSelect?($0) }
         }
         .background(Group {
             if !showsBackground {
@@ -806,6 +790,46 @@ public struct EmojiKeyboardPanel: View {
                 Rectangle().fill(.regularMaterial)
             }
         })
+    }
+}
+
+/// **La grille d'emojis** du clavier et de l'onglet Emoji du panneau d'ajout
+/// (écran P5, #22112) : huit colonnes, l'emoji touché rebondit, sa taille suit
+/// Dynamic Type et son mouvement lit les deux interrupteurs de mouvement réduit.
+/// L'hôte choisit ce qu'elle montre (une catégorie, les récents) ; elle ne garde
+/// que le rebond.
+public struct EmojiGridPage: View {
+    public let emojis: [String]
+    public let onSelect: (String) -> Void
+
+    @State private var tappedEmoji: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var emojiSize: CGFloat = MeeshyFont.displaySize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    public init(emojis: [String], onSelect: @escaping (String) -> Void) {
+        self.emojis = emojis
+        self.onSelect = onSelect
+    }
+
+    public var body: some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 8), spacing: MeeshySpacing.sm) {
+                ForEach(emojis, id: \.self) { emoji in
+                    Button {
+                        HapticFeedback.light()
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { tappedEmoji = emoji }
+                        onSelect(emoji)
+                    } label: {
+                        Text(emoji).font(.system(size: emojiSize)).frame(maxWidth: .infinity, minHeight: 44)
+                            .scaleEffect(tappedEmoji == emoji ? 1.3 : 1.0)
+                            .meeshyMotion(.morph, value: tappedEmoji)
+                    }
+                    .accessibilityLabel(emoji)
+                }
+            }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xs)
+        }
         .settling($tappedEmoji, to: nil, after: .milliseconds(150), animation: .default)
     }
 }

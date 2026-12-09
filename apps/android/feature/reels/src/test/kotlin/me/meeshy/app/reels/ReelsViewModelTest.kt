@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -603,14 +604,70 @@ class ReelsViewModelTest {
     }
 
     @Test
-    fun `load does not fetch the seed explicitly when it is already in the feed cache`() = runTest {
-        val vm = viewModel(cachedFeed = listOf(reel("tapped")))
+    fun `load opens a seed already in the feed cache at once, then revalidates it silently`() = runTest {
+        val vm = viewModel(cachedFeed = listOf(reel("tapped", likeCount = 2)))
         coEvery { repository.getReelsPage("tapped", any(), any()) } returns
             NetworkResult.Success(PostPage(posts = emptyList(), nextCursor = null, hasMore = false))
+        val served = CompletableDeferred<NetworkResult<ApiPost>>()
+        coEvery { repository.revalidatedPost("tapped") } coAnswers { served.await() }
 
         vm.load(seed = "tapped")
 
+        val opened = vm.state.value
+        assertThat(opened.reels.first().id).isEqualTo("tapped")
+        assertThat(opened.reels.first().likeCount).isEqualTo(2)
+        assertThat(opened.isLoading).isFalse()
+
+        served.complete(
+            NetworkResult.Success(
+                reel("tapped", likeCount = 9, isLikedByMe = true, isBookmarkedByMe = true, bookmarkCount = 3)
+                    .copy(viewCount = 120, commentCount = 4),
+            ),
+        )
+
+        val tapped = vm.state.value.reels.first()
+        assertThat(tapped.likeCount).isEqualTo(9)
+        assertThat(tapped.isLiked).isTrue()
+        assertThat(tapped.isBookmarked).isTrue()
+        assertThat(tapped.bookmarkCount).isEqualTo(3)
+        assertThat(tapped.viewCount).isEqualTo(120)
+        assertThat(tapped.commentCount).isEqualTo(4)
+        assertThat(vm.state.value.isLoading).isFalse()
         coVerify(exactly = 0) { repository.getPost(any()) }
+    }
+
+    @Test
+    fun `an offline revalidation of a cached seed keeps what the cache showed, with no failure`() = runTest {
+        val vm = viewModel(cachedFeed = listOf(reel("tapped", likeCount = 2, isLikedByMe = true)))
+        coEvery { repository.getReelsPage("tapped", any(), any()) } returns
+            NetworkResult.Success(PostPage(posts = emptyList(), nextCursor = null, hasMore = false))
+        coEvery { repository.revalidatedPost("tapped") } returns NetworkResult.Failure(ApiError("offline"))
+
+        vm.load(seed = "tapped")
+
+        val tapped = vm.state.value.reels.first()
+        assertThat(tapped.likeCount).isEqualTo(2)
+        assertThat(tapped.isLiked).isTrue()
+        assertThat(vm.state.value.seedFailure).isNull()
+        assertThat(vm.state.value.errorMessage).isNull()
+    }
+
+    @Test
+    fun `a like given while the cached seed revalidates is not overwritten by the reply`() = runTest {
+        val vm = viewModel(cachedFeed = listOf(reel("tapped", likeCount = 2)))
+        coEvery { repository.getReelsPage("tapped", any(), any()) } returns
+            NetworkResult.Success(PostPage(posts = emptyList(), nextCursor = null, hasMore = false))
+        coEvery { repository.toggleLike("tapped") } returns true
+        val served = CompletableDeferred<NetworkResult<ApiPost>>()
+        coEvery { repository.revalidatedPost("tapped") } coAnswers { served.await() }
+        vm.load(seed = "tapped")
+
+        vm.toggleLike("tapped")
+        served.complete(NetworkResult.Success(reel("tapped", likeCount = 2, isLikedByMe = false)))
+
+        val tapped = vm.state.value.reels.first()
+        assertThat(tapped.isLiked).isTrue()
+        assertThat(tapped.likeCount).isEqualTo(3)
     }
 
     @Test

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement, typ
 import '@/styles/avatar.css';
 
 import { PRESENCE_HERE_HEX, PRESENCE_HEX, presenceTone } from '@meeshy/shared/utils/user-presence';
+import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { UserPresenceStatus } from '@/lib/api/types';
@@ -296,8 +297,8 @@ export function Avatar(props: AvatarProps) {
   const { ring, ringRoom, ringDecor, ...bare } = props;
   if (ring !== undefined && ring !== null) {
     return (
-      <AvatarRingFrame ring={ring} size={props.size} room={ringRoom ?? 0} decor={ringDecor ?? true}>
-        {renderAvatar({ ...bare, size: ringedAvatarSize(props.size, props.storyRing !== undefined) }, true)}
+      <AvatarRingFrame ring={ring} size={props.size} room={ringRoom ?? 0} decor={ringDecor ?? true} overlay={adornmentLayer(bare, true)}>
+        {renderAvatar({ ...bare, size: ringedAvatarSize(props.size, props.storyRing !== undefined) }, true, true)}
       </AvatarRingFrame>
     );
   }
@@ -327,22 +328,13 @@ function renderAvatar({
   battery,
   unreachable,
   circle,
-}: Omit<AvatarProps, 'ring'>, storyRingSeparated = false) {
+}: Omit<AvatarProps, 'ring'>, storyRingSeparated = false, adornedByFrame = false) {
   const showsImage = src !== undefined && src !== '';
   const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
-  const dot = Math.max(MIN_DOT_DIAMETER, size * (here ? HERE_DOT_RATIO : PRESENCE_DOT_RATIO));
-  // 0.8536 = (1 + cos(pi/4)) / 2 — le point a 45 deg sur le cercle, en fraction
-  // du diametre. On retranche la moitie de la pastille pour la CENTRER dessus.
-  const offset = size * 0.8536 - dot / 2;
-  const showsDot = here || (presence !== undefined && presence !== 'offline');
-  const dotColor = here || presence === undefined ? PRESENCE_HERE_HEX : PRESENCE_HEX[presenceTone(presence)];
-
   /* Une humeur VIDE n'est pas une humeur : `withMoods` la filtre déjà en
      amont, mais un appelant direct la laisserait passer et peindrait une
      pastille MUETTE — visible, sans rien dire. */
   const humeur = mood !== undefined && mood !== '' ? mood : undefined;
-  const motion: HereMotion = !here ? 'rest' : hereFocused ? 'focused' : hereActive ? 'active' : 'rest';
-  const moodOutline: MoodOutline | undefined = here ? 'here' : presence === 'online' ? 'online' : undefined;
   /* LE LECTEUR D'ÉCRAN ENTEND L'HUMEUR AVEC LE NOM (#10528) — la pastille est
      un dessin `aria-hidden` : sans cela, l'humeur n'existait que pour l'œil. */
   const named =
@@ -354,6 +346,11 @@ function renderAvatar({
   const device = unreachable?.spoken ?? battery?.spoken;
   const spoken = heard === undefined || device === undefined ? heard : `${heard}, ${device}`;
 
+  /* CE QUE L'AVATAR PORTE EST UNE COUCHE À PART (#22621) — nu, elle vit dans la racine ; sous une décoration, c'est
+     le cadre qui la pose AU-DESSUS de ses films, à l'échelle de l'empreinte (`adornmentLayer`). */
+  const badges = adornedByFrame
+    ? null
+    : adornmentLayer({ size, presence, here, hereActive, hereFocused, name, profileUsername, mood, moodPostId, moodStill, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle }, false);
   const corps = (
     /* `block` — et ce n'est pas décoratif : un `<span>` reste INLINE, et un
        élément inline non remplacé IGNORE `width`/`height`. Dans un parent
@@ -406,28 +403,6 @@ function renderAvatar({
       >
         {initials}
       </span>
-      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
-      {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
-      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
-      {humeur === undefined ? (
-        /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
-           l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se
-           mesure vraiment plutôt que « un enfant de plus ». Le point change en
-           se montrant (#9047) : `PresenceDot`. */
-        <PresenceDot
-          state={showsDot ? (here ? 'here' : presence) : undefined}
-          motion={motion}
-          color={dotColor}
-          size={dot}
-          offset={offset}
-        />
-      ) : null}
-      {humeur === undefined ? null : (
-        /* `data-mood` porte l'ÉTAT servi, comme `data-presence` et
-           `data-story-ring` portent les leurs — un gate qui compterait les
-           enfants de `.avatar-root` mentirait sur la cause (revue #5935). */
-        <MoodBadge mood={humeur} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={size} still={moodStill} />
-      )}
       {storyRing === undefined ? null : (
         /* `data-story-ring` porte l'ÉTAT servi (`unseen`/`seen`), comme
            `data-presence` porte le sien : un gate qui compterait les enfants de
@@ -442,6 +417,7 @@ function renderAvatar({
           aria-hidden
         />
       )}
+      {adornedByFrame ? null : badges}
     </span>
   );
 
@@ -461,15 +437,16 @@ function renderAvatar({
   });
   /* LE BOUTON D'HUMEUR SE POSE À CÔTÉ DE CE QUE L'AVATAR REND (#10528) — lien
      de profil, lien de story ou simple dessin : l'enveloppe garde la cote de
-     l'avatar (le lien compense déjà sa cible de 44 par une marge négative). */
-  const peekAuthor = humeur !== undefined && moodAuthorId !== undefined && moodAuthorId !== '' ? moodAuthorId : undefined;
+     l'avatar (le lien compense déjà sa cible de 44 par une marge négative).
+     Sous une décoration, c'est la couche du cadre qui le porte. */
+  const peek = adornedByFrame ? null : moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder });
   const withMoodPeek = (rendu: ReactElement): ReactElement =>
-    humeur === undefined || peekAuthor === undefined ? (
+    peek === null ? (
       rendu
     ) : (
       <span className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
         {rendu}
-        <MoodPeekTarget authorId={peekAuthor} emoji={humeur} name={name ?? profileUsername} size={size} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />
+        {peek}
       </span>
     );
   if (cible === null) return withMoodPeek(corps);
@@ -513,14 +490,74 @@ function renderAvatar({
   );
 }
 
+type AdornmentKey = 'presence' | 'here' | 'hereActive' | 'hereFocused' | 'name' | 'profileUsername' | 'mood' | 'moodPostId' | 'moodStill' | 'moodAuthorId' | 'outOfTabOrder' | 'listening' | 'battery' | 'unreachable' | 'circle';
+type AdornmentProps = { readonly size: number } & { readonly [Key in AdornmentKey]?: AvatarProps[Key] | undefined };
+
+const drawnMoodOf = (mood: string | undefined, size: number): string | undefined =>
+  mood !== undefined && mood !== '' && resolveAvatarAdornments({ nominal: size }).mood.drawn ? mood : undefined;
+
+/** Le bouton transparent qui ouvre l'humeur, quand elle se dessine et que son auteur est connu. */
+function moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder }: Pick<AdornmentProps, 'size' | 'name' | 'profileUsername' | 'mood' | 'moodAuthorId' | 'outOfTabOrder'>): ReactElement | null {
+  const drawn = drawnMoodOf(mood, size);
+  if (drawn === undefined || moodAuthorId === undefined || moodAuthorId === '') return null;
+  return <MoodPeekTarget authorId={moodAuthorId} emoji={drawn} name={name ?? profileUsername} size={size} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />;
+}
+
+/**
+ * **CE QUE L'AVATAR PORTE, EN UNE COUCHE** (#22621) — écoute, batterie ou téléphone injoignable, cercle, présence ou
+ * humeur. Tout se lit sur `size`, l'EMPREINTE de l'avatar (`resolveAvatarAdornments`) : jamais sur le visage tel qu'il
+ * est peint. Nu, l'avatar la monte dans sa racine. Sous une décoration — anneau de story, contour, cadre illustré fixe
+ * ou animé —, le cadre la pose AU-DESSUS de ses films (`framed`) : rien ne passe sous un masque, rien ne rétrécit
+ * avec le visage, et deux lignes voisines portent les mêmes badges à la même place.
+ */
+function adornmentLayer(
+  { size, presence, here = false, hereActive = false, hereFocused = false, name, profileUsername, mood, moodPostId, moodStill = false, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle }: AdornmentProps,
+  framed: boolean,
+): ReactElement {
+  const adornments = resolveAvatarAdornments({ nominal: size, here });
+  const dot = adornments.presence.diameter;
+  const showsDot = here || (presence !== undefined && presence !== 'offline');
+  const dotColor = here || presence === undefined ? PRESENCE_HERE_HEX : PRESENCE_HEX[presenceTone(presence)];
+  const drawnMood = drawnMoodOf(mood, size);
+  const motion: HereMotion = !here ? 'rest' : hereFocused ? 'focused' : hereActive ? 'active' : 'rest';
+  const moodOutline: MoodOutline | undefined = here ? 'here' : presence === 'online' ? 'online' : undefined;
+  return (
+    <>
+      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
+      {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
+      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
+      {drawnMood === undefined ? (
+        /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
+           l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se
+           mesure vraiment plutôt que « un enfant de plus ». Le point change en
+           se montrant (#9047) : `PresenceDot`. */
+        <PresenceDot
+          state={showsDot ? (here ? 'here' : presence) : undefined}
+          motion={motion}
+          color={dotColor}
+          size={dot}
+          offset={adornments.presence.center.x - dot / 2}
+          rim={adornments.rim}
+        />
+      ) : (
+        /* `data-mood` porte l'ÉTAT servi, comme `data-presence` et
+           `data-story-ring` portent les leurs — un gate qui compterait les
+           enfants de `.avatar-root` mentirait sur la cause (revue #5935). */
+        <MoodBadge mood={drawnMood} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={size} still={moodStill} />
+      )}
+      {framed ? moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder }) : null}
+    </>
+  );
+}
+
 /** La cible tactile minimale (Apple, WCAG 2.5.5). */
 const MOOD_PEEK_TARGET = 44;
 
 /** La géométrie de la pastille d'humeur — UN site, lu par le dessin et par sa cible. */
-const moodBadgeBox = (size: number): { readonly side: number; readonly overhang: number } => ({
-  side: Math.round(size * 0.42),
-  overhang: Math.round(size * 0.06),
-});
+const moodBadgeBox = (nominal: number): { readonly side: number; readonly overhang: number } => {
+  const { mood } = resolveAvatarAdornments({ nominal });
+  return { side: Math.round(mood.side), overhang: Math.round(mood.overhang) };
+};
 
 /**
  * **LA CIBLE DE L'HUMEUR** (#10528) — un bouton transparent d'au moins 44 px,
@@ -558,7 +595,7 @@ export function MoodPeekTarget({
       {...(outOfTabOrder ? { tabIndex: -1 } : {})}
       aria-haspopup="dialog"
       aria-label={translate(currentInterfaceLanguage(), 'mood.peek.title', { name: name ?? '' })}
-      className="absolute cursor-pointer rounded-chip border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-[-10px]"
+      className="pointer-events-auto absolute cursor-pointer rounded-chip border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-[-10px]"
       style={{ width: target, height: target, right: edge, bottom: edge, outlineColor: 'var(--color-ios-brand)' }}
       onClick={(event) => {
         event.preventDefault();
@@ -568,21 +605,6 @@ export function MoodPeekTarget({
     />
   );
 }
-
-/** La pastille de présence, en fraction du diamètre — `MeeshyAvatar.onlineDotSize`. */
-const PRESENCE_DOT_RATIO = 0.26;
-/**
- * Le point indigo « ici », UNE taille partout, en-tête compris (#10943) : la
- * moitié de l'ancien 0,52, toujours un peu plus gros que la pastille —
- * `AvatarPresenceDot.hereRatio` (iOS).
- */
-const HERE_DOT_RATIO = 0.3;
-/**
- * JAMAIS SOUS 6 PX (#10955) — la présence se peint désormais sur les avatars de
- * 20 à 28 px (réactions, frappe, commentaires) : à 0,26, un point de 5 px n'y
- * se lit plus. `AvatarPresenceDot.minimumDiameter` (iOS), la même valeur.
- */
-const MIN_DOT_DIAMETER = 6;
 
 /** Le temps que met le point sortant à diminuer (`presence-dot-shrink`, `avatar.css`). */
 const PRESENCE_LEAVE_MS = 220;
@@ -602,7 +624,9 @@ function PresenceDot({
   color,
   size,
   offset,
+  rim,
 }: {
+  readonly rim: number;
   readonly state: string | undefined;
   readonly motion: HereMotion;
   readonly color: string;
@@ -632,7 +656,7 @@ function PresenceDot({
     return () => clearTimeout(timer);
   }, [state, color]);
 
-  const box: CSSProperties = { width: size, height: size, left: offset, top: offset, boxShadow: '0 0 0 2px var(--ios-surface)' };
+  const box: CSSProperties = { width: size, height: size, left: offset, top: offset, boxShadow: `0 0 0 ${rim}px var(--ios-surface)` };
   const enters = changed.current ? ' presence-dot-enter' : '';
   const active = state === 'here' && motion === 'active';
   const focused = state === 'here' && motion === 'focused';
@@ -736,7 +760,7 @@ function MoodBadge({
     <span
       className={`grid size-full place-items-center rounded-chip ${motionClass}`}
       style={{
-        fontSize: Math.max(10, Math.round(side * 0.65)),
+        fontSize: Math.max(10, Math.round(side * AVATAR_ADORNMENT_LAW.mood.glyphRatio)),
         background: 'var(--color-ios-surface)',
         boxShadow: '0 0 0 1.5px var(--color-ios-surface)',
       }}

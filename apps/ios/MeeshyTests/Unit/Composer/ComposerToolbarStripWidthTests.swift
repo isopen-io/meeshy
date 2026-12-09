@@ -182,10 +182,14 @@ final class ComposerGlassDoorsTests: XCTestCase {
     /// sticker choisi part vers l'hôte (zone d'attachement), l'emoji dans le
     /// champ, et aucun des deux ne referme le tiroir.
     func test_attachCarousel_servesCameraAndStickerThroughTheGlassDoors() throws {
-        let attachments = try source("UniversalComposerBar+Attachments.swift")
+        let bar = try source("UniversalComposerBar+Attachments.swift")
+        let panel = try source("ComposerAddPanelView.swift")
+        let attachments = bar + panel
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(attachments.contains("ComposerDrawerTabs.tabs(offer: offer)"), "Le (+) lit la loi des onglets.")
-        XCTAssertTrue(attachments.contains("MeeshyAddPanel("), "Le (+) déplie le panneau d'ajout du kit (K56, #22444).")
+        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))"),
+                      "Le (+) lit la loi des onglets, croisée avec la graine de l'hôte (#22700).")
+        XCTAssertTrue(panel.contains("MeeshyAddPanel("), "Le (+) déplie le panneau d'ajout du kit (K56, #22444).")
+        XCTAssertTrue(bar.contains("ComposerAddPanelView("), "La barre monte le composant unique (#22700).")
         XCTAssertFalse(attachments.contains("plusTiles"), "Plus d'onglet Plus : chaque tuile est devenue un onglet (loi 2).")
         XCTAssertTrue(attachments.contains("sticker: resolvedStickerDrawer != nil"), "L'onglet Stickers suit la destination de l'hôte.")
         XCTAssertTrue(attachments.contains("emoji: showEmoji,"), "L'onglet Emoji suit la seule bascule emoji de la barre.")
@@ -266,6 +270,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                     onCancelRecording: {},
                     externalIsRecording: false,
                     externalRecordingDuration: 0,
+                    addPanelSeed: .open,
                     onPhotoLibrary: {},
                     onCamera: {},
                     onRequestStickerPicker: {},

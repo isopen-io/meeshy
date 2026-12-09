@@ -66,6 +66,7 @@ final class SessionTransitionPlanTests: XCTestCase {
             .untagCrashReports,
             .resetNotifications,
             .clearFriendships,
+            .clearComposerRecents,
             .clearE2EESessions,
             .stopEndToEnd,
             .unbindCache,
@@ -75,6 +76,11 @@ final class SessionTransitionPlanTests: XCTestCase {
             .stopSocketRelays,
             .cancelBackgroundTasks,
         ])
+    }
+
+    /// Les contacts partagés depuis le panneau d'ajout ne survivent pas au compte (#22446).
+    func test_closing_anySession_clearsTheComposerRecents() {
+        XCTAssertTrue(SessionTransitionPlan.closing(makeContext(activeCall: false)).contains(.clearComposerRecents))
     }
 
     func test_closing_cancelsBackgroundTasksLast() {

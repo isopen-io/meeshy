@@ -136,6 +136,9 @@ public struct APIRepostOf: Codable, Sendable {
     /// republication d'un contenu fermé l'est aussi (`APIPost.commentsClosed`).
     /// `nil` d'un serveur antérieur : ouvert.
     public var commentsDisabled: Bool? = nil
+    /// La publication SOURCE est elle-même la copie d'une source éphémère
+    /// (`APIPost.copiesEphemeralSource`). `nil` d'un serveur antérieur : non.
+    public var copiesEphemeralSource: Bool? = nil
 }
 
 public struct APIPostComment: Decodable, Sendable {
@@ -304,6 +307,8 @@ public struct APIPost: Sendable {
     /// vaut `null` (original privé, hors ligne ou supprimé — #10325).
     public var repostOfId: String? = nil
     public let storyEffects: StoryEffects?
+    /// Une scène servie que ce client n'a pas su lire (`FeedPost.storyEffectsUndecodable`).
+    public var storyEffectsUndecodable: Bool = false
     public let translations: [String: APIPostTranslationEntry]?
     public let isLikedByMe: Bool?
     public let isBookmarkedByMe: Bool?
@@ -338,6 +343,11 @@ public struct APIPost: Sendable {
     /// L'auteur (ou la modération) a fermé les commentaires (#16541). `nil`
     /// d'un serveur antérieur : ouvert. Lu par `commentsClosed`, jamais seul.
     public var commentsDisabled: Bool? = nil
+    /// Ce post est la COPIE d'une source éphémère — ses médias et sa scène
+    /// viennent d'un autre auteur, même quand `repostOfId` a été effacé par le
+    /// balayage des stories expirées. La passerelle ne le sert que vrai, sans
+    /// nommer l'auteur d'origine : absent vaut faux.
+    public var copiesEphemeralSource: Bool = false
 
     /// `[rawURL: token]` lookup derived from `trackingLinks`. Empty when none.
     public var trackedLinkMap: [String: String] { (trackingLinks ?? []).trackedLinkMap }
@@ -356,6 +366,7 @@ extension APIPost: Decodable {
         case isLikedByMe, isBookmarkedByMe, isRepostedByMe, isViewedByMe
         case currentUserReactions, mentions, referenceAccess, viaUsername
         case trackingLinks, metadata, viewerPoints, rankingSource, commentsDisabled
+        case copiesEphemeralSource
     }
 
     /// Minimal `metadata` envelope to recover `trackingLinks` on REST/feed
@@ -415,6 +426,7 @@ extension APIPost: Decodable {
             storyEffects = try c.decodeIfPresent(StoryEffects.self, forKey: .storyEffects)
         } catch {
             storyEffects = nil
+            storyEffectsUndecodable = true
         }
         translations = try c.decodeIfPresent([String: APIPostTranslationEntry].self, forKey: .translations)
         isLikedByMe = try c.decodeIfPresent(Bool.self, forKey: .isLikedByMe)
@@ -438,6 +450,7 @@ extension APIPost: Decodable {
         viewerPoints = (try? c.decodeIfPresent(Int.self, forKey: .viewerPoints)).flatMap { $0 >= 0 ? $0 : nil }
         rankingSource = (try? c.decodeIfPresent(String.self, forKey: .rankingSource)) ?? nil
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? nil
+        copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
         trackingLinks = Self.decodeTrackingLinks(c)
     }
 
@@ -634,6 +647,7 @@ extension APIPost {
         // Story canvas + legacy audio (top-level story posts). The init keeps a
         // stable signature, so we set these post-construction like the counters.
         feedPost.storyEffects = storyEffects
+        feedPost.storyEffectsUndecodable = storyEffectsUndecodable
         feedPost.audioUrl = audioUrl
         // Lieu partagé — décodé sur APIPost depuis toujours, mais jeté ici
         // jusqu'au 2026-07-30 : aucun post du feed ne portait sa position.
@@ -648,6 +662,7 @@ extension APIPost {
         feedPost.viewerPoints = viewerPoints
         feedPost.authorRing = author.avatarRing
         feedPost.commentsDisabled = commentsDisabled ?? false
+        feedPost.copiesEphemeralSource = copiesEphemeralSource
         return feedPost
     }
 
@@ -747,6 +762,7 @@ extension APIRepostOf {
                              mentions: mentions)
         repost.authorRing = author.avatarRing
         repost.commentsDisabled = commentsDisabled ?? false
+        repost.copiesEphemeralSource = copiesEphemeralSource ?? false
         return repost.resolved(preferredLanguages: preferredLanguages)
     }
 }

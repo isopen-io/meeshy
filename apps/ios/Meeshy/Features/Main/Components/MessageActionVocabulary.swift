@@ -16,7 +16,7 @@ import MeeshySDK
 /// (le message entier ou l'une de ses pièces).
 enum MessageActionVerb: CaseIterable {
     case reply, retry, forward, edit, select, compose, imager, exportQuick, create
-    case translate, copy, saveMedia, more, callDetail, wholeMessage, goToMessage
+    case translate, copy, saveMedia, keepInKernel, more, callDetail, wholeMessage, goToMessage
     case delete, deleteMedia, share
     case addSticker, favoriteSticker, unfavoriteSticker
     case openLink, copyLink, openInMaps, copyAddress, viewResults
@@ -37,6 +37,7 @@ enum MessageActionVerb: CaseIterable {
         case .translate: return String(localized: "action.translate", defaultValue: "Traduire", bundle: .main)
         case .copy: return String(localized: "action.copy", defaultValue: "Copier", bundle: .main)
         case .saveMedia: return String(localized: "media.save.title", defaultValue: "Enregistrer", bundle: .main)
+        case .keepInKernel: return String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: .main)
         case .more: return String(localized: "action.more", defaultValue: "Plus…", bundle: .main)
         case .callDetail: return String(localized: "bubble.call.details.action", defaultValue: "Détails de l'appel", bundle: .main)
         case .wholeMessage: return String(localized: "message.piece.wholeMessage", defaultValue: "Tout le message", bundle: .main)
@@ -86,6 +87,7 @@ enum MessageActionVerb: CaseIterable {
         case .translate: return "globe"
         case .copy: return "doc.on.doc"
         case .saveMedia: return "arrow.down.to.line"
+        case .keepInKernel: return "lock.square.stack"
         case .more: return "ellipsis"
         case .callDetail: return "info.circle"
         // « Aller au message » : la bulle où l'on se rend, le glyphe du web (`chatText`).
@@ -131,6 +133,7 @@ extension PrimaryAction {
         case .translate: return .translate
         case .copy: return .copy
         case .saveMedia: return .saveMedia
+        case .keepInKernel: return .keepInKernel
         case .more: return .more
         case .reply, .replyToPiece: return .reply
         case .retry: return .retry

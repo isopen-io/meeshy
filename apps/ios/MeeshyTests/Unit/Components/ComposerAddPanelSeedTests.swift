@@ -1,0 +1,256 @@
+import XCTest
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+@testable import Meeshy
+
+/// **Une graine par hôte** (#22700, planche `panneau-d-ajout-vue-finale`,
+/// décision 6) : le panneau d'ajout est UN composant, monté sous la barre ou
+/// en feuille, et chaque hôte le configure par une graine — onglet initial,
+/// onglets offerts, filtres, sélection, destination, invité, E2EE, genres.
+final class ComposerAddPanelSeedTests: XCTestCase {
+
+    private func conversation(allowance: GuestAttachmentAllowance = .unrestricted,
+                              refusal: EndToEndSendRefusal? = nil,
+                              isGuest: Bool = false) -> ComposerAddPanelSeed {
+        ComposerAddPanelSeed.conversation(allowance: allowance.sealing(refusal), endToEndRefusal: refusal, isGuest: isGuest)
+    }
+
+    // MARK: - Conversation
+
+    func test_seed_conversation_account_offersTheNineTabsOpeningOnRecents() {
+        let seed = conversation()
+        XCTAssertEqual(seed.offeredTabs, ComposerDrawerTab.allCases)
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .recents)
+        XCTAssertEqual(seed.destination, .conversation)
+        XCTAssertEqual(seed.selection, .multiple(limit: 10), "loi 4 : 10 en conversation")
+        XCTAssertTrue(seed.accepts.isSuperset(of: [.publication, .photo, .video, .audio, .document, .poll, .contact, .meeshy, .kernel]))
+    }
+
+    func test_seed_conversationEndToEnd_anyAllowance_offersEmojiOnly() {
+        let seed = conversation(refusal: .contentUnsealable)
+        XCTAssertTrue(seed.isEndToEnd)
+        XCTAssertEqual(seed.offeredTabs, [.emoji])
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .emoji, "Récents n'est pas servi : le premier onglet servi ouvre")
+    }
+
+    func test_seed_guest_unrestricted_offersNeitherPollNorMeeshy() {
+        let seed = conversation(isGuest: true)
+        XCTAssertTrue(seed.isGuest)
+        XCTAssertFalse(seed.offeredTabs.contains(.poll), "loi 3 : pas de Sondage pour un invité")
+        XCTAssertFalse(seed.offeredTabs.contains(.meeshy), "l'espace Meeshy est celui d'un compte")
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .location, .contact, .emoji])
+    }
+
+    /// Même déclarés acceptés, un invité ne reçoit ni sondage ni Meeshy : la loi
+    /// est dans la graine, pas seulement dans les portes de la conversation.
+    func test_seed_guest_declaringPoll_stillOffersNoPoll() {
+        let seed = ComposerAddPanelSeed(destination: .conversation, accepts: [.poll, .meeshy, .emoji], initialTab: .poll,
+                                        selection: .single, isGuest: true)
+        XCTAssertEqual(seed.offeredTabs, [.emoji])
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .emoji)
+    }
+
+    func test_seed_conversationEndToEnd_declaringEverything_stillOffersEmojiOnly() {
+        let seed = ComposerAddPanelSeed(destination: .conversation, accepts: Set(ComposerAddPanelSeed.Kind.allCases),
+                                        initialTab: .recents, selection: .multiple(limit: 10), isEndToEnd: true)
+        XCTAssertEqual(seed.offeredTabs, [.emoji])
+    }
+
+    /// L'offre de la barre EST la projection de la graine (une source de vérité).
+    func test_seed_conversation_offer_isTheBarOffer() {
+        let restricted = GuestAttachmentAllowance(kinds: [.text, .audio])
+        XCTAssertEqual(ComposerAttachmentOffer.conversation(allowance: restricted, endToEndRefusal: nil, isGuest: true),
+                       conversation(allowance: restricted, isGuest: true).offer)
+    }
+
+    // MARK: - Commentaire, réponse à un média, réponse à une story
+
+    func test_seed_comment_account_offersMediaFilesStickersLocationEmoji() {
+        let seed = ComposerAddPanelSeed.comment
+        XCTAssertEqual(seed.destination, .comment)
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .location, .emoji])
+        XCTAssertEqual(seed.selection.limit, MAX_POST_MEDIA, "le plafond du choix est celui de l'envoi (#6578)")
+        XCTAssertFalse(seed.offeredTabs.contains(.poll))
+    }
+
+    func test_seed_mediaReply_textOnly_offersNoTab() {
+        XCTAssertEqual(ComposerAddPanelSeed.mediaReply.offeredTabs, [])
+        XCTAssertNil(ComposerAddPanelSeed.mediaReply.openingTab(among: []))
+    }
+
+    func test_seed_storyReply_account_offersMediaFilesLocationEmojiOpeningOnGallery() {
+        let seed = ComposerAddPanelSeed.storyReply
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .location, .emoji])
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
+    }
+
+    // MARK: - Publication, réel, scène (écran C1)
+
+    func test_seed_publication_account_joinsThePostWithoutPollContactOrPlace() {
+        let seed = ComposerAddPanelSeed.publication
+        XCTAssertEqual(seed.destination, .publication)
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .emoji, .meeshy])
+        XCTAssertEqual(seed.selection.limit, MAX_POST_MEDIA)
+    }
+
+    func test_seed_reel_account_opensTheRecentsOnItsVideos() {
+        let seed = ComposerAddPanelSeed.reel
+        XCTAssertEqual(seed.destination, .scene)
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .recents)
+        XCTAssertEqual(seed.mediaFilter(chosen: nil), .videos, "la grille du réel s'ouvre sur ses vidéos")
+    }
+
+    /// Le filtre touché l'emporte sur celui de la graine ; sans graine, la grille entière.
+    func test_mediaFilter_chosenWinsOverTheSeed() {
+        XCTAssertEqual(ComposerAddPanelSeed.reel.mediaFilter(chosen: .favorites), .favorites)
+        XCTAssertEqual(ComposerAddPanelSeed.comment.mediaFilter(chosen: nil), .all)
+    }
+
+    /// La feuille d'une scène suit le format qui la gouverne, l'onglet restant celui de la porte.
+    func test_seed_sceneGovernedByFormat_postJoinsThePublication_reelOpensVideos() {
+        let post = ComposerAddPanelSeed.scene(governedBy: .post, opening: .stickers)
+        XCTAssertEqual(post.destination, .publication)
+        XCTAssertEqual(post.selection.limit, MAX_POST_MEDIA)
+        XCTAssertEqual(post.initialTab, .stickers)
+        let reel = ComposerAddPanelSeed.scene(governedBy: .reel, opening: .stickers)
+        XCTAssertEqual(reel.initialTab, .stickers)
+        XCTAssertEqual(reel.mediaFilter(chosen: nil), .videos)
+        XCTAssertEqual(ComposerAddPanelSeed.scene(governedBy: .story, opening: .gallery), .scene(opening: .gallery))
+    }
+
+    func test_seed_profileQuick_offersMediaFilesEmojiOnly() {
+        XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.recents, .gallery, .files, .emoji])
+    }
+
+    /// Écran C1 : Récents · Galerie · Fichiers · Stickers · Emoji · Meeshy — pas
+    /// de Sondage tant que la scène ne sait pas le poser (loi 3).
+    func test_seed_scene_stickerDoor_opensOnStickersWithoutPoll() {
+        let seed = ComposerAddPanelSeed.scene(opening: .stickers)
+        XCTAssertEqual(seed.destination, .scene)
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .emoji, .meeshy])
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .stickers)
+        XCTAssertFalse(seed.offeredTabs.contains(.poll))
+    }
+
+    // MARK: - Une graine par hôte, lue par l'hôte
+
+    /// Le compilateur exige une graine de chaque hôte (`addPanelSeed` n'a pas
+    /// de défaut) ; ce témoin dit LAQUELLE, pour qu'un hôte qui retombe sur
+    /// une graine ouverte à tout rougisse.
+    func test_hosts_eachPassesItsOwnSeed() throws {
+        let expected = [
+            "Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift": "addPanelSeed: .comment",
+            "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift": "addPanelSeed: .comment",
+            "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift": "addPanelSeed: .storyReply",
+            "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift": "addPanelSeed: .mediaReply",
+            "Meeshy/Features/Contacts/ProfileQuickComposer.swift": "addPanelSeed: .profileQuick",
+            "Meeshy/Features/Main/Views/ConversationView+Composer.swift": "ComposerAddPanelSeed.conversation(",
+            "Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift": ".scene(governedBy: selectedFormat",
+        ]
+        for (path, seed) in expected {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains(seed), "\(path) doit passer \(seed)")
+        }
+    }
+
+    // MARK: - Croiser la graine et les portes
+
+    /// Un onglet n'existe que si la graine l'offre ET que l'hôte en a câblé la
+    /// porte : la scène sans bande des récents ni coffre n'en montre rien.
+    func test_seed_scene_wiredDoorsOnly_servesTheIntersection() {
+        let wired = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: false, file: true, sources: false,
+                                            contact: true, poll: true, location: true, emoji: true, sticker: true)
+        let served = ComposerAddPanelSeed.scene(opening: .stickers).offer.served(by: wired)
+        XCTAssertEqual(ComposerDrawerTabs.tabs(offer: served), [.gallery, .files, .stickers, .emoji])
+    }
+
+    func test_seed_open_noDeclaration_letsTheDoorsDecide() {
+        let wired = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: true, file: false, sources: false,
+                                            contact: false, poll: false, location: true, emoji: true, sticker: false)
+        XCTAssertEqual(ComposerAddPanelSeed.open.offer.served(by: wired), wired)
+    }
+
+    // MARK: - Le montage en feuille sur une scène (écran C1)
+
+    @MainActor
+    func test_seed_scene_sheetWiring_servesGalleryFilesStickersEmoji() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in })
+        XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.tabs(seed: .scene(opening: .stickers), wired: wiring.wired),
+                       [.gallery, .files, .stickers, .emoji])
+    }
+
+    /// Écran C1 : avec la grille des récents, Récents · Galerie · Fichiers · Stickers · Emoji.
+    @MainActor
+    func test_seed_scene_sheetWiringWithRecents_servesRecentsFirst() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.tabs(seed: .scene(opening: .stickers), wired: wiring.wired),
+                       [.recents, .gallery, .files, .stickers, .emoji])
+    }
+
+    /// La rangée de filtres de la grille n'existe que si l'hôte en tient le filtre.
+    @MainActor
+    func test_filters_recentsWithFilterRelay_offersTheFourMediaFilters() {
+        var wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        XCTAssertNil(ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents], wiring: wiring, stickers: nil)[.recents])
+        var chosen: RecentMediaFilter?
+        wiring.mediaFilter = .videos
+        wiring.onMediaFilter = { chosen = $0 }
+        let row = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents], wiring: wiring, stickers: nil)[.recents]
+        XCTAssertEqual(row?.chips.map(\.id), ["all", "favorites", "videos", "images"])
+        XCTAssertEqual(row?.selection, ["videos"])
+        row?.onChange(["favorites"], "favorites")
+        XCTAssertEqual(chosen, .favorites)
+    }
+
+    /// **Écran C1 : la Galerie de la feuille MONTRE sa grille** (#22454) — la
+    /// demande porteur 4/7 vaut pour les deux montages : l'onglet ne referme
+    /// plus la feuille sur le sélecteur du système. Récents passe en sections,
+    /// la Galerie porte la grille, ses puces et ses albums.
+    @MainActor
+    func test_servingSceneGrid_withRecents_galleryShowsItsGridInline() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        var served = wiring.servingSceneGrid(head: RecentMediaStripModel(authorizationStatus: { .denied }),
+                                             gallery: ComposerGalleryIndex(observesLibrary: false),
+                                             selection: .constant(ComposerDrawerSelection()))
+        XCTAssertTrue(served.galleryIsGrid)
+        XCTAssertEqual(Set(served.recents?.sectors ?? []), [.images, .stickers], "la scène ne pose pas de contact")
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.gallery, servedInline: false, galleryIsGrid: served.galleryIsGrid),
+                       .content)
+        served.onMediaFilter = { _ in }
+        let row = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents, .gallery], wiring: served, stickers: nil)
+        XCTAssertEqual(row[.gallery]?.chips.prefix(4).map(\.id), ["all", "favorites", "videos", "images"],
+                       "les puces de la grille passent sur la Galerie")
+    }
+
+    /// Sans relais des récents, la feuille ne change pas : la Galerie reste une porte.
+    @MainActor
+    func test_servingSceneGrid_withoutRecents_keepsTheDoors() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in })
+        let served = wiring.servingSceneGrid(head: RecentMediaStripModel(authorizationStatus: { .denied }),
+                                             gallery: ComposerGalleryIndex(observesLibrary: false),
+                                             selection: .constant(ComposerDrawerSelection()))
+        XCTAssertFalse(served.galleryIsGrid)
+        XCTAssertNil(served.recents)
+    }
+
+    @MainActor
+    func test_seed_scene_doors_openThePhotoLibraryAndTheFiles() {
+        var opened: [ComposerMediaIntake] = []
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { opened.append($0) })
+        wiring.door(.gallery)
+        wiring.door(.files)
+        wiring.door(.meeshy)
+        XCTAssertEqual(opened, [.photoLibrary, .files])
+    }
+
+    @MainActor
+    func test_seed_scene_emoji_isPosedLikeASticker() {
+        var posed: [String] = []
+        let wiring = ComposerAddPanelWiring.scene(pose: { choice in
+            if case .emoji(let emoji) = choice { posed.append(emoji) }
+        }, open: { _ in })
+        wiring.emoji?("🎉")
+        XCTAssertEqual(posed, ["🎉"], "sur une scène, l'emoji se POSE comme un objet")
+    }
+}

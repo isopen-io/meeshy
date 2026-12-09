@@ -461,19 +461,7 @@ struct PostDetailView: View {
             // Le composeur ne survit pas à l'absence de post : commenter ce qui
             // n'existe plus n'aboutirait jamais.
             if displayPost != nil || viewModel.isLoading, !PendingPublicationMarker.isPending(postId: postId) {
-                VStack(spacing: 0) {
-                    if mentionController.activeQuery != nil {
-                        MentionSuggestionPanel(
-                            controller: mentionController,
-                            accentColor: accentColor,
-                            currentText: composerText,
-                            onSelect: { updated in composerText = updated }
-                        )
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    composer.foldableComment(isReplying: viewModel.replyingTo != nil).replacedWhenCommentsClosed(viewModel.commentsClosed)
-                }
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mentionController.activeQuery != nil)
+                composer.foldableComment(isReplying: viewModel.replyingTo != nil).replacedWhenCommentsClosed(viewModel.commentsClosed)
             }
         }
         .background(theme.backgroundGradient.ignoresSafeArea())
@@ -505,7 +493,7 @@ struct PostDetailView: View {
                             : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)),
                     systemImage: canSaveMedia ? "arrow.down.to.line" : (isPostBookmarked ? "bookmark.fill" : "bookmark"),
                     save: { canSaveMedia ? requestSaveMedia() : toggleDetailBookmark() },
-                    imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }
+                    post: displayPost, coordinator: mediaSaveCoordinator
                 )
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {

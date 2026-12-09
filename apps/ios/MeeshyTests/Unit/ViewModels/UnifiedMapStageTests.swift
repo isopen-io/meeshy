@@ -231,6 +231,72 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertTrue(card.isFixedPoint)
     }
 
+    // MARK: - La couche Amis atténuée côté publications (#22640)
+
+    func test_stage_friendsFocus_friendsPinsAreFull() {
+        XCTAssertEqual(stage(focus: .friends, rail: ["lina"]).peopleOpacity, 1)
+    }
+
+    func test_stage_publicationsFocus_friendsPinsYield_neverVanish() {
+        let opacity = stage(focus: .publications, rail: ["lina"]).peopleOpacity
+
+        XCTAssertEqual(opacity, UnifiedMapFocus.publications.peopleOpacity)
+        XCTAssertGreaterThan(opacity, 0)
+        XCTAssertLessThan(opacity, 1)
+    }
+
+    // MARK: - L'avatar complet : le contour de story vient de l'hôte, sinon du rail de stories (#21406)
+
+    func test_storyState_hostGivesNone_theStoryTrayDecides() {
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: { $0 == "lina" ? .unread : .none })
+
+        XCTAssertEqual(state("lina"), .unread)
+        XCTAssertEqual(state("awa"), .none)
+    }
+
+    func test_storyState_hostGivesARing_itWins() {
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .read }, tray: { _ in .unread })
+
+        XCTAssertEqual(state("lina"), .read)
+    }
+
+    func test_storyState_noTray_staysAsGiven() {
+        XCTAssertEqual(UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: nil)("lina"), .none)
+    }
+
+    func test_faces_carryTheServedDecorOfEachPin() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        var decorated = pin("lina", "Lina")
+        decorated.ring = ring
+
+        let faces = UnifiedMapPersonFace.faces(pins: [decorated, pin("awa", "Awa")], ended: [], spoken: [:],
+                                               storyState: { _ in .none }, ring: UnifiedMapPersonFace.servedRing(of: [decorated]))
+
+        XCTAssertEqual(faces["lina"]?.ring, ring)
+        XCTAssertNil(faces["awa"]?.ring)
+    }
+
+    // MARK: - Le clavier sur grand écran et la phrase du rail (#22642)
+
+    func test_keys_digitsChooseTheDisplay() {
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 1), .density)
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 2), .pins)
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 3), .list)
+        XCTAssertNil(UnifiedMapKeys.mode(digit: 4))
+    }
+
+    func test_railSpoken_saysTheWholeCardSentence_notTheNameAlone() {
+        let card = UnifiedMapPersonCardModel.make(pin: pin("lina", "Lina"), place: "Bastille",
+                                                  me: UnifiedMapPoint(latitude: 48.84, longitude: 2.35),
+                                                  isOffline: false, served: UnifiedMapCardServed())
+
+        let spoken = UnifiedMapPeopleCopy.railSpoken([card], now: Date(), locale: Locale(identifier: "fr_FR"))
+
+        XCTAssertTrue(spoken["lina"]?.contains("Lina") == true)
+        XCTAssertTrue(spoken["lina"]?.contains("Bastille") == true)
+        XCTAssertNotEqual(spoken["lina"], "Lina")
+    }
+
     // MARK: - La disposition
 
     func test_layout_phoneWidth_compact() {
@@ -243,6 +309,27 @@ final class UnifiedMapStageTests: XCTestCase {
 
     func test_layout_wide_column() {
         XCTAssertEqual(UnifiedMapLayout.make(width: 1024), .column)
+    }
+
+    // MARK: - La zone : une feuille, ou un panneau à droite quand la carte garde sa place (#22663)
+
+    func test_zone_phone_isASheet() {
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 393), .sheet)
+    }
+
+    func test_zone_wideLandscape_isAPanel() {
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 1194), .panel)
+    }
+
+    func test_zone_columnWithoutRoomForTheMap_staysASheet() {
+        XCTAssertEqual(UnifiedMapLayout.make(width: 834), .column)
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 834), .sheet, "la carte garderait moins que sa largeur minimale")
+    }
+
+    func test_zone_panelLeavesTheMapItsMinimumWidth() {
+        let narrowest = UnifiedMapLayout.columnWidth + UnifiedMapLayout.zonePanelWidth + UnifiedMapLayout.mapMinimumWidth
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: narrowest), .panel)
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: narrowest - 1), .sheet)
     }
 
     // MARK: - Qui voit ma position

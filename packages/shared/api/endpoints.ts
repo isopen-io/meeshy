@@ -48,9 +48,11 @@ import * as conversationsGroup from './endpoints/conversations.js';
 import * as directoryGroup from './endpoints/directory.js';
 import * as e2EeGroup from './endpoints/e2-ee.js';
 import * as friendRequestsGroup from './endpoints/friend-requests.js';
+import * as gifsGroup from './endpoints/gifs.js';
 import * as guestSessionsGroup from './endpoints/guest-sessions.js';
 import * as hashtagsGroup from './endpoints/hashtags.js';
 import * as healthGroup from './endpoints/health.js';
+import * as integrationsGroup from './endpoints/integrations.js';
 import * as invitationsGroup from './endpoints/invitations.js';
 import * as lGroup from './endpoints/l.js';
 import * as languagesGroup from './endpoints/languages.js';
@@ -75,6 +77,7 @@ import * as socketioGroup from './endpoints/socketio.js';
 import * as soundsGroup from './endpoints/sounds.js';
 import * as staticGroup from './endpoints/static.js';
 import * as statusMetricsGroup from './endpoints/status-metrics.js';
+import * as stickerCombinationsGroup from './endpoints/sticker-combinations.js';
 import * as stickerPacksGroup from './endpoints/sticker-packs.js';
 import * as storiesGroup from './endpoints/stories.js';
 import * as syncGroup from './endpoints/sync.js';
@@ -115,9 +118,11 @@ export const API_ENDPOINTS = {
   directory: directoryGroup,
   e2Ee: e2EeGroup,
   friendRequests: friendRequestsGroup,
+  gifs: gifsGroup,
   guestSessions: guestSessionsGroup,
   hashtags: hashtagsGroup,
   health: healthGroup,
+  integrations: integrationsGroup,
   invitations: invitationsGroup,
   l: lGroup,
   languages: languagesGroup,
@@ -142,6 +147,7 @@ export const API_ENDPOINTS = {
   sounds: soundsGroup,
   static: staticGroup,
   statusMetrics: statusMetricsGroup,
+  stickerCombinations: stickerCombinationsGroup,
   stickerPacks: stickerPacksGroup,
   stories: storiesGroup,
   sync: syncGroup,
@@ -478,6 +484,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/directory/contacts',
   '/api/v1/directory/friend-requests',
   '/api/v1/directory/friend-requests/:id',
+  '/api/v1/directory/friend-requests/:id/remind',
   '/api/v1/directory/people',
   '/api/v1/directory/people/:handle',
   '/api/v1/directory/people/:userId/contact-name',
@@ -499,11 +506,14 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/friend-requests/:id',
   '/api/v1/friend-requests/received',
   '/api/v1/friend-requests/sent',
+  '/api/v1/gifs/search',
+  '/api/v1/gifs/trending',
   '/api/v1/guest-sessions/me',
   '/api/v1/hashtags/trending',
   '/api/v1/health/circuit-breakers',
   '/api/v1/health/metrics',
   '/api/v1/health/ready',
+  '/api/v1/integrations',
   '/api/v1/invitations/email',
   '/api/v1/invitations/email/:id/resend',
   '/api/v1/invitations/email/opt-out',
@@ -824,6 +834,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/static/:filename',
   '/api/v1/status-metrics',
   '/api/v1/status-metrics/reset',
+  '/api/v1/sticker-combinations',
   '/api/v1/sticker-packs',
   '/api/v1/sticker-packs/:slug',
   '/api/v1/sticker-packs/:slug/install',
@@ -1255,6 +1266,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/directory/contacts': ['GET', 'PUT', 'PATCH'],
   '/api/v1/directory/friend-requests': ['GET', 'POST'],
   '/api/v1/directory/friend-requests/:id': ['PATCH'],
+  '/api/v1/directory/friend-requests/:id/remind': ['POST'],
   '/api/v1/directory/people': ['GET'],
   '/api/v1/directory/people/:handle': ['GET'],
   '/api/v1/directory/people/:userId/contact-name': ['PUT'],
@@ -1276,11 +1288,14 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/friend-requests/:id': ['PATCH', 'DELETE'],
   '/api/v1/friend-requests/received': ['GET'],
   '/api/v1/friend-requests/sent': ['GET'],
+  '/api/v1/gifs/search': ['GET'],
+  '/api/v1/gifs/trending': ['GET'],
   '/api/v1/guest-sessions/me': ['PATCH', 'DELETE'],
   '/api/v1/hashtags/trending': ['GET'],
   '/api/v1/health/circuit-breakers': ['GET'],
   '/api/v1/health/metrics': ['GET'],
   '/api/v1/health/ready': ['GET'],
+  '/api/v1/integrations': ['GET'],
   '/api/v1/invitations/email': ['GET', 'POST'],
   '/api/v1/invitations/email/:id/resend': ['POST'],
   '/api/v1/invitations/email/opt-out': ['POST'],
@@ -1601,6 +1616,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/static/:filename': ['GET'],
   '/api/v1/status-metrics': ['GET'],
   '/api/v1/status-metrics/reset': ['POST'],
+  '/api/v1/sticker-combinations': ['GET'],
   '/api/v1/sticker-packs': ['GET'],
   '/api/v1/sticker-packs/:slug': ['GET'],
   '/api/v1/sticker-packs/:slug/install': ['PUT', 'DELETE'],

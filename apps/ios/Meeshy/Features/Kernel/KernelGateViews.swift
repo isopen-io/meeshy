@@ -2,141 +2,56 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// N0 — présentation au premier accès : ce qu'est le Kernel, l'échelle en clair.
-struct KernelIntroView: View {
-    let onCreate: () -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Image(systemName: "lock.shield.fill").font(.largeTitle).imageScale(.large).foregroundStyle(MeeshyColors.indigo400)
-                    .accessibilityHidden(true)
-                Text(String(localized: "kernel.intro.title", defaultValue: "My Kernel, ton coffre privé"))
-                    .font(.title2.weight(.bold))
-                Text(String(localized: "kernel.intro.body", defaultValue: "Garde ici tes images, vidéos, documents et musiques sans les publier. Tout est chiffré sur ton téléphone : Meeshy ne voit ni ton code ni ton contenu."))
-                KernelNote(text: String(localized: "kernel.intro.noRecovery", defaultValue: "Personne ne peut récupérer ton code, pas même Meeshy."))
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(String(localized: "kernel.intro.ladderTitle", defaultValue: "Si quelqu'un se trompe de code"))
-                        .font(.headline)
-                    ladderRow("3", String(localized: "kernel.intro.ladder3", defaultValue: "pause d'1 h et courriel d'alerte"))
-                    ladderRow("5", String(localized: "kernel.intro.ladder5", defaultValue: "pause de 12 h, courriel avec « tout supprimer »"))
-                    ladderRow("7", String(localized: "kernel.intro.ladder7", defaultValue: "pause de 48 h à chaque échec"))
-                    ladderRow("\(KernelAttemptPolicy.destroyAt)", String(localized: "kernel.intro.ladderDestroy", defaultValue: "le Kernel est détruit"))
-                }
-                MeeshyButton(String(localized: "kernel.intro.create", defaultValue: "Créer mon code"), width: .fill, action: onCreate)
-            }
-            .padding(MeeshySpacing.xxl)
-        }
-    }
-
-    private func ladderRow(_ count: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(count).font(.subheadline.monospacedDigit().weight(.bold)).frame(width: 26)
-            Text(text).font(.subheadline)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Une note neutre, sobre.
-struct KernelNote: View {
-    let text: String
-    var tint: Color = MeeshyColors.indigo400
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle.fill").foregroundStyle(tint).accessibilityHidden(true)
-            Text(text).font(.subheadline)
-        }
-        .padding(MeeshySpacing.mdPlus)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(tint.opacity(0.12)))
-    }
-}
-
-/// N1 — création : saisie puis confirmation, refus des codes triviaux. N2 en fin.
-struct KernelCreateView: View {
-    @ObservedObject var model: KernelVaultModel
-    @State private var first: String?
-    @State private var warning: String?
-    @State private var rejection = 0
-    @State private var done = false
-
-    var body: some View {
-        if done {
-            VStack(spacing: 16) {
-                Image(systemName: "checkmark.seal.fill").font(.largeTitle).imageScale(.large).foregroundStyle(MeeshyColors.success)
-                    .accessibilityHidden(true)
-                    .meeshyPopTransition()
-                Text(String(localized: "kernel.created.title", defaultValue: "Ton Kernel est prêt")).font(.title3.weight(.semibold))
-                Text(String(localized: "kernel.created.body", defaultValue: "Retiens ton code : il n'existe aucune récupération. Tu peux le changer, et donner un code propre à chaque catégorie, dans les réglages du Kernel."))
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            }
-            .padding(MeeshySpacing.xxl)
-        } else {
-            KernelPinPad(
-                title: first == nil
-                    ? String(localized: "kernel.create.title", defaultValue: "Choisis ton code")
-                    : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
-                subtitle: String(localized: "kernel.create.subtitle", defaultValue: "6 chiffres au moins. Un code alphanumérique est plus sûr."),
-                warning: warning,
-                isWorking: model.isWorking,
-                rejection: rejection,
-                onSubmit: submit)
-        }
-    }
-
-    private func submit(_ code: String) {
-        if let rule = KernelCodeRule.rejection(for: code) {
-            warning = rule
-            rejection += 1
-            return
-        }
-        guard let first else {
-            self.first = code
-            warning = nil
-            return
-        }
-        guard first == code else {
-            self.first = nil
-            warning = String(localized: "kernel.create.mismatch", defaultValue: "Les deux codes diffèrent. Recommence.")
-            rejection += 1
-            return
-        }
-        Task {
-            if await model.create(code: code) { done = true } else {
-                warning = model.lastError
-                rejection += 1
-                self.first = nil
-            }
-        }
-    }
-}
-
 /// N3 + N5 — ouverture, avec les essais restants, et le dernier avertissement.
 struct KernelUnlockView: View {
     @ObservedObject var model: KernelVaultModel
     let info: KernelLockInfo
     var category: KernelCategory?
+    /// « Annuler » du dernier avertissement : rendu à l'hôte.
+    let onCancel: () -> Void
     var onOpened: () -> Void = {}
     @State private var rejection = 0
     @State private var warning: String?
     @State private var confirmedLastChance = false
+    @Environment(\.composerPanelNeeds) private var panelNeeds
+    @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
 
     var body: some View {
         if info.nextFailureDestroys && !confirmedLastChance {
-            KernelFinalWarningView(onContinue: { confirmedLastChance = true })
+            KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
         } else {
             KernelPinPad(
-                title: category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
-                    ?? String(localized: "kernel.unlock.title", defaultValue: "Ouvre ton Kernel"),
-                subtitle: Self.remaining(info),
+                title: Self.title(category: category, forKeeping: forKeeping),
+                subtitle: Self.remaining(info) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                 warning: warning,
                 minimumLength: 6,
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
+            // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
+            .onAppear { panelNeeds?(.large) }
         }
+    }
+
+    /// G6 nomme le CODE qu'on saisit pour garder (« Ton code Kernel ») ; N3,
+    /// le coffre qu'on ouvre (« Ton Kernel »).
+    static func title(category: KernelCategory?, forKeeping: Bool = false) -> String {
+        if let category {
+            return String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title(category))")
+        }
+        guard forKeeping else { return String(localized: "kernel.unlock.title", defaultValue: "Ton Kernel") }
+        return String(localized: "kernel.unlock.title.keep", defaultValue: "Ton code Kernel")
+    }
+
+    /// Une création non confirmée ne se dit jamais « la tienne » : le Kernel
+    /// trouvé peut avoir été créé sur un autre appareil au même moment, et
+    /// chaque code faux compte sur l'échelle des échecs.
+    static func createdNotice(createdWhileLeaving: Bool, unconfirmed: Bool) -> String? {
+        if unconfirmed {
+            return String(localized: "kernel.created.unconfirmed", defaultValue: "Création non confirmée. Si ce Kernel vient d'un autre appareil, saisis le code choisi là-bas.")
+        }
+        guard createdWhileLeaving else { return nil }
+        return String(localized: "kernel.created.locked", defaultValue: "Ton Kernel est créé. Ouvre-le avec ton code.")
     }
 
     static func remaining(_ info: KernelLockInfo) -> String? {
@@ -169,7 +84,7 @@ struct KernelUnlockView: View {
 /// N5 — écran plein avant l'essai qui détruirait le Kernel.
 struct KernelFinalWarningView: View {
     let onContinue: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    let onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -180,7 +95,7 @@ struct KernelFinalWarningView: View {
             Text(String(localized: "kernel.final.body", defaultValue: "Tout son contenu sera effacé, sans récupération possible."))
                 .multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.9))
             MeeshyButton(String(localized: "kernel.final.continue", defaultValue: "Saisir mon code"), kind: .glass, width: .fill, action: onContinue)
-            MeeshyButton(String(localized: "kernel.final.cancel", defaultValue: "Annuler"), kind: .text, width: .fill) { dismiss() }
+            MeeshyButton(String(localized: "kernel.final.cancel", defaultValue: "Annuler"), kind: .text, width: .fill, action: onCancel)
         }
         .padding(MeeshySpacing.xxxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -192,6 +107,8 @@ struct KernelFinalWarningView: View {
 struct KernelLockoutView: View {
     let until: Date
     let failures: Int
+    /// La pause finie, l'hôte relit l'état : le pavé revient.
+    let onElapsed: () -> Void
     let onDestroyRequest: () -> Void
 
     var body: some View {
@@ -205,6 +122,20 @@ struct KernelLockoutView: View {
             MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
         }
         .padding(MeeshySpacing.xxl)
+        .task(id: until) { await Self.waitOut(until, onElapsed: onElapsed) }
+    }
+
+    /// La pause attendue jusqu'à son terme, puis l'hôte relit l'état. Une vue
+    /// partie avant (tâche annulée) ne relit rien.
+    static func waitOut(_ until: Date, now: Date = Date(),
+                        sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                        onElapsed: () -> Void) async {
+        do {
+            try await sleep(.seconds(max(0, until.timeIntervalSince(now))))
+        } catch {
+            return
+        }
+        onElapsed()
     }
 }
 
@@ -231,6 +162,18 @@ struct KernelDestroyedView: View {
     }
 }
 
+private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Le pavé s'ouvre dans la feuille G6 « Ajouter au Kernel ».
+    var kernelUnlockIsForKeeping: Bool {
+        get { self[KernelUnlockIsForKeepingKey.self] }
+        set { self[KernelUnlockIsForKeepingKey.self] = newValue }
+    }
+}
+
 enum KernelCategoryLabel {
     static func title(_ category: KernelCategory) -> String {
         switch category {
@@ -238,6 +181,15 @@ enum KernelCategoryLabel {
         case .video: return String(localized: "kernel.category.video", defaultValue: "Vidéos")
         case .document: return String(localized: "kernel.category.document", defaultValue: "Documents")
         case .audio: return String(localized: "kernel.category.audio", defaultValue: "Musique")
+        }
+    }
+
+    static func tint(_ category: KernelCategory) -> Color {
+        switch category {
+        case .image: return MeeshyColors.tileAmethyst
+        case .video: return MeeshyColors.tileRose
+        case .document: return MeeshyColors.tileBlue
+        case .audio: return MeeshyColors.tileEmerald
         }
     }
 

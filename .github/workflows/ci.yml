@@ -946,6 +946,17 @@ jobs:
           cd apps/web
           node scripts/check-avatar-pixels.mjs
 
+      # #22809 — AUCUNE ANIMATION DE STICKER NE SORT DE SON CADRE. Le porteur a
+      # vu l'épingle de « Je suis ici » coupée en plein rebond : un SVG d'image
+      # rogne ce qui dépasse sa boîte de vue, et aucun aperçu fixe ne le montre.
+      # Chaque animation du catalogue est rejouée en trente pas et mesurée.
+      - name: Gate enveloppe des stickers animés (catalogue)
+        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-sticker-envelope.mjs --self-test
+          node scripts/check-sticker-envelope.mjs
+
       # #6277 / #6133 — aucun disque flottant ne recouvre, au repos, un texte de
       # carte du Flux, un libellé du plateau ni un contrôle du chrome
       # (elementFromPoint, deux schémas, 390×844 et 320×568) ; l'en-tête du Flux
@@ -2030,12 +2041,19 @@ jobs:
             zone: toujours
             timeoutMinutes: 20
             testTimeoutMinutes: 15
+          # #22975 — la suite web tournait à 11 min 56 s, 13 min 58 s et
+          # 14 min 35 s sur trois runs de `dev` du même jour, contre un budget
+          # d'étape de 15 : la marge était celle du runner, et un runner lent
+          # rendait « has timed out after 15 minutes » sans qu'aucun témoin
+          # tombe (deux fois sur trois sur la PR #22959, même arbre). Relevé à
+          # 20/25 : c'est le filet, le remède (tranches ou accélération) reste
+          # dans l'issue.
           - name: web
             path: apps/web
             filter: '@meeshy/web'
             zone: tests_web
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 25
+            testTimeoutMinutes: 20
 
     steps:
       - name: Checkout

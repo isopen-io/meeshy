@@ -2,11 +2,9 @@ import XCTest
 import SwiftUI
 @testable import Meeshy
 
-/// #21961 — la zone de maintien couvre toute la rangée, et un geste de
-/// sous-arbre qui se reconnaît au premier contact éteint le glissé vers le bas
-/// de la barre (fermer le clavier ou le panneau du (+)). La zone rend donc ce
-/// glissé elle-même : seul un appui parti du micro, hors prise, est un
-/// maintien ; tout autre doigt est le glissé vers le bas de la barre.
+/// #21961 — la zone de maintien couvre toute la rangée : seul un appui parti
+/// du micro, hors prise, est un maintien. Depuis le retour porteur du
+/// 2026-12-07 (point 9), aucun autre doigt ne déplace la barre.
 final class ComposerRowDragRouteTests: XCTestCase {
 
     private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
@@ -18,69 +16,49 @@ final class ComposerRowDragRouteTests: XCTestCase {
 
     func test_aTouchStartingOnTheMic_outsideARecording_isAHold() {
         var route = ComposerRowDragRoute()
-        XCTAssertEqual(route.change(startsOnMic: true, isRecording: false, translation: .zero), .hold)
-        XCTAssertEqual(route.change(startsOnMic: true, isRecording: true, translation: CGSize(width: -40, height: 0)), .hold,
+        XCTAssertEqual(route.change(startsOnMic: true, isRecording: false), .hold)
+        XCTAssertEqual(route.change(startsOnMic: true, isRecording: true), .hold,
                        "la prise qui démarre sous le doigt ne lui retire pas le maintien")
+        XCTAssertEqual(route.end(), .hold)
     }
 
-    func test_aDownwardDragStartingOffTheMic_isTheBarSwipe() {
+    /// Retour porteur du 2026-12-07 (point 9) : le glissé qui réduisait la
+    /// barre n'existe plus. Un doigt parti hors du micro ne déplace rien,
+    /// quelle que soit sa course : sélection et curseur restent libres.
+    func test_change_glisseVerticalHorsDuMicro_neDeplaceJamaisLaBarre() {
         var route = ComposerRowDragRoute()
-        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 0, height: 4)), .none,
-                       "sous la distance minimale, un toucher n'est pas un glissé : la barre ne bouge pas")
-        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 0, height: 30)),
-                       .swipe(CGSize(width: 0, height: 30)))
-        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 120)), .swipe(CGSize(width: 0, height: 120)))
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false), .none)
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false), .none)
+        XCTAssertEqual(route.end(), .none)
     }
 
-    func test_aDragOnTheMic_duringARecording_isTheBarSwipe() {
+    func test_change_micPendantUnePrise_neDeplaceJamaisLaBarre() {
         var route = ComposerRowDragRoute()
-        XCTAssertEqual(route.change(startsOnMic: true, isRecording: true, translation: CGSize(width: 0, height: 40)),
-                       .swipe(CGSize(width: 0, height: 40)))
-    }
-
-    func test_aTap_offTheMic_endsWithoutAnySwipe() {
-        var route = ComposerRowDragRoute()
-        _ = route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 1, height: 1))
-        XCTAssertEqual(route.end(translation: CGSize(width: 1, height: 1)), .none)
+        XCTAssertEqual(route.change(startsOnMic: true, isRecording: true), .none)
+        XCTAssertEqual(route.end(), .none)
     }
 
     func test_theOwnerHoldsForTheWholeTouch_andResetsAfterIt() {
         var route = ComposerRowDragRoute()
-        _ = route.change(startsOnMic: true, isRecording: false, translation: .zero)
-        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 200)), .hold, "le maintien n'est jamais rendu en glissé")
+        _ = route.change(startsOnMic: true, isRecording: false)
+        XCTAssertEqual(route.end(), .hold)
         XCTAssertEqual(route, ComposerRowDragRoute())
-        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 0, height: 50)),
-                       .swipe(CGSize(width: 0, height: 50)))
-    }
-
-    func test_aSystemInterruption_ofAnEngagedSwipe_asksTheBarToSettle() {
-        var route = ComposerRowDragRoute()
-        _ = route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 0, height: 40))
-        XCTAssertTrue(route.interrupt(), "la barre déplacée par le doigt revient en place")
-        XCTAssertFalse(route.interrupt())
-        XCTAssertEqual(route, ComposerRowDragRoute())
-    }
-
-    // MARK: - Le glissé vers le bas, une loi pour les deux portes
-
-    func test_swipeLaw_followsOnlyADownwardFinger_atHalfSpeed() {
-        XCTAssertEqual(ComposerSwipeDownLaw.offset(for: CGSize(width: 0, height: 60)), 30)
-        XCTAssertEqual(ComposerSwipeDownLaw.offset(for: CGSize(width: 0, height: -60)), 0)
-    }
-
-    func test_swipeLaw_dismissesPastEightyPoints() {
-        XCTAssertFalse(ComposerSwipeDownLaw.dismisses(CGSize(width: 0, height: 80)))
-        XCTAssertTrue(ComposerSwipeDownLaw.dismisses(CGSize(width: 0, height: 81)))
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false), .none)
     }
 
     // MARK: - Montage
 
-    func test_theHoldArea_handsTheSwipeBackToTheBar() throws {
-        let hold = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.holdPath))
+    /// Aucun glissé sur la barre : ni zone sur le verre, ni décalage qui suit
+    /// le doigt, ni relais depuis la rangée. Cacher passe par le ⌄ et le
+    /// défilement franc du fil (`KeyboardFirstScrollGate`).
+    func test_laBarre_neReagitPlusAUnGlisseVertical() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
-        XCTAssertTrue(hold.contains("ComposerRowDragRoute"), "la zone décide qui prend le doigt par la loi")
-        XCTAssertTrue(layout.contains("onSwipeChanged: swipeDownChanged"), "le glissé parti de la rangée rejoint celui de la barre")
-        XCTAssertTrue(layout.contains("onSwipeEnded: swipeDownEnded"))
+        let hold = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.holdPath))
+        XCTAssertFalse(layout.contains("ComposerSwipeDownArea"), "plus de glissé posé sur le verre")
+        XCTAssertFalse(layout.contains("dragOffsetY"), "la barre ne suit plus le doigt")
+        XCTAssertFalse(layout.contains("swipeHandle"), "plus de poignée qui promet un glissé")
+        XCTAssertFalse(hold.contains("onSwipe"), "la rangée ne relaie plus aucun glissé")
+        XCTAssertTrue(hold.contains("ComposerRowDragRoute"), "la zone décide encore qui prend le doigt par la loi")
         XCTAssertTrue(layout.contains("recordedDuration: effectiveDuration"), "relâcher se juge sur la durée vraiment enregistrée")
     }
 

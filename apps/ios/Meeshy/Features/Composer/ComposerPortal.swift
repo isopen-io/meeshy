@@ -62,6 +62,9 @@ nonisolated enum ComposerPortal: String, Identifiable, CaseIterable, Equatable {
     case emoji
     /// La bibliothèque de stickers — elle POSE un objet sur la scène.
     case sticker
+    /// **Le panneau d'ajout ouvert sur ses médias** (#22454, écran C1) : la
+    /// porte « Ajouter » de la scène. Même feuille que `.sticker`, autre onglet.
+    case addPanel
     /// **LA feuille de CRÉATION AUDIO (#4483, fusionnée #4657).**
     ///
     /// #4483 avait déjà remplacé un choix à deux options qui n'atterrissait pas
@@ -121,7 +124,7 @@ nonisolated enum ComposerPortal: String, Identifiable, CaseIterable, Equatable {
         case .camera: return .fullScreen
         case .emoji, .language: return .sheet
         case .sound, .soundLibrary, .location: return .sheet
-        case .sticker, .reference, .hashtag, .audience, .background, .slideDuration:
+        case .sticker, .addPanel, .reference, .hashtag, .audience, .background, .slideDuration:
             return .anchored
         }
     }
@@ -131,11 +134,10 @@ nonisolated enum ComposerPortal: String, Identifiable, CaseIterable, Equatable {
     /// la même chose.
     var anchoredTitle: String? {
         switch self {
-        case .sticker: return ComposerAnchoredSheetCopy.stickers
         case .audience: return ComposerAnchoredSheetCopy.audience
         case .background: return ComposerAnchoredSheetCopy.background
         case .slideDuration: return ComposerAnchoredSheetCopy.duration
-        case .location, .emoji, .sound, .soundLibrary, .reference, .language, .camera, .hashtag:
+        case .sticker, .addPanel, .location, .emoji, .sound, .soundLibrary, .reference, .language, .camera, .hashtag:
             return nil
         }
     }
@@ -144,7 +146,7 @@ nonisolated enum ComposerPortal: String, Identifiable, CaseIterable, Equatable {
         switch self {
         case .slideDuration: return .compact
         case .background, .audience, .hashtag, .reference, .soundLibrary: return .regular
-        case .location, .sticker, .sound, .emoji, .language, .camera: return .tall
+        case .location, .sticker, .addPanel, .sound, .emoji, .language, .camera: return .tall
         }
     }
 
@@ -168,6 +170,16 @@ nonisolated enum ComposerPortal: String, Identifiable, CaseIterable, Equatable {
             return ComposerAnchoredSheetMetrics.fraction(anchoredSize)
         default:
             return nil
+        }
+    }
+
+    /// L'onglet sur lequel le panneau d'ajout s'ouvre — `nil` pour un portail
+    /// qui n'est pas le panneau.
+    var addPanelOpening: ComposerDrawerTab? {
+        switch self {
+        case .addPanel: return .gallery
+        case .sticker: return .stickers
+        default: return nil
         }
     }
 

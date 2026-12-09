@@ -73,6 +73,9 @@ struct ConversationComposerState {
     // Attachment state
     var pendingAttachments: [MessageAttachment] = []
     var pendingMediaFiles: [String: URL] = [:]
+    /// Les pièces sorties du Kernel (#22449) : leur seule copie vit dans tmp,
+    /// jamais dans le brouillon durable, et part avec la conversation.
+    var kernelPieceIds: Set<String> = []
     var pendingThumbnails: [String: UIImage] = [:]
     /// Les stickers choisis dans le tiroir (#21962) : chacun part comme son
     /// propre message-sticker quand on envoie, jamais comme une photo.
@@ -106,6 +109,9 @@ struct ConversationComposerState {
     /// Les assets JOINTS que le sélecteur système a reçus cochés à son
     /// ouverture (#9697) : ceux qui n'en reviennent pas ont été décochés.
     var pickerPreselectedAttached: [String] = []
+    /// Pièce de la zone → média Meeshy dont elle vient (`SourcePieceKey`, #22448) : l'onglet Meeshy numérote ses
+    /// tuiles jointes et les retire au second toucher. Hors de `libraryAssetLinks`, que lit le sélecteur système.
+    var sourcePieceLinks: [String: String] = [:]
     
     // Location & Upload
     var isLoadingLocation = false
@@ -152,8 +158,6 @@ struct ConversationComposerState {
     var showContactPicker = false
     /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
     var showPollComposer = false
-    /// Feuille « Sources » : Scènes, Conversations et Kernel, ouverte par sa tuile du (+) (#22001).
-    var showSourcesSheet = false
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.

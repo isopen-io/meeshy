@@ -31,7 +31,7 @@ struct MeeshyAddPanelTests {
         }
     }
 
-    @Test("le verbe de l'hôte ne se montre qu'en feuille")
+    @Test("le verbe de l'hôte se montre dès qu'il en passe un, en feuille comme sous la barre")
     func verb_followsTheVectors() throws {
         for row in try KitAtomVectors.rows(Self.file, "verbe") {
             let raw = try #require(row["presentation"] as? String)
@@ -154,6 +154,19 @@ struct MeeshyAddPanelTests {
         }
     }
 
+    /// Le pas VoiceOver part du repère que la liste MONTRE (`current`) : sans lui, chaque balayage
+    /// ramenait au premier ou au dernier repère (#22494, onglet Contact).
+    @MainActor
+    @Test("le pas VoiceOver part du repère courant des repères servis")
+    func marksStep_startsFromTheCurrentMark() {
+        let marks = MeeshyAddPanelMarks(marks: ["A", "B", "C"].map { MeeshyAddPanelMark(id: $0, label: $0) },
+                                        current: "B", label: "lettres") { _ in }
+        #expect(marks.stepped(forward: true)?.id == "C")
+        #expect(marks.stepped(forward: false)?.id == "A")
+        let atEnd = MeeshyAddPanelMarks(marks: marks.marks, current: "C", label: "lettres") { _ in }
+        #expect(atEnd.stepped(forward: true) == nil)
+    }
+
     /// Les repères d'une liste peuvent changer pendant le geste (la photothèque
     /// change, une section se vide) : un repère tiré qui n'existe plus ne se lit
     /// pas, sans quoi la valeur VoiceOver lisait hors du tableau.
@@ -181,6 +194,28 @@ struct MeeshyAddPanelTests {
         #expect(Double(MeeshyAddPanelScrollRule.thumbWidth) == metrics["curseur_largeur"] as? Double)
         #expect(Double(MeeshyAddPanelScrollRule.thumbHeight) == metrics["curseur_hauteur"] as? Double)
         #expect(Double(MeeshyAddPanelScrollRule.touchWidth) == metrics["zone"] as? Double)
+        #expect(Double(MeeshyAddPanelScrollRule.sectionGap) == metrics["ecart_sections"] as? Double)
+    }
+
+    @Test("les sections (les années) se posent le long de la piste, au premier repère de chacune, sans se chevaucher")
+    func sections_followTheVectors() throws {
+        for row in try #require(try Self.scroll()["sections_le_long"] as? [[String: Any]]) {
+            let sections = try #require(row["sections"] as? [Any]).map { $0 as? String }
+            let height = try #require(row["hauteur"] as? Double)
+            let expected = try #require(row["attendu"] as? [[String: Any]])
+            let placed = MeeshyAddPanelScrollRule.sections(sections, height: CGFloat(height))
+            #expect(placed.map(\.label) == expected.compactMap { $0["libelle"] as? String }, "\(row)")
+            for (got, want) in zip(placed, expected) {
+                #expect(KitAssemblyGuards.close(Double(got.fraction), try #require(want["fraction"] as? Double)), "\(row)")
+            }
+        }
+    }
+
+    @Test("la poignée vit dans une marge réservée à droite de la page, jamais posée sur elle")
+    func scroller_livesInAReservedMargin() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(!source.contains(".overlay(alignment: .trailing) { scroller("))
+        #expect(source.contains(".frame(width: MeeshyAddPanelScrollRule.touchWidth)"))
     }
 
     // MARK: - Les gardes de source

@@ -10,13 +10,15 @@ extension StickerPickerView {
         StickerSheetPage.offered(hasMee: meeStickerPick != nil,
                                  installed: packShelf?.installed,
                                  hasPackPick: packShelf != nil,
-                                 hasShop: packShelf?.shop != nil)
+                                 hasShop: packShelf?.shop != nil,
+                                 hasCatalogue: catalogueShelf != nil)
     }
 
     /// La page RENDUE : la choisie si elle est encore servie, sinon la première
     /// — un pack retiré depuis la Boutique ne laisse pas un onglet fantôme.
     var displayedPage: StickerSheetPage {
-        StickerSheetPage.resolved(selectedPage, among: offeredPages)
+        StickerSheetPage.resolved(selectedPage ?? .opening(catalogueFirst: catalogueShelf?.opensFirst == true),
+                                  among: offeredPages)
     }
 
     var displayedPageBinding: Binding<StickerSheetPage> {
@@ -25,39 +27,8 @@ extension StickerPickerView {
 
     var tabEntries: [StickerSheetTabBar.Entry] {
         offeredPages.map { page in
-            StickerSheetTabBar.Entry(page: page, title: Self.pageTitle(page, packs: packShelf?.installed),
-                                     symbolName: Self.pageSymbol(page))
-        }
-    }
-
-    static func pageTitle(_ page: StickerSheetPage, packs: [StickerPack]?) -> String {
-        switch page {
-        case .fixed(let onglet):
-            return onglet.title
-        case .pack(let slug):
-            if let name = packs?.first(where: { $0.slug == slug })?.name { return name }
-            return builtinPackTitle(slug) ?? slug
-        case .shop:
-            return String(localized: "sticker.sheet.tab.shop", defaultValue: "Boutique", bundle: .module)
-        }
-    }
-
-    /// Le nom d'un pack intégré avant que la passerelle ait répondu — celui
-    /// de `BUILTIN_STICKER_PACKS`, que le shared ne traduit pas non plus.
-    static func builtinPackTitle(_ slug: String) -> String? {
-        switch BuiltinStickerPack(slug: slug) {
-        case .mee: "Mee"
-        case .meo: "Meo"
-        case .meeEtMeo: "Mee & Meo"
-        case nil: nil
-        }
-    }
-
-    static func pageSymbol(_ page: StickerSheetPage) -> String {
-        switch page {
-        case .fixed(let onglet): onglet.symbolName
-        case .pack(let slug): BuiltinStickerPack(slug: slug) == nil ? "square.stack.3d.up.fill" : "bird.fill"
-        case .shop: "bag.fill"
+            StickerSheetTabBar.Entry(page: page, title: page.title(packs: packShelf?.installed),
+                                     symbolName: page.symbolName)
         }
     }
 
@@ -79,16 +50,14 @@ extension StickerPickerView {
     private func thirdPartyPackSection(_ pack: StickerPack,
                                        pick: @escaping (StickerPack, StickerPackItem) -> Void) -> some View {
         Section {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: Self.meeColumns),
-                      spacing: 10) {
+            LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
                 ForEach(pack.sendableItems) { item in
                     Button {
                         HapticFeedback.medium()
                         pick(pack, item)
                     } label: {
                         packCellArtwork(item)
-                            .frame(width: Self.meeCellSide, height: Self.meeCellSide)
-                            .frame(maxWidth: .infinity)
+                            .frame(width: grid.cellSide, height: grid.cellSide)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -97,7 +66,7 @@ extension StickerPickerView {
                 }
             }
         } header: {
-            sectionHeader(symbole: Self.pageSymbol(.pack(pack.slug)), titre: pack.name) {
+            sectionHeader(symbole: StickerSheetPage.pack(pack.slug).symbolName, titre: pack.name) {
                 Text(String(format: String(localized: "sticker.sheet.pack.by", defaultValue: "par %@",
                                            bundle: .module), pack.author))
                     .font(MeeshyFont.relative(12, design: .rounded))
@@ -115,7 +84,7 @@ extension StickerPickerView {
     private func packCellArtwork(_ item: StickerPackItem) -> some View {
         if item.isAnimated {
             AnimatedCachedImage(urlString: MeeshyConfig.resolveMediaURL(item.fileUrl)?.absoluteString ?? item.fileUrl,
-                                pointSize: Self.meeCellSide) {
+                                pointSize: grid.cellSide) {
                 packCellStill(item)
             }
         } else {
@@ -125,7 +94,7 @@ extension StickerPickerView {
 
     private func packCellStill(_ item: StickerPackItem) -> some View {
         CachedAsyncImage(url: item.fileUrl,
-                         targetSize: CGSize(width: Self.meeCellSide, height: Self.meeCellSide),
+                         targetSize: CGSize(width: grid.cellSide, height: grid.cellSide),
                          showsStatusOverlays: false,
                          autoLoad: true) {
             Text(item.emoji).font(.system(size: 40))
@@ -140,5 +109,11 @@ extension StickerPickerView {
         if let shop = packShelf?.shop {
             shop()
         }
+    }
+
+    /// Le catalogue défile dans la pile de l'hôte ; toute autre page, dans celle de la feuille.
+    @ViewBuilder
+    var pageContent: some View {
+        if displayedPage == .catalogue, let shelf = catalogueShelf { shelf.page() } else { tabbedContent }
     }
 }

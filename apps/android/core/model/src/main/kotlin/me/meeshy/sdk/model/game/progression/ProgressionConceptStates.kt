@@ -110,7 +110,7 @@ public object ProgressionConceptStates {
         val missions = block.missions
         if (missions.showsDoorOnly) {
             return FicheStateLine(
-                GameCopyLaws.missionsLocked(block.level.shown.level),
+                GameCopyLaws.missionsLocked(),
                 ConceptFact.MissionsUnlockLevel, ConceptFact.Level,
             )
         }

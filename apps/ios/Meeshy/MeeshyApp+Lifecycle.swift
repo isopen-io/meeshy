@@ -164,6 +164,8 @@ extension MeeshyApp {
             NotificationCoordinator.shared.reset()
         case .clearFriendships:
             FriendshipCache.shared.clear()
+        case .clearComposerRecents:
+            ComposerRecentsUsage.purgeAll()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:

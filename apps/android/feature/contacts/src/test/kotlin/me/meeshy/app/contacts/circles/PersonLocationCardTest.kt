@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -167,5 +168,26 @@ class PersonLocationCardTest {
         show()
 
         compose.onNodeWithText("encore 42 min", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `Demander a prolonger vit derriere le menu (#22569)`() {
+        var extended = 0
+        show(actions = everything.copy(onAskExtend = { extended++ }))
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_EXTEND)).performClick()
+
+        assertThat(extended).isEqualTo(1)
+    }
+
+    @Test
+    fun `une fois partie, la demande dit Demande et ne repart pas (#22569)`() {
+        show(actions = everything.copy(onAskExtend = {}, hasAskedExtend = true))
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_EXTEND)).assertIsNotEnabled()
+        compose.onNodeWithText("Demandé", useUnmergedTree = true).assertExists()
     }
 }

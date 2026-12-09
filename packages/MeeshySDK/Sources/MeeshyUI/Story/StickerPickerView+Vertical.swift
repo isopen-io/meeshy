@@ -52,8 +52,10 @@ extension StickerPickerView {
                 case .fixed(.smileys):   smileySections
                 case .pack(let slug):    packContent(slug: slug)
                 case .shop:              shopContent
+                case .catalogue:         EmptyView()
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetContentWidth = $0 }
             .padding(.horizontal, MeeshySpacing.xl)
             .padding(.top, MeeshySpacing.md)
             .padding(.bottom, MeeshySpacing.xxxl)
@@ -131,10 +133,11 @@ extension StickerPickerView {
     }
 
     /// L'espace entre deux enfants de la pile : celui d'une SECTION, sauf
-    /// sur la planche Mee & Meo, dont les enfants sont des RANGÉES — ses
-    /// titres reprennent l'aération d'une section par leur propre marge.
+    /// sur la planche Mee & Meo, dont les enfants sont des RANGÉES qui se
+    /// touchent (#22882) — ses titres reprennent l'aération d'une section par
+    /// leur propre marge.
     static func rowSpacing(for onglet: StickerSheetTab) -> CGFloat {
-        onglet == .meeAndMeo ? 8 : MeeshySpacing.xxl
+        onglet == .meeAndMeo ? 0 : MeeshySpacing.xxl
     }
 
     /// Une page de pack intégré défile en RANGÉES, comme la planche Mee & Meo ;
@@ -142,8 +145,8 @@ extension StickerPickerView {
     static func rowSpacing(for page: StickerSheetPage) -> CGFloat {
         switch page {
         case .fixed(let onglet): rowSpacing(for: onglet)
-        case .pack(let slug): MeeStickerCatalog.cast(forPackSlug: slug) == nil ? MeeshySpacing.xxl : 8
-        case .shop: MeeshySpacing.xxl
+        case .pack(let slug): MeeStickerCatalog.cast(forPackSlug: slug) == nil ? MeeshySpacing.xxl : 0
+        case .shop, .catalogue: MeeshySpacing.xxl
         }
     }
 
@@ -162,7 +165,7 @@ extension StickerPickerView {
     @ViewBuilder
     private func usageSections(_ entrees: [StickerUsageEntry],
                                vide: StickerSheetTab) -> some View {
-        let entrees = meeStickerPick == nil ? entrees.filter { $0.kind != .mee } : entrees
+        let entrees = StickerUsageEntry.drawnBySheet(entrees, hasMee: meeStickerPick != nil)
         if entrees.isEmpty {
             emptyState(symbole: vide.symbolName, texte: Self.emptyLabel(for: vide))
         } else {
@@ -260,8 +263,7 @@ extension StickerPickerView {
 
     @ViewBuilder
     private func usageTemplateGrid(_ gabarits: [StickerTemplate]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                  spacing: 10) {
+        LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
             ForEach(gabarits) { gabarit in
                 Button {
                     pose(gabarit, family: gabarit.family, slots: slots(for: gabarit.family))
@@ -269,7 +271,7 @@ extension StickerPickerView {
                 } label: {
                     StickerTemplatePreview(template: gabarit,
                                            slots: slots(for: gabarit.family),
-                                           side: StickerPickerView.previewSide)
+                                           side: grid.cellSide)
                 }
                 .buttonStyle(.plain)
                 .stickerFavoriteMenu(.template(gabarit), usage: usage)

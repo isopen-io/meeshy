@@ -407,7 +407,7 @@ final class CommentSheetFitTests: XCTestCase {
                       "Ouvrir le panneau des pièces ne demande plus la grande détente.")
         let bar = AppSourceGuard.stripComments(try String(
             contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"), encoding: .utf8))
-        XCTAssertTrue(bar.contains(".modifier(ComposerPanelFrame(resting: attachmentPanelHeight, yields: panelYieldsToHost))"),
+        XCTAssertTrue(bar.contains(".modifier(ComposerPanelSizedFrame(") && bar.contains("yields: panelYieldsToHost))"),
                       "Le panneau de la barre ne cède plus dans une feuille : il repousse la zone d'aperçu sous l'en-tête.")
         XCTAssertTrue(fit.contains("self.frame(width: area.size.width, height: area.size.height, alignment: .bottom)"),
                       "La zone de contenu doit avoir la taille PROPOSÉE : posée sur un conteneur qui grandit avec le débordement, la sonde ne voit rien.")

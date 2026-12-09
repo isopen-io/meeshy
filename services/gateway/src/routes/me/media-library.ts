@@ -6,12 +6,18 @@
  *
  * Seuls les posts de l'appelant, non supprimés. Pagination keyset sur les
  * posts (un post apporte tous ses médias, dans leur ordre).
+ *
+ * La COPIE d'une story d'un autre (`snapshotAuthorId`) est rangée sous
+ * l'appelant : son origine porte `copiesEphemeralSource`, l'identifiant de
+ * l'auteur d'origine ne part jamais. Le client ne l'offre pas au Kernel.
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { validatePagination } from '../../utils/pagination';
+import { NOT_DELETED } from '../../services/posts/softDelete';
+import { copiesAnotherOnesWork } from '../../services/posts/copyMarker';
 
 const logger = enhancedLogger.child({ module: 'MediaLibrary' });
 
@@ -26,6 +32,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
   fastify.get('/media-library', { preValidation: [fastify.authenticate] }, async (request: FastifyRequest, reply: FastifyReply) => {
     const ctx = (request as unknown as UnifiedAuthRequest).authContext;
     if (!ctx?.isAuthenticated || !ctx.registeredUser) return sendError(reply, 401, 'Authentication required', { code: 'UNAUTHORIZED' });
+    const viewerId = ctx.registeredUser.id;
     const q = (request.query ?? {}) as Record<string, unknown>;
     const kind = mediaLibraryKind(q.kind);
     if (!kind) return sendError(reply, 400, 'kind must be story, reel or post', { code: 'INVALID_KIND' });
@@ -35,9 +42,9 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
     try {
       const posts = await fastify.prisma.post.findMany({
         where: {
-          authorId: ctx.registeredUser.id,
+          authorId: viewerId,
           type: KIND_TO_TYPE[kind],
-          deletedAt: null,
+          deletedAt: NOT_DELETED,
           ...(cursor ? { id: { lt: cursor } } : {}),
         },
         orderBy: { id: 'desc' },
@@ -46,6 +53,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
           id: true,
           type: true,
           createdAt: true,
+          snapshotAuthorId: true,
           media: {
             orderBy: { order: 'asc' },
             select: {
@@ -66,6 +74,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
             createdAt: post.createdAt.toISOString(),
             mediaIndex: index,
             mediaCount: post.media.length,
+            ...(copiesAnotherOnesWork({ snapshotAuthorId: post.snapshotAuthorId, authorId: viewerId }) ? { copiesEphemeralSource: true } : {}),
           },
         }))
       );

@@ -90,6 +90,8 @@ final class ConversationMediaGalleryMenuTests: XCTestCase {
     /// **Trois verbes depuis #12420** : « Enregistrer » et « Transférer » vivent
     /// dans le rail ET dans le ⋯ (demande porteur 2026-10-23), et « Partager »
     /// reste au ⋯ seul. Transférer n'est listé que si l'hôte sait transférer.
+    /// « Ajouter au Kernel » s'y ajoute sous « Enregistrer » (#22453), quand le
+    /// Kernel est disponible.
     func test_theMenu_carriesSaveForwardAndShare_andEachHasARealTransport() throws {
         let menu = try body(of: "var overflowMenu: some View {")
 
@@ -107,7 +109,7 @@ final class ConversationMediaGalleryMenuTests: XCTestCase {
         )
         XCTAssertTrue(
             menu.contains("requestSaveCurrent()") && menu.contains("shareCurrentOutsideMeeshy()")
-                && menu.contains("forwardCurrent()"),
+                && menu.contains("forwardCurrent()") && menu.contains("KernelKeepMenuEntry("),
             "aucune entrée n'est listée sans chemin — chacune appelle son transport"
         )
         XCTAssertTrue(menu.contains("MessageActionVerb.forward"),
