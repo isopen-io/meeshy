@@ -195,7 +195,7 @@ struct KernelAllEntries: View {
         Group {
             if entries.isEmpty {
                 MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.category.empty", defaultValue: "Rien ici pour l'instant"),
-                                 message: KernelHomeCopy.addHint, art: .none, announces: false)
+                                 art: .none, size: .compact, announces: false)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 2)], spacing: 2) {
                     ForEach(entries) { entry in
