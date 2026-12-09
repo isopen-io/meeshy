@@ -116,12 +116,6 @@ struct ConversationComposerPickers: ViewModifier {
             .sheet(isPresented: $composerState.showPollComposer) {
                 PollComposeSheet(context: poll, accentColor: accentColor)
             }
-            .sheet(isPresented: $composerState.showSourcesSheet,
-                   onDismiss: { composerState.attachmentSheetOnScreen = false }) {
-                SourcesSheet(onPick: { urls in onFileImport(.success(urls)) },
-                             onKernelPick: { composerState.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) })
-                    .onAppear { composerState.attachmentSheetOnScreen = true }
-            }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
                 onPhotos(items)
             }
@@ -143,15 +137,14 @@ struct ConversationComposerPickers: ViewModifier {
             case .meeshy:
                 return ComposerBarSlot.erase(SourcesSheet(
                     onPick: { onFileImport(.success($0)) },
-                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) },
-                    inline: true))
+                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
             case .poll:
                 return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
             case .location:
                 return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) })
             case .recents, .gallery, .files, .stickers, .emoji: return nil
             }
-        }, onContact: onContact)
+        }, onContact: onContact, served: ComposerDrawerInlinePages.conversationTabs)
     }
 
     /// Consommée à l'ouverture ET à chaud (la directe déjà à l'écran ne se recrée pas) : une seule fois, par la seule
