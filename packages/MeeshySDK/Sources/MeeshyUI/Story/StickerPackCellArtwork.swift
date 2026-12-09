@@ -1,6 +1,40 @@
 import SwiftUI
 import MeeshySDK
 
+/// **La case d'un sticker de pack dans la feuille** (#9190, #23048) : sa
+/// vignette, le geste qui le remet à l'hôte, et ce que le lecteur d'écran en
+/// dit. Un complément de la moitié reçue porte le signe des stickers à deux :
+/// c'est lui qui explique pourquoi la case est en tête de son pack.
+struct StickerPackCell: View {
+    let pack: StickerPack
+    let item: StickerPackItem
+    let side: CGFloat
+    let completes: Bool
+    let onPick: () -> Void
+
+    var body: some View {
+        Button {
+            HapticFeedback.medium()
+            onPick()
+        } label: {
+            StickerPackCellArtwork(item: item, side: side)
+                .frame(width: side, height: side)
+                .overlay(alignment: .topTrailing) {
+                    if completes { StickerPairSign() }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(completes ? Self.completesValue : "")
+        .accessibilityIdentifier(StickerAccessibilityID.pack(pack.slug, item: item.id))
+    }
+
+    private static var completesValue: String {
+        String(localized: "sticker.sheet.pack.completes", defaultValue: "Complète le sticker reçu", bundle: .module)
+    }
+}
+
 /// **La vignette d'un sticker de pack dans la feuille** (#9210, #22862).
 ///
 /// Trois formes, de la plus vivante à la plus simple : le FILM que son

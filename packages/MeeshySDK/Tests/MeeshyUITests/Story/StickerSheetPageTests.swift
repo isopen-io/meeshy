@@ -150,6 +150,24 @@ final class StickerSheetPageTests: XCTestCase {
 
     /// Un pack qui propose le complément mais que la feuille ne sert pas (retiré, ou sans rien qu'iOS sache
     /// poser) ne laisse pas la feuille sur une page disparue.
+    /// Les compléments sont en tête de leur pack ; leur case porte le signe qui dit pourquoi (#23048).
+    func test_aComplementOfTheAwaitedHalf_isMarked_inItsOwnPackOnly() {
+        let shelf = StickerPackShelf(installed: nil, onPick: { _, _ in },
+                                     completing: StickerPackComplements(slug: "ours", keys: ["a"]))
+        let ours = pack("ours", items: [still, instant])
+
+        XCTAssertTrue(shelf.completes(still, of: ours))
+        XCTAssertFalse(shelf.completes(instant, of: ours), "un sticker du même pack qui ne complète rien n'est pas marqué")
+        XCTAssertFalse(shelf.completes(still, of: pack("chats", items: [still])),
+                       "la même clé dans un autre pack ne complète rien")
+    }
+
+    func test_withoutAnAwaitedHalf_noCellIsMarked() {
+        let shelf = StickerPackShelf(installed: nil, onPick: { _, _ in })
+
+        XCTAssertFalse(shelf.completes(still, of: pack("ours", items: [still])))
+    }
+
     func test_anOpeningOnAnUnservedPack_fallsBackToTheFirstPage() {
         let pages = StickerSheetPage.offered(hasMee: false, installed: [pack("chats", items: [still])],
                                              hasPackPick: true, hasShop: false)

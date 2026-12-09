@@ -164,6 +164,13 @@ public struct StickerPackShelf {
         guard let completing, completing.slug == pack.slug else { return pack.sendableItems }
         return completing.leading(pack.sendableItems)
     }
+
+    /// Ce sticker complète la moitié laissée ouverte : il est en tête de son
+    /// pack pour cela, et sa case le signale (#23048).
+    public func completes(_ item: StickerPackItem, of pack: StickerPack) -> Bool {
+        guard let completing, completing.slug == pack.slug else { return false }
+        return completing.keys.contains(item.key)
+    }
 }
 
 public struct StickerPackShelfKey: EnvironmentKey {

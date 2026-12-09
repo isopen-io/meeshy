@@ -13,8 +13,6 @@ struct PendingSticker: Identifiable {
     let image: UIImage
     let sticker: MessageSticker?
     var original: StickerSendPipeline.OriginalFile? = nil
-    /// Le message dont ce sticker complète la moitié (#22810) : il part en réponse à lui.
-    var completes: String? = nil
 }
 
 extension ConversationView {

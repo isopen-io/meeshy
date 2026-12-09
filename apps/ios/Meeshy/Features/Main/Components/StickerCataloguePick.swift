@@ -6,27 +6,17 @@ import MeeshyUI
 
 /// **Un sticker du catalogue, choisi (#22810).**
 ///
-/// Ce que la feuille remet à sa destination : l'entrée, l'image qui part — l'image de repos du film, rendue avant
-/// le choix pour que chaque destination la lise sans attendre — et le message dont ce sticker complète la moitié.
+/// Ce que la feuille remet à sa destination : l'entrée, et l'image qui part — l'image de repos du film, rendue avant
+/// le choix pour que chaque destination la lise sans attendre. Ce qu'il complète ne voyage pas avec lui : la
+/// conversation le lit au moment où il part (`StickerComplementReply`).
 struct StickerCataloguePick {
     let entry: StickerCatalogueEntry
     let image: UIImage
-    /// Le message dont ce sticker complète la moitié : il part alors en réponse à lui.
-    let completes: String?
 
     /// Le descripteur qui voyage : le même que celui du web (`catalogueMessageSticker`). Un lecteur qui connaît
     /// le catalogue rejoue le film ; les autres voient l'image jointe.
     var messageSticker: MessageSticker {
         MessageSticker(templateId: entry.templateId, emoji: entry.emoji)
-    }
-
-    /// Le message que `entry` complète, s'il fait partie des compléments de l'invitation.
-    nonisolated static func completedMessage(
-        by entry: StickerCatalogueEntry,
-        invitation: StickerComplementInvitation?
-    ) -> String? {
-        guard let invitation, invitation.templateIds.contains(entry.templateId) else { return nil }
-        return invitation.messageId
     }
 }
 
@@ -98,7 +88,18 @@ struct StickerCatalogueFilmStills: StickerCatalogueStillProviding {
 ///
 /// La loi d'appariement réunit d'abord une moitié et le message auquel elle répond : la fusion tient alors même si
 /// un autre message s'est glissé entre les deux. Une réponse que l'auteur a déjà posée lui-même garde la main.
+///
+/// Ce qu'un sticker complète se lit dans son DESCRIPTEUR, au moment où il part (#23048) : la page où on l'a pris
+/// n'y change rien — catalogue, onglet d'un pack de créateur, Récents ou Favoris du panneau — et l'invitation est
+/// celle de cet instant, pas celle de l'ouverture de la feuille (#23007).
 nonisolated enum StickerComplementReply {
+    /// Le message que ce sticker complète : son gabarit fait partie des compléments de l'invitation.
+    static func completedMessage(by sticker: MessageSticker?, invitation: StickerComplementInvitation?) -> String? {
+        guard let templateId = sticker?.templateId, !templateId.isEmpty,
+              let invitation, invitation.templateIds.contains(templateId) else { return nil }
+        return invitation.messageId
+    }
+
     static func target(
         completing messageId: String?,
         hasPendingReply: Bool,
