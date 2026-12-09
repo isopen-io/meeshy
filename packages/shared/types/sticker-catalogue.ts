@@ -222,16 +222,18 @@ export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage):
 /**
  * LES TROIS TYPES DE STICKER (#23115) : tout sticker est `normal`, `instant`
  * (il porte une donnée vivante — heure, lieu, météo, référence…) ou `duo`
- * (une moitié ou la fusion d'un sticker à deux). Le type se CALCULE depuis
+ * (une moitié ou la fusion d'un sticker à deux, ou Mee et Meo ENSEMBLE —
+ * le pack `mee-et-meo`). Le type se CALCULE depuis
  * l'entrée : le catalogue servi ne change pas de forme.
  */
 export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
 
 const STICKER_INSTANTS_PACK: StickerCataloguePackSlug = 'meeshy-instants';
+const STICKER_TOGETHER_PACK: StickerCataloguePackSlug = 'mee-et-meo';
 
 export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'f' | 'd' | 'u'>): StickerKind {
   if (entry.d !== undefined || entry.f === STICKER_INSTANTS_PACK) return 'instant';
-  if (entry.u !== undefined) return 'duo';
+  if (entry.u !== undefined || entry.f === STICKER_TOGETHER_PACK) return 'duo';
   return 'normal';
 }

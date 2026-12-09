@@ -43,6 +43,12 @@ describe('le type d’un sticker', () => {
     expect(stickerKindOf(entry({ u: { key: 'calin', role: 'fusion' } }))).toBe('duo');
   });
 
+  it('un Mee & Meo (les deux personnages ensemble) est duo, Mee seule ou Meo seul est normal', () => {
+    expect(stickerKindOf(entry({ f: 'mee-et-meo', id: 'mee-et-meo.calin', r: 'mee' }))).toBe('duo');
+    expect(stickerKindOf(entry({ f: 'mee', id: 'mee.coucou', r: 'mee' }))).toBe('normal');
+    expect(stickerKindOf(entry({ f: 'meo', id: 'meo.coucou', r: 'mee' }))).toBe('normal');
+  });
+
   it('chaque entrée du catalogue servi a un type, et les trois types sont représentés', () => {
     const core = JSON.parse(
       readFileSync(join(__dirname, '../../../apps/web/public/stickers/catalogue/core.json'), 'utf8'),
@@ -68,5 +74,29 @@ describe('les données d’un Instant', () => {
     core.stickers.forEach((sticker) => {
       if (sticker.d !== undefined) expect(STICKER_INSTANT_DATA).toContain(sticker.d);
     });
+  });
+});
+
+describe('le miroir Swift ne peut pas diverger', () => {
+  const swift = readFileSync(
+    join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerKind.swift'),
+    'utf8',
+  );
+  const casesOf = (enumName: string): string[] => {
+    const body = swift.match(new RegExp(`enum ${enumName}: String[^{]*\\{([\\s\\S]*?)\\n(?:\\}|\\n)`))?.[1] ?? '';
+    return [...body.matchAll(/case ([^\n]+)/g)].flatMap((match) => match[1]!.split(',').map((name) => name.trim()));
+  };
+
+  it('StickerKind (Swift) porte exactement STICKER_KINDS, dans le même ordre', () => {
+    expect(casesOf('StickerKind')).toEqual([...STICKER_KINDS]);
+  });
+
+  it('StickerInstantData (Swift) porte exactement STICKER_INSTANT_DATA, dans le même ordre', () => {
+    expect(casesOf('StickerInstantData')).toEqual([...STICKER_INSTANT_DATA]);
+  });
+
+  it('les packs qui font un instant ou un duo sont les mêmes des deux côtés', () => {
+    expect(swift).toContain('static let instants = "meeshy-instants"');
+    expect(swift).toContain('static let together = "mee-et-meo"');
   });
 });
