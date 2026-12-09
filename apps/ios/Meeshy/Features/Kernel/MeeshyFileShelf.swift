@@ -8,7 +8,12 @@ import MeeshySDK
 ///
 /// La clé du disque `files` porte le compte : un fichier gardé pour Alice ne se sert jamais à Bob, et sans compte
 /// rien ne se garde ni ne se sert.
-nonisolated struct MeeshyFileShelf: Sendable {
+nonisolated protocol KeptFilesPurging: Sendable {
+    /// À la déconnexion : les fichiers gardés quittent l'appareil avec le compte.
+    @concurrent func purgeKept() async
+}
+
+nonisolated struct MeeshyFileShelf: KeptFilesPurging {
     static let filesPolicy = CachePolicy(ttl: .months(6), staleTTL: nil, maxItemCount: nil,
                                          storageLocation: .disk(subdir: "Files", maxBytes: 300_000_000))
     static let filesStore = DiskCacheStore(policy: filesPolicy, memoryBudgetBytes: 4 * 1024 * 1024,
@@ -59,6 +64,11 @@ nonisolated struct MeeshyFileShelf: Sendable {
         }
     }
 
+    /// Les caches médias du SDK se vident par `CacheCoordinator.reset()` ; seul le disque `files` est à l'app.
+    @concurrent func purgeKept() async {
+        await files.invalidateAll()
+    }
+
     private func mediaStore(for mimeType: String) -> DiskCacheStore? {
         if mimeType.hasPrefix("image/") { return images }
         if mimeType.hasPrefix("audio/") { return audio }
@@ -74,5 +84,20 @@ nonisolated struct MeeshyFileShelf: Sendable {
     /// Le nom du fichier garde l'extension de l'adresse : le cache la reprend pour nommer son fichier.
     private static func key(_ address: String, owner: String) -> String {
         "meeshy-file://" + owner + "/" + address
+    }
+}
+
+/// **Ce que le panneau d'ajout garde pour un compte, purgé à sa déconnexion** (#23119) : les recherches dans mes
+/// conversations (mémoire et disque), la liste de mes scènes (mémoire et disque) et les documents gardés. Les clés
+/// portent le compte, mais un compte qui se déconnecte ne laisse rien derrière lui sur l'appareil.
+enum SourcesAccountCaches {
+    static func purgeForLogout(conversations: ConversationSourceStore = .shared,
+                               scenes: SceneMediaCache = .shared,
+                               files: (any KeptFilesPurging)? = nil) async {
+        await conversations.purge()
+        await scenes.purge()
+        let kept: any KeptFilesPurging
+        if let files { kept = files } else { kept = await MeeshyFileShelf.current() }
+        await kept.purgeKept()
     }
 }

@@ -46,7 +46,7 @@ nonisolated enum KernelIncomingName {
 }
 
 /// Une vignette JPEG ≤ 256 px pour une image (scellée ensuite dans le manifeste).
-enum KernelThumbnail {
+nonisolated enum KernelThumbnail {
     static func make(from data: Data, mimeType: String) -> Data? {
         guard mimeType.hasPrefix("image/"), let image = UIImage(data: data) else { return nil }
         let side: CGFloat = 256

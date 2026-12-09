@@ -106,6 +106,34 @@ final class SourcesCacheFirstTests: XCTestCase {
         XCTAssertNil(ConversationSourceThumb.address(of: item("d", thumb: "/t/d")))
     }
 
+    // MARK: - Déconnexion
+
+    func test_logout_purgesConversationSearches_scenes_andKeptFiles_fromMemoryAndDisk() async throws {
+        let persisted = FakeConversationSourceStore()
+        let conversations = ConversationSourceStore(persisted: persisted)
+        let typed = ConversationSourceKey(owner: "me", family: .conversations, query: "billet")
+        let listing = ConversationSourceKey(owner: "me", family: .documents, query: "")
+        await conversations.save([item("q")], for: typed)
+        await conversations.save([item("l")], for: listing)
+        let disk = FakeScenePersistence()
+        let scenes = SceneMediaCache(persistence: disk)
+        scenes.store([try media("s", post: "ps")], kinds: [.story], owner: "me")
+        await scenes.persist(kinds: [.story], owner: "me")
+        let files = FakeKeptFiles()
+
+        await SourcesAccountCaches.purgeForLogout(conversations: conversations, scenes: scenes, files: files)
+
+        let afterTyped = await conversations.load(typed)
+        let afterListing = await conversations.load(listing)
+        XCTAssertNil(afterTyped.snapshot(), "une recherche du compte sortant ne survit pas à la déconnexion")
+        XCTAssertNil(afterListing.snapshot(), "ni la famille listée gardée sur le disque")
+        XCTAssertNil(scenes.items(kinds: [.story], owner: "me"))
+        let restored = await scenes.restore(kinds: [.story], owner: "me")
+        XCTAssertNil(restored, "la liste des scènes quitte le disque avec le compte")
+        let filesPurged = await files.purgeCount
+        XCTAssertEqual(filesPurged, 1, "les documents gardés quittent l'appareil avec le compte")
+    }
+
     // MARK: - Scènes : persistance et pages
 
     private func media(_ id: String, post: String, day: Int = 2, mime: String = "image/jpeg", thumb: String? = nil) throws -> KernelService.SceneMedia {
@@ -207,6 +235,13 @@ actor FakeConversationSourceStore: ConversationSourcePersisting {
         saveCount += 1
         entries[key] = (items, false)
     }
+
+    func purge() async { entries = [:] }
+}
+
+actor FakeKeptFiles: KeptFilesPurging {
+    private(set) var purgeCount = 0
+    func purgeKept() async { purgeCount += 1 }
 }
 
 actor ConversationFetchGate {
@@ -251,4 +286,6 @@ nonisolated final class FakeScenePersistence: SceneMediaPersisting, @unchecked S
     }
 
     @concurrent func save(_ items: [KernelService.SceneMedia], for key: String) async { seed(items, key: key) }
+
+    @concurrent func purge() async { lock.withLock { entries = [:] } }
 }

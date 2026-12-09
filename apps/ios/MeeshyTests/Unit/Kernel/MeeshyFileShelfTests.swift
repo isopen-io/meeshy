@@ -79,4 +79,14 @@ final class MeeshyFileShelfTests: XCTestCase {
         let again = await shelf.localCopy(of: ["/a/1"], mimeType: "application/pdf", owner: "me")
         XCTAssertNotNil(again, "remettre une copie ne vide pas le cache")
     }
+
+    func test_purgeKept_forgetsEveryKeptDocument() async throws {
+        let shelf = shelf()
+        await shelf.keep(try file("contrat"), address: "/a/1", mimeType: "application/pdf", owner: "me")
+
+        await shelf.purgeKept()
+
+        let copy = await shelf.localCopy(of: ["/a/1"], mimeType: "application/pdf", owner: "me")
+        XCTAssertNil(copy, "un document gardé ne survit pas à la déconnexion")
+    }
 }

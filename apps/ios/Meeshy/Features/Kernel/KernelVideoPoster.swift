@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 nonisolated enum KernelVideoPoster {
     static let side: CGFloat = 256
 
-    static func make(from data: Data, mimeType: String) async -> Data? {
+    @concurrent static func make(from data: Data, mimeType: String) async -> Data? {
         guard mimeType.hasPrefix("video/"), !data.isEmpty else { return nil }
         let loader = InMemoryAssetLoader(data: data, mimeType: mimeType)
         guard let url = URL(string: InMemoryAssetLoader.scheme + "://poster/clip") else { return nil }
@@ -27,8 +27,8 @@ nonisolated enum KernelVideoPoster {
 
 extension KernelThumbnail {
     /// La vignette d'un élément qui entre au Kernel : celle déjà faite, sinon l'affiche d'une vidéo, sinon celle
-    /// d'une image.
-    static func make(from data: Data, mimeType: String, existing: Data?) async -> Data? {
+    /// d'une image. Hors du fil principal : décoder une photo entière ou une vidéo ne fige pas l'écran.
+    @concurrent static func make(from data: Data, mimeType: String, existing: Data?) async -> Data? {
         if let existing { return existing }
         if mimeType.hasPrefix("video/") { return await KernelVideoPoster.make(from: data, mimeType: mimeType) }
         return make(from: data, mimeType: mimeType)

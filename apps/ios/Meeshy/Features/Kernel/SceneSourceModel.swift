@@ -48,6 +48,12 @@ final class SceneMediaCache {
         await persistence.save(items, for: key)
     }
 
+    /// À la déconnexion : la mémoire et le disque oublient les scènes du compte sortant.
+    func purge() async {
+        entries = [:]
+        await persistence?.purge()
+    }
+
     private static func key(kinds: [KernelService.SceneKind], owner: String?) -> String? {
         guard let owner, !owner.isEmpty else { return nil }
         return owner + "|" + kinds.map(\.rawValue).joined(separator: ",")

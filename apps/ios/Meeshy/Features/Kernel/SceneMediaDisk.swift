@@ -5,6 +5,8 @@ import MeeshySDK
 nonisolated protocol SceneMediaPersisting: Sendable {
     @concurrent func load(_ key: String) async -> CacheResult<[KernelService.SceneMedia]>
     @concurrent func save(_ items: [KernelService.SceneMedia], for key: String) async
+    /// À la déconnexion : la liste de mes scènes quitte le disque avec le compte.
+    @concurrent func purge() async
 }
 
 /// Le disque de mes scènes : le magasin GRDB commun, chiffré comme les stories du cache — la liste dit ce que j'ai
@@ -25,6 +27,10 @@ nonisolated struct SceneMediaDisk: SceneMediaPersisting {
 
     @concurrent func save(_ items: [KernelService.SceneMedia], for key: String) async {
         try? await Self.store.save(items.map(StoredSceneMedia.init), for: key)
+    }
+
+    @concurrent func purge() async {
+        await Self.store.invalidateAll()
     }
 }
 

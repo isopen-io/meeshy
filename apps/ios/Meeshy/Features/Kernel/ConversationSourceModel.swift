@@ -17,6 +17,8 @@ nonisolated struct ConversationSourceKey: Hashable, Sendable {
 nonisolated protocol ConversationSourcePersisting: Sendable {
     @concurrent func load(_ key: ConversationSourceKey) async -> CacheResult<[ConversationSourceView.Item]>
     @concurrent func save(_ items: [ConversationSourceView.Item], for key: ConversationSourceKey) async
+    /// À la déconnexion : rien de ce que le compte sortant a cherché ne reste.
+    @concurrent func purge() async
 }
 
 /// **Le cache de la recherche dans mes conversations** (#23119) : une mémoire bornée pour les recherches tapées, le
@@ -50,6 +52,12 @@ actor ConversationSourceStore: ConversationSourcePersisting {
         while order.count > memoryLimit { memory[order.removeFirst()] = nil }
         if key.isListing { await persisted.save(items, for: key) }
     }
+
+    func purge() async {
+        memory = [:]
+        order = []
+        await persisted.purge()
+    }
 }
 
 /// Le disque de la recherche : le magasin GRDB commun, chiffré — ces lignes disent qui m'a envoyé quoi, et où.
@@ -64,6 +72,10 @@ nonisolated struct ConversationSourceDisk: ConversationSourcePersisting {
 
     @concurrent func save(_ items: [ConversationSourceView.Item], for key: ConversationSourceKey) async {
         try? await Self.store.save(items, for: key.raw)
+    }
+
+    @concurrent func purge() async {
+        await Self.store.invalidateAll()
     }
 }
 
