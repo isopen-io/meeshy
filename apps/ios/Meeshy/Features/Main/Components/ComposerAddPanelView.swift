@@ -189,6 +189,12 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         return wiring.files == nil && meeshy.space.isEmpty ? nil : meeshy
     }
 
+    /// La porte que le panneau remet à ses pages en ligne (#23118) : seulement chez un hôte qui sert les Fichiers,
+    /// pour qu'aucune page ne montre « Parcourir les fichiers » sans effet.
+    static func filesDoor(seed: ComposerAddPanelSeed, wiring: ComposerAddPanelWiring) -> ((ComposerDrawerTab) -> Void)? {
+        seed.offer.served(by: wiring.wired).file ? wiring.door : nil
+    }
+
     var body: some View {
         let tabs = Self.tabs(seed: seed, wired: wiring.wired)
         ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
@@ -235,7 +241,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                                  onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
             .environment(\.composerMeeshyFilter, tab == .meeshy ? shownSpace : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
-            .environment(\.composerPanelDoor, wiring.door)
+            .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
             .environment(\.composerPanelReturn) {

@@ -82,7 +82,7 @@ struct SourcesSheet: View {
     }
 
     private var exits: SourcesExits {
-        SourcesExits.through { panelDoor?($0) }
+        SourcesExits.through(panelDoor)
     }
 
     /// Un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
@@ -191,11 +191,12 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
 
 /// Les gestes que la feuille confie à ses origines.
 struct SourcesExits {
-    let browseFiles: () -> Void
+    /// `nil` chez un hôte qui ne sert pas les Fichiers : la sortie est absente, jamais un bouton mort.
+    let browseFiles: (() -> Void)?
 
     /// Les sorties d'un hôte : « Parcourir les fichiers » ouvre la porte Fichiers de son onglet Meeshy (#23118).
-    static func through(_ door: @escaping (ComposerDrawerTab) -> Void) -> SourcesExits {
-        SourcesExits(browseFiles: { door(.meeshy) })
+    static func through(_ door: ((ComposerDrawerTab) -> Void)?) -> SourcesExits {
+        SourcesExits(browseFiles: door.map { open in { open(.meeshy) } })
     }
 }
 
@@ -206,13 +207,23 @@ struct SourcesStateBlock: View {
     let exits: SourcesExits
     let retry: () -> Void
 
-    var body: some View {
-        MeeshyStateBlock(kind: block.kind, title: title,
-                         primary: action(block.primary),
-                         secondary: block.secondary.map(action),
-                         art: .none,
-                         size: block.size)
-            .padding(.horizontal, block.size == .compact ? MeeshySpacing.lg : 0)
+    /// Une sortie vers les Fichiers n'existe que si l'hôte les sert ; « Réessayer » ne dépend de personne.
+    static func offersExit(_ block: SourcesBlock, exits: SourcesExits) -> Bool {
+        block.primary != .browseFiles || exits.browseFiles != nil
+    }
+
+    @ViewBuilder var body: some View {
+        if Self.offersExit(block, exits: exits) {
+            MeeshyStateBlock(kind: block.kind, title: title,
+                             primary: action(block.primary),
+                             secondary: block.secondary.map(action),
+                             art: .none,
+                             size: block.size)
+                .padding(.horizontal, block.size == .compact ? MeeshySpacing.lg : 0)
+        } else {
+            MeeshyStateBlock(kind: .empty, title: title, primary: nil, art: .none, size: .compact)
+                .padding(.horizontal, MeeshySpacing.lg)
+        }
     }
 
     private var title: String {
@@ -230,7 +241,7 @@ struct SourcesStateBlock: View {
                                           systemImage: "arrow.clockwise", perform: retry)
         case .browseFiles:
             return MeeshyStateBlockAction(title: String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers"),
-                                          systemImage: "folder", perform: exits.browseFiles)
+                                          systemImage: "folder", perform: exits.browseFiles ?? {})
         }
     }
 }

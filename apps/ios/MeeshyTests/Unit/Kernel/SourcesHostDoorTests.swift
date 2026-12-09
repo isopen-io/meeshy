@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 
@@ -9,16 +10,44 @@ final class SourcesHostDoorTests: XCTestCase {
     func test_browseFiles_opensTheHostDoorOfTheMeeshyTab() {
         var opened: [ComposerDrawerTab] = []
         let exits = SourcesExits.through { opened.append($0) }
-        exits.browseFiles()
+        exits.browseFiles?()
         XCTAssertEqual(opened, [.meeshy])
     }
 
     func test_browseFiles_eachTouchOpensTheDoorOnce() {
         var opened = 0
         let exits = SourcesExits.through { _ in opened += 1 }
-        exits.browseFiles()
-        exits.browseFiles()
+        exits.browseFiles?()
+        exits.browseFiles?()
         XCTAssertEqual(opened, 2)
+    }
+
+    /// Un hôte qui ne sert pas les Fichiers (invité sans fichiers, graine fermée) : la sortie est ABSENTE, jamais un
+    /// bouton qui ne fait rien.
+    func test_browseFiles_withoutAHostFilesDoor_isAbsent() {
+        XCTAssertNil(SourcesExits.through(nil).browseFiles)
+    }
+
+    /// Le panneau ne remet sa porte qu'à un hôte qui sert les Fichiers : sinon « Parcourir les fichiers » serait mort.
+    func test_panelDoor_isHandedOnlyWhenTheHostServesFiles() {
+        let seed = ComposerAddPanelSeed(destination: .conversation, accepts: Set(ComposerAddPanelSeed.Kind.allCases),
+                                        initialTab: .recents, selection: .multiple(limit: 10))
+        var opened: [ComposerDrawerTab] = []
+        var wiring = ComposerAddPanelWiring(wired: Self.offer(file: true))
+        wiring.door = { opened.append($0) }
+        ComposerAddPanelView<EmptyView, EmptyView>.filesDoor(seed: seed, wiring: wiring)?(.meeshy)
+        XCTAssertEqual(opened, [.meeshy])
+        wiring.wired = Self.offer(file: false)
+        XCTAssertNil(ComposerAddPanelView<EmptyView, EmptyView>.filesDoor(seed: seed, wiring: wiring))
+    }
+
+    /// Sans porte Fichiers, le vide d'une origine se dit sans action : en compact, que le kit dessine sans sortie.
+    func test_emptyBlock_withoutFilesDoor_isDrawnCompact_withoutExit() {
+        let empty = SourcesBlock(kind: .empty, size: .regular, primary: .browseFiles, secondary: nil)
+        XCTAssertTrue(SourcesStateBlock.offersExit(empty, exits: SourcesExits(browseFiles: {})))
+        XCTAssertFalse(SourcesStateBlock.offersExit(empty, exits: .through(nil)))
+        let failed = SourcesBlock(kind: .error, size: .regular, primary: .retry, secondary: nil)
+        XCTAssertTrue(SourcesStateBlock.offersExit(failed, exits: .through(nil)), "« Réessayer » ne dépend pas de l'hôte")
     }
 
     /// Le câblage : le panneau remet SA porte à la page en ligne, et l'espace s'en sert.
@@ -51,6 +80,11 @@ final class SourcesHostDoorTests: XCTestCase {
                 XCTAssertFalse(source.contains("PhotosPicker("), "\(folder)/\(file) monte un second sélecteur Photos")
             }
         }
+    }
+
+    private static func offer(file: Bool) -> ComposerAttachmentOffer {
+        ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: true, file: file, sources: true, contact: true,
+                                poll: true, location: true, emoji: true, sticker: true)
     }
 
     private static var features: URL {
