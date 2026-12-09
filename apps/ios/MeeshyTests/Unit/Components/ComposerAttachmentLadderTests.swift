@@ -149,12 +149,30 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// l'ouvre. Ceux qui ont leur contenu (la bande, la feuille des stickers,
     /// la grille d'emojis) n'en ont pas besoin.
     func test_doorTabs_carryTheirVerb_contentTabsDoNot() {
-        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact] {
             XCTAssertFalse((tab.doorAction ?? "").isEmpty, "\(tab) n'a pas de verbe")
         }
         for tab in [ComposerDrawerTab.recents, .stickers, .emoji] {
             XCTAssertNil(tab.doorAction, "\(tab) a son contenu")
         }
+    }
+
+    /// La feuille « Sources » est retirée (#22456) : l'espace Meeshy n'existe
+    /// qu'EN LIGNE dans le panneau, il n'a plus de porte vers une modale.
+    func test_doorAction_meeshy_isNil_theSpaceLivesOnlyInThePanel() {
+        XCTAssertNil(ComposerDrawerTab.meeshy.doorAction)
+    }
+
+    /// L'onglet Meeshy n'existe que si l'hôte le SERT en ligne : plus de porte
+    /// qui le câble à une feuille (#22456).
+    @MainActor
+    func test_inlinePages_serves_onlyTheTabsTheHostDeclares() {
+        let none = ComposerDrawerInlinePages(page: { _ in nil })
+        let conversation = ComposerDrawerInlinePages(page: { _ in nil }, served: ComposerDrawerInlinePages.conversationTabs)
+
+        XCTAssertFalse(none.serves(.meeshy))
+        XCTAssertTrue(conversation.serves(.meeshy))
+        XCTAssertFalse(conversation.serves(.gallery))
     }
 
     // MARK: - Les onglets sont des puces du kit

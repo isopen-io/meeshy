@@ -143,7 +143,6 @@ extension ConversationView {
             onPhotoLibrary: guestDoor(doors.photoLibrary) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
             onFilePicker: guestDoor(doors.file) { openFileDoor() },
-            onSourcesRequest: guestDoor(doors.sources) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(doors.contact) { composerState.showContactPicker = true },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
             stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) },

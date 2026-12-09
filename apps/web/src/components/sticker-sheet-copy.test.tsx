@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { parseStickerCopy } from '@meeshy/shared/types/sticker-copy';
 import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition';
 
+import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
+import { sessionStore } from '@/lib/api/session';
 import { STICKERS_QUERY_KEY, resetFixtureStickersForTests } from '@/lib/api/stickers';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
@@ -116,6 +118,22 @@ describe('la bulle d’un sticker du catalogue', () => {
     });
     expect(host.querySelector('[data-catalogue-bubble]')).toBeNull();
     expect(host.querySelector('img')?.getAttribute('src')).toContain('repli.png');
+  });
+});
+
+describe('un sticker écrit se lit dans la langue du lecteur (#22995)', () => {
+  test('un lecteur germanophone voit la variante allemande, le même gabarit voyageant pour tous', async () => {
+    const avantSession = sessionStore.getState().session;
+    const rendreSource = stubGlobal(apiDeps, 'source', 'gateway');
+    sessionStore.setState({ session: { status: 'guest', sessionToken: 'anon', guest: { participantId: 'p', nickname: 'Lea', conversationId: 'c', link: 'l', mayWrite: true, language: 'de' }, expiresAt: Number.MAX_SAFE_INTEGER } });
+    try {
+      const host = await mounter.mount(<StickerArtwork sticker={{ templateId: 'cat.moqueurs.mdr-bd' }} picture={undefined} side={160} interactive={false} />);
+      expect(host.querySelector('[data-catalogue-bubble]')?.getAttribute('src')).toBe('/stickers/catalogue/svg/moqueurs/de/mdr-bd.svg');
+    } finally {
+      mounter.unmountAll();
+      sessionStore.setState({ session: avantSession });
+      rendreSource();
+    }
   });
 });
 

@@ -66,7 +66,7 @@ describe('l’index des films du catalogue', () => {
 
   test('les films et les causes d’absence s’écrivent dans deux fichiers : un client ne télécharge que les films', () => {
     const index = mergeFilmIndex(EMPTY_FILM_INDEX, [verdict({ name: 'a' }), verdict({ name: 'b', film: null, cause: 'parité 12.0 %' })], 30);
-    expect(JSON.parse(serializeFilms(index))).toEqual({ version: 1, fps: 30, films: { animes: { a: ['aaaaaaaa', 0, TEN] } } });
+    expect(JSON.parse(serializeFilms(index))).toEqual({ version: 1, fps: 30, written: { moqueurs: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] }, films: { animes: { a: ['aaaaaaaa', 0, TEN] } } });
     expect(JSON.parse(serializeMissing(index))).toEqual({ version: 1, sans: { animes: { b: ['aaaaaaaa', 'parité 12.0 %'] } } });
     expect(parseFilmIndex(serializeFilms(index), serializeMissing(index))).toEqual(index);
   });

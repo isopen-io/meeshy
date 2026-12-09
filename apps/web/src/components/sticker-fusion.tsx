@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
+import { useReaderLanguages } from '@/lib/view/use-reader';
 import { staticCatalogueSvg } from '@/lib/stickers/catalogue-file';
 import { withoutFusionLegend, type StickerFusionView } from '@/lib/stickers/sticker-duos';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -43,7 +44,8 @@ export default function StickerFusion({
   readonly fetchText?: (path: string) => Promise<string>;
 }) {
   const [src, setSrc] = useState<string | null>(null);
-  const asset = catalogueAssetOfTemplate(view.templateId);
+  const { languages } = useReaderLanguages();
+  const asset = catalogueAssetOfTemplate(view.templateId, languages);
   useEffect(() => {
     if (asset === null) return undefined;
     let live = true;
