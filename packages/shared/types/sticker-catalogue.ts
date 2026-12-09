@@ -99,7 +99,7 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
-  { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'apercu' },
+  { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-v1', dir: 'v1', render: 'svg', stage: 'archive' },
 ] as const;
 export type StickerCataloguePack = (typeof STICKER_CATALOGUE_PACKS)[number];
