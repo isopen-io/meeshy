@@ -213,11 +213,13 @@ final class ComposerGlassDoorsTests: XCTestCase {
 /// iOS posait la même pastille au même rang — en dernier dans
 /// `ComposerToolbarStrip`.
 ///
+/// Depuis la recette 2 (loi 10, écrans 1, 4, 10 et 11 de la barre), la pastille
+/// vit DANS le champ, juste après (@) : elle ne partage plus la rangée d'outils.
+///
 /// Le témoin monte la VRAIE barre, câblée comme la conversation (photothèque,
 /// caméra, sticker), dans une fenêtre réelle, et lit ce que VoiceOver lit : le
-/// cadre de la pastille et celui de la première porte de droite. Deux mesures
-/// font la propriété :
-/// - la pastille est AVANT les portes et dans l'écran — rien ne la recouvre ;
+/// cadre de la pastille et celui du champ. Deux mesures font la propriété :
+/// - la pastille est DANS le champ et dans l'écran — rien ne la recouvre ;
 /// - elle a la MÊME largeur qu'à 1 024 pt, où tout tient — rien ne la rogne.
 ///
 /// Les protections ACTIVES (flou, vue unique) allongent leurs capsules d'un
@@ -236,6 +238,10 @@ final class ComposerLanguagePillReachTests: XCTestCase {
 
     private static var pillLabel: String {
         String(localized: "a11y.composer.language", defaultValue: "Langue du message", bundle: .main)
+    }
+
+    private static var fieldLabel: String {
+        String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main)
     }
 
     private static var photosLabel: String {
@@ -285,7 +291,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
 
     private struct Reach {
         let pill: CGRect
-        let firstDoor: CGRect
+        let field: CGRect
     }
 
     private func measure(width: CGFloat, protectionsActive: Bool) throws -> Reach {
@@ -294,9 +300,11 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         screens.append(screen)
         let pill = try XCTUnwrap(posed(Self.pillLabel, in: screen),
                                  "Pastille de langue introuvable à \(width) pt — libellés : \(screen.labels)")
-        let door = try XCTUnwrap(posed(Self.cameraLabel, in: screen),
-                                 "Porte caméra introuvable à \(width) pt — libellés : \(screen.labels)")
-        return Reach(pill: pill, firstDoor: door)
+        let text = try XCTUnwrap(posed(Self.fieldLabel, in: screen),
+                                 "Champ introuvable à \(width) pt — libellés : \(screen.labels)")
+        // VoiceOver annonce le TEXTE ; la capsule l'entoure de ses marges (`textInputField`).
+        let field = text.insetBy(dx: -MeeshySpacing.lg, dy: -MeeshySpacing.md)
+        return Reach(pill: pill, field: field)
     }
 
     /// Le cadre ANNONCÉ du premier nœud posé sous ce libellé, attendu jusqu'à
@@ -317,15 +325,19 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         let state = protectionsActive ? "flou + vue unique actifs" : "aucune protection"
         let figures = """
         \(Int(width)) pt (\(state)) : pastille x \(reach.pill.minX)→\(reach.pill.maxX) \
-        (largeur \(reach.pill.width), entière \(wide.pill.width)), première porte à x \(reach.firstDoor.minX)
+        (largeur \(reach.pill.width), entière \(wide.pill.width)), champ x \(reach.field.minX)→\(reach.field.maxX) y \(reach.field.minY)→\(reach.field.maxY), pastille y \(reach.pill.minY)→\(reach.pill.maxY)
         """
         print("MESURE #9254 — \(figures)")
 
         XCTAssertGreaterThanOrEqual(reach.pill.minX, 0, "La pastille sort de l'écran — \(figures)",
                                     file: file, line: line)
-        XCTAssertLessThanOrEqual(reach.pill.maxX, reach.firstDoor.minX + 0.5,
-                                 "La pastille passe sous les portes de droite — \(figures)",
-                                 file: file, line: line)
+        XCTAssertLessThanOrEqual(reach.pill.maxX, reach.field.maxX + 0.5,
+                                 "La pastille déborde du champ — \(figures)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(reach.pill.minX, reach.field.minX - 0.5,
+                                    "La pastille sort du champ par la gauche — \(figures)", file: file, line: line)
+        XCTAssertTrue((reach.field.minY...reach.field.maxY).contains(reach.pill.midY),
+                      "La pastille vit DANS le champ (loi 10), pas sur la rangée d'outils — \(figures)",
+                      file: file, line: line)
         XCTAssertEqual(reach.pill.width, wide.pill.width, accuracy: 0.5,
                        "La pastille est rognée — \(figures)", file: file, line: line)
     }

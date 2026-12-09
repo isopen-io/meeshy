@@ -1,0 +1,67 @@
+import SwiftUI
+import MeeshyUI
+
+// ============================================================================
+// MARK: - Ce que la rangée d'outils effacée ne peut pas emporter (décision 19)
+// ============================================================================
+//
+// Panneau d'ajout ouvert (écrans 10 et 11 de la barre) ou prise en cours, la
+// rangée d'outils s'efface. Le compteur de la loi 13 et le ⌄ de l'hôte lui
+// survivent (`ComposerToolbarRowLaw.survivors`) ; la langue, elle, vit dans le
+// champ, juste après (@) (loi 10).
+
+/// Loi 13 (#22490) : visible à 50 restants, négatif et rouge au-delà.
+struct ComposerCharacterCounter: View {
+    let budget: ComposerCharacterBudget
+    let mutedColor: Color
+
+    var body: some View {
+        if let compte = budget.label {
+            Text(compte).font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
+                .foregroundColor(budget.blocksSend ? MeeshyColors.error : mutedColor)
+                .accessibilityLabel(budget.spoken() ?? compte)
+                .transition(.opacity)
+        }
+    }
+}
+
+/// La rangée de secours : le compteur puis le ⌄, à l'angle droit du verre, à la
+/// hauteur de la rangée d'outils qu'elle remplace.
+struct ComposerToolbarSurvivorRow<Fold: View>: View {
+    let survivors: [ComposerToolbarRowLaw.Survivor]
+    let budget: ComposerCharacterBudget
+    let mutedColor: Color
+    @ViewBuilder let fold: Fold
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            if survivors.contains(.counter) {
+                ComposerCharacterCounter(budget: budget, mutedColor: mutedColor)
+            }
+            if survivors.contains(.fold) {
+                fold
+            }
+        }
+        .frame(minHeight: 30)
+    }
+}
+
+/// **(@) juste avant (FR), dans le champ** (loi 10, écrans 1, 4, 10 et 11) : posés
+/// en verre par-dessus un texte long, sans le repousser ; au repos comme panneau ouvert.
+struct ComposerFieldTrailingDoors<Language: View>: View {
+    let offersMentions: Bool
+    let accent: Color
+    let onMention: () -> Void
+    @ViewBuilder let language: Language
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if offersMentions {
+                ComposerMentionDoor(accent: accent, action: onMention)
+            }
+            language
+                .padding(.trailing, MeeshySpacing.xs)
+        }
+    }
+}

@@ -51,6 +51,12 @@ final class StoryComposerChevronAlwaysFoldsTests: XCTestCase {
 
     // MARK: - Prise vocale
 
+    /// Réponse à une story, panneau ouvert : le ⌄ « Masquer la zone de commentaire » reste (recette 2).
+    func test_theFoldRow_survivesTheOpenPanel_onTheStory() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
+                                                       offersFold: true, foldSurvivesRecording: true), [.fold])
+    }
+
     func test_theFoldRow_survivesARecording_onlyWhenTheHostAsks() {
         XCTAssertTrue(ComposerFoldPlacement.rowDuringRecording(isRecording: true, survivesRecording: true))
         XCTAssertFalse(ComposerFoldPlacement.rowDuringRecording(isRecording: true, survivesRecording: false),
@@ -82,6 +88,7 @@ final class StoryComposerChevronAlwaysFoldsTests: XCTestCase {
         XCTAssertTrue(bar.contains("isRecordingVoice = recording"))
 
         let layout = try read("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("ComposerFoldPlacement.rowDuringRecording("))
+        XCTAssertTrue(layout.contains("ComposerToolbarRowLaw.survivors("),
+                      "la rangée de secours (prise ET panneau ouvert) se lit de la loi, qui consulte ComposerFoldPlacement")
     }
 }

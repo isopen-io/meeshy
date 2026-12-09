@@ -89,15 +89,16 @@ extension UniversalComposerBar {
                         // the keyboard back (the field isn't focused then). When the keyboard is already up
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
-                            .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
-                                if mentionSource != nil { ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
-                            }
                             .overlay {
                                 if showAttachOptions {
                                     Color.clear
                                         .contentShape(Rectangle())
                                         .onTapGesture { focusTextField() }
                                 }
+                            }
+                            .overlay(alignment: .bottomTrailing) { // au-dessus du capteur (écrans 10, 11)
+                                ComposerFieldTrailingDoors(offersMentions: mentionSource != nil, accent: servedAccent,
+                                                           onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { languageSelectorPill }
                             }
 
                         // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
@@ -146,20 +147,19 @@ extension UniversalComposerBar {
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.top, MeeshySpacing.xsPlus)
                     .padding(.bottom, MeeshySpacing.xxs)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
 
-            // Pendant la prise, la barre d'outils s'efface ; un hôte qui le
-            // demande garde son ⌄ seul, tout à droite (#9893).
-            if let fold = resolvedFoldControl,
-               ComposerFoldPlacement.rowDuringRecording(isRecording: effectiveIsRecording,
-                                                        survivesRecording: fold.survivesRecording) {
-                HStack {
-                    Spacer(minLength: 0)
-                    foldButton(fold)
+            let survivors = ComposerToolbarRowLaw.survivors( // décision 19, #9893
+                recording: effectiveIsRecording, panelOpen: showAttachOptions, hasCounter: characterBudget.label != nil,
+                offersFold: resolvedFoldControl != nil, foldSurvivesRecording: resolvedFoldControl?.survivesRecording ?? false)
+            if !survivors.isEmpty {
+                ComposerToolbarSurvivorRow(survivors: survivors, budget: characterBudget, mutedColor: mutedColor) {
+                    if let fold = resolvedFoldControl { foldButton(fold) }
                 }
                 .padding(.horizontal, MeeshySpacing.sm)
                 .padding(.top, MeeshySpacing.xsPlus)
+                .padding(.bottom, MeeshySpacing.xxs)
                 .transition(.opacity)
             }
 

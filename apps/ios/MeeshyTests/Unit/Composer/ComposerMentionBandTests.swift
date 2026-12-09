@@ -154,7 +154,7 @@ final class ComposerMentionBandTests: XCTestCase {
     /// Un hôte qui n'offre pas les mentions n'a ni (@) ni chips (loi 8).
     func test_leArobase_nExisteQueSiLHoteOffreLesMentions() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("if mentionSource != nil { ComposerMentionDoor("))
+        XCTAssertTrue(layout.contains("ComposerFieldTrailingDoors(offersMentions: mentionSource != nil"))
         XCTAssertTrue(layout.contains("mentions: mentionSource"))
     }
 
@@ -224,7 +224,7 @@ final class ComposerMentionBandTests: XCTestCase {
     /// l'hôte), jamais la teinte commune des icônes de la rangée.
     func test_leArobase_prendLAccentServi() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains("ComposerMentionDoor(accent: servedAccent)"))
+        XCTAssertTrue(layout.contains("offersMentions: mentionSource != nil, accent: servedAccent"))
     }
 
     /// Le (@) ouvre la même liste que taper « @ », par la règle `opening`.

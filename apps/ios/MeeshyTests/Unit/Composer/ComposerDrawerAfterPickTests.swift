@@ -172,4 +172,103 @@ final class ComposerToolbarRowLawTests: XCTestCase {
     func test_shows_recording_isFalse() {
         XCTAssertFalse(ComposerToolbarRowLaw.shows(recording: true, panelOpen: false))
     }
+
+    // MARK: - Ce qui survit à la rangée effacée (recette 2, revue)
+
+    func test_survivors_atRest_isEmpty_theRowCarriesEverything() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: false, hasCounter: true,
+                                                       offersFold: true, foldSurvivesRecording: true), [])
+    }
+
+    /// Réponse à une story : son ⌄ « Masquer la zone de commentaire » reste là, panneau ouvert.
+    func test_survivors_storyReply_panelOpen_keepsTheFold() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
+                                                       offersFold: true, foldSurvivesRecording: true), [.fold])
+    }
+
+    /// Feuille de commentaires du fil : son ⌄ ne survit pas à une prise, mais survit au panneau.
+    func test_survivors_feedComments_panelOpen_keepsTheFold() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
+                                                       offersFold: true, foldSurvivesRecording: false), [.fold])
+    }
+
+    func test_survivors_feedComments_recording_leavesTheBarBare() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: true, panelOpen: false, hasCounter: true,
+                                                       offersFold: true, foldSurvivesRecording: false), [])
+    }
+
+    func test_survivors_storyReply_recording_keepsOnlyTheFold() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: true, panelOpen: true, hasCounter: true,
+                                                       offersFold: true, foldSurvivesRecording: true), [.fold])
+    }
+
+    /// Conversation (aucun ⌄) : texte à −12, panneau ouvert ⇒ le compteur reste rendu, raison
+    /// de l'envoi éteint (écran 8 de la barre).
+    func test_survivors_conversation_panelOpen_budgetExceeded_keepsTheCounter() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: true,
+                                                       offersFold: false, foldSurvivesRecording: false), [.counter])
+    }
+
+    func test_survivors_panelOpen_counterAndFold_counterFirst() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: true,
+                                                       offersFold: true, foldSurvivesRecording: false), [.counter, .fold])
+    }
+
+    func test_survivors_conversation_panelOpen_noCounter_isEmpty() {
+        XCTAssertEqual(ComposerToolbarRowLaw.survivors(recording: false, panelOpen: true, hasCounter: false,
+                                                       offersFold: false, foldSurvivesRecording: false), [])
+    }
+
+    // MARK: - La barre CONSULTE la loi
+
+    private func source(_ path: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent(path)
+        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+    }
+
+    func test_bar_mountsTheSurvivorRow_fromTheLaw_withCounterAndFold() throws {
+        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("ComposerToolbarRowLaw.shows(recording: effectiveIsRecording, panelOpen: showAttachOptions)"))
+        XCTAssertTrue(layout.contains("ComposerToolbarRowLaw.survivors("), "la rangée de secours se lit de la loi")
+        XCTAssertFalse(layout.contains("ComposerFoldPlacement.rowDuringRecording("),
+                       "plus de rang de secours propre à la prise : la loi les tient tous")
+        XCTAssertTrue(layout.contains("ComposerToolbarSurvivorRow(survivors: survivors, budget: characterBudget"))
+        let row = try source("Meeshy/Features/Main/Components/ComposerToolbarSurvivors.swift")
+        guard let start = row.range(of: "struct ComposerToolbarSurvivorRow") else { return XCTFail("rangée de secours introuvable") }
+        let body = row[start.upperBound...].prefix(700)
+        XCTAssertTrue(body.contains("survivors.contains(.counter)") && body.contains("ComposerCharacterCounter("),
+                      "panneau ouvert + budget dépassé ⇒ compteur rendu")
+        XCTAssertTrue(body.contains("survivors.contains(.fold)"), "panneau ouvert ⇒ ⌄ rendu")
+        let toolbar = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
+        XCTAssertTrue(toolbar.contains("ComposerCharacterCounter(budget: characterBudget"), "un seul compteur, rangée ou secours")
+    }
+
+    /// Loi 10 : (FR) vit DANS le champ, juste après (@), y compris panneau ouvert (écrans 10 et 11).
+    func test_field_carriesTheLanguagePill_afterTheMentionDoor_aboveThePanelTapCatcher() throws {
+        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        guard let catcher = layout.range(of: "if showAttachOptions {\n"),
+              let doors = layout.range(of: "ComposerFieldTrailingDoors(offersMentions: mentionSource != nil") else {
+            return XCTFail("le capteur du panneau ou les portes du champ manquent")
+        }
+        XCTAssertLessThan(catcher.lowerBound, doors.lowerBound,
+                          "les portes du champ se posent PAR-DESSUS le capteur : (@) et (FR) restent touchables panneau ouvert")
+        XCTAssertTrue(layout[doors.lowerBound...].prefix(300).contains("languageSelectorPill"), "(FR) dans le champ")
+        let survivors = try source("Meeshy/Features/Main/Components/ComposerToolbarSurvivors.swift")
+        guard let start = survivors.range(of: "struct ComposerFieldTrailingDoors") else {
+            return XCTFail("ComposerFieldTrailingDoors introuvable")
+        }
+        let body = survivors[start.upperBound...].prefix(600)
+        guard let mention = body.range(of: "ComposerMentionDoor("), let pill = body.range(of: "language\n") else {
+            return XCTFail("(@) et (FR) doivent être dans le champ")
+        }
+        XCTAssertLessThan(mention.lowerBound, pill.lowerBound, "(@) juste AVANT (FR)")
+        let toolbar = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
+        guard let strip = toolbar.range(of: "var topToolbar: some View {"),
+              let stripEnd = toolbar.range(of: "func trailingGlassDoor(") else { return XCTFail("topToolbar introuvable") }
+        XCTAssertFalse(toolbar[strip.upperBound..<stripEnd.lowerBound].contains("languageSelectorPill"),
+                       "la rangée d'outils ne double plus la langue")
+    }
 }

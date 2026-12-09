@@ -77,9 +77,32 @@ struct ComposerPlusButton: View {
     }
 }
 
-/// **La rangée d'outils** (éphémère, vue unique, effets, langue, caméra) ne se
-/// montre qu'au repos : panneau d'ajout ouvert ou prise en cours, elle s'efface
-/// (écrans 10, 11 et 12 de la barre).
+/// **La rangée d'outils** (éphémère, vue unique, effets, caméra) ne se montre
+/// qu'au repos : panneau d'ajout ouvert ou prise en cours, elle s'efface
+/// (écrans 10, 11 et 12 de la barre). La langue n'y est plus : elle vit dans le
+/// champ (loi 10).
+///
+/// **Ce qu'elle portait et qui ne peut pas disparaître lui survit** sur une
+/// rangée de secours (décision 19) : le ⌄ de l'hôte, qui doit toujours pouvoir
+/// replier, et le compteur de la loi 13, seule raison visible d'un envoi éteint.
+/// Pendant une prise, le texte n'est pas ce qui part et seul un ⌄ qui le
+/// demande survit (#9893).
 nonisolated enum ComposerToolbarRowLaw {
+    enum Survivor: Hashable, Sendable {
+        case counter
+        case fold
+    }
+
     static func shows(recording: Bool, panelOpen: Bool) -> Bool { !recording && !panelOpen }
+
+    static func survivors(recording: Bool, panelOpen: Bool, hasCounter: Bool,
+                          offersFold: Bool, foldSurvivesRecording: Bool) -> [Survivor] {
+        guard !shows(recording: recording, panelOpen: panelOpen) else { return [] }
+        guard !recording else {
+            return offersFold && ComposerFoldPlacement.rowDuringRecording(isRecording: true,
+                                                                          survivesRecording: foldSurvivesRecording)
+                ? [.fold] : []
+        }
+        return (hasCounter ? [.counter] : []) + (offersFold ? [.fold] : [])
+    }
 }

@@ -60,19 +60,9 @@ extension UniversalComposerBar {
             }
 
         } pinned: {
-            // **La langue d'écriture ferme la bande sans y défiler** (#9254,
-            // jumelle web D-164) : dernière de la bande défilante, elle passait
-            // sous les portes de droite dès que la rangée débordait.
-            languageSelectorPill
+            EmptyView() // la langue vit dans le champ (loi 10)
         } trailing: {
-            // Loi 13 (#22490) : visible à 50 restants, négatif et rouge au-delà.
-            let budget = characterBudget
-            if let compte = budget.label {
-                Text(compte).font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
-                    .foregroundColor(budget.blocksSend ? MeeshyColors.error : mutedColor)
-                    .accessibilityLabel(budget.spoken() ?? compte)
-                    .transition(.opacity)
-            }
+            ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
 
             // **La caméra à l'angle droit du verre** (#9082), juste avant le ⌄ ;
             // son appui long ouvre la photothèque (#22113, loi 3).
@@ -145,7 +135,7 @@ extension UniversalComposerBar {
     // MARK: - Language Selector Pill
     // ========================================================================
 
-    private var languageSelectorPill: some View {
+    var languageSelectorPill: some View {
         ComposerLanguageMenu(options: availableLanguages, current: currentLangOption, tint: iconTint,
                              glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage)
     }
