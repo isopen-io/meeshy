@@ -785,6 +785,31 @@ final class KernelKeepEverywhereTests: XCTestCase {
         XCTAssertEqual(incoming.category, .document)
     }
 
+    /// Un type générique (`application/octet-stream`, vide) ne dit rien : l'extension, puis les octets, tranchent.
+    /// Sans cela, une photo servie sans type précis se rangeait dans Documents.
+    func test_aLocalFile_withAGenericType_isFiledByItsExtensionThenItsBytes() {
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let named = KernelLocalFile(url: URL(fileURLWithPath: "/tmp/photo.jpg"), name: "photo.jpg",
+                                    mimeType: "application/octet-stream")
+        XCTAssertEqual(KernelIncoming.fromLocalFile(jpeg, file: named, at: Date()).category, .image)
+        let bare = KernelLocalFile(url: URL(fileURLWithPath: "/tmp/sans-extension"), name: "sans-extension", mimeType: "")
+        let incoming = KernelIncoming.fromLocalFile(jpeg, file: bare, at: Date())
+        XCTAssertEqual(incoming.mimeType, "image/jpeg")
+        XCTAssertEqual(incoming.category, .image)
+    }
+
+    /// Une pièce de la zone d'une conversation suit l'autorité du FIL, comme le menu d'un message : entré en
+    /// invité, on n'y garde rien dans le Kernel, même si l'appareil porte un compte. Ni lieu, ni pièce sans fichier.
+    func test_aPendingPiece_offersTheKernel_onlyToARegisteredViewerOfTheThread_withAFile() {
+        let file = URL(fileURLWithPath: "/tmp/photo.jpg")
+        XCTAssertTrue(KernelPendingKeep.offers(type: .image, file: file, viewerIsRegistered: true, kernelAvailable: true))
+        XCTAssertFalse(KernelPendingKeep.offers(type: .image, file: file, viewerIsRegistered: false, kernelAvailable: true),
+                       "un invité du fil n'a pas de Kernel")
+        XCTAssertFalse(KernelPendingKeep.offers(type: .image, file: file, viewerIsRegistered: true, kernelAvailable: false))
+        XCTAssertFalse(KernelPendingKeep.offers(type: .image, file: nil, viewerIsRegistered: true, kernelAvailable: true))
+        XCTAssertFalse(KernelPendingKeep.offers(type: .location, file: file, viewerIsRegistered: true, kernelAvailable: true))
+    }
+
     func test_filesSource_footerSaysTheOriginalStaysWhereItWasTaken() {
         XCTAssertFalse(KernelKeepSource.files.footer.isEmpty)
         XCTAssertNotEqual(KernelKeepSource.files.footer, KernelKeepSource.gallery.footer)

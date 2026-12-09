@@ -57,7 +57,7 @@ extension KernelIncoming {
     /// sinon celui que ses octets disent. Il se range dans la catégorie de son type, sans question.
     static func fromLocalFile(_ data: Data, file: KernelLocalFile, at date: Date) -> KernelIncoming {
         let ext = (file.name as NSString).pathExtension
-        let declared = file.mimeType ?? UTType(filenameExtension: ext)?.preferredMIMEType
+        let declared = KernelLocalFile.telling(file.mimeType) ?? UTType(filenameExtension: ext)?.preferredMIMEType
         let mime = declared ?? KernelMimeSniffer.mimeType(of: data, kind: .other)
         return keeping(data, kind: mime.map(AttachmentKind.kernelKind(ofMimeType:)) ?? .other, declaredMimeType: mime,
                        suggestedName: file.name.isEmpty ? nil : file.name, fileExtension: ext, source: .files, at: date)
@@ -128,6 +128,22 @@ nonisolated struct KernelLocalFile: Equatable, Sendable {
     let url: URL
     let name: String
     let mimeType: String?
+
+    /// Un type qui dit quelque chose : vide et `application/octet-stream` ne disent rien (l'extension, puis les
+    /// octets, tranchent alors).
+    static func telling(_ mimeType: String?) -> String? {
+        guard let mimeType, !mimeType.isEmpty, mimeType != "application/octet-stream" else { return nil }
+        return mimeType
+    }
+}
+
+/// « Ajouter au Kernel » d'une pièce en attente (#23117) : un fichier sur l'appareil, pas un lieu, pour un
+/// lecteur INSCRIT selon l'autorité du fil (jamais le seul compte de l'appareil) et un Kernel servi.
+nonisolated enum KernelPendingKeep {
+    static func offers(type: MessageAttachment.AttachmentType, file: URL?, viewerIsRegistered: Bool, kernelAvailable: Bool) -> Bool {
+        type != .location && file != nil
+            && KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: viewerIsRegistered)
+    }
 }
 
 extension AttachmentKind {

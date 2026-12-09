@@ -62,10 +62,12 @@ extension ConversationView {
     }
 
     /// « Ajouter au Kernel » d'une pièce en attente (#23117) : image, son, document ou vidéo dont le fichier est
-    /// sur l'appareil, pour un compte qui a un Kernel. Absent sinon (un lieu, une pièce encore en préparation).
+    /// sur l'appareil, pour un lecteur inscrit du fil qui a un Kernel. Absent sinon (un lieu, une pièce encore en préparation).
     private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
-        guard attachment.type != .location, let url = composerState.pendingMediaFiles[attachment.id],
-              KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered) else { return nil }
+        let file = composerState.pendingMediaFiles[attachment.id]
+        guard KernelPendingKeep.offers(type: attachment.type, file: file, viewerIsRegistered: menuAuthority.viewer.isRegistered,
+                                       kernelAvailable: KernelEntryAvailability.isAvailable()),
+              let url = file else { return nil }
         let name = attachment.originalName.isEmpty ? url.lastPathComponent : attachment.originalName
         return {
             HapticFeedback.light()
