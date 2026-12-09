@@ -289,7 +289,7 @@ public struct StickerCataloguePack: Equatable, Sendable, Identifiable {
         StickerCataloguePack(slug: "meeshy-fait-main", stage: .stable),
         StickerCataloguePack(slug: "meeshy-instants", stage: .stable),
         StickerCataloguePack(slug: "meeshy-monde-reel", stage: .stable),
-        StickerCataloguePack(slug: "mee-meo-nouveau-trait", stage: .preview),
+        StickerCataloguePack(slug: "mee-meo-nouveau-trait", stage: .stable),
         StickerCataloguePack(slug: "meeshy-v1", stage: .archive),
     ]
 

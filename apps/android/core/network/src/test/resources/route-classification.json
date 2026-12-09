@@ -317,9 +317,6 @@
     "GET /api/v1/e2ee/envelopes",
     "GET /api/v1/e2ee/keys/:userId",
     "GET /api/v1/e2ee/keys/:userId/devices",
-    "GET /api/v1/gifs/search",
-    "GET /api/v1/gifs/trending",
-    "GET /api/v1/integrations",
     "GET /api/v1/languages",
     "GET /api/v1/me",
     "GET /api/v1/me/categories",
@@ -458,6 +455,15 @@
     "POST /api/v1/me/sos/position",
     "POST /api/v1/relations/:userId/sos/ack",
     "PUT /api/v1/me/sos/settings"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
+   "routes": [
+    "GET /api/v1/gifs/search",
+    "GET /api/v1/gifs/trending",
+    "GET /api/v1/integrations"
    ]
   },
   {

@@ -41,18 +41,17 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(name, "lourd.pdf")
     }
 
-    // MARK: - Ce que reçoit l'hôte de la feuille Sources
+    // MARK: - Ce que reçoit l'hôte de l'espace Meeshy
 
     private final class HostRecord {
         var files: [[URL]] = []
         var kernelItems: [KernelPickedItem] = []
-        var closes = 0
         var shown: [SourcesSheet.Source] = []
     }
 
     private func delivery(_ record: HostRecord) -> SourcesDelivery {
         SourcesDelivery(onPick: { record.files.append($0) }, onKernelPick: { record.kernelItems.append($0) },
-                        close: { record.closes += 1 }, show: { record.shown.append($0) })
+                        show: { record.shown.append($0) })
     }
 
     func test_kernelItem_reachesTheHostInMemory_andNeverAsAFile() {
@@ -64,7 +63,7 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(record.kernelItems.map(\.name), ["contrat.pdf"])
         XCTAssertEqual(record.kernelItems.first?.data, Data("secret".utf8))
         XCTAssertTrue(record.files.isEmpty, "un élément du Kernel est arrivé à l'hôte comme fichier")
-        XCTAssertEqual(record.closes, 1)
+        XCTAssertEqual(record.shown, [], "le choix rejoint la zone, la page du panneau reste")
     }
 
     func test_cancellingTheKernel_returnsToScenes_withoutClosingTheHost() {
@@ -73,7 +72,6 @@ final class KernelExitTests: XCTestCase {
         delivery(record).leaveKernel()
 
         XCTAssertEqual(record.shown, [.scenes])
-        XCTAssertEqual(record.closes, 0)
     }
 
     /// L'attendu est lu dans le CATALOGUE de la langue courante : une clé

@@ -257,7 +257,6 @@ final class ComposerFileImporterTests: XCTestCase {
         var state = ConversationComposerState()
         state.fileImportIssue = .unreadable(fileName: "scan.pdf")
         state.attachmentSheetOnScreen = true
-        state.showSourcesSheet = false
 
         XCTAssertNil(state.presentedFileImportIssue(on: .conversation))
         XCTAssertNil(state.presentedFileImportIssue(on: .attachmentSheet))

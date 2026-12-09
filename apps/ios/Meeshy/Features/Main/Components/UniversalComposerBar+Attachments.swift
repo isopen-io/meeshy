@@ -168,7 +168,7 @@ extension UniversalComposerBar {
             photoLibrary: onPhotoLibrary != nil,
             recentMediaStrip: onRecentMediaSelected != nil,
             file: onFilePicker != nil,
-            sources: onSourcesRequest != nil,
+            sources: drawerPages?.serves(.meeshy) == true,
             contact: onContactPicker != nil,
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
@@ -183,11 +183,10 @@ extension UniversalComposerBar {
         case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibraryKeepingRecentSelection() }
         case .gallery: return { onPhotoLibrary?() }
         case .files: return { onFilePicker?() }
-        case .meeshy: return { onSourcesRequest?() }
         case .contact: return { onContactPicker?() }
         case .poll: return { onPollRequest?() }
         case .location: return { onLocationRequest?() }
-        case .recents, .stickers, .emoji: return {}
+        case .recents, .stickers, .emoji, .meeshy: return {}
         }
     }
 
