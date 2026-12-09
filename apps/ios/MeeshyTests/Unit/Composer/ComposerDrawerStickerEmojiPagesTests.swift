@@ -32,7 +32,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     }
 
     func test_isMounted_stickersPage_staysBuiltAfterItsFirstVisit() {
-        XCTAssertTrue(isMounted(.stickers, current: .meeshy, visited: [.stickers]))
+        XCTAssertTrue(isMounted(.stickers, current: .kernel, visited: [.stickers]))
     }
 
     /// Un balayage depuis Récents sautait Stickers et tombait sur Emoji — la
@@ -40,15 +40,15 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     /// pagination. La voisine se construit dès que le panneau est posé, avant
     /// tout balayage.
     func test_isMounted_theNeighbourPage_isBuiltOnceThePanelHasSettled() {
-        XCTAssertFalse(isMounted(.stickers, current: .files, settled: false),
+        XCTAssertFalse(isMounted(.stickers, current: .meeshy, settled: false),
                        "à l'ouverture, la feuille des stickers ne se construit pas")
         XCTAssertFalse(isMounted(.stickers, current: .recents, settled: true), "une page à trois crans attend")
-        XCTAssertTrue(isMounted(.stickers, current: .files, settled: true))
+        XCTAssertTrue(isMounted(.stickers, current: .meeshy, settled: true))
         XCTAssertTrue(isMounted(.emoji, current: .contact, settled: true))
     }
 
     func test_isMounted_lightPages_areAlwaysBuilt_soTheSwipeShowsThem() {
-        for tab in [ComposerDrawerTab.recents, .gallery, .files] {
+        for tab in [ComposerDrawerTab.recents, .gallery, .meeshy] {
             XCTAssertTrue(isMounted(tab, current: .emoji), "\(tab)")
         }
     }
@@ -57,7 +57,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     /// sondage ne se construisent pas à l'ouverture du (+) (#22694) : à leur
     /// première visite, ou comme voisins d'un panneau posé.
     func test_isMounted_heavyPages_waitForTheirVisit_orToBeTheSettledNeighbour() {
-        for tab in [ComposerDrawerTab.poll, .location, .contact, .meeshy] {
+        for tab in [ComposerDrawerTab.poll, .location, .contact, .kernel] {
             XCTAssertFalse(isMounted(tab, current: .recents, settled: true), "\(tab) à l'ouverture")
             XCTAssertTrue(isMounted(tab, current: tab), "\(tab) visité")
         }
