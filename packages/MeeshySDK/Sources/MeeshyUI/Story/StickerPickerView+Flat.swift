@@ -62,7 +62,7 @@ extension StickerPickerView {
             .union(hasComplements ? [.duo] : [])
         return StickerFlatChip.offered(suggested: !(flatHost?.suggested.isEmpty ?? true),
                                        favorites: !drawn(usage.favorites).isEmpty, recents: !drawn(usage.recents).isEmpty,
-                                       kinds: kinds, gif: false)
+                                       kinds: kinds, gif: gifShelf != nil)
     }
 
     /// Ce que Favoris et Récents savent dessiner ICI : une puce faite d'entrées qu'aucune case ne rend serait
@@ -99,14 +99,15 @@ extension StickerPickerView {
     var flatContent: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                StickerFlatSearchField(query: $searchQuery)
+                StickerFlatSearchField(query: $searchQuery,
+                                       prompt: displayedChip == .gif ? StickerGifShelf.searchPrompt : nil)
                     .padding(.bottom, MeeshySpacing.md)
-                if isSearching {
+                if isSearching && displayedChip != .gif {
                     searchResults
                 } else {
                     chipContent(displayedChip)
                 }
-                shopRow
+                if displayedChip != .gif { shopRow }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetContentWidth = $0 }
             .padding(.horizontal, MeeshySpacing.xl)
@@ -138,7 +139,8 @@ extension StickerPickerView {
         case .duo:
             complementSection
             kindContent(.duo, chip: chip)
-        case .gif: EmptyView()
+        case .gif:
+            if let gifShelf { StickerGifContent(shelf: gifShelf, query: searchQuery, accent: accent) }
         }
     }
 

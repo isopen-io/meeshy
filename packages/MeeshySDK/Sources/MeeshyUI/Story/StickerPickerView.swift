@@ -87,6 +87,8 @@ public struct StickerPickerView: View {
     @Environment(\.stickerCatalogueShelf) var catalogueShelf
     /// Ce que l'endroit où la vue s'ouvre lui dit : sa puce, ses suggérés, son accent.
     @Environment(\.stickerFlatHost) var flatHost
+    /// La puce GIF (#22998) : servie seulement quand `/integrations` a donné une clé KLIPY à iOS.
+    @Environment(\.stickerGifShelf) var gifShelf
     @Environment(\.stickerPaletteClock) private var clock
 
     @State var libraryItems: [StoryStickerLibraryItem] = []

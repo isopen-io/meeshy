@@ -6,6 +6,8 @@ import MeeshySDK
 /// **La recherche unique**, en tête de la vue : par le titre et par le sens.
 struct StickerFlatSearchField: View {
     @Binding var query: String
+    /// L'invite d'un fournisseur qui l'impose (« Search KLIPY ») ; sinon celle des stickers.
+    var prompt: String? = nil
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
@@ -13,8 +15,8 @@ struct StickerFlatSearchField: View {
                 .meeshyScaledFont(13, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(String(localized: "sticker.flat.search.prompt", defaultValue: "Chercher : un mot, une humeur",
-                             bundle: .module), text: $query)
+            TextField(prompt ?? String(localized: "sticker.flat.search.prompt", defaultValue: "Chercher : un mot, une humeur",
+                                       bundle: .module), text: $query)
                 .meeshyScaledFont(14)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
