@@ -52,6 +52,7 @@ struct MessageOverlayMenu: View {
     /// le même état de présentation que le second déclencheur (la feuille de
     /// transfert). Un montage ici en ferait un second contrat d'envoi.
     var onCompose: (() -> Void)? = nil
+    var onPostIt: (() -> Void)? = nil
     /// **Sélectionner** (#4005) — entre en mode
     /// sélection multiple, sème le message qui a déclenché le longpress.
     var onSelect: (() -> Void)? = nil

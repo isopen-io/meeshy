@@ -73,6 +73,34 @@ enum MessageCardExportMenu {
         )
     }
 
+    /// **Le message d'une conversation, tel que son lecteur le lit** : le texte
+    /// que le Prisme sert, la citation en mémoire, la piste que la bulle fait
+    /// entendre. « Imager » et « Composer » (#23013) partent de la même demande.
+    @MainActor
+    static func request(message: Message, in viewModel: ConversationViewModel, conversationTitle: String?, accentColor: String, quick: Bool) -> MessageCardExportRequest? {
+        let user = AuthManager.shared.currentUser
+        return request(
+            message: message,
+            translations: UnencryptedMessageGate.translations(of: message, in: viewModel),
+            servedText: UnencryptedMessageGate.preferredTranslation(of: message, in: viewModel)?.translatedContent,
+            viewer: MessageCardSubject.Viewer(id: user?.id ?? "", displayName: user?.displayName, username: user?.username),
+            handle: user?.username,
+            quotedMessage: message.replyTo.flatMap { reference in viewModel.messages.first { $0.id == reference.messageId } },
+            conversationTitle: conversationTitle,
+            accentColor: accentColor,
+            quick: quick,
+            audioPrism: viewModel.preferredLanguages,
+            audioOverride: viewModel.bubbleLanguageSelections[message.id]?.activeDisplayLangCode,
+            quotedAudioOverride: message.replyTo.flatMap { viewModel.bubbleLanguageSelections[$0.messageId]?.activeDisplayLangCode }
+        )
+    }
+
+    static func announceFailure() {
+        FeedbackToastManager.shared.showError(
+            String(localized: "export.announce.failed", defaultValue: "Impossible de créer l’image", bundle: .main)
+        )
+    }
+
     /// **La piste SERVIE de chaque son de la carte** (#8979), par identifiant de
     /// pièce — la loi de la bulle (`AudioTrackLanguageResolver`) : une langue
     /// d'export désigne sa piste traduite (l'original sinon) ; « comme je le
