@@ -186,7 +186,7 @@ Ordre de resolution pour le contenu (messages, transcriptions) — identique par
 5. Fallback : `'fr'`
 
 Source de verite : `resolveUserLanguage()` dans `packages/shared/utils/conversation-helpers.ts`
-iOS : `MeeshyUser.preferredContentLanguages` dans `packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift`
+iOS : `MeeshyUser.preferredContentLanguages` dans `packages/MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift`
 
 **La locale appareil intervient en 4e priorité — jamais en remplacement des préférences in-app.** Un utilisateur francophone avec un iPhone en anglais voit toujours ses messages en français (priorité 1) ; la locale anglaise n'intervient que si aucune traduction française n'est disponible ET qu'une traduction anglaise existe. Source de vérité : `resolveUserLanguage()` dans `packages/shared/utils/conversation-helpers.ts` accepte `{ deviceLocale }` en 2e argument.
 
