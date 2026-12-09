@@ -28,6 +28,8 @@ struct StickerCataloguePick {
 struct StickerCatalogueContext {
     var draft: () -> String = { "" }
     var invitation: () -> StickerComplementInvitation? = { nil }
+    /// La conversation est chiffrée de bout en bout : la puce GIF dit que KLIPY verra l'adresse IP (#22989).
+    var endToEnd = false
 }
 
 private struct StickerCatalogueContextKey: EnvironmentKey {

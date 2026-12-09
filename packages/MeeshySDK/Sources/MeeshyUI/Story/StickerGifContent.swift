@@ -35,8 +35,9 @@ struct StickerGifContent: View {
             attribution
         }
         .task(id: "\(kind.rawValue)|\(wanted)") {
-            if !wanted.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000) }
-            guard !Task.isCancelled else { return }
+            if !wanted.isEmpty {
+                guard await cancellableSleep(for: .milliseconds(300)) else { return }
+            }
             await feed.load(query: wanted, kind: kind)
         }
     }

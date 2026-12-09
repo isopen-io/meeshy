@@ -15,16 +15,18 @@ struct ComposerStickerDrawerState {
     private let reading: ComposerTextReading
     private let chosen: StickerFlatChip?
     private let usage: StickerUsageStore
+    private let gif: Bool
 
     init(reading: ComposerTextReading, pick: ComposerStickerSuggestion.Pick?, chosen: StickerFlatChip?,
-         usage: StickerUsageStore = .shared, catalogue: StickerCatalogueSource? = nil,
+         usage: StickerUsageStore = .shared, catalogue: StickerCatalogueSource? = nil, gif: Bool = false,
          choose: @escaping (StickerFlatChip?) -> Void) {
         self.pick = pick
+        self.gif = gif
         self.reading = reading
         self.chosen = chosen
         self.usage = usage
         let suggested = ComposerStickerShelf.suggested(reading: reading, catalog: MeeStickerCatalog.all, catalogue: catalogue)
-        let chips = ComposerStickerShelf.chips(suggested: suggested, recents: usage.recents, favorites: usage.favorites)
+        let chips = ComposerStickerShelf.chips(suggested: suggested, recents: usage.recents, favorites: usage.favorites, gif: gif)
         self.suggested = suggested
         self.chips = chips
         chip = StickerFlatChip.resolved(chosen, opening: ComposerStickerShelf.opening(for: pick, chips: chips), among: chips)
@@ -36,7 +38,7 @@ struct ComposerStickerDrawerState {
     /// pas après le catalogue.
     func serving(_ catalogue: StickerCatalogueSource?) -> ComposerStickerDrawerState {
         ComposerStickerDrawerState(reading: reading, pick: pick, chosen: chosen, usage: usage,
-                                   catalogue: catalogue, choose: choose)
+                                   catalogue: catalogue, gif: gif, choose: choose)
     }
 
     /// Le sticker mis en valeur dans « Suggérés » : celui que le texte a appelé (#23097).

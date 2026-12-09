@@ -17,6 +17,8 @@ enum StickerSheetChoice {
     case packItem(StickerPack, StickerPackItem)
     /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
     case catalogue(StickerCataloguePick)
+    /// Un GIF ou un sticker de KLIPY (#22998), chargé depuis le CDN du fournisseur.
+    case gif(KlipyMedia)
 }
 
 /// **La seule chose qui distingue une feuille d'une autre** : ce que devient
@@ -80,15 +82,18 @@ struct MeeshyStickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// La fiche du pack qui porte le complément, au-dessus de la feuille (#23105).
     @StateObject private var packFiche = PackShowcaseModel()
+    /// La puce GIF : servie quand `/integrations` a donné une clé KLIPY à iOS (#22998).
+    @ObservedObject var klipy: KlipyAvailability
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
          presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared,
-         catalogue: ComposerStickerCatalogue = .shared) {
+         catalogue: ComposerStickerCatalogue = .shared, klipy: KlipyAvailability = .shared) {
         self.destination = destination
         self.accentColor = accentColor
         self.presentation = presentation
         self.packs = packs
         self.catalogue = catalogue
+        self.klipy = klipy
     }
 
     var body: some View {
@@ -120,6 +125,9 @@ struct MeeshyStickerSheet: View {
                     erased(.catalogueCell(entry, title: source.title(of: entry), side: side))
                 }
             })
+            .stickerGifShelfProvided(klipy.client.map { client in
+                KlipyAvailability.shelf(client: client, context: catalogueContext) { choose(.gif($0)) }
+            })
             .stickerFlatHostProvided(panelHost ?? Self.host(draft: draft, catalogue: catalogue.source,
                                                              accent: Color(hex: accentColor)))
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
@@ -137,6 +145,7 @@ struct MeeshyStickerSheet: View {
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
             .task { await catalogue.refresh() }
+            .task { await klipy.refresh() }
             // Le nom du pack vient de la Boutique, cache d'abord : elle n'est relue que s'il y a un pack à nommer.
             .task(id: missingPack) {
                 if missingPack != nil { await packs.loadCatalogue() }

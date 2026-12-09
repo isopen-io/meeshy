@@ -39,9 +39,9 @@ nonisolated enum ComposerStickerShelf {
     /// Les puces du panneau. Mee, Meo et leurs Instants sont toujours servis par la vue : les trois types ont
     /// toujours du contenu.
     static func chips(suggested: Suggested?, recents: [StickerUsageEntry],
-                      favorites: [StickerUsageEntry]) -> [StickerFlatChip] {
+                      favorites: [StickerUsageEntry], gif: Bool = false) -> [StickerFlatChip] {
         StickerFlatChip.offered(suggested: suggested != nil, favorites: !favorites.isEmpty, recents: !recents.isEmpty,
-                                kinds: Set(StickerKind.allCases), gif: false)
+                                kinds: Set(StickerKind.allCases), gif: gif)
     }
 
     /// La puce active quand on touche le sticker de la barre : « Suggérés » s'il vient du texte (#23097),
