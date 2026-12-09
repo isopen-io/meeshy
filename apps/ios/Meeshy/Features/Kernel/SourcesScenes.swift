@@ -27,6 +27,9 @@ struct SceneSourceView: View {
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
     var hasKernelClient = false
     @State private var join: SourcesJoin = .idle
+    /// « Chercher dans mes publications » (P4) : filtre sous le doigt, puis la passerelle cherche au-delà.
+    @State private var query = ""
+    @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
 
@@ -43,12 +46,23 @@ struct SceneSourceView: View {
     }
     private var attached: [String] { pieces?.attached ?? [] }
 
+    /// Une recherche servie sans résultat le dit, plutôt que « Aucun média dans tes Scènes ».
+    private var searchFoundNothing: Bool {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty, case .loaded(let items) = model.phase else { return false }
+        return items.isEmpty
+    }
+    private var shownMonths: [MeeshySpaceMonth] { MeeshySpaceSearch.filter(model.months, query: query) }
+    private var searchKey: String { shownKinds.map(\.rawValue).joined(separator: ",") + "|" + query.trimmingCharacters(in: .whitespaces) }
+
     var body: some View {
         VStack(spacing: MeeshySpacing.xs) {
             if kinds == nil { kindPicker }
+            if layout == .sections, !query.isEmpty || MeeshySpaceSearch.isOffered(model.months) { searchField }
             switch SourcesBlockPlan.resolve(phase: model.phase) {
             case .skeleton:
                 SourcesSkeletonGrid()
+            case .block where searchFoundNothing:
+                noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
             case .block(let block):
                 SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
                                   exits: exits, retry: { Task { await model.reload() } })
@@ -60,8 +74,23 @@ struct SceneSourceView: View {
                 }
             }
         }
-        .task(id: shownKinds) { await model.show(shownKinds) }
+        .task(id: searchKey) {
+            let needle = query.trimmingCharacters(in: .whitespaces)
+            if !needle.isEmpty, !(await cancellableSleep(for: .milliseconds(300))) { return }
+            await model.show(shownKinds, query: needle)
+        }
+        .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
         .mediaSaveFlow(kernelKeep)
+    }
+
+    private var searchField: some View {
+        ContactsSearchField(placeholder: String(localized: "meeshySpace.search.publications", defaultValue: "Chercher dans mes publications", bundle: .main),
+                            query: $query)
+            .focused($fieldFocused)
+            .submitLabel(.search)
+            .onSubmit { fieldFocused = false }
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.top, MeeshySpacing.xs)
     }
 
     private var kindPicker: some View {
@@ -87,7 +116,8 @@ struct SceneSourceView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: MeeshySpacing.md) {
-                    ForEach(model.months) { month in
+                    if shownMonths.isEmpty { noMatch }
+                    ForEach(shownMonths) { month in
                         ForEach(month.sections) { section in sectionRow(section).id(section.id) }
                     }
                 }
@@ -97,16 +127,23 @@ struct SceneSourceView: View {
             }
             .overlay(alignment: .trailing) {
                 MeeshyAddPanelScroller(marks: MeeshyAddPanelMarks(
-                    marks: model.months.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
+                    marks: shownMonths.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
                     current: nil,
                     label: String(localized: "composer.files.marks", defaultValue: "Défiler par date", bundle: .main)
                 ) { mark in
-                    guard let first = model.months.first(where: { $0.id == mark.id })?.sections.first else { return }
+                    guard let first = shownMonths.first(where: { $0.id == mark.id })?.sections.first else { return }
                     proxy.scrollTo(first.id, anchor: .top)
                 }, tint: tint ?? MeeshyColors.brandPrimary)
                 .padding(.vertical, MeeshySpacing.sm)
             }
         }
+    }
+
+    private var noMatch: some View {
+        Text(String(localized: "meeshySpace.search.noMatch", defaultValue: "Aucune publication ne contient « \(query.trimmingCharacters(in: .whitespaces)) »", bundle: .main))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func sectionRow(_ section: MeeshySpaceSection) -> some View {

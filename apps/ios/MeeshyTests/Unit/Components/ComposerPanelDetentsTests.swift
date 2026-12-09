@@ -138,6 +138,67 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .large, riseMilliseconds: 0), 0, "Réduire les animations : aucun délai")
     }
 
+    // MARK: - Clavier → panneau sans saut (recette 1, critère panneau-geste)
+
+    func test_arrival_keyboardShown_ridesTheKeyboard_withoutAnimatingItsOwnLayout() {
+        let arrival = ComposerPanelArrival.resolve(keyboardShown: true)
+        XCTAssertEqual(arrival, .ridesKeyboard)
+        XCTAssertFalse(arrival.animatesLayout, "Le clavier s'en va sur SA courbe ; un ressort de plus creusait la barre de ~200 pt")
+    }
+
+    func test_arrival_noKeyboard_risesWithTheKitSpring() {
+        let arrival = ComposerPanelArrival.resolve(keyboardShown: false)
+        XCTAssertEqual(arrival, .rises)
+        XCTAssertTrue(arrival.animatesLayout)
+    }
+
+    func test_motionKey_ridingTheKeyboard_neverTriggersTheImplicitSpring() {
+        XCTAssertEqual(ComposerPanelArrival.motionKey(open: true, arrival: .ridesKeyboard),
+                       ComposerPanelArrival.motionKey(open: false, arrival: .ridesKeyboard))
+        XCTAssertNotEqual(ComposerPanelArrival.motionKey(open: true, arrival: .rises),
+                          ComposerPanelArrival.motionKey(open: false, arrival: .rises))
+    }
+
+    func test_keyboardReturn_panelLeavesOnlyWhenTheKeyboardArrives_once() {
+        var handoff = ComposerPanelKeyboardReturn()
+        XCTAssertFalse(handoff.keyboardArrived(), "Un clavier qui monte sans demande ne ferme pas le panneau")
+        handoff.request()
+        XCTAssertTrue(handoff.keyboardArrived(), "Le panneau part dans la passe où le clavier arrive, jamais avant")
+        XCTAssertFalse(handoff.keyboardArrived())
+        XCTAssertFalse(handoff.timedOut(), "Le délai de secours ne rejoue pas un relais déjà fait")
+    }
+
+    func test_keyboardReturn_noKeyboardAfterTheWait_panelStillLeaves() {
+        var handoff = ComposerPanelKeyboardReturn()
+        handoff.request()
+        XCTAssertTrue(handoff.timedOut(), "Clavier physique : aucun clavier ne monte, le panneau part quand même")
+        XCTAssertFalse(handoff.keyboardArrived())
+    }
+
+    func test_holdsKeyboardSpace_openPanel_keyboardSlidesOverIt_unlessAPanelFieldTypes() {
+        XCTAssertTrue(ComposerPanelArrival.holdsKeyboardSpace(open: true, fieldFocused: false),
+                      "Panneau ouvert : le clavier qui monte ou descend glisse sur lui, la barre ne bouge pas")
+        XCTAssertFalse(ComposerPanelArrival.holdsKeyboardSpace(open: true, fieldFocused: true),
+                       "Un champ DU panneau tape : le clavier soulève la barre et le panneau rapetisse (#22866)")
+        XCTAssertFalse(ComposerPanelArrival.holdsKeyboardSpace(open: false, fieldFocused: false))
+    }
+
+    func test_dockedKeyboard_isTheGapTheBarLeavesUnderItself() {
+        XCTAssertEqual(ComposerPanelHeightLaw.dockedKeyboardHeight(windowHeight: 874, barMaxY: 534, ownBottomPadding: 4), 336)
+        XCTAssertNil(ComposerPanelHeightLaw.dockedKeyboardHeight(windowHeight: 874, barMaxY: 874, ownBottomPadding: 4))
+    }
+
+    func test_restingKeyboard_prefersTheDockedGap_overTheKeyboardFrame() {
+        XCTAssertEqual(ComposerPanelHeightLaw.restingKeyboard(docked: 325, frame: 336), 325,
+                       "Le champ se reposait 11 pt plus haut avec le panneau qu'avec le clavier")
+    }
+
+    func test_restingKeyboard_ignoresAGapThatIsNotTheKeyboard() {
+        XCTAssertEqual(ComposerPanelHeightLaw.restingKeyboard(docked: nil, frame: 336), 336)
+        XCTAssertEqual(ComposerPanelHeightLaw.restingKeyboard(docked: 120, frame: 336), 336,
+                       "Un hôte qui soulève lui-même la barre (story) ne mesure pas le clavier")
+    }
+
     // MARK: - VoiceOver : monter et descendre d'une détente
 
     func test_step_movesOneOfferedDetent() {

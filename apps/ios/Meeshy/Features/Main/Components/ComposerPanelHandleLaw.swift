@@ -57,6 +57,59 @@ nonisolated enum ComposerPanelKeyboardHandoff {
     }
 }
 
+/// **Clavier → panneau sans saut** (recette 1, critère panneau-geste). Le
+/// clavier part sur SA courbe ; le panneau qui arrive dans un ressort du kit
+/// grandissait sur une autre, et la barre plongeait d'environ 200 pt entre les
+/// deux. Clavier levé, le panneau PREND sa place d'un coup, dans la passe où le
+/// clavier s'en va : la barre ne bouge pas, le clavier glisse et le découvre.
+/// Sans clavier, il monte dans le ressort du kit.
+nonisolated enum ComposerPanelArrival: Equatable, Sendable {
+    case ridesKeyboard
+    case rises
+
+    static func resolve(keyboardShown: Bool) -> Self {
+        keyboardShown ? .ridesKeyboard : .rises
+    }
+
+    var animatesLayout: Bool { self == .rises }
+
+    /// Panneau ouvert, il TIENT la place du clavier : la barre ignore la marge du clavier, qui glisse sur le
+    /// panneau en montant comme en descendant. Un champ du panneau qui tape rend la marge au clavier (#22866).
+    static func holdsKeyboardSpace(open: Bool, fieldFocused: Bool) -> Bool {
+        open && !fieldFocused
+    }
+
+    /// La valeur que suit l'animation implicite de la barre : figée quand le panneau prend la place du clavier.
+    static func motionKey(open: Bool, arrival: Self) -> Bool {
+        open && arrival.animatesLayout
+    }
+}
+
+/// **Panneau → clavier sans saut** : le clavier monte SUR le panneau (la barre
+/// ignore sa marge tant que le panneau tient la place, `holdsKeyboardSpace`),
+/// et le panneau ne part qu'une fois le clavier POSÉ (`keyboardDidShow`), d'un
+/// coup : le clavier couvre alors exactement sa hauteur, la barre ne bouge pas.
+/// Retiré avant, la barre tombait au bas de l'écran puis remontait. Sans clavier
+/// qui monte (clavier physique), le délai de secours le retire quand même.
+nonisolated struct ComposerPanelKeyboardReturn: Equatable, Sendable {
+    static let wait: Duration = .milliseconds(900)
+
+    private(set) var awaiting = false
+
+    mutating func request() { awaiting = true }
+
+    /// Vrai une seule fois : le panneau part maintenant.
+    mutating func keyboardArrived() -> Bool { settle() }
+
+    /// Vrai si aucun clavier n'est arrivé pendant `wait`.
+    mutating func timedOut() -> Bool { settle() }
+
+    private mutating func settle() -> Bool {
+        defer { awaiting = false }
+        return awaiting
+    }
+}
+
 /// Passage de relais entre le panneau de pièces jointes et la photothèque
 /// COMPLÈTE.
 ///

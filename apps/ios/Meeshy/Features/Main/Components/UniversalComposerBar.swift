@@ -372,6 +372,9 @@ struct UniversalComposerBar: View {
     /// La détente du panneau d'ajout (#22694) : le (+) l'ouvre en compacte.
     @State var panelDetent = ComposerPanelDetent.compact
     @State var panelFieldFocused = false // un champ DU panneau tient le clavier (#22448)
+    @State var panelArrival = ComposerPanelArrival.rises // clavier levé : le panneau prend sa place d'un coup
+    @State var dockedKeyboardHeight: CGFloat? // la place que le clavier laisse vraiment sous la barre
+    @State var keyboardReturn = ComposerPanelKeyboardReturn() // le panneau attend le clavier pour partir
     @State var currentLanguage: String = "fr"
 
     @State var attachments: [ComposerAttachment] = []
@@ -440,7 +443,8 @@ struct UniversalComposerBar: View {
     /// Les trois hauteurs du panneau (#22694), la barre mesurée au-dessus (`ComposerPanelDetents.forComposer`).
     var attachmentPanelDetents: ComposerPanelDetents {
         ComposerPanelDetents.forComposer(
-            lastKeyboardHeight: ownKeyboard.lastKnownHeight(host: hostKeyboard),
+            lastKeyboardHeight: ComposerPanelHeightLaw.restingKeyboard(docked: dockedKeyboardHeight,
+                                                                       frame: ownKeyboard.lastKnownHeight(host: hostKeyboard)),
             contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
             windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
             measuredChrome: composerChromeHeight)

@@ -44,6 +44,10 @@ extension UniversalComposerBar {
         }
         // Le fil cache le panneau comme le clavier (`KeyboardFirstScrollGate`).
         .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
+        .ignoresSafeArea(panelHeldRegions, edges: panelHoldsKeyboardSpace ? .bottom : [])
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            keyboardArrivesForPanel()
+        }
         .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
             if showAttachOptions { closeAttachMenu() }
         }
@@ -183,13 +187,14 @@ extension UniversalComposerBar {
             }
         }
         .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { recordDockedKeyboard(barMaxY: $0) }
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
         .meeshyMotion(.rise, value: showEphemeralPicker)
         .meeshyMotion(.rise, value: dominantProtection)
         .meeshyMotion(.rise, value: showPermanentEffectsPicker)
         .meeshyMotion(.rise, value: showEffectsPanel)
-        .meeshyMotion(.rise, value: showAttachOptions)
+        .meeshyMotion(.rise, value: ComposerPanelArrival.motionKey(open: showAttachOptions, arrival: panelArrival))
         .meeshyMotion(.rise, value: allAttachments.count)
         .meeshyMotion(.rise, value: effectiveIsRecording)
         .adaptiveOnChange(of: attachments.count) { _, _ in notifyContentChange() }
@@ -231,11 +236,7 @@ extension UniversalComposerBar {
             if focused {
                 onAnyInteraction?()
             }
-            if focused && showAttachOptions {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showAttachOptions = false
-                }
-            }
+            if focused && showAttachOptions { awaitKeyboardForPanel() }
             onFocusChange?(focused)
         }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,

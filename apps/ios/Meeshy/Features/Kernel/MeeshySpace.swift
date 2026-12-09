@@ -100,9 +100,12 @@ nonisolated struct MeeshySpaceSection: Identifiable, Equatable, Sendable {
     let kind: KernelService.SceneKind
     let createdAt: Date
     let items: [KernelService.SceneMedia]
+    /// La première ligne du texte de la publication, quand la passerelle la sert.
+    var excerpt: String? = nil
 
     var title: String {
-        "\(Self.kindLabel(kind)) · \(createdAt.formatted(.dateTime.day().month(.abbreviated)))"
+        let kindAndDate = "\(Self.kindLabel(kind)) · \(createdAt.formatted(.dateTime.day().month(.abbreviated)))"
+        return excerpt.map { "\($0) · \(kindAndDate)" } ?? kindAndDate
     }
 
     static func kindLabel(_ kind: KernelService.SceneKind) -> String {
@@ -131,9 +134,32 @@ nonisolated enum MeeshySpaceSections {
             .map { postId, media in
                 let first = media[0].origin
                 return MeeshySpaceSection(id: postId, kind: MeeshySpaceSection.kind(of: first.type), createdAt: first.createdAt,
-                                          items: media.sorted { $0.origin.mediaIndex < $1.origin.mediaIndex })
+                                          items: media.sorted { $0.origin.mediaIndex < $1.origin.mediaIndex },
+                                          excerpt: media.lazy.compactMap(\.origin.excerpt).first)
             }
             .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+    }
+}
+
+/// **Chercher dans mes publications** (écran P4) : les scènes dont le texte contient la recherche, sans casse ni
+/// accents, sur ce qui est déjà servi — la réponse arrive sous le doigt ; la passerelle cherche aussi (`q`) au-delà.
+nonisolated enum MeeshySpaceSearch {
+    /// Le champ n'existe que s'il peut trouver quelque chose : une publication servie avec son texte.
+    static func isOffered(_ months: [MeeshySpaceMonth]) -> Bool {
+        months.contains { $0.sections.contains { $0.excerpt != nil } }
+    }
+
+    static func filter(_ months: [MeeshySpaceMonth], query: String) -> [MeeshySpaceMonth] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return months }
+        return months.compactMap { month in
+            let kept = month.sections.filter { matches($0, needle: needle) }
+            return kept.isEmpty ? nil : MeeshySpaceMonth(id: month.id, title: month.title, year: month.year, sections: kept)
+        }
+    }
+
+    private static func matches(_ section: MeeshySpaceSection, needle: String) -> Bool {
+        section.excerpt?.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 }
 
@@ -168,7 +194,7 @@ nonisolated struct MeeshySpaceMonth: Identifiable, Equatable, Sendable {
 
 extension MeeshySpaceSections {
     /// Les scènes sous leur mois, le plus récent d'abord ; l'ordre des scènes est celui de `group`.
-    static func months(_ items: [KernelService.SceneMedia], calendar: Calendar = .current) -> [MeeshySpaceMonth] {
+    nonisolated static func months(_ items: [KernelService.SceneMedia], calendar: Calendar = .current) -> [MeeshySpaceMonth] {
         let sections = group(items)
         let keys = sections.map { calendar.dateComponents([.year, .month], from: $0.createdAt) }
         var order: [DateComponents] = []
@@ -181,7 +207,7 @@ extension MeeshySpaceSections {
     }
 
     /// « Nov. 2026 » : le mois abrégé de la langue de l'app, capitale en tête.
-    static func monthTitle(_ date: Date) -> String {
+    nonisolated static func monthTitle(_ date: Date) -> String {
         let raw = date.formatted(.dateTime.month(.abbreviated).year())
         return raw.prefix(1).uppercased() + raw.dropFirst()
     }
