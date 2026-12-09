@@ -26,11 +26,12 @@ struct ComposerAttachmentZone<Content: View>: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.md) {
+            HStack(spacing: ComposerAttachmentRemoveTarget.rowSpacing) {
                 content()
             }
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.smPlus)
+            .padding(.leading, MeeshySpacing.md)
+            .padding(.trailing, ComposerAttachmentRemoveTarget.trailingPadding)
+            .padding(.vertical, ComposerAttachmentRemoveTarget.topRoom)
         }
         .frame(height: Self.height)
         .background(
@@ -53,7 +54,7 @@ struct ComposerAttachmentZone<Content: View>: View {
 /// dessous — et, quand la pièce en a une, SA commande au centre (#7171).
 /// Les mesures de la tuile, partagées par ses dessins (onde, épingle, face de
 /// chargement) : un type générique n'offre pas de constante sans paramètre.
-enum ComposerAttachmentTileMetrics {
+nonisolated enum ComposerAttachmentTileMetrics {
     static let side: CGFloat = 56
     static let labelWidth: CGFloat = 60
 }
@@ -121,6 +122,7 @@ struct ComposerAttachmentTile<Control: View>: View {
                         tile
                     }
                     .accessibilityLabel(tapAccessibilityLabel)
+                    .accessibilityIdentifier(ComposerAttachmentRemoveTarget.tileIdentifier)
                 } else {
                     tile
                         .accessibilityElement(children: .ignore)
@@ -216,16 +218,83 @@ extension ComposerAttachmentTile where Control == EmptyView {
 // MARK: - ComposerAttachmentRemoveBadge
 // ============================================================================
 
-/// Le ✕ rouge posé sur le coin haut-droit d'une tuile. Le disque reste de
-/// 18 pt, mais la cible touchable fait 44 pt (dimension 5) ; le décalage garde
-/// le disque exactement là où il était dessiné.
+/// **La cible de la croix d'une pièce en attente** (dimension 5) : une boîte de
+/// 44 pt centrée sur le disque, privée de la FACE de la tuile — sauf sous le
+/// disque lui-même. Toucher le coin d'une vignette l'ouvre, jamais ne la
+/// supprime ; la boîte ne dépasse ni la marge haute de la zone (rien de mort),
+/// ni l'espacement de la rangée (rien de volé à la tuile voisine). Repère : la
+/// face de la tuile, origine en son coin haut-gauche.
+nonisolated enum ComposerAttachmentRemoveTarget {
+    static let tileIdentifier = "composer.attachment.tile"
+    static let removeIdentifier = "composer.attachment.remove"
+
+    static let glyph: CGFloat = 18
+    /// Le disque déborde de la tuile de 5 pt en haut et à droite.
+    static let glyphOutset: CGFloat = 5
+    static let side: CGFloat = 44
+    /// La marge haute de la zone : la boîte ne monte pas plus haut.
+    static let topRoom: CGFloat = MeeshySpacing.smPlus
+    static let tileSide = ComposerAttachmentTileMetrics.side
+    static let labelWidth = ComposerAttachmentTileMetrics.labelWidth
+
+    static var face: CGRect { CGRect(x: 0, y: 0, width: tileSide, height: tileSide) }
+
+    static var glyphRect: CGRect {
+        CGRect(x: tileSide - glyph + glyphOutset, y: -glyphOutset, width: glyph, height: glyph)
+    }
+
+    static var box: CGRect {
+        CGRect(x: glyphRect.midX - side / 2, y: -topRoom, width: side, height: side)
+    }
+
+    /// Ce qui se touche : la bande au-dessus de la face, la colonne à sa
+    /// droite, et le disque.
+    static var touchableRects: [CGRect] {
+        [
+            CGRect(x: box.minX, y: box.minY, width: side, height: face.minY - box.minY),
+            CGRect(x: face.maxX, y: box.minY, width: box.maxX - face.maxX, height: side),
+            glyphRect,
+        ]
+    }
+
+    static func removes(at point: CGPoint) -> Bool {
+        touchableRects.contains { $0.contains(point) }
+    }
+
+    /// Ce que la boîte dépasse à droite de la tuile.
+    static var trailingReach: CGFloat { box.maxX - face.maxX }
+
+    /// L'écart entre deux pièces : la boîte d'une croix s'arrête avant la face
+    /// de la tuile suivante (la tuile est centrée sous son libellé).
+    static var rowSpacing: CGFloat {
+        max(MeeshySpacing.md, (tileSide + trailingReach - labelWidth).rounded(.up))
+    }
+
+    /// La marge droite de la rangée : la croix de la dernière pièce reste touchable.
+    static var trailingPadding: CGFloat {
+        max(MeeshySpacing.md, (trailingReach - (labelWidth - tileSide) / 2).rounded(.up))
+    }
+}
+
+/// La forme touchable de la croix, dans le repère de sa boîte.
+nonisolated private struct ComposerAttachmentRemoveHitShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let origin = ComposerAttachmentRemoveTarget.box.origin
+        var path = Path()
+        for touchable in ComposerAttachmentRemoveTarget.touchableRects {
+            path.addRect(touchable.offsetBy(dx: -origin.x, dy: -origin.y))
+        }
+        return path
+    }
+}
+
+/// Le ✕ rouge posé sur le coin haut-droit d'une tuile : un disque de 18 pt,
+/// touchable selon `ComposerAttachmentRemoveTarget`.
 struct ComposerAttachmentRemoveBadge: View {
     let accessibilityLabel: String
     let action: () -> Void
 
-    nonisolated static let glyph: CGFloat = 18
-    nonisolated static let hitTarget: CGFloat = 44
-    nonisolated static let offset: CGFloat = (hitTarget - glyph) / 2 + 5
+    private typealias Target = ComposerAttachmentRemoveTarget
 
     var body: some View {
         Button(action: action) {
@@ -233,18 +302,20 @@ struct ComposerAttachmentRemoveBadge: View {
                 // Doctrine 82i : glyphe de suppression dans un disque fixe 18×18 → figé.
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(Color.white)
-                .frame(width: Self.glyph, height: Self.glyph)
+                .frame(width: Target.glyph, height: Target.glyph)
                 .background(
                     Circle()
                         .fill(MeeshyColors.error)
                         .shadow(color: MeeshyColors.error.opacity(0.4), radius: 3, y: 1)
                 )
-                .frame(width: Self.hitTarget, height: Self.hitTarget)
-                .contentShape(Rectangle())
+                .position(x: Target.glyphRect.midX - Target.box.minX, y: Target.glyphRect.midY - Target.box.minY)
+                .frame(width: Target.side, height: Target.side)
+                .contentShape(ComposerAttachmentRemoveHitShape())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
-        .offset(x: Self.offset, y: -Self.offset)
+        .accessibilityIdentifier(Target.removeIdentifier)
+        .offset(x: Target.box.maxX - Target.tileSide, y: Target.box.minY)
     }
 }
 

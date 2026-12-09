@@ -27,6 +27,49 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(recorder.detents.last, .large)
     }
 
+    /// Le câblage de l'assistant : une étape numérotée DANS une page du panneau le fait monter à sa grande hauteur.
+    func test_setupView_numberedStepUnderThePanel_raisesThePanelToLarge() throws {
+        let model = try Self.setupModel()
+        model.beginSetup()
+        model.setupFlow.continueFromKind()
+        XCTAssertNotNil(model.setupFlow.stepNumber)
+        let recorder = DetentRecorder()
+
+        render(SetupPanelHarness(model: model, recorder: recorder))
+
+        XCTAssertEqual(recorder.detents.last, .large)
+    }
+
+    /// La bienvenue N0 laisse le panneau où il est.
+    func test_setupView_welcomeUnderThePanel_leavesThePanelWhereItIs() throws {
+        let model = try Self.setupModel()
+        model.beginSetup()
+        XCTAssertNil(model.setupFlow.stepNumber)
+        let recorder = DetentRecorder()
+
+        render(SetupPanelHarness(model: model, recorder: recorder))
+
+        XCTAssertEqual(recorder.detents, [])
+    }
+
+    private static func setupModel() throws -> KernelVaultModel {
+        KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3)),
+                         opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+    }
+
+    private struct SetupPanelHarness: View {
+        let model: KernelVaultModel
+        let recorder: DetentRecorder
+        @State private var detent = ComposerPanelDetent.compact
+        @State private var fieldFocused = false
+
+        var body: some View {
+            KernelSetupView(model: model, onClose: {})
+                .modifier(ComposerPanelPageRequests(fieldFocused: $fieldFocused, detent: $detent, reduceMotion: true))
+                .adaptiveOnChange(of: detent) { _, value in recorder.detents.append(value) }
+        }
+    }
+
     private final class DetentRecorder {
         var detents: [ComposerPanelDetent] = []
     }
@@ -297,12 +340,44 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     // MARK: - N3 : un code faux ne répète pas deux fois la même ligne
 
-    @MainActor
-    func test_wrongCodeWarning_doesNotRepeatTheRemainingLineShownAsSubtitle() {
-        let next = KernelLockInfo(failures: 1, attemptsBeforeNextConsequence: 2, nextConsequenceIsDestroy: false,
-                                  nextPause: 3600, nextFailureDestroys: false)
-        XCTAssertNotNil(KernelUnlockView.remaining(next))
-        XCTAssertNotEqual(KernelUnlockView.warningAfterWrong(), KernelUnlockView.remaining(next))
+    func test_warning_afterAWrongCode_saysWrongWithoutRepeatingTheRemainingLine() throws {
+        let next = Self.lockInfo(failures: 1)
+        let line = try XCTUnwrap(KernelUnlockView.remaining(next))
+
+        let warning = try XCTUnwrap(KernelUnlockView.warning(for: .wrong(next)))
+
+        XCTAssertNotEqual(warning, line, "l'alerte répète le sous-titre")
+        XCTAssertFalse(warning.contains("\(next.attemptsBeforeNextConsequence)"), "l'alerte compte encore les essais : \(warning)")
+    }
+
+    func test_warning_afterAnError_showsTheServerMessage_andPauseLeavesItAlone() {
+        XCTAssertEqual(KernelUnlockView.warning(for: .error("Réseau indisponible")), "Réseau indisponible")
+        XCTAssertNil(KernelUnlockView.warning(for: .paused(Date())))
+        XCTAssertNil(KernelUnlockView.warning(for: .opened))
+    }
+
+    /// N3 : un échec, puis une relecture de l'état qui échoue — le sous-titre
+    /// dit toujours les essais restants rendus par l'échec.
+    func test_lockLine_afterAWrongCodeWhenTheHostDidNotReread_isTheFailureAnswer() throws {
+        let next = Self.lockInfo(failures: 1)
+        let staleHost = Self.lockInfo(failures: 0)
+
+        let line = KernelUnlockView.lockLine(host: staleHost, lastFailure: KernelUnlockView.failure(after: .wrong(next)))
+
+        XCTAssertEqual(line, next)
+        XCTAssertNotNil(KernelUnlockView.remaining(line))
+    }
+
+    func test_lockLine_hostRereadFurther_winsOverAnOlderFailure() {
+        let older = Self.lockInfo(failures: 1)
+        let host = Self.lockInfo(failures: 2)
+        XCTAssertEqual(KernelUnlockView.lockLine(host: host, lastFailure: older), host)
+        XCTAssertEqual(KernelUnlockView.lockLine(host: host, lastFailure: nil), host)
+    }
+
+    private static func lockInfo(failures: Int) -> KernelLockInfo {
+        KernelLockInfo(failures: failures, attemptsBeforeNextConsequence: 3 - failures, nextConsequenceIsDestroy: false,
+                       nextPause: 3600, nextFailureDestroys: false)
     }
 
     // MARK: - Fabriques

@@ -146,9 +146,22 @@ struct RecentMediaStrip: View {
     var body: some View {
         let kernel = offersKernel
         VStack(spacing: 0) {
-            if RecentMediaStripHeader.of(confirmsWithHostVerb: confirmsWithHostVerb, selectionActive: selection.isActive) == .selectionBar {
+            switch RecentMediaStripHeader.of(
+                confirmsWithHostVerb: confirmsWithHostVerb,
+                selectionActive: selection.isActive,
+                gridShown: !model.needsAuthorization && !model.assets.isEmpty
+            ) {
+            case .selectionBar:
                 selectionBar(offersKernel: kernel)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            case .selectButton:
+                RecentMediaSelectButton(accentColor: accentColor, horizontalPadding: hPadding) {
+                    HapticFeedback.light()
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection.activate() }
+                }
+                .transition(.opacity)
+            case .none:
+                EmptyView()
             }
             Group {
                 if model.needsAuthorization {
@@ -569,5 +582,39 @@ struct RecentMediaStrip: View {
             .frame(width: size, height: size)
         }
         .accessibilityLabel(String(localized: "composer.a11y.openFullLibrary", defaultValue: "Ouvrir toute la photothèque", bundle: .main))
+    }
+}
+
+/// « Sélectionner », à droite au-dessus de la grille (décision 12, #9683) :
+/// la sélection multiple se voit, l'appui long n'en est pas le seul chemin.
+struct RecentMediaSelectButton: View {
+    static let identifier = "composer.recent.select"
+
+    let accentColor: String
+    let horizontalPadding: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        HStack {
+            Spacer()
+            Button(action: action) {
+                Label(
+                    String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
+                    systemImage: "checkmark.circle"
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundColor(Color(hex: accentColor))
+                .padding(.horizontal, MeeshySpacing.md)
+                .padding(.vertical, MeeshySpacing.xsPlus)
+                .frame(minHeight: 32)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .adaptiveGlass(in: Capsule(), interactive: true)
+            .accessibilityIdentifier(Self.identifier)
+        }
+        .padding(.horizontal, horizontalPadding)
+        .padding(.top, MeeshySpacing.sm)
+        .padding(.bottom, MeeshySpacing.xxs)
     }
 }

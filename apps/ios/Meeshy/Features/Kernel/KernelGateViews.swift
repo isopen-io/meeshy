@@ -12,6 +12,9 @@ struct KernelUnlockView: View {
     var onOpened: () -> Void = {}
     @State private var rejection = 0
     @State private var warning: String?
+    /// N3 : l'état que le serveur a rendu avec le dernier échec — la source
+    /// des essais restants, même si la relecture de l'hôte échoue ensuite.
+    @State private var lastFailure: KernelLockInfo?
     @State private var confirmedLastChance = false
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
@@ -22,7 +25,7 @@ struct KernelUnlockView: View {
         } else {
             KernelPinPad(
                 title: Self.title(category: category, forKeeping: forKeeping),
-                subtitle: Self.remaining(info) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
+                subtitle: Self.remaining(Self.lockLine(host: info, lastFailure: lastFailure)) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                 warning: warning,
                 minimumLength: 6,
                 isWorking: model.isWorking,
@@ -64,24 +67,38 @@ struct KernelUnlockView: View {
         return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essai(s) avant une pause de \(pause).")
     }
 
-    /// N3 : le sous-titre relit déjà les essais restants ; l'alerte dit seulement que le code est faux.
-    static func warningAfterWrong() -> String {
-        String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
+    /// N3 : les essais restants se lisent dans la réponse la plus récente du
+    /// serveur — celle que l'échec vient de rendre, tant que l'hôte n'a pas
+    /// relu un état plus avancé. Une relecture qui échoue ne les efface pas.
+    static func lockLine(host: KernelLockInfo, lastFailure: KernelLockInfo?) -> KernelLockInfo {
+        guard let lastFailure, lastFailure.failures >= host.failures else { return host }
+        return lastFailure
+    }
+
+    /// L'alerte sous le pavé après un essai. N3 : le sous-titre porte déjà les
+    /// essais restants ; l'alerte dit seulement que le code est faux. `nil` ⇒
+    /// l'alerte en place ne change pas (pause, destruction : l'hôte change d'écran).
+    static func warning(for outcome: KernelVaultModel.UnlockOutcome) -> String? {
+        switch outcome {
+        case .wrong: String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
+        case .error(let message): message
+        case .opened, .paused, .destroyed: nil
+        }
+    }
+
+    /// L'état d'échec que l'essai a rendu, s'il en a rendu un.
+    static func failure(after outcome: KernelVaultModel.UnlockOutcome) -> KernelLockInfo? {
+        guard case .wrong(let next) = outcome else { return nil }
+        return next
     }
 
     private func submit(_ code: String) {
         Task {
-            switch await model.unlock(code: code, category: category) {
-            case .opened: onOpened()
-            case .wrong:
-                warning = Self.warningAfterWrong()
-                rejection += 1
-            case .paused, .destroyed:
-                rejection += 1
-            case .error(let message):
-                warning = message
-                rejection += 1
-            }
+            let outcome = await model.unlock(code: code, category: category)
+            if outcome == .opened { onOpened(); return }
+            if let line = Self.warning(for: outcome) { warning = line }
+            if let next = Self.failure(after: outcome) { lastFailure = next }
+            rejection += 1
         }
     }
 }

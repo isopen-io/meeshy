@@ -34,8 +34,9 @@ nonisolated struct RecentMediaSelection: Equatable {
         toggle(id)
     }
 
-    /// Entrer en sélection sans rien choisir encore : la feuille dont le verbe
-    /// de l'hôte valide (« Poser (n) ») choisit dès le premier toucher.
+    /// Entrer en sélection sans rien choisir encore : le bouton « Sélectionner »
+    /// de la grille (#9683), et la feuille dont le verbe de l'hôte valide
+    /// (« Poser (n) ») choisit dès le premier toucher.
     mutating func activate() {
         isActive = true
     }
@@ -121,16 +122,19 @@ nonisolated enum RecentMediaPaging {
     }
 }
 
-/// **Ce qui coiffe la grille** (P2, retour porteur § 20) : la barre de sélection
-/// quand une sélection est en cours, rien sinon. Aucun bouton « Sélectionner » :
-/// la planche n'en dessine pas, le toucher numérote déjà, et l'appui long garde
-/// son « Sélectionner ». En feuille, le verbe de l'hôte remplace la barre.
+/// **Ce qui coiffe la grille** (décision 12 de `panneau-d-ajout-vue-finale.md`) :
+/// la barre de sélection pendant une sélection, sinon « Sélectionner » dès que
+/// la grille montre des médias — le chemin VISIBLE de la sélection multiple
+/// (#9683), l'appui long n'en étant pas le seul. En feuille, le verbe de l'hôte
+/// remplace l'un et l'autre. `body` rend exactement un cas de cette loi.
 nonisolated enum RecentMediaStripHeader: Equatable {
     case none
     case selectionBar
+    case selectButton
 
-    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool) -> RecentMediaStripHeader {
-        guard !confirmsWithHostVerb, selectionActive else { return .none }
-        return .selectionBar
+    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool, gridShown: Bool) -> RecentMediaStripHeader {
+        if confirmsWithHostVerb { return .none }
+        if selectionActive { return .selectionBar }
+        return gridShown ? .selectButton : .none
     }
 }
