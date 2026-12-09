@@ -34,12 +34,13 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .emoji, "Récents n'est pas servi : le premier onglet servi ouvre")
     }
 
-    func test_seed_guest_unrestricted_offersNeitherPollNorMeeshy() {
+    func test_seed_guest_unrestricted_offersNeitherPollNorSpaceNorKernel() {
         let seed = conversation(isGuest: true)
         XCTAssertTrue(seed.isGuest)
         XCTAssertFalse(seed.offeredTabs.contains(.poll), "loi 3 : pas de Sondage pour un invité")
-        XCTAssertFalse(seed.offeredTabs.contains(.meeshy), "l'espace Meeshy est celui d'un compte")
-        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .location, .contact, .emoji])
+        XCTAssertFalse(seed.offer.sources, "l'espace Meeshy est celui d'un compte")
+        XCTAssertFalse(seed.offeredTabs.contains(.kernel), "le Kernel est celui d'un compte")
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .meeshy, .stickers, .location, .contact, .emoji])
     }
 
     /// Même déclarés acceptés, un invité ne reçoit ni sondage ni Meeshy : la loi
@@ -69,7 +70,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
     func test_seed_comment_account_offersMediaFilesStickersLocationEmoji() {
         let seed = ComposerAddPanelSeed.comment
         XCTAssertEqual(seed.destination, .comment)
-        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .location, .emoji])
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .meeshy, .stickers, .location, .emoji])
         XCTAssertEqual(seed.selection.limit, MAX_POST_MEDIA, "le plafond du choix est celui de l'envoi (#6578)")
         XCTAssertFalse(seed.offeredTabs.contains(.poll))
     }
@@ -81,7 +82,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
 
     func test_seed_storyReply_account_offersMediaFilesLocationEmojiOpeningOnGallery() {
         let seed = ComposerAddPanelSeed.storyReply
-        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .location, .emoji])
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .meeshy, .location, .emoji])
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
     }
 
@@ -90,7 +91,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
     func test_seed_publication_account_joinsThePostWithoutPollContactOrPlace() {
         let seed = ComposerAddPanelSeed.publication
         XCTAssertEqual(seed.destination, .publication)
-        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .emoji, .meeshy])
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .meeshy, .stickers, .emoji, .kernel])
         XCTAssertEqual(seed.selection.limit, MAX_POST_MEDIA)
     }
 
@@ -120,15 +121,15 @@ final class ComposerAddPanelSeedTests: XCTestCase {
     }
 
     func test_seed_profileQuick_offersMediaFilesEmojiOnly() {
-        XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.recents, .gallery, .files, .emoji])
+        XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.recents, .gallery, .meeshy, .emoji])
     }
 
-    /// Écran C1 : Récents · Galerie · Fichiers · Stickers · Emoji · Meeshy — pas
+    /// Écran C1 : Récents · Galerie · Meeshy · Stickers · Emoji · My Kernel — pas
     /// de Sondage tant que la scène ne sait pas le poser (loi 3).
     func test_seed_scene_stickerDoor_opensOnStickersWithoutPoll() {
         let seed = ComposerAddPanelSeed.scene(opening: .stickers)
         XCTAssertEqual(seed.destination, .scene)
-        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .emoji, .meeshy])
+        XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .meeshy, .stickers, .emoji, .kernel])
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .stickers)
         XCTAssertFalse(seed.offeredTabs.contains(.poll))
     }
@@ -162,7 +163,18 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         let wired = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: false, file: true, sources: false,
                                             contact: true, poll: true, location: true, emoji: true, sticker: true)
         let served = ComposerAddPanelSeed.scene(opening: .stickers).offer.served(by: wired)
-        XCTAssertEqual(ComposerDrawerTabs.tabs(offer: served), [.gallery, .files, .stickers, .emoji])
+        XCTAssertEqual(ComposerDrawerTabs.tabs(offer: served), [.gallery, .meeshy, .stickers, .emoji])
+    }
+
+    /// Le Kernel offert par la graine d'un compte n'a d'onglet que si l'hôte le câble — servi en ligne ET
+    /// disponible (`KernelEntryAvailability`) : sinon, pas d'onglet My Kernel (loi 3, #23087).
+    func test_seed_conversation_kernelNotWired_servesNoKernelTab() {
+        var wired = conversation().offer
+        XCTAssertTrue(ComposerDrawerTabs.tabs(offer: conversation().offer.served(by: wired)).contains(.kernel))
+        wired.kernel = false
+        let tabs = ComposerDrawerTabs.tabs(offer: conversation().offer.served(by: wired))
+        XCTAssertFalse(tabs.contains(.kernel))
+        XCTAssertTrue(tabs.contains(.meeshy), "l'espace Meeshy reste")
     }
 
     func test_seed_open_noDeclaration_letsTheDoorsDecide() {
@@ -177,15 +189,15 @@ final class ComposerAddPanelSeedTests: XCTestCase {
     func test_seed_scene_sheetWiring_servesGalleryFilesStickersEmoji() {
         let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in })
         XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.tabs(seed: .scene(opening: .stickers), wired: wiring.wired),
-                       [.gallery, .files, .stickers, .emoji])
+                       [.gallery, .meeshy, .stickers, .emoji])
     }
 
-    /// Écran C1 : avec la grille des récents, Récents · Galerie · Fichiers · Stickers · Emoji.
+    /// Écran C1 : avec la grille des récents, Récents · Galerie · Meeshy · Stickers · Emoji.
     @MainActor
     func test_seed_scene_sheetWiringWithRecents_servesRecentsFirst() {
         let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
         XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.tabs(seed: .scene(opening: .stickers), wired: wiring.wired),
-                       [.recents, .gallery, .files, .stickers, .emoji])
+                       [.recents, .gallery, .meeshy, .stickers, .emoji])
     }
 
     /// La rangée de filtres de la grille n'existe que si l'hôte en tient le filtre.
@@ -239,8 +251,8 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         var opened: [ComposerMediaIntake] = []
         let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { opened.append($0) })
         wiring.door(.gallery)
-        wiring.door(.files)
         wiring.door(.meeshy)
+        wiring.door(.kernel)
         XCTAssertEqual(opened, [.photoLibrary, .files])
     }
 

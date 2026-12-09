@@ -3,9 +3,9 @@ import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
-/// **Les neuf onglets du panneau d'ajout du (+)** (#22444, planche
-/// `panneau-d-ajout-vue-finale`, lois 2 et 3) : Récents · Galerie · Fichiers ·
-/// Stickers · Sondage · Position · Contact · Emoji · Meeshy, chacun servi
+/// **Les neuf onglets du panneau d'ajout du (+)** (#22444, #23087, planche
+/// `panneau-d-ajout-vue-finale`, lois 2 et 3) : Récents · Galerie · Meeshy ·
+/// Stickers · Sondage · Position · Contact · Emoji · My Kernel, chacun servi
 /// seulement si l'hôte a câblé sa porte. L'ancien onglet « Plus » et ses tuiles
 /// ont disparu : chaque tuile est devenue un onglet (loi 2). Ni caméra (l'angle
 /// de la plaque), ni vocal (le micro du champ).
@@ -20,7 +20,8 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         poll: Bool = true,
         location: Bool = true,
         emoji: Bool = true,
-        sticker: Bool = true
+        sticker: Bool = true,
+        kernel: Bool = true
     ) -> ComposerAttachmentOffer {
         ComposerAttachmentOffer(
             photoLibrary: photoLibrary,
@@ -31,7 +32,8 @@ final class ComposerAttachmentLadderTests: XCTestCase {
             poll: poll,
             location: location,
             emoji: emoji,
-            sticker: sticker
+            sticker: sticker,
+            kernel: kernel
         )
     }
 
@@ -45,7 +47,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// liront Android et le web.
     func test_allTabs_followThePlancheOrder() {
         XCTAssertEqual(ComposerDrawerTab.allCases,
-                       [.recents, .gallery, .files, .stickers, .poll, .location, .contact, .emoji, .meeshy])
+                       [.recents, .gallery, .meeshy, .stickers, .poll, .location, .contact, .emoji, .kernel])
     }
 
     /// Loi 2 : une feature, un chemin. Plus d'onglet « Plus » ; la caméra et
@@ -81,40 +83,40 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// sélecteur de fichiers et l'emoji, rien d'autre.
     func test_tabs_restrictedGuest_servesFilesAndEmoji() {
         let worldWide = GuestAttachmentAllowance(kinds: [.text, .audio])
-        XCTAssertEqual(tabs(conversation(allowance: worldWide, isGuest: true)), [.files, .emoji])
+        XCTAssertEqual(tabs(conversation(allowance: worldWide, isGuest: true)), [.meeshy, .emoji])
     }
 
-    /// Invité d'un lien sans restriction : tout sauf l'espace Meeshy, qui est
-    /// celui d'un compte, et le Sondage (planche, loi 3 : « pour un invité,
-    /// pas de Sondage »).
-    func test_tabs_unrestrictedGuest_servesAllButPollAndMeeshy() {
+    /// Invité d'un lien sans restriction : tout sauf le Kernel, qui est celui
+    /// d'un compte, et le Sondage (planche, loi 3 : « pour un invité, pas de
+    /// Sondage »). L'onglet Meeshy lui sert ses fichiers, sans l'espace.
+    func test_tabs_unrestrictedGuest_servesAllButPollAndKernel() {
         XCTAssertEqual(tabs(conversation(isGuest: true)),
-                       [.recents, .gallery, .files, .stickers, .location, .contact, .emoji])
+                       [.recents, .gallery, .meeshy, .stickers, .location, .contact, .emoji])
     }
 
     /// Fil de commentaires (`FeedCommentsSheet`) : la bande des récents, la
     /// photothèque, le fichier, la position, la porte Sticker et l'emoji — ni
     /// contact, ni sondage, ni espace Meeshy.
     func test_tabs_comments_servesRecentsGalleryFilesStickersLocationEmoji() {
-        let comments = makeOffer(recentMediaStrip: true, sources: false, contact: false, poll: false)
-        XCTAssertEqual(tabs(comments), [.recents, .gallery, .files, .stickers, .location, .emoji])
+        let comments = makeOffer(recentMediaStrip: true, sources: false, contact: false, poll: false, kernel: false)
+        XCTAssertEqual(tabs(comments), [.recents, .gallery, .meeshy, .stickers, .location, .emoji])
     }
 
     /// Story : la photothèque sans bande, le fichier, la position, l'emoji.
     func test_tabs_story_servesGalleryFilesLocationEmoji() {
-        let story = makeOffer(sources: false, contact: false, poll: false, sticker: false)
-        XCTAssertEqual(tabs(story), [.gallery, .files, .location, .emoji])
+        let story = makeOffer(sources: false, contact: false, poll: false, sticker: false, kernel: false)
+        XCTAssertEqual(tabs(story), [.gallery, .meeshy, .location, .emoji])
     }
 
     /// Profil : la photothèque sans bande, le fichier, l'emoji.
     func test_tabs_profile_servesGalleryFilesEmoji() {
-        let profile = makeOffer(sources: false, contact: false, poll: false, location: false, sticker: false)
-        XCTAssertEqual(tabs(profile), [.gallery, .files, .emoji])
+        let profile = makeOffer(sources: false, contact: false, poll: false, location: false, sticker: false, kernel: false)
+        XCTAssertEqual(tabs(profile), [.gallery, .meeshy, .emoji])
     }
 
     func test_tabs_noDoorOpen_isEmpty() {
         let closed = makeOffer(photoLibrary: false, file: false, sources: false, contact: false,
-                               poll: false, location: false, emoji: false, sticker: false)
+                               poll: false, location: false, emoji: false, sticker: false, kernel: false)
         XCTAssertEqual(tabs(closed), [])
     }
 
@@ -124,13 +126,13 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         let open = makeOffer(recentMediaStrip: true)
         let cases: [(ComposerAttachmentOffer, ComposerDrawerTab)] = [
             (makeOffer(recentMediaStrip: false), .recents),
-            (makeOffer(recentMediaStrip: true, file: false), .files),
+            (makeOffer(recentMediaStrip: true, file: false, sources: false), .meeshy),
             (makeOffer(recentMediaStrip: true, sticker: false), .stickers),
             (makeOffer(recentMediaStrip: true, poll: false), .poll),
             (makeOffer(recentMediaStrip: true, location: false), .location),
             (makeOffer(recentMediaStrip: true, contact: false), .contact),
             (makeOffer(recentMediaStrip: true, emoji: false), .emoji),
-            (makeOffer(recentMediaStrip: true, sources: false), .meeshy)
+            (makeOffer(recentMediaStrip: true, kernel: false), .kernel)
         ]
         for (offer, removed) in cases {
             XCTAssertEqual(tabs(offer), tabs(open).filter { $0 != removed }, "porte de \(removed) fermée")
@@ -149,7 +151,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// l'ouvre. Ceux qui ont leur contenu (la bande, la feuille des stickers,
     /// la grille d'emojis) n'en ont pas besoin.
     func test_doorTabs_carryTheirVerb_contentTabsDoNot() {
-        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact] {
+        for tab in [ComposerDrawerTab.gallery, .meeshy, .poll, .location, .contact] {
             XCTAssertFalse((tab.doorAction ?? "").isEmpty, "\(tab) n'a pas de verbe")
         }
         for tab in [ComposerDrawerTab.recents, .stickers, .emoji] {
@@ -157,22 +159,52 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         }
     }
 
-    /// La feuille « Sources » est retirée (#22456) : l'espace Meeshy n'existe
-    /// qu'EN LIGNE dans le panneau, il n'a plus de porte vers une modale.
-    func test_doorAction_meeshy_isNil_theSpaceLivesOnlyInThePanel() {
-        XCTAssertNil(ComposerDrawerTab.meeshy.doorAction)
+    /// Le Kernel n'existe qu'EN LIGNE dans le panneau (#22456) : il n'a pas de
+    /// porte vers une modale. L'onglet Meeshy garde « Parcourir les fichiers ».
+    func test_doorAction_kernel_isNil_meeshyKeepsBrowseFiles() {
+        XCTAssertNil(ComposerDrawerTab.kernel.doorAction)
+        XCTAssertEqual(ComposerDrawerTab.meeshy.doorAction,
+                       String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers", bundle: .main))
     }
 
-    /// L'onglet Meeshy n'existe que si l'hôte le SERT en ligne : plus de porte
-    /// qui le câble à une feuille (#22456).
+    /// L'espace Meeshy et le Kernel n'existent que si l'hôte les SERT en ligne :
+    /// plus de porte qui les câble à une feuille (#22456).
     @MainActor
     func test_inlinePages_serves_onlyTheTabsTheHostDeclares() {
         let none = ComposerDrawerInlinePages(page: { _ in nil })
         let conversation = ComposerDrawerInlinePages(page: { _ in nil }, served: ComposerDrawerInlinePages.conversationTabs)
 
         XCTAssertFalse(none.serves(.meeshy))
+        XCTAssertFalse(none.serves(.kernel))
         XCTAssertTrue(conversation.serves(.meeshy))
+        XCTAssertTrue(conversation.serves(.kernel))
         XCTAssertFalse(conversation.serves(.gallery))
+    }
+
+    // MARK: - « Fichiers » devient Meeshy, « My Kernel » ferme la rangée (#23087)
+
+    /// L'onglet Meeshy réunit les fichiers passés par Meeshy et l'espace : l'un
+    /// OU l'autre suffit à le servir, et il n'a disparu qu'avec les deux.
+    func test_tabs_meeshy_isServedByFilesOrBySpace() {
+        XCTAssertTrue(tabs(makeOffer(file: true, sources: false)).contains(.meeshy))
+        XCTAssertTrue(tabs(makeOffer(file: false, sources: true)).contains(.meeshy))
+        XCTAssertFalse(tabs(makeOffer(file: false, sources: false)).contains(.meeshy))
+    }
+
+    /// Le Kernel est le DERNIER onglet, et il n'existe que si l'hôte le sert
+    /// (loi 3) : l'espace Meeshy ne le fait pas apparaître.
+    func test_tabs_kernel_lastWhenServed_absentOtherwise() {
+        XCTAssertEqual(tabs(makeOffer()).last, .kernel)
+        XCTAssertFalse(tabs(makeOffer(sources: true, kernel: false)).contains(.kernel))
+    }
+
+    /// Un seul onglet Meeshy : plus de jumeau « Fichiers ».
+    func test_tabs_carryNoFilesTabBesideMeeshy() {
+        XCTAssertFalse(ComposerDrawerTab.allCases.map(\.rawValue).contains("files"))
+        XCTAssertEqual(ComposerDrawerTab.kernel.label,
+                       String(localized: "composer.drawer.tab.myKernel", defaultValue: "My Kernel", bundle: .main))
+        XCTAssertEqual(ComposerDrawerTab.meeshy.label,
+                       String(localized: "about.app_name", defaultValue: "Meeshy", bundle: .main))
     }
 
     // MARK: - Les onglets sont des puces du kit
@@ -193,7 +225,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// construisent tout de suite.
     func test_panelTab_defersEveryHeavyPage() {
         let deferred = ComposerDrawerTab.allCases.filter { $0.panelTab.defersMount }
-        XCTAssertEqual(Set(deferred), [.stickers, .emoji, .poll, .location, .contact, .meeshy])
+        XCTAssertEqual(Set(deferred), [.stickers, .emoji, .poll, .location, .contact, .kernel])
         XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.id, .emoji)
         XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.chip.title, ComposerDrawerTab.emoji.label)
         XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.chip.systemImage, ComposerDrawerTab.emoji.systemImage)
