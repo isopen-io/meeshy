@@ -1,5 +1,233 @@
 # @meeshy/shared
 
+## 1.52.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - la table des combinaisons de stickers est classée « à porter » (#22861, #11817)
+  - classe les trois routes GIF/intégrations récemment servies (#11817)
+  - le témoin du GIF trop riche déclare son budget de temps (#23062)
+  - la garde du suivi git lit la liste entière des fichiers (tampon de 64 Mo)
+  - la feuille modale « Sources » se retire, l'espace Meeshy ne vit plus qu'en ligne dans le panneau (écran F)
+  - budgets de poids des catalogues après le GIF et la construction de sticker (#23043)
+  - rounded-ios-\* (classe sans règle) remplacé par rounded-card / rounded-field
+  - les arrondis de la fabrique de stickers sont des classes qui existent (rounded-media, rounded-md)
+  - portes d'harmonie, de classes et de poids après la fenêtre vidéo et la construction de sticker
+  - plus aucune couleur écrite en dur dans la fabrique de stickers — la garde d'harmonie repasse au vert
+  - « Construire un sticker » depuis la réponse à un sticker
+  - un refus d'accès aux photos garde une sortie vers le sélecteur du système ; Envoyer suit Dynamic Type ; décision C1 datée
+  - iOS joue un sticker écrit dans la langue du lecteur (#22995)
+  - un sticker moqueur écrit se lit dans la langue du lecteur (#22995)
+  - le pbxproj de la branche ne référence plus le client OPAQUE local (kernel-local off), ComposerSendButton gardé
+  - la porte « Ajouter » de la scène ouvre le panneau d'ajout en feuille, sur sa Galerie en ligne (écran C1)
+  - fenêtre de 2 à 3 s sur la vidéo d'une réponse, pour le sticker construit
+  - les témoins du voile suivent l'état que la production fabrique (#22976)
+  - réponse d'appui des boutons GIF, et l'URL KLIPY n'est plus lue comme une adresse Meeshy
+  - une moitié voilée ne prend rien tant que le lecteur ne l'a pas ouverte (#22976)
+  - onglet GIF du (+), recherche KLIPY relayée par la passerelle
+  - le champ se vide après chaque envoi par Retour, Envoyer revient sans clavier, sticker et position du panneau partent aussitôt (retours porteur 25, 26, 27)
+  - un sticker animé transparent sous 2 Mo
+  - la loi partagée d'un sticker construit à partir d'une réponse
+  - la feuille « Ajouter au Kernel » prend le schéma rendu par son hôte (G6)
+  - une vue unique ne fusionne pas, une moitié voilée non ouverte ne prend pas son complément
+  - sticker-duos.test.tsx restaure window.innerWidth par descripteur
+  - la sonde de scène du Kernel ne porte plus de deinit isolée (#22451)
+  - le strip applique lui-même la loi de sortie, et des médias résolus sans feuille ni strip s'effacent en silence (G3, G5)
+  - « Ajouter au Kernel » d'une tuile ne vide plus la sélection, et aucune copie vidéo ne reste dans tmp (G5)
+  - le côté d'un sticker et d'une fusion vient de la loi de taille partagée
+  - une moitié protégée garde sa ligne, et sa fusion se tait sous le voile (#22947)
+  - la protection d'une pièce se lit par son champ ou par ses seuls drapeaux (#22947)
+  - une moitié protégée se réunit une fois ouverte par le lecteur (#22947)
+  - la table des combinaisons des packs est bornée, gardée une minute et revalidée par son empreinte, et le dépôt de combinaisons reste fermé tant que la relecture ne les montre pas (#22861)
+  - un pack de créateur déclare ses combinaisons, et la passerelle sert la table des packs publiés (#22861)
+  - le panneau (+) sert le catalogue Meeshy dans Suggérés, Récents et Favoris (#22939)
+  - une moitié protégée garde sa rangée, et les flous révélés s'oublient au changement de compte
+  - « Kernel » dans la rangée du plein écran d'un vocal (G3) et « Ajouter au Kernel » dans la Galerie du panneau (G5)
+  - « Ouvrir » suit la scène de SA fenêtre, une garde interrompue le dit, « Ton code Kernel » en G6 (#22451)
+  - « Ouvrir » montre un Kernel net, et « Gardé dans … » ne s'affiche qu'une fois dans le panneau (#22451)
+  - la garde part d'un toucher sans s'annuler elle-même, une catégorie à code propre demande ce code, K4 passe par G4 et « Ouvrir » survit à l'hôte (#22451)
+  - une moitié protégée fusionne une fois ouverte par le lecteur
+  - une story, un réel ou une publication se garde dans le Kernel depuis l'onglet Meeshy, d'un toucher, et le toast dit « Gardé dans … · Ouvrir » (K4 · D, G7, #22451)
+  - la copie d'une story d'un autre ne s'ouvre pas au Kernel de celui qui l'a republiée, même détachée de sa source (#22451)
+  - le témoin des films ouvre chaque film une fois, et la loi n'écrit un chemin que pour ce qu'elle refuse (#22930)
+  - les deux classes de la fusion des stickers ne portent plus de deinit isolée (#22858)
+  - les six constats de l'audit du dépôt de films sont corrigés (#22860)
+  - le signe d'un sticker à deux n'est plus un libellé d'explication, et son témoin compile (#22810)
+  - l'en-tête de K3 ne recouvre plus son retour, rien ne sort du panneau aux tailles d'accessibilité, les récents interrogent les dossiers en parallèle et taisent une annulation (#22450)
+  - la fusion voyage sur la rangée, la moitié ouverte par un magasin — l'écran du fil reste sous 1000 lignes (#22853)
+  - la feuille propose d'abord ce qui complète une moitié laissée ouverte (#22853)
+  - deux moitiés envoyées par deux personnes s'affichent comme leur fusion dans le fil web (#22853)
+  - un pack de créateur dépose le film de ses stickers animés, jugé et empaqueté par la passerelle (#22860)
+  - un tracé SVG mal formé ne met plus de coordonnées vides dans un film
+  - la loi du format ouvert dit ce qu'un film de sticker a le droit de contenir (#22860)
+  - K3 retrouve son en-tête, les récents ne déchiffrent plus le coffre, Réglages reste à l'écran, le pavé alphanumérique rend la place au clavier (#22450)
+  - le Kernel ouvert dans le panneau suit la planche K1–K3 — puces Tout · dossiers · Réglages, rangée Récents, règle de verrouillage au pied d'un dossier à code, « Ton Kernel » dans un panneau qui monte pour le pavé
+  - la feuille a sa page « Meeshy » : le catalogue se cherche, se parcourt, et complète une moitié en réponse (#22810)
+  - iOS lit le catalogue et cherche un sticker par le sens, comme le web (#22810)
+  - l'auteur des fichiers se lit sur les médias de l'enveloppe, jamais sur isQuote ; la garde de SourcesSheet devient un test de comportement
+  - dans la feuille, les stickers se touchent, sans fond de case, et sont plus grands (#22882)
+  - deux moitiés réunies s'affichent en un sticker entier, plus grand et signé des deux auteurs (#22858)
+  - une citation qui porte ses propres médias n'ouvre le Kernel qu'à un auteur unique ; la garde de SourcesSheet suit kernelRoot
+  - le témoin du pas VoiceOver des repères tourne sur l'acteur principal, la cible de tests du SDK recompile
+  - abaisse la référence du cliquet de catalogue — signedByTokenByWildcard a désormais un appelant
+  - le marqueur d'adresse signée se dérive de la route générée, au lieu de la dupliquer en littéral
+  - la table des combinaisons de stickers, miroir Swift et vecteurs partagés (#22858)
+  - le produit lui-même refuse un client OPAQUE local hors Debug ; le refus d'un serveur au ServerSetup différent est exercé (#22695)
+  - la taille d'un sticker en conversation dépend du sticker, et une fusion est le plus grand (#22875)
+  - une moitié se complète de plusieurs façons, et la table des combinaisons (#22857)
+  - un sticker du catalogue joue son film dans la conversation (#22856) [xcodegen]
+  - aucune archive n'embarque un client OPAQUE construit sur le poste ; le refus d'un serveur étranger est enfin exercé (#22695)
+  - le magasin des films de stickers et leur lecteur (#22856)
+  - dev de nouveau verte — dix témoins rouges depuis que la cible compile
+  - la loi d'appariement des stickers à deux, une pour le web et iOS (#22857)
+  - chaque sticker du catalogue a son film .lottie, jugé contre son dessin (#22855)
+  - le Sondage en ligne n'a qu'un « Envoyer », la barre reste sous l'en-tête quand un champ du panneau prend le clavier (P5)
+  - Emoji, Sondage et Position se choisissent EN LIGNE dans le panneau, avec leurs filtres (P5)
+  - l'exporteur Lottie lit les tracés lissés et referme une boucle après une entrée (#22855)
+  - la poignée par lettre suit la première rangée visible, VoiceOver compris ; Amis distingue chargement, hors ligne et « aucun ami » (P5)
+  - aucune animation du catalogue n'est coupée par son cadre, et la V1 bouge de nouveau (#22839) (#22841)
+  - la taille de fenêtre se lit sur l'acteur principal dans la mesure de la page (avertissement d'isolation, Swift 6)
+  - l'onglet Contact porte Récents · Amis · Contacts et sa poignée par lettre ; un ami part en carte Meeshy (P5)
+  - le cercle numéroté d'une tuile de scène n'est plus rogné ; Rechercher rend le clavier et le panneau retrouve son cran (P4)
+  - l'assistant de création vit dans le modèle ; une page quittée ne laisse plus de bienvenue au-dessus d'un Kernel qui existe
+  - l'onglet Meeshy numérote ce qu'il joint, sert le cache d'abord, ne double plus la vue des scènes, et son champ ne pousse plus le panneau hors de l'écran (P4)
+  - le code du Kernel n'est jamais un mot de passe du trousseau, les codes de dossier ne se perdent plus, l'écho kernel:state se reconnaît à son origine
+  - l'onglet Meeshy porte ses puces, range mes scènes par sections et cherche mes médias de conversations (P4) ; un fichier joint ne se télécharge que depuis une origine configurée
+  - le Kernel se crée et se règle en place, s'ouvre sans cadenas dans l'onglet Meeshy, se referme quand on quitte l'onglet
+  - Fichiers lit la loi de sortie, redemande une adresse fraîche avant la copie, tourne les pages jusqu'aux documents (P3)
+  - l'œuvre d'un repartage reste à son auteur ; la galerie suit la même règle ; la simplicité se prouve ; reprise idempotente (G4)
+  - Fichiers montre en ligne les documents et sons déjà passés par Meeshy, « Parcourir… » ouvre l'app Fichiers (P3)
+  - la scène d'un autre ne livre plus ses fichiers bruts au Kernel ; « Ce média » = le média affiché ; reprise sans doublon (G4)
+  - la Galerie saute par date dans une fenêtre bornée, son index échantillonne et suit la photothèque, sa poignée a sa marge (P2)
+  - les libellés de la copie d'un sticker voyagent avec le catalogue des packs (#22809)
+  - une publication qui porte sa scène garde ses médias dans le Kernel (G4)
+  - le baril des types de shared tient son budget, et le presse-papier du témoin se rend (#22809)
+  - la Galerie sert ses collections réunies par nom et sa poignée par mois (P2)
+  - garder toute une publication ou ce média, et une story, dans le Kernel (G4)
+  - les boutons du catalogue de stickers répondent à l'appui (#22809)
+  - Récents garde sa tête, son cycle et son ordre ; des contacts partagés, seul l'identifiant du carnet
+  - l'onglet « Meeshy » trouve les stickers par leur sens, et un sticker se copie avec lui (#22809)
+  - catalogue de 2 212 stickers SVG animés et leur sémantique en sept langues (#22809)
+  - Récents en sections rangées par l'usage, « Tout » ouvre le type entier (P1)
+  - type MIME scellé déduit des octets puis de la nature ; le verrouillage arrête l'envoi part par part (G4, G6)
+  - la graine est lue par chaque hôte et par le panneau ; « Envoyer (n) » quand le clavier n'est pas là ; la feuille de la scène « Ajouter à la scène · Poser (n) »
+  - un invité n'a pas de Kernel sur aucun chemin ; envoi scellé part par part ; temporaire effacé (G4, G6)
+  - plus de bouton d'envoi, Retour envoie ; (@) très transparent ; emojis en continu ; sticker posé sans cadre qui suit le texte ; la feuille de la scène titrée une fois
+  - « Ajouter au Kernel » dans le « ⋯ » d'une publication et d'un réel, sous « Sauvegarder » (G4)
+  - dev fusionnée ne rend plus d'avertissement iOS ni d'erreur de typage de témoin en trop
+  - « Ajouter au Kernel » dans le « ⋯ » du plein écran d'une conversation, sous « Enregistrer »
+  - un seul panneau d'ajout, sous la barre ou en feuille, configuré par une graine par hôte ; plus aucun glissé sur la barre
+  - le rendu H.264 étiquette ses images en BT.709, quelle que soit la version de ffmpeg
+  - « Ajouter au Kernel » dans l'appui long d'un média et le menu d'une pièce, par la loi d'« Enregistrer »
+  - la porte fermée de la joute Android dit ce qu'il y a derrière et la rangée du seuil, comme iOS
+  - le panneau en ligne cède sa place aux feuilles qui tapent, se relâche d'une détente à la fois et ne refait que son cadre sous le doigt
+  - une pièce du Kernel n'entre jamais dans l'outbox durable, et une opération en vol ne repeuple pas un Kernel quitté
+  - une pièce du Kernel n'entre jamais dans le brouillon durable, et une ouverture en vol ne survit pas à la sortie
+  - relations.byUserIdLocationRequest quitte l'attente, la carte web l'appelle
+  - le build sous Xcode 27.1 ne rend plus aucun avertissement
+  - le panneau d'ajout se tire au doigt entre trois hauteurs et montre Sondage, Position, Contact et Meeshy en ligne
+  - retirer l'exception périmée relations.byUserIdLocationRequest
+  - l'onglet Stickers s'ouvre sur l'écran 11, la case du sticker est celle de la planche, le glissé juge sur le chemin
+  - rien en clair, quitter révoque la session, l'arrière-plan verrouille sur-le-champ
+  - « joyeux anniversaire » appelle 🎂 puis 🎉 en tête de la bande, comme le témoin du porteur
+  - le pavé repart vide après chaque code soumis, et l'onglet Kernel des Sources exige le serveur
+  - emojis du texte en tête des habituels, sticker suggéré à droite du champ, glissé vers le bas franc
+  - le (@) se lit sur son disque sur tous les hôtes, et son offre est un prédicat testé hôte par hôte
+  - un build Debug local embarque le client OPAQUE, et le Kernel se crée et s'ouvre sur staging
+  - la carte unifiée se lit au lecteur d'écran, se pilote au clavier, et ses glissements suivent le doigt
+  - le (@) du champ est un disque clair lavé de l'accent, comme à l'écran 3 de la planche
+  - les portes de pièces jointes quittent les trois câblages de barre, le cliquet de cohésion redescend
+  - la feuille d'une zone porte le nom du lieu, et devient un panneau à droite sur grand écran
+  - StoryViewerRelay a une deinit nonisolated (xctest, Swift #85663) ; un nom de témoin contacts sans « ; » (illégal sur la JVM) — dev recompile
+  - la dette « à porter » descend à 174 et le témoin hors ligne compile
+  - au-delà de 30 personnes à l'écran, les voisines se regroupent en pastille comptée
+  - formes partagées de la vue Amis v3 sur le fil
+  - relance d'une demande d'ami, ancienneté et jeu des amis en lot
+  - la vidéo de tête d'une carte Imager finit, elle aussi, sur le générique de son auteur
+  - la feuille de partage ne montre pas de bouton sans effet quand tous voient déjà ma position (#22735)
+  - le bouton Amis montre l'icône du cercle qui m'attend et la fait tourner toutes les 3 secondes (#22738)
+  - l'exception de relations.byUserIdLocationRequest quitte la garde des entrées sans appelant, son appelant web est livré
+  - la rangée du seuil formate ses nombres hors d'un appel composable (#18179)
+  - lois pures de la relance d'une demande et du classement des amis, avec vecteurs
+  - le bouton Amis signale les cercles qui ont quelque chose à dire (#22736)
+  - la fiche Meeshy propose « Enregistrer » partout où c'est possible
+  - l'écriture des récents tient dans un bloc du when (#22734)
+  - le bouton Amis montre l'icône du cercle qui m'attend et ne porte plus de flamme (#22737)
+  - le cache d'amitié garde le cran visé par chaque demande reçue (#22737)
+  - « Enregistrer » du menu rend la story habillée et ouvre aussitôt la feuille du système
+  - « Partager ma position » cherche, trie et coche ses destinataires (#22733)
+  - le (@) s'offre sur tous les hôtes qui servent les mentions, et les chips prennent la couleur de la personne
+  - hors ligne, l'épingle d'un ami dit depuis quand sa position est connue
+  - la règle des cercles qui m'attendent ordonne les signaux du bouton Amis (#22737)
+  - la règle des niveaux que le bouton Amis signale — Sang, Proche, Ami, Connaissance (#22738)
+  - la feuille « Partager ma position » cherche, filtre par cercle et coche plusieurs personnes (#22735)
+  - je choisis à qui partager ma position par une recherche et des puces de cercle (#22734)
+  - la feuille de partage de ma position range ses candidats en sections, recherche et récents (#22734)
+  - « Modifier dans le studio » ouvre Meeshy et le composer, en gardant le travail en cours
+  - « Enregistrer » dans la fiche de partage de l'extension écrit les images et vidéos dans Photos
+  - la règle de la feuille de partage de position — recherche, puces de cercle, récents (#22735)
+  - toute vidéo qui sort finit sur le générique de son auteur
+  - le trait vers l'ami choisi, et Bring épuisé quitte sa fiche
+  - le tirage du jour, « Pour toi » et la place du Mythe gravent la révision de l'état
+  - POST /relations/:userId/location/request quitte « à porter », RelationsApi la porte — dev repasse au vert sur le cliquet des routes
+  - la rangée des mentions paraît depuis le cache, la bande ne se double plus, le bouton « ⌄ » passe au-dessus d'elle
+  - le gate des frappes attend des faits, le cliquet des délais fixes repasse à 118
+  - la feuille de zone range mes amis autour d'elle et ma fiche suit #21420
+  - la porte fermée du Rêve dit son seul seuil, le niveau ne se lit qu'une fois (#18179)
+  - la demande de position quitte la liste des routes à porter
+  - les badges se posent au-dessus de la décoration, à la taille de l'empreinte (#22621)
+  - la bande se vide pendant une prise vocale, « membre » n'a qu'une source, le détail de protection décompte, la planche suit le code
+  - le témoin du titre « En attente » vise la liste par son défilement vertical, stable pendant le défilé
+  - les chips de mention en verre clair teinté de l'accent, nom lisible — comme la planche
+  - une seule bande au-dessus de la barre — options d'outil, mentions, détail de protection, emojis du texte ; plus rien à droite du champ
+  - les chaînes de la carte unifiée sont classées au manifeste de :feature:contacts
+  - le rail d'amis et les fiches qui défilent, avec distance, déplacement et actions par lien
+  - le calcul nocturne réserve son jour dans le magasin partagé et ne se rejoue plus au redémarrage (#9691)
+  - la fiche d'une personne offre « Demander à prolonger » derrière ⋯
+  - users.meContentsSummary entre dans PENDING_CLIENT_ENTRIES, dev repasse le cliquet des entrées mortes
+  - un partage fini reste au rail après la fermeture de la carte, et un refus de Redemander se dit
+  - les glissements de la carte unifiée suivent le doigt et s'annulent, la carte se lit à TalkBack et se pilote au clavier
+  - les témoins de l'aperçu et du titre « En attente » touchent et défilent comme Robolectric le permet
+  - hors ligne l'épingle d'un ami dit l'âge de sa position, au-delà de 30 les voisines se regroupent
+  - la fiche dit le temps restant, la carte trace le chemin de moi à la personne, Bring épuisé est absent
+  - la carte unifiée plein écran, sans état vide, avec focus, puces de type, bannières et trois boutons flottants
+  - la ville et « Tu as la charge ? » passent les gardes iOS 16/17 et le recensement des corps
+  - la carte unifiée dit l'échec de la couche Personnes, avec Réessayer
+  - la carte unifiée dit hors ligne et l'échec d'une couche avec Réessayer, montre qui me voit, et garde sa densité par cadre
+  - le passage à la ligne ne recalcule plus le style de tout le fil (#22488)
+  - les bannières, la capsule et la mémoire de densité de la carte unifiée en règles pures dans :core:model
+  - la feuille d'une zone dit son type dominant et range mes amis, mes proches, mon sang autour d'elle
+  - la fiche d'une personne dit la distance d'un partage flou à la maille servie
+  - les fiches de la carte unifiée défilent en rangée par-dessus la carte, et la carte va vers la personne
+  - chemin à « + » quoté dans le projet Xcode (#22630)
+  - les lois pures de la carte unifiée, la densité renormalisée aux types allumés, le déplacement servi décodé
+  - l'avatar complet et le rail d'iOS sur la carte unifiée — ordre par distance, partages finis, Redemander
+  - au-delà de 30 épingles de personnes, les voisines se regroupent en pastille comptée
+  - sur grand écran, la zone s'ouvre en panneau à droite de la carte
+  - le Feed ouvre la carte unifiée côté publications, Chats côté amis, sans état vide, fond et affichage retenus
+  - hors ligne, l'épingle d'un ami dit depuis quand sa position est la dernière connue
+  - les lois pures de la carte unifiée dans :core:model, miroir de UnifiedMapRules (iOS)
+  - les glissements de la carte suivent le doigt et s'annulent jusqu'aux trois quarts
+  - la carte unifiée se lit au lecteur d'écran et se pilote au clavier ; la réserve du bas se mesure sur ma fiche réelle
+  - la feuille d'une zone porte le nom de son lieu et n'a aucun onglet vide ; la fiche dit le temps restant du partage ; un trait relie ma position à la personne choisie ; la mémoire de densité se vide au blocage et à la déconnexion
+  - la carte porte l'avatar complet — contour de story qui ouvre la story, décor servi, humeur — ; la couche Amis s'atténue côté publications ; Bring épuisé est absent ; on parle en Talkie en maintenant l'épingle d'un Proche
+  - toute porte de story ou de réel relit l'engagement servi sans défaire un geste en file (#22630)
+  - ouverture d'une story ou d'un réel avec son engagement servi, zone auteur de l'aperçu agrandie (#22628 #22630)
+  - la loi de taille v2 — plancher de lisibilité, croissance amortie au-delà de 56, seuils d'apparition par taille (#22621)
+  - présence, humeur, batterie, téléphone, cercle et orbite d'écoute lisent la loi partagée — mêmes tailles avec ou sans contour (#22621)
+  - une passerelle qui ne sert pas Scènes ni le Kernel n'en montre pas l'entrée (#22601)
+  - le relais GIF passe par logWarn et guardedTimeout
+  - la passerelle relaie la recherche de GIF KLIPY, sans jamais donner sa clé
+  - justifie le NOT sur mimeType de attachmentFamilyWhere (#8309)
+  - attachmentFamilyWhere écrit ses préfixes startsWith en littéral
+  - « Mes stickers » garde la sémantique d'un sticker copié (#22809)
+  - la source « Scènes » rend les médias de mes posts vivants (#22611)
+  - l'audit des adresses reconnaît les fichiers que l'hôte web publie
+  - contrat du catalogue, recherche par le sens et lien de copie d'un sticker (#22809)
+  - la loi de taille de ce que porte un avatar — présence, humeur, cercle, batterie, téléphone, orbite — et ses fixtures de parité (#22621)
+
 ## 1.51.1
 
 ### Patch Changes
