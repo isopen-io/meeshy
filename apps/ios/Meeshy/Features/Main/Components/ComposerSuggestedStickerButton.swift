@@ -13,7 +13,7 @@ struct ComposerSuggestedStickerButton: View {
     let onOpen: () -> Void
     var onTextStickers: (() -> Void)?
 
-    static let side: CGFloat = 44
+    static let side: CGFloat = ComposerBarMetrics.controlSide
 
     var body: some View {
         Button {

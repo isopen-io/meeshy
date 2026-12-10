@@ -107,7 +107,8 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 193 le 2026-12-05 : `poll:voted` et `poll:closed` (#12640), iOS lit les résultats d'un sondage en direct.
 // 194 le 2026-12-06 : `relation:settings-changed` (#22123), la fiche iOS relit un réglage changé sur un autre de mes appareils.
 // 196 le 2026-12-06 : `battery:asked` et `battery:ask-answered` (« Tu as la charge ? »), iOS lit la demande et la réponse.
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 196;
+// 198 le 2026-12-10 : `location:asked` et `location:ask-answered` (« Tu es où ? », #23175), iOS lit la demande et la réponse.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 198;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

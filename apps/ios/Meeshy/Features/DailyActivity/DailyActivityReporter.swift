@@ -80,7 +80,8 @@ final class CoreMotionPedometerSource: DailyActivityPedometerSourcing {
     private func query(from start: Date, to end: Date) async -> DailyActivityReading? {
         let pedometer = self.pedometer
         return await withCheckedContinuation { continuation in
-            pedometer.queryPedometerData(from: start, to: end) { data, _ in
+            // `@Sendable` : CoreMotion rappelle sur sa propre file ; une fermeture héritée de l'acteur principal y piège.
+            pedometer.queryPedometerData(from: start, to: end) { @Sendable data, _ in
                 let reading = data.map { data in
                     DailyActivityReading(
                         steps: data.numberOfSteps.intValue,

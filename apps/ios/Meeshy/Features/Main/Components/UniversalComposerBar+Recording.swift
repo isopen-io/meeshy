@@ -50,7 +50,7 @@ extension UniversalComposerBar {
                                        onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { languageSelectorPill }
         }
         .meeshyMotion(.rise, value: micShown)
-        .frame(minHeight: 44)
+        .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(ComposerFieldCapsule.accessibilityID)
@@ -74,6 +74,7 @@ extension UniversalComposerBar {
         ZStack(alignment: .leading) {
             if text.isEmpty {
                 Text(resolvedPlaceholder)
+                    .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
                     .lineLimit(1)
                     .foregroundColor(placeholderColor)
                     .padding(.leading, micShown ? 2 : 16)
@@ -87,9 +88,8 @@ extension UniversalComposerBar {
                 .foregroundColor(textColor)
                 .padding(.leading, micShown ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
-                .padding(.vertical, MeeshySpacing.md)
                 .lineLimit(textLineRange)
-                .font(MeeshyFont.relative(16 * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
+                .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
                 // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
                 .submitLabel(.send)
                 .tint(servedAccent)
@@ -105,6 +105,7 @@ extension UniversalComposerBar {
                 .accessibilityIdentifier(MeeshyA11yID.composerTextField)
                 .adaptiveOnChange(of: text) { oldValue, newValue in submitOnReturn(previous: oldValue, current: newValue) }
         }
+        .modifier(ComposerFieldLineBox())
     }
 
     /// La touche Retour d'un champ à axe vertical INSÈRE selon la version d'iOS : la règle lit le texte lui-même.

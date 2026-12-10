@@ -126,7 +126,7 @@ struct MeeshyStickerSheet: View {
                 }
             })
             .stickerGifShelfProvided(klipy.client.map { client in
-                KlipyAvailability.shelf(client: client, context: catalogueContext) { choose(.gif($0)) }
+                KlipyAvailability.shelf(client: client) { choose(.gif($0)) }
             })
             .stickerFlatHostProvided(panelHost ?? Self.host(draft: draft, catalogue: catalogue.source,
                                                              accent: Color(hex: accentColor)))

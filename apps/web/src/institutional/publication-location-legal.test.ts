@@ -17,7 +17,7 @@ describe('la localisation des publications dans les textes légaux', () => {
     expect(terms).toMatch(/position précise n'est jamais enregistrée/);
     expect(terms).toMatch(/adresse ou un lieu[^.]*exact, qui apparaît sur la carte/);
     expect(terms).toContain('Joindre ma ville à mes publications');
-    expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 6 décembre 2026');
+    expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 10 décembre 2026');
   });
 
   test('la politique de confidentialité range la ville parmi les informations collectées', () => {

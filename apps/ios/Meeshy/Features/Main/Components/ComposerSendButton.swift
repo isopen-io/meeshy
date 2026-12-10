@@ -18,7 +18,7 @@ struct ComposerSendButton: View {
     @State private var press: ComposerSendPress?
     @State private var pressStart: Date?
 
-    static let side: CGFloat = 44
+    static let side: CGFloat = ComposerBarMetrics.controlSide
 
     var body: some View {
         disc
@@ -108,6 +108,8 @@ private struct ComposerSendScaleActions: ViewModifier {
 /// sticker suggéré, la coche d'une édition, ou Envoyer dès qu'il y a du contenu.
 struct ComposerTrailingActions: View {
     let items: [ComposerTrailingSlot.Item]
+    /// Le clavier que la barre observe déjà : Envoyer ne paraît que sans clavier logiciel (#23181).
+    @ObservedObject var keyboard: KeyboardObserver = .idle
     let sticker: ComposerStickerSuggestion.Pick?
     let tint: Color
     let secondary: Color
@@ -120,6 +122,14 @@ struct ComposerTrailingActions: View {
     let onSend: () -> Void
 
     var body: some View {
+        let shown = ComposerSendVisibility.visible(
+            items, softwareKeyboardShown: ComposerSendVisibility.softwareKeyboardShown(keyboardHeight: keyboard.height))
+        Group { actions(shown) }
+            .meeshyMotion(.rise, value: shown)
+    }
+
+    @ViewBuilder
+    private func actions(_ items: [ComposerTrailingSlot.Item]) -> some View {
         if let sticker, items.contains(.sticker) {
             ComposerSuggestedStickerButton(pick: sticker, onOpen: onOpenSticker, onTextStickers: onTextStickers)
         }

@@ -66,6 +66,40 @@ final class ComposerStickerShelfTests: XCTestCase {
                       "le sticker de la barre est dans la section qui s'ouvre (#23097)")
     }
 
+    /// Le sticker posé à droite, même tiré des récents, ouvre une section qui le montre EN PREMIER, puis ses
+    /// semblables — jamais une section qui ne le contient pas (#23097).
+    func test_suggested_stickerDeLaBarreSansTexte_enTete_puisSesVoisinsDIntention() throws {
+        let pick = ComposerStickerSuggestion.Pick(sticker: catalog[4], origin: .recent)
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: ComposerTextReading(text: ""),
+                                                                  catalog: catalog, pick: pick))
+        XCTAssertEqual(served.stickers.map(\.id), ["rose", "bisou"])
+        XCTAssertFalse(served.fromText)
+    }
+
+    func test_suggested_stickerDeLaBarreTireDuTexte_resteEnTete_devantCeQueLeTexteAppelle() throws {
+        let reading = ComposerTextReading(text: "anniversaire")
+        let pick = ComposerStickerSuggestion.Pick(sticker: catalog[2], origin: .text(word: "anniversaire"))
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: reading, catalog: catalog, pick: pick))
+        XCTAssertEqual(served.stickers.first?.id, "fete")
+        XCTAssertEqual(Set(served.stickers.map(\.id)), ["gateau", "fete", "danse"])
+        XCTAssertEqual(served.word, "anniversaire")
+    }
+
+    func test_drawerState_stickerRecentDeLaBarre_misEnValeurEtEnTeteDeSuggeres() throws {
+        let pick = ComposerStickerSuggestion.Pick(sticker: catalog[4], origin: .recent)
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: pick,
+                                               chosen: ComposerDrawerSelection.stickers(keeping: ComposerDrawerSelection()).stickerFilter) { _ in }
+        let host = state.host(accent: .red)
+        XCTAssertEqual(state.chip, .suggested, "toucher le sticker de la barre ouvre Suggérés")
+        XCTAssertEqual(host.highlighted, StickerShelfItem.mee(catalog[4]).id)
+        XCTAssertEqual(host.suggested.first?.id, host.highlighted)
+    }
+
+    func test_drawerSelection_stickerDeLaBarre_ouvreSurSuggeres() {
+        XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: ComposerDrawerSelection()).stickerFilter, .suggested)
+        XCTAssertNil(ComposerDrawerSelection().stickerFilter, "le (+) garde sa puce d'ouverture")
+    }
+
     func test_opening_stickerRecent_ouvreSurRecents() {
         let recents: [StickerUsageEntry] = [.mee(catalog[4])]
         let pick = ComposerStickerSuggestion.pick(reading: ComposerTextReading(text: ""), recents: recents, catalog: catalog)

@@ -79,6 +79,39 @@ nonisolated struct ConversationSourceDisk: ConversationSourcePersisting {
     }
 }
 
+/// **Ce que la recherche a servi, lisible SANS attendre** (#23181) : le magasin est un acteur, donc une vue qui
+/// remonte peignait un bloc vide puis un squelette avant de le relire. Cette mémoire du fil principal, bornée et par
+/// compte, sert la dernière liste dès le premier rendu ; elle se vide à la déconnexion.
+@MainActor
+final class ConversationSourceMemo {
+    nonisolated deinit {}
+    static let shared = ConversationSourceMemo()
+
+    private var entries: [ConversationSourceKey: [ConversationSourceView.Item]] = [:]
+    private var order: [ConversationSourceKey] = []
+    private let limit: Int
+
+    init(limit: Int = 24) {
+        self.limit = limit
+    }
+
+    func items(for key: ConversationSourceKey) -> [ConversationSourceView.Item]? {
+        entries[key]
+    }
+
+    func keep(_ items: [ConversationSourceView.Item], for key: ConversationSourceKey) {
+        entries[key] = items
+        order.removeAll { $0 == key }
+        order.append(key)
+        while order.count > limit { entries[order.removeFirst()] = nil }
+    }
+
+    func purge() {
+        entries = [:]
+        order = []
+    }
+}
+
 /// **La recherche dans mes conversations, cache d'abord** (#23119) : ce qui a été servi pour la même famille et la
 /// même requête se peint tout de suite, sans squelette ; un cache frais ne relit pas la passerelle ; un cache vieilli
 /// se relit en silence ; hors ligne, ce qui est servi reste. Une réponse ne s'écrit que pour la requête encore
@@ -94,6 +127,7 @@ final class ConversationSourceModel: ObservableObject {
     private let fetch: Fetch
     private let store: any ConversationSourcePersisting
     private let owner: () -> String?
+    private let memo: ConversationSourceMemo?
 
     init(fetch: @escaping Fetch = { items in
             let response: APIResponse<ConversationSourceView.Page> = try await APIClient.shared.request(
@@ -101,10 +135,30 @@ final class ConversationSourceModel: ObservableObject {
             return response.data.attachments
          },
          store: any ConversationSourcePersisting = ConversationSourceStore.shared,
-         owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id }) {
+         owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
+         memo: ConversationSourceMemo? = nil) {
         self.fetch = fetch
         self.store = store
         self.owner = owner
+        self.memo = memo
+    }
+
+    /// Le modèle d'une vue qui (re)monte (#23181) : la dernière liste de la famille se sert AVANT le premier rendu ;
+    /// sans elle, le squelette — jamais « Rien de ce genre » le temps d'une lecture.
+    static func primed(family: MeeshySpaceFilter,
+                       store: any ConversationSourcePersisting = ConversationSourceStore.shared,
+                       owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
+                       memo: ConversationSourceMemo = .shared) -> ConversationSourceModel {
+        let model = ConversationSourceModel(store: store, owner: owner, memo: memo)
+        guard ConversationSourceQuery.searches(query: "", family: family) else { return model }
+        let key = owner().flatMap { $0.isEmpty ? nil : ConversationSourceKey(owner: $0, family: family, query: "") }
+        if let key, let kept = memo.items(for: key) {
+            model.phase = .loaded(kept)
+            model.servedKey = family.rawValue + "|"
+        } else {
+            model.phase = .initial
+        }
+        return model
     }
 
     func search(query: String, family: MeeshySpaceFilter, debounced: Bool) async {
@@ -113,8 +167,15 @@ final class ConversationSourceModel: ObservableObject {
         requestedKey = key
         guard ConversationSourceQuery.searches(query: query, family: family) else { phase = .loaded([]); servedKey = nil; return }
         let sameFamily = servedKey?.hasPrefix(family.rawValue + "|") ?? false
-        if phase.items.isEmpty || !sameFamily { phase = .initial }
         let cacheKey = owner().flatMap { $0.isEmpty ? nil : ConversationSourceKey(owner: $0, family: family, query: needle) }
+        if phase.items.isEmpty || !sameFamily {
+            if let cacheKey, let kept = memo?.items(for: cacheKey) {
+                phase = .loaded(kept)
+                servedKey = key
+            } else {
+                phase = .initial
+            }
+        }
         if let cacheKey, await serveCache(cacheKey, answering: key) == .fresh { return }
         if debounced, !(await cancellableSleep(for: .milliseconds(300))) { return }
         await revalidate(query: query, family: family, key: key, cacheKey: cacheKey)
@@ -129,10 +190,12 @@ final class ConversationSourceModel: ObservableObject {
         case .fresh(let items, _) where !items.isEmpty:
             phase = .loaded(items)
             servedKey = key
+            memo?.keep(items, for: cacheKey)
             return .fresh
         case .stale(let items, _) where !items.isEmpty:
             phase = .loaded(items)
             servedKey = key
+            memo?.keep(items, for: cacheKey)
             return .other
         case .fresh, .stale, .expired, .empty:
             return .other
@@ -147,6 +210,8 @@ final class ConversationSourceModel: ObservableObject {
         phase = next
         guard case .loaded(let served) = next else { return }
         servedKey = key
-        if let cacheKey { await store.save(served, for: cacheKey) }
+        guard let cacheKey else { return }
+        memo?.keep(served, for: cacheKey)
+        await store.save(served, for: cacheKey)
     }
 }

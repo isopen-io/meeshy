@@ -87,6 +87,13 @@ const SANS_ECOUTEUR: readonly {
       'call:translation-response',
     ],
   },
+  {
+    raison:
+      "« Tu es où ? » (#23175) : le client iOS émet `location:ask` et `location:ask-answer`, et retombe sur "
+      + "REST quand l'accusé ne vient pas. L'écouteur est le lot passerelle #23174, qui doit sortir ces deux "
+      + "noms d'ici en les écoutant.",
+    events: ['location:ask', 'location:ask-answer'],
+  },
 ];
 
 /**

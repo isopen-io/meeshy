@@ -83,11 +83,16 @@ if [ -n "$misplaced" ]; then
     status=1
 fi
 
-# 3. #22695 — le client OPAQUE local (`scripts/kernel-local.sh`) ne s'inscrit
-#    que dans un projet régénéré sur le poste : un pbxproj committé qui le
-#    référence pointe un XCFramework ignoré par git, et la CI ne le trouve pas.
-if grep -Eq 'packages/KernelOpaque|productName = KernelOpaque;' "$PBXPROJ"; then
-    echo "check_pbxproj_consistency: le pbxproj committé référence KernelOpaque (build local) — rejouer « bash apps/ios/scripts/kernel-local.sh off » avant de committer" >&2
+# 3. #22869 — le client OPAQUE du Kernel est EMBARQUÉ : le pbxproj committé
+#    référence le paquet KernelOpaque (release publiée, somme vérifiée). Mais il
+#    ne porte jamais la condition KERNEL_LOCAL, que seule la recette locale
+#    (`scripts/kernel-local.sh on`, #22695) pose pour un XCFramework du poste.
+if ! grep -q 'productName = KernelOpaque;' "$PBXPROJ"; then
+    echo "check_pbxproj_consistency: le pbxproj committé ne référence pas KernelOpaque — le Kernel serait absent de l'app (#22869) ; régénérer par xcodegen" >&2
+    status=1
+fi
+if grep -qw 'KERNEL_LOCAL' "$PBXPROJ"; then
+    echo "check_pbxproj_consistency: le pbxproj committé porte KERNEL_LOCAL (recette locale) — rejouer « bash apps/ios/scripts/kernel-local.sh off » avant de committer" >&2
     status=1
 fi
 

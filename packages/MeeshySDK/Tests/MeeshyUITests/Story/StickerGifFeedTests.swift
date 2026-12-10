@@ -38,8 +38,8 @@ struct StickerGifFeedTests {
         }
     }
 
-    private func shelf(_ provider: Provider, endToEnd: Bool = false, picked: @escaping (KlipyMedia) -> Void = { _ in }) -> StickerGifShelf {
-        StickerGifShelf(search: provider, endToEnd: endToEnd, onPick: picked)
+    private func shelf(_ provider: Provider, picked: @escaping (KlipyMedia) -> Void = { _ in }) -> StickerGifShelf {
+        StickerGifShelf(search: provider, onPick: picked)
     }
 
     @Test("sans requête, la puce montre les tendances de KLIPY")
@@ -104,11 +104,23 @@ struct StickerGifFeedTests {
         #expect(shared.first?.1 == "chat")
     }
 
-    @Test("dans une conversation chiffrée de bout en bout, la puce dit que KLIPY verra l'adresse IP")
-    func endToEndNotice() {
-        let provider = Provider()
-        #expect(shelf(provider, endToEnd: true).privacyNotice != nil)
-        #expect(shelf(provider, endToEnd: false).privacyNotice == nil)
+    @Test("la puce ne porte aucun avertissement d'adresse IP : les conditions d'utilisation le disent (#23190)")
+    func noInAppIPNotice() throws {
+        let story = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("../Sources/MeeshyUI").standardized
+        let sources = try ["Story/StickerGifShelf.swift", "Story/StickerGifContent.swift"].map {
+            try String(contentsOf: story.appendingPathComponent($0), encoding: .utf8)
+        }
+        for source in sources {
+            #expect(!source.contains("privacyNotice"))
+            #expect(!source.contains("sticker.gif.e2ee.notice"))
+            #expect(!source.contains("endToEnd"))
+        }
+        let catalogue = try String(contentsOf: story.appendingPathComponent("Resources/Localizable.xcstrings"), encoding: .utf8)
+        #expect(!catalogue.contains("\"sticker.gif.e2ee.notice\""))
+        #expect(catalogue.contains("\"sticker.gif.poweredBy\""))
+        #expect(sources[1].contains("sticker.gif.poweredBy"))
     }
 
     @Test("l'invite de recherche est celle que KLIPY exige")

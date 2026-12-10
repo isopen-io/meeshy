@@ -122,5 +122,19 @@ attendre "KERNEL_LOCAL sans DEBUG (Release, archive) ⇒ #error" refusé "$(comp
 attendre "KERNEL_LOCAL en Debug ⇒ aucun #error" passé "$(compiler -DKERNEL_LOCAL -DDEBUG)"
 attendre "projet committé, Release ⇒ aucun #error" passé "$(compiler)"
 
+# #22869 — le paquet est lié par le projet committé : un `.local` présent prime
+# sur la release, même sans KERNEL_LOCAL. Package.swift pose alors
+# KERNEL_OPAQUE_LOCAL_FFI en Release, et le paquet lui-même refuse.
+garde_paquet=../../packages/KernelOpaque/Sources/KernelOpaque/KernelOpaqueLocalFFIGuard.swift
+compiler_paquet() {
+    local diagnostics
+    diagnostics=$("${swiftc_cmd[@]}" -typecheck "$garde_paquet" "$@" 2>&1 || true)
+    case "$diagnostics" in *"error: Client OPAQUE du poste"*) echo refusé ;; *) echo passé ;; esac
+}
+attendre "paquet : .local en Release (archive Xcode) ⇒ #error" refusé "$(compiler_paquet -DKERNEL_OPAQUE_LOCAL_FFI)"
+attendre "paquet : release publiée ⇒ aucun #error" passé "$(compiler_paquet)"
+manifeste=$(grep -c 'define("KERNEL_OPAQUE_LOCAL_FFI", .when(configuration: .release))' ../../packages/KernelOpaque/Package.swift || true)
+attendre "Package.swift pose KERNEL_OPAQUE_LOCAL_FFI en Release quand .local existe" oui "$([ "${manifeste:-0}" -gt 0 ] && echo oui || echo non)"
+
 [ "$echec" -eq 0 ] && echo "check_kernel_local_refusal: invariants verts." || echo "check_kernel_local_refusal: ÉCHEC" >&2
 exit "$echec"

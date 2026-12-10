@@ -180,8 +180,9 @@ settings:
 # committed pbxproj before XcodeGen owned generation.
 # On-device speech recognition uses Apple's Speech framework (no third-party
 # dep) — WhisperKit was linked but never imported, removed 2026-07-10.
-# #22695 — le client OPAQUE local du Kernel (scripts/kernel-local.sh) ; absent
-# sans MEESHY_KERNEL_LOCAL=true, et le projet committé ne le porte jamais.
+# #22695 — la recette LOCALE du Kernel (scripts/kernel-local.sh) pose la
+# condition KERNEL_LOCAL ; sans MEESHY_KERNEL_LOCAL=true, le projet committé ne
+# la porte jamais. Le paquet KernelOpaque, lui, est toujours référencé (#22869).
 include:
   - path: project.kernel-local.yml
     enable: ${MEESHY_KERNEL_LOCAL}
@@ -192,6 +193,10 @@ packages:
     from: 12.12.1
   MeeshySDK:
     path: ../../packages/MeeshySDK
+  # #22869 — le client OPAQUE du Kernel (Rust opaque-ke via UniFFI) : le
+  # XCFramework de la release publiée, vérifié par sa somme de contrôle.
+  KernelOpaque:
+    path: ../../packages/KernelOpaque
 
 targets:
   # G7 (2026-07-20) — FirebaseMessaging was removed from the Meeshy target's
@@ -328,6 +333,7 @@ targets:
       # #12536 — l'E2EE libsignal : l'app et l'extension de notification seules.
       - package: MeeshySDK
         product: MeeshyE2EE
+      - package: KernelOpaque
       - package: Firebase
         product: FirebaseCore
       - package: Firebase

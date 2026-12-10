@@ -86,7 +86,7 @@ nonisolated struct ComposerAddPanelSeed: Equatable, Sendable {
     /// Le filtre de la grille des médias : celui que l'utilisateur a touché,
     /// sinon celui que la graine pose à l'ouverture (le réel : ses vidéos).
     func mediaFilter(chosen: RecentMediaFilter?) -> RecentMediaFilter {
-        chosen ?? RecentMediaFilter.initial(initialFilters[.recents])
+        chosen ?? RecentMediaFilter.initial(initialFilters[.gallery])
     }
 
     /// **L'offre de la barre, projetée de la graine.**
@@ -135,7 +135,7 @@ nonisolated extension ComposerAddPanelSeed {
         if PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest) {
             kinds.insert(.poll)
         }
-        return ComposerAddPanelSeed(destination: .conversation, accepts: kinds, initialTab: .recents,
+        return ComposerAddPanelSeed(destination: .conversation, accepts: kinds, initialTab: .gallery,
                                     selection: .multiple(limit: 10), isGuest: isGuest,
                                     isEndToEnd: endToEndRefusal != nil)
     }
@@ -143,7 +143,7 @@ nonisolated extension ComposerAddPanelSeed {
     /// **Le commentaire** : médias, fichiers, sticker, position, emoji.
     static let comment = ComposerAddPanelSeed(
         destination: .comment, accepts: [.photo, .video, .document, .audio, .sticker, .location, .emoji],
-        initialTab: .recents, selection: .multiple(limit: MAX_POST_MEDIA))
+        initialTab: .gallery, selection: .multiple(limit: MAX_POST_MEDIA))
 
     /// **La réponse à un média** : le texte seul, sans (+).
     static let mediaReply = ComposerAddPanelSeed(destination: .conversation, accepts: [], initialTab: nil,
@@ -159,8 +159,8 @@ nonisolated extension ComposerAddPanelSeed {
                                                   selection: .multiple(limit: MAX_POST_MEDIA))
 
     /// **Le réel** : la grille des récents s'ouvre sur ses vidéos.
-    static let reel = ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: .recents,
-                                           initialFilters: [.recents: RecentMediaFilter.videos.rawValue],
+    static let reel = ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: .gallery,
+                                           initialFilters: [.gallery: RecentMediaFilter.videos.rawValue],
                                            selection: .multiple(limit: 10))
 
     /// **Le message rapide d'une fiche** : photos, vidéos, fichiers et emoji.

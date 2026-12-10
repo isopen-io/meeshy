@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STICKER_INSTANT_DATA,
   STICKER_KINDS,
+  STICKER_LIVE_INSTANT_DATA,
   stickerKindOf,
   type StickerCatalogueCore,
   type StickerCatalogueEntry,
@@ -29,13 +30,28 @@ describe('le type d’un sticker', () => {
     expect(stickerKindOf(entry())).toBe('normal');
   });
 
-  it('un sticker qui porte une donnée d’Instant est instant, quel que soit son pack', () => {
-    expect(stickerKindOf(entry({ d: 'heure' }))).toBe('instant');
-    expect(stickerKindOf(entry({ d: 'reference' }))).toBe('instant');
+  it('un Mee ou un Meo dont la donnée remplit un emplacement est instant : il capture une valeur du moment', () => {
+    STICKER_LIVE_INSTANT_DATA.forEach((d) => {
+      expect(stickerKindOf(entry({ f: 'mee', id: 'mee.x', r: 'mee', d }))).toBe('instant');
+      expect(stickerKindOf(entry({ f: 'meo', id: 'meo.x', r: 'mee', d }))).toBe('instant');
+    });
   });
 
-  it('un sticker du pack des Instants est instant même sans donnée déclarée', () => {
-    expect(stickerKindOf(entry({ f: 'meeshy-instants', id: 'instants.x' }))).toBe('instant');
+  it('les données redessinées sont l’heure, le lieu, la météo et le message — les emplacements de Mee', () => {
+    expect([...STICKER_LIVE_INSTANT_DATA]).toEqual(['heure', 'lieu', 'meteo', 'texte']);
+  });
+
+  it('un dessin fixe reste normal même s’il déclare une donnée ou vit dans le pack des Instants : rien ne s’y écrit', () => {
+    expect(stickerKindOf(entry({ d: 'heure' }))).toBe('normal');
+    expect(stickerKindOf(entry({ d: 'reference' }))).toBe('normal');
+    expect(stickerKindOf(entry({ f: 'meeshy-instants', id: 'instants.x', d: 'combinaison' }))).toBe('normal');
+    expect(stickerKindOf(entry({ f: 'meeshy-instants', id: 'instants.x' }))).toBe('normal');
+  });
+
+  it('un Mee dont la donnée n’a aucun emplacement redessiné reste normal', () => {
+    (['date', 'saison', 'batterie', 'appareil', 'jeu', 'evenement', 'combinaison'] as const).forEach((d) => {
+      expect(stickerKindOf(entry({ f: 'mee', id: 'mee.x', r: 'mee', d }))).toBe('normal');
+    });
   });
 
   it('une moitié ou une fusion de duo est duo', () => {
@@ -46,6 +62,7 @@ describe('le type d’un sticker', () => {
   it('une moitié de duo qui porte aussi une donnée d’Instant reste duo : sa moitié ne vit qu’avec l’autre', () => {
     expect(stickerKindOf(entry({ d: 'heure', u: { key: 'decalage', role: 'a' } }))).toBe('duo');
     expect(stickerKindOf(entry({ f: 'meeshy-instants', u: { key: 'decalage', role: 'fusion' } }))).toBe('duo');
+    expect(stickerKindOf(entry({ f: 'mee', r: 'mee', d: 'heure', u: { key: 'decalage', role: 'a' } }))).toBe('duo');
   });
 
   it('un Mee & Meo est UN sticker : normal, comme Mee seule ou Meo seul — seul un sticker qui se combine est duo', () => {
@@ -60,6 +77,9 @@ describe('le type d’un sticker', () => {
     ) as StickerCatalogueCore;
     const kinds = new Set(core.stickers.map(stickerKindOf));
     expect([...kinds].sort()).toEqual(['duo', 'instant', 'normal']);
+    const instants = core.stickers.filter((sticker) => stickerKindOf(sticker) === 'instant');
+    expect(instants.every((sticker) => sticker.r === 'mee')).toBe(true);
+    expect(instants.some((sticker) => sticker.f === 'meeshy-instants')).toBe(false);
   });
 });
 
@@ -100,8 +120,10 @@ describe('le miroir Swift ne peut pas diverger', () => {
     expect(casesOf('StickerInstantData')).toEqual([...STICKER_INSTANT_DATA]);
   });
 
-  it('le pack qui fait un instant est le même des deux côtés, et aucun pack ne fait un duo', () => {
-    expect(swift).toContain('static let instants = "meeshy-instants"');
+  it('les données vivantes sont les mêmes des deux côtés, et aucun pack ne fait un type', () => {
+    const live = swift.match(/var isLive: Bool \{[\s\S]*?case ([^:]+): true/)?.[1] ?? '';
+    expect(live.split(',').map((name) => name.trim().replace(/^\./, ''))).toEqual([...STICKER_LIVE_INSTANT_DATA]);
+    expect(swift).not.toContain('meeshy-instants');
     expect(swift).not.toContain('mee-et-meo');
   });
 });

@@ -32,6 +32,8 @@ struct SourcesSheet: View {
     @Environment(\.composerMeeshyFilter) private var meeshyFilter
     /// La porte de l'hôte (#23118) : « Parcourir les fichiers » ouvre son sélecteur, jamais un second.
     @Environment(\.composerPanelDoor) private var panelDoor
+    /// Les liens de la conversation (#23205), servis par l'hôte qui en tient une ; absents, la puce n'a pas de page.
+    @Environment(\.composerConversationLinks) private var conversationLinks
 
     private var hasKernelClient: Bool { KernelOpaqueProvider.isEmbedded }
 
@@ -73,6 +75,14 @@ struct SourcesSheet: View {
 
     /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille.
     @ViewBuilder private func spaceContent(_ filter: MeeshySpaceFilter) -> some View {
+        if filter == .links {
+            if let conversationLinks { ComposerLinksPage(links: conversationLinks) }
+        } else {
+            sourceContent(filter)
+        }
+    }
+
+    @ViewBuilder private func sourceContent(_ filter: MeeshySpaceFilter) -> some View {
         switch filter.source {
         case .scenes: SceneSourceView(onPick: delivery.files, exits: exits, kinds: filter.sceneKinds, layout: .sections,
                                       kernelVerdict: kernelVerdict, hasKernelClient: hasKernelClient)

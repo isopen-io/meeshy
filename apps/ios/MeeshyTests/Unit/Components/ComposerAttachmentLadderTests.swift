@@ -68,22 +68,30 @@ final class ComposerAttachmentLadderTests: XCTestCase {
                                              isGuest: isGuest)
     }
 
-    func test_tabs_conversation_servesTheNineTabs() {
-        XCTAssertEqual(tabs(conversation()), ComposerDrawerTab.allCases)
+    /// #23181 : Récents (premier) et Emoji (dernier) ne sont plus servis — leur suivi continue
+    /// (`RecentEmojiStore`, `StickerUsageStore`…) ; Meeshy vient juste après la Galerie.
+    func test_tabs_conversation_servesSevenTabs_galleryThenMeeshy_neitherRecentsNorEmoji() {
+        XCTAssertEqual(tabs(conversation()), [.gallery, .meeshy, .stickers, .poll, .location, .contact, .kernel])
+    }
+
+    func test_tabs_neverServeRecentsNorEmoji_whateverTheOffer() {
+        let everything = makeOffer(recentMediaStrip: true)
+        XCTAssertFalse(tabs(everything).contains(.recents))
+        XCTAssertFalse(tabs(everything).contains(.emoji))
     }
 
     /// Conversation chiffrée de bout en bout : aucune pièce, aucun lieu, aucun
     /// sticker ne se chiffre encore, et le sondage y est refusé. Reste l'emoji,
     /// qui écrit dans le champ.
-    func test_tabs_endToEndConversation_servesEmojiOnly() {
-        XCTAssertEqual(tabs(conversation(refusal: .contentUnsealable)), [.emoji])
+    func test_tabs_endToEndConversation_servesNothing() {
+        XCTAssertEqual(tabs(conversation(refusal: .contentUnsealable)), [])
     }
 
     /// Invité d'un lien qui ne laisse passer que du texte et du son : le
     /// sélecteur de fichiers et l'emoji, rien d'autre.
     func test_tabs_restrictedGuest_servesFilesAndEmoji() {
         let worldWide = GuestAttachmentAllowance(kinds: [.text, .audio])
-        XCTAssertEqual(tabs(conversation(allowance: worldWide, isGuest: true)), [.meeshy, .emoji])
+        XCTAssertEqual(tabs(conversation(allowance: worldWide, isGuest: true)), [.meeshy])
     }
 
     /// Invité d'un lien sans restriction : tout sauf le Kernel, qui est celui
@@ -91,7 +99,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// Sondage »). L'onglet Meeshy lui sert ses fichiers, sans l'espace.
     func test_tabs_unrestrictedGuest_servesAllButPollAndKernel() {
         XCTAssertEqual(tabs(conversation(isGuest: true)),
-                       [.recents, .gallery, .meeshy, .stickers, .location, .contact, .emoji])
+                       [.gallery, .meeshy, .stickers, .location, .contact])
     }
 
     /// Fil de commentaires (`FeedCommentsSheet`) : la bande des récents, la
@@ -99,19 +107,19 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// contact, ni sondage, ni espace Meeshy.
     func test_tabs_comments_servesRecentsGalleryFilesStickersLocationEmoji() {
         let comments = makeOffer(recentMediaStrip: true, sources: false, contact: false, poll: false, kernel: false)
-        XCTAssertEqual(tabs(comments), [.recents, .gallery, .meeshy, .stickers, .location, .emoji])
+        XCTAssertEqual(tabs(comments), [.gallery, .meeshy, .stickers, .location])
     }
 
     /// Story : la photothèque sans bande, le fichier, la position, l'emoji.
     func test_tabs_story_servesGalleryFilesLocationEmoji() {
         let story = makeOffer(sources: false, contact: false, poll: false, sticker: false, kernel: false)
-        XCTAssertEqual(tabs(story), [.gallery, .meeshy, .location, .emoji])
+        XCTAssertEqual(tabs(story), [.gallery, .meeshy, .location])
     }
 
     /// Profil : la photothèque sans bande, le fichier, l'emoji.
     func test_tabs_profile_servesGalleryFilesEmoji() {
         let profile = makeOffer(sources: false, contact: false, poll: false, location: false, sticker: false, kernel: false)
-        XCTAssertEqual(tabs(profile), [.gallery, .meeshy, .emoji])
+        XCTAssertEqual(tabs(profile), [.gallery, .meeshy])
     }
 
     func test_tabs_noDoorOpen_isEmpty() {
@@ -125,13 +133,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tabs_eachClosedDoor_removesItsTabOnly() {
         let open = makeOffer(recentMediaStrip: true)
         let cases: [(ComposerAttachmentOffer, ComposerDrawerTab)] = [
-            (makeOffer(recentMediaStrip: false), .recents),
             (makeOffer(recentMediaStrip: true, file: false, sources: false), .meeshy),
             (makeOffer(recentMediaStrip: true, sticker: false), .stickers),
             (makeOffer(recentMediaStrip: true, poll: false), .poll),
             (makeOffer(recentMediaStrip: true, location: false), .location),
             (makeOffer(recentMediaStrip: true, contact: false), .contact),
-            (makeOffer(recentMediaStrip: true, emoji: false), .emoji),
             (makeOffer(recentMediaStrip: true, kernel: false), .kernel)
         ]
         for (offer, removed) in cases {
@@ -196,6 +202,44 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tabs_kernel_lastWhenServed_absentOtherwise() {
         XCTAssertEqual(tabs(makeOffer()).last, .kernel)
         XCTAssertFalse(tabs(makeOffer(sources: true, kernel: false)).contains(.kernel))
+    }
+
+    /// #23181 — l'onglet My Kernel est servi dès que le serveur SERT le Kernel et que le build embarque
+    /// le client, configuré ou non : non configuré, sa page ouvre le parcours de création existant.
+    func test_kernelTab_isServed_onlyByAServingServerAndAnEmbeddedClient() {
+        XCTAssertTrue(ComposerKernelTab.isServed(servedInline: true, hasClient: true, verdict: .served))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: true, hasClient: true, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: true, hasClient: true, verdict: .absent))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: true, hasClient: false, verdict: .served))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: false, hasClient: true, verdict: .served))
+    }
+
+    /// #23181 — un verdict INCONNU ne cache plus l'onglet pour toujours : l'ouverture du panneau lit le
+    /// statut, une fois, et seulement là où l'onglet pourrait exister (ni invité, ni chiffré, ni sans client).
+    func test_kernelTab_readsTheStatusOnOpen_onlyWhenTheVerdictIsUnknownAndTheTabCouldExist() {
+        XCTAssertTrue(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: true, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: true, verdict: .served))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: true, verdict: .absent))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: false, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: false, servedInline: true, hasClient: true, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: false, hasClient: true, verdict: .unknown))
+    }
+
+    /// #23181 — servi, le Kernel ferme TOUJOURS la rangée, quels que soient les autres onglets.
+    func test_kernelTab_closesTheRow_whateverTheOtherDoors() {
+        let offers = [makeOffer(), makeOffer(contact: false, poll: false, location: false),
+                      makeOffer(file: false, sticker: false), makeOffer(recentMediaStrip: true, emoji: false)]
+        offers.forEach { XCTAssertEqual(tabs($0).last, .kernel) }
+    }
+
+    /// #23181 — le verdict du Kernel est lu à l'ouverture du panneau : le sticker de la barre, qui bascule un
+    /// panneau déjà ouvert sur Stickers, le garde — sans quoi l'onglet My Kernel disparaîtrait sous le doigt.
+    @MainActor
+    func test_kernelVerdict_survivesTheStickerSwitch_andStartsUnknown() {
+        XCTAssertEqual(ComposerDrawerSelection().kernelVerdict, .unknown)
+        var open = ComposerDrawerSelection()
+        open.kernelVerdict = .served
+        XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: open).kernelVerdict, .served)
     }
 
     /// Un seul onglet Meeshy : plus de jumeau « Fichiers ».

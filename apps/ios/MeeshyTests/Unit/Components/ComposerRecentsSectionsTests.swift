@@ -241,24 +241,21 @@ final class ComposerRecentsSectionsTests: XCTestCase {
         XCTAssertEqual(chosen, .some(.images))
     }
 
-    /// Sans sections (la feuille d'une scène), Récents reste la grille des médias.
+    /// Les puces des médias se posent sur la Galerie ; Récents n'est plus servi (#23181).
     @MainActor
-    func test_filters_withoutSectors_recentsKeepTheMediaChips() {
+    func test_filters_mediaChips_liveOnTheGallery() {
         var wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
         wiring.onMediaFilter = { _ in }
-        let filters = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents, .gallery], wiring: wiring, stickers: nil)
-        XCTAssertEqual(filters[.recents]?.chips.map(\.id), ["all", "favorites", "videos", "images"])
-        XCTAssertNil(filters[.gallery])
+        let filters = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.gallery], wiring: wiring, stickers: nil)
+        XCTAssertEqual(filters[.gallery]?.chips.map(\.id), ["all", "favorites", "videos", "images"])
+        XCTAssertNil(filters[.recents])
     }
 
-    /// La Galerie montre la grille en ligne seulement quand Récents est en sections.
+    /// La grille des médias vit sur la Galerie dès que l'hôte l'alimente (#23181).
     @MainActor
-    func test_galleryIsGrid_onlyWhenRecentsAreSectionedAndTheGridIsWired() {
-        var wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
-        XCTAssertFalse(wiring.galleryIsGrid)
-        wiring.recents = ComposerRecentsWiring(sectors: [.images], focus: nil) { _ in }
+    func test_galleryIsGrid_wheneverTheHostWiresTheMediaGrid() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        XCTAssertEqual(wiring.galleryIsGrid, wiring.wired.recentMediaStrip)
         XCTAssertTrue(wiring.galleryIsGrid)
-        wiring.recents = ComposerRecentsWiring(sectors: [.stickers], focus: nil) { _ in }
-        XCTAssertFalse(wiring.galleryIsGrid)
     }
 }

@@ -187,23 +187,19 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         )
     }
 
-    // MARK: - En-tête de la grille (décision 12 : « Sélectionner » reste)
+    // MARK: - En-tête de la grille (#23181 : plus de « Sélectionner » en haut, la barre reste pendant une sélection)
 
-    func test_header_notSelectingWithMediaShown_offersTheSelectButton() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: true), .selectButton)
-    }
-
-    func test_header_notSelectingWithoutMedia_showsNothing() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: false), .none)
+    func test_header_notSelecting_showsNothingAboveTheGrid() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false), .none)
     }
 
     func test_header_selecting_showsTheSelectionBar() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, gridShown: true), .selectionBar)
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true), .selectionBar)
     }
 
     func test_header_sheetConfirmedByHostVerb_showsNothing() {
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: true, gridShown: true), .none)
-        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: false, gridShown: true), .none)
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: true), .none)
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: false), .none)
     }
 
     // MARK: - Croix de la zone d'attachement (cible 44 pt, hors de la face)
@@ -368,36 +364,35 @@ final class RecentMediaBadgeTests: XCTestCase {
 @MainActor
 final class RecentMediaHeaderAndRemoveTargetRenderTests: XCTestCase {
 
-    /// Décision 12 : l'en-tête que la grille monte rend « Sélectionner » pour
-    /// une Galerie en conversation, accès accordé et médias montrés — la loi
-    /// ET la vue qui la rend, pas le bouton seul.
-    func test_headerBar_conversationGalleryWithMedia_rendersTheSelectButton() throws {
-        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false, gridShown: true)
+    /// #23181 : hors sélection, la grille n'a plus rien au-dessus d'elle — ni « Sélectionner », ni barre.
+    func test_headerBar_conversationGalleryWithMedia_rendersNothingAboveTheGrid() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false)
         let screen = RenderedScreen(
             VStack {
-                RecentMediaStripHeaderBar(header: header, accentColor: "6366F1", horizontalPadding: 12, onSelect: {},
-                                          selectionBar: { Text("barre") })
+                RecentMediaStripHeaderBar(header: header, selectionBar: { Text("barre de sélection") })
+                Text("grille")
                 Spacer()
             },
             size: CGSize(width: 402, height: 200), hostSafeArea: false)
         defer { screen.dismount() }
 
-        XCTAssertNotNil(screen.frame(of: RecentMediaSelectButton.identifier, borne: 5), "« Sélectionner » absent : \(screen.identifiers)")
+        XCTAssertTrue(screen.says("grille"))
+        XCTAssertFalse(screen.says("barre de sélection"))
+        XCTAssertFalse(screen.says("Sélectionner"), "« Sélectionner » ne coiffe plus la grille : \(screen.identifiers)")
     }
 
     func test_headerBar_selecting_rendersTheSelectionBarInstead() throws {
-        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true, gridShown: true)
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true)
         let screen = RenderedScreen(
             VStack {
-                RecentMediaStripHeaderBar(header: header, accentColor: "6366F1", horizontalPadding: 12, onSelect: {},
-                                          selectionBar: { Text("barre de sélection") })
+                RecentMediaStripHeaderBar(header: header, selectionBar: { Text("barre de sélection") })
                 Spacer()
             },
             size: CGSize(width: 402, height: 200), hostSafeArea: false)
         defer { screen.dismount() }
 
-        XCTAssertTrue(screen.says("barre de sélection"))
-        XCTAssertNil(screen.node(RecentMediaSelectButton.identifier))
+        XCTAssertTrue(screen.says("barre de sélection"), "une sélection garde sa barre (Annuler · Kernel · Ajouter)")
+        XCTAssertFalse(screen.says("Sélectionner"))
     }
 
     func test_removeBadge_rendered_sitsExactlyOnItsTargetBox() throws {

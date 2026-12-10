@@ -231,7 +231,7 @@ extension ConversationViewModel {
         await stageOptimistic(outgoing, context: context)
         guard !sealer.requiresSeal else { return await sendSealed(outgoing, context: context, sealer: sealer) }
         let payload = prepareUpload(outgoing, context: context)
-        markDeparture()
+        markDeparture(outgoing)
         let outcome: Result<SentMessageReceipt, any Error>
         do {
             outcome = .success(try await HybridTextRoute(viewModel: self, sealer: sealer).emit(outgoing, plain: payload, context: context))
@@ -250,10 +250,9 @@ extension ConversationViewModel {
         return nil
     }
 
-    /// Le geste du jour (#5902) et la flamme : seulement pour un message qui PART, donc après le scellement (#11379).
-    private func markDeparture() {
-        StreakActivityMark.marquer()
-        HeaderFlameReplay.messageSent(in: conversationId)
+    /// Le geste du jour (#5902), la flamme et les récents (#23181) : seulement pour un message qui PART, donc après le scellement (#11379).
+    private func markDeparture(_ outgoing: OutgoingMessage) {
+        MessageDeparture().mark(outgoing, in: conversationId)
     }
 
     private func composedLanguage(of outgoing: OutgoingMessage) -> String {
@@ -291,7 +290,7 @@ extension ConversationViewModel {
         if let refusal = sealer.offlineRefusal(for: outgoing) {
             return .failure(await sealer.refuse(refusal, localId: clientMessageId.rawValue, coordinator: sendCoordinator))
         }
-        markDeparture()
+        markDeparture(outgoing)
         return await sendCoordinator.enqueueOffline(outgoing, clientMessageId: clientMessageId, intent: intent)
     }
 
@@ -328,7 +327,7 @@ extension ConversationViewModel {
     /// repli socket ni file hors ligne — jamais de clair.
     func sendSealed(_ outgoing: OutgoingMessage, context: SendAttemptContext, sealer: EndToEndSendSealer) async -> Result<SentMessageReceipt, SendFailure> {
         await sealer.send(outgoing, context: context, wireEffectFlags: wireEffectFlags(context.intent), coordinator: sendCoordinator, hooks: EndToEndSendHooks(
-            departed: { [weak self] in self?.markDeparture() },
+            departed: { [weak self] in self?.markDeparture(outgoing) },
             emit: { [weak self] payload in
                 guard let self else { throw CancellationError() }
                 return try await self.sendCoordinator.emit(outgoing, payload: payload, context: context, socketFirst: false)

@@ -120,16 +120,20 @@ final class MeeshySpaceSelectionTests: XCTestCase {
         XCTAssertEqual(model.phase.items.map(\.id), ["r"])
     }
 
+    /// Rouvert APRÈS la fenêtre de fraîcheur (#23181) : le cache d'abord, puis la relecture.
     @MainActor
     func test_reopeningAChip_servesTheCacheBeforeTheNetwork() async throws {
         let story = try media("s", post: "ps")
         let cache = SceneMediaCache()
         let gate = SceneFetchGate()
-        let first = SceneSourceModel(fetch: { kind, _ in try await gate.serve(kind) }, cache: cache, owner: { "me" })
+        let opened = Date(timeIntervalSince1970: 50_000)
+        let fetch: SceneSourceModel.PageFetch = { kind, _, _ in (try await gate.serve(kind), nil) }
+        let first = SceneSourceModel(page: fetch, cache: cache, owner: { "me" }, now: { opened })
         await gate.release(.story, with: [story])
         await first.show([.story])
 
-        let reopened = SceneSourceModel(fetch: { kind, _ in try await gate.serve(kind) }, cache: cache, owner: { "me" })
+        let reopened = SceneSourceModel(page: fetch, cache: cache, owner: { "me" },
+                                        now: { opened.addingTimeInterval(SourcesFreshness.window + 1) })
         let refresh = Task { await reopened.show([.story]) }
         await gate.waitUntilAsked(.story, count: 2)
         XCTAssertEqual(reopened.phase.items.map(\.id), ["s"], "le cache se sert avant la relecture, sans squelette")

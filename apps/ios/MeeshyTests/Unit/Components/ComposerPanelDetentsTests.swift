@@ -170,4 +170,40 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(track.release(from: .compact, translation: -200, predicted: -220, in: phone()), .detent(.large))
         XCTAssertEqual(track, ComposerPanelHandleTrack())
     }
+
+    // MARK: - Le (+) ouvre à mi-hauteur, la poignée monte toute la zone à 90 % (#23181)
+
+    private func bar(window: CGFloat = 874, top: CGFloat = 62, bottom: CGFloat = 34, chrome: CGFloat = 60,
+                     keyboard: CGFloat = 336) -> ComposerPanelDetents {
+        ComposerPanelDetents.forComposer(lastKeyboardHeight: keyboard, contentFloor: 324, windowHeight: window,
+                                         safeAreaTop: top, safeAreaBottom: bottom, measuredChrome: chrome)
+    }
+
+    func test_forComposer_compactStaysTheKeyboard_forTheHandBackToTyping() {
+        XCTAssertEqual(bar().height(.compact), 336)
+    }
+
+    func test_forComposer_medium_isHalfTheViewport() {
+        XCTAssertEqual(bar().height(.medium), 437)
+    }
+
+    func test_forComposer_plusOpensAtMidHeight() {
+        XCTAssertEqual(bar().opening, .medium)
+    }
+
+    func test_forComposer_large_bringsTheWholeZoneTo90PercentOfTheViewport() {
+        let detents = bar(chrome: 60)
+        XCTAssertEqual(detents.height(.large) + 60, (874 * ComposerPanelDetents.largeZoneRatio).rounded(.down))
+    }
+
+    func test_forComposer_large_neverPushesTheBarUnderTheTopSafeArea() {
+        let detents = bar(top: 140, chrome: 100)
+        XCTAssertEqual(detents.height(.large), 874 - 140 - 100)
+    }
+
+    func test_forComposer_shortWindow_opensAtTheOnlyDetent() {
+        let landscape = bar(window: 400, top: 0, bottom: 21, chrome: 60, keyboard: 200)
+        XCTAssertEqual(landscape.opening, landscape.offered.contains(.medium) ? .medium : .compact)
+        XCTAssertGreaterThanOrEqual(landscape.height(landscape.opening), landscape.height(.compact))
+    }
 }
