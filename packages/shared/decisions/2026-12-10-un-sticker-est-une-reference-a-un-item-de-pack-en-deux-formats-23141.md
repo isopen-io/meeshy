@@ -1,6 +1,6 @@
 ## 2026-12-10 : Un sticker est une référence à un item de pack, dans l'un de deux formats (#23141)
 
-**Statut** : Proposé — à valider par le porteur avant le développement (milestone #336).
+**Statut** : Accepté par le porteur le 2026-12-10 (milestone #336) ; les quatre points ouverts sont tranchés aux §§ 4 et 8.
 
 **Contexte** : le relevé du 2026-12-09 compte SEPT identités de sticker concurrentes (`emoji`, gabarit nu, `mee.<id>`, `cat.<dossier>.<nom>`, `pack.<slug>.<clé>`, `stickerId` de « Mes stickers », rien pour KLIPY), cinq formats de fichier (PNG, APNG, GIF, SVG, `.lottie`) et un envoi qui téléverse une image PNG de 512 px à CHAQUE sticker. Le porteur a tranché le 2026-12-10 :
 - Mee, Meo et Mee & Meo sont des PACKS, pas des types ; « instant », « duo »… sont des choses qu'un pack contient.
@@ -53,6 +53,8 @@ type StickerRef = {
 
 - Chaque utilisateur a UN pack personnel, publié par lui, privé, slug `user`. La clé d'un item est formée des 32 premiers caractères de son empreinte : la référence ne contient aucun identifiant d'auteur, donc un sticker personnel transféré ne révèle pas son créateur.
 - **Un sticker du clavier (Genmoji, Memoji, sticker de Photos sur iOS ; `commitContent` sur Android) devient un item de ce pack** : converti en WebP, empreinte calculée par le client, actif téléversé UNE fois (la passerelle répond « déjà là » si l'empreinte existe), puis envoyé par référence. Le même Genmoji renvoyé dix fois ne téléverse rien après le premier envoi. Le HEIC d'origine reste sur l'iPhone pour qu'on puisse le recopier dans le clavier ; un « Copier » vers une autre app produit un PNG local, jamais stocké.
+- **Un Genmoji tapé au milieu d'une phrase part en message à part** (décision porteur du 2026-12-10) : le texte part en message texte, chaque sticker du clavier en message sticker par référence, dans l'ordre de la saisie. Aucune marque de position dans le texte.
+- L'inverse — retrouver les packs Meeshy dans le clavier du système, hors de Meeshy — est un lot séparé (#23186).
 - Un destinataire peut ajouter un sticker reçu à son propre pack : l'actif est le même (même empreinte), donc rien n'est retéléversé.
 
 ### 5. Le message
