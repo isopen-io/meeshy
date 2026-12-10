@@ -166,6 +166,7 @@ extension MeeshyApp {
             FriendshipCache.shared.clear()
         case .clearComposerRecents:
             ComposerRecentsUsage.purgeAll()
+            RecentUsageLedger.shared.purgeAll()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:
