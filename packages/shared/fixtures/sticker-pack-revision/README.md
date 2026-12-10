@@ -12,8 +12,8 @@ juge un manifeste avant de le publier, chaque client avant de l'afficher, par la
   `content-pack.ts`, `pack-publisher.ts`, `sticker-pack.ts` et `sticker-ref.ts` compris. Un miroir compare les
   siens à ceux-ci, par égalité : un plafond qui change change les vecteurs.
 - `assetMaxBytes` : le poids au plus d'une variante, par format (`STICKER_ASSET_MAX_BYTES`).
-- `text` : les plages de points de code, en hexadécimal, bornes comprises. `whitespace` : ce par quoi aucun
-  texte ne commence ni ne finit. `forbidden` : ce qu'aucun texte ne porte.
+- `text.whitespace` : les plages de points de code par lesquelles aucun texte ne commence ni ne finit, en
+  hexadécimal, bornes comprises.
 - `base` : un manifeste valide d'un pack de tiers, avec quatre items, deux formats et une combinaison.
 - `read` : `{ _label, input? | patch?, expected }`. Chaque refus n'y porte qu'une violation.
 - `order` : `{ _label, patch, expected }`, des manifestes à plusieurs violations, dites dans l'ordre fixe.
@@ -21,7 +21,8 @@ juge un manifeste avant de le publier, chaque client avant de l'afficher, par la
 - `assetPath` : `{ _label, variant, expected }`, l'adresse d'un actif.
 
 Les attendus sont **écrits à la main** d'après la définition ci-dessous, jamais obtenus en exécutant la loi
-TS.
+TS. Un caractère qui ne montre rien, ou qui retourne le texte (U+202E), y est écrit échappé (`\u202e`) : il
+se voit à la lecture du fichier.
 
 ## Rejouer un cas
 
@@ -60,9 +61,12 @@ modifiée par `patch`, opération par opération :
    - une combinaison : `key` (`STICKER_ITEM_KEY_PATTERN`, 32), puis `a`, `b` et `fusion`, des clés d'item.
      40 combinaisons au plus.
 2. **Un texte** (nom, description, titre, repli, mot-clé, nom d'éditeur, libellé et texte par défaut d'une
-   zone) fait de 1 à N unités UTF-16, ne commence ni ne finit par un point de code de `whitespace`, et ne
-   porte aucun point de code de `forbidden`. Rien ne le retouche : il est admis ou refusé. Un miroir Swift,
-   dont les chaînes ne portent pas de demi-paire de substitution, saute la dernière plage.
+   zone) suit la loi des textes d'une référence, celle d'un texte qui montre quelque chose
+   (`isFilledStickerText`, `fixtures/sticker-ref/` : au plus N unités UTF-16, aucun point de code de
+   `ranges.textForbidden`, une balise seulement dans un drapeau de `subdivisionFlags`, jamais fait des seuls
+   points de code de `ranges.textBlank`). Un manifeste ne publie ainsi aucun texte qu'une référence
+   refuserait, et un miroir reprend la fonction qu'il a déjà écrite pour elle. Le texte ne commence ni ne
+   finit, en plus, par un point de code de `text.whitespace`. Rien ne le retouche : il est admis ou refusé.
 3. **Les invariants**, dans cet ordre :
    - `reserved-slug` : un segment d'adresse de l'API ou un nom que prend la référence (`user`, `emoji`,
      `klipy`) ;
