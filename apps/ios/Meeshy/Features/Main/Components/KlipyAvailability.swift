@@ -36,7 +36,7 @@ final class KlipyAvailability: ObservableObject {
     }
 
     /// Ce que la vue à plat reçoit : le client et le choix. Aucun avertissement, chiffrée ou non : ce que
-    /// KLIPY reçoit est dit dans les conditions d'utilisation (décision porteur 2026-12-10, #23190).
+    /// KLIPY reçoit est dit dans les conditions d'utilisation (décision porteur, #23190).
     static func shelf(client: any KlipySearching, onPick: @escaping (KlipyMedia) -> Void) -> StickerGifShelf {
         StickerGifShelf(search: client, onPick: onPick)
     }
