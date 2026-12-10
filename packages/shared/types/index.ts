@@ -64,6 +64,8 @@ export * from './game-baseline.js';
 export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
+// La référence d'un sticker (#23141) : un item de pack, jamais une image
+export * from './sticker-ref.js';
 export * from './sticker-pack-asset.js';
 
 // Favori de message (#7377) — étoile personnelle, liste et paramètres

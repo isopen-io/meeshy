@@ -1,0 +1,66 @@
+{
+  "$format": {
+    "source": "écrits à la main d'après packages/shared/decisions/2026-12-10-un-sticker-est-une-reference-a-un-item-de-pack-en-deux-formats-23141.md — jamais générés en exécutant la loi TS",
+    "parse": "{ _label, input: valeur reçue, requireDigest: booléen, expected: StickerRef normalisé | null } — rejoué par web, iOS et Android",
+    "storedAsset": "{ _label, pack, expected: booléen } — le pack a-t-il un actif dans le magasin adressé de Meeshy (donc une empreinte obligatoire) ?",
+    "emojiKey": "{ _label, glyph, key } — la clé d'un emoji est la suite de ses points de code en hexadécimal minuscule, séparés par « - » ; rejouée dans les deux sens",
+    "emojiKeyRefused": "{ _label, glyph } — ce qui n'a pas de clé d'emoji (vide, trop long)"
+  },
+  "parse": [
+    { "_label": "un Mee envoyé par le client, sans empreinte", "input": { "pack": "mee", "key": "mee-coucou" }, "requireDigest": false, "expected": { "pack": "mee", "key": "mee-coucou" } },
+    { "_label": "un Mee relu sans empreinte est refusé : son actif ne serait pas figé", "input": { "pack": "mee", "key": "mee-coucou" }, "requireDigest": true, "expected": null },
+    { "_label": "un Mee relu avec son empreinte, normalisée en minuscules", "input": { "pack": "mee", "key": "mee-coucou", "sha256": "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789" }, "requireDigest": true, "expected": { "pack": "mee", "key": "mee-coucou", "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" } },
+    { "_label": "un Instant Mee est un item du pack mee à zones de texte", "input": { "pack": "mee", "key": "instant-soleil", "slots": { "temp": " 31° ", "vide": "  " } }, "requireDigest": false, "expected": { "pack": "mee", "key": "instant-soleil", "slots": { "temp": "31°" } } },
+    { "_label": "un duo est un item du pack mee-et-meo", "input": { "pack": "mee-et-meo", "key": "duo-on-danse" }, "requireDigest": false, "expected": { "pack": "mee-et-meo", "key": "duo-on-danse" } },
+    { "_label": "un gabarit est un item du pack meeshy-gabarits", "input": { "pack": "meeshy-gabarits", "key": "location.pill", "slots": { "place": "Paris" } }, "requireDigest": false, "expected": { "pack": "meeshy-gabarits", "key": "location.pill", "slots": { "place": "Paris" } } },
+    { "_label": "des textes tous vides ne laissent pas de clé slots", "input": { "pack": "mee", "key": "instant-soleil", "slots": { "temp": "   " } }, "requireDigest": false, "expected": { "pack": "mee", "key": "instant-soleil" } },
+    { "_label": "une clé de texte forgée refuse le sticker", "input": { "pack": "meeshy-gabarits", "key": "location.pill", "slots": { "Bad-Key": "x" } }, "requireDigest": false, "expected": null },
+    { "_label": "plus de trois zones refuse le sticker", "input": { "pack": "mee", "key": "instant-x", "slots": { "a": "1", "b": "2", "c": "3", "d": "4" } }, "requireDigest": false, "expected": null },
+    { "_label": "un texte de zone trop long refuse le sticker", "input": { "pack": "mee", "key": "instant-x", "slots": { "a": "0123456789012345678901234567890123456789012345678901234567890" } }, "requireDigest": false, "expected": null },
+    { "_label": "un texte de zone qui n'est pas une chaîne refuse le sticker", "input": { "pack": "mee", "key": "instant-x", "slots": { "a": 3 } }, "requireDigest": false, "expected": null },
+    { "_label": "un sticker d'un dossier du catalogue", "input": { "pack": "meeshy-fait-main", "key": "chat-qui-dort" }, "requireDigest": false, "expected": { "pack": "meeshy-fait-main", "key": "chat-qui-dort" } },
+    { "_label": "un emoji n'a pas d'actif, donc pas d'empreinte exigée", "input": { "pack": "emoji", "key": "1f600" }, "requireDigest": true, "expected": { "pack": "emoji", "key": "1f600" } },
+    { "_label": "un emoji porteur d'une empreinte la perd : rien ne la vérifierait", "input": { "pack": "emoji", "key": "1f600", "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" }, "requireDigest": false, "expected": { "pack": "emoji", "key": "1f600" } },
+    { "_label": "un emoji ne porte pas de textes", "input": { "pack": "emoji", "key": "1f600", "slots": { "a": "x" } }, "requireDigest": false, "expected": null },
+    { "_label": "une clé d'emoji qui n'est pas une suite de points de code est refusée", "input": { "pack": "emoji", "key": "smile" }, "requireDigest": false, "expected": null },
+    { "_label": "une clé d'emoji hors de l'Unicode est refusée", "input": { "pack": "emoji", "key": "110000" }, "requireDigest": false, "expected": null },
+    { "_label": "une clé d'emoji en majuscules est refusée : une seule écriture par emoji", "input": { "pack": "emoji", "key": "1F600" }, "requireDigest": false, "expected": null },
+    { "_label": "un sticker personnel : la clé est formée des 32 premiers caractères de l'empreinte", "input": { "pack": "user", "key": "abcdef0123456789abcdef0123456789", "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" }, "requireDigest": true, "expected": { "pack": "user", "key": "abcdef0123456789abcdef0123456789", "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" } },
+    { "_label": "un sticker personnel envoyé par le client, avant que la passerelle pose l'empreinte", "input": { "pack": "user", "key": "abcdef0123456789abcdef0123456789" }, "requireDigest": false, "expected": { "pack": "user", "key": "abcdef0123456789abcdef0123456789" } },
+    { "_label": "un sticker personnel dont la clé ne vient pas de l'empreinte est refusé", "input": { "pack": "user", "key": "00000000000000000000000000000000", "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" }, "requireDigest": true, "expected": null },
+    { "_label": "un sticker personnel dont la clé est un identifiant de compte est refusé", "input": { "pack": "user", "key": "65a1b2c3d4e5f6a7b8c9d0e1" }, "requireDigest": false, "expected": null },
+    { "_label": "KLIPY garde la casse de son identifiant et n'a pas d'actif chez Meeshy", "input": { "pack": "klipy", "key": "Xy7_Gif-12" }, "requireDigest": true, "expected": { "pack": "klipy", "key": "Xy7_Gif-12" } },
+    { "_label": "KLIPY ne porte pas de textes", "input": { "pack": "klipy", "key": "Xy7", "slots": { "a": "x" } }, "requireDigest": false, "expected": null },
+    { "_label": "un pack de tiers", "input": { "pack": "chats-mignons", "key": "miaou" }, "requireDigest": false, "expected": { "pack": "chats-mignons", "key": "miaou" } },
+    { "_label": "un slug de pack avec un point n'est pas un slug", "input": { "pack": "meeshy.mee", "key": "a" }, "requireDigest": false, "expected": null },
+    { "_label": "un slug de pack trop long est refusé", "input": { "pack": "un-slug-de-pack-beaucoup-trop-long", "key": "a" }, "requireDigest": false, "expected": null },
+    { "_label": "une clé qui remonte un dossier est refusée", "input": { "pack": "chats-mignons", "key": "../etc" }, "requireDigest": false, "expected": null },
+    { "_label": "une clé avec deux points consécutifs est refusée", "input": { "pack": "chats-mignons", "key": "a..b" }, "requireDigest": false, "expected": null },
+    { "_label": "une clé avec une barre est refusée", "input": { "pack": "chats-mignons", "key": "a/b" }, "requireDigest": false, "expected": null },
+    { "_label": "une clé vide est refusée", "input": { "pack": "chats-mignons", "key": "" }, "requireDigest": false, "expected": null },
+    { "_label": "une empreinte mal formée est refusée", "input": { "pack": "mee", "key": "mee-coucou", "sha256": "1234" }, "requireDigest": false, "expected": null },
+    { "_label": "les champs à côté du contrat ne passent pas", "input": { "pack": "mee", "key": "mee-coucou", "fileUrl": "https://evil.example/x.png", "animation": "pulse" }, "requireDigest": false, "expected": { "pack": "mee", "key": "mee-coucou" } },
+    { "_label": "un pack qui n'est pas une chaîne est refusé", "input": { "pack": 3, "key": "a" }, "requireDigest": false, "expected": null },
+    { "_label": "ce qui n'est pas un objet n'est pas un sticker", "input": "mee/mee-coucou", "requireDigest": false, "expected": null },
+    { "_label": "null n'est pas un sticker", "input": null, "requireDigest": false, "expected": null }
+  ],
+  "storedAsset": [
+    { "_label": "un pack Meeshy dessiné", "pack": "mee", "expected": true },
+    { "_label": "les gabarits sont des films Lottie", "pack": "meeshy-gabarits", "expected": true },
+    { "_label": "le pack personnel", "pack": "user", "expected": true },
+    { "_label": "un pack de tiers", "pack": "chats-mignons", "expected": true },
+    { "_label": "l'emoji est dessiné par le système", "pack": "emoji", "expected": false },
+    { "_label": "KLIPY garde ses fichiers chez lui", "pack": "klipy", "expected": false }
+  ],
+  "emojiKey": [
+    { "_label": "un visage simple", "glyph": "😀", "key": "1f600" },
+    { "_label": "un cœur avec sélecteur de variante", "glyph": "❤️", "key": "2764-fe0f" },
+    { "_label": "une famille liée par ZWJ", "glyph": "👨‍👩‍👧", "key": "1f468-200d-1f469-200d-1f467" },
+    { "_label": "un drapeau régional", "glyph": "🇫🇷", "key": "1f1eb-1f1f7" },
+    { "_label": "une main avec teinte de peau", "glyph": "👍🏽", "key": "1f44d-1f3fd" }
+  ],
+  "emojiKeyRefused": [
+    { "_label": "rien", "glyph": "" },
+    { "_label": "plus de seize points de code", "glyph": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀" }
+  ]
+}

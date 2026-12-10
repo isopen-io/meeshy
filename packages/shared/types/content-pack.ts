@@ -57,6 +57,9 @@ export const PACK_PRICE_MAX = 10_000;
 /** Les segments d'adresse de l'API des packs et les onglets fixes des boutiques, qu'aucun slug ne peut prendre. */
 export const PACK_ROUTE_SEGMENTS = ['submissions', 'pending', 'installed', 'mine', 'favorites', 'shop'] as const;
 
+/** Les packs que la RÉFÉRENCE d'un sticker désigne sans registre (#23141) : le pack personnel, l'emoji et KLIPY. */
+export const STICKER_REFERENCE_PACK_SLUGS = ['user', 'emoji', 'klipy'] as const;
+
 export const isPackDomain = (value: unknown): value is PackDomain =>
   typeof value === 'string' && (PACK_DOMAINS as readonly string[]).includes(value);
 
@@ -129,7 +132,9 @@ export function isPackInstalled(domain: PackDomain, slug: string, choice: PackCh
  * des cadres changerait la réponse de `POST /sticker-packs/submissions`.
  */
 export const isReservedPackSlug = (domain: PackDomain, slug: string, registries: PackRegistries): boolean =>
-  (PACK_ROUTE_SEGMENTS as readonly string[]).includes(slug) || (registries[domain]?.some((pack) => pack.slug === slug) ?? false);
+  (PACK_ROUTE_SEGMENTS as readonly string[]).includes(slug) ||
+  (domain === 'sticker' && (STICKER_REFERENCE_PACK_SLUGS as readonly string[]).includes(slug)) ||
+  (registries[domain]?.some((pack) => pack.slug === slug) ?? false);
 
 export type PackRemovalContext = { readonly chosenAtmosphere: GloryAtmosphere | null };
 
