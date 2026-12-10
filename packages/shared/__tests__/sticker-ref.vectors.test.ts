@@ -8,10 +8,15 @@ import {
   emojiStickerKey,
   isFilledStickerText,
   isStickerText,
+  providerMediaRef,
   readStickerRef,
   resolveStickerVariant,
   stickerMessageText,
+  stickerRefFitsItem,
   stickerRefIdentity,
+  type PackStickerRef,
+  type ProviderMediaRef,
+  type ProviderMediaSource,
   type StickerMessageText,
   type StickerRef,
   type StickerTextItem,
@@ -32,6 +37,7 @@ type Vectors = {
     readonly presentationSelectors: readonly HexRange[];
     readonly textForbidden: readonly HexRange[];
     readonly textBlank: readonly HexRange[];
+    readonly titleSeparators: readonly HexRange[];
   };
   readonly subdivisionFlags: readonly string[];
   readonly read: readonly Labeled<{ readonly input: unknown; readonly expected: StickerRef | null }>[];
@@ -51,6 +57,8 @@ type Vectors = {
     readonly senderLang: string;
     readonly expected: StickerMessageText | null;
   }>[];
+  readonly fit: readonly Labeled<{ readonly ref: unknown; readonly item: Pick<StickerTextItem, 'zones'>; readonly expected: boolean }>[];
+  readonly providerMedia: readonly Labeled<{ readonly source: ProviderMediaSource; readonly expected: ProviderMediaRef | null }>[];
   readonly identity: readonly Labeled<{ readonly ref: unknown; readonly expected: string }>[];
 };
 
@@ -63,6 +71,12 @@ const labeled = <T extends { readonly _label: string }>(list: readonly T[]) => l
 const readOrThrow = (input: unknown): StickerRef => {
   const ref = readStickerRef(input);
   if (ref === null) throw new Error(`référence de vecteur illisible : ${JSON.stringify(input)}`);
+  return ref;
+};
+
+const packRefOrThrow = (input: unknown): PackStickerRef => {
+  const ref = readOrThrow(input);
+  if (ref.kind !== 'pack') throw new Error(`référence de vecteur hors d’un pack : ${JSON.stringify(input)}`);
   return ref;
 };
 
@@ -80,6 +94,7 @@ const CANCEL_TAG = pointRanges(vectors.ranges.cancelTag);
 const PRESENTATION_SELECTORS = pointRanges(vectors.ranges.presentationSelectors);
 const TEXT_FORBIDDEN = pointRanges(vectors.ranges.textForbidden);
 const TEXT_BLANK = pointRanges(vectors.ranges.textBlank);
+const TITLE_SEPARATORS = pointRanges(vectors.ranges.titleSeparators);
 const pointsOf = (ranges: readonly PointRange[]): readonly number[] =>
   ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
 const hex = (point: number): string => point.toString(16);
@@ -97,6 +112,13 @@ const LIBRARY_ID = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
 const libraryRef = (alt: string) => ({ kind: 'user', id: LIBRARY_ID, alt });
 const zoneRef = (text: string) => ({ kind: 'pack', pack: 'mee', rev: 1, key: 'instant-soleil', alt: '☀️', slots: { temp: text } });
 const klipyRef = (title: string) => ({ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'a', title, width: 1, height: 1 });
+const klipySource = (title: string): ProviderMediaSource => ({ provider: 'klipy', media: 'gif', slug: 'a', title, width: 1, height: 1 });
+
+/** Ce qu'un titre de fournisseur peut porter de piégé : séparateurs, sens, demi-paires, drapeaux et balises, espaces. */
+const TRAPS = [0x0a, 0x0d, 0x09, 0x20, 0x20, 0x85, 0x2028, 0x200f, 0x202e, 0x2068, 0xd83d, 0xde00, 0x1f600, 0x1f3f4, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe007f, 0xe0041, 0x61, 0x627, 0x200d, 0xfe0f, 0xa0];
+/** Un tirage pur : le même indice rend toujours le même piège. */
+const trapAt = (i: number, j: number): number => TRAPS[(Math.imul(i * 7919 + j * 104_729 + 1, 2_654_435_761) >>> 0) % TRAPS.length] ?? 0x61;
+const trappedTitle = (i: number): string => String.fromCodePoint(...Array.from({ length: (i * 37) % 401 }, (_, j) => trapAt(i, j)));
 
 describe('StickerRef — un sticker est une référence à un item de pack, jamais une image (#23141)', () => {
   it('les bornes du contrat sont celles que rejouent les miroirs', () => {
@@ -290,6 +312,70 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
       const text = stickerMessageText({ ref: readOrThrow(vector.ref), item: vector.item, description: vector.description, senderLang: vector.senderLang });
 
       expect(text).toEqual(vector.expected);
+    });
+  });
+
+  describe('la référence loge dans son item : aucun texte ne voyage que l’item ne montre pas', () => {
+    it.each(labeled(vectors.fit))('%s', (_label, vector) => {
+      expect(stickerRefFitsItem(packRefOrThrow(vector.ref), vector.item)).toBe(vector.expected);
+    });
+
+    it('le texte du message s’y appuie : une référence qui ne loge pas dans son item ne compose rien, une autre compose', () => {
+      const composes = (vector: (typeof vectors.fit)[number]): boolean =>
+        stickerMessageText({ ref: packRefOrThrow(vector.ref), item: { ...vector.item, titles: { fr: 'Coucou' } }, senderLang: 'fr' }) !== null;
+
+      expect(vectors.fit.filter((vector) => composes(vector) !== vector.expected).map((vector) => vector._label)).toEqual([]);
+    });
+  });
+
+  describe('le constructeur d’une référence de fournisseur : ce que sert le fournisseur part, ou ne s’envoie pas', () => {
+    it.each(labeled(vectors.providerMedia))('%s', (_label, vector) => {
+      expect(providerMediaRef(vector.source)).toEqual(vector.expected);
+    });
+
+    it('ce qu’il construit, la lecture l’accepte à l’identique, et le reconstruire ne le change pas', () => {
+      const built = vectors.providerMedia.flatMap((vector) => {
+        const ref = providerMediaRef(vector.source);
+        return ref === null ? [] : [ref];
+      });
+
+      expect(built.length).toBeGreaterThan(30);
+      expect(built.map((ref) => readStickerRef(ref))).toEqual(built);
+      expect(built.map((ref) => providerMediaRef(ref))).toEqual(built);
+    });
+
+    it('un titre ne fait jamais tomber la référence : chaque point de code du plan de base, entre deux lettres', () => {
+      const fallen = Array.from({ length: 0x10000 }, (_, point) => point).filter((point) => {
+        const ref = providerMediaRef(klipySource(`a${String.fromCharCode(point)}b`));
+        return ref === null || readStickerRef(ref) === null;
+      });
+
+      expect(fallen.map(hex)).toEqual([]);
+    });
+
+    it('un séparateur devient une espace, tout autre caractère interdit s’efface', () => {
+      const forbidden = pointsOf(TEXT_FORBIDDEN).filter((point) => point < 0x10000);
+      const titleOf = (point: number): string | undefined => providerMediaRef(klipySource(`a${String.fromCharCode(point)}b`))?.title;
+
+      expect(pointsOf(TITLE_SEPARATORS).filter((point) => !within(TEXT_FORBIDDEN, point)).map(hex)).toEqual([]);
+      expect(forbidden.filter((point) => titleOf(point) !== (within(TITLE_SEPARATORS, point) ? 'a b' : 'ab')).map(hex)).toEqual([]);
+    });
+
+    it('ni cinq cents titres tirés parmi les pièges, de 0 à 400 points de code : chacun se lit, tient dans sa borne et ne change plus', () => {
+      const refs = Array.from({ length: 500 }, (_, i) => providerMediaRef(klipySource(trappedTitle(i))));
+      const built = refs.flatMap((ref) => (ref === null ? [] : [ref]));
+
+      expect(built.length).toBe(refs.length);
+      expect(built.filter((ref) => ref.title.length > STICKER_REF_LIMITS.maxProviderTitleLength).map((ref) => ref.title)).toEqual([]);
+      expect(built.map((ref) => readStickerRef(ref))).toEqual(built);
+      expect(built.map((ref) => providerMediaRef(ref))).toEqual(built);
+    });
+
+    it('des dimensions qu’aucun miroir ne décode (non entières, au-delà de 2³¹ − 1, NaN, infinies) ne s’envoient pas', () => {
+      const edges = [480.5, 2_147_483_648, Number.NaN, Number.POSITIVE_INFINITY];
+
+      expect(edges.filter((width) => providerMediaRef({ ...klipySource('Happy'), width }) !== null)).toEqual([]);
+      expect(edges.filter((height) => providerMediaRef({ ...klipySource('Happy'), height }) !== null)).toEqual([]);
     });
   });
 
