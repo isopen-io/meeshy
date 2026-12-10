@@ -18,7 +18,7 @@ struct ComposerSendButton: View {
     @State private var press: ComposerSendPress?
     @State private var pressStart: Date?
 
-    static let side: CGFloat = 44
+    static let side: CGFloat = ComposerBarMetrics.controlSide
 
     var body: some View {
         disc

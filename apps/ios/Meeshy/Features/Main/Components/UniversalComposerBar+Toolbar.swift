@@ -309,19 +309,30 @@ private struct ComposerCameraLibraryAction: ViewModifier {
 /// Le toucher ouvre le menu des langues : la pastille n'a pas à l'annoncer par
 /// un ⌄. Polices sémantiques, la pastille suit Dynamic Type ; la bande d'outils
 /// défile si elle ne tient plus.
+///
+/// **Dans le champ, le code seul** (retour porteur du 2026-12-10, #23181) : le drapeau reste dans le
+/// listing des langues du menu, la puce du champ le perd.
 struct ComposerLanguagePillLabel: View {
     let flag: String
     let code: String
+    var showsFlag = true
 
-    init(flag: String, code: String) {
+    init(flag: String, code: String, showsFlag: Bool = true) {
         self.flag = flag
         self.code = code
+        self.showsFlag = showsFlag
+    }
+
+    static func parts(flag: String, code: String, showsFlag: Bool) -> [String] {
+        (showsFlag ? [flag] : []) + [code.uppercased()]
     }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xxs) {
-            Text(flag)
-                .font(.caption)
+            if showsFlag {
+                Text(flag)
+                    .font(.caption)
+            }
             Text(code.uppercased())
                 .font(.caption2).fontWeight(.semibold)
         }

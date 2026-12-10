@@ -64,10 +64,10 @@ struct ComposerPlusButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: Self.symbol(isOpen: isOpen))
-                .font((isOpen ? Font.body : Font.title3).weight(.semibold))
+                .font((isOpen ? Font.callout : Font.body).weight(.semibold))
                 .foregroundColor(isOpen ? tint : iconColor)
                 .rotationEffect(.degrees(isOpen ? 0 : rotation))
-                .frame(width: 44, height: 44)
+                .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
                 .background { if isOpen { Circle().fill(tint.opacity(0.16)) } }
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
                 .overlay(alignment: .topTrailing) { ComposerPlusBadgeView(count: count, tint: tint) }

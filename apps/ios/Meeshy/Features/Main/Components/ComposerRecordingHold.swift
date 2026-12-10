@@ -35,7 +35,7 @@ struct ComposerMicHoldDoor: View {
         Image(systemName: "mic.fill")
             .font(.callout.weight(.medium))
             .foregroundColor(tint)
-            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
             .contentShape(Rectangle())
             .background {
                 GeometryReader { proxy in
