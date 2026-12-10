@@ -371,8 +371,10 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           'si le manifeste est refusé (STICKER_PACK_INVALID), ou avec `key` et `refusals` si un film l’est ' +
           '(STICKER_PACK_FILM_REFUSED), ou sans rien de plus tant que le dépôt de films est fermé (STICKER_PACK_FILMS_CLOSED, ' +
           '#22935). 413 STICKER_PACK_TOO_LARGE si la proposition, ou l’ensemble de ses films, pèse trop, si ses images ' +
-          'ré-encodées pèsent plus qu’une proposition ne peut apporter, ou si les décoder demanderait plus de pixels que ' +
-          'son budget, lus dans leurs en-têtes avant tout décodage (#23144). 429 RATE_LIMITED ' +
+          'ré-encodées pèsent plus qu’une proposition ne peut apporter, ou si les décoder demanderait plus de pixels ou ' +
+          'd’images que son budget, lus dans leurs en-têtes une image après l’autre, avant tout décodage et seulement une ' +
+          'fois le compte, le nom et les packs en attente admis (#23144). Une animation de plus de 1 250 images (10 s ' +
+          'd’images de 8 ms) est refusée sans être décodée : 415 STICKER_PACK_ASSET_REFUSED. 429 RATE_LIMITED ' +
           'au-delà de dix propositions par dix minutes et par compte. 403 PUBLISHER_ACCOUNT_UNVERIFIED (compte inactif ou sans adresse ni numéro vérifié), ' +
           'PUBLISHER_NOT_OWNER (le champ `publisher` nomme un éditeur d’un autre compte) ou PUBLISHER_RESERVED (identité Meeshy) : ' +
           'le pack est rattaché à l’éditeur du compte connecté (#16274).',

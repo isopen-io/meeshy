@@ -7,7 +7,7 @@
 import sharp from 'sharp';
 import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
 import { STICKER_WEBP_BOUNDS } from '@meeshy/shared/utils/sticker-webp-format';
-import { STICKER_MAX_INPUT_PIXELS, normalizeStickerImage, stickerSourcePixels } from '../stickerImage';
+import { STICKER_MAX_FRAMES, STICKER_MAX_INPUT_PIXELS, normalizeStickerImage, stickerDecodingWork } from '../stickerImage';
 import { gifOfFrames, webpOfFrames } from './animated-sources.fixtures';
 
 const solid = (width: number, height: number, red = 200) =>
@@ -90,21 +90,25 @@ describe('normalizeStickerImage', () => {
 });
 
 /**
- * Ce que décoder une source coûtera, lu AVANT de la décoder (#23144) : la passerelle somme ces pixels sur
- * toute une proposition de pack et la refuse avant d'en décoder une seule image quand ils dépassent son budget.
+ * Ce que décoder une source coûtera, lu AVANT de la décoder (#23144) : la passerelle somme ces pixels et ces
+ * images sur toute une proposition de pack et la refuse avant d'en décoder une seule quand ils dépassent son budget.
  */
-describe('stickerSourcePixels', () => {
-  it('reads, in the header alone, the pixels the gate would decode, every frame of an animation included', async () => {
-    expect(await stickerSourcePixels(await solid(200, 100).png().toBuffer())).toBe(200 * 100);
-    expect(await stickerSourcePixels(await animatedGif(3, 600))).toBe(3 * 600 * 600);
+describe('stickerDecodingWork', () => {
+  it('reads, in the header alone, the pixels and the frames the gate would decode, every frame of an animation included', async () => {
+    expect(await stickerDecodingWork(await solid(200, 100).png().toBuffer())).toEqual({ pixels: 200 * 100, frames: 1 });
+    expect(await stickerDecodingWork(await animatedGif(3, 600))).toEqual({ pixels: 3 * 600 * 600, frames: 3 });
+    expect(await stickerDecodingWork(await webpOfFrames(STICKER_MAX_FRAMES))).toEqual({ pixels: STICKER_MAX_FRAMES, frames: STICKER_MAX_FRAMES });
   });
 
   it('counts nothing for a source the gate refuses before decoding it', async () => {
     const heavy = Buffer.concat([await solid(8, 8).png().toBuffer(), Buffer.alloc(STICKER_LIMITS.maxSourceBytes)]);
     const side = Math.ceil(Math.sqrt(STICKER_MAX_INPUT_PIXELS)) + 1;
     const beyond = await solid(side, side).png().toBuffer();
+    const tooLong = await webpOfFrames(STICKER_MAX_FRAMES + 1);
 
     expect(await normalizeStickerImage(beyond)).toEqual({ ok: false, reason: 'not-an-image' });
-    expect(await Promise.all([Buffer.from('%PDF-1.7 not an image'), heavy, beyond].map(stickerSourcePixels))).toEqual([0, 0, 0]);
+    expect(await Promise.all([Buffer.from('%PDF-1.7 not an image'), heavy, beyond, tooLong].map(stickerDecodingWork))).toEqual(
+      Array.from({ length: 4 }, () => ({ pixels: 0, frames: 0 })),
+    );
   });
 });
