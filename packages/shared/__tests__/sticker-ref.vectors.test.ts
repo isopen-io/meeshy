@@ -15,11 +15,13 @@ import {
   stickerMessageText,
   stickerRefFitsItem,
   stickerRefIdentity,
+  stickerRefMatchesItem,
   type PackStickerRef,
   type ProviderMediaRef,
   type ProviderMediaSource,
   type StickerMessageText,
   type StickerRef,
+  type StickerSlotZone,
   type StickerTextItem,
 } from '../types/sticker-ref';
 
@@ -59,6 +61,11 @@ type Vectors = {
     readonly expected: StickerMessageText | null;
   }>[];
   readonly fit: readonly Labeled<{ readonly ref: unknown; readonly item: Pick<StickerTextItem, 'zones'>; readonly expected: boolean }>[];
+  readonly match: readonly Labeled<{
+    readonly ref: unknown;
+    readonly item: { readonly zones?: readonly Pick<StickerSlotZone, 'slot' | 'maxLength'>[] };
+    readonly expected: boolean;
+  }>[];
   readonly providerMedia: readonly Labeled<{ readonly source: ProviderMediaSource; readonly expected: ProviderMediaRef | null }>[];
   readonly identity: readonly Labeled<{ readonly ref: unknown; readonly expected: string }>[];
 };
@@ -330,7 +337,7 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
     });
   });
 
-  describe('la référence loge dans son item : le dessin ne coupe aucun texte qui voyage', () => {
+  describe('à l’envoi, la référence loge dans son item : la mise en page partagée pose chaque texte entier, selon sa métrique (#23214)', () => {
     it.each(labeled(vectors.fit))('%s', (_label, vector) => {
       expect(stickerRefFitsItem(packRefOrThrow(vector.ref), vector.item)).toBe(vector.expected);
     });
@@ -357,7 +364,7 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
       expect(vectors.fit.filter((vector) => !vector.expected && withinLength(vector)).length).toBeGreaterThan(5);
     });
 
-    it('sur chaque texte de zone que la lecture admet, la référence loge si et seulement si la mise en page la dessine entière', () => {
+    it('sur chaque texte de zone que readStickerRef admet, la référence loge si et seulement si la mise en page partagée le pose entier', () => {
       const zones = vectors.fit.flatMap((vector) => vector.item.zones ?? []).map((zone) => ({ ...zone, maxLength: STICKER_REF_LIMITS.maxSlotTextLength }));
       const texts = vectors.read.flatMap(({ input }) => textsOf(input)).filter((text) => readStickerRef(zoneRef(text)) !== null);
       const disagreements = zones.flatMap((zone) =>
@@ -369,6 +376,47 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
 
       expect(texts.length).toBeGreaterThan(30);
       expect(disagreements).toEqual([]);
+    });
+  });
+
+  describe('la lecture rejuge la forme, jamais la mise en page : une référence admise se lit encore quand la métrique change', () => {
+    it.each(labeled(vectors.match))('%s', (_label, vector) => {
+      expect(stickerRefMatchesItem(packRefOrThrow(vector.ref), vector.item)).toBe(vector.expected);
+    });
+
+    it('la lecture ne lit ni la boîte, ni les lignes, ni les tailles, ni le poids d’une zone : aucune mise en page ne change son verdict', () => {
+      const geometries: readonly Omit<StickerSlotZone, 'slot' | 'maxLength'>[] = [
+        { box: { x: 0, y: 0, width: 1, height: 1 }, maxLines: 1, minFontSize: 14, maxFontSize: 14, weight: 'black' },
+        { box: { x: 0, y: 0, width: 512, height: 512 }, maxLines: 3, minFontSize: 14, maxFontSize: 96, weight: 'regular' },
+      ];
+      const verdicts = (vector: (typeof vectors.fit)[number]): readonly boolean[] => {
+        const ref = packRefOrThrow(vector.ref);
+        const zones = vector.item.zones;
+        return [
+          stickerRefMatchesItem(ref, vector.item),
+          stickerRefMatchesItem(ref, { zones: zones?.map(({ slot, maxLength }) => ({ slot, maxLength })) }),
+          ...geometries.map((geometry) => stickerRefMatchesItem(ref, { zones: zones?.map((zone) => ({ ...zone, ...geometry })) })),
+        ];
+      };
+
+      expect(vectors.fit.filter((vector) => new Set(verdicts(vector)).size > 1).map((vector) => vector._label)).toEqual([]);
+    });
+
+    it('admettre implique lire, et ce qui se lit sans être admis est ce que la mise en page partagée couperait', () => {
+      const judged = vectors.fit.map((vector) => {
+        const ref = packRefOrThrow(vector.ref);
+        const zones = vector.item.zones ?? [];
+        const cut = Object.entries(ref.slots ?? {}).some(([slot, text]) => {
+          const zone = zones.find((candidate) => candidate.slot === slot);
+          return zone !== undefined && layoutStickerText(text, zone).truncated;
+        });
+        return { label: vector._label, fits: stickerRefFitsItem(ref, vector.item), matches: stickerRefMatchesItem(ref, vector.item), cut };
+      });
+      const readOnly = judged.filter(({ fits, matches }) => matches && !fits);
+
+      expect(judged.filter(({ fits, matches }) => fits && !matches).map(({ label }) => label)).toEqual([]);
+      expect(readOnly.filter(({ cut }) => !cut).map(({ label }) => label)).toEqual([]);
+      expect(readOnly.length).toBeGreaterThan(5);
     });
   });
 
