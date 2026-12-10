@@ -8,7 +8,7 @@ import MeeshySDK
 /// injection — `/integrations` n'a pas servi de clé KLIPY à iOS —, la puce
 /// n'existe pas (loi 4 : absente, jamais grisée). Ce que KLIPY reçoit (adresse IP,
 /// recherche), y compris dans une conversation chiffrée, est dit dans les conditions
-/// d'utilisation, jamais par un avertissement dans la puce (décision porteur 2026-12-10, #23190).
+/// d'utilisation, jamais par un avertissement dans la puce (décision porteur, #23190).
 public struct StickerGifShelf {
     public let search: any KlipySearching
     public let onPick: (KlipyMedia) -> Void
