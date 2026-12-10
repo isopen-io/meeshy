@@ -299,6 +299,28 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         XCTAssertEqual(served.host(accent: .red).suggested.map(\.id), ["cat:fait-main.jeune-tkt"])
     }
 
+    // MARK: - Le sticker de la barre ouvre SA section, puis ses semblables (#23097)
+
+    private static let meeBravo = MeeSticker(
+        id: "mee-bravo", tab: .mee, intent: .fete, title: "Bravo", emoji: "👏", animated: true)
+    private static let bravoDeMee = StickerCatalogueEntry(
+        id: "mee.mee-bravo", pack: "mee", title: "Bravo", mood: "joie", category: "felicitations",
+        keywords: ["bravo"], emoji: "👏", render: .mee)
+
+    func test_suggested_barSticker_leadsTheSection_thenTheCatalogueStickersOfTheSameMeaning() throws {
+        let source = try Self.source(stickers: Self.stickers + [Self.bravoDeMee], redrawn: [Self.meeBravo])
+        let pick = ComposerStickerSuggestion.Pick(sticker: Self.meeBravo, origin: .recent)
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: ComposerTextReading(text: ""),
+                                                                  catalog: catalog + [Self.meeBravo],
+                                                                  catalogue: source, pick: pick))
+
+        XCTAssertEqual(served.items.first, .mee(Self.meeBravo), "le sticker touché vient en premier")
+        XCTAssertTrue(served.items.contains(.catalogue(Self.bravo, title: source.title(of: Self.bravo))),
+                      "ses semblables du catalogue suivent, par ses mots-clés")
+        XCTAssertTrue(served.stickers.map(\.id).contains("gateau"), "et les Mee de la même intention")
+        XCTAssertEqual(served.items.count, Set(served.items).count)
+    }
+
     // MARK: - Le catalogue gardé pour la session
 
     func test_catalogueHolder_refresh_keepsWhatItRead_whenARereadFails() async throws {

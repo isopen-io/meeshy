@@ -24,20 +24,37 @@ nonisolated enum ComposerStickerShelf {
 
     /// Les stickers que le texte appelle : les Mee de ses emojis, dans leur ordre, puis ceux du catalogue que
     /// son sens appelle, puis les voisins d'intention des Mee, sans doublon. Le texte n'appelle rien : ceux
-    /// que le moment appelle. `nil` : rien n'est appelé.
+    /// que le moment appelle. Le sticker posé sur la barre (`pick`) prend la TÊTE, suivi de ses semblables :
+    /// la section que son toucher ouvre le montre toujours (#23097). `nil` : rien n'est appelé.
     static func suggested(reading: ComposerTextReading, catalog: [MeeSticker],
                           catalogue: StickerCatalogueSource? = nil,
-                          moment: StickerMomentReading? = nil) -> Suggested? {
+                          moment: StickerMomentReading? = nil,
+                          pick: ComposerStickerSuggestion.Pick? = nil) -> Suggested? {
+        let base = called(reading: reading, catalog: catalog, catalogue: catalogue) ?? momentary(moment, in: catalogue)
+        guard let pick else { return base }
+        let semblables = similar(to: pick.sticker, catalog: catalog, in: catalogue)
+        let served = base?.items ?? []
+        let following = base?.fromText == true ? served + semblables : semblables + served
+        return Suggested(items: Array(deduplicated([.mee(pick.sticker)] + following).prefix(suggestedLimit)),
+                         word: base?.word ?? pick.word, fromText: base?.fromText ?? false)
+    }
+
+    private static func called(reading: ComposerTextReading, catalog: [MeeSticker],
+                               catalogue: StickerCatalogueSource?) -> Suggested? {
         let called = reading.emojis.flatMap { emoji in catalog.filter { $0.emoji == emoji } }
         let meant = catalogue.map { suggestions(for: reading, in: $0) } ?? []
-        guard !called.isEmpty || !meant.isEmpty else { return momentary(moment, in: catalogue) }
+        guard !called.isEmpty || !meant.isEmpty else { return nil }
         let word = called.first.flatMap { first in reading.cues.first { cue in cue.emojis.contains(first.emoji) }?.word }
         let intents = called.map(\.intent)
         let neighbours = catalog.filter { intents.contains($0.intent) }
-        let ordered = (called.map(Item.mee) + meant + neighbours.map(Item.mee)).reduce(into: [Item]()) { acc, item in
+        let ordered = deduplicated(called.map(Item.mee) + meant + neighbours.map(Item.mee))
+        return Suggested(items: Array(ordered.prefix(suggestedLimit)), word: word, fromText: true)
+    }
+
+    private static func deduplicated(_ items: [Item]) -> [Item] {
+        items.reduce(into: [Item]()) { acc, item in
             if !acc.contains(item) { acc.append(item) }
         }
-        return Suggested(items: Array(ordered.prefix(suggestedLimit)), word: word, fromText: true)
     }
 
     /// Les puces du panneau. Mee, Meo et leurs Instants sont toujours servis par la vue : les trois types ont

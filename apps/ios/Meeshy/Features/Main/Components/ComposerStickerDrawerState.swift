@@ -29,7 +29,7 @@ struct ComposerStickerDrawerState {
         self.chosen = chosen
         self.usage = usage
         let suggested = ComposerStickerShelf.suggested(reading: reading, catalog: MeeStickerCatalog.all,
-                                                       catalogue: catalogue, moment: moment)
+                                                       catalogue: catalogue, moment: moment, pick: pick)
         let chips = ComposerStickerShelf.chips(suggested: suggested, recents: usage.recents, favorites: usage.favorites, gif: gif)
         self.suggested = suggested
         self.chips = chips
@@ -45,9 +45,9 @@ struct ComposerStickerDrawerState {
                                    catalogue: catalogue, gif: gif, moment: moment, choose: choose)
     }
 
-    /// Le sticker mis en valeur dans « Suggérés » : celui que le texte a appelé (#23097).
+    /// Le sticker mis en valeur dans « Suggérés » : celui que la barre montre, en tête de la section (#23097).
     var highlighted: String? {
-        pick.flatMap { $0.fromText ? StickerShelfItem.mee($0.sticker).id : nil }
+        pick.map { StickerShelfItem.mee($0.sticker).id }
     }
 
     var filters: MeeshyAddPanelFilters {
@@ -74,8 +74,8 @@ enum ComposerStickerShelfCopy {
 }
 
 /// **Ce que le panneau garde de son ouverture** : l'onglet (que le panneau
-/// tient à jour) et la puce de Stickers (`nil` : celle qu'appelle le sticker
-/// de la barre). (+) ouvre sur le premier onglet servi ; le sticker, sur Stickers.
+/// tient à jour) et la puce de Stickers (`nil` : celle d'ouverture). (+) ouvre
+/// sur le premier onglet servi ; le sticker, sur Stickers et « Suggérés ».
 struct ComposerDrawerSelection: Equatable {
     var tab: ComposerDrawerTab?
     var stickerFilter: StickerFlatChip?
@@ -100,9 +100,10 @@ struct ComposerDrawerSelection: Equatable {
     /// Ce que le panneau sait du Kernel, lu à son ouverture (`ComposerKernelVerdictWatch`, #23181).
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
 
-    /// Le sticker de la barre ouvre Stickers ; un panneau déjà ouvert garde ce qu'il a lu.
+    /// Le sticker de la barre ouvre Stickers sur « Suggérés », qu'il mène (#23097) ; un panneau déjà ouvert
+    /// garde ce qu'il a lu.
     static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
-        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents,
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: .suggested, recents: current.recents,
                                 kernelVerdict: current.kernelVerdict)
     }
 }
