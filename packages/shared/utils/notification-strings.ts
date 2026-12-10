@@ -50,6 +50,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'callAvailability.availableTitle', 'callAvailability.untilBody', 'callAvailability.nowBody', 'callAvailability.endedTitle', 'callAvailability.endedBody',
   'location.startedAction', 'location.startedBody', 'location.startedBodyMinutes', 'location.extendAction', 'location.reaskAction', 'location.requestBody',
   'location.proximityAction', 'location.proximityBody',
+  'location.askAction', 'location.askBody', 'location.askYesAction', 'location.askYesBody', 'location.askNoAction', 'location.askNoBody',
   'game.duoInvitedAction', 'game.duoInvitedBody', 'game.duoAcceptedAction', 'game.duoAcceptedBody',
   'game.leaguePromoted', 'game.leagueStayed', 'game.leagueRelegated',
   'game.leagueCupGold', 'game.leagueCupSilver', 'game.leagueCupBronze',

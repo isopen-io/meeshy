@@ -46,7 +46,7 @@ function sources(overrides: { readonly bloodEnabled?: boolean; readonly ended?: 
 describe('un appel, trois rubriques', () => {
   it('sans `include` : la réponse d\'avant, et rien d\'autre n\'est lu', async () => {
     const { sources: s, appels } = sources();
-    const map = await composeRelativesMap(s, { include: { blood: false, ended: false } });
+    const map = await composeRelativesMap(s, { include: { blood: false, ended: false, known: false } });
 
     expect(map).toEqual({ items: [partage] });
     expect(appels).toEqual({ blood: 0, ended: 0 });
@@ -54,14 +54,14 @@ describe('un appel, trois rubriques', () => {
 
   it('`include=blood,ended` : les partages, le dernier point de chaque Sang et les partages terminés', async () => {
     const { sources: s } = sources();
-    const map = await composeRelativesMap(s, { include: { blood: true, ended: true } });
+    const map = await composeRelativesMap(s, { include: { blood: true, ended: true, known: false } });
 
     expect(map).toEqual({ items: [partage], blood: [mina, loin], ended: [yuki] });
   });
 
   it('drapeau du Sang éteint : aucune entrée Sang, aucun champ `blood`, rien n\'est lu', async () => {
     const { sources: s, appels } = sources({ bloodEnabled: false });
-    const map = await composeRelativesMap(s, { include: { blood: true, ended: true } });
+    const map = await composeRelativesMap(s, { include: { blood: true, ended: true, known: false } });
 
     expect(map).not.toHaveProperty('blood');
     expect(appels.blood).toBe(0);
@@ -70,14 +70,14 @@ describe('un appel, trois rubriques', () => {
 
   it('l\'emprise filtre les points Sang sur la position servie', async () => {
     const { sources: s } = sources();
-    const map = await composeRelativesMap(s, { bbox: LISBONNE, include: { blood: true, ended: false } });
+    const map = await composeRelativesMap(s, { bbox: LISBONNE, include: { blood: true, ended: false, known: false } });
 
     expect(map.blood).toEqual([mina]);
   });
 
   it('une personne déjà sur la carte n\'est pas redite « pas sur la carte »', async () => {
     const { sources: s } = sources({ ended: [yuki, { userId: LEO, endedAt: '2026-11-17T09:30:00.000Z' }, { userId: MINA, endedAt: '2026-11-17T09:40:00.000Z' }] });
-    const map = await composeRelativesMap(s, { include: { blood: true, ended: true } });
+    const map = await composeRelativesMap(s, { include: { blood: true, ended: true, known: false } });
 
     expect(map.ended).toEqual([yuki]);
   });
@@ -105,5 +105,27 @@ describe('la forme servie — déclarée champ par champ', () => {
 
   it('un ancien client lit la même forme qu\'avant', () => {
     expect(JSON.parse(serialize({ success: true, data: { items: [partage] } }))).toEqual({ success: true, data: { items: [partage] } });
+  });
+});
+
+describe('`include=known` — la dernière position connue de « Tu es où ? » (#23174)', () => {
+  const awa = { userId: YUKI, latitude: 38.72, longitude: -9.15, accuracy: 9, at: '2026-12-01T10:00:00.000Z' };
+  const dejaLa = { userId: MINA, latitude: 38.71, longitude: -9.13, at: '2026-12-01T10:00:00.000Z' };
+  const ailleurs = { userId: LOIN, latitude: 48.85, longitude: 2.35, at: '2026-12-01T10:00:00.000Z' };
+
+  it('sert la position exacte et sa date, à travers le sérialiseur, moins qui est déjà sur la carte et hors emprise', async () => {
+    const { sources: s } = sources();
+    const map = await composeRelativesMap({ ...s, known: async () => [awa, dejaLa, ailleurs] }, { bbox: LISBONNE, include: { blood: true, ended: false, known: true } });
+
+    expect(map.known).toEqual([awa]);
+    expect(JSON.parse(fastJson(relationLocationsResponseSchema)({ success: true, data: map })).data.known).toEqual([awa]);
+  });
+
+  it('sans `include=known`, rien n’est lu ; une lecture qui échoue omet le champ sans tomber', async () => {
+    let lu = 0;
+    const { sources: s } = sources();
+    expect(await composeRelativesMap({ ...s, known: async () => { lu += 1; return [awa]; } }, { include: { blood: false, ended: false, known: false } })).toEqual({ items: [partage] });
+    expect(lu).toBe(0);
+    expect(await composeRelativesMap({ ...s, known: async () => { throw new Error('redis'); } }, { include: { blood: false, ended: false, known: true } })).toEqual({ items: [partage] });
   });
 });

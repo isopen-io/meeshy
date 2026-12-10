@@ -20,6 +20,14 @@ import { z } from 'zod';
 
 import type { SharedLocationErrorCode } from './shared-location-constants.js';
 
+/** La notification qui sollicite (catégorie à boutons Oui / Non), et celle qui rend la réponse au demandeur. */
+export const LOCATION_ASK_NOTIFICATION_TYPE = 'location_ask' as const;
+export const LOCATION_ASK_ANSWERED_NOTIFICATION_TYPE = 'location_ask_answered' as const;
+export const LOCATION_ASK_NOTIFICATION_CATEGORY = 'MEESHY_LOCATION_ASK' as const;
+
+/** Une demande par paire toutes les 30 minutes : on demande, on ne harcèle pas. */
+export const LOCATION_ASK_WINDOW_MINUTES = 30;
+
 /** Une demande vit 15 minutes, puis répondre rend `LOCATION_ASK_GONE`. */
 export const LOCATION_ASK_TTL_SECONDS = 15 * 60;
 export const LOCATION_ASK_ANSWERS = ['yes', 'no'] as const;
@@ -105,3 +113,16 @@ export type LocationAskAck =
 export type LocationAskAnswerAck =
   | { readonly success: true; readonly data: { readonly answeredAt: string } }
   | { readonly success: false; readonly error: string; readonly code: LocationAskErrorCode };
+
+/**
+ * `known[]` de `GET /relations/locations?include=known` : la dernière position qu'une personne m'a
+ * laissée (sa réponse « Oui », ou la position jointe à sa demande), figée, datée (`at`), sans TTL —
+ * jusqu'à sa prochaine réponse. Jamais servie hors de la loi de la paire ni en fantôme.
+ */
+export type LocationKnownItem = {
+  readonly userId: string;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy?: number;
+  readonly at: string;
+};

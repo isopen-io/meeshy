@@ -10,6 +10,7 @@ import { registerRelationLocationRequest } from './locationRequest';
 import { registerRelationBloodLocation } from './bloodLocation';
 import { registerRelationBattery } from './battery';
 import { registerRelationBatteryAsk } from './battery-ask';
+import { registerRelationLocationAsk } from './location-ask';
 import { registerRelationPhoneReachability } from './phone-reachability';
 import { registerRelationInactivity } from './inactivity';
 import { registerRelationPhoneCall } from './phone-call';
@@ -35,6 +36,7 @@ export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
   registerRelationBloodLocation(fastify);
   registerRelationBattery(fastify);
   registerRelationBatteryAsk(fastify);
+  registerRelationLocationAsk(fastify);
   registerRelationPhoneReachability(fastify);
   registerRelationInactivity(fastify);
   registerRelationPhoneCall(fastify);
