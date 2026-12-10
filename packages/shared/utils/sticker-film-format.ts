@@ -26,6 +26,19 @@
  * 240, 30 images par seconde, une boucle de six secondes au plus, une entrée
  * de deux secondes au plus devant la boucle d'une fusion.
  *
+ * ## Deux profils : celui du créateur, et celui de la PUBLICATION (#23143)
+ *
+ * Un sticker publié voyage dans un pack, en `.lottie` sur une toile de 512
+ * (décision #23141, § 3). Le profil de publication
+ * (`PUBLICATION_STICKER_FILM_BOUNDS`) est le même pour Meeshy et pour un tiers :
+ * un pack Meeshy n'a aucun pouvoir qu'un tiers n'a pas. Ses bornes sont celles
+ * que les 6 111 films de Meeshy tiennent, mesurés le 2026-12-10 une fois remis
+ * à l'échelle 512 par la transformation de leur calque : des boucles de huit
+ * secondes (les Instants de Mee), 4 666 images clés, 1 Mo déplié. Sa boucle
+ * s'ouvre au repère `loop`, le nom que lisent les lecteurs Lottie. Le profil
+ * du créateur, toile 240 et repère « boucle », reste celui du dépôt tant que
+ * l'outil de dépôt n'écrit pas la toile 512.
+ *
  * ## Ce que cette loi ne juge pas
  *
  * - **Le cadre DESSINÉ.** Qu'aucune pièce ne sorte du cadre pendant le
@@ -53,7 +66,15 @@ export type StickerFilmBounds = {
   readonly maxMagnitude: number;
   readonly maxPackedBytes: number;
   readonly maxJsonBytes: number;
+  /** Le nom du seul repère admis, celui qui sépare l'entrée d'une fusion de sa boucle. */
+  readonly loopMarker: string;
 };
+
+/** Le repère qui sépare l'entrée d'une fusion de sa boucle, au profil du créateur. */
+export const STICKER_FILM_LOOP_MARKER = 'boucle';
+
+/** Le même repère, au profil de publication : le nom que lisent les lecteurs Lottie. */
+export const STICKER_FILM_PUBLICATION_LOOP_MARKER = 'loop';
 
 export const CREATOR_STICKER_FILM_BOUNDS: StickerFilmBounds = {
   minSide: 240,
@@ -69,6 +90,25 @@ export const CREATOR_STICKER_FILM_BOUNDS: StickerFilmBounds = {
   maxMagnitude: 4_096,
   maxPackedBytes: 64 * 1024,
   maxJsonBytes: 512 * 1024,
+  loopMarker: STICKER_FILM_LOOP_MARKER,
+};
+
+/** Le profil d'un film PUBLIÉ dans un pack (#23143) : la toile 512 et 96 Ko, pour Meeshy comme pour un tiers. */
+export const PUBLICATION_STICKER_FILM_BOUNDS: StickerFilmBounds = {
+  minSide: 512,
+  maxSide: 512,
+  rate: 30,
+  maxLoopFrames: 240,
+  maxEntranceFrames: 60,
+  maxLayers: 4,
+  maxItems: 1_500,
+  maxKeyframes: 5_000,
+  maxVertices: 36_000,
+  maxDepth: 12,
+  maxMagnitude: 4_096,
+  maxPackedBytes: 96 * 1024,
+  maxJsonBytes: 1024 * 1024,
+  loopMarker: STICKER_FILM_PUBLICATION_LOOP_MARKER,
 };
 
 /**
@@ -106,9 +146,6 @@ export type StickerFilmRefusal = {
 };
 
 export type StickerFilmWeight = { readonly packedBytes: number; readonly jsonBytes: number };
-
-/** Le repère qui sépare l'entrée d'une fusion de sa boucle. */
-export const STICKER_FILM_LOOP_MARKER = 'boucle';
 
 const MAX_REFUSALS = 24;
 const MAX_NAME = 80;
@@ -457,8 +494,8 @@ const header = (film: Rec, bounds: StickerFilmBounds): Tally => {
 
 type LoopStart = { readonly from: number; readonly refusals: Tally };
 
-/** Où commence la boucle : à zéro, ou à l'instant du seul repère admis, « boucle ». */
-const loopStart = (value: unknown, frames: number): LoopStart => {
+/** Où commence la boucle : à zéro, ou à l'instant du seul repère admis, celui du profil. */
+const loopStart = (value: unknown, frames: number, name: string): LoopStart => {
   const none = (refusals: Tally): LoopStart => ({ from: 0, refusals });
   if (value === undefined) return none(NOTHING);
   if (!Array.isArray(value)) return none(refused('marker', 'markers'));
@@ -466,7 +503,7 @@ const loopStart = (value: unknown, frames: number): LoopStart => {
   const marker: unknown = value[0];
   if (value.length > 1 || !isRecord(marker)) return none(refused('marker', 'markers', { found: value.length }));
   const [cm, tm, dr] = [own(marker, 'cm'), own(marker, 'tm'), own(marker, 'dr')];
-  if (cm !== STICKER_FILM_LOOP_MARKER) return none(refused('marker', 'markers[0].cm', seen(cm)));
+  if (cm !== name) return none(refused('marker', 'markers[0].cm', seen(cm)));
   if (typeof tm !== 'number' || !Number.isInteger(tm) || !(tm > 0 && tm < frames)) return none(refused('marker', 'markers[0].tm', seen(tm)));
   if (typeof dr !== 'number' || !(dr >= 0 && dr <= frames)) return none(refused('marker', 'markers[0].dr', seen(dr)));
   return { from: tm, refusals: strangers(marker, ['cm', 'tm', 'dr'], 'markers[0]') };
@@ -480,7 +517,7 @@ const framesOf = (film: Rec): number | null => {
 const timing = (film: Rec, bounds: StickerFilmBounds): Tally => {
   const frames = framesOf(film);
   if (frames === null) return refused('malformed', 'op');
-  const start = loopStart(own(film, 'markers'), frames);
+  const start = loopStart(own(film, 'markers'), frames, bounds.loopMarker);
   const loop = frames - start.from;
   return all([
     start.refusals,
@@ -538,14 +575,14 @@ export type StickerFilmTiming = { readonly frames: number; readonly loopFrom: nu
 
 /**
  * La durée d'un film et l'image où sa boucle commence, lues comme la loi les
- * lit : `null` quand la durée ou le repère ne se lisent pas. Ne dit rien du
- * droit du film à être déposé, qui reste l'affaire de `judgeStickerFilm`.
+ * lit au profil donné : `null` quand la durée ou le repère ne se lisent pas. Ne
+ * dit rien du droit du film à être déposé, qui reste l'affaire de `judgeStickerFilm`.
  */
-export function stickerFilmTiming(film: unknown): StickerFilmTiming | null {
+export function stickerFilmTiming(film: unknown, bounds: StickerFilmBounds = CREATOR_STICKER_FILM_BOUNDS): StickerFilmTiming | null {
   if (!isRecord(film)) return null;
   const frames = framesOf(film);
   if (frames === null) return null;
-  const start = loopStart(own(film, 'markers'), frames);
+  const start = loopStart(own(film, 'markers'), frames, bounds.loopMarker);
   return start.refusals.refusals.length > 0 ? null : { frames, loopFrom: start.from };
 }
 
