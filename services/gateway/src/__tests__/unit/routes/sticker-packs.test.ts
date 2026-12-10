@@ -20,6 +20,7 @@ import { StickerPacks } from '../../../services/stickers/StickerPacks';
 import { STICKER_PACK_SUBMISSION_BUDGET } from '../../../services/stickers/stickerPackBudget';
 import type { StickerFileStore } from '../../../services/stickers/StickerLibrary';
 import type { StickerImageOutcome } from '../../../services/stickers/stickerImage';
+import { webpOfFrames } from '../../../services/stickers/__tests__/animated-sources.fixtures';
 import { memoryPrisma } from './sticker-packs.harness';
 
 const ALICE = '68b0000000000000000000a1';
@@ -40,6 +41,8 @@ async function buildApp(
     anonymous?: boolean;
     realNormalize?: boolean;
     normalize?: (bytes: Buffer) => Promise<StickerImageOutcome>;
+    /** Ce que normaliser ces octets ferait décoder, lu dans leur en-tête ; par défaut, la lecture de la passerelle. */
+    measure?: (bytes: Buffer) => Promise<{ readonly pixels: number; readonly frames: number }>;
     accounts?: Parameters<typeof memoryPrisma>[0];
   } = {},
 ) {
@@ -58,7 +61,12 @@ async function buildApp(
       ? { type: 'anonymous', isAuthenticated: true, isAnonymous: true, userId: 'p1', participantId: 'p1' }
       : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: who.userId, registeredUser: { id: who.userId, role: who.role } };
   });
-  const packs = new StickerPacks({ prisma: db.prisma, files, ...(o.realNormalize ? {} : { normalize: o.normalize ?? fakeNormalize }) });
+  const packs = new StickerPacks({
+    prisma: db.prisma,
+    files,
+    ...(o.realNormalize ? {} : { normalize: o.normalize ?? fakeNormalize }),
+    ...(o.measure === undefined ? {} : { measure: o.measure }),
+  });
   await app.register(stickerPacksRoutes, { packs });
   await app.ready();
   const as = (userId: string, role = 'USER') => {
@@ -467,6 +475,71 @@ describe('a submission costs the gateway its budget at most, whatever its number
 
     expect(res.statusCode).toBe(413);
     expect(res.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    await app.close();
+  }, 60_000);
+
+  it('reads no header for an account that may not publish, a taken name or a fourth waiting pack', async () => {
+    const read: string[] = [];
+    const measure = async (bytes: Buffer) => {
+      read.push(bytes.toString());
+      return { pixels: 1, frames: 1 };
+    };
+    const { app, as } = await buildApp({ measure, accounts: { [ALICE]: { username: 'alice' } } });
+
+    expect((await submit(app)).json()).toMatchObject({ code: 'PUBLISHER_ACCOUNT_UNVERIFIED' });
+    expect(read).toEqual([]);
+
+    as(BOB);
+    expect((await submit(app)).statusCode).toBe(201);
+    expect(read).toEqual(['S-bonjour', 'A-dodo', 'S-bravo']);
+    expect((await submit(app)).json()).toMatchObject({ code: 'STICKER_PACK_SLUG_TAKEN' });
+    expect((await submit(app, manifest({ slug: 'pack-deux' }))).statusCode).toBe(201);
+    expect((await submit(app, manifest({ slug: 'pack-trois' }))).statusCode).toBe(201);
+    expect((await submit(app, manifest({ slug: 'pack-quatre' }))).json()).toMatchObject({ code: 'STICKER_PACK_TOO_MANY_PENDING' });
+    expect(read).toHaveLength(9);
+    await app.close();
+  });
+
+  it('reads the headers one at a time, and stops at the first that overruns its budget', async () => {
+    const reading = { now: 0, most: 0, done: 0 };
+    const measure = async () => {
+      reading.now += 1;
+      reading.most = Math.max(reading.most, reading.now);
+      await new Promise((resolve) => setImmediate(resolve));
+      reading.now -= 1;
+      reading.done += 1;
+      return { pixels: Math.floor(STICKER_PACK_SUBMISSION_BUDGET.decodedPixels / 2) + 1, frames: 1 };
+    };
+    const { app, stored } = await buildApp({ measure });
+
+    const res = await submit(app, manifest({ items: statics(40, webp) }), filesOf(40, webp, (i) => Buffer.from(`S-${i}`)));
+
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    expect({ most: reading.most, done: reading.done, written: stored.size }).toEqual({ most: 1, done: 2, written: 0 });
+    await app.close();
+  });
+
+  it('refuses, before decoding a single image, animations whose headers announce more frames than its budget', async () => {
+    let normalized = 0;
+    const counting = async (bytes: Buffer): Promise<StickerImageOutcome> => {
+      normalized += 1;
+      return fakeNormalize(bytes);
+    };
+    const { app, stored } = await buildApp({ normalize: counting });
+    const TEN_SECONDS_OF_8_MS = 1250;
+    const loop = await webpOfFrames(TEN_SECONDS_OF_8_MS);
+    const within = 120;
+
+    const over = await submit(app, manifest({ items: statics(within + 1, webp) }), filesOf(within + 1, webp, () => loop));
+    expect(over.statusCode).toBe(413);
+    expect(over.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    expect({ normalized, written: stored.size }).toEqual({ normalized: 0, written: 0 });
+
+    const under = await submit(app, manifest({ items: statics(within, webp) }), filesOf(within, webp, () => loop));
+    expect(under.statusCode).toBe(201);
+    expect(normalized).toBe(within);
+    expect(STICKER_PACK_SUBMISSION_BUDGET.decodedFrames).toBe(within * TEN_SECONDS_OF_8_MS);
     await app.close();
   }, 60_000);
 });

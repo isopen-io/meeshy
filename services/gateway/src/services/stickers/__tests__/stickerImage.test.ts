@@ -6,7 +6,9 @@
  */
 import sharp from 'sharp';
 import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
+import { STICKER_WEBP_BOUNDS } from '@meeshy/shared/utils/sticker-webp-format';
 import { STICKER_MAX_INPUT_PIXELS, normalizeStickerImage, stickerSourcePixels } from '../stickerImage';
+import { gifOfFrames, webpOfFrames } from './animated-sources.fixtures';
 
 const solid = (width: number, height: number, red = 200) =>
   sharp({ create: { width, height, channels: 4, background: { r: red, g: 40, b: 90, alpha: 0.5 } } });
@@ -60,6 +62,31 @@ describe('normalizeStickerImage', () => {
 
     expect(await normalizeStickerImage(huge)).toEqual({ ok: false, reason: 'too-large' });
   });
+
+  /**
+   * Une animation de sticker dure 10 s au plus, chaque image 8 ms au moins (`STICKER_WEBP_BOUNDS`) : elle porte
+   * 1 250 images au plus. Au-delà, la porte la refuse sans la décoder (#23144) — lire l'en-tête d'un WebP coûte
+   * au décodeur le carré de son nombre d'images, et 12 Mo en portent des centaines de milliers d'un pixel.
+   */
+  it.each([
+    ['GIF', async (frames: number) => gifOfFrames(frames)],
+    ['WebP', webpOfFrames],
+  ])('keeps a %s of ten seconds of 8 ms frames, and refuses one frame more as too large', async (_format, animation) => {
+    const most = STICKER_WEBP_BOUNDS.maxDurationMs / STICKER_WEBP_BOUNDS.minFrameDurationMs;
+
+    expect(await normalizeStickerImage(await animation(most))).toMatchObject({ ok: true, image: { animated: true } });
+    expect(await normalizeStickerImage(await animation(most + 1))).toEqual({ ok: false, reason: 'too-large' });
+  });
+
+  it('refuses forty thousand frames in the time it takes to count them: the decoder never reads their header', async () => {
+    const endless = await webpOfFrames(40_000);
+
+    const started = performance.now();
+    const outcome = await normalizeStickerImage(endless);
+    const elapsed = performance.now() - started;
+
+    expect({ outcome, underHalfASecond: elapsed < 500 }).toEqual({ outcome: { ok: false, reason: 'too-large' }, underHalfASecond: true });
+  }, 60_000);
 });
 
 /**
