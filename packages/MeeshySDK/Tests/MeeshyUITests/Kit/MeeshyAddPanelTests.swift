@@ -224,6 +224,64 @@ struct MeeshyAddPanelTests {
         #expect(source.contains(".frame(width: MeeshyAddPanelScrollRule.touchWidth)"))
     }
 
+    // MARK: - La géographie : les onglets au-dessus de l'indicateur, les filtres qui flottent (#23181)
+
+    @Test("sous les onglets : la zone de l'indicateur recouverte, plus au moins la moitié d'une puce")
+    func tabRowBottomInset_clearsTheHomeIndicator() {
+        let chip = MeeshyChipRowSize.compact.height
+        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: chip, safeAreaBottom: 0) == chip / 2)
+        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: chip, safeAreaBottom: 34) == 34 + chip / 2)
+        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: 8, safeAreaBottom: 0) == MeeshySpacing.xsPlus)
+        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: 8, safeAreaBottom: 34) == 34 + MeeshySpacing.xsPlus)
+    }
+
+    @Test("ce que le panneau recouvre de la zone de l'indicateur : rien en feuille, toute la zone sous la barre")
+    func homeIndicatorOverlap_measuresWhatThePanelCovers() {
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 852, windowHeight: 852, windowSafeBottom: 34) == 34)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 830, windowHeight: 852, windowSafeBottom: 34) == 12)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 818, windowHeight: 852, windowSafeBottom: 34) == 0)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 600, windowHeight: 852, windowSafeBottom: 34) == 0)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 852, windowHeight: 852, windowSafeBottom: 0) == 0)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 900, windowHeight: 852, windowSafeBottom: 34) == 34)
+        #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 500, windowHeight: 0, windowSafeBottom: 0) == 0)
+    }
+
+    @Test("la bande des filtres, avant d'être mesurée : la capsule et sa marge de part et d'autre")
+    func filtersBandHeight_isTheCapsuleAndItsMargins() {
+        let chip = MeeshyChipRowSize.compact.height
+        #expect(MeeshyAddPanelRule.filtersBandHeight(chipHeight: chip) == chip + 2 * MeeshySpacing.xs)
+    }
+
+    @Test("une page ne descend sous la bande que si son onglet sert des filtres")
+    func pageTopInset_onlyUnderServedFilters() {
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: 36) == 36)
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: false, bandHeight: 36) == 0)
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: -4) == 0)
+    }
+
+    @Test("les filtres flottent sur le haut des pages, et chaque page monte sa marge, pas le pager")
+    func filters_floatOverThePages() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(source.contains("ZStack(alignment: .top)"))
+        #expect(source.contains(".safeAreaInset(edge: .top, spacing: 0)"))
+        #expect(source.contains("MeeshyAddPanelRule.pageTopInset("))
+        #expect(source.contains("MeeshyAddPanelRule.tabRowBottomInset("))
+        #expect(source.contains("MeeshyAddPanelRule.homeIndicatorOverlap("))
+        #expect(!source.contains(".padding(.vertical, MeeshySpacing.xsPlus)"))
+    }
+
+    @Test("la recherche des stickers flotte au-dessus de la liste, qui défile dessous")
+    func stickerSearch_floatsOverTheList() throws {
+        let url = KitAtomVectors.repositoryRoot
+            .appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+Flat.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let inset = try #require(source.range(of: ".safeAreaInset(edge: .top, spacing: 0)"))
+        let field = try #require(source.range(of: "StickerFlatSearchField("))
+        let list = try #require(source.range(of: "LazyVStack("))
+        #expect(inset.lowerBound < field.lowerBound)
+        #expect(list.lowerBound < inset.lowerBound)
+    }
+
     // MARK: - Les gardes de source
 
     @Test("le panneau est agnostique : ni singleton, ni type du domaine, ni couleur en dur")

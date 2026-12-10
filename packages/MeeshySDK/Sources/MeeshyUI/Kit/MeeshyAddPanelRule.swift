@@ -77,6 +77,37 @@ public nonisolated enum MeeshyAddPanelRule {
         hasVerb
     }
 
+    /// Sous la rangée d'onglets : la part de la zone de l'indicateur d'accueil
+    /// que le panneau recouvre, plus au moins la MOITIÉ d'une puce — les puces
+    /// ne touchent plus l'indicateur (#23181). En feuille, rien n'est recouvert
+    /// et seule la demi-puce reste.
+    public static func tabRowBottomInset(chipHeight: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
+        max(0, safeAreaBottom) + max(MeeshySpacing.xsPlus, chipHeight / 2)
+    }
+
+    /// Ce que le panneau recouvre RÉELLEMENT de la zone de l'indicateur : sous la
+    /// barre, il descend jusqu'au bas de la fenêtre et la recouvre toute ; en
+    /// feuille, il s'arrête au-dessus. Sans fenêtre mesurable, rien.
+    public static func homeIndicatorOverlap(panelMaxY: CGFloat, windowHeight: CGFloat,
+                                            windowSafeBottom: CGFloat) -> CGFloat {
+        guard windowHeight > 0, windowSafeBottom > 0 else { return 0 }
+        return min(windowSafeBottom, max(0, panelMaxY - (windowHeight - windowSafeBottom)))
+    }
+
+    /// La bande des filtres avant sa première mesure : la capsule d'une puce et
+    /// sa marge de part et d'autre (la rangée qui défile rend sa cible tactile
+    /// dans son propre encombrement, `verticalSlack` compris).
+    public static func filtersBandHeight(chipHeight: CGFloat) -> CGFloat {
+        chipHeight + 2 * MeeshySpacing.xs
+    }
+
+    /// Les filtres FLOTTENT sur le haut des pages : une page dont l'onglet en
+    /// sert démarre sous la bande (son défilement passe dessous) ; les autres
+    /// gardent leur haut.
+    public static func pageTopInset(hasFilters: Bool, bandHeight: CGFloat) -> CGFloat {
+        hasFilters ? max(0, bandHeight) : 0
+    }
+
     /// Seuls les ONGLETS font glisser leur pastille d'une puce à l'autre ; les
     /// filtres basculent sur place, comme toute rangée de puces du kit.
     static func selectionGlides(row: MeeshyAddPanelRow) -> Bool {

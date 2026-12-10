@@ -99,9 +99,6 @@ extension StickerPickerView {
     var flatContent: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                StickerFlatSearchField(query: $searchQuery,
-                                       prompt: displayedChip == .gif ? StickerGifShelf.searchPrompt : nil)
-                    .padding(.bottom, MeeshySpacing.md)
                 if isSearching && displayedChip != .gif {
                     searchResults
                 } else {
@@ -117,6 +114,15 @@ extension StickerPickerView {
         .scrollDismissesKeyboard(.interactively)
         // Changer de puce repart du début : une liste qu'on découvre ne garde pas l'offset d'une autre.
         .id(displayedChip)
+        // La recherche FLOTTE en tête (#23181) : la liste défile dessous. Hors de l'identité de la puce, le
+        // champ garde sa saisie et son focus quand la puce change.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            StickerFlatSearchField(query: $searchQuery,
+                                   prompt: displayedChip == .gif ? StickerGifShelf.searchPrompt : nil)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.vertical, MeeshySpacing.sm)
+                .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
+        }
         // Et sans filtre : celui d'une puce ne restreint pas en silence la suivante, que la puce soit
         // touchée ici ou dans la rangée du panneau.
         .adaptiveOnChange(of: displayedChip) { _, _ in category = nil }
