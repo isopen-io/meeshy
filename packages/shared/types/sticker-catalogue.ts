@@ -231,8 +231,9 @@ export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage):
 /**
  * LES TROIS TYPES DE STICKER (#23115) : tout sticker est `normal`, `instant`
  * (il porte une donnée vivante — heure, lieu, météo, référence…) ou `duo`
- * (une moitié ou la fusion d'un sticker à deux, ou Mee et Meo ENSEMBLE —
- * le pack `mee-et-meo`). Le type se CALCULE depuis
+ * (il SE COMBINE : une moitié qui, suivie de l'autre, compose la fusion —
+ * décision porteur du 2026-12-10). Mee & Meo ensemble est UN sticker, donc
+ * normal : être à deux personnages ne fait pas un duo. Le type se CALCULE depuis
  * l'entrée : le catalogue servi ne change pas de forme. Le duo passe avant
  * l'instant : une moitié qui porte aussi une donnée (pack `meeshy-duos`) ne
  * vit qu'avec l'autre moitié, et doit se trouver sous la puce Duo.
@@ -241,10 +242,9 @@ export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
 
 const STICKER_INSTANTS_PACK: StickerCataloguePackSlug = 'meeshy-instants';
-const STICKER_TOGETHER_PACK: StickerCataloguePackSlug = 'mee-et-meo';
 
 export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'f' | 'd' | 'u'>): StickerKind {
-  if (entry.u !== undefined || entry.f === STICKER_TOGETHER_PACK) return 'duo';
+  if (entry.u !== undefined) return 'duo';
   if (entry.d !== undefined || entry.f === STICKER_INSTANTS_PACK) return 'instant';
   return 'normal';
 }

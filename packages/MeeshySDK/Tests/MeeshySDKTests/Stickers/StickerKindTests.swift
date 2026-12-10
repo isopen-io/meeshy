@@ -30,11 +30,11 @@ struct StickerKindTests {
         #expect(Self.entry(pack: "meeshy-instants").stickerKind == .instant)
     }
 
-    @Test("une moitié de duo et Mee & Meo ensemble sont duo")
-    func duoHalvesAndTogetherAreDuo() throws {
+    @Test("seul un sticker qui se combine est duo ; Mee & Meo ensemble est un sticker normal")
+    func onlyCombiningHalvesAreDuo() throws {
         let half = try JSONDecoder().decode(StickerCatalogueDuo.self, from: Data(#"{"key":"calin","role":"a"}"#.utf8))
         #expect(Self.entry(duo: half).stickerKind == .duo)
-        #expect(Self.entry(pack: "mee-et-meo", render: .mee).stickerKind == .duo)
+        #expect(Self.entry(pack: "mee-et-meo", render: .mee).stickerKind == .normal)
     }
 
     @Test("une moitié de duo qui porte aussi une donnée d'Instant reste duo")
