@@ -22,6 +22,7 @@ import {
   stickerMimeFromSignature,
   stickerStoredMime,
   type StickerMimeType,
+  type StickerSourceMimeType,
 } from '@meeshy/shared/types/sticker-definition';
 
 export type NormalizedStickerImage = {
@@ -38,8 +39,11 @@ export type StickerImageOutcome =
   | { readonly ok: true; readonly image: NormalizedStickerImage }
   | { readonly ok: false; readonly reason: StickerImageRefusal };
 
-/** 40 Mpx : au-delà, décoder coûterait plus de mémoire qu'un sticker n'en vaut. */
-const MAX_INPUT_PIXELS = 40_000_000;
+/** 40 Mpx, toutes les images d'une animation comprises : au-delà, décoder coûterait plus de mémoire qu'un sticker n'en vaut. */
+export const STICKER_MAX_INPUT_PIXELS = 40_000_000;
+
+/** Seuls un GIF et un WebP gardent leurs images ; la porte n'en décode que la première pour tout autre type. */
+const animates = (sourceMime: StickerSourceMimeType): boolean => sourceMime === 'image/gif' || sourceMime === 'image/webp';
 
 function encode(pipeline: Sharp, mimeType: StickerMimeType): Sharp {
   if (mimeType === 'image/gif') return pipeline.gif();
@@ -53,10 +57,10 @@ export async function normalizeStickerImage(source: Buffer): Promise<StickerImag
   if (sourceMime === null) return { ok: false, reason: 'not-an-image' };
 
   const mimeType = stickerStoredMime(sourceMime);
-  const canAnimate = sourceMime === 'image/gif' || sourceMime === 'image/webp';
+  const canAnimate = animates(sourceMime);
 
   try {
-    const input = sharp(source, { animated: canAnimate, limitInputPixels: MAX_INPUT_PIXELS });
+    const input = sharp(source, { animated: canAnimate, limitInputPixels: STICKER_MAX_INPUT_PIXELS });
     const meta = await input.metadata();
     const pages = meta.pages ?? 1;
     const frameHeight = meta.pageHeight ?? meta.height;
@@ -82,5 +86,23 @@ export async function normalizeStickerImage(source: Buffer): Promise<StickerImag
     };
   } catch {
     return { ok: false, reason: 'not-an-image' };
+  }
+}
+
+/**
+ * Les pixels que `normalizeStickerImage` décoderait pour ces octets, toutes les images d'une animation
+ * comprises, lus dans l'en-tête sans rien décoder (#23144). Ce que la porte refuse avant de décoder (une
+ * source trop lourde, des octets qui ne sont pas une image, plus de pixels qu'elle n'en décode) ne coûte
+ * rien et compte zéro.
+ */
+export async function stickerSourcePixels(source: Buffer): Promise<number> {
+  if (source.length > STICKER_LIMITS.maxSourceBytes) return 0;
+  const sourceMime = stickerMimeFromSignature(source);
+  if (sourceMime === null) return 0;
+  try {
+    const meta = await sharp(source, { animated: animates(sourceMime), limitInputPixels: STICKER_MAX_INPUT_PIXELS }).metadata();
+    return (meta.width ?? 0) * (meta.height ?? 0);
+  } catch {
+    return 0;
   }
 }

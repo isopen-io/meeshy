@@ -18,7 +18,8 @@ import { PackCatalog, type PackInstallationBroadcast, type PackViewer } from '..
 import { PackSubmissions, type ReviewDecision, type SubmitStickerPackOutcome } from '../packs/PackSubmissions';
 import { stickerPackSpec } from '../packs/stickerPackSpec';
 import { defaultPackPublishers, type PackPublishers } from '../packs/PackPublishers';
-import { normalizeStickerImage, type StickerImageOutcome } from './stickerImage';
+import { normalizeStickerImage, stickerSourcePixels, type StickerImageOutcome } from './stickerImage';
+import { STICKER_PACK_SUBMISSION_BUDGET } from './stickerPackBudget';
 import { CREATOR_PACK_FILMS_MAX_JSON_BYTES } from '@meeshy/shared/utils/sticker-film-format';
 import { normalizeStickerFilm, type StickerFilmOutcome } from './stickerFilm';
 import { stickerPackCombinationsEnabled } from './stickerCombinationsFlag';
@@ -67,6 +68,9 @@ export class StickerPacks {
         acceptsFilms: deps.acceptsFilms ?? stickerPackFilmsEnabled,
         acceptsCombinations: deps.acceptsCombinations ?? stickerPackCombinationsEnabled,
         maxFilmsBytes: deps.maxFilmsBytes ?? CREATOR_PACK_FILMS_MAX_JSON_BYTES,
+        measureAsset: stickerSourcePixels,
+        maxDecodedPixels: STICKER_PACK_SUBMISSION_BUDGET.decodedPixels,
+        maxStoredBytes: STICKER_PACK_SUBMISSION_BUDGET.storedBytes,
         files: deps.files,
       },
       now: deps.now,

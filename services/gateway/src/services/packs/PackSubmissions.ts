@@ -22,6 +22,10 @@
  *   a jugées avec le manifeste ; elles sont gardées telles quelles, et ne
  *   rejoignent la table servie aux lecteurs qu'une fois le pack publié. Leur
  *   dépôt s'ouvre par `acceptsCombinations` ;
+ * - **son budget** (#23144) — une proposition ne fait décoder que `maxDecodedPixels`, lus dans les
+ *   en-têtes avant qu'une seule image soit décodée, et ne fait garder que `maxStoredBytes` d'images
+ *   ré-encodées : la première qui fait dépasser l'arrête, avant toute écriture. Le nombre de stickers
+ *   d'un pack ne borne pas ce travail, son budget le borne ;
  * - **garder** — les fichiers d'une proposition sont écrits tous, ou aucun :
  *   une écriture qui échoue attend la fin des autres avant que tout soit
  *   retiré, sans quoi celles encore en vol laisseraient des orphelins ;
@@ -78,6 +82,12 @@ export type SubmissionSpec = {
   readonly acceptsCombinations: () => boolean;
   /** Le poids de tous les films d'une proposition, tels que déposés. */
   readonly maxFilmsBytes: number;
+  /** Les pixels que `normalizeAsset` décoderait pour ces octets, lus sans rien décoder ; zéro pour ce qu'elle refuse d'emblée. */
+  readonly measureAsset: (bytes: Buffer) => Promise<number>;
+  /** Les pixels que décoder toute une proposition peut coûter ; au-delà, elle est refusée avant qu'une seule image soit décodée. */
+  readonly maxDecodedPixels: number;
+  /** Le poids de toutes les images GARDÉES d'une proposition, ré-encodées ; la première qui le fait dépasser l'arrête. */
+  readonly maxStoredBytes: number;
   readonly files: StickerFileStore;
 };
 
@@ -100,7 +110,8 @@ type KeptSticker = { readonly image: NormalizedStickerImage; readonly film: Norm
 
 type RefusedSticker =
   | { readonly kind: 'asset-refused'; readonly key: string; readonly reason: StickerAssetRefusal }
-  | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] };
+  | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] }
+  | { readonly kind: 'too-large' };
 
 const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -142,6 +153,7 @@ export class PackSubmissions {
     if (films.length > 0 && !this.spec.acceptsFilms()) return { kind: 'films-closed' };
     if ((manifest.combinations ?? []).length > 0 && !this.spec.acceptsCombinations()) return { kind: 'combinations-closed' };
     if (films.reduce((sum, name) => sum + (assets.get(name)?.length ?? 0), 0) > this.spec.maxFilmsBytes) return { kind: 'too-large' };
+    if ((await this.decodingWork(manifest.items, assets)) > this.spec.maxDecodedPixels) return { kind: 'too-large' };
     const vetting = await this.publishers.vetPublication(userId, { author: manifest.author, claimed: claimedPublisherSlug(input) });
     if (vetting.kind === 'refused') return vetting;
 
@@ -241,12 +253,24 @@ export class PackSubmissions {
     assets: ReadonlyMap<string, Buffer>,
   ): Promise<{ readonly byKey: ReadonlyMap<string, KeptSticker> } | RefusedSticker> {
     const byKey = new Map<string, KeptSticker>();
+    let storedBytes = 0;
     for (const item of items) {
       const kept = await this.normalizeOne(item, assets);
       if ('kind' in kept) return kept;
+      storedBytes += kept.image.bytes.length;
+      if (storedBytes > this.spec.maxStoredBytes) return { kind: 'too-large' };
       byKey.set(item.key, kept);
     }
     return { byKey };
+  }
+
+  /** Les pixels que normaliser chaque image coûterait, lus dans les en-têtes : une image que deux stickers nomment compte deux fois. */
+  private async decodingWork(items: readonly StickerPackItemManifest[], assets: ReadonlyMap<string, Buffer>): Promise<number> {
+    const pixels = await Promise.all(items.map((item) => {
+      const bytes = assets.get(item.asset);
+      return bytes === undefined ? 0 : this.spec.measureAsset(bytes);
+    }));
+    return pixels.reduce((sum, count) => sum + count, 0);
   }
 
   private async normalizeOne(item: StickerPackItemManifest, assets: ReadonlyMap<string, Buffer>): Promise<KeptSticker | RefusedSticker> {
