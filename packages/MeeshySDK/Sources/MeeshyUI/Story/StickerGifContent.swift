@@ -29,7 +29,6 @@ struct StickerGifContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            if let notice = shelf.privacyNotice { StickerGifPrivacyNotice(text: notice, accent: accent) }
             kindPicker
             content
             attribution
@@ -90,24 +89,6 @@ struct StickerGifContent: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.top, MeeshySpacing.sm)
-    }
-}
-
-/// L'avertissement d'une conversation chiffrée : la recherche part chez KLIPY, qui voit l'adresse IP.
-private struct StickerGifPrivacyNotice: View {
-    let text: String
-    let accent: Color
-
-    var body: some View {
-        Label {
-            Text(text).font(MeeshyFont.relative(12)).foregroundStyle(.primary)
-        } icon: {
-            Image(systemName: "lock.shield").foregroundStyle(accent)
-        }
-        .padding(MeeshySpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(accent.opacity(MeeshyOpacity.subtle), in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 }
 
