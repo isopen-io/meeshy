@@ -44,7 +44,18 @@ final class ComposerKeyboardStickersTests: XCTestCase {
         let reader = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerKeyboardStickers.swift"))
         XCTAssertTrue(reader.contains("glyph.image(forProposedSize:"), "le rendu détouré du glyphe")
         XCTAssertFalse(reader.contains("UIImage(data: data)"), "plus de décodage du HEIC")
-        XCTAssertTrue(reader.contains("id = glyph.contentIdentifier"), "l'identité stable du sticker du clavier")
+        XCTAssertTrue(reader.contains("id = ComposerKeyboardSticker.libraryID(for: glyph.contentIdentifier)"), "l'identité stable, hachée, du sticker du clavier")
         XCTAssertTrue(reader.contains("StickerLibraryPaste.keep(image: sticker.image, id: sticker.id)"), "renvoyé, il retrouve son entrée")
     }
+
+    /// L'identifiant du système n'est jamais un nom de fichier : il est haché, préfixé, stable.
+    func test_libraryID_isHashedPrefixedAndStable() {
+        let id = ComposerKeyboardSticker.libraryID(for: "../../etc/x")
+        XCTAssertTrue(id.hasPrefix("kbd-"))
+        XCTAssertEqual(id.count, 4 + 64)
+        XCTAssertEqual(id, ComposerKeyboardSticker.libraryID(for: "../../etc/x"))
+        XCTAssertNotEqual(id, ComposerKeyboardSticker.libraryID(for: "autre"))
+        XCTAssertTrue(StickerLibraryStore.isSafeID(id))
+    }
 }
+

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CryptoKit
 
 /// **La vue de texte que SwiftUI monte pour un `TextField`**, retrouvée depuis
 /// une sonde posée en `background` du champ : parmi les descendantes des
@@ -147,13 +148,18 @@ struct ComposerKeyboardSticker {
     let id: String
     let image: UIImage
 
+    /// L'identifiant du système n'est jamais un nom de fichier : haché (SHA-256), préfixé, stable d'un envoi à l'autre.
+    nonisolated static func libraryID(for contentIdentifier: String) -> String {
+        "kbd-" + SHA256.hash(data: Data(contentIdentifier.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
     @available(iOS 18.0, *)
     init?(glyph: NSAdaptiveImageGlyph, scale: CGFloat) {
         var offset = CGPoint.zero
         var size = CGSize.zero
         guard let rendered = glyph.image(forProposedSize: CGSize(width: Self.side, height: Self.side), scaleFactor: scale,
                                          imageOffset: &offset, imageSize: &size) else { return nil }
-        id = glyph.contentIdentifier
+        id = ComposerKeyboardSticker.libraryID(for: glyph.contentIdentifier)
         image = UIImage(cgImage: rendered, scale: scale, orientation: .up)
     }
 }
