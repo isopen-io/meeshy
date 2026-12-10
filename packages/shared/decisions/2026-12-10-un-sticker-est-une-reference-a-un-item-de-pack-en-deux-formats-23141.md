@@ -1,85 +1,165 @@
-## 2026-12-10 : Un sticker est une référence à un item de pack, dans l'un de deux formats (#23141)
+## 2026-12-10 : Un sticker voyage par référence à un item de pack, dans l'un de deux formats (#23141)
 
-**Statut** : Accepté par le porteur le 2026-12-10 (milestone #336) ; les quatre points ouverts sont tranchés aux §§ 4 et 8.
+**Statut** : Révisé le 2026-12-10, après l'étude de ce que font Telegram, Signal, WhatsApp, Discord, Slack, Apple, Android et KLIPY (sources en fin de document). Les quatre choix du porteur du même jour sont gardés. La révision attend la validation du porteur avant le développement (milestone #336).
 
-**Contexte** : le relevé du 2026-12-09 compte SEPT identités de sticker concurrentes (`emoji`, gabarit nu, `mee.<id>`, `cat.<dossier>.<nom>`, `pack.<slug>.<clé>`, `stickerId` de « Mes stickers », rien pour KLIPY), cinq formats de fichier (PNG, APNG, GIF, SVG, `.lottie`) et un envoi qui téléverse une image PNG de 512 px à CHAQUE sticker. Le porteur a tranché le 2026-12-10 :
-- Mee, Meo et Mee & Meo sont des PACKS, pas des types ; « instant », « duo »… sont des choses qu'un pack contient.
-- Chaque élément a une sémantique claire, et un tiers doit pouvoir produire tout ce que Meeshy produit.
-- Tous les packs sont, pour le moment, publiés par l'éditeur Meeshy et gratuits, comme les packs de décoration.
-- Tout se ramène à DEUX formats de base, et l'on communique par RÉFÉRENCE, y compris pour les stickers du clavier.
+### Contexte
 
-### 1. Le vocabulaire — un mot, un sens
+Le relevé du 2026-12-09 compte :
+- sept identités concurrentes : `emoji`, gabarit nu, `mee.<id>`, `cat.<dossier>.<nom>`, `pack.<slug>.<clé>`, `stickerId`, et rien pour KLIPY ;
+- cinq formats de fichier ;
+- un PNG de 512 px téléversé à CHAQUE envoi.
 
-| mot | ce que c'est | ce que ce n'est pas |
+Mesures du 2026-12-10 :
+- **3 404 stickers** logiques, servis par **5 847 films `.lottie`** et **6 254 SVG**. « Moqueurs » est dessiné dans sept langues (448 films par langue) ;
+- le catalogue pèse 154 Mo dans l'image web ;
+- les films pèsent 6 Ko en médiane, 23 Ko au 95ᵉ centile et 76 Ko au plus.
+
+Décisions du porteur du 2026-12-10 :
+- Mee, Meo et Mee & Meo sont des PACKS, publiés par Meeshy et gratuits, comme les packs de décoration ;
+- « Instant » et « duo » sont des choses qu'un pack contient ;
+- un tiers doit pouvoir produire tout ce que Meeshy produit ;
+- deux formats de base, et l'envoi par référence, y compris pour les stickers du clavier ;
+- les gabarits deviennent des items Lottie à zones ;
+- les stickers du catalogue encore sans film sont servis en WebP ;
+- un Genmoji tapé dans une phrase part en message à part ;
+- l'export vers le clavier du système est reporté (#23186) ;
+- se documenter sur ce que font les autres plutôt que réinventer.
+
+### 1. Ce qui est repris d'ailleurs
+
+| Choix | Repris de | Pourquoi |
 |---|---|---|
-| **Éditeur** | qui publie un pack (`PackPublisherRef`, `pack-publisher.ts`). Aujourd'hui : Meeshy pour tous les packs, plus chaque utilisateur pour son pack personnel. | un format, un genre |
-| **Pack** | un ensemble d'items d'un éditeur, dans le domaine `sticker` du moteur des packs (`content-pack.ts`) : slug, noms en sept langues, prix (`null` = gratuit), statut. | une famille de sticker. Mee, Meo, Mee & Meo et chaque dossier du catalogue sont des packs Meeshy comme les autres. Un Instant Mee est un item du pack `mee` (ou `meo`) à zones de texte, un duo est un item du pack `mee-et-meo` combinable. |
-| **Item** | un sticker d'un pack : clé, titre, emoji de repli, sens (humeur, mots-clés), UN actif, et ses capacités. | |
-| **Actif** | le fichier qui dessine l'item, dans l'un des deux formats, adressé par son SHA-256 (`/api/v1/pack-assets/<sha16>.<ext>`), immuable, mis en cache pour toujours. | une URL, un chemin |
-| **Capacité** | ce qu'un item SAIT faire, propriétés indépendantes et cumulables : **animé** (lu dans l'actif, jamais déclaré), **à zones de texte** (0 à 3 zones que l'expéditeur remplit : c'est ce qu'on appelait un « Instant » ou un « gabarit »), **combinable** (une table de partenaires et de fusions : c'est ce qu'on appelait un « duo »). | un type exclusif. Un « Mee instant » est un item du pack Mee à zones de texte ; un duo de tiers est un item combinable d'un pack de tiers. |
-| **Référence** (`StickerRef`) | ce qu'un message, une scène ou une réaction transporte : `{ pack, key, sha256, slots? }`. | l'image |
+| Le message porte l'adresse du pack et de l'item, jamais l'image | Signal (`packId` + `stickerId`), Telegram (document du pack), Discord (`sticker_items`) | Un client qui a le pack ne télécharge rien. Signal ne télécharge pas un sticker d'un pack installé. |
+| Une VERSION de pack est immuable. Modifier un pack publie une nouvelle version, et l'ancienne reste servie tant qu'un message la cite. | Signal (packs sans route de modification), WhatsApp (`image_data_version`), Telegram (l'ancien document reste dans le message) | La référence ne se brise jamais, et l'éditeur ne peut pas changer ce qu'un message a déjà montré. |
+| Un repli textuel voyage avec chaque référence | Telegram (`alt` obligatoire), Discord (`<:nom:id>`), Apple (« ne jamais perdre le sens », `contentDescription`) | Un sticker introuvable s'affiche par son emoji et son titre, jamais par un trou. |
+| L'identité d'un sticker de l'utilisateur se calcule sur la SOURCE, avant toute conversion | Signal (`data_hash_start`), Apple (`contentIdentifier`, « globally unique and stable ») | Deux conversions WebP du même Genmoji ne donnent pas forcément les mêmes octets. |
+| La bibliothèque de l'utilisateur vit sur le serveur, par compte, avec une route « déjà connu ? » | Telegram (`getDocumentByHash`, référence serveur réutilisable depuis tout appareil) | Rien n'est retéléversé, même depuis un autre appareil. Chez Signal, la déduplication est locale à l'appareil, donc moins économe. |
+| E2EE : aucune déduplication sur le clair côté serveur | WhatsApp (clé éphémère par média), Signal | Sinon le serveur apprendrait que deux personnes ont envoyé la même image. |
+| Formats plafonnés et validés à la publication | Telegram (TGS : Lottie 512, 64 Ko, fonctionnalités en liste blanche), WhatsApp (WebP 512, 100 Ko fixe / 500 Ko animé) | Tout client sait tout rendre, et le téléchargement automatique reste léger. |
+| KLIPY par référence, que le destinataire résout lui-même | Règles de KLIPY (aucune copie, aucun proxy) ; sa route `items?slugs=`, « ideal for… loading shared links » | WhatsApp, Signal et Telegram copient le GIF en MP4, ce que KLIPY interdit sans accord écrit. |
+| **Ajout de Meeshy** : un item peut avoir une VARIANTE par langue, résolue par le Prisme du lecteur | Personne : les trois messageries figent le dessin de l'expéditeur | C'est le Prisme Linguistique appliqué aux stickers dessinés avec du texte (« Moqueurs »). |
 
-### 2. Deux formats de base, et rien d'autre de stocké ni de transmis
+### 2. Le vocabulaire : un mot, un sens
 
-| format | pour quoi | qui le produit |
+| Mot | Ce que c'est | Ce que ce n'est pas |
 |---|---|---|
-| **`.lottie`** (dotLottie) | tout ce qui est DESSINÉ : vectoriel, fixe ou animé, avec zones de texte remplaçables | Meeshy (Mee, Meo, Mee & Meo et leurs Instants, catalogue, gabarits) et les illustrateurs tiers |
-| **`.webp`** | tout ce qui est une IMAGE : fixe ou animée, avec transparence | les photos, « Mes stickers », les stickers et Genmoji du clavier, les packs raster de tiers. Un PNG, GIF, APNG, HEIC ou JPEG reçu est converti en WebP à l'ingestion, une fois. |
+| **Éditeur** | Qui publie un pack (`PackPublisherRef`). Aujourd'hui, Meeshy pour tous les packs publics, et chaque utilisateur pour sa bibliothèque. | Un format, un genre |
+| **Pack** | Un ensemble d'items d'un éditeur, dans le domaine `sticker` du moteur des packs (`content-pack.ts`) : slug, noms en sept langues, prix (`null` = gratuit). | Une famille de sticker. Mee, Meo, Mee & Meo et chaque dossier du catalogue sont des packs Meeshy comme les autres. |
+| **Version** (`rev`) | Un état IMMUABLE d'un pack : la liste de ses items et de leurs actifs. C'est un entier croissant. | Une étiquette qu'on réécrit |
+| **Item** | Un sticker d'une version de pack : clé, titre (sept langues), emoji de repli (`alt`), sens (humeur, mots-clés), variantes, capacités. | |
+| **Variante** | Un actif de l'item pour une langue (`fr`, `en`…), ou `*` si le dessin ne dépend pas de la langue. Elle est adressée par son SHA-256. | Un autre item |
+| **Actif** | Un fichier dans l'un des deux formats, adressé par son empreinte (`/api/v1/pack-assets/<sha16>.<ext>`), immuable, mis en cache sans expiration. | Une URL, un chemin |
+| **Capacité** | Ce qu'un item SAIT faire, en propriétés indépendantes et cumulables. **Animé** : lu dans l'actif, jamais déclaré. **À zones de texte** : 0 à 3 zones que l'expéditeur remplit ; c'est ce qu'on appelait un Instant ou un gabarit. **Combinable** : une table de partenaires et de fusions ; c'est ce qu'on appelait un duo. | Un type exclusif. Un Instant Mee est un item du pack `mee` à zones ; un duo de tiers est un item combinable d'un pack de tiers. |
+| **Référence** | Ce qu'un message, une scène ou une réaction transporte. | L'image |
 
-Deux références n'ont AUCUN fichier, et ne sont donc pas un troisième format :
-- **l'emoji** : pack `emoji`, clé = ses points de code en hexadécimal minuscule séparés par « - » (`1f44d-1f3fd`) ; le glyphe du système le dessine ;
-- **KLIPY** : pack `klipy`, clé = l'identifiant KLIPY. Le fichier reste chez KLIPY, qui exige d'être appelé par le client et interdit le réhébergement (#22989).
+### 3. Deux formats de base, plafonnés et validés à la publication
 
-Disparaissent : le PNG stocké, l'APNG, le GIF stocké, le SVG (voir § 8 pour la transition des 407 stickers du catalogue) et le dessin par le code des gabarits (voir § 8).
+| Format | Pour quoi | Plafonds |
+|---|---|---|
+| **`.lottie`** (dotLottie) | Tout ce qui est DESSINÉ, fixe ou animé, avec zones de texte : Meeshy (Mee, Meo, Mee & Meo, catalogue, gabarits) et les illustrateurs tiers. | Toile de 512. 96 Ko au plus (nos films font 76 Ko au plus). Liste blanche de fonctionnalités Lottie, comme Telegram : ni expressions, ni image matricielle embarquée, ni ressource externe. |
+| **`.webp`** | Toute IMAGE, fixe ou animée, avec transparence : bibliothèque de l'utilisateur, stickers du clavier, packs matriciels de tiers, et les 407 stickers du catalogue encore sans film. Un PNG, GIF, APNG, HEIC ou JPEG reçu est converti une fois, à l'ingestion. | 512 px de côté. 100 Ko en fixe, 500 Ko en animé (plafonds de WhatsApp). Ni EXIF, ni description, ni métadonnée. |
 
-### 3. La référence
+Le même validateur sert à Meeshy et aux tiers. Un pack Meeshy n'a aucun pouvoir qu'un tiers n'aurait pas : seuls l'éditeur et le prix les distinguent.
+
+### 4. Les références
 
 ```ts
-type StickerRef = {
-  pack: string;        // slug du pack : 'mee', 'meo', 'mee-et-meo', 'meeshy-instants', 'meeshy-fait-main'…, 'user', 'emoji', 'klipy', ou le slug d'un tiers
-  key: string;         // clé de l'item dans son pack
-  sha256?: string;     // empreinte de l'actif — OBLIGATOIRE dès que l'item a un fichier, posée par la PASSERELLE à l'admission (jamais par le client)
-  slots?: Record<string, string>; // les textes des zones, si l'item en a
+// Un item d'un pack publié (Meeshy, tiers).
+type PackStickerRef = {
+  kind: 'pack';
+  pack: string;                    // slug : 'mee', 'meo', 'mee-et-meo', 'meeshy-fait-main', 'meeshy-gabarits', un slug de tiers…
+  rev: number;                     // la version immuable vue par l'expéditeur
+  key: string;                     // la clé de l'item dans cette version
+  alt: string;                     // l'emoji de repli
+  lang?: string;                   // la variante que l'expéditeur a vue, si l'item en a plusieurs
+  slots?: Record<string, string>;  // les textes des zones
 };
+// Un sticker de la bibliothèque d'un utilisateur (fait main, clavier, autre app).
+type UserStickerRef = { kind: 'user'; id: string; alt: string };
+// Un emoji, dessiné par le système.
+type EmojiStickerRef = { kind: 'emoji'; key: string };   // points de code en hexadécimal minuscule, séparés par « - »
+// Un média d'un fournisseur qui garde ses fichiers.
+type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 'sticker'; slug: string; title: string; width: number; height: number };
 ```
 
-- **Les slugs de pack sont ceux du moteur des packs**, déjà uniques et sans point (`PACK_SLUG_PATTERN`). `user`, `emoji` et `klipy` deviennent des slugs réservés (`PACK_ROUTE_SEGMENTS` ou équivalent) : aucun tiers ne peut les prendre.
-- **La clé** suit `STICKER_ITEM_KEY_PATTERN`, élargi aux points pour les clés de gabarit (`location.pill`) et à la casse pour KLIPY. Aucune clé ne contient `/`, `..`, ni ne commence par `.`.
-- **L'empreinte fige l'item** : un éditeur qui remplace un actif approuvé ne change aucun message déjà envoyé. Le client vérifie l'empreinte de ce qu'il télécharge, et rejette un actif qui ne la tient pas.
-- **Aucune autre clé ne passe** : un champ voisin (`fileUrl`, `width`…) est retiré à l'admission, jamais servi.
-- Le mouvement de décoration (`pulse`, `float`…) n'est pas dans la référence : c'est une propriété de l'objet POSÉ sur une scène, pas du sticker.
+- **Aucune empreinte dans le message.** La paire `(pack, rev)` est immuable, et son manifeste donne l'empreinte de chaque variante. La passerelle refuse une référence dont la version ou la clé n'existe pas. Le client vérifie l'empreinte de ce qu'il télécharge.
+- **Variante servie, par lecteur.** On suit la règle du Prisme : la première langue du prisme du lecteur que l'item sert gagne. À défaut, la variante de l'expéditeur (`lang`), puis la variante `*`. Jamais « la première variante trouvée ».
+- **Textes recopiés dans `content`** (hors E2EE) : les textes des zones, la description d'un Genmoji et le titre de l'item. Ils sont ainsi traduits (Prisme), cherchables, résumés dans la notification et signalables.
+- **Aucun autre champ ne passe.** L'admission copie la référence champ par champ.
+- Le mouvement de décoration (`pulse`, `float`…) appartient à l'objet POSÉ sur une scène, jamais à la référence.
 
-### 4. « Mes stickers » et les stickers du clavier
+### 5. La bibliothèque de l'utilisateur et les stickers du clavier
 
-- Chaque utilisateur a UN pack personnel, publié par lui, privé, slug `user`. La clé d'un item est formée des 32 premiers caractères de son empreinte : la référence ne contient aucun identifiant d'auteur, donc un sticker personnel transféré ne révèle pas son créateur.
-- **Un sticker du clavier (Genmoji, Memoji, sticker de Photos sur iOS ; `commitContent` sur Android) devient un item de ce pack** : converti en WebP, empreinte calculée par le client, actif téléversé UNE fois (la passerelle répond « déjà là » si l'empreinte existe), puis envoyé par référence. Le même Genmoji renvoyé dix fois ne téléverse rien après le premier envoi. Le HEIC d'origine reste sur l'iPhone pour qu'on puisse le recopier dans le clavier ; un « Copier » vers une autre app produit un PNG local, jamais stocké.
-- **Un Genmoji tapé au milieu d'une phrase part en message à part** (décision porteur du 2026-12-10) : le texte part en message texte, chaque sticker du clavier en message sticker par référence, dans l'ordre de la saisie. Aucune marque de position dans le texte.
-- L'inverse — retrouver les packs Meeshy dans le clavier du système, hors de Meeshy — est un lot séparé (#23186).
-- Un destinataire peut ajouter un sticker reçu à son propre pack : l'actif est le même (même empreinte), donc rien n'est retéléversé.
+- **Une bibliothèque par compte, sur le serveur** (`UserSticker`, #7938). Elle reçoit les stickers faits main, les stickers des claviers (Genmoji, Memoji, stickers de Photos ; `OnReceiveContentListener` et `commitContent` sur Android) et les images des autres apps.
+- **L'identité d'une source se calcule sur le client, AVANT toute conversion** : `genmoji:<contentIdentifier>` pour un Genmoji, `sha256:<octets reçus>` pour tout le reste.
+  - Sur Android, l'URI de contenu est temporaire : on copie les octets aussitôt et on ne la garde jamais.
+  - `linkUri` et le libellé de `ClipDescription` sont des indices (repli, provenance), jamais une identité.
+- **Échange en deux temps** : `POST /stickers/resolve { sourceKey }`.
+  - Source connue : la réponse donne l'`id`, et aucun octet ne part.
+  - Source inconnue : UN téléversement (WebP 512, métadonnées retirées), puis l'`id`.
+  - Le même Genmoji envoyé cent fois, depuis n'importe quel appareil du compte, ne se téléverse qu'une fois.
+- **L'`id` est opaque.** Il ne contient ni l'identifiant du compte, ni rien qui en dérive : un sticker transféré ne révèle pas son auteur.
+- **Le HEIC d'origine d'un Genmoji reste sur l'appareil de l'auteur**, pour pouvoir le recopier dans le clavier. Sa description n'est publiée que comme `alt` et texte du message, jamais dans le fichier.
+- **Sticker ou photo ?** On décide par la forme : transparence, taille ≤ 512 px, source clavier. Dans le doute, on propose « Garder comme sticker » plutôt que de décider en silence.
+- **Supprimer un sticker de sa bibliothèque est une suppression logique** (`deletedAt`) : les messages déjà envoyés gardent leur rendu.
 
-### 5. Le message
+### 6. Le message, le cache, le chiffrement
 
-- Un message sticker est de type `sticker` : il porte UNE `StickerRef` et AUCUNE pièce jointe. Aucun octet n'est téléversé à l'envoi d'un sticker d'un pack.
-- La passerelle ADMET la référence : le pack existe et l'expéditeur le possède (gratuit ⇒ tout compte inscrit), l'item existe, et elle pose `sha256` depuis son index. Pour le pack `user`, l'actif doit déjà être dans le magasin. Toute autre forme est refusée.
-- Les textes des zones et la description d'un Genmoji sont recopiés dans `content` (hors E2EE) : ils sont traduits (Prisme), cherchables, résumés dans la notification et signalables.
-- **E2EE** : la référence voyage dans la charge chiffrée. Un item d'un pack PUBLIC (Meeshy, tiers, emoji, KLIPY) se télécharge par son empreinte, sans rien révéler de plus que le téléchargement lui-même. Un item du pack `user` dans une conversation chiffrée voyage comme une pièce jointe chiffrée : le serveur ne voit jamais l'image en clair.
-- Les clients mettent en cache les actifs par empreinte, sans expiration. Les packs « embarqués » (Mee, Meo, Mee & Meo) sont un cache PRÉ-REMPLI à l'installation de l'app, et non une autre sorte de pack.
+- **Un message sticker est de type `sticker`.** Il porte UNE référence et AUCUNE pièce jointe. Envoyer un sticker de pack, un emoji ou un GIF KLIPY ne téléverse aucun octet.
+- **Le cache client est indexé par empreinte, sans expiration.**
+  - Un manifeste de version se télécharge une fois.
+  - Mee, Meo et Mee & Meo sont un cache PRÉ-REMPLI à l'installation de l'app, pas une autre sorte de pack.
+  - Synchroniser un pack inchangé coûte une requête, l'équivalent de `NotModified` chez Telegram.
+- **Les replis s'empilent, sans spinner sur un cache non vide** : l'actif en cache, puis le téléchargement par empreinte, puis l'emoji `alt` et le titre avec « Sticker indisponible ». Un pack injoignable passe en erreur après trois essais, comme chez Signal.
+- **On ne supprime jamais une version encore citée.** Retirer un pack le sort de la boutique, pas du stockage.
+- **E2EE.**
+  - La référence voyage dans la charge chiffrée.
+  - Un item d'un pack PUBLIC se télécharge par son empreinte. Le serveur n'apprend que ce téléchargement, que le cache pré-rempli rend rare.
+  - Dans une conversation chiffrée, un sticker de la bibliothèque voyage comme un blob chiffré avec sa propre clé (modèle WhatsApp). La bibliothèque garde le pointeur et la clé, pour le renvoyer sans le retéléverser.
+  - Aucune déduplication sur le clair côté serveur.
 
-### 6. Ce qu'un tiers peut produire
+### 7. KLIPY : par référence, jamais copié
 
-Le manifeste de proposition (`sticker-pack.ts`) exprime tout ce qu'un pack Meeshy exprime : actifs `.lottie` ou `.webp`, zones de texte (`StickerTextZone`, mises en page par `layoutStickerText`), combinaisons, sens (humeur, mots-clés en sept langues). Un pack Meeshy n'a aucun pouvoir qu'un tiers n'aurait pas. Seuls l'éditeur et le prix les distinguent, et aujourd'hui tous les packs sont publiés par Meeshy et gratuits.
+- **Ce que KLIPY interdit** : stocker, copier, réhéberger ou relayer ses médias sans son accord écrit.
+- **Ce qui part.** Un GIF ou un sticker KLIPY part comme une `ProviderMediaRef` : slug, titre, dimensions. Ni URL, ni fichier, ni `customer_id` de l'expéditeur. L'expéditeur signale l'envoi (`share/{slug}`).
+- **Ce que fait le destinataire.** Il résout lui-même, avec la clé de sa plateforme (#22989) : `items?slugs=`, regroupés. Il charge le rendu adapté directement depuis `static*.klipy.com`.
+- **Quand le GIF manque** (retiré, fournisseur fermé comme Tenor le 30 juin 2026, ou hors-ligne) : une carte à la bonne taille avec son titre et « GIF indisponible ». Jamais une bulle vide.
+- **Défaut de conformité à corriger dans ce chantier.** Aujourd'hui, iOS (`KlipyGifPayload.data(of:)`) et le web (`gifFileOf`) téléchargent le GIF puis le renvoient en pièce jointe, donc le réhébergent.
+- **En E2EE**, chaque destinataire qui affiche le GIF révèle son adresse IP à KLIPY. L'avertissement de #22989 s'étend donc au destinataire. Charger le GIF seulement au toucher est une décision produit ouverte.
 
-### 7. Une seule source, trois miroirs
+### 8. Une seule source, trois miroirs ; transition ; migration
 
-- `packages/shared/types/sticker-ref.ts` : le type, `parseStickerRef`, la clé d'un emoji, la liste des slugs réservés.
-- `packages/shared/fixtures/sticker-ref/` : des vecteurs écrits à la main (lecture, refus, clé d'emoji dans les deux sens), rejoués à l'identique par le web, `MeeshySDK` et `apps/android`.
-- La table de correspondance des anciennes identités sert à la SEULE migration, côté passerelle. Aucun client n'en a de copie.
+- **Une seule source.**
+  - `packages/shared/types/sticker-ref.ts` porte les quatre références, leur lecture, la clé d'un emoji, la résolution de variante et les slugs réservés (`user`, `emoji`, `klipy`, refusés à tout tiers par `isReservedPackSlug`).
+  - Les vecteurs écrits à la main dans `packages/shared/fixtures/sticker-ref/` sont rejoués à l'identique par le web, `MeeshySDK` et `apps/android`.
+- **Les gabarits** (`StickerTemplateCatalog`, 12 entrées) deviennent des items `.lottie` à zones du pack `meeshy-gabarits`, mis en page par `layoutStickerText`, la même loi que les Instants.
+- **Les 407 stickers du catalogue encore sans film** sont servis en `.webp` rendu depuis leur SVG. Le SVG ne voyage plus et quitte l'image web avec le reste du catalogue (#23145).
+- **La migration.** UNE migration réécrit `Message.metadata.sticker` en référence : version courante du pack, `alt` existant, `stickerId` → `UserStickerRef`.
+  - La table des anciennes identités vit dans la passerelle seulement.
+  - La migration est idempotente. Ce qu'elle ne sait pas réécrire, elle le compte, jamais en silence.
+  - Elle se joue d'abord en staging. En PRODUCTION, elle attend le feu vert du porteur et une sauvegarde vérifiée.
+  - Pas de rétrocompatibilité côté client (décision du 2026-12-09) : une version minimale invite à mettre à jour.
 
-### 8. Transition et migration
+### Conséquences
 
-- **Les gabarits** (`StickerTemplateCatalog`, 12 entrées) deviennent des items `.lottie` à zones de texte du pack `meeshy-gabarits`. C'est la condition des deux formats : le texte y est mis en page par `layoutStickerText`, la même loi que pour les Instants.
-- **Les 407 stickers du catalogue sans film** (#22870–#22872) sont servis en `.webp` rendu depuis leur SVG jusqu'à ce qu'ils aient leur film. Le SVG ne voyage plus.
-- **Migration** : UNE migration réécrit `Message.metadata.sticker` en `StickerRef` (`mee.mee-coucou` → `{ pack: 'mee', key: 'mee-coucou' }` ; `mee.instant-soleil` → le pack, `mee` ou `meo`, dont le dossier du catalogue contient `instant-soleil` ; `cat.<dossier>.<nom>` → le pack de ce dossier, gabarit nu → `meeshy-gabarits`, `emoji` → `emoji`, `stickerId` → `user` + empreinte de son fichier). Elle est idempotente, refuse en le comptant ce qu'elle ne sait pas réécrire (jamais en silence), et se joue en staging d'abord. En PRODUCTION, elle attend le feu vert du porteur et une sauvegarde vérifiée.
-- Pas de rétrocompatibilité côté client (décision porteur du 2026-12-09) : une version minimale invite à mettre à jour.
+- Un sticker envoyé coûte quelques dizaines d'octets au lieu d'un PNG de 512 px.
+- Un actif se télécharge une fois par appareil, quel que soit le nombre de messages qui le citent.
+- Les stickers du clavier ne se téléversent qu'une fois par compte.
+- L'image web et la coque perdent 154 Mo.
+- Un tiers produit avec le même format que Meeshy.
+- Un lecteur voit les stickers à texte dans sa langue.
 
-**Conséquences** : un sticker envoyé coûte quelques dizaines d'octets au lieu d'un PNG de 512 px. Un actif se télécharge une fois par appareil, quel que soit le nombre de messages qui le citent. L'image web et la coque perdent les 141 Mo du catalogue (#23145). Un tiers produit avec le même format que Meeshy.
+### Sources
+
+- **Telegram** : https://core.telegram.org/api/stickers, https://core.telegram.org/api/files, https://core.telegram.org/api/file-references, https://core.telegram.org/stickers, https://core.telegram.org/api/custom-emoji, https://core.telegram.org/method/messages.getDocumentByHash
+- **Signal** :
+  - Signal-Android : `SignalService.proto`, `AttachmentTable.kt`, `AttachmentUploadJob.kt`, `KeyboardUtil.kt` ;
+  - Signal-Server : `StickerController.java` ;
+  - Signal-Desktop : `Stickers.preload.ts`, `sticker-creator/` ;
+  - https://signal.org/blog/make-privacy-stick/
+- **WhatsApp** : https://www.whatsapp.com/security/WhatsApp-Security-Whitepaper.pdf, https://github.com/WhatsApp/stickers (README Android et iOS) ; protobuf non officiel (Baileys, whatsmeow)
+- **Discord, Slack** : https://docs.discord.com/developers/resources/sticker, https://docs.discord.com/developers/reference, https://docs.slack.dev/reference/block-kit/block-elements/emoji-element
+- **Apple** : https://developer.apple.com/documentation/uikit/nsadaptiveimageglyph, WWDC24 10220, WWDC25 280
+- **Android** : https://developer.android.com/develop/ui/views/receive-rich-content, https://developer.android.com/reference/android/view/inputmethod/InputContentInfo
+- **KLIPY** : https://docs.klipy.com/integration-requirements, https://docs.klipy.com/gifs-api/gifs-items-api, https://docs.klipy.com/gifs-api/gifs-share-trigger-api, https://docs.klipy.com/attribution
+- **GIPHY, Tenor** : https://developers.giphy.com/docs/api/best-practices/, https://developers.google.com/tenor/guides/api-terms
