@@ -166,6 +166,10 @@ describe('le manifeste d’une version de pack de stickers (#23141, #23143)', ()
     expect(reading.revision.items[0]!.key).toBe('miaou');
     expect(reading.revision).not.toBe(input);
     expect(reading.revision.items[0]!.variants).not.toBe((items[0]!['variants'] as unknown[]));
+    const categories = input['categories'] as JsonObject[];
+    categories[0]!['key'] = 'change';
+    expect(reading.revision.categories[0]!.key).toBe('chats');
+    expect(reading.revision.categories[0]!.labels).not.toBe(categories[0]!['labels']);
   });
 
   it('ignore un __proto__ venu du fil', () => {

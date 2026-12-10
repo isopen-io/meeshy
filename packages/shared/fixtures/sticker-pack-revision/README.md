@@ -15,7 +15,8 @@ juge un manifeste avant de le publier, chaque client avant de l'afficher, par la
 - `text.whitespace` : les plages de points de code par lesquelles aucun texte ne commence ni ne finit, en
   hexadécimal, bornes comprises.
 - `reservedSlugs` : les slugs qu'aucun pack de stickers ne prend. Un miroir compare sa liste à celle-ci.
-- `base` : un manifeste valide d'un pack de tiers, avec quatre items, deux formats et une combinaison.
+- `base` : un manifeste valide d'un pack de tiers, avec deux catégories, quatre items dont trois rangés dans
+  une catégorie, deux formats et une combinaison.
 - `read` : `{ _label, input? | patch?, expected }`. Chaque refus n'y porte qu'une violation.
 - `order` : `{ _label, patch, expected }`, des manifestes à plusieurs violations, dites dans l'ordre fixe.
 - `capacity` : un manifeste et un item, pour rejouer `limits.minItems` et `limits.maxItems` : N copies de
@@ -52,15 +53,19 @@ modifiée par `patch`, opération par opération :
      un nom de 60.
    - `names` : un nom (40) et une description (280) par langue des sept. Le français est exigé.
    - `price` : un entier de 1 à 10 000 ; `null` ou absent vaut gratuit.
+   - `categories` : une LISTE de 100 catégories au plus, chacune `{ key, labels }` : une clé de la forme d'une
+     clé de combinaison (`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`, 32 au plus : ni capitale ni point, qu'admet
+     une clé d'item) et ses libellés (40 par langue, français exigé).
    - `items` : de `STICKER_PACK_LIMITS.minItems` à `maxItems`. Au-delà du plafond, le manifeste est refusé
      sans être parcouru : `[{ path: 'items', code: 'invalid' }]`.
    - un item : `key` (`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$` sans « .. », 64 au plus), `titles`
-     (80 par langue, français exigé), `alt` (32), `meaning`
-     (`{ mood?, keywords?, moment? }`, 24 mots-clés de 64 par langue), `variants` (1 à 8) et `zones` (0 à 3).
+     (80 par langue, français exigé), `alt` (32), `meaning` (`{ mood?, category?, keywords?, moment? }`,
+     `category` de la forme d'une clé de catégorie, 24 mots-clés de 64 par langue), `variants` (1 à 8) et
+     `zones` (0 à 3).
    - une variante : `lang` (une langue des sept ou `*`), `format` (`lottie` ou `webp`), `sha256`
      (64 caractères hexadécimaux minuscules) et `bytes` (un entier de 1 à 2³¹ − 1).
-   - une carte de langue (`names`, `titles`, `keywords`) n'a pour clés que des langues des sept. Une clé
-     `__proto__` est une clé comme une autre : elle est refusée (`invalid`, à son chemin).
+   - une carte de langue (`names`, `labels`, `titles`, `keywords`) n'a pour clés que des langues des sept.
+     Une clé `__proto__` est une clé comme une autre : elle est refusée (`invalid`, à son chemin).
    - une zone : la `StickerTextZone` complète, sans valeur par défaut : `slot` (`^[a-z][a-zA-Z0-9]*$`, 32),
      `label` (24), `box` (des entiers : `x` et `y` de 0 à 512, `width` et `height` de 32 à 512),
      `defaultText` (60), `maxLength` (1 à 60), `maxLines` (1 à 3), `minFontSize` et `maxFontSize` (14 à 96),
@@ -68,9 +73,9 @@ modifiée par `patch`, opération par opération :
      `end`).
    - une combinaison : `key` (`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`, 32), puis `a`, `b` et `fusion`, des clés
      d'item. 40 combinaisons au plus.
-2. **Un texte** (nom, description, titre, repli, mot-clé, nom d'éditeur, libellé et texte par défaut d'une
-   zone) suit la loi des textes d'une référence, celle d'un texte qui montre quelque chose
-   (`isFilledStickerText`, `fixtures/sticker-ref/` : au plus N unités UTF-16, aucun point de code de
+2. **Un texte** (nom, description, libellé d'une catégorie, titre, repli, mot-clé, nom d'éditeur, libellé et
+   texte par défaut d'une zone) suit la loi des textes d'une référence, celle d'un texte qui montre quelque
+   chose (`isFilledStickerText`, `fixtures/sticker-ref/` : au plus N unités UTF-16, aucun point de code de
    `ranges.textForbidden`, une balise seulement dans un drapeau de `subdivisionFlags`, jamais fait des seuls
    points de code de `ranges.textBlank`). Un manifeste ne publie ainsi aucun texte qu'une référence
    refuserait, et un miroir reprend la fonction qu'il a déjà écrite pour elle. Le texte ne commence ni ne
@@ -79,9 +84,13 @@ modifiée par `patch`, opération par opération :
    - `reserved-slug` : un slug de `reservedSlugs`, les segments d'adresse de l'API des packs (`submissions`,
      `pending`, `installed`, `mine`, `favorites`, `shop`) puis les noms que prend la référence (`user`,
      `emoji`, `klipy`) ;
+   - `duplicate-category` : chaque catégorie dont la clé répète celle d'une catégorie précédente, au chemin
+     de sa clé (`categories.2.key`). Une clé déclarée deux fois reste déclarée ;
    - `duplicate-key` : chaque item dont la clé répète celle d'un item précédent. Ailleurs, une clé nomme le
      PREMIER item qui la porte ;
-   - puis item par item, ses variantes : `missing-any-variant`, au chemin de la liste, quand aucune n'a la
+   - puis item par item, sa catégorie : `unknown-category`, au chemin `items.N.meaning.category`, quand
+     aucune catégorie du manifeste n'a cette clé ;
+   - ses variantes : `missing-any-variant`, au chemin de la liste, quand aucune n'a la
      langue `*`. Chaque item en a une : seule, elle sert tout le monde ; à côté de variantes de langue, elle
      sert le lecteur dont l'item ne parle pas la langue, et peut avoir l'empreinte de l'une d'elles. Puis
      variante par variante : `duplicate-variant` (la langue répète celle d'une variante précédente), puis
@@ -108,10 +117,24 @@ modifiée par `patch`, opération par opération :
      paire, dans un sens ou dans l'autre, d'une combinaison qu'elle a admise). Une combinaison qu'elle refuse
      ne prend ni sa clé ni sa paire. Une fusion à zones n'est pas un refus de la table : sa combinaison prend
      sa clé et sa paire, et peut recevoir en plus un refus de la table.
-4. **La copie** ne porte que les champs connus. `zones` et `combinations` absents valent `[]`, et
-   `meaning.keywords` absent vaut `{}`. Un prix `null` ou absent ne figure pas. Une humeur hors de
-   `STICKER_MOODS` ou un moment illisible (`stickerMomentDimensionOf`) s'effacent, sans refuser l'item.
+4. **La copie** ne porte que les champs connus. `categories`, `zones` et `combinations` absents valent `[]`,
+   et `meaning.keywords` absent vaut `{}`. Un prix `null` ou absent ne figure pas, ni une catégorie d'item
+   absente. Une humeur hors de `STICKER_MOODS` ou un moment illisible (`stickerMomentDimensionOf`)
+   s'effacent, sans refuser l'item.
 5. **L'adresse d'un actif** : `/api/v1/pack-assets/<16 premiers caractères de sha256>.<format>`.
+
+## La catégorie d'un item
+
+C'est celle que lit la loi de recherche (`utils/sticker-search.ts`, `StickerCatalogueEntry.c`) : la variété
+des suggestions, deux stickers au plus par catégorie, et le libellé de la fiche d'un sticker. Ce n'est pas le
+pack : le catalogue range ses 3 404 stickers en 130 catégories pour 20 packs, dont 57 pour le seul « fait
+main ». Sans elle, aucun adaptateur ne rendrait ces deux comportements depuis un manifeste (#23211).
+
+- **Elle appartient à son manifeste.** `meaning.category` nomme une catégorie du MÊME manifeste, et son
+  libellé est celui que ce manifeste lui donne : un pack ne renomme jamais la catégorie d'un autre.
+- **Elle est facultative.** Un item sans catégorie est admis, et un pack peut n'en déclarer aucune.
+- **Une catégorie qu'aucun item ne nomme est admise.**
+- Les libellés sont dans les langues que l'éditeur sert, le français toujours, comme les titres.
 
 ## Ce que le juge ne décide pas
 
