@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { STICKER_PACK_LIMITS } from '../types/sticker-pack';
 import {
+  STICKER_ASSET_MAX_BYTES,
   STICKER_PACK_REVISION_LIMITS,
   STICKER_PACK_TEXT_FORBIDDEN,
   STICKER_PACK_TEXT_WHITESPACE,
@@ -22,6 +23,7 @@ type ReadCase = Labeled<{ readonly input?: unknown; readonly patch?: readonly Op
 
 type Vectors = {
   readonly limits: Readonly<Record<string, number>>;
+  readonly assetMaxBytes: Readonly<Record<string, number>>;
   readonly text: { readonly whitespace: readonly (readonly [string, string])[]; readonly forbidden: readonly (readonly [string, string])[] };
   readonly base: JsonObject;
   readonly read: readonly ReadCase[];
@@ -87,8 +89,14 @@ describe('le manifeste d’une version de pack de stickers (#23141, #23143)', ()
     });
   });
 
-  it('a les plafonds des vecteurs', () => {
+  it('a les plafonds des vecteurs, tous, ceux qu’il emprunte compris', () => {
     expect(STICKER_PACK_REVISION_LIMITS).toEqual(vectors.limits);
+    expect(STICKER_ASSET_MAX_BYTES).toEqual(vectors.assetMaxBytes);
+  });
+
+  it('a le plafond d’items des propositions : un pack publié en porte autant qu’un pack proposé', () => {
+    expect(STICKER_PACK_REVISION_LIMITS.maxItems).toBe(STICKER_PACK_LIMITS.maxItems);
+    expect(STICKER_PACK_REVISION_LIMITS.minItems).toBe(STICKER_PACK_LIMITS.minItems);
   });
 
   it('les plages de caractères sont celles des vecteurs', () => {
@@ -115,15 +123,16 @@ describe('le manifeste d’une version de pack de stickers (#23141, #23143)', ()
     expect(readStickerPackRevision(input).ok).toBe(true);
   });
 
-  it('admet le plafond d’items IMPORTÉ, et refuse un de plus sans parcourir les items', () => {
-    expect(readStickerPackRevision(manifestWith(STICKER_PACK_LIMITS.maxItems)).ok).toBe(true);
-    expect(readStickerPackRevision(manifestWith(STICKER_PACK_LIMITS.maxItems + 1))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
+  it('admet le plafond d’items des vecteurs, et refuse un de plus sans parcourir les items', () => {
+    const maxItems = vectors.limits['maxItems']!;
+    expect(readStickerPackRevision(manifestWith(maxItems)).ok).toBe(true);
+    expect(readStickerPackRevision(manifestWith(maxItems + 1))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
     const broken = { ...vectors.capacity.item, alt: '' };
-    expect(readStickerPackRevision(manifestWith(STICKER_PACK_LIMITS.maxItems + 1, broken))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
+    expect(readStickerPackRevision(manifestWith(maxItems + 1, broken))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
   });
 
-  it('refuse un pack sous le plancher d’items', () => {
-    expect(readStickerPackRevision(manifestWith(STICKER_PACK_LIMITS.minItems - 1))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
+  it('refuse un pack sous le plancher d’items des vecteurs', () => {
+    expect(readStickerPackRevision(manifestWith(vectors.limits['minItems']! - 1))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
   });
 
   it('rend une COPIE : la modifier ne touche pas l’entrée, et l’entrée modifiée ne la touche pas', () => {

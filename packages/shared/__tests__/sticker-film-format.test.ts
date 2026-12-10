@@ -371,7 +371,7 @@ describe("le format ouvert d'un film de sticker : le profil de PUBLICATION, le m
   const publish = (candidate: unknown, weight: { readonly packedBytes: number; readonly jsonBytes: number } = light): readonly StickerFilmRefusal[] =>
     judgeStickerFilm(candidate, weight, PUBLICATION_STICKER_FILM_BOUNDS);
 
-  it('pose la toile de 512, 96 Ko empaquetés, le repère « loop », et des bornes que les films de Meeshy tiennent', () => {
+  it('pose ses bornes : la toile de 512, 96 Ko empaquetés, 1 Mo déplié, une boucle de 240 images et le repère « loop »', () => {
     expect(PUBLICATION_STICKER_FILM_BOUNDS).toEqual({
       minSide: 512,
       maxSide: 512,

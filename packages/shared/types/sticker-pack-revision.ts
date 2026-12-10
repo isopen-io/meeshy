@@ -57,12 +57,23 @@ export { STICKER_VARIANT_ANY_LANGUAGE };
 export type StickerVariantLanguage = PackLanguage | typeof STICKER_VARIANT_ANY_LANGUAGE;
 
 /**
- * Les plafonds du manifeste. Toute longueur de texte se compte en unités UTF-16. Ce qu'une référence
- * nomme (la version, la clé d'un item, le nom d'une zone) a la borne de `STICKER_REF_LIMITS` : une
- * version publiée se référence toujours.
+ * TOUS les plafonds du manifeste, ceux qu'il emprunte compris : les vecteurs les portent un par un, et
+ * chaque miroir compare les siens à ceux-ci. Toute longueur de texte se compte en unités UTF-16. Ce
+ * qu'une référence nomme (la version, la clé d'un item, le nom d'une zone) a la borne de
+ * `STICKER_REF_LIMITS` : une version publiée se référence toujours. Un pack publié porte autant d'items
+ * qu'un pack proposé.
  */
 export const STICKER_PACK_REVISION_LIMITS = {
   maxRev: STICKER_REF_LIMITS.maxRev,
+  maxPackSlugLength: PACK_LIMITS.maxSlugLength,
+  maxPublisherSlugLength: PACK_PUBLISHER_LIMITS.maxSlugLength,
+  /** Le nom de boutique d'un éditeur (`PartnerProfile.displayName`). */
+  maxPublisherNameLength: 60,
+  maxNameLength: PACK_LIMITS.maxNameLength,
+  maxDescriptionLength: PACK_LIMITS.maxDescriptionLength,
+  maxPrice: PACK_PRICE_MAX,
+  minItems: STICKER_PACK_LIMITS.minItems,
+  maxItems: STICKER_PACK_LIMITS.maxItems,
   maxKeyLength: STICKER_REF_LIMITS.maxKeyLength,
   maxTitleLength: 80,
   /** Un emoji de seize points de code, la borne d'une clé d'emoji. */
@@ -71,10 +82,19 @@ export const STICKER_PACK_REVISION_LIMITS = {
   maxKeywordLength: 64,
   /** Une variante par langue, et une pour toutes. */
   maxVariants: PACK_LANGUAGES.length + 1,
-  /** Le nom de boutique d'un éditeur (`PartnerProfile.displayName`). */
-  maxPublisherNameLength: 60,
+  /** Un entier sur 32 bits, que tout miroir décode tel quel. */
+  maxVariantBytes: 2_147_483_647,
+  maxZones: STICKER_PACK_LIMITS.maxZones,
+  canvas: STICKER_PACK_LIMITS.canvas,
+  minZoneEdge: STICKER_PACK_LIMITS.minZoneEdge,
   maxZoneLabelLength: 24,
   maxSlotLength: STICKER_REF_LIMITS.maxSlotNameLength,
+  maxZoneTextLength: STICKER_PACK_LIMITS.maxTextLength,
+  maxZoneLines: STICKER_PACK_LIMITS.maxLines,
+  minFontSize: STICKER_PACK_LIMITS.minFontSize,
+  maxFontSize: STICKER_PACK_LIMITS.maxFontSize,
+  maxCombinations: STICKER_PACK_LIMITS.maxCombinations,
+  maxCombinationKeyLength: STICKER_PACK_LIMITS.maxKeyLength,
 } as const;
 
 /** Le poids d'un actif au plus, par format : celui du profil de publication d'un film, et celui d'une image animée. */
@@ -152,8 +172,8 @@ export type StickerPackRevisionProblemCode =
   | 'invalid'
   | 'reserved-slug'
   | 'duplicate-key'
+  | 'missing-any-variant'
   | 'duplicate-variant'
-  | 'lone-variant-language'
   | 'variant-too-heavy'
   | 'duplicate-slot'
   | 'zones-overlap'
@@ -163,6 +183,7 @@ export type StickerPackRevisionProblemCode =
   | 'default-overflows'
   | 'longest-overflows'
   | 'combination-unknown-item'
+  | 'combination-fusion-has-zones'
   | 'combination-fusion-is-a-half'
   | 'duplicate-combination-key'
   | 'combination-pair-taken';
@@ -175,7 +196,6 @@ export type StickerPackRevisionReading =
   | { readonly ok: false; readonly problems: readonly StickerPackRevisionProblem[] };
 
 const L = STICKER_PACK_REVISION_LIMITS;
-const P = STICKER_PACK_LIMITS;
 
 const inRanges = (ranges: readonly CodePointRange[], point: number): boolean => ranges.some(([from, to]) => point >= from && point <= to);
 
@@ -206,35 +226,35 @@ const languageMap = <T extends z.core.SomeType>(value: T) => z.partialRecord(z.e
 const frenchFirst = <T extends z.core.SomeType>(value: T) => languageMap(value).check(z.refine(hasFrench, { path: ['fr'] }));
 
 const publisherSchema = z.object({
-  slug: pattern(PACK_SLUG_PATTERN, PACK_PUBLISHER_LIMITS.maxSlugLength),
+  slug: pattern(PACK_SLUG_PATTERN, L.maxPublisherSlugLength),
   name: text(L.maxPublisherNameLength),
   verified: z.boolean(),
   official: z.boolean(),
 });
 
-const nameSchema = z.object({ name: text(PACK_LIMITS.maxNameLength), description: text(PACK_LIMITS.maxDescriptionLength) });
+const nameSchema = z.object({ name: text(L.maxNameLength), description: text(L.maxDescriptionLength) });
 
 const variantSchema = z.object({
   lang: z.enum([...PACK_LANGUAGES, STICKER_VARIANT_ANY_LANGUAGE]),
   format: z.enum(STICKER_ASSET_FORMATS),
   sha256: z.string().check(z.regex(SHA256_PATTERN)),
-  bytes: z.int().check(z.minimum(1)),
+  bytes: int(1, L.maxVariantBytes),
 });
 
 const zoneSchema = z.object({
   slot: pattern(STICKER_SLOT_PATTERN, L.maxSlotLength),
   label: text(L.maxZoneLabelLength),
   box: z.object({
-    x: int(0, P.canvas),
-    y: int(0, P.canvas),
-    width: int(P.minZoneEdge, P.canvas),
-    height: int(P.minZoneEdge, P.canvas),
+    x: int(0, L.canvas),
+    y: int(0, L.canvas),
+    width: int(L.minZoneEdge, L.canvas),
+    height: int(L.minZoneEdge, L.canvas),
   }),
-  defaultText: text(P.maxTextLength),
-  maxLength: int(1, P.maxTextLength),
-  maxLines: int(1, P.maxLines),
-  minFontSize: int(P.minFontSize, P.maxFontSize),
-  maxFontSize: int(P.minFontSize, P.maxFontSize),
+  defaultText: text(L.maxZoneTextLength),
+  maxLength: int(1, L.maxZoneTextLength),
+  maxLines: int(1, L.maxZoneLines),
+  minFontSize: int(L.minFontSize, L.maxFontSize),
+  maxFontSize: int(L.minFontSize, L.maxFontSize),
   color: z.string().check(z.regex(COLOR_PATTERN)),
   weight: z.enum(STICKER_TEXT_WEIGHTS),
   align: z.enum(STICKER_TEXT_ALIGNS),
@@ -250,20 +270,20 @@ const itemSchema = z.object({
     moment: z.optional(z.unknown()),
   }),
   variants: z.array(variantSchema).check(z.minLength(1), z.maxLength(L.maxVariants)),
-  zones: z.optional(z.array(zoneSchema).check(z.maxLength(P.maxZones))),
+  zones: z.optional(z.array(zoneSchema).check(z.maxLength(L.maxZones))),
 });
 
-const combinationKey = pattern(STICKER_ITEM_KEY_PATTERN, P.maxKeyLength);
+const combinationKey = pattern(STICKER_ITEM_KEY_PATTERN, L.maxCombinationKeyLength);
 const combinationSchema = z.object({ key: combinationKey, a: itemKey, b: itemKey, fusion: itemKey });
 
 const revisionSchema = z.object({
-  pack: pattern(PACK_SLUG_PATTERN, PACK_LIMITS.maxSlugLength),
+  pack: pattern(PACK_SLUG_PATTERN, L.maxPackSlugLength),
   rev: int(1, L.maxRev),
   publisher: publisherSchema,
   names: frenchFirst(nameSchema),
-  price: z.optional(z.nullable(int(1, PACK_PRICE_MAX))),
-  items: z.array(itemSchema).check(z.minLength(P.minItems), z.maxLength(P.maxItems)),
-  combinations: z.optional(z.array(combinationSchema).check(z.maxLength(P.maxCombinations))),
+  price: z.optional(z.nullable(int(1, L.maxPrice))),
+  items: z.array(itemSchema).check(z.minLength(L.minItems), z.maxLength(L.maxItems)),
+  combinations: z.optional(z.array(combinationSchema).check(z.maxLength(L.maxCombinations))),
 });
 
 type ParsedRevision = z.infer<typeof revisionSchema>;
@@ -284,23 +304,27 @@ const overlaps = (a: StickerTextBox, b: StickerTextBox): boolean =>
 const problem = (path: string, code: StickerPackRevisionProblemCode): StickerPackRevisionProblem => ({ path, code });
 
 /**
- * Une variante en double, une variante seule qui porte une langue, une variante trop lourde. Une variante
- * seule sert tous les lecteurs : sa langue est `*`, sans quoi une référence qui ne la nomme pas ne trouve rien.
+ * Chaque item a sa variante `*`, celle de tout lecteur dont l'item ne parle pas la langue : seule, elle
+ * sert tout le monde ; à côté de variantes de langue, elle peut avoir l'empreinte de l'une d'elles. Sans
+ * elle, une référence sans langue ne trouverait rien pour un lecteur hors des langues de l'item. Puis
+ * chaque variante en double ou trop lourde.
  */
 const variantProblems = (variants: readonly StickerPackVariant[], path: string): readonly StickerPackRevisionProblem[] => {
   const twice = new Set(repeated(variants.map((variant) => variant.lang)));
-  const alone = variants.length === 1;
-  return variants.flatMap((variant, j) => [
-    ...(twice.has(j) ? [problem(`${path}.variants.${j}.lang`, 'duplicate-variant')] : []),
-    ...(alone && variant.lang !== STICKER_VARIANT_ANY_LANGUAGE ? [problem(`${path}.variants.${j}.lang`, 'lone-variant-language')] : []),
-    ...(variant.bytes > STICKER_ASSET_MAX_BYTES[variant.format] ? [problem(`${path}.variants.${j}.bytes`, 'variant-too-heavy')] : []),
-  ]);
+  const servesEveryone = variants.some((variant) => variant.lang === STICKER_VARIANT_ANY_LANGUAGE);
+  return [
+    ...(servesEveryone ? [] : [problem(`${path}.variants`, 'missing-any-variant')]),
+    ...variants.flatMap((variant, j) => [
+      ...(twice.has(j) ? [problem(`${path}.variants.${j}.lang`, 'duplicate-variant')] : []),
+      ...(variant.bytes > STICKER_ASSET_MAX_BYTES[variant.format] ? [problem(`${path}.variants.${j}.bytes`, 'variant-too-heavy')] : []),
+    ]),
+  ];
 };
 
 /** Une zone mal formée d'abord ; une zone bien formée doit loger son texte par défaut et le plus long texte admis. */
 const singleZoneProblems = (zone: StickerTextZone, path: string): readonly StickerPackRevisionProblem[] => {
   const misshapen = [
-    ...(zone.box.x + zone.box.width > P.canvas || zone.box.y + zone.box.height > P.canvas ? [problem(`${path}.box`, 'zone-outside')] : []),
+    ...(zone.box.x + zone.box.width > L.canvas || zone.box.y + zone.box.height > L.canvas ? [problem(`${path}.box`, 'zone-outside')] : []),
     ...(zone.minFontSize > zone.maxFontSize ? [problem(`${path}.minFontSize`, 'font-range')] : []),
     ...(zone.defaultText.length > zone.maxLength ? [problem(`${path}.defaultText`, 'default-too-long')] : []),
   ];
@@ -332,17 +356,29 @@ const COMBINATION_REFUSALS: Readonly<Record<StickerCombinationRefusal, { readonl
   'pair-taken': { at: '', code: 'combination-pair-taken' },
 };
 
-/** Un rôle qui ne nomme aucun item du manifeste est dit d'abord ; sinon, la table que lisent les clients juge le reste. */
+/**
+ * Un rôle qui ne nomme aucun item du manifeste est dit d'abord, et seul. Sinon, une fusion à zones de texte
+ * (elle s'affiche d'elle-même, et personne n'en a écrit les zones), puis ce que la table que lisent les
+ * clients refuse. Une clé nomme le PREMIER item qui la porte, celui que `duplicate-key` garde.
+ */
 const combinationProblems = (items: readonly ParsedItem[], combinations: readonly StickerCombination[]): readonly StickerPackRevisionProblem[] => {
   const keys = new Set(items.map((item) => item.key));
   const unknown = combinations.flatMap((combination, k) =>
     COMBINATION_ROLES.filter((role) => !keys.has(combination[role])).map((role) => problem(`combinations.${k}.${role}`, 'combination-unknown-item')),
   );
   if (unknown.length > 0) return unknown;
-  return stickerCombinationTable(combinations).refused.map(({ combination, reason }) => {
+  const named = new Map<string, ParsedItem>();
+  items.forEach((item) => {
+    if (!named.has(item.key)) named.set(item.key, item);
+  });
+  const fusionsWithZones = combinations.flatMap((combination, k) =>
+    (named.get(combination.fusion)?.zones ?? []).length > 0 ? [problem(`combinations.${k}.fusion`, 'combination-fusion-has-zones')] : [],
+  );
+  const refused = stickerCombinationTable(combinations).refused.map(({ combination, reason }) => {
     const { at, code } = COMBINATION_REFUSALS[reason];
     return problem(`combinations.${combinations.indexOf(combination)}${at}`, code);
   });
+  return [...fusionsWithZones, ...refused];
 };
 
 const revisionProblems = (parsed: ParsedRevision): readonly StickerPackRevisionProblem[] => [
@@ -380,19 +416,38 @@ const revisionOf = (parsed: ParsedRevision): StickerPackRevision => ({
 const pathOf = (path: readonly PropertyKey[]): string => path.map(String).join('.');
 
 const tooManyItems = (input: unknown): boolean =>
-  typeof input === 'object' && input !== null && 'items' in input && Array.isArray(input.items) && input.items.length > P.maxItems;
+  typeof input === 'object' && input !== null && 'items' in input && Array.isArray(input.items) && input.items.length > L.maxItems;
+
+const hasOwn = (value: unknown, key: string): boolean => typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, key);
+const field = (value: unknown, key: string): unknown => (hasOwn(value, key) ? (value as Readonly<Record<string, unknown>>)[key] : undefined);
+const entriesOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+/**
+ * La clé `__proto__` d'une carte de langue. Ce n'est pas une langue, et la forme la tairait au lieu de la
+ * refuser : elle est dite ici, comme le dirait un miroir.
+ */
+const protoKeys = (input: unknown): readonly StickerPackRevisionProblem[] =>
+  [
+    ['names', field(input, 'names')] as const,
+    ...entriesOf(field(input, 'items')).flatMap((item, i) => [
+      [`items.${i}.titles`, field(item, 'titles')] as const,
+      [`items.${i}.meaning.keywords`, field(field(item, 'meaning'), 'keywords')] as const,
+    ]),
+  ].flatMap(([path, map]) => (hasOwn(map, '__proto__') ? [problem(`${path}.__proto__`, 'invalid')] : []));
 
 /**
  * Lit le manifeste d'une version de pack. Rend sa copie, qui ne porte que les
  * champs connus, ou ses problèmes : `invalid` quand la forme refuse un champ
  * (et rien d'autre), sinon chaque invariant violé, dans un ordre fixe. Un
- * manifeste de plus de `STICKER_PACK_LIMITS.maxItems` items est refusé sans
- * être parcouru.
+ * manifeste de plus de `STICKER_PACK_REVISION_LIMITS.maxItems` items est
+ * refusé sans être parcouru.
  */
 export function readStickerPackRevision(input: unknown): StickerPackRevisionReading {
   if (tooManyItems(input)) return { ok: false, problems: [problem('items', 'invalid')] };
   const parsed = revisionSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, problems: parsed.error.issues.map((issue) => problem(pathOf(issue.path), 'invalid')) };
+  const strays = protoKeys(input);
+  if (!parsed.success) return { ok: false, problems: [...strays, ...parsed.error.issues.map((issue) => problem(pathOf(issue.path), 'invalid'))] };
+  if (strays.length > 0) return { ok: false, problems: strays };
   const problems = revisionProblems(parsed.data);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, revision: revisionOf(parsed.data) };
 }

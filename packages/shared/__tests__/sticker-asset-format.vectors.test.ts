@@ -48,7 +48,7 @@ const bytesOf = ({ hex, fill }: { readonly hex: string; readonly fill?: Fill }):
 };
 
 describe('le format WebP d’un sticker (#23143)', () => {
-  it('a les plafonds des vecteurs : 512 px, 100 Ko fixe, 500 Ko animé', () => {
+  it('a les plafonds des vecteurs : 512 px, 100 Ko fixe, 500 Ko animé, des images de 8 ms au moins, 10 s au plus', () => {
     expect(STICKER_WEBP_BOUNDS).toEqual(webp.bounds);
   });
 
@@ -67,14 +67,28 @@ describe('le format WebP d’un sticker (#23143)', () => {
   });
 
   it('se juge avec d’autres plafonds quand on les lui donne', () => {
-    const small: StickerWebpBounds = { maxSide: 1, maxStillBytes: 37, maxAnimatedBytes: 1_000 };
+    const small: StickerWebpBounds = { ...STICKER_WEBP_BOUNDS, maxSide: 1, maxStillBytes: 37, maxAnimatedBytes: 1_000 };
     const pixel = webp.cases.find((vector) => vector._label === 'un WebP sans perte de 1 px, la forme simple');
     expect(pixel).toBeDefined();
     expect(judgeStickerWebp(bytesOf(pixel!), small)).toEqual({ ok: false, refusals: [{ reason: 'too-heavy', found: 38, limit: 37 }] });
   });
 
+  it('juge la durée d’une animation avec les plafonds qu’on lui donne : deux images de 100 ms', () => {
+    const animation = webp.cases.find((vector) => vector._label === 'un WebP animé de deux images');
+    expect(animation).toBeDefined();
+    const strict: StickerWebpBounds = { ...STICKER_WEBP_BOUNDS, minFrameDurationMs: 101, maxDurationMs: 199 };
+    expect(judgeStickerWebp(bytesOf(animation!), strict)).toEqual({
+      ok: false,
+      refusals: [
+        { reason: 'too-long', found: 200, limit: 199 },
+        { reason: 'frame-too-short', found: 100, limit: 101 },
+      ],
+    });
+    expect(judgeStickerWebp(bytesOf(animation!), { ...STICKER_WEBP_BOUNDS, minFrameDurationMs: 100, maxDurationMs: 200 }).ok).toBe(true);
+  });
+
   it('refuse sans le lire ce qui dépasse le plus grand des deux plafonds, même si le fixe est le plus grand', () => {
-    const inverted: StickerWebpBounds = { maxSide: 512, maxStillBytes: 40, maxAnimatedBytes: 10 };
+    const inverted: StickerWebpBounds = { ...STICKER_WEBP_BOUNDS, maxSide: 512, maxStillBytes: 40, maxAnimatedBytes: 10 };
     expect(judgeStickerWebp(new Uint8Array(41), inverted)).toEqual({ ok: false, refusals: [{ reason: 'too-heavy', found: 41, limit: 40 }] });
   });
 

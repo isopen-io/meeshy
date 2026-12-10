@@ -27,8 +27,8 @@
  * se voient pas. C'est la conversion à l'ingestion qui rend un fichier propre ;
  * ce juge garde la porte de ce qui en sort.
  *
- * Ni la durée ni le nombre d'images d'une animation ne sont jugés : leur
- * plafond reste à décider.
+ * Une animation a les plafonds de WhatsApp, comme son poids : chaque image
+ * dure 8 ms au moins, et le tout 10 s au plus. Le nombre d'images en découle.
  *
  * Plus strict que libwebp là où libwebp tolère : un octet après la fin du
  * RIFF, un bourrage non nul, un second flux dans la forme simple, une
@@ -43,15 +43,21 @@ export type StickerWebpBounds = {
   readonly maxSide: number;
   readonly maxStillBytes: number;
   readonly maxAnimatedBytes: number;
+  /** La durée d'une image d'animation au moins, en millisecondes. */
+  readonly minFrameDurationMs: number;
+  /** La durée d'une animation au plus : la somme des durées de ses images. */
+  readonly maxDurationMs: number;
 };
 
 export const STICKER_WEBP_BOUNDS: StickerWebpBounds = {
   maxSide: 512,
   maxStillBytes: 100 * 1024,
   maxAnimatedBytes: 500 * 1024,
+  minFrameDurationMs: 8,
+  maxDurationMs: 10_000,
 };
 
-export const STICKER_WEBP_REFUSAL_REASONS = ['malformed', 'too-large', 'too-heavy', 'metadata', 'unknown-chunk'] as const;
+export const STICKER_WEBP_REFUSAL_REASONS = ['malformed', 'too-large', 'too-heavy', 'too-long', 'frame-too-short', 'metadata', 'unknown-chunk'] as const;
 
 export type StickerWebpRefusalReason = (typeof STICKER_WEBP_REFUSAL_REASONS)[number];
 
@@ -80,6 +86,8 @@ type Size = { readonly width: number; readonly height: number };
 type Reading = {
   readonly canvas: Size;
   readonly frames: number;
+  /** La durée de chaque image d'une animation, en millisecondes ; vide pour une image fixe. */
+  readonly durations: readonly number[];
   readonly metadata: ReadonlySet<MetadataKind>;
   readonly stranger: string | null;
 };
@@ -175,9 +183,9 @@ function sortChunks(chunks: readonly Chunk[]): Sorted {
   };
 }
 
-type FrameReading = { readonly metadata: readonly MetadataKind[]; readonly strangers: readonly string[] };
+type FrameReading = { readonly duration: number; readonly metadata: readonly MetadataKind[]; readonly strangers: readonly string[] };
 
-/** Une image d'animation : sa place dans la toile, puis son flux, de la taille que son en-tête déclare. */
+/** Une image d'animation : sa place dans la toile, sa durée, puis son flux, de la taille que son en-tête déclare. */
 function frameOf(bytes: Uint8Array, frame: Chunk, canvas: Size): FrameReading | null {
   if (frame.fourcc !== 'ANMF' || frame.size < 16) return null;
   const at = frame.start;
@@ -189,7 +197,7 @@ function frameOf(bytes: Uint8Array, frame: Chunk, canvas: Size): FrameReading | 
   if (inner === null) return null;
   const sorted = sortChunks(inner);
   const image = imageOf(bytes, sorted.structure);
-  return image !== null && sameSize(image, size) ? { metadata: sorted.metadata, strangers: sorted.strangers } : null;
+  return image !== null && sameSize(image, size) ? { duration: u24(bytes, at + 12), metadata: sorted.metadata, strangers: sorted.strangers } : null;
 }
 
 /** La forme étendue : l'en-tête `VP8X`, puis une image fixe, ou `ANIM` suivi de ses images. */
@@ -204,7 +212,7 @@ function extendedOf(bytes: Uint8Array, chunks: readonly Chunk[]): Reading | null
   if (Math.floor(flags / ANIMATION_FLAG) % 2 === 0) {
     const image = imageOf(bytes, sorted.structure);
     if (image === null || !sameSize(image, canvas)) return null;
-    return { canvas, frames: 1, metadata: new Set(declared), stranger: sorted.strangers[0] ?? null };
+    return { canvas, frames: 1, durations: [], metadata: new Set(declared), stranger: sorted.strangers[0] ?? null };
   }
   const [anim, ...frames] = sorted.structure;
   if (anim?.fourcc !== 'ANIM' || anim.size !== 6 || frames.length === 0) return null;
@@ -214,6 +222,7 @@ function extendedOf(bytes: Uint8Array, chunks: readonly Chunk[]): Reading | null
   return {
     canvas,
     frames: frames.length,
+    durations: inner.map((frame) => frame.duration),
     metadata: new Set([...declared, ...inner.flatMap((frame) => frame.metadata)]),
     stranger: firstStranger(rest, inner),
   };
@@ -238,14 +247,26 @@ function readWebp(bytes: Uint8Array): Reading | null {
   if (chunks === null || first === undefined) return null;
   if (first.fourcc === 'VP8X') return extendedOf(bytes, chunks);
   const image = imageOf(bytes, chunks);
-  return image === null || first.fourcc === 'ALPH' ? null : { canvas: image, frames: 1, metadata: new Set(), stranger: null };
+  return image === null || first.fourcc === 'ALPH' ? null : { canvas: image, frames: 1, durations: [], metadata: new Set(), stranger: null };
+}
+
+/** La durée d'une animation de plus d'une image, et sa plus brève image : une image fixe n'a ni l'une ni l'autre. */
+function timingRefusals(reading: Reading, bounds: StickerWebpBounds): readonly StickerWebpRefusal[] {
+  if (reading.frames < 2) return [];
+  const total = reading.durations.reduce((sum, duration) => sum + duration, 0);
+  const shortest = reading.durations.reduce((least, duration) => Math.min(least, duration), Number.POSITIVE_INFINITY);
+  return [
+    ...(total > bounds.maxDurationMs ? [{ reason: 'too-long' as const, found: total, limit: bounds.maxDurationMs }] : []),
+    ...(shortest < bounds.minFrameDurationMs ? [{ reason: 'frame-too-short' as const, found: shortest, limit: bounds.minFrameDurationMs }] : []),
+  ];
 }
 
 /**
  * Cette image a-t-elle le droit d'être un sticker ? Rend sa toile et son
  * nombre d'images, ou ses refus : `malformed` seul quand le fichier ne se lit
- * pas ; sinon, dans cet ordre, `too-large`, `too-heavy`, `metadata` (ICCP,
- * EXIF, XMP) et le premier `unknown-chunk`.
+ * pas ; sinon, dans cet ordre, `too-large`, `too-heavy`, `too-long`,
+ * `frame-too-short`, `metadata` (ICCP, EXIF, XMP) et le premier
+ * `unknown-chunk`.
  */
 export function judgeStickerWebp(bytes: Uint8Array, bounds: StickerWebpBounds = STICKER_WEBP_BOUNDS): StickerWebpVerdict {
   const ceiling = Math.max(bounds.maxStillBytes, bounds.maxAnimatedBytes);
@@ -258,6 +279,7 @@ export function judgeStickerWebp(bytes: Uint8Array, bounds: StickerWebpBounds = 
   const refusals: readonly StickerWebpRefusal[] = [
     ...(side > bounds.maxSide ? [{ reason: 'too-large' as const, found: side, limit: bounds.maxSide }] : []),
     ...(bytes.length > weightLimit ? [{ reason: 'too-heavy' as const, found: bytes.length, limit: weightLimit }] : []),
+    ...timingRefusals(reading, bounds),
     ...METADATA_ORDER.filter((kind) => reading.metadata.has(kind)).map((kind) => ({ reason: 'metadata' as const, found: kind })),
     ...(reading.stranger === null ? [] : [{ reason: 'unknown-chunk' as const, found: reading.stranger }]),
   ];
