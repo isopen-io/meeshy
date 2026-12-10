@@ -12,7 +12,17 @@ import { type PackEligibilityRule } from './pack-ownership.js';
 import { PACK_TARGETING_LIMITS, type PackAvailability, type PackTargeting } from './pack-availability.js';
 import { GLORY_RANKS, type GloryRankKey } from '../utils/game/glory.js';
 import { PackEventDeclarationSchema } from '../utils/decoration-event-window.js';
-import { PACK_DOMAINS, PACK_PRICE_MAX, PACK_LANGUAGES, PACK_LIMITS, PACK_SLUG_PATTERN, type PackAssetRef, type PackDefault, type PackDomain } from './content-pack.js';
+import {
+  PACK_DOMAINS,
+  PACK_PRICE_MAX,
+  PACK_LANGUAGES,
+  PACK_LIMITS,
+  PACK_SLUG_PATTERN,
+  isReservedPackSlug,
+  type PackAssetRef,
+  type PackDefault,
+  type PackDomain,
+} from './content-pack.js';
 
 // ── Les fichiers adressés par contenu ───────────────────────────────────
 
@@ -152,7 +162,10 @@ const surfacesConfined = (entry: DeclaredUsages & { readonly domain: PackDomain 
 /**
  * L'entrée de registre d'un pack officiel ou intégré. Un pack de CADRES porte
  * l'usage de ses cadres (`usage`, et par collection), que la loi d'usage lit :
- * un cadre sans usage lisible ne se propose nulle part.
+ * un cadre sans usage lisible ne se propose nulle part. Aucune entrée ne prend
+ * un slug réservé de son domaine (#23143) — un segment d'adresse de l'API des
+ * packs, ou un nom que prend la référence d'un sticker (`user`, `emoji`,
+ * `klipy`) ; le slug d'un intégré, réservé aux seuls tiers, reste au registre.
  */
 export const PackIndexEntrySchema = z
   .object({
@@ -194,6 +207,7 @@ export const PackIndexEntrySchema = z
     z.refine((entry) => entry.removable || entry.installedByDefault),
     z.refine((entry) => entry.price === undefined || entry.origin !== 'builtin'),
     z.refine((entry) => entry.names.fr !== undefined),
+    z.refine((entry) => !isReservedPackSlug(entry.domain, entry.slug, {})),
   );
 
 export type PackIndexEntry = z.infer<typeof PackIndexEntrySchema>;
@@ -211,6 +225,38 @@ export function parsePackIndex(input: unknown): { readonly entries: readonly Pac
     return taken ? kept : [...kept, parsed.data];
   }, []);
   return { entries, rejected: raw.length - entries.length };
+}
+
+/** Une version QUITTÉE d'un pack de stickers officiel (#23143) : son pack, son numéro, la référence de son manifeste au magasin. */
+export type RetainedStickerPackRevision = { readonly slug: string; readonly rev: number; readonly manifest: PackAssetRef };
+
+const RETAINED_STICKER_KEY = /^([^@]+)@([1-9][0-9]*)$/;
+
+const retainedStickerRevisionOf = (key: string, value: unknown): RetainedStickerPackRevision | null => {
+  const match = RETAINED_STICKER_KEY.exec(key);
+  const slug = match?.[1];
+  const digits = match?.[2];
+  if (slug === undefined || digits === undefined) return null;
+  const rev = Number(digits);
+  const lawfulSlug = slug.length <= PACK_LIMITS.maxSlugLength && PACK_SLUG_PATTERN.test(slug) && !isReservedPackSlug('sticker', slug, {});
+  if (!lawfulSlug || !Number.isSafeInteger(rev)) return null;
+  const manifest = PackAssetRefSchema.safeParse(value);
+  return manifest.success && manifest.data.src.endsWith('.json') ? { slug, rev, manifest: manifest.data } : null;
+};
+
+/**
+ * Lit `sticker-packs/retained.json` (#23143) : `{ "<slug>@<version>": <manifeste> }`, les versions QUITTÉES
+ * des packs de stickers officiels que le magasin sert encore, tant qu'un message peut les citer. Le
+ * générateur l'écrit, la passerelle le lit. Fail-closed PAR ENTRÉE : une clé qui ne nomme pas un slug
+ * qu'un registre admet et une version canonique (un entier sans zéro de tête, à partir de 1), ou une
+ * valeur qui n'est pas la référence d'un manifeste `.json`, tombe seule et se compte. Toute autre forme
+ * qu'un objet ne nomme aucune version.
+ */
+export function parseStickerPackRetained(input: unknown): { readonly revisions: readonly RetainedStickerPackRevision[]; readonly rejected: number } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return { revisions: [], rejected: 0 };
+  const read = Object.entries(input).map(([key, value]) => retainedStickerRevisionOf(key, value));
+  const revisions = read.filter((revision): revision is RetainedStickerPackRevision => revision !== null);
+  return { revisions, rejected: read.length - revisions.length };
 }
 
 /** L'usage d'un cadre d'un pack : celui de sa collection s'il en déclare un, sinon celui du pack ; `null` ⇒ ne se propose nulle part. */

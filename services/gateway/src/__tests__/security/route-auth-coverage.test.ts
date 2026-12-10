@@ -361,6 +361,12 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   // le lit en `fetch(url, { mode: 'cors' })` SANS aucun en-tête. Liste blanche
   // calculée au démarrage par `PackIndex`, aucune lecture de base, aucune identité.
   { method: 'GET', url: '/api/v1/pack-assets/:file', why: "fichier d'un pack OFFICIEL adressé par son empreinte (<sha16>.<ext>), liste blanche des registres, aucune identité lue ni servie" },
+  // #23143 — le manifeste IMMUABLE d'une version de pack de stickers : le même
+  // contenu public que les fichiers du magasin qu'il nomme, servi à l'octet,
+  // `public, immutable`. Le lire n'apprend rien de qui le lit (une conversation
+  // chiffrée de bout en bout n'en dit rien au serveur), et un cache partagé le
+  // sert à tous. Seau de débit propre, aucune lecture de base.
+  { method: 'GET', url: '/api/v1/sticker-packs/:slug/revisions/:rev', why: "manifeste immuable d'une version de pack de stickers officiel, liste du registre, aucune identité lue ni servie" },
   // #4167 — porte CANONIQUE de jointure par lien (S1 invité, S2 inscrit) et ses
   // deux jumelles de session invitée : mêmes raisons que les quatre `anonymous/*`
   // ci-dessus, sous les nouveaux noms cibles (`docs/product/api-simplification/conversations.md`).
