@@ -31,24 +31,32 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
 4. **Les espaces** sont exactement le `\s` de JavaScript (`constants.spaces`) : U+FEFF en est, U+0085 n'en est
    pas. Le texte perd ses espaces de tête et de queue, puis se découpe en mots sur toute suite d'espaces. Un
    retour à la ligne saisi n'est qu'un espace.
-5. **Les mots** : un mot qui tient sur une ligne reste entier. Sinon, il est coupé en morceaux, chacun le
-   plus long début qui tienne, et un seul glyphe trop large forme un morceau à lui seul. Chaque mot ou
-   morceau rejoint la ligne en cours, séparé par un U+0020, si la ligne ainsi allongée tient. Sinon, il
-   ouvre une ligne. La ligne allongée se mesure comme tout texte, d'une seule somme de gauche à droite :
-   continuer la somme de la ligne par l'espace, puis par chaque glyphe du mot, la donne exactement ;
-   ajouter à la ligne la somme de l'espace et du mot calculée à part ne la donne pas, et deux vecteurs le
-   prouvent.
+5. **Les mots** : un mot qui tient seul sur une ligne reste entier. Sinon, il est coupé en morceaux : le
+   premier est le plus long début du mot qui tienne SEUL sur une ligne, le suivant le plus long début de
+   ce qui reste qui tienne seul sur une ligne, et ainsi de suite ; un seul glyphe trop large forme un
+   morceau à lui seul. La coupe ne regarde jamais la ligne en cours : un mot coupé ne remplit pas la fin de
+   la ligne qui le précède, et quatre vecteurs tombent si on l'y fait entrer. Puis chaque mot ou morceau,
+   dans l'ordre, rejoint la ligne en cours, séparé par un U+0020, si la ligne ainsi allongée tient ; c'est
+   vrai du premier morceau d'un mot coupé comme du mot qui suit un morceau, et un vecteur le prouve pour
+   chacun. Sinon, il ouvre une ligne. La ligne allongée se mesure comme tout texte, d'une seule somme de
+   gauche à droite : continuer la somme de la ligne par l'espace, puis par chaque glyphe du mot, la donne
+   exactement ; ajouter à la ligne la somme de l'espace et du mot calculée à part ne la donne pas, et deux
+   vecteurs le prouvent.
 6. **Les lignes disponibles** à une taille : `min(maxLines, floor(hauteur / (taille × 1,2)))`.
 7. **La taille** : de `maxFontSize` à `minFontSize`, de un en un, la première où toutes les lignes tiennent
    et où il n'en faut pas plus que de lignes disponibles. Une taille qui n'offre aucune ligne est sautée,
    même pour un texte vide. Si `minFontSize` dépasse `maxFontSize`, aucune taille n'est essayée. Un miroir
    peut écarter une taille sans la mettre en page quand aucune ligne ne pourrait tenir (son plus large
-   glyphe déborde seul, ou la somme de toutes ses chasses dépasse toutes les lignes réunies), mais
-   seulement à une taille positive ou nulle et avec une marge d'arrondi : des morceaux qui remplissent
-   chacun leur ligne au pixel près tiennent, et un vecteur le prouve.
+   glyphe déborde seul, ou la somme des chasses de ses MOTS, espaces exclus, mise à la taille et au poids,
+   dépasse la largeur de la zone multipliée par le nombre de lignes disponibles), mais seulement à une
+   taille positive ou nulle et avec une marge d'arrondi : des morceaux qui remplissent chacun leur ligne
+   au pixel près tiennent, et un vecteur le prouve. Les espaces n'entrent pas dans cette somme, parce que
+   celui qui sépare deux mots posés sur deux lignes n'occupe aucune ligne ; deux vecteurs tombent si on
+   les y compte.
 8. **Le raccourci**, quand aucune taille ne convient : les points de code du texte sans ses espaces de tête
    et de queue, du plus long début (tous sauf le dernier) au plus court (un seul), chacun privé de ses
-   espaces de queue et suivi de « … », mis en page par les règles 4 à 7. Le premier qui tient gagne, marqué
+   espaces de queue et suivi de « … », mis en page par les règles 4 à 7 : « … » se colle au dernier mot
+   gardé, jamais après un espace, et un vecteur le prouve. Le premier qui tient gagne, marqué
    `truncated`. Aucun ne tient : `{ fontSize: minFontSize, lines: [], truncated: true }`.
 9. **Le sens** (`direction`) est celui du texte ENTIER, même raccourci : le premier caractère qui décide,
    hors d'un isolat, donne le sens. Un isolat va d'un U+2066, U+2067 ou U+2068 au U+2069 qui le ferme ; les
@@ -63,6 +71,9 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
 ## Qui les rejoue
 
 - `packages/shared/__tests__/sticker-text-layout.vectors.test.ts`, qui vérifie aussi, sur tous les points de
-  code, que les tables de `constants` sont celles de la loi.
+  code, que les tables de `constants` sont celles de la loi, et que chaque lecture de travers que ces règles
+  ont laissée possible (morceaux qui remplissent la ligne en cours, premier morceau ou mot suivant qui
+  n'entrent jamais sur la ligne d'un morceau, borne qui compte les espaces, espace laissé devant « … »)
+  fait tomber au moins un vecteur. Une phrase qui laisse une lecture de plus s'y ajoute avec son vecteur.
 - Le miroir Swift de MeeshySDK (`StickerPackModels.swift`) et le miroir Kotlin de `apps/android`, par chemin
   relatif, quand ils portent la loi.
