@@ -101,9 +101,9 @@ final class ComposerStickerShelfTests: XCTestCase {
     }
 }
 
-/// **Loi 11, la place du sticker** : le sticker est seul à droite du champ —
-/// le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07), la
-/// touche Retour envoie. Pendant une prise, la plaque prend tout.
+/// **Loi 11, la place du sticker** : à droite du champ, le sticker quand le
+/// champ est vide, l'ancien bouton Envoyer dès qu'il y a du contenu (#23151) ;
+/// la touche Retour envoie aussi. Pendant une prise, la plaque prend tout.
 final class ComposerTrailingSlotTests: XCTestCase {
 
     func test_items_atRestWithSticker_stickerOnly() {
@@ -124,62 +124,25 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true), [])
     }
 
-    // MARK: - Retour porteur 26 (2026-12-08) : sans clavier, Retour n'existe pas
+    // MARK: - #23151 : Envoyer paraît dès qu'il y a du contenu, quel que soit le clavier
 
-    /// Du contenu à envoyer et le clavier caché : le bouton Envoyer prend la
-    /// place du sticker — sans clavier, aucune touche Retour n'envoie.
-    func test_items_contentAndKeyboardHidden_sendReplacesTheSticker() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboard: .hidden), [.send])
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true, keyboard: .hidden), [.send])
+    /// iOS ne dit pas qu'on est passé au panneau emoji (le mode d'entrée reste
+    /// « en-US ») : seul le CONTENU décide, comme l'ancien bouton.
+    func test_items_content_sendReplacesTheSticker_whateverTheKeyboard() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true), [.send])
     }
 
-    /// Clavier affiché : le sticker contextuel reste, Retour envoie (retour 10).
-    func test_items_contentAndKeyboardShown_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboard: .alphabetic), [.sticker])
+    func test_items_nothingToSend_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false), [.sticker])
     }
 
-    func test_items_nothingToSendKeyboardHidden_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboard: .hidden), [.sticker])
+    func test_items_editingWithContent_saveCheckNotSend() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true), [.saveEdit])
     }
 
-    func test_items_editingKeyboardHidden_saveCheckNotSend() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboard: .hidden), [.saveEdit])
-    }
-
-    func test_items_recordingKeyboardHidden_nothing() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboard: .hidden), [])
-    }
-
-    // MARK: - Retour porteur du 2026-12-10 (#23151) : un clavier SANS Retour
-
-    /// Le clavier emoji n'a pas de touche Retour : Envoyer prend la place du sticker.
-    func test_items_contentWithTheEmojiKeyboard_sendReplacesTheSticker() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboard: .withoutReturnKey), [.send])
-    }
-
-    func test_items_nothingToSendWithTheEmojiKeyboard_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboard: .withoutReturnKey), [.sticker])
-    }
-
-    func test_items_editingWithTheEmojiKeyboard_saveCheck() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboard: .withoutReturnKey), [.saveEdit])
-    }
-
-    func test_keyboardKind_fieldNotFocused_isHidden_whateverTheLastMode() {
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: false, primaryLanguage: "emoji"), .hidden)
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: false, primaryLanguage: "fr-FR"), .hidden)
-    }
-
-    func test_keyboardKind_emojiAndDictation_haveNoReturnKey() {
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "emoji"), .withoutReturnKey)
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "dictation"), .withoutReturnKey)
-    }
-
-    func test_keyboardKind_aLetterLayoutOrAnUnknownMode_isAlphabetic() {
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "fr-FR"), .alphabetic)
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "ar"), .alphabetic)
-        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: nil), .alphabetic,
-                       "un clavier matériel ou un mode illisible garde la touche Retour")
+    func test_items_recordingWithContent_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true), [])
     }
 
     /// L'ancien bouton (#23151) : le disque à l'accent, l'avion en papier, et
@@ -212,10 +175,7 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
         XCTAssertTrue(layout.contains("items: trailingItems"), "la rangée pose les éléments de la règle")
         let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
-        XCTAssertTrue(send.contains("ComposerKeyboardKind.of(fieldFocused: isFocused, primaryLanguage: inputLanguage)"),
-                      "le clavier présenté se lit sur le focus ET le mode d'entrée du champ")
-        let field = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
-        XCTAssertTrue(field.contains("ComposerInputModeReader { inputLanguage = $0 }"), "le champ rapporte son mode d'entrée à la barre")
+        XCTAssertTrue(send.contains("canSend: hasContent"), "le contenu décide d'Envoyer")
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni

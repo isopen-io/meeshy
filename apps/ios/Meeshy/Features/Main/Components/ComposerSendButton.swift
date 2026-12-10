@@ -2,8 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Le bouton Envoyer, quand aucune touche Retour n'envoie** (retour porteur 26, #23151) : clavier caché,
-/// clavier emoji ou dictée. C'est l'ANCIEN bouton (`af6c2cb638^`) : un disque au dégradé de l'accent de la
+/// **L'ancien bouton Envoyer** (#23151), dès que le champ a du contenu : un disque au dégradé de l'accent de la
 /// conversation et l'avion en papier. Son geste est la loi `ComposerSendPress` : toucher envoie ; appui bref puis
 /// glissé vertical règle la taille du texte, prévisualisée dans le champ, et lâcher envoie (#23152) ; appui long
 /// immobile ouvre les cadres à mots (#5326).
@@ -106,7 +105,7 @@ private struct ComposerSendScaleActions: ViewModifier {
 }
 
 /// **La place à droite du champ**, rendue d'après `ComposerTrailingSlot` : le
-/// sticker suggéré, la coche d'une édition, ou Envoyer quand aucune touche Retour n'envoie.
+/// sticker suggéré, la coche d'une édition, ou Envoyer dès qu'il y a du contenu.
 struct ComposerTrailingActions: View {
     let items: [ComposerTrailingSlot.Item]
     let sticker: ComposerStickerSuggestion.Pick?

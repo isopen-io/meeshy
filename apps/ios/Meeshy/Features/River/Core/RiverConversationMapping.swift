@@ -291,6 +291,7 @@ nonisolated enum RiverConversationMapping {
                 contactCards: RiverContactCards(items: contactCards(of: message), scope: ContactCardResolutionScope.of(message: message)),
                 capturesBlocked: message.exitOffer.capture.shieldsCapture(),
                 emojiFontSize: emojiFontSize(of: message, text: text),
+                textScale: MessageTextScale.factor(message.effects.flags.textScaleStep),
                 identity: bubble.isSystem ? nil : RiverBubbleIdentity(
                     avatarURL: message.senderAvatarURL,
                     presence: presence(message),

@@ -82,7 +82,7 @@ extension UniversalComposerBar {
 
             // La sélection est lue dès iOS 18 pour la barre de format (#7849, `UniversalComposerBar+Format.swift`).
             composerTextFieldBase
-                .background { composerPasteInterceptor }.background(ComposerInputModeReader { inputLanguage = $0 })
+                .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) })
                 .focused($isFocused)
                 .foregroundColor(textColor)
                 .padding(.leading, micShown ? 2 : 16)

@@ -27,4 +27,14 @@ final class BubbleTextScaleTests: XCTestCase {
         let footer = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Footer.swift"))
         XCTAssertTrue(footer.contains("fontSize: BubbleExpandableText.baseFontSize * (content.text?.fontScale ?? 1)"))
     }
+
+    /// Les modes de lecture « Script » et rivière rendent le texte par leurs propres vues : elles lisent le même facteur.
+    func test_theReadingModes_drawTheTextAtTheScaledSize() throws {
+        let focal = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Focal/Row/FocalRow.swift"))
+        XCTAssertTrue(focal.contains("FocalMetrics.Text.size * (content.text?.fontScale ?? 1)"))
+        let river = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/River/View/RiverBubbleView.swift"))
+        XCTAssertTrue(river.contains("fontSize: FocalMetrics.Text.size * content.textScale"))
+        let mapping = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/River/Core/RiverConversationMapping.swift"))
+        XCTAssertTrue(mapping.contains("textScale: MessageTextScale.factor(message.effects.flags.textScaleStep)"))
+    }
 }
