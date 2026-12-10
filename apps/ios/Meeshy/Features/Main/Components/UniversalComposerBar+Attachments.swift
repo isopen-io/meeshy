@@ -282,7 +282,7 @@ extension UniversalComposerBar {
     }
 
     var stickerDrawerState: ComposerStickerDrawerState {
-        ComposerStickerDrawerState(reading: textReading, pick: stickerSuggestion, chosen: drawerSelection.stickerFilter) { drawerSelection.stickerFilter = $0 }
+        ComposerStickerDrawerState(reading: textReading, pick: stickerSuggestion, chosen: drawerSelection.stickerFilter, gif: KlipyAvailability.shared.client != nil) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu

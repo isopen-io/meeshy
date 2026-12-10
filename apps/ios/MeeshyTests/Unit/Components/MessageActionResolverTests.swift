@@ -1159,6 +1159,14 @@ final class MessageExitOfferTests: XCTestCase {
             "Components/ContentCard/ContentLinkCard.swift": 1,  // contenu d'une publication PARTAGÉE, pas de conversation
             "Views/MeeshySendSheet.swift": 1,  // repli « Enregistrer » de la fiche Meeshy : une publication, pas une conversation (fc2d464973)
             "Features/Stories/Views/StoryViewerSheets.swift": 1,  // « Ajouter au Kernel » d'une story : une story est une publication (#22451, G4)
+            // « Ajouter au Kernel » vers MON coffre (#23117) : rien ne part vers un tiers, et chaque source a déjà
+            // passé sa loi de sortie — mes scènes (#22451), la photothèque (G5), les pièces que la loi
+            // `mayRejoinPieces` laisse re-joindre, la recherche qui exclut tout contenu protégé, la zone d'envoi.
+            "Features/Kernel/SourcesScenes.swift": 1,
+            "Components/RecentMediaCell.swift": 1,
+            "Components/ComposerFilesPage.swift": 1,
+            "Features/Kernel/SourcesConversations.swift": 1,
+            "Features/Kernel/KernelKeepSheet.swift": 1,
         ]
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

@@ -17,6 +17,8 @@ enum StickerSheetChoice {
     case packItem(StickerPack, StickerPackItem)
     /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
     case catalogue(StickerCataloguePick)
+    /// Un GIF ou un sticker de KLIPY (#22998), chargé depuis le CDN du fournisseur.
+    case gif(KlipyMedia)
 }
 
 /// **La seule chose qui distingue une feuille d'une autre** : ce que devient
@@ -62,7 +64,7 @@ enum StickerSheetPresentation {
 /// la montait nue (ni Mee, ni Instants, ni « Mes stickers », détente moyenne
 /// seule) ; l'atelier du SDK en montait une troisième. Les injecteurs vivent
 /// désormais ICI, une fois : chaque destination reçoit les mêmes onglets, les
-/// mêmes détentes, et un onglet par pack installé avec la Boutique (#9190).
+/// mêmes détentes, et la même vue à plat (#23116) : puces, catégories, packs installés et boutique en fin.
 ///
 /// Garde : `StickerSheetHasOneMountSiteTests` — `StickerPickerView(` ne se
 /// monte nulle part ailleurs, app et SDK confondus.
@@ -71,18 +73,27 @@ struct MeeshyStickerSheet: View {
     var accentColor: String
     var presentation: StickerSheetPresentation
     @ObservedObject var packs: StickerPackStore
+    /// Le catalogue Meeshy, gardé pour la session et relu à l'ouverture, la copie de l'appareil d'abord.
+    @ObservedObject var catalogue: ComposerStickerCatalogue
     /// Ce que l'endroit où la feuille s'ouvre sait (#22810) : le message en cours, la moitié qui attend.
     @Environment(\.stickerCatalogueContext) private var catalogueContext
+    /// Ce que le panneau d'ajout dit déjà à la vue (sa puce, ses suggérés) ; ailleurs, la feuille le compose.
+    @Environment(\.stickerFlatHost) private var panelHost
     @Environment(\.dismiss) private var dismiss
     /// La fiche du pack qui porte le complément, au-dessus de la feuille (#23105).
     @StateObject private var packFiche = PackShowcaseModel()
+    /// La puce GIF : servie quand `/integrations` a donné une clé KLIPY à iOS (#22998).
+    @ObservedObject var klipy: KlipyAvailability
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
-         presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared) {
+         presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared,
+         catalogue: ComposerStickerCatalogue = .shared, klipy: KlipyAvailability = .shared) {
         self.destination = destination
         self.accentColor = accentColor
         self.presentation = presentation
         self.packs = packs
+        self.catalogue = catalogue
+        self.klipy = klipy
     }
 
     var body: some View {
@@ -107,11 +118,18 @@ struct MeeshyStickerSheet: View {
                 shop: { erased(.shop) },
                 completing: invitation?.packComplements(installed: packs.installed)
             ))
-            // Le catalogue Meeshy (#22810) : il s'ouvre en premier quand le complément de la moitié qui attend
-            // est l'un de ses stickers.
-            .stickerCatalogueShelfProvided(StickerCatalogueShelf(opensFirst: invitation?.completesFromTheCatalogue == true) {
-                erased(.catalogue(draft: draft, invitation: invitation))
+            // Le catalogue Meeshy (#22810), rangé par la vue sous ses puces et ses humeurs (#23116) ; ses
+            // compléments de la moitié qui attend ouvrent la vue sur Duo.
+            .stickerCatalogueShelfProvided(catalogue.source.map { source in
+                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, side in
+                    erased(.catalogueCell(entry, title: source.title(of: entry), side: side))
+                }
             })
+            .stickerGifShelfProvided(klipy.client.map { client in
+                KlipyAvailability.shelf(client: client, context: catalogueContext) { choose(.gif($0)) }
+            })
+            .stickerFlatHostProvided(panelHost ?? Self.host(draft: draft, catalogue: catalogue.source,
+                                                             accent: Color(hex: accentColor)))
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
             // puce n'est pas rendue.
             .storyLocationPickerProvided(accentColor: accentColor)
@@ -126,6 +144,8 @@ struct MeeshyStickerSheet: View {
             }
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
+            .task { await catalogue.refresh() }
+            .task { await klipy.refresh() }
             // Le nom du pack vient de la Boutique, cache d'abord : elle n'est relue que s'il y a un pack à nommer.
             .task(id: missingPack) {
                 if missingPack != nil { await packs.loadCatalogue() }
@@ -137,6 +157,14 @@ struct MeeshyStickerSheet: View {
                     await StickerPackFilmStore.shared.note(pack: pack)
                 }
             }
+    }
+
+    /// Hors du panneau, « Suggérés » suit le message en cours d'écriture, comme la barre (#22939).
+    static func host(draft: String, catalogue: StickerCatalogueSource?, accent: Color) -> StickerFlatHost {
+        let suggested = ComposerStickerShelf.suggested(reading: ComposerTextReading(text: draft),
+                                                       catalog: MeeStickerCatalog.all, catalogue: catalogue)
+        return StickerFlatHost(suggested: suggested?.items.map(\.shelfItem) ?? [], suggestedWord: suggested?.word,
+                               accent: accent)
     }
 
     private func packName(_ slug: String) -> String? {
@@ -156,14 +184,15 @@ struct MeeshyStickerSheet: View {
         }
     }
 
-    /// Les pages entières que l'app sert à la feuille du SDK.
+    /// Ce que l'app sert à la vue du SDK : la boutique, que la vue monte depuis « Plus de stickers », et la case
+    /// d'un sticker du catalogue.
     private enum HostPage {
         case shop
-        case catalogue(draft: String, invitation: StickerComplementInvitation?)
+        case catalogueCell(StickerCatalogueEntry, title: String, side: CGFloat)
     }
 
-    /// La feuille reçoit ces pages par l'environnement, qui ne porte aucun type générique : elles s'effacent
-    /// ICI, en un seul site.
+    /// La vue reçoit ces pièces par l'environnement, qui ne porte aucun type générique : elles s'effacent ICI,
+    /// en un seul site.
     private func erased(_ page: HostPage) -> AnyView {
         AnyView(hostPage(page))
     }
@@ -173,12 +202,8 @@ struct MeeshyStickerSheet: View {
         switch page {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
-        case .catalogue(let draft, let invitation):
-            StickerCataloguePage(
-                draft: draft, invitation: invitation,
-                onPick: { destination.onChoice(.catalogue($0)) },
-                onPickMee: { destination.onChoice(.mee($0)) }
-            )
+        case .catalogueCell(let entry, let title, let side):
+            StickerCatalogueCell(entry: entry, title: title, side: side) { destination.onChoice(.catalogue($0)) }
         }
     }
 }
@@ -203,6 +228,9 @@ struct StickerPackShopScreen: View {
     var leadsToVitrine = false
 
     @Environment(\.dismiss) private var dismiss
+    /// Montée par la vue à plat, la boutique y reçoit la fermeture de la vue entière : partir vers la vitrine
+    /// ne laisse pas la feuille de stickers derrière.
+    @Environment(\.meeshySheetClose) private var closeHost
 
     /// UNE SEULE BOUTIQUE (#10712, spec § 9) : ce qu'on possède est dans les onglets
     /// de la feuille, le reste dans la vitrine unique, filtrée sur les stickers.
@@ -225,7 +253,7 @@ struct StickerPackShopScreen: View {
     private var vitrineLink: some View {
         Button {
             HapticFeedback.light()
-            dismiss()
+            if let closeHost { closeHost() } else { dismiss() }
             DeepLinkRouter.shared.pendingDeepLink = Self.vitrine
         } label: {
             Label(String(localized: "sticker.sheet.shopMore", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")

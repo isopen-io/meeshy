@@ -66,6 +66,16 @@ final class StickerUsageCatalogueTests: XCTestCase {
                        "une liste faite de stickers du catalogue rend l'état vide de l'onglet, pas un onglet blanc")
     }
 
+    /// La vue à plat (#23116) dessine le catalogue Meeshy quand l'hôte le sert : un sticker du catalogue
+    /// envoyé revient dans Récents et Favoris, à sa place dans la liste.
+    func test_drawnBySheet_keepsTheCatalogue_whenTheHostServesIt() {
+        let rose = StickerUsageEntry(kind: .mee, value: "rose")
+        let calin = StickerUsageEntry.catalogue(templateId: "cat.animes.calin-a")
+
+        XCTAssertEqual(StickerUsageEntry.drawnBySheet([calin, rose], hasMee: true, hasCatalogue: true), [calin, rose])
+        XCTAssertEqual(StickerUsageEntry.drawnBySheet([calin, rose], hasMee: false, hasCatalogue: true), [calin])
+    }
+
     func test_storedList_thatIsNotAList_readsAsEmpty() throws {
         let defaults = makeDefaults()
         defaults.set(try XCTUnwrap("{\"kind\":\"mee\"}".data(using: .utf8)), forKey: Self.recentsKey)

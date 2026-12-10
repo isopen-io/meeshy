@@ -169,20 +169,27 @@ nonisolated enum ComposerFileAddress {
     }
 }
 
-/// La copie locale d'un fichier déjà passé par Meeshy : celle du cache audio quand elle existe, sinon téléchargée
-/// depuis une adresse fraîche. Le fichier rendu est dans notre conteneur, sous son nom d'origine ; l'ingestion en
-/// devient propriétaire.
+/// La copie locale d'un fichier déjà passé par Meeshy : celle que l'appareil a déjà (étagère `MeeshyFileShelf` :
+/// documents gardés, sons, vidéos et images des caches médias, #23119), sinon téléchargée depuis une adresse fraîche,
+/// et gardée pour la fois suivante. Le fichier rendu est dans notre conteneur, sous son nom d'origine ; l'ingestion
+/// en devient propriétaire.
 nonisolated enum ComposerFileCopier {
     static func copy(_ file: ShareableFileAttachment,
+                     shelf: MeeshyFileShelf? = nil,
+                     owner: String? = nil,
                      ask: (String) async -> ComposerFileAddressAnswer = { await ComposerFileAddress.ask($0) }) async throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("composer-files", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let destination = folder.appendingPathComponent(safeName(file.name))
-        if file.kind == .audio, let cached = await CacheCoordinator.shared.audio.localFileURL(for: file.fileUrl) {
-            try FileManager.default.copyItem(at: cached, to: destination)
-            return destination
+        let resolvedShelf: MeeshyFileShelf
+        if let shelf { resolvedShelf = shelf } else { resolvedShelf = await MeeshyFileShelf.current() }
+        let reader: String?
+        if let owner { reader = owner } else { reader = await MainActor.run { AuthManager.shared.currentUser?.id } }
+        let addresses = shelfAddresses(of: file)
+        if let kept = await resolvedShelf.handOver(addresses, mimeType: file.mimeType, owner: reader, to: destination) {
+            return kept
         }
         let address = try await ComposerFileAddress.resolve(file, ask: ask)
         guard let remote = MeeshyDownloadOrigin.url(for: address) else { throw URLError(.badURL) }
@@ -190,8 +197,16 @@ nonisolated enum ComposerFileCopier {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ComposerFileAddress.goneStatuses.contains(http.statusCode) ? ComposerFilePickFailure.gone : ComposerFilePickFailure.unreachable
         }
+        await resolvedShelf.keep(downloaded, address: addresses[0], mimeType: file.mimeType, owner: reader)
         try FileManager.default.moveItem(at: downloaded, to: destination)
         return destination
+    }
+
+    /// Les adresses sous lesquelles l'appareil a pu garder ce fichier : son identifiant (stable, même quand
+    /// l'adresse servie change), puis l'adresse servie, telle quelle et résolue.
+    static func shelfAddresses(of file: ShareableFileAttachment) -> [String] {
+        [AttachmentsEndpoint.byAttachmentId(attachmentId: file.attachmentId).path, file.fileUrl,
+         MeeshyConfig.resolveMediaURL(file.fileUrl)?.absoluteString].compactMap { $0 }
     }
 
     static func safeName(_ name: String) -> String {
@@ -210,6 +225,8 @@ struct ComposerFilesPage: View {
     let onBrowse: () -> Void
 
     @ObservedObject private var model: ComposerRecentFilesModel
+    /// « Ajouter au Kernel » à l'appui long (#23117) : la copie locale se range selon son type, puis s'efface.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
     init(wiring: ComposerFilesWiring, filter: ComposerFilesFilter, tint: Color = MeeshyColors.brandPrimary,
          onBrowse: @escaping () -> Void) {
@@ -221,7 +238,9 @@ struct ComposerFilesPage: View {
     }
 
     var body: some View {
-        content.task { await model.load() }
+        content
+            .task { await model.load() }
+            .mediaSaveFlow(kernelKeep)
     }
 
     @ViewBuilder
@@ -245,6 +264,7 @@ struct ComposerFilesPage: View {
 
     private func list(_ shown: [ShareableFileAttachment]) -> some View {
         let marks = ComposerFilesShelf.marks(for: shown)
+        let offered = KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: MeeshySpacing.sm) {
@@ -253,6 +273,7 @@ struct ComposerFilesPage: View {
                                         meta: ComposerFileMeta.text(for: file, me: wiring.me),
                                         tone: ComposerFileRow.tone(for: file),
                                         isPreparing: model.preparing == file.attachmentId) { pick(file) }
+                            .contextMenu { KernelKeepMenuButton(action: offered ? { keep(file) } : nil) }
                             .id(file.attachmentId)
                     }
                 }
@@ -271,6 +292,18 @@ struct ComposerFilesPage: View {
                 }, tint: tint)
                 .padding(.vertical, MeeshySpacing.sm)
             }
+        }
+    }
+
+    /// La copie que poserait « joindre » (cache audio d'abord, sinon une adresse fraîche), gardée puis effacée avec
+    /// son dossier.
+    private func keep(_ file: ShareableFileAttachment) {
+        HapticFeedback.light()
+        Task {
+            await kernelKeep.keepInKernel(fetching: {
+                guard let url = try? await ComposerFileCopier.copy(file) else { return nil }
+                return KernelLocalFile(url: url, name: file.name, mimeType: file.mimeType)
+            }, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
         }
     }
 

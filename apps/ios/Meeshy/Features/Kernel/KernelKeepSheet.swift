@@ -9,9 +9,11 @@ import UniformTypeIdentifiers
 enum KernelKeepSource: String {
     case conversation
     case publication
-    /// La photothèque de l'appareil : la Galerie du panneau (G5) et la
-    /// pellicule du Kernel ouvert.
+    /// La photothèque de l'appareil : la Galerie du panneau (G5).
     case gallery = "camera-roll"
+    /// Un fichier de l'appareil (#23117) : une pièce de la zone d'envoi (rendue
+    /// par l'app Fichiers ou la photothèque) ou un fichier déjà passé par Meeshy.
+    case files
 
     init(incomingSource: String?) {
         self = incomingSource.flatMap(Self.init(rawValue:)) ?? .conversation
@@ -26,6 +28,8 @@ enum KernelKeepSource: String {
             String(localized: "kernel.keep.footer.publication", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la publication.")
         case .gallery:
             String(localized: "kernel.keep.footer.gallery", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans ta photothèque.")
+        case .files:
+            String(localized: "kernel.keep.footer.files", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste là où tu l'as pris.")
         }
     }
 }
@@ -47,6 +51,16 @@ extension KernelIncoming {
     /// photo en octets d'origine, une vidéo par sa copie temporaire.
     static func fromGallery(_ data: Data, kind: AttachmentKind, fileExtension: String, at date: Date) -> KernelIncoming {
         keeping(data, kind: kind, declaredMimeType: nil, suggestedName: nil, fileExtension: fileExtension, source: .gallery, at: date)
+    }
+
+    /// Un fichier de l'appareil (#23117) : son nom d'origine, son type déclaré, sinon celui de son extension,
+    /// sinon celui que ses octets disent. Il se range dans la catégorie de son type, sans question.
+    static func fromLocalFile(_ data: Data, file: KernelLocalFile, at date: Date) -> KernelIncoming {
+        let ext = (file.name as NSString).pathExtension
+        let declared = KernelLocalFile.telling(file.mimeType) ?? UTType(filenameExtension: ext)?.preferredMIMEType
+        let mime = declared ?? KernelMimeSniffer.mimeType(of: data, kind: .other)
+        return keeping(data, kind: mime.map(AttachmentKind.kernelKind(ofMimeType:)) ?? .other, declaredMimeType: mime,
+                       suggestedName: file.name.isEmpty ? nil : file.name, fileExtension: ext, source: .files, at: date)
     }
 
     private static func keeping(_ data: Data, kind: AttachmentKind, declaredMimeType: String?, suggestedName: String?,
@@ -106,6 +120,47 @@ nonisolated enum KernelMimeSniffer {
         case "qt  ": return "video/quicktime"
         default: return kind == .audio ? "audio/mp4" : "video/mp4"
         }
+    }
+}
+
+/// Un fichier de l'appareil à garder dans le Kernel : son adresse, le nom qu'il porte, son type s'il est connu.
+nonisolated struct KernelLocalFile: Equatable, Sendable {
+    let url: URL
+    let name: String
+    let mimeType: String?
+
+    /// Un type qui dit quelque chose : vide et `application/octet-stream` ne disent rien (l'extension, puis les
+    /// octets, tranchent alors).
+    static func telling(_ mimeType: String?) -> String? {
+        guard let mimeType, !mimeType.isEmpty, mimeType != "application/octet-stream" else { return nil }
+        return mimeType
+    }
+}
+
+/// « Ajouter au Kernel » d'une pièce en attente (#23117) : un fichier sur l'appareil, pas un lieu, pour un
+/// lecteur INSCRIT selon l'autorité du fil (jamais le seul compte de l'appareil) et un Kernel servi.
+nonisolated enum KernelPendingKeep {
+    static func offers(type: MessageAttachment.AttachmentType, file: URL?, viewerIsRegistered: Bool, kernelAvailable: Bool) -> Bool {
+        type != .location && file != nil
+            && KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: viewerIsRegistered)
+    }
+
+    /// Le fichier à garder, sous son nom d'origine, sinon celui de son fichier ; `nil` quand l'offre est absente.
+    static func file(type: MessageAttachment.AttachmentType, at url: URL?, originalName: String, mimeType: String?,
+                     viewerIsRegistered: Bool, kernelAvailable: Bool) -> KernelLocalFile? {
+        guard offers(type: type, file: url, viewerIsRegistered: viewerIsRegistered, kernelAvailable: kernelAvailable),
+              let url else { return nil }
+        return KernelLocalFile(url: url, name: originalName.isEmpty ? url.lastPathComponent : originalName, mimeType: mimeType)
+    }
+}
+
+extension AttachmentKind {
+    /// La nature d'un média d'après son type MIME, pour le Kernel : image, vidéo, son, sinon un autre fichier.
+    static func kernelKind(ofMimeType mime: String) -> AttachmentKind {
+        if mime.hasPrefix("image/") { return .image }
+        if mime.hasPrefix("video/") { return .video }
+        if mime.hasPrefix("audio/") { return .audio }
+        return .other
     }
 }
 
@@ -375,6 +430,23 @@ extension EnvironmentValues {
     var kernelKeep: KernelKeepContext {
         get { self[KernelKeepContextKey.self] }
         set { self[KernelKeepContextKey.self] = newValue }
+    }
+}
+
+/// **La feuille G6 des fichiers de l'appareil** (#23117) : un hôte pose les fichiers à garder, la porte les remet à
+/// SON coordinateur (ouvert : ces pièces sont déjà les siennes) et monte la feuille. Une porte par hôte.
+struct KernelLocalKeepPort: ViewModifier {
+    @Binding var files: [KernelLocalFile]?
+    @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
+
+    func body(content: Content) -> some View {
+        content
+            .mediaSaveFlow(coordinator)
+            .adaptiveOnChange(of: files) { _, pending in
+                guard let pending else { return }
+                files = nil
+                Task { await coordinator.keepInKernel(localFiles: pending) }
+            }
     }
 }
 

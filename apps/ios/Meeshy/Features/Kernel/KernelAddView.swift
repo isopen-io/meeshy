@@ -1,124 +1,11 @@
 import MeeshySDK
 import MeeshyUI
-import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// N11 — ajouter au Kernel depuis la pellicule ou Fichiers ; la catégorie est
-/// déduite du type, modifiable. Chiffrement puis envoi, avec progression.
-struct KernelAddView: View {
-    @ObservedObject var model: KernelVaultModel
-    @State private var photoItems: [PhotosPickerItem] = []
-    @State private var importing = false
-    @State private var pending: [KernelIncoming] = []
-    @State private var progress: (done: Int, total: Int)?
-    /// Les éléments que le chiffrement ou l'envoi a refusés : ils restent là, à réessayer.
-    @State private var failed: Set<UUID> = []
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    PhotosPicker(selection: $photoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]),
-                                 preferredItemEncoding: .current) {
-                        Label(String(localized: "kernel.add.photos", defaultValue: "Depuis la pellicule"), systemImage: "photo.on.rectangle")
-                    }
-                    Button { importing = true } label: {
-                        Label(String(localized: "kernel.add.files", defaultValue: "Depuis Fichiers"), systemImage: "folder")
-                    }
-                }
-                if !pending.isEmpty { pendingSection }
-            }
-            .navigationTitle(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder")) { Task { await save() } }
-                        .disabled(pending.isEmpty || progress != nil)
-                }
-            }
-            .adaptiveOnChange(of: photoItems) { _, items in Task { await load(items) } }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { loadFiles(urls) }
-            }
-        }
-    }
-
-    private var pendingSection: some View {
-        Section {
-            ForEach($pending) { $item in
-                HStack {
-                    if failed.contains(item.id) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(MeeshyColors.error)
-                            .accessibilityLabel(String(localized: "kernel.add.failedItem", defaultValue: "Pas encore gardé"))
-                    }
-                    Text(item.name).lineLimit(1)
-                    Spacer()
-                    Picker("", selection: $item.category) {
-                        ForEach(KernelCategory.allCases) { Text(KernelCategoryLabel.title($0)).tag($0) }
-                    }
-                    .labelsHidden()
-                }
-            }
-            if let progress {
-                ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
-                    .meeshyPopTransition()
-            }
-        } footer: {
-            if !failed.isEmpty {
-                Text(String(localized: "kernel.add.failed", defaultValue: "Certains fichiers n'ont pas pu être chiffrés ou envoyés. Ils restent ici : touche « Chiffrer et garder » pour réessayer."))
-                    .foregroundStyle(MeeshyColors.error)
-            }
-        }
-    }
-
-    private func load(_ items: [PhotosPickerItem]) async {
-        let now = Date()
-        for item in items {
-            let declared = item.supportedContentTypes.first
-            guard let staged = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declared) else { continue }
-            defer { PickedMediaStaging.discard(staged) }
-            guard let data = try? Data(contentsOf: staged, options: .mappedIfSafe) else { continue }
-            let type = UTType(filenameExtension: staged.pathExtension) ?? declared ?? .data
-            let mime = type.preferredMIMEType ?? "application/octet-stream"
-            let category = KernelCategory.inferred(fromMimeType: mime)
-            let taken = Set(pending.map(\.name)).union(await model.takenNames(in: category))
-            let name = KernelIncomingName.libraryItem(mimeType: mime, fileExtension: staged.pathExtension, at: now, taken: taken)
-            pending.append(KernelIncoming(data: data, name: name, mimeType: mime, category: category,
-                                          thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: KernelKeepSource.gallery.rawValue))
-        }
-        photoItems = []
-    }
-
-    private func loadFiles(_ urls: [URL]) {
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { continue }
-            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            pending.append(KernelIncoming(data: data, name: url.lastPathComponent, mimeType: mime, category: KernelCategory.inferred(fromMimeType: mime),
-                                          thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: "files"))
-        }
-    }
-
-    /// Ce qui est gardé quitte la liste ; ce qui a échoué y reste, signalé.
-    private func save() async {
-        let batch = pending
-        progress = (0, batch.count)
-        var kept: Set<UUID> = []
-        for item in batch {
-            guard await model.add(item) else { continue }
-            kept.insert(item.id)
-            progress = (kept.count, batch.count)
-        }
-        progress = nil
-        pending.removeAll { kept.contains($0.id) }
-        failed = Set(pending.map(\.id))
-        if pending.isEmpty { dismiss() }
-    }
-}
+// N11 retiré (#23117) : My Kernel n'a plus de porte vers la pellicule ni l'app Fichiers. On y ajoute par l'appui
+// long « Ajouter au Kernel » (Galerie, onglet Meeshy, pièces de la zone), qui passe par la feuille G6
+// (`KernelKeepSheet`). Ce fichier garde les aides de nommage et de vignette que G6 partage.
 
 /// Le nom d'un élément qui n'en livre aucun (pellicule, URL de publication) :
 /// son genre et l'instant de l'ajout, numéroté au-delà du premier.
@@ -159,7 +46,7 @@ nonisolated enum KernelIncomingName {
 }
 
 /// Une vignette JPEG ≤ 256 px pour une image (scellée ensuite dans le manifeste).
-enum KernelThumbnail {
+nonisolated enum KernelThumbnail {
     static func make(from data: Data, mimeType: String) -> Data? {
         guard mimeType.hasPrefix("image/"), let image = UIImage(data: data) else { return nil }
         let side: CGFloat = 256

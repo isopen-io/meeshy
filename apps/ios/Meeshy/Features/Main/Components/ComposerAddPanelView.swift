@@ -113,6 +113,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
     /// sur la Galerie quand Récents est en sections (`galleryIsGrid`).
     @ViewBuilder let recents: () -> Recents
+    /// L'onglet quitté pour le courant : « Sortir » d'une page (My Kernel) y revient (#23117).
+    @State private var previousTab: ComposerDrawerTab?
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
     static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
@@ -187,6 +189,12 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         return wiring.files == nil && meeshy.space.isEmpty ? nil : meeshy
     }
 
+    /// La porte que le panneau remet à ses pages en ligne (#23118) : seulement chez un hôte qui sert les Fichiers,
+    /// pour qu'aucune page ne montre « Parcourir les fichiers » sans effet.
+    static func filesDoor(seed: ComposerAddPanelSeed, wiring: ComposerAddPanelWiring) -> ((ComposerDrawerTab) -> Void)? {
+        seed.offer.served(by: wiring.wired).file ? wiring.door : nil
+    }
+
     var body: some View {
         let tabs = Self.tabs(seed: seed, wired: wiring.wired)
         ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
@@ -203,13 +211,13 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 tint: tint,
                 filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
                 marks: Self.marks(tabs: tabs, wiring: wiring)
-                    .merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 }
                     .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
                 header: header
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
             }
         }
+        .adaptiveOnChange(of: selection) { old, _ in previousTab = old ?? seed.openingTab(among: tabs) }
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
@@ -233,8 +241,12 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                                  onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
             .environment(\.composerMeeshyFilter, tab == .meeshy ? shownSpace : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
+            .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
+            .environment(\.composerPanelReturn) {
+                selection = ComposerPanelReturn.target(leaving: tab, previous: previousTab, tabs: tabs)
+            }
     }
 
     private var shownMeeshyChip: ComposerMeeshyChip? {
