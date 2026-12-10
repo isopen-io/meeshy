@@ -363,7 +363,9 @@ final class StickerCatalogueListingTests: XCTestCase {
 
         let found = Self.search("bravo", in: source, offersMee: true)
 
-        XCTAssertEqual(Set(Self.ids(found.listed)), ["fait-main.bravo-main", "mee.mee-bravo"])
+        XCTAssertEqual(
+            Array(Self.ids(found.listed).prefix(2)), ["fait-main.bravo-main", "mee.mee-bravo"],
+            "le dessin et le Mee qui portent le mot mènent ; trois « bravo » d'une même humeur en font un mot d'humeur, et les stickers de cette humeur suivent derrière")
         XCTAssertEqual(Self.ids(found.listed), ranked, "le dessin et le Mee gardent le rang que la recherche leur donne")
     }
 

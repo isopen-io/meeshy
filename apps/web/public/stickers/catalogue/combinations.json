@@ -5,6 +5,18 @@
     {"key":"tope","a":"cat.animes.duo-tope-a","b":"cat.animes.duo-tope-b","fusion":"cat.animes.duo-tope"},
     {"key":"arc","a":"cat.animes.duo-arc-a","b":"cat.animes.duo-arc-b","fusion":"cat.animes.duo-arc"},
     {"key":"coeur","a":"cat.animes.duo-coeur-a","b":"cat.animes.duo-coeur-b","fusion":"cat.animes.duo-coeur"},
-    {"key":"lune","a":"cat.animes.duo-lune-a","b":"cat.animes.duo-lune-b","fusion":"cat.animes.duo-lune"}
+    {"key":"lune","a":"cat.animes.duo-lune-a","b":"cat.animes.duo-lune-b","fusion":"cat.animes.duo-lune"},
+    {"key":"decalage","a":"cat.duos.duo-decalage-a","b":"cat.duos.duo-decalage-b","fusion":"cat.duos.duo-decalage"},
+    {"key":"distance","a":"cat.duos.duo-distance-a","b":"cat.duos.duo-distance-b","fusion":"cat.duos.duo-distance"},
+    {"key":"meteo","a":"cat.duos.duo-meteo-a","b":"cat.duos.duo-meteo-b","fusion":"cat.duos.duo-meteo"},
+    {"key":"rdv","a":"cat.duos.duo-rdv-a","b":"cat.duos.duo-rdv-b","fusion":"cat.duos.duo-rdv"},
+    {"key":"retrouvailles","a":"cat.duos.duo-retrouvailles-a","b":"cat.duos.duo-retrouvailles-b","fusion":"cat.duos.duo-retrouvailles"},
+    {"key":"ciel","a":"cat.duos.duo-ciel-a","b":"cat.duos.duo-ciel-b","fusion":"cat.duos.duo-ciel"},
+    {"key":"batterie","a":"cat.duos.duo-batterie-a","b":"cat.duos.duo-batterie-b","fusion":"cat.duos.duo-batterie"},
+    {"key":"saisons","a":"cat.duos.duo-saisons-a","b":"cat.duos.duo-saisons-b","fusion":"cat.duos.duo-saisons"},
+    {"key":"mi-chemin","a":"cat.duos.duo-mi-chemin-a","b":"cat.duos.duo-mi-chemin-b","fusion":"cat.duos.duo-mi-chemin"},
+    {"key":"pas","a":"cat.duos.duo-pas-a","b":"cat.duos.duo-pas-b","fusion":"cat.duos.duo-pas"},
+    {"key":"humeur","a":"cat.duos.duo-humeur-a","b":"cat.duos.duo-humeur-b","fusion":"cat.duos.duo-humeur"},
+    {"key":"musique","a":"cat.duos.duo-musique-a","b":"cat.duos.duo-musique-b","fusion":"cat.duos.duo-musique"}
   ]
 }

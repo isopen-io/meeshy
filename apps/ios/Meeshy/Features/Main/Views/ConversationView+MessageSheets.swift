@@ -78,10 +78,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onToggleStar: {
                         _ = viewModel.toggleStar(messageId: msg.id, conversationName: conversation?.name, conversationAccentColor: accentColor)
                     },
-                    onToggleStickerFavorite: {
-                        MessageStickerFavorite.toggle(for: msg.sticker)
-                        HapticFeedback.light()
-                    },
+                    onToggleStickerFavorite: { if MessageStickerFavorite.toggle(of: msg) { HapticFeedback.light() } },
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
                     onCopy: {

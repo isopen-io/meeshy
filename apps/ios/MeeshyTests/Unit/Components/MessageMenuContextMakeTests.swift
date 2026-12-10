@@ -193,6 +193,17 @@ final class MessageMenuContextMakeTests: XCTestCase {
         XCTAssertTrue(actionItems(ctx).contains(.pinSticker))
     }
 
+    /// Une flamme ne laisse rien derrière elle, pas même le nom du sticker qu'elle portait (#23113) : le favori
+    /// suit la loi de sortie, comme « Ajouter à mes stickers ».
+    func test_make_aFlameSticker_offersItsDecorationThroughNeitherDoor() {
+        var flame = message(mine: false, content: "")
+        flame.effects = MessageEffects(flags: .ephemeral, ephemeralDuration: 300)
+        let ctx = stickerMenu(flame)
+
+        XCTAssertFalse(actionItems(ctx).contains(.pinSticker))
+        XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.favoriteSticker))
+    }
+
     // MARK: - Signaler
 
     func test_make_ownMessage_offersNoReport() {
