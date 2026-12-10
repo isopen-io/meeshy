@@ -3,7 +3,7 @@
     "source": "calculés à part, par un oracle indépendant de la loi TS (double IEEE 754) — jamais générés en exécutant layoutStickerText ; voir README.md",
     "constants": "les tables de la loi : interligne, « … », facteurs de poids, chasses majorées (en fraction de la taille), caractères étroits et larges, seuil des pleins carrés, espaces (points de code en hexadécimal minuscule, exactement le \\s de JavaScript), plages de droite à gauche, marques de direction et isolats",
     "layouts": "{ _label, text, zone: { box: { x, y, width, height }, maxLines, minFontSize, maxFontSize, weight }, expected: { fontSize, lines, truncated, direction } } — layoutStickerText ; fitStickerText rend `expected` sans raccourci, `null` quand `truncated`",
-    "directions": "{ _label, text, expected: 'ltr' | 'rtl' } — stickerTextDirection : la première lettre (catégorie L) ou marque de direction hors d'un isolat décide ; aucune, de gauche à droite"
+    "directions": "{ _label, text, expected: 'ltr' | 'rtl' } — stickerTextDirection : la première lettre (catégorie générale L, jamais la propriété Alphabetic) ou marque de direction hors d'un isolat décide, jamais la classe bidi d'Unicode ; aucune, de gauche à droite"
   },
   "constants": {"lineHeight": 1.2, "ellipsis": "…", "weights": {"regular": 1, "bold": 1.06, "black": 1.1}, "advances": {"space": 0.34, "narrow": 0.36, "wide": 0.98, "fullWidth": 1.12, "capital": 0.78, "other": 0.64}, "fullWidthFrom": "2e80", "narrow": ["!", "'", ",", ".", ":", ";", "i", "l", "|", "ı", "’"], "wide": ["%", "&", "@", "M", "W", "m", "w"], "spaces": ["0009", "000a", "000b", "000c", "000d", "0020", "00a0", "1680", "2000", "2001", "2002", "2003", "2004", "2005", "2006", "2007", "2008", "2009", "200a", "2028", "2029", "202f", "205f", "3000", "feff"], "rtlRanges": [["0590", "08ff"], ["fb1d", "fdff"], ["fe70", "feff"], ["10800", "10fff"], ["1e800", "1efff"]], "directionMarks": {"ltr": ["200e"], "rtl": ["061c", "200f"]}, "isolates": {"open": ["2066", "2067", "2068"], "close": "2069"}},
   "layouts": [
@@ -85,6 +85,10 @@
     {"_label": "un U+2069 sans isolat ouvert ne compte pas d’avance : l’isolat qui suit cache bien « abc »", "text": "\u2069\u2067abc\u2069 مرحبا", "expected": "rtl"},
     {"_label": "U+FEFF n’est pas une lettre : l’arabe qui suit décide", "text": "\ufeffمرحبا", "expected": "rtl"},
     {"_label": "une voyelle arabe (signe combinant) ne décide pas : la lettre qui suit le fait", "text": "\u064bمرحبا", "expected": "rtl"},
+    {"_label": "un drapeau (deux indicateurs régionaux, de classe bidi L) n’est pas une lettre : l’arabe qui suit décide, quand la classe bidi d’Unicode donnerait de gauche à droite", "text": "🇲🇦 عيد سعيد", "expected": "rtl"},
+    {"_label": "le point d’interrogation arabe (ponctuation de classe bidi AL) n’est pas une lettre : la latine qui suit décide", "text": "؟ hello", "expected": "ltr"},
+    {"_label": "un chiffre romain (catégorie Nl, propriété Alphabetic, classe bidi L) n’est pas une lettre : l’arabe qui suit décide", "text": "Ⅻ مرحبا", "expected": "rtl"},
+    {"_label": "une lettre modificative (U+02B9, catégorie Lm, classe bidi neutre) décide, de gauche à droite hors des plages", "text": "ʹمرحبا", "expected": "ltr"},
     {"_label": "le syriaque va de droite à gauche", "text": "ܫܠܡܐ", "expected": "rtl"},
     {"_label": "le thâna va de droite à gauche", "text": "ދ\u07a8ވ\u07acހ\u07a8", "expected": "rtl"},
     {"_label": "le n’ko va de droite à gauche", "text": "ߒߞߏ", "expected": "rtl"},
