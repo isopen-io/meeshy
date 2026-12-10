@@ -32,6 +32,15 @@ class LegalDocumentsContractTest {
     }
 
     @Test
+    fun `the terms say once what KLIPY receives, in every written language`() {
+        (listOf<String?>(null) + writtenLocales).forEach { locale ->
+            val body = Tree.entriesOf(locale, legal).getValue("legal_tos_third_party_body").text
+            assertWithMessage("values-$locale").that(body).contains("KLIPY")
+            assertWithMessage("values-$locale").that(body).contains("IP")
+        }
+    }
+
+    @Test
     fun `german italian and arabic have no legal file and fall back to english`() {
         Tree.exemptedLegalLocales.forEach { locale ->
             assertWithMessage("values-$locale/$legal").that(Tree.files(locale).map { it.name }).doesNotContain(legal)

@@ -14,13 +14,14 @@ import org.junit.Test
 class LegalDocumentCatalogTest {
 
     @Test
-    fun termsOfService_hasTheNineIosSectionsInOrder() {
+    fun termsOfService_hasTheTenIosSectionsInOrder() {
         assertThat(LegalDocumentCatalog.sections(LegalDocumentKind.TERMS_OF_SERVICE))
             .containsExactly(
                 LegalSectionKey.TOS_ACCEPTANCE,
                 LegalSectionKey.TOS_LICENSE,
                 LegalSectionKey.TOS_USER_CONDUCT,
                 LegalSectionKey.TOS_CONTENT,
+                LegalSectionKey.TOS_THIRD_PARTY_SERVICES,
                 LegalSectionKey.TOS_ACCOUNT_TERMINATION,
                 LegalSectionKey.TOS_DISCLAIMER,
                 LegalSectionKey.TOS_LIABILITY,

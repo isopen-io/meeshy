@@ -50,7 +50,7 @@ describe('la politique de confidentialité nomme les jours d’activité des tre
   });
 
   test('la date de mise à jour suit la modification', () => {
-    expect(PAGE_PRIVACY.mention).toBe('Dernière mise à jour : 7 décembre 2026');
+    expect(PAGE_PRIVACY.mention).toBe('Dernière mise à jour : 10 décembre 2026');
   });
 });
 
