@@ -37,7 +37,7 @@ Demande du porteur du 2026-12-09, après recette sur iPhone de #23100. Elle prim
 
 ### Type de sticker (source de vérité partagée)
 - `packages/shared` : `StickerKind = 'normal' | 'instant' | 'duo'` et une fonction pure `stickerKindOf(entry)` (instant si `d` ou pack `meeshy-instants`, duo si `u`, sinon normal). `STICKER_INSTANT_DATA` gagne `reference` (et `pas` si absent). Rétrocompatible : aucun champ retiré, le catalogue servi ne change pas de forme.
-- SDK : miroir Swift `StickerKind` + `kind` calculé pour chaque élément affichable (Mee/Meo → normal, Mee & Meo → duo, `MeeInstant` → instant, catalogue par `stickerKindOf`, packs tiers → normal sauf métadonnée, Mes stickers → normal).
+- SDK : miroir Swift `StickerKind` + `kind` calculé pour chaque élément affichable (Mee, Meo et Mee & Meo → normal — un duo est un sticker qui SE COMBINE (`u`), décision porteur du 2026-12-10, `MeeInstant` → instant, catalogue par `stickerKindOf`, packs tiers → normal sauf métadonnée, Mes stickers → normal).
 
 ### Vue Stickers à plat
 - Une page dans l'onglet Stickers du panneau, en mode `.embedded` comme en feuille (même composant, deux montages, décision 6 du panneau).

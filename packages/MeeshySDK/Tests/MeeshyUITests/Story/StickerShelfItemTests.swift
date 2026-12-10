@@ -19,12 +19,12 @@ struct StickerShelfItemTests {
     private static let packItem = StickerPackItem(key: "k", title: "K", emoji: "", kind: .still,
                                                   mimeType: "image/png", fileUrl: "", width: 1, height: 1)
 
-    @Test("Mee et Meo seuls sont normaux, Mee & Meo duo, un Instant de Mee instant")
+    @Test("Mee, Meo et Mee & Meo sont des stickers normaux, un Instant de Mee instant")
     func meeKinds() throws {
         let instant = try #require(MeeInstantCatalog.sections.first?.instants.first)
         #expect(StickerShelfItem.mee(Self.mee("mee-coucou", .mee)).kind == .normal)
         #expect(StickerShelfItem.mee(Self.mee("meo-coucou", .meo)).kind == .normal)
-        #expect(StickerShelfItem.mee(Self.mee("duo-calin", .duo)).kind == .duo)
+        #expect(StickerShelfItem.mee(Self.mee("duo-calin", .duo)).kind == .normal)
         #expect(StickerShelfItem.meeInstant(instant).kind == .instant)
     }
 
@@ -89,8 +89,9 @@ struct StickerShelfItemTests {
     func filterByKind() throws {
         let instant = try #require(MeeInstantCatalog.sections.first?.instants.first)
         let items: [StickerShelfItem] = [.mee(Self.mee("a", .mee)), .meeInstant(instant), .mee(Self.mee("b", .duo)), .mee(Self.mee("c", .meo))]
-        #expect(StickerShelfItem.only(.normal, in: items).map(\.id) == [items[0].id, items[3].id])
-        #expect(StickerShelfItem.only(.duo, in: items).map(\.id) == [items[2].id])
+        #expect(StickerShelfItem.only(.normal, in: items).map(\.id) == [items[0].id, items[2].id, items[3].id])
+        #expect(StickerShelfItem.only(.instant, in: items).map(\.id) == [items[1].id])
+        #expect(StickerShelfItem.only(.duo, in: items).isEmpty)
     }
 
     @Test("les champs saisis nourrissent les emplacements de Mee : heure, lieu, météo et mots")

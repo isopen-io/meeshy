@@ -48,8 +48,8 @@ describe('le type d’un sticker', () => {
     expect(stickerKindOf(entry({ f: 'meeshy-instants', u: { key: 'decalage', role: 'fusion' } }))).toBe('duo');
   });
 
-  it('un Mee & Meo (les deux personnages ensemble) est duo, Mee seule ou Meo seul est normal', () => {
-    expect(stickerKindOf(entry({ f: 'mee-et-meo', id: 'mee-et-meo.calin', r: 'mee' }))).toBe('duo');
+  it('un Mee & Meo est UN sticker : normal, comme Mee seule ou Meo seul — seul un sticker qui se combine est duo', () => {
+    expect(stickerKindOf(entry({ f: 'mee-et-meo', id: 'mee-et-meo.calin', r: 'mee' }))).toBe('normal');
     expect(stickerKindOf(entry({ f: 'mee', id: 'mee.coucou', r: 'mee' }))).toBe('normal');
     expect(stickerKindOf(entry({ f: 'meo', id: 'meo.coucou', r: 'mee' }))).toBe('normal');
   });
@@ -100,8 +100,8 @@ describe('le miroir Swift ne peut pas diverger', () => {
     expect(casesOf('StickerInstantData')).toEqual([...STICKER_INSTANT_DATA]);
   });
 
-  it('les packs qui font un instant ou un duo sont les mêmes des deux côtés', () => {
+  it('le pack qui fait un instant est le même des deux côtés, et aucun pack ne fait un duo', () => {
     expect(swift).toContain('static let instants = "meeshy-instants"');
-    expect(swift).toContain('static let together = "mee-et-meo"');
+    expect(swift).not.toContain('mee-et-meo');
   });
 });

@@ -25,7 +25,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
 
     public var kind: StickerKind {
         switch self {
-        case .mee(let sticker): sticker.tab == .duo ? .duo : .normal
+        case .mee: .normal
         case .meeInstant: .instant
         case .catalogue(let entry): entry.stickerKind
         case .pack(_, let item): item.stickerKind

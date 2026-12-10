@@ -7,7 +7,7 @@ import Foundation
 // catalogue servi ne change pas de forme.
 
 /// Tout sticker est `normal`, `instant` (il porte une donnée vivante) ou
-/// `duo` (une moitié ou la fusion d'un sticker à deux, ou Mee et Meo ensemble).
+/// `duo` (il se combine : une moitié qui, suivie de l'autre, compose la fusion). Mee & Meo ensemble est normal.
 public enum StickerKind: String, CaseIterable, Hashable, Sendable {
     case normal
     case instant
@@ -63,14 +63,13 @@ public struct StickerInstantValues: Equatable, Sendable {
 
 enum StickerKindPacks {
     static let instants = "meeshy-instants"
-    static let together = "mee-et-meo"
 }
 
 extension StickerCatalogueEntry {
     /// La règle de `stickerKindOf` : duo d'abord, instant ensuite — une moitié
     /// qui porte aussi une donnée ne vit qu'avec l'autre moitié.
     public var stickerKind: StickerKind {
-        if duo != nil || pack == StickerKindPacks.together { return .duo }
+        if duo != nil { return .duo }
         if instantData != nil || pack == StickerKindPacks.instants { return .instant }
         return .normal
     }
