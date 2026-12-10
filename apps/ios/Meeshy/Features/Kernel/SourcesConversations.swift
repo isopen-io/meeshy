@@ -82,14 +82,12 @@ struct ConversationSourceView: View {
     var body: some View {
         VStack(spacing: 0) { results }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if inlineField {
+                MeeshySpaceSearchRow(showsField: inlineField) {
                     ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
                                         query: $query)
                         .focused($fieldFocused)
                         .submitLabel(.search)
                         .onSubmit { fieldFocused = false }
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .padding(.vertical, MeeshySpacing.xs)
                 }
             }
             .modifier(SourcesSearchable(query: $query, isOn: !inlineField))

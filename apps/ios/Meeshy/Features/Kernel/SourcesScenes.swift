@@ -72,7 +72,8 @@ struct SceneSourceView: View {
             if kinds == nil { kindPicker }
             VStack(spacing: 0) { results(shown) }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if layout == .sections, !query.isEmpty || MeeshySpaceSearch.isOffered(model.months) { searchField }
+                    MeeshySpaceSearchRow(showsField: layout == .sections
+                                         && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months))) { searchField }
                 }
         }
         .task(id: searchKey) {
@@ -108,8 +109,6 @@ struct SceneSourceView: View {
             .focused($fieldFocused)
             .submitLabel(.search)
             .onSubmit { fieldFocused = false }
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.top, MeeshySpacing.xs)
     }
 
     private var kindPicker: some View {
