@@ -59,7 +59,8 @@ export const STICKER_PACK_LIMITS = {
   /** Le carré de référence des zones de texte, en pixels — celui du sticker gardé. */
   canvas: 512,
   minItems: 3,
-  maxItems: 120,
+  /** Le même plafond pour les packs de Meeshy et pour ceux des tiers (#23144) : le dossier « fait main » en compte 985. */
+  maxItems: 1000,
   maxSlugLength: PACK_LIMITS.maxSlugLength,
   maxNameLength: PACK_LIMITS.maxNameLength,
   maxDescriptionLength: PACK_LIMITS.maxDescriptionLength,
@@ -336,6 +337,12 @@ export function validateStickerPackManifest(input: unknown): StickerPackValidati
 }
 
 // ── La mise en page du texte d'un Instant ───────────────────────────────
+//
+// Les miroirs Swift et Kotlin la rejouent à l'identique sur les vecteurs de
+// `fixtures/sticker-text-layout/`, dont le README écrit la définition. Trois
+// choix la rendent déterministe partout : un glyphe est un POINT DE CODE, les
+// espaces sont le `\s` de JavaScript, et une largeur se calcule en trois
+// opérations dans un ordre fixe.
 
 /** Interligne, en multiple de la taille de police. */
 export const STICKER_LINE_HEIGHT = 1.2;
@@ -343,6 +350,7 @@ export const STICKER_LINE_HEIGHT = 1.2;
 const NARROW = new Set([...`il.,:;|!'’ı`]);
 const WIDE = new Set([...'MWmw@%&']);
 const WEIGHT_FACTOR: Readonly<Record<StickerTextWeight, number>> = { regular: 1, bold: 1.06, black: 1.1 };
+const ELLIPSIS = '…';
 
 /**
  * La chasse MAJORÉE d'un caractère, en fraction de la taille de police. Une
@@ -359,39 +367,165 @@ export function stickerGlyphAdvance(char: string): number {
   return 0.64;
 }
 
+const SPACE_ADVANCE = stickerGlyphAdvance(' ');
+
+/** La somme des chasses, de gauche à droite depuis `start` : un autre ordre ferait basculer une largeur posée sur le bord de la zone. */
+const sumAdvances = (start: number, advances: readonly number[]): number => advances.reduce((sum, advance) => sum + advance, start);
+
+/** Une somme de chasses multipliée par la taille, PUIS par le facteur du poids. */
+const scaledWidth = (advances: number, fontSize: number, weight: StickerTextWeight): number => advances * fontSize * WEIGHT_FACTOR[weight];
+
 export const stickerTextWidth = (value: string, fontSize: number, weight: StickerTextWeight = 'regular'): number =>
-  [...value].reduce((sum, char) => sum + stickerGlyphAdvance(char), 0) * fontSize * WEIGHT_FACTOR[weight];
+  scaledWidth(sumAdvances(0, [...value].map(stickerGlyphAdvance)), fontSize, weight);
+
+export const STICKER_TEXT_DIRECTIONS = ['ltr', 'rtl'] as const;
+export type StickerTextDirection = (typeof STICKER_TEXT_DIRECTIONS)[number];
+
+/** Les plages dont les lettres s'écrivent de droite à gauche (classes R et AL d'Unicode) : hébreu, arabe, syriaque, thâna, n'ko, adlam… */
+const RTL_RANGES: readonly (readonly [number, number])[] = [
+  [0x0590, 0x08ff],
+  [0xfb1d, 0xfdff],
+  [0xfe70, 0xfeff],
+  [0x10800, 0x10fff],
+  [0x1e800, 0x1efff],
+];
+const LTR_MARK = 0x200e;
+const RTL_MARKS = new Set([0x061c, 0x200f]);
+const ISOLATE_OPENERS = new Set([0x2066, 0x2067, 0x2068]);
+const ISOLATE_CLOSER = 0x2069;
+const LETTER = /\p{L}/u;
+
+const letterDirection = (code: number): StickerTextDirection =>
+  RTL_RANGES.some(([from, to]) => code >= from && code <= to) ? 'rtl' : 'ltr';
+
+/**
+ * Le sens d'un texte, à la manière de la règle P2/P3 d'Unicode : le premier
+ * caractère qui DÉCIDE, hors d'un isolat, le donne. Décident une lettre (de
+ * droite à gauche dans les plages R et AL) et les marques de direction ;
+ * chiffres, emojis et ponctuation ne décident pas. Rien ne décide : de gauche à
+ * droite. Résolu ici, il est le même sur les trois rendus, qui ne le
+ * redevinent pas chacun.
+ */
+export function stickerTextDirection(value: string): StickerTextDirection {
+  let isolates = 0;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (ISOLATE_OPENERS.has(code)) isolates += 1;
+    else if (code === ISOLATE_CLOSER) isolates = Math.max(0, isolates - 1);
+    else if (isolates > 0) continue;
+    else if (code === LTR_MARK) return 'ltr';
+    else if (RTL_MARKS.has(code)) return 'rtl';
+    else if (LETTER.test(char)) return letterDirection(code);
+  }
+  return 'ltr';
+}
 
 export type StickerTextLayout = {
   readonly fontSize: number;
   readonly lines: readonly string[];
   /** Vrai quand le texte a dû être raccourci pour tenir. */
   readonly truncated: boolean;
+  /** Le sens du texte ENTIER, raccourci ou non. Les lignes restent dans l'ordre logique ; le rendu les pose dans ce sens. */
+  readonly direction: StickerTextDirection;
 };
 
 type Fit = Pick<StickerTextZone, 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight'>;
 
-/** Coupe un mot trop long pour la ligne en morceaux qui y tiennent. */
-function splitWord(word: string, fits: (s: string) => boolean): readonly string[] {
-  return [...word].reduce<string[]>((parts, char) => {
-    const last = parts[parts.length - 1];
-    if (last !== undefined && fits(last + char)) return [...parts.slice(0, -1), last + char];
-    return [...parts, char];
-  }, []);
+/** Une taille et les lignes qu'elle pose. */
+type Placement = Pick<StickerTextLayout, 'fontSize' | 'lines'>;
+
+/** Des glyphes (points de code), leurs chasses et leur somme depuis zéro, calculées une fois. */
+type Run = { readonly glyphs: readonly string[]; readonly advances: readonly number[]; readonly sum: number };
+
+/** Une ligne et la somme de ses chasses : la rallonger d'un mot n'additionne que les chasses de ce mot. */
+type Line = { readonly text: string; readonly sum: number };
+
+const runOf = (glyphs: readonly string[]): Run => {
+  const advances = glyphs.map(stickerGlyphAdvance);
+  return { glyphs, advances, sum: sumAdvances(0, advances) };
+};
+
+/** Une tranche d'un mot déjà mesuré : ses chasses se reprennent, elles ne se remesurent pas. */
+const sliceRun = (run: Run, start: number, end: number | undefined): Run => {
+  const advances = run.advances.slice(start, end);
+  return { glyphs: run.glyphs.slice(start, end), advances, sum: sumAdvances(0, advances) };
+};
+
+/** Coupe un mot trop long pour la ligne : chaque morceau est le plus long début qui tienne, un glyphe trop large reste seul. */
+function splitRun(word: Run, fits: (sum: number) => boolean): readonly Run[] {
+  const starts: number[] = [];
+  let sum = 0;
+  word.advances.forEach((advance, i) => {
+    const longer = sum + advance;
+    if (starts.length > 0 && fits(longer)) {
+      sum = longer;
+      return;
+    }
+    starts.push(i);
+    sum = advance;
+  });
+  return starts.map((start, k) => sliceRun(word, start, starts[k + 1]));
 }
 
-/** Les lignes d'un texte à une taille donnée, mots entiers d'abord, coupés seulement s'ils ne tiennent sur aucune ligne. */
-function wrap(value: string, fits: (s: string) => boolean): readonly string[] {
-  const words = value.split(/\s+/).filter((word) => word !== '').flatMap((word) => (fits(word) ? [word] : splitWord(word, fits)));
-  return words.reduce<string[]>((lines, word) => {
-    const last = lines[lines.length - 1];
-    if (last !== undefined && fits(`${last} ${word}`)) return [...lines.slice(0, -1), `${last} ${word}`];
-    return [...lines, word];
-  }, []);
+const joinLine = (last: Line | undefined, piece: Run, fits: (sum: number) => boolean): Line | null => {
+  if (last === undefined) return null;
+  const sum = sumAdvances(last.sum + SPACE_ADVANCE, piece.advances);
+  return fits(sum) ? { text: `${last.text} ${piece.glyphs.join('')}`, sum } : null;
+};
+
+/**
+ * Les lignes d'un texte à une taille donnée, mots entiers d'abord, coupés
+ * seulement s'ils ne tiennent sur aucune ligne ; chaque mot ou morceau rejoint
+ * la ligne en cours s'il y tient. `null` s'il faut plus de `room` lignes ou
+ * qu'une ligne déborde ; le compte s'arrête dès la ligne de trop.
+ */
+function wrapRuns(words: readonly Run[], fits: (sum: number) => boolean, room: number): readonly string[] | null {
+  const lines: Line[] = [];
+  for (const word of words) {
+    for (const piece of fits(word.sum) ? [word] : splitRun(word, fits)) {
+      const joined = joinLine(lines[lines.length - 1], piece, fits);
+      if (joined === null) lines.push({ text: piece.glyphs.join(''), sum: piece.sum });
+      else lines[lines.length - 1] = joined;
+      if (lines.length > room) return null;
+    }
+  }
+  return lines.length <= room && lines.every((line) => fits(line.sum)) ? lines.map((line) => line.text) : null;
 }
 
 const linesFor = (zone: Fit, fontSize: number): number =>
   Math.min(zone.maxLines, Math.floor(zone.box.height / (fontSize * STICKER_LINE_HEIGHT)));
+
+/**
+ * La marge relative d'une borne : elle couvre de très loin les arrondis d'une
+ * somme de chasses, pour qu'une taille où le texte tient ne soit jamais écartée.
+ */
+const ROUNDING_SLACK = 1e-6;
+
+/**
+ * La plus GRANDE taille à laquelle le texte tient, et ses lignes. La
+ * validation d'un pack la rejoue jusqu'à six mille fois (1 000 items, trois
+ * zones, deux textes par zone) : chaque mot est donc mesuré une fois, une ligne
+ * rallongée n'additionne que les chasses du mot ajouté, dans l'ordre même de
+ * `stickerTextWidth`, et deux bornes écartent sans mise en page une taille où
+ * le texte ne peut pas tenir — son plus large glyphe ne tient pas seul, ou ses
+ * glyphes mis bout à bout dépassent toutes ses lignes réunies. Les bornes ne
+ * valent qu'à une taille positive, où la largeur croît avec le texte.
+ */
+function place(value: string, zone: Fit): Placement | null {
+  const words = value.trim().split(/\s+/).filter((word) => word !== '').map((word) => runOf([...word]));
+  const widest = words.reduce((max, word) => word.advances.reduce((wider, advance) => Math.max(wider, advance), max), 0);
+  const total = words.reduce((sum, word) => sum + word.sum, 0);
+  const sizes = Array.from({ length: zone.maxFontSize - zone.minFontSize + 1 }, (_, i) => zone.maxFontSize - i);
+  for (const fontSize of sizes) {
+    const room = linesFor(zone, fontSize);
+    const fits = (sum: number): boolean => scaledWidth(sum, fontSize, zone.weight) <= zone.box.width;
+    const tooLong = scaledWidth(total, fontSize, zone.weight) > room * zone.box.width * (1 + ROUNDING_SLACK);
+    const hopeless = room < 1 || (words.length > 0 && fontSize >= 0 && (!fits(widest) || tooLong));
+    const lines = hopeless ? null : wrapRuns(words, fits, room);
+    if (lines !== null) return { fontSize, lines };
+  }
+  return null;
+}
 
 /**
  * La plus GRANDE taille à laquelle le texte tient dans la zone — sur ses
@@ -399,33 +533,27 @@ const linesFor = (zone: Fit, fontSize: number): number =>
  * à la taille minimale.
  */
 export function fitStickerText(value: string, zone: Fit): StickerTextLayout | null {
-  const trimmed = value.trim();
-  const sizes = Array.from({ length: zone.maxFontSize - zone.minFontSize + 1 }, (_, i) => zone.maxFontSize - i);
-  for (const fontSize of sizes) {
-    const room = linesFor(zone, fontSize);
-    if (room < 1) continue;
-    const fits = (s: string) => stickerTextWidth(s, fontSize, zone.weight) <= zone.box.width;
-    const lines = wrap(trimmed, fits);
-    if (lines.length <= room && lines.every(fits)) return { fontSize, lines, truncated: false };
-  }
-  return null;
+  const placed = place(value, zone);
+  return placed === null ? null : { ...placed, truncated: false, direction: stickerTextDirection(value) };
 }
 
 /**
  * La mise en page que le RENDU applique : celle de `fitStickerText`, et si le
  * texte ne tient pas (une écriture que la métrique n'a pas prévue, une valeur
- * forgée), le plus long début qui tienne à la taille minimale, suivi de « … ».
- * Elle tient TOUJOURS dans la zone.
+ * forgée), le plus long début qui tienne, suivi de « … », à la plus grande
+ * taille où il tient. Elle tient TOUJOURS dans la zone, et garde le sens du
+ * texte entier.
  */
 export function layoutStickerText(value: string, zone: Fit): StickerTextLayout {
-  const fit = fitStickerText(value, zone);
-  if (fit !== null) return fit;
+  const direction = stickerTextDirection(value);
+  const placed = place(value, zone);
+  if (placed !== null) return { ...placed, truncated: false, direction };
   const chars = [...value.trim()];
   for (let length = chars.length - 1; length > 0; length -= 1) {
-    const candidate = fitStickerText(`${chars.slice(0, length).join('').trimEnd()}…`, zone);
-    if (candidate !== null) return { ...candidate, truncated: true };
+    const candidate = place(`${chars.slice(0, length).join('').trimEnd()}${ELLIPSIS}`, zone);
+    if (candidate !== null) return { ...candidate, truncated: true, direction };
   }
-  return { fontSize: zone.minFontSize, lines: [], truncated: true };
+  return { fontSize: zone.minFontSize, lines: [], truncated: true, direction };
 }
 
 // ── Ce que sert la passerelle ───────────────────────────────────────────
