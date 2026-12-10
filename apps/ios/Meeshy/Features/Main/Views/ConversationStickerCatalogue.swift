@@ -16,8 +16,7 @@ enum ConversationStickerCatalogue {
     static func context(text: ConversationComposerTextModel, viewModel: ConversationViewModel) -> StickerCatalogueContext {
         StickerCatalogueContext(
             draft: { text.text },
-            invitation: { invitation(in: viewModel) },
-            endToEnd: viewModel.endToEndSealer.requiresSeal
+            invitation: { invitation(in: viewModel) }
         )
     }
 

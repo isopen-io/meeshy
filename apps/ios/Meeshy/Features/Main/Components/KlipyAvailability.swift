@@ -35,10 +35,10 @@ final class KlipyAvailability: ObservableObject {
         integrations.klipy.map { KlipyClient(key: $0.key) }
     }
 
-    /// Ce que la vue à plat reçoit : le client, l'avertissement d'une conversation chiffrée, et le choix.
-    static func shelf(client: any KlipySearching, context: StickerCatalogueContext?,
-                      onPick: @escaping (KlipyMedia) -> Void) -> StickerGifShelf {
-        StickerGifShelf(search: client, endToEnd: context?.endToEnd ?? false, onPick: onPick)
+    /// Ce que la vue à plat reçoit : le client et le choix. Aucun avertissement, chiffrée ou non : ce que
+    /// KLIPY reçoit est dit dans les conditions d'utilisation (décision porteur 2026-12-10, #23190).
+    static func shelf(client: any KlipySearching, onPick: @escaping (KlipyMedia) -> Void) -> StickerGifShelf {
+        StickerGifShelf(search: client, onPick: onPick)
     }
 }
 
