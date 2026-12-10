@@ -36,7 +36,7 @@ enum ComposerFieldTextViewLocator {
 /// l'onglet des stickers du clavier emoji —, puis ils sortent du texte et deviennent des stickers.
 struct ComposerKeyboardStickerReader: UIViewRepresentable {
     let acceptsKeyboardStickers: Bool
-    let onKeyboardStickers: ([Data]) -> Void
+    let onKeyboardStickers: ([ComposerKeyboardSticker]) -> Void
 
     func makeUIView(context: Context) -> ProbeView {
         let probe = ProbeView()
@@ -52,7 +52,7 @@ struct ComposerKeyboardStickerReader: UIViewRepresentable {
 
     final class ProbeView: UIView {
         var acceptsKeyboardStickers = false
-        var onKeyboardStickers: ([Data]) -> Void = { _ in }
+        var onKeyboardStickers: ([ComposerKeyboardSticker]) -> Void = { _ in }
         private weak var textView: UITextView?
         private var observers: [NSObjectProtocol] = []
 
@@ -85,8 +85,9 @@ struct ComposerKeyboardStickerReader: UIViewRepresentable {
         /// Les glyphes sortent de la vue de texte, puis le délégué de SwiftUI est prévenu : le texte lié suit.
         private func takeKeyboardStickers() {
             guard #available(iOS 18.0, *), acceptsKeyboardStickers, let textView else { return }
+            let scale = textView.traitCollection.displayScale
             let split = ComposerKeyboardStickers.split(textView.attributedText, key: .adaptiveImageGlyph) {
-                ($0 as? NSAdaptiveImageGlyph)?.imageContent
+                ($0 as? NSAdaptiveImageGlyph).flatMap { ComposerKeyboardSticker(glyph: $0, scale: scale) }
             }
             guard !split.stickers.isEmpty else { return }
             textView.attributedText = split.remaining
@@ -104,16 +105,16 @@ struct ComposerKeyboardStickerReader: UIViewRepresentable {
 
 /// **Les Genmoji et stickers du clavier** (#23150) : une loi pure qui les sépare du texte, et leur livraison.
 enum ComposerKeyboardStickers {
-    nonisolated struct Split {
+    nonisolated struct Split<Sticker> {
         let remaining: NSAttributedString
-        let stickers: [Data]
+        let stickers: [Sticker]
     }
 
     /// Sépare du texte chaque plage portée par `key`, dans l'ordre ; le texte autour reste tel quel.
-    nonisolated static func split(_ attributed: NSAttributedString, key: NSAttributedString.Key,
-                                  content: (Any) -> Data?) -> Split {
+    nonisolated static func split<Sticker>(_ attributed: NSAttributedString, key: NSAttributedString.Key,
+                                           content: (Any) -> Sticker?) -> Split<Sticker> {
         var ranges: [NSRange] = []
-        var stickers: [Data] = []
+        var stickers: [Sticker] = []
         attributed.enumerateAttribute(key, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
             guard let value, let data = content(value) else { return }
             ranges.append(range)
@@ -124,14 +125,35 @@ enum ComposerKeyboardStickers {
         return Split(remaining: remaining, stickers: stickers)
     }
 
-    /// Chaque image entre dans « Mes stickers » puis part comme un sticker, par la porte du tiroir.
-    static func deliver(_ images: [Data], to destination: StickerSheetDestination?) {
+    /// Chaque sticker entre dans « Mes stickers » sous son identité stable — renvoyé, il retrouve la même entrée —,
+    /// puis part comme un sticker, par la porte du tiroir.
+    static func deliver(_ stickers: [ComposerKeyboardSticker], to destination: StickerSheetDestination?) {
         guard let destination else { return }
-        for data in images {
+        for sticker in stickers {
             Task { @MainActor in
-                guard let image = UIImage(data: data), let item = await StickerLibraryPaste.save(image: image) else { return }
+                guard let item = await StickerLibraryPaste.keep(image: sticker.image, id: sticker.id) else { return }
                 destination.onChoice(.library(item))
             }
         }
+    }
+}
+
+/// **Un Genmoji ou un sticker du clavier**, rendu DÉTOURÉ comme le clavier le montre, avec son identité stable
+/// (`contentIdentifier` : le même glyphe garde le même identifiant d'un envoi à l'autre).
+struct ComposerKeyboardSticker {
+    /// Le côté du rendu en points : la taille d'un sticker de bulle, au facteur de l'écran.
+    static let side: CGFloat = 160
+
+    let id: String
+    let image: UIImage
+
+    @available(iOS 18.0, *)
+    init?(glyph: NSAdaptiveImageGlyph, scale: CGFloat) {
+        var offset = CGPoint.zero
+        var size = CGSize.zero
+        guard let rendered = glyph.image(forProposedSize: CGSize(width: Self.side, height: Self.side), scaleFactor: scale,
+                                         imageOffset: &offset, imageSize: &size) else { return nil }
+        id = glyph.contentIdentifier
+        image = UIImage(cgImage: rendered, scale: scale, orientation: .up)
     }
 }

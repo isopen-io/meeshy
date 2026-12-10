@@ -14,7 +14,7 @@ final class ComposerKeyboardStickersTests: XCTestCase {
         }
     }
 
-    private func split(_ attributed: NSAttributedString) -> ComposerKeyboardStickers.Split {
+    private func split(_ attributed: NSAttributedString) -> ComposerKeyboardStickers.Split<Data> {
         ComposerKeyboardStickers.split(attributed, key: key) { $0 as? Data }
     }
 
@@ -36,5 +36,15 @@ final class ComposerKeyboardStickersTests: XCTestCase {
         XCTAssertTrue(field.contains("acceptsKeyboardStickers: stickerDrawer != nil"))
         let reader = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerKeyboardStickers.swift"))
         XCTAssertTrue(reader.contains("supportsAdaptiveImageGlyph = true"), "Genmoji et l'onglet des stickers ne s'offrent qu'à un champ qui les accepte")
+    }
+
+    /// Le sticker se rend DÉTOURÉ par l'API du glyphe (jamais un décodage du HEIC, qui perdait la transparence), et
+    /// garde son identifiant stable : renvoyé, il retrouve la même entrée de « Mes stickers ».
+    func test_reader_rendersTheGlyphCutOut_andKeepsItsStableIdentity() throws {
+        let reader = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerKeyboardStickers.swift"))
+        XCTAssertTrue(reader.contains("glyph.image(forProposedSize:"), "le rendu détouré du glyphe")
+        XCTAssertFalse(reader.contains("UIImage(data: data)"), "plus de décodage du HEIC")
+        XCTAssertTrue(reader.contains("id = glyph.contentIdentifier"), "l'identité stable du sticker du clavier")
+        XCTAssertTrue(reader.contains("StickerLibraryPaste.keep(image: sticker.image, id: sticker.id)"), "renvoyé, il retrouve son entrée")
     }
 }
