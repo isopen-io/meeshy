@@ -27,30 +27,22 @@ enum CallDebugIncomingTrigger {
     static func arm() {
         guard !isArmed else { return }
         isArmed = true
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            nil,
-            { _, _, _, _, _ in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated { CallDebugIncomingTrigger.ring() }
-                }
-            },
-            darwinName as CFString,
-            nil,
-            .deliverImmediately
-        )
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            nil,
-            { _, _, _, _, _ in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated { CallDebugIncomingTrigger.ring(isVideo: true) }
-                }
-            },
-            videoDarwinName as CFString,
-            nil,
-            .deliverImmediately
-        )
+        let ringOnMain: CFNotificationCallback = { _, _, name, _, _ in
+            let isVideo = name?.rawValue as String? == CallDebugIncomingTrigger.videoDarwinName
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { CallDebugIncomingTrigger.ring(isVideo: isVideo) }
+            }
+        }
+        for name in [darwinName, videoDarwinName] {
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                nil,
+                ringOnMain,
+                name as CFString,
+                nil,
+                .deliverImmediately
+            )
+        }
     }
 
     /// Au format d'un ObjectId (24 hex) : un identifiant d'une autre forme est
