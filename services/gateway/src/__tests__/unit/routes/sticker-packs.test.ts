@@ -14,8 +14,10 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }), error: jest.fn() },
 }));
 
+import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 import { stickerPacksRoutes } from '../../../routes/sticker-packs';
 import { StickerPacks } from '../../../services/stickers/StickerPacks';
+import { STICKER_PACK_SUBMISSION_BUDGET } from '../../../services/stickers/stickerPackBudget';
 import type { StickerFileStore } from '../../../services/stickers/StickerLibrary';
 import type { StickerImageOutcome } from '../../../services/stickers/stickerImage';
 import { memoryPrisma } from './sticker-packs.harness';
@@ -31,7 +33,16 @@ const fakeNormalize = async (bytes: Buffer): Promise<StickerImageOutcome> => {
   return { ok: true, image: { bytes, mimeType: tag === 'A' ? 'image/webp' : 'image/png', width: 512, height: 512, animated: tag === 'A' } };
 };
 
-async function buildApp(o: { userId?: string; role?: string; anonymous?: boolean; realNormalize?: boolean; accounts?: Parameters<typeof memoryPrisma>[0] } = {}) {
+async function buildApp(
+  o: {
+    userId?: string;
+    role?: string;
+    anonymous?: boolean;
+    realNormalize?: boolean;
+    normalize?: (bytes: Buffer) => Promise<StickerImageOutcome>;
+    accounts?: Parameters<typeof memoryPrisma>[0];
+  } = {},
+) {
   const db = memoryPrisma(o.accounts);
   const stored = new Map<string, Buffer>();
   const files: StickerFileStore = {
@@ -47,7 +58,7 @@ async function buildApp(o: { userId?: string; role?: string; anonymous?: boolean
       ? { type: 'anonymous', isAuthenticated: true, isAnonymous: true, userId: 'p1', participantId: 'p1' }
       : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: who.userId, registeredUser: { id: who.userId, role: who.role } };
   });
-  const packs = new StickerPacks({ prisma: db.prisma, files, ...(o.realNormalize ? {} : { normalize: fakeNormalize }) });
+  const packs = new StickerPacks({ prisma: db.prisma, files, ...(o.realNormalize ? {} : { normalize: o.normalize ?? fakeNormalize }) });
   await app.register(stickerPacksRoutes, { packs });
   await app.ready();
   const as = (userId: string, role = 'USER') => {
@@ -363,4 +374,99 @@ describe('the publisher of a pack (#16274)', () => {
     expect(shop.body).not.toContain(ALICE);
     expect(shop.body).not.toContain('alice_secret');
   });
+});
+
+/**
+ * Un pack porte jusqu'à 1 000 stickers (#23144) : c'est ce qu'il CONTIENT, jamais ce qu'une proposition fait
+ * travailler la passerelle. Ce qu'elle garde et ce qu'elle décode est borné quel que soit son nombre de
+ * stickers, rien n'est écrit d'une proposition qui dépasse, et un pack plein passe.
+ */
+describe('a submission costs the gateway its budget at most, whatever its number of stickers (#23144)', () => {
+  const statics = (count: number, name: (i: number) => string) =>
+    Array.from({ length: count }, (_, i) => ({ key: `s-${i}`, title: `S ${i}`, emoji: '✨', kind: 'static', asset: name(i) }));
+  const filesOf = (count: number, name: (i: number) => string, bytes: (i: number) => Buffer): Record<string, Buffer> =>
+    Object.fromEntries(Array.from({ length: count }, (_, i) => [name(i), bytes(i)]));
+  const webp = (i: number) => `s-${i}.webp`;
+
+  /** Une boucle de 150 images de 512 px : une dizaine de Ko à envoyer, 39 321 600 pixels à décoder. */
+  const LOOP_PIXELS = 512 * 512 * 150;
+  const longLoop = async (): Promise<Buffer> => {
+    const frames = await Promise.all(
+      Array.from({ length: 150 }, (_, i) =>
+        sharp({ create: { width: 512, height: 512, channels: 4, background: { r: i % 2 === 0 ? 200 : 40, g: 40, b: 90, alpha: 1 } } }).png().toBuffer(),
+      ),
+    );
+    return sharp(frames, { join: { animated: true } }).webp({ lossless: true }).toBuffer();
+  };
+
+  it('stops at the first re-encoded image that makes it keep more than it may receive, and writes nothing', async () => {
+    const amplified = Math.floor(1.8 * 1024 * 1024);
+    let normalized = 0;
+    const amplify = async (): Promise<StickerImageOutcome> => {
+      normalized += 1;
+      return { ok: true, image: { bytes: Buffer.alloc(amplified, 7), mimeType: 'image/webp', width: 512, height: 512, animated: false } };
+    };
+    const { app, stored } = await buildApp({ normalize: amplify });
+
+    const res = await submit(app, manifest({ items: statics(40, webp) }), filesOf(40, webp, (i) => Buffer.from(`S-${i}`)));
+
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    expect(stored.size).toBe(0);
+    expect(normalized).toBe(Math.floor(STICKER_PACK_SUBMISSION_BUDGET.storedBytes / amplified) + 1);
+    await app.close();
+  });
+
+  it('refuses, before decoding a single image, sources whose headers announce more pixels than its budget', async () => {
+    let normalized = 0;
+    const counting = async (bytes: Buffer): Promise<StickerImageOutcome> => {
+      normalized += 1;
+      return fakeNormalize(bytes);
+    };
+    const { app, stored } = await buildApp({ normalize: counting });
+    const loop = await longLoop();
+    const within = Math.floor(STICKER_PACK_SUBMISSION_BUDGET.decodedPixels / LOOP_PIXELS);
+
+    const over = await submit(app, manifest({ items: statics(within + 1, webp) }), filesOf(within + 1, webp, () => loop));
+    expect(over.statusCode).toBe(413);
+    expect(over.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    expect({ normalized, written: stored.size }).toEqual({ normalized: 0, written: 0 });
+
+    const under = await submit(app, manifest({ items: statics(within, webp) }), filesOf(within, webp, () => loop));
+    expect(under.statusCode).toBe(201);
+    expect(normalized).toBe(within);
+    await app.close();
+  }, 60_000);
+
+  it('admits a full pack of 1 000 ordinary stickers: the budget bounds the work, never the count', async () => {
+    const sticker = await sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 9, g: 120, b: 200, alpha: 0.5 } } }).png().toBuffer();
+    const { app, stored } = await buildApp();
+    const count = STICKER_PACK_LIMITS.maxItems;
+    const png = (i: number) => `s-${i}.png`;
+
+    const res = await submit(app, manifest({ items: statics(count, png) }), filesOf(count, png, () => sticker));
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.itemCount).toBe(count);
+    expect(stored.size).toBe(count);
+    await app.close();
+  }, 60_000);
+
+  it('answers a request with more parts than a full pack carries as too large, not as a failure', async () => {
+    const { app } = await buildApp();
+    const files = filesOf(STICKER_PACK_LIMITS.maxItems * 2, webp, (i) => Buffer.from(`S-${i}`));
+    const boundary = '----meeshy-pack';
+    const { payload } = submission(manifest(), files);
+    const extra = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="note"\r\n\r\nencore\r\n`);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/submissions',
+      payload: Buffer.concat([extra, payload]),
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    });
+
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    await app.close();
+  }, 60_000);
 });
