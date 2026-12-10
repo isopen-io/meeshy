@@ -60,31 +60,80 @@ const ALEPH = 'א';
 
 type Placement = Pick<StickerTextLayout, 'fontSize' | 'lines' | 'truncated'>;
 
-/** La définition du README écrite au plus court, chaînes remesurées à chaque essai : l'oracle de la loi, qui la calcule sans rien recompter. */
-const definition = (() => {
-  const width = (value: string, fontSize: number, weight: StickerTextWeight): number =>
-    [...value].reduce((sum, char) => sum + stickerGlyphAdvance(char), 0) * fontSize * constants.weights[weight];
-  const splitWord = (word: string, fits: (s: string) => boolean): readonly string[] =>
+/**
+ * Une LECTURE du README : la définition elle-même, ou une lecture de travers qu'un miroir pourrait faire et
+ * que les vecteurs doivent faire tomber (#23144). Chaque écart porte le numéro de la règle qu'il lit mal.
+ */
+type Reading = {
+  /** Règle 5 : un morceau est le plus long début qui tienne SEUL sur une ligne, ou ce qui remplit la fin de la ligne en cours. */
+  readonly pieces: 'alone' | 'fill-the-line';
+  /** Règle 5 : le premier morceau d'un mot coupé rejoint la ligne en cours quand elle le loge, ou ouvre toujours une ligne. */
+  readonly pieceJoins: boolean;
+  /** Règle 5 : un mot rejoint la ligne du dernier morceau qui le précède quand elle le loge, ou ouvre toujours une ligne. */
+  readonly wordJoinsPiece: boolean;
+  /** Règle 7 : la borne facultative — aucune, sur les chasses des seuls mots (celle que la règle permet), ou espaces compris. */
+  readonly bound: 'none' | 'words' | 'with-spaces';
+  /** Règle 8 : le début gardé perd ses espaces de queue avant « … », ou les garde. */
+  readonly trimsBeforeEllipsis: boolean;
+};
+
+const DEFINITION: Reading = { pieces: 'alone', pieceJoins: true, wordJoinsPiece: true, bound: 'none', trimsBeforeEllipsis: true };
+
+/** Une ligne en cours de pose, et ce qu'elle porte en dernier : un mot entier ou un morceau d'un mot coupé. */
+type PendingLine = { readonly text: string; readonly endsWithPiece: boolean };
+
+/**
+ * La définition du README écrite au plus court, chaînes remesurées à chaque essai : l'oracle de la loi, qui la
+ * calcule sans rien recompter. Une autre lecture que `DEFINITION` la lit de travers, comme un miroir le pourrait.
+ */
+const readingOf = (reading: Reading) => {
+  const advances = (value: string): number => [...value].reduce((sum, char) => sum + stickerGlyphAdvance(char), 0);
+  const width = (value: string, fontSize: number, weight: StickerTextWeight): number => advances(value) * fontSize * constants.weights[weight];
+  const piecesAlone = (word: string, fits: (s: string) => boolean): readonly string[] =>
     [...word].reduce<readonly string[]>((parts, char) => {
       const last = parts[parts.length - 1];
       return last !== undefined && fits(last + char) ? [...parts.slice(0, -1), last + char] : [...parts, char];
     }, []);
+  const joined = (lines: readonly PendingLine[], part: string, endsWithPiece: boolean, mayJoin: boolean, fits: (s: string) => boolean): readonly PendingLine[] => {
+    const last = lines[lines.length - 1];
+    return last !== undefined && mayJoin && fits(`${last.text} ${part}`)
+      ? [...lines.slice(0, -1), { text: `${last.text} ${part}`, endsWithPiece }]
+      : [...lines, { text: part, endsWithPiece }];
+  };
+  const fillTheLine = (lines: readonly PendingLine[], word: string, fits: (s: string) => boolean): readonly PendingLine[] =>
+    [...word].reduce<readonly PendingLine[]>((pending, char, i) => {
+      const last = pending[pending.length - 1];
+      const longer = last === undefined ? char : i === 0 ? `${last.text} ${char}` : `${last.text}${char}`;
+      return last !== undefined && fits(longer) ? [...pending.slice(0, -1), { text: longer, endsWithPiece: true }] : [...pending, { text: char, endsWithPiece: true }];
+    }, lines);
   const wrap = (value: string, fits: (s: string) => boolean): readonly string[] =>
     value
       .split(/\s+/)
       .filter((word) => word !== '')
-      .flatMap((word) => (fits(word) ? [word] : splitWord(word, fits)))
-      .reduce<readonly string[]>((lines, word) => {
-        const last = lines[lines.length - 1];
-        return last !== undefined && fits(`${last} ${word}`) ? [...lines.slice(0, -1), `${last} ${word}`] : [...lines, word];
-      }, []);
+      .reduce<readonly PendingLine[]>((lines, word) => {
+        const afterPiece = lines[lines.length - 1]?.endsWithPiece === true;
+        const mayFollow = reading.wordJoinsPiece || !afterPiece;
+        if (fits(word)) return joined(lines, word, false, mayFollow, fits);
+        if (reading.pieces === 'fill-the-line') return fillTheLine(lines, word, fits);
+        return piecesAlone(word, fits).reduce<readonly PendingLine[]>(
+          (pending, piece, k) => joined(pending, piece, true, k > 0 || (reading.pieceJoins && mayFollow), fits),
+          lines,
+        );
+      }, [])
+      .map((line) => line.text);
   const fit = (value: string, zone: Zone): Omit<Placement, 'truncated'> | null => {
+    const words = value.trim().split(/\s+/).filter((word) => word !== '');
+    const total = reading.bound === 'with-spaces' ? advances(words.join(' ')) : words.reduce((sum, word) => sum + advances(word), 0);
+    const widest = Math.max(0, ...words.flatMap((word) => [...word].map(stickerGlyphAdvance)));
     const sizes = Array.from({ length: zone.maxFontSize - zone.minFontSize + 1 }, (_, i) => zone.maxFontSize - i);
     for (const fontSize of sizes) {
       const room = Math.min(zone.maxLines, Math.floor(zone.box.height / (fontSize * constants.lineHeight)));
       const fits = (s: string): boolean => width(s, fontSize, zone.weight) <= zone.box.width;
-      const lines = room < 1 ? [] : wrap(value.trim(), fits);
-      if (room >= 1 && lines.length <= room && lines.every(fits)) return { fontSize, lines };
+      const scaled = (sum: number): number => sum * fontSize * constants.weights[zone.weight];
+      const discarded =
+        reading.bound !== 'none' && words.length > 0 && fontSize >= 0 && (scaled(widest) > zone.box.width || scaled(total) > room * zone.box.width * (1 + 1e-6));
+      const lines = room < 1 || discarded ? [] : wrap(value.trim(), fits);
+      if (room >= 1 && !discarded && lines.length <= room && lines.every(fits)) return { fontSize, lines };
     }
     return null;
   };
@@ -92,13 +141,16 @@ const definition = (() => {
     const placed = fit(value, zone);
     if (placed !== null) return { ...placed, truncated: false };
     const chars = [...value.trim()];
+    const kept = (length: number): string => (reading.trimsBeforeEllipsis ? chars.slice(0, length).join('').trimEnd() : chars.slice(0, length).join(''));
     const shortened = Array.from({ length: Math.max(0, chars.length - 1) }, (_, i) => chars.length - 1 - i)
-      .map((length) => fit(`${chars.slice(0, length).join('').trimEnd()}${constants.ellipsis}`, zone))
+      .map((length) => fit(`${kept(length)}${constants.ellipsis}`, zone))
       .find((candidate) => candidate !== null);
     return shortened ? { ...shortened, truncated: true } : { fontSize: zone.minFontSize, lines: [], truncated: true };
   };
   return { fit, layout };
-})();
+};
+
+const definition = readingOf(DEFINITION);
 
 /** Un tirage au sort reproductible (mulberry32) : le même germe rend les mêmes cas sur tous les postes. */
 const randomFrom = (seed: number): (() => number) => {
@@ -192,6 +244,36 @@ describe('la loi, qui mesure chaque mot une fois, rend exactement sa définition
 
   it('l’oracle tient les vecteurs calculés à part', () => {
     vectors.layouts.forEach((v) => expect({ ...definition.layout(v.text, v.zone), direction: v.expected.direction }).toEqual(v.expected));
+  });
+});
+
+/**
+ * Un miroir suit le README « à la lettre », et les vecteurs sont ce qui le prouve. Chaque lecture de travers
+ * qu'une phrase du README a laissée possible doit donc faire tomber au moins un vecteur ; sinon un miroir qui
+ * la suit rend tous les vecteurs et diverge en silence sur des textes ordinaires. La borne que la règle 7
+ * permet, elle, n'en fait tomber aucun.
+ */
+describe('les vecteurs départagent la définition des lectures que le README interdit (#23144)', () => {
+  const MISREADINGS: readonly (readonly [string, Reading])[] = [
+    ['règle 5 : un mot trop long remplit d’abord la fin de la ligne en cours', { ...DEFINITION, pieces: 'fill-the-line' }],
+    ['règle 5 : le premier morceau d’un mot coupé ouvre toujours une ligne', { ...DEFINITION, pieceJoins: false }],
+    ['règle 5 : un mot n’entre jamais sur la ligne du dernier morceau qui le précède', { ...DEFINITION, wordJoinsPiece: false }],
+    ['règle 7 : la borne de longueur compte les espaces', { ...DEFINITION, bound: 'with-spaces' }],
+    ['règle 8 : le début gardé garde ses espaces de queue avant « … »', { ...DEFINITION, trimsBeforeEllipsis: false }],
+  ];
+  const fallen = (reading: Reading): readonly string[] => {
+    const read = readingOf(reading);
+    return vectors.layouts
+      .filter((v) => !isDeepStrictEqual({ ...read.layout(v.text, v.zone), direction: v.expected.direction }, v.expected))
+      .map((v) => v._label);
+  };
+
+  it.each(MISREADINGS)('%s : au moins un vecteur tombe', (_label, reading) => {
+    expect(fallen(reading).length).toBeGreaterThan(0);
+  });
+
+  it('la borne que la règle 7 permet, sur les chasses des seuls mots et avec sa marge, ne fait tomber aucun vecteur', () => {
+    expect(fallen({ ...DEFINITION, bound: 'words' })).toEqual([]);
   });
 });
 
