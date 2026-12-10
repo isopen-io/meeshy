@@ -158,6 +158,16 @@ nonisolated enum StickerLibraryPaste {
         return StoryStickerLibraryItem(id: id, thumbnail: image)
     }
 
+    /// **Une image à identité STABLE** (#23150, Genmoji et stickers du clavier) : déjà gardée sous cet identifiant,
+    /// elle est relue telle quelle ; sinon elle entre, sous cet identifiant, par le même encodage que le collage.
+    @MainActor
+    static func keep(image: UIImage, id: String) async -> StoryStickerLibraryItem? {
+        if let kept = await store.data(forID: id) { return StickerLibraryArtwork.item(id: id, bytes: kept) }
+        guard let encoded = image.pngData() else { return nil }
+        await store.save(encoded, id: id)
+        return StoryStickerLibraryItem(id: id, thumbnail: image)
+    }
+
     /// Les identifiants déjà gardés — ce que « Ajouter à mes stickers » consulte
     /// pour ne s'offrir que si le sticker reçu n'y est pas (#10630).
     @MainActor

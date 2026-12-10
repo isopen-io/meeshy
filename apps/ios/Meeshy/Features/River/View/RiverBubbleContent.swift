@@ -107,6 +107,8 @@ struct RiverBubbleContent: Equatable {
     /// `BubbleContent.emojiOnlyResult` l'a résolue pour les autres modes ;
     /// `nil` : un texte ordinaire (ou rien à lire : vue unique scellée).
     let emojiFontSize: CGFloat?
+    /// #23152 — le facteur de taille choisi à l'envoi (`MessageTextScale`), 1 par défaut.
+    let textScale: Double
 
     init(
         bubble: RiverLaneResolver.RiverBubble,
@@ -139,6 +141,7 @@ struct RiverBubbleContent: Equatable {
         contactCards: RiverContactCards = RiverContactCards(items: []),
         capturesBlocked: Bool = false,
         emojiFontSize: CGFloat? = nil,
+        textScale: Double = 1,
         identity: RiverBubbleIdentity? = nil
     ) {
         self.bubble = bubble
@@ -164,6 +167,7 @@ struct RiverBubbleContent: Equatable {
         self.contactCards = contactCards
         self.capturesBlocked = capturesBlocked
         self.emojiFontSize = emojiFontSize
+        self.textScale = textScale
     }
 }
 

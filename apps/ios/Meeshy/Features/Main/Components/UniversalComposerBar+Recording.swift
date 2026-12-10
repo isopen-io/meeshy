@@ -80,17 +80,16 @@ extension UniversalComposerBar {
                     .padding(.trailing, MeeshySpacing.xs)
             }
 
-            // La sélection est lue à partir d'iOS 18 pour la barre de
-            // format (#7849, `UniversalComposerBar+Format.swift`).
+            // La sélection est lue dès iOS 18 pour la barre de format (#7849, `UniversalComposerBar+Format.swift`).
             composerTextFieldBase
-                .background { composerPasteInterceptor }
+                .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) })
                 .focused($isFocused)
                 .foregroundColor(textColor)
                 .padding(.leading, micShown ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
                 .padding(.vertical, MeeshySpacing.md)
                 .lineLimit(textLineRange)
-                .font(.callout)
+                .font(MeeshyFont.relative(16 * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
                 // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
                 .submitLabel(.send)
                 .tint(servedAccent)
