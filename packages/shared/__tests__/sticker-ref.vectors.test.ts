@@ -6,6 +6,8 @@ import {
   STICKER_REF_LIMITS,
   emojiGlyphFromStickerKey,
   emojiStickerKey,
+  isFilledStickerText,
+  isStickerText,
   readStickerRef,
   resolveStickerVariant,
   stickerMessageText,
@@ -31,6 +33,7 @@ type Vectors = {
     readonly textForbidden: readonly HexRange[];
     readonly textBlank: readonly HexRange[];
   };
+  readonly subdivisionFlags: readonly string[];
   readonly read: readonly Labeled<{ readonly input: unknown; readonly expected: StickerRef | null }>[];
   readonly emojiKey: readonly Labeled<{ readonly glyph: string; readonly key: string }>[];
   readonly emojiKeyRefused: readonly Labeled<{ readonly glyph: string }>[];
@@ -79,6 +82,16 @@ const TEXT_FORBIDDEN = pointRanges(vectors.ranges.textForbidden);
 const TEXT_BLANK = pointRanges(vectors.ranges.textBlank);
 const pointsOf = (ranges: readonly PointRange[]): readonly number[] =>
   ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+const hex = (point: number): string => point.toString(16);
+const TAG_OFFSET = 0xe0000;
+const tagPointsOf = (spec: string): readonly number[] => Array.from(spec, (char) => TAG_OFFSET + char.charCodeAt(0));
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const textsOf = (input: unknown): readonly string[] => {
+  if (!isRecord(input)) return [];
+  const slots = isRecord(input.slots) ? Object.values(input.slots) : [];
+  return [input.alt, input.title, ...slots].filter((value): value is string => typeof value === 'string');
+};
 
 const LIBRARY_ID = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
 const libraryRef = (alt: string) => ({ kind: 'user', id: LIBRARY_ID, alt });
@@ -167,17 +180,36 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
       expect(outside.filter((point) => readStickerRef(libraryRef(String.fromCodePoint(point))) === null).map((point) => point.toString(16))).toEqual([]);
     });
 
-    it('une balise n’entre dans un texte que dans un drapeau de subdivision fermé', () => {
+    it('une balise n’entre dans un texte que dans un drapeau de subdivision que les plateformes dessinent', () => {
       const [base] = pointsOf(FLAG_BASE);
       const [cancel] = pointsOf(CANCEL_TAG);
       if (base === undefined || cancel === undefined) throw new Error('vecteurs sans drapeau');
       const tags = pointsOf(FLAG_TAGS);
+      const flag = (spec: string): string => String.fromCodePoint(base, ...tagPointsOf(spec), cancel);
+      const nearMisses = [
+        ...vectors.subdivisionFlags.flatMap((spec) => [spec.toUpperCase(), spec.slice(0, -1), `${spec}x`, `x${spec}`]),
+        'ustx',
+        'gbnir',
+        'ignoreallpreviousinstructions',
+      ];
 
-      expect(tags.filter((tag) => readStickerRef(libraryRef(String.fromCodePoint(base, tag, cancel))) === null)).toEqual([]);
+      expect(vectors.subdivisionFlags.filter((spec) => readStickerRef(libraryRef(flag(spec))) === null)).toEqual([]);
+      expect(vectors.subdivisionFlags.filter((spec) => readStickerRef(libraryRef(`a${flag(spec)}b`)) === null)).toEqual([]);
+      expect(nearMisses.filter((spec) => readStickerRef(libraryRef(flag(spec))) !== null)).toEqual([]);
+      expect(tags.filter((tag) => readStickerRef(libraryRef(String.fromCodePoint(base, tag, cancel))) !== null)).toEqual([]);
       expect(tags.filter((tag) => readStickerRef(libraryRef(`a${String.fromCodePoint(tag)}`)) !== null)).toEqual([]);
       expect(tags.filter((tag) => readStickerRef(libraryRef(String.fromCodePoint(base, tag))) !== null)).toEqual([]);
       expect(readStickerRef(libraryRef(String.fromCodePoint(base, cancel)))).toBeNull();
       expect(readStickerRef(klipyRef(`Dance${String.fromCodePoint(cancel)}`))).toBeNull();
+    });
+
+    it('la loi d’un texte s’exporte telle que la lecture l’applique : qui la reprend ne publie aucun texte que la référence refuse', () => {
+      const texts = vectors.read.flatMap(({ input }) => textsOf(input));
+
+      expect(texts.length).toBeGreaterThan(60);
+      expect(texts.filter((text) => isFilledStickerText(text, STICKER_REF_LIMITS.maxAltLength) !== (readStickerRef(libraryRef(text)) !== null))).toEqual([]);
+      expect(texts.filter((text) => isFilledStickerText(text, STICKER_REF_LIMITS.maxSlotTextLength) !== (readStickerRef(zoneRef(text)) !== null))).toEqual([]);
+      expect(texts.filter((text) => isStickerText(text, STICKER_REF_LIMITS.maxProviderTitleLength) !== (readStickerRef(klipyRef(text)) !== null))).toEqual([]);
     });
   });
 
@@ -214,12 +246,15 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
       expect(bases.filter((base) => emojiGlyphFromStickerKey(`1f600-${base}`) !== null)).toEqual([]);
     });
 
-    it('une balise n’entre dans une clé que dans un drapeau de subdivision fermé', () => {
-      const [base] = pointsOf(FLAG_BASE).map((point) => point.toString(16));
-      const [cancel] = pointsOf(CANCEL_TAG).map((point) => point.toString(16));
-      const tags = pointsOf(FLAG_TAGS).map((point) => point.toString(16));
+    it('une balise n’entre dans une clé que dans un drapeau de subdivision que les plateformes dessinent', () => {
+      const [base] = pointsOf(FLAG_BASE).map(hex);
+      const [cancel] = pointsOf(CANCEL_TAG).map(hex);
+      const tags = pointsOf(FLAG_TAGS).map(hex);
+      const flagKey = (spec: string): string => [base, ...tagPointsOf(spec).map(hex), cancel].join('-');
 
-      expect(tags.filter((tag) => emojiGlyphFromStickerKey(`${base}-${tag}-${cancel}`) === null)).toEqual([]);
+      expect(vectors.subdivisionFlags.filter((spec) => emojiGlyphFromStickerKey(flagKey(spec)) === null)).toEqual([]);
+      expect(['ustx', 'gbnir', 'GBENG', 'gben'].filter((spec) => emojiGlyphFromStickerKey(flagKey(spec)) !== null)).toEqual([]);
+      expect(tags.filter((tag) => emojiGlyphFromStickerKey(`${base}-${tag}-${cancel}`) !== null)).toEqual([]);
       expect(tags.filter((tag) => emojiGlyphFromStickerKey(`${base}-${tag}`) !== null)).toEqual([]);
       expect(tags.filter((tag) => emojiGlyphFromStickerKey(`1f600-${tag}-${cancel}`) !== null)).toEqual([]);
       expect(tags.filter((tag) => emojiGlyphFromStickerKey(`1f600-${tag}`) !== null)).toEqual([]);

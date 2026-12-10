@@ -3,13 +3,14 @@
     "source": "écrits à la main d’après packages/shared/decisions/2026-12-10-un-sticker-est-une-reference-a-un-item-de-pack-en-deux-formats-23141.md (§ 4 à 6 du cadrage S1) — jamais générés en exécutant la loi TS. Rejoués à l’identique par le web (@meeshy/shared), MeeshySDK et apps/android, par chemin relatif.",
     "longueurs": "toute longueur de texte se compte en unités UTF-16 : .length en TS et en Kotlin, .utf16.count en Swift (jamais .count, qui compte les graphèmes).",
     "limits": "les bornes de STICKER_REF_LIMITS ; un miroir compare ses constantes à ce bloc.",
-    "ranges": "plages de points de code, en hexadécimal minuscule, bornes comprises. emojiScalars : ce qui peut ouvrir ou composer une clé d’emoji ; emojiComponents : ce qui la compose sans l’ouvrir (ZWJ, touche, sélecteurs de présentation) ; keycapBases : un chiffre, # ou * n’entre dans une clé que suivi de 20e3, ou de fe0f puis 20e3. flagBase, flagTags, cancelTag : une balise n’apparaît, dans une clé d’emoji comme dans un texte, que dans un drapeau de subdivision — flagBase, une ou plusieurs flagTags, puis cancelTag ; ailleurs elle cacherait du texte. presentationSelectors : ce que l’identité d’un emoji ignore. textForbidden : aucun texte d’une référence (repli, texte de zone, titre KLIPY) ne les porte — contrôles C0 et C1, séparateurs de ligne et de paragraphe, formatage bidirectionnel, demi-paires de substitution (inreprésentables en Swift : un miroir Swift saute cette plage). textBlank : ce qui ne montre rien — espaces d’Unicode, caractères ignorables par défaut, blanc braille ; un repli ou un texte de zone fait seulement d’eux (ou vide) est refusé, un titre KLIPY peut être blanc ou vide.",
+    "ranges": "plages de points de code, en hexadécimal minuscule, bornes comprises. emojiScalars : ce qui peut ouvrir ou composer une clé d’emoji ; emojiComponents : ce qui la compose sans l’ouvrir (ZWJ, touche, sélecteurs de présentation) ; keycapBases : un chiffre, # ou * n’entre dans une clé que suivi de 20e3, ou de fe0f puis 20e3. flagBase, flagTags, cancelTag : une balise n’apparaît, dans une clé d’emoji comme dans un texte, que dans un drapeau de subdivision DESSINÉ — flagBase, les balises d’une entrée de subdivisionFlags, puis cancelTag ; ailleurs, ou en une autre suite, elle cacherait du texte. presentationSelectors : ce que l’identité d’un emoji ignore. textForbidden : aucun texte d’une référence (repli, texte de zone, titre KLIPY) ne les porte — contrôles C0 et C1, séparateurs de ligne et de paragraphe, formatage bidirectionnel, demi-paires de substitution (inreprésentables en Swift : un miroir Swift saute cette plage). textBlank : ce qui ne montre rien — espaces d’Unicode, caractères ignorables par défaut, blanc braille ; un repli ou un texte de zone fait seulement d’eux (ou vide) est refusé, un titre KLIPY peut être blanc ou vide.",
+    "subdivisionFlags": "les drapeaux de subdivision que les plateformes dessinent (séquences de balises RGI d’Unicode : Angleterre, Écosse, pays de Galles). Chaque entrée est la suite des balises entre flagBase et cancelTag, lue en ASCII (point de code moins e0000). Toute autre suite s’affiche en drapeau noir et porte du texte que personne ne voit : refusée.",
     "read": "{ _label, input: valeur reçue (fil, base, charge déchiffrée), expected: la référence COPIÉE champ par champ, ou null (refus) }. Les clés étrangères au genre ne passent pas ; null et {} valent absent pour les champs facultatifs (lang, slots).",
     "emojiKey": "{ _label, glyph, key } — la clé d’un emoji est la suite de ses points de code en hexadécimal minuscule, sans zéro de tête, séparés par « - » ; rejouée dans les deux sens (glyphe → clé, clé → glyphe).",
     "emojiKeyRefused": "{ _label, glyph } — ce qui n’a pas de clé d’emoji.",
     "emojiKeyUnreadable": "{ _label, key } — une clé qui ne désigne aucun glyphe.",
     "variant": "{ _label, variants: [{ lang }], prism: langues du lecteur dans l’ordre, senderLang: la lang de la référence ou null, expected: la lang de la variante servie, ou null (indisponible) }. Ordre : la première langue du prisme que l’item sert, sinon la langue de l’expéditeur, sinon « * ». Les langues se comparent en forme canonique (normalizeLanguageForDedup).",
-    "messageText": "{ _label, ref, item: { zones?: [{ slot }], titles } | null, description: la description du Genmoji lue dans la bibliothèque, ou null, senderLang, expected: { text, lang } | null }. lang : la langue du titre servi, null quand l’expéditeur a écrit le texte (zones, description). Le titre se cherche dans la langue de l’expéditeur, puis dans les langues d’un pack dans leur ordre (fr, en, es, pt, de, it, ar). Les textes des zones se joignent par « \\n ».",
+    "messageText": "{ _label, ref, item: { zones?: [{ slot, defaultText }], titles } | null, description: la description du Genmoji lue dans la bibliothèque, ou null, senderLang, expected: { text, lang } | null }. lang : la langue du titre servi, null quand le texte vient des zones ou d’une description (sa langue se détecte). Une zone montre le texte de l’expéditeur, sinon son texte par défaut, et le message recopie ce qu’elle montre ; une zone qui ne montre rien (vide, blanche) est sautée. Le titre se cherche dans la langue de l’expéditeur, puis dans les langues d’un pack dans leur ordre (fr, en, es, pt, de, it, ar). Les textes des zones se joignent par « \\n ».",
     "identity": "{ _label, ref, expected } — l’identité stable d’un item pour les favoris, les récents et la recherche : <pack>/<clé>, user/<id>, emoji/<clé sans sélecteur de présentation>, klipy/<média>/<slug>."
   },
   "limits": {
@@ -37,6 +38,11 @@
     "textForbidden": [["0","1f"],["7f","9f"],["61c","61c"],["200e","200f"],["2028","202e"],["2066","2069"],["d800","dfff"]],
     "textBlank": [["20","20"],["a0","a0"],["ad","ad"],["34f","34f"],["115f","1160"],["1680","1680"],["17b4","17b5"],["180b","180f"],["2000","200d"],["202f","202f"],["205f","2065"],["206a","206f"],["2800","2800"],["3000","3000"],["3164","3164"],["fe00","fe0f"],["feff","feff"],["ffa0","ffa0"],["fff0","fff8"],["1bca0","1bca3"],["1d173","1d17a"],["e0000","e0fff"]]
   },
+  "subdivisionFlags": [
+    "gbeng",
+    "gbsct",
+    "gbwls"
+  ],
   "read": [
     {"_label":"un Mee : pack, version, clé, emoji de repli","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"expected":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"}},
     {"_label":"un Moqueur dessiné en sept langues porte la variante que l’expéditeur a vue","input":{"kind":"pack","pack":"meeshy-moqueurs","rev":1,"key":"trop-fort","alt":"😏","lang":"en"},"expected":{"kind":"pack","pack":"meeshy-moqueurs","rev":1,"key":"trop-fort","alt":"😏","lang":"en"}},
@@ -134,6 +140,13 @@
     {"_label":"un repli avec une balise de fin seule","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋\udb40\udc7f"},"expected":null},
     {"_label":"un repli au drapeau de subdivision inachevé","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62"},"expected":null},
     {"_label":"un repli en drapeau de subdivision, balises fermées","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f"},"expected":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f"}},
+    {"_label":"un repli en drapeau d’Écosse","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f"},"expected":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f"}},
+    {"_label":"un repli en drapeau du pays de Galles","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc6c\udb40\udc73\udb40\udc7f"},"expected":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc6c\udb40\udc73\udb40\udc7f"}},
+    {"_label":"un drapeau de subdivision que nulle plateforme ne dessine (Texas) : ses balises cachent du texte","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc75\udb40\udc73\udb40\udc74\udb40\udc78\udb40\udc7f"},"expected":null},
+    {"_label":"un drapeau qui cache une phrase dans ses balises","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc69\udb40\udc67\udb40\udc6e\udb40\udc6f\udb40\udc72\udb40\udc65\udb40\udc61\udb40\udc6c\udb40\udc6c\udb40\udc70\udb40\udc72\udb40\udc65\udb40\udc76\udb40\udc69\udb40\udc6f\udb40\udc75\udb40\udc73\udb40\udc69\udb40\udc6e\udb40\udc73\udb40\udc74\udb40\udc72\udb40\udc75\udb40\udc63\udb40\udc74\udb40\udc69\udb40\udc6f\udb40\udc6e\udb40\udc73\udb40\udc7f"},"expected":null},
+    {"_label":"un drapeau d’Angleterre en balises capitales","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc47\udb40\udc42\udb40\udc45\udb40\udc4e\udb40\udc47\udb40\udc7f"},"expected":null},
+    {"_label":"un drapeau à une seule balise","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc7f"},"expected":null},
+    {"_label":"un drapeau d’Angleterre prolongé d’une balise","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc78\udb40\udc7f"},"expected":null},
     {"_label":"une langue en capitales","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","lang":"EN"},"expected":null},
     {"_label":"une langue avec une région","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","lang":"pt-BR"},"expected":null},
     {"_label":"« * » n’est pas une langue","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","lang":"*"},"expected":null},
@@ -151,6 +164,7 @@
     {"_label":"un texte de zone fait de balises seules","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"temp":"\udb40\udc41\udb40\udc42"}},"expected":null},
     {"_label":"un texte de zone qui cache des balises derrière un texte visible","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"ville":"Paris\udb40\udc68\udb40\udc69"}},"expected":null},
     {"_label":"un texte de zone avec un drapeau de subdivision","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"ville":"Londres 🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f"}},"expected":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"ville":"Londres 🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f"}}},
+    {"_label":"un texte de zone qui cache du texte dans un drapeau","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"ville":"Austin 🏴\udb40\udc75\udb40\udc73\udb40\udc74\udb40\udc78\udb40\udc7f"}},"expected":null},
     {"_label":"un texte de zone avec un emoji lié par ZWJ","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"ville":"Dakar 👨\u200d👩\u200d👧"}},"expected":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"ville":"Dakar 👨\u200d👩\u200d👧"}}},
     {"_label":"des zones en tableau","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":["31°"]},"expected":null},
     {"_label":"des zones en chaîne","input":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":"31°"},"expected":null},
@@ -181,6 +195,7 @@
     {"_label":"une clé d’emoji à la balise de fin seule","input":{"kind":"emoji","key":"1f3f4-e007f"},"expected":null},
     {"_label":"le drapeau noir seul est un emoji","input":{"kind":"emoji","key":"1f3f4"},"expected":{"kind":"emoji","key":"1f3f4"}},
     {"_label":"un drapeau de subdivision","input":{"kind":"emoji","key":"1f3f4-e0067-e0062-e0073-e0063-e0074-e007f"},"expected":{"kind":"emoji","key":"1f3f4-e0067-e0062-e0073-e0063-e0074-e007f"}},
+    {"_label":"un drapeau de subdivision que nulle plateforme ne dessine","input":{"kind":"emoji","key":"1f3f4-e0075-e0073-e0074-e0078-e007f"},"expected":null},
     {"_label":"une clé d’emoji sans clé","input":{"kind":"emoji"},"expected":null},
     {"_label":"un autre fournisseur","input":{"kind":"provider","provider":"tenor","media":"gif","slug":"happy-dance-4Xa","title":"Happy Dance","width":480,"height":270},"expected":null},
     {"_label":"le nom du fournisseur en capitales","input":{"kind":"provider","provider":"KLIPY","media":"gif","slug":"happy-dance-4Xa","title":"Happy Dance","width":480,"height":270},"expected":null},
@@ -193,6 +208,7 @@
     {"_label":"un titre KLIPY avec un retour à la ligne","input":{"kind":"provider","provider":"klipy","media":"gif","slug":"happy-dance-4Xa","title":"Happy\nDance","width":480,"height":270},"expected":null},
     {"_label":"un titre KLIPY avec un forçage de sens","input":{"kind":"provider","provider":"klipy","media":"gif","slug":"happy-dance-4Xa","title":"Happy \u202eDance","width":480,"height":270},"expected":null},
     {"_label":"un titre KLIPY qui cache une balise","input":{"kind":"provider","provider":"klipy","media":"gif","slug":"happy-dance-4Xa","title":"Happy\udb40\udc41","width":480,"height":270},"expected":null},
+    {"_label":"un titre KLIPY qui cache du texte dans un drapeau","input":{"kind":"provider","provider":"klipy","media":"gif","slug":"happy-dance-4Xa","title":"Happy🏴\udb40\udc68\udb40\udc69\udb40\udc64\udb40\udc64\udb40\udc65\udb40\udc6e\udb40\udc7f","width":480,"height":270},"expected":null},
     {"_label":"un titre KLIPY fait d’un espace sans chasse : un titre peut être blanc","input":{"kind":"provider","provider":"klipy","media":"gif","slug":"happy-dance-4Xa","title":"\u200b","width":480,"height":270},"expected":{"kind":"provider","provider":"klipy","media":"gif","slug":"happy-dance-4Xa","title":"\u200b","width":480,"height":270}}
   ],
   "emojiKey": [
@@ -202,6 +218,8 @@
     {"_label":"une famille liée par ZWJ","glyph":"👨\u200d👩\u200d👧","key":"1f468-200d-1f469-200d-1f467"},
     {"_label":"un drapeau régional","glyph":"🇫🇷","key":"1f1eb-1f1f7"},
     {"_label":"un drapeau de subdivision (balises)","glyph":"🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f","key":"1f3f4-e0067-e0062-e0065-e006e-e0067-e007f"},
+    {"_label":"le drapeau d’Écosse","glyph":"🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f","key":"1f3f4-e0067-e0062-e0073-e0063-e0074-e007f"},
+    {"_label":"le drapeau du pays de Galles","glyph":"🏴\udb40\udc67\udb40\udc62\udb40\udc77\udb40\udc6c\udb40\udc73\udb40\udc7f","key":"1f3f4-e0067-e0062-e0077-e006c-e0073-e007f"},
     {"_label":"une main avec teinte de peau","glyph":"👍🏽","key":"1f44d-1f3fd"},
     {"_label":"un couple qui s’embrasse, deux teintes (10 points de code)","glyph":"👩🏻\u200d❤\ufe0f\u200d💋\u200d👨🏼","key":"1f469-1f3fb-200d-2764-fe0f-200d-1f48b-200d-1f468-1f3fc"},
     {"_label":"une touche de clavier","glyph":"1\ufe0f⃣","key":"31-fe0f-20e3"},
@@ -223,7 +241,9 @@
     {"_label":"un sélecteur seul","glyph":"\ufe0f"},
     {"_label":"une balise seule","glyph":"\udb40\udc41"},
     {"_label":"un emoji qui cache une balise","glyph":"😀\udb40\udc41"},
-    {"_label":"un drapeau de subdivision inachevé","glyph":"🏴\udb40\udc67\udb40\udc62"}
+    {"_label":"un drapeau de subdivision inachevé","glyph":"🏴\udb40\udc67\udb40\udc62"},
+    {"_label":"un drapeau de subdivision que nulle plateforme ne dessine","glyph":"🏴\udb40\udc75\udb40\udc73\udb40\udc74\udb40\udc78\udb40\udc7f"},
+    {"_label":"un drapeau qui cache un mot","glyph":"🏴\udb40\udc68\udb40\udc69\udb40\udc64\udb40\udc64\udb40\udc65\udb40\udc6e\udb40\udc7f"}
   ],
   "emojiKeyUnreadable": [
     {"_label":"un mot","key":"smile"},
@@ -233,7 +253,8 @@
     {"_label":"une demi-paire de substitution","key":"dc00"},
     {"_label":"une lettre","key":"41"},
     {"_label":"rien","key":""},
-    {"_label":"une balise hors d’un drapeau","key":"1f600-e0041"}
+    {"_label":"une balise hors d’un drapeau","key":"1f600-e0041"},
+    {"_label":"un drapeau de subdivision que nulle plateforme ne dessine","key":"1f3f4-e0075-e0073-e0074-e0078-e007f"}
   ],
   "variant": [
     {"_label":"le rang 1 du prisme gagne","variants":[{"lang":"fr"},{"lang":"en"},{"lang":"*"}],"prism":["fr","en"],"senderLang":"en","expected":"fr"},
@@ -253,9 +274,12 @@
     {"_label":"une langue vide dans le prisme est sautée","variants":[{"lang":"en"},{"lang":"*"}],"prism":["","en"],"senderLang":null,"expected":"en"}
   ],
   "messageText": [
-    {"_label":"les textes des zones, dans l’ordre des ZONES et non de l’objet","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋","slots":{"ville":"Dakar","temp":"31°"}},"item":{"zones":[{"slot":"temp"},{"slot":"ville"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"31°\nDakar","lang":null}},
-    {"_label":"une zone non remplie est sautée","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋","slots":{"date":"12/12","temp":"31°"}},"item":{"zones":[{"slot":"temp"},{"slot":"ville"},{"slot":"date"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"31°\n12/12","lang":null}},
-    {"_label":"aucune zone remplie : le titre dans la langue de l’expéditeur","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋"},"item":{"zones":[{"slot":"temp"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"en","expected":{"text":"Sun","lang":"en"}},
+    {"_label":"les textes des zones, dans l’ordre des ZONES et non de l’objet","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋","slots":{"ville":"Dakar","temp":"31°"}},"item":{"zones":[{"slot":"temp","defaultText":"20°"},{"slot":"ville","defaultText":"Paris"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"31°\nDakar","lang":null}},
+    {"_label":"une zone que l’expéditeur ne remplit pas montre son texte par défaut, et le message le recopie","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋","slots":{"temp":"31°"}},"item":{"zones":[{"slot":"temp","defaultText":"20°"},{"slot":"ville","defaultText":"Paris"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"31°\nParis","lang":null}},
+    {"_label":"une zone non remplie et sans texte par défaut ne montre rien : elle est sautée","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋","slots":{"date":"12/12","temp":"31°"}},"item":{"zones":[{"slot":"temp","defaultText":""},{"slot":"ville","defaultText":""},{"slot":"date","defaultText":""}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"31°\n12/12","lang":null}},
+    {"_label":"aucune zone remplie : les textes par défaut que le sticker montre","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋"},"item":{"zones":[{"slot":"temp","defaultText":"20°"},{"slot":"ville","defaultText":"Paris"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"en","expected":{"text":"20°\nParis","lang":null}},
+    {"_label":"aucune zone remplie ni texte par défaut : le titre dans la langue de l’expéditeur","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋"},"item":{"zones":[{"slot":"temp","defaultText":""}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"en","expected":{"text":"Sun","lang":"en"}},
+    {"_label":"un texte par défaut blanc ne montre rien","ref":{"kind":"pack","pack":"mee","rev":3,"key":"instant-soleil","alt":"👋"},"item":{"zones":[{"slot":"temp","defaultText":"  "}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"Soleil","lang":"fr"}},
     {"_label":"un item sans zone : son titre","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"titles":{"fr":"Coucou","en":"Hi","ar":"مرحبا"}},"description":null,"senderLang":"ar","expected":{"text":"مرحبا","lang":"ar"}},
     {"_label":"la langue de l’expéditeur se lit en forme canonique","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"titles":{"fr":"Coucou","pt":"Oi"}},"description":null,"senderLang":"pt-BR","expected":{"text":"Oi","lang":"pt"}},
     {"_label":"pas de titre dans la langue de l’expéditeur : les langues d’un pack dans leur ordre, le français d’abord","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"titles":{"fr":"Coucou","en":"Hi"}},"description":null,"senderLang":"ja","expected":{"text":"Coucou","lang":"fr"}},
@@ -264,8 +288,8 @@
     {"_label":"un titre dans la seule dernière langue d’un pack","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"titles":{"ar":"مرحبا"}},"description":null,"senderLang":"ja","expected":{"text":"مرحبا","lang":"ar"}},
     {"_label":"un titre hors des langues d’un pack ne sert que l’expéditeur de cette langue","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"titles":{"ja":"こんにちは"}},"description":null,"senderLang":"de","expected":null},
     {"_label":"et il sert l’expéditeur de cette langue","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"titles":{"ja":"こんにちは"}},"description":null,"senderLang":"ja","expected":{"text":"こんにちは","lang":"ja"}},
-    {"_label":"un texte posé dans une zone que l’item n’a pas n’est pas recopié","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"inconnue":"x"}},"item":{"zones":[{"slot":"temp"}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"Soleil","lang":"fr"}},
-    {"_label":"une zone nommée comme une propriété d’objet ne lit que la référence","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"zones":[{"slot":"constructor"},{"slot":"toString"}],"titles":{"fr":"Coucou"}},"description":null,"senderLang":"fr","expected":{"text":"Coucou","lang":"fr"}},
+    {"_label":"un texte posé dans une zone que l’item n’a pas n’est pas recopié","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"inconnue":"x"}},"item":{"zones":[{"slot":"temp","defaultText":""}],"titles":{"fr":"Soleil","en":"Sun"}},"description":null,"senderLang":"fr","expected":{"text":"Soleil","lang":"fr"}},
+    {"_label":"une zone nommée comme une propriété d’objet ne lit que la référence","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋"},"item":{"zones":[{"slot":"constructor","defaultText":""},{"slot":"toString","defaultText":""}],"titles":{"fr":"Coucou"}},"description":null,"senderLang":"fr","expected":{"text":"Coucou","lang":"fr"}},
     {"_label":"sans l’item de sa version, rien ne se compose","ref":{"kind":"pack","pack":"mee","rev":3,"key":"mee-coucou","alt":"👋","slots":{"temp":"31°"}},"item":null,"description":null,"senderLang":"fr","expected":null},
     {"_label":"un Genmoji : sa description","ref":{"kind":"user","id":"0f1e2d3c4b5a69788796a5b4c3d2e1f0","alt":"chat qui fait du skate"},"item":null,"description":"chat qui fait du skate","senderLang":"fr","expected":{"text":"chat qui fait du skate","lang":null}},
     {"_label":"un sticker de bibliothèque sans description : rien","ref":{"kind":"user","id":"0f1e2d3c4b5a69788796a5b4c3d2e1f0","alt":"🙂"},"item":null,"description":null,"senderLang":"fr","expected":null},

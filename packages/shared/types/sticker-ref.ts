@@ -140,35 +140,60 @@ const TEXT_BLANK: readonly CodePointRange[] = [
 const FLAG_BASE = 0x1f3f4;
 const FLAG_TAGS: readonly CodePointRange[] = [[0xe0020, 0xe007e]];
 const CANCEL_TAG = 0xe007f;
+/** Une balise est un caractère ASCII décalé de U+E0000. */
+const TAG_OFFSET = 0xe0000;
 
-type TagScan = 'text' | 'flag' | 'tags' | 'stray';
+/**
+ * Les drapeaux de subdivision que les plateformes dessinent (séquences RGI) :
+ * Angleterre, Écosse, pays de Galles, par la suite ASCII de leurs balises.
+ * Toute autre suite s'affiche en drapeau noir et porte un texte que personne ne voit.
+ */
+const SUBDIVISION_FLAGS: readonly string[] = ['gbeng', 'gbsct', 'gbwls'];
 
-const scanTag = (state: TagScan, point: number): TagScan => {
-  if (state === 'stray') return 'stray';
-  if (inRanges(FLAG_TAGS, point)) return state === 'flag' || state === 'tags' ? 'tags' : 'stray';
-  if (point === CANCEL_TAG) return state === 'tags' ? 'text' : 'stray';
-  if (state === 'tags') return 'stray';
-  return point === FLAG_BASE ? 'flag' : 'text';
+type TagScan = { readonly state: 'text' | 'flag' | 'tags' | 'stray'; readonly spec: string };
+
+const SCAN_TEXT: TagScan = { state: 'text', spec: '' };
+const SCAN_STRAY: TagScan = { state: 'stray', spec: '' };
+const SCAN_FLAG: TagScan = { state: 'flag', spec: '' };
+
+const scanTag = (scan: TagScan, point: number): TagScan => {
+  if (scan.state === 'stray') return SCAN_STRAY;
+  if (inRanges(FLAG_TAGS, point)) {
+    return scan.state === 'flag' || scan.state === 'tags' ? { state: 'tags', spec: scan.spec + String.fromCharCode(point - TAG_OFFSET) } : SCAN_STRAY;
+  }
+  if (point === CANCEL_TAG) return scan.state === 'tags' && SUBDIVISION_FLAGS.includes(scan.spec) ? SCAN_TEXT : SCAN_STRAY;
+  if (scan.state === 'tags') return SCAN_STRAY;
+  return point === FLAG_BASE ? SCAN_FLAG : SCAN_TEXT;
 };
 
 /**
- * Une balise ne sert qu'à un drapeau de subdivision : U+1F3F4, une ou plusieurs
- * balises, puis U+E007F. Ailleurs, elle cacherait du texte que personne ne voit.
+ * Une balise ne sert qu'à un drapeau de subdivision dessiné : U+1F3F4, les
+ * balises d'un des `SUBDIVISION_FLAGS`, puis U+E007F. Ailleurs, ou en une autre
+ * suite, elle cacherait du texte que personne ne voit.
  */
 const tagsOnlyInFlags = (points: readonly number[]): boolean => {
-  const end = points.reduce(scanTag, 'text');
-  return end === 'text' || end === 'flag';
+  const { state } = points.reduce(scanTag, SCAN_TEXT);
+  return state === 'text' || state === 'flag';
 };
 
 const isBlank = (text: string): boolean => codePointsOf(text).every((point) => inRanges(TEXT_BLANK, point));
 
-const isText = (max: number) => (text: string): boolean => {
-  if (text.length > max) return false;
+/**
+ * La loi d'un texte de sticker (repli, texte de zone, titre) : au plus
+ * `maxLength` unités UTF-16, aucun caractère interdit, une balise seulement dans
+ * un drapeau de subdivision dessiné. Un manifeste de pack la reprend pour ne
+ * publier aucun texte qu'une référence refuserait.
+ */
+export function isStickerText(text: string, maxLength: number): boolean {
+  if (text.length > maxLength) return false;
   const points = codePointsOf(text);
   return points.every((point) => !inRanges(TEXT_FORBIDDEN, point)) && tagsOnlyInFlags(points);
-};
+}
 
-const isFilledText = (max: number) => (text: string): boolean => isText(max)(text) && !isBlank(text);
+/** La même loi, pour un texte qui doit montrer quelque chose : un repli, un texte de zone. */
+export function isFilledStickerText(text: string, maxLength: number): boolean {
+  return isStickerText(text, maxLength) && !isBlank(text);
+}
 
 // ── La clé d'un emoji ──────────────────────────────────────────────────
 
@@ -287,21 +312,21 @@ const packRefSchema = z.object({
   pack: string(isPackSlug),
   rev: int(1, L.maxRev),
   key: string(isItemKey),
-  alt: string(isFilledText(L.maxAltLength)),
+  alt: string((alt) => isFilledStickerText(alt, L.maxAltLength)),
   lang: z.optional(z.nullable(string((lang) => LANGUAGE_PATTERN.test(lang)))),
   slots: z.optional(z.unknown()),
 });
 
 const stickerRefSchema = z.discriminatedUnion('kind', [
   packRefSchema,
-  z.object({ kind: z.literal('user'), id: string((id) => USER_ID_PATTERN.test(id)), alt: string(isFilledText(L.maxAltLength)) }),
+  z.object({ kind: z.literal('user'), id: string((id) => USER_ID_PATTERN.test(id)), alt: string((alt) => isFilledStickerText(alt, L.maxAltLength)) }),
   z.object({ kind: z.literal('emoji'), key: string((key) => emojiGlyphFromStickerKey(key) !== null) }),
   z.object({
     kind: z.literal('provider'),
     provider: z.enum(STICKER_PROVIDERS),
     media: z.enum(STICKER_PROVIDER_MEDIA),
     slug: string(isProviderSlug),
-    title: string(isText(L.maxProviderTitleLength)),
+    title: string((title) => isStickerText(title, L.maxProviderTitleLength)),
     width: int(1, L.maxProviderEdge),
     height: int(1, L.maxProviderEdge),
   }),
@@ -319,7 +344,7 @@ const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown
 type SlotsReading = { readonly valid: true; readonly slots?: Readonly<Record<string, string>> } | { readonly valid: false };
 
 const isSlotEntry = (entry: [string, unknown]): entry is [string, string] =>
-  isSlotName(entry[0]) && typeof entry[1] === 'string' && isFilledText(L.maxSlotTextLength)(entry[1]);
+  isSlotName(entry[0]) && typeof entry[1] === 'string' && isFilledStickerText(entry[1], L.maxSlotTextLength);
 
 /**
  * Les zones se lisent clé par clé, hors de `z.record`, qui écarte en silence
@@ -416,13 +441,16 @@ export function resolveStickerVariant<V extends { readonly lang: string }>({ var
 /** Les textes des zones se joignent dans l'ordre des zones de l'item. */
 export const STICKER_ZONE_TEXT_SEPARATOR = '\n';
 
-/** Ce que le texte d'un message lit de l'item cité : l'ordre de ses zones et ses titres par langue. */
+/** Ce que le texte d'un message lit de l'item cité : ses zones et ses titres par langue. */
 export type StickerTextItem = {
-  readonly zones?: readonly { readonly slot: string }[];
+  /** Dans leur ordre : la clé de chacune et le texte qu'elle montre quand l'expéditeur ne la remplit pas. */
+  readonly zones?: readonly { readonly slot: string; readonly defaultText: string }[];
   readonly titles: Readonly<Record<string, string>>;
 };
 
-/** `lang` : la langue du titre servi ; `null` quand le texte vient de l'expéditeur (zones, description). */
+type StickerTextItemZone = NonNullable<StickerTextItem['zones']>[number];
+
+/** `lang` : la langue du titre servi ; `null` quand le texte vient des zones ou d'une description, dont la langue se détecte. */
 export type StickerMessageText = { readonly text: string; readonly lang: string | null };
 
 export type StickerMessageTextSource = {
@@ -445,9 +473,12 @@ const titleIn = (item: StickerTextItem, language: string): StickerMessageText | 
   return isFilled(title) ? { text: title, lang: language } : null;
 };
 
-/** Le titre dans la langue de l'expéditeur, sinon dans les langues d'un pack, dans leur ordre. */
+/** Ce qu'une zone montre, comme le lecteur la dessine : le texte de l'expéditeur, sinon son texte par défaut. */
+const shownZoneText = (ref: PackStickerRef) => (zone: StickerTextItemZone): string => ownText(ref.slots, zone.slot) ?? zone.defaultText;
+
+/** Ce que montrent les zones ; à défaut, le titre dans la langue de l'expéditeur, sinon dans les langues d'un pack, dans leur ordre. */
 const packMessageText = (ref: PackStickerRef, item: StickerTextItem, senderLang: string): StickerMessageText | null => {
-  const zoneTexts = (item.zones ?? []).map((zone) => ownText(ref.slots, zone.slot)).filter(isFilled);
+  const zoneTexts = (item.zones ?? []).map(shownZoneText(ref)).filter(isFilled);
   if (zoneTexts.length > 0) return { text: zoneTexts.join(STICKER_ZONE_TEXT_SEPARATOR), lang: null };
   return [normalizeLanguageForDedup(senderLang), ...PACK_LANGUAGES].reduce<StickerMessageText | null>(
     (found, language) => found ?? titleIn(item, language),
@@ -456,8 +487,9 @@ const packMessageText = (ref: PackStickerRef, item: StickerTextItem, senderLang:
 };
 
 /**
- * Le texte qu'un message sticker recopie dans `content` (hors E2EE) : les
- * textes des zones dans l'ordre des zones, sinon la description d'un Genmoji,
+ * Le texte qu'un message sticker recopie dans `content` (hors E2EE) : ce que
+ * montrent ses zones dans l'ordre des zones (le texte de l'expéditeur, sinon
+ * celui de la zone par défaut), sinon la description d'un Genmoji,
  * sinon le titre de l'item dans la langue de l'expéditeur (à défaut, dans les
  * langues d'un pack, dans leur ordre). Rien pour un emoji
  * ni pour un média de fournisseur. Il sert au Prisme, à la recherche, à la
