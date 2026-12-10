@@ -138,9 +138,10 @@ const mutated = (source: Buffer, mutations: readonly Mutation[], draw: Draw): Bu
   }, source);
 
 /**
- * Le compte majore le décodeur sur TOUT fichier, pas sur les seules dispositions qu'un témoin sait écrire : des
- * fichiers tirés au sort, mutés depuis les deux dispositions de chaque format, ne trouvent aucun cas où le
- * décodeur lit plus d'images que la porte n'en compte.
+ * Le compte majore le décodeur sur TOUT fichier, pas sur les seules dispositions qu'un témoin sait écrire : mille
+ * fichiers par format, tirés au sort et mutés depuis ses deux dispositions, ne trouvent aucun cas où le
+ * décodeur lit plus d'images que la porte n'en compte. La plupart, abîmés, sont refusés par le décodeur : seuls
+ * ceux qu'il lit jugent le compte.
  */
 describe('stickerFrameCount, on mutated files', () => {
   it.each([
@@ -149,7 +150,7 @@ describe('stickerFrameCount, on mutated files', () => {
   ] as const)('never counts fewer frames than the decoder reads in a mutated %s', async (_format, mime, seed, sources) => {
     const draw = drawFrom(randomFrom(seed));
     const seeds = await sources();
-    const files = Array.from({ length: 300 }, (_, i) => mutated(seeds[i % seeds.length] as Buffer, MUTATIONS[mime], draw));
+    const files = Array.from({ length: 1000 }, (_, i) => mutated(seeds[i % seeds.length] as Buffer, MUTATIONS[mime], draw));
 
     const measured = await Promise.all(files.map(async (file) => ({ file, decoded: await decodedFrames(file), counted: stickerFrameCount(file, mime) })));
     const undercounted = measured
