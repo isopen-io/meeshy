@@ -32,7 +32,7 @@ nonisolated enum CallReducedPresence: Equatable, Sendable {
         // Filtrage par motif, jamais `==` : la conformance `Equatable` synthétisée de
         // `CallDisplayMode` est isolée au MainActor, cette loi ne l'est pas.
         switch displayMode {
-        case .fullScreen:
+        case .fullScreen, .banner:
             return .none
         case .pip:
             if isInCallConversation { return isVideo ? .vignette : .headerOnly }
