@@ -62,10 +62,14 @@ modifiée par `patch`, opération par opération :
      `klipy`) ;
    - `duplicate-key` : chaque item dont la clé répète celle d'un item précédent ;
    - puis item par item, ses variantes, variante par variante : `duplicate-variant` (la langue répète celle
-     d'une variante précédente), puis `variant-too-heavy` (au-delà de 98 304 octets pour un `.lottie`, de
-     512 000 pour un `.webp`) ;
+     d'une variante précédente), `lone-variant-language` (une variante seule sert tous les lecteurs : sa
+     langue est `*`), puis `variant-too-heavy` (au-delà de 98 304 octets pour un `.lottie`, de 512 000 pour
+     un `.webp`) ;
    - et ses zones : `duplicate-slot`, puis `zones-overlap` (une zone qui chevauche une zone précédente), puis
-     zone par zone `zone-outside`, `font-range` et `default-too-long` ;
+     zone par zone `zone-outside`, `font-range` et `default-too-long`. Une zone qui n'a aucun de ces trois
+     problèmes doit loger ses textes selon `fitStickerText` (`fixtures/sticker-text-layout/`) :
+     `default-overflows` quand son texte par défaut ne tient pas, puis `longest-overflows` quand « M »
+     répété `maxLength` fois ne tient pas ;
    - enfin les combinaisons : `combination-unknown-item` pour chaque rôle qui ne nomme aucun item du
      manifeste, combinaison par combinaison, rôles `a`, `b` puis `fusion`. S'il n'y en a aucun, les refus de
      la table que lisent les clients (`stickerCombinationTable`), dans l'ordre des combinaisons :
@@ -74,6 +78,13 @@ modifiée par `patch`, opération par opération :
    `meaning.keywords` absent vaut `{}`. Un prix `null` ou absent ne figure pas. Une humeur hors de
    `STICKER_MOODS` ou un moment illisible (`stickerMomentDimensionOf`) s'effacent, sans refuser l'item.
 5. **L'adresse d'un actif** : `/api/v1/pack-assets/<16 premiers caractères de sha256>.<format>`.
+
+## Ce que le juge ne décide pas
+
+- **Qui publie.** L'éditeur (`official`, `verified`) et la propriété du slug viennent du compte et des
+  registres. La passerelle les pose dans le manifeste avant de le juger.
+- **Ce que valent les actifs.** Le manifeste ne porte que l'empreinte et le poids de chaque variante.
+  Chaque actif a son juge (`fixtures/sticker-asset-format/`).
 
 ## Rejeu
 
