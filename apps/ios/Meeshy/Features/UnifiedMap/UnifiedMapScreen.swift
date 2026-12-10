@@ -146,6 +146,8 @@ struct UnifiedMapStageView: View {
                              zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
                              onFrameSettled: { model.frameChanged($0) }, onTouch: { touched($0) })
+            UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
+                                people: CirclePeopleDirectory.shared, opacity: mounted.peopleOpacity)
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
@@ -578,6 +580,7 @@ struct UnifiedMapStageView: View {
         served.sharesMineByDefault = asks.positionIsSharedByDefault(personId)
         served.canAskExtend = asks.canAsk(personId)
         served.hasAskedExtend = asks.hasAsked(personId)
+        served.sentMine = actions.hasSentMine(to: personId)
         return served
     }
 

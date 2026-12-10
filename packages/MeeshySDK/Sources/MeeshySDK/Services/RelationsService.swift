@@ -82,11 +82,18 @@ public final class RelationsService: RelationsProviding, Sendable {
     /// Le même rattrapage, avec ceux dont la position est en pause par fantôme (#19562) : vide tant que la passerelle
     /// ne les sert pas.
     public func sharedLocationsSnapshot(within bounds: SharedLocationBounds?) async throws -> SharedLocationSnapshot {
-        let query = bounds.map { [URLQueryItem(name: "bbox", value: $0.queryValue)] }
+        let query = Self.sharedLocationsQuery(within: bounds)
         let response: APIResponse<SharedLocationSnapshot> = try await api.request(
             RelationsEndpoint.locations, method: "GET", body: nil, queryItems: query
         )
         return response.data
+    }
+
+    /// L'emprise quand la carte en montre une, et toujours `include=known` : la dernière position connue (#23175). Un
+    /// serveur antérieur ignore le mot (`parseSharedLocationIncludes`), et la réponse reste celle d'avant.
+    static func sharedLocationsQuery(within bounds: SharedLocationBounds?) -> [URLQueryItem] {
+        let bbox = bounds.map { [URLQueryItem(name: "bbox", value: $0.queryValue)] } ?? []
+        return bbox + [URLQueryItem(name: "include", value: "known")]
     }
 
     public func ownSharedLocation() async throws -> SharedLocationOwnSnapshot {
