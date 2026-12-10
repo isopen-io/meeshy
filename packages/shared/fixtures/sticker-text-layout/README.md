@@ -47,7 +47,12 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
    gauche à droite : continuer la somme de la ligne par l'espace, puis par chaque glyphe du mot, la donne
    exactement ; ajouter à la ligne la somme de l'espace et du mot calculée à part ne la donne pas, et deux
    vecteurs le prouvent.
-6. **Les lignes disponibles** à une taille : `min(maxLines, floor(hauteur / (taille × 1,2)))`.
+6. **Les lignes disponibles** à une taille : `min(maxLines, floor(hauteur / (taille × 1,2)))`, en double
+   précision (IEEE 754, 64 bits) et dans cet ordre : le produit de la taille par 1,2, puis le quotient de la
+   hauteur par ce produit, arrondi à l'entier inférieur. Sur les zones du contrat, le résultat est alors
+   exactement `floor(5 × hauteur / (6 × taille))`. En simple précision (`taille * 1.2f` de Kotlin ou de
+   Swift), 1,2 vaut 1,2000000476837158 : l'interligne sort plus grand, et 94 couples de hauteur et de taille
+   du contrat y perdent une ligne. Un vecteur le prouve.
 7. **La taille** : de `maxFontSize` à `minFontSize`, de un en un, la première où toutes les lignes tiennent
    et où il n'en faut pas plus que de lignes disponibles. Une taille qui n'offre aucune ligne est sautée,
    même pour un texte vide. Si `minFontSize` dépasse `maxFontSize`, aucune taille n'est essayée. Un miroir
@@ -88,8 +93,9 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
 - `packages/shared/__tests__/sticker-text-layout.vectors.test.ts`, qui vérifie aussi, sur tous les points de
   code, que les tables de `constants` sont celles de la loi, et que chaque lecture de travers que ces règles
   ont laissée possible (morceaux qui remplissent la ligne en cours, premier morceau ou mot suivant qui
-  n'entrent jamais sur la ligne d'un morceau, borne qui compte les espaces, espace laissé devant « … »,
-  sens lu dans la classe bidi ou dans la propriété Alphabetic) fait tomber au moins un vecteur. Une phrase
+  n'entrent jamais sur la ligne d'un morceau, interligne en simple précision, borne qui compte les espaces,
+  espace laissé devant « … », sens lu dans la classe bidi ou dans la propriété Alphabetic) fait tomber au
+  moins un vecteur. Une phrase
   qui laisse une lecture de plus s'y ajoute avec son vecteur.
 - Le miroir Swift de MeeshySDK (`StickerPackModels.swift`) et le miroir Kotlin de `apps/android`, par chemin
   relatif, quand ils portent la loi : pas avant #23214, qui change la table des chasses et ces vecteurs avec
