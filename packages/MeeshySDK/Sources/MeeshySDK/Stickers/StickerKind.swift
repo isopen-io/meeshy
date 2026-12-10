@@ -67,10 +67,11 @@ enum StickerKindPacks {
 }
 
 extension StickerCatalogueEntry {
-    /// La règle de `stickerKindOf` : instant d'abord, duo ensuite.
+    /// La règle de `stickerKindOf` : duo d'abord, instant ensuite — une moitié
+    /// qui porte aussi une donnée ne vit qu'avec l'autre moitié.
     public var stickerKind: StickerKind {
-        if instantData != nil || pack == StickerKindPacks.instants { return .instant }
         if duo != nil || pack == StickerKindPacks.together { return .duo }
+        if instantData != nil || pack == StickerKindPacks.instants { return .instant }
         return .normal
     }
 

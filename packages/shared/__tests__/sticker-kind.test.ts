@@ -43,6 +43,11 @@ describe('le type d’un sticker', () => {
     expect(stickerKindOf(entry({ u: { key: 'calin', role: 'fusion' } }))).toBe('duo');
   });
 
+  it('une moitié de duo qui porte aussi une donnée d’Instant reste duo : sa moitié ne vit qu’avec l’autre', () => {
+    expect(stickerKindOf(entry({ d: 'heure', u: { key: 'decalage', role: 'a' } }))).toBe('duo');
+    expect(stickerKindOf(entry({ f: 'meeshy-instants', u: { key: 'decalage', role: 'fusion' } }))).toBe('duo');
+  });
+
   it('un Mee & Meo (les deux personnages ensemble) est duo, Mee seule ou Meo seul est normal', () => {
     expect(stickerKindOf(entry({ f: 'mee-et-meo', id: 'mee-et-meo.calin', r: 'mee' }))).toBe('duo');
     expect(stickerKindOf(entry({ f: 'mee', id: 'mee.coucou', r: 'mee' }))).toBe('normal');

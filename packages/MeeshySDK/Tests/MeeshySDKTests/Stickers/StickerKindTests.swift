@@ -37,6 +37,13 @@ struct StickerKindTests {
         #expect(Self.entry(pack: "mee-et-meo", render: .mee).stickerKind == .duo)
     }
 
+    @Test("une moitié de duo qui porte aussi une donnée d'Instant reste duo")
+    func duoHalfWithInstantDataIsDuo() throws {
+        let half = try JSONDecoder().decode(StickerCatalogueDuo.self, from: Data(#"{"key":"decalage","role":"a"}"#.utf8))
+        #expect(Self.entry(instantData: "heure", duo: half).stickerKind == .duo)
+        #expect(Self.entry(pack: "meeshy-instants", duo: half).stickerKind == .duo)
+    }
+
     @Test("un sticker de pack tiers est normal, sauf s'il se déclare Instant")
     func packItemKind() {
         let item = { (kind: StickerPackKind) in
