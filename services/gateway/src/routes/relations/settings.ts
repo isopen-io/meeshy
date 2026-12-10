@@ -28,6 +28,7 @@ import { relationLevelIfAtLeast } from '@meeshy/shared/types/relation';
 import { bloodLockResponseProperties, sendBloodLocked } from './blood-lock';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodProximityRetractorOf } from '../../services/bloodLocation/bloodProximityRetraction';
+import { settleKnownPositionsAfter } from '../../services/locationAsk/locationAskDeps';
 
 /**
  * BLOQUER le Bring, le talkie ou les invitations « ensemble » ne s'écrit que pour une personne qui EXISTE et avec qui un lien
@@ -301,6 +302,8 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
       if (bloodLocationMuted !== undefined || shares.some((share) => share === 'locationShared' || share === 'locationHistoryShared')) {
         await refreshBloodDistanceBetweenOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Blood distance not refreshed after relation settings:', error) }, { userA: ownerId, userB: userId });
       }
+      // #23174 — un retrait de la position efface, au geste, la dernière position connue que l'autre gardait de moi.
+      if (requested.locationShared === false) await settleKnownPositionsAfter({ prisma: fastify.prisma, report: (error) => logError(fastify.log, 'Known location not settled after relation settings:', error) }, { userA: ownerId, userB: userId });
 
       const served = await serve(fastify.prisma, ownerId, userId);
       // #19397 — mes autres appareils relisent ; l'autre n'en sait rien.

@@ -53,10 +53,10 @@ extension StickerPickerView {
 
     // MARK: - Texte
 
-    /// Les mots que l'auteur a tapés, sans les blancs autour ; vides, la grille
-    /// montre l'exemple et ne pose rien.
+    /// Les mots que l'auteur a tapés, sinon le message de la zone de saisie, sans
+    /// les blancs autour (#23188) ; vides, la grille montre l'exemple et ne pose rien.
     var typedStickerTextTrimmed: String {
-        typedStickerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        (typedStickerText.isEmpty ? flatHost?.draft ?? "" : typedStickerText).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// **Un champ EN TÊTE, la grille dessous, et les vignettes se redessinent
@@ -125,9 +125,9 @@ extension StickerPickerView {
         case .time:
             // L'heure ET la date : la feuille de calendrier lit la date, les
             // autres l'heure — un seul jeu figé pour toute la famille.
-            return StickerSlotFiller.timeSlots(at: openedAt)
-                .merging(StickerSlotFiller.dateSlots(at: openedAt)) { heure, _ in heure }
-        case .love:  return StickerSlotFiller.dateSlots(at: openedAt)
+            return StickerInstantTemplateSlots.applying(instantTyped, to: StickerSlotFiller.timeSlots(at: openedAt)
+                .merging(StickerSlotFiller.dateSlots(at: openedAt)) { heure, _ in heure })
+        case .love:  return StickerInstantTemplateSlots.applying(instantTyped, to: StickerSlotFiller.dateSlots(at: openedAt))
         case .weather, .joy, .surprise, .mood, .greeting, .reaction, .party, .availability,
              .nature, .cheer, .answer, .food, .sport,
              .travel, .work, .music:
@@ -171,6 +171,7 @@ extension StickerPickerView {
     /// « chez moi » nommé à la main n'est un point d'intérêt pour personne.
     @MainActor
     func adopterLieuChoisi(_ lieu: SharedPlace) {
+        instantBand.typed = instantBand.typed.setting(.lieu, to: nil)
         places = [lieu] + places.filter { $0.latitude != lieu.latitude || $0.longitude != lieu.longitude }
         selectedPlaceIndex = 0
         HapticFeedback.light()

@@ -176,6 +176,8 @@ export function isNotificationTypeEnabled(
       return prefs.deviceUnreachableEnabled !== false;
     case 'location_share_started':
     case 'location_share_requested':
+    case 'location_ask':
+    case 'location_ask_answered':
       return prefs.locationShareEnabled !== false;
     case 'blood_proximity':
       return prefs.bloodProximityEnabled !== false;

@@ -134,17 +134,20 @@ public struct StickerFlatHost {
     public let highlighted: String?
     /// Le sticker de la barre est le plus récent : la vue s'ouvre sur Récents.
     public let fromRecent: Bool
+    /// Le message de la zone de saisie : le champ Message des Instants le montre et le suit (#23188).
+    public let draft: String
     public let accent: Color
 
     public init(chip: StickerFlatChip? = nil, suggested: [StickerShelfItem] = [], suggestedWord: String? = nil,
                 suggestedFromText: Bool = false, highlighted: String? = nil, fromRecent: Bool = false,
-                accent: Color) {
+                draft: String = "", accent: Color) {
         self.chip = chip
         self.suggested = suggested
         self.suggestedWord = suggestedWord
         self.suggestedFromText = suggestedFromText
         self.highlighted = highlighted
         self.fromRecent = fromRecent
+        self.draft = draft
         self.accent = accent
     }
 }
