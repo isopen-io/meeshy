@@ -31,6 +31,12 @@ public nonisolated struct MeeshyAddPanelTab<ID: Hashable & Sendable>: Identifiab
     }
 }
 
+/// Les deux rangées de puces du panneau : les filtres en haut, les onglets en bas.
+nonisolated enum MeeshyAddPanelRow: Sendable, Equatable, CaseIterable {
+    case filters
+    case tabs
+}
+
 // MARK: - La loi du panneau
 
 /// **La loi du panneau d'ajout (K56)** : pure, sans écran. Lue par les trois
@@ -69,6 +75,12 @@ public nonisolated enum MeeshyAddPanelRule {
     /// passe que lorsqu'il y a quelque chose à valider.
     public static func showsVerb(presentation: MeeshyAddPanelPresentation, hasVerb: Bool) -> Bool {
         hasVerb
+    }
+
+    /// Seuls les ONGLETS font glisser leur pastille d'une puce à l'autre ; les
+    /// filtres basculent sur place, comme toute rangée de puces du kit.
+    static func selectionGlides(row: MeeshyAddPanelRow) -> Bool {
+        row == .tabs
     }
 
     private static func isNeighbour<ID: Hashable>(_ tab: ID, of current: ID?, in order: [ID]) -> Bool {

@@ -49,6 +49,7 @@ import me.meeshy.sdk.net.api.UpdatePostRequest
 import me.meeshy.sdk.net.api.toUpdateRequest
 import me.meeshy.sdk.model.PostTranslationMerge
 import me.meeshy.sdk.model.MediaCaptionTranslationMerge
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.PostUpdateMerge
 import me.meeshy.sdk.net.apiCall
@@ -976,11 +977,12 @@ class PostRepository @Inject constructor(
         attachmentIds: List<String>? = null,
         location: SharedPlace? = null,
         quotedPostMediaId: String? = null,
+        sticker: MessageSticker? = null,
     ): NetworkResult<ApiPostComment> =
         apiCall {
             postApi.addComment(
                 postId,
-                CreateCommentRequest(content, parentId, effectFlags, originalLanguage, attachmentIds?.takeIf { it.isNotEmpty() }, location, quotedPostMedia = quotedPostMediaId?.takeIf { it.isNotBlank() }?.let(::QuotedPostMediaAnchor)),
+                CreateCommentRequest(content, parentId, effectFlags, originalLanguage, attachmentIds?.takeIf { it.isNotEmpty() }, location, quotedPostMedia = quotedPostMediaId?.takeIf { it.isNotBlank() }?.let(::QuotedPostMediaAnchor), sticker = sticker?.ifWireWorthy),
                 clientMutationId,
             )
         }

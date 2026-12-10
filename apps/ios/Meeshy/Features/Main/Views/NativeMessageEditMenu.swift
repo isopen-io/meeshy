@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import MeeshySDK
 import MeeshyUI
 
 // MARK: - LE MENU SYSTÈME D'UN MESSAGE, OUVERT AU DOUBLE TAP (#6117)
@@ -114,6 +115,7 @@ extension MessageEditMenuAction {
                           selectionner: ((String) -> Void)?,
                           composer: ((String) -> Void)?,
                           imager: ((String) -> Void)? = nil,
+                          postIt: ((String) -> Void)? = nil,
                           repondre: ((String) -> Void)?,
                           transferer: ((String) -> Void)?,
                           plus: ((String) -> Void)?) -> [MessageEditMenuAction] {
@@ -128,15 +130,18 @@ extension MessageEditMenuAction {
             actions.append(.init(id: "select", verb: .select) { selectionner(messageId) })
         }
         // **« Imager » prend la troisième place** (#8692): « à la place de Composer lorsqu'on double-tape,
-        // il faut mettre Imager ». Un message qui ne s'image pas la rend à
-        // « Composer ».
+        // il faut mettre Imager ». Un message qui ne s'image pas n'a ni Imager ni Composer
+        // (#23013 : Composer pose une carte Imager) ; il la rend à « Post it ».
         let composerEntry = composer.map { composer in
             MessageEditMenuAction(id: "compose", verb: .compose) { composer(messageId) }
         }
         let imagerEntry = imager.map { imager in
             MessageEditMenuAction(id: "imagine", verb: .imager) { imager(messageId) }
         }
-        if let third = imagerEntry ?? composerEntry {
+        let postItEntry = postIt.map { postIt in
+            MessageEditMenuAction(id: "postIt", verb: .postIt) { postIt(messageId) }
+        }
+        if let third = imagerEntry ?? composerEntry ?? postItEntry {
             actions.append(third)
         }
 
@@ -148,17 +153,47 @@ extension MessageEditMenuAction {
         if let transferer {
             actions.append(.init(id: "forward", verb: .forward) { transferer(messageId) })
         }
-        // **Le (>) déplie « Composer » ET « Imager »** — les deux gestes qui
-        // emmènent le message ailleurs, rangés ensemble. Il n'existe que si
-        // les deux existent : seul, l'un est déjà à la troisième place.
-        if let composerEntry, let imagerEntry {
-            actions.append(.init(id: "create", verb: .create, children: [composerEntry, imagerEntry]) {})
+        // **Le (>) déplie « Composer », « Imager » et « Post it »** (#23013) — les
+        // gestes qui emmènent le message ailleurs, rangés ensemble. Il n'existe
+        // qu'à partir de deux : seul, l'un est déjà à la troisième place.
+        let creations = [composerEntry, imagerEntry, postItEntry].compactMap { $0 }
+        if creations.count >= 2 {
+            actions.append(.init(id: "create", verb: .create, children: creations) {})
         }
         if let plus {
             actions.append(.init(id: "more", verb: .more) { plus(messageId) })
         }
 
         return actions
+    }
+}
+
+/// **Les trois gestes qui emmènent un message ailleurs** (#23013) — le
+/// chevron « Créer » du double toucher les déplie.
+enum MessageCreation {
+    case compose, imagine, postIt
+}
+
+extension MessageEditMenuAction {
+
+    /// **Les primaires d'une rangée du fil** : les rappels de la cellule, filtrés
+    /// par la loi de sortie du message. « Composer » et « Imager » exigent un
+    /// message qui s'image ; « Post it » ne demande que la publication (#23013).
+    static func primaires(of message: MeeshyMessage, callbacks: MessageCellCallbacks, offer: MessageRowOffer) -> [MessageEditMenuAction] {
+        let publishes = message.exitOffer.offers(.publish)
+        let imageable = message.exitOffer.offers(.imagine) && MessageCardSubject.isExportable(message, now: Date())
+        return primaires(
+            messageId: message.id,
+            peutEditer: offer.canEdit,
+            editer: callbacks.edit,
+            selectionner: callbacks.select,
+            composer: publishes && imageable ? callbacks.create.map { create in { create(.compose, $0) } } : nil,
+            imager: imageable ? callbacks.create.map { create in { create(.imagine, $0) } } : nil,
+            postIt: publishes ? callbacks.create.map { create in { create(.postIt, $0) } } : nil,
+            repondre: offer.canReply ? callbacks.swipeReply : nil,
+            transferer: offer.canForward ? callbacks.swipeForward : nil,
+            plus: callbacks.moreSheet
+        )
     }
 }
 

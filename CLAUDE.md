@@ -186,7 +186,7 @@ Ordre de resolution pour le contenu (messages, transcriptions) — identique par
 5. Fallback : `'fr'`
 
 Source de verite : `resolveUserLanguage()` dans `packages/shared/utils/conversation-helpers.ts`
-iOS : `MeeshyUser.preferredContentLanguages` dans `packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift`
+iOS : `MeeshyUser.preferredContentLanguages` dans `packages/MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift`
 
 **La locale appareil intervient en 4e priorité — jamais en remplacement des préférences in-app.** Un utilisateur francophone avec un iPhone en anglais voit toujours ses messages en français (priorité 1) ; la locale anglaise n'intervient que si aucune traduction française n'est disponible ET qu'une traduction anglaise existe. Source de vérité : `resolveUserLanguage()` dans `packages/shared/utils/conversation-helpers.ts` accepte `{ deviceLocale }` en 2e argument.
 
@@ -644,7 +644,7 @@ Le pilotage est sur GitHub (§ « Pilotage du développement ») — aucun `task
 
 ### Clés des services tiers : la passerelle les DISTRIBUE, elle ne les relaie pas (décision porteur 2026-12-08, #22989)
 Un service tiers que le CLIENT appelle lui-même (KLIPY pour les GIF et les stickers, et tout service à venir du même genre) voit sa clé servie par **`GET /api/v1/integrations`**. La réponse est `{ <service>: { key } | null }`, pour la plateforme déclarée par `X-Meeshy-Platform`.
-- **Aucune clé ne s'embarque dans une livraison** (ni binaire, ni bundle, ni `config.json`). Une clé par plateforme dans le `.env` du serveur (`<SERVICE>_IOS_API_KEY`, `<SERVICE>_WEB_API_KEY`, `<SERVICE>_ANDROID_API_KEY`) : changer une valeur atteint tous les clients livrés, sans nouvelle version.
+- **Aucune clé ne s'embarque dans une livraison** (ni binaire, ni bundle, ni `config.json`). Une clé par plateforme dans le `.env` du serveur (`<SERVICE>_IOS_API_KEY`, `<SERVICE>_WEB_API_KEY`, `<SERVICE>_ANDROID_API_KEY`) : changer une valeur atteint tous les clients livrés, sans nouvelle version. **Il n'existe aucune clé sans plateforme** (pas de `KLIPY_API_KEY`, décision porteur du 2026-12-09) : ni dans le `.env`, ni dans un compose, ni dans le code.
 - **Ajouter un service** se fait en UNE ligne dans `CLIENT_INTEGRATIONS` (`services/gateway/src/routes/integrations.ts`), plus son témoin, ses variables dans les composes et le gabarit `.env`, et la régénération du manifeste et des catalogues. Jamais une route par service.
 - **La passerelle ne relaie pas le service** quand le fournisseur exige l'appel depuis le client (KLIPY l'exige : un proxy demande son accord écrit). Le relais `/gifs` (#22996) est déprécié et se retire à usage nul (#23011).
 - **Côté client** : lire `/integrations` à chaque lancement (pas de cache durable) ; `null` ⇒ fonction ABSENTE, jamais grisée ; respecter les obligations du fournisseur (pour KLIPY : invite « Search KLIPY », `customer_id` non identifiant, signalement des envois, aucun réhébergement). Dans une conversation E2EE, dire que le fournisseur verra l'adresse IP.

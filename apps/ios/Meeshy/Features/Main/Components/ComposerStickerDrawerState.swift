@@ -1,0 +1,100 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// **Ce que la barre remet à l'onglet Stickers** : la lecture du texte et le
+/// sticker de la barre en entrée ; les suggérés, la puce servie et les puces du
+/// panneau en sortie, calculés une fois par passe. La vue à plat du SDK
+/// (#23116) montre la puce que le panneau tient.
+struct ComposerStickerDrawerState {
+    let pick: ComposerStickerSuggestion.Pick?
+    let suggested: ComposerStickerShelf.Suggested?
+    let chips: [StickerFlatChip]
+    let chip: StickerFlatChip
+    let choose: (StickerFlatChip?) -> Void
+    private let reading: ComposerTextReading
+    private let chosen: StickerFlatChip?
+    private let usage: StickerUsageStore
+    private let gif: Bool
+
+    init(reading: ComposerTextReading, pick: ComposerStickerSuggestion.Pick?, chosen: StickerFlatChip?,
+         usage: StickerUsageStore = .shared, catalogue: StickerCatalogueSource? = nil, gif: Bool = false,
+         choose: @escaping (StickerFlatChip?) -> Void) {
+        self.pick = pick
+        self.gif = gif
+        self.reading = reading
+        self.chosen = chosen
+        self.usage = usage
+        let suggested = ComposerStickerShelf.suggested(reading: reading, catalog: MeeStickerCatalog.all, catalogue: catalogue)
+        let chips = ComposerStickerShelf.chips(suggested: suggested, recents: usage.recents, favorites: usage.favorites, gif: gif)
+        self.suggested = suggested
+        self.chips = chips
+        chip = StickerFlatChip.resolved(chosen, opening: ComposerStickerShelf.opening(for: pick, chips: chips), among: chips)
+        self.choose = choose
+    }
+
+    /// Le même état, relu à l'instant où le panneau se dessine : ses suggérés servent le catalogue Meeshy une
+    /// fois lu (#22939), et les récents et favoris tels que la palette les tient maintenant. La barre n'attend
+    /// pas après le catalogue.
+    func serving(_ catalogue: StickerCatalogueSource?) -> ComposerStickerDrawerState {
+        ComposerStickerDrawerState(reading: reading, pick: pick, chosen: chosen, usage: usage,
+                                   catalogue: catalogue, gif: gif, choose: choose)
+    }
+
+    /// Le sticker mis en valeur dans « Suggérés » : celui que le texte a appelé (#23097).
+    var highlighted: String? {
+        pick.flatMap { $0.fromText ? StickerShelfItem.mee($0.sticker).id : nil }
+    }
+
+    var filters: MeeshyAddPanelFilters {
+        MeeshyAddPanelFilters(
+            chips: chips.map { MeeshyChip(id: $0.rawValue, title: $0.title) },
+            selection: [chip.rawValue],
+            label: ComposerStickerShelfCopy.filtersLabel
+        ) { [choose] _, tapped in choose(StickerFlatChip(rawValue: tapped)) }
+    }
+
+    /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, l'accent.
+    func host(accent: Color) -> StickerFlatHost {
+        StickerFlatHost(chip: chip, suggested: suggested?.items.map(\.shelfItem) ?? [],
+                        suggestedWord: suggested?.word, highlighted: highlighted,
+                        fromRecent: pick?.origin == .recent, accent: accent)
+    }
+}
+
+enum ComposerStickerShelfCopy {
+    static var filtersLabel: String {
+        String(localized: "composer.stickerShelf.filters", defaultValue: "Filtres des stickers", bundle: .main)
+    }
+}
+
+/// **Ce que le panneau garde de son ouverture** : l'onglet (que le panneau
+/// tient à jour) et la puce de Stickers (`nil` : celle qu'appelle le sticker
+/// de la barre). (+) ouvre sur le premier onglet servi ; le sticker, sur Stickers.
+struct ComposerDrawerSelection: Equatable {
+    var tab: ComposerDrawerTab?
+    var stickerFilter: StickerFlatChip?
+    /// Le filtre de la grille des médias touché ; `nil` : celui de la graine.
+    var mediaFilter: RecentMediaFilter?
+    /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `mediaFilter`.
+    var galleryCollection: ComposerGalleryCollection?
+    /// Le dernier repère tiré sur la poignée de la Galerie, et son saut.
+    var galleryMark: String?
+    var galleryJump: RecentMediaJump?
+    /// La section de Récents que sa puce montre seule ; `nil` : toutes.
+    var recentsSector: ComposerRecentsSector?
+    /// La puce de l'onglet Meeshy, fichiers ou espace (#22447, #22448, #23087) ; `nil` : la première servie.
+    var meeshyChip: ComposerMeeshyChip?
+    /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
+    var contactsFilter: ComposerContactsFilter?
+    /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.
+    var emojiFilter: ComposerEmojiShelf.Filter?
+    /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
+    /// ne bouge pas tant que le panneau reste ouvert.
+    var recents = ComposerRecentsSnapshot()
+
+    /// Le sticker de la barre ouvre Stickers ; un panneau déjà ouvert garde ce qu'il a lu.
+    static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents)
+    }
+}

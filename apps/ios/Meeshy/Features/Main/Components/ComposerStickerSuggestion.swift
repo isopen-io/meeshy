@@ -117,4 +117,10 @@ nonisolated enum ComposerTrailingSlot {
         if canSend && !keyboardShown { return [.send] }
         return hasSticker ? [.sticker] : []
     }
+
+    /// La barre tient l'envoi (son ↑, son enregistrement, ou le clavier dès que le champ a le focus) : le panneau
+    /// ouvert n'en montre pas un second, ni pendant que le clavier monte sur lui.
+    static func barSends(items: [Item], fieldFocused: Bool) -> Bool {
+        fieldFocused || items.contains { $0 != .sticker }
+    }
 }

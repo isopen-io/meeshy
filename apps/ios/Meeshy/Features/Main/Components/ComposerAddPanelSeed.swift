@@ -97,12 +97,13 @@ nonisolated struct ComposerAddPanelSeed: Equatable, Sendable {
             photoLibrary: visual,
             recentMediaStrip: visual,
             file: !kinds.isDisjoint(with: [.document, .audio]),
-            sources: !kinds.isDisjoint(with: [.meeshy, .kernel, .publication]),
+            sources: !kinds.isDisjoint(with: [.meeshy, .publication]),
             contact: kinds.contains(.contact),
             poll: kinds.contains(.poll),
             location: kinds.contains(.location),
             emoji: kinds.contains(.emoji),
-            sticker: kinds.contains(.sticker)
+            sticker: kinds.contains(.sticker),
+            kernel: kinds.contains(.kernel)
         )
     }
 }
@@ -206,7 +207,8 @@ nonisolated extension ComposerAttachmentOffer {
             poll: poll && wired.poll,
             location: location && wired.location,
             emoji: emoji && wired.emoji,
-            sticker: sticker && wired.sticker
+            sticker: sticker && wired.sticker,
+            kernel: kernel && wired.kernel
         )
     }
 }

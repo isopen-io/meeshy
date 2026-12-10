@@ -38,6 +38,23 @@ struct MeeshyChipCellSpec<ID: Hashable & Sendable>: Equatable {
     let haptic: MeeshyChipRowHaptic
     let fillsWidth: Bool
     let forcedPressed: Bool
+    /// La pastille de la courante glisse d'une puce à l'autre (`glidingSelection()`).
+    var glides = false
+}
+
+private struct MeeshyChipGlideKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+    static let pill = "meeshy.chip.selection"
+}
+
+extension EnvironmentValues {
+    /// L'espace où la pastille de la courante voyage d'une puce à l'autre ;
+    /// `nil` hors d'une rangée qui glisse. Passé par l'environnement, la
+    /// cellule restant égale sur ses seules valeurs.
+    var meeshyChipGlide: Namespace.ID? {
+        get { self[MeeshyChipGlideKey.self] }
+        set { self[MeeshyChipGlideKey.self] = newValue }
+    }
 }
 
 // MARK: - Ce qu'on VOIT
@@ -52,6 +69,9 @@ struct MeeshyChipFace<ID: Hashable & Sendable, ChipLabel: View>: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.meeshyChipGlide) private var glide
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var isHovered = false
     @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 0
     @ScaledMetric(relativeTo: .footnote) private var fontSize: CGFloat = 0
@@ -74,9 +94,7 @@ struct MeeshyChipFace<ID: Hashable & Sendable, ChipLabel: View>: View {
             .padding(.horizontal, padding)
             .frame(minHeight: height)
             .frame(maxWidth: spec.fillsWidth ? CGFloat.infinity : nil)
-            .background {
-                Capsule().fill(recipe.fillColor(isDark: isDark, tint: spec.chip.tint).opacity(recipe.fillOpacity))
-            }
+            .background { fill(recipe, isDark: isDark) }
             .opacity(recipe.opacity)
             .meeshyAnimation(.easeInOut(duration: MeeshyChipRecipe.toneFadeDuration), value: spec.isSelected)
             .frame(minWidth: MeeshyControlSize.tapTarget)
@@ -85,14 +103,43 @@ struct MeeshyChipFace<ID: Hashable & Sendable, ChipLabel: View>: View {
     }
 
     private var recipe: MeeshyChipRecipe {
+        recipe(isSelected: spec.isSelected)
+    }
+
+    private func recipe(isSelected: Bool) -> MeeshyChipRecipe {
         MeeshyChipRecipe.resolve(
             surface: spec.surface,
-            isSelected: spec.isSelected,
+            isSelected: isSelected,
             isPressed: isPressed,
             isHovered: isHovered,
             isEnabled: isEnabled,
             isTinted: spec.chip.tint != nil
         )
+    }
+
+    /// Le fond de la capsule. Dans une rangée qui glisse, la puce garde le fond
+    /// du repos et la courante porte la PASTILLE — le fond sélectionné de la
+    /// recette, décoratif — qui voyage d'une puce à l'autre.
+    @ViewBuilder
+    private func fill(_ recipe: MeeshyChipRecipe, isDark: Bool) -> some View {
+        if spec.glides, let glide {
+            let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+            ZStack {
+                capsule(self.recipe(isSelected: false), isDark: isDark)
+                if spec.isSelected {
+                    capsule(recipe, isDark: isDark)
+                        .meeshyTravel(id: MeeshyChipGlideKey.pill, in: glide)
+                        .accessibilityHidden(true)
+                }
+            }
+            .animation(MeeshyChipRowRule.glideAnimation(reduce: reduce), value: spec.isSelected)
+        } else {
+            capsule(recipe, isDark: isDark)
+        }
+    }
+
+    private func capsule(_ recipe: MeeshyChipRecipe, isDark: Bool) -> some View {
+        Capsule().fill(recipe.fillColor(isDark: isDark, tint: spec.chip.tint).opacity(recipe.fillOpacity))
     }
 
     private func content(ink: Color) -> some View {

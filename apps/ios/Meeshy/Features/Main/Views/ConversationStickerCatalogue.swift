@@ -6,23 +6,28 @@ import MeeshySDK
 /// **Ce que la conversation sait des stickers à deux, pour sa feuille et pour son envoi (#22810,
 /// `docs/product/stickers-a-deux.md`).**
 ///
-/// Deux gestes, et ils vont ensemble : dire au catalogue de la feuille quelle moitié attend son complément, puis
-/// faire partir ce complément en RÉPONSE à elle. La conversation n'y ajoute que deux appels.
+/// Deux gestes, et ils vont ensemble : dire à la feuille quelle moitié attend son complément, puis faire partir ce
+/// complément en RÉPONSE à elle. La conversation n'y ajoute que deux appels, et les deux lisent la MÊME invitation :
+/// la feuille à son ouverture, pour ranger ses pages ; l'envoi au moment où le sticker part, pour décider (#23048).
 enum ConversationStickerCatalogue {
 
-    /// Ce que le catalogue lit, à l'ouverture de la feuille seulement : le message en cours d'écriture, et la
-    /// moitié la plus récente qu'une autre personne a laissée ouverte.
+    /// Ce que la feuille lit, à son ouverture seulement : le message en cours d'écriture, et la moitié la plus
+    /// récente qu'une autre personne a laissée ouverte.
     static func context(text: ConversationComposerTextModel, viewModel: ConversationViewModel) -> StickerCatalogueContext {
         StickerCatalogueContext(
             draft: { text.text },
-            invitation: {
-                StickerComplementInvitation.awaited(
-                    in: living(viewModel.messages),
-                    combinations: StickerCombinationCenter.shared.table.value,
-                    viewerId: viewModel.currentUserId,
-                    revealedOnce: BlurRevealMemory.shared.lifted(by: viewModel.currentUserId)
-                )
-            }
+            invitation: { invitation(in: viewModel) },
+            endToEnd: viewModel.endToEndSealer.requiresSeal
+        )
+    }
+
+    /// La moitié qui attend, pour ce lecteur, à cet instant.
+    static func invitation(in viewModel: ConversationViewModel) -> StickerComplementInvitation? {
+        StickerComplementInvitation.awaited(
+            in: living(viewModel.messages),
+            combinations: StickerCombinationCenter.shared.table.value,
+            viewerId: viewModel.currentUserId,
+            revealedOnce: BlurRevealMemory.shared.lifted(by: viewModel.currentUserId)
         )
     }
 
@@ -47,15 +52,21 @@ enum ConversationStickerCatalogue {
 
     /// Pose la citation d'un complément juste avant son envoi (`StickerComplementReply`) : l'envoi la lit, puis
     /// la retire comme toute réponse. La loi du menu décide, comme pour un geste de réponse.
+    ///
+    /// Ce que le sticker complète se lit ICI, dans l'invitation de cet instant : la page où il a été pris n'a
+    /// rien à déclarer, donc un complément pris dans l'onglet d'un pack de créateur répond comme celui du
+    /// catalogue, et une moitié réunie pendant que la feuille était ouverte ne reçoit plus de réponse.
     static func armReply(
         of pending: PendingSticker,
         in composerState: inout ConversationComposerState,
         viewModel: ConversationViewModel,
         authority: ConversationMenuAuthority
     ) {
+        let hasPendingReply = composerState.pendingReplyReference != nil
+        guard !hasPendingReply, pending.sticker?.templateId != nil else { return }
         guard let half = StickerComplementReply.target(
-            completing: pending.completes,
-            hasPendingReply: composerState.pendingReplyReference != nil,
+            completing: StickerComplementReply.completedMessage(by: pending.sticker, invitation: invitation(in: viewModel)),
+            hasPendingReply: hasPendingReply,
             among: viewModel.messages
         ), MessageRowOffer.of(half, authority: authority).canReply else { return }
         composerState.pendingReplyReference = viewModel.optimisticReplyReference(quoting: half)

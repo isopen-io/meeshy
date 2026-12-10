@@ -6188,3 +6188,21 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 - **Noms et données.** Le menu lit `story.viewer.fullscreen.enter|exit` (les noms d'iOS), dans les sept catalogues, et n'emprunte plus `call.fullscreen.*`. `hold_pause` part quand l'appui long FIGE ; `swipe_next_author` à l'atterrissage du cube GLISSÉ vers l'auteur suivant. Le toucher de bord qui tourne le cube reste `tap_forward`/`tap_back`, et le glissé vers l'auteur précédent reste `tap_back` : `STORY_ACTIONS` ne nomme pas ce geste.
 
 **Preuve.** Témoins : `use-story-gestures.test.tsx`, `playback-hold.test.ts`, `reader-session.test.ts`, `framing.test.ts`, `story-telemetry.test.tsx`, `story-reader-gestures.test.tsx` et `story-viewer-acts.test.tsx` (route montée) ; `scripts/check-story-scene.mjs` § 3 bis dans Chromium.
+
+## D-246 — Un sticker garde son gabarit partout où il part (message, commentaire, scène) ; la scène le redessine depuis son vecteur, et la taille d'un objet posé n'a plus de plafond (2026-12-08, #22967, #22968, #22969 partie 1 ; PR #23002, chantier #22411)
+
+**Le contexte.** Demande du porteur du 2026-12-08 : ajouter un élément de la même façon depuis une conversation, un commentaire et une scène, et pouvoir zoomer tout objet posé. Le relevé du jour montrait trois choses :
+- un commentaire ne recevait que le texte ;
+- le lecteur de scène peignait 🖼️ pour un sticker décrit par son seul `templateId` ;
+- le studio bornait l'échelle d'un objet de 0,3 à 4 alors qu'iOS ne la plafonne pas.
+
+**La décision.**
+- **Un sticker part toujours avec son gabarit** (`MessageSticker` : `templateId`, valeurs, emoji de repli), en message comme en commentaire (`comment-composer.tsx`, `comment-composer-tools.tsx`). L'image jointe n'est que le repli d'un client qui ne connaît pas le gabarit.
+- **Le catalogue se charge à la demande, dans la langue du lecteur** (`lib/stickers/catalogue.ts`, sept langues, `richerStickerIndex` garde l'index le plus riche déjà lu). Les favoris acceptent tout sticker : catalogue, packs et Mee (`lib/stickers/favorites.ts`).
+- **Coller un lien `meeshy-sticker:` SEUL envoie le sticker**, dans la feuille, le champ d'un message (`components/composer-paste.ts`, sorti de `composer.tsx`) et celui d'un commentaire. La décision est synchrone, l'image arrive ensuite (`lib/stickers/copied-sticker.ts`). Une phrase qui contient un lien reste du texte.
+- **La scène peint un sticker par la cascade de la bulle** (`lib/canvas/sticker-rendition.ts`, `components/scene-sticker-art.tsx`) : le vecteur du catalogue ou le moteur Mee d'abord, puis l'image jointe, puis l'emoji du gabarit, puis le glyphe générique. Ce qui est grand reste net, parce qu'on redessine depuis le vecteur.
+- **La taille d'un objet posé suit la loi partagée** `packages/shared/utils/scene-object-scale.ts` (décision `packages/shared/decisions/2026-12-08-la-taille-d-un-objet-pose-sur-une-scene-suit-une-loi-partagee-sans-plafond-22967.md`). `lib/stories/studio-pose.ts` n'a plus de plafond. `committedPose` applique le plancher selon le côté de l'objet (`lib/stories/studio-object-side.ts`), et le fond garde son cadrage de 0,3 à 4.
+
+**Ce qui reste.** Le studio n'a pas encore de porte d'ajout commune avec la barre de saisie : #23033, puis l'objet sticker du studio (#9081). Le zoom à la lecture : #23000.
+
+**Preuve.** Témoins `composer-catalogue-stickers.test.tsx`, `lib/stickers/catalogue.test.ts`, les témoins du collage, de la cascade de rendu et de la pose ; `packages/shared/__tests__/scene-object-scale.test.ts` rejoue les vecteurs partagés.

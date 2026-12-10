@@ -27,6 +27,7 @@ struct ConversationComposerCore: View {
         ComposerAudioHost(recorder: recorder) { isRecording, recordingDuration, audioLevels in
             ComposerTextHost(model: composerText) { textBinding in
                 bar(textBinding, isRecording, recordingDuration, audioLevels)
+                    .modifier(ComposerBarHostDeclaration(host: .conversation)) // SwiftUI lève la barre : le panneau tient la place du clavier
             }
             .meeshyMotion(.rise, value: animationKeys)
             .adaptiveOnChange(of: replyToId, initial: true) { _, replyToId in
@@ -135,14 +136,15 @@ struct ConversationComposerPickers: ViewModifier {
                 return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
                                                                   onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
             case .meeshy:
-                return ComposerBarSlot.erase(SourcesSheet(
-                    onPick: { onFileImport(.success($0)) },
+                return ComposerBarSlot.erase(SourcesSheet(onPick: { onFileImport(.success($0)) }))
+            case .kernel:
+                return ComposerBarSlot.erase(MyKernelPage(
                     onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
             case .poll:
                 return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
             case .location:
                 return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) })
-            case .recents, .gallery, .files, .stickers, .emoji: return nil
+            case .recents, .gallery, .stickers, .emoji: return nil
             }
         }, onContact: onContact, served: ComposerDrawerInlinePages.conversationTabs)
     }

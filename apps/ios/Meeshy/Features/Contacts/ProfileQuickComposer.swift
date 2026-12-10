@@ -94,7 +94,7 @@ struct ProfileQuickComposer: View {
             hideEffects: true,
             externalAttachments: model.pieces.map(\.composerAttachment),
             onRemoveExternalAttachment: { model.remove(id: $0) }
-        )
+        ).modifier(ComposerBarHostDeclaration(host: .profileQuick))
         .accessibilityIdentifier("profile.compose.bar")
     }
 

@@ -18,8 +18,8 @@ struct ComposerDrawerInlinePages {
     /// Ce que devient une carte de contact : la section Contacts de Récents
     /// la rejoint sans repasser par l'onglet (#22446). `nil`, pas de section.
     var onContact: ((CNContact) -> Void)?
-    /// Les onglets que l'hôte sert en ligne. L'onglet Meeshy n'existe que
-    /// servi ici : la feuille « Sources » qui le doublait est retirée (#22456).
+    /// Les onglets que l'hôte sert en ligne. L'espace Meeshy et le Kernel
+    /// n'existent que servis ici : la feuille « Sources » est retirée (#22456).
     var served: Set<ComposerDrawerTab> = []
 
     func serves(_ tab: ComposerDrawerTab) -> Bool { served.contains(tab) }
@@ -27,12 +27,12 @@ struct ComposerDrawerInlinePages {
     /// Les onglets que la conversation sert EN LIGNE. Sondage et Position y
     /// sont depuis que leurs champs font céder le panneau au clavier
     /// (`composerPanelFieldFocus`, écran P5, #22112, #22785).
-    nonisolated static let conversationTabs: Set<ComposerDrawerTab> = [.contact, .meeshy, .poll, .location]
+    nonisolated static let conversationTabs: Set<ComposerDrawerTab> = [.contact, .meeshy, .kernel, .poll, .location]
 }
 
 /// Ce que montre la page d'un onglet : son propre contenu (Récents, Stickers,
 /// Emoji ; la Galerie quand elle porte la grille des médias, Récents étant en
-/// sections, #22446 ; les Fichiers quand l'hôte les reçoit, #22447), la vue que l'hôte sert en ligne, ou à défaut sa porte (#22694).
+/// sections, #22446 ; Meeshy quand l'hôte reçoit les fichiers, #22447, #23087), la vue que l'hôte sert en ligne, ou à défaut sa porte (#22694).
 nonisolated enum ComposerDrawerPageRoute: Equatable, Sendable {
     case content
     case inline
@@ -43,8 +43,8 @@ nonisolated enum ComposerDrawerPageRoute: Equatable, Sendable {
         switch tab {
         case .recents, .stickers, .emoji: return .content
         case .gallery where galleryIsGrid: return .content
-        case .files where filesServed: return .content
-        case .gallery, .files, .poll, .location, .contact, .meeshy: return servedInline ? .inline : .door
+        case .meeshy where filesServed: return .content
+        case .gallery, .meeshy, .poll, .location, .contact, .kernel: return servedInline ? .inline : .door
         }
     }
 

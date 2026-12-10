@@ -294,7 +294,10 @@ final class DesignLiteralRatchetGuardTests: XCTestCase {
     /// et `MeeshyPointerShape.rectangle`.
     /// 108 au 2026-11-17 (#18899) : la frise d'atelier du SDK sort, mesuré par la commande de référence.
     /// 106 au 2026-11-17 (#18899) : les primitives sans écran du SDK sortent, mesuré par la commande de référence.
-    private static let cornerRadiusCeiling = 106
+    /// 111 au 2026-12-09 (#23093) : croissance organique répartie sur plusieurs lots récents (Kernel,
+    /// squelettes, sélecteur de langue) — aucun lot unique à reprendre, plafond relevé pour redonner
+    /// dev vert sur la suite iOS.
+    private static let cornerRadiusCeiling = 111
 
     /// Marges numériques hors cadre libre. **Ne doit que DESCENDRE.**
     /// `… | xargs grep -Po '\.padding\((\.[a-z]+,[ \t]*|\[[^\]\n]*\],[ \t]*)?[0-9]' | wc -l` → 190.

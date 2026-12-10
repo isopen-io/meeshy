@@ -2,27 +2,24 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Ce que l'hôte sert de l'onglet Fichiers** (#22447, écran P3) : le filtre tenu par le panneau, les fichiers
-/// déjà passés par Meeshy, et l'ingestion qui reçoit le fichier choisi (la même voie qu'un dépôt ou un collage).
+/// **Ce que l'hôte sert des fichiers de l'onglet Meeshy** (#22447, #23087, écran P3) : les fichiers déjà passés
+/// par Meeshy, et l'ingestion qui reçoit le fichier choisi (la même voie qu'un dépôt ou un collage). La puce
+/// montrée est celle de l'onglet (`ComposerMeeshyWiring`).
 struct ComposerFilesWiring {
-    var filter: ComposerFilesFilter
-    var onFilter: (ComposerFilesFilter) -> Void
     let model: ComposerRecentFilesModel
     let attach: ([ComposerIngest]) -> Void
     var me: String?
 }
 
 extension ComposerFilesWiring {
-    /// **Ce que la barre sert** : l'onglet Fichiers en ligne quand son hôte reçoit les fichiers (`onIngest`, la voie
-    /// d'un dépôt, qui garde la règle de l'invité) et que la graine offre les fichiers ; sinon l'onglet garde sa porte.
+    /// **Ce que la barre sert** : les fichiers en ligne quand l'hôte les reçoit (`onIngest`, la voie d'un dépôt,
+    /// qui garde la règle de l'invité) et que la graine offre les fichiers.
     @MainActor
     static func bar(offer: ComposerAttachmentOffer, model: ComposerRecentFilesModel,
-                    selection: Binding<ComposerDrawerSelection>, onIngest: (([ComposerIngest]) -> Void)?,
+                    onIngest: (([ComposerIngest]) -> Void)?,
                     onInteraction: (() -> Void)?, me: String? = AuthManager.shared.currentUser?.id) -> ComposerFilesWiring? {
         guard offer.file, let onIngest else { return nil }
-        return ComposerFilesWiring(filter: selection.wrappedValue.filesFilter,
-                                   onFilter: { selection.wrappedValue.filesFilter = $0 },
-                                   model: model,
+        return ComposerFilesWiring(model: model,
                                    attach: { onInteraction?(); onIngest($0) },
                                    me: me)
     }
@@ -40,10 +37,10 @@ final class ComposerRecentFilesModel: ObservableObject {
     @Published private(set) var isLoaded = false
     @Published private(set) var preparing: String?
 
-    private let read: @Sendable () async -> [ShareableFileAttachment]
+    private let read: @concurrent @Sendable () async -> [ShareableFileAttachment]
     private var gone: Set<String> = []
 
-    init(read: @escaping @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead) {
+    init(read: @escaping @concurrent @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead) {
         self.read = read
     }
 
@@ -72,7 +69,7 @@ final class ComposerRecentFilesModel: ObservableObject {
         }
     }
 
-    nonisolated static let liveRead: @Sendable () async -> [ShareableFileAttachment] = {
+    nonisolated static let liveRead: @concurrent @Sendable () async -> [ShareableFileAttachment] = {
         await read(DependencyContainer.shared.messagePersistence)
     }
 
@@ -172,20 +169,27 @@ nonisolated enum ComposerFileAddress {
     }
 }
 
-/// La copie locale d'un fichier déjà passé par Meeshy : celle du cache audio quand elle existe, sinon téléchargée
-/// depuis une adresse fraîche. Le fichier rendu est dans notre conteneur, sous son nom d'origine ; l'ingestion en
-/// devient propriétaire.
+/// La copie locale d'un fichier déjà passé par Meeshy : celle que l'appareil a déjà (étagère `MeeshyFileShelf` :
+/// documents gardés, sons, vidéos et images des caches médias, #23119), sinon téléchargée depuis une adresse fraîche,
+/// et gardée pour la fois suivante. Le fichier rendu est dans notre conteneur, sous son nom d'origine ; l'ingestion
+/// en devient propriétaire.
 nonisolated enum ComposerFileCopier {
     static func copy(_ file: ShareableFileAttachment,
+                     shelf: MeeshyFileShelf? = nil,
+                     owner: String? = nil,
                      ask: (String) async -> ComposerFileAddressAnswer = { await ComposerFileAddress.ask($0) }) async throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("composer-files", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let destination = folder.appendingPathComponent(safeName(file.name))
-        if file.kind == .audio, let cached = await CacheCoordinator.shared.audio.localFileURL(for: file.fileUrl) {
-            try FileManager.default.copyItem(at: cached, to: destination)
-            return destination
+        let resolvedShelf: MeeshyFileShelf
+        if let shelf { resolvedShelf = shelf } else { resolvedShelf = await MeeshyFileShelf.current() }
+        let reader: String?
+        if let owner { reader = owner } else { reader = await MainActor.run { AuthManager.shared.currentUser?.id } }
+        let addresses = shelfAddresses(of: file)
+        if let kept = await resolvedShelf.handOver(addresses, mimeType: file.mimeType, owner: reader, to: destination) {
+            return kept
         }
         let address = try await ComposerFileAddress.resolve(file, ask: ask)
         guard let remote = MeeshyDownloadOrigin.url(for: address) else { throw URLError(.badURL) }
@@ -193,8 +197,16 @@ nonisolated enum ComposerFileCopier {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ComposerFileAddress.goneStatuses.contains(http.statusCode) ? ComposerFilePickFailure.gone : ComposerFilePickFailure.unreachable
         }
+        await resolvedShelf.keep(downloaded, address: addresses[0], mimeType: file.mimeType, owner: reader)
         try FileManager.default.moveItem(at: downloaded, to: destination)
         return destination
+    }
+
+    /// Les adresses sous lesquelles l'appareil a pu garder ce fichier : son identifiant (stable, même quand
+    /// l'adresse servie change), puis l'adresse servie, telle quelle et résolue.
+    static func shelfAddresses(of file: ShareableFileAttachment) -> [String] {
+        [AttachmentsEndpoint.byAttachmentId(attachmentId: file.attachmentId).path, file.fileUrl,
+         MeeshyConfig.resolveMediaURL(file.fileUrl)?.absoluteString].compactMap { $0 }
     }
 
     static func safeName(_ name: String) -> String {
@@ -208,30 +220,37 @@ nonisolated enum ComposerFileCopier {
 /// ouvert pour le suivant. Rien encore : « Parcourir… » ouvre l'app Fichiers.
 struct ComposerFilesPage: View {
     let wiring: ComposerFilesWiring
+    let filter: ComposerFilesFilter
     var tint: Color = MeeshyColors.brandPrimary
     let onBrowse: () -> Void
 
     @ObservedObject private var model: ComposerRecentFilesModel
+    /// « Ajouter au Kernel » à l'appui long (#23117) : la copie locale se range selon son type, puis s'efface.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
-    init(wiring: ComposerFilesWiring, tint: Color = MeeshyColors.brandPrimary, onBrowse: @escaping () -> Void) {
+    init(wiring: ComposerFilesWiring, filter: ComposerFilesFilter, tint: Color = MeeshyColors.brandPrimary,
+         onBrowse: @escaping () -> Void) {
         self.wiring = wiring
+        self.filter = filter
         self.tint = tint
         self.onBrowse = onBrowse
         _model = ObservedObject(wrappedValue: wiring.model)
     }
 
     var body: some View {
-        content.task { await model.load() }
+        content
+            .task { await model.load() }
+            .mediaSaveFlow(kernelKeep)
     }
 
     @ViewBuilder
     private var content: some View {
-        let shown = ComposerFilesShelf.shown(model.files, filter: wiring.filter)
+        let shown = ComposerFilesShelf.shown(model.files, filter: filter)
         if model.isLoaded, shown.isEmpty {
             ScrollView(.vertical, showsIndicators: false) {
                 MeeshyStateBlock(
                     kind: .empty,
-                    title: wiring.filter == .recents
+                    title: filter == .recents
                         ? String(localized: "composer.files.empty", defaultValue: "Aucun fichier passé par Meeshy", bundle: .main)
                         : String(localized: "composer.files.emptyType", defaultValue: "Aucun fichier de ce type", bundle: .main),
                     primary: MeeshyStateBlockAction(title: ComposerFilesFilter.browseLabel, systemImage: "folder") { onBrowse() },
@@ -245,6 +264,7 @@ struct ComposerFilesPage: View {
 
     private func list(_ shown: [ShareableFileAttachment]) -> some View {
         let marks = ComposerFilesShelf.marks(for: shown)
+        let offered = KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: MeeshySpacing.sm) {
@@ -253,6 +273,7 @@ struct ComposerFilesPage: View {
                                         meta: ComposerFileMeta.text(for: file, me: wiring.me),
                                         tone: ComposerFileRow.tone(for: file),
                                         isPreparing: model.preparing == file.attachmentId) { pick(file) }
+                            .contextMenu { KernelKeepMenuButton(action: offered ? { keep(file) } : nil) }
                             .id(file.attachmentId)
                     }
                 }
@@ -271,6 +292,18 @@ struct ComposerFilesPage: View {
                 }, tint: tint)
                 .padding(.vertical, MeeshySpacing.sm)
             }
+        }
+    }
+
+    /// La copie que poserait « joindre » (cache audio d'abord, sinon une adresse fraîche), gardée puis effacée avec
+    /// son dossier.
+    private func keep(_ file: ShareableFileAttachment) {
+        HapticFeedback.light()
+        Task {
+            await kernelKeep.keepInKernel(fetching: {
+                guard let url = try? await ComposerFileCopier.copy(file) else { return nil }
+                return KernelLocalFile(url: url, name: file.name, mimeType: file.mimeType)
+            }, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
         }
     }
 

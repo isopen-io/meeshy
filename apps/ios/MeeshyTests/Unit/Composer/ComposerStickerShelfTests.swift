@@ -3,11 +3,11 @@ import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
-/// **Écran 11 de la planche de la barre** (`vues/PanneauStickers.png`,
-/// décision 4 du 2026-12-06) : l'onglet Stickers du panneau s'ouvre sur ses
-/// filtres « Suggérés · Récents · Favoris · <intentions> », « Suggérés » actif
-/// quand le texte appelle un sticker, une section « Suggérés pour « mot » »,
-/// et le sticker de la barre encadré.
+/// **Écran 11 de la planche de la barre, vue à plat** (#23116, #23097) :
+/// l'onglet Stickers du panneau porte EN HAUT « Suggérés · Favoris · Récents ·
+/// Normal · Instant · Duo », « Suggérés » actif quand le texte appelle un
+/// sticker, une section « Suggérés pour « mot » », et le sticker de la barre
+/// mis en valeur. Plus de puce « Tous » ni de feuille derrière elle.
 @MainActor
 final class ComposerStickerShelfTests: XCTestCase {
 
@@ -20,84 +20,80 @@ final class ComposerStickerShelfTests: XCTestCase {
          sticker("danse", "💃", .fete), sticker("rose", "🌹", .amour), sticker("bisou", "😘", .amour)]
     }
 
-    private let order: [MeeSticker.Intent] = [.bonjour, .amour, .fete]
-
-    private func shelf(_ text: String, recents: [StickerUsageEntry] = [], favorites: [StickerUsageEntry] = [])
-        -> [ComposerStickerShelf.Section] {
-        ComposerStickerShelf.sections(reading: ComposerTextReading(text: text), recents: recents, favorites: favorites,
-                                      catalog: catalog, intentOrder: order)
+    private func suggested(_ text: String) -> ComposerStickerShelf.Suggested? {
+        ComposerStickerShelf.suggested(reading: ComposerTextReading(text: text), catalog: catalog)
     }
 
-    func test_sections_texteAnniversaire_suggeresEnTete_avecLeMotEtLeGateauDAbord() throws {
-        let first = try XCTUnwrap(shelf("Bon anniversaire Awa !").first)
-        XCTAssertEqual(first.filter, .suggested)
-        XCTAssertEqual(first.word, "anniversaire")
-        XCTAssertEqual(first.stickers.first?.id, "gateau")
-        XCTAssertTrue(first.stickers.map(\.id).contains("fete"))
+    func test_suggested_texteAnniversaire_leMotEtLeGateauDAbord() throws {
+        let served = try XCTUnwrap(suggested("Bon anniversaire Awa !"))
+        XCTAssertEqual(served.word, "anniversaire")
+        XCTAssertEqual(served.stickers.first?.id, "gateau")
+        XCTAssertTrue(served.stickers.map(\.id).contains("fete"))
     }
 
     /// La section se complète des voisins d'intention : la grille n'est pas une case seule.
-    func test_sections_suggeres_completesParLIntentionDuSticker_sansDoublon() throws {
-        let suggested = try XCTUnwrap(shelf("anniversaire").first { $0.filter == .suggested })
-        XCTAssertEqual(Set(suggested.stickers.map(\.id)), ["gateau", "fete", "danse"])
-        XCTAssertEqual(suggested.stickers.count, Set(suggested.stickers.map(\.id)).count)
+    func test_suggested_completesParLIntentionDuSticker_sansDoublon() throws {
+        let served = try XCTUnwrap(suggested("anniversaire"))
+        XCTAssertEqual(Set(served.stickers.map(\.id)), ["gateau", "fete", "danse"])
+        XCTAssertEqual(served.stickers.count, Set(served.stickers.map(\.id)).count)
     }
 
-    func test_sections_sansTexteQuiAppelle_aucunFiltreSuggeres() {
-        XCTAssertFalse(shelf("xqzw").contains { $0.filter == .suggested }, "un filtre vide est absent, jamais grisé")
-        XCTAssertFalse(shelf("").contains { $0.filter == .suggested })
+    func test_suggested_sansTexteQuiAppelle_aucunePuceSuggeres() {
+        XCTAssertNil(suggested("xqzw"))
+        XCTAssertNil(suggested(""))
+        XCTAssertFalse(ComposerStickerShelf.chips(suggested: nil, recents: [], favorites: []).contains(.suggested),
+                       "une puce vide est absente, jamais grisée")
     }
 
-    func test_sections_ordre_suggeresRecentsFavorisPuisIntentions() {
-        let filters = shelf("anniversaire", recents: [.mee(catalog[4])], favorites: [.mee(catalog[0])]).map(\.filter)
-        XCTAssertEqual(filters, [.suggested, .recents, .favorites, .intent(.bonjour), .intent(.amour), .intent(.fete)])
+    func test_chips_ordre_suggeresFavorisRecentsPuisLesTroisTypes_sansTous() throws {
+        let chips = ComposerStickerShelf.chips(suggested: try XCTUnwrap(suggested("anniversaire")),
+                                               recents: [.mee(catalog[4])], favorites: [.mee(catalog[0])])
+        XCTAssertEqual(chips, [.suggested, .favorites, .recents, .normal, .instant, .duo])
     }
 
-    func test_sections_recentsEtFavoris_seulementLesMee_duCatalogue() throws {
-        let sections = shelf("", recents: [.emoji("🔥"), StickerUsageEntry(kind: .mee, value: "disparu"), .mee(catalog[4])])
-        let recents = try XCTUnwrap(sections.first { $0.filter == .recents })
-        XCTAssertEqual(recents.stickers.map(\.id), ["rose"])
-        XCTAssertFalse(sections.contains { $0.filter == .favorites })
-    }
+    // MARK: - La puce active à l'ouverture
 
-    func test_filters_finissentParTous_quiGardeLaFeuilleComplete() {
-        XCTAssertEqual(ComposerStickerShelf.filters(shelf("anniversaire")).last, .all,
-                       "packs, gabarits, recherche et boutique restent joignables dans le panneau")
-    }
-
-    // MARK: - Le filtre actif à l'ouverture
-
-    func test_opening_stickerTireDuTexte_ouvreSurSuggeres() {
+    func test_opening_stickerTireDuTexte_ouvreSurSuggeres_leStickerMisEnValeur() throws {
         let reading = ComposerTextReading(text: "anniversaire")
-        let pick = ComposerStickerSuggestion.pick(reading: reading, recents: [], catalog: catalog)
-        XCTAssertEqual(ComposerStickerShelf.opening(for: pick, sections: shelf("anniversaire")), .suggested)
+        let pick = ComposerStickerSuggestion.pick(reading: reading, recents: [], catalog: MeeStickerCatalog.all)
+        XCTAssertEqual(pick?.fromText, true)
+        let state = ComposerStickerDrawerState(reading: reading, pick: pick, chosen: nil) { _ in }
+        XCTAssertEqual(state.chip, .suggested)
+        let host = state.host(accent: .red)
+        XCTAssertEqual(host.chip, .suggested)
+        XCTAssertEqual(host.highlighted, try XCTUnwrap(pick.map { StickerShelfItem.mee($0.sticker).id }))
+        XCTAssertTrue(host.suggested.map(\.id).contains(try XCTUnwrap(host.highlighted)),
+                      "le sticker de la barre est dans la section qui s'ouvre (#23097)")
     }
 
     func test_opening_stickerRecent_ouvreSurRecents() {
         let recents: [StickerUsageEntry] = [.mee(catalog[4])]
         let pick = ComposerStickerSuggestion.pick(reading: ComposerTextReading(text: ""), recents: recents, catalog: catalog)
-        XCTAssertEqual(ComposerStickerShelf.opening(for: pick, sections: shelf("", recents: recents)), .recents)
+        let chips = ComposerStickerShelf.chips(suggested: nil, recents: recents, favorites: [])
+        XCTAssertEqual(ComposerStickerShelf.opening(for: pick, chips: chips), .recents)
     }
 
-    func test_opening_sansRien_premiereIntention() {
-        XCTAssertEqual(ComposerStickerShelf.opening(for: nil, sections: shelf("")), .intent(.bonjour))
+    func test_opening_sansRien_premierType() {
+        let chips = ComposerStickerShelf.chips(suggested: nil, recents: [], favorites: [])
+        XCTAssertEqual(ComposerStickerShelf.opening(for: nil, chips: chips), .normal)
     }
 
-    func test_filterKey_allerRetour() {
-        let all: [ComposerStickerShelf.Filter] = [.suggested, .recents, .favorites, .intent(.coupDeMou), .all]
-        XCTAssertEqual(all.map { ComposerStickerShelf.Filter(key: $0.key) }, all)
+    /// La puce touchée en haut du panneau revient à l'état par sa clé.
+    func test_filters_laPuceTouchee_revientParSaCle() throws {
+        var chosen: StickerFlatChip?
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil) { chosen = $0 }
+        XCTAssertEqual(state.filters.chips.map(\.id), state.chips.map(\.rawValue))
+        state.choose(StickerFlatChip(rawValue: StickerFlatChip.instant.rawValue))
+        XCTAssertEqual(chosen, .instant)
     }
 
-    /// Le vrai catalogue : « anniversaire » ouvre une section pleine (écran 11, quatre colonnes au moins une rangée).
-    func test_sections_catalogueReel_anniversaire_auMoinsUneRangee() throws {
-        let sections = ComposerStickerShelf.sections(reading: ComposerTextReading(text: "Bon anniv Awa"), recents: [],
-                                                     favorites: [], catalog: MeeStickerCatalog.all,
-                                                     intentOrder: MeeStickerCatalog.intentOrder)
-        let suggested = try XCTUnwrap(sections.first)
-        XCTAssertEqual(suggested.filter, .suggested)
-        XCTAssertEqual(suggested.stickers.first?.emoji, "🎂")
-        XCTAssertGreaterThanOrEqual(suggested.stickers.count, ComposerStickerShelf.columns)
-        XCTAssertLessThanOrEqual(suggested.stickers.count, ComposerStickerShelf.suggestedLimit)
+    /// Le vrai catalogue : « anniversaire » ouvre une section pleine (écran 11, au moins une rangée).
+    func test_suggested_catalogueReel_anniversaire_auMoinsUneRangee() throws {
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: ComposerTextReading(text: "Bon anniv Awa"),
+                                                                  catalog: MeeStickerCatalog.all))
+        XCTAssertEqual(served.stickers.first?.emoji, "🎂")
+        XCTAssertGreaterThanOrEqual(served.stickers.count, 4)
+        XCTAssertLessThanOrEqual(served.stickers.count, ComposerStickerShelf.suggestedLimit)
     }
 }
 
@@ -150,10 +146,27 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboardShown: false), [])
     }
 
+    func test_barSends_keyboardHiddenWithContent_theBarCarriesTheSend() {
+        XCTAssertTrue(ComposerTrailingSlot.barSends(items: [.send], fieldFocused: false))
+        XCTAssertTrue(ComposerTrailingSlot.barSends(items: [.saveEdit], fieldFocused: false))
+    }
+
+    func test_barSends_onlyASticker_andNoFocus_theBarDoesNotSend() {
+        XCTAssertFalse(ComposerTrailingSlot.barSends(items: [.sticker], fieldFocused: false))
+        XCTAssertFalse(ComposerTrailingSlot.barSends(items: [], fieldFocused: false))
+    }
+
+    func test_barSends_fieldFocused_theKeyboardCarriesTheSend_evenBesideASticker() {
+        XCTAssertTrue(ComposerTrailingSlot.barSends(items: [.sticker], fieldFocused: true),
+                      "le panneau qui attend le clavier ne fait pas reparaître « Envoyer » le temps de la montée")
+    }
+
     func test_laRangee_poseLeBoutonEnvoyerDeLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
-        XCTAssertTrue(layout.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
+        XCTAssertTrue(layout.contains("items: trailingItems"), "la rangée pose les éléments de la règle")
+        let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
+        XCTAssertTrue(send.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
@@ -208,7 +221,9 @@ final class ComposerTrailingSlotTests: XCTestCase {
 
     func test_laRangee_poseSesBoutonsParLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
-        XCTAssertTrue(layout.contains("ComposerTrailingSlot.items("), "la rangée lit la place du sticker dans la règle testée")
+        let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
+        XCTAssertTrue(layout.contains("items: trailingItems") && send.contains("ComposerTrailingSlot.items("),
+                      "la rangée lit la place du sticker dans la règle testée")
         XCTAssertTrue(layout.contains(".task(id: stickerKey)"), "la clé du recalcul porte l'offre et les récents")
         XCTAssertEqual(layout.components(separatedBy: "stickerSuggestion").count - 1, 1,
                        "la suggestion se lit UNE fois par passe de la rangée")

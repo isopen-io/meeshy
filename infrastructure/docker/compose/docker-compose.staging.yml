@@ -510,12 +510,10 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:-noreply@meeshy.me}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Meeshy Staging}
       - BREVO_API_KEY=${BREVO_API_KEY:-}
-      # Recherche de GIF (#22996) : sans clé, /api/v1/gifs répond 503 GIFS_UNAVAILABLE.
-      # DÉPRÉCIÉE avec le relais /gifs (#22989), retrait #23011 : se retire quand plus aucun client ne l'appelle.
-      - KLIPY_API_KEY=${KLIPY_API_KEY:-}
       # Cles des services tiers que le CLIENT appelle lui-meme, une par plateforme,
       # DISTRIBUEES par GET /api/v1/integrations (#22989) : une rotation ici atteint tous
-      # les clients livres. Absente : la fonction disparait de ce client.
+      # les clients livres. Absente : la fonction disparait de ce client. Aucune cle sans
+      # plateforme : le relais /gifs, deprecie (#23011), lit KLIPY_WEB_API_KEY.
       - KLIPY_IOS_API_KEY=${KLIPY_IOS_API_KEY:-}
       - KLIPY_WEB_API_KEY=${KLIPY_WEB_API_KEY:-}
       - KLIPY_ANDROID_API_KEY=${KLIPY_ANDROID_API_KEY:-}

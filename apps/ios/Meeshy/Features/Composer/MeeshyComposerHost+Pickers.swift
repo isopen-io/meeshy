@@ -199,15 +199,13 @@ extension MeeshyComposerHost {
             HapticFeedback.light()
             return
         }
-        guard case .packItem(_, let item) = choice,
+        guard let poseLater = SceneStickerPose.deferredPose(of: choice),
               let ajout = beginSceneIntake(.sticker, total: 1, foundsScene: false,
                                            retry: { poseStickerChoice(choice, replacing: ancien) }) else { return }
         sceneIntakeTask = Task { @MainActor in
-            let loaded = await StickerPackItemImages.load(item)
+            let id = await poseLater(viewModel)
             guard sceneIntakeIsCurrent(ajout) else { return }
-            guard let loaded, let id = SceneStickerPose.posePackSticker(loaded, on: viewModel) else {
-                return failSceneIntake(ajout)
-            }
+            guard let id else { return failSceneIntake(ajout) }
             finishSceneIntake(ajout)
             if !sceneSelectionRelay.replaceModifiedSticker(ancien, with: id) { sceneSelectionRelay.selectSceneItem(id) }
             HapticFeedback.light()

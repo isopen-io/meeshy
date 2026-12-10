@@ -52,10 +52,15 @@ nonisolated struct ComposerIntent: Equatable {
     /// (`ComposerDocumentOpening.of(inCommunity:)`).
     let communityId: String?
 
-    init(origin: ComposerOrigin, opening: ComposerFormat? = nil, communityId: String? = nil) {
+    /// **Le studio s'ouvre caméra armée** (#23013) — « Composer » y a posé une
+    /// carte Imager, et c'est la photo prise qui deviendra le fond.
+    let armsCameraOnOpen: Bool
+
+    init(origin: ComposerOrigin, opening: ComposerFormat? = nil, communityId: String? = nil, armsCameraOnOpen: Bool = false) {
         self.origin = origin
         self.opening = opening
         self.communityId = communityId
+        self.armsCameraOnOpen = armsCameraOnOpen
     }
 
     /// La porte de l'onglet Publications d'une communauté (#21455) : le composer

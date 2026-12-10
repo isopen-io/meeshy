@@ -85,11 +85,12 @@ public nonisolated struct StickerUsageEntry: Codable, Hashable, Identifiable, Se
 }
 
 extension StickerUsageEntry {
-    /// **Ce que les onglets Récents et Favoris de la FEUILLE savent dessiner.** Un sticker du catalogue Meeshy
-    /// se relit dans le panneau de l'app, pas ici ; un Mee, seulement là où l'hôte les sert. Sans ce tri, une
-    /// liste faite de ces seules entrées rendrait un onglet blanc au lieu de son état vide.
-    nonisolated static func drawnBySheet(_ entries: [StickerUsageEntry], hasMee: Bool) -> [StickerUsageEntry] {
-        entries.filter { $0.kind != .catalogue && (hasMee || $0.kind != .mee) }
+    /// **Ce que les puces Récents et Favoris de la vue savent dessiner.** Un sticker du catalogue Meeshy,
+    /// seulement là où l'hôte sert le catalogue (#23116) ; un Mee, seulement là où l'hôte les sert. Sans ce tri,
+    /// une liste faite de ces seules entrées rendrait une puce blanche au lieu de son état vide.
+    nonisolated static func drawnBySheet(_ entries: [StickerUsageEntry], hasMee: Bool,
+                                         hasCatalogue: Bool = false) -> [StickerUsageEntry] {
+        entries.filter { (hasCatalogue || $0.kind != .catalogue) && (hasMee || $0.kind != .mee) }
     }
 }
 

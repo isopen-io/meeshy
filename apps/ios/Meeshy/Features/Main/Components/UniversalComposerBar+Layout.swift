@@ -44,6 +44,10 @@ extension UniversalComposerBar {
         }
         // Le fil cache le panneau comme le clavier (`KeyboardFirstScrollGate`).
         .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
+        .modifier(ComposerPanelKeyboardEvents(
+            holdsSpace: ComposerPanelArrival.holdsKeyboardSpace(open: showAttachOptions, fieldFocused: panelFieldFocused, margin: keyboardMargin),
+            yieldsToHost: panelYieldsToHost, onWillShow: { panelKeyboard.keyboardWillShow { setPanel(open: false, arrival: $0) } },
+            onDidShow: keyboardArrivesForPanel))
         .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
             if showAttachOptions { closeAttachMenu() }
         }
@@ -81,27 +85,14 @@ extension UniversalComposerBar {
                             attachButton
                         }
 
-                        // Center: text field. While the carousel is up, an overlay intercepts taps to bring
-                        // the keyboard back (the field isn't focused then). When the keyboard is already up
-                        // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
+                        // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
                         textInputField
-                            .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
-                                if mentionSource != nil { ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
-                            }
-                            .overlay {
-                                if showAttachOptions {
-                                    Color.clear
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { focusTextField() }
-                                }
-                            }
 
                         // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
                         ComposerTrailingActions(
-                            items: ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
-                                                              isEditing: isEditMode && hasText, canSend: hasContent, keyboardShown: isFocused),
+                            items: trailingItems,
                             sticker: shownSticker, tint: servedAccent, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
-                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: handleSend)
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: sendFromTrailingSlot)
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)
                     // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
@@ -138,25 +129,25 @@ extension UniversalComposerBar {
                               mentions: mentionSource, emojisAtRest: emojiBandAtRest, engaged: isFocused || hasText,
                               onInsertEmoji: insertAtCaret) { toolOptions }
 
-            if !effectiveIsRecording {
+            if ComposerToolbarRowLaw.shows(recording: effectiveIsRecording, panelOpen: showAttachOptions) {
                 topToolbar
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.top, MeeshySpacing.xsPlus)
                     .padding(.bottom, MeeshySpacing.xxs)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
 
-            // Pendant la prise, la barre d'outils s'efface ; un hôte qui le
-            // demande garde son ⌄ seul, tout à droite (#9893).
-            if let fold = resolvedFoldControl,
-               ComposerFoldPlacement.rowDuringRecording(isRecording: effectiveIsRecording,
-                                                        survivesRecording: fold.survivesRecording) {
-                HStack {
-                    Spacer(minLength: 0)
-                    foldButton(fold)
+            let survivors = ComposerToolbarRowLaw.survivors( // décision 19, #9893
+                recording: effectiveIsRecording, panelOpen: showAttachOptions, hasCounter: characterBudget.label != nil,
+                offersFold: resolvedFoldControl != nil, foldSurvivesRecording: resolvedFoldControl?.survivesRecording ?? false,
+                foldSurvivesPanel: resolvedFoldControl?.survivesPanel ?? false)
+            if !survivors.isEmpty {
+                ComposerToolbarSurvivorRow(survivors: survivors, budget: characterBudget, mutedColor: mutedColor) {
+                    if let fold = resolvedFoldControl { foldButton(fold) }
                 }
                 .padding(.horizontal, MeeshySpacing.sm)
                 .padding(.top, MeeshySpacing.xsPlus)
+                .padding(.bottom, MeeshySpacing.xxs)
                 .transition(.opacity)
             }
 
@@ -177,19 +168,20 @@ extension UniversalComposerBar {
                 let detents = attachmentPanelDetents
                 attachmentCarouselPanel
                     .modifier(ComposerPanelKeyboardSizedFrame(keyboard: ownKeyboard.observer(host: hostKeyboard), drag: panelDrag, detent: panelDetent,
-                                                              detents: detents, libraryExpansion: libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
+                                                              detents: detents, libraryExpansion: panelLanding ?? libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
                                                               fieldFocused: panelFieldFocused, safeAreaBottom: hostInsets.bottom))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
         .meeshyMotion(.rise, value: showEphemeralPicker)
         .meeshyMotion(.rise, value: dominantProtection)
         .meeshyMotion(.rise, value: showPermanentEffectsPicker)
         .meeshyMotion(.rise, value: showEffectsPanel)
-        .meeshyMotion(.rise, value: showAttachOptions)
+        .meeshyMotion(.rise, value: ComposerPanelArrival.motionKey(open: showAttachOptions, arrival: panelArrival))
         .meeshyMotion(.rise, value: allAttachments.count)
         .meeshyMotion(.rise, value: effectiveIsRecording)
         .adaptiveOnChange(of: attachments.count) { _, _ in notifyContentChange() }
@@ -231,11 +223,7 @@ extension UniversalComposerBar {
             if focused {
                 onAnyInteraction?()
             }
-            if focused && showAttachOptions {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showAttachOptions = false
-                }
-            }
+            if focused && showAttachOptions { panelMeetsFocusedField() }
             onFocusChange?(focused)
         }
         .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
