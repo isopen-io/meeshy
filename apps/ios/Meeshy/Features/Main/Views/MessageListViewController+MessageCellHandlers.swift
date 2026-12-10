@@ -34,8 +34,7 @@ struct MessageCellCallbacks {
     let toggleSelection: ((String) -> Void)?
     let edit: ((String) -> Void)?
     let select: ((String) -> Void)?
-    let compose: ((String) -> Void)?
-    let imagine: ((String) -> Void)?
+    let create: ((MessageCreation, String) -> Void)?
     let moreSheet: ((String) -> Void)?
     let rowOffer: ((MeeshyMessage) -> MessageRowOffer)?
     let openReactPicker: ((String) -> Void)?
@@ -158,8 +157,7 @@ extension MessageListViewController {
             toggleSelection: onToggleSelection,
             edit: onEditMessage,
             select: onSelectMessage,
-            compose: onComposeFromMessage,
-            imagine: onImagineFromMessage,
+            create: onCreateFromMessage,
             moreSheet: onOpenMoreSheet,
             rowOffer: rowOffer,
             openReactPicker: onOpenReactPicker,

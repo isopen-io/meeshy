@@ -87,6 +87,7 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.ui.component.comments.CommentBody
 import me.meeshy.ui.component.comments.commentSwipeToReply
+import me.meeshy.ui.component.composer.ComposerStickerPick
 import me.meeshy.ui.component.composer.LocalUniversalComposer
 import me.meeshy.ui.component.composer.UniversalComposerSpec
 import me.meeshy.ui.component.composer.rememberComposerMediaIntake
@@ -260,6 +261,7 @@ fun PostCommentsComposerBar(
             quotation = quotation,
             onRemoveQuotation = viewModel::removeQuotation,
             onPanelOpenChange = onPanelOpenChange,
+            onSendSticker = rememberCommentStickerSend(viewModel::sendSticker),
         )
     }
 }
@@ -602,7 +604,8 @@ private fun CommentLikeButton(comment: CommentPresentation, onToggleLike: (Strin
  * **LE COMPOSEUR DES COMMENTAIRES EST CELUI DES CONVERSATIONS** (#14265, #14384, iOS `UniversalComposerBar(mode: .comment)`
  * + `foldableComment`) : la géométrie de la barre de message — pastille de langue, sticker, photothèque, caméra et ⌄ ;
  * emojis rapides, vocal et envoi dans la rangée de saisie. Ce qu'on joint rejoint le bandeau, se téléverse aussitôt, et
- * part avec le commentaire. Au-dessus de la saisie : les mentions, la cible de la réponse et les pièces en attente.
+ * part avec le commentaire ; un sticker part d'un geste avec sa recette (#22970). Au-dessus de la saisie : les mentions,
+ * la cible de la réponse et les pièces en attente.
  */
 @Composable
 private fun CommentComposer(
@@ -631,6 +634,7 @@ private fun CommentComposer(
     quotation: CommentQuotedMedia?,
     onRemoveQuotation: () -> Unit,
     onPanelOpenChange: (Boolean) -> Unit,
+    onSendSticker: (ComposerStickerPick) -> Unit,
 ) {
     val composer = LocalUniversalComposer.current ?: return
     val intake = rememberComposerMediaIntake(onAttach)
@@ -661,6 +665,7 @@ private fun CommentComposer(
             pendingPlace = place.pending,
             onRemovePlace = place.onRemove,
             onPanelOpenChange = onPanelOpenChange,
+            onSendSticker = onSendSticker,
             topSlot = {
                 MeeshyMentionSuggestions(mention = mention, onSelect = onMentionSelected)
                 if (editing != null) CommentEditBanner(target = editing, onCancel = onCancelEdit)

@@ -128,7 +128,7 @@ struct MediaReplyComposerBar: View {
             getDraft: { _ in draft.isEmpty ? nil : (text: draft, attachments: []) },
             focusTrigger: $focusTrigger,
             mentionSource: ComposerMentionHost.mediaReply.source { .writing(into: $draft, controller: mentionController) }
-        )
+        ).modifier(ComposerBarHostDeclaration(host: .mediaReply))
         .onAppear {
             // La barre monte PARCE QU'on a touché « répondre » : le clavier
             // suit, sans second geste. Chemin nominal ≤ 2 gestes (dimension 7).

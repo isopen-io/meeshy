@@ -30,6 +30,14 @@ private struct ComposerPanelTintKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
 
+private struct ComposerPanelReturnKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+private struct ComposerPanelDoorKey: EnvironmentKey {
+    static let defaultValue: ((ComposerDrawerTab) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// La puce de l'onglet Meeshy que le panneau a posée ; `nil` hors du panneau (la feuille Sources garde ses segments).
     var composerMeeshyFilter: MeeshySpaceFilter? {
@@ -54,6 +62,19 @@ extension EnvironmentValues {
     var composerPanelNeeds: ((ComposerPanelDetent) -> Void)? {
         get { self[ComposerPanelNeedsKey.self] }
         set { self[ComposerPanelNeedsKey.self] = newValue }
+    }
+
+    /// Rendre l'onglet d'où l'on venait (« Sortir » de My Kernel, #23117) ; `nil` hors du panneau (Réglages, G6).
+    var composerPanelReturn: (() -> Void)? {
+        get { self[ComposerPanelReturnKey.self] }
+        set { self[ComposerPanelReturnKey.self] = newValue }
+    }
+
+    /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le
+    /// sélecteur de l'hôte, jamais un second. `nil` hors du panneau.
+    var composerPanelDoor: ((ComposerDrawerTab) -> Void)? {
+        get { self[ComposerPanelDoorKey.self] }
+        set { self[ComposerPanelDoorKey.self] = newValue }
     }
 
     /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
@@ -95,33 +116,107 @@ struct ComposerPanelPageRequests: ViewModifier {
     }
 }
 
-/// **Ce que l'hôte sert de l'onglet Meeshy** (#22448) : les puces servies et celle qu'on a touchée.
-struct ComposerMeeshyWiring {
-    var filter: MeeshySpaceFilter
-    var onFilter: (MeeshySpaceFilter) -> Void
-    var available: [MeeshySpaceFilter]
+/// **Où revient le panneau quand une page le rend** (#23117, « Sortir » de My Kernel) : l'onglet d'où l'on venait
+/// s'il est encore servi, sinon celui qui précède la page (le suivant pour la première) ; `nil` seule dans le panneau.
+nonisolated enum ComposerPanelReturn {
+    static func target(leaving current: ComposerDrawerTab, previous: ComposerDrawerTab?,
+                       tabs: [ComposerDrawerTab]) -> ComposerDrawerTab? {
+        if let previous, previous != current, tabs.contains(previous) { return previous }
+        let others = tabs.filter { $0 != current }
+        guard let index = tabs.firstIndex(of: current), index > 0 else { return others.first }
+        return tabs[index - 1]
+    }
+}
 
-    var shown: MeeshySpaceFilter { MeeshySpaceFilter.shown(chosen: filter, among: available) }
+/// **Une puce de l'onglet Meeshy** (#23087) : un type des fichiers passés par Meeshy, ou une puce de l'espace.
+/// « documents » existe des deux côtés : l'identifiant porte son côté, les deux ne se confondent jamais.
+nonisolated enum ComposerMeeshyChip: Hashable, Sendable {
+    case file(ComposerFilesFilter)
+    case space(MeeshySpaceFilter)
 
-    var filters: MeeshyAddPanelFilters {
-        MeeshyAddPanelFilters(
-            chips: available.map { MeeshyChip(id: $0.rawValue, title: $0.label) },
-            selection: [shown.rawValue],
-            label: MeeshySpaceFilter.rowLabel
-        ) { _, tapped in
-            if let filter = MeeshySpaceFilter(rawValue: tapped) { onFilter(filter) }
+    private static let filePrefix = "file."
+    private static let spacePrefix = "space."
+
+    var id: String {
+        switch self {
+        case .file(let filter): return Self.filePrefix + filter.rawValue
+        case .space(let filter): return Self.spacePrefix + filter.rawValue
         }
     }
 
-    /// **Ce que la barre sert** : les puces seulement quand l'onglet Meeshy est offert, lues de ce que la passerelle sert.
+    init?(id: String) {
+        if id.hasPrefix(Self.filePrefix), let filter = ComposerFilesFilter(rawValue: String(id.dropFirst(Self.filePrefix.count))) {
+            self = .file(filter)
+        } else if id.hasPrefix(Self.spacePrefix),
+                  let filter = MeeshySpaceFilter(rawValue: String(id.dropFirst(Self.spacePrefix.count))) {
+            self = .space(filter)
+        } else {
+            return nil
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .file(let filter): return filter.label
+        case .space(let filter): return filter.label
+        }
+    }
+}
+
+/// **La rangée de l'onglet Meeshy** (#23087) : Récents (les fichiers passés par Meeshy, lus sans réseau) en tête,
+/// puis l'espace, puis les types de fichier que l'espace ne dit pas déjà — aucun mot deux fois.
+nonisolated enum ComposerMeeshyChips {
+    /// Le type de fichier qui cède à une puce de l'espace du même sens (« Sons » à « Audios »).
+    private static let coveredBySpace: [ComposerFilesFilter: MeeshySpaceFilter] = [.sounds: .audios, .documents: .documents]
+
+    static func served(files: Bool, space: [MeeshySpaceFilter]) -> [ComposerMeeshyChip] {
+        guard files else { return space.map(ComposerMeeshyChip.space) }
+        let types = ComposerFilesFilter.allCases.filter { $0 != .recents && coveredBySpace[$0].map(space.contains) != true }
+        return [.file(.recents)] + space.map(ComposerMeeshyChip.space) + types.map(ComposerMeeshyChip.file)
+    }
+
+    /// La puce montrée : celle qu'on a touchée tant qu'elle est servie, sinon la première.
+    static func shown(chosen: ComposerMeeshyChip?, among chips: [ComposerMeeshyChip]) -> ComposerMeeshyChip? {
+        guard let chosen, chips.contains(chosen) else { return chips.first }
+        return chosen
+    }
+}
+
+/// **Ce que l'hôte sert de l'onglet Meeshy** (#22448, #23087) : la puce touchée et les puces de l'espace servies
+/// (vides sans espace) ; les fichiers viennent de `ComposerFilesWiring`.
+struct ComposerMeeshyWiring {
+    var chosen: ComposerMeeshyChip?
+    var onChip: (ComposerMeeshyChip) -> Void
+    var space: [MeeshySpaceFilter]
+
+    func chips(files: Bool) -> [ComposerMeeshyChip] { ComposerMeeshyChips.served(files: files, space: space) }
+
+    func shown(files: Bool) -> ComposerMeeshyChip? { ComposerMeeshyChips.shown(chosen: chosen, among: chips(files: files)) }
+
+    /// Les puces servies, puis « Parcourir… » quand les fichiers sont servis : il ouvre l'app Fichiers sans changer
+    /// la puce (écran P3).
+    func filters(files: Bool, browse: @escaping () -> Void) -> MeeshyAddPanelFilters {
+        let served = chips(files: files)
+        let browseChip = files ? [MeeshyChip(id: ComposerFilesFilter.browseChipId, title: ComposerFilesFilter.browseLabel)] : []
+        return MeeshyAddPanelFilters(
+            chips: served.map { MeeshyChip(id: $0.id, title: $0.label) } + browseChip,
+            selection: Set([shown(files: files)?.id].compactMap { $0 }),
+            label: MeeshySpaceFilter.rowLabel
+        ) { _, tapped in
+            guard let chip = ComposerMeeshyChip(id: tapped) else { return browse() }
+            onChip(chip)
+        }
+    }
+
+    /// **Ce que la barre sert** : la puce tenue par le panneau, dès que l'onglet Meeshy est offert ; les puces de
+    /// l'espace lues de ce que la passerelle sert, seulement quand l'espace est offert.
     @MainActor
     static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
                     memory: GatewayCapabilityMemory = .shared) -> ComposerMeeshyWiring? {
-        guard offer.sources else { return nil }
+        guard offer.file || offer.sources else { return nil }
         return ComposerMeeshyWiring(
-            filter: selection.wrappedValue.meeshyFilter,
-            onFilter: { selection.wrappedValue.meeshyFilter = $0 },
-            available: MeeshySpaceFilter.available(mediaLibrary: memory.verdict(.mediaLibrary),
-                                                   kernelShown: KernelEntryAvailability.isAvailable(memory: memory)))
+            chosen: selection.wrappedValue.meeshyChip,
+            onChip: { selection.wrappedValue.meeshyChip = $0 },
+            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: memory.verdict(.mediaLibrary)) : [])
     }
 }

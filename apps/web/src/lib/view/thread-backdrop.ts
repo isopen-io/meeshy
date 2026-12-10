@@ -2,7 +2,7 @@
  * LE FOND DU FIL (#5774, travail 3/3) — DÉRIVÉ de
  * `apps/ios/Meeshy/Features/Main/Views/ConversationAnimatedBackground.swift:213-221`
  * (`baseGradient`) : un dégradé à TROIS arrêts, teinté par l'accent de la
- * conversation, STATIQUE — `animationsEnabled = false` (:118-124, décision
+ * conversation, STATIQUE — `animationsEnabled = false` (`ConversationBackgroundConfig.swift:104-113`, décision
  * produit batterie) : iOS ne l'anime PAS, la v3.1 ne le fait pas non plus
  * (D-1 prime sur toute intention d'animation lente).
  *

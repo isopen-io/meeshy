@@ -52,6 +52,7 @@ struct MessageOverlayMenu: View {
     /// le même état de présentation que le second déclencheur (la feuille de
     /// transfert). Un montage ici en ferait un second contrat d'envoi.
     var onCompose: (() -> Void)? = nil
+    var onPostIt: (() -> Void)? = nil
     /// **Sélectionner** (#4005) — entre en mode
     /// sélection multiple, sème le message qui a déclenché le longpress.
     var onSelect: (() -> Void)? = nil
@@ -415,6 +416,9 @@ struct MessageOverlayMenu: View {
             .modifier(UnencryptedMessageMarking(isUnencrypted: isUnencrypted, isDark: isDark))
             .environment(\.bubbleSkin, previewSkin)
             .environment(\.bubbleContainerWidth, containerSize.width > 0 ? containerSize.width : nil)
+            // L'aperçu est un coup d'œil : la fiche d'un sticker ne s'y ouvre
+            // pas, au toucher comme par l'accessibilité (#23113).
+            .environment(\.stickerSheetOpens, false)
             .frame(width: previewSize.width, alignment: message.isMe ? .trailing : .leading)
             .overlayPreferenceValue(MediaPlayControlAnchorKey.self) { zones in
                 previewTouchMask(zones: zones, playable: touch.touchZoneIds)

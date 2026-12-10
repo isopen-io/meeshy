@@ -20,7 +20,14 @@ import { filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
 const FILM_BUDGET = 96 * 1024;
-const CATALOGUE_BUDGET = 24 * 1024 * 1024;
+/**
+ * Ce qu'un lecteur qui aurait TOUT vu aurait téléchargé, dans sa langue.
+ * Relevé de 24 à 32 Mio le 2026-12-09 (#23123) : 24,29 Mio mesurés avec les
+ * neuf packs du jour (589 films, 6 Ko en moyenne). Le plafond reste SOUS celui
+ * du dossier des films sur l'appareil (40 Mio, `StickerFilmStore.ceiling`,
+ * #23108) : tant que c'est le cas, un lecteur ne perd aucun film déjà vu.
+ */
+const CATALOGUE_BUDGET = 32 * 1024 * 1024;
 
 const index = readFilmIndex(CATALOGUE);
 /** `<dossier>/<nom>`, ou `<dossier>/<langue>/<nom>` pour la variante d'un sticker écrit (#22995). */

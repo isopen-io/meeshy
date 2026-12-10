@@ -71,6 +71,19 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
                        "L'atelier du SDK ne monte plus de feuille : sa porte la demande à l'hôte.")
     }
 
+    /// **Une seule vue à plat** (#23116) : plus de seconde barre d'onglets dans la feuille, plus de puce
+    /// « Tous » qui ouvrait une feuille derrière les puces du panneau — l'onglet Stickers monte la même vue.
+    func test_laVueStickers_nAPlusDeSecondeBarreNiDeFeuilleTous() throws {
+        XCTAssertEqual(fichiers(contenant: "StickerSheetTabBar", sous: Self.racineSDK), [])
+        XCTAssertEqual(fichiers(contenant: "StickerSheetTabBar", sous: Self.racineApp), [])
+        XCTAssertEqual(fichiers(contenant: "ComposerStickerShelfPage(", sous: Self.racineApp), [])
+        let drawer = try source("ComposerDrawerPages.swift")
+        XCTAssertTrue(drawer.contains("MeeshyStickerSheet(destination: servedDestination"),
+                      "l'onglet Stickers du panneau monte la vue unique")
+        XCTAssertTrue(drawer.contains(".stickerFlatHostProvided(state?.host(accent: accent))"),
+                      "les puces du panneau gouvernent la vue")
+    }
+
     /// **La moitié qui empêche de « réussir » en ne montant plus rien** : les
     /// deux destinations utilisent le composant.
     func test_laConversationEtLaScene_utilisentLeComposant() throws {

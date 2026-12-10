@@ -36,7 +36,7 @@ const SUPPORTED_CODES = new Set(
  * absent de ce map (dont `'fil'`, `'tgl'`) est rejeté — jamais tronqué.
  *
  * Miroir Swift à maintenir synchrone : `MeeshyUser.normalizeLanguageCode`
- * (packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift, `iso639ReductionMap`).
+ * (packages/MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift, `iso639ReductionMap`).
  */
 export const ISO_639_3_TO_1: Readonly<Record<string, string>> = {
   afr: 'af', amh: 'am', ara: 'ar', ben: 'bn', bul: 'bg',
@@ -68,7 +68,7 @@ export const ISO_639_3_TO_1: Readonly<Record<string, string>> = {
  * chemin 3-lettres) : `ji` → `yi` non supporté retombe donc sur `undefined`.
  *
  * Miroir Swift à maintenir synchrone : `MeeshyUser.normalizeLanguageCode`
- * (packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift, `iso639ReductionMap`).
+ * (packages/MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift, `iso639ReductionMap`).
  */
 export const LEGACY_ISO_639_1: Readonly<Record<string, string>> = {
   iw: 'he', in: 'id', ji: 'yi',
@@ -97,7 +97,7 @@ export const LEGACY_ISO_639_1: Readonly<Record<string, string>> = {
  * `resolveUserLanguage`, omission pour les listes).
  *
  * Miroir Swift à maintenir synchrone :
- * - `packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift`
+ * - `packages/MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift`
  *   (`MeeshyUser.normalizeLanguageCode`)
  * - `apps/ios/Meeshy/Features/Main/Models/ConversationLanguagePreferences.swift`
  *   (`ConversationLanguagePreferences.normalize`, délègue à `MeeshyUser`)

@@ -440,6 +440,8 @@ public final class KernelService: KernelServiceProviding {
             /// La scène est la COPIE d'une story d'un autre, republiée sous moi :
             /// absent d'une passerelle plus ancienne, vrai seulement quand c'est une copie.
             public let copiesEphemeralSource: Bool?
+            /// La première ligne du texte de la publication (écran P4) ; absente d'une passerelle plus ancienne.
+            public let excerpt: String?
 
             /// Les fichiers ne sont pas mon œuvre : le Kernel ne les prend pas.
             public var copiesAnotherOnesWork: Bool { copiesEphemeralSource == true }
@@ -457,15 +459,16 @@ public final class KernelService: KernelServiceProviding {
         public let origin: Origin
     }
 
-    public func sceneMedia(kind: SceneKind, cursor: String?) async throws -> (items: [SceneMedia], nextCursor: String?) {
+    public func sceneMedia(kind: SceneKind, cursor: String?, query: String? = nil) async throws -> (items: [SceneMedia], nextCursor: String?) {
         struct Page: Decodable {
             struct Pagination: Decodable { let nextCursor: String? }
             let data: [SceneMedia]
             let pagination: Pagination?
         }
-        var query = [URLQueryItem(name: "kind", value: kind.rawValue)]
-        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
-        let data = try await send(MeEndpoint.mediaLibrary, method: "GET", query: query)
+        var items = [URLQueryItem(name: "kind", value: kind.rawValue)]
+        if let cursor { items.append(URLQueryItem(name: "cursor", value: cursor)) }
+        if let query, !query.trimmingCharacters(in: .whitespaces).isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
+        let data = try await send(MeEndpoint.mediaLibrary, method: "GET", query: items)
         let page = try decoder.decode(Page.self, from: data)
         return (page.data, page.pagination?.nextCursor)
     }

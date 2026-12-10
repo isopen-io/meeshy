@@ -153,6 +153,14 @@ public struct StickerFilmIndex: Sendable, Equatable {
         Set(entries.values.flatMap { $0.values.map { "\($0.digest).lottie" } })
     }
 
+    /// Les noms de fichier de tous les films de CE sticker : l'original, et
+    /// ses variantes dans chaque langue où il est écrit.
+    public func fileNames(for template: StickerCatalogueTemplate) -> Set<String> {
+        let folders = [template.directory]
+            + (written[template.directory] ?? []).map { "\(template.directory)/\($0)" }
+        return Set(folders.compactMap { entries[$0]?[template.name] }.map { "\($0.digest).lottie" })
+    }
+
     private static func entry(_ json: Any) -> Entry? {
         guard let row = json as? [Any], row.count >= 3,
               let loopFrom = row[1] as? Int, loopFrom >= 0,

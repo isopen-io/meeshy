@@ -60,5 +60,6 @@
 - **Hub de médias** (`ConversationMediaHubView`) : une grille de toutes les pièces de la conversation, sans page ouverte ni accusé ; ouvrir une pièce passe par le plein écran, qui annonce.
 - **Plein écran d'un lieu** (`ConversationView+ViewOnceExit`, #9621) : non enregistré ; il porte le verdict de son message, fermé par défaut.
 - **Aperçu d'appui long** (menu natif iOS 26, `MessageOverlayMenu`) : le menu natif est attaché sous la valeur d'annonce du fil et son aperçu en héritait ; `MessageMenuPreviewContainer` la remet à faux. L'overlay est monté hors du fil, à la valeur par défaut. La bulle d'origine, visible dans le fil, reste annoncée par lui.
+- **Fiche d'un sticker** (`StickerSheetView`, #23113) : ce que le toucher d'un sticker ouvre, au-dessus du fil. Elle ne pose aucun accusé ; son aperçu suit le bouclier de la bulle d'où elle s'ouvre (`isCaptureShielded`), donc il sort noir quand la bulle sort noire. La bulle d'origine, dans le fil, reste annoncée par lui.
 
 **Le témoin** : `CaptureShieldCoverageGuardTests` CLASSE chaque fichier qui pose un bouclier — lecteur de la valeur d'annonce (n'annonce que sous une surface enregistrée) ou surface noire nommée ici. Un bouclier neuf ne naît pas sans dire de quel côté il est ; une surface noire ne lit jamais l'annonce ; chacune est nommée dans cette section.

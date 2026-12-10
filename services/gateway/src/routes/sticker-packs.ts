@@ -226,6 +226,13 @@ const invalidPackJsonSchema = {
 } as const;
 
 
+const submissionRulesJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['films', 'combinations'],
+  properties: { films: { type: 'boolean' }, combinations: { type: 'boolean' } },
+} as const;
+
 const reviewBodySchema = z.object({
   decision: z.enum(['approve', 'reject']),
   note: z.string().max(STICKER_PACK_LIMITS.maxReviewNoteLength).optional(),
@@ -317,6 +324,25 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
       },
     },
     guarded('[GET /sticker-packs/submissions]', async (_request, reply, viewer) => sendSuccess(reply, await packs.submissions(viewer.userId))),
+  );
+
+  fastify.get(
+    '/submissions/rules',
+    {
+      onRequest: [fastify.authenticate],
+      schema: {
+        description:
+          'Ce que le dépôt d’un pack admet aujourd’hui (#22860) : `films` et `combinations` disent si leur dépôt est ouvert. ' +
+          'L’outil de dépôt le lit avant d’offrir de joindre un film ou de déclarer une combinaison. Jamais gardée en cache.',
+        tags: ['stickers'],
+        summary: 'Read what a sticker pack submission may carry',
+        response: { 200: envelope(submissionRulesJsonSchema), ...ERRORS },
+      },
+    },
+    guarded('[GET /sticker-packs/submissions/rules]', async (_request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return sendSuccess(reply, packs.submissionRules());
+    }),
   );
 
   fastify.post(

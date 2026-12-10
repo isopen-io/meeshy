@@ -33,7 +33,8 @@ nonisolated enum MessageExit: String, CaseIterable, Sendable {
 /// Cette projection les COMPOSE, une fois, et tout site qui offre une sortie —
 /// menu d'appui long, feuille « Plus », rangée rapide, balayage, sélection
 /// multiple, visionneuses, enregistrement automatique, « Imager », feuille de
-/// transfert, publication — la LIT. Aucun ne relit un drapeau.
+/// transfert, publication, favori et fiche d'un sticker (#23113) — la LIT.
+/// Aucun ne relit un drapeau.
 ///
 /// | nature | transférer | copier, enregistrer, partager, imager, publier |
 /// |---|---|---|

@@ -31,6 +31,12 @@ enum ConversationStickerPayload {
             }
             return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item), original: loaded.outgoingFile)
         case .catalogue(let pick): return Self.catalogue(pick)
+        case .gif(let media):
+            guard let pending = await KlipyGifPayload.pending(for: media) else {
+                FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
+                return nil
+            }
+            return pending
         }
     }
 
@@ -44,9 +50,9 @@ enum ConversationStickerPayload {
     }
 
     /// Un sticker du catalogue (#22810) : l'image de repos de son film, et `templateId: "cat.<id>"`, que le web
-    /// et iOS rejouent animé. `completes` nomme la moitié qu'il complète : il part en réponse à elle.
+    /// et iOS rejouent animé.
     static func catalogue(_ pick: StickerCataloguePick) -> PendingSticker {
-        PendingSticker(image: pick.image, sticker: pick.messageSticker, completes: pick.completes)
+        PendingSticker(image: pick.image, sticker: pick.messageSticker)
     }
 
     /// Sticker emoji : le glyphe rendu en PNG + `MessageSticker.emoji`.

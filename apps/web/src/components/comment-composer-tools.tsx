@@ -6,6 +6,7 @@ import { ComposerEmojiSheet, ComposerStickerSheet } from '@/components/composer-
 import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
 
 /**
  * **LES OUTILS DU COMPOSEUR DE COMMENTAIRE** (#9318) — la photothèque (photos,
@@ -18,7 +19,9 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  *
  * Les deux feuilles ont deux effets distincts, exactement comme dans le
  * composeur du fil : l'emoji ENTRE dans le texte en cours, le sticker PART
- * comme un commentaire à lui seul — le brouillon reste au champ.
+ * comme un commentaire à lui seul — le brouillon reste au champ. La feuille
+ * de stickers reçoit ce brouillon, comme dans le fil (#22968) : le catalogue
+ * en propose les stickers, et s'ouvre en premier quand il y a du texte.
  *
  * Chaque contrôle n'est rendu que s'il a un effet (loi 4) : sans micro
  * utilisable, pas de bouton micro ; sans hôte qui envoie un sticker, pas de
@@ -45,12 +48,16 @@ export type CommentComposerToolsProps = {
   readonly onEmoji: (emoji: string) => void;
   /** Absent ⇒ aucun sticker : l'hôte ne sait pas l'envoyer. */
   readonly onSticker?: ((picked: PickedSticker) => void) | undefined;
+  /** Le texte en cours du commentaire : la feuille de stickers en propose les stickers. */
+  readonly draft: string;
+  /** TÉMOIN : la relecture et le dessin d'un sticker du catalogue. */
+  readonly stickerFileDeps?: CatalogueFileDeps | undefined;
   /** LA CAMÉRA (#9736, décision porteur du 2026-10-09) — à DROITE de la
    * rangée, le glyphe et le libellé de celle du message (`composer-top-row`). */
   readonly onCamera: () => void;
 };
 
-export function CommentComposerTools({ language, onAttach, onRecord, recordBusy, onEmoji, onSticker, onCamera }: CommentComposerToolsProps) {
+export function CommentComposerTools({ language, onAttach, onRecord, recordBusy, onEmoji, onSticker, draft, stickerFileDeps, onCamera }: CommentComposerToolsProps) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
   return (
@@ -117,6 +124,8 @@ export function CommentComposerTools({ language, onAttach, onRecord, recordBusy,
       {stickerOpen && onSticker !== undefined ? (
         <Suspense fallback={null}>
           <ComposerStickerSheet
+            draft={draft}
+            {...(stickerFileDeps === undefined ? {} : { fileDeps: stickerFileDeps })}
             onPick={(picked) => {
               setStickerOpen(false);
               onSticker(picked);

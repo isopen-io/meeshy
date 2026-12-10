@@ -78,6 +78,8 @@ export const STICKER_INSTANT_DATA = [
   'sante',
   'jeu',
   'texte',
+  'pas',
+  'reference',
 ] as const;
 export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
 
@@ -100,6 +102,15 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
   { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-calendrier', dir: 'calendrier', render: 'svg', stage: 'apercu', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
+  { slug: 'meeshy-meteo-fetes', dir: 'meteo-fetes', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-lieux', dir: 'lieux', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-monuments', dir: 'monuments', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-duos', dir: 'duos', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-kawaii', dir: 'kawaii', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-droles', dir: 'droles', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-culture', dir: 'culture', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-geek', dir: 'geek', render: 'svg', stage: 'apercu' },
   { slug: 'meeshy-v1', dir: 'v1', render: 'svg', stage: 'archive' },
 ] as const;
 export type StickerCataloguePack = (typeof STICKER_CATALOGUE_PACKS)[number];
@@ -216,3 +227,24 @@ export function stickerCatalogueAssetPath(entry: Pick<StickerCatalogueEntry, 'id
 }
 
 export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage): string => `${STICKER_CATALOGUE_ROOT}/${doc}.json`;
+
+/**
+ * LES TROIS TYPES DE STICKER (#23115) : tout sticker est `normal`, `instant`
+ * (il porte une donnée vivante — heure, lieu, météo, référence…) ou `duo`
+ * (il SE COMBINE : une moitié qui, suivie de l'autre, compose la fusion —
+ * décision porteur du 2026-12-10). Mee & Meo ensemble est UN sticker, donc
+ * normal : être à deux personnages ne fait pas un duo. Le type se CALCULE depuis
+ * l'entrée : le catalogue servi ne change pas de forme. Le duo passe avant
+ * l'instant : une moitié qui porte aussi une donnée (pack `meeshy-duos`) ne
+ * vit qu'avec l'autre moitié, et doit se trouver sous la puce Duo.
+ */
+export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
+export type StickerKind = (typeof STICKER_KINDS)[number];
+
+const STICKER_INSTANTS_PACK: StickerCataloguePackSlug = 'meeshy-instants';
+
+export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'f' | 'd' | 'u'>): StickerKind {
+  if (entry.u !== undefined) return 'duo';
+  if (entry.d !== undefined || entry.f === STICKER_INSTANTS_PACK) return 'instant';
+  return 'normal';
+}

@@ -27,6 +27,9 @@ struct SceneSourceView: View {
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
     var hasKernelClient = false
     @State private var join: SourcesJoin = .idle
+    /// « Chercher dans mes publications » (P4) : filtre sous le doigt, puis la passerelle cherche au-delà.
+    @State private var query = ""
+    @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
 
@@ -43,12 +46,24 @@ struct SceneSourceView: View {
     }
     private var attached: [String] { pieces?.attached ?? [] }
 
+    /// Une recherche à laquelle la passerelle a répondu sans résultat le dit, plutôt que « Aucun média dans tes Scènes ».
+    private func searchFoundNothing(_ shown: MeeshySpaceSearch.Shown) -> Bool {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty, shown.concluded, case .loaded(let items) = model.phase else { return false }
+        return items.isEmpty
+    }
+    private var searchKey: String { shownKinds.map(\.rawValue).joined(separator: ",") + "|" + query.trimmingCharacters(in: .whitespaces) }
+
     var body: some View {
+        // Calculé une fois par rendu : la réponse de la passerelle telle quelle, le filtre local en attendant.
+        let shown = MeeshySpaceSearch.shown(model.months, servedQuery: model.servedQuery, typed: query)
         VStack(spacing: MeeshySpacing.xs) {
             if kinds == nil { kindPicker }
+            if layout == .sections, !query.isEmpty || MeeshySpaceSearch.isOffered(model.months) { searchField }
             switch SourcesBlockPlan.resolve(phase: model.phase) {
             case .skeleton:
                 SourcesSkeletonGrid()
+            case .block where searchFoundNothing(shown):
+                noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
             case .block(let block):
                 SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
                                   exits: exits, retry: { Task { await model.reload() } })
@@ -56,12 +71,27 @@ struct SceneSourceView: View {
             case .content:
                 switch layout {
                 case .grid: ScrollView { grid }
-                case .sections: sectionsScroll
+                case .sections: sectionsScroll(shown)
                 }
             }
         }
-        .task(id: shownKinds) { await model.show(shownKinds) }
+        .task(id: searchKey) {
+            let needle = query.trimmingCharacters(in: .whitespaces)
+            if !needle.isEmpty, !(await cancellableSleep(for: .milliseconds(300))) { return }
+            await model.show(shownKinds, query: needle)
+        }
+        .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
         .mediaSaveFlow(kernelKeep)
+    }
+
+    private var searchField: some View {
+        ContactsSearchField(placeholder: String(localized: "meeshySpace.search.publications", defaultValue: "Chercher dans mes publications", bundle: .main),
+                            query: $query)
+            .focused($fieldFocused)
+            .submitLabel(.search)
+            .onSubmit { fieldFocused = false }
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.top, MeeshySpacing.xs)
     }
 
     private var kindPicker: some View {
@@ -78,18 +108,28 @@ struct SceneSourceView: View {
             ForEach(model.phase.items) { media in
                 tile(media, aspect: nil, label: SceneTile.dateLabel(media))
             }
+            nextPage
+        }
+    }
+
+    /// Le bout de la liste : la page suivante se lit d'elle-même (#23119).
+    @ViewBuilder private var nextPage: some View {
+        if model.hasMore {
+            Color.clear.frame(height: 1).onAppear { Task { await model.loadMore() } }
         }
     }
 
     /// Les scènes par section ; le mois vit dans la poignée de défilement du panneau (planche P4 : « Nov. 2026 »
     /// dans sa bulle), la même que celle de l'onglet Fichiers. Moins de deux mois : pas de poignée (loi du kit).
-    private var sectionsScroll: some View {
+    private func sectionsScroll(_ shown: MeeshySpaceSearch.Shown) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: MeeshySpacing.md) {
-                    ForEach(model.months) { month in
+                    if shown.concluded, shown.months.isEmpty { noMatch }
+                    ForEach(shown.months) { month in
                         ForEach(month.sections) { section in sectionRow(section).id(section.id) }
                     }
+                    if !shown.concluded || query.trimmingCharacters(in: .whitespaces).isEmpty { nextPage }
                 }
                 .padding(.leading, MeeshySpacing.md)
                 .padding(.trailing, MeeshySpacing.xl)
@@ -97,16 +137,23 @@ struct SceneSourceView: View {
             }
             .overlay(alignment: .trailing) {
                 MeeshyAddPanelScroller(marks: MeeshyAddPanelMarks(
-                    marks: model.months.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
+                    marks: shown.months.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
                     current: nil,
                     label: String(localized: "composer.files.marks", defaultValue: "Défiler par date", bundle: .main)
                 ) { mark in
-                    guard let first = model.months.first(where: { $0.id == mark.id })?.sections.first else { return }
+                    guard let first = shown.months.first(where: { $0.id == mark.id })?.sections.first else { return }
                     proxy.scrollTo(first.id, anchor: .top)
                 }, tint: tint ?? MeeshyColors.brandPrimary)
                 .padding(.vertical, MeeshySpacing.sm)
             }
         }
+    }
+
+    private var noMatch: some View {
+        Text(String(localized: "meeshySpace.search.noMatch", defaultValue: "Aucune publication ne contient « \(query.trimmingCharacters(in: .whitespaces)) »", bundle: .main))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func sectionRow(_ section: MeeshySpaceSection) -> some View {
@@ -164,8 +211,8 @@ struct SceneSourceView: View {
         case .join:
             let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
             let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
-            await SourcesJoining.join(media.id, address: media.fileUrl, name: name, key: pieces == nil ? nil : key,
-                                      state: $join, onPick: onPick)
+            await SourcesJoining.join(media.id, address: media.fileUrl, name: name, mimeType: media.mimeType,
+                                      key: pieces == nil ? nil : key, state: $join, onPick: onPick)
         }
     }
 }
@@ -185,22 +232,42 @@ struct SceneTile: View {
     static let sectionWidth: CGFloat = 84
 
     static func aspect(of kind: KernelService.SceneKind) -> CGFloat {
-        kind == .post ? 4.0 / 5.0 : 9.0 / 16.0
+        kind == .post ? 4.0 / 5.0 : SceneShape.aspect
     }
 
     static func dateLabel(_ media: KernelService.SceneMedia) -> String {
         String(localized: "sources.scenes.tile", defaultValue: "Média du \(media.origin.createdAt.formatted(date: .abbreviated, time: .omitted))")
     }
 
+    /// L'adresse de l'image de la tuile : la miniature servie, sinon le fichier d'une IMAGE. Le fichier d'une vidéo
+    /// ne se décode pas en image (#23119) : sans miniature, la tuile garde son fond, son flou et le signe vidéo.
+    static func imageAddress(of media: KernelService.SceneMedia) -> String? {
+        if let thumb = media.thumbnailUrl, !thumb.isEmpty { return thumb }
+        return media.mimeType.hasPrefix("video/") ? nil : media.fileUrl
+    }
+
     /// Le fond prend le cadre de la tuile ; l'image le remplit sans le déborder, le cercle reste dans le coin.
     var body: some View {
         Color(.secondarySystemBackground)
             .overlay {
-                CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(media.thumbnailUrl ?? media.fileUrl)?.absoluteString,
-                                 thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
-                    Color(.secondarySystemBackground)
+                if let address = Self.imageAddress(of: media) {
+                    CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(address)?.absoluteString,
+                                     thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
+                        Color(.secondarySystemBackground)
+                    }
+                    .scaledToFill()
+                } else if let hash = media.thumbHash, let blur = ThumbHashDecoder.decodeIfAvailable(hash) {
+                    Image(uiImage: blur).resizable().scaledToFill()
                 }
-                .scaledToFill()
+            }
+            .overlay {
+                if media.mimeType.hasPrefix("video/") {
+                    Image(systemName: "play.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 2)
+                        .accessibilityHidden(true)
+                }
             }
             .overlay(alignment: .topLeading) {
                 if showsDate {

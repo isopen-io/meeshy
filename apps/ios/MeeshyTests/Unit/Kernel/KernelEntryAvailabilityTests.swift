@@ -54,21 +54,62 @@ final class KernelEntryAvailabilityTests: XCTestCase {
     }
 }
 
-/// #22695 — l'onglet Kernel de la feuille Sources suit la loi de l'entrée des
-/// réglages : un build qui embarque le client, face à un serveur qui ne sert pas
-/// `/me/kernel`, n'offre pas un onglet qui aboutirait à « indisponible ».
+/// #22695, puis #23117 — l'espace Meeshy n'a plus d'origine Kernel : le Kernel
+/// est l'onglet « My Kernel », et My Kernel n'a AUCUNE porte vers la Galerie ni
+/// l'app Fichiers. On y ajoute par l'appui long « Ajouter au Kernel » des autres
+/// navigations.
 @MainActor
 final class SourcesKernelTabAvailabilityTests: XCTestCase {
 
-    func test_kernelTab_needsTheServerAndTheClient() {
-        XCTAssertTrue(KernelEntryAvailability.sources(.served, hasClient: true).contains(.kernel))
-        XCTAssertFalse(KernelEntryAvailability.sources(.absent, hasClient: true).contains(.kernel))
-        XCTAssertFalse(KernelEntryAvailability.sources(.unknown, hasClient: true).contains(.kernel))
-        XCTAssertFalse(KernelEntryAvailability.sources(.served, hasClient: false).contains(.kernel))
+    func test_theSpaceOrigins_areScenesAndConversations_neverTheKernel() {
+        XCTAssertEqual(SourcesSheet.Source.allCases.map(\.rawValue), ["scenes", "conversations"])
     }
 
-    func test_theOtherTabs_remainWhateverTheKernel() {
-        XCTAssertEqual(KernelEntryAvailability.sources(.absent, hasClient: false), [.scenes, .conversations])
+    func test_theSpaceSheet_holdsOnlyTheVaultOfTheMyKernelPage() throws {
+        let sheet = try Self.kernelSource("SourcesSheet.swift")
+        XCTAssertEqual(sheet.components(separatedBy: "KernelVaultModel()").count - 1, 1,
+                       "seul MyKernelPage tient un coffre : la source .kernel de l'espace est morte")
+    }
+
+    /// Aucune porte Galerie ni Fichiers dans My Kernel : ni `PhotosPicker`, ni `fileImporter` dans les vues du
+    /// Kernel ni dans l'espace Meeshy : « Parcourir les fichiers » y ouvre la porte de l'hôte (#23118).
+    func test_myKernel_hasNoGalleryNorFilesDoor() throws {
+        let folder = Self.kernelFolder
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
+        XCTAssertFalse(files.isEmpty)
+        for file in files {
+            let source = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertFalse(source.contains("PhotosPicker("), "\(file) ouvre la pellicule depuis le Kernel")
+            XCTAssertFalse(source.contains(".fileImporter("), "\(file) ouvre l'app Fichiers depuis le Kernel")
+            XCTAssertFalse(source.contains("struct KernelAddView"), "\(file) garde l'ajout « Depuis la pellicule / Fichiers »")
+            XCTAssertFalse(source.contains("KernelAddView("), "\(file) ouvre l'ancien ajout du Kernel")
+        }
+    }
+
+    func test_myKernelPage_carriesNoGalleryNorFilesDoor() throws {
+        let sheet = try Self.kernelSource("SourcesSheet.swift")
+        let page = try XCTUnwrap(sheet.range(of: "struct MyKernelPage")).lowerBound
+        let body = String(sheet[page...])
+        XCTAssertFalse(body.contains("fileImporter"))
+        XCTAssertFalse(body.contains("PhotosPicker"))
+    }
+
+    /// La phrase qui dit comment ajouter remplace les portes : localisée, elle nomme le geste et l'action.
+    func test_theAddHint_namesTheLongPressAndTheAction() {
+        let french = Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:))
+        let hint = french?.localizedString(forKey: "kernel.home.addHint", value: nil, table: nil) ?? KernelHomeCopy.addHint
+        XCTAssertTrue(hint.localizedCaseInsensitiveContains("appui long"), hint)
+        XCTAssertTrue(hint.contains("Ajouter au Kernel"), hint)
+    }
+
+    private static var kernelFolder: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Kernel")
+    }
+
+    private static func kernelSource(_ name: String) throws -> String {
+        try String(contentsOf: kernelFolder.appendingPathComponent(name), encoding: .utf8)
     }
 
     func test_aBuildWithoutTheClient_neverReadsTheKernelStatus() async {

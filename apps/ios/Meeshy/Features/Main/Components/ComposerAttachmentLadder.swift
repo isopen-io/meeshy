@@ -9,7 +9,7 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     /// La bande des médias récents (onglets Récents et Galerie).
     var recentMediaStrip: Bool
     var file: Bool
-    /// L'espace Meeshy (Scènes, Conversations, Kernel) — un compte seulement (#22001).
+    /// L'espace Meeshy (Scènes, Conversations) — un compte seulement (#22001).
     var sources: Bool
     var contact: Bool
     /// Fermée en conversation chiffrée de bout en bout et pour un invité
@@ -20,6 +20,8 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     var emoji: Bool
     /// L'onglet Stickers : la feuille unique du produit, dont le choix rejoint l'hôte.
     var sticker: Bool
+    /// L'onglet My Kernel : un compte, servi en ligne, et `KernelEntryAvailability` (#23087).
+    var kernel: Bool = false
 
     /// **L'offre d'une conversation** : la projection de sa graine
     /// (`ComposerAddPanelSeed.conversation`, #22700).
@@ -30,33 +32,35 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     }
 }
 
-/// **Un onglet du panneau d'ajout du (+)** (#22444) : Récents · Galerie ·
-/// Fichiers · Stickers · Sondage · Position · Contact · Emoji · Meeshy, dans
-/// l'ordre de la planche et des vecteurs de K56. Chaque tuile de l'ancien
+/// **Un onglet du panneau d'ajout du (+)** (#22444, #23087) : Récents · Galerie ·
+/// Meeshy · Stickers · Sondage · Position · Contact · Emoji · My Kernel, dans
+/// l'ordre de la planche et des vecteurs de K56. Meeshy réunit les fichiers
+/// passés par Meeshy et l'espace Meeshy ; My Kernel ne porte que le coffre.
+/// Chaque tuile de l'ancien
 /// « Plus » est devenue un onglet (loi 2) ; ni caméra (l'angle de la plaque),
 /// ni vocal (le micro du champ).
 nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
     case recents
     case gallery
-    case files
+    case meeshy
     case stickers
     case poll
     case location
     case contact
     case emoji
-    case meeshy
+    case kernel
 
     var label: String {
         switch self {
         case .recents: return String(localized: "composer.drawer.tab.recents", defaultValue: "Récents", bundle: .main)
         case .gallery: return String(localized: "composer.viewfinder.gallery", defaultValue: "Galerie", bundle: .main)
-        case .files: return String(localized: "sources.files", defaultValue: "Fichiers", bundle: .main)
+        case .meeshy: return String(localized: "about.app_name", defaultValue: "Meeshy", bundle: .main)
         case .stickers: return String(localized: "composer.drawer.tab.stickers", defaultValue: "Stickers", bundle: .main)
         case .poll: return String(localized: "composer.attach.poll", defaultValue: "Sondage", bundle: .main)
         case .location: return String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
         case .contact: return String(localized: "composer.attach.contact", defaultValue: "Contact", bundle: .main)
         case .emoji: return String(localized: "composer.drawer.tab.emoji", defaultValue: "Emoji", bundle: .main)
-        case .meeshy: return String(localized: "about.app_name", defaultValue: "Meeshy", bundle: .main)
+        case .kernel: return String(localized: "composer.drawer.tab.myKernel", defaultValue: "My Kernel", bundle: .main)
         }
     }
 
@@ -64,29 +68,29 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
         switch self {
         case .recents: return "clock"
         case .gallery: return "photo.on.rectangle"
-        case .files: return "doc"
+        case .meeshy: return "tray.full"
         case .stickers: return "rectangle.portrait.on.rectangle.portrait.angled"
         case .poll: return "chart.bar"
         case .location: return "location"
         case .contact: return "person.crop.circle"
         case .emoji: return "face.smiling"
-        case .meeshy: return "tray.full"
+        case .kernel: return "lock.shield"
         }
     }
 
     /// Le verbe d'un onglet-PORTE, qui ouvre la feuille ou le sélecteur
     /// d'aujourd'hui ; `nil` pour un onglet qui porte son contenu (la bande des
-    /// récents, la feuille des stickers, la grille d'emojis, l'espace Meeshy
-    /// qui n'existe qu'en ligne depuis le retrait de la feuille « Sources »,
+    /// récents, la feuille des stickers, la grille d'emojis, le Kernel qui
+    /// n'existe qu'en ligne depuis le retrait de la feuille « Sources »,
     /// #22456). La Galerie est la
     /// porte de la photothèque : la bande ne se monte qu'une fois, dans Récents.
     var doorAction: String? {
         switch self {
-        case .recents, .stickers, .emoji, .meeshy:
+        case .recents, .stickers, .emoji, .kernel:
             return nil
         case .gallery:
             return String(localized: "settings.media.opening.library.title", defaultValue: "Ouvrir la photothèque", bundle: .main)
-        case .files:
+        case .meeshy:
             return String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers", bundle: .main)
         case .poll:
             return String(localized: "poll.compose.title", defaultValue: "Nouveau sondage", bundle: .main)
@@ -104,11 +108,11 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
     }
 
     /// Une feuille entière, une carte (MapKit et la demande de position), le
-    /// carnet ou le coffre Meeshy : construits à la première visite seulement.
+    /// carnet ou le coffre : construits à la première visite seulement.
     private var defersMount: Bool {
         switch self {
-        case .stickers, .emoji, .poll, .location, .contact, .meeshy: return true
-        case .recents, .gallery, .files: return false
+        case .stickers, .emoji, .poll, .location, .contact, .kernel: return true
+        case .recents, .gallery, .meeshy: return false
         }
     }
 }
@@ -124,13 +128,13 @@ nonisolated enum ComposerDrawerTabs {
         switch tab {
         case .recents: return offer.recentMediaStrip
         case .gallery: return offer.photoLibrary || offer.recentMediaStrip
-        case .files: return offer.file
+        case .meeshy: return offer.file || offer.sources
         case .stickers: return offer.sticker
         case .poll: return offer.poll
         case .location: return offer.location
         case .contact: return offer.contact
         case .emoji: return offer.emoji
-        case .meeshy: return offer.sources
+        case .kernel: return offer.kernel
         }
     }
 }

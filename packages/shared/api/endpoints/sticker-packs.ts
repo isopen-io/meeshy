@@ -32,3 +32,6 @@ export const root = '/api/v1/sticker-packs';
 
 /** GET · POST /api/v1/sticker-packs/submissions */
 export const submissions = '/api/v1/sticker-packs/submissions';
+
+/** GET /api/v1/sticker-packs/submissions/rules */
+export const submissionsRules = '/api/v1/sticker-packs/submissions/rules';

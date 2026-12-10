@@ -22,6 +22,10 @@ enum PrimaryAction: String, Equatable {
     /// de transfert PUBLIE ; cette entrée-ci ouvre un atelier, où rien ne part
     /// tant que l'auteur n'a pas pressé la flèche.
     case compose
+    /// **Post it** (#23013) — l'ancien « Composer » : l'atelier s'ouvre sur le
+    /// message tel quel. « Composer » y pose désormais une carte Imager tirée
+    /// au hasard et ouvre la caméra pour le fond ; « Post it » le suit partout.
+    case postIt
     /// Feuille de détail d'un appel (durée précise, données, qualité réseau,
     /// transcript). Elle vivait sur l'appui long de la CARTE d'appel jusqu'au
     /// 2026-08-24 ; l'appui long étant rendu au menu du message, la
@@ -436,7 +440,7 @@ enum MessageActionResolver {
             if ctx.offersKernel { out.append(.keepInKernel) }
         }
         if ctx.stickerAddable && showsContent && ctx.exits.offers(.save) { out.append(.addSticker) }
-        if let favorite = ctx.stickerFavorite, showsContent {
+        if let favorite = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             out.append(favorite ? .unfavoriteSticker : .favoriteSticker)
         }
         // « Composer » suit immédiatement « Enregistrer » : ce sont les deux
@@ -444,7 +448,10 @@ enum MessageActionResolver {
         // cherche à côté du premier. La CONDITION, elle, n'est pas ici : elle
         // vit dans `ComposableAttachment.offers`, que les lecteurs de ce geste
         // partagent. Le résolveur n'en tient qu'un fait.
-        if ctx.canComposeMedia && showsContent && ctx.exits.offers(.publish) { out.append(.compose) }
+        // #23013 — « Composer » pose une carte Imager : il s'offre là où le
+        // message s'image ET se publie. « Post it » garde l'ancienne règle.
+        if ctx.canComposeMedia && ctx.canImagine && showsContent && ctx.exits.offers(.imagine) && ctx.exits.offers(.publish) { out.append(.compose) }
+        if ctx.canComposeMedia && showsContent && ctx.exits.offers(.publish) { out.append(.postIt) }
         return out
     }
 
@@ -474,8 +481,10 @@ enum MessageActionResolver {
         if ctx.canStar { actions.append(ctx.isStarred ? .unstar : .star) }
         // **La décoration, juste après le favori du MESSAGE** — c'est le
         // voisin qu'on cherche quand on vient d'y penser, et le libellé fait
-        // la différence entre les deux objets.
-        if let epinglee = ctx.stickerFavorite {
+        // la différence entre les deux objets. Épingler GARDE le sticker dans
+        // la palette : sous un flou, le geste le sortirait de son voile, et
+        // le menu compact le refuse déjà (#23010).
+        if let epinglee = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             actions.append(epinglee ? .unpinSticker : .pinSticker)
         }
         if ctx.canDeleteOnServer && ctx.hasMedia && !ctx.isLocation { actions.append(.media) }

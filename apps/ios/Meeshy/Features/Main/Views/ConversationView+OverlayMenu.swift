@@ -71,6 +71,7 @@ struct ConversationOverlayMenu: View {
                 // que le second déclencheur, un seul chemin de présentation.
                 actions.compose(msg)
             },
+            onPostIt: { actions.postIt(msg) },
             onSelect: { actions.beginSelection(msg.id) },
             // « Supprimer » à un geste (#12625) : `requestDeleteMessage`
             // abandonne un envoi raté tout de suite et ouvre, sinon, la

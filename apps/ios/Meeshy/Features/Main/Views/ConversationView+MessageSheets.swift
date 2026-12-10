@@ -21,7 +21,18 @@ struct ConversationMessageActions {
     let requestDelete: (String) -> Void
     let beginEdit: (Message) -> Void
     let export: (Message, Bool) -> Void
+    /// « Composer » (#23013) : la carte Imager tirée au hasard, caméra armée.
     let compose: (Message) -> Void
+    /// « Post it » : l'ancien Composer, le studio semé avec le message.
+    let postIt: (Message) -> Void
+
+    func create(_ creation: MessageCreation, _ message: Message) {
+        switch creation {
+        case .compose: compose(message)
+        case .imagine: export(message, false)
+        case .postIt: postIt(message)
+        }
+    }
 }
 
 struct ConversationMessageSheets: ViewModifier {
@@ -67,10 +78,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onToggleStar: {
                         _ = viewModel.toggleStar(messageId: msg.id, conversationName: conversation?.name, conversationAccentColor: accentColor)
                     },
-                    onToggleStickerFavorite: {
-                        MessageStickerFavorite.toggle(for: msg.sticker)
-                        HapticFeedback.light()
-                    },
+                    onToggleStickerFavorite: { if MessageStickerFavorite.toggle(of: msg) { HapticFeedback.light() } },
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
                     onCopy: {

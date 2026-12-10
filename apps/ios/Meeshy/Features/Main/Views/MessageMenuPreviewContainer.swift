@@ -39,6 +39,9 @@ struct MessageMenuPreviewContainer<Content: View>: View {
             // natif est attaché sous la valeur d'annonce du fil, dont l'aperçu
             // hériterait. Fermé par défaut, une flamme y reste noire.
             .environment(\.announcesCapture, false)
+            // Un aperçu est un coup d'œil : la fiche d'un sticker ne s'y ouvre
+            // pas, au toucher comme par l'accessibilité (#23113).
+            .environment(\.stickerSheetOpens, false)
             .background(
                 GeometryReader { proxy in
                     Color.clear.preference(key: MessageMenuPreviewSizeKey.self, value: proxy.size)
