@@ -6,29 +6,20 @@ import MeeshySDK
 
 /// **Ce que l'hôte remet à la vue pour servir la puce GIF.** Sans cette
 /// injection — `/integrations` n'a pas servi de clé KLIPY à iOS —, la puce
-/// n'existe pas (loi 4 : absente, jamais grisée).
+/// n'existe pas (loi 4 : absente, jamais grisée). Ce que KLIPY reçoit (adresse IP,
+/// recherche), y compris dans une conversation chiffrée, est dit dans les conditions
+/// d'utilisation, jamais par un avertissement dans la puce (décision porteur, #23190).
 public struct StickerGifShelf {
     public let search: any KlipySearching
-    /// La conversation est chiffrée de bout en bout : KLIPY verra l'adresse IP de celui qui cherche.
-    public let endToEnd: Bool
     public let onPick: (KlipyMedia) -> Void
 
-    public init(search: any KlipySearching, endToEnd: Bool, onPick: @escaping (KlipyMedia) -> Void) {
+    public init(search: any KlipySearching, onPick: @escaping (KlipyMedia) -> Void) {
         self.search = search
-        self.endToEnd = endToEnd
         self.onPick = onPick
     }
 
     /// L'invite que les conditions de KLIPY imposent, mot pour mot, dans toutes les langues.
     public static let searchPrompt = "Search KLIPY"
-
-    /// Ce que la puce dit d'abord dans une conversation chiffrée de bout en bout.
-    public var privacyNotice: String? {
-        guard endToEnd else { return nil }
-        return String(localized: "sticker.gif.e2ee.notice",
-                      defaultValue: "Cette conversation est chiffrée de bout en bout, mais KLIPY verra votre adresse IP quand vous cherchez un GIF.",
-                      bundle: .module)
-    }
 }
 
 private struct StickerGifShelfKey: EnvironmentKey {

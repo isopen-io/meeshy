@@ -59,7 +59,9 @@ struct ComposerFieldTrailingDoors<Language: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             if offersMentions {
+                // Sa cible de 44 pt déborde du champ sans le grandir : la capsule garde la cote du (+).
                 ComposerMentionDoor(accent: accent, action: onMention)
+                    .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
             }
             language
                 .padding(.trailing, MeeshySpacing.xs)

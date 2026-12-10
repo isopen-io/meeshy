@@ -4,21 +4,28 @@ import MeeshySDK
 // MARK: - La bande des champs sous Instant (#23116)
 
 /// **Les données que les Instants mettent en scène**, une capsule par champ :
-/// l'heure, la date, la saison, la batterie, l'appareil et le lieu arrivent
-/// préremplis par l'appareil ; tout se modifie, et les vignettes du dessous se
-/// redessinent à la frappe (loi 7). La bande défile à l'horizontale.
+/// l'heure, la date, la saison, la batterie, l'appareil, le lieu et le message
+/// de la zone de saisie arrivent préremplis ; tout se modifie, et les vignettes
+/// du dessous se redessinent à la frappe (loi 7). L'icône d'un champ va
+/// chercher sa donnée exacte (#23188) : l'appareil, la carte ou la source
+/// météo. La bande défile à l'horizontale.
 struct StickerInstantFieldsBand: View {
     /// Ce que l'auteur a tapé, tel quel.
     let typed: StickerInstantValues
     /// Ce que l'appareil sait.
     let device: StickerInstantValues
     let accent: Color
+    /// Les champs de l'onglet ouvert (#23220) ; tous, sans onglet.
+    var fields: [StickerInstantData] = StickerInstantData.fields
+    /// Les champs dont l'icône va chercher la donnée (`StickerInstantFetch`).
+    let fetchable: Set<StickerInstantData>
     let onChange: (StickerInstantData, String) -> Void
+    let onFetch: (StickerInstantData) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MeeshySpacing.sm) {
-                ForEach(StickerInstantData.fields, id: \.self) { datum in
+                ForEach(fields, id: \.self) { datum in
                     field(datum)
                 }
             }
@@ -30,10 +37,7 @@ struct StickerInstantFieldsBand: View {
 
     private func field(_ datum: StickerInstantData) -> some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: Self.symbol(datum))
-                .meeshyScaledFont(12, weight: .semibold)
-                .foregroundStyle(accent)
-                .accessibilityHidden(true)
+            icon(datum)
             TextField(Self.label(datum), text: Binding(get: { typed.shown(datum, over: device) }, set: { onChange(datum, $0) }))
                 .meeshyScaledFont(13)
                 .fixedSize()
@@ -45,6 +49,32 @@ struct StickerInstantFieldsBand: View {
         .padding(.horizontal, MeeshySpacing.md)
         .frame(minHeight: 44)
         .background(Color.primary.opacity(MeeshyOpacity.subtle), in: Capsule())
+    }
+
+    /// L'icône d'un champ que l'on sait remplir est un bouton de 44 points de
+    /// haut ; les autres restent un repère que VoiceOver tait.
+    @ViewBuilder
+    private func icon(_ datum: StickerInstantData) -> some View {
+        let glyph = Image(systemName: Self.symbol(datum))
+            .meeshyScaledFont(12, weight: .semibold)
+            .foregroundStyle(accent)
+        if fetchable.contains(datum) {
+            Button {
+                HapticFeedback.light()
+                onFetch(datum)
+            } label: {
+                glyph
+                    .frame(minWidth: 28, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(format: String(localized: "sticker.instant.fetch.a11y",
+                                                      defaultValue: "Remplir « %@ » avec la donnée exacte",
+                                                      bundle: .module), Self.label(datum)))
+            .accessibilityIdentifier("sticker.instant.fetch.\(datum.rawValue)")
+        } else {
+            glyph.accessibilityHidden(true)
+        }
     }
 
     static func symbol(_ datum: StickerInstantData) -> String {

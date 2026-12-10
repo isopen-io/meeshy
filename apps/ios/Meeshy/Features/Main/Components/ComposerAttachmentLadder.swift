@@ -118,10 +118,16 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
 }
 
 /// **Les onglets servis** : chacun seulement si l'hôte a câblé sa porte (loi 3).
+///
+/// **Récents et Emoji ne sont plus servis** (#23181) : la Galerie
+/// ouvre le panneau, Meeshy la suit. Leur SUIVI continue — emojis, stickers, médias, contenus —,
+/// car d'autres surfaces de l'app le relisent en attendant que la section soit repensée.
 nonisolated enum ComposerDrawerTabs {
+    static let withheld: Set<ComposerDrawerTab> = [.recents, .emoji]
+
 
     static func tabs(offer: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
-        ComposerDrawerTab.allCases.filter { isServed($0, by: offer) }
+        ComposerDrawerTab.allCases.filter { !withheld.contains($0) && isServed($0, by: offer) }
     }
 
     private static func isServed(_ tab: ComposerDrawerTab, by offer: ComposerAttachmentOffer) -> Bool {
@@ -136,5 +142,20 @@ nonisolated enum ComposerDrawerTabs {
         case .emoji: return offer.emoji
         case .kernel: return offer.kernel
         }
+    }
+}
+
+/// **L'onglet My Kernel** (#23181) : servi dès que le serveur SERT le Kernel et que le build embarque le client
+/// (`KernelEntryAvailability`), configuré ou non — non configuré, sa page ouvre le parcours de création existant
+/// (`KernelRootView` → `KernelSetupView`). Un verdict INCONNU ne le cache plus pour toujours : l'ouverture du
+/// panneau lit le statut, là seulement où l'onglet pourrait exister (ni invité, ni chiffré, ni sans client).
+nonisolated enum ComposerKernelTab {
+    static func isServed(servedInline: Bool, hasClient: Bool, verdict: GatewayCapabilityVerdict) -> Bool {
+        servedInline && hasClient && verdict == .served
+    }
+
+    static func readsStatusOnOpen(seedOffers: Bool, servedInline: Bool, hasClient: Bool,
+                                  verdict: GatewayCapabilityVerdict) -> Bool {
+        seedOffers && servedInline && hasClient && verdict == .unknown
     }
 }

@@ -55,7 +55,7 @@ const enStickerPacks = {
   'stickerPacks.problem.defaultTooLong': 'The default text is longer than the area allows',
   'stickerPacks.problem.defaultOverflows': 'The default text overflows the area',
   'stickerPacks.problem.longestOverflows': 'A text of the maximum length would overflow: enlarge the area or reduce the length',
-  'stickerPacks.problem.count': 'A pack has between 3 and 120 stickers',
+  'stickerPacks.problem.count': 'A pack has between {min} and {max} stickers',
   'stickerPacks.problem.packField': 'Give the pack a name, a description and a signature',
   'stickerPacks.problem.filmForbidden': 'Only a sticker that is not an Instant can carry a film',
   'stickerPacks.submit.film.add': 'Attach the film',

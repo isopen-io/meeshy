@@ -34,8 +34,9 @@ final class FriendPreviewTests: XCTestCase {
     }
 
     private func groups(_ gestures: Set<FriendPreviewAction>? = nil, sharesPosition: Bool = true,
-                        circle: RelationLevel? = .blood) -> [[FriendPreviewAction]] {
-        FriendPreviewActions.groups(gestures: gestures ?? everyGesture, sharesPosition: sharesPosition, circle: circle)
+                        circle: RelationLevel? = .blood, sentMine: Bool = false) -> [[FriendPreviewAction]] {
+        FriendPreviewActions.groups(gestures: gestures ?? everyGesture, sharesPosition: sharesPosition, circle: circle,
+                                    sentMine: sentMine)
     }
 
     // MARK: - Le menu (B2)
@@ -43,23 +44,42 @@ final class FriendPreviewTests: XCTestCase {
     func test_menu_everyGestureOfABloodSharingHisPosition_inTheOrderOfTheMockup() {
         XCTAssertEqual(groups(), [
             [.profile, .write, .call, .circle],
-            [.directions, .battery, .rename],
+            [.directions, .whereAreYou, .battery, .rename],
             [.block]
         ])
     }
 
     func test_menu_directions_onlyWhenHeSharesHisPosition() {
-        XCTAssertEqual(groups(sharesPosition: false)[1], [.battery, .rename])
+        XCTAssertEqual(groups(sharesPosition: false)[1], [.whereAreYou, .battery, .rename])
     }
 
     func test_menu_batteryQuestion_onlyForABlood() {
-        XCTAssertEqual(groups(circle: .close)[1], [.directions, .rename])
-        XCTAssertEqual(groups(circle: .friend)[1], [.directions, .rename])
+        XCTAssertEqual(groups(circle: .close)[1], [.directions, .whereAreYou, .rename])
+        XCTAssertEqual(groups(circle: .friend)[1], [.directions, .whereAreYou, .rename])
         XCTAssertEqual(groups(circle: nil)[1], [.directions, .rename])
     }
 
+    // MARK: - « Tu es où ? » (#23175)
+
+    func test_menu_whereAreYou_offeredFromFriend_atTheLevelOfLocationTemporary() {
+        XCTAssertEqual(RelationFeature.locationTemporary.minimumLevel, .friend)
+        XCTAssertTrue(groups(circle: .friend)[1].contains(.whereAreYou))
+        XCTAssertFalse(groups(circle: .acquaintance).flatMap { $0 }.contains(.whereAreYou), "sous Ami, rien")
+        XCTAssertFalse(groups(circle: nil).flatMap { $0 }.contains(.whereAreYou))
+    }
+
+    func test_menu_withdrawMyPosition_onlyWhenItWasSent() {
+        XCTAssertFalse(groups().flatMap { $0 }.contains(.withdrawPosition))
+        XCTAssertEqual(groups(sentMine: true)[1], [.directions, .whereAreYou, .battery, .withdrawPosition, .rename])
+    }
+
+    func test_whereAreYou_isNamedLikeEverywhereElse() {
+        XCTAssertEqual(FriendPreviewCopy.title(.whereAreYou), LocationAskWording.action)
+        XCTAssertEqual(FriendPreviewCopy.title(.withdrawPosition), LocationKnownWording.withdraw)
+    }
+
     func test_menu_anActionWithoutItsGesture_isAbsent() {
-        let gestures = everyGesture.subtracting([.call, .rename])
+        let gestures = everyGesture.subtracting([.call, .rename, .whereAreYou])
         XCTAssertEqual(groups(gestures), [[.profile, .write, .circle], [.directions, .battery], [.block]])
     }
 

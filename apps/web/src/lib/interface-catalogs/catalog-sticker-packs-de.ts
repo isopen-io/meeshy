@@ -55,7 +55,7 @@ const deStickerPacks = {
   'stickerPacks.problem.defaultTooLong': 'Der Standardtext ist länger, als der Bereich erlaubt',
   'stickerPacks.problem.defaultOverflows': 'Der Standardtext passt nicht in den Bereich',
   'stickerPacks.problem.longestOverflows': 'Ein Text maximaler Länge würde überlaufen: vergrößere den Bereich oder verringere die Länge',
-  'stickerPacks.problem.count': 'Ein Paket hat 3 bis 120 Sticker',
+  'stickerPacks.problem.count': 'Ein Paket hat {min} bis {max} Sticker',
   'stickerPacks.problem.packField': 'Gib dem Paket einen Namen, eine Beschreibung und eine Signatur',
   'stickerPacks.problem.filmForbidden': 'Nur ein Sticker, der kein Instant ist, kann einen Film tragen',
   'stickerPacks.submit.film.add': 'Film anhängen',

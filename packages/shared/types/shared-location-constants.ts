@@ -102,9 +102,10 @@ export type SharedLocationErrorCode = (typeof SHARED_LOCATION_ERROR_CODES)[keyof
 /**
  * Ce que `GET /relations/locations?include=` ajoute aux partages en cours (#19202) : le
  * dernier point de chaque Sang qui me l'a consenti, et les partages qui me visaient,
- * terminés depuis moins d'un jour. Sans `include`, la réponse est celle d'avant.
+ * terminés depuis moins d'un jour, et la dernière position connue que « Tu es où ? » a laissée
+ * (`known`, #23174). Sans `include`, la réponse est celle d'avant.
  */
-export const SHARED_LOCATION_SNAPSHOT_INCLUDES = ['blood', 'ended'] as const;
+export const SHARED_LOCATION_SNAPSHOT_INCLUDES = ['blood', 'ended', 'known'] as const;
 export type SharedLocationSnapshotInclude = (typeof SHARED_LOCATION_SNAPSHOT_INCLUDES)[number];
 export type SharedLocationSnapshotIncludes = Readonly<Record<SharedLocationSnapshotInclude, boolean>>;
 
@@ -114,7 +115,7 @@ export const SHARED_LOCATION_ENDED_WINDOW_HOURS = 24;
 /** `include` : une liste séparée par des virgules ; un mot inconnu s'ignore, une valeur illisible n'ajoute rien. */
 export function parseSharedLocationIncludes(raw: unknown): SharedLocationSnapshotIncludes {
   const words = typeof raw === 'string' ? raw.split(',').map((word) => word.trim().toLowerCase()) : [];
-  return { blood: words.includes('blood'), ended: words.includes('ended') };
+  return { blood: words.includes('blood'), ended: words.includes('ended'), known: words.includes('known') };
 }
 
 /** Ce qu'une demande adressée à l'émetteur peut dire (#19204) : prolonger le partage en cours, ou en refaire un après sa fin. */

@@ -23,7 +23,7 @@ export function bloodProximityPushFields(params: { readonly type: string; readon
 
 /** Les clés `data` que le TYPE tire de ses métadonnées : une seule entrée pour `NotificationService`. */
 export function metadataPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
-  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params), ...batteryAskPushFields(params) };
+  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params), ...batteryAskPushFields(params), ...locationAskPushFields(params) };
 }
 
 /**
@@ -54,6 +54,20 @@ export function batteryAskPushFields(params: { readonly type: string; readonly m
     userId: pickMetadataString(params.metadata, 'userId'),
     askerLevel: pickMetadataString(params.metadata, 'level'),
     askerCharging: pickMetadataString(params.metadata, 'charging'),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
+}
+
+/**
+ * « Tu es où ? » (`location_ask`, `location_ask_answered`, #23174) : les actions Oui / Non répondent
+ * à `askId`, et `userId` nomme l'autre personne (le demandeur, ou celui qui a répondu) pour ouvrir sa
+ * carte. Des identités, jamais un contenu — et AUCUNE coordonnée : elles voyagent hors de `showPreview`.
+ */
+export function locationAskPushFields(params: { readonly type: string; readonly metadata: unknown }): Record<string, string> {
+  if (params.type !== 'location_ask' && params.type !== 'location_ask_answered') return {};
+  const fields = {
+    askId: params.type === 'location_ask' ? pickMetadataString(params.metadata, 'askId') : '',
+    userId: pickMetadataString(params.metadata, 'userId'),
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
 }

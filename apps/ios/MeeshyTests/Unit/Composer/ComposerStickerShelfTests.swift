@@ -48,7 +48,38 @@ final class ComposerStickerShelfTests: XCTestCase {
     func test_chips_ordre_suggeresFavorisRecentsPuisLesTroisTypes_sansTous() throws {
         let chips = ComposerStickerShelf.chips(suggested: try XCTUnwrap(suggested("anniversaire")),
                                                recents: [.mee(catalog[4])], favorites: [.mee(catalog[0])])
-        XCTAssertEqual(chips, [.suggested, .favorites, .recents, .normal, .instant, .duo])
+        XCTAssertEqual(chips, [.suggested, .favorites, .recents, .normal, .duo], "Instant a quitté les puces (#23220)")
+    }
+
+    // MARK: - L'appui long ouvre la vue des Instants (#23220)
+
+    func test_drawerSelection_appuiLong_ouvreLesInstants() {
+        let selection = ComposerDrawerSelection.instants(keeping: ComposerDrawerSelection())
+        XCTAssertEqual(selection.stickerFilter, .instant)
+        XCTAssertNil(selection.instantTab, "le premier onglet servi s'ouvre")
+    }
+
+    func test_drawerState_instants_servirLesOngletsParDonnee() {
+        var tab: StickerInstantTab?
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: .instant,
+                                               chooseInstantTab: { tab = $0 }) { _ in }
+        XCTAssertTrue(state.showsInstants)
+        XCTAssertFalse(state.chips.contains(.instant))
+        XCTAssertEqual(state.instantTabs.first, .heure)
+        XCTAssertTrue(Set(state.instantTabs).isSuperset(of: [.heure, .lieu, .meteo, .texte]),
+                      "les Instants de Mee et les familles vivantes sont servis")
+        XCTAssertEqual(state.instantTab, state.instantTabs.first)
+        XCTAssertEqual(state.filters.chips.map(\.id), state.instantTabs.map(\.rawValue))
+        XCTAssertEqual(state.host(accent: .red).instantTab, state.instantTab)
+        state.filters.onChange([], StickerInstantTab.meteo.rawValue)
+        XCTAssertEqual(tab, .meteo)
+    }
+
+    func test_drawerState_horsInstants_rangeeDesStickers_sansOnglet() {
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil) { _ in }
+        XCTAssertFalse(state.showsInstants)
+        XCTAssertNil(state.host(accent: .red).instantTab)
+        XCTAssertEqual(state.filters.chips.map(\.id), state.chips.map(\.rawValue))
     }
 
     // MARK: - La puce active à l'ouverture
@@ -64,6 +95,40 @@ final class ComposerStickerShelfTests: XCTestCase {
         XCTAssertEqual(host.highlighted, try XCTUnwrap(pick.map { StickerShelfItem.mee($0.sticker).id }))
         XCTAssertTrue(host.suggested.map(\.id).contains(try XCTUnwrap(host.highlighted)),
                       "le sticker de la barre est dans la section qui s'ouvre (#23097)")
+    }
+
+    /// Le sticker posé à droite, même tiré des récents, ouvre une section qui le montre EN PREMIER, puis ses
+    /// semblables — jamais une section qui ne le contient pas (#23097).
+    func test_suggested_stickerDeLaBarreSansTexte_enTete_puisSesVoisinsDIntention() throws {
+        let pick = ComposerStickerSuggestion.Pick(sticker: catalog[4], origin: .recent)
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: ComposerTextReading(text: ""),
+                                                                  catalog: catalog, pick: pick))
+        XCTAssertEqual(served.stickers.map(\.id), ["rose", "bisou"])
+        XCTAssertFalse(served.fromText)
+    }
+
+    func test_suggested_stickerDeLaBarreTireDuTexte_resteEnTete_devantCeQueLeTexteAppelle() throws {
+        let reading = ComposerTextReading(text: "anniversaire")
+        let pick = ComposerStickerSuggestion.Pick(sticker: catalog[2], origin: .text(word: "anniversaire"))
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: reading, catalog: catalog, pick: pick))
+        XCTAssertEqual(served.stickers.first?.id, "fete")
+        XCTAssertEqual(Set(served.stickers.map(\.id)), ["gateau", "fete", "danse"])
+        XCTAssertEqual(served.word, "anniversaire")
+    }
+
+    func test_drawerState_stickerRecentDeLaBarre_misEnValeurEtEnTeteDeSuggeres() throws {
+        let pick = ComposerStickerSuggestion.Pick(sticker: catalog[4], origin: .recent)
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: pick,
+                                               chosen: ComposerDrawerSelection.stickers(keeping: ComposerDrawerSelection()).stickerFilter) { _ in }
+        let host = state.host(accent: .red)
+        XCTAssertEqual(state.chip, .suggested, "toucher le sticker de la barre ouvre Suggérés")
+        XCTAssertEqual(host.highlighted, StickerShelfItem.mee(catalog[4]).id)
+        XCTAssertEqual(host.suggested.first?.id, host.highlighted)
+    }
+
+    func test_drawerSelection_stickerDeLaBarre_ouvreSurSuggeres() {
+        XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: ComposerDrawerSelection()).stickerFilter, .suggested)
+        XCTAssertNil(ComposerDrawerSelection().stickerFilter, "le (+) garde sa puce d'ouverture")
     }
 
     func test_opening_stickerRecent_ouvreSurRecents() {
@@ -83,8 +148,8 @@ final class ComposerStickerShelfTests: XCTestCase {
         var chosen: StickerFlatChip?
         let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil) { chosen = $0 }
         XCTAssertEqual(state.filters.chips.map(\.id), state.chips.map(\.rawValue))
-        state.choose(StickerFlatChip(rawValue: StickerFlatChip.instant.rawValue))
-        XCTAssertEqual(chosen, .instant)
+        state.choose(StickerFlatChip(rawValue: StickerFlatChip.duo.rawValue))
+        XCTAssertEqual(chosen, .duo)
     }
 
     /// Le vrai catalogue : « anniversaire » ouvre une section pleine (écran 11, au moins une rangée).

@@ -108,8 +108,8 @@ nonisolated enum ComposerTrailingSlot {
         case send
     }
 
-    /// #23151 : du contenu à envoyer fait de l'ancien bouton Envoyer la place du sticker, quel que soit le
-    /// clavier — iOS ne dit pas qu'on est passé au panneau emoji, qui n'a pas de touche Retour.
+    /// #23151 : du contenu à envoyer fait de l'ancien bouton Envoyer la place du sticker ; l'affichage le retire
+    /// tant que le clavier logiciel est à l'écran (`ComposerSendVisibility`, #23181).
     static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false, canSend: Bool = false) -> [Item] {
         guard !isRecording else { return [] }
         if isEditing { return [.saveEdit] }

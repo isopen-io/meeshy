@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshySDK
 import Contacts
 import MeeshyUI
 
@@ -97,5 +98,28 @@ struct ComposerDrawerRoutedPage: View {
         case .content:
             EmptyView()
         }
+    }
+}
+
+/// **Le verdict du Kernel, gardé à jour par le panneau** (#23181) : à son ouverture, le verdict appris ailleurs
+/// entre-temps, puis la lecture du statut s'il reste inconnu (`ComposerKernelTab.readsStatusOnOpen`) ; ensuite,
+/// tout verdict que la mémoire apprend. L'onglet My Kernel paraît ainsi dès que le serveur le sert.
+struct ComposerKernelVerdictWatch: ViewModifier {
+    @Binding var verdict: GatewayCapabilityVerdict
+    let seedOffers: Bool
+    let servedInline: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .task { await refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: GatewayCapabilityMemory.didChange)
+                .receive(on: DispatchQueue.main)) { _ in verdict = GatewayCapabilityMemory.shared.verdict(.kernel) }
+    }
+
+    private func refresh() async {
+        verdict = GatewayCapabilityMemory.shared.verdict(.kernel)
+        guard ComposerKernelTab.readsStatusOnOpen(seedOffers: seedOffers, servedInline: servedInline,
+                                                  hasClient: KernelOpaqueProvider.isEmbedded, verdict: verdict) else { return }
+        verdict = await KernelEntryAvailability.resolve()
     }
 }

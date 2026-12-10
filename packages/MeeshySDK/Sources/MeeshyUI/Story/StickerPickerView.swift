@@ -52,11 +52,9 @@ public struct StickerPickerView: View {
     /// La recherche unique, en tête de la vue : une intention du moment, pas
     /// une préférence — elle ne survit pas à la fermeture.
     @State var searchQuery: String = ""
-    /// Ce que l'auteur a saisi dans la bande des Instants, par donnée. Le
-    /// message vit dans `typedStickerText`, partagé avec la famille Texte.
-    @State var typedInstant = StickerInstantValues()
-    /// Le niveau de batterie lu à l'ouverture ; `nil` tant qu'il ne l'est pas.
-    @State var batteryLevel: Float?
+    /// La bande des Instants : la saisie par donnée (le message vit dans `typedStickerText`), la batterie, la carte.
+    @State var instantBand = StickerInstantBand()
+    @State var instantTab: StickerInstantTab?
     /// La boutique, montée par-dessus la vue depuis la ligne « Plus de stickers ».
     @State var showsShop = false
     @Environment(\.colorScheme) var colorScheme
@@ -89,7 +87,8 @@ public struct StickerPickerView: View {
     @Environment(\.stickerFlatHost) var flatHost
     /// La puce GIF (#22998) : servie seulement quand `/integrations` a donné une clé KLIPY à iOS.
     @Environment(\.stickerGifShelf) var gifShelf
-    @Environment(\.stickerPaletteClock) private var clock
+    @Environment(\.stickerPaletteClock) var clock
+    @Environment(\.stickerWeather) var stickerWeather
 
     @State var libraryItems: [StoryStickerLibraryItem] = []
     /// La photo choisie pour un DÉTOURAGE (#3955) — remise à `nil` dès que
@@ -193,13 +192,13 @@ public struct StickerPickerView: View {
         // depuis une branche conditionnelle disparaît avec elle, et la puce vit
         // dans un `ScrollView` horizontal que le moindre changement d'état
         // reconstruit.
-        .sheet(isPresented: $showsPlacePicker) {
+        .sheet(isPresented: $showsPlacePicker, onDismiss: { instantBand.measuresDistance = false }) {
             if let storyLocationPicker {
                 // Une feuille SYSTÈME au-dessus de la feuille ancrée : sa propre
                 // fermeture est `dismiss()`, jamais celle de l'hôte.
                 storyLocationPicker.makeView { lieu in
                     showsPlacePicker = false
-                    adopterLieuChoisi(lieu)
+                    if instantBand.measuresDistance { instantFetcher.measure(to: lieu) } else { adopterLieuChoisi(lieu) }
                 }
                 .environment(\.meeshySheetClose, nil)
             }
@@ -209,7 +208,7 @@ public struct StickerPickerView: View {
         .task {
             // Une seule lecture de l'horloge, à l'ouverture (cf. doc de type).
             if openedAt == .distantPast { openedAt = clock() }
-            if batteryLevel == nil { batteryLevel = Self.readBatteryLevel() }
+            if instantBand.battery == nil { instantBand.battery = .current() }
             if let stickerLibrary, libraryItems.isEmpty {
                 libraryItems = await stickerLibrary.recents()
             }

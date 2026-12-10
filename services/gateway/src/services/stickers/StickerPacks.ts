@@ -18,7 +18,8 @@ import { PackCatalog, type PackInstallationBroadcast, type PackViewer } from '..
 import { PackSubmissions, type ReviewDecision, type SubmitStickerPackOutcome } from '../packs/PackSubmissions';
 import { stickerPackSpec } from '../packs/stickerPackSpec';
 import { defaultPackPublishers, type PackPublishers } from '../packs/PackPublishers';
-import { normalizeStickerImage, type StickerImageOutcome } from './stickerImage';
+import { normalizeStickerImage, stickerDecodingWork, type StickerDecodingWork, type StickerImageOutcome } from './stickerImage';
+import { STICKER_PACK_SUBMISSION_BUDGET } from './stickerPackBudget';
 import { CREATOR_PACK_FILMS_MAX_JSON_BYTES } from '@meeshy/shared/utils/sticker-film-format';
 import { normalizeStickerFilm, type StickerFilmOutcome } from './stickerFilm';
 import { stickerPackCombinationsEnabled } from './stickerCombinationsFlag';
@@ -33,6 +34,8 @@ export type StickerPacksDeps = {
   readonly prisma: PrismaClient;
   readonly files: StickerFileStore;
   readonly normalize?: (bytes: Buffer) => Promise<StickerImageOutcome>;
+  /** Ce que `normalize` ferait décoder pour ces octets, lu sans rien décoder ; par défaut, celui de la porte de la passerelle. */
+  readonly measure?: (bytes: Buffer) => Promise<StickerDecodingWork>;
   /** La porte du film d'un sticker (#22860) ; par défaut, la loi du format ouvert et l'empaqueteur de la passerelle. */
   readonly normalizeFilm?: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
   /** Le dépôt de films est-il ouvert ? Par défaut, le drapeau de l'environnement, fermé tant que la relecture ne joue pas le film (#22935). */
@@ -67,6 +70,9 @@ export class StickerPacks {
         acceptsFilms: deps.acceptsFilms ?? stickerPackFilmsEnabled,
         acceptsCombinations: deps.acceptsCombinations ?? stickerPackCombinationsEnabled,
         maxFilmsBytes: deps.maxFilmsBytes ?? CREATOR_PACK_FILMS_MAX_JSON_BYTES,
+        measureAsset: deps.measure ?? stickerDecodingWork,
+        maxDecoding: { pixels: STICKER_PACK_SUBMISSION_BUDGET.decodedPixels, frames: STICKER_PACK_SUBMISSION_BUDGET.decodedFrames },
+        maxStoredBytes: STICKER_PACK_SUBMISSION_BUDGET.storedBytes,
         files: deps.files,
       },
       now: deps.now,

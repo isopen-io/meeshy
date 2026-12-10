@@ -31,6 +31,7 @@ import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 import type { UnifiedAuthRequest } from '../middleware/auth';
 import { requirePermission } from '../middleware/authorize';
 import { StickerPacks } from '../services/stickers/StickerPacks';
+import { STICKER_PACK_SUBMISSION_BUDGET } from '../services/stickers/stickerPackBudget';
 import {
   sendBadRequest,
   sendConflict,
@@ -65,14 +66,19 @@ export const STICKER_PACK_ERROR_CODES = {
 } as const;
 
 /**
- * Le poids d'une proposition entière : de quoi loger cent vingt stickers déjà
- * compressés, films compris — un sticker animé par son film n'a pour image
- * qu'une affiche fixe, et ses films ont leur propre borne (`maxFilmsBytes`).
+ * Les fichiers d'une proposition : une image par sticker, et au plus un film à côté d'elle (#22860). Ce
+ * nombre suit le plafond d'un pack ; le travail qu'une proposition coûte n'en dépend pas, son budget le
+ * borne (`STICKER_PACK_SUBMISSION_BUDGET`, #23144).
  */
-const MAX_SUBMISSION_BYTES = 60 * 1024 * 1024;
-
-/** Une image par sticker, et au plus un film à côté d'elle (#22860). */
 const MAX_SUBMISSION_FILES = STICKER_PACK_LIMITS.maxItems * 2;
+
+/**
+ * Les parties d'une proposition : ses fichiers et son manifeste. @fastify/multipart en admet 1 000 par
+ * défaut, et un pack plein de 1 000 stickers ne passait pas (#23144).
+ */
+const MAX_SUBMISSION_PARTS = MAX_SUBMISSION_FILES + 1;
+
+const TOO_LARGE_MULTIPART_CODES: ReadonlySet<unknown> = new Set(['FST_REQ_FILE_TOO_LARGE', 'FST_FILES_LIMIT', 'FST_PARTS_LIMIT']);
 
 /**
  * Proposer un pack fait travailler la passerelle : chaque image est ré-encodée,
@@ -246,11 +252,12 @@ async function readSubmission(request: FastifyRequest): Promise<Submission> {
   const assets = new Map<string, Buffer>();
   let manifest: string | undefined;
   let total = 0;
-  for await (const part of request.parts({ limits: { files: MAX_SUBMISSION_FILES, fileSize: STICKER_LIMITS.maxSourceBytes + 1 } })) {
+  const limits = { files: MAX_SUBMISSION_FILES, parts: MAX_SUBMISSION_PARTS, fileSize: STICKER_LIMITS.maxSourceBytes + 1 };
+  for await (const part of request.parts({ limits })) {
     if (part.type === 'file') {
       const bytes = await part.toBuffer();
       total += bytes.length;
-      if (total > MAX_SUBMISSION_BYTES) return 'too-large';
+      if (total > STICKER_PACK_SUBMISSION_BUDGET.receivedBytes) return 'too-large';
       assets.set(part.filename, bytes);
     } else if (part.fieldname === 'manifest' && typeof part.value === 'string') {
       manifest = part.value;
@@ -277,8 +284,7 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
   const guarded = packRouteGuard(fastify, {
     internalErrorMessage: 'Error handling sticker packs',
     onError: (error: unknown, reply: FastifyReply) => {
-      const code = (error as { code?: unknown }).code;
-      if (code === 'FST_REQ_FILE_TOO_LARGE' || code === 'FST_FILES_LIMIT') {
+      if (TOO_LARGE_MULTIPART_CODES.has((error as { code?: unknown }).code)) {
         return sendPayloadTooLarge(reply, 'Sticker pack too large', { code: STICKER_PACK_ERROR_CODES.TOO_LARGE });
       }
       return undefined;
@@ -364,7 +370,11 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           'elle-même en `.lottie` ; son image reste l’affiche. Le pack naît en attente de modération. 422 avec `problems` ' +
           'si le manifeste est refusé (STICKER_PACK_INVALID), ou avec `key` et `refusals` si un film l’est ' +
           '(STICKER_PACK_FILM_REFUSED), ou sans rien de plus tant que le dépôt de films est fermé (STICKER_PACK_FILMS_CLOSED, ' +
-          '#22935). 413 STICKER_PACK_TOO_LARGE si la proposition, ou l’ensemble de ses films, pèse trop. 429 RATE_LIMITED ' +
+          '#22935). 413 STICKER_PACK_TOO_LARGE si la proposition, ou l’ensemble de ses films, pèse trop, si ses images ' +
+          'ré-encodées pèsent plus qu’une proposition ne peut apporter, ou si les décoder demanderait plus de pixels ou ' +
+          'd’images que son budget, lus dans leurs en-têtes une image après l’autre, avant tout décodage et seulement une ' +
+          'fois le compte, le nom et les packs en attente admis (#23144). Une animation de plus de 1 250 images (10 s ' +
+          'd’images de 8 ms) est refusée sans être décodée : 415 STICKER_PACK_ASSET_REFUSED. 429 RATE_LIMITED ' +
           'au-delà de dix propositions par dix minutes et par compte. 403 PUBLISHER_ACCOUNT_UNVERIFIED (compte inactif ou sans adresse ni numéro vérifié), ' +
           'PUBLISHER_NOT_OWNER (le champ `publisher` nomme un éditeur d’un autre compte) ou PUBLISHER_RESERVED (identité Meeshy) : ' +
           'le pack est rattaché à l’éditeur du compte connecté (#16274).',

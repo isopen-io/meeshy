@@ -255,6 +255,14 @@ import type {
   SharedLocationUpdatePayload,
 } from '../shared-location.js';
 import type {
+  LocationAskAck,
+  LocationAskAnswerAck,
+  LocationAskAnswerPayload,
+  LocationAskAnsweredEventData,
+  LocationAskedEventData,
+  LocationAskPayload,
+} from '../location-ask.js';
+import type {
   TogetherEndedEventData,
   TogetherInviteAck,
   TogetherInvitePayload,
@@ -500,6 +508,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.SHARED_LOCATION_ENDED]: (data: SharedLocationEndedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED]: (data: SharedLocationOwnChangedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_REQUESTED]: (data: SharedLocationRequestedEventData) => void;
+  [SERVER_EVENTS.LOCATION_ASKED]: (data: LocationAskedEventData) => void;
+  [SERVER_EVENTS.LOCATION_ASK_ANSWERED]: (data: LocationAskAnsweredEventData) => void;
   [SERVER_EVENTS.CONTACT_EXCHANGE_RECEIVED]: (data: ContactExchangeReceivedEventData) => void;
   [SERVER_EVENTS.BLOOD_PROXIMITY]: (data: BloodProximityEventData) => void;
   [SERVER_EVENTS.BLOOD_MOVED]: (data: BloodMovedEventData) => void;
@@ -698,6 +708,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.SHARED_LOCATION_START]: (data: SharedLocationStartPayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_UPDATE]: (data: SharedLocationUpdatePayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_STOP]: (data: Record<string, never>, callback?: (response: SharedLocationStopAck) => void) => void;
+  [CLIENT_EVENTS.LOCATION_ASK]: (data: LocationAskPayload, callback?: (response: LocationAskAck) => void) => void;
+  [CLIENT_EVENTS.LOCATION_ASK_ANSWER]: (data: LocationAskAnswerPayload, callback?: (response: LocationAskAnswerAck) => void) => void;
   [CLIENT_EVENTS.TOGETHER_INVITE]: (data: TogetherInvitePayload, callback?: (response: TogetherInviteAck) => void) => void;
   [CLIENT_EVENTS.TOGETHER_JOIN]: (data: TogetherSessionPayload, callback?: (response: TogetherJoinAck) => void) => void;
   [CLIENT_EVENTS.TOGETHER_SYNC]: (data: TogetherSyncPayload, callback?: (response: TogetherSyncAck) => void) => void;

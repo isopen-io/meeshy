@@ -122,19 +122,15 @@ nonisolated enum RecentMediaPaging {
     }
 }
 
-/// **Ce qui coiffe la grille** (décision 12 de `panneau-d-ajout-vue-finale.md`) :
-/// la barre de sélection pendant une sélection, sinon « Sélectionner » dès que
-/// la grille montre des médias — le chemin VISIBLE de la sélection multiple
-/// (#9683), l'appui long n'en étant pas le seul. En feuille, le verbe de l'hôte
-/// remplace l'un et l'autre. `body` rend exactement un cas de cette loi.
+/// **Ce qui coiffe la grille** (#23181, qui retire « Sélectionner » comme #22581 le demandait) : rien hors
+/// sélection — la grille commence en haut, sous les puces du panneau. Pendant une sélection (entrée par l'appui
+/// long « Sélectionner » d'une tuile), sa barre : Annuler · Kernel · Ajouter (n). En feuille, le verbe de l'hôte
+/// la remplace. `body` rend exactement un cas de cette loi.
 nonisolated enum RecentMediaStripHeader: Equatable {
     case none
     case selectionBar
-    case selectButton
 
-    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool, gridShown: Bool) -> RecentMediaStripHeader {
-        if confirmsWithHostVerb { return .none }
-        if selectionActive { return .selectionBar }
-        return gridShown ? .selectButton : .none
+    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool) -> RecentMediaStripHeader {
+        !confirmsWithHostVerb && selectionActive ? .selectionBar : .none
     }
 }

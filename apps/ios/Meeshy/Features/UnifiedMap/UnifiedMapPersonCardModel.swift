@@ -12,7 +12,7 @@ nonisolated enum UnifiedMapCardLaw {
 
 /// Ce qui vit derrière ⋯, dans l'ordre du menu.
 nonisolated enum UnifiedMapCardOverflow: String, CaseIterable, Sendable {
-    case directions, shareMine, askExtend, history, pullBattery
+    case directions, shareMine, askExtend, askWhere, history, pullBattery, withdrawMine
 }
 
 /// Ce que l'hôte tient de SERVI sur une personne, en valeurs : la fiche ne lit aucun centre.
@@ -23,6 +23,8 @@ struct UnifiedMapCardServed: Equatable {
     var sharesMineByDefault = false
     var canAskExtend = false
     var hasAskedExtend = false
+    /// Ma position exacte est partie chez elle (« Tu es où ? », #23175) : « Retirer ma position » a un objet.
+    var sentMine = false
 }
 
 /// LA FICHE D'UNE PERSONNE SUR LA CARTE UNIFIÉE (#21325, vues A2 à A4). Elle ne dit que ce qui est servi, et jamais
@@ -105,6 +107,8 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
             case .directions: return true
             case .shareMine: return !served.sharesMineByDefault
             case .askExtend: return served.canAskExtend && !isOffline
+            case .askWhere: return opens(.locationTemporary, for: circle) && !isOffline
+            case .withdrawMine: return served.sentMine && !isOffline
             case .history: return opens(.locationHistory, for: circle)
             case .pullBattery: return opens(.deviceBatteryPull, for: circle) && !isOffline
             }

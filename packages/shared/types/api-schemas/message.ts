@@ -86,6 +86,32 @@ export const anonymousSenderSchema = {
 } as const;
 
 /**
+ * La RÉFÉRENCE d'un sticker (#23142, `StickerRef` de `sticker-ref.ts`) : les
+ * champs de ses quatre genres, déclarés un à un — la passerelle ne la sert
+ * qu'après `readStickerRef`, qui la copie champ par champ.
+ */
+export const stickerRefResponseSchema = {
+  type: 'object',
+  description: 'L’adresse du sticker (pack, bibliothèque, emoji, fournisseur) — un message qui la porte n’a aucune pièce jointe',
+  properties: {
+    kind: { type: 'string', description: 'pack · user · emoji · provider' },
+    pack: { type: 'string' },
+    rev: { type: 'integer' },
+    key: { type: 'string' },
+    alt: { type: 'string' },
+    lang: { type: 'string' },
+    slots: { type: 'object', additionalProperties: { type: 'string' } },
+    id: { type: 'string' },
+    provider: { type: 'string' },
+    media: { type: 'string' },
+    slug: { type: 'string' },
+    title: { type: 'string' },
+    width: { type: 'integer' },
+    height: { type: 'integer' }
+  }
+} as const;
+
+/**
  * Forme de RÉPONSE du sticker hissé depuis `metadata.sticker` (#4823).
  *
  * Source unique pour la même raison que `sharedPlaceResponseSchema` :
@@ -104,7 +130,8 @@ export const messageStickerResponseSchema = {
     slots: { type: 'object', additionalProperties: { type: 'string' } },
     animation: { type: 'string', enum: [...MESSAGE_STICKER_ANIMATIONS] },
     emoji: { type: 'string' },
-    stickerId: { type: 'string', description: 'Sticker de bibliothèque d’où vient l’image jointe (#7938)' }
+    stickerId: { type: 'string', description: 'Sticker de bibliothèque d’où vient l’image jointe (#7938)' },
+    ref: stickerRefResponseSchema
   }
 } as const;
 

@@ -28,7 +28,7 @@ import {
   problemKey,
   submitRefusalKey,
 } from '@/lib/sticker-packs/draft';
-import type { DraftItem, PackDraft } from '@/lib/sticker-packs/draft';
+import type { DraftItem, PackDraft, StickerPackProblemKey } from '@/lib/sticker-packs/draft';
 import { renderInstantSvg } from '@/lib/sticker-packs/render';
 
 /**
@@ -239,7 +239,7 @@ function DraftItemRow({
   readonly url: string;
   readonly language: InterfaceLanguage;
   readonly filmsOpen: boolean;
-  readonly problems: readonly PlainStickerPacksKey[];
+  readonly problems: readonly StickerPackProblemKey[];
   readonly onChange: (update: Partial<DraftItem>) => void;
   readonly onRemove: () => void;
 }) {

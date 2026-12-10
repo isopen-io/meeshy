@@ -37,7 +37,7 @@ extension ConversationView {
             onFileImport: { handleFileImport($0) }, onCapture: { stageCapture($0) },
             onLocation: { handleLocationSelection($0) }, onLocationSend: { sendLocationNow($0) }, onContact: { handleContactSelection($0) },
             onPhotos: { handlePhotoSelection($0) },
-            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId, onRemoveSourcePiece: { detachPendingPieces(composerState.sourcePieceAttachmentIds(for: $0)) }))
+            poll: PollComposeContext(conversationId: viewModel.conversationId, originalLanguage: composerState.selectedLanguage, mayCreate: { viewModel.endToEndPieceRefusal == nil }), door: router.pendingComposerDoor, conversationId: viewModel.conversationId, onRemoveSourcePiece: { detachPendingPieces(composerState.sourcePieceAttachmentIds(for: $0)) }, spaceActions: MeeshySpaceAction.permitted(isRegistered: anonymousSession == nil, allowance: guestAttachmentAllowance), onRecordAudio: { startRecording() }, onLink: { composerText.text = ComposerConversationLinks.inserting($0, into: composerText.text) }))
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))

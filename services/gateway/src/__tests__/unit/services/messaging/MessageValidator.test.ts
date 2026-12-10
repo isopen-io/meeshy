@@ -136,6 +136,8 @@ describe('MessageValidator.validateRequest', () => {
   it.each([
     [{ emoji: '🎉' }],
     [{ templateId: 'party.confetti', slots: { title: 'Bravo' }, animation: 'pulse' }],
+    // #23142 — un sticker par sa référence, sans pièce jointe.
+    [{ ref: { kind: 'emoji', key: '1f389' } }],
   ])('allows empty content when a valid sticker is present (sticker-only: %p)', async (sticker) => {
     const result = await validator.validateRequest(makeRequest({ content: '', sticker }));
     expect(result.errors.find(e => e.code === 'CONTENT_EMPTY')).toBeUndefined();
@@ -149,10 +151,28 @@ describe('MessageValidator.validateRequest', () => {
     [{ emoji: '🎉', animation: 'explode-the-server' }],
     ['🎉'],
     [true],
+    // #23142 — une référence que la passerelle ne sait pas encore prouver n'est pas un corps.
+    [{ ref: { kind: 'user', id: 'a'.repeat(32), alt: '🙂' } }],
+    [{ ref: { kind: 'emoji', key: 'zz' } }],
   ])('still rejects empty content with an INVALID sticker alone (%p)', async (sticker) => {
     const result = await validator.validateRequest(makeRequest({ content: '', sticker }));
     expect(result.errors.some(e => e.code === 'CONTENT_EMPTY')).toBe(true);
     expect(result.isValid).toBe(false);
+  });
+
+  it.each([
+    [{ attachmentIds: ['507f1f77bcf86cd799439011'] }],
+    [{ forwardedFromId: '507f1f77bcf86cd799439011' }],
+    [{ copyAttachmentsFromMessageId: '507f1f77bcf86cd799439011' }],
+  ])('refuses a sticker REFERENCE carried with pieces (%p) — the reference IS the whole sticker (#23142)', async (pieces) => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { ref: { kind: 'emoji', key: '1f600' } }, ...pieces }));
+    expect(result.errors.some(e => e.code === 'STICKER_REF_WITH_PIECES')).toBe(true);
+    expect(result.isValid).toBe(false);
+  });
+
+  it('keeps a legacy sticker descriptor carried with its rendered picture (#23142)', async () => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { emoji: '😀' }, attachmentIds: ['507f1f77bcf86cd799439011'] }));
+    expect(result.errors.find(e => e.code === 'STICKER_REF_WITH_PIECES')).toBeUndefined();
   });
 
   it('errors when content exceeds MAX_MESSAGE_LENGTH (4000)', async () => {

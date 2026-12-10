@@ -259,7 +259,13 @@ const PROBLEM_KEYS: Readonly<Record<StickerPackProblemCode, PlainStickerPacksKey
   'combination-pair-taken': 'stickerPacks.problem.combinationPairTaken',
 };
 
-export const problemKey = (problem: StickerPackProblem): PlainStickerPacksKey => {
+/**
+ * La clé qui dit un problème. Seul le refus du nombre de stickers porte des paramètres : les bornes de la
+ * loi, que `ProblemList` écrit dans la langue de l'interface, pour qu'aucun catalogue ne les recopie.
+ */
+export type StickerPackProblemKey = PlainStickerPacksKey | 'stickerPacks.problem.count';
+
+export const problemKey = (problem: StickerPackProblem): StickerPackProblemKey => {
   if (problem.code !== 'invalid') return PROBLEM_KEYS[problem.code];
   if (problemCombination(problem) !== null) return 'stickerPacks.problem.combinationIncomplete';
   if (problem.path === 'items') return 'stickerPacks.problem.count';

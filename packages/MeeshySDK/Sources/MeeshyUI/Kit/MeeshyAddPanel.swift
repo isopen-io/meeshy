@@ -78,6 +78,10 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     @State private var chosen: ID?
     @State private var visited: Set<ID> = []
     @State private var settled = false
+    /// La hauteur de la bande des filtres, mesurée et gardée d'un onglet à l'autre.
+    @State private var bandHeight = MeeshyAddPanelRule.filtersBandHeight(chipHeight: MeeshyChipRowSize.compact.height)
+    /// Ce que le panneau recouvre de la zone de l'indicateur d'accueil.
+    @State private var homeOverlap: CGFloat = 0
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -117,11 +121,20 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         VStack(spacing: 0) {
             header
             sheetBar
-            filterRow
-            pager
+            // Les filtres FLOTTENT sur le haut des pages (#23181) : déclarés d'abord, ils restent lus avant
+            // la page par VoiceOver, et passent devant elle à l'écran.
+            ZStack(alignment: .top) {
+                filterRow
+                    .zIndex(1)
+                pager
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             tabRow
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { maxY in
+            homeOverlap = Self.homeOverlap(panelMaxY: maxY)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .task {
@@ -139,6 +152,18 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     private var order: [ID] { tabs.map(\.id) }
 
     private var current: ID? { MeeshyAddPanelRule.current(chosen: chosen, order: order) }
+
+    /// Sous la barre, la vue descend sous l'indicateur et y lit une zone sûre nulle : la part recouverte se
+    /// mesure contre la FENÊTRE. Sans fenêtre (tests), rien.
+    private static func homeOverlap(panelMaxY: CGFloat) -> CGFloat {
+        guard let window = WindowMetrics.activeWindow else { return 0 }
+        return MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: panelMaxY, windowHeight: window.bounds.height,
+                                                       windowSafeBottom: window.safeAreaInsets.bottom)
+    }
+
+    private func servesFilters(_ tab: ID) -> Bool {
+        !(filters[tab]?.chips.isEmpty ?? true)
+    }
 
     private var reduceMotion: Bool {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
@@ -198,6 +223,9 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 .glidingSelection(MeeshyAddPanelRule.selectionGlides(row: .filters))
                 .id(tab)
                 .padding(.vertical, MeeshySpacing.xs)
+                .frame(maxWidth: .infinity)
+                .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bandHeight = $0 }
         }
     }
 
@@ -212,6 +240,14 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                     mountedPage(item.tab)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     scroller(for: item.tab)
+                }
+                // Chaque PAGE démarre sous la bande des filtres, et la poignée avec elle ; posée sur la page et
+                // non sur le pager, la marge atteint le défilement de la page, qui passe dessous.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    Color.clear
+                        .frame(height: MeeshyAddPanelRule.pageTopInset(hasFilters: servesFilters(item.tab),
+                                                                        bandHeight: bandHeight))
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -266,7 +302,9 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                           semantics: .tabs, surface: surface, size: .compact, inset: MeeshySpacing.md,
                           onChange: { _, tapped in select(tapped, animated: true) })
                 .glidingSelection(MeeshyAddPanelRule.selectionGlides(row: .tabs))
-                .padding(.vertical, MeeshySpacing.xsPlus)
+                .padding(.top, MeeshySpacing.xsPlus)
+                .padding(.bottom, MeeshyAddPanelRule.tabRowBottomInset(chipHeight: MeeshyChipRowSize.compact.height,
+                                                                       safeAreaBottom: homeOverlap))
         }
     }
 }

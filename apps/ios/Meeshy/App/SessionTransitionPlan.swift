@@ -19,7 +19,8 @@ enum SessionClosingStep: Equatable {
     case untagCrashReports
     case resetNotifications
     case clearFriendships
-    /// Les récents du panneau d'ajout (contacts partagés, usage) : `ComposerRecentsUsage.purgeAll()`.
+    /// Les récents du panneau d'ajout (contacts partagés, usage) et le registre des récents (#23181) :
+    /// `ComposerRecentsUsage.purgeAll()`, `RecentUsageLedger.shared.purgeAll()`.
     case clearComposerRecents
     case clearE2EESessions
     case stopEndToEnd

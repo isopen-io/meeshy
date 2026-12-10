@@ -121,18 +121,20 @@ struct MeeshyStickerSheet: View {
             // Le catalogue Meeshy (#22810), rangé par la vue sous ses puces et ses humeurs (#23116) ; ses
             // compléments de la moitié qui attend ouvrent la vue sur Duo.
             .stickerCatalogueShelfProvided(catalogue.source.map { source in
-                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, side in
-                    erased(.catalogueCell(entry, title: source.title(of: entry), side: side))
+                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, slots, side in
+                    erased(.catalogueCell(entry, title: source.title(of: entry), slots: slots, side: side))
                 }
             })
             .stickerGifShelfProvided(klipy.client.map { client in
-                KlipyAvailability.shelf(client: client, context: catalogueContext) { choose(.gif($0)) }
+                KlipyAvailability.shelf(client: client) { choose(.gif($0)) }
             })
             .stickerFlatHostProvided(panelHost ?? Self.host(draft: draft, catalogue: catalogue.source,
                                                              accent: Color(hex: accentColor)))
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
-            // puce n'est pas rendue.
+            // puce n'est pas rendue. La même carte pose la destination de « Distance de » (#23188).
             .storyLocationPickerProvided(accentColor: accentColor)
+            // La température et la météo des Instants, lues au toucher de leur icône (#23188).
+            .stickerWeatherProvided(StickerOpenMeteo.shared)
             // Le complément attend dans un pack que ce lecteur n'a pas (#23049) : une ligne le dit et y mène.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let missingPack {
@@ -167,7 +169,7 @@ struct MeeshyStickerSheet: View {
                                                        catalog: MeeStickerCatalog.all, catalogue: catalogue,
                                                        moment: moment)
         return StickerFlatHost(suggested: suggested?.items.map(\.shelfItem) ?? [], suggestedWord: suggested?.word,
-                               suggestedFromText: suggested?.fromText == true, accent: accent)
+                               suggestedFromText: suggested?.fromText == true, draft: draft, accent: accent)
     }
 
     private func packName(_ slug: String) -> String? {
@@ -191,7 +193,7 @@ struct MeeshyStickerSheet: View {
     /// d'un sticker du catalogue.
     private enum HostPage {
         case shop
-        case catalogueCell(StickerCatalogueEntry, title: String, side: CGFloat)
+        case catalogueCell(StickerCatalogueEntry, title: String, slots: [String: String], side: CGFloat)
     }
 
     /// La vue reçoit ces pièces par l'environnement, qui ne porte aucun type générique : elles s'effacent ICI,
@@ -205,8 +207,8 @@ struct MeeshyStickerSheet: View {
         switch page {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
-        case .catalogueCell(let entry, let title, let side):
-            StickerCatalogueCell(entry: entry, title: title, side: side) { destination.onChoice(.catalogue($0)) }
+        case .catalogueCell(let entry, let title, let slots, let side):
+            StickerCatalogueCell(entry: entry, title: title, slots: slots, side: side) { destination.onChoice(.catalogue($0)) }
         }
     }
 }

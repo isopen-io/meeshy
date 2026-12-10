@@ -25,7 +25,7 @@ final class MeeshySpaceTests: XCTestCase {
 
     func test_available_servedGateway_offersEveryChip() {
         XCTAssertEqual(MeeshySpaceFilter.available(mediaLibrary: .served),
-                       [.scenes, .stories, .reels, .posts, .conversations, .media, .audios, .documents])
+                       [.scenes, .stories, .reels, .posts, .conversations, .media, .audios, .documents, .links])
     }
 
     /// La puce Kernel a quitté l'espace : le Kernel est l'onglet « My Kernel » (#23087).
@@ -36,7 +36,7 @@ final class MeeshySpaceTests: XCTestCase {
 
     func test_available_gatewayWithoutMediaLibrary_dropsEverySceneChip() {
         let chips = MeeshySpaceFilter.available(mediaLibrary: .absent)
-        XCTAssertEqual(chips, [.conversations, .media, .audios, .documents])
+        XCTAssertEqual(chips, [.conversations, .media, .audios, .documents, .links])
         XCTAssertTrue(chips.allSatisfy { $0.sceneKinds.isEmpty })
     }
 
@@ -61,6 +61,15 @@ final class MeeshySpaceTests: XCTestCase {
         XCTAssertTrue(MeeshySpaceFilter.conversations.admits(mimeType: "image/png"))
     }
 
+    /// Les liens partagés ont leur puce (#23205) : ils se lisent dans la conversation, ne sont pas des pièces.
+    func test_links_readFromTheConversation_areNoAttachmentFamily() {
+        XCTAssertEqual(MeeshySpaceFilter.links.source, .conversations)
+        XCTAssertNil(MeeshySpaceFilter.links.searchFamily)
+        XCTAssertTrue(MeeshySpaceFilter.links.sceneKinds.isEmpty)
+        XCTAssertFalse(MeeshySpaceFilter.links.searchesConversations)
+        XCTAssertFalse(MeeshySpaceFilter.links.label.isEmpty)
+    }
+
     func test_searches_onlyConversationChips() {
         XCTAssertFalse(MeeshySpaceFilter.scenes.searchesConversations)
         XCTAssertTrue(MeeshySpaceFilter.audios.searchesConversations)
@@ -76,7 +85,7 @@ final class MeeshySpaceTests: XCTestCase {
     func test_chips_filesAndSpace_recentsFirst_noDuplicateLabel() {
         let chips = ComposerMeeshyChips.served(files: true, space: Self.fullSpace)
         XCTAssertEqual(chips, [.file(.recents), .space(.scenes), .space(.stories), .space(.reels), .space(.posts),
-                               .space(.conversations), .space(.media), .space(.audios), .space(.documents),
+                               .space(.conversations), .space(.media), .space(.audios), .space(.documents), .space(.links),
                                .file(.pdf), .file(.archives)])
         XCTAssertEqual(Set(chips.map(\.label)).count, chips.count)
         XCTAssertEqual(Set(chips.map(\.id)).count, chips.count)

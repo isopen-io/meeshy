@@ -55,7 +55,7 @@ const arStickerPacks = {
   'stickerPacks.problem.defaultTooLong': 'النص الافتراضي أطول مما تسمح به المنطقة',
   'stickerPacks.problem.defaultOverflows': 'النص الافتراضي يتجاوز المنطقة',
   'stickerPacks.problem.longestOverflows': 'نص بالطول الأقصى سيتجاوز المنطقة: كبّر المنطقة أو قلّل الطول',
-  'stickerPacks.problem.count': 'تضم الحزمة من 3 إلى 120 ملصقًا',
+  'stickerPacks.problem.count': 'تضم الحزمة من {min} إلى {max} من الملصقات',
   'stickerPacks.problem.packField': 'امنح الحزمة اسمًا ووصفًا وتوقيعًا',
   'stickerPacks.problem.filmForbidden': 'لا يحمل فيلمًا إلا ملصق ليس «لحظة»',
   'stickerPacks.submit.film.add': 'إرفاق الفيلم',

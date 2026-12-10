@@ -289,7 +289,7 @@
       "firstScreen": 74
     },
     "privacy": {
-      "total": 1901,
+      "total": 2084,
       "firstScreen": 98
     },
     "reels": {
@@ -349,7 +349,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 734,
+      "total": 900,
       "firstScreen": 120
     },
     "welcome": {
@@ -520,27 +520,27 @@
     },
     "privacy": {
       "de": {
-        "total": 1796,
-        "firstScreen": 98
-      },
-      "a": {
         "total": 1901,
         "firstScreen": 98
       },
-      "motif": "La politique de confidentialité (§ « Utilisation de vos données », version 2026-12-07) nomme les jours d'activité des trente premiers jours (`User.signupActiveDays`, #20620) : ce qui est gardé, pourquoi, sur quelle base, combien de temps, ce qui en sort et comment s'y opposer — une information due à l'utilisateur (RGPD art. 13(1)(c) et (d)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 1781 → 1796) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 1725/76 → 1781/98) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 20637
+      "a": {
+        "total": 2084,
+        "firstScreen": 98
+      },
+      "motif": "La politique de confidentialité (§ « Services tiers intégrés », version 2026-12-10) nomme KLIPY et ce qu'il reçoit (adresse IP, recherche, média, identifiant tiré au hasard), y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information due à l'utilisateur (RGPD art. 13, App Store 5.1.1(i)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#20637, 1796 → 1901) : La politique de confidentialité (§ « Utilisation de vos données », version 2026-12-07) nomme les jours d'activité des trente premiers jours (`User.signupActiveDays`, #20620) : ce qui est gardé, pourquoi, sur quelle base, combien de temps, ce qui en sort et comment s'y opposer — une information due à l'utilisateur (RGPD art. 13(1)(c) et (d)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 1781 → 1796) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 1725/76 → 1781/98) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 23190
     },
     "terms": {
       "de": {
-        "total": 630,
-        "firstScreen": 120
-      },
-      "a": {
         "total": 734,
         "firstScreen": 120
       },
-      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 22384
+      "a": {
+        "total": 900,
+        "firstScreen": 120
+      },
+      "motif": "Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 630 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 23190
     },
     "discover": {
       "de": {

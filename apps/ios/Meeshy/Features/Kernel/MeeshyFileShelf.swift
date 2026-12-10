@@ -104,7 +104,9 @@ nonisolated struct MeeshyFileShelf: KeptFilesPurging {
 enum SourcesAccountCaches {
     static func purgeForLogout(conversations: ConversationSourceStore = .shared,
                                scenes: SceneMediaCache = .shared,
-                               files: (any KeptFilesPurging)? = nil) async {
+                               files: (any KeptFilesPurging)? = nil,
+                               memo: ConversationSourceMemo = .shared) async {
+        memo.purge()
         await conversations.purge()
         await scenes.purge()
         let kept: any KeptFilesPurging

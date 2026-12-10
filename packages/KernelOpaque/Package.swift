@@ -7,15 +7,12 @@
 // `.github/workflows/kernel-opaque-ffi.yml`), publié en artefact de release et
 // vérifié par sa somme de contrôle. Le binaire n'est jamais committé.
 //
-// ACTIVATION : tant que la release `kernel-opaque-ffi-v<KERNEL_OPAQUE_VERSION>`
-// n'est pas publiée, ce paquet n'est référencé par AUCUNE cible de l'app :
-// `MeeshySDK` parle au protocole `KernelOpaqueClient`, et l'app branche
-// `NativeKernelOpaqueClient` (ce paquet) une fois la somme reportée ci-dessous.
-// Le jour de l'activation, `apps/ios/scripts/check_pbxproj_consistency.sh`
-// (qui refuse tout pbxproj committé référençant ce paquet) s'assouplit dans le
-// MÊME lot ; les refus d'archive (meeshy.sh, fastlane) et le `#error` de
+// ACTIVÉ (#22869) : la release `kernel-opaque-ffi-v0.1.0` est publiée et sa somme
+// est reportée ci-dessous. La cible Meeshy référence ce paquet dans le projet
+// committé (`apps/ios/project.yml`), et `check_pbxproj_consistency.sh` EXIGE
+// cette référence. Les refus d'archive (meeshy.sh, fastlane) et le `#error` de
 // `KernelOpaqueProvider.swift` lisent la condition `KERNEL_LOCAL`, jamais le nom
-// du paquet, et laissent donc passer la release publiée.
+// du paquet : la release publiée passe, un XCFramework du poste non.
 
 import Foundation
 import PackageDescription
@@ -38,10 +35,10 @@ let ffi: Target = hasLocalFFI
     : .binaryTarget(
         name: "KernelOpaqueFFI",
         url: "https://github.com/isopen-io/meeshy/releases/download/kernel-opaque-ffi-v0.1.0/KernelOpaqueFFI.xcframework.zip",
-        // À remplacer par la somme du RÉSUMÉ du job qui a publié la release
-        // (kernel-opaque-ffi.yml), jamais par une somme construite sur un poste :
-        // la construction n'est pas reproductible d'un Xcode à l'autre.
-        checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+        // La somme du RÉSUMÉ du job qui a publié la release (kernel-opaque-ffi.yml),
+        // jamais une somme construite sur un poste : la construction n'est pas
+        // reproductible d'un Xcode à l'autre.
+        checksum: "6bf56e8e8771dba3d2f4b813fc195196e3d52ca4b6fc567cdb4448772113116a"
     )
 
 let package = Package(
@@ -56,7 +53,10 @@ let package = Package(
             name: "KernelOpaque",
             dependencies: ["KernelOpaqueFFI"],
             path: "Sources/KernelOpaque",
+            // #22869 — un client du poste ne part jamais dans une archive :
+            // KernelOpaqueLocalFFIGuard.swift lève #error en Release.
             swiftSettings: [.swiftLanguageMode(.v5)]
+                + (hasLocalFFI ? [.define("KERNEL_OPAQUE_LOCAL_FFI", .when(configuration: .release))] : [])
         ),
     ]
 )

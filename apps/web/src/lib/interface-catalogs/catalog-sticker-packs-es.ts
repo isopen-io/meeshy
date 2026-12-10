@@ -55,7 +55,7 @@ const esStickerPacks = {
   'stickerPacks.problem.defaultTooLong': 'El texto predeterminado es más largo de lo que admite la zona',
   'stickerPacks.problem.defaultOverflows': 'El texto predeterminado desborda la zona',
   'stickerPacks.problem.longestOverflows': 'Un texto de longitud máxima desbordaría: amplía la zona o reduce la longitud',
-  'stickerPacks.problem.count': 'Un paquete tiene entre 3 y 120 stickers',
+  'stickerPacks.problem.count': 'Un paquete tiene entre {min} y {max} stickers',
   'stickerPacks.problem.packField': 'Dale al paquete un nombre, una descripción y una firma',
   'stickerPacks.problem.filmForbidden': 'Solo un sticker que no es un Instante puede llevar una película',
   'stickerPacks.submit.film.add': 'Adjuntar la película',

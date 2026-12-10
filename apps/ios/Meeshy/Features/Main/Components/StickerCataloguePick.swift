@@ -12,11 +12,13 @@ import MeeshyUI
 struct StickerCataloguePick {
     let entry: StickerCatalogueEntry
     let image: UIImage
+    /// La plaque d'un Instant du catalogue (#23220) : ce que l'auteur a écrit, qui part avec lui.
+    var slots: [String: String] = [:]
 
     /// Le descripteur qui voyage : le même que celui du web (`catalogueMessageSticker`). Un lecteur qui connaît
     /// le catalogue rejoue le film ; les autres voient l'image jointe.
     var messageSticker: MessageSticker {
-        MessageSticker(templateId: entry.templateId, emoji: entry.emoji)
+        MessageSticker(templateId: entry.templateId, slots: slots, emoji: entry.emoji)
     }
 }
 
@@ -28,8 +30,6 @@ struct StickerCataloguePick {
 struct StickerCatalogueContext {
     var draft: () -> String = { "" }
     var invitation: () -> StickerComplementInvitation? = { nil }
-    /// La conversation est chiffrée de bout en bout : la puce GIF dit que KLIPY verra l'adresse IP (#22989).
-    var endToEnd = false
 }
 
 private struct StickerCatalogueContextKey: EnvironmentKey {

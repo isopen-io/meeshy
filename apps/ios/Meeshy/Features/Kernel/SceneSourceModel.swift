@@ -14,6 +14,8 @@ final class SceneMediaCache {
     static let shared = SceneMediaCache(persistence: SceneMediaDisk())
 
     private var entries: [String: [KernelService.SceneMedia]] = [:]
+    /// La dernière relecture réussie de chaque liste, et les curseurs qu'elle a laissés (#23181).
+    private var readings: [String: SceneReading] = [:]
     private let persistence: (any SceneMediaPersisting)?
 
     init(persistence: (any SceneMediaPersisting)? = nil) {
@@ -42,6 +44,26 @@ final class SceneMediaCache {
         entries[key] = items
     }
 
+    /// Une relecture réussie, ses curseurs compris : un modèle remonté dans la fenêtre de fraîcheur la reprend.
+    func markRefreshed(kinds: [KernelService.SceneKind], owner: String?, at date: Date,
+                       cursors: [KernelService.SceneKind: String]) {
+        guard let key = Self.key(kinds: kinds, owner: owner) else { return }
+        readings[key] = SceneReading(at: date, cursors: cursors)
+    }
+
+    /// Les curseurs après une page suivante : la relecture garde son heure.
+    func noteCursors(_ cursors: [KernelService.SceneKind: String], kinds: [KernelService.SceneKind], owner: String?) {
+        guard let key = Self.key(kinds: kinds, owner: owner), let reading = readings[key] else { return }
+        readings[key] = SceneReading(at: reading.at, cursors: cursors)
+    }
+
+    /// La relecture encore fraîche de cette liste, `nil` s'il faut relire.
+    func freshReading(kinds: [KernelService.SceneKind], owner: String?, now: Date) -> SceneReading? {
+        guard let key = Self.key(kinds: kinds, owner: owner), let reading = readings[key],
+              SourcesFreshness.isFresh(refreshedAt: reading.at, now: now) else { return nil }
+        return reading
+    }
+
     /// Écrit sur le disque la liste gardée en mémoire pour ces genres, après qu'elle a été peinte.
     func persist(kinds: [KernelService.SceneKind], owner: String?) async {
         guard let key = Self.key(kinds: kinds, owner: owner), let items = entries[key], let persistence else { return }
@@ -51,6 +73,7 @@ final class SceneMediaCache {
     /// À la déconnexion : la mémoire et le disque oublient les scènes du compte sortant.
     func purge() async {
         entries = [:]
+        readings = [:]
         await persistence?.purge()
     }
 
@@ -58,6 +81,12 @@ final class SceneMediaCache {
         guard let owner, !owner.isEmpty else { return nil }
         return owner + "|" + kinds.map(\.rawValue).joined(separator: ",")
     }
+}
+
+/// Une relecture réussie : son heure, et les curseurs des genres qui ont encore une page.
+nonisolated struct SceneReading: Equatable, Sendable {
+    let at: Date
+    let cursors: [KernelService.SceneKind: String]
 }
 
 /// Les pages de mes scènes : une première page relue ne fait pas oublier les pages plus anciennes déjà lues,
@@ -72,6 +101,13 @@ nonisolated enum ScenePages {
         let known = Set(fresh.map(\.id))
         let older = cached.filter { !known.contains($0.id) && $0.origin.createdAt <= oldest }
         return Array((fresh + older).prefix(keptLimit))
+    }
+
+    /// Le curseur de la page suivante — `nil` quand la page est vide ou rend le curseur demandé : une sentinelle
+    /// réapparue relirait sinon la même page sans fin (#23181).
+    static func followingCursor(requested: String?, served: String?, pageCount: Int) -> String? {
+        guard let served, pageCount > 0, served != requested else { return nil }
+        return served
     }
 
     static func appending(_ page: [KernelService.SceneMedia], to items: [KernelService.SceneMedia]) -> [KernelService.SceneMedia] {
@@ -111,16 +147,19 @@ final class SceneSourceModel: ObservableObject {
     private let page: PageFetch
     private let cache: SceneMediaCache
     private let owner: () -> String?
+    private let now: () -> Date
 
     init(page: @escaping PageFetch = { kind, query, cursor in
             let served = try await KernelService.shared.sceneMedia(kind: kind, cursor: cursor, query: query)
             return (served.items, served.nextCursor)
          },
          cache: SceneMediaCache = .shared,
-         owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id }) {
+         owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
+         now: @escaping () -> Date = { Date() }) {
         self.page = page
         self.cache = cache
         self.owner = owner
+        self.now = now
     }
 
     /// Une source sans pages : la première est la seule.
@@ -129,8 +168,21 @@ final class SceneSourceModel: ObservableObject {
         self.init(page: { kind, query, _ in (try await fetch(kind, query), nil) }, cache: cache, owner: owner)
     }
 
+    /// Le modèle d'une vue qui (re)monte (#23181) : la mémoire se sert AVANT le premier rendu — ni squelette ni
+    /// clignotement — et `show` reprend de là.
+    static func primed(_ kinds: [KernelService.SceneKind], cache: SceneMediaCache = .shared,
+                       owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id }) -> SceneSourceModel {
+        let model = SceneSourceModel(cache: cache, owner: owner)
+        if let remembered = cache.items(kinds: kinds, owner: owner()) {
+            model.kinds = kinds
+            model.apply(.loaded(remembered), answering: "")
+        }
+        return model
+    }
+
     /// Montre `kinds` : le cache tout de suite s'il en a (la mémoire, sinon le disque), le squelette sinon, puis la
-    /// relecture. Une recherche garde ce qui est montré (la vue le filtre sous le doigt) et relit la passerelle avec `q`.
+    /// relecture — sauf si la dernière a moins de quelques minutes (`SourcesFreshness`). Une recherche garde ce qui
+    /// est montré (la vue le filtre sous le doigt) et relit la passerelle avec `q`.
     func show(_ kinds: [KernelService.SceneKind], query: String = "") async {
         let needle = query.trimmingCharacters(in: .whitespaces)
         let sameKinds = kinds == self.kinds
@@ -143,6 +195,11 @@ final class SceneSourceModel: ObservableObject {
             if remembered == nil, let restored = await cache.restore(kinds: kinds, owner: reader),
                kinds == self.kinds, needle == self.query, phase.items.isEmpty {
                 apply(.loaded(restored), answering: "")
+            }
+            if needle.isEmpty, !phase.items.isEmpty, let reading = cache.freshReading(kinds: kinds, owner: reader, now: now()) {
+                cursors = reading.cursors
+                hasMore = !reading.cursors.isEmpty
+                return
             }
         }
         await load()
@@ -167,7 +224,9 @@ final class SceneSourceModel: ObservableObject {
         for (kind, cursor) in pending {
             guard let served = try? await page(kind, needle.isEmpty ? nil : needle, cursor) else { next[kind] = cursor; continue }
             added += served.0
-            if let following = served.1 { next[kind] = following }
+            if let following = ScenePages.followingCursor(requested: cursor, served: served.1, pageCount: served.0.count) {
+                next[kind] = following
+            }
         }
         guard requested == kinds, needle == query else { return }
         cursors = next
@@ -177,6 +236,7 @@ final class SceneSourceModel: ObservableObject {
         guard needle.isEmpty else { return }
         let reader = owner()
         cache.store(merged, kinds: requested, owner: reader)
+        cache.noteCursors(next, kinds: requested, owner: reader)
         await cache.persist(kinds: requested, owner: reader)
     }
 
@@ -192,14 +252,17 @@ final class SceneSourceModel: ObservableObject {
         guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: needle == servedQuery, {
             try await MeeshySpaceScenes.load(kinds: requested) { kind in
                 let served = try await page(kind, needle.isEmpty ? nil : needle, nil)
-                await collected.note(kind, served.1)
+                await collected.note(kind, ScenePages.followingCursor(requested: nil, served: served.1, pageCount: served.0.count))
                 return served.0
             }
         }) else { return }
         let nextCursors = await collected.cursors
         let shown = Self.merging(next, cached: needle.isEmpty ? cached : [], hasMore: !nextCursors.isEmpty)
         let keeps = needle.isEmpty && { if case .loaded = shown { return true } else { return false } }()
-        if keeps { cache.store(shown.items, kinds: requested, owner: reader) }
+        if keeps {
+            cache.store(shown.items, kinds: requested, owner: reader)
+            cache.markRefreshed(kinds: requested, owner: reader, at: now(), cursors: nextCursors)
+        }
         if requested == kinds, needle == query {
             if case .loaded = shown { cursors = nextCursors; hasMore = !nextCursors.isEmpty }
             apply(shown, answering: needle)

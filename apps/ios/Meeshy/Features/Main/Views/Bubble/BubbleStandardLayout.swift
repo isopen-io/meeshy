@@ -651,7 +651,7 @@ struct BubbleStandardLayout: View {
                     mediaWithReplyContainer(reply: reply)
                 } else {
                     visualMediaGrid
-                        .background(Color.black)
+                        .background(MediaTileBackdrop.color(mimeTypes: visualAttachments.map(\.mimeType)))
                         .compositingGroup()
                         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
                         .overlay(alignment: .bottomTrailing) {

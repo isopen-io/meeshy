@@ -19,10 +19,10 @@ struct ComposerLanguageMenu: View {
         return Menu {
             ForEach(choices, content: asyncRenderRowContent)
         } label: {
-            ComposerLanguagePillLabel(flag: current.flag, code: current.code)
+            ComposerLanguagePillLabel(flag: current.flag, code: current.code, showsFlag: false)
                 .adaptiveLiquidGlass(in: Capsule(), tint: glassTint)
                 .foregroundColor(tint)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
+                .frame(minHeight: ComposerBarMetrics.controlSide)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(String(localized: "a11y.composer.language", defaultValue: "Langue du message", bundle: .main))

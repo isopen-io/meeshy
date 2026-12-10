@@ -45,6 +45,7 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
+        .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
@@ -129,9 +130,7 @@ extension UniversalComposerBar {
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
         guard !isExpandingToLibrary else { return }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            isExpandingToLibrary = true
-        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isExpandingToLibrary = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + ComposerLibraryHandoff.expandDelay) {
             present()
             isExpandingToLibrary = false
@@ -155,7 +154,7 @@ extension UniversalComposerBar {
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
             emoji: showEmoji,
-            sticker: resolvedStickerDrawer != nil, kernel: drawerPages?.serves(.kernel) == true && KernelEntryAvailability.isAvailable()
+            sticker: resolvedStickerDrawer != nil, kernel: ComposerKernelTab.isServed(servedInline: drawerPages?.serves(.kernel) == true, hasClient: KernelOpaqueProvider.isEmbedded, verdict: drawerSelection.kernelVerdict)
         )
     }
 
@@ -194,11 +193,10 @@ extension UniversalComposerBar {
     /// first so the carousel can occupy the freed keyboard space.
     func showAttachmentCarousel(_ show: Bool) {
         let keyboardShown = isFocused || ownKeyboard.observer(host: hostKeyboard).isVisible // le clavier tient encore la place
-        let arrival = panelBar.seam.arrival(keyboardShown: keyboardShown)
+        let arrival = attachmentPanelDetents.opening == .compact ? panelBar.seam.arrival(keyboardShown: keyboardShown) : .rises // #22694, #23181
         if show {
             panelKeyboard.forget()
-            // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
-            if !showAttachOptions { panelDetent = .compact; panelFieldFocused = false; drawerSelection.recents = .opening() }
+            if !showAttachOptions { panelDetent = attachmentPanelDetents.opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
             attachRotation += 90
             isFocused = false
             // Let the host dismiss any other bottom surface (e.g. an emoji
@@ -274,15 +272,15 @@ extension UniversalComposerBar {
                                       recentHead: StickerUsageStore.shared.recents.first)
     }
 
-    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker ; ouvert, il change d'onglet sans se reconstruire.
-    func openStickerDrawer() {
+    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker, ou sur les Instants à l'appui long (#23220).
+    func openStickerDrawer(instants: Bool = false) {
         onAnyInteraction?()
-        drawerSelection = .stickers(keeping: drawerSelection)
+        drawerSelection = instants ? .instants(keeping: drawerSelection) : .stickers(keeping: drawerSelection)
         if !showAttachOptions { showAttachmentCarousel(true) }
     }
 
     var stickerDrawerState: ComposerStickerDrawerState {
-        ComposerStickerDrawerState(reading: textReading, pick: stickerSuggestion, chosen: drawerSelection.stickerFilter, gif: KlipyAvailability.shared.client != nil) { drawerSelection.stickerFilter = $0 }
+        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyAvailability.shared.client != nil, instantTab: drawerSelection.instantTab, chooseInstantTab: { drawerSelection.instantTab = $0 }) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu
