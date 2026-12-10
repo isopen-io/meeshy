@@ -96,6 +96,8 @@ change pour eux (rétrocompatibilité, #9223).
   ouvre l'app (`.foreground`) pour lire la position au premier plan.
 - **La carte** : épingle « dernière position connue » avec son âge (« il y a 3 h »), distincte
   d'un partage en direct ; même chose dans la mini-carte de la fiche d'ami.
+  **Une dernière position connue de plus de 12 heures se dessine en semi-transparence**
+  (décision porteur du 2026-12-10) : l'épingle et son avatar s'estompent, l'âge reste lisible.
 - **Retirer** : « Retirer ma position » sur la fiche de la personne.
 - États : refus (« Mina n'a pas partagé sa position »), demande expirée, localisation refusée
   (renvoi vers Réglages), hors ligne (la demande attend le retour du réseau), fantôme.
