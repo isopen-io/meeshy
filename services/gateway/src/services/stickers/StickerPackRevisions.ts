@@ -243,21 +243,33 @@ export type StickerPackRevisionPair = { readonly slug: string; readonly rev: num
 export type InstalledStickerPackRevisionsDeps = {
   /** Les slugs installés par ce lecteur : ce registre d'abord, puis ses autres choix (`PackCatalog.installedSlugs`). */
   readonly installedSlugs: (userId: string, registry: readonly PackDefault[]) => Promise<readonly string[]>;
-  /** Le registre officiel du domaine `sticker`, dans l'ordre éditorial. */
-  readonly registry: () => readonly PackIndexEntry[];
+  /** Le registre officiel et les versions qu'il sert, lus au démarrage : la paire d'un pack officiel s'y lit sans relire son manifeste. */
+  readonly shelf: OfficialStickerPackShelf;
+  /** La version courante de tout AUTRE pack installé — celle d'un pack de tiers, quand une source la servira. */
   readonly revisions: StickerPackRevisions;
+};
+
+/** La paire d'un pack officiel : sa version courante, si le démarrage l'a lue. Un pack PAYANT n'en a pas (fail-closed). */
+const officialPair = (shelf: OfficialStickerPackShelf, entry: PackIndexEntry): StickerPackRevisionPair | null =>
+  isFreePack(entry) && shelf.stickerRevision(entry.slug, entry.version) !== null ? { slug: entry.slug, rev: entry.version } : null;
+
+const pairOf = async (deps: InstalledStickerPackRevisionsDeps, slug: string, entry: PackIndexEntry | undefined): Promise<StickerPackRevisionPair | null> => {
+  if (entry !== undefined) return officialPair(deps.shelf, entry);
+  const file = await deps.revisions.current(slug);
+  return file === null ? null : { slug: file.manifest.pack, rev: file.manifest.rev };
 };
 
 /**
  * Les versions courantes des packs que ce lecteur a installés, dans l'ordre de sa feuille : le registre
  * officiel d'abord, puis ses autres choix. Un pack sans version servie n'y figure pas. Un pack PAYANT non
  * plus : la possession d'un pack de stickers officiel ne se lit pas encore, et il n'en a pas — fail-closed,
- * aucun pack Meeshy n'ayant de prix.
+ * aucun pack Meeshy n'ayant de prix. La paire d'un pack officiel se lit à l'index, sans toucher au magasin :
+ * ouvrir la feuille ne relit aucun manifeste, et la mémoire des manifestes reste aux messages qui les citent.
  */
 export async function installedStickerPackRevisions(deps: InstalledStickerPackRevisionsDeps, userId: string): Promise<readonly StickerPackRevisionPair[]> {
-  const registry = deps.registry();
-  const priced = new Set(registry.filter((entry) => !isFreePack(entry)).map((entry) => entry.slug));
-  const slugs = (await deps.installedSlugs(userId, registry)).filter((slug) => !priced.has(slug));
-  const currents = await Promise.all(slugs.map((slug) => deps.revisions.current(slug)));
-  return currents.flatMap((file) => (file === null ? [] : [{ slug: file.manifest.pack, rev: file.manifest.rev }]));
+  const registry = deps.shelf.entries('sticker');
+  const official = new Map(registry.map((entry) => [entry.slug, entry]));
+  const slugs = await deps.installedSlugs(userId, registry);
+  const pairs = await Promise.all(slugs.map((slug) => pairOf(deps, slug, official.get(slug))));
+  return pairs.filter((pair): pair is StickerPackRevisionPair => pair !== null);
 }

@@ -163,15 +163,27 @@ describe('installedStickerPackRevisions — les paires (slug, rev) des packs ins
       stickerRegistryEntry('payant', 4, refs.payant.manifest, { order: 3, price: 50 }),
     ];
     const index = indexOf(store, entries);
-    return { index, revisions: officialStickerPackRevisions({ shelf: index, read: countingReader(store).read }) };
+    const reader = countingReader(store);
+    return { index, reader, revisions: officialStickerPackRevisions({ shelf: index, read: reader.read }) };
   };
+
+  it('se lisent à l’index : aucun manifeste relu au magasin, la mémoire des manifestes reste aux messages', async () => {
+    const { index, reader, revisions } = setup();
+    const pairs = await installedStickerPackRevisions({ shelf: index, installedSlugs: async () => ['deux', 'un', 'trois'], revisions }, 'u1');
+    expect(pairs).toEqual([
+      { slug: 'deux', rev: 2 },
+      { slug: 'un', rev: 1 },
+      { slug: 'trois', rev: 3 },
+    ]);
+    expect(reader.reads()).toEqual([]);
+  });
 
   it('rend la version courante de chaque pack installé, dans l’ordre de la feuille ; un pack sans version servie n’y figure pas', async () => {
     const { index, revisions } = setup();
     const asked: (readonly PackDefault[])[] = [];
     const pairs = await installedStickerPackRevisions(
       {
-        registry: () => index.entries('sticker'),
+        shelf: index,
         installedSlugs: async (_userId, registry) => {
           asked.push(registry);
           return ['deux', 'trois', 'tiers-sans-version', 'un'];
@@ -191,7 +203,29 @@ describe('installedStickerPackRevisions — les paires (slug, rev) des packs ins
 
   it('un pack PAYANT n’y figure jamais, installé ou non : sa possession ne se lit pas encore', async () => {
     const { index, revisions } = setup();
-    const pairs = await installedStickerPackRevisions({ registry: () => index.entries('sticker'), installedSlugs: async () => ['payant', 'un'], revisions }, 'u1');
+    const pairs = await installedStickerPackRevisions({ shelf: index, installedSlugs: async () => ['payant', 'un'], revisions }, 'u1');
     expect(pairs).toEqual([{ slug: 'un', rev: 1 }]);
+  });
+
+  it('un pack installé hors du registre officiel se lit à la source des versions, la seule qu’une source de tiers étendra', async () => {
+    const { index } = setup();
+    const store: MemoryStore = new Map();
+    const ref = shelve(store, stickerManifestBytes({ pack: 'tiers', rev: 7 }));
+    const tiers = readStickerPackRevisionFile(store.get(ref.src) ?? null, ref);
+    const asked: string[] = [];
+    const revisions = {
+      revision: async () => null,
+      current: async (slug: string) => {
+        asked.push(slug);
+        return slug === 'tiers' ? tiers : null;
+      },
+    };
+    const pairs = await installedStickerPackRevisions({ shelf: index, installedSlugs: async () => ['un', 'tiers', 'inconnu', 'deux'], revisions }, 'u1');
+    expect(pairs).toEqual([
+      { slug: 'un', rev: 1 },
+      { slug: 'tiers', rev: 7 },
+      { slug: 'deux', rev: 2 },
+    ]);
+    expect(asked).toEqual(['tiers', 'inconnu']);
   });
 });

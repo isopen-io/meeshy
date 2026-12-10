@@ -348,7 +348,7 @@ function registerInstalledRevisionsRoute(
       const { index, revisions } = sources();
       const installed = {
         installedSlugs: (userId: string, registry: readonly PackDefault[]) => packs.catalog.installedSlugs(userId, registry),
-        registry: () => index.entries('sticker'),
+        shelf: index,
         revisions,
       };
       const served = { revisions: await installedStickerPackRevisions(installed, viewer.userId) };
@@ -368,7 +368,9 @@ function registerRevisionManifestRoute(fastify: FastifyInstance, sources: () => 
           'Le manifeste IMMUABLE de la version `rev` du pack `slug` (#23143, #23144) : ses items, leurs variantes par ' +
           'langue et format (`.lottie`, `.webp`, servis par GET /api/v1/pack-assets/<sha16>.<format>), leurs mots-clés. ' +
           'Les octets que le magasin garde, à l’octet, vérifiés contre leur empreinte ; public, comme les fichiers qu’il ' +
-          'nomme ; `public, max-age=31536000, immutable` et ETag fort égal à leur SHA-256, 304 sans corps à qui le ' +
+          'nomme, et pour un pack payant aussi : le destinataire d’un message dessine le sticker qu’il cite sans posséder ' +
+          'son pack, la possession se juge à l’envoi d’une référence, jamais à sa lecture. ' +
+          '`public, max-age=31536000, immutable` et ETag fort égal à leur SHA-256, 304 sans corps à qui le ' +
           'présente dans `If-None-Match`. Une version quittée reste servie tant qu’un message peut la citer. 404 ' +
           'STICKER_PACK_REVISION_NOT_FOUND pour toute autre version, et pour un slug réservé (`user`, `emoji`, `klipy`, un ' +
           'segment d’adresse). Seau de débit propre, par adresse.',
