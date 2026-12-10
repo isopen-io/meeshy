@@ -59,6 +59,17 @@ nonisolated extension ComposerStickerShelf {
         return offered.prefix(catalogueSuggestionLimit).map { .catalogue($0, title: catalogue.title(of: $0)) }
     }
 
+    /// **Les semblables d'un sticker** : les stickers du catalogue que ses mots-clés et son titre appellent, puis
+    /// les Mee de la même intention. Tout se lit sur l'appareil.
+    static func similar(to sticker: MeeSticker, catalog: [MeeSticker], in catalogue: StickerCatalogueSource?) -> [Item] {
+        let neighbours = catalog.filter { $0.intent == sticker.intent && $0.id != sticker.id }.map(Item.mee)
+        guard let catalogue, let entry = catalogue.index.entry(templateId: sticker.templateId) else { return neighbours }
+        let meaning = (entry.keywords + [entry.title]).joined(separator: " ")
+        let matches = catalogue.index.suggestions(for: meaning, options: StickerQueryOptions(limit: catalogueSuggestionReach))
+        let offered = matches.map(\.entry).filter { catalogue.offeredIds.contains($0.id) }
+        return offered.prefix(catalogueSuggestionLimit).map { Item.catalogue($0, title: catalogue.title(of: $0)) } + neighbours
+    }
+
     /// Ce que le MOMENT appelle quand le texte n'appelle rien (#23125) : un mardi matin de décembre, Mardi, Le
     /// matin, Décembre, Hiver — la fête du jour en tête, l'heure pile à moins d'une demi-heure. Tout se lit sur
     /// l'appareil.

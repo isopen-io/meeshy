@@ -58,7 +58,7 @@ const frStickerPacks = {
   'stickerPacks.problem.defaultTooLong': 'Le texte par défaut est plus long que la zone ne l’admet',
   'stickerPacks.problem.defaultOverflows': 'Le texte par défaut déborde de la zone',
   'stickerPacks.problem.longestOverflows': 'Un texte de la longueur maximale déborderait : agrandissez la zone ou réduisez la longueur',
-  'stickerPacks.problem.count': 'Un pack compte entre 3 et 120 stickers',
+  'stickerPacks.problem.count': 'Un pack compte entre {min} et {max} stickers',
   'stickerPacks.problem.packField': 'Donnez au pack un nom, une description et une signature',
   'stickerPacks.problem.filmForbidden': 'Seul un sticker qui n’est pas un Instant peut porter un film',
   'stickerPacks.submit.film.add': 'Joindre le film',

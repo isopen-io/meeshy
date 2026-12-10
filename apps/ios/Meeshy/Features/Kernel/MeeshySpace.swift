@@ -7,7 +7,7 @@ import MeeshyUI
 /// passerelle qui ne sert pas `/me/media-library` (#22601) ne montre aucune puce
 /// de scène. Le Kernel n'est plus une puce : c'est l'onglet My Kernel (#23087).
 nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
-    case scenes, stories, reels, posts, conversations, media, audios, documents
+    case scenes, stories, reels, posts, conversations, media, audios, documents, links
 
     var label: String {
         switch self {
@@ -19,6 +19,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .media: return String(localized: "meeshySpace.filter.media", defaultValue: "Médias", bundle: .main)
         case .audios: return String(localized: "meeshySpace.filter.audios", defaultValue: "Audios", bundle: .main)
         case .documents: return String(localized: "meeshySpace.filter.documents", defaultValue: "Documents", bundle: .main)
+        case .links: return String(localized: "meeshySpace.filter.links", defaultValue: "Liens", bundle: .main)
         }
     }
 
@@ -33,7 +34,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .stories: return [.story]
         case .reels: return [.reel]
         case .posts: return [.post]
-        case .conversations, .media, .audios, .documents: return []
+        case .conversations, .media, .audios, .documents, .links: return []
         }
     }
 
@@ -41,7 +42,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
     var searchesConversations: Bool {
         switch self {
         case .conversations, .media, .audios, .documents: return true
-        case .scenes, .stories, .reels, .posts: return false
+        case .scenes, .stories, .reels, .posts, .links: return false
         }
     }
 
@@ -54,6 +55,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .audios: return audio
         case .documents: return !visual && !audio
         case .conversations, .scenes, .stories, .reels, .posts: return true
+        case .links: return false
         }
     }
 
@@ -63,7 +65,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .media: return "media"
         case .audios: return "audio"
         case .documents: return "document"
-        case .scenes, .stories, .reels, .posts, .conversations: return nil
+        case .scenes, .stories, .reels, .posts, .conversations, .links: return nil
         }
     }
 
@@ -71,7 +73,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
     var source: SourcesSheet.Source {
         switch self {
         case .scenes, .stories, .reels, .posts: return .scenes
-        case .conversations, .media, .audios, .documents: return .conversations
+        case .conversations, .media, .audios, .documents, .links: return .conversations
         }
     }
 
@@ -80,7 +82,7 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         allCases.filter { filter in
             switch filter {
             case .scenes, .stories, .reels, .posts: return mediaLibrary != .absent
-            case .conversations, .media, .audios, .documents: return true
+            case .conversations, .media, .audios, .documents, .links: return true
             }
         }
     }

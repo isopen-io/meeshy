@@ -79,11 +79,12 @@ public struct StickerCatalogueShelf {
     public let moodTitle: (String) -> String
     /// Les identifiants de cases (`StickerShelfItem.id`) que le SENS de la requête appelle, Mee compris (#22958).
     public let search: (String) -> Set<String>
-    public let cell: (StickerCatalogueEntry, CGFloat) -> AnyView
+    /// La case d'une entrée ; les emplacements de sa plaque quand elle est un Instant (#23220).
+    public let cell: (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView
 
     public init(entries: [StickerCatalogueEntry], moodOrder: [String], completing: [String] = [],
                 moodTitle: @escaping (String) -> String, search: @escaping (String) -> Set<String>,
-                cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView) {
+                cell: @escaping (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView) {
         self.entries = entries
         self.moodOrder = moodOrder
         self.completing = completing
@@ -134,17 +135,23 @@ public struct StickerFlatHost {
     public let highlighted: String?
     /// Le sticker de la barre est le plus récent : la vue s'ouvre sur Récents.
     public let fromRecent: Bool
+    /// Le message de la zone de saisie : le champ Message des Instants le montre et le suit (#23188).
+    public let draft: String
+    /// L'onglet des Instants que la rangée de l'hôte montre ; `nil` : la vue dessine la sienne (#23220).
+    public let instantTab: StickerInstantTab?
     public let accent: Color
 
     public init(chip: StickerFlatChip? = nil, suggested: [StickerShelfItem] = [], suggestedWord: String? = nil,
                 suggestedFromText: Bool = false, highlighted: String? = nil, fromRecent: Bool = false,
-                accent: Color) {
+                draft: String = "", instantTab: StickerInstantTab? = nil, accent: Color) {
+        self.instantTab = instantTab
         self.chip = chip
         self.suggested = suggested
         self.suggestedWord = suggestedWord
         self.suggestedFromText = suggestedFromText
         self.highlighted = highlighted
         self.fromRecent = fromRecent
+        self.draft = draft
         self.accent = accent
     }
 }

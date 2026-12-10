@@ -175,6 +175,13 @@ const ASYMETRIES: readonly {
     events: ['kernel:state'],
   },
   {
+    absents: ['web', 'android'],
+    raison:
+      "« Tu es où ? » (#23175) : iOS porte le premier lot client et lit la demande de position et sa "
+      + 'réponse ; le web (#23176) et Android (#23177) les liront avec leurs jumelles, sous le même milestone.',
+    events: ['location:ask-answered', 'location:asked'],
+  },
+  {
     absents: ['android', 'ios'],
     raison:
       'surfaces que le WEB SEUL porte aujourd\'hui : la console d\'administration (métriques d\'hôte), '

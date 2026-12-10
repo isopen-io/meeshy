@@ -35,7 +35,9 @@ export function isNotificationTypeEnabledByPreference(
     case 'device_battery_ask': return prefs.deviceBatteryEnabled ?? true;
     case 'device_unreachable': return prefs.deviceUnreachableEnabled ?? true;
     case 'location_share_started':
-    case 'location_share_requested': return prefs.locationShareEnabled ?? true;
+    case 'location_share_requested':
+    case 'location_ask':
+    case 'location_ask_answered': return prefs.locationShareEnabled ?? true;
     case 'blood_proximity':   return prefs.bloodProximityEnabled ?? true;
     case 'game_duo_invited':
     case 'game_duo_accepted':

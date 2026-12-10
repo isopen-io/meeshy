@@ -233,21 +233,36 @@ export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage):
 
 /**
  * LES TROIS TYPES DE STICKER (#23115) : tout sticker est `normal`, `instant`
- * (il porte une donnée vivante — heure, lieu, météo, référence…) ou `duo`
- * (il SE COMBINE : une moitié qui, suivie de l'autre, compose la fusion —
- * décision porteur du 2026-12-10). Mee & Meo ensemble est UN sticker, donc
- * normal : être à deux personnages ne fait pas un duo. Le type se CALCULE depuis
- * l'entrée : le catalogue servi ne change pas de forme. Le duo passe avant
- * l'instant : une moitié qui porte aussi une donnée (pack `meeshy-duos`) ne
- * vit qu'avec l'autre moitié, et doit se trouver sous la puce Duo.
+ * (il CAPTURE une valeur du moment — l'heure, le lieu, la météo, le message
+ * tapé — que le client écrit dans son dessin) ou `duo` (il SE COMBINE : une
+ * moitié qui, suivie de l'autre, compose la fusion — décision porteur du
+ * 2026-12-10). Mee & Meo ensemble est UN sticker, donc normal : être à deux
+ * personnages ne fait pas un duo. Le type se CALCULE depuis l'entrée : le
+ * catalogue servi ne change pas de forme. Le duo passe avant l'instant : une
+ * moitié qui porte aussi une donnée (pack `meeshy-duos`) ne vit qu'avec
+ * l'autre moitié, et doit se trouver sous la puce Duo.
+ *
+ * Un Instant est un sticker qui ÉCRIT sa donnée (#23215, #23220) : un Mee ou un
+ * Meo (`r: 'mee'`) dans l'emplacement que la donnée remplit, un dessin du
+ * catalogue (`r: 'svg'`) sur la plaque que le client pose sur lui
+ * (`STICKER_INSTANT_PLATE_SLOTS`). Un Mee dont la donnée n'a pas d'emplacement
+ * reste normal.
  */
 export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
 
-const STICKER_INSTANTS_PACK: StickerCataloguePackSlug = 'meeshy-instants';
+/** Les données qu'un Mee écrit dans son dessin — ses emplacements `time`, `place`, `weather`, `message`. */
+export const STICKER_LIVE_INSTANT_DATA = ['heure', 'lieu', 'meteo', 'texte'] as const satisfies readonly StickerInstantData[];
 
-export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'f' | 'd' | 'u'>): StickerKind {
+const isLiveInstantData = (datum: StickerInstantData | undefined): boolean =>
+  datum !== undefined && (STICKER_LIVE_INSTANT_DATA as readonly StickerInstantData[]).includes(datum);
+
+/** Le sticker écrit-il sa donnée ? Sur un emplacement redessiné pour un Mee, sur la plaque pour un dessin. */
+export const writesInstantData = (entry: Pick<StickerCatalogueEntry, 'd' | 'r'>): boolean =>
+  entry.d !== undefined && (entry.r === 'svg' || isLiveInstantData(entry.d));
+
+export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'd' | 'u' | 'r'>): StickerKind {
   if (entry.u !== undefined) return 'duo';
-  if (entry.d !== undefined || entry.f === STICKER_INSTANTS_PACK) return 'instant';
+  if (writesInstantData(entry)) return 'instant';
   return 'normal';
 }

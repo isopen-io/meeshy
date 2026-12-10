@@ -70,16 +70,23 @@ final class ComposerKlipyGifTests: XCTestCase {
         XCTAssertNil(KlipyGifPayload.pending(from: png))
     }
 
-    // MARK: Une conversation chiffrée le dit
+    // MARK: Aucun avertissement d'adresse IP dans l'app (#23190)
 
-    func test_catalogueContext_isNotEndToEndByDefault() {
-        XCTAssertFalse(StickerCatalogueContext().endToEnd)
+    func test_gifShelf_carriesTheClientWithoutAnyNotice() throws {
+        let client = try XCTUnwrap(KlipyAvailability.client(for: ClientIntegrations(klipy: .init(key: Self.key))))
+        let shelf = KlipyAvailability.shelf(client: client) { _ in }
+        XCTAssertTrue(shelf.search is KlipyClient)
+        XCTAssertEqual(Mirror(reflecting: shelf).children.compactMap(\.label), ["search", "onPick"])
     }
 
-    func test_gifShelf_inEndToEndConversation_warnsAboutTheIPAddress() throws {
-        let client = try XCTUnwrap(KlipyAvailability.client(for: ClientIntegrations(klipy: .init(key: Self.key))))
-        let shelf = KlipyAvailability.shelf(client: client, context: StickerCatalogueContext(endToEnd: true)) { _ in }
-        XCTAssertNotNil(shelf.privacyNotice)
-        XCTAssertNil(KlipyAvailability.shelf(client: client, context: nil) { _ in }.privacyNotice)
+    @MainActor
+    func test_termsOfService_sayWhatKlipyReceives_inEveryLanguage() {
+        XCTAssertEqual(Set(TermsOfServiceView.sections.keys), ["fr", "en"])
+        for (language, sections) in TermsOfServiceView.sections {
+            let thirdParty = sections.filter { $0.content.contains("KLIPY") }
+            XCTAssertEqual(thirdParty.count, 1, language)
+            XCTAssertTrue(thirdParty.first?.content.contains("IP") == true, language)
+            XCTAssertEqual(sections.last?.title, "Contact", language)
+        }
     }
 }

@@ -12,6 +12,11 @@ struct ComposerStickerDrawerState {
     let chips: [StickerFlatChip]
     let chip: StickerFlatChip
     let choose: (StickerFlatChip?) -> Void
+    /// La vue des Instants (#23220) : ses onglets, celui montré, et le geste qui en choisit un autre.
+    let instantTabs: [StickerInstantTab]
+    let instantTab: StickerInstantTab?
+    let chooseInstantTab: (StickerInstantTab) -> Void
+    private let chosenInstantTab: StickerInstantTab?
     private let reading: ComposerTextReading
     private let moment: StickerMomentReading
     private let chosen: StickerFlatChip?
@@ -21,19 +26,26 @@ struct ComposerStickerDrawerState {
     init(reading: ComposerTextReading, pick: ComposerStickerSuggestion.Pick?, chosen: StickerFlatChip?,
          usage: StickerUsageStore = .shared, catalogue: StickerCatalogueSource? = nil, gif: Bool = false,
          moment: StickerMomentReading = ComposerStickerShelf.momentNow(),
+         instantTab chosenInstantTab: StickerInstantTab? = nil,
+         chooseInstantTab: @escaping (StickerInstantTab) -> Void = { _ in },
          choose: @escaping (StickerFlatChip?) -> Void) {
         self.pick = pick
+        self.chosenInstantTab = chosenInstantTab
+        self.chooseInstantTab = chooseInstantTab
+        instantTabs = StickerInstantTabs.offered(ComposerStickerShelf.instantOffers(catalogue: catalogue))
+        instantTab = StickerInstantTabs.resolved(chosenInstantTab, among: instantTabs)
         self.gif = gif
         self.reading = reading
         self.moment = moment
         self.chosen = chosen
         self.usage = usage
         let suggested = ComposerStickerShelf.suggested(reading: reading, catalog: MeeStickerCatalog.all,
-                                                       catalogue: catalogue, moment: moment)
+                                                       catalogue: catalogue, moment: moment, pick: pick)
         let chips = ComposerStickerShelf.chips(suggested: suggested, recents: usage.recents, favorites: usage.favorites, gif: gif)
         self.suggested = suggested
         self.chips = chips
-        chip = StickerFlatChip.resolved(chosen, opening: ComposerStickerShelf.opening(for: pick, chips: chips), among: chips)
+        chip = chosen == .instant ? .instant
+            : StickerFlatChip.resolved(chosen, opening: ComposerStickerShelf.opening(for: pick, chips: chips), among: chips)
         self.choose = choose
     }
 
@@ -42,15 +54,28 @@ struct ComposerStickerDrawerState {
     /// pas après le catalogue.
     func serving(_ catalogue: StickerCatalogueSource?) -> ComposerStickerDrawerState {
         ComposerStickerDrawerState(reading: reading, pick: pick, chosen: chosen, usage: usage,
-                                   catalogue: catalogue, gif: gif, moment: moment, choose: choose)
+                                   catalogue: catalogue, gif: gif, moment: moment, instantTab: chosenInstantTab,
+                                   chooseInstantTab: chooseInstantTab, choose: choose)
     }
 
-    /// Le sticker mis en valeur dans « Suggérés » : celui que le texte a appelé (#23097).
+    /// Le sticker mis en valeur dans « Suggérés » : celui que la barre montre, en tête de la section (#23097).
     var highlighted: String? {
-        pick.flatMap { $0.fromText ? StickerShelfItem.mee($0.sticker).id : nil }
+        pick.map { StickerShelfItem.mee($0.sticker).id }
     }
 
+    /// Le panneau est sur la vue des Instants : l'appui long sur le sticker de la barre l'y a mené (#23220).
+    var showsInstants: Bool { chip == .instant }
+
+    /// En haut du panneau : les puces des stickers, ou les onglets des Instants.
     var filters: MeeshyAddPanelFilters {
+        guard showsInstants else { return stickerFilters }
+        return MeeshyAddPanelFilters(chips: instantTabs.map(\.chip), selection: Set([instantTab?.rawValue].compactMap { $0 }),
+                                     label: StickerInstantTab.rowLabel) { [chooseInstantTab] _, tapped in
+            StickerInstantTab(rawValue: tapped).map(chooseInstantTab)
+        }
+    }
+
+    private var stickerFilters: MeeshyAddPanelFilters {
         MeeshyAddPanelFilters(
             chips: chips.map { MeeshyChip(id: $0.rawValue, title: $0.title) },
             selection: [chip.rawValue],
@@ -58,12 +83,14 @@ struct ComposerStickerDrawerState {
         ) { [choose] _, tapped in choose(StickerFlatChip(rawValue: tapped)) }
     }
 
-    /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, l'accent.
+    /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, le message de la
+    /// zone de saisie (#23188), l'accent.
     func host(accent: Color) -> StickerFlatHost {
         StickerFlatHost(chip: chip, suggested: suggested?.items.map(\.shelfItem) ?? [],
                         suggestedWord: suggested?.word, suggestedFromText: suggested?.fromText == true,
                         highlighted: highlighted,
-                        fromRecent: pick?.origin == .recent, accent: accent)
+                        fromRecent: pick?.origin == .recent, draft: reading.text,
+                        instantTab: showsInstants ? instantTab : nil, accent: accent)
     }
 }
 
@@ -74,11 +101,13 @@ enum ComposerStickerShelfCopy {
 }
 
 /// **Ce que le panneau garde de son ouverture** : l'onglet (que le panneau
-/// tient à jour) et la puce de Stickers (`nil` : celle qu'appelle le sticker
-/// de la barre). (+) ouvre sur le premier onglet servi ; le sticker, sur Stickers.
+/// tient à jour) et la puce de Stickers (`nil` : celle d'ouverture). (+) ouvre
+/// sur le premier onglet servi ; le sticker, sur Stickers et « Suggérés ».
 struct ComposerDrawerSelection: Equatable {
     var tab: ComposerDrawerTab?
     var stickerFilter: StickerFlatChip?
+    /// L'onglet de la vue des Instants touché ; `nil` : le premier servi (#23220).
+    var instantTab: StickerInstantTab?
     /// Le filtre de la grille des médias touché ; `nil` : celui de la graine.
     var mediaFilter: RecentMediaFilter?
     /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `mediaFilter`.
@@ -97,9 +126,19 @@ struct ComposerDrawerSelection: Equatable {
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()
+    /// Ce que le panneau sait du Kernel, lu à son ouverture (`ComposerKernelVerdictWatch`, #23181).
+    var kernelVerdict: GatewayCapabilityVerdict = .unknown
 
-    /// Le sticker de la barre ouvre Stickers ; un panneau déjà ouvert garde ce qu'il a lu.
+    /// Le sticker de la barre ouvre Stickers sur « Suggérés », qu'il mène (#23097) ; un panneau déjà ouvert
+    /// garde ce qu'il a lu.
     static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
-        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents)
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: .suggested, recents: current.recents,
+                                kernelVerdict: current.kernelVerdict)
+    }
+
+    /// L'appui long sur le sticker de la barre ouvre Stickers sur la vue des Instants, au premier onglet (#23220).
+    static func instants(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: .instant, recents: current.recents,
+                                kernelVerdict: current.kernelVerdict)
     }
 }

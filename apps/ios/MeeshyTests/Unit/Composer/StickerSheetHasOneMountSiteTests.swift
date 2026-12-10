@@ -111,6 +111,7 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
         for injecteur in [".storyPasteProvided()", ".storyStickerLibraryProvided()", ".stickerNearbyPlacesProvided()",
                           ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided",
                           ".stickerPackShelfProvided(", ".stickerCatalogueShelfProvided(", ".storyLocationPickerProvided(",
+                          ".stickerWeatherProvided(",
                           ".modifier(StickerSheetDetents(detents: presentation.detents))"] {
             XCTAssertTrue(feuille.contains(injecteur), "sans `\(injecteur)`, une destination perd un onglet")
         }

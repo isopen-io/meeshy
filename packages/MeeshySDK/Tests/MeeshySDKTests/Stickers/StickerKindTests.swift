@@ -23,11 +23,36 @@ struct StickerKindTests {
         #expect(Self.entry(pack: "meo", render: .mee).stickerKind == .normal)
     }
 
-    @Test("une donnée d'Instant, même inconnue de ce binaire, fait un instant ; le pack des Instants aussi")
-    func instantDataOrPackIsInstant() {
+    @Test("un Mee ou un Meo dont la donnée remplit un emplacement est un instant : il capture une valeur du moment")
+    func redrawnLiveDatumIsInstant() {
+        for datum in ["heure", "lieu", "meteo", "texte"] {
+            #expect(Self.entry(pack: "mee", instantData: datum, render: .mee).stickerKind == .instant)
+            #expect(Self.entry(pack: "meo", instantData: datum, render: .mee).stickerKind == .instant)
+        }
+    }
+
+    @Test("les données vivantes sont celles du shared, dans le même ordre")
+    func liveDataMirrorShared() {
+        #expect(StickerInstantData.allCases.filter(\.isLive).map(\.rawValue) == ["heure", "lieu", "meteo", "texte"])
+    }
+
+    @Test("un dessin du catalogue qui déclare une donnée est instant : sa plaque l'écrit, quel que soit son pack (#23220)")
+    func catalogueDrawingWithDatumIsInstant() {
         #expect(Self.entry(instantData: "heure").stickerKind == .instant)
         #expect(Self.entry(instantData: "une-donnee-future").stickerKind == .instant)
-        #expect(Self.entry(pack: "meeshy-instants").stickerKind == .instant)
+        #expect(Self.entry(pack: "meeshy-instants", instantData: "combinaison").stickerKind == .instant)
+    }
+
+    @Test("un dessin sans donnée reste normal, même dans le pack des Instants")
+    func drawingWithoutDatumIsNormal() {
+        #expect(Self.entry(pack: "meeshy-instants").stickerKind == .normal)
+    }
+
+    @Test("un Mee dont la donnée n'a aucun emplacement redessiné reste normal")
+    func redrawnWithoutSlotIsNormal() {
+        for datum in ["date", "saison", "batterie", "appareil", "jeu", "evenement", "combinaison", "une-donnee-future"] {
+            #expect(Self.entry(pack: "mee", instantData: datum, render: .mee).stickerKind == .normal)
+        }
     }
 
     @Test("seul un sticker qui se combine est duo ; Mee & Meo ensemble est un sticker normal")

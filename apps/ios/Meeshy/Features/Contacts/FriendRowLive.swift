@@ -12,6 +12,8 @@ struct FriendLiveSignals: Equatable {
     var battery: BatteryReaderState?
     var distance: BloodDistanceState?
     var position: SharedLocationEntry?
+    /// Sa dernière position connue (« Tu es où ? », #23175) : la mini-carte la montre quand il ne partage rien en direct.
+    var known: LocationKnownPosition?
 }
 
 /// Abonne la ligne d'un ami aux flux que l'en-tête et la carte lisent déjà (`ListeningCenter`, `BatteryLiveState`,
@@ -54,6 +56,12 @@ struct FriendLive<Content: View>: View {
                 signals.position = nil
                 for await next in FriendPreviewPlace.position(of: userId).values {
                     signals.position = next
+                }
+            }
+            .task(id: userId) {
+                signals.known = nil
+                for await next in FriendPreviewKnownMap.known(of: userId).values {
+                    signals.known = next
                 }
             }
             .task(id: signals.distance?.expiresAt) { await expireDistance() }

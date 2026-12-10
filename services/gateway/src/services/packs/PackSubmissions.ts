@@ -22,6 +22,11 @@
  *   a jugées avec le manifeste ; elles sont gardées telles quelles, et ne
  *   rejoignent la table servie aux lecteurs qu'une fois le pack publié. Leur
  *   dépôt s'ouvre par `acceptsCombinations` ;
+ * - **son budget** (#23144) — une proposition ne fait décoder que `maxDecoding`, des pixels et des
+ *   images, et ne fait garder que `maxStoredBytes` d'images ré-encodées : la première qui fait dépasser
+ *   l'arrête, avant toute écriture. Ce qu'elle ferait décoder se lit dans les en-têtes, une image après
+ *   l'autre, seulement une fois son auteur, son nom et ses packs en attente admis, et avant qu'une seule
+ *   image soit décodée. Le nombre de stickers d'un pack ne borne pas ce travail, son budget le borne ;
  * - **garder** — les fichiers d'une proposition sont écrits tous, ou aucun :
  *   une écriture qui échoue attend la fin des autres avant que tout soit
  *   retiré, sans quoi celles encore en vol laisseraient des orphelins ;
@@ -43,7 +48,7 @@ import {
 import type { StickerMimeType } from '@meeshy/shared/types/sticker-definition';
 import type { StickerFilmRefusal } from '@meeshy/shared/utils/sticker-film-format';
 import type { NormalizedStickerFilm, StickerFilmOutcome } from '../stickers/stickerFilm';
-import type { NormalizedStickerImage, StickerImageOutcome } from '../stickers/stickerImage';
+import type { NormalizedStickerImage, StickerDecodingWork, StickerImageOutcome } from '../stickers/stickerImage';
 import type { StickerFileStore } from '../stickers/StickerLibrary';
 import { claimedPublisherSlug } from '@meeshy/shared/types/pack-publisher';
 import { isUniqueViolation } from './PackCatalog';
@@ -78,6 +83,12 @@ export type SubmissionSpec = {
   readonly acceptsCombinations: () => boolean;
   /** Le poids de tous les films d'une proposition, tels que déposés. */
   readonly maxFilmsBytes: number;
+  /** Ce que `normalizeAsset` décoderait pour ces octets, pixels et images, lu sans rien décoder ; rien pour ce qu'elle refuse d'emblée. */
+  readonly measureAsset: (bytes: Buffer) => Promise<StickerDecodingWork>;
+  /** Ce que décoder toute une proposition peut coûter ; au-delà des pixels ou des images, elle est refusée avant qu'une seule image soit décodée. */
+  readonly maxDecoding: StickerDecodingWork;
+  /** Le poids de toutes les images GARDÉES d'une proposition, ré-encodées ; la première qui le fait dépasser l'arrête. */
+  readonly maxStoredBytes: number;
   readonly files: StickerFileStore;
 };
 
@@ -100,7 +111,8 @@ type KeptSticker = { readonly image: NormalizedStickerImage; readonly film: Norm
 
 type RefusedSticker =
   | { readonly kind: 'asset-refused'; readonly key: string; readonly reason: StickerAssetRefusal }
-  | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] };
+  | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] }
+  | { readonly kind: 'too-large' };
 
 const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -151,6 +163,7 @@ export class PackSubmissions {
     const pending = await this.prisma.stickerPack.count({ where: { submitterId: userId, status: 'pending' } });
     if (pending >= STICKER_PACK_LIMITS.maxPendingPerAuthor) return { kind: 'too-many-pending' };
 
+    if (!(await this.withinDecodingBudget(manifest.items, assets))) return { kind: 'too-large' };
     const kept = await this.normalizeAll(manifest.items, assets);
     if ('kind' in kept) return kept;
     const authorization = await vetting.commit();
@@ -241,12 +254,35 @@ export class PackSubmissions {
     assets: ReadonlyMap<string, Buffer>,
   ): Promise<{ readonly byKey: ReadonlyMap<string, KeptSticker> } | RefusedSticker> {
     const byKey = new Map<string, KeptSticker>();
+    let storedBytes = 0;
     for (const item of items) {
       const kept = await this.normalizeOne(item, assets);
       if ('kind' in kept) return kept;
+      storedBytes += kept.image.bytes.length;
+      if (storedBytes > this.spec.maxStoredBytes) return { kind: 'too-large' };
       byKey.set(item.key, kept);
     }
     return { byKey };
+  }
+
+  /**
+   * Lit, une image après l'autre, ce que les normaliser ferait décoder, et s'arrête à la première qui fait
+   * dépasser le budget : une proposition n'occupe jamais plus d'un fil du décodeur, et ne fait lire aucun
+   * en-tête au-delà de ce qu'elle peut coûter. Une image que deux stickers nomment compte deux fois.
+   */
+  private async withinDecodingBudget(items: readonly StickerPackItemManifest[], assets: ReadonlyMap<string, Buffer>): Promise<boolean> {
+    const budget = this.spec.maxDecoding;
+    let pixels = 0;
+    let frames = 0;
+    for (const item of items) {
+      const bytes = assets.get(item.asset);
+      if (bytes === undefined) continue;
+      const work = await this.spec.measureAsset(bytes);
+      pixels += work.pixels;
+      frames += work.frames;
+      if (pixels > budget.pixels || frames > budget.frames) return false;
+    }
+    return true;
   }
 
   private async normalizeOne(item: StickerPackItemManifest, assets: ReadonlyMap<string, Buffer>): Promise<KeptSticker | RefusedSticker> {

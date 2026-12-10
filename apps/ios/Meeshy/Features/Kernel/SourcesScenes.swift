@@ -18,7 +18,8 @@ struct SceneSourceView: View {
     var kinds: [KernelService.SceneKind]? = nil
     var layout: Layout = .grid
     @State private var pickedKind: KernelService.SceneKind = .story
-    @StateObject private var model = SceneSourceModel()
+    /// La mémoire se sert dès le premier rendu d'une vue remontée (#23181) : ni squelette ni clignotement.
+    @StateObject private var model: SceneSourceModel
     /// « Ajouter au Kernel » d'une tuile (K4 · D, #22451) : mes scènes sortent vers mon coffre.
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
     /// Le verdict du serveur, transmis par la feuille qui l'APPREND : un
@@ -32,6 +33,17 @@ struct SceneSourceView: View {
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
+
+    init(onPick: @escaping ([URL]) -> Void, exits: SourcesExits, kinds: [KernelService.SceneKind]? = nil,
+         layout: Layout = .grid, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false) {
+        self.onPick = onPick
+        self.exits = exits
+        self.kinds = kinds
+        self.layout = layout
+        self.kernelVerdict = kernelVerdict
+        self.hasKernelClient = hasKernelClient
+        _model = StateObject(wrappedValue: SceneSourceModel.primed(kinds ?? [.story]))
+    }
 
     private var shownKinds: [KernelService.SceneKind] { kinds ?? [pickedKind] }
     /// Un compte et un Kernel joignable, lus une fois par rendu — jamais par tuile.
@@ -58,22 +70,11 @@ struct SceneSourceView: View {
         let shown = MeeshySpaceSearch.shown(model.months, servedQuery: model.servedQuery, typed: query)
         VStack(spacing: MeeshySpacing.xs) {
             if kinds == nil { kindPicker }
-            if layout == .sections, !query.isEmpty || MeeshySpaceSearch.isOffered(model.months) { searchField }
-            switch SourcesBlockPlan.resolve(phase: model.phase) {
-            case .skeleton:
-                SourcesSkeletonGrid()
-            case .block where searchFoundNothing(shown):
-                noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
-            case .block(let block):
-                SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
-                                  exits: exits, retry: { Task { await model.reload() } })
-                    .frame(maxHeight: .infinity)
-            case .content:
-                switch layout {
-                case .grid: ScrollView { grid }
-                case .sections: sectionsScroll(shown)
+            VStack(spacing: 0) { results(shown) }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    MeeshySpaceSearchRow(showsField: layout == .sections
+                                         && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months))) { searchField }
                 }
-            }
         }
         .task(id: searchKey) {
             let needle = query.trimmingCharacters(in: .whitespaces)
@@ -84,14 +85,30 @@ struct SceneSourceView: View {
         .mediaSaveFlow(kernelKeep)
     }
 
+    @ViewBuilder private func results(_ shown: MeeshySpaceSearch.Shown) -> some View {
+        switch SourcesBlockPlan.resolve(phase: model.phase) {
+        case .skeleton:
+            SourcesSkeletonGrid()
+        case .block where searchFoundNothing(shown):
+            noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
+        case .block(let block):
+            SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
+                              exits: exits, retry: { Task { await model.reload() } })
+                .frame(maxHeight: .infinity)
+        case .content:
+            switch layout {
+            case .grid: ScrollView { grid }
+            case .sections: sectionsScroll(shown)
+            }
+        }
+    }
+
     private var searchField: some View {
         ContactsSearchField(placeholder: String(localized: "meeshySpace.search.publications", defaultValue: "Chercher dans mes publications", bundle: .main),
                             query: $query)
             .focused($fieldFocused)
             .submitLabel(.search)
             .onSubmit { fieldFocused = false }
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.top, MeeshySpacing.xs)
     }
 
     private var kindPicker: some View {

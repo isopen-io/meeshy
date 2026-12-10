@@ -342,9 +342,9 @@ class NotificationService: UNNotificationServiceExtension {
         // Social graph — accept / decline
         case "friend_request", "contact_request":
             category = "MEESHY_FRIEND_REQUEST"
-        case "wellness_check": // « Tout va bien ? » (#18738) : « Je vais bien » répond sans ouvrir l'app
-            category = "MEESHY_WELLNESS_CHECK"
+        case "wellness_check": category = "MEESHY_WELLNESS_CHECK" // « Tout va bien ? » (#18738) : « Je vais bien » sans ouvrir l'app
         case "device_battery_ask": category = "MEESHY_BATTERY_ASK" // « Tu as la charge ? » : Oui / Non sans ouvrir l'app
+        case "location_ask": category = "MEESHY_LOCATION_ASK" // « Tu es où ? » : Non sans ouvrir l'app, Oui l'ouvre
 
         // Social feed — view + mark as read ; commentable types WITH a postId
         // additionally expose the inline « Commenter » text action (R3).

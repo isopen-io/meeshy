@@ -82,6 +82,9 @@ struct MessageStickerArtwork: View {
 
     var body: some View {
         artwork
+            // Un film de sticker ne prend aucun toucher : la zone de l'atome porte la fiche, l'appui long et les
+            // glissements pour toutes les branches du dessin (#23235).
+            .contentShape(Rectangle())
             .modifier(MessageStickerMotion(animation: effectiveAnimation,
                                            appearedAt: appearedAt,
                                            box: artworkBox))
@@ -147,6 +150,8 @@ struct MessageStickerArtwork: View {
                     emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
                 }
             }
+            // La plaque d'un Instant du catalogue (#23220) : ce que l'auteur a écrit, par-dessus le film.
+            .overlay { StickerInstantPlateView(slots: sticker.slots, side: side) }
         case .picture(let picture):
             pictureArtwork(picture)
         case .emoji(let emoji):

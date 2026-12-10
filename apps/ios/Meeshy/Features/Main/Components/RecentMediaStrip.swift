@@ -147,17 +147,8 @@ struct RecentMediaStrip: View {
         let kernel = offersKernel
         VStack(spacing: 0) {
             RecentMediaStripHeaderBar(
-                header: RecentMediaStripHeader.of(
-                    confirmsWithHostVerb: confirmsWithHostVerb,
-                    selectionActive: selection.isActive,
-                    gridShown: !model.needsAuthorization && !model.assets.isEmpty
-                ),
-                accentColor: accentColor,
-                horizontalPadding: hPadding,
-                onSelect: {
-                    HapticFeedback.light()
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection.activate() }
-                },
+                header: RecentMediaStripHeader.of(confirmsWithHostVerb: confirmsWithHostVerb,
+                                                  selectionActive: selection.isActive),
                 selectionBar: { selectionBar(offersKernel: kernel) }
             )
             Group {
@@ -582,47 +573,10 @@ struct RecentMediaStrip: View {
     }
 }
 
-/// « Sélectionner », à droite au-dessus de la grille (décision 12, #9683) :
-/// la sélection multiple se voit, l'appui long n'en est pas le seul chemin.
-struct RecentMediaSelectButton: View {
-    static let identifier = "composer.recent.select"
-
-    let accentColor: String
-    let horizontalPadding: CGFloat
-    let action: () -> Void
-
-    var body: some View {
-        HStack {
-            Spacer()
-            Button(action: action) {
-                Label(
-                    String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
-                    systemImage: "checkmark.circle"
-                )
-                .font(.caption.weight(.semibold))
-                .foregroundColor(Color(hex: accentColor))
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .frame(minHeight: 32)
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .adaptiveGlass(in: Capsule(), interactive: true)
-            .accessibilityIdentifier(Self.identifier)
-        }
-        .padding(.horizontal, horizontalPadding)
-        .padding(.top, MeeshySpacing.sm)
-        .padding(.bottom, MeeshySpacing.xxs)
-    }
-}
-
 /// L'en-tête de la grille : rend EXACTEMENT le cas que `RecentMediaStripHeader`
-/// a tranché — la barre de sélection, « Sélectionner », ou rien.
+/// a tranché — la barre de sélection, ou rien.
 struct RecentMediaStripHeaderBar<SelectionBar: View>: View {
     let header: RecentMediaStripHeader
-    let accentColor: String
-    let horizontalPadding: CGFloat
-    let onSelect: () -> Void
     @ViewBuilder let selectionBar: () -> SelectionBar
 
     var body: some View {
@@ -630,9 +584,6 @@ struct RecentMediaStripHeaderBar<SelectionBar: View>: View {
         case .selectionBar:
             selectionBar()
                 .transition(.move(edge: .top).combined(with: .opacity))
-        case .selectButton:
-            RecentMediaSelectButton(accentColor: accentColor, horizontalPadding: horizontalPadding, action: onSelect)
-                .transition(.opacity)
         case .none:
             EmptyView()
         }

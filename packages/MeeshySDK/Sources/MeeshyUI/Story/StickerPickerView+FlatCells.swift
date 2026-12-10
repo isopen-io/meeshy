@@ -46,7 +46,7 @@ extension StickerPickerView {
                 instantCell(instant, typed: meeInstantTypedSlots, pick: meeInstantPick)
             }
         case .catalogue(let entry):
-            catalogueShelf?.cell(entry, grid.cellSide)
+            catalogueShelf?.cell(entry, StickerInstantPlate.slots(for: entry, values: instantValues), grid.cellSide)
         case .pack(let slug, let packItem):
             if let shelf = packShelf, let pack = shelf.installed?.first(where: { $0.slug == slug }) {
                 StickerPackCell(pack: pack, item: packItem, side: grid.cellSide,
@@ -105,18 +105,21 @@ extension StickerPickerView {
 
     // MARK: Les champs des Instants
 
-    /// Ce que l'appareil sait remplir.
+    /// Ce que le toucher d'une icône de la bande va chercher (#23188).
+    var instantFetcher: StickerInstantFetcher {
+        StickerInstantFetcher(band: $instantBand, message: $typedStickerText, showsMap: $showsPlacePicker,
+                              place: currentPlace, draft: flatHost?.draft ?? "", map: storyLocationPicker != nil,
+                              nearby: nearbyPlaces, weather: stickerWeather, now: clock)
+    }
+
+    /// Ce que l'appareil sait remplir à l'ouverture, et le message de la zone de saisie.
     var instantDevice: StickerInstantValues {
-        let device = StickerInstantPrefill.values(at: openedAt, calendar: .current, locale: .current,
-                                                  battery: batteryLevel, device: UIDevice.current.model,
-                                                  place: currentPlace?.name)
-        let clock = StickerSlotFiller.timeSlots(at: openedAt)[StickerSlotFiller.timeSlot]
-        return clock.map { device.setting(.heure, to: $0) } ?? device
+        instantFetcher.device(at: openedAt)
     }
 
     /// Ce que l'auteur a tapé, tel quel ; le message est celui de la famille Texte.
     var instantTyped: StickerInstantValues {
-        typedInstant.setting(.texte, to: typedStickerText)
+        instantBand.typedValues(message: typedStickerText)
     }
 
     /// Ce que l'appareil sait, sous ce que l'auteur a saisi.
@@ -129,24 +132,23 @@ extension StickerPickerView {
         instantValues.meeSlots
     }
 
-    var instantFieldsBand: some View {
-        StickerInstantFieldsBand(typed: instantTyped, device: instantDevice, accent: accent) { datum, value in
+    /// La vue des Instants, rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
+    var instantsPage: some View {
+        let page = StickerInstantsListing(items: StickerShelfItem.only(.instant, in: shelfItems), families: StickerFlatChip.families(of: .instant, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
+        return StickerInstantsPage(page: page, drawsTabRow: flatHost?.instantTab == nil, onTab: { instantTab = $0 }, band: instantFieldsBand(page.fields)) { itemRows(page.items); familySections(page.families) }
+    }
+
+    func instantFieldsBand(_ fields: [StickerInstantData]) -> some View {
+        let fetcher = instantFetcher
+        return StickerInstantFieldsBand(typed: instantTyped, device: instantDevice, accent: accent, fields: fields,
+                                        fetchable: fetcher.fetchable) { datum, value in
             if datum == .texte {
                 typedStickerText = value
             } else {
-                typedInstant = typedInstant.setting(datum, to: value)
+                instantBand.typed = instantBand.typed.setting(datum, to: value)
             }
-        }
+        } onFetch: { fetcher.fetch($0) }
         .padding(.bottom, MeeshySpacing.md)
-    }
-
-    /// Le niveau lu une fois, la surveillance rendue dans l'état où on l'a trouvée.
-    static func readBatteryLevel() -> Float {
-        let device = UIDevice.current
-        let wasMonitoring = device.isBatteryMonitoringEnabled
-        device.isBatteryMonitoringEnabled = true
-        defer { device.isBatteryMonitoringEnabled = wasMonitoring }
-        return device.batteryLevel
     }
 
     // MARK: La boutique

@@ -33,9 +33,9 @@ struct ComposerAddPanelWiring {
     /// Les puces de l'onglet Contact (écran P5, #22494) ; `nil`, la liste du carnet seule.
     var contacts: ComposerContactsWiring?
 
-    /// La grille des médias passe sur la Galerie quand Récents est en sections
-    /// et en sert les images (décision 9 de `panneau-d-ajout-vue-finale.md`).
-    var galleryIsGrid: Bool { recents?.sectors.contains(.images) == true }
+    /// La grille des médias vit sur la Galerie dès que l'hôte l'alimente : l'onglet
+    /// Récents n'est plus servi (#23181, avant : décision 9 de `panneau-d-ajout-vue-finale.md`).
+    var galleryIsGrid: Bool { wired.recentMediaStrip }
 }
 
 /// **Ce que l'hôte sert de Récents en sections** (#22446) : les types qu'il
@@ -138,8 +138,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         if tabs.contains(.contact), wiring.inline?.page(.contact) != nil, let contacts = wiring.contacts {
             filters[.contact] = contacts.filters
         }
-        let mediaTab: ComposerDrawerTab = wiring.recents == nil ? .recents : .gallery
-        let mediaGridServed = mediaTab == .recents || wiring.galleryIsGrid
+        let mediaTab: ComposerDrawerTab = .gallery
+        let mediaGridServed = wiring.galleryIsGrid
         if tabs.contains(mediaTab), mediaGridServed, let choose = wiring.onMediaFilter {
             let gallery = mediaTab == .gallery ? wiring.gallery : nil
             let collections = gallery?.collections ?? []

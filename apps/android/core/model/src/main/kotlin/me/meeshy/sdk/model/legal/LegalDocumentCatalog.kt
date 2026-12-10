@@ -16,6 +16,7 @@ public object LegalDocumentCatalog {
         LegalSectionKey.TOS_LICENSE,
         LegalSectionKey.TOS_USER_CONDUCT,
         LegalSectionKey.TOS_CONTENT,
+        LegalSectionKey.TOS_THIRD_PARTY_SERVICES,
         LegalSectionKey.TOS_ACCOUNT_TERMINATION,
         LegalSectionKey.TOS_DISCLAIMER,
         LegalSectionKey.TOS_LIABILITY,

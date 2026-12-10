@@ -7,11 +7,15 @@
  *   seulement si `include` le demande ET que le drapeau de la position du Sang m'admet — sinon le
  *   champ n'existe pas, et rien n'est lu ;
  * - `ended` : les partages qui me visaient, terminés depuis moins d'un jour, sans position — moins
- *   ceux dont la personne est déjà sur la carte.
+ *   ceux dont la personne est déjà sur la carte ;
+ * - `known` : la dernière position connue que « Tu es où ? » m'a laissée de chaque ami (#23174), avec
+ *   sa date — moins ceux qui sont déjà sur la carte. Une lecture qui échoue OMET le champ : la carte
+ *   reste servie, sans rien affirmer.
  *
  * L'emprise filtre les points Sang sur la position servie, comme les partages. Sans `include`, la
  * réponse est celle qu'un ancien client lisait.
  */
+import type { LocationKnownItem } from '@meeshy/shared/types/location-ask';
 import type {
   SharedLocationBloodItem,
   SharedLocationEndedItem,
@@ -24,6 +28,8 @@ export type RelativesMapSources = {
   readonly snapshot: () => Promise<SharedLocationSnapshot>;
   readonly blood: () => Promise<readonly SharedLocationBloodItem[]>;
   readonly ended: () => Promise<readonly SharedLocationEndedItem[]>;
+  /** Absent chez un appelant antérieur : `include=known` n'ajoute alors rien. */
+  readonly known?: () => Promise<readonly LocationKnownItem[]>;
   /** Le drapeau de la position du Sang pour le LECTEUR (`bloodLocationEnabledFor`). */
   readonly bloodEnabled: boolean;
 };
@@ -33,10 +39,12 @@ export async function composeRelativesMap(
   options: { readonly bbox?: SharedLocationBbox; readonly include: SharedLocationSnapshotIncludes },
 ): Promise<SharedLocationSnapshot> {
   const withBlood = options.include.blood && sources.bloodEnabled;
-  const [snapshot, blood, ended] = await Promise.all([
+  const readKnown = options.include.known ? sources.known : undefined;
+  const [snapshot, blood, ended, known] = await Promise.all([
     sources.snapshot(),
     withBlood ? sources.blood() : Promise.resolve(null),
     options.include.ended ? sources.ended() : Promise.resolve(null),
+    readKnown ? readKnown().catch(() => null) : Promise.resolve(null),
   ]);
   const shownBlood = blood?.filter((point) => withinBbox(point, options.bbox)) ?? null;
   const onMap = new Set([...snapshot.items.map((item) => item.userId), ...(blood ?? []).map((point) => point.userId)]);
@@ -44,5 +52,6 @@ export async function composeRelativesMap(
     items: snapshot.items,
     ...(shownBlood === null ? {} : { blood: shownBlood }),
     ...(ended === null ? {} : { ended: ended.filter((entry) => !onMap.has(entry.userId)) }),
+    ...(known === null ? {} : { known: known.filter((point) => !onMap.has(point.userId) && withinBbox(point, options.bbox)) }),
   };
 }

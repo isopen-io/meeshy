@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CREATOR_STICKER_FILM_BOUNDS,
+  PUBLICATION_STICKER_FILM_BOUNDS,
+  STICKER_FILM_PUBLICATION_LOOP_MARKER,
   STICKER_FILM_REFUSAL_REASONS,
   judgeStickerFilm,
   stickerFilmTiming,
@@ -361,6 +363,76 @@ describe("le format ouvert d'un film de sticker : sa durée et sa boucle", () =>
     expect(stickerFilmTiming(film({ markers: [{ cm: 'boucle', tm: 90, dr: 0 }] }))).toBeNull();
     expect(stickerFilmTiming(null)).toBeNull();
     expect(stickerFilmTiming([])).toBeNull();
+  });
+});
+
+describe("le format ouvert d'un film de sticker : le profil de PUBLICATION, le même pour Meeshy et pour un tiers (#23143)", () => {
+  const published = (over: Json = {}): Json => film({ w: 512, h: 512, ...over });
+  const publish = (candidate: unknown, weight: { readonly packedBytes: number; readonly jsonBytes: number } = light): readonly StickerFilmRefusal[] =>
+    judgeStickerFilm(candidate, weight, PUBLICATION_STICKER_FILM_BOUNDS);
+
+  it('pose ses bornes : la toile de 512, 96 Ko empaquetés, 1 Mo déplié, une boucle de 240 images et le repère « loop »', () => {
+    expect(PUBLICATION_STICKER_FILM_BOUNDS).toEqual({
+      minSide: 512,
+      maxSide: 512,
+      rate: 30,
+      maxLoopFrames: 240,
+      maxEntranceFrames: 60,
+      maxLayers: 4,
+      maxItems: 1_500,
+      maxKeyframes: 5_000,
+      maxVertices: 36_000,
+      maxDepth: 12,
+      maxMagnitude: 4_096,
+      maxPackedBytes: 96 * 1024,
+      maxJsonBytes: 1024 * 1024,
+      loopMarker: STICKER_FILM_PUBLICATION_LOOP_MARKER,
+    });
+    expect(STICKER_FILM_PUBLICATION_LOOP_MARKER).toBe('loop');
+  });
+
+  it('admet un film de 512 dans le vocabulaire, et refuse la toile 240 du profil créateur', () => {
+    expect(publish(published())).toEqual([]);
+    expect(publish(film())).toEqual([{ reason: 'frame', path: 'w', found: 240, limit: 512 }]);
+  });
+
+  it('refuse une expression et une image embarquée, comme au profil créateur', () => {
+    const scripted = published({ layers: [layer({ ks: { ...layer().ks as Json, r: { a: 0, k: 0, x: 'time * 90' } } })] });
+    expect(publish(scripted)).toEqual([{ reason: 'expression', path: 'layers[0].ks.r' }]);
+    const embedded = published({ assets: [{ id: 'image_0', w: 512, h: 512, u: '', p: 'data:image/png;base64,iVBORw0KGgo=', e: 1 }] });
+    expect(publish(embedded)).toEqual([{ reason: 'external-asset', path: 'assets', found: 1 }]);
+  });
+
+  it('lit la boucle au repère « loop », et refuse le repère « boucle » du profil créateur', () => {
+    const looped = published({ op: 120, markers: [{ cm: 'loop', tm: 30, dr: 90 }] });
+    expect(publish(looped)).toEqual([]);
+    expect(stickerFilmTiming(looped, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual({ frames: 120, loopFrom: 30 });
+    const legacy = published({ op: 120, markers: [{ cm: 'boucle', tm: 30, dr: 90 }] });
+    expect(publish(legacy)).toEqual([{ reason: 'marker', path: 'markers[0].cm', found: 'boucle' }]);
+    expect(stickerFilmTiming(legacy, PUBLICATION_STICKER_FILM_BOUNDS)).toBeNull();
+  });
+
+  it('laisse au profil créateur son repère « boucle » : « loop » ne s’y lit pas', () => {
+    const looped = film({ op: 120, markers: [{ cm: 'loop', tm: 30, dr: 90 }] });
+    expect(judge(looped)).toEqual([{ reason: 'marker', path: 'markers[0].cm', found: 'loop' }]);
+    expect(stickerFilmTiming(looped)).toBeNull();
+    expect(stickerFilmTiming(film({ op: 120, markers: [{ cm: 'boucle', tm: 30, dr: 90 }] }))).toEqual({ frames: 120, loopFrom: 30 });
+  });
+
+  it('admet les huit secondes de boucle et les 1 Mo dépliés que les films de Mee atteignent, pas au-delà', () => {
+    expect(publish(published({ op: 240 }))).toEqual([]);
+    expect(publish(published({ op: 241 }))).toEqual([{ reason: 'too-long', path: 'op', found: 241, limit: 240 }]);
+    expect(publish(published(), { packedBytes: 96 * 1024, jsonBytes: 1024 * 1024 })).toEqual([]);
+    expect(publish(published(), { packedBytes: 96 * 1024 + 1, jsonBytes: 1 })).toEqual([
+      { reason: 'too-heavy', path: '', found: 96 * 1024 + 1, limit: 96 * 1024 },
+    ]);
+  });
+
+  it('pèse un film publié à son propre plafond', () => {
+    expect(weighStickerFilm({ packedBytes: 96 * 1024, jsonBytes: 1 }, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual([]);
+    expect(weighStickerFilm({ packedBytes: 1, jsonBytes: 1024 * 1024 + 1 }, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual([
+      { reason: 'too-heavy', path: '', found: 1024 * 1024 + 1, limit: 1024 * 1024 },
+    ]);
   });
 });
 

@@ -24,6 +24,6 @@ Le porteur a tranché : « La passerelle sert juste à fournir les clés pour pa
 - *Retirer le relais dans le même lot* : cela aurait cassé le (+) du web, fusionné une heure plus tôt.
 
 **Conséquences** :
-- Les serveurs de KLIPY voient l'adresse IP de la personne qui cherche et de chaque destinataire qui charge le GIF. Dans une conversation chiffrée de bout en bout, cela fait sortir une donnée vers un tiers : les clients doivent le dire là où la fonction s'offre.
+- Les serveurs de KLIPY voient l'adresse IP de la personne qui cherche et de chaque destinataire qui charge le GIF. Dans une conversation chiffrée de bout en bout, cela fait sortir une donnée vers un tiers. **Cette information est dite dans les conditions d'utilisation et la politique de confidentialité (§ « Services tiers intégrés »), jamais par un avertissement dans l'app** — ni à la recherche, ni à l'envoi, ni à l'affichage (décision porteur du 2026-12-10, #23190, qui remplace « les clients doivent le dire là où la fonction s'offre »). Suites juridiques et stores : #23191.
 - La clé est lisible par tout client authentifié. C'est le statut que le fournisseur donne à une clé de client, et la rotation par le `.env` est la parade.
 - Tout prochain service tiers appelé depuis l'appareil suit ce schéma (règle écrite dans `CLAUDE.md` racine et `services/gateway/CLAUDE.md`).

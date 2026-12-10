@@ -54,8 +54,14 @@ export const byUserIdInactivitySettings = (userId: string): string => `/api/v1/r
 /** POST /api/v1/relations/:userId/level */
 export const byUserIdLevel = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/level`;
 
+/** POST /api/v1/relations/:userId/location/ask */
+export const byUserIdLocationAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/ask`;
+
 /** GET /api/v1/relations/:userId/location/history */
 export const byUserIdLocationHistory = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/history`;
+
+/** DELETE /api/v1/relations/:userId/location/known */
+export const byUserIdLocationKnown = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/known`;
 
 /** POST /api/v1/relations/:userId/location/request */
 export const byUserIdLocationRequest = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/request`;
@@ -104,6 +110,9 @@ export const inactivity = '/api/v1/relations/inactivity';
 
 /** GET /api/v1/relations/local-times */
 export const localTimes = '/api/v1/relations/local-times';
+
+/** POST /api/v1/relations/location/asks/:askId/answer */
+export const locationAsksByAskIdAnswer = (askId: string): string => `/api/v1/relations/location/asks/${encodeURIComponent(askId)}/answer`;
 
 /** GET /api/v1/relations/locations */
 export const locations = '/api/v1/relations/locations';

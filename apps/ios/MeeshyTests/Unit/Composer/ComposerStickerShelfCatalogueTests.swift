@@ -78,7 +78,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     /// Seul ce que ce binaire sait dessiner est servi : ni le sticker sans film, ni l'entier d'un duo.
     func test_shelf_servesOnlyWhatThisBuildDraws_withItsMoodsInTheReaderLanguage() throws {
         let source = try Self.source()
-        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.entries.map(\.id), ["animes.duo-calin-a", "fait-main.jeune-tkt", "fait-main.bravo-main"])
         XCTAssertEqual(shelf.moodOrder, ["joie", "tendresse", "cool"])
@@ -88,7 +88,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     /// La recherche unique de la vue trouve le catalogue par le sens, sans jamais rendre ce qui n'est pas offert.
     /// Elle rend les identifiants des CASES de la vue.
     func test_shelf_search_findsByMeaning_andOnlyWhatIsOffered() throws {
-        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: []) { _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: []) { _, _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.search("bravo"), [StickerShelfItem.catalogue(Self.bravo).id], "le sticker sans film n'est pas rendu")
         XCTAssertEqual(shelf.search("   "), [])
@@ -109,7 +109,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     func test_shelf_search_findsTheMeeThisBinaryRedraws_byMeaning_once() throws {
         let source = try Self.source(stickers: Self.stickers + [Self.coucouDeMee, Self.coucouEncore],
                                      redrawn: [Self.meeCoucou])
-        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.search("salut"), [StickerShelfItem.mee(Self.meeCoucou).id])
         XCTAssertFalse(shelf.entries.map(\.id).contains(Self.coucouDeMee.id), "un Mee ne se parcourt pas en double")
@@ -117,14 +117,14 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
 
     func test_shelf_search_aMeeThisBinaryDoesNotRedraw_isNotFound() throws {
         let source = try Self.source(stickers: Self.stickers + [Self.coucouDeMee])
-        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.search("salut"), [])
     }
 
     /// Les compléments de la moitié qui attend ouvrent la vue sur Duo, en tête.
     func test_shelf_complements_areThoseOfTheAwaitedHalf() throws {
-        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: [Self.calinA.templateId]) { _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: [Self.calinA.templateId]) { _, _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.complements.map(\.id), ["animes.duo-calin-a"])
     }
@@ -267,6 +267,18 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         XCTAssertTrue(typed.suggestedFromText)
     }
 
+    // MARK: - Le message de la zone de saisie (#23188)
+
+    func test_sheetHost_andDrawerState_handTheDraftToTheInstantMessage() throws {
+        let moment = try Self.moment(Self.tuesdayMorning)
+        let sheet = MeeshyStickerSheet.host(draft: "On se voit ce soir", catalogue: nil, accent: .red, moment: moment)
+        let drawer = ComposerStickerDrawerState(reading: ComposerTextReading(text: "Bravo à toi"), pick: nil, chosen: nil,
+                                                moment: moment) { _ in }
+
+        XCTAssertEqual(sheet.draft, "On se voit ce soir", "le champ Message des Instants montre la zone de saisie")
+        XCTAssertEqual(drawer.host(accent: .red).draft, "Bravo à toi", "et le suit à chaque frappe, dans le panneau")
+    }
+
     // MARK: - Ce que la palette retient d'une case
 
     func test_itemUsage_isTheSameEntryWhenSentAndWhenPinned() {
@@ -294,9 +306,31 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         usage.noteUse(.catalogue(templateId: Self.tkt.templateId))
         let served = state.serving(try Self.source())
 
-        XCTAssertEqual(served.chips, [.suggested, .recents, .normal, .instant, .duo])
+        XCTAssertEqual(served.chips, [.suggested, .recents, .normal, .duo], "les Instants ont quitté les puces : l’appui long les ouvre (#23220)")
         XCTAssertEqual(served.chip, .recents, "sans sticker tiré du texte, Récents ouvre le panneau")
         XCTAssertEqual(served.host(accent: .red).suggested.map(\.id), ["cat:fait-main.jeune-tkt"])
+    }
+
+    // MARK: - Le sticker de la barre ouvre SA section, puis ses semblables (#23097)
+
+    private static let meeBravo = MeeSticker(
+        id: "mee-bravo", tab: .mee, intent: .fete, title: "Bravo", emoji: "👏", animated: true)
+    private static let bravoDeMee = StickerCatalogueEntry(
+        id: "mee.mee-bravo", pack: "mee", title: "Bravo", mood: "joie", category: "felicitations",
+        keywords: ["bravo"], emoji: "👏", render: .mee)
+
+    func test_suggested_barSticker_leadsTheSection_thenTheCatalogueStickersOfTheSameMeaning() throws {
+        let source = try Self.source(stickers: Self.stickers + [Self.bravoDeMee], redrawn: [Self.meeBravo])
+        let pick = ComposerStickerSuggestion.Pick(sticker: Self.meeBravo, origin: .recent)
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(reading: ComposerTextReading(text: ""),
+                                                                  catalog: catalog + [Self.meeBravo],
+                                                                  catalogue: source, pick: pick))
+
+        XCTAssertEqual(served.items.first, .mee(Self.meeBravo), "le sticker touché vient en premier")
+        XCTAssertTrue(served.items.contains(.catalogue(Self.bravo, title: source.title(of: Self.bravo))),
+                      "ses semblables du catalogue suivent, par ses mots-clés")
+        XCTAssertTrue(served.stickers.map(\.id).contains("gateau"), "et les Mee de la même intention")
+        XCTAssertEqual(served.items.count, Set(served.items).count)
     }
 
     // MARK: - Le catalogue gardé pour la session

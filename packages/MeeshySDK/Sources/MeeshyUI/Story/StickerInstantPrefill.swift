@@ -6,26 +6,35 @@ import MeeshySDK
 /// **Les champs que l'appareil préremplit** : l'heure, la date et la saison de
 /// l'ouverture, la batterie, le modèle d'appareil, le lieu déjà trouvé. Une
 /// fonction PURE : l'hôte lui remet ce qu'il a lu, elle ne lit rien elle-même.
-/// La météo, la température et les pas restent saisis : aucun service de
-/// l'app ne les fournit aujourd'hui.
+/// La météo et la température se lisent au toucher de leur icône, quand l'hôte
+/// sert une source météo (`StickerInstantBand`) ; les pas restent saisis.
 nonisolated public enum StickerInstantPrefill {
 
     public enum Season: Sendable {
         case winter, spring, summer, autumn
+
+        nonisolated var opposite: Season {
+            switch self {
+            case .winter: .summer
+            case .spring: .autumn
+            case .summer: .winter
+            case .autumn: .spring
+            }
+        }
     }
 
-    /// `battery` : le niveau entre 0 et 1, négatif quand il est inconnu (le
-    /// simulateur, la surveillance coupée).
+    /// `battery` : le niveau et la charge, `nil` tant qu'ils ne sont pas lus.
+    /// La saison est celle de l'hémisphère du fuseau du calendrier (#23188).
     /// `@MainActor` : `seasonName` lit `Bundle.module`, isolé au `MainActor` (SE-0466).
     @MainActor
     public static func values(at date: Date, calendar: Calendar, locale: Locale,
-                              battery: Float?, device: String?, place: String?) -> StickerInstantValues {
+                              battery: StickerBatteryReading?, device: String?, place: String?) -> StickerInstantValues {
         let month = calendar.component(.month, from: date)
         let known: [StickerInstantData: String?] = [
             .heure: formatted(date, calendar: calendar, locale: locale, date: .none, time: .short),
             .date: formatted(date, calendar: calendar, locale: locale, date: .medium, time: .none),
-            .saison: seasonName(season(month: month)),
-            .batterie: battery.flatMap(batteryText),
+            .saison: seasonName(season(month: month, timeZone: calendar.timeZone)),
+            .batterie: battery?.text,
             .appareil: device,
             .lieu: place,
         ]
@@ -42,6 +51,13 @@ nonisolated public enum StickerInstantPrefill {
         }
     }
 
+    /// La saison du mois dans l'hémisphère du fuseau (#23125) : décembre est
+    /// l'été à Sydney.
+    public static func season(month: Int, timeZone: TimeZone) -> Season {
+        let northern = season(month: month)
+        return StickerHemisphere.of(timeZone: timeZone.identifier) == .sud ? northern.opposite : northern
+    }
+
     @MainActor
     public static func seasonName(_ season: Season) -> String {
         switch season {
@@ -50,11 +66,6 @@ nonisolated public enum StickerInstantPrefill {
         case .summer: String(localized: "sticker.instant.season.summer", defaultValue: "Été", bundle: .module)
         case .autumn: String(localized: "sticker.instant.season.autumn", defaultValue: "Automne", bundle: .module)
         }
-    }
-
-    private static func batteryText(_ level: Float) -> String? {
-        guard level >= 0 else { return nil }
-        return "\(Int((min(level, 1) * 100).rounded())) %"
     }
 
     private static func formatted(_ value: Date, calendar: Calendar, locale: Locale,

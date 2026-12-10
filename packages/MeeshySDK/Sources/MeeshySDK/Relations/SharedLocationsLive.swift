@@ -55,12 +55,16 @@ public final class SharedLocationsLive: ObservableObject {
     @Published public private(set) var byUser: [String: SharedLocationEntry] = [:]
     /// Ceux dont la position est en pause par fantôme : qui et de quel cercle, jamais où ni quand.
     @Published public private(set) var ghosts: [String: SharedLocationGhost] = [:]
+    /// « Tu es où ? » (#23175) : la dernière position connue de chacun, sans TTL. Une personne servie en direct ou en
+    /// fantôme garde sa ligne ici, mais la carte ne la montre pas (`shownKnown`) : la position la plus vivante gagne.
+    @Published public private(set) var known: [String: LocationKnownPosition] = [:]
 
     private let viewerId: () -> String?
     private let snapshot: Served
     private let now: () -> Date
     private var arrivals = 0
     private var arrivedAt: [String: Int] = [:]
+    private var knownArrivedAt: [String: Int] = [:]
     private var expiry: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
 
@@ -141,6 +145,43 @@ public final class SharedLocationsLive: ObservableObject {
         scheduleExpiry()
     }
 
+    // MARK: - La dernière position connue
+
+    /// Une réponse « Oui » reçue : elle remplace la position connue de la personne, sauf une plus ancienne.
+    public func receiveKnown(_ position: LocationKnownPosition) {
+        guard position.userId != viewerId() else { return }
+        if let kept = known[position.userId], position.at < kept.at { return }
+        arrivals += 1
+        knownArrivedAt[position.userId] = arrivals
+        known[position.userId] = position
+    }
+
+    public func clearKnown(_ userId: String) {
+        knownArrivedAt.removeValue(forKey: userId)
+        guard known[userId] != nil else { return }
+        known.removeValue(forKey: userId)
+    }
+
+    /// Les positions connues à peindre : ni la mienne, ni celle d'une personne présente en direct ou en fantôme.
+    public var shownKnown: [LocationKnownPosition] {
+        LocationKnownPosition.shown(Array(known.values), excluding: Set(byUser.keys).union(ghosts.keys))
+            .sorted { $0.userId < $1.userId }
+    }
+
+    /// Le rattrapage du MONDE fait foi sur les positions connues (la passerelle efface ce qu'elle ne sert plus : retrait,
+    /// rétrogradation, blocage, fantôme) ; celui d'une emprise n'en retire aucune. Une réponse arrivée après le départ
+    /// de la demande reste.
+    func reconcileKnown(_ served: [LocationKnownPosition], mark: Int, within bounds: SharedLocationBounds?) {
+        if bounds == nil {
+            let kept = Set(served.map(\.userId))
+            known.keys.filter { !kept.contains($0) && (knownArrivedAt[$0] ?? 0) <= mark }.forEach(clearKnown)
+        }
+        served.filter { (knownArrivedAt[$0.userId] ?? 0) <= mark }.forEach { position in
+            guard position.userId != viewerId() else { return }
+            known[position.userId] = position
+        }
+    }
+
     /// Le repère d'une demande de rattrapage : ce qui arrive APRÈS lui n'est pas effacé par la réponse.
     public func mark() -> Int { arrivals }
 
@@ -165,6 +206,7 @@ public final class SharedLocationsLive: ObservableObject {
     /// les fantômes qu'il ne sert plus, celui d'une emprise n'en retire aucun (un fantôme n'a pas de lieu).
     public func reconcile(_ snapshot: SharedLocationSnapshot, mark: Int, within bounds: SharedLocationBounds?) {
         reconcile(snapshot.items, mark: mark, within: bounds)
+        reconcileKnown(snapshot.known, mark: mark, within: bounds)
         let paused = snapshot.ghosts.filter { $0.userId != viewerId() && (arrivedAt[$0.userId] ?? 0) <= mark }
         if bounds == nil {
             let kept = Set(paused.map(\.userId))
