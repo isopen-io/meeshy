@@ -15,6 +15,13 @@
  * des deux formats (`.lottie`, `.webp`), adressé par son empreinte. Son poids
  * se juge au plafond de son format, le même pour Meeshy et pour un tiers.
  *
+ * Une adresse ne désigne qu'UN actif. Elle ne garde que seize caractères de
+ * l'empreinte (64 bits), qu'un éditeur fait coïncider pour deux images en
+ * quelques milliards d'essais : deux variantes du manifeste à la même adresse
+ * ont donc la même empreinte et le même poids. D'un manifeste à l'autre, la
+ * passerelle lie chaque adresse à une seule empreinte, et un client ne sert
+ * de son cache qu'un actif de même empreinte ENTIÈRE.
+ *
  * `readStickerPackRevision` est le SEUL juge du FORMAT : la passerelle avant de
  * publier, et chaque client avant d'afficher. Il rend une COPIE qui ne porte que
  * les champs connus. Les miroirs Swift et Kotlin le rejouent sur les vecteurs de
@@ -188,6 +195,7 @@ export type StickerPackRevisionProblemCode =
   | 'missing-any-variant'
   | 'duplicate-variant'
   | 'variant-too-heavy'
+  | 'asset-address-collision'
   | 'duplicate-slot'
   | 'zones-overlap'
   | 'zone-outside'
@@ -323,12 +331,44 @@ const overlaps = (a: StickerTextBox, b: StickerTextBox): boolean =>
 const problem = (path: string, code: StickerPackRevisionProblemCode): StickerPackRevisionProblem => ({ path, code });
 
 /**
+ * Le nom de fichier d'un actif : les seize premiers caractères de son empreinte, puis son format. Il ne
+ * désigne qu'un actif, sans le prouver : ce qu'un client sert de son cache se juge à l'empreinte ENTIÈRE.
+ */
+export const stickerAssetFile = (variant: Pick<StickerPackVariant, 'sha256' | 'format'>): string => `${variant.sha256.slice(0, 16)}.${variant.format}`;
+
+/** L'adresse d'un actif, servie sans expiration : `/api/v1/pack-assets/<sha16>.<ext>`. */
+export const stickerAssetPath = (variant: Pick<StickerPackVariant, 'sha256' | 'format'>): string => packAssetsEndpoints.byFile(stickerAssetFile(variant));
+
+/** Ce que le manifeste entier déclare et que chaque item lit : ses catégories, et l'actif que désigne chaque adresse. */
+type ManifestScope = { readonly categories: ReadonlySet<string>; readonly assets: ReadonlyMap<string, StickerPackVariant> };
+
+/** À chaque adresse, la PREMIÈRE variante du manifeste qui la porte, items dans l'ordre puis variantes dans l'ordre : elle lie l'adresse à son actif. */
+const firstVariantAtEachAddress = (items: readonly ParsedItem[]): ReadonlyMap<string, StickerPackVariant> => {
+  const first = new Map<string, StickerPackVariant>();
+  items.forEach((item) => {
+    item.variants.forEach((variant) => {
+      const address = stickerAssetFile(variant);
+      if (!first.has(address)) first.set(address, variant);
+    });
+  });
+  return first;
+};
+
+/** Deux variantes à la même adresse désignent le même actif : même empreinte entière, même poids. */
+const sameAsset = (a: StickerPackVariant, b: StickerPackVariant): boolean => a.sha256 === b.sha256 && a.bytes === b.bytes;
+
+/**
  * Chaque item a sa variante `*`, celle de tout lecteur dont l'item ne parle pas la langue : seule, elle
  * sert tout le monde ; à côté de variantes de langue, elle peut avoir l'empreinte de l'une d'elles. Sans
  * elle, une référence sans langue ne trouverait rien pour un lecteur hors des langues de l'item. Puis
- * chaque variante en double ou trop lourde.
+ * chaque variante en double, trop lourde, ou à une adresse qu'une variante précédente lie à un AUTRE
+ * actif : sans cela, un éditeur ferait voir à un destinataire l'image qu'il n'a pas citée.
  */
-const variantProblems = (variants: readonly StickerPackVariant[], path: string): readonly StickerPackRevisionProblem[] => {
+const variantProblems = (
+  variants: readonly StickerPackVariant[],
+  path: string,
+  assets: ManifestScope['assets'],
+): readonly StickerPackRevisionProblem[] => {
   const twice = new Set(repeated(variants.map((variant) => variant.lang)));
   const servesEveryone = variants.some((variant) => variant.lang === STICKER_VARIANT_ANY_LANGUAGE);
   return [
@@ -336,6 +376,7 @@ const variantProblems = (variants: readonly StickerPackVariant[], path: string):
     ...variants.flatMap((variant, j) => [
       ...(twice.has(j) ? [problem(`${path}.variants.${j}.lang`, 'duplicate-variant')] : []),
       ...(variant.bytes > STICKER_ASSET_MAX_BYTES[variant.format] ? [problem(`${path}.variants.${j}.bytes`, 'variant-too-heavy')] : []),
+      ...(sameAsset(assets.get(stickerAssetFile(variant)) ?? variant, variant) ? [] : [problem(`${path}.variants.${j}`, 'asset-address-collision')]),
     ]),
   ];
 };
@@ -361,9 +402,9 @@ const zoneProblems = (zones: readonly StickerTextZone[], path: string): readonly
 ];
 
 /** Sa catégorie d'abord (`meaning` précède `variants`), que le manifeste doit déclarer ; puis ses variantes et ses zones. */
-const itemProblems = (item: ParsedItem, path: string, categories: ReadonlySet<string>): readonly StickerPackRevisionProblem[] => [
-  ...(item.meaning.category === undefined || categories.has(item.meaning.category) ? [] : [problem(`${path}.meaning.category`, 'unknown-category')]),
-  ...variantProblems(item.variants, path),
+const itemProblems = (item: ParsedItem, path: string, scope: ManifestScope): readonly StickerPackRevisionProblem[] => [
+  ...(item.meaning.category === undefined || scope.categories.has(item.meaning.category) ? [] : [problem(`${path}.meaning.category`, 'unknown-category')]),
+  ...variantProblems(item.variants, path, scope.assets),
   ...zoneProblems(item.zones ?? [], path),
 ];
 
@@ -405,12 +446,12 @@ const combinationProblems = (items: readonly ParsedItem[], combinations: readonl
 /** Dans l'ordre des champs du manifeste : le slug, les catégories, les items un à un, les combinaisons. */
 const revisionProblems = (parsed: ParsedRevision): readonly StickerPackRevisionProblem[] => {
   const categoryKeys = (parsed.categories ?? []).map((category) => category.key);
-  const declared = new Set(categoryKeys);
+  const scope: ManifestScope = { categories: new Set(categoryKeys), assets: firstVariantAtEachAddress(parsed.items) };
   return [
     ...(isReservedPackSlug('sticker', parsed.pack, {}) ? [problem('pack', 'reserved-slug')] : []),
     ...repeated(categoryKeys).map((i) => problem(`categories.${i}.key`, 'duplicate-category')),
     ...repeated(parsed.items.map((item) => item.key)).map((i) => problem(`items.${i}.key`, 'duplicate-key')),
-    ...parsed.items.flatMap((item, i) => itemProblems(item, `items.${i}`, declared)),
+    ...parsed.items.flatMap((item, i) => itemProblems(item, `items.${i}`, scope)),
     ...combinationProblems(parsed.items, parsed.combinations ?? []),
   ];
 };
@@ -481,9 +522,3 @@ export function readStickerPackRevision(input: unknown): StickerPackRevisionRead
   const problems = revisionProblems(parsed.data);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, revision: revisionOf(parsed.data) };
 }
-
-/** Le nom de fichier d'un actif : les seize premiers caractères de son empreinte, puis son format. */
-export const stickerAssetFile = (variant: Pick<StickerPackVariant, 'sha256' | 'format'>): string => `${variant.sha256.slice(0, 16)}.${variant.format}`;
-
-/** L'adresse d'un actif, servie sans expiration : `/api/v1/pack-assets/<sha16>.<ext>`. */
-export const stickerAssetPath = (variant: Pick<StickerPackVariant, 'sha256' | 'format'>): string => packAssetsEndpoints.byFile(stickerAssetFile(variant));

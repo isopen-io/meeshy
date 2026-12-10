@@ -95,7 +95,13 @@ modifiée par `patch`, opération par opération :
      langue `*`. Chaque item en a une : seule, elle sert tout le monde ; à côté de variantes de langue, elle
      sert le lecteur dont l'item ne parle pas la langue, et peut avoir l'empreinte de l'une d'elles. Puis
      variante par variante : `duplicate-variant` (la langue répète celle d'une variante précédente), puis
-     `variant-too-heavy` (au-delà de `assetMaxBytes` pour son format) ;
+     `variant-too-heavy` (au-delà de `assetMaxBytes` pour son format), puis `asset-address-collision`, au
+     chemin de la variante (`items.2.variants.1`). **Une adresse (§ 5) ne désigne qu'un actif** : la
+     PREMIÈRE variante du manifeste qui la porte, items dans l'ordre puis variantes dans l'ordre, la lie à
+     son empreinte et à son poids, et toute autre variante à cette adresse doit avoir les deux. Chacune se
+     compare à cette première, jamais à la précédente. Deux variantes qui partagent un actif sont admises :
+     deux items, ou la variante `*` qui reprend celle d'une langue. Deux empreintes qui commencent par les
+     mêmes seize caractères sous deux formats ont deux adresses ;
    - et ses zones : `duplicate-slot`, au nom de chaque zone qui répète celui d'une zone précédente ; puis
      `zones-overlap`, à la boîte de chaque zone qui chevauche au moins une zone précédente, une fois par
      zone ; puis zone par zone `zone-outside`, `font-range` (`minFontSize` plus grand que `maxFontSize`) et
@@ -122,7 +128,11 @@ modifiée par `patch`, opération par opération :
    et `meaning.keywords` absent vaut `{}`. Un prix `null` ou absent ne figure pas, ni une catégorie d'item
    absente. Une humeur hors de `STICKER_MOODS` ou un moment illisible (`stickerMomentDimensionOf`)
    s'effacent, sans refuser l'item.
-5. **L'adresse d'un actif** : `/api/v1/pack-assets/<16 premiers caractères de sha256>.<format>`.
+5. **L'adresse d'un actif** : `/api/v1/pack-assets/<16 premiers caractères de sha256>.<format>`. Elle ne
+   garde que 64 bits de l'empreinte : un éditeur obtient deux images valides à la même adresse en quelques
+   milliards d'essais, qu'il calcule chez lui. Le juge refuse donc deux actifs à la même adresse dans un
+   manifeste (§ 3, `asset-address-collision`), et ce qu'il ne voit pas d'un manifeste à l'autre est écrit
+   plus bas, dans « Ce que le juge ne décide pas ».
 
 ## La catégorie d'un item
 
@@ -143,7 +153,19 @@ main ». Sans elle, aucun adaptateur ne rendrait ces deux comportements depuis u
   registres. La passerelle les pose dans le manifeste avant de le juger.
 - **Ce que valent les actifs.** Le manifeste ne porte que l'empreinte et le poids de chaque variante.
   Chaque actif a son juge (`fixtures/sticker-asset-format/`). Un client ne télécharge pas plus que `bytes`
-  octets, et vérifie l'empreinte de ce qu'il reçoit.
+  octets, et vérifie l'empreinte ENTIÈRE de ce qu'il reçoit.
+- **Qu'une adresse ne désigne qu'un actif, d'un manifeste à l'autre.** Le juge ne voit qu'un manifeste.
+  Deux obligations s'y ajoutent, sans lesquelles un éditeur ferait voir à un destinataire une autre image
+  que celle de l'expéditeur, ou changerait après coup ce qu'un ancien message montre :
+  - **Publier.** Une adresse se lie à UNE empreinte et à UN poids, pour toujours : la passerelle refuse
+    de publier une variante dont l'adresse est déjà liée à un autre actif, tous packs et toutes versions
+    confondus, ceux de Meeshy compris, sous le même code (`asset-address-collision`) et au chemin de la
+    variante. Elle sert une adresse par l'empreinte entière qu'elle lui a liée, jamais par le premier
+    fichier dont l'empreinte commence par les mêmes seize caractères.
+  - **Lire.** Un client ne sert un actif de son cache qu'à une variante de même empreinte ENTIÈRE : il
+    indexe son cache par l'empreinte entière, ou la revérifie à chaque lecture. Le nom `<sha16>.<format>`
+    ne prouve rien à lui seul : un actif qui ne porte pas l'empreinte de la variante suit le repli, comme
+    un téléchargement refusé.
 - **Ce qui est publié.** La passerelle publie la COPIE que rend le juge, sérialisée de nouveau, jamais
   l'entrée : un champ inconnu, un entier écrit `3.0` ou une clé en double ne voyagent pas jusqu'aux
   clients.
