@@ -52,7 +52,9 @@ d'eux. Les attendus sont **écrits à la main**, jamais obtenus en exécutant la
    - `too-heavy` : le poids, au-delà du plafond animé si le fichier a plus d'une image, du plafond fixe
      sinon (une « animation » d'une seule image est une image fixe) ;
    - pour un fichier de plus d'une image seulement, `too-long` : la somme des durées de ses images, au-delà
-     de `maxDurationMs` ; puis `frame-too-short` : la plus brève de ses images, sous `minFrameDurationMs` ;
+     de `maxDurationMs` ; puis `frame-too-short` : la plus brève de ses images, sous `minFrameDurationMs`. La
+     somme est exacte et `found` la porte telle quelle : elle peut dépasser 2³² (256 images de 2²⁴ − 1 ms
+     puis une de 5 000 ms font 4 294 972 040 ms), un miroir la calcule donc sur 64 bits ;
    - `metadata` : ICCP, EXIF puis XMP ;
    - `unknown-chunk` : le premier bloc inconnu dans l'ordre du fichier (ceux d'une image d'animation comptent
      à la place de cette image), nommé par ses octets ASCII imprimables, « ? » pour les autres, sans ses
@@ -77,10 +79,21 @@ profil de publication `PUBLICATION_STICKER_FILM_BOUNDS`.
   refus `{ reason, path, found?, limit? }`, vide quand le film est admis.
 - `timing` : `{ _label, film, expected }`, la durée du film et l'image où sa boucle commence
   (`{ frames, loopFrom }`), ou `null` quand elles ne se lisent pas au profil de publication.
+- `profiles.counting` et `counting` : le profil de publication à quatre plafonds de complexité près
+  (`maxItems` 8, `maxKeyframes` 4, `maxVertices` 8, `maxDepth` 3), et des cas de la forme de `cases`
+  jugés à ce profil. Ses plafonds sont assez petits pour qu'un film à la borne tienne en quelques lignes.
 
 La liste blanche est celle du profil créateur : ni expression, ni image embarquée, ni ressource externe,
 ni calque autre que de formes, ni clé inconnue. Le repère `boucle` du profil créateur ne se lit pas au
 profil de publication, et `loop` ne se lit pas au profil créateur.
+
+Les plafonds de complexité se comptent sur tout le film : `maxItems` les pièces de formes, chaque groupe
+`gr` compté pour une en plus de ses enfants ; `maxKeyframes` les entrées des tableaux `k` des propriétés
+animées (`a: 1`) ; `maxVertices` les sommets `v` des tracés, à chaque état d'un tracé animé, jamais leurs
+poignées `i` et `o`. Les formes d'un calque sont au niveau 1, les enfants d'un groupe un niveau plus bas,
+et un groupe plus profond que `maxDepth` est refusé à son chemin. Chaque borne est comprise : `cases` porte
+un film admis à la borne de la boucle, de l'entrée, des images clés et des deux poids, et un film refusé
+juste au-delà ; `counting` fait de même pour les pièces, les sommets et la profondeur.
 
 ## Rejeu
 

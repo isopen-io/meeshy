@@ -14,10 +14,13 @@ juge un manifeste avant de le publier, chaque client avant de l'afficher, par la
 - `assetMaxBytes` : le poids au plus d'une variante, par format (`STICKER_ASSET_MAX_BYTES`).
 - `text.whitespace` : les plages de points de code par lesquelles aucun texte ne commence ni ne finit, en
   hexadécimal, bornes comprises.
+- `reservedSlugs` : les slugs qu'aucun pack de stickers ne prend. Un miroir compare sa liste à celle-ci.
 - `base` : un manifeste valide d'un pack de tiers, avec quatre items, deux formats et une combinaison.
 - `read` : `{ _label, input? | patch?, expected }`. Chaque refus n'y porte qu'une violation.
 - `order` : `{ _label, patch, expected }`, des manifestes à plusieurs violations, dites dans l'ordre fixe.
-- `capacity` : un manifeste et un item, pour rejouer `limits.maxItems` et `limits.minItems`.
+- `capacity` : un manifeste et un item, pour rejouer `limits.minItems` et `limits.maxItems` : N copies de
+  l'item (clés `k-0`, `k-1`…) sont admises pour N égal à chacun des deux ; une de plus que `maxItems` ou une
+  de moins que `minItems` rend `[{ path: 'items', code: 'invalid' }]`.
 - `assetPath` : `{ _label, variant, expected }`, l'adresse d'un actif.
 
 Les attendus sont **écrits à la main** d'après la définition ci-dessous, jamais obtenus en exécutant la loi
@@ -39,27 +42,32 @@ modifiée par `patch`, opération par opération :
 
 1. **La forme.** Un champ que la forme refuse rend `invalid`, et rien d'autre : aucun invariant n'est jugé.
    Quand plusieurs champs sont refusés, l'ordre de leurs problèmes n'est pas fixé.
-   Chaque borne est comprise : une valeur égale au plafond est admise, et `read` porte un cas admis au
-   plafond pour chacune.
-   - `pack` : un slug de pack (`PACK_SLUG_PATTERN`, 24 caractères au plus) ; `rev` : un entier de 1 à
-     2³¹ − 1.
-   - `publisher` : `{ slug, name, verified, official }`, un slug de 40 caractères au plus et un nom de 60.
+   Chaque borne est comprise : une valeur égale à une borne passe la forme, et `read` porte un cas au
+   plafond pour chacune (`capacity` pour celui des items). Ce cas est admis, sauf là où un invariant juge
+   la même valeur : un poids de 2³¹ − 1 octets dépasse `assetMaxBytes` (`variant-too-heavy`), et une zone
+   posée à `x` ou à `y` = 512 sort de la toile (`zone-outside`).
+   - `pack` : un slug de pack, `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`, 24 caractères au plus ; `rev` : un
+     entier de 1 à 2³¹ − 1.
+   - `publisher` : `{ slug, name, verified, official }`, un slug de la même forme, 40 caractères au plus, et
+     un nom de 60.
    - `names` : un nom (40) et une description (280) par langue des sept. Le français est exigé.
    - `price` : un entier de 1 à 10 000 ; `null` ou absent vaut gratuit.
    - `items` : de `STICKER_PACK_LIMITS.minItems` à `maxItems`. Au-delà du plafond, le manifeste est refusé
      sans être parcouru : `[{ path: 'items', code: 'invalid' }]`.
-   - un item : `key` (lettres, chiffres, « . », « _ », « - », sans en commencer ni en finir, sans « .. »,
-     64 au plus), `titles` (80 par langue, français exigé), `alt` (32), `meaning`
+   - un item : `key` (`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$` sans « .. », 64 au plus), `titles`
+     (80 par langue, français exigé), `alt` (32), `meaning`
      (`{ mood?, keywords?, moment? }`, 24 mots-clés de 64 par langue), `variants` (1 à 8) et `zones` (0 à 3).
    - une variante : `lang` (une langue des sept ou `*`), `format` (`lottie` ou `webp`), `sha256`
      (64 caractères hexadécimaux minuscules) et `bytes` (un entier de 1 à 2³¹ − 1).
    - une carte de langue (`names`, `titles`, `keywords`) n'a pour clés que des langues des sept. Une clé
      `__proto__` est une clé comme une autre : elle est refusée (`invalid`, à son chemin).
-   - une zone : la `StickerTextZone` complète, sans valeur par défaut : `slot` (`STICKER_SLOT_PATTERN`, 32),
-     `label` (24), `box` (entiers, côtés de 32 à 512), `defaultText` (60), `maxLength` (1 à 60), `maxLines`
-     (1 à 3), `minFontSize` et `maxFontSize` (14 à 96), `color` (`#rrggbb`), `weight` et `align`.
-   - une combinaison : `key` (`STICKER_ITEM_KEY_PATTERN`, 32), puis `a`, `b` et `fusion`, des clés d'item.
-     40 combinaisons au plus.
+   - une zone : la `StickerTextZone` complète, sans valeur par défaut : `slot` (`^[a-z][a-zA-Z0-9]*$`, 32),
+     `label` (24), `box` (des entiers : `x` et `y` de 0 à 512, `width` et `height` de 32 à 512),
+     `defaultText` (60), `maxLength` (1 à 60), `maxLines` (1 à 3), `minFontSize` et `maxFontSize` (14 à 96),
+     `color` (`^#[0-9a-fA-F]{6}$`), `weight` (`regular`, `bold`, `black`) et `align` (`start`, `center`,
+     `end`).
+   - une combinaison : `key` (`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`, 32), puis `a`, `b` et `fusion`, des clés
+     d'item. 40 combinaisons au plus.
 2. **Un texte** (nom, description, titre, repli, mot-clé, nom d'éditeur, libellé et texte par défaut d'une
    zone) suit la loi des textes d'une référence, celle d'un texte qui montre quelque chose
    (`isFilledStickerText`, `fixtures/sticker-ref/` : au plus N unités UTF-16, aucun point de code de
@@ -68,8 +76,9 @@ modifiée par `patch`, opération par opération :
    refuserait, et un miroir reprend la fonction qu'il a déjà écrite pour elle. Le texte ne commence ni ne
    finit, en plus, par un point de code de `text.whitespace`. Rien ne le retouche : il est admis ou refusé.
 3. **Les invariants**, dans cet ordre :
-   - `reserved-slug` : un segment d'adresse de l'API ou un nom que prend la référence (`user`, `emoji`,
-     `klipy`) ;
+   - `reserved-slug` : un slug de `reservedSlugs`, les segments d'adresse de l'API des packs (`submissions`,
+     `pending`, `installed`, `mine`, `favorites`, `shop`) puis les noms que prend la référence (`user`,
+     `emoji`, `klipy`) ;
    - `duplicate-key` : chaque item dont la clé répète celle d'un item précédent. Ailleurs, une clé nomme le
      PREMIER item qui la porte ;
    - puis item par item, ses variantes : `missing-any-variant`, au chemin de la liste, quand aucune n'a la
@@ -77,19 +86,28 @@ modifiée par `patch`, opération par opération :
      sert le lecteur dont l'item ne parle pas la langue, et peut avoir l'empreinte de l'une d'elles. Puis
      variante par variante : `duplicate-variant` (la langue répète celle d'une variante précédente), puis
      `variant-too-heavy` (au-delà de `assetMaxBytes` pour son format) ;
-   - et ses zones : `duplicate-slot`, puis `zones-overlap`, puis zone par zone `zone-outside`, `font-range` et
-     `default-too-long`. Deux boîtes `a` et `b` se chevauchent quand `a.x < b.x + b.width`,
-     `b.x < a.x + a.width`, `a.y < b.y + b.height` et `b.y < a.y + a.height` : deux zones qui se touchent ne
-     se chevauchent pas. Une zone est hors de la toile quand `x + width > 512` ou `y + height > 512` : une
-     zone au bord y est. Une zone qui n'a aucun de ces trois problèmes doit loger ses textes selon
-     `fitStickerText` (`fixtures/sticker-text-layout/`) : `default-overflows` quand son texte par défaut ne
-     tient pas, puis `longest-overflows` quand « M » répété `maxLength` fois ne tient pas ;
+   - et ses zones : `duplicate-slot`, au nom de chaque zone qui répète celui d'une zone précédente ; puis
+     `zones-overlap`, à la boîte de chaque zone qui chevauche au moins une zone précédente, une fois par
+     zone ; puis zone par zone `zone-outside`, `font-range` (`minFontSize` plus grand que `maxFontSize`) et
+     `default-too-long` (`defaultText` plus long que `maxLength`, en unités UTF-16). Deux boîtes `a` et `b`
+     se chevauchent quand `a.x < b.x + b.width`, `b.x < a.x + a.width`, `a.y < b.y + b.height` et
+     `b.y < a.y + a.height` : deux zones qui se touchent ne se chevauchent pas. Une zone est hors de la toile
+     quand `x + width > 512` ou `y + height > 512` : une zone au bord y est. Une zone qui n'a aucun de ces
+     trois problèmes doit loger ses textes selon `fitStickerText` (`fixtures/sticker-text-layout/`) :
+     `default-overflows` quand son texte par défaut ne tient pas, puis `longest-overflows` quand « M »
+     répété `maxLength` fois ne tient pas ;
    - enfin les combinaisons : `combination-unknown-item` pour chaque rôle qui ne nomme aucun item du
      manifeste, combinaison par combinaison, rôles `a`, `b` puis `fusion`. S'il n'y en a aucun,
-     `combination-fusion-has-zones` pour chaque fusion dont l'item a des zones (une fusion s'affiche
-     d'elle-même, et personne n'en a écrit les zones), puis les refus de la table que lisent les clients
-     (`stickerCombinationTable`) : `combination-fusion-is-a-half`, `duplicate-combination-key`,
-     `combination-pair-taken`, chacun dans l'ordre des combinaisons.
+     `combination-fusion-has-zones` pour chaque fusion dont l'item a des zones, dans l'ordre des
+     combinaisons (une fusion s'affiche d'elle-même, et personne n'en a écrit les zones). Puis, après eux
+     tous, les refus de la table que lisent les clients (`stickerCombinationTable`), dans l'ordre des
+     combinaisons : une moitié en combinaison 0 et une fusion à zones en combinaison 1 rendent d'abord la
+     fusion à zones, puis la moitié. La table juge les combinaisons une à une et ne dit qu'un
+     refus par combinaison, le premier de : `combination-fusion-is-a-half` (la fusion est `a` ou `b`),
+     `duplicate-combination-key` (la clé d'une combinaison qu'elle a admise), `combination-pair-taken` (la
+     paire, dans un sens ou dans l'autre, d'une combinaison qu'elle a admise). Une combinaison qu'elle refuse
+     ne prend ni sa clé ni sa paire. Une fusion à zones n'est pas un refus de la table : sa combinaison prend
+     sa clé et sa paire, et peut recevoir en plus un refus de la table.
 4. **La copie** ne porte que les champs connus. `zones` et `combinations` absents valent `[]`, et
    `meaning.keywords` absent vaut `{}`. Un prix `null` ou absent ne figure pas. Une humeur hors de
    `STICKER_MOODS` ou un moment illisible (`stickerMomentDimensionOf`) s'effacent, sans refuser l'item.
