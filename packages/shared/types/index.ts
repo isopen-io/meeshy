@@ -621,7 +621,6 @@ export interface ConversationLink {
  */
 export type AuthMode = 'welcome' | 'login' | 'register' | 'join';
 
-
 // ValidationError is exported from messaging.ts via `export * from './messaging.js'`
 
 // ===== CONSTANTES =====
