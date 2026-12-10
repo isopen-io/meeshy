@@ -17,6 +17,12 @@ extension BubbleContent {
         isEmojiOnly: Bool = false,
         emojiFontSize: CGFloat? = nil
     ) -> Text {
+        var text = exposedText(raw: raw, of: message, isEmojiOnly: isEmojiOnly, emojiFontSize: emojiFontSize)
+        text.fontScale = MessageTextScale.factor(message.effects.flags.textScaleStep)
+        return text
+    }
+
+    private static func exposedText(raw: String, of message: Message, isEmojiOnly: Bool, emojiFontSize: CGFloat?) -> Text {
         switch LinkExposure.of(message) {
         case .inert:
             return Text(

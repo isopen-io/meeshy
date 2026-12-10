@@ -108,13 +108,13 @@ nonisolated enum ComposerTrailingSlot {
         case send
     }
 
-    /// Retour porteur 26 : sans clavier, la touche Retour n'existe pas — du
-    /// contenu à envoyer et le clavier caché font du bouton Envoyer la place du sticker.
+    /// Retours porteur 26 et #23151 : sans touche Retour — clavier caché, emoji ou dictée —
+    /// du contenu à envoyer fait du bouton Envoyer la place du sticker.
     static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false,
-                      canSend: Bool = false, keyboardShown: Bool = true) -> [Item] {
+                      canSend: Bool = false, keyboard: ComposerKeyboardKind = .alphabetic) -> [Item] {
         guard !isRecording else { return [] }
         if isEditing { return [.saveEdit] }
-        if canSend && !keyboardShown { return [.send] }
+        if canSend && !keyboard.hasReturnKey { return [.send] }
         return hasSticker ? [.sticker] : []
     }
 

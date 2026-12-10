@@ -129,25 +129,67 @@ final class ComposerTrailingSlotTests: XCTestCase {
     /// Du contenu à envoyer et le clavier caché : le bouton Envoyer prend la
     /// place du sticker — sans clavier, aucune touche Retour n'envoie.
     func test_items_contentAndKeyboardHidden_sendReplacesTheSticker() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboardShown: false), [.send])
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true, keyboardShown: false), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboard: .hidden), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true, keyboard: .hidden), [.send])
     }
 
     /// Clavier affiché : le sticker contextuel reste, Retour envoie (retour 10).
     func test_items_contentAndKeyboardShown_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboardShown: true), [.sticker])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboard: .alphabetic), [.sticker])
     }
 
     func test_items_nothingToSendKeyboardHidden_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboardShown: false), [.sticker])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboard: .hidden), [.sticker])
     }
 
     func test_items_editingKeyboardHidden_saveCheckNotSend() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboardShown: false), [.saveEdit])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboard: .hidden), [.saveEdit])
     }
 
     func test_items_recordingKeyboardHidden_nothing() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboardShown: false), [])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboard: .hidden), [])
+    }
+
+    // MARK: - Retour porteur du 2026-12-10 (#23151) : un clavier SANS Retour
+
+    /// Le clavier emoji n'a pas de touche Retour : Envoyer prend la place du sticker.
+    func test_items_contentWithTheEmojiKeyboard_sendReplacesTheSticker() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboard: .withoutReturnKey), [.send])
+    }
+
+    func test_items_nothingToSendWithTheEmojiKeyboard_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboard: .withoutReturnKey), [.sticker])
+    }
+
+    func test_items_editingWithTheEmojiKeyboard_saveCheck() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboard: .withoutReturnKey), [.saveEdit])
+    }
+
+    func test_keyboardKind_fieldNotFocused_isHidden_whateverTheLastMode() {
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: false, primaryLanguage: "emoji"), .hidden)
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: false, primaryLanguage: "fr-FR"), .hidden)
+    }
+
+    func test_keyboardKind_emojiAndDictation_haveNoReturnKey() {
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "emoji"), .withoutReturnKey)
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "dictation"), .withoutReturnKey)
+    }
+
+    func test_keyboardKind_aLetterLayoutOrAnUnknownMode_isAlphabetic() {
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "fr-FR"), .alphabetic)
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: "ar"), .alphabetic)
+        XCTAssertEqual(ComposerKeyboardKind.of(fieldFocused: true, primaryLanguage: nil), .alphabetic,
+                       "un clavier matériel ou un mode illisible garde la touche Retour")
+    }
+
+    /// L'ancien bouton (#23151) : le disque à l'accent, l'avion en papier, et
+    /// l'appui long qui ouvre les cadres à mots avec le texte du champ.
+    func test_sendButton_isTheFormerButton_withTheTextStickersLongPress() throws {
+        let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSendButton.swift"))
+        XCTAssertTrue(button.contains("paperplane.fill"), "l'avion en papier de l'ancien bouton")
+        XCTAssertTrue(button.contains("LinearGradient("), "le disque dégradé à l'accent de la conversation")
+        XCTAssertTrue(button.contains("LongPressGesture("), "l'appui long ouvre les cadres à mots")
+        XCTAssertTrue(button.contains("onTextStickers: onTextStickers"), "Envoyer reçoit l'appui long des cadres à mots")
     }
 
     func test_barSends_keyboardHiddenWithContent_theBarCarriesTheSend() {
@@ -170,7 +212,10 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
         XCTAssertTrue(layout.contains("items: trailingItems"), "la rangée pose les éléments de la règle")
         let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
-        XCTAssertTrue(send.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
+        XCTAssertTrue(send.contains("ComposerKeyboardKind.of(fieldFocused: isFocused, primaryLanguage: inputLanguage)"),
+                      "le clavier présenté se lit sur le focus ET le mode d'entrée du champ")
+        let field = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
+        XCTAssertTrue(field.contains("ComposerInputModeReader { inputLanguage = $0 }"), "le champ rapporte son mode d'entrée à la barre")
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni

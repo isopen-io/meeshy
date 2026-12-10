@@ -393,6 +393,7 @@ struct UniversalComposerBar: View {
     @State var drawerSelection = ComposerDrawerSelection() // l'onglet du panneau et le filtre des stickers (#22767)
     @State var textReadingMemo = ComposerTextReadingMemo() // le texte lu une fois par valeur
     @State var stickerPick: ComposerStickerSuggestion.Pick? // le sticker posé à droite, après la pause de frappe
+    @State var inputLanguage: String? // le mode d'entrée du clavier présenté : « emoji » n'a pas de Retour (#23151)
     @State var typeWave: Bool = false
 
     @Environment(\.colorScheme) var colorScheme

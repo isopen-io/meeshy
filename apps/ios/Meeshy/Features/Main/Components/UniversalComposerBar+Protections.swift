@@ -346,7 +346,7 @@ extension UniversalComposerBar {
 
     var effectsToggleButton: some View {
         let isActive = pendingEffects.wrappedValue.hasAnyEffect
-        let effectCount = pendingEffects.wrappedValue.flags.rawValue.nonzeroBitCount
+        let effectCount = pendingEffects.wrappedValue.flags.effectCount
 
         return Button {
             onAnyInteraction?()

@@ -117,6 +117,8 @@ nonisolated struct BubbleContent: Equatable {
         /// — ni aperçu, ni carte, ni lecteur, ni lien suivi —, le texte se
         /// rend tel qu'il a été écrit.
         var linksAreInert: Bool = false
+        /// Le facteur de taille choisi à l'envoi (#23152, `MessageTextScale`), relatif à la taille du lecteur.
+        var fontScale: Double = 1
         /// Le premier lien de CONTENU Meeshy du texte (#19332) — un post, un
         /// réel, une story ou une humeur —, précalculé une fois par le builder,
         /// seulement quand ni une vidéo ni une conversation ne le précèdent.

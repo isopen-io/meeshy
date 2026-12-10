@@ -88,15 +88,14 @@ extension UniversalComposerBar {
                         // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
                         textInputField
 
-                        // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
+                        // Loi 11, retours porteur 10, 26 et #23151 : le sticker à droite ; Envoyer quand aucune touche Retour n'envoie.
                         ComposerTrailingActions(
                             items: trailingItems,
-                            sticker: shownSticker, tint: servedAccent, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
-                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: sendFromTrailingSlot)
+                            sticker: shownSticker, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, scalesText: resolvedShowPermanentEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)
-                    // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
-                    // les récents comptent aussi dans la clé, sinon un sticker périmé resterait posé.
+                    // Le sticker suit le texte à la pause de frappe (retour 13) ; offre et récents comptent dans la clé.
                     .task(id: stickerKey) {
                         if let delay = ComposerStickerSuggestion.delay(for: text) {
                             do { try await Task.sleep(for: delay) } catch { return }
