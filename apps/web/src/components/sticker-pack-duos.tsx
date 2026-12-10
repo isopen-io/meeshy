@@ -7,7 +7,7 @@ import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { freshCombinationId } from '@/lib/sticker-packs/draft';
-import type { DraftCombination, DraftItem } from '@/lib/sticker-packs/draft';
+import type { DraftCombination, DraftItem, StickerPackProblemKey } from '@/lib/sticker-packs/draft';
 
 /**
  * **LES STICKERS À DEUX D'UN PACK** (#22861) — le créateur dit quels stickers de son pack se complètent, et
@@ -37,7 +37,7 @@ export function DraftCombinations({
   /** L'adresse locale de l'image de chaque sticker, par son identifiant de brouillon. */
   readonly urls: ReadonlyMap<string, string>;
   readonly language: InterfaceLanguage;
-  readonly problemsOf: (index: number) => readonly PlainStickerPacksKey[];
+  readonly problemsOf: (index: number) => readonly StickerPackProblemKey[];
   readonly onChange: (combinations: readonly DraftCombination[]) => void;
 }) {
   if (items.length < 2 && combinations.length === 0) return null;
