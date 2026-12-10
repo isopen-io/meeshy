@@ -14,11 +14,13 @@
  * un `customer_id`, un mouvement de décoration. La lecture COPIE champ par
  * champ, et toute autre clé reste dehors.
  *
- * Une référence de pack se confronte ensuite à son item (`stickerRefFitsItem`) :
- * chaque texte loge dans SA zone, et la mise en page partagée l'y dessine entier,
- * sans « … ». Ce qui ne se voit pas voyage encore (#23207). Un panneau construit
- * la référence d'un média de fournisseur par `providerMediaRef`, qui normalise ce
- * que sert le fournisseur au lieu de le perdre.
+ * Une référence de pack se LIT ensuite contre son item (`stickerRefMatchesItem`) :
+ * chaque texte remplit une zone de l'item, dans sa longueur. À l'envoi, elle doit
+ * aussi y LOGER (`stickerRefFitsItem`) : la mise en page partagée pose chaque
+ * texte entier dans SA zone, selon une métrique qui ne majore pas encore les
+ * polices qui dessinent (#23214). Ce qui ne se voit pas voyage encore (#23207).
+ * Un panneau construit la référence d'un média de fournisseur par
+ * `providerMediaRef`, qui normalise ce que sert le fournisseur au lieu de le perdre.
  *
  * Miroirs : `packages/MeeshySDK` et `apps/android` rejouent les vecteurs écrits
  * à la main de `fixtures/sticker-ref/sticker-ref.vectors.json`.
@@ -569,22 +571,42 @@ export const STICKER_ZONE_TEXT_SEPARATOR = '\n';
  */
 export type StickerSlotZone = Pick<StickerTextZone, 'slot' | 'maxLength' | 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight'>;
 
-/** Un texte loge dans SA zone : il n'excède pas sa longueur, et la mise en page partagée l'y pose entier, sans « … ». */
-const fitsZone = (text: string, zone: StickerSlotZone): boolean => text.length <= zone.maxLength && fitStickerText(text, zone) !== null;
+/** Ce que la lecture d'une référence lit d'une zone : sa clé, et la longueur qu'elle admet en unités UTF-16. */
+type StickerSlotLength = Pick<StickerSlotZone, 'slot' | 'maxLength'>;
+
+/** Un texte de la référence, face à la zone de l'item de même clé (`undefined` : l'item n'en a pas). */
+type SlotText<Z extends StickerSlotLength> = { readonly text: string; readonly zone: Z | undefined };
+
+const slotTexts = <Z extends StickerSlotLength>(ref: PackStickerRef, zones: readonly Z[] = []): readonly SlotText<Z>[] =>
+  Object.entries(ref.slots ?? {}).map(([slot, text]) => ({ text, zone: zones.find((candidate) => candidate.slot === slot) }));
 
 /**
- * La référence loge-t-elle dans son item ? Chaque texte remplit une zone de l'item, de même clé, et loge dans CETTE
- * zone : sa longueur en unités UTF-16, et la mise en page partagée (`fitStickerText`), que les trois rendus
- * rejouent ; sans texte, toute référence loge. Sinon la passerelle la refuse, et le client qui la lit déchiffrée
- * applique le repli : le dessin ne coupe aucun texte qui voyage. Il ne montre pas ce qui ne se voit pas
- * (sélecteurs de variante, espaces sans chasse, liants) et resserre les espaces : cela voyage encore (#23207).
+ * La référence se LIT-elle contre son item ? Chaque texte remplit une zone de l'item, de même clé, et n'excède pas
+ * la longueur de CETTE zone, en unités UTF-16 ; sans texte, toute référence se lit. C'est ce que rejuge le client
+ * qui lit une référence déchiffrée : sinon, il applique le repli. Il ne rejuge pas la mise en page, dont la métrique
+ * changera (#23214) : une référence déjà admise se lit encore, et `layoutStickerText` finit par « … » ce qui ne
+ * tient plus.
+ */
+export function stickerRefMatchesItem(ref: PackStickerRef, item: { readonly zones?: readonly StickerSlotLength[] }): boolean {
+  return slotTexts(ref, item.zones).every(({ text, zone }) => zone !== undefined && text.length <= zone.maxLength);
+}
+
+/**
+ * La référence loge-t-elle dans son item, à l'ENVOI ? Elle s'y lit (`stickerRefMatchesItem`), et la mise en page
+ * partagée (`fitStickerText`), que les trois rendus rejouent, pose chaque texte entier dans SA zone, sans « … ». La
+ * passerelle refuse une référence qui ne loge pas, et un éditeur juge la saisie par cette fonction.
+ *
+ * Ce qu'elle ne garantit pas encore :
+ * - le dessin réel : la métrique ne majore pas la chasse des polices qui dessinent (un emoji compte 0,64 em, Apple
+ *   en dessine 1,44), et le rendu peut découper un texte admis, qui voyage entier (#23214) ;
+ * - ce que le dessin ne montre pas (sélecteurs de variante, espaces sans chasse, liants) et les espaces qu'il
+ *   resserre : cela voyage aussi (#23207).
  */
 export function stickerRefFitsItem(ref: PackStickerRef, item: { readonly zones?: readonly StickerSlotZone[] }): boolean {
-  const zones = item.zones ?? [];
-  return Object.entries(ref.slots ?? {}).every(([slot, text]) => {
-    const zone = zones.find((candidate) => candidate.slot === slot);
-    return zone !== undefined && fitsZone(text, zone);
-  });
+  return (
+    stickerRefMatchesItem(ref, item) &&
+    slotTexts(ref, item.zones).every(({ text, zone }) => zone !== undefined && fitStickerText(text, zone) !== null)
+  );
 }
 
 /** Ce que le texte d'un message lit de l'item cité : ses zones et ses titres par langue. */

@@ -15,9 +15,10 @@
  *   minimale ; au rendu, un texte que la métrique n'a pas su prévoir est
  *   tronqué avec « … », et la zone est en plus découpée.
  *
- * La métrique est CONSERVATRICE : elle ne connaît pas la police du lecteur,
- * elle majore donc la chasse de chaque caractère. Un texte qu'elle déclare
- * tenir tient dans toute police système courante.
+ * La métrique ne connaît pas la police du lecteur : elle compte une chasse par
+ * classe de caractère. Elle ne majore pas encore celle des polices qui
+ * dessinent (un emoji compte 0,64 em, Apple Color Emoji en dessine 1,44) : un
+ * texte qu'elle déclare tenir peut être découpé au rendu (#23214).
  *
  * Mee, Meo et « Mee & Meo » sont les trois premiers packs : des packs
  * INTÉGRÉS, dessinés par le client (`BUILTIN_STICKER_PACKS`), qui s'installent
@@ -353,9 +354,9 @@ const WEIGHT_FACTOR: Readonly<Record<StickerTextWeight, number>> = { regular: 1,
 const ELLIPSIS = '…';
 
 /**
- * La chasse MAJORÉE d'un caractère, en fraction de la taille de police. Une
- * table volontairement pessimiste : idéogrammes et emojis comptent pour un
- * carré plein et plus, une capitale pour trois quarts.
+ * La chasse COMPTÉE d'un caractère, en fraction de la taille de police : à
+ * partir de U+2E80 un peu plus d'un carré plein, une capitale A à Z trois
+ * quarts. Elle ne majore pas toutes les polices qui dessinent (#23214).
  */
 export function stickerGlyphAdvance(char: string): number {
   const code = char.codePointAt(0) ?? 0;
@@ -541,8 +542,8 @@ export function fitStickerText(value: string, zone: Fit): StickerTextLayout | nu
  * La mise en page que le RENDU applique : celle de `fitStickerText`, et si le
  * texte ne tient pas (une écriture que la métrique n'a pas prévue, une valeur
  * forgée), le plus long début qui tienne, suivi de « … », à la plus grande
- * taille où il tient. Elle tient TOUJOURS dans la zone, et garde le sens du
- * texte entier.
+ * taille où il tient. Selon sa métrique, elle tient TOUJOURS dans la zone
+ * (#23214), et garde le sens du texte entier.
  */
 export function layoutStickerText(value: string, zone: Fit): StickerTextLayout {
   const direction = stickerTextDirection(value);
