@@ -204,6 +204,44 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertFalse(tabs(makeOffer(sources: true, kernel: false)).contains(.kernel))
     }
 
+    /// #23181 — l'onglet My Kernel est servi dès que le serveur SERT le Kernel et que le build embarque
+    /// le client, configuré ou non : non configuré, sa page ouvre le parcours de création existant.
+    func test_kernelTab_isServed_onlyByAServingServerAndAnEmbeddedClient() {
+        XCTAssertTrue(ComposerKernelTab.isServed(servedInline: true, hasClient: true, verdict: .served))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: true, hasClient: true, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: true, hasClient: true, verdict: .absent))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: true, hasClient: false, verdict: .served))
+        XCTAssertFalse(ComposerKernelTab.isServed(servedInline: false, hasClient: true, verdict: .served))
+    }
+
+    /// #23181 — un verdict INCONNU ne cache plus l'onglet pour toujours : l'ouverture du panneau lit le
+    /// statut, une fois, et seulement là où l'onglet pourrait exister (ni invité, ni chiffré, ni sans client).
+    func test_kernelTab_readsTheStatusOnOpen_onlyWhenTheVerdictIsUnknownAndTheTabCouldExist() {
+        XCTAssertTrue(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: true, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: true, verdict: .served))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: true, verdict: .absent))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: true, hasClient: false, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: false, servedInline: true, hasClient: true, verdict: .unknown))
+        XCTAssertFalse(ComposerKernelTab.readsStatusOnOpen(seedOffers: true, servedInline: false, hasClient: true, verdict: .unknown))
+    }
+
+    /// #23181 — servi, le Kernel ferme TOUJOURS la rangée, quels que soient les autres onglets.
+    func test_kernelTab_closesTheRow_whateverTheOtherDoors() {
+        let offers = [makeOffer(), makeOffer(contact: false, poll: false, location: false),
+                      makeOffer(file: false, sticker: false), makeOffer(recentMediaStrip: true, emoji: false)]
+        offers.forEach { XCTAssertEqual(tabs($0).last, .kernel) }
+    }
+
+    /// #23181 — le verdict du Kernel est lu à l'ouverture du panneau : le sticker de la barre, qui bascule un
+    /// panneau déjà ouvert sur Stickers, le garde — sans quoi l'onglet My Kernel disparaîtrait sous le doigt.
+    @MainActor
+    func test_kernelVerdict_survivesTheStickerSwitch_andStartsUnknown() {
+        XCTAssertEqual(ComposerDrawerSelection().kernelVerdict, .unknown)
+        var open = ComposerDrawerSelection()
+        open.kernelVerdict = .served
+        XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: open).kernelVerdict, .served)
+    }
+
     /// Un seul onglet Meeshy : plus de jumeau « Fichiers ».
     func test_tabs_carryNoFilesTabBesideMeeshy() {
         XCTAssertFalse(ComposerDrawerTab.allCases.map(\.rawValue).contains("files"))

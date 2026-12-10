@@ -45,6 +45,7 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
+        .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
@@ -129,9 +130,7 @@ extension UniversalComposerBar {
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
         // deux présentations sur un seul étirement.
         guard !isExpandingToLibrary else { return }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            isExpandingToLibrary = true
-        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isExpandingToLibrary = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + ComposerLibraryHandoff.expandDelay) {
             present()
             isExpandingToLibrary = false
@@ -155,7 +154,7 @@ extension UniversalComposerBar {
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
             emoji: showEmoji,
-            sticker: resolvedStickerDrawer != nil, kernel: drawerPages?.serves(.kernel) == true && KernelEntryAvailability.isAvailable()
+            sticker: resolvedStickerDrawer != nil, kernel: ComposerKernelTab.isServed(servedInline: drawerPages?.serves(.kernel) == true, hasClient: KernelOpaqueProvider.isEmbedded, verdict: drawerSelection.kernelVerdict)
         )
     }
 

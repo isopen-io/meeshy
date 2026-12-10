@@ -97,9 +97,12 @@ struct ComposerDrawerSelection: Equatable {
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()
+    /// Ce que le panneau sait du Kernel, lu à son ouverture (`ComposerKernelVerdictWatch`, #23181).
+    var kernelVerdict: GatewayCapabilityVerdict = .unknown
 
     /// Le sticker de la barre ouvre Stickers ; un panneau déjà ouvert garde ce qu'il a lu.
     static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
-        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents)
+        ComposerDrawerSelection(tab: .stickers, stickerFilter: nil, recents: current.recents,
+                                kernelVerdict: current.kernelVerdict)
     }
 }

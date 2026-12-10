@@ -144,3 +144,18 @@ nonisolated enum ComposerDrawerTabs {
         }
     }
 }
+
+/// **L'onglet My Kernel** (#23181) : servi dès que le serveur SERT le Kernel et que le build embarque le client
+/// (`KernelEntryAvailability`), configuré ou non — non configuré, sa page ouvre le parcours de création existant
+/// (`KernelRootView` → `KernelSetupView`). Un verdict INCONNU ne le cache plus pour toujours : l'ouverture du
+/// panneau lit le statut, là seulement où l'onglet pourrait exister (ni invité, ni chiffré, ni sans client).
+nonisolated enum ComposerKernelTab {
+    static func isServed(servedInline: Bool, hasClient: Bool, verdict: GatewayCapabilityVerdict) -> Bool {
+        servedInline && hasClient && verdict == .served
+    }
+
+    static func readsStatusOnOpen(seedOffers: Bool, servedInline: Bool, hasClient: Bool,
+                                  verdict: GatewayCapabilityVerdict) -> Bool {
+        seedOffers && servedInline && hasClient && verdict == .unknown
+    }
+}
