@@ -82,6 +82,9 @@ struct MessageStickerArtwork: View {
 
     var body: some View {
         artwork
+            // Un film de sticker ne prend aucun toucher : la zone de l'atome porte la fiche, l'appui long et les
+            // glissements pour toutes les branches du dessin (#23235).
+            .contentShape(Rectangle())
             .modifier(MessageStickerMotion(animation: effectiveAnimation,
                                            appearedAt: appearedAt,
                                            box: artworkBox))
