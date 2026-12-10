@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { PACK_ROUTE_SEGMENTS, STICKER_REFERENCE_PACK_SLUGS } from '../types/content-pack';
 import { STICKER_PACK_LIMITS } from '../types/sticker-pack';
 import {
   STICKER_ASSET_MAX_BYTES,
@@ -24,6 +25,7 @@ type Vectors = {
   readonly limits: Readonly<Record<string, number>>;
   readonly assetMaxBytes: Readonly<Record<string, number>>;
   readonly text: { readonly whitespace: readonly (readonly [string, string])[] };
+  readonly reservedSlugs: readonly string[];
   readonly base: JsonObject;
   readonly read: readonly ReadCase[];
   readonly order: readonly ReadCase[];
@@ -138,8 +140,21 @@ describe('le manifeste d’une version de pack de stickers (#23141, #23143)', ()
     expect(readStickerPackRevision(manifestWith(maxItems + 1, broken))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
   });
 
-  it('refuse un pack sous le plancher d’items des vecteurs', () => {
-    expect(readStickerPackRevision(manifestWith(vectors.limits['minItems']! - 1))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
+  it('admet le plancher d’items des vecteurs, et refuse un de moins', () => {
+    const minItems = vectors.limits['minItems']!;
+    expect(readStickerPackRevision(manifestWith(minItems)).ok).toBe(true);
+    expect(readStickerPackRevision(manifestWith(minItems - 1))).toEqual({ ok: false, problems: [{ path: 'items', code: 'invalid' }] });
+  });
+
+  it('a les slugs réservés des vecteurs : les segments d’adresse de l’API, puis les noms que prend la référence', () => {
+    expect(vectors.reservedSlugs).toEqual([...PACK_ROUTE_SEGMENTS, ...STICKER_REFERENCE_PACK_SLUGS]);
+  });
+
+  it.each(vectors.reservedSlugs.map((slug) => [slug] as const))('refuse le slug réservé « %s »', (slug) => {
+    expect(readStickerPackRevision(patched(vectors.base, [{ set: ['pack'], value: slug }]))).toEqual({
+      ok: false,
+      problems: [{ path: 'pack', code: 'reserved-slug' }],
+    });
   });
 
   it('rend une COPIE : la modifier ne touche pas l’entrée, et l’entrée modifiée ne la touche pas', () => {

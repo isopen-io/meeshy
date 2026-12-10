@@ -22,10 +22,13 @@ type WebpVectors = {
   readonly cases: readonly Labeled<{ readonly hex: string; readonly fill?: Fill; readonly expected: StickerWebpVerdict }>[];
 };
 
+type FilmCase = Labeled<{ readonly film: unknown; readonly weight: StickerFilmWeight; readonly expected: readonly StickerFilmRefusal[] }>;
+
 type LottieVectors = {
-  readonly profiles: { readonly publication: StickerFilmBounds };
-  readonly cases: readonly Labeled<{ readonly film: unknown; readonly weight: StickerFilmWeight; readonly expected: readonly StickerFilmRefusal[] }>[];
+  readonly profiles: { readonly publication: StickerFilmBounds; readonly counting: StickerFilmBounds };
+  readonly cases: readonly FilmCase[];
   readonly timing: readonly Labeled<{ readonly film: unknown; readonly expected: StickerFilmTiming | null }>[];
+  readonly counting: readonly FilmCase[];
 };
 
 const read = <T,>(name: string): T =>
@@ -113,5 +116,13 @@ describe('le film d’un sticker publié (#23143)', () => {
 
   it.each(lottie.timing.map((vector) => [vector._label, vector] as const))('durée : %s', (_label, vector) => {
     expect(stickerFilmTiming(vector.film, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual(vector.expected);
+  });
+
+  it('le profil de comptage est celui de la publication, à quatre plafonds de complexité près', () => {
+    expect(lottie.profiles.counting).toEqual({ ...PUBLICATION_STICKER_FILM_BOUNDS, maxItems: 8, maxKeyframes: 4, maxVertices: 8, maxDepth: 3 });
+  });
+
+  it.each(lottie.counting.map((vector) => [vector._label, vector] as const))('comptage : %s', (_label, vector) => {
+    expect(judgeStickerFilm(vector.film, vector.weight, lottie.profiles.counting)).toEqual(vector.expected);
   });
 });
