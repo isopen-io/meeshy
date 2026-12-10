@@ -97,9 +97,9 @@ final class ComposerStickerShelfTests: XCTestCase {
     }
 }
 
-/// **Loi 11, la place du sticker** : le sticker est seul à droite du champ —
-/// le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07), la
-/// touche Retour envoie. Pendant une prise, la plaque prend tout.
+/// **Loi 11, la place du sticker** : à droite du champ, le sticker quand le
+/// champ est vide, l'ancien bouton Envoyer dès qu'il y a du contenu (#23151) ;
+/// la touche Retour envoie aussi. Pendant une prise, la plaque prend tout.
 final class ComposerTrailingSlotTests: XCTestCase {
 
     func test_items_atRestWithSticker_stickerOnly() {
@@ -120,30 +120,35 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true), [])
     }
 
-    // MARK: - Retour porteur 26 (2026-12-08) : sans clavier, Retour n'existe pas
+    // MARK: - #23151 : Envoyer paraît dès qu'il y a du contenu, quel que soit le clavier
 
-    /// Du contenu à envoyer et le clavier caché : le bouton Envoyer prend la
-    /// place du sticker — sans clavier, aucune touche Retour n'envoie.
-    func test_items_contentAndKeyboardHidden_sendReplacesTheSticker() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboardShown: false), [.send])
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true, keyboardShown: false), [.send])
+    /// iOS ne dit pas qu'on est passé au panneau emoji (le mode d'entrée reste
+    /// « en-US ») : seul le CONTENU décide, comme l'ancien bouton.
+    func test_items_content_sendReplacesTheSticker_whateverTheKeyboard() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, canSend: true), [.send])
     }
 
-    /// Clavier affiché : le sticker contextuel reste, Retour envoie (retour 10).
-    func test_items_contentAndKeyboardShown_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: true, keyboardShown: true), [.sticker])
+    func test_items_nothingToSend_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false), [.sticker])
     }
 
-    func test_items_nothingToSendKeyboardHidden_stickerStays() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, canSend: false, keyboardShown: false), [.sticker])
+    func test_items_editingWithContent_saveCheckNotSend() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true), [.saveEdit])
     }
 
-    func test_items_editingKeyboardHidden_saveCheckNotSend() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, canSend: true, keyboardShown: false), [.saveEdit])
+    func test_items_recordingWithContent_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true), [])
     }
 
-    func test_items_recordingKeyboardHidden_nothing() {
-        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, canSend: true, keyboardShown: false), [])
+    /// L'ancien bouton (#23151) : le disque à l'accent, l'avion en papier, et
+    /// l'appui long qui ouvre les cadres à mots avec le texte du champ.
+    func test_sendButton_isTheFormerButton_withTheTextStickersLongPress() throws {
+        let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSendButton.swift"))
+        XCTAssertTrue(button.contains("paperplane.fill"), "l'avion en papier de l'ancien bouton")
+        XCTAssertTrue(button.contains("LinearGradient("), "le disque dégradé à l'accent de la conversation")
+        XCTAssertTrue(button.contains("LongPressGesture("), "l'appui long ouvre les cadres à mots")
+        XCTAssertTrue(button.contains("onTextStickers: onTextStickers"), "Envoyer reçoit l'appui long des cadres à mots")
     }
 
     func test_barSends_keyboardHiddenWithContent_theBarCarriesTheSend() {
@@ -166,7 +171,7 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertTrue(layout.contains("ComposerTrailingActions("), "le bouton Envoyer suit la règle testée")
         XCTAssertTrue(layout.contains("items: trailingItems"), "la rangée pose les éléments de la règle")
         let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
-        XCTAssertTrue(send.contains("keyboardShown: isFocused"), "le clavier affiché se lit sur le focus du champ")
+        XCTAssertTrue(send.contains("canSend: hasContent"), "le contenu décide d'Envoyer")
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
