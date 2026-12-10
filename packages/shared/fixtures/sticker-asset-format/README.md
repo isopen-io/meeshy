@@ -9,8 +9,9 @@ pour un tiers
 
 La loi : `judgeStickerWebp` (`packages/shared/utils/sticker-webp-format.ts`).
 
-- `bounds` : `{ maxSide, maxStillBytes, maxAnimatedBytes }`, soit 512 px, 100 Ko et 500 Ko (1 Ko = 1 024
-  octets). Un miroir compare les siens à ceux-ci.
+- `bounds` : `{ maxSide, maxStillBytes, maxAnimatedBytes, minFrameDurationMs, maxDurationMs }`, soit 512 px,
+  100 Ko, 500 Ko (1 Ko = 1 024 octets), 8 ms et 10 s : les plafonds de WhatsApp. Un miroir compare les siens
+  à ceux-ci.
 - `cases` : `{ _label, hex, fill?, expected }`.
   - `hex` : les octets du fichier.
   - `fill` : `{ at, count, byte }`, `count` octets de valeur `byte` à insérer à la position `at` des octets
@@ -33,7 +34,12 @@ d'eux. Les attendus sont **écrits à la main**, jamais obtenus en exécutant la
      toile ;
    - ou une animation, avec le drapeau : `ANIM` (6 octets), puis une image `ANMF` au moins. Une `ANMF` porte
      16 octets d'en-tête (X / 2, Y / 2, largeur − 1, hauteur − 1, durée, drapeaux), puis des blocs qui la
-     remplissent exactement : une image fixe de la taille annoncée, qui tient dans la toile.
+     remplissent exactement : une image fixe de la taille annoncée, qui tient dans la toile. La durée est
+     l'entier de 24 bits de l'octet 12, en millisecondes.
+
+   La grammaire se lit sur les seuls blocs de structure (`VP8X`, `ANIM`, `ANMF`, `ALPH`, `VP8 `, `VP8L`), dans
+   leur ordre, sans les autres blocs, où qu'ils soient : un bloc inconnu ou une métadonnée glissés entre
+   `ALPH` et `VP8 ` ne rendent pas le fichier `malformed`, ils sont jugés au point 6.
 4. **Les en-têtes lus.** `VP8 ` : image clé, version 0 à 3, image montrée, partition plus courte que le bloc,
    signature `9d 01 2a`, côtés de 14 bits non nuls. `VP8L` : signature `2f`, version nulle, côtés de 14 bits
    plus un. `ALPH` : bits réservés nuls, prétraitement 0 ou 1, compression 0 ou 1. Les bits réservés de `VP8X`
@@ -45,12 +51,17 @@ d'eux. Les attendus sont **écrits à la main**, jamais obtenus en exécutant la
    - `too-large` : le plus grand côté de la toile, au-delà de `maxSide` ;
    - `too-heavy` : le poids, au-delà du plafond animé si le fichier a plus d'une image, du plafond fixe
      sinon (une « animation » d'une seule image est une image fixe) ;
+   - pour un fichier de plus d'une image seulement, `too-long` : la somme des durées de ses images, au-delà
+     de `maxDurationMs` ; puis `frame-too-short` : la plus brève de ses images, sous `minFrameDurationMs` ;
    - `metadata` : ICCP, EXIF puis XMP ;
    - `unknown-chunk` : le premier bloc inconnu dans l'ordre du fichier (ceux d'une image d'animation comptent
      à la place de cette image), nommé par ses octets ASCII imprimables, « ? » pour les autres, sans ses
      espaces de fin.
 7. **Un fichier plus lourd que le plus grand des deux plafonds** est refusé sans être parcouru :
    `too-heavy` seul, avec ce plafond pour limite.
+
+Ce juge ne décode aucun pixel : des octets glissés dans un flux ne se voient pas. C'est la conversion à
+l'ingestion qui rend un fichier propre, et ce juge garde la porte de ce qui en sort.
 
 Plus strict que libwebp là où libwebp tolère : un octet après le RIFF, un bourrage non nul, un second flux
 dans la forme simple, une transparence `ALPH` devant un flux sans perte, un `VP8X` qui n'a pas dix octets.
