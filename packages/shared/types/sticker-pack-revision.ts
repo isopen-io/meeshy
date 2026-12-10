@@ -48,7 +48,7 @@ import {
   type StickerTextBox,
   type StickerTextZone,
 } from './sticker-pack.js';
-import { STICKER_REF_LIMITS, STICKER_VARIANT_ANY_LANGUAGE } from './sticker-ref.js';
+import { STICKER_REF_LIMITS, STICKER_VARIANT_ANY_LANGUAGE, isFilledStickerText } from './sticker-ref.js';
 
 export const STICKER_ASSET_FORMATS = ['lottie', 'webp'] as const;
 export type StickerAssetFormat = (typeof STICKER_ASSET_FORMATS)[number];
@@ -117,17 +117,6 @@ export const STICKER_PACK_TEXT_WHITESPACE: readonly CodePointRange[] = [
   [0x205f, 0x205f],
   [0x3000, 0x3000],
   [0xfeff, 0xfeff],
-];
-
-/** Ce qu'aucun texte ne porte : contrôles C0 et C1, séparateurs de ligne et de paragraphe, formatage bidirectionnel, demi-paires de substitution. */
-export const STICKER_PACK_TEXT_FORBIDDEN: readonly CodePointRange[] = [
-  [0x0000, 0x001f],
-  [0x007f, 0x009f],
-  [0x061c, 0x061c],
-  [0x200e, 0x200f],
-  [0x2028, 0x202e],
-  [0x2066, 0x2069],
-  [0xd800, 0xdfff],
 ];
 
 export type StickerPackVariant = {
@@ -199,15 +188,15 @@ const L = STICKER_PACK_REVISION_LIMITS;
 
 const inRanges = (ranges: readonly CodePointRange[], point: number): boolean => ranges.some(([from, to]) => point >= from && point <= to);
 
-/** Un texte tel quel : rien ne le retouche, il est admis ou refusé. */
-const isText = (max: number) => (value: string): boolean => {
-  const points = Array.from(value, (char) => char.codePointAt(0) ?? 0);
-  const [first] = points;
-  const last = points[points.length - 1];
-  if (first === undefined || last === undefined || value.length > max) return false;
-  if (inRanges(STICKER_PACK_TEXT_WHITESPACE, first) || inRanges(STICKER_PACK_TEXT_WHITESPACE, last)) return false;
-  return points.every((point) => !inRanges(STICKER_PACK_TEXT_FORBIDDEN, point));
-};
+/**
+ * Un texte tel quel : rien ne le retouche, il est admis ou refusé. Il suit la loi des textes d'une
+ * référence (`isFilledStickerText`), pour qu'aucun texte publié ne soit refusé à la lecture, et ne
+ * commence ni ne finit par une espace. Les espaces sont toutes du plan de base : un bord se lit sur
+ * son unité UTF-16.
+ */
+const isText = (max: number) => (value: string): boolean =>
+  isFilledStickerText(value, max) &&
+  [value.charCodeAt(0), value.charCodeAt(value.length - 1)].every((unit) => !inRanges(STICKER_PACK_TEXT_WHITESPACE, unit));
 
 const text = (max: number) => z.string().check(z.refine(isText(max)));
 const int = (min: number, max: number) => z.int().check(z.minimum(min), z.maximum(max));

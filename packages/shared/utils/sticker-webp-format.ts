@@ -170,7 +170,7 @@ function imageOf(bytes: Uint8Array, chunks: readonly Chunk[]): Size | null {
 const sameSize = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
 
 /** Ce qui n'est pas la structure de l'image : une métadonnée, ou un bloc que le format ne nomme pas. */
-type Sorted = { readonly structure: readonly Chunk[]; readonly metadata: readonly MetadataKind[]; readonly strangers: readonly string[] };
+type Sorted = { readonly structure: readonly Chunk[]; readonly metadata: readonly MetadataKind[]; readonly strangers: readonly Chunk[] };
 
 const isMetadataTag = (fourcc: string): fourcc is keyof typeof METADATA => Object.prototype.hasOwnProperty.call(METADATA, fourcc);
 const metadataOf = (fourcc: string): MetadataKind | undefined => (isMetadataTag(fourcc) ? METADATA[fourcc] : undefined);
@@ -179,11 +179,11 @@ function sortChunks(chunks: readonly Chunk[]): Sorted {
   return {
     structure: chunks.filter((chunk) => STRUCTURE.has(chunk.fourcc)),
     metadata: chunks.flatMap((chunk) => metadataOf(chunk.fourcc) ?? []),
-    strangers: chunks.filter((chunk) => !STRUCTURE.has(chunk.fourcc) && metadataOf(chunk.fourcc) === undefined).map((chunk) => printable(chunk.fourcc)),
+    strangers: chunks.filter((chunk) => !STRUCTURE.has(chunk.fourcc) && metadataOf(chunk.fourcc) === undefined),
   };
 }
 
-type FrameReading = { readonly duration: number; readonly metadata: readonly MetadataKind[]; readonly strangers: readonly string[] };
+type FrameReading = { readonly duration: number; readonly metadata: readonly MetadataKind[]; readonly strangers: readonly Chunk[] };
 
 /** Une image d'animation : sa place dans la toile, sa durée, puis son flux, de la taille que son en-tête déclare. */
 function frameOf(bytes: Uint8Array, frame: Chunk, canvas: Size): FrameReading | null {
@@ -212,7 +212,7 @@ function extendedOf(bytes: Uint8Array, chunks: readonly Chunk[]): Reading | null
   if (Math.floor(flags / ANIMATION_FLAG) % 2 === 0) {
     const image = imageOf(bytes, sorted.structure);
     if (image === null || !sameSize(image, canvas)) return null;
-    return { canvas, frames: 1, durations: [], metadata: new Set(declared), stranger: sorted.strangers[0] ?? null };
+    return { canvas, frames: 1, durations: [], metadata: new Set(declared), stranger: firstStranger(sorted.strangers) };
   }
   const [anim, ...frames] = sorted.structure;
   if (anim?.fourcc !== 'ANIM' || anim.size !== 6 || frames.length === 0) return null;
@@ -224,18 +224,17 @@ function extendedOf(bytes: Uint8Array, chunks: readonly Chunk[]): Reading | null
     frames: frames.length,
     durations: inner.map((frame) => frame.duration),
     metadata: new Set([...declared, ...inner.flatMap((frame) => frame.metadata)]),
-    stranger: firstStranger(rest, inner),
+    stranger: firstStranger([...sorted.strangers, ...inner.flatMap((frame) => frame.strangers)]),
   };
 }
 
-/** Le premier bloc inconnu dans l'ordre du fichier : ceux d'une image d'animation comptent à la place de cette image. */
-function firstStranger(chunks: readonly Chunk[], frames: readonly FrameReading[]): string | null {
-  const queue = [...frames];
-  const inOrder = chunks.flatMap((chunk) => {
-    if (chunk.fourcc === 'ANMF') return queue.shift()?.strangers ?? [];
-    return STRUCTURE.has(chunk.fourcc) || metadataOf(chunk.fourcc) !== undefined ? [] : [printable(chunk.fourcc)];
-  });
-  return inOrder[0] ?? null;
+/**
+ * Le premier bloc inconnu dans l'ordre des octets du fichier. Ceux d'une image d'animation sont dans
+ * ses octets : ils comptent à la place de cette image.
+ */
+function firstStranger(strangers: readonly Chunk[]): string | null {
+  const first = strangers.reduce<Chunk | null>((earliest, chunk) => (earliest === null || chunk.start < earliest.start ? chunk : earliest), null);
+  return first === null ? null : printable(first.fourcc);
 }
 
 /** Le fichier entier : `RIFF`, sa taille exacte, `WEBP`, puis la forme simple (un seul flux) ou la forme étendue. */

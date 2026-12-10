@@ -5,7 +5,6 @@ import { STICKER_PACK_LIMITS } from '../types/sticker-pack';
 import {
   STICKER_ASSET_MAX_BYTES,
   STICKER_PACK_REVISION_LIMITS,
-  STICKER_PACK_TEXT_FORBIDDEN,
   STICKER_PACK_TEXT_WHITESPACE,
   readStickerPackRevision,
   stickerAssetFile,
@@ -24,7 +23,7 @@ type ReadCase = Labeled<{ readonly input?: unknown; readonly patch?: readonly Op
 type Vectors = {
   readonly limits: Readonly<Record<string, number>>;
   readonly assetMaxBytes: Readonly<Record<string, number>>;
-  readonly text: { readonly whitespace: readonly (readonly [string, string])[]; readonly forbidden: readonly (readonly [string, string])[] };
+  readonly text: { readonly whitespace: readonly (readonly [string, string])[] };
   readonly base: JsonObject;
   readonly read: readonly ReadCase[];
   readonly order: readonly ReadCase[];
@@ -35,6 +34,14 @@ type Vectors = {
 const vectors = JSON.parse(
   readFileSync(new URL('../fixtures/sticker-pack-revision/sticker-pack-revision.vectors.json', import.meta.url), 'utf8'),
 ) as Vectors;
+
+/** La loi des textes d'une référence, que le manifeste reprend : un texte qu'il publie, une référence l'accepte. */
+type HexRanges = readonly (readonly [string, string])[];
+const referenceText = (
+  JSON.parse(readFileSync(new URL('../fixtures/sticker-ref/sticker-ref.vectors.json', import.meta.url), 'utf8')) as {
+    readonly ranges: { readonly textForbidden: HexRanges; readonly textBlank: HexRanges };
+  }
+).ranges;
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -99,18 +106,18 @@ describe('le manifeste d’une version de pack de stickers (#23141, #23143)', ()
     expect(STICKER_PACK_REVISION_LIMITS.minItems).toBe(STICKER_PACK_LIMITS.minItems);
   });
 
-  it('les plages de caractères sont celles des vecteurs', () => {
+  it('les espaces de bord sont celles des vecteurs', () => {
     expect(STICKER_PACK_TEXT_WHITESPACE).toEqual(ranges(vectors.text.whitespace));
-    expect(STICKER_PACK_TEXT_FORBIDDEN).toEqual(ranges(vectors.text.forbidden));
   });
 
   it.each([
-    ['une espace de tête, à chaque borne de chaque plage', STICKER_PACK_TEXT_WHITESPACE, (char: string) => `${char}Miaou`],
-    ['une espace de fin, à chaque borne de chaque plage', STICKER_PACK_TEXT_WHITESPACE, (char: string) => `Miaou${char}`],
-    ['un caractère interdit, à chaque borne de chaque plage', STICKER_PACK_TEXT_FORBIDDEN, (char: string) => `Mi${char}aou`],
+    ['une espace de tête, à chaque borne de chaque plage', ranges(vectors.text.whitespace), (char: string) => `${char}Miaou`],
+    ['une espace de fin, à chaque borne de chaque plage', ranges(vectors.text.whitespace), (char: string) => `Miaou${char}`],
+    ['un caractère qu’une référence interdit, à chaque borne de chaque plage', ranges(referenceText.textForbidden), (char: string) => `Mi${char}aou`],
+    ['un texte fait d’un seul caractère qui ne montre rien, à chaque borne de chaque plage', ranges(referenceText.textBlank), (char: string) => char],
   ] as const)('refuse %s', (_label, table, place) => {
     table.flatMap(([from, to]) => [from, to]).forEach((code) => {
-      const input = patched(vectors.base, [{ set: ['items', 0, 'titles', 'fr'], value: place(String.fromCharCode(code)) }]);
+      const input = patched(vectors.base, [{ set: ['items', 0, 'titles', 'fr'], value: place(String.fromCodePoint(code)) }]);
       expect(readStickerPackRevision(input), code.toString(16)).toEqual({ ok: false, problems: [{ path: 'items.0.titles.fr', code: 'invalid' }] });
     });
   });
