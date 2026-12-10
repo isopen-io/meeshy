@@ -106,6 +106,8 @@
     {"_label": "une catégorie d'item de 33 caractères", "patch": [{"set": ["items", 0, "meaning", "category"], "value": "ccccccccccccccccccccccccccccccccc"}], "expected": {"ok": false, "problems": [{"path": "items.0.meaning.category", "code": "invalid"}]}},
     {"_label": "une catégorie d'item en capitales", "patch": [{"set": ["items", 0, "meaning", "category"], "value": "Chats"}], "expected": {"ok": false, "problems": [{"path": "items.0.meaning.category", "code": "invalid"}]}},
     {"_label": "une catégorie d'item qui n'est pas une chaîne", "patch": [{"set": ["items", 0, "meaning", "category"], "value": 7}], "expected": {"ok": false, "problems": [{"path": "items.0.meaning.category", "code": "invalid"}]}},
+    {"_label": "des catégories nulles ne valent pas des catégories absentes", "patch": [{"set": ["categories"], "value": null}], "expected": {"ok": false, "problems": [{"path": "categories", "code": "invalid"}]}},
+    {"_label": "une catégorie d'item nulle", "patch": [{"set": ["items", 0, "meaning", "category"], "value": null}], "expected": {"ok": false, "problems": [{"path": "items.0.meaning.category", "code": "invalid"}]}},
     {"_label": "le slug réservé « emoji »", "patch": [{"set": ["pack"], "value": "emoji"}], "expected": {"ok": false, "problems": [{"path": "pack", "code": "reserved-slug"}]}},
     {"_label": "un segment d'adresse de l'API", "patch": [{"set": ["pack"], "value": "installed"}], "expected": {"ok": false, "problems": [{"path": "pack", "code": "reserved-slug"}]}},
     {"_label": "un slug de 25 caractères", "patch": [{"set": ["pack"], "value": "aaaaaaaaaaaaaaaaaaaaaaaaa"}], "expected": {"ok": false, "problems": [{"path": "pack", "code": "invalid"}]}},

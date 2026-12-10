@@ -3,9 +3,10 @@
  * publie un pack à chaque version IMMUABLE, et ce que lit chaque client pour
  * afficher un sticker cité par référence (`(pack, rev, key)`).
  *
- * Un pack est un ensemble d'items d'un éditeur. Un item a une clé, un titre en
- * sept langues, un emoji de repli (`alt`), un sens (humeur, mots-clés,
- * moment), ses VARIANTES et ses capacités, cumulables :
+ * Un pack est un ensemble d'items d'un éditeur, rangés dans les CATÉGORIES
+ * qu'il déclare et nomme dans ses langues. Un item a une clé, un titre en
+ * sept langues, un emoji de repli (`alt`), un sens (humeur, catégorie,
+ * mots-clés, moment), ses VARIANTES et ses capacités, cumulables :
  * - **animé** : lu dans l'actif, jamais déclaré ;
  * - **à zones de texte** : 0 à 3 zones que l'expéditeur remplit ;
  * - **combinable** : la table des combinaisons du pack.
@@ -72,6 +73,12 @@ export const STICKER_PACK_REVISION_LIMITS = {
   maxNameLength: PACK_LIMITS.maxNameLength,
   maxDescriptionLength: PACK_LIMITS.maxDescriptionLength,
   maxPrice: PACK_PRICE_MAX,
+  /** Le dossier « fait main » du catalogue en range 57. */
+  maxCategories: 100,
+  /** Une catégorie se nomme comme une combinaison : une clé que le pack se donne. */
+  maxCategoryKeyLength: STICKER_PACK_LIMITS.maxKeyLength,
+  /** Le plus long des 130 libellés du catalogue en fait 28, en arabe. */
+  maxCategoryLabelLength: 40,
   minItems: STICKER_PACK_LIMITS.minItems,
   maxItems: STICKER_PACK_LIMITS.maxItems,
   maxKeyLength: STICKER_REF_LIMITS.maxKeyLength,
@@ -129,8 +136,21 @@ export type StickerPackVariant = {
 
 export type StickerPackLanguageMap<T> = { readonly [L in PackLanguage]?: T };
 
+/**
+ * Une catégorie du pack, celle que lit la loi de recherche (`utils/sticker-search.ts`) : la variété des
+ * suggestions et le libellé de la fiche d'un sticker. Elle appartient à son manifeste : son libellé est
+ * celui que ce manifeste lui donne, jamais celui d'un autre pack.
+ */
+export type StickerPackCategory = {
+  readonly key: string;
+  /** Toujours en français, et dans les autres langues que l'éditeur sert. */
+  readonly labels: StickerPackLanguageMap<string>;
+};
+
 export type StickerPackItemMeaning = {
   readonly mood?: StickerMood;
+  /** La clé d'une catégorie du MÊME manifeste. */
+  readonly category?: string;
   readonly keywords: StickerPackLanguageMap<readonly string[]>;
   readonly moment?: StickerMomentFace;
 };
@@ -153,6 +173,8 @@ export type StickerPackRevision = {
   readonly names: PackNames;
   /** En Meeshes ; absent quand le pack est gratuit. */
   readonly price?: number;
+  /** Dans l'ordre de l'éditeur ; un item en nomme une par sa clé. */
+  readonly categories: readonly StickerPackCategory[];
   readonly items: readonly StickerPackItem[];
   readonly combinations: readonly StickerCombination[];
 };
@@ -160,7 +182,9 @@ export type StickerPackRevision = {
 export type StickerPackRevisionProblemCode =
   | 'invalid'
   | 'reserved-slug'
+  | 'duplicate-category'
   | 'duplicate-key'
+  | 'unknown-category'
   | 'missing-any-variant'
   | 'duplicate-variant'
   | 'variant-too-heavy'
@@ -223,6 +247,10 @@ const publisherSchema = z.object({
 
 const nameSchema = z.object({ name: text(L.maxNameLength), description: text(L.maxDescriptionLength) });
 
+/** La clé d'une catégorie : celle d'une combinaison, ni capitale ni point. */
+const categoryKey = pattern(STICKER_ITEM_KEY_PATTERN, L.maxCategoryKeyLength);
+const categorySchema = z.object({ key: categoryKey, labels: frenchFirst(text(L.maxCategoryLabelLength)) });
+
 const variantSchema = z.object({
   lang: z.enum([...PACK_LANGUAGES, STICKER_VARIANT_ANY_LANGUAGE]),
   format: z.enum(STICKER_ASSET_FORMATS),
@@ -255,6 +283,7 @@ const itemSchema = z.object({
   alt: text(L.maxAltLength),
   meaning: z.object({
     mood: z.optional(z.unknown()),
+    category: z.optional(categoryKey),
     keywords: z.optional(languageMap(z.array(text(L.maxKeywordLength)).check(z.maxLength(L.maxKeywords)))),
     moment: z.optional(z.unknown()),
   }),
@@ -271,6 +300,7 @@ const revisionSchema = z.object({
   publisher: publisherSchema,
   names: frenchFirst(nameSchema),
   price: z.optional(z.nullable(int(1, L.maxPrice))),
+  categories: z.optional(z.array(categorySchema).check(z.maxLength(L.maxCategories))),
   items: z.array(itemSchema).check(z.minLength(L.minItems), z.maxLength(L.maxItems)),
   combinations: z.optional(z.array(combinationSchema).check(z.maxLength(L.maxCombinations))),
 });
@@ -330,7 +360,9 @@ const zoneProblems = (zones: readonly StickerTextZone[], path: string): readonly
   ...zones.flatMap((zone, i) => singleZoneProblems(zone, `${path}.zones.${i}`)),
 ];
 
-const itemProblems = (item: ParsedItem, path: string): readonly StickerPackRevisionProblem[] => [
+/** Sa catégorie d'abord (`meaning` précède `variants`), que le manifeste doit déclarer ; puis ses variantes et ses zones. */
+const itemProblems = (item: ParsedItem, path: string, categories: ReadonlySet<string>): readonly StickerPackRevisionProblem[] => [
+  ...(item.meaning.category === undefined || categories.has(item.meaning.category) ? [] : [problem(`${path}.meaning.category`, 'unknown-category')]),
   ...variantProblems(item.variants, path),
   ...zoneProblems(item.zones ?? [], path),
 ];
@@ -370,16 +402,23 @@ const combinationProblems = (items: readonly ParsedItem[], combinations: readonl
   return [...fusionsWithZones, ...refused];
 };
 
-const revisionProblems = (parsed: ParsedRevision): readonly StickerPackRevisionProblem[] => [
-  ...(isReservedPackSlug('sticker', parsed.pack, {}) ? [problem('pack', 'reserved-slug')] : []),
-  ...repeated(parsed.items.map((item) => item.key)).map((i) => problem(`items.${i}.key`, 'duplicate-key')),
-  ...parsed.items.flatMap((item, i) => itemProblems(item, `items.${i}`)),
-  ...combinationProblems(parsed.items, parsed.combinations ?? []),
-];
+/** Dans l'ordre des champs du manifeste : le slug, les catégories, les items un à un, les combinaisons. */
+const revisionProblems = (parsed: ParsedRevision): readonly StickerPackRevisionProblem[] => {
+  const categoryKeys = (parsed.categories ?? []).map((category) => category.key);
+  const declared = new Set(categoryKeys);
+  return [
+    ...(isReservedPackSlug('sticker', parsed.pack, {}) ? [problem('pack', 'reserved-slug')] : []),
+    ...repeated(categoryKeys).map((i) => problem(`categories.${i}.key`, 'duplicate-category')),
+    ...repeated(parsed.items.map((item) => item.key)).map((i) => problem(`items.${i}.key`, 'duplicate-key')),
+    ...parsed.items.flatMap((item, i) => itemProblems(item, `items.${i}`, declared)),
+    ...combinationProblems(parsed.items, parsed.combinations ?? []),
+  ];
+};
 
-const meaningOf = ({ mood, keywords, moment }: ParsedItem['meaning']): StickerPackItemMeaning => ({
+const meaningOf = ({ mood, category, keywords, moment }: ParsedItem['meaning']): StickerPackItemMeaning => ({
   keywords: keywords ?? {},
   ...(isStickerMood(mood) ? { mood } : {}),
+  ...(category === undefined ? {} : { category }),
   ...(isStickerMomentFace(moment) ? { moment: { ...moment } } : {}),
 });
 
@@ -398,6 +437,7 @@ const revisionOf = (parsed: ParsedRevision): StickerPackRevision => ({
   publisher: parsed.publisher,
   names: parsed.names,
   ...(parsed.price === undefined || parsed.price === null ? {} : { price: parsed.price }),
+  categories: parsed.categories ?? [],
   items: parsed.items.map(itemOf),
   combinations: parsed.combinations ?? [],
 });
@@ -418,6 +458,7 @@ const entriesOf = (value: unknown): readonly unknown[] => (Array.isArray(value) 
 const protoKeys = (input: unknown): readonly StickerPackRevisionProblem[] =>
   [
     ['names', field(input, 'names')] as const,
+    ...entriesOf(field(input, 'categories')).map((category, i) => [`categories.${i}.labels`, field(category, 'labels')] as const),
     ...entriesOf(field(input, 'items')).flatMap((item, i) => [
       [`items.${i}.titles`, field(item, 'titles')] as const,
       [`items.${i}.meaning.keywords`, field(field(item, 'meaning'), 'keywords')] as const,

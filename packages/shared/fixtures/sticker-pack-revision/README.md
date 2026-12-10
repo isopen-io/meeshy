@@ -55,7 +55,8 @@ modifiée par `patch`, opération par opération :
    - `price` : un entier de 1 à 10 000 ; `null` ou absent vaut gratuit.
    - `categories` : une LISTE de 100 catégories au plus, chacune `{ key, labels }` : une clé de la forme d'une
      clé de combinaison (`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`, 32 au plus : ni capitale ni point, qu'admet
-     une clé d'item) et ses libellés (40 par langue, français exigé).
+     une clé d'item) et ses libellés (40 par langue, français exigé). Absente, la liste vaut `[]` ; nulle,
+     elle est refusée, comme une catégorie d'item nulle : contrairement au prix, `null` n'y vaut pas absent.
    - `items` : de `STICKER_PACK_LIMITS.minItems` à `maxItems`. Au-delà du plafond, le manifeste est refusé
      sans être parcouru : `[{ path: 'items', code: 'invalid' }]`.
    - un item : `key` (`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$` sans « .. », 64 au plus), `titles`
