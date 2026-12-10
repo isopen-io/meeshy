@@ -71,13 +71,15 @@ type Reading = {
   readonly pieceJoins: boolean;
   /** Règle 5 : un mot rejoint la ligne du dernier morceau qui le précède quand elle le loge, ou ouvre toujours une ligne. */
   readonly wordJoinsPiece: boolean;
+  /** Règle 6 : l'interligne se calcule en double précision, ou en simple (`taille * 1.2f` de Kotlin ou de Swift). */
+  readonly lineHeight: 'double' | 'float32';
   /** Règle 7 : la borne facultative — aucune, sur les chasses des seuls mots (celle que la règle permet), ou espaces compris. */
   readonly bound: 'none' | 'words' | 'with-spaces';
   /** Règle 8 : le début gardé perd ses espaces de queue avant « … », ou les garde. */
   readonly trimsBeforeEllipsis: boolean;
 };
 
-const DEFINITION: Reading = { pieces: 'alone', pieceJoins: true, wordJoinsPiece: true, bound: 'none', trimsBeforeEllipsis: true };
+const DEFINITION: Reading = { pieces: 'alone', pieceJoins: true, wordJoinsPiece: true, lineHeight: 'double', bound: 'none', trimsBeforeEllipsis: true };
 
 /** Une ligne en cours de pose, et ce qu'elle porte en dernier : un mot entier ou un morceau d'un mot coupé. */
 type PendingLine = { readonly text: string; readonly endsWithPiece: boolean };
@@ -126,8 +128,13 @@ const readingOf = (reading: Reading) => {
     const total = reading.bound === 'with-spaces' ? advances(words.join(' ')) : words.reduce((sum, word) => sum + advances(word), 0);
     const widest = Math.max(0, ...words.flatMap((word) => [...word].map(stickerGlyphAdvance)));
     const sizes = Array.from({ length: zone.maxFontSize - zone.minFontSize + 1 }, (_, i) => zone.maxFontSize - i);
+    const f32 = Math.fround;
+    const rows = (fontSize: number): number =>
+      reading.lineHeight === 'float32'
+        ? f32(f32(zone.box.height) / f32(f32(fontSize) * f32(constants.lineHeight)))
+        : zone.box.height / (fontSize * constants.lineHeight);
     for (const fontSize of sizes) {
-      const room = Math.min(zone.maxLines, Math.floor(zone.box.height / (fontSize * constants.lineHeight)));
+      const room = Math.min(zone.maxLines, Math.floor(rows(fontSize)));
       const fits = (s: string): boolean => width(s, fontSize, zone.weight) <= zone.box.width;
       const scaled = (sum: number): number => sum * fontSize * constants.weights[zone.weight];
       const discarded =
@@ -258,6 +265,7 @@ describe('les vecteurs départagent la définition des lectures que le README in
     ['règle 5 : un mot trop long remplit d’abord la fin de la ligne en cours', { ...DEFINITION, pieces: 'fill-the-line' }],
     ['règle 5 : le premier morceau d’un mot coupé ouvre toujours une ligne', { ...DEFINITION, pieceJoins: false }],
     ['règle 5 : un mot n’entre jamais sur la ligne du dernier morceau qui le précède', { ...DEFINITION, wordJoinsPiece: false }],
+    ['règle 6 : l’interligne se calcule en simple précision (taille × 1,2f)', { ...DEFINITION, lineHeight: 'float32' }],
     ['règle 7 : la borne de longueur compte les espaces', { ...DEFINITION, bound: 'with-spaces' }],
     ['règle 8 : le début gardé garde ses espaces de queue avant « … »', { ...DEFINITION, trimsBeforeEllipsis: false }],
   ];
