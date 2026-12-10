@@ -566,7 +566,8 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertEqual(incoming.mimeType, "image/jpeg")
         XCTAssertEqual(incoming.data, jpeg)
         XCTAssertEqual(KernelKeepSource(incomingSource: incoming.source), .gallery)
-        XCTAssertTrue(KernelKeepSource.gallery.footer.contains("photothèque"))
+        let others = [KernelKeepSource.conversation, .publication, .files].map(\.footer)
+        XCTAssertFalse(others.contains(KernelKeepSource.gallery.footer), "la Galerie a son propre pied : l'original reste dans la photothèque, pas dans une conversation")
     }
 
     /// Une vidéo de la Galerie se range dans Vidéos, et la copie temporaire que
