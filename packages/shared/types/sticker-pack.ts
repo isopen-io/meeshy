@@ -382,7 +382,7 @@ export const stickerTextWidth = (value: string, fontSize: number, weight: Sticke
 export const STICKER_TEXT_DIRECTIONS = ['ltr', 'rtl'] as const;
 export type StickerTextDirection = (typeof STICKER_TEXT_DIRECTIONS)[number];
 
-/** Les plages dont les lettres s'écrivent de droite à gauche (classes R et AL d'Unicode) : hébreu, arabe, syriaque, thâna, n'ko, adlam… */
+/** Les plages des écritures de droite à gauche (hébreu, arabe, syriaque, thâna, n'ko, adlam…) : une LETTRE qui y tombe va de droite à gauche. */
 const RTL_RANGES: readonly (readonly [number, number])[] = [
   [0x0590, 0x08ff],
   [0xfb1d, 0xfdff],
@@ -400,12 +400,16 @@ const letterDirection = (code: number): StickerTextDirection =>
   RTL_RANGES.some(([from, to]) => code >= from && code <= to) ? 'rtl' : 'ltr';
 
 /**
- * Le sens d'un texte, à la manière de la règle P2/P3 d'Unicode : le premier
- * caractère qui DÉCIDE, hors d'un isolat, le donne. Décident une lettre (de
- * droite à gauche dans les plages R et AL) et les marques de direction ;
- * chiffres, emojis et ponctuation ne décident pas. Rien ne décide : de gauche à
- * droite. Résolu ici, il est le même sur les trois rendus, qui ne le
- * redevinent pas chacun.
+ * Le sens d'un texte : le premier caractère qui DÉCIDE, hors d'un isolat, le
+ * donne. Décident une lettre, point de code de catégorie générale L (de droite
+ * à gauche dans `RTL_RANGES`), et les marques de direction ; chiffres, emojis
+ * et ponctuation ne décident pas. Rien ne décide : de gauche à droite.
+ *
+ * Ce n'est pas la règle P2/P3 d'Unicode, qui lit la classe bidi (un drapeau y
+ * décide, « ʹ » non), ni la propriété Alphabetic (« Ⅻ » y est une lettre) :
+ * les outils des plateformes qui les lisent ne la rejouent pas (README des
+ * vecteurs, règle 9). Résolu ici, il est le même sur les trois rendus, qui ne
+ * le redevinent pas chacun.
  */
 export function stickerTextDirection(value: string): StickerTextDirection {
   let isolates = 0;

@@ -1,7 +1,7 @@
 {
   "$format": {
     "source": "calculés à part, par un oracle indépendant de la loi TS (double IEEE 754) — jamais générés en exécutant layoutStickerText ; voir README.md",
-    "constants": "les tables de la loi : interligne, « … », facteurs de poids, chasses majorées (en fraction de la taille), caractères étroits et larges, seuil des pleins carrés, espaces (points de code en hexadécimal minuscule, exactement le \\s de JavaScript), plages de droite à gauche, marques de direction et isolats",
+    "constants": "les tables de la loi : interligne, « … », facteurs de poids, chasses comptées par classe, qui ne majorent pas les polices qui dessinent (en fraction de la taille, remesurées par #23214), caractères étroits et larges, seuil des pleins carrés, espaces (points de code en hexadécimal minuscule, exactement le \\s de JavaScript), plages de droite à gauche, marques de direction et isolats",
     "layouts": "{ _label, text, zone: { box: { x, y, width, height }, maxLines, minFontSize, maxFontSize, weight }, expected: { fontSize, lines, truncated, direction } } — layoutStickerText ; fitStickerText rend `expected` sans raccourci, `null` quand `truncated`",
     "directions": "{ _label, text, expected: 'ltr' | 'rtl' } — stickerTextDirection : la première lettre (catégorie générale L, jamais la propriété Alphabetic) ou marque de direction hors d'un isolat décide, jamais la classe bidi d'Unicode ; aucune, de gauche à droite"
   },

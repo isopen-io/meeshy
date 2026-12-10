@@ -23,7 +23,12 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
    compte cinq glyphes, un accent décomposé en compte deux.
 2. **La chasse d'un glyphe**, en fraction de la taille de police : l'espace U+0020 vaut 0,34 ; un caractère
    étroit 0,36 ; un caractère large 0,98 ; tout point de code à partir de U+2E80 1,12 ; une capitale de A à
-   Z 0,78 ; tout le reste 0,64. Les règles se lisent dans cet ordre.
+   Z 0,78 ; tout le reste 0,64. Les règles se lisent dans cet ordre. Ces chasses sont COMPTÉES par classe,
+   pas mesurées : elles ne majorent pas les polices qui dessinent. Un emoji compte 0,64 quand Apple Color
+   Emoji en dessine 1,44 ; « ♥ », « ★ », « Œ » et les capitales accentuées dépassent aussi leur classe, et
+   le rendu web ajoute un contour. Un texte qu'elles déclarent tenir peut donc être découpé au dessin.
+   #23214 les remplace par une table mesurée sur les polices des trois plateformes, et ces vecteurs sont
+   recalculés avec elle.
 3. **La largeur d'un texte** se calcule en double précision (IEEE 754, 64 bits) et en trois opérations, dans
    cet ordre : la somme des chasses de gauche à droite depuis zéro, puis le produit par la taille, puis le
    produit par le facteur du poids (`regular` 1, `bold` 1,06, `black` 1,1). Un texte tient quand sa largeur
@@ -61,19 +66,31 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
 9. **Le sens** (`direction`) est celui du texte ENTIER, même raccourci : le premier caractère qui décide,
    hors d'un isolat, donne le sens. Un isolat va d'un U+2066, U+2067 ou U+2068 au U+2069 qui le ferme ; les
    isolats s'emboîtent, un U+2069 sans isolat ouvert ne ferme rien, un isolat jamais fermé court jusqu'au
-   bout du texte. Décident : une lettre (catégorie générale L), de droite à gauche si elle tombe dans
-   `constants.rtlRanges`, de gauche à droite sinon ; U+200E (de gauche à droite) ; U+200F et U+061C (de
-   droite à gauche). Rien ne décide : de gauche à droite. Les lignes restent dans l'ordre logique ; c'est
-   au rendu de les poser dans ce sens. La catégorie L se lit dans les tables Unicode de la plateforme ; les
-   vecteurs n'emploient que des lettres présentes depuis Unicode 9.0, pour que toutes les plateformes
-   visées les lisent pareil.
+   bout du texte. Décident : une lettre, c'est-à-dire un point de code de catégorie générale L (Lu, Ll, Lt,
+   Lm, Lo), de droite à gauche s'il tombe dans `constants.rtlRanges`, de gauche à droite sinon ; U+200E (de
+   gauche à droite) ; U+200F et U+061C (de droite à gauche). Rien ne décide : de gauche à droite.
+
+   Ce n'est PAS la règle P2/P3 d'Unicode, qui lit la classe bidi : un drapeau (classe L), « ؟ » (classe
+   AL) et « Ⅻ » (classe L), forts pour elle, ne décident pas ici, et « ʹ » (U+02B9, catégorie Lm), neutre
+   pour elle, décide ; quatre vecteurs tombent sous la classe bidi. Ce n'est pas non plus la propriété
+   Alphabetic, qui compte « Ⅻ » (catégorie Nl) parmi les lettres ; un vecteur tombe sous elle. Un miroir
+   n'emploie donc ni `Character.getDirectionality` (Android), ni `NSWritingDirection.natural` (Apple), ni
+   `dir="auto"` (web), ni `Character.isLetter` de Swift, qui lit la propriété Alphabetic : il teste la
+   catégorie générale (`/\p{L}/u`, `Character.isLetter(int)` de Java et Kotlin,
+   `properties.generalCategory` de Swift).
+
+   Les lignes restent dans l'ordre logique ; c'est au rendu de les poser dans ce sens. La catégorie L se lit
+   dans les tables Unicode de la plateforme ; les vecteurs n'emploient que des lettres présentes depuis
+   Unicode 9.0, pour que toutes les plateformes visées les lisent pareil.
 
 ## Qui les rejoue
 
 - `packages/shared/__tests__/sticker-text-layout.vectors.test.ts`, qui vérifie aussi, sur tous les points de
   code, que les tables de `constants` sont celles de la loi, et que chaque lecture de travers que ces règles
   ont laissée possible (morceaux qui remplissent la ligne en cours, premier morceau ou mot suivant qui
-  n'entrent jamais sur la ligne d'un morceau, borne qui compte les espaces, espace laissé devant « … »)
-  fait tomber au moins un vecteur. Une phrase qui laisse une lecture de plus s'y ajoute avec son vecteur.
+  n'entrent jamais sur la ligne d'un morceau, borne qui compte les espaces, espace laissé devant « … »,
+  sens lu dans la classe bidi ou dans la propriété Alphabetic) fait tomber au moins un vecteur. Une phrase
+  qui laisse une lecture de plus s'y ajoute avec son vecteur.
 - Le miroir Swift de MeeshySDK (`StickerPackModels.swift`) et le miroir Kotlin de `apps/android`, par chemin
-  relatif, quand ils portent la loi.
+  relatif, quand ils portent la loi : pas avant #23214, qui change la table des chasses et ces vecteurs avec
+  elle.
