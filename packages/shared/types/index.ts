@@ -986,21 +986,7 @@ export type {
   SharedLocationEndedEventData,
   SharedLocationSnapshot,
 } from './shared-location.js';
-// « Tu es où ? » (#23174, #23175) : constantes et types seuls, les schémas restent hors du baril.
-export { LOCATION_ASK_TTL_SECONDS, LOCATION_ASK_ANSWERS, LOCATION_ASK_GONE } from './location-ask.js';
-export type {
-  LocationAskAnswer,
-  LocationAskErrorCode,
-  LocationAskPosition,
-  LocationAskServedPosition,
-  LocationAskPayload,
-  LocationAskAnswerPayload,
-  LocationAsker,
-  LocationAskedEventData,
-  LocationAskAnsweredEventData,
-  LocationAskAck,
-  LocationAskAnswerAck,
-} from './location-ask.js';
+export type * from './location-ask.js';
 // La fin d'un partage de position portée à l'appareil suspendu (#19463)
 export * from './shared-location-live-activity.js';
 
