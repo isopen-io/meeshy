@@ -15,8 +15,9 @@
  * champ, et toute autre clé reste dehors.
  *
  * Une référence de pack se confronte ensuite à son item (`stickerRefFitsItem`) :
- * aucun texte ne voyage que l'item ne montre pas. Un panneau construit la
- * référence d'un média de fournisseur par `providerMediaRef`, qui normalise ce
+ * chaque texte loge dans SA zone, et la mise en page partagée l'y dessine entier,
+ * sans « … ». Ce qui ne se voit pas voyage encore (#23207). Un panneau construit
+ * la référence d'un média de fournisseur par `providerMediaRef`, qui normalise ce
  * que sert le fournisseur au lieu de le perdre.
  *
  * Miroirs : `packages/MeeshySDK` et `apps/android` rejouent les vecteurs écrits
@@ -28,7 +29,7 @@ import * as z from 'zod/mini';
 
 import { normalizeLanguageForDedup } from '../utils/language-normalize.js';
 import { PACK_LANGUAGES, PACK_LIMITS, PACK_SLUG_PATTERN, STICKER_REFERENCE_PACK_SLUGS } from './content-pack.js';
-import { STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN } from './sticker-pack.js';
+import { STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN, fitStickerText, type StickerTextZone } from './sticker-pack.js';
 
 type ReferenceNamespace = (typeof STICKER_REFERENCE_PACK_SLUGS)[number];
 
@@ -562,26 +563,34 @@ export function resolveStickerVariant<V extends { readonly lang: string }>({ var
 /** Les textes des zones se joignent dans l'ordre des zones de l'item. */
 export const STICKER_ZONE_TEXT_SEPARATOR = '\n';
 
-/** Ce qu'un item dit d'une zone qu'une référence remplit : sa clé, et la longueur qu'elle admet en unités UTF-16. */
-export type StickerSlotZone = { readonly slot: string; readonly maxLength: number };
+/**
+ * Ce qu'un item dit d'une zone qu'une référence remplit : sa clé, la longueur qu'elle admet en unités UTF-16, et ce
+ * que la mise en page partagée en lit (sa boîte, ses lignes, ses tailles, son poids).
+ */
+export type StickerSlotZone = Pick<StickerTextZone, 'slot' | 'maxLength' | 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight'>;
+
+/** Un texte loge dans SA zone : il n'excède pas sa longueur, et la mise en page partagée l'y pose entier, sans « … ». */
+const fitsZone = (text: string, zone: StickerSlotZone): boolean => text.length <= zone.maxLength && fitStickerText(text, zone) !== null;
 
 /**
- * La référence loge-t-elle dans son item ? Chaque texte remplit une zone de l'item, de même clé, et n'excède pas
- * sa longueur, comptée en unités UTF-16 ; sans texte, toute référence loge. Sinon la passerelle la refuse, et le
- * client qui la lit déchiffrée applique le repli : aucun texte ne voyage que l'item ne montre pas.
+ * La référence loge-t-elle dans son item ? Chaque texte remplit une zone de l'item, de même clé, et loge dans CETTE
+ * zone : sa longueur en unités UTF-16, et la mise en page partagée (`fitStickerText`), que les trois rendus
+ * rejouent ; sans texte, toute référence loge. Sinon la passerelle la refuse, et le client qui la lit déchiffrée
+ * applique le repli : le dessin ne coupe aucun texte qui voyage. Il ne montre pas ce qui ne se voit pas
+ * (sélecteurs de variante, espaces sans chasse, liants) et resserre les espaces : cela voyage encore (#23207).
  */
 export function stickerRefFitsItem(ref: PackStickerRef, item: { readonly zones?: readonly StickerSlotZone[] }): boolean {
   const zones = item.zones ?? [];
   return Object.entries(ref.slots ?? {}).every(([slot, text]) => {
     const zone = zones.find((candidate) => candidate.slot === slot);
-    return zone !== undefined && text.length <= zone.maxLength;
+    return zone !== undefined && fitsZone(text, zone);
   });
 }
 
 /** Ce que le texte d'un message lit de l'item cité : ses zones et ses titres par langue. */
 export type StickerTextItem = {
-  /** Dans leur ordre : la clé de chacune, la longueur qu'elle admet et le texte qu'elle montre quand l'expéditeur ne la remplit pas. */
-  readonly zones?: readonly (StickerSlotZone & { readonly defaultText: string })[];
+  /** Dans leur ordre : ce que la référence y confronte (`StickerSlotZone`) et le texte que chacune montre quand l'expéditeur ne la remplit pas. */
+  readonly zones?: readonly (StickerSlotZone & Pick<StickerTextZone, 'defaultText'>)[];
   readonly titles: Readonly<Record<string, string>>;
 };
 
@@ -594,7 +603,7 @@ export type StickerMessageTextSource = {
   readonly ref: StickerRef;
   /** L'item de `(pack, rev, key)` dans le manifeste de sa version. */
   readonly item?: StickerTextItem | null;
-  /** La description d'un Genmoji, lue dans la bibliothèque. */
+  /** La description d'un Genmoji, lue dans la bibliothèque. Elle suit la loi d'un repli, sinon rien n'est recopié. */
   readonly description?: string | null;
   readonly senderLang: string;
 };
@@ -604,6 +613,10 @@ const ownText = (record: Readonly<Record<string, string>> | undefined, key: stri
 
 const isFilled = (text: string | null | undefined): text is string =>
   text !== null && text !== undefined && !isBlank(text);
+
+/** Une description n'est publiée que comme repli et texte du message : elle en suit la loi (`maxAltLength`). */
+const isPublishedDescription = (description: string | null | undefined): description is string =>
+  description !== null && description !== undefined && isFilledStickerText(description, L.maxAltLength);
 
 const titleIn = (item: StickerTextItem, language: string): StickerMessageText | null => {
   const title = ownText(item.titles, language);
@@ -626,9 +639,9 @@ const packMessageText = (ref: PackStickerRef, item: StickerTextItem, senderLang:
 /**
  * Le texte qu'un message sticker recopie dans `content` (hors E2EE) : ce que
  * montrent ses zones dans l'ordre des zones (le texte de l'expéditeur, sinon
- * celui de la zone par défaut), sinon la description d'un Genmoji,
- * sinon le titre de l'item dans la langue de l'expéditeur (à défaut, dans les
- * langues d'un pack, dans LEUR ordre). Rien pour un emoji
+ * celui de la zone par défaut), sinon la description d'un Genmoji, si elle suit
+ * la loi d'un repli, sinon le titre de l'item dans la langue de l'expéditeur (à
+ * défaut, dans les langues d'un pack, dans LEUR ordre). Rien pour un emoji
  * ni pour un média de fournisseur, ni pour une référence qui ne loge pas dans
  * son item (`stickerRefFitsItem`). Il sert au Prisme, à la recherche, à la
  * notification, au signalement et au libellé d'accessibilité.
@@ -638,7 +651,7 @@ export function stickerMessageText({ ref, item, description, senderLang }: Stick
     case 'pack':
       return item !== null && item !== undefined && stickerRefFitsItem(ref, item) ? packMessageText(ref, item, senderLang) : null;
     case 'user':
-      return isFilled(description) ? { text: description, lang: null } : null;
+      return isPublishedDescription(description) ? { text: description, lang: null } : null;
     case 'emoji':
     case 'provider':
       return null;

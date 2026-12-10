@@ -86,9 +86,11 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
 ```
 
 - **Aucune empreinte dans le message.** La paire `(pack, rev)` est immuable, et son manifeste donne l'empreinte de chaque variante. La passerelle refuse une référence dont la version ou la clé n'existe pas. Le client vérifie l'empreinte de ce qu'il télécharge.
-- **Une référence loge dans son item** (`stickerRefFitsItem`) : chaque texte de `slots` remplit une zone de l'item, de même clé, dans sa longueur (`maxLength`, en unités UTF-16). Sinon la passerelle la refuse, et le client qui la lit déchiffrée applique le repli. Aucun texte ne voyage que la bulle ne montre pas.
+- **Une référence loge dans son item** (`stickerRefFitsItem`) : chaque texte de `slots` remplit une zone de l'item, de même clé. Il tient dans la longueur de CETTE zone (`maxLength`, en unités UTF-16), et la mise en page partagée (`fitStickerText`) l'y pose entier, sans « … ». Sinon la passerelle refuse la référence, et le client qui la lit déchiffrée applique le repli ; un éditeur juge la saisie par la même fonction.
+  - Ce que le code garantit : le dessin ne coupe aucun texte qui voyage.
+  - Ce qu'il ne garantit pas encore : ce que le dessin ne montre pas voyage aussi. Ce sont les caractères qui ne se voient pas (sélecteurs de variante, espaces sans chasse, liants) et les espaces qu'il resserre. Parmi eux, la loi des textes ne refuse aujourd'hui que les contrôles, les séparateurs de ligne, le formatage de sens et les balises hors d'un drapeau dessiné. Le reste est #23207.
 - **Variante servie, par lecteur.** On suit la règle du Prisme : la première langue du prisme du lecteur que l'item sert gagne. À défaut, la variante de l'expéditeur (`lang`), puis la variante `*`. Jamais « la première variante trouvée ».
-- **Textes recopiés dans `content`** (hors E2EE) : les textes des zones, la description d'un Genmoji et le titre de l'item. Ils sont ainsi traduits (Prisme), cherchables, résumés dans la notification et signalables.
+- **Textes recopiés dans `content`** (hors E2EE) : les textes des zones, la description d'un Genmoji et le titre de l'item. Ils sont ainsi traduits (Prisme), cherchables, résumés dans la notification et signalables. La description suit la loi d'un `alt` (`isFilledStickerText`, 100 unités UTF-16 au plus) : sinon rien n'est recopié.
 - **Aucun autre champ ne passe.** L'admission copie la référence champ par champ.
 - Le mouvement de décoration (`pulse`, `float`…) appartient à l'objet POSÉ sur une scène, jamais à la référence.
 
