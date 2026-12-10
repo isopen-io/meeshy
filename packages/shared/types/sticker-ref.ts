@@ -14,6 +14,11 @@
  * un `customer_id`, un mouvement de décoration. La lecture COPIE champ par
  * champ, et toute autre clé reste dehors.
  *
+ * Une référence de pack se confronte ensuite à son item (`stickerRefFitsItem`) :
+ * aucun texte ne voyage que l'item ne montre pas. Un panneau construit la
+ * référence d'un média de fournisseur par `providerMediaRef`, qui normalise ce
+ * que sert le fournisseur au lieu de le perdre.
+ *
  * Miroirs : `packages/MeeshySDK` et `apps/android` rejouent les vecteurs écrits
  * à la main de `fixtures/sticker-ref/sticker-ref.vectors.json`.
  *
@@ -49,9 +54,12 @@ export const STICKER_REF_LIMITS = {
   maxSlotTextLength: STICKER_PACK_LIMITS.maxTextLength,
   userIdLength: 32,
   maxEmojiCodePoints: 16,
-  maxProviderSlugLength: 128,
+  /** La borne des slugs que servent le relais et le SDK : un slug ne se raccourcit pas. */
+  maxProviderSlugLength: 200,
   maxProviderTitleLength: 140,
   maxProviderEdge: 4096,
+  /** Une dimension servie par un fournisseur, avant sa mise à la borne : un entier sur 32 bits, que tout miroir décode tel quel. */
+  maxProviderSourceEdge: 2_147_483_647,
 } as const;
 
 /** Un item d'une version publiée d'un pack. `lang` : la variante que l'expéditeur a vue ; `slots` : les textes de ses zones. */
@@ -291,7 +299,13 @@ export function emojiGlyphFromStickerKey(key: string): string | null {
 const ITEM_KEY_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 const LANGUAGE_PATTERN = /^[a-z]{2,3}$/;
 const USER_ID_PATTERN = new RegExp(`^[0-9a-f]{${L.userIdLength}}$`);
-const PROVIDER_SLUG_PATTERN = /^[A-Za-z0-9_-]+$/;
+/**
+ * Un slug de fournisseur : les caractères NON RÉSERVÉS d'une adresse (RFC 3986), jamais seulement des points. Il
+ * s'écrit tel quel dans le chemin `share/{slug}` et dans la liste `items?slugs=`, que « / », « , », « ? », « & »,
+ * « % », « + » ou une espace changeraient, et où « . » et « .. » sortiraient du chemin.
+ */
+const PROVIDER_SLUG_PATTERN = /^[A-Za-z0-9._~-]+$/;
+const ONLY_DOTS = /^\.+$/;
 
 const isReferenceNamespace = (slug: string): boolean => (STICKER_REFERENCE_PACK_SLUGS as readonly string[]).includes(slug);
 
@@ -302,7 +316,8 @@ const isItemKey = (key: string): boolean => key.length <= L.maxKeyLength && ITEM
 
 const isSlotName = (name: string): boolean => name.length <= L.maxSlotNameLength && STICKER_SLOT_PATTERN.test(name);
 
-const isProviderSlug = (slug: string): boolean => slug.length <= L.maxProviderSlugLength && PROVIDER_SLUG_PATTERN.test(slug);
+const isProviderSlug = (slug: string): boolean =>
+  slug.length <= L.maxProviderSlugLength && PROVIDER_SLUG_PATTERN.test(slug) && !ONLY_DOTS.test(slug);
 
 const string = (predicate: (value: string) => boolean) => z.string().check(z.refine(predicate));
 const int = (min: number, max: number) => z.int().check(z.minimum(min), z.maximum(max));
@@ -403,6 +418,112 @@ export function readStickerRef(input: unknown): StickerRef | null {
   return parsed.success ? copyStickerRef(parsed.data) : null;
 }
 
+// ── Ce qui part d'un média de fournisseur ──────────────────────────────
+
+/** La part des caractères interdits qui SÉPARE des mots : contrôles C0 et C1, séparateurs de ligne et de paragraphe. */
+const TITLE_SEPARATORS: readonly CodePointRange[] = [
+  [0x0000, 0x001f],
+  [0x007f, 0x009f],
+  [0x2028, 0x2029],
+];
+
+const SPACE = 0x0020;
+const ELLIPSIS = 0x2026;
+
+const isTagPoint = (point: number): boolean => inRanges(FLAG_TAGS, point) || point === CANCEL_TAG;
+
+const utf16Units = (point: number): number => (point > 0xffff ? 2 : 1);
+
+/** (1) Un séparateur devient une espace ; tout autre caractère interdit s'efface. */
+const withoutForbidden = (points: readonly number[]): readonly number[] =>
+  points.flatMap((point) => {
+    if (inRanges(TITLE_SEPARATORS, point)) return [SPACE];
+    return inRanges(TEXT_FORBIDDEN, point) ? [] : [point];
+  });
+
+/** (2) Une balise hors d'un drapeau de subdivision dessiné efface TOUTES les balises. */
+const withoutStrayTags = (points: readonly number[]): readonly number[] =>
+  tagsOnlyInFlags(points) ? points : points.filter((point) => !isTagPoint(point));
+
+/** (3) Chaque suite d'espaces U+0020 se resserre en une, et celle de chaque bord s'efface. Aucune autre espace n'est touchée. */
+const tightSpaces = (points: readonly number[]): readonly number[] => {
+  const tight = points.filter((point, index) => point !== SPACE || points[index - 1] !== SPACE);
+  const start = tight[0] === SPACE ? 1 : 0;
+  const end = tight.length > start && tight[tight.length - 1] === SPACE ? tight.length - 1 : tight.length;
+  return tight.slice(start, end);
+};
+
+const cleanTitle = (points: readonly number[]): readonly number[] => tightSpaces(withoutStrayTags(points));
+
+/** Le plus long début de points de code ENTIERS qui tienne en `max` unités UTF-16 : une paire de substitution ne se coupe pas. */
+const headWithin = (points: readonly number[], max: number): readonly number[] => {
+  const { count } = points.slice(0, max).reduce(
+    (head, point) =>
+      head.full || head.units + utf16Units(point) > max
+        ? { ...head, full: true }
+        : { count: head.count + 1, units: head.units + utf16Units(point), full: false },
+    { count: 0, units: 0, full: false },
+  );
+  return points.slice(0, count);
+};
+
+/**
+ * Le titre d'un média de fournisseur tel qu'il part : il ne fait jamais tomber la référence. (1) Un séparateur
+ * devient une espace, tout autre caractère interdit s'efface ; (2) une balise hors d'un drapeau dessiné efface
+ * toutes les balises ; (3) les espaces se resserrent et quittent les bords ; (4) au-delà de la borne, le plus
+ * long début de points de code entiers qui tienne en une unité de moins, rejoué par (2) et (3), suivi de « … ».
+ */
+const providerMediaTitle = (title: string | null | undefined): string => {
+  const clean = cleanTitle(withoutForbidden(codePointsOf(title ?? '')));
+  if (clean.reduce((units, point) => units + utf16Units(point), 0) <= L.maxProviderTitleLength) return String.fromCodePoint(...clean);
+  return String.fromCodePoint(...cleanTitle(headWithin(clean, L.maxProviderTitleLength - 1)), ELLIPSIS);
+};
+
+const isSourceEdge = (edge: number): boolean => Number.isInteger(edge) && edge >= 1 && edge <= L.maxProviderSourceEdge;
+
+/**
+ * Les dimensions d'un média ramenées à `maxProviderEdge` sur leur grand côté, proportions gardées : chaque côté
+ * devient max(1, arrondi(côté × borne ÷ grand côté)), calculé en double dans cet ordre, la moitié vers le haut.
+ */
+const providerMediaEdges = (width: number, height: number): { readonly width: number; readonly height: number } | null => {
+  if (!isSourceEdge(width) || !isSourceEdge(height)) return null;
+  const longest = Math.max(width, height);
+  if (longest <= L.maxProviderEdge) return { width, height };
+  const scaled = (edge: number): number => Math.max(1, Math.round((edge * L.maxProviderEdge) / longest));
+  return { width: scaled(width), height: scaled(height) };
+};
+
+/** Ce que sert un fournisseur d'un média : son adresse chez lui, son titre (absent ⇒ vide) et ses dimensions. */
+export type ProviderMediaSource = {
+  readonly provider: StickerProvider;
+  readonly media: StickerProviderMedia;
+  readonly slug: string;
+  readonly title?: string | null;
+  readonly width: number;
+  readonly height: number;
+};
+
+/**
+ * La référence qu'un panneau envoie pour un média de fournisseur, ou `null` : ce média ne s'envoie pas, et le
+ * panneau ne le montre pas. Le slug ne se réécrit jamais, il suit la loi de la lecture ; le titre se normalise
+ * et ne fait jamais tomber la référence ; des dimensions plus grandes que la borne s'y ramènent, proportions
+ * gardées. Ce qu'il rend, la lecture l'accepte à l'identique, et le reconstruire ne le change pas.
+ */
+export function providerMediaRef(source: ProviderMediaSource): ProviderMediaRef | null {
+  const edges = providerMediaEdges(source.width, source.height);
+  if (edges === null) return null;
+  const ref = readStickerRef({
+    kind: 'provider',
+    provider: source.provider,
+    media: source.media,
+    slug: source.slug,
+    title: providerMediaTitle(source.title),
+    width: edges.width,
+    height: edges.height,
+  });
+  return ref?.kind === 'provider' ? ref : null;
+}
+
 // ── La variante servie à un lecteur ────────────────────────────────────
 
 /** La langue de la variante d'un item dont le dessin ne dépend pas de la langue. */
@@ -441,10 +562,26 @@ export function resolveStickerVariant<V extends { readonly lang: string }>({ var
 /** Les textes des zones se joignent dans l'ordre des zones de l'item. */
 export const STICKER_ZONE_TEXT_SEPARATOR = '\n';
 
+/** Ce qu'un item dit d'une zone qu'une référence remplit : sa clé, et la longueur qu'elle admet en unités UTF-16. */
+export type StickerSlotZone = { readonly slot: string; readonly maxLength: number };
+
+/**
+ * La référence loge-t-elle dans son item ? Chaque texte remplit une zone de l'item, de même clé, et n'excède pas
+ * sa longueur, comptée en unités UTF-16 ; sans texte, toute référence loge. Sinon la passerelle la refuse, et le
+ * client qui la lit déchiffrée applique le repli : aucun texte ne voyage que l'item ne montre pas.
+ */
+export function stickerRefFitsItem(ref: PackStickerRef, item: { readonly zones?: readonly StickerSlotZone[] }): boolean {
+  const zones = item.zones ?? [];
+  return Object.entries(ref.slots ?? {}).every(([slot, text]) => {
+    const zone = zones.find((candidate) => candidate.slot === slot);
+    return zone !== undefined && text.length <= zone.maxLength;
+  });
+}
+
 /** Ce que le texte d'un message lit de l'item cité : ses zones et ses titres par langue. */
 export type StickerTextItem = {
-  /** Dans leur ordre : la clé de chacune et le texte qu'elle montre quand l'expéditeur ne la remplit pas. */
-  readonly zones?: readonly { readonly slot: string; readonly defaultText: string }[];
+  /** Dans leur ordre : la clé de chacune, la longueur qu'elle admet et le texte qu'elle montre quand l'expéditeur ne la remplit pas. */
+  readonly zones?: readonly (StickerSlotZone & { readonly defaultText: string })[];
   readonly titles: Readonly<Record<string, string>>;
 };
 
@@ -491,14 +628,15 @@ const packMessageText = (ref: PackStickerRef, item: StickerTextItem, senderLang:
  * montrent ses zones dans l'ordre des zones (le texte de l'expéditeur, sinon
  * celui de la zone par défaut), sinon la description d'un Genmoji,
  * sinon le titre de l'item dans la langue de l'expéditeur (à défaut, dans les
- * langues d'un pack, dans leur ordre). Rien pour un emoji
- * ni pour un média de fournisseur. Il sert au Prisme, à la recherche, à la
+ * langues d'un pack, dans LEUR ordre). Rien pour un emoji
+ * ni pour un média de fournisseur, ni pour une référence qui ne loge pas dans
+ * son item (`stickerRefFitsItem`). Il sert au Prisme, à la recherche, à la
  * notification, au signalement et au libellé d'accessibilité.
  */
 export function stickerMessageText({ ref, item, description, senderLang }: StickerMessageTextSource): StickerMessageText | null {
   switch (ref.kind) {
     case 'pack':
-      return item ? packMessageText(ref, item, senderLang) : null;
+      return item !== null && item !== undefined && stickerRefFitsItem(ref, item) ? packMessageText(ref, item, senderLang) : null;
     case 'user':
       return isFilled(description) ? { text: description, lang: null } : null;
     case 'emoji':

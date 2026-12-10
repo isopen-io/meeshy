@@ -86,6 +86,7 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
 ```
 
 - **Aucune empreinte dans le message.** La paire `(pack, rev)` est immuable, et son manifeste donne l'empreinte de chaque variante. La passerelle refuse une référence dont la version ou la clé n'existe pas. Le client vérifie l'empreinte de ce qu'il télécharge.
+- **Une référence loge dans son item** (`stickerRefFitsItem`) : chaque texte de `slots` remplit une zone de l'item, de même clé, dans sa longueur (`maxLength`, en unités UTF-16). Sinon la passerelle la refuse, et le client qui la lit déchiffrée applique le repli. Aucun texte ne voyage que la bulle ne montre pas.
 - **Variante servie, par lecteur.** On suit la règle du Prisme : la première langue du prisme du lecteur que l'item sert gagne. À défaut, la variante de l'expéditeur (`lang`), puis la variante `*`. Jamais « la première variante trouvée ».
 - **Textes recopiés dans `content`** (hors E2EE) : les textes des zones, la description d'un Genmoji et le titre de l'item. Ils sont ainsi traduits (Prisme), cherchables, résumés dans la notification et signalables.
 - **Aucun autre champ ne passe.** L'admission copie la référence champ par champ.
@@ -125,6 +126,7 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
 
 - **Ce que KLIPY interdit** : stocker, copier, réhéberger ou relayer ses médias sans son accord écrit.
 - **Ce qui part.** Un GIF ou un sticker KLIPY part comme une `ProviderMediaRef` : slug, titre, dimensions. Ni URL, ni fichier, ni `customer_id` de l'expéditeur. L'expéditeur signale l'envoi (`share/{slug}`).
+- **Le panneau la construit par `providerMediaRef`**, sur ce que sert KLIPY. Le slug ne se réécrit jamais : fait des caractères non réservés d'une adresse, 200 au plus, sinon le média n'est pas proposé. Le titre se normalise et se coupe à 140 unités, suivi de « … ». Le grand côté se ramène à 4 096 px.
 - **Ce que fait le destinataire.** Il résout lui-même, avec la clé de sa plateforme (#22989) : `items?slugs=`, regroupés. Il charge le rendu adapté directement depuis `static*.klipy.com`.
 - **Quand le GIF manque** (retiré, fournisseur fermé comme Tenor le 30 juin 2026, ou hors-ligne) : une carte à la bonne taille avec son titre et « GIF indisponible ». Jamais une bulle vide.
 - **Défaut de conformité à corriger dans ce chantier.** Aujourd'hui, iOS (`KlipyGifPayload.data(of:)`) et le web (`gifFileOf`) téléchargent le GIF puis le renvoient en pièce jointe, donc le réhébergent.
@@ -133,7 +135,7 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
 ### 8. Une seule source, trois miroirs ; transition ; migration
 
 - **Une seule source.**
-  - `packages/shared/types/sticker-ref.ts` porte les quatre références, leur lecture, la clé d'un emoji, la résolution de variante et les slugs réservés (`user`, `emoji`, `klipy`, refusés à tout tiers par `isReservedPackSlug`).
+  - `packages/shared/types/sticker-ref.ts` porte les quatre références, leur lecture, la clé d'un emoji, la résolution de variante, la confrontation d'une référence à son item, le constructeur d'une référence de fournisseur et les slugs réservés (`user`, `emoji`, `klipy`, refusés à tout tiers par `isReservedPackSlug`).
   - Les vecteurs écrits à la main dans `packages/shared/fixtures/sticker-ref/` sont rejoués à l'identique par le web, `MeeshySDK` et `apps/android`.
 - **Les gabarits** (`StickerTemplateCatalog`, 12 entrées) deviennent des items `.lottie` à zones du pack `meeshy-gabarits`, mis en page par `layoutStickerText`, la même loi que les Instants. *(La mesure en compte 200, dont 169 à variantes : voir le statut.)*
 - **Les 407 stickers du catalogue encore sans film** sont servis en `.webp` rendu depuis leur SVG. Le SVG ne voyage plus et quitte l'image web avec le reste du catalogue (#23145).
