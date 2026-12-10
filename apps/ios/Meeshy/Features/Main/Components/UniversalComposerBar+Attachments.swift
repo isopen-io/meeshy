@@ -194,13 +194,10 @@ extension UniversalComposerBar {
     /// first so the carousel can occupy the freed keyboard space.
     func showAttachmentCarousel(_ show: Bool) {
         let keyboardShown = isFocused || ownKeyboard.observer(host: hostKeyboard).isVisible // le clavier tient encore la place
-        // #23181 : le (+) ouvre à mi-hauteur, la barre remonte par le ressort du kit ; à la seule détente (fenêtre
-        // courte), le panneau prend la place du clavier sans saut comme avant (#22694).
-        let opening = attachmentPanelDetents.opening
-        let arrival = opening == .compact ? panelBar.seam.arrival(keyboardShown: keyboardShown) : .rises
+        let arrival = attachmentPanelDetents.opening == .compact ? panelBar.seam.arrival(keyboardShown: keyboardShown) : .rises // #22694, #23181
         if show {
             panelKeyboard.forget()
-            if !showAttachOptions { panelDetent = opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
+            if !showAttachOptions { panelDetent = attachmentPanelDetents.opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
             attachRotation += 90
             isFocused = false
             // Let the host dismiss any other bottom surface (e.g. an emoji

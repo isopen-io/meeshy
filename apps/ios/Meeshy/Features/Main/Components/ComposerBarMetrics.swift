@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// **Les cotes de la barre de saisie** (retour porteur du 2026-12-10, #23181) : une barre plus
+/// **Les cotes de la barre de saisie** (#23181) : une barre plus
 /// fine, dont le champ, le (+), Envoyer, le sticker suggéré et le micro partagent UNE cote —
 /// celle de la puce de langue posée dans le champ. Le placeholder est plus petit que le texte.
 nonisolated enum ComposerBarMetrics {

@@ -119,7 +119,7 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
 
 /// **Les onglets servis** : chacun seulement si l'hôte a câblé sa porte (loi 3).
 ///
-/// **Récents et Emoji ne sont plus servis** (retour porteur du 2026-12-10, #23181) : la Galerie
+/// **Récents et Emoji ne sont plus servis** (#23181) : la Galerie
 /// ouvre le panneau, Meeshy la suit. Leur SUIVI continue — emojis, stickers, médias, contenus —,
 /// car d'autres surfaces de l'app le relisent en attendant que la section soit repensée.
 nonisolated enum ComposerDrawerTabs {

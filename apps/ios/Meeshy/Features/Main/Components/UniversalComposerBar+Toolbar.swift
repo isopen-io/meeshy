@@ -310,7 +310,7 @@ private struct ComposerCameraLibraryAction: ViewModifier {
 /// un ⌄. Polices sémantiques, la pastille suit Dynamic Type ; la bande d'outils
 /// défile si elle ne tient plus.
 ///
-/// **Dans le champ, le code seul** (retour porteur du 2026-12-10, #23181) : le drapeau reste dans le
+/// **Dans le champ, le code seul** (#23181) : le drapeau reste dans le
 /// listing des langues du menu, la puce du champ le perd.
 struct ComposerLanguagePillLabel: View {
     let flag: String

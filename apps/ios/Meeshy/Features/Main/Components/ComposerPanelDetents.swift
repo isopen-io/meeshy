@@ -32,7 +32,7 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     private var mediumHeight: CGFloat?
 
     /// Le (+) ouvre le panneau à la MOITIÉ du viewport : la barre remonte au-dessus et la
-    /// navigation dans les pièces garde de la place (retour porteur du 2026-12-10, #23181).
+    /// navigation dans les pièces garde de la place (#23181).
     static let openingViewportRatio: CGFloat = 0.5
     /// La poignée monte TOUTE la zone — panneau et barre — jusqu'à 90 % du viewport (#23181).
     static let largeZoneRatio: CGFloat = 0.9
