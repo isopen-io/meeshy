@@ -96,7 +96,7 @@ modifiée par `patch`, opération par opération :
      sert le lecteur dont l'item ne parle pas la langue, et peut avoir l'empreinte de l'une d'elles. Puis
      variante par variante : `duplicate-variant` (la langue répète celle d'une variante précédente), puis
      `variant-too-heavy` (au-delà de `assetMaxBytes` pour son format), puis `asset-address-collision`, au
-     chemin de la variante (`items.2.variants.1`). **Une adresse (§ 5) ne désigne qu'un actif** : la
+     chemin de la variante (`items.2.variants.1`). **Une adresse (point 5) ne désigne qu'un actif** : la
      PREMIÈRE variante du manifeste qui la porte, items dans l'ordre puis variantes dans l'ordre, la lie à
      son empreinte et à son poids, et toute autre variante à cette adresse doit avoir les deux. Chacune se
      compare à cette première, jamais à la précédente. Deux variantes qui partagent un actif sont admises :
@@ -131,7 +131,7 @@ modifiée par `patch`, opération par opération :
 5. **L'adresse d'un actif** : `/api/v1/pack-assets/<16 premiers caractères de sha256>.<format>`. Elle ne
    garde que 64 bits de l'empreinte : un éditeur obtient deux images valides à la même adresse en quelques
    milliards d'essais, qu'il calcule chez lui. Le juge refuse donc deux actifs à la même adresse dans un
-   manifeste (§ 3, `asset-address-collision`), et ce qu'il ne voit pas d'un manifeste à l'autre est écrit
+   manifeste (point 3, `asset-address-collision`), et ce qu'il ne voit pas d'un manifeste à l'autre est écrit
    plus bas, dans « Ce que le juge ne décide pas ».
 
 ## La catégorie d'un item
@@ -154,7 +154,7 @@ main ». Sans elle, aucun adaptateur ne rendrait ces deux comportements depuis u
 - **Ce que valent les actifs.** Le manifeste ne porte que l'empreinte et le poids de chaque variante.
   Chaque actif a son juge (`fixtures/sticker-asset-format/`). Un client ne télécharge pas plus que `bytes`
   octets, et vérifie l'empreinte ENTIÈRE de ce qu'il reçoit.
-- **Qu'une adresse ne désigne qu'un actif, d'un manifeste à l'autre.** Le juge ne voit qu'un manifeste.
+- **Qu'une adresse ne désigne qu'un actif, d'un manifeste à l'autre** (#23213). Le juge ne voit qu'un manifeste.
   Deux obligations s'y ajoutent, sans lesquelles un éditeur ferait voir à un destinataire une autre image
   que celle de l'expéditeur, ou changerait après coup ce qu'un ancien message montre :
   - **Publier.** Une adresse se lie à UNE empreinte et à UN poids, pour toujours : la passerelle refuse
