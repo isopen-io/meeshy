@@ -31,13 +31,14 @@
  * Un sticker publié voyage dans un pack, en `.lottie` sur une toile de 512
  * (décision #23141, § 3). Le profil de publication
  * (`PUBLICATION_STICKER_FILM_BOUNDS`) est le même pour Meeshy et pour un tiers :
- * un pack Meeshy n'a aucun pouvoir qu'un tiers n'a pas. Ses bornes sont celles
- * que les 6 111 films de Meeshy tiennent, mesurés le 2026-12-10 une fois remis
- * à l'échelle 512 par la transformation de leur calque : des boucles de huit
- * secondes (les Instants de Mee), 4 666 images clés, 1 Mo déplié. Sa boucle
- * s'ouvre au repère `loop`, le nom que lisent les lecteurs Lottie. Le profil
- * du créateur, toile 240 et repère « boucle », reste celui du dépôt tant que
- * l'outil de dépôt n'écrit pas la toile 512.
+ * un pack Meeshy n'a aucun pouvoir qu'un tiers n'a pas. Ses bornes sont
+ * celles que tiennent les films de Meeshy, mesurés le 2026-12-10 une fois
+ * remis à l'échelle 512 par la transformation de leur calque : des boucles de
+ * huit secondes (les Instants de Mee), 4 666 images clés, 1 Mo déplié. Sa
+ * boucle s'ouvre au repère `loop`, le nom que lisent les lecteurs Lottie ;
+ * quatre duos portent encore « boucle », et leur conversion le renomme
+ * (#23203). Le profil du créateur, toile 240 et repère « boucle », reste
+ * celui du dépôt tant que l'outil de dépôt n'écrit pas la toile 512.
  *
  * ## Ce que cette loi ne juge pas
  *
