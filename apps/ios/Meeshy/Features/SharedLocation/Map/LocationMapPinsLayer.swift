@@ -294,7 +294,7 @@ struct LocationMapPinAvatar: View {
     private var face: some View {
         MeeshyAvatar(name: pin.name, context: .custom(CGFloat(size)),
                      accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL,
-                     presenceState: pin.presence)
+                     presenceState: pin.presence, ring: KnownPeopleCache.shared.ring(for: pin.id, served: pin.ring))
             .accessibilityHidden(true)
             .modifier(PeerLiveOverlays(userId: showsLife ? pin.id : nil, avatarSize: CGFloat(size)))
     }
