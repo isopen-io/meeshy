@@ -41,6 +41,7 @@ import { FALL_SERVER_EVENTS } from './fall-event-names.js';
 import { SOS_SERVER_EVENTS } from './sos-event-names.js';
 import { POLL_SERVER_EVENTS } from './poll-event-names.js';
 import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './shared-location-event-names.js';
+import { LOCATION_ASK_CLIENT_EVENTS, LOCATION_ASK_SERVER_EVENTS } from './location-ask-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
 import { TOGETHER_CLIENT_EVENTS, TOGETHER_SERVER_EVENTS } from './together-event-names.js';
 import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-names.js';
@@ -228,6 +229,7 @@ export const SERVER_EVENTS = {
   ...SOS_SERVER_EVENTS,
   ...POLL_SERVER_EVENTS,
   ...SHARED_LOCATION_SERVER_EVENTS,
+  ...LOCATION_ASK_SERVER_EVENTS,
   ...CONTACT_EXCHANGE_SERVER_EVENTS,
   ...TOGETHER_SERVER_EVENTS,
   ...E2EE_SERVER_EVENTS,
@@ -802,6 +804,7 @@ export const CLIENT_EVENTS = {
   ...NOW_PLAYING_CLIENT_EVENTS,
   ...BATTERY_CLIENT_EVENTS,
   ...SHARED_LOCATION_CLIENT_EVENTS,
+  ...LOCATION_ASK_CLIENT_EVENTS,
   ...TOGETHER_CLIENT_EVENTS,
   // `USER_STATUS: 'user:status'` a été retiré d'ici (cycle 60) : c'est un
   // événement SERVEUR→client (`SERVER_EVENTS.USER_STATUS`, écouté par
