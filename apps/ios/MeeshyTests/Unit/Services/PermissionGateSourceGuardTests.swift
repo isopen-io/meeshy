@@ -190,12 +190,19 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// La bannière in-app est le seul chemin où l'on peut demander AVANT que
     /// l'utilisateur accepte — c'est ce que demande le cahier des charges.
     func test_incomingCallView_requestsMicrophoneBeforeAnswering() throws {
-        let src = try source("Meeshy/Features/Call/Views/IncomingCallView.swift")
-        let fn = try body(from: "private func acceptCall() {", to: "var body: some View", in: src)
+        let view = try source("Meeshy/Features/Call/Views/IncomingCallView.swift")
+        let banner = try source("Meeshy/Features/Call/Views/CallInAppBannerView.swift")
+        let answering = try source("Meeshy/Features/Call/Services/IncomingCallAnswer.swift")
+        let accept = try body(from: "private func acceptCall() {", to: "var body: some View", in: view)
+        let fn = try body(from: "static func answer(", to: "private static func applyMicrophoneChoice(", in: answering)
 
+        XCTAssertTrue(accept.contains("IncomingCallAnswer.answer(callManager"),
+                      "L'écran d'appel décroche par le site unique.")
+        XCTAssertTrue(banner.contains("IncomingCallAnswer.answer(callManager"),
+                      "La bannière d'appel (#23183) décroche par le même site.")
         XCTAssertTrue(fn.contains("MediaPermissionCoordinator.ensureMicrophone()"),
                       "Le tap « Accepter » doit garantir le micro avant de répondre.")
-        XCTAssertTrue(fn.contains("callManager.endCall()"),
+        XCTAssertTrue(fn.contains("call.endCall()"),
                       "Un refus micro doit raccrocher plutôt que de répondre muet.")
     }
 
