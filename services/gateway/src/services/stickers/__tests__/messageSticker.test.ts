@@ -125,3 +125,71 @@ describe('hoistStickerOnto', () => {
     expect('sticker' in hoistStickerOnto(bare)).toBe(false);
   });
 });
+
+/**
+ * #23142 — un sticker voyage par sa RÉFÉRENCE (`StickerRef`, #23141), sans
+ * pièce jointe. La référence se lit par la loi partagée (`readStickerRef`) et
+ * voyage DANS le champ `sticker`, ce qui lui donne d'un coup les trois
+ * transports, le refus en clair d'une conversation chiffrée et chaque surface
+ * de lecture. N'est admis que ce que la passerelle sait PROUVER aujourd'hui :
+ * un emoji, dont la clé suffit. Un ancien lecteur lit le descripteur hérité :
+ * la passerelle y projette le glyphe de l'emoji.
+ */
+describe('parseMessageSticker — la référence d’un sticker (#23142)', () => {
+  const party = { kind: 'emoji', key: '1f389' } as const;
+
+  it('admet une référence d’emoji seule et projette son glyphe pour les anciens lecteurs', () => {
+    expect(parseMessageSticker({ ref: party })).toEqual({ emoji: '🎉', ref: { kind: 'emoji', key: '1f389' } });
+  });
+
+  it('admet un emoji hérité qui désigne le même emoji, et écrit celui de la référence', () => {
+    expect(parseMessageSticker({ emoji: '❤️', ref: { kind: 'emoji', key: '2764-fe0f' } }))
+      .toEqual({ emoji: '❤️', ref: { kind: 'emoji', key: '2764-fe0f' } });
+    expect(parseMessageSticker({ emoji: '❤', ref: { kind: 'emoji', key: '2764-fe0f' } }))
+      .toEqual({ emoji: '❤️', ref: { kind: 'emoji', key: '2764-fe0f' } });
+  });
+
+  it('refuse un emoji hérité qui montrerait AUTRE CHOSE que la référence', () => {
+    expect(parseMessageSticker({ emoji: '🔥', ref: party })).toBeNull();
+  });
+
+  it('refuse une référence d’emoji posée sur un gabarit, des textes ou un sticker de bibliothèque', () => {
+    expect(parseMessageSticker({ templateId: 'mee.hello', ref: party })).toBeNull();
+    expect(parseMessageSticker({ templateId: 't', slots: { a: 'b' }, ref: party })).toBeNull();
+    expect(parseMessageSticker({ stickerId: '65f0c0ffee0000000000abcd', ref: party })).toBeNull();
+  });
+
+  it('refuse une référence malformée plutôt que de la tronquer', () => {
+    expect(parseMessageSticker({ emoji: '🎉', ref: { kind: 'emoji', key: 'zz' } })).toBeNull();
+    expect(parseMessageSticker({ emoji: '🎉', ref: { kind: 'emoji', key: '41' } })).toBeNull();
+    expect(parseMessageSticker({ emoji: '🎉', ref: 'emoji/1f389' })).toBeNull();
+    expect(parseMessageSticker({ emoji: '🎉', ref: [party] })).toBeNull();
+  });
+
+  it('copie la référence champ par champ : rien de ce qui l’accompagne n’atteint la base', () => {
+    const parsed = parseMessageSticker({ ref: { ...party, url: 'https://evil.example/x.png', sha256: 'ab' } });
+    expect(parsed).toEqual({ emoji: '🎉', ref: { kind: 'emoji', key: '1f389' } });
+    expect(Object.keys(parsed?.ref ?? {})).toEqual(['kind', 'key']);
+  });
+
+  it.each([
+    ['pack', { kind: 'pack', pack: 'mee', rev: 1, key: 'hello', alt: '👋' }],
+    ['user', { kind: 'user', id: 'a'.repeat(32), alt: '🙂' }],
+    ['provider', { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'abc', title: 'Bravo', width: 200, height: 150 }],
+  ])('ne retient pas encore une référence « %s », que rien ne prouve, mais garde le descripteur qui la porte', (_kind, ref) => {
+    expect(parseMessageSticker({ emoji: '👋', ref })).toEqual({ emoji: '👋' });
+    expect(parseMessageSticker({ templateId: 'mee.hello', emoji: '👋', ref })).toEqual({ templateId: 'mee.hello', emoji: '👋' });
+  });
+
+  it('un sticker dont la seule référence n’est pas encore retenue n’existe pas', () => {
+    expect(parseMessageSticker({ ref: { kind: 'user', id: 'a'.repeat(32), alt: '🙂' } })).toBeNull();
+  });
+
+  it('la relecture de la base rejoue la même loi', () => {
+    expect(stickerFromMetadata({ sticker: { ref: party } })).toEqual({ emoji: '🎉', ref: { kind: 'emoji', key: '1f389' } });
+    expect(stickerFromMetadata({ sticker: { emoji: '🔥', ref: party } })).toBeNull();
+  });
+  it('writes the legacy emoji FROM the reference, never the variant the client sent (#23142)', () => {
+    expect(parseMessageSticker({ ref: { kind: 'emoji', key: '2764-fe0f' }, emoji: '\u2764\uFE0E' })?.emoji).toBe('\u2764\uFE0F');
+  });
+});
