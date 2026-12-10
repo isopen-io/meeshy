@@ -92,6 +92,9 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
 
     // MARK: Le mot et le glyphe
 
+    /// `.module` est isolé au `MainActor` (SE-0466) ; comme `MeeSticker.Intent.title`
+    /// (`MeeStickerCatalog.swift`), ce membre déroge donc au `nonisolated` du type.
+    @MainActor
     public var title: String {
         switch self {
         case .suggested:
