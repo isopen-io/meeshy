@@ -1,0 +1,48 @@
+## 2026-12-10 : Une personne se sert une fois, le client la garde, et la charge suivante n'envoie que son identifiant et sa version (#23237)
+
+**Statut** : Accepté pour la loi client et pour le protocole cible. La loi client est livrée sur iOS. Le protocole se livre par étapes, chacune sous son issue.
+
+### Contexte
+
+Retour porteur du 2026-12-10 : le contour d'avatar doit arriver avec la liste des conversations, les réels, les posts et les stories, puis être réutilisé depuis le cache partout ailleurs, sans que le serveur le renvoie à chaque charge. C'est un mécanisme de réduction de bande passante à généraliser.
+
+Mesure du 2026-12-10 sur `dev` :
+
+- **Ce qui sert le contour** (`profileDecor.avatarRing`, via `servedPerson` / `authorProfileDecor`, `services/gateway/src/services/appearance/authorProfileDecor.ts`) : liste et fiche des conversations (`routes/conversations/core-list.ts`, `core-detail.ts`, `core-selects.ts`), messages (`messages-list-query.ts`, `socketio/messageNewPayload.ts`), participants (`participants-reads.ts`), `/sync` des conversations, posts, réels, stories et commentaires (`services/posts/postIncludes.ts`, `postReferences.ts`, `routes/posts/commentCarriers.ts`), annuaire et recherche (`routes/directory/people.ts`, `friend-request-parties.ts`, `ContactDirectoryService.ts`), cercles (`relations/relationIdentities.ts`), mentions, membres de communauté : 21 fichiers de production.
+- **Ce qui ne le sert pas** : l'inventaire de #10957 (acteur de notification, `message:edited`, `replyTo.sender`, appels, `/sync` participants, listes secondaires), et jusqu'à ce lot le demandeur de « Tu es où ? ». Les surfaces correspondantes sont comptées dans le registre de `MessageAuthorRingTests`.
+- **Caches de personnes existants** :
+  - iOS : `UserDisplayNameCache` (SDK, nom par pseudonyme, mémoire seule, 2 000 entrées) et `CirclePeopleDirectory` (app, nom, avatar et contour par identifiant, mémoire de session, alimenté par le cache des amis et des fiches). Aucun ne répondait à « quel contour pour cet identifiant ? » au démarrage à froid.
+  - web : `apps/web/src/lib/profile/known-people.ts`, nom et avatar par pseudonyme, mémoire de l'onglet, 200 entrées, sans contour.
+  - Android : aucun cache de personnes transverse mesuré.
+- **Mécanismes « une seule fois » déjà en place** : GET conditionnel applicatif (ETag fort sur le corps, `304`, `server.ts`), ETag faible de la fenêtre de messages (#19049), plan de champs `?fields=` de `/sync` (#4173), contenu adressé par empreinte des stickers (#23143). Aucun ne porte sur l'IDENTITÉ d'une personne : une page qui change d'un message renvoie le nom, l'avatar et le contour de chaque personne qu'elle cite.
+
+### Décision
+
+**1. Loi client : un cache de personnes par client, alimenté par toute charge qui sert une personne avec son contour, lu par toute surface qui n'a qu'un identifiant.**
+
+- iOS : `KnownPeopleCache` (`packages/MeeshySDK/Sources/MeeshySDK/Cache/KnownPeopleCache.swift`). Table bornée (4 000 personnes, éviction des moins récemment vues par débordement), lue sans attente, persistée sur disque chiffrée par `DatabaseEncryption` et exclue de la sauvegarde (elle reflète des magasins chiffrés), lue au démarrage hors du fil appelant, vidée avec le compte (`CacheCoordinator.reset`).
+- Il est alimenté à UN endroit : l'écriture d'une charge dans les stores du `CacheCoordinator` (conversations, messages, participants, fiches, fil, stories, amis), par le protocole `KnownPeopleCarrying`. Une nouvelle charge qui porte des personnes l'alimente en se déclarant porteuse, sans qu'aucun écran ait à le faire. Les mutations locales (`savePreservingFreshness`) ne l'alimentent pas : elles réécrivent d'anciennes données.
+- Règle de fusion : ce qu'une observation ne porte pas garde ce qu'on connaissait, contour compris. Un modèle décodé ne distingue pas « servi sans contour » de « non servi » (ancien cache, charge qui ne sélectionne pas la colonne), et le SDK suit déjà cette règle pour la citation d'un message (`servedSenderRingJson`). Un contour RETIRÉ se propage donc avec la version d'identité (étape B), pas avant.
+- Lecture : `ring(for: userId, served:)` rend le contour servi par la charge de la surface, sinon celui que le client connaît. Les surfaces de « Tu es où ? », des cartes et de la batterie l'emploient et sortent du registre des exceptions.
+
+**2. Protocole cible : une VERSION d'identité voyage avec l'identifiant.**
+
+- `identityVersion` est une empreinte courte (8 caractères hexadécimaux) du nom affiché, de l'avatar et du contour servis, calculée au moment de servir à partir des colonnes déjà jointes. Aucune migration, aucun compteur à tenir : changer de contour ou de nom change l'empreinte.
+- Étape A (livrée) : chaque charge sert l'identité complète, les clients la gardent.
+- Étape B (additive) : chaque personne servie porte aussi `identityVersion`. Un ancien client l'ignore.
+- Étape C : un client qui annonce la capacité `identity-ref` (`X-Meeshy-Capabilities`, `utils/client-capabilities.ts`) reçoit, dans les listes, une personne réduite à `{ id, identityVersion }`. Il la résout dans son cache et ne demande que les identités inconnues ou de version différente, par lot, à une route d'identités servie sous ETag. Sans l'en-tête, la charge est EXACTEMENT celle d'avant.
+- Les règles de visibilité ne changent pas : la route d'identités applique les mêmes portes que les charges dont elle prend le relais (blocage, découvrabilité, présence jamais incluse).
+
+**3. Rétrocompatibilité (#9223).** L'identité complète continue de voyager vers tout client qui n'annonce pas `identity-ref`. Elle ne se retire pour personne tant que l'usage des versions qui ne l'annoncent pas n'est pas mesuré nul, ou qu'une version minimale n'a pas invité à mettre à jour.
+
+### Alternatives écartées
+
+- **Un compteur `User.identityVersion` en base** : une migration, une écriture de plus à chaque changement de profil, et un oubli possible à chaque nouveau champ d'identité. L'empreinte se dérive de ce qui est servi et ne peut pas diverger.
+- **Une table `people` hissée en tête de chaque réponse** : elle déduplique à l'intérieur d'une page, pas d'une page à l'autre, et change la forme de toutes les réponses pour tous les clients.
+- **Un cache par écran** (ce que faisaient `CirclePeopleDirectory` et `known-people.ts`) : chaque écran réapprend la même personne et aucun ne sert l'écran qui n'a qu'un identifiant.
+
+### Conséquences
+
+- Une surface qui n'a qu'un identifiant affiche le contour dès que la personne a été vue dans une liste, sans requête.
+- La charge des listes ne baisse qu'à l'étape C ; la mesure du poids d'une page de `GET /conversations` avant et après se fait dans son issue.
+- Le web (#23240) et Android (#23241) adoptent la même loi. La passerelle sert les étapes B et C sous #23242 ; les dernières surfaces iOS sous #23243.

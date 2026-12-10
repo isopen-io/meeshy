@@ -18,6 +18,7 @@
  */
 import { z } from 'zod';
 
+import { PersonProfileDecorSchema } from './profile-decor.js';
 import type { SharedLocationErrorCode } from './shared-location-constants.js';
 
 /** La notification qui sollicite (catégorie à boutons Oui / Non), et celle qui rend la réponse au demandeur. */
@@ -77,6 +78,8 @@ export const locationAskerSchema = z.object({
   username: z.string(),
   displayName: z.string().nullable(),
   avatar: z.string().nullable(),
+  /** Le contour équipé, absent sans contour (charge additive, #23237) : un ancien client l'ignore. */
+  profileDecor: z.optional(PersonProfileDecorSchema),
 });
 export type LocationAsker = z.infer<typeof locationAskerSchema>;
 
