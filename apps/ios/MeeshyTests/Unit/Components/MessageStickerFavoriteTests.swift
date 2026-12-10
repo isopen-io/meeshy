@@ -97,6 +97,61 @@ final class MessageStickerFavoriteTests: XCTestCase {
         MessageStickerFavorite.toggle(for: nil, in: magasin)
         XCTAssertEqual(magasin.favorites, [])
     }
+
+    // MARK: - Le geste relit la loi de sortie du message (#23113)
+
+    private func message(_ effects: MessageEffects = .none) -> MeeshyMessage {
+        MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u2", content: "",
+                      effects: effects, sticker: MessageSticker(emoji: "🎬"))
+    }
+
+    func test_leGeste_surUnMessageOrdinaire_epingleEtLeDit() {
+        let magasin = store()
+        XCTAssertTrue(MessageStickerFavorite.toggle(of: message(), in: magasin))
+        XCTAssertEqual(magasin.favorites.map(\.value), ["🎬"])
+    }
+
+    /// Copier, enregistrer et partager relisent la loi avant d'agir (`MessageExitTransport`) ; le favori d'un
+    /// sticker aussi. Un menu composé avant que le message change de nature n'écrit rien.
+    func test_leGeste_surCeQueLaLoiRetient_nEcritRien() {
+        let retenus: [(String, MessageEffects)] = [
+            ("flou", MessageEffects(flags: .blurred)),
+            ("flamme à durée", MessageEffects(flags: .ephemeral, ephemeralDuration: 300)),
+            ("flamme après lecture", MessageEffects(flags: [.ephemeral, .ephemeralAfterRead])),
+            ("vue unique", MessageEffects(flags: .viewOnce)),
+        ]
+        retenus.forEach { nature, effets in
+            let magasin = store()
+            XCTAssertFalse(MessageStickerFavorite.toggle(of: message(effets), in: magasin), nature)
+            XCTAssertEqual(magasin.favorites, [], nature)
+        }
+    }
+
+    func test_leGeste_sansDecoration_neDitRien() {
+        let magasin = store()
+        let texte = MeeshyMessage(id: "m2", conversationId: "c1", senderId: "u2", content: "Bonjour")
+        XCTAssertFalse(MessageStickerFavorite.toggle(of: texte, in: magasin))
+        XCTAssertEqual(magasin.favorites, [])
+    }
+
+    // MARK: - La fiche n'offre de garder que ce que le message laisse sortir (#23113)
+
+    func test_laFiche_dUnMessageRetenu_nOffreAucuneRangeeQuiGarde() {
+        XCTAssertNil(StickerSheetKeepRow.offered(favorite: .emoji("🎬"), hasPicture: true, keeps: false))
+        XCTAssertNil(StickerSheetKeepRow.offered(favorite: nil, hasPicture: true, keeps: false))
+    }
+
+    /// Ce qu'on possède déjà se met en favori, jamais en bibliothèque (#10688) : l'ordre ne change pas.
+    func test_laFiche_dUnStickerQuOnPossede_offreLeFavori() {
+        XCTAssertEqual(StickerSheetKeepRow.offered(favorite: .emoji("🎬"), hasPicture: true, keeps: true),
+                       StickerSheetKeepRow.favorite(.emoji("🎬")))
+    }
+
+    func test_laFiche_dUnStickerQuOnNAPas_offreLeDepot_sIlAUneImage() {
+        XCTAssertEqual(StickerSheetKeepRow.offered(favorite: nil, hasPicture: true, keeps: true),
+                       StickerSheetKeepRow.library)
+        XCTAssertNil(StickerSheetKeepRow.offered(favorite: nil, hasPicture: false, keeps: true))
+    }
 }
 
 /// **L'entrée de menu que la règle sert** — l'autre moitié : une règle juste

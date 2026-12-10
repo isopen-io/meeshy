@@ -72,6 +72,16 @@ nonisolated enum MessageStickerFavorite {
         guard let entree = entry(for: sticker) else { return }
         store.toggleFavorite(entree)
     }
+
+    /// **Le geste des menus** (#23113) : il relit la loi de sortie avant d'écrire, comme copier, enregistrer
+    /// et partager (`MessageExitTransport`). Rend vrai quand la palette a changé.
+    @MainActor
+    @discardableResult
+    static func toggle(of message: MeeshyMessage, in store: StickerUsageStore = .shared) -> Bool {
+        guard ReceivedSticker.keeps(from: message), entry(for: message.sticker) != nil else { return false }
+        toggle(for: message.sticker, in: store)
+        return true
+    }
 }
 
 /// Les mots du favori d'un sticker, partagés par la fiche et les trois menus.

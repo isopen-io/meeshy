@@ -440,7 +440,7 @@ enum MessageActionResolver {
             if ctx.offersKernel { out.append(.keepInKernel) }
         }
         if ctx.stickerAddable && showsContent && ctx.exits.offers(.save) { out.append(.addSticker) }
-        if let favorite = ctx.stickerFavorite, showsContent {
+        if let favorite = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             out.append(favorite ? .unfavoriteSticker : .favoriteSticker)
         }
         // « Composer » suit immédiatement « Enregistrer » : ce sont les deux
@@ -484,7 +484,7 @@ enum MessageActionResolver {
         // la différence entre les deux objets. Épingler GARDE le sticker dans
         // la palette : sous un flou, le geste le sortirait de son voile, et
         // le menu compact le refuse déjà (#23010).
-        if let epinglee = ctx.stickerFavorite, showsContent {
+        if let epinglee = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             actions.append(epinglee ? .unpinSticker : .pinSticker)
         }
         if ctx.canDeleteOnServer && ctx.hasMedia && !ctx.isLocation { actions.append(.media) }

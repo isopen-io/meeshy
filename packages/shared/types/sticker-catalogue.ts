@@ -102,6 +102,15 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
   { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-calendrier', dir: 'calendrier', render: 'svg', stage: 'apercu', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
+  { slug: 'meeshy-meteo-fetes', dir: 'meteo-fetes', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-lieux', dir: 'lieux', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-monuments', dir: 'monuments', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-duos', dir: 'duos', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-kawaii', dir: 'kawaii', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-droles', dir: 'droles', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-culture', dir: 'culture', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-geek', dir: 'geek', render: 'svg', stage: 'apercu' },
   { slug: 'meeshy-v1', dir: 'v1', render: 'svg', stage: 'archive' },
 ] as const;
 export type StickerCataloguePack = (typeof STICKER_CATALOGUE_PACKS)[number];
