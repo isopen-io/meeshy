@@ -1,155 +1,508 @@
 /**
  * LA RÉFÉRENCE D'UN STICKER (#23141) — ce qu'un message, une scène ou une
- * réaction transporte d'un sticker : jamais l'image, une ADRESSE d'item de pack.
+ * réaction transporte d'un sticker : jamais l'image, l'ADRESSE d'un item.
  *
- * Un pack est un ensemble d'items d'un ÉDITEUR (Meeshy, un tiers, l'utilisateur
- * pour son pack personnel). Mee, Meo, Mee & Meo et chaque dossier du catalogue
- * sont des packs Meeshy comme les autres ; « Instant » (zones de texte) et
- * « duo » (combinable) sont des CAPACITÉS d'item, jamais des familles.
+ * Quatre genres :
+ * - `pack` : un item d'une VERSION publiée d'un pack (Meeshy ou tiers). La
+ *   paire `(pack, rev)` est immuable et son manifeste donne l'empreinte de
+ *   chaque variante : la référence n'en porte aucune.
+ * - `user` : un sticker de la bibliothèque d'un compte, par son identifiant opaque.
+ * - `emoji` : un emoji dessiné par le système, par ses points de code.
+ * - `provider` : un média d'un fournisseur qui garde ses fichiers (KLIPY).
  *
- * Un item est dessiné par UN actif, dans l'un de deux formats (`.lottie` ou
- * `.webp`), adressé par son SHA-256 dans le magasin de Meeshy. Deux packs n'ont
- * aucun actif chez Meeshy : `emoji` (le glyphe du système, clé = ses points de
- * code) et `klipy` (le fournisseur garde ses fichiers).
+ * Ne figurent JAMAIS dans une référence : une empreinte, une URL, un fichier,
+ * un `customer_id`, un mouvement de décoration. La lecture COPIE champ par
+ * champ, et toute autre clé reste dehors.
  *
- * `sha256` FIGE l'item : la passerelle le pose à l'admission depuis son index,
- * jamais le client. Une référence relue de la base sans empreinte, alors que
- * son pack a un actif, est refusée.
- *
- * Miroirs : `packages/MeeshySDK` et `apps/android`, qui rejouent
- * `fixtures/sticker-ref/sticker-ref.vectors.json`.
+ * Miroirs : `packages/MeeshySDK` et `apps/android` rejouent les vecteurs écrits
+ * à la main de `fixtures/sticker-ref/sticker-ref.vectors.json`.
  *
  * @see packages/shared/decisions/2026-12-10-un-sticker-est-une-reference-a-un-item-de-pack-en-deux-formats-23141.md
  */
-import { PACK_LIMITS, PACK_SLUG_PATTERN, STICKER_REFERENCE_PACK_SLUGS } from './content-pack.js';
+import * as z from 'zod/mini';
+
+import { normalizeLanguageForDedup } from '../utils/language-normalize.js';
+import { PACK_LANGUAGES, PACK_LIMITS, PACK_SLUG_PATTERN, STICKER_REFERENCE_PACK_SLUGS } from './content-pack.js';
 import { STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN } from './sticker-pack.js';
 
-export const STICKER_REF_USER_PACK = STICKER_REFERENCE_PACK_SLUGS[0];
-export const STICKER_REF_EMOJI_PACK = STICKER_REFERENCE_PACK_SLUGS[1];
-export const STICKER_REF_KLIPY_PACK = STICKER_REFERENCE_PACK_SLUGS[2];
+type ReferenceNamespace = (typeof STICKER_REFERENCE_PACK_SLUGS)[number];
 
-/** Les slugs que la référence s'approprie : aucun tiers ne peut publier un pack sous ces noms. */
-export const STICKER_REF_RESERVED_PACKS = STICKER_REFERENCE_PACK_SLUGS;
+export const STICKER_REF_KINDS = ['pack', 'user', 'emoji', 'provider'] as const;
+export type StickerRefKind = (typeof STICKER_REF_KINDS)[number];
 
+/** Les fournisseurs dont un média voyage par référence. Chacun est un slug réservé : son nom ouvre un espace d'identité qu'aucun pack ne prend. */
+export const STICKER_PROVIDERS = ['klipy'] as const satisfies readonly ReferenceNamespace[];
+export type StickerProvider = (typeof STICKER_PROVIDERS)[number];
+
+export const STICKER_PROVIDER_MEDIA = ['gif', 'sticker'] as const;
+export type StickerProviderMedia = (typeof STICKER_PROVIDER_MEDIA)[number];
+
+/** Les bornes d'une référence. Toute longueur de texte se compte en unités UTF-16. */
 export const STICKER_REF_LIMITS = {
+  maxRev: 2_147_483_647,
+  maxPackSlugLength: PACK_LIMITS.maxSlugLength,
   maxKeyLength: 64,
-  maxKlipyKeyLength: 128,
+  maxAltLength: 100,
+  maxSlots: STICKER_PACK_LIMITS.maxZones,
+  /** La borne d'un nom de zone dans un manifeste. */
+  maxSlotNameLength: 32,
+  maxSlotTextLength: STICKER_PACK_LIMITS.maxTextLength,
+  userIdLength: 32,
   maxEmojiCodePoints: 16,
-  userKeyLength: 32,
+  maxProviderSlugLength: 128,
+  maxProviderTitleLength: 140,
+  maxProviderEdge: 4096,
 } as const;
 
-export type StickerRef = {
+/** Un item d'une version publiée d'un pack. `lang` : la variante que l'expéditeur a vue ; `slots` : les textes de ses zones. */
+export type PackStickerRef = {
+  readonly kind: 'pack';
   readonly pack: string;
+  readonly rev: number;
   readonly key: string;
-  readonly sha256?: string;
+  readonly alt: string;
+  readonly lang?: string;
   readonly slots?: Readonly<Record<string, string>>;
 };
 
-export type StickerRefParseOptions = {
-  /** `true` pour une référence relue de la base ou servie : son empreinte doit y être. */
-  readonly requireDigest: boolean;
+/** Un sticker de la bibliothèque d'un compte (fait main, clavier, autre app). */
+export type UserStickerRef = { readonly kind: 'user'; readonly id: string; readonly alt: string };
+
+/** Un emoji, dessiné par le système. */
+export type EmojiStickerRef = { readonly kind: 'emoji'; readonly key: string };
+
+/** Un média d'un fournisseur qui garde ses fichiers : chaque destinataire le résout lui-même. */
+export type ProviderMediaRef = {
+  readonly kind: 'provider';
+  readonly provider: StickerProvider;
+  readonly media: StickerProviderMedia;
+  readonly slug: string;
+  readonly title: string;
+  readonly width: number;
+  readonly height: number;
 };
 
-const SHA256 = /^[0-9a-f]{64}$/i;
-const ITEM_KEY = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
-const KLIPY_KEY = /^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?$/;
-const USER_KEY = /^[0-9a-f]{32}$/;
-const EMOJI_KEY = /^[0-9a-f]{1,6}(?:-[0-9a-f]{1,6})*$/;
-const MAX_CODE_POINT = 0x10ffff;
+export type StickerRef = PackStickerRef | UserStickerRef | EmojiStickerRef | ProviderMediaRef;
 
-/** Le pack a-t-il un actif dans le magasin adressé de Meeshy — et donc une empreinte obligatoire ? */
-export const stickerRefHasStoredAsset = (pack: string): boolean =>
-  pack !== STICKER_REF_EMOJI_PACK && pack !== STICKER_REF_KLIPY_PACK;
+const L = STICKER_REF_LIMITS;
 
-const packAcceptsSlots = (pack: string): boolean => stickerRefHasStoredAsset(pack);
+// ── Les textes ─────────────────────────────────────────────────────────
 
-const codePointsOfEmojiKey = (key: string): readonly number[] | null => {
-  if (!EMOJI_KEY.test(key)) return null;
-  const points = key.split('-').map((hex) => Number.parseInt(hex, 16));
-  if (points.length > STICKER_REF_LIMITS.maxEmojiCodePoints) return null;
-  return points.every((point) => point <= MAX_CODE_POINT) ? points : null;
-};
+type CodePointRange = readonly [number, number];
 
-/** La clé d'un emoji : ses points de code en hexadécimal minuscule, séparés par « - ». `null` si rien ne peut en faire une clé. */
-export function emojiStickerKey(glyph: string): string | null {
-  const points = Array.from(glyph).map((char) => char.codePointAt(0) ?? 0);
-  if (points.length === 0 || points.length > STICKER_REF_LIMITS.maxEmojiCodePoints) return null;
-  return points.map((point) => point.toString(16)).join('-');
-}
+const inRanges = (ranges: readonly CodePointRange[], point: number): boolean =>
+  ranges.some(([from, to]) => point >= from && point <= to);
 
-/** Le glyphe qu'une clé d'emoji désigne, ou `null` si la clé n'en est pas une. */
-export function emojiGlyphFromStickerKey(key: string): string | null {
-  const points = codePointsOfEmojiKey(key);
-  return points === null ? null : String.fromCodePoint(...points);
-}
+/** Les points de code d'un texte ; une demi-paire de substitution isolée y reste telle quelle. */
+const codePointsOf = (text: string): readonly number[] => Array.from(text, (char) => char.codePointAt(0) ?? 0);
 
-const isPackSlug = (value: string): boolean => value.length <= PACK_LIMITS.maxSlugLength && PACK_SLUG_PATTERN.test(value);
-
-const isItemKey = (pack: string, key: string): boolean => {
-  if (pack === STICKER_REF_EMOJI_PACK) return codePointsOfEmojiKey(key) !== null;
-  if (pack === STICKER_REF_USER_PACK) return USER_KEY.test(key);
-  if (pack === STICKER_REF_KLIPY_PACK) return key.length <= STICKER_REF_LIMITS.maxKlipyKeyLength && KLIPY_KEY.test(key);
-  return key.length <= STICKER_REF_LIMITS.maxKeyLength && ITEM_KEY.test(key) && !key.includes('..');
-};
-
-type Parsed<T> = { readonly ok: true; readonly value?: T } | { readonly ok: false };
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-
-function parseDigest(value: unknown): Parsed<string> {
-  if (value === undefined) return { ok: true };
-  if (typeof value !== 'string' || !SHA256.test(value)) return { ok: false };
-  return { ok: true, value: value.toLowerCase() };
-}
+/** Ce qu'aucun texte d'une référence ne porte : contrôles C0 et C1, séparateurs de ligne et de paragraphe, formatage bidirectionnel, demi-paires de substitution. */
+const TEXT_FORBIDDEN: readonly CodePointRange[] = [
+  [0x0000, 0x001f],
+  [0x007f, 0x009f],
+  [0x061c, 0x061c],
+  [0x200e, 0x200f],
+  [0x2028, 0x202e],
+  [0x2066, 0x2069],
+  [0xd800, 0xdfff],
+];
 
 /**
- * Les textes des zones. Une clé hors forme, une valeur qui n'est pas une
- * chaîne, plus de zones ou un texte plus long que le format d'un pack ne
- * l'admet refusent le sticker : les zones sont nommées par l'item, une clé
- * inconnue ne peut être que forgée. Un texte vide après `trim` est omis.
+ * Ce qui ne montre rien : les espaces d'Unicode, les caractères ignorables par
+ * défaut (sans chasse, liants, sélecteurs, balises, remplisseurs hangûl) et le
+ * blanc braille. Un texte peut en porter ; un texte fait seulement d'eux est blanc.
  */
-function parseSlots(value: unknown): Parsed<Readonly<Record<string, string>>> {
-  if (value === undefined) return { ok: true };
-  if (!isPlainObject(value)) return { ok: false };
-  const entries = Object.entries(value);
-  if (entries.length > STICKER_PACK_LIMITS.maxZones) return { ok: false };
-  const wellFormed = entries.every(
-    ([slot, text]) => STICKER_SLOT_PATTERN.test(slot) && typeof text === 'string' && text.trim().length <= STICKER_PACK_LIMITS.maxTextLength,
+const TEXT_BLANK: readonly CodePointRange[] = [
+  [0x0020, 0x0020],
+  [0x00a0, 0x00a0],
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x115f, 0x1160],
+  [0x1680, 0x1680],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x2000, 0x200d],
+  [0x202f, 0x202f],
+  [0x205f, 0x2065],
+  [0x206a, 0x206f],
+  [0x2800, 0x2800],
+  [0x3000, 0x3000],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfff8],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
+];
+
+const FLAG_BASE = 0x1f3f4;
+const FLAG_TAGS: readonly CodePointRange[] = [[0xe0020, 0xe007e]];
+const CANCEL_TAG = 0xe007f;
+
+type TagScan = 'text' | 'flag' | 'tags' | 'stray';
+
+const scanTag = (state: TagScan, point: number): TagScan => {
+  if (state === 'stray') return 'stray';
+  if (inRanges(FLAG_TAGS, point)) return state === 'flag' || state === 'tags' ? 'tags' : 'stray';
+  if (point === CANCEL_TAG) return state === 'tags' ? 'text' : 'stray';
+  if (state === 'tags') return 'stray';
+  return point === FLAG_BASE ? 'flag' : 'text';
+};
+
+/**
+ * Une balise ne sert qu'à un drapeau de subdivision : U+1F3F4, une ou plusieurs
+ * balises, puis U+E007F. Ailleurs, elle cacherait du texte que personne ne voit.
+ */
+const tagsOnlyInFlags = (points: readonly number[]): boolean => {
+  const end = points.reduce(scanTag, 'text');
+  return end === 'text' || end === 'flag';
+};
+
+const isBlank = (text: string): boolean => codePointsOf(text).every((point) => inRanges(TEXT_BLANK, point));
+
+const isText = (max: number) => (text: string): boolean => {
+  if (text.length > max) return false;
+  const points = codePointsOf(text);
+  return points.every((point) => !inRanges(TEXT_FORBIDDEN, point)) && tagsOnlyInFlags(points);
+};
+
+const isFilledText = (max: number) => (text: string): boolean => isText(max)(text) && !isBlank(text);
+
+// ── La clé d'un emoji ──────────────────────────────────────────────────
+
+/** Ce qui peut ouvrir ou composer une clé d'emoji. */
+const EMOJI_SCALARS: readonly CodePointRange[] = [
+  [0x00a9, 0x00a9],
+  [0x00ae, 0x00ae],
+  [0x203c, 0x203c],
+  [0x2049, 0x2049],
+  [0x2122, 0x2122],
+  [0x2139, 0x2139],
+  [0x2194, 0x2199],
+  [0x21a9, 0x21aa],
+  [0x231a, 0x231b],
+  [0x2328, 0x2328],
+  [0x23cf, 0x23cf],
+  [0x23e9, 0x23f3],
+  [0x23f8, 0x23fa],
+  [0x24c2, 0x24c2],
+  [0x25aa, 0x25ab],
+  [0x25b6, 0x25b6],
+  [0x25c0, 0x25c0],
+  [0x25fb, 0x25fe],
+  [0x2600, 0x27bf],
+  [0x2934, 0x2935],
+  [0x2b05, 0x2b07],
+  [0x2b1b, 0x2b1c],
+  [0x2b50, 0x2b50],
+  [0x2b55, 0x2b55],
+  [0x3030, 0x3030],
+  [0x303d, 0x303d],
+  [0x3297, 0x3297],
+  [0x3299, 0x3299],
+  [0x1f000, 0x1fffd],
+];
+
+/** Ce qui compose une clé sans l'ouvrir : liant (ZWJ), touche, sélecteurs de présentation. */
+const EMOJI_COMPONENTS: readonly CodePointRange[] = [
+  [0x200d, 0x200d],
+  [0x20e3, 0x20e3],
+  [0xfe0e, 0xfe0f],
+];
+
+/** Ce que l'identité d'un emoji ignore : avec ou sans sélecteur, c'est le même emoji. */
+const PRESENTATION_SELECTORS: readonly CodePointRange[] = [[0xfe0e, 0xfe0f]];
+
+/** Un chiffre, « # » ou « * » : ils n'entrent dans une clé que fermés par la touche. */
+const KEYCAP_BASES: readonly CodePointRange[] = [
+  [0x0023, 0x0023],
+  [0x002a, 0x002a],
+  [0x0030, 0x0039],
+];
+
+const ZERO_WIDTH_JOINER = 0x200d;
+const EMOJI_PRESENTATION = 0xfe0f;
+const COMBINING_KEYCAP = 0x20e3;
+
+const HEX_CODE_POINT = '[1-9a-f][0-9a-f]{0,5}';
+const EMOJI_KEY_PATTERN = new RegExp(`^${HEX_CODE_POINT}(?:-${HEX_CODE_POINT}){0,${L.maxEmojiCodePoints - 1}}$`);
+
+const closesKeycap = (points: readonly number[], index: number): boolean =>
+  points[index + 1] === COMBINING_KEYCAP || (points[index + 1] === EMOJI_PRESENTATION && points[index + 2] === COMBINING_KEYCAP);
+
+const isEmojiSequence = (points: readonly number[]): boolean =>
+  points.length > 0 &&
+  points.length <= L.maxEmojiCodePoints &&
+  points[points.length - 1] !== ZERO_WIDTH_JOINER &&
+  tagsOnlyInFlags(points) &&
+  points.every(
+    (point, index) =>
+      inRanges(EMOJI_SCALARS, point) ||
+      (inRanges(KEYCAP_BASES, point) && closesKeycap(points, index)) ||
+      (index > 0 && inRanges(EMOJI_COMPONENTS, point)) ||
+      inRanges(FLAG_TAGS, point) ||
+      point === CANCEL_TAG,
   );
-  if (!wellFormed) return { ok: false };
-  const kept = entries.flatMap(([slot, text]) => {
-    const trimmed = String(text).trim();
-    return trimmed.length > 0 ? [[slot, trimmed] as const] : [];
-  });
-  return kept.length === 0 ? { ok: true } : { ok: true, value: Object.fromEntries(kept) };
+
+/** La clé d'un emoji : ses points de code en hexadécimal minuscule, sans zéro de tête, joints par « - ». `null` si le texte n'est pas un emoji. */
+export function emojiStickerKey(glyph: string): string | null {
+  if (glyph.length > L.maxEmojiCodePoints * 2) return null;
+  const points = codePointsOf(glyph);
+  return isEmojiSequence(points) ? points.map((point) => point.toString(16)).join('-') : null;
 }
 
+/** Le glyphe d'une clé d'emoji, ou `null` si la clé n'en désigne aucun. */
+export function emojiGlyphFromStickerKey(key: string): string | null {
+  if (!EMOJI_KEY_PATTERN.test(key)) return null;
+  const points = key.split('-').map((hex) => Number.parseInt(hex, 16));
+  return isEmojiSequence(points) ? String.fromCodePoint(...points) : null;
+}
+
+// ── La lecture ─────────────────────────────────────────────────────────
+
+/** Une clé d'item : lettres, chiffres, « . », « _ » et « - », bornée par une lettre ou un chiffre, sans « .. ». Jamais un chemin. */
+const ITEM_KEY_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+const LANGUAGE_PATTERN = /^[a-z]{2,3}$/;
+const USER_ID_PATTERN = new RegExp(`^[0-9a-f]{${L.userIdLength}}$`);
+const PROVIDER_SLUG_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+const isReferenceNamespace = (slug: string): boolean => (STICKER_REFERENCE_PACK_SLUGS as readonly string[]).includes(slug);
+
+const isPackSlug = (slug: string): boolean =>
+  slug.length <= L.maxPackSlugLength && PACK_SLUG_PATTERN.test(slug) && !isReferenceNamespace(slug);
+
+const isItemKey = (key: string): boolean => key.length <= L.maxKeyLength && ITEM_KEY_PATTERN.test(key) && !key.includes('..');
+
+const isSlotName = (name: string): boolean => name.length <= L.maxSlotNameLength && STICKER_SLOT_PATTERN.test(name);
+
+const isProviderSlug = (slug: string): boolean => slug.length <= L.maxProviderSlugLength && PROVIDER_SLUG_PATTERN.test(slug);
+
+const string = (predicate: (value: string) => boolean) => z.string().check(z.refine(predicate));
+const int = (min: number, max: number) => z.int().check(z.minimum(min), z.maximum(max));
+
+const packRefSchema = z.object({
+  kind: z.literal('pack'),
+  pack: string(isPackSlug),
+  rev: int(1, L.maxRev),
+  key: string(isItemKey),
+  alt: string(isFilledText(L.maxAltLength)),
+  lang: z.optional(z.nullable(string((lang) => LANGUAGE_PATTERN.test(lang)))),
+  slots: z.optional(z.unknown()),
+});
+
+const stickerRefSchema = z.discriminatedUnion('kind', [
+  packRefSchema,
+  z.object({ kind: z.literal('user'), id: string((id) => USER_ID_PATTERN.test(id)), alt: string(isFilledText(L.maxAltLength)) }),
+  z.object({ kind: z.literal('emoji'), key: string((key) => emojiGlyphFromStickerKey(key) !== null) }),
+  z.object({
+    kind: z.literal('provider'),
+    provider: z.enum(STICKER_PROVIDERS),
+    media: z.enum(STICKER_PROVIDER_MEDIA),
+    slug: string(isProviderSlug),
+    title: string(isText(L.maxProviderTitleLength)),
+    width: int(1, L.maxProviderEdge),
+    height: int(1, L.maxProviderEdge),
+  }),
+]);
+
+type ParsedStickerRef = z.infer<typeof stickerRefSchema>;
+
+/** Un objet nu : ni tableau, ni instance de classe, ni prototype emprunté. */
+const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> => {
+  if (typeof value !== 'object' || value === null) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+type SlotsReading = { readonly valid: true; readonly slots?: Readonly<Record<string, string>> } | { readonly valid: false };
+
+const isSlotEntry = (entry: [string, unknown]): entry is [string, string] =>
+  isSlotName(entry[0]) && typeof entry[1] === 'string' && isFilledText(L.maxSlotTextLength)(entry[1]);
+
 /**
- * Lit une référence de sticker venue du fil ou de la base. Rend `null` dès
- * qu'une borne est franchie ; ne garde que `pack`, `key`, `sha256` et `slots`,
- * copiés champ par champ — rien de ce qui voyage « à côté » ne passe.
+ * Les zones se lisent clé par clé, hors de `z.record`, qui écarte en silence
+ * une clé `__proto__` : la référence serait acceptée ici et refusée par les
+ * miroirs Swift et Kotlin.
  */
-export function parseStickerRef(input: unknown, options: StickerRefParseOptions): StickerRef | null {
+const readSlots = (value: unknown): SlotsReading => {
+  if (value === undefined || value === null) return { valid: true };
+  if (!isPlainObject(value)) return { valid: false };
+  const entries = Object.entries(value);
+  const slots = entries.filter(isSlotEntry);
+  if (entries.length > L.maxSlots || slots.length !== entries.length) return { valid: false };
+  return slots.length === 0 ? { valid: true } : { valid: true, slots: Object.fromEntries(slots) };
+};
+
+const copyStickerRef = (parsed: ParsedStickerRef): StickerRef | null => {
+  switch (parsed.kind) {
+    case 'pack': {
+      const reading = readSlots(parsed.slots);
+      if (!reading.valid) return null;
+      return {
+        kind: 'pack',
+        pack: parsed.pack,
+        rev: parsed.rev,
+        key: parsed.key,
+        alt: parsed.alt,
+        ...(parsed.lang === null || parsed.lang === undefined ? {} : { lang: parsed.lang }),
+        ...(reading.slots === undefined ? {} : { slots: reading.slots }),
+      };
+    }
+    case 'user':
+      return { kind: 'user', id: parsed.id, alt: parsed.alt };
+    case 'emoji':
+      return { kind: 'emoji', key: parsed.key };
+    case 'provider':
+      return {
+        kind: 'provider',
+        provider: parsed.provider,
+        media: parsed.media,
+        slug: parsed.slug,
+        title: parsed.title,
+        width: parsed.width,
+        height: parsed.height,
+      };
+  }
+};
+
+/**
+ * Lit une référence reçue (fil, base, charge déchiffrée) et en rend une COPIE
+ * champ par champ, ou `null`. `null` et `{}` valent absent pour `lang` et
+ * `slots`. Une entrée qui n'est pas un objet nu n'est pas une référence.
+ */
+export function readStickerRef(input: unknown): StickerRef | null {
   if (!isPlainObject(input)) return null;
-  const { pack, key } = input;
-  if (typeof pack !== 'string' || typeof key !== 'string') return null;
-  if (!isPackSlug(pack) || !isItemKey(pack, key)) return null;
+  const parsed = stickerRefSchema.safeParse(input);
+  return parsed.success ? copyStickerRef(parsed.data) : null;
+}
 
-  const hasAsset = stickerRefHasStoredAsset(pack);
-  const digest = parseDigest(input['sha256']);
-  const slots = parseSlots(input['slots']);
-  if (!digest.ok || !slots.ok) return null;
-  if (slots.value !== undefined && !packAcceptsSlots(pack)) return null;
+// ── La variante servie à un lecteur ────────────────────────────────────
 
-  const sha256 = hasAsset ? digest.value : undefined;
-  if (hasAsset && options.requireDigest && sha256 === undefined) return null;
-  if (pack === STICKER_REF_USER_PACK && sha256 !== undefined && !sha256.startsWith(key)) return null;
+/** La langue de la variante d'un item dont le dessin ne dépend pas de la langue. */
+export const STICKER_VARIANT_ANY_LANGUAGE = '*';
 
-  return {
-    pack,
-    key,
-    ...(sha256 !== undefined ? { sha256 } : {}),
-    ...(slots.value !== undefined ? { slots: slots.value } : {}),
-  };
+export type StickerVariantQuery<V extends { readonly lang: string }> = {
+  readonly variants: readonly V[];
+  /** Les langues du lecteur, dans l'ordre de son prisme. */
+  readonly prism: readonly string[];
+  /** La `lang` de la référence : la variante que l'expéditeur a vue. */
+  readonly senderLang?: string | null;
+};
+
+const servableLanguage = (code: string | null | undefined): readonly string[] => {
+  const language = code ? normalizeLanguageForDedup(code) : '';
+  return language === '' || language === STICKER_VARIANT_ANY_LANGUAGE ? [] : [language];
+};
+
+/**
+ * La variante servie à un lecteur, par la règle du Prisme : la première langue
+ * de son prisme que l'item sert, sinon la langue de l'expéditeur, sinon la
+ * variante `*`, sinon rien. Jamais « la première variante trouvée ». Les
+ * langues se comparent en forme canonique.
+ */
+export function resolveStickerVariant<V extends { readonly lang: string }>({ variants, prism, senderLang }: StickerVariantQuery<V>): V | null {
+  const inLanguage = (language: string): V | undefined =>
+    variants.find((variant) => variant.lang !== STICKER_VARIANT_ANY_LANGUAGE && normalizeLanguageForDedup(variant.lang) === language);
+  const served = [...prism, senderLang]
+    .flatMap(servableLanguage)
+    .reduce<V | undefined>((found, language) => found ?? inLanguage(language), undefined);
+  return served ?? variants.find((variant) => variant.lang === STICKER_VARIANT_ANY_LANGUAGE) ?? null;
+}
+
+// ── Le texte recopié dans le message ───────────────────────────────────
+
+/** Les textes des zones se joignent dans l'ordre des zones de l'item. */
+export const STICKER_ZONE_TEXT_SEPARATOR = '\n';
+
+/** Ce que le texte d'un message lit de l'item cité : l'ordre de ses zones et ses titres par langue. */
+export type StickerTextItem = {
+  readonly zones?: readonly { readonly slot: string }[];
+  readonly titles: Readonly<Record<string, string>>;
+};
+
+/** `lang` : la langue du titre servi ; `null` quand le texte vient de l'expéditeur (zones, description). */
+export type StickerMessageText = { readonly text: string; readonly lang: string | null };
+
+export type StickerMessageTextSource = {
+  readonly ref: StickerRef;
+  /** L'item de `(pack, rev, key)` dans le manifeste de sa version. */
+  readonly item?: StickerTextItem | null;
+  /** La description d'un Genmoji, lue dans la bibliothèque. */
+  readonly description?: string | null;
+  readonly senderLang: string;
+};
+
+const ownText = (record: Readonly<Record<string, string>> | undefined, key: string): string | undefined =>
+  record !== undefined && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+
+const isFilled = (text: string | null | undefined): text is string =>
+  text !== null && text !== undefined && !isBlank(text);
+
+const titleIn = (item: StickerTextItem, language: string): StickerMessageText | null => {
+  const title = ownText(item.titles, language);
+  return isFilled(title) ? { text: title, lang: language } : null;
+};
+
+/** Le titre dans la langue de l'expéditeur, sinon dans les langues d'un pack, dans leur ordre. */
+const packMessageText = (ref: PackStickerRef, item: StickerTextItem, senderLang: string): StickerMessageText | null => {
+  const zoneTexts = (item.zones ?? []).map((zone) => ownText(ref.slots, zone.slot)).filter(isFilled);
+  if (zoneTexts.length > 0) return { text: zoneTexts.join(STICKER_ZONE_TEXT_SEPARATOR), lang: null };
+  return [normalizeLanguageForDedup(senderLang), ...PACK_LANGUAGES].reduce<StickerMessageText | null>(
+    (found, language) => found ?? titleIn(item, language),
+    null,
+  );
+};
+
+/**
+ * Le texte qu'un message sticker recopie dans `content` (hors E2EE) : les
+ * textes des zones dans l'ordre des zones, sinon la description d'un Genmoji,
+ * sinon le titre de l'item dans la langue de l'expéditeur (à défaut, dans les
+ * langues d'un pack, dans leur ordre). Rien pour un emoji
+ * ni pour un média de fournisseur. Il sert au Prisme, à la recherche, à la
+ * notification, au signalement et au libellé d'accessibilité.
+ */
+export function stickerMessageText({ ref, item, description, senderLang }: StickerMessageTextSource): StickerMessageText | null {
+  switch (ref.kind) {
+    case 'pack':
+      return item ? packMessageText(ref, item, senderLang) : null;
+    case 'user':
+      return isFilled(description) ? { text: description, lang: null } : null;
+    case 'emoji':
+    case 'provider':
+      return null;
+  }
+}
+
+// ── L'identité d'un item ───────────────────────────────────────────────
+
+const USER_NAMESPACE = 'user' satisfies ReferenceNamespace;
+const EMOJI_NAMESPACE = 'emoji' satisfies ReferenceNamespace;
+
+const emojiIdentity = (key: string): string =>
+  key
+    .split('-')
+    .filter((hex) => !inRanges(PRESENTATION_SELECTORS, Number.parseInt(hex, 16)))
+    .join('-');
+
+/**
+ * L'identité stable d'un ITEM, pour les favoris, les récents et la recherche :
+ * `<pack>/<clé>`, `user/<id>`, `emoji/<clé>` ou `<fournisseur>/<média>/<slug>`.
+ * La version, la variante, les textes et, pour un emoji, ses sélecteurs de
+ * présentation n'en font pas partie. Aucun pack ne
+ * prend un slug réservé et aucune clé ne porte « / » : deux items n'ont jamais
+ * la même identité.
+ */
+export function stickerRefIdentity(ref: StickerRef): string {
+  switch (ref.kind) {
+    case 'pack':
+      return `${ref.pack}/${ref.key}`;
+    case 'user':
+      return `${USER_NAMESPACE}/${ref.id}`;
+    case 'emoji':
+      return `${EMOJI_NAMESPACE}/${emojiIdentity(ref.key)}`;
+    case 'provider':
+      return `${ref.provider}/${ref.media}/${ref.slug}`;
+  }
 }
