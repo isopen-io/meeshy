@@ -80,6 +80,28 @@ final class MeeshyFileShelfTests: XCTestCase {
         XCTAssertNotNil(again, "remettre une copie ne vide pas le cache")
     }
 
+    func test_handOver_refusesADestinationThatLeavesItsFolder_andDeletesNothing() async throws {
+        let shelf = shelf()
+        await shelf.keep(try file("contrat"), address: "/a/1", mimeType: "application/pdf", owner: "me")
+        let folder = root.appendingPathComponent("out", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let neighbour = root.appendingPathComponent("voisin.txt")
+        try Data("reste".utf8).write(to: neighbour)
+
+        for name in ["..", ".", ""] {
+            let copy = await shelf.handOver(["/a/1"], mimeType: "application/pdf", owner: "me",
+                                            to: folder.appendingPathComponent(name))
+            XCTAssertNil(copy, "« \(name) » ne désigne pas un fichier du dossier remis")
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: neighbour.path), "rien hors du dossier remis ne s'efface")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    func test_sourceFileName_isReducedToALeaf_neverAPath() {
+        XCTAssertEqual(ComposerFileCopier.safeName("../../Library/x.pdf"), "x.pdf")
+        XCTAssertEqual(ComposerFileCopier.safeName(".."), "fichier")
+    }
+
     func test_purgeKept_forgetsEveryKeptDocument() async throws {
         let shelf = shelf()
         await shelf.keep(try file("contrat"), address: "/a/1", mimeType: "application/pdf", owner: "me")

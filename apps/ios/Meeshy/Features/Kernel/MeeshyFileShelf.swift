@@ -52,7 +52,8 @@ nonisolated struct MeeshyFileShelf: KeptFilesPurging {
 
     /// Copie le fichier déjà sur l'appareil vers `destination` (son dossier créé) ; `nil` s'il n'y est pas.
     func handOver(_ addresses: [String], mimeType: String, owner: String?, to destination: URL) async -> URL? {
-        guard let cached = await localCopy(of: addresses, mimeType: mimeType, owner: owner) else { return nil }
+        guard Self.staysInItsFolder(destination),
+              let cached = await localCopy(of: addresses, mimeType: mimeType, owner: owner) else { return nil }
         let manager = FileManager.default
         do {
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -62,6 +63,16 @@ nonisolated struct MeeshyFileShelf: KeptFilesPurging {
         } catch {
             return nil
         }
+    }
+
+    /// Une destination remise nomme un FICHIER de son dossier : jamais « . », « .. » ni un nom vide, qui
+    /// feraient effacer puis écraser le dossier lui-même ou son parent.
+    static func staysInItsFolder(_ destination: URL) -> Bool {
+        let leaf = destination.lastPathComponent
+        guard destination.isFileURL, !destination.hasDirectoryPath,
+              !leaf.isEmpty, leaf != ".", leaf != "..", !leaf.contains("/") else { return false }
+        let folder = destination.deletingLastPathComponent().standardizedFileURL.path
+        return destination.standardizedFileURL.deletingLastPathComponent().path == folder
     }
 
     /// Les caches médias du SDK se vident par `CacheCoordinator.reset()` ; seul le disque `files` est à l'app.

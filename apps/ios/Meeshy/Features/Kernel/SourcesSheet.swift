@@ -326,7 +326,7 @@ nonisolated enum SourceFiles {
         let safeKey = key?.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: keySeparator, with: "_")
         let folder = directory.appendingPathComponent(safeKey.map { $0 + keySeparator + unique } ?? unique, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
+        return folder.appendingPathComponent(ComposerFileCopier.safeName(name.replacingOccurrences(of: "/", with: "_")))
     }
 
     /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée. Un fichier
