@@ -16,6 +16,8 @@ nonisolated public enum StickerInstantPrefill {
 
     /// `battery` : le niveau entre 0 et 1, négatif quand il est inconnu (le
     /// simulateur, la surveillance coupée).
+    /// `@MainActor` : `seasonName` lit `Bundle.module`, isolé au `MainActor` (SE-0466).
+    @MainActor
     public static func values(at date: Date, calendar: Calendar, locale: Locale,
                               battery: Float?, device: String?, place: String?) -> StickerInstantValues {
         let month = calendar.component(.month, from: date)
@@ -40,6 +42,7 @@ nonisolated public enum StickerInstantPrefill {
         }
     }
 
+    @MainActor
     public static func seasonName(_ season: Season) -> String {
         switch season {
         case .winter: String(localized: "sticker.instant.season.winter", defaultValue: "Hiver", bundle: .module)
