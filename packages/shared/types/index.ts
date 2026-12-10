@@ -60,11 +60,10 @@ export * from './playback-qoe.js';
 // Le point de départ du Jeu servi à l'administration (#17363, #20617)
 export * from './game-baseline.js';
 
-// Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker`
+// Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker` ; sa référence de pack (#23141) : un item de pack, jamais une image
 export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
-// La référence d'un sticker (#23141) : un item de pack, jamais une image
 export * from './sticker-ref.js';
 export * from './sticker-pack-asset.js';
 
@@ -616,7 +615,6 @@ export interface ConversationLink {
   readonly creator?: LinkCreatorInfo;
   readonly stats?: ConversationLinkStats;
 }
-
 
 /**
  * Modes d'authentification
