@@ -114,14 +114,8 @@ extension StickerPickerView {
         .scrollDismissesKeyboard(.interactively)
         // Changer de puce repart du début : une liste qu'on découvre ne garde pas l'offset d'une autre.
         .id(displayedChip)
-        // La recherche FLOTTE en tête (#23181) : la liste défile dessous. Hors de l'identité de la puce, le
-        // champ garde sa saisie et son focus quand la puce change.
         .safeAreaInset(edge: .top, spacing: 0) {
-            StickerFlatSearchField(query: $searchQuery,
-                                   prompt: displayedChip == .gif ? StickerGifShelf.searchPrompt : nil)
-                .padding(.horizontal, MeeshySpacing.xl)
-                .padding(.vertical, MeeshySpacing.sm)
-                .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
+            StickerFlatFloatingSearch(query: $searchQuery, isGif: displayedChip == .gif)
         }
         // Et sans filtre : celui d'une puce ne restreint pas en silence la suivante, que la puce soit
         // touchée ici ou dans la rangée du panneau.
@@ -241,5 +235,19 @@ extension StickerPickerView {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return true }
         return tabTitle(onglet).range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+}
+
+/// **La recherche FLOTTANTE** (#23181) : posée en `safeAreaInset` au-dessus de la liste, qui défile dessous, et
+/// hors de l'identité de la puce — le champ garde sa saisie et son focus quand la puce change.
+struct StickerFlatFloatingSearch: View {
+    @Binding var query: String
+    let isGif: Bool
+
+    var body: some View {
+        StickerFlatSearchField(query: $query, prompt: isGif ? StickerGifShelf.searchPrompt : nil)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.vertical, MeeshySpacing.sm)
+            .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
     }
 }
