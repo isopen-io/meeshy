@@ -127,6 +127,9 @@ public struct StickerFlatHost {
     public let suggested: [StickerShelfItem]
     /// Le mot du texte qui a appelé « Suggérés », tel qu'écrit.
     public let suggestedWord: String?
+    /// « Suggérés » vient du texte en cours : la vue s'ouvre sur lui. Le moment (#23125) le remplit aussi
+    /// quand le texte n'appelle rien, sans prendre la place de Récents.
+    public let suggestedFromText: Bool
     /// L'identifiant (`StickerShelfItem.id`) du sticker que la barre a mis en avant.
     public let highlighted: String?
     /// Le sticker de la barre est le plus récent : la vue s'ouvre sur Récents.
@@ -134,10 +137,12 @@ public struct StickerFlatHost {
     public let accent: Color
 
     public init(chip: StickerFlatChip? = nil, suggested: [StickerShelfItem] = [], suggestedWord: String? = nil,
-                highlighted: String? = nil, fromRecent: Bool = false, accent: Color) {
+                suggestedFromText: Bool = false, highlighted: String? = nil, fromRecent: Bool = false,
+                accent: Color) {
         self.chip = chip
         self.suggested = suggested
         self.suggestedWord = suggestedWord
+        self.suggestedFromText = suggestedFromText
         self.highlighted = highlighted
         self.fromRecent = fromRecent
         self.accent = accent

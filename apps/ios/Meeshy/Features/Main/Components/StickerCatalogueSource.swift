@@ -15,6 +15,9 @@ nonisolated struct StickerCatalogueSource: Sendable {
     /// Les stickers offerts, dans l'ordre du catalogue.
     let offered: [StickerCatalogueEntry]
     let offeredIds: Set<String>
+    /// Les stickers offerts qui savent QUAND ils sont justes (#23125), dans l'ordre du catalogue : le moment
+    /// ne relit qu'eux.
+    let faced: [StickerCatalogueEntry]
     /// Les séries qui ont au moins un sticker offert, dans l'ordre de la feuille.
     let packs: [StickerCataloguePack]
     /// Les humeurs qui ont au moins un sticker offert, dans l'ordre du catalogue.
@@ -32,6 +35,7 @@ nonisolated struct StickerCatalogueSource: Sendable {
         self.index = index
         self.offered = offered
         self.offeredIds = Set(offered.map(\.id))
+        self.faced = offered.filter { $0.moment != nil }
         self.packs = StickerCataloguePack.offered(for: offered)
         self.moods = index.moods.filter { moodsPresent.contains($0) }
         self.document = index.document(for: StickerCatalogueLanguages.language(for: language))
