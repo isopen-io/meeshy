@@ -77,12 +77,20 @@ public nonisolated enum MeeshyAddPanelRule {
         hasVerb
     }
 
-    /// Sous la rangée d'onglets : la part de la zone de l'indicateur d'accueil
-    /// que le panneau recouvre, plus au moins la MOITIÉ d'une puce — les puces
-    /// ne touchent plus l'indicateur (#23181). En feuille, rien n'est recouvert
-    /// et seule la demi-puce reste.
+    /// La part de l'espace d'origine que garde la marge sous les onglets : la
+    /// rangée redescend de 40 % vers le bord bas (#23181).
+    public static let tabRowLowering: CGFloat = 0.6
+
+    /// Sous la rangée d'onglets : `tabRowLowering` de la part de la zone de
+    /// l'indicateur d'accueil que le panneau recouvre, plus au moins la MOITIÉ
+    /// d'une puce, jamais moins de `MeeshySpacing.xsPlus` (#23181). Sous la
+    /// barre (34 pt recouverts, puce compacte de 28 pt) : 28,8 pt, la cible
+    /// tactile (débord `verticalSlack` de 8 pt) finissant à 20,8 pt, au-dessus
+    /// de l'indicateur (sommet vers 13 pt). En feuille, rien n'est recouvert :
+    /// 8,4 pt.
     public static func tabRowBottomInset(chipHeight: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
-        max(0, safeAreaBottom) + max(MeeshySpacing.xsPlus, chipHeight / 2)
+        max(MeeshySpacing.xsPlus,
+            tabRowLowering * (max(0, safeAreaBottom) + max(MeeshySpacing.xsPlus, chipHeight / 2)))
     }
 
     /// Ce que le panneau recouvre RÉELLEMENT de la zone de l'indicateur : sous la

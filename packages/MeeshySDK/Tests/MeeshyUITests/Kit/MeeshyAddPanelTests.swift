@@ -226,13 +226,22 @@ struct MeeshyAddPanelTests {
 
     // MARK: - La géographie : les onglets au-dessus de l'indicateur, les filtres qui flottent (#23181)
 
-    @Test("sous les onglets : la zone de l'indicateur recouverte, plus au moins la moitié d'une puce")
+    @Test("sous les onglets : 60 % de la zone recouverte plus la demi-puce, jamais moins de xsPlus, la cible au-dessus de l'indicateur")
     func tabRowBottomInset_clearsTheHomeIndicator() {
         let chip = MeeshyChipRowSize.compact.height
-        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: chip, safeAreaBottom: 0) == chip / 2)
-        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: chip, safeAreaBottom: 34) == 34 + chip / 2)
-        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: 8, safeAreaBottom: 0) == MeeshySpacing.xsPlus)
-        #expect(MeeshyAddPanelRule.tabRowBottomInset(chipHeight: 8, safeAreaBottom: 34) == 34 + MeeshySpacing.xsPlus)
+        let inset = { (chipHeight: CGFloat, safe: CGFloat) in
+            MeeshyAddPanelRule.tabRowBottomInset(chipHeight: chipHeight, safeAreaBottom: safe)
+        }
+        #expect(MeeshyAddPanelRule.tabRowLowering == 0.6)
+        #expect(abs(inset(chip, 34) - 28.8) < 0.001)
+        #expect(abs(inset(chip, 0) - 8.4) < 0.001)
+        #expect(abs(inset(chip, 34) - 0.6 * (34 + chip / 2)) < 0.001)
+        #expect(abs(inset(chip, 0) - 0.6 * chip / 2) < 0.001)
+        #expect(abs(inset(8, 34) - 0.6 * (34 + MeeshySpacing.xsPlus)) < 0.001)
+        #expect(inset(8, 0) == MeeshySpacing.xsPlus)
+        #expect(inset(0, -10) == MeeshySpacing.xsPlus)
+        let homeIndicatorTop: CGFloat = 13
+        #expect(inset(chip, 34) - MeeshyChipRowSize.compact.verticalSlack > homeIndicatorTop)
     }
 
     @Test("ce que le panneau recouvre de la zone de l'indicateur : rien en feuille, toute la zone sous la barre")
