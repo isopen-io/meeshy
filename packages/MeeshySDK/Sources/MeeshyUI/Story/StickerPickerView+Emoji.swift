@@ -2,55 +2,11 @@ import SwiftUI
 import PhotosUI
 import MeeshySDK
 
-// MARK: - L'onglet EMOJI et l'onglet « Mes stickers »
+// MARK: - « Mes stickers »
 
-/// Les deux onglets qui existaient AVANT la palette (#4579) — déplacés tels
-/// quels, pour que le lot qui ajoute trois constructions ne change rien à ce
-/// qui marchait.
+/// La construction qui existait AVANT la palette (#4579). L'emoji a quitté la
+/// vue Stickers : il a son onglet dans le panneau d'ajout (#23116).
 extension StickerPickerView {
-
-    // MARK: - Emoji
-
-    // `emojiTab`, `categoryTabs` et `filteredEmojis` sont partis au #5012 : le
-    // ruban de catégories est devenu une liste de sections, et `selectedCategory`
-    // n'a plus d'état à porter. Les laisser aurait donné trois vues qui compilent
-    // et que personne ne monte — une vue sans consommateur n'a aucun site où
-    // rougir (leçon 483).
-
-    /// La grille d'UNE catégorie — sans défilement propre depuis #5012 : les
-    /// huit catégories sont des sections d'une seule liste verticale.
-    func emojiGrid(_ category: StickerCategory) -> some View {
-        Group {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7),
-                      spacing: 8) {
-                ForEach(category.emojis, id: \.self) { emoji in
-                    Button {
-                        // **Poser, c'est se souvenir**. L'onglet
-                        // RÉCENTS n'a pas d'autre source : il ne devine pas ce
-                        // qu'on a posé, on le lui dit ici, au seul endroit qui
-                        // le sait.
-                        usage.noteUse(.emoji(emoji))
-                        onStickerSelected(emoji)
-                        HapticFeedback.medium()
-                    } label: {
-                        Text(emoji)
-                            .font(.system(size: 30))
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)  // cf. note des onglets
-                    .stickerFavoriteMenu(.emoji(emoji), usage: usage)
-                    .accessibilityLabel(String(localized: "story.sticker.a11y",
-                                               defaultValue: "Autocollant \(emoji)",
-                                               bundle: .module))
-                    .accessibilityIdentifier(StickerAccessibilityID.emoji(emoji))
-                }
-            }
-            // **Plus de marge horizontale ICI** : la feuille est
-            // plate, et c'est son défilement qui pose les 20 points. Une marge
-            // de grille s'y ajoutait pour en faire 32, et la rangée d'emoji y
-            // perdait une colonne entière.
-        }
-    }
 
     // MARK: - « Mes stickers »
 
@@ -203,54 +159,5 @@ struct LibraryStickerThumbnail: View {
         }
         .frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-// MARK: - Sticker Category
-
-public enum StickerCategory: String, CaseIterable {
-    case smileys, animals, food, activities, travel, objects, symbols, flags
-
-    public var icon: String {
-        switch self {
-        case .smileys: return "\u{1F600}"
-        case .animals: return "\u{1F43E}"
-        case .food: return "\u{1F354}"
-        case .activities: return "\u{26BD}"
-        case .travel: return "\u{2708}\u{FE0F}"
-        case .objects: return "\u{1F4A1}"
-        case .symbols: return "\u{2764}\u{FE0F}"
-        case .flags: return "\u{1F3F3}\u{FE0F}"
-        }
-    }
-
-    public var emojis: [String] {
-        switch self {
-        case .smileys:
-            return ["\u{1F600}", "\u{1F602}", "\u{1F60D}", "\u{1F60E}", "\u{1F61C}", "\u{1F60A}", "\u{1F609}",
-                    "\u{1F622}", "\u{1F621}", "\u{1F633}", "\u{1F914}", "\u{1F92F}", "\u{1F970}", "\u{1F973}",
-                    "\u{1F60B}", "\u{1F92D}", "\u{1F971}", "\u{1F976}", "\u{1F975}", "\u{1F47B}", "\u{1F4A9}"]
-        case .animals:
-            return ["\u{1F436}", "\u{1F431}", "\u{1F43B}", "\u{1F98A}", "\u{1F981}", "\u{1F42F}", "\u{1F984}",
-                    "\u{1F40D}", "\u{1F41D}", "\u{1F98B}", "\u{1F427}", "\u{1F989}", "\u{1F99C}", "\u{1F433}"]
-        case .food:
-            return ["\u{1F355}", "\u{1F354}", "\u{1F32E}", "\u{1F363}", "\u{1F370}", "\u{1F369}", "\u{1F366}",
-                    "\u{2615}", "\u{1F377}", "\u{1F37A}", "\u{1F353}", "\u{1F34E}", "\u{1F34C}", "\u{1F951}"]
-        case .activities:
-            return ["\u{26BD}", "\u{1F3C0}", "\u{1F3C8}", "\u{26BE}", "\u{1F3BE}", "\u{1F3B1}", "\u{1F3AE}",
-                    "\u{1F3B5}", "\u{1F3B8}", "\u{1F3A4}", "\u{1F3AC}", "\u{1F3A8}", "\u{1F3AD}", "\u{1F3AA}"]
-        case .travel:
-            return ["\u{2708}\u{FE0F}", "\u{1F680}", "\u{1F3D6}\u{FE0F}", "\u{1F3D4}\u{FE0F}", "\u{1F30D}", "\u{1F5FC}", "\u{1F3E0}",
-                    "\u{1F697}", "\u{1F6B2}", "\u{1F6F3}\u{FE0F}", "\u{26F2}", "\u{1F3A2}", "\u{26FA}", "\u{1F30C}"]
-        case .objects:
-            return ["\u{1F4A1}", "\u{1F4F7}", "\u{1F4F1}", "\u{1F4BB}", "\u{2328}\u{FE0F}", "\u{1F3A7}", "\u{1F50D}",
-                    "\u{1F4DA}", "\u{270F}\u{FE0F}", "\u{1F4E6}", "\u{1F513}", "\u{2699}\u{FE0F}", "\u{1F4CE}", "\u{2702}\u{FE0F}"]
-        case .symbols:
-            return ["\u{2764}\u{FE0F}", "\u{1F525}", "\u{2B50}", "\u{1F4AF}", "\u{26A1}", "\u{1F31F}", "\u{1F4A5}",
-                    "\u{2728}", "\u{1F308}", "\u{1F389}", "\u{1F388}", "\u{1F381}", "\u{1F3C6}", "\u{1F48E}"]
-        case .flags:
-            return ["\u{1F1EB}\u{1F1F7}", "\u{1F1FA}\u{1F1F8}", "\u{1F1EC}\u{1F1E7}", "\u{1F1EA}\u{1F1F8}", "\u{1F1E9}\u{1F1EA}", "\u{1F1EE}\u{1F1F9}", "\u{1F1EF}\u{1F1F5}",
-                    "\u{1F1E7}\u{1F1F7}", "\u{1F1E8}\u{1F1E6}", "\u{1F1E6}\u{1F1FA}", "\u{1F1F0}\u{1F1F7}", "\u{1F1F2}\u{1F1FD}", "\u{1F1EE}\u{1F1F3}", "\u{1F1F7}\u{1F1FA}"]
-        }
     }
 }

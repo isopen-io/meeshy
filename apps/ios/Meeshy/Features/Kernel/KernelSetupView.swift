@@ -19,7 +19,6 @@ struct KernelSetupView: View {
     let onClose: () -> Void
 
     @State private var explaining = false
-    @State private var adding = false
     @State private var applying = false
     @State private var rejection = 0
     @State private var warning: String?
@@ -34,7 +33,6 @@ struct KernelSetupView: View {
         }
         .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: flow.step)
         .sheet(isPresented: $explaining) { KernelSetupInfoSheet(step: flow.step) }
-        .sheet(isPresented: $adding, onDismiss: finish) { KernelAddView(model: model) }
         .task(id: flow.step) { model.startSetupCreation() }
         .task(id: flow.stepNumber) { Self.panelNeed(stepNumber: flow.stepNumber).map { panelNeeds?($0) } }
     }
@@ -123,7 +121,7 @@ struct KernelSetupView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
-            KernelSetupReady(ownCount: flow.appliedOwn, onAdd: { adding = true }, onLater: finish)
+            KernelSetupReady(ownCount: flow.appliedOwn, onOpen: finish)
         case .interrupted:
             KernelSetupInterrupted(onRetry: { model.setupFlow.retry() }, onLater: { finish(); onClose() })
         case .ownCodesPending:

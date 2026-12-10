@@ -274,6 +274,59 @@ final class MediaSaveCoordinator: ObservableObject {
         kernelBatch = KernelKeepBatch(items: items)
     }
 
+    /// **#23117 : des fichiers de l'appareil** — les pièces en attente de la zone (ce que rendent l'app Fichiers et
+    /// la photothèque). Tous prêts ou aucun ; chaque fichier est PROJETÉ en mémoire, jamais recopié, et reste où il
+    /// est (la pièce ne quitte pas la zone).
+    func keepInKernel(localFiles files: [KernelLocalFile]) async {
+        guard !isProcessing, kernelBatch == nil, !files.isEmpty, mayLeave(nil) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        prepareLocal(files)
+    }
+
+    /// **#23117 : un fichier déjà passé par Meeshy**, dont `fetch` pose une copie locale (téléchargée ou lue du
+    /// cache). La copie est lue puis EFFACÉE par `discard` (le fichier, ou son dossier pour qui en pose un), gardée
+    /// ou non : rien ne reste en clair dans `tmp`. Un échec se dit.
+    func keepInKernel(fetching fetch: () async -> KernelLocalFile?,
+                      discard: (URL) -> Void = { FileManager.default.removeItemLogging(at: $0, context: "media-save kernel fetched copy cleanup") }) async {
+        guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        guard let file = await fetch() else {
+            lastOutcome = .failed(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            return
+        }
+        defer { discard(file.url) }
+        prepareLocal([file])
+    }
+
+    private func prepareLocal(_ files: [KernelLocalFile]) {
+        let now = Date()
+        var items: [KernelIncoming] = []
+        for file in files {
+            switch Self.localIncoming(file, at: now) {
+            case .success(let incoming): items.append(incoming)
+            case .failure(let message):
+                lastOutcome = .failed(message)
+                return
+            }
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    private static func localIncoming(_ file: KernelLocalFile, at date: Date) -> KernelPreparation {
+        do {
+            let size = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
+            let data = try Data(contentsOf: file.url, options: .alwaysMapped)
+            return .success(KernelIncoming.fromLocalFile(data, file: file, at: date))
+        } catch {
+            return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+        }
+    }
+
     private static func galleryIncoming(_ asset: RecentMediaAsset, at date: Date) -> KernelPreparation {
         switch asset.payload {
         case .imageData(let data):

@@ -1,0 +1,162 @@
+import SwiftUI
+import MeeshySDK
+
+// MARK: - Les packs que l'hôte sert à la feuille
+
+/// **Ce que l'app injecte pour que la feuille montre ses packs** (#9190).
+///
+/// La feuille ne charge rien et ne décide de rien : la liste vient du magasin
+/// de l'app (cache d'abord), la Boutique est une vue de l'app, et ce que fait
+/// un sticker choisi (l'envoyer, le poser) est la destination de l'hôte.
+/// Sans injection, aucun pack de tiers ni Boutique (loi 4) ; les packs
+/// intégrés restent, installés par défaut.
+public struct StickerPackShelf {
+    public let installed: [StickerPack]?
+    public let onPick: (StickerPack, StickerPackItem) -> Void
+    public let shop: (() -> AnyView)?
+    /// Les stickers d'un pack installé qui complètent la moitié qu'une autre
+    /// personne a laissée ouverte (#22861) : la feuille s'ouvre sur ce pack, et
+    /// les y présente en premier.
+    public let completing: StickerPackComplements?
+
+    public init(installed: [StickerPack]?,
+                onPick: @escaping (StickerPack, StickerPackItem) -> Void,
+                shop: (() -> AnyView)? = nil,
+                completing: StickerPackComplements? = nil) {
+        self.installed = installed
+        self.onPick = onPick
+        self.shop = shop
+        self.completing = completing
+    }
+
+    /// Ce que le pack offre, dans l'ordre : quand ce pack propose le complément
+    /// d'une moitié laissée ouverte, il vient en premier.
+    public func offered(of pack: StickerPack) -> [StickerPackItem] {
+        guard let completing, completing.slug == pack.slug else { return pack.sendableItems }
+        return completing.leading(pack.sendableItems)
+    }
+
+    /// Ce sticker complète la moitié laissée ouverte : il est en tête de son
+    /// pack pour cela, et sa case le signale (#23048).
+    public func completes(_ item: StickerPackItem, of pack: StickerPack) -> Bool {
+        guard let completing, completing.slug == pack.slug else { return false }
+        return completing.keys.contains(item.key)
+    }
+}
+
+public struct StickerPackShelfKey: EnvironmentKey {
+    public static let defaultValue: StickerPackShelf? = nil
+}
+
+extension EnvironmentValues {
+    public var stickerPackShelf: StickerPackShelf? {
+        get { self[StickerPackShelfKey.self] }
+        set { self[StickerPackShelfKey.self] = newValue }
+    }
+}
+
+extension View {
+    public func stickerPackShelfProvided(_ shelf: StickerPackShelf) -> some View {
+        environment(\.stickerPackShelf, shelf)
+    }
+}
+
+// MARK: - Le catalogue que l'hôte sert à la vue
+
+/// **Ce que l'app injecte pour que la vue montre le catalogue Meeshy** (#22810,
+/// #23116) : ses stickers offerts, l'ordre de ses humeurs, et la case de l'hôte.
+///
+/// La vue range les stickers sous leur puce (normal, instant, duo) et leur
+/// humeur, dans SA pile paresseuse — une rangée par enfant, seules celles de
+/// l'écran existent. Elle ne lit ni ne télécharge aucun film : la case est une
+/// vue de l'app, qui prépare l'image et l'envoie. Sans injection, aucun
+/// sticker du catalogue (loi 4).
+public struct StickerCatalogueShelf {
+    public let entries: [StickerCatalogueEntry]
+    public let moodOrder: [String]
+    /// Les `templateId` qui complètent la moitié qu'une autre personne a laissée ouverte.
+    public let completing: [String]
+    public let moodTitle: (String) -> String
+    /// Les identifiants de cases (`StickerShelfItem.id`) que le SENS de la requête appelle, Mee compris (#22958).
+    public let search: (String) -> Set<String>
+    public let cell: (StickerCatalogueEntry, CGFloat) -> AnyView
+
+    public init(entries: [StickerCatalogueEntry], moodOrder: [String], completing: [String] = [],
+                moodTitle: @escaping (String) -> String, search: @escaping (String) -> Set<String>,
+                cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView) {
+        self.entries = entries
+        self.moodOrder = moodOrder
+        self.completing = completing
+        self.moodTitle = moodTitle
+        self.search = search
+        self.cell = cell
+    }
+
+    /// Les stickers qui complètent la moitié qui attend, dans l'ordre de la table.
+    public var complements: [StickerCatalogueEntry] {
+        completing.compactMap { templateId in entries.first { $0.templateId == templateId } }
+    }
+}
+
+public struct StickerCatalogueShelfKey: EnvironmentKey {
+    public static let defaultValue: StickerCatalogueShelf? = nil
+}
+
+extension EnvironmentValues {
+    public var stickerCatalogueShelf: StickerCatalogueShelf? {
+        get { self[StickerCatalogueShelfKey.self] }
+        set { self[StickerCatalogueShelfKey.self] = newValue }
+    }
+}
+
+extension View {
+    public func stickerCatalogueShelfProvided(_ shelf: StickerCatalogueShelf?) -> some View {
+        environment(\.stickerCatalogueShelf, shelf)
+    }
+}
+
+// MARK: - Ce que l'hôte dit à la vue
+
+/// **Ce que l'endroit où la vue s'ouvre lui dit** (#23116, #23097) : la puce que
+/// l'hôte tient lui-même (le panneau d'ajout porte ses puces EN HAUT, la vue
+/// n'en dessine alors aucune), les stickers que le texte appelle et celui qu'il
+/// a mis en avant, et l'accent de l'hôte.
+public struct StickerFlatHost {
+    /// La puce montrée, quand l'hôte dessine la rangée ; `nil` : la vue a la sienne.
+    public let chip: StickerFlatChip?
+    public let suggested: [StickerShelfItem]
+    /// Le mot du texte qui a appelé « Suggérés », tel qu'écrit.
+    public let suggestedWord: String?
+    /// L'identifiant (`StickerShelfItem.id`) du sticker que la barre a mis en avant.
+    public let highlighted: String?
+    /// Le sticker de la barre est le plus récent : la vue s'ouvre sur Récents.
+    public let fromRecent: Bool
+    public let accent: Color
+
+    public init(chip: StickerFlatChip? = nil, suggested: [StickerShelfItem] = [], suggestedWord: String? = nil,
+                highlighted: String? = nil, fromRecent: Bool = false, accent: Color) {
+        self.chip = chip
+        self.suggested = suggested
+        self.suggestedWord = suggestedWord
+        self.highlighted = highlighted
+        self.fromRecent = fromRecent
+        self.accent = accent
+    }
+}
+
+public struct StickerFlatHostKey: EnvironmentKey {
+    public static let defaultValue: StickerFlatHost? = nil
+}
+
+extension EnvironmentValues {
+    public var stickerFlatHost: StickerFlatHost? {
+        get { self[StickerFlatHostKey.self] }
+        set { self[StickerFlatHostKey.self] = newValue }
+    }
+}
+
+extension View {
+    public func stickerFlatHostProvided(_ host: StickerFlatHost?) -> some View {
+        environment(\.stickerFlatHost, host)
+    }
+}

@@ -31,6 +31,12 @@ enum ConversationStickerPayload {
             }
             return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item), original: loaded.outgoingFile)
         case .catalogue(let pick): return Self.catalogue(pick)
+        case .gif(let media):
+            guard let pending = await KlipyGifPayload.pending(for: media) else {
+                FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
+                return nil
+            }
+            return pending
         }
     }
 

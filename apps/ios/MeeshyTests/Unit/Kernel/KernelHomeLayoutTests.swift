@@ -115,14 +115,44 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     // MARK: - K2 · les puces
 
-    func test_chips_planche_allThenTheFourFoldersThenSettings() {
-        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned,
-                       [.all, .category(.image), .category(.video), .category(.document), .category(.audio), .settings])
+    /// #23117 — les dossiers restent, la puce « Tout » liste tout : plus aucune puce qui redouble une carte de dossier.
+    func test_chips_foldersThenAllThenSettings_noFolderChipRepeatsAFolderCard() {
+        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned, [.folders, .all, .settings])
     }
 
-    func test_selection_homeIsAll_anOpenedFolderIsItsChip() {
-        XCTAssertEqual(KernelHomeChip.selected(opened: nil), .all)
-        XCTAssertEqual(KernelHomeChip.selected(opened: .document), .category(.document))
+    func test_home_opensOnTheFolders() {
+        XCTAssertEqual(KernelHomeChip.home, .folders)
+    }
+
+    /// « Tout » : chaque élément des dossiers lisibles, du plus récent au plus ancien, sans perte ni doublon.
+    func test_all_mergesEveryReadableFolder_newestFirst() {
+        let day = { (d: Double) in Date(timeIntervalSince1970: d * 86_400) }
+        let merged = KernelAllItems.merged([[("photo", day(3)), ("photo-2", day(1))], [("pdf", day(2))], []]) { $0.1 }
+        XCTAssertEqual(merged.map(\.0), ["photo", "pdf", "photo-2"])
+    }
+
+    func test_all_listsOnlyReadableFoldersThatInheritTheKernelCode() {
+        let folders = KernelAllItems.folders(readable: { $0 != .audio }, mode: { $0 == .document ? .ownCode : .inherited })
+        XCTAssertEqual(folders, [.image, .video], "un dossier à code propre s'ouvre depuis sa carte, où sa minute se compte")
+    }
+
+    /// Choisir montre l'élément AVANT « Envoyer une copie » ; gérer ouvre la visionneuse.
+    func test_touch_picking_previewsBeforeSendingACopy_browsing_views() {
+        XCTAssertEqual(KernelEntryTouch.resolve(picking: true), .previewToSend)
+        XCTAssertEqual(KernelEntryTouch.resolve(picking: false), .view)
+    }
+
+    func test_homeView_declaresItsSheetsOnce_andNoInertNavigationTitle() throws {
+        let home = try String(contentsOf: Self.kernelFolder.appendingPathComponent("KernelHomeView.swift"), encoding: .utf8)
+        XCTAssertFalse(home.contains(".navigationTitle("), "aucune pile de navigation : le titre est inerte")
+        XCTAssertEqual(home.components(separatedBy: "KernelViewerView(").count - 1, 1, "une seule visionneuse")
+        XCTAssertEqual(home.components(separatedBy: ".modifier(KernelPickExit(").count - 1, 1, "un seul avertissement S7")
+    }
+
+    private static var kernelFolder: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Kernel")
     }
 
     /// Le RENDU, pas la constante : sur un écran étroit et à une taille d'accessibilité, les puces qui filtrent
@@ -130,7 +160,7 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_settingsChip_narrowScreenAtAccessibilitySize_staysEntirelyOnScreen() throws {
         let width: CGFloat = 320
         let screen = RenderedScreen(
-            KernelHomeChipsBar(selected: .all, onOpen: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
+            KernelHomeChipsBar(selected: .folders, onShow: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
             size: CGSize(width: width, height: 400))
 
         let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
@@ -141,7 +171,7 @@ final class KernelHomeLayoutTests: XCTestCase {
     }
 
     /// Le Kernel ouvert entier, à la plus grande taille, à la largeur d'un iPhone : rien ne déborde du panneau —
-    /// ni « Réglages », ni « Ajouter au Kernel » (qui passent l'un sous l'autre avec « Sortir »).
+    /// ni « Réglages », ni « Sortir », sous la phrase qui dit comment ajouter.
     func test_home_largestAccessibilitySize_nothingSpillsOutOfThePanel() async throws {
         let width: CGFloat = 402
         let model = try await Self.openedModel()
@@ -149,12 +179,12 @@ final class KernelHomeLayoutTests: XCTestCase {
                                     size: CGSize(width: width, height: 874))
 
         let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
-        let add = try XCTUnwrap(screen.frame(labeledPrefix: String(localized: "kernel.add")))
+        let exit = try XCTUnwrap(screen.frame(labeledPrefix: KernelHomeCopy.exit))
 
         XCTAssertGreaterThanOrEqual(settings.minX, 0)
         XCTAssertLessThanOrEqual(settings.maxX, width, "Réglages déborde : \(settings)")
-        XCTAssertGreaterThanOrEqual(add.minX, 0, "Ajouter au Kernel déborde : \(add)")
-        XCTAssertLessThanOrEqual(add.maxX, width, "Ajouter au Kernel déborde : \(add)")
+        XCTAssertGreaterThanOrEqual(exit.minX, 0, "Sortir déborde : \(exit)")
+        XCTAssertLessThanOrEqual(exit.maxX, width, "Sortir déborde : \(exit)")
         try Self.keepCapture(of: screen, named: "kernel-k2-ax5")
         screen.dismount()
     }
@@ -283,9 +313,10 @@ final class KernelHomeLayoutTests: XCTestCase {
         }
     }
 
-    func test_opened_tappingAFolderChipOpensIt_tappingAllComesBackHome() {
-        XCTAssertEqual(KernelHomeChip.category(.video).opens, .video)
-        XCTAssertNil(KernelHomeChip.all.opens)
+    func test_chips_onlyFoldersAndAllFilter_settingsIsAnAction() {
+        XCTAssertTrue(KernelHomeChip.folders.filters)
+        XCTAssertTrue(KernelHomeChip.all.filters)
+        XCTAssertFalse(KernelHomeChip.settings.filters)
     }
 
     // MARK: - K2 · les récents

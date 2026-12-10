@@ -12,11 +12,11 @@ import MeeshyUI
 final class StickerAccessibilityIDGuardTests: XCTestCase {
 
     private static let sdkHosts: [(path: String, call: String)] = [
-        ("Story/StickerSheetTabBar.swift", "StickerAccessibilityID.tab("),
+        ("Story/StickerFlatControls.swift", "StickerAccessibilityID.tab("),
         ("Story/StickerPickerView+Mee.swift", "StickerAccessibilityID.mee("),
         ("Story/StickerPickerView+MeeInstants.swift", "StickerAccessibilityID.instant("),
         ("Story/StickerPackCellArtwork.swift", "StickerAccessibilityID.pack("),
-        ("Story/StickerPickerView+Emoji.swift", "StickerAccessibilityID.emoji("),
+        ("Story/StickerPickerView+Vertical.swift", "StickerAccessibilityID.emoji("),
         ("Story/StickerPickerView+Emoji.swift", "StickerAccessibilityID.library("),
     ]
 
