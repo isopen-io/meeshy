@@ -150,6 +150,83 @@ final class StickerFusionRenderingTests: XCTestCase {
         XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .picture(picture))
     }
 
+    // MARK: - La fusion d'un pack de créateur (#22862)
+
+    private static let wholeOfOurs = StickerPackItem(
+        key: "calin-entier", title: "Câlin", emoji: "🤗", kind: .cinematic, mimeType: "image/png",
+        fileUrl: "https://cdn.example/ours/calin-entier.png", width: 512, height: 512)
+
+    private static func ours(whole: StickerPackItem?) -> StickerCombination {
+        StickerCombination(
+            key: "ours.calin", a: "pack.ours.calin-a", b: "pack.ours.calin-b", fusion: "pack.ours.calin-entier",
+            fusionItem: whole)
+    }
+
+    private func makeCreatorFusion(whole: StickerPackItem? = wholeOfOurs) -> StickerFusion {
+        StickerFusion(
+            combination: Self.ours(whole: whole),
+            authorAId: "alice",
+            authorBId: "bob",
+            authorAName: "Alice",
+            authorBName: "Bob"
+        )
+    }
+
+    /// La table des créateurs sert le sticker entier avec la combinaison : le builder en projette l'image, et
+    /// garde celle de la moitié rattachée au sticker, hors de la grille.
+    func test_build_creatorFusion_carriesTheImageOfTheWholeSticker() throws {
+        let content = build(makeMessage(fusion: makeCreatorFusion()))
+        let sticker = try XCTUnwrap(content.sticker)
+
+        XCTAssertEqual(sticker.templateId, "pack.ours.calin-entier")
+        XCTAssertEqual(sticker.fusion?.whole?.fileUrl, "https://cdn.example/ours/calin-entier.png")
+        XCTAssertEqual(sticker.fusion?.signature, "Alice + Bob")
+        XCTAssertEqual(sticker.picture?.attachmentId, "a1")
+        XCTAssertEqual(content.attachments, .none)
+    }
+
+    func test_build_catalogueFusion_hasNoWholeImage() throws {
+        let sticker = try XCTUnwrap(build(makeMessage(fusion: makeFusion())).sticker)
+
+        XCTAssertNil(sticker.fusion?.whole)
+    }
+
+    func test_fusionWhole_needsAnImageAddress() {
+        let withoutAddress = StickerPackItem(
+            key: "calin-entier", title: "Câlin", emoji: "🤗", kind: .still, mimeType: "image/png",
+            fileUrl: "", width: 512, height: 512)
+
+        XCTAssertNil(BubbleContent.fusionWhole(nil))
+        XCTAssertNil(BubbleContent.fusionWhole(withoutAddress))
+        XCTAssertEqual(BubbleContent.fusionWhole(Self.wholeOfOurs)?.attachmentId, "")
+    }
+
+    /// Le sticker entier d'un créateur a une image : elle se dessine tout de suite, puis son film la remplace
+    /// s'il en a un. Les deux moitiés ne servent pas d'attente.
+    func test_renderSource_creatorFusion_drawsTheWholeStickerThenItsFilm() throws {
+        let sticker = try XCTUnwrap(build(makeMessage(fusion: makeCreatorFusion())).sticker)
+        let whole = try XCTUnwrap(sticker.fusion?.whole)
+
+        XCTAssertEqual(
+            BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false },
+            .filmed(templateId: "pack.ours.calin-entier", picture: whole)
+        )
+        XCTAssertEqual(
+            BubbleSticker.RenderSource.resolve(sticker: sticker, registryKnows: { _ in true }),
+            .filmed(templateId: "pack.ours.calin-entier", picture: whole)
+        )
+    }
+
+    /// Sans son sticker entier, une fusion de créateur n'emprunte ni le film ni l'image d'un autre : la ligne
+    /// montre la moitié qu'elle porte.
+    func test_renderSource_creatorFusionWithoutItsWholeSticker_showsItsOwnHalf() throws {
+        let sticker = try XCTUnwrap(build(makeMessage(fusion: makeCreatorFusion(whole: nil))).sticker)
+        let own = try XCTUnwrap(sticker.picture)
+
+        XCTAssertNil(sticker.fusion?.whole)
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .picture(own))
+    }
+
     // MARK: - La taille (#22875)
 
     func test_displaySide_aFusionIsTheLargestSticker() {

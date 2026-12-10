@@ -45,6 +45,11 @@ public struct StoryComposerSeed {
         /// `attachPastedAudio`, qui crée le sien. Lui en imposer un d'avance
         /// obligerait à réécrire la pose plutôt qu'à l'emprunter.
         case audio(fileURL: URL)
+        /// **Une image posée au PREMIER PLAN** (#23013) — la carte Imager d'un
+        /// message, que « Composer » pose sur la scène en laissant le fond à la
+        /// caméra. Le fichier est nommé `{objectId}.{ext}` : c'est ce nom que
+        /// le canvas relie au bitmap.
+        case foregroundImage(UIImage, fileURL: URL, objectId: String)
         /// **Une story publiée ENTIÈRE** (#9994) — objets, positions, timeline
         /// et sons, chaque média déjà rapatrié en local et détaché de son post
         /// d'origine (`StoryRecomposition`). Seule `scene(_:images:files:)` la
@@ -334,9 +339,7 @@ public extension StoryComposerViewModel {
             mergeRestoredMedia(images: scene.images,
                                videoURLs: scene.videoURLs,
                                audioURLs: scene.audioURLs)
-            for (objectId, fileURL) in scene.videoURLs {
-                loadVideoThumbnail(objectId: objectId, fileURL: fileURL)
-            }
+            scene.videoURLs.forEach { loadVideoThumbnail(objectId: $0.key, fileURL: $0.value) }
             isSeededSession = true
 
         case .audio(let copied)?:
@@ -360,6 +363,8 @@ public extension StoryComposerViewModel {
             hasBackgroundImage = true
             isSeededSession = true
 
+        case .foregroundImage(let bitmap, let fileURL, let objectId)?:
+            if insertForegroundImage(bitmap, fileURL: fileURL, intoSlideId: currentSlide.id, objectId: objectId) != nil { isSeededSession = true }
         case .video(let copied, let objectId)?:
             // AUCUNE écriture disque ici : la copie a été faite UNE fois, à la
             // fabrique de la graine. Ce qui reste est une vérification —

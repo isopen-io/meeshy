@@ -123,6 +123,8 @@ La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT un
 
 Le dépôt de combinaisons par un créateur reste **fermé** tant que la relecture d'un pack ne les montre pas au modérateur (#22935) : approuver un pack publierait une réunion que personne n'a regardée. Le régime est celui du dépôt de films, décrit dans `docs/product/stickers-format-createurs.md`.
 
+Le créateur n'écrit pas ce manifeste à la main. Dans l'éditeur de pack de la boutique (web, « Proposer un pack »), la section « Stickers à deux » ajoute une combinaison et lui fait choisir la première moitié, la seconde et le résultat parmi les stickers qu'il vient de déposer ; l'outil montre « A + B = résultat » par leurs images, nomme la combinaison lui-même, et dit chaque refus du tableau ci-dessous sur la combinaison en cause, avant l'envoi. La section n'apparaît que là où le dépôt de combinaisons est ouvert. Détail : `docs/product/stickers-format-createurs.md`, § « L'outil de dépôt ».
+
 ### Ce qui est refusé, et pourquoi
 
 | refus | raison |
@@ -162,7 +164,7 @@ Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moy
 
 Le catalogue a sa page dans la feuille, « Meeshy ». De haut en bas :
 
-1. la **recherche** : un mot ou une humeur, dans la langue du lecteur. Elle traverse toutes les séries. Rien ne part au serveur : l'index se bâtit sur l'appareil, que la conversation soit chiffrée ou non ;
+1. la **recherche** : un mot ou une humeur, dans la langue du lecteur. Elle traverse toutes les séries, et trouve aussi les Mee et les Meo qui répondent au mot (#22958) : on cherche un sens, pas une page. Un Mee trouvé là se redessine par le moteur Mee et part comme depuis son onglet ; hors recherche, la page ne les liste pas, ils ont leur onglet. Rien ne part au serveur : l'index se bâtit sur l'appareil, que la conversation soit chiffrée ou non ;
 2. **« Pour compléter »** : les stickers qui complètent la moitié la plus récente qu'une autre personne a laissée ouverte, dans l'ordre de la table des combinaisons. Quand cette section existe, la feuille s'ouvre sur cette page ;
 3. **« Pour votre message »** : ce que le message en cours d'écriture appelle, huit stickers au plus ;
 4. les **séries** et les **humeurs**, en puces, puis les stickers de la série choisie.
@@ -170,10 +172,29 @@ Le catalogue a sa page dans la feuille, « Meeshy ». De haut en bas :
 Ce que la page règle :
 
 - Le complément choisi part **en réponse** à la moitié qu'il complète, sans autre geste. Une réponse que l'auteur a déjà posée garde la main, et la loi du menu décide comme pour tout geste de réponse.
+- Ce qu'un sticker complète se lit **au moment où il part**, dans son descripteur, pas sur la page où il a été pris (#23048) : la règle est la même pour la page « Meeshy », l'onglet d'un pack de créateur, les Récents et les Favoris du panneau. L'invitation est celle de cet instant : si la moitié a été réunie pendant que la feuille était ouverte, le sticker part sans réponse (#23007).
 - La ligne qui porte le sticker entier **ne cite pas** la moitié qu'elle a absorbée : la citation mènerait à la ligne elle-même. Une moitié complétée de loin garde sa citation.
 - Le **sticker entier** d'un duo ne se choisit pas : il n'existe que par la réunion de ses deux moitiés.
 - Un sticker n'est offert que s'il a son **film** : la case le joue, et l'image qui part est l'image de repos de ce film. Sous « Réduire les animations », la case montre cette image.
 - Les sources : `StickerCatalogueSource`, `StickerCatalogueListing` et `StickerComplementInvitation` (`apps/ios/Meeshy/Features/Main/Components/StickerCatalogueSource.swift`), `StickerComplementReply` (`StickerCataloguePick.swift`).
+
+### Les packs de créateurs dans iOS (#22861, #22862)
+
+iOS lit les deux tables de combinaisons et les réunit en une : celle du catalogue Meeshy d'abord, puis celle des packs publiés, que la passerelle sert aux comptes inscrits. À clé ou à paire égale, la combinaison du catalogue tient. Les deux se gardent sur l'appareil : une conversation s'ouvre avec ses fusions déjà en place, et la table relue arrive ensuite.
+
+- **La fusion d'un créateur se montre sans posséder son pack.** La table apporte le sticker entier avec la combinaison (`fusionItem`) : son image, et son film s'il en a un. La ligne dessine l'image tout de suite, puis le film la remplace. Une combinaison servie sans son sticker entier n'est pas jouée : les deux moitiés restent deux stickers, comme chez un client plus ancien.
+- **Un sticker de pack joue son film**, dans la feuille comme dans le fil. Le film est nommé par l'empreinte de ses octets : iOS le télécharge une fois, vérifie l'empreinte entière, et le garde. Un film altéré ne se joue pas ; le sticker reste son image. Seul le film d'un pack **publié** se lit (`GET /api/v1/pack-assets/<empreinte>.lottie`). Sous « Réduire les animations », l'image reste.
+- **La feuille s'ouvre où attend le complément.** Si un sticker du catalogue complète la moitié ouverte, la page « Meeshy » passe devant. Sinon, la feuille s'ouvre sur le premier pack installé qui porte un complément, et ce pack présente ses compléments en premier. Leur case porte le signe des stickers à deux, le même que sur la page « Meeshy » (`StickerPairSign`), et le lecteur d'écran dit « Complète le sticker reçu ».
+- **Le complément d'un pack part en réponse à sa moitié** (#23048), comme celui du catalogue : la réunion tient même si d'autres messages se sont glissés entre les deux.
+- **Le complément attend dans un pack qu'on n'a pas** (#23049). Quand ni la page « Meeshy » ni un pack installé ne propose le complément, la feuille le dit en une ligne, en bas : le signe des stickers à deux, « Son complément est dans le pack « Nom » », et « Voir le pack ». Un toucher ouvre la fiche de ce pack au-dessus de la feuille, sans quitter la conversation (#23105) : c'est la fiche de la Boutique de la feuille (`stickerPackShowcase`), « Installer » s'y fait en un geste, et la fiche refermée, la feuille est sur ce pack, compléments en premier, tant qu'on n'a pas choisi un autre onglet entre-temps. Un pack que la Boutique n'a pas encore lu, ou qu'elle ne liste pas, garde l'ancien chemin : la vitrine, comme « Voir le pack » sur la fiche d'un sticker reçu. La ligne ne paraît que là où la feuille mène à la vitrine (la conversation), et pas avant que les packs installés soient connus : elle ne dit jamais « vous ne l'avez pas » sans le savoir. Le nom vient de la Boutique, cache d'abord ; sans nom connu, la ligne dit « un pack que vous n'avez pas ».
+- Ce qui manque encore : la table des créateurs se relit en entier toutes les six heures (#23050).
+- Les sources : `StickerCombinationCenter` (`apps/ios/Meeshy/Features/Main/Services/`), `StickerCombinationStore.creators`, `StickerPackFilmStore` et `StickerFilmSources` (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/`), `StickerPackFilmView` (`packages/MeeshySDK/Sources/MeeshyUI/Story/`).
+
+### Garder un sticker reçu (iOS, #23113)
+
+Un sticker reçu se garde de deux façons : en favori (son identité : emoji, gabarit du catalogue, Mee) ou dans « Mes stickers » (son image, pour ce qu'on ne possède pas). **Les deux suivent la loi de sortie du message qui le porte.** Un sticker flouté, à flamme (à durée ou après lecture) ou à vue unique ne se garde pas : ni par le menu du message, ni par sa fiche. Le favori est refusé lui aussi, bien qu'il ne garde que l'identité du sticker : une flamme ne laisse rien derrière elle. Cette lecture est une décision de la session, à infirmer par le porteur (`apps/ios/decisions/2026-12-09-garder-un-sticker-suit-la-loi-de-sortie-de-son-message.md`).
+
+La fiche d'un sticker ne s'ouvre ni sous un voile ni depuis l'aperçu d'appui long, au toucher comme par VoiceOver. Ouverte sur un flou levé, elle se referme quand le flou revient, et son aperçu sort noir d'une capture quand la bulle sort noire. « Voir le pack » reste offert : il ne garde rien.
 
 ## L'animation
 
@@ -210,4 +231,5 @@ Ces points sont des décisions de produit, portées par l'issue #22876, qui fait
 | la table des packs publiés, servie aux lecteurs | `GET /api/v1/sticker-combinations` (`services/gateway/src/routes/sticker-combinations.ts`, `services/gateway/src/services/packs/stickerPackCombinations.ts`) |
 | la taille en conversation | `packages/shared/utils/sticker-size.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerSize.swift` |
 | ce que le fil iOS pose | `apps/ios/Meeshy/Features/Main/Views/StickerFusionPlacement.swift` |
+| ce qu'iOS lit des packs de créateurs | `StickerCombinationStore.creators`, `StickerPackFilmStore` (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/`), `StickerCombinationCenter` (`apps/ios/Meeshy/Features/Main/Services/`) |
 | les films, dont ceux des fusions | `apps/web/public/stickers/catalogue/films/`, index `films.json` |

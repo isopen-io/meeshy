@@ -76,10 +76,16 @@ struct BubbleSticker: View, Equatable {
         /// Un Instant (#9069) : son film, et le texte saisi redessiné dessus.
         case meeInstant(id: String)
         case template(id: String)
-        /// Un sticker du catalogue Meeshy (`cat.<dossier>.<nom>`, #22856) :
-        /// l'image jointe, puis son film quand il est sur l'appareil. Sans
-        /// image jointe, l'emoji de repli tient la place en attendant.
-        case catalogue(templateId: String, picture: BubbleContent.Sticker.Picture?)
+        /// Un sticker qui peut avoir un FILM : l'image d'abord, puis son film
+        /// quand il est sur l'appareil. Sans image, l'emoji de repli tient la
+        /// place en attendant.
+        ///
+        /// Trois stickers s'y dessinent : un sticker du catalogue Meeshy
+        /// (`cat.<dossier>.<nom>`, #22856) ; un sticker de pack de créateur
+        /// (`pack.<slug>.<clé>`, #22862), dont le film est annoncé par son
+        /// pack ; et le sticker ENTIER d'une fusion de créateur, dont l'image
+        /// vient de la table des combinaisons.
+        case filmed(templateId: String, picture: BubbleContent.Sticker.Picture?)
         case picture(BubbleContent.Sticker.Picture)
         case emoji(String)
 
@@ -91,6 +97,13 @@ struct BubbleSticker: View, Equatable {
                StickerCatalogueTemplate(templateId: id) != nil {
                 return .fusion(templateId: id, halves: halves, ownPicture: usablePicture(of: sticker))
             }
+            // La fusion d'un pack de créateur a une IMAGE, servie avec sa
+            // combinaison : elle se dessine tout de suite, puis laisse la place
+            // à son film si le créateur en a déposé un.
+            if let whole = sticker.fusion?.whole, !whole.fileUrl.isEmpty,
+               let id = sticker.templateId, StickerPackTemplateID.parse(id) != nil {
+                return .filmed(templateId: id, picture: whole)
+            }
             if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
                 return .mee(id: mee.id)
             }
@@ -101,7 +114,14 @@ struct BubbleSticker: View, Equatable {
                 return .template(id: id)
             }
             if let id = sticker.templateId, StickerCatalogueTemplate(templateId: id) != nil {
-                return .catalogue(templateId: id, picture: usablePicture(of: sticker))
+                return .filmed(templateId: id, picture: usablePicture(of: sticker))
+            }
+            // Un sticker de pack de créateur garde son image jointe : sans elle
+            // il suit le chemin ordinaire. Une fusion que ce binaire ne sait
+            // pas montrer n'emprunte pas le film d'un autre sticker.
+            if sticker.fusion == nil, let id = sticker.templateId, StickerPackTemplateID.parse(id) != nil,
+               let picture = usablePicture(of: sticker) {
+                return .filmed(templateId: id, picture: picture)
             }
             // Un sticker EMOJI (sans gabarit) se rend en glyphe natif, jamais
             // par son PNG : le glyphe est net à toute échelle et suit Dynamic

@@ -23,17 +23,19 @@ final class MeeshySpaceTests: XCTestCase {
 
     // MARK: - Les puces
 
-    func test_available_servedGateway_offersEveryChipButKernelWithoutClient() {
-        XCTAssertEqual(MeeshySpaceFilter.available(mediaLibrary: .served, kernelShown: false),
+    func test_available_servedGateway_offersEveryChip() {
+        XCTAssertEqual(MeeshySpaceFilter.available(mediaLibrary: .served),
                        [.scenes, .stories, .reels, .posts, .conversations, .media, .audios, .documents])
     }
 
-    func test_available_kernelShown_endsWithKernel() {
-        XCTAssertEqual(MeeshySpaceFilter.available(mediaLibrary: .unknown, kernelShown: true).last, .kernel)
+    /// La puce Kernel a quitté l'espace : le Kernel est l'onglet « My Kernel » (#23087).
+    func test_spaceFilters_carryNoKernelChip() {
+        XCTAssertFalse(MeeshySpaceFilter.allCases.map(\.rawValue).contains("kernel"))
+        XCTAssertFalse(MeeshySpaceFilter.available(mediaLibrary: .unknown).map(\.source).contains(.kernel))
     }
 
     func test_available_gatewayWithoutMediaLibrary_dropsEverySceneChip() {
-        let chips = MeeshySpaceFilter.available(mediaLibrary: .absent, kernelShown: false)
+        let chips = MeeshySpaceFilter.available(mediaLibrary: .absent)
         XCTAssertEqual(chips, [.conversations, .media, .audios, .documents])
         XCTAssertTrue(chips.allSatisfy { $0.sceneKinds.isEmpty })
     }
@@ -47,7 +49,7 @@ final class MeeshySpaceTests: XCTestCase {
     func test_sceneKinds_scenesReadsTheThreeKinds_eachKindChipReadsItsOwn() {
         XCTAssertEqual(MeeshySpaceFilter.scenes.sceneKinds, [.story, .reel, .post])
         XCTAssertEqual(MeeshySpaceFilter.reels.sceneKinds, [.reel])
-        XCTAssertEqual(MeeshySpaceFilter.kernel.sceneKinds, [])
+        XCTAssertEqual(MeeshySpaceFilter.conversations.sceneKinds, [])
     }
 
     func test_admits_familyChips_filterConversationMediaByMime() {
@@ -61,24 +63,78 @@ final class MeeshySpaceTests: XCTestCase {
 
     func test_searches_onlyConversationChips() {
         XCTAssertFalse(MeeshySpaceFilter.scenes.searchesConversations)
-        XCTAssertFalse(MeeshySpaceFilter.kernel.searchesConversations)
         XCTAssertTrue(MeeshySpaceFilter.audios.searchesConversations)
     }
 
+    // MARK: - Les puces de l'onglet Meeshy : fichiers ET espace, sans doublon (#23087)
+
+    private static let fullSpace = MeeshySpaceFilter.available(mediaLibrary: .served)
+
+    /// Récents (les fichiers passés par Meeshy, sans réseau) ouvre la rangée ; puis l'espace ; puis les types de
+    /// fichier que l'espace ne dit pas déjà. « Sons » et « Documents » des fichiers cèdent à « Audios » et
+    /// « Documents » de l'espace : aucun mot deux fois.
+    func test_chips_filesAndSpace_recentsFirst_noDuplicateLabel() {
+        let chips = ComposerMeeshyChips.served(files: true, space: Self.fullSpace)
+        XCTAssertEqual(chips, [.file(.recents), .space(.scenes), .space(.stories), .space(.reels), .space(.posts),
+                               .space(.conversations), .space(.media), .space(.audios), .space(.documents),
+                               .file(.pdf), .file(.archives)])
+        XCTAssertEqual(Set(chips.map(\.label)).count, chips.count)
+        XCTAssertEqual(Set(chips.map(\.id)).count, chips.count)
+    }
+
+    /// Sans espace (un invité), les fichiers gardent tous leurs types.
+    func test_chips_filesOnly_keepEveryFileType() {
+        XCTAssertEqual(ComposerMeeshyChips.served(files: true, space: []),
+                       ComposerFilesFilter.allCases.map(ComposerMeeshyChip.file))
+    }
+
+    func test_chips_spaceOnly_areTheSpaceChips() {
+        XCTAssertEqual(ComposerMeeshyChips.served(files: false, space: [.conversations, .audios]),
+                       [.space(.conversations), .space(.audios)])
+    }
+
+    /// Un identifiant de puce se relit : « documents » existe des deux côtés, les deux ne se confondent pas.
+    func test_chipId_roundTrips_andDistinguishesFileFromSpace() {
+        let chips = ComposerFilesFilter.allCases.map(ComposerMeeshyChip.file) + MeeshySpaceFilter.allCases.map(ComposerMeeshyChip.space)
+        XCTAssertEqual(chips.compactMap { ComposerMeeshyChip(id: $0.id) }, chips)
+        XCTAssertNotEqual(ComposerMeeshyChip.file(.documents).id, ComposerMeeshyChip.space(.documents).id)
+    }
+
+    func test_shownChip_chosenWhileServed_otherwiseTheFirst() {
+        let chips: [ComposerMeeshyChip] = [.file(.recents), .space(.scenes)]
+        XCTAssertEqual(ComposerMeeshyChips.shown(chosen: nil, among: chips), .file(.recents))
+        XCTAssertEqual(ComposerMeeshyChips.shown(chosen: .space(.scenes), among: chips), .space(.scenes))
+        XCTAssertEqual(ComposerMeeshyChips.shown(chosen: .space(.reels), among: chips), .file(.recents))
+        XCTAssertNil(ComposerMeeshyChips.shown(chosen: nil, among: []))
+    }
+
+    /// La rangée du panneau : les puces servies, la montrée sélectionnée, « Parcourir… » en fin quand les fichiers
+    /// sont servis ; une puce touchée devient la puce choisie, « Parcourir… » ouvre l'app Fichiers.
     @MainActor
-    func test_wiringFilters_selectShownChip_tapChoosesIt() {
-        var chosen: MeeshySpaceFilter?
-        let wiring = ComposerMeeshyWiring(filter: .stories, onFilter: { chosen = $0 }, available: [.conversations, .audios])
-        let filters = wiring.filters
-        XCTAssertEqual(filters.chips.map(\.id), ["conversations", "audios"])
-        XCTAssertEqual(filters.selection, ["conversations"])
-        filters.onChange([], "audios")
-        XCTAssertEqual(chosen, .audios)
+    func test_wiringFilters_selectShownChip_tapChooses_browseOpensFiles() {
+        var chosen: ComposerMeeshyChip?
+        var browsed = 0
+        let wiring = ComposerMeeshyWiring(chosen: nil, onChip: { chosen = $0 }, space: [.conversations, .audios])
+        let filters = wiring.filters(files: true) { browsed += 1 }
+        XCTAssertEqual(filters.chips.map(\.id), ComposerMeeshyChips.served(files: true, space: [.conversations, .audios]).map(\.id)
+                       + [ComposerFilesFilter.browseChipId])
+        XCTAssertEqual(filters.selection, [ComposerMeeshyChip.file(.recents).id])
+        filters.onChange([], ComposerMeeshyChip.space(.audios).id)
+        XCTAssertEqual(chosen, .space(.audios))
+        filters.onChange([], ComposerFilesFilter.browseChipId)
+        XCTAssertEqual(browsed, 1)
+        XCTAssertEqual(chosen, .space(.audios))
     }
 
     @MainActor
-    func test_drawerSelection_opensOnScenes() {
-        XCTAssertEqual(ComposerDrawerSelection().meeshyFilter, .scenes)
+    func test_wiringFilters_spaceOnly_noBrowseChip() {
+        let wiring = ComposerMeeshyWiring(chosen: nil, onChip: { _ in }, space: [.conversations])
+        XCTAssertEqual(wiring.filters(files: false) {}.chips.map(\.id), [ComposerMeeshyChip.space(.conversations).id])
+    }
+
+    @MainActor
+    func test_drawerSelection_opensOnTheFirstServedChip() {
+        XCTAssertNil(ComposerDrawerSelection().meeshyChip)
     }
 
     // MARK: - Les sections par scène

@@ -67,7 +67,7 @@ extension UniversalComposerBar {
             recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
                 linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
             gallery: .bar(index: gallery, selection: $drawerSelection),
-            files: .bar(offer: offer, model: recentMediaHolder.files, selection: $drawerSelection, onIngest: onIngest, onInteraction: onAnyInteraction),
+            files: .bar(offer: offer, model: recentMediaHolder.files, onIngest: onIngest, onInteraction: onAnyInteraction),
             meeshy: .bar(offer: offer, selection: $drawerSelection),
             contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest)
         )
@@ -155,7 +155,7 @@ extension UniversalComposerBar {
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
             emoji: showEmoji,
-            sticker: resolvedStickerDrawer != nil
+            sticker: resolvedStickerDrawer != nil, kernel: drawerPages?.serves(.kernel) == true && KernelEntryAvailability.isAvailable()
         )
     }
 
@@ -164,11 +164,11 @@ extension UniversalComposerBar {
         switch tab {
         case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibraryKeepingRecentSelection() }
         case .gallery: return { onPhotoLibrary?() }
-        case .files: return { onFilePicker?() }
+        case .meeshy: return { onFilePicker?() }
         case .contact: return { onContactPicker?() }
         case .poll: return { onPollRequest?() }
         case .location: return { onLocationRequest?() }
-        case .recents, .stickers, .emoji, .meeshy: return {}
+        case .recents, .stickers, .emoji, .kernel: return {}
         }
     }
 

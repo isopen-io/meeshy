@@ -225,7 +225,9 @@ final class ComposerTrailingSlotTests: XCTestCase {
 
     func test_laRangee_poseSesBoutonsParLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
-        XCTAssertTrue(layout.contains("ComposerTrailingSlot.items("), "la rangée lit la place du sticker dans la règle testée")
+        let send = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"))
+        XCTAssertTrue(layout.contains("items: trailingItems") && send.contains("ComposerTrailingSlot.items("),
+                      "la rangée lit la place du sticker dans la règle testée")
         XCTAssertTrue(layout.contains(".task(id: stickerKey)"), "la clé du recalcul porte l'offre et les récents")
         XCTAssertEqual(layout.components(separatedBy: "stickerSuggestion").count - 1, 1,
                        "la suggestion se lit UNE fois par passe de la rangée")

@@ -347,7 +347,7 @@ Décision du porteur du 2026-12-08 : la passerelle sert les clés pour qu'elles 
 - `routes/integrations.ts` : `CLIENT_INTEGRATIONS` est la table UNIQUE, avec un service par ligne et une variable d'environnement par plateforme (`ios`, `web`, `android`). La réponse ET son schéma se dérivent de la table : chaque service y figure toujours, à `null` quand il n'est pas configuré. **Ajouter un service = une ligne + son témoin**, jamais une nouvelle route.
 - La plateforme se lit sur `X-Meeshy-Platform`, puis `X-App-Platform`. Une plateforme inconnue, ou une clé hors de `^[A-Za-z0-9_-]{16,128}$`, donnent `null`. La réponse est `private, no-store`, avec `Vary` sur les deux en-têtes. Jamais la clé d'une autre plateforme.
 - Une variable ajoutée se déclare dans `docker-compose.{prod,staging,local}.yml` (service passerelle) et dans `.env.staging.template`, puis se pose dans les `.env` des serveurs. Ensuite, régénérer `route-manifest.json` si la table des routes bouge, et les catalogues (`api-endpoints:generate`, `ios-endpoints:generate`, `android-endpoints:generate`).
-- Le relais `routes/gifs.ts` (#22996) est DÉPRÉCIÉ : il ne reçoit plus rien, et il se retire à usage nul avec `KLIPY_API_KEY` (#23011).
+- Le relais `routes/gifs.ts` (#22996) est DÉPRÉCIÉ : il ne reçoit plus rien, et il se retire à usage nul (#23011). Il n'a pas de clé à lui : il lit `KLIPY_WEB_API_KEY` dans `CLIENT_INTEGRATIONS`, le web étant son seul client. **Il n'existe aucune variable `KLIPY_API_KEY`** : une clé de service tiers a toujours une plateforme (décision porteur du 2026-12-09).
 - Décision : `decisions/2026-12-08-la-passerelle-distribue-les-cles-des-services-tiers-elle-ne-relaie-pas-22989.md`.
 
 ## Rate Limiting

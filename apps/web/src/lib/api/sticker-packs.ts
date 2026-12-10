@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 
 import {
   BUILTIN_STICKER_PACKS,
+  CLOSED_STICKER_PACK_SUBMISSION_RULES,
   STICKER_KINDS,
   STICKER_PACK_AUTHOR_MEESHY,
   STICKER_PACK_STATUSES,
@@ -9,6 +10,7 @@ import {
   STICKER_TEXT_WEIGHTS,
   type StickerPackDetail,
   type StickerPackManifest,
+  type StickerPackSubmissionRules,
   type StickerPackSummary,
 } from '@meeshy/shared/types/sticker-pack';
 import * as stickerPacksEndpoints from '@meeshy/shared/api/endpoints/sticker-packs';
@@ -34,6 +36,7 @@ const STICKER_KEYS = packQueryKeys('sticker');
 export const INSTALLED_PACKS_QUERY_KEY = STICKER_KEYS.installed;
 export const PACK_CATALOGUE_QUERY_KEY = STICKER_KEYS.catalogue;
 export const PACK_SUBMISSIONS_QUERY_KEY = ['me', 'sticker-packs', 'submissions'] as const;
+export const PACK_SUBMISSION_RULES_QUERY_KEY = ['me', 'sticker-packs', 'submission-rules'] as const;
 export const packQueryKey = STICKER_KEYS.detail;
 
 /** Cinq minutes : l'utilisateur change ses packs depuis l'écran qui écrit déjà le cache au geste. */
@@ -210,6 +213,20 @@ export async function loadMySubmissions(deps: Deps): Promise<ApiResult<readonly 
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: fixtureSubmissions };
   const result = await deps.transport.request<unknown>({ method: 'GET', path: stickerPacksEndpoints.submissions, ...signalOf(deps) });
   return result.ok ? { ok: true, data: listOf(result.data, decodePackDetail) } : result;
+}
+
+const WireSubmissionRules = z.object({ films: z.boolean(), combinations: z.boolean() });
+
+/**
+ * Ce que le dépôt admet aujourd'hui (#22860) : films, combinaisons. Une passerelle qui ne connaît pas l'adresse,
+ * un réseau absent ou une réponse illisible ferment TOUT : l'éditeur n'offre jamais un contrôle sur une supposition.
+ */
+export async function loadSubmissionRules(deps: Deps): Promise<StickerPackSubmissionRules> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { films: true, combinations: true };
+  const result = await deps.transport.request<unknown>({ method: 'GET', path: stickerPacksEndpoints.submissionsRules, ...signalOf(deps) });
+  if (!result.ok) return CLOSED_STICKER_PACK_SUBMISSION_RULES;
+  const parsed = WireSubmissionRules.safeParse(result.data);
+  return parsed.success ? parsed.data : CLOSED_STICKER_PACK_SUBMISSION_RULES;
 }
 
 /** Une proposition pèse ses images : on laisse au réseau le temps de les monter. */

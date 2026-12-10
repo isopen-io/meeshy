@@ -93,6 +93,12 @@ public protocol StickerFilmIndexProviding: Sendable {
 ///   un échec ne se retente pas avant `filmRetryFloor` : une bulle qui
 ///   repasse à l'écran ne martèle pas le réseau.
 ///
+/// - Le DOSSIER a un plafond (`ceiling`) : au-delà, les films sortent du
+///   moins récemment vu au plus récent, sauf ceux que l'hôte épingle. Tant
+///   que l'hôte n'a pas dit ce qu'il épingle, rien ne sort : un favori ne se
+///   perd pas à une course au lancement. Un film sorti se retélécharge à la
+///   vue suivante.
+///
 /// `Caches/meeshy-sticker-films` : tout s'y retélécharge, et le système peut
 /// le reprendre quand la place manque.
 public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProviding {
@@ -105,10 +111,14 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
     static let indexFileName = "films.json"
     static let maxIndexBytes = 4 * 1024 * 1024
     static let maxFilmBytes = 1024 * 1024
+    /// Ce que le dossier des films du catalogue peut peser.
+    public static let ceiling = StickerFilmCeiling(bytes: 40 * 1024 * 1024)
 
     private let directory: URL
     private let fetcher: any StickerFilmFetching
     private let now: @Sendable () -> Date
+    private var ledger: StickerFilmLedger
+    private var pinning: (any StickerFilmPinning)?
 
     private var index: StickerFilmIndex?
     private var indexDate: Date?
@@ -123,10 +133,14 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
     public init(
         directory: URL = StickerFilmStore.defaultDirectory,
         fetcher: any StickerFilmFetching = StickerFilmHTTPFetcher(),
+        ceiling: StickerFilmCeiling = StickerFilmStore.ceiling,
+        pinning: (any StickerFilmPinning)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.directory = directory
         self.fetcher = fetcher
+        self.ledger = StickerFilmLedger(directory: directory, ceiling: ceiling)
+        self.pinning = pinning
         self.now = now
     }
 
@@ -159,6 +173,12 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
         }
         revalidateIfStale()
         return known
+    }
+
+    /// L'hôte dit ce qui ne sort jamais du dossier : les stickers que
+    /// quelqu'un aime ou vient d'envoyer.
+    public func keep(pinnedBy pinning: any StickerFilmPinning) {
+        self.pinning = pinning
     }
 
     /// Relit l'index sur le réseau ; deux appels simultanés partagent la même
@@ -245,7 +265,10 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
         guard let framesPerSecond = index?.framesPerSecond else { return nil }
         let url = directory.appendingPathComponent(film.fileName)
         let ready = StickerFilmFile(url: url, loopFrom: film.loopFrom, framesPerSecond: framesPerSecond)
-        if isIntact(url, film) { return ready }
+        if isIntact(url, film) {
+            ledger.served(film.fileName, at: now())
+            return ready
+        }
         guard age(of: failures[film.fileName]) >= Self.filmRetryFloor else { return nil }
         guard let data = await download(film), Self.matches(data, digest: film.digest),
               write(data, name: film.fileName) else {
@@ -254,7 +277,25 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
         }
         failures[film.fileName] = nil
         intact.insert(film.fileName)
+        ledger.wrote(film.fileName, bytes: data.count, at: now())
+        await relieve(sparing: film.fileName)
         return ready
+    }
+
+    /// Ramène le dossier sous son plafond. Ne sortent ni les films que l'hôte
+    /// épingle, ni celui qu'on vient d'écrire, ni ceux qu'un téléchargement
+    /// écrit en ce moment.
+    private func relieve(sparing written: String) async {
+        guard let pinning, ledger.isOverCeiling() else { return }
+        let templates = await pinning.pinnedTemplateIds()
+        let announced = index
+        let pinned = templates
+            .compactMap { StickerCatalogueTemplate(templateId: $0) }
+            .reduce(into: Set<String>()) { names, template in
+                names.formUnion(announced?.fileNames(for: template) ?? [])
+            }
+        let leaving = ledger.relieve(keeping: pinned.union(downloads.keys).union([written]))
+        intact.subtract(leaving)
     }
 
     private func isIntact(_ url: URL, _ film: StickerFilmRef) -> Bool {
@@ -263,6 +304,7 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
         guard let data = try? Data(contentsOf: url) else { return false }
         guard Self.matches(data, digest: film.digest) else {
             try? FileManager.default.removeItem(at: url)
+            ledger.removed(film.fileName)
             return false
         }
         intact.insert(film.fileName)
@@ -306,6 +348,7 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
         stale.forEach { name in
             try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
             intact.remove(name)
+            ledger.removed(name)
         }
     }
 }

@@ -69,6 +69,12 @@ struct MeeshyAddPanelTests {
         #expect(!MeeshyAddPanelTab(id: "files", title: "Fichiers").defersMount)
     }
 
+    @Test("seule la rangée d'onglets fait glisser sa sélection ; la rangée de filtres la bascule sur place")
+    func glide_onlyTheTabRow() {
+        #expect(MeeshyAddPanelRule.selectionGlides(row: .tabs))
+        #expect(!MeeshyAddPanelRule.selectionGlides(row: .filters))
+    }
+
     // MARK: - La sélection numérotée
 
     @Test("le numéro d'un choix : la zone de l'hôte d'abord, puis l'ordre du choix")

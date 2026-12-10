@@ -2271,53 +2271,6 @@
         }
       }
     },
-    "meeshySpace.filter.kernel": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kernel"
-          }
-        }
-      }
-    },
     "meeshySpace.filters": {
       "extractionState": "manual",
       "localizations": {
@@ -23320,6 +23273,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolher um contato"
+          }
+        }
+      }
+    },
+    "composer.drawer.tab.myKernel": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Kernel"
           }
         }
       }
@@ -107768,49 +107768,49 @@
         }
       }
     },
-    "composer.a11y.closeAttachPanel": {
+    "composer.a11y.backToKeyboard": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إغلاق لوحة الإضافة"
+            "value": "العودة إلى لوحة المفاتيح"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bereich zum Hinzufügen schließen"
+            "value": "Zurück zur Tastatur"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close the add panel"
+            "value": "Back to the keyboard"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrar el panel para añadir"
+            "value": "Volver al teclado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fermer le panneau d’ajout"
+            "value": "Revenir au clavier"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chiudi il pannello per aggiungere"
+            "value": "Torna alla tastiera"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fechar o painel de adição"
+            "value": "Voltar ao teclado"
           }
         }
       }
@@ -217627,53 +217627,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Busque pelo nome"
-          }
-        }
-      }
-    },
-    "sources.files": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الملفات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateien"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archivos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fichiers"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "File"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arquivos"
           }
         }
       }
@@ -419081,6 +419034,147 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nenhuma publicação contém “%@”"
+          }
+        }
+      }
+    },
+    "message.postIt.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post it"
+          }
+        }
+      }
+    },
+    "sticker.sheet.complement.inPack": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مكمّله موجود في حزمة «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sein Gegenstück ist im Paket „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its other half is in the pack “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su complemento está en el pack «%@»"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son complément est dans le pack « %@ »"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il suo complemento è nel pack «%@»"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O complemento dele está no pack “%@”"
+          }
+        }
+      }
+    },
+    "sticker.sheet.complement.inAPack": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مكمّله موجود في حزمة ليست لديك"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sein Gegenstück ist in einem Paket, das du nicht hast"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its other half is in a pack you don’t have"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su complemento está en un pack que no tienes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son complément est dans un pack que vous n'avez pas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il suo complemento è in un pack che non hai"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O complemento dele está em um pack que você não tem"
           }
         }
       }

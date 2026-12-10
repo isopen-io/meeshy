@@ -29,6 +29,13 @@ struct StickerSheetDestination {
     /// laisserait la composition derrière une couverture.
     var leadsToVitrine = false
     let onChoice: (StickerSheetChoice) -> Void
+
+    /// Le pack à aller chercher pour compléter la moitié qui attend (#23049). Une destination qui ne mène pas
+    /// à la vitrine n'annonce rien : la ligne serait une porte sur rien.
+    func missingComplementPack(for invitation: StickerComplementInvitation?, installed: [StickerPack]?) -> String? {
+        guard leadsToVitrine else { return nil }
+        return invitation?.missingPack(installed: installed)
+    }
 }
 
 /// **Où la feuille est montée.** Présentée, elle pose ses crans et sa poignée ;
@@ -66,6 +73,9 @@ struct MeeshyStickerSheet: View {
     @ObservedObject var packs: StickerPackStore
     /// Ce que l'endroit où la feuille s'ouvre sait (#22810) : le message en cours, la moitié qui attend.
     @Environment(\.stickerCatalogueContext) private var catalogueContext
+    @Environment(\.dismiss) private var dismiss
+    /// La fiche du pack qui porte le complément, au-dessus de la feuille (#23105).
+    @StateObject private var packFiche = PackShowcaseModel()
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
          presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared) {
@@ -79,6 +89,7 @@ struct MeeshyStickerSheet: View {
         let choose = destination.onChoice
         let invitation = catalogueContext?.invitation()
         let draft = catalogueContext?.draft() ?? ""
+        let missingPack = destination.missingComplementPack(for: invitation, installed: packs.installed)
         StickerPickerView(onStickerSelected: { choose(.emoji($0)) },
                           onLibraryStickerSelected: { choose(.library($0)) },
                           onTemplateSelected: { choose(.template($0, slots: $1)) },
@@ -89,21 +100,60 @@ struct MeeshyStickerSheet: View {
             .stickerSheetDieCut(destination.diesCut)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1)) }
+            // Le complément d'une moitié de créateur attend dans SON pack (#22861) : la feuille s'y ouvre.
             .stickerPackShelfProvided(StickerPackShelf(
                 installed: packs.installed,
                 onPick: { choose(.packItem($0, $1)) },
-                shop: { erased(.shop) }
+                shop: { erased(.shop) },
+                completing: invitation?.packComplements(installed: packs.installed)
             ))
-            // Le catalogue Meeshy (#22810) : il s'ouvre en premier quand une moitié de sticker à deux attend
-            // son complément.
-            .stickerCatalogueShelfProvided(StickerCatalogueShelf(opensFirst: invitation != nil) {
+            // Le catalogue Meeshy (#22810) : il s'ouvre en premier quand le complément de la moitié qui attend
+            // est l'un de ses stickers.
+            .stickerCatalogueShelfProvided(StickerCatalogueShelf(opensFirst: invitation?.completesFromTheCatalogue == true) {
                 erased(.catalogue(draft: draft, invitation: invitation))
             })
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
             // puce n'est pas rendue.
             .storyLocationPickerProvided(accentColor: accentColor)
+            // Le complément attend dans un pack que ce lecteur n'a pas (#23049) : une ligne le dit et y mène.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let missingPack {
+                    StickerComplementPackNotice(packName: packName(missingPack)) { open(pack: missingPack) }
+                }
+            }
+            .stickerPackShowcase(packFiche, packs: packs.state.catalogue, pending: packs.state.pending) { pack in
+                Task { await packs.toggle(pack) }
+            }
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
+            // Le nom du pack vient de la Boutique, cache d'abord : elle n'est relue que s'il y a un pack à nommer.
+            .task(id: missingPack) {
+                if missingPack != nil { await packs.loadCatalogue() }
+            }
+            // Les films des packs installés sont connus avec eux (#22862) : une bulle les joue sans redemander
+            // le pack.
+            .task(id: packs.installed?.map(\.slug)) {
+                for pack in packs.installed ?? [] {
+                    await StickerPackFilmStore.shared.note(pack: pack)
+                }
+            }
+    }
+
+    private func packName(_ slug: String) -> String? {
+        packs.state.catalogue?.first { $0.slug == slug }?.name
+    }
+
+    /// La fiche du pack s'ouvre au-dessus de la feuille, sans quitter la conversation (#23105) : le pack
+    /// installé, la fiche refermée, la feuille est sur lui, compléments en premier. Un pack que la Boutique ne
+    /// connaît pas encore garde le chemin de la vitrine unique (#10703).
+    private func open(pack slug: String) {
+        switch StickerComplementPackDoor.opening(slug: slug, shop: packs.state.catalogue) {
+        case .fiche(let slug):
+            packFiche.openDetail(domain: .sticker, slug: slug)
+        case .vitrine(let link):
+            dismiss()
+            DeepLinkRouter.shared.pendingDeepLink = link
+        }
     }
 
     /// Les pages entières que l'app sert à la feuille du SDK.
@@ -124,7 +174,11 @@ struct MeeshyStickerSheet: View {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
         case .catalogue(let draft, let invitation):
-            StickerCataloguePage(draft: draft, invitation: invitation) { destination.onChoice(.catalogue($0)) }
+            StickerCataloguePage(
+                draft: draft, invitation: invitation,
+                onPick: { destination.onChoice(.catalogue($0)) },
+                onPickMee: { destination.onChoice(.mee($0)) }
+            )
         }
     }
 }
@@ -183,5 +237,73 @@ struct StickerPackShopScreen: View {
         .buttonStyle(.plain)
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
+    }
+}
+
+// MARK: - Le complément attend dans un pack qu'on n'a pas (#23049)
+
+/// **Où mène la ligne, et ce qu'elle dit.** Fonctions pures : la vue ne fait que les afficher.
+enum StickerComplementPackDoor {
+    /// Où un toucher de la ligne mène.
+    enum Opening: Equatable {
+        /// La fiche du pack, au-dessus de la feuille : on ne quitte pas la conversation.
+        case fiche(slug: String)
+        /// La vitrine unique, centrée sur ce pack.
+        case vitrine(DeepLink)
+    }
+
+    /// La fiche s'ouvre sur place quand la Boutique connaît ce pack : elle sait alors le montrer et
+    /// l'installer. Tant qu'elle ne l'a pas lu, ou si elle ne le liste pas, la ligne mène à la vitrine.
+    static func opening(slug: String, shop: [StickerPack]?) -> Opening {
+        guard shop?.contains(where: { $0.slug == slug }) == true else { return .vitrine(vitrine(slug: slug)) }
+        return .fiche(slug: slug)
+    }
+
+    /// La vitrine des stickers, centrée sur le pack qui porte le complément.
+    static func vitrine(slug: String) -> DeepLink {
+        .packShop(domain: .sticker, pack: slug)
+    }
+
+    /// « Son complément est dans le pack « Ours » » ; sans nom connu, la ligne le dit sans le nommer.
+    static func line(packName: String?) -> String {
+        guard let name = packName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return String(localized: "sticker.sheet.complement.inAPack",
+                          defaultValue: "Son complément est dans un pack que vous n'avez pas", bundle: .main)
+        }
+        return String(format: String(localized: "sticker.sheet.complement.inPack",
+                                     defaultValue: "Son complément est dans le pack « %@ »", bundle: .main), name)
+    }
+}
+
+/// **La ligne qui mène au pack du complément** (`docs/product/stickers-a-deux.md`). Une moitié de créateur dont
+/// le complément n'est sur aucune page de ce lecteur ne reste pas sans chemin : la ligne porte le signe des
+/// stickers à deux, dit où est le complément, et un toucher ouvre la fiche de ce pack.
+struct StickerComplementPackNotice: View {
+    let packName: String?
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button {
+            HapticFeedback.light()
+            onOpen()
+        } label: {
+            HStack(spacing: MeeshySpacing.sm) {
+                StickerPairSign()
+                Text(StickerComplementPackDoor.line(packName: packName))
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(String(localized: "message.sticker.viewPack", defaultValue: "Voir le pack", bundle: .main))
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                    .foregroundStyle(MeeshyColors.indigo500)
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(.thinMaterial)
+        .accessibilityIdentifier("sticker.sheet.complement.viewPack")
     }
 }

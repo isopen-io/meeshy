@@ -2,12 +2,14 @@
 
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// **Le catalogue tel que CE binaire sait l'offrir (#22810).**
 ///
 /// Le catalogue lu (`StickerSearchIndex`), réduit à ce qui se dessine ici : un dessin du catalogue qui a son FILM
-/// (`StickerFilmIndex`). Un Mee n'y est pas — la feuille a déjà ses pages — et le sticker ENTIER d'un duo non plus :
-/// il n'existe que par la réunion de ses deux moitiés (`docs/product/stickers-a-deux.md`).
+/// (`StickerFilmIndex`). Un Mee n'y est pas OFFERT — la feuille a déjà ses pages — et le sticker ENTIER d'un duo
+/// non plus : il n'existe que par la réunion de ses deux moitiés (`docs/product/stickers-a-deux.md`). La
+/// RECHERCHE, elle, trouve aussi les Mee que ce binaire redessine (#22958) : on cherche un sens, pas une page.
 nonisolated struct StickerCatalogueSource: Sendable {
     let index: StickerSearchIndex
     /// Les stickers offerts, dans l'ordre du catalogue.
@@ -19,8 +21,12 @@ nonisolated struct StickerCatalogueSource: Sendable {
     let moods: [String]
     /// Le document de la langue du lecteur : titres, noms des séries, libellés des humeurs.
     let document: StickerCatalogueLanguageDocument?
+    /// Les Mee que le catalogue range ET que ce binaire redessine, par identifiant d'entrée (#22958). La page ne
+    /// les parcourt pas ; sa recherche les trouve.
+    let mee: [String: MeeSticker]
 
-    init(index: StickerSearchIndex, films: StickerFilmIndex, language: String) {
+    init(index: StickerSearchIndex, films: StickerFilmIndex, language: String,
+         mee: (String) -> MeeSticker? = { MeeStickerCatalog.sticker(forTemplateID: $0) }) {
         let offered = index.entries.filter { Self.offers($0, films: films) }
         let moodsPresent = Set(offered.map(\.mood))
         self.index = index
@@ -29,6 +35,10 @@ nonisolated struct StickerCatalogueSource: Sendable {
         self.packs = StickerCataloguePack.offered(for: offered)
         self.moods = index.moods.filter { moodsPresent.contains($0) }
         self.document = index.document(for: StickerCatalogueLanguages.language(for: language))
+        self.mee = index.entries.reduce(into: [:]) { redrawn, entry in
+            guard entry.render == .mee, let sticker = mee(entry.templateId) else { return }
+            redrawn[entry.id] = sticker
+        }
     }
 
     static func offers(_ entry: StickerCatalogueEntry, films: StickerFilmIndex) -> Bool {
@@ -66,7 +76,8 @@ nonisolated struct StickerCatalogueSource: Sendable {
 /// Trois listes, dans l'ordre où la page les pose :
 /// - `complements` : les stickers qui complètent la moitié qu'une autre personne a laissée ouverte ;
 /// - `suggested` : ceux que le message en cours appelle, par mot, dernier mot et humeur — rien pendant une recherche ;
-/// - `listed` : la réponse à la recherche, ou la série et l'humeur choisies.
+/// - `listed` : la réponse à la recherche, ou la série et l'humeur choisies. La réponse à la recherche porte
+///   aussi, là où la page sait les envoyer, les Mee que ce binaire redessine (#22958).
 nonisolated struct StickerCatalogueListing: Equatable {
 
     nonisolated struct Filter: Equatable {
@@ -96,17 +107,17 @@ nonisolated struct StickerCatalogueListing: Equatable {
         query: String,
         draft: String,
         filter: Filter,
-        completing templateIds: [String]
+        completing templateIds: [String],
+        offersMee: Bool = false
     ) -> StickerCatalogueListing {
         let complements = templateIds
             .compactMap { source.index.entry(templateId: $0) }
             .filter { source.offeredIds.contains($0.id) }
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard wanted.isEmpty else {
-            let found = source.index.search(wanted, options: StickerQueryOptions(limit: searchLimit))
-                .map(\.entry)
-                .filter { source.offeredIds.contains($0.id) }
-            return StickerCatalogueListing(complements: complements, suggested: [], listed: found, isSearching: true)
+            let matches = source.index.search(wanted, options: StickerQueryOptions(limit: searchLimit)).map(\.entry)
+            let answers = Self.found(among: matches, in: source, offersMee: offersMee)
+            return StickerCatalogueListing(complements: complements, suggested: [], listed: answers, isSearching: true)
         }
         let shown = Set(complements.map(\.id))
         let suggested = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -123,6 +134,22 @@ nonisolated struct StickerCatalogueListing: Equatable {
             listed: listed,
             isSearching: false
         )
+    }
+
+    /// Ce que la recherche garde, dans son ordre : les dessins offerts et, là où la page sait les envoyer, les
+    /// Mee que ce binaire redessine (#22958). Un Mee que le catalogue range dans deux séries ne paraît qu'une fois.
+    static func found(
+        among matches: [StickerCatalogueEntry],
+        in source: StickerCatalogueSource,
+        offersMee: Bool
+    ) -> [StickerCatalogueEntry] {
+        matches.reduce(into: (kept: [StickerCatalogueEntry](), mee: Set<String>())) { answers, entry in
+            if source.offeredIds.contains(entry.id) {
+                answers.kept.append(entry)
+            } else if offersMee, let sticker = source.mee[entry.id], answers.mee.insert(sticker.id).inserted {
+                answers.kept.append(entry)
+            }
+        }.kept
     }
 
     /// Une moitié de sticker à deux : elle appelle sa complémentaire, et sa case le signale. Le sticker entier
@@ -180,6 +207,33 @@ nonisolated struct StickerComplementInvitation: Equatable, Sendable {
         let templateIds = combinations.templateIds(completing: awaited.complements)
         guard !templateIds.isEmpty else { return nil }
         return StickerComplementInvitation(messageId: awaited.messageId, templateIds: templateIds)
+    }
+
+    /// Au moins un complément est un sticker du catalogue Meeshy : sa page le propose en premier.
+    var completesFromTheCatalogue: Bool {
+        templateIds.contains { StickerCatalogueTemplate(templateId: $0) != nil }
+    }
+
+    /// Les compléments qu'un pack de créateur INSTALLÉ propose (#22861) : le premier pack, dans l'ordre de la
+    /// table, que ce lecteur possède, et les clés de ses compléments. `nil` quand aucun complément n'est dans
+    /// un pack installé : la feuille n'a alors aucune page à ouvrir pour lui.
+    func packComplements(installed: [StickerPack]?) -> StickerPackComplements? {
+        let named = templateIds.compactMap { StickerPackTemplateID.parse($0) }
+        let owned = Set((installed ?? []).map { $0.slug })
+        guard let slug = named.first(where: { owned.contains($0.slug) })?.slug else { return nil }
+        return StickerPackComplements(slug: slug, keys: named.filter { $0.slug == slug }.map { $0.key })
+    }
+
+    /// Le pack de créateur à aller chercher (#23049) : le premier, dans l'ordre de la table, qui porte un
+    /// complément quand AUCUNE page de ce lecteur n'en propose, ni le catalogue Meeshy ni un pack installé.
+    /// `nil` tant que ses packs installés ne sont pas connus : la feuille ne dit pas « vous ne l'avez pas »
+    /// avant de le savoir.
+    func missingPack(installed: [StickerPack]?) -> String? {
+        guard !completesFromTheCatalogue, let installed else { return nil }
+        let owned = Set(installed.map { $0.slug })
+        let named = templateIds.compactMap { StickerPackTemplateID.parse($0) }
+        guard !named.contains(where: { owned.contains($0.slug) }) else { return nil }
+        return named.first?.slug
     }
 
     /// Les moitiés que la loi lit de ce message POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouvert.

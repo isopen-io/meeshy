@@ -72,12 +72,9 @@ struct KernelHomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible())], spacing: MeeshySpacing.sm) {
-                        ForEach(KernelCategory.allCases) { category in
-                            Button { open(category) } label: {
-                                KernelFolderCard(category: category, count: model.count(of: category))
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        // Entrées construites dans le corps : le `ViewThatFits` du pied ne doit atteindre aucune fermeture de rangée.
+                        let folders = KernelCategory.allCases.map { AsyncRenderRow(id: $0.id, content: folderButton($0)) }
+                        ForEach(folders, content: asyncRenderRowContent)
                     }
                     if !recents.isEmpty { recentsRow }
                 }
@@ -97,6 +94,22 @@ struct KernelHomeView: View {
         .task(id: recentsKey) { await loadRecents() }
     }
 
+    private func folderButton(_ category: KernelCategory) -> some View {
+        Button { open(category) } label: {
+            KernelFolderCard(category: category, count: model.count(of: category))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func recentTile(_ entry: KernelEntry) -> some View {
+        Button { touch(entry) } label: {
+            KernelSealedTile(entry: entry, minimumSide: 0)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+
     private var addButton: some View {
         MeeshyButton(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"), kind: .outline, width: .fill) { adding = true }
     }
@@ -114,14 +127,7 @@ struct KernelHomeView: View {
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xs), count: KernelRecents.limit),
                       spacing: MeeshySpacing.xs) {
-                ForEach(recents) { entry in
-                    Button { touch(entry) } label: {
-                        KernelSealedTile(entry: entry, minimumSide: 0)
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                }
+                ForEach(recents.map { AsyncRenderRow(id: $0.id, content: recentTile($0)) }, content: asyncRenderRowContent)
             }
         }
     }
@@ -308,17 +314,20 @@ struct KernelLockRulesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Text(KernelHomeCopy.rulesTitle).font(.footnote.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            ForEach(KernelLockRules.all, id: \.self) { rule in
-                HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
-                    Circle().fill(rule.tint).frame(width: 10, height: 10).accessibilityHidden(true)
-                    Text(rule.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            // Candidat d'un `ViewThatFits` (`KernelLockRulesFooter`) : les lignes se construisent dans le corps.
+            ForEach(KernelLockRules.all.map { AsyncRenderRow(id: $0, content: line($0)) }, content: asyncRenderRowContent)
         }
         .padding(MeeshySpacing.mdPlus)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
         .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ rule: KernelLockRules) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
+            Circle().fill(rule.tint).frame(width: 10, height: 10).accessibilityHidden(true)
+            Text(rule.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

@@ -82,10 +82,13 @@ public enum StickerSheetPage: Hashable, Identifiable {
     }
 
     /// La page sur laquelle la feuille S'OUVRE, tant que l'auteur n'en a choisi
-    /// aucune : la Recherche, ou le catalogue quand l'hôte l'y appelle — une
-    /// moitié de sticker à deux attend son complément, et il est là.
-    public static func opening(catalogueFirst: Bool) -> StickerSheetPage {
-        catalogueFirst ? .catalogue : .fixed(.search)
+    /// aucune : la Recherche, ou la page où attend le complément d'une moitié
+    /// de sticker à deux — le catalogue quand l'hôte l'y appelle, sinon le pack
+    /// de créateur qui le propose (#22861).
+    public static func opening(catalogueFirst: Bool, completingPack: String? = nil) -> StickerSheetPage {
+        if catalogueFirst { return .catalogue }
+        if let completingPack { return .pack(completingPack) }
+        return .fixed(.search)
     }
 
     // MARK: Le mot et le glyphe d'une page
@@ -140,13 +143,33 @@ public struct StickerPackShelf {
     public let installed: [StickerPack]?
     public let onPick: (StickerPack, StickerPackItem) -> Void
     public let shop: (() -> AnyView)?
+    /// Les stickers d'un pack installé qui complètent la moitié qu'une autre
+    /// personne a laissée ouverte (#22861) : la feuille s'ouvre sur ce pack, et
+    /// les y présente en premier.
+    public let completing: StickerPackComplements?
 
     public init(installed: [StickerPack]?,
                 onPick: @escaping (StickerPack, StickerPackItem) -> Void,
-                shop: (() -> AnyView)? = nil) {
+                shop: (() -> AnyView)? = nil,
+                completing: StickerPackComplements? = nil) {
         self.installed = installed
         self.onPick = onPick
         self.shop = shop
+        self.completing = completing
+    }
+
+    /// Ce que le pack offre, dans l'ordre : quand ce pack propose le complément
+    /// d'une moitié laissée ouverte, il vient en premier.
+    public func offered(of pack: StickerPack) -> [StickerPackItem] {
+        guard let completing, completing.slug == pack.slug else { return pack.sendableItems }
+        return completing.leading(pack.sendableItems)
+    }
+
+    /// Ce sticker complète la moitié laissée ouverte : il est en tête de son
+    /// pack pour cela, et sa case le signale (#23048).
+    public func completes(_ item: StickerPackItem, of pack: StickerPack) -> Bool {
+        guard let completing, completing.slug == pack.slug else { return false }
+        return completing.keys.contains(item.key)
     }
 }
 

@@ -397,7 +397,8 @@ final class ConversationOverlayMenuDeleteWiringTests: XCTestCase {
                 requestDelete: { requests.ids.append($0) },
                 beginEdit: { _ in },
                 export: { _, _ in },
-                compose: { _ in }
+                compose: { _ in },
+                postIt: { _ in }
             )
         )
     }

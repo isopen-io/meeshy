@@ -603,7 +603,17 @@ actor MockKernelService: KernelServiceProviding {
         self.grant = grant
     }
 
-    func status() async throws -> KernelStatus { currentStatus }
+    func status() async throws -> KernelStatus {
+        if statusReadsFail { throw URLError(.notConnectedToInternet) }
+        return currentStatus
+    }
+    /// La relecture de l'état échoue (réseau) tant que ce drapeau tient.
+    private var statusReadsFail = false
+    func failStatusReads(_ failing: Bool = true) { statusReadsFail = failing }
+    func serveStatus(_ status: KernelStatus) { currentStatus = status }
+    /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
+    private var unlockRejection: KernelUnlockFailure?
+    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
     func setupStart(registrationRequest: String) async throws -> String { "reg-response" }
     /// Les origines jointes aux requêtes qui font diffuser `kernel:state`.
     private(set) var origins: [String?] = []
@@ -630,6 +640,10 @@ actor MockKernelService: KernelServiceProviding {
     }
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
         await pass(.unlockFinish)
+        if let rejection = unlockRejection {
+            unlockRejection = nil
+            throw KernelServiceError.wrongCode(rejection)
+        }
         if session != nil, let categoryGrant { return categoryGrant }
         guard let grant else { throw KernelServiceError.server(status: 500) }
         return grant
