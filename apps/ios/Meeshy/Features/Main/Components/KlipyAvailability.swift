@@ -23,6 +23,8 @@ final class KlipyAvailability: ObservableObject {
         self.integrations = integrations
     }
 
+    nonisolated deinit {}
+
     func refresh() async {
         let served = Self.client(for: await integrations.integrations())
         if (served == nil) != (client == nil) { client = served }

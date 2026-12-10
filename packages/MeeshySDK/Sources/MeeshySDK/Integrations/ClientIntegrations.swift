@@ -46,11 +46,11 @@ public protocol ClientIntegrationsProviding: Sendable {
 public actor ClientIntegrationsService: ClientIntegrationsProviding {
     public static let shared = ClientIntegrationsService()
 
-    private let fetch: @Sendable () async throws -> ClientIntegrations
+    private let fetch: @Sendable @concurrent () async throws -> ClientIntegrations
     private var known: ClientIntegrations?
     private var inFlight: Task<ClientIntegrations?, Never>?
 
-    public init(fetch: @escaping @Sendable () async throws -> ClientIntegrations = ClientIntegrationsService.gateway) {
+    public init(fetch: @escaping @Sendable @concurrent () async throws -> ClientIntegrations = ClientIntegrationsService.gateway) {
         self.fetch = fetch
     }
 
@@ -71,7 +71,7 @@ public actor ClientIntegrationsService: ClientIntegrationsProviding {
     }
 
     @Sendable
-    public static func gateway() async throws -> ClientIntegrations {
+    @concurrent public static func gateway() async throws -> ClientIntegrations {
         let response: APIResponse<ClientIntegrations> = try await APIClient.shared.request(IntegrationsEndpoint.root)
         return response.data
     }

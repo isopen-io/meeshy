@@ -89,7 +89,7 @@ struct StickerShopRow: View {
                 Image(systemName: "bag.fill")
                 Text(String(localized: "sticker.flat.shop.more", defaultValue: "Plus de stickers", bundle: .module))
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").imageScale(.small)
+                Image(systemName: "chevron.forward").imageScale(.small)
             }
             .font(MeeshyFont.relative(14, weight: .semibold, design: .rounded))
             .foregroundStyle(accent)
