@@ -31,9 +31,17 @@ struct StickerShelfItemTests {
     @Test("le catalogue suit sa règle, un pack tiers et Mes stickers sont normaux")
     func otherKinds() {
         #expect(StickerShelfItem.catalogue(Self.entry("animes.a", pack: "meeshy-animes", mood: "joie")).kind == .normal)
-        #expect(StickerShelfItem.catalogue(Self.entry("instants.h", pack: "meeshy-instants", mood: "quotidien", instantData: "heure")).kind == .instant)
+        #expect(StickerShelfItem.catalogue(Self.entry("instants.h", pack: "meeshy-instants", mood: "quotidien", instantData: "heure")).kind == .normal,
+                "un dessin du catalogue est figé : il ne capture aucune valeur du moment (#23215)")
         #expect(StickerShelfItem.pack(slug: "tiers", item: Self.packItem).kind == .normal)
         #expect(StickerShelfItem.library(StoryStickerLibraryItem(id: "l", thumbnail: UIImage())).kind == .normal)
+    }
+
+    @Test("une donnée est vivante exactement quand elle remplit un emplacement de Mee")
+    func liveDataAreTheMeeSlots() {
+        for datum in StickerInstantData.allCases {
+            #expect(datum.isLive == (datum.meeSlot != nil), "\(datum.rawValue)")
+        }
     }
 
     @Test("chaque élément a un identifiant distinct, même quand deux sources partagent un nom")

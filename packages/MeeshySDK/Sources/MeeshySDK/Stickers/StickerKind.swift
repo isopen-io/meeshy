@@ -6,8 +6,9 @@ import Foundation
 // (`packages/shared/types/sticker-catalogue.ts`). Le type se CALCULE : le
 // catalogue servi ne change pas de forme.
 
-/// Tout sticker est `normal`, `instant` (il porte une donnée vivante) ou
-/// `duo` (il se combine : une moitié qui, suivie de l'autre, compose la fusion). Mee & Meo ensemble est normal.
+/// Tout sticker est `normal`, `instant` (il capture une valeur du moment, que
+/// le client écrit dans son dessin) ou `duo` (il se combine : une moitié qui,
+/// suivie de l'autre, compose la fusion). Mee & Meo ensemble est normal.
 public enum StickerKind: String, CaseIterable, Hashable, Sendable {
     case normal
     case instant
@@ -26,6 +27,16 @@ public enum StickerInstantData: String, CaseIterable, Hashable, Sendable {
         .heure, .date, .duree, .saison, .meteo, .temperature, .lieu, .distance, .pas,
         .batterie, .appareil, .texte, .reference,
     ]
+
+    /// **Ce qu'un Mee écrit dans son dessin** — ses emplacements heure, lieu,
+    /// météo et message (`STICKER_LIVE_INSTANT_DATA`). Les autres données
+    /// décrivent un dessin figé : elles ne font pas un Instant.
+    public var isLive: Bool {
+        switch self {
+        case .heure, .lieu, .meteo, .texte: true
+        default: false
+        }
+    }
 
     /// Ce que l'appareil sait remplir seul ; le reste (durée, distance de,
     /// message, référence) attend l'auteur.
@@ -61,16 +72,14 @@ public struct StickerInstantValues: Equatable, Sendable {
     }
 }
 
-enum StickerKindPacks {
-    static let instants = "meeshy-instants"
-}
-
 extension StickerCatalogueEntry {
     /// La règle de `stickerKindOf` : duo d'abord, instant ensuite — une moitié
-    /// qui porte aussi une donnée ne vit qu'avec l'autre moitié.
+    /// qui porte aussi une donnée ne vit qu'avec l'autre moitié. Seul un sticker
+    /// REDESSINÉ dont la donnée remplit un emplacement capture le moment ; un
+    /// dessin servi tel quel reste figé, quel que soit son pack (#23215).
     public var stickerKind: StickerKind {
         if duo != nil { return .duo }
-        if instantData != nil || pack == StickerKindPacks.instants { return .instant }
+        if render == .mee, instantDatum?.isLive == true { return .instant }
         return .normal
     }
 
