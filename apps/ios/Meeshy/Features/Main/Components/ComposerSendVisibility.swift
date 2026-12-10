@@ -16,8 +16,12 @@ nonisolated enum ComposerSendVisibility {
         keyboardHeight >= softwareKeyboardFloor
     }
 
-    /// La place à droite du champ, Envoyer retiré tant que le clavier logiciel le remplace.
-    static func visible(_ items: [ComposerTrailingSlot.Item], softwareKeyboardShown: Bool) -> [ComposerTrailingSlot.Item] {
-        items.filter { $0 != .send || shows(hasContent: true, softwareKeyboardShown: softwareKeyboardShown) }
+    /// La place à droite du champ, Envoyer retiré tant que le clavier logiciel le remplace. Le sticker ne
+    /// part que pour laisser sa place à Envoyer (retour porteur) : Envoyer caché, il revient.
+    static func visible(_ items: [ComposerTrailingSlot.Item], softwareKeyboardShown: Bool,
+                        hasSticker: Bool = false) -> [ComposerTrailingSlot.Item] {
+        guard items.contains(.send), !shows(hasContent: true, softwareKeyboardShown: softwareKeyboardShown) else { return items }
+        let kept = items.filter { $0 != .send }
+        return hasSticker && !kept.contains(.sticker) ? kept + [.sticker] : kept
     }
 }

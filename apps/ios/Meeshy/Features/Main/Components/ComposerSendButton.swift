@@ -124,7 +124,8 @@ struct ComposerTrailingActions: View {
 
     var body: some View {
         let shown = ComposerSendVisibility.visible(
-            items, softwareKeyboardShown: ComposerSendVisibility.softwareKeyboardShown(keyboardHeight: keyboard.height))
+            items, softwareKeyboardShown: ComposerSendVisibility.softwareKeyboardShown(keyboardHeight: keyboard.height),
+            hasSticker: sticker != nil)
         Group { actions(shown) }
             .meeshyMotion(.rise, value: shown)
     }
