@@ -6,7 +6,20 @@ import CoreGraphics
 nonisolated enum ComposerBarMetrics {
     static let controlSide: CGFloat = 36
     static let fieldMinHeight: CGFloat = controlSide
-    static let fieldVerticalPadding: CGFloat = 8
+    static let fieldVerticalPadding: CGFloat = 4
     static let textSize: CGFloat = 16
     static let placeholderSize: CGFloat = 15
+}
+
+import SwiftUI
+
+/// **Une ligne de texte tient dans la cote** : la ligne est centrée dans `controlSide`, et seul un texte
+/// de plusieurs lignes fait grandir le champ. Un padding fixe autour de la ligne `callout` (~21 pt)
+/// rendait 37 pt, plus haut que le (+).
+struct ComposerFieldLineBox: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, ComposerBarMetrics.fieldVerticalPadding)
+            .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
+    }
 }

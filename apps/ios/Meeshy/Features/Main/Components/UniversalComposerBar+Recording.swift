@@ -88,7 +88,6 @@ extension UniversalComposerBar {
                 .foregroundColor(textColor)
                 .padding(.leading, micShown ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
-                .padding(.vertical, ComposerBarMetrics.fieldVerticalPadding)
                 .lineLimit(textLineRange)
                 .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
                 // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
@@ -106,6 +105,7 @@ extension UniversalComposerBar {
                 .accessibilityIdentifier(MeeshyA11yID.composerTextField)
                 .adaptiveOnChange(of: text) { oldValue, newValue in submitOnReturn(previous: oldValue, current: newValue) }
         }
+        .modifier(ComposerFieldLineBox())
     }
 
     /// La touche Retour d'un champ à axe vertical INSÈRE selon la version d'iOS : la règle lit le texte lui-même.

@@ -1,4 +1,6 @@
+import SwiftUI
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **La barre de saisie est plus fine** (retour porteur du 2026-12-10, #23181) : le champ, le (+),
@@ -28,5 +30,37 @@ final class ComposerBarMetricsTests: XCTestCase {
 
     func test_languagePill_elsewhere_keepsTheFlag() {
         XCTAssertEqual(ComposerLanguagePillLabel.parts(flag: "🇫🇷", code: "fr", showsFlag: true), ["🇫🇷", "FR"])
+    }
+
+    @MainActor func test_fieldTrailingDoors_withMention_stayAtTheControlSide() {
+        let doors = ComposerFieldTrailingDoors(offersMentions: true, accent: .blue, onMention: {}) {
+            Color.clear.frame(width: 40, height: ComposerBarMetrics.controlSide)
+        }
+        XCTAssertEqual(Self.height(of: doors), ComposerBarMetrics.controlSide, accuracy: 0.5)
+    }
+
+    @MainActor func test_fieldLineBox_oneLineOfText_isExactlyTheControlSide() {
+        let field = TextField("", text: .constant("Bonjour"), axis: .vertical)
+            .font(MeeshyFont.relative(ComposerBarMetrics.textSize))
+            .modifier(ComposerFieldLineBox())
+        XCTAssertEqual(Self.height(of: field), ComposerBarMetrics.controlSide, accuracy: 0.5)
+    }
+
+    @MainActor func test_fieldLineBox_placeholder_isExactlyTheControlSide() {
+        let placeholder = Text("Message").font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
+            .modifier(ComposerFieldLineBox())
+        XCTAssertEqual(Self.height(of: placeholder), ComposerBarMetrics.controlSide, accuracy: 0.5)
+    }
+
+    @MainActor func test_fieldLineBox_threeLines_grows() {
+        let field = TextField("", text: .constant("un\ndeux\ntrois"), axis: .vertical)
+            .font(MeeshyFont.relative(ComposerBarMetrics.textSize))
+            .modifier(ComposerFieldLineBox())
+        XCTAssertGreaterThan(Self.height(of: field), ComposerBarMetrics.controlSide + 20)
+    }
+
+    @MainActor
+    private static func height(of view: some View) -> CGFloat {
+        UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: 1000)).height
     }
 }
