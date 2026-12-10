@@ -277,6 +277,78 @@ describe('les vecteurs départagent la définition des lectures que le README in
   });
 });
 
+/**
+ * La règle 9 a ses lectures de travers, et ce sont celles que chaque plateforme offre toutes faites : la
+ * classe bidi d'Unicode (la règle P2/P3, `Character.getDirectionality` d'Android, `NSWritingDirection.natural`
+ * d'Apple, `dir="auto"` du web) et la propriété Alphabetic (`Character.isLetter` de Swift). Chacune doit faire
+ * tomber au moins un vecteur de sens, la définition aucun.
+ */
+describe('les vecteurs de sens départagent la définition des lectures que la règle 9 interdit (#23144)', () => {
+  type DirectionReading = 'letters' | 'bidi-class' | 'alphabetic';
+
+  /**
+   * La classe bidi de chaque caractère des vecteurs de sens, relevée dans l'UCD 17.0 (`unicodedata.bidirectional`) :
+   * L décide de gauche à droite, R et AL de droite à gauche, toute autre classe ne décide pas. JavaScript ne
+   * lit pas cette classe : un vecteur qui apporte un caractère l'ajoute ici.
+   */
+  const BIDI = {
+    ltr: 'BHabcdefhijlnorstuΓαειतनमस\u{200e}Ⅻ你好🇦🇲',
+    rtl: 'ולםקש\u{61c}؟ابحدرسعميܐܠܡܫހވދߏߒߞ\u{200f}ﷺ𞤀𞤣',
+    neither: '\u{20}0123459ʹ\u{64b}٣\u{7a8}\u{7ac}\u{947}\u{94d}\u{2066}\u{2067}\u{2068}\u{2069}€\u{feff}🎉😀',
+  } as const;
+  const ALPHABETIC = /\p{Alphabetic}/u;
+  const marks = { ltr: constants.directionMarks.ltr.map(hex), rtl: constants.directionMarks.rtl.map(hex) };
+  const opens = constants.isolates.open.map(hex);
+  const close = hex(constants.isolates.close);
+
+  const strongBidi = (char: string): StickerTextDirection | null => {
+    if ([...BIDI.ltr].includes(char)) return 'ltr';
+    return [...BIDI.rtl].includes(char) ? 'rtl' : null;
+  };
+
+  const directionOf = (reading: DirectionReading) => (text: string): StickerTextDirection => {
+    const decides = (char: string): StickerTextDirection | null => {
+      const code = char.codePointAt(0) ?? 0;
+      if (marks.ltr.includes(code)) return 'ltr';
+      if (marks.rtl.includes(code)) return 'rtl';
+      if (reading === 'bidi-class') return strongBidi(char);
+      return (reading === 'alphabetic' ? ALPHABETIC : LETTER).test(char) ? (inRtlRange(code) ? 'rtl' : 'ltr') : null;
+    };
+    const walked = [...text].reduce<{ readonly depth: number; readonly found: StickerTextDirection | null }>(
+      (state, char) => {
+        const code = char.codePointAt(0) ?? 0;
+        if (state.found !== null) return state;
+        if (opens.includes(code)) return { ...state, depth: state.depth + 1 };
+        if (code === close) return { ...state, depth: Math.max(0, state.depth - 1) };
+        return state.depth > 0 ? state : { ...state, found: decides(char) };
+      },
+      { depth: 0, found: null },
+    );
+    return walked.found ?? 'ltr';
+  };
+
+  const fallen = (reading: DirectionReading): readonly string[] =>
+    vectors.directions.filter((v) => directionOf(reading)(v.text) !== v.expected).map((v) => v._label);
+
+  const DIRECTION_MISREADINGS: readonly (readonly [string, DirectionReading])[] = [
+    ['règle 9 : la classe bidi d’Unicode décide (P2/P3, getDirectionality, .natural, dir="auto")', 'bidi-class'],
+    ['règle 9 : une lettre est un caractère Alphabetic (Character.isLetter de Swift)', 'alphabetic'],
+  ];
+
+  it('la table des classes bidi nomme chaque caractère des vecteurs de sens', () => {
+    const named = new Set([...BIDI.ltr, ...BIDI.rtl, ...BIDI.neither]);
+    expect(vectors.directions.flatMap((v) => [...v.text]).filter((char) => !named.has(char))).toEqual([]);
+  });
+
+  it.each(DIRECTION_MISREADINGS)('%s : au moins un vecteur tombe', (_label, reading) => {
+    expect(fallen(reading).length).toBeGreaterThan(0);
+  });
+
+  it('la définition, une lettre de catégorie L ou une marque, hors d’un isolat, ne fait tomber aucun vecteur', () => {
+    expect(fallen('letters')).toEqual([]);
+  });
+});
+
 describe('les tables de la loi sont celles que les miroirs recopient (#23141)', () => {
   it('l’interligne et les facteurs de poids', () => {
     expect(STICKER_LINE_HEIGHT).toBe(constants.lineHeight);
