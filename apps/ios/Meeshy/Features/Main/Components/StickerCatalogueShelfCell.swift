@@ -9,7 +9,7 @@ extension StickerCatalogueShelf {
     /// langue du lecteur, sa recherche par le sens, et la case de l'app (`StickerCatalogueCell`), qui prépare
     /// l'image et l'envoie — effacée par l'hôte, au site unique où il efface ses pages.
     static func serving(_ source: StickerCatalogueSource, completing: [String],
-                        cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView) -> StickerCatalogueShelf {
+                        cell: @escaping (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView) -> StickerCatalogueShelf {
         StickerCatalogueShelf(
             entries: source.offered,
             moodOrder: source.moods,
@@ -48,6 +48,8 @@ extension StickerCatalogueSource {
 struct StickerCatalogueCell: View {
     let entry: StickerCatalogueEntry
     let title: String
+    /// La plaque d'un Instant (#23220) : la case la montre, l'image qui part la porte.
+    var slots: [String: String] = [:]
     let side: CGFloat
     let onPick: (StickerCataloguePick) -> Void
     var stills: any StickerCatalogueStillProviding = StickerCatalogueFilmStills()
@@ -68,6 +70,7 @@ struct StickerCatalogueCell: View {
             CatalogueStickerArtwork(templateId: entry.templateId, side: side, animates: true, holdsFilmAtRest: true) {
                 CatalogueStickerStill(templateId: entry.templateId, emoji: entry.emoji, emojiSize: Self.placeholderEmojiSize)
             }
+            .overlay { StickerInstantPlateView(slots: slots, side: side) }
             .opacity(isPreparing ? MeeshyOpacity.medium : 1)
             .overlay(alignment: .topTrailing) {
                 if Self.playsInPair(entry) { StickerPairSign() }
@@ -76,7 +79,7 @@ struct StickerCatalogueCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(Self.playsInPair(entry) ? StickerCatalogueCopy.playsInPair : "")
+        .accessibilityValue(Self.accessibilityValue(entry: entry, slots: slots))
         .accessibilityIdentifier(StickerAccessibilityID.catalogue(entry.id))
         .stickerFavoriteMenu(.catalogue(templateId: entry.templateId))
     }
@@ -95,8 +98,17 @@ struct StickerCatalogueCell: View {
                 return
             }
             StickerUsageStore.shared.noteUse(.catalogue(templateId: entry.templateId))
-            onPick(StickerCataloguePick(entry: entry, image: image))
+            let plate = StickerInstantPlate.of(slots)
+            onPick(StickerCataloguePick(entry: entry, image: StickerInstantPlateImage.plated(image, slots: plate),
+                                        slots: plate))
         }
+    }
+
+    /// Ce que VoiceOver lit après le titre : la moitié d'un duo, ou les valeurs qu'un Instant écrit.
+    static func accessibilityValue(entry: StickerCatalogueEntry, slots: [String: String]) -> String {
+        if playsInPair(entry) { return StickerCatalogueCopy.playsInPair }
+        let plate = StickerInstantPlate.of(slots)
+        return [StickerInstantPlate.value, StickerInstantPlate.detail].compactMap { plate[$0] }.joined(separator: ", ")
     }
 }
 

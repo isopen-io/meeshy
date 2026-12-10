@@ -36,12 +36,16 @@ struct StickerKindTests {
         #expect(StickerInstantData.allCases.filter(\.isLive).map(\.rawValue) == ["heure", "lieu", "meteo", "texte"])
     }
 
-    @Test("un dessin fixe reste normal, même avec une donnée ou dans le pack des Instants : rien ne s'y écrit")
-    func fixedDrawingIsNormal() {
-        #expect(Self.entry(instantData: "heure").stickerKind == .normal)
-        #expect(Self.entry(instantData: "une-donnee-future").stickerKind == .normal)
+    @Test("un dessin du catalogue qui déclare une donnée est instant : sa plaque l'écrit, quel que soit son pack (#23220)")
+    func catalogueDrawingWithDatumIsInstant() {
+        #expect(Self.entry(instantData: "heure").stickerKind == .instant)
+        #expect(Self.entry(instantData: "une-donnee-future").stickerKind == .instant)
+        #expect(Self.entry(pack: "meeshy-instants", instantData: "combinaison").stickerKind == .instant)
+    }
+
+    @Test("un dessin sans donnée reste normal, même dans le pack des Instants")
+    func drawingWithoutDatumIsNormal() {
         #expect(Self.entry(pack: "meeshy-instants").stickerKind == .normal)
-        #expect(Self.entry(pack: "meeshy-instants", instantData: "combinaison").stickerKind == .normal)
     }
 
     @Test("un Mee dont la donnée n'a aucun emplacement redessiné reste normal")

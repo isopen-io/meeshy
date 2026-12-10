@@ -91,7 +91,7 @@ extension UniversalComposerBar {
                         // Loi 11 et #23151 : le sticker à droite du champ vide ; l'ancien Envoyer dès qu'il y a du contenu.
                         ComposerTrailingActions(
                             items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
-                            sticker: shownSticker, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
+                            sticker: shownSticker, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { openStickerDrawer() }, onInstants: { openStickerDrawer(instants: true) },
                             onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, scalesText: !resolvedHideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)

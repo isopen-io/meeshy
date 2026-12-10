@@ -272,15 +272,15 @@ extension UniversalComposerBar {
                                       recentHead: StickerUsageStore.shared.recents.first)
     }
 
-    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker ; ouvert, il change d'onglet sans se reconstruire.
-    func openStickerDrawer() {
+    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker, ou sur les Instants à l'appui long (#23220).
+    func openStickerDrawer(instants: Bool = false) {
         onAnyInteraction?()
-        drawerSelection = .stickers(keeping: drawerSelection)
+        drawerSelection = instants ? .instants(keeping: drawerSelection) : .stickers(keeping: drawerSelection)
         if !showAttachOptions { showAttachmentCarousel(true) }
     }
 
     var stickerDrawerState: ComposerStickerDrawerState {
-        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyAvailability.shared.client != nil) { drawerSelection.stickerFilter = $0 }
+        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyAvailability.shared.client != nil, instantTab: drawerSelection.instantTab, chooseInstantTab: { drawerSelection.instantTab = $0 }) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu

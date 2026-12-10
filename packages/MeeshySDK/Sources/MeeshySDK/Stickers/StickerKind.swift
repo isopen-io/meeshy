@@ -74,13 +74,17 @@ public struct StickerInstantValues: Equatable, Sendable {
 
 extension StickerCatalogueEntry {
     /// La règle de `stickerKindOf` : duo d'abord, instant ensuite — une moitié
-    /// qui porte aussi une donnée ne vit qu'avec l'autre moitié. Seul un sticker
-    /// REDESSINÉ dont la donnée remplit un emplacement capture le moment ; un
-    /// dessin servi tel quel reste figé, quel que soit son pack (#23215).
+    /// qui porte aussi une donnée ne vit qu'avec l'autre moitié (#23215).
     public var stickerKind: StickerKind {
         if duo != nil { return .duo }
-        if render == .mee, instantDatum?.isLive == true { return .instant }
-        return .normal
+        return writesInstantData ? .instant : .normal
+    }
+
+    /// `writesInstantData` : un Mee ou un Meo écrit sa donnée dans un emplacement
+    /// de son dessin, un dessin du catalogue la porte sur sa plaque (#23220).
+    public var writesInstantData: Bool {
+        guard let instantData else { return false }
+        return render == .mee ? StickerInstantData(rawValue: instantData)?.isLive == true : true
     }
 
     public var instantDatum: StickerInstantData? {

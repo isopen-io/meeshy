@@ -54,6 +54,7 @@ public struct StickerPickerView: View {
     @State var searchQuery: String = ""
     /// La bande des Instants : la saisie par donnée (le message vit dans `typedStickerText`), la batterie, la carte.
     @State var instantBand = StickerInstantBand()
+    @State var instantTab: StickerInstantTab?
     /// La boutique, montée par-dessus la vue depuis la ligne « Plus de stickers ».
     @State var showsShop = false
     @Environment(\.colorScheme) var colorScheme

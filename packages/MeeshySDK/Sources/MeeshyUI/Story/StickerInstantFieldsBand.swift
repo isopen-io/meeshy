@@ -15,6 +15,8 @@ struct StickerInstantFieldsBand: View {
     /// Ce que l'appareil sait.
     let device: StickerInstantValues
     let accent: Color
+    /// Les champs de l'onglet ouvert (#23220) ; tous, sans onglet.
+    var fields: [StickerInstantData] = StickerInstantData.fields
     /// Les champs dont l'icône va chercher la donnée (`StickerInstantFetch`).
     let fetchable: Set<StickerInstantData>
     let onChange: (StickerInstantData, String) -> Void
@@ -23,7 +25,7 @@ struct StickerInstantFieldsBand: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MeeshySpacing.sm) {
-                ForEach(StickerInstantData.fields, id: \.self) { datum in
+                ForEach(fields, id: \.self) { datum in
                     field(datum)
                 }
             }

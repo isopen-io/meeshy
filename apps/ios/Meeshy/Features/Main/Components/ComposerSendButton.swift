@@ -115,6 +115,7 @@ struct ComposerTrailingActions: View {
     let secondary: Color
     let isEnabled: Bool
     let onOpenSticker: () -> Void
+    var onInstants: () -> Void = {}
     let onTextStickers: (() -> Void)?
     var scalesText = false
     /// Le palier de taille du texte en attente (#23152) : le glissé le prévisualise, l'envoi le transmet.
@@ -131,7 +132,7 @@ struct ComposerTrailingActions: View {
     @ViewBuilder
     private func actions(_ items: [ComposerTrailingSlot.Item]) -> some View {
         if let sticker, items.contains(.sticker) {
-            ComposerSuggestedStickerButton(pick: sticker, onOpen: onOpenSticker, onTextStickers: onTextStickers)
+            ComposerSuggestedStickerButton(pick: sticker, onOpen: onOpenSticker, onInstants: onInstants)
         }
         if items.contains(.send) {
             ComposerSendButton(tint: tint, secondary: secondary, isEnabled: isEnabled, scalesText: scalesText,

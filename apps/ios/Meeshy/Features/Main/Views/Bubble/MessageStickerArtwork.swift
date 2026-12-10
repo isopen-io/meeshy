@@ -147,6 +147,8 @@ struct MessageStickerArtwork: View {
                     emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
                 }
             }
+            // La plaque d'un Instant du catalogue (#23220) : ce que l'auteur a écrit, par-dessus le film.
+            .overlay { StickerInstantPlateView(slots: sticker.slots, side: side) }
         case .picture(let picture):
             pictureArtwork(picture)
         case .emoji(let emoji):

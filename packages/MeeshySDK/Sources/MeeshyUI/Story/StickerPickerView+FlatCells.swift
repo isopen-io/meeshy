@@ -46,7 +46,7 @@ extension StickerPickerView {
                 instantCell(instant, typed: meeInstantTypedSlots, pick: meeInstantPick)
             }
         case .catalogue(let entry):
-            catalogueShelf?.cell(entry, grid.cellSide)
+            catalogueShelf?.cell(entry, StickerInstantPlate.slots(for: entry, values: instantValues), grid.cellSide)
         case .pack(let slug, let packItem):
             if let shelf = packShelf, let pack = shelf.installed?.first(where: { $0.slug == slug }) {
                 StickerPackCell(pack: pack, item: packItem, side: grid.cellSide,
@@ -132,9 +132,15 @@ extension StickerPickerView {
         instantValues.meeSlots
     }
 
-    var instantFieldsBand: some View {
+    /// La vue des Instants, rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
+    var instantsPage: some View {
+        let page = StickerInstantsListing(items: StickerShelfItem.only(.instant, in: shelfItems), families: StickerFlatChip.families(of: .instant, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
+        return StickerInstantsPage(page: page, drawsTabRow: flatHost?.instantTab == nil, onTab: { instantTab = $0 }, band: instantFieldsBand(page.fields)) { itemRows(page.items); familySections(page.families) }
+    }
+
+    func instantFieldsBand(_ fields: [StickerInstantData]) -> some View {
         let fetcher = instantFetcher
-        return StickerInstantFieldsBand(typed: instantTyped, device: instantDevice, accent: accent,
+        return StickerInstantFieldsBand(typed: instantTyped, device: instantDevice, accent: accent, fields: fields,
                                         fetchable: fetcher.fetchable) { datum, value in
             if datum == .texte {
                 typedStickerText = value

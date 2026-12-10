@@ -41,10 +41,14 @@ describe('le type d’un sticker', () => {
     expect([...STICKER_LIVE_INSTANT_DATA]).toEqual(['heure', 'lieu', 'meteo', 'texte']);
   });
 
-  it('un dessin fixe reste normal même s’il déclare une donnée ou vit dans le pack des Instants : rien ne s’y écrit', () => {
-    expect(stickerKindOf(entry({ d: 'heure' }))).toBe('normal');
-    expect(stickerKindOf(entry({ d: 'reference' }))).toBe('normal');
-    expect(stickerKindOf(entry({ f: 'meeshy-instants', id: 'instants.x', d: 'combinaison' }))).toBe('normal');
+  it('un dessin du catalogue qui déclare une donnée est instant : sa plaque l’écrit, quel que soit son pack (#23220)', () => {
+    expect(stickerKindOf(entry({ d: 'heure' }))).toBe('instant');
+    expect(stickerKindOf(entry({ d: 'reference' }))).toBe('instant');
+    expect(stickerKindOf(entry({ f: 'meeshy-instants', id: 'instants.x', d: 'combinaison' }))).toBe('instant');
+    expect(stickerKindOf(entry({ f: 'meeshy-fait-main', id: 'fait-main.x', d: 'batterie' }))).toBe('instant');
+  });
+
+  it('un dessin sans donnée reste normal, même dans le pack des Instants : le pack ne fait pas le type', () => {
     expect(stickerKindOf(entry({ f: 'meeshy-instants', id: 'instants.x' }))).toBe('normal');
   });
 
@@ -78,8 +82,9 @@ describe('le type d’un sticker', () => {
     const kinds = new Set(core.stickers.map(stickerKindOf));
     expect([...kinds].sort()).toEqual(['duo', 'instant', 'normal']);
     const instants = core.stickers.filter((sticker) => stickerKindOf(sticker) === 'instant');
-    expect(instants.every((sticker) => sticker.r === 'mee')).toBe(true);
-    expect(instants.some((sticker) => sticker.f === 'meeshy-instants')).toBe(false);
+    expect(instants.every((sticker) => sticker.d !== undefined)).toBe(true);
+    expect(instants.some((sticker) => sticker.f === 'meeshy-instants')).toBe(true);
+    expect(instants.some((sticker) => sticker.r === 'mee')).toBe(true);
   });
 });
 
@@ -125,5 +130,10 @@ describe('le miroir Swift ne peut pas diverger', () => {
     expect(live.split(',').map((name) => name.trim().replace(/^\./, ''))).toEqual([...STICKER_LIVE_INSTANT_DATA]);
     expect(swift).not.toContain('meeshy-instants');
     expect(swift).not.toContain('mee-et-meo');
+  });
+
+  it('la règle d’écriture est la même des deux côtés : un Mee par ses données vivantes, un dessin par sa plaque', () => {
+    expect(swift).toContain('render == .mee ? StickerInstantData(rawValue: instantData)?.isLive == true : true');
+    expect(swift).toContain('return writesInstantData ? .instant : .normal');
   });
 });

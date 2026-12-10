@@ -133,9 +133,7 @@ extension StickerPickerView {
         case .favorites: usageSections(usage.favorites, vide: .favorites)
         case .recents: usageSections(usage.recents, vide: .recents)
         case .normal: kindContent(.normal, chip: chip)
-        case .instant:
-            instantFieldsBand
-            kindContent(.instant, chip: chip)
+        case .instant: instantsPage
         case .duo:
             complementSection
             kindContent(.duo, chip: chip)
