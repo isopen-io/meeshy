@@ -1,0 +1,127 @@
+import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+
+import { strToU8, zipSync } from 'fflate';
+
+import { PUBLICATION_STICKER_FILM_BOUNDS } from '@meeshy/shared/utils/sticker-film-format';
+
+import { packDotLottie } from '../sticker-lottie/dotlottie';
+import { judgePackedFilm, openPackedFilm } from '../sticker-lottie/film-format';
+import { filmDigest } from '../sticker-lottie/film-index';
+import { conversionReport, convertLegacyFilm, type FilmConversion } from './convert';
+import type { LegacyFilm } from './sources';
+
+type Rec = Readonly<Record<string, unknown>>;
+
+const fixed = (k: unknown): Rec => ({ a: 0, k });
+const still: Rec = { ty: 'tr', a: fixed([0, 0]), p: fixed([0, 0]), s: fixed([100, 100]), r: fixed(0), o: fixed(100), sk: fixed(0), sa: fixed(0) };
+const path = (points: readonly (readonly [number, number])[]): Rec => ({
+  ty: 'sh',
+  ks: fixed({ c: true, v: points, i: points.map(() => [0, 0]), o: points.map(() => [0, 0]) }),
+});
+
+const film = (o: { readonly points?: readonly (readonly [number, number])[]; readonly op?: number; readonly markers?: readonly Rec[] } = {}): Rec => ({
+  v: '5.12.0',
+  fr: 30,
+  ip: 0,
+  op: o.op ?? 60,
+  w: 240,
+  h: 240,
+  nm: 'animes.essai',
+  ddd: 0,
+  assets: [],
+  layers: [
+    {
+      ddd: 0,
+      ind: 1,
+      ty: 4,
+      nm: 'art',
+      sr: 1,
+      ip: 0,
+      op: o.op ?? 60,
+      st: 0,
+      bm: 0,
+      ks: { o: fixed(100), r: fixed(0), p: fixed([0, 0, 0]), a: fixed([0, 0, 0]), s: fixed([100, 100, 100]) },
+      shapes: [{ ty: 'gr', it: [path(o.points ?? [[0, 0], [40, 0], [20, 30]]), { ty: 'fl', c: fixed([1, 0, 0, 1]), o: fixed(100), r: 1 }, still] }],
+    },
+  ],
+  ...(o.markers === undefined ? {} : { markers: o.markers }),
+});
+
+/** Des coordonnées que le zip ne sait pas ramasser : un film qui pèse, par construction, plus que sa borne. */
+const noise = (count: number): readonly (readonly [number, number])[] => {
+  let state = 23144;
+  const next = (): number => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return ((state >>> 0) / 4294967296) * 200;
+  };
+  return Array.from({ length: count }, () => [next(), next()] as const);
+};
+
+const legacy = (o: Partial<LegacyFilm> = {}): LegacyFilm => ({ identity: 'cat.animes.essai', lang: '*', path: '/catalogue/films/animes/essai.lottie', loopFrom: 0, digest: null, ...o });
+
+const written = (conversion: FilmConversion): Extract<FilmConversion, { readonly ok: true }> => {
+  if (!conversion.ok) throw new Error(conversion.problems.map((p) => `${p.reason} ${p.path}`).join(' ; '));
+  return conversion;
+};
+
+describe('la conversion d’un film hérité en actif publié', () => {
+  test('un film sain devient un actif de la toile 512, adressé par son empreinte, que le juge de publication admet', () => {
+    const source = packDotLottie({ id: 'animes.essai', animation: film() });
+    const { asset, packed, source: digest } = written(convertLegacyFilm(legacy(), source));
+    const sha256 = createHash('sha256').update(packed).digest('hex');
+    expect(asset).toEqual({ src: `${sha256.slice(0, 16)}.lottie`, sha256, bytes: packed.length });
+    expect(digest).toBe(filmDigest(source));
+    expect(judgePackedFilm(packed, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual([]);
+    expect(openPackedFilm(packed)?.animation).toMatchObject({ w: 512, h: 512, nm: '' });
+  });
+
+  test('la boucle de l’index devient le repère « loop » de l’actif', () => {
+    const source = packDotLottie({ id: 'animes.duo', animation: film({ op: 141, markers: [{ cm: 'boucle', tm: 21, dr: 120 }] }) });
+    const { packed } = written(convertLegacyFilm(legacy({ loopFrom: 21 }), source));
+    expect((openPackedFilm(packed)?.animation as Rec)['markers']).toEqual([{ cm: 'loop', tm: 21, dr: 120 }]);
+  });
+
+  test('rejouer la conversion donne les mêmes octets', () => {
+    const source = packDotLottie({ id: 'animes.essai', animation: film() });
+    expect(Buffer.from(written(convertLegacyFilm(legacy(), source)).packed).equals(Buffer.from(written(convertLegacyFilm(legacy(), source)).packed))).toBe(true);
+  });
+
+  test('un film qui n’est pas celui que l’index annonce n’est pas converti', () => {
+    const source = packDotLottie({ id: 'animes.essai', animation: film() });
+    const conversion = convertLegacyFilm(legacy({ digest: '0000000000000000' }), source);
+    expect(conversion.ok ? [] : conversion.problems).toEqual([{ reason: 'source', path: '', found: filmDigest(source), expected: '0000000000000000' }]);
+  });
+
+  test('un paquet illisible ou un film que la toile ne sait pas agrandir est un problème avec son chemin', () => {
+    const garbage = convertLegacyFilm(legacy(), new Uint8Array([1, 2, 3, 4]));
+    expect(garbage.ok ? [] : garbage.problems).toEqual([{ reason: 'malformed', path: '' }]);
+    const notJson = convertLegacyFilm(legacy(), zipSync({ 'manifest.json': strToU8('{}'), 'animations/a.json': strToU8('{') }));
+    expect(notJson.ok ? [] : notJson.problems).toEqual([{ reason: 'malformed', path: '' }]);
+    const unreadable = convertLegacyFilm(legacy(), packDotLottie({ id: 'x', animation: { ...film(), h: 200 } }));
+    expect(unreadable.ok ? [] : unreadable.problems).toEqual([{ reason: 'rescale', path: 'h', found: 'toile non carrée' }]);
+  });
+});
+
+describe('un film au-delà de 96 Ko donne un rapport chiffré, jamais une coupe silencieuse', () => {
+  const heavy = packDotLottie({ id: 'animes.lourd', animation: film({ points: noise(9000) }) });
+  const refused = convertLegacyFilm(legacy({ identity: 'cat.animes.lourd' }), heavy);
+
+  test('le film est refusé par le juge de publication, avec son poids et sa borne', () => {
+    expect(refused.ok).toBe(false);
+    const [problem] = refused.ok ? [] : refused.problems;
+    expect(problem).toMatchObject({ reason: 'too-heavy', limit: 96 * 1024 });
+    expect(Number(problem?.found)).toBeGreaterThan(96 * 1024);
+  });
+
+  test('le rapport nomme le film, sa langue, son poids et la borne, et compte chaque refus', () => {
+    const fine = convertLegacyFilm(legacy(), packDotLottie({ id: 'animes.essai', animation: film() }));
+    const report = conversionReport([fine, refused]);
+    const found = refused.ok ? 0 : Number(refused.problems[0]?.found);
+    expect(report.written).toBe(1);
+    expect(report.refused).toBe(1);
+    expect(report.lines).toEqual([`cat.animes.lourd [*] : too-heavy — ${found} o > 98304 o (96 Ko), ${(found / 1024).toFixed(1)} Ko`]);
+  });
+});

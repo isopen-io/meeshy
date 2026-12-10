@@ -36,6 +36,8 @@ const APPEARANCE_REGISTRY_FILES = [
   // Les douze ambiances de capture (#10169, LC) : couverture et contrat (le fichier d'ambiance).
   'packages/shared/design/call-capture-frames/packs.json',
 ].map((file) => join(REPO_ROOT, file));
+// Les films hérités des stickers sur la toile 512 (#23144) : leur index engage leurs actifs `.lottie`.
+const STICKER_FILM_INDEX_FILES = ['apps/web/scripts/sticker-rescale/legacy-films.json'].map((file) => join(REPO_ROOT, file));
 
 /** Chaque `src` d'une référence de fichier du magasin, à n'importe quelle profondeur. */
 const referencedSources = (node: unknown): string[] => {
@@ -116,7 +118,8 @@ describe('chaque fichier déclaré est servi, octets et empreinte égaux', () =>
         .flatMap((src) => referencedSources(readJson(join(PACK_ASSETS_DIR, src))));
       return [...registryRefs, ...contractRefs];
     });
-    const engaged = new Set([...declared, ...sampleFiles].map((ref) => ref.src).concat(retained, appearanceFiles));
+    const stickerFilms = STICKER_FILM_INDEX_FILES.flatMap((file) => (existsSync(file) ? referencedSources(readJson(file)) : []));
+    const engaged = new Set([...declared, ...sampleFiles].map((ref) => ref.src).concat(retained, appearanceFiles, stickerFilms));
     expect(readdirSync(PACK_ASSETS_DIR).filter((file) => !engaged.has(file))).toEqual([]);
   });
 
