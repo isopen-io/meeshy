@@ -1,6 +1,9 @@
 ## 2026-12-10 : Un sticker voyage par référence à un item de pack, dans l'un de deux formats (#23141)
 
-**Statut** : Révisé le 2026-12-10, après l'étude de ce que font Telegram, Signal, WhatsApp, Discord, Slack, Apple, Android et KLIPY (sources en fin de document). Les quatre choix du porteur du même jour sont gardés. La révision attend la validation du porteur avant le développement (milestone #336).
+**Statut** : Accepté. Révisé le 2026-12-10 après l'étude de ce que font Telegram, Signal, WhatsApp, Discord, Slack, Apple, Android et KLIPY (sources en fin de document), et validé par le porteur le même jour (milestone #336). Les quatre choix du porteur du même jour sont gardés. Deux corrections, du même jour :
+
+- **La dernière puce du § 7 est supplantée par la décision du porteur #23190.** Il n'y a ni avertissement dans l'app sur l'adresse IP que voit KLIPY, ni chargement au toucher : le GIF se charge normalement, E2EE compris, et l'information vit dans les conditions d'utilisation.
+- **Le § 8 compte 200 gabarits, pas 12** (mesure du 2026-12-10). Les 31 qui ont des zones de texte deviennent des items à zones. Les 169 dont la légende est dessinée dans la langue du lecteur deviennent des items à variantes, dans les sept langues.
 
 ### Contexte
 
@@ -125,14 +128,14 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
 - **Ce que fait le destinataire.** Il résout lui-même, avec la clé de sa plateforme (#22989) : `items?slugs=`, regroupés. Il charge le rendu adapté directement depuis `static*.klipy.com`.
 - **Quand le GIF manque** (retiré, fournisseur fermé comme Tenor le 30 juin 2026, ou hors-ligne) : une carte à la bonne taille avec son titre et « GIF indisponible ». Jamais une bulle vide.
 - **Défaut de conformité à corriger dans ce chantier.** Aujourd'hui, iOS (`KlipyGifPayload.data(of:)`) et le web (`gifFileOf`) téléchargent le GIF puis le renvoient en pièce jointe, donc le réhébergent.
-- **En E2EE**, chaque destinataire qui affiche le GIF révèle son adresse IP à KLIPY. L'avertissement de #22989 s'étend donc au destinataire. Charger le GIF seulement au toucher est une décision produit ouverte.
+- **En E2EE**, chaque destinataire qui affiche le GIF révèle son adresse IP à KLIPY. L'avertissement de #22989 s'étend donc au destinataire. Charger le GIF seulement au toucher est une décision produit ouverte. *(Supplantée par #23190 : voir le statut.)*
 
 ### 8. Une seule source, trois miroirs ; transition ; migration
 
 - **Une seule source.**
   - `packages/shared/types/sticker-ref.ts` porte les quatre références, leur lecture, la clé d'un emoji, la résolution de variante et les slugs réservés (`user`, `emoji`, `klipy`, refusés à tout tiers par `isReservedPackSlug`).
   - Les vecteurs écrits à la main dans `packages/shared/fixtures/sticker-ref/` sont rejoués à l'identique par le web, `MeeshySDK` et `apps/android`.
-- **Les gabarits** (`StickerTemplateCatalog`, 12 entrées) deviennent des items `.lottie` à zones du pack `meeshy-gabarits`, mis en page par `layoutStickerText`, la même loi que les Instants.
+- **Les gabarits** (`StickerTemplateCatalog`, 12 entrées) deviennent des items `.lottie` à zones du pack `meeshy-gabarits`, mis en page par `layoutStickerText`, la même loi que les Instants. *(La mesure en compte 200, dont 169 à variantes : voir le statut.)*
 - **Les 407 stickers du catalogue encore sans film** sont servis en `.webp` rendu depuis leur SVG. Le SVG ne voyage plus et quitte l'image web avec le reste du catalogue (#23145).
 - **La migration.** UNE migration réécrit `Message.metadata.sticker` en référence : version courante du pack, `alt` existant, `stickerId` → `UserStickerRef`.
   - La table des anciennes identités vit dans la passerelle seulement.
