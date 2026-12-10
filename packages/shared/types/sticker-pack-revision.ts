@@ -48,18 +48,22 @@ import {
   type StickerTextBox,
   type StickerTextZone,
 } from './sticker-pack.js';
+import { STICKER_REF_LIMITS, STICKER_VARIANT_ANY_LANGUAGE } from './sticker-ref.js';
 
 export const STICKER_ASSET_FORMATS = ['lottie', 'webp'] as const;
 export type StickerAssetFormat = (typeof STICKER_ASSET_FORMATS)[number];
 
-/** La variante dont le dessin ne dépend pas de la langue. */
-export const STICKER_VARIANT_ANY_LANGUAGE = '*';
+export { STICKER_VARIANT_ANY_LANGUAGE };
 export type StickerVariantLanguage = PackLanguage | typeof STICKER_VARIANT_ANY_LANGUAGE;
 
-/** Les plafonds propres au manifeste. Toute longueur de texte se compte en unités UTF-16. */
+/**
+ * Les plafonds du manifeste. Toute longueur de texte se compte en unités UTF-16. Ce qu'une référence
+ * nomme (la version, la clé d'un item, le nom d'une zone) a la borne de `STICKER_REF_LIMITS` : une
+ * version publiée se référence toujours.
+ */
 export const STICKER_PACK_REVISION_LIMITS = {
-  maxRev: 2_147_483_647,
-  maxKeyLength: 64,
+  maxRev: STICKER_REF_LIMITS.maxRev,
+  maxKeyLength: STICKER_REF_LIMITS.maxKeyLength,
   maxTitleLength: 80,
   /** Un emoji de seize points de code, la borne d'une clé d'emoji. */
   maxAltLength: 32,
@@ -70,7 +74,7 @@ export const STICKER_PACK_REVISION_LIMITS = {
   /** Le nom de boutique d'un éditeur (`PartnerProfile.displayName`). */
   maxPublisherNameLength: 60,
   maxZoneLabelLength: 24,
-  maxSlotLength: 32,
+  maxSlotLength: STICKER_REF_LIMITS.maxSlotNameLength,
 } as const;
 
 /** Le poids d'un actif au plus, par format : celui du profil de publication d'un film, et celui d'une image animée. */
