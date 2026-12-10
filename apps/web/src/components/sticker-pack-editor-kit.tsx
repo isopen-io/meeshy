@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 
+import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
+
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
-import type { PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { StickerPackProblemKey } from '@/lib/sticker-packs/draft';
 
 /**
  * **CE QUE LES PARTIES DE L'ÉDITEUR DE PACK ONT EN COMMUN** (#9141, #22860, #22861) — l'accent, le champ, la
@@ -29,12 +31,23 @@ export function Field({ label, children }: { readonly label: string; readonly ch
   );
 }
 
-export function ProblemList({ keys, language }: { readonly keys: readonly PlainStickerPacksKey[]; readonly language: InterfaceLanguage }) {
+/**
+ * Le texte d'un problème. Le refus du nombre de stickers dit les bornes de `STICKER_PACK_LIMITS`, celles que
+ * la passerelle applique, écrites dans la langue de l'interface (#23144) : une borne recopiée dans un
+ * catalogue y disait encore « 120 » quand la loi admettait 1 000 stickers.
+ */
+export function stickerPackProblemText(language: InterfaceLanguage, key: StickerPackProblemKey): string {
+  if (key !== 'stickerPacks.problem.count') return translateStickerPacks(language, key);
+  const number = new Intl.NumberFormat(language);
+  return translateStickerPacks(language, key, { min: number.format(STICKER_PACK_LIMITS.minItems), max: number.format(STICKER_PACK_LIMITS.maxItems) });
+}
+
+export function ProblemList({ keys, language }: { readonly keys: readonly StickerPackProblemKey[]; readonly language: InterfaceLanguage }) {
   if (keys.length === 0) return null;
   return (
     <ul data-pack-problems className="flex flex-col gap-0.5 text-caption" style={{ color: 'var(--ios-error)' }}>
       {keys.map((key) => (
-        <li key={key}>{translateStickerPacks(language, key)}</li>
+        <li key={key}>{stickerPackProblemText(language, key)}</li>
       ))}
     </ul>
   );

@@ -1,15 +1,18 @@
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 import type { StickerPackDetail } from '@meeshy/shared/types/sticker-pack';
 
 import { resetFixturePacksForTests } from '@/lib/api/sticker-packs';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
+import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { sampleStickerFilm, stickerFilmFile } from '@/test-support/sticker-film-sample';
 
+import { ProblemList } from './sticker-pack-editor-kit';
 import { PackSubmitEditor } from './sticker-pack-submit';
 
 /**
@@ -120,13 +123,35 @@ describe('PackSubmitEditor', () => {
     expect(host.querySelector<HTMLElement>('[data-pack-submit-send]')?.style.backgroundColor).toBe('var(--accent, var(--color-ios-brand))');
   });
 
-  test('un pack de moins de trois stickers le dit', async () => {
+  test('un pack de moins de trois stickers le dit, avec les bornes mêmes que la loi applique', async () => {
     const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
     await type(host, '[data-pack-name]', 'Pack');
     await type(host, '[data-pack-description]', 'D');
     await type(host, '[data-pack-author]', 'A');
     await drop(host, [png('a.png')]);
-    expect(host.querySelector('[data-pack-problems]')?.textContent).toContain('entre 3 et 120');
+    const french = new Intl.NumberFormat('fr');
+    expect(host.querySelector('[data-pack-problems]')?.textContent).toContain(
+      `entre ${french.format(STICKER_PACK_LIMITS.minItems)} et ${french.format(STICKER_PACK_LIMITS.maxItems)}`,
+    );
+  });
+});
+
+/**
+ * LE REFUS DU NOMBRE DE STICKERS (#23144) — il annonce les bornes de `STICKER_PACK_LIMITS`, celles que
+ * la passerelle applique, écrites dans la langue de l'interface. Aucune langue ne recopie un nombre : une
+ * borne recopiée a déjà dit « 120 » quand la loi en admettait 1 000.
+ */
+describe('PackSubmitEditor — le refus du nombre de stickers', () => {
+  test('dit, dans chaque langue, les bornes que la loi applique, écrites dans cette langue', async () => {
+    const said: { readonly language: string; readonly min: boolean; readonly max: boolean }[] = [];
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      await loadStickerPacksCatalog(language);
+      const host = await mounter.mount(<ProblemList keys={['stickerPacks.problem.count']} language={language} />);
+      const text = host.querySelector('[data-pack-problems]')?.textContent ?? '';
+      const number = new Intl.NumberFormat(language);
+      said.push({ language, min: text.includes(number.format(STICKER_PACK_LIMITS.minItems)), max: text.includes(number.format(STICKER_PACK_LIMITS.maxItems)) });
+    }
+    expect(said).toEqual(SUPPORTED_INTERFACE_LANGUAGES.map((language) => ({ language, min: true, max: true })));
   });
 });
 

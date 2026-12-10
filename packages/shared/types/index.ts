@@ -60,10 +60,11 @@ export * from './playback-qoe.js';
 // Le point de départ du Jeu servi à l'administration (#17363, #20617)
 export * from './game-baseline.js';
 
-// Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker`
+// Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker` ; sa référence de pack (#23141) : un item de pack, jamais une image
 export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
+export * from './sticker-ref.js';
 export * from './sticker-pack-asset.js';
 
 // Favori de message (#7377) — étoile personnelle, liste et paramètres
@@ -615,12 +616,10 @@ export interface ConversationLink {
   readonly stats?: ConversationLinkStats;
 }
 
-
 /**
  * Modes d'authentification
  */
 export type AuthMode = 'welcome' | 'login' | 'register' | 'join';
-
 
 // ValidationError is exported from messaging.ts via `export * from './messaging.js'`
 

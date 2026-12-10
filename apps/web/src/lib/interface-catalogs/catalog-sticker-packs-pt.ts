@@ -55,7 +55,7 @@ const ptStickerPacks = {
   'stickerPacks.problem.defaultTooLong': 'O texto padrão é mais longo do que a área permite',
   'stickerPacks.problem.defaultOverflows': 'O texto padrão transborda da área',
   'stickerPacks.problem.longestOverflows': 'Um texto de comprimento máximo transbordaria: aumente a área ou reduza o comprimento',
-  'stickerPacks.problem.count': 'Um pacote tem entre 3 e 120 figurinhas',
+  'stickerPacks.problem.count': 'Um pacote tem entre {min} e {max} figurinhas',
   'stickerPacks.problem.packField': 'Dê ao pacote um nome, uma descrição e uma assinatura',
   'stickerPacks.problem.filmForbidden': 'Só um sticker que não é um Instante pode levar um filme',
   'stickerPacks.submit.film.add': 'Anexar o filme',
