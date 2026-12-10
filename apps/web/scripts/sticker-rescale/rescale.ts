@@ -2,32 +2,43 @@
  * LA TOILE 512 D'UN FILM DE STICKER (#23144) — un sticker publié voyage dans
  * un pack, en `.lottie` sur une toile de 512 (décision #23141, § 3). Les films
  * de Meeshy ont été tournés sur des toiles de 216 (Mee) à 300 (catalogue) :
- * ils passent à 512 par une TRANSFORMATION de leur racine, jamais en les
+ * ils passent à 512 par une TRANSFORMATION de leurs données, jamais en les
  * retournant. Le tournage mesure un dessin image par image dans Chromium ; le
  * rejouer changerait des milliers de films pour un simple changement de toile.
  *
- * ## Le dessin s'agrandit dans un groupe, pas dans le transform du calque
+ * ## Le dessin s'agrandit dans ses LONGUEURS : aucune échelle ne change
  *
- * Le vocabulaire d'un film n'a ni précomposition ni calque nul : la racine
- * d'un film, c'est le dessin de chacun de ses calques. Chaque dessin est
- * enveloppé, tel quel, dans UN groupe dont le transform l'agrandit de
- * 512/côté ; la position et l'ancre du calque passent sur la nouvelle toile,
- * son échelle et sa rotation restent.
+ * Chaque longueur que le vocabulaire d'un film porte est multipliée par
+ * 512/côté : les sommets d'un tracé et leurs tangentes, la position et la
+ * taille d'une ellipse ou d'un rectangle et l'arrondi de ses coins,
+ * l'épaisseur d'un trait et ses tirets, les extrémités d'un dégradé, la
+ * position et l'ancre de chaque transform, de calque comme de groupe, et la
+ * distance et la douceur de l'ombre de la découpe. Les échelles, les
+ * rotations, les biais, les opacités, les couleurs, les coupes et les courbes
+ * des images clés restent.
  *
- * Agrandir par l'échelle du CALQUE donnait la même image dans lottie-web,
- * mais pas dans lottie-ios : son moteur « main thread », celui qui rasterise
- * les images fixes d'un sticker (`LottieFilm.still`), pose l'ombre de la
- * découpe sur la composition et le transform sur le calque de contenu. Une
- * ombre posée hors du calque ne suit pas son échelle : elle aurait été deux
- * fois plus fine sur l'image fixe que dans l'animation. Ici, le calque n'est
- * jamais agrandi : l'espace du calque et celui de la composition ne diffèrent
- * que d'une translation, et l'ombre se lit pareil dans tous les moteurs.
+ * Aucune échelle ne change parce que les lecteurs ne lisent pas l'ombre de la
+ * découpe dans le même espace :
  *
- * ## L'ombre de la découpe s'agrandit avec le dessin
+ * - lottie-web la pose sur le calque : une échelle de groupe ne la touche pas ;
+ * - lottie-ios la pose sur la composition dans son moteur « main thread »
+ *   (celui des images fixes, `LottieFilm.still`) et sur le calque dans son
+ *   moteur Core Animation : une échelle de CALQUE les sépare ;
+ * - lottie-android (6.5.2, `DropShadowKeyframeAnimation.applyTo`) la pose sur
+ *   chaque forme, à l'échelle de la matrice qui la dessine, celle du calque
+ *   retirée : une échelle de GROUPE l'agrandit une seconde fois.
  *
- * Ses deux longueurs, la distance et la douceur, sont portées à l'échelle ;
- * sa couleur, son opacité et sa direction restent. Les réglages sont lus à
- * leur rang, celui que le juge du format impose (`judgeStickerFilm`).
+ * Un film dont seules les longueurs changent se lit, dans chaque lecteur,
+ * comme ce lecteur lisait l'original, agrandi. Un transform existant n'en
+ * reçoit pas de second à côté de lui (lottie-ios garde le dernier d'un
+ * groupe, lottie-android le premier).
+ *
+ * ## Au centième de pixel
+ *
+ * Une longueur agrandie est arrondie au centième de pixel de la toile 512.
+ * Les films d'origine sont écrits au centième de LEUR toile, une grille plus
+ * grossière ; le film agrandi garde ainsi un poids voisin du sien (90,6 Ko au
+ * plus, pour une borne de 96).
  *
  * ## La boucle devient le repère `loop`
  *
@@ -40,9 +51,9 @@
  * ## Ce que la transformation ne connaît pas, elle le laisse au juge
  *
  * Seul `judgeStickerFilm` dit ce qu'un film a le droit de contenir. La
- * transformation agrandit tout ce que ce vocabulaire porte de longueurs à la
- * racine, et laisse passer le reste tel quel : un masque, un effet inconnu ou
- * un calque d'un autre type sont refusés par le juge, avec leur chemin.
+ * transformation agrandit toutes les longueurs de ce vocabulaire, et laisse
+ * passer le reste tel quel : un masque, une forme, un effet inconnu ou un
+ * calque d'un autre type sont refusés par le juge, avec leur chemin.
  */
 import { STICKER_FILM_LOOP_MARKER, STICKER_FILM_PUBLICATION_LOOP_MARKER } from '@meeshy/shared/utils/sticker-film-format';
 
@@ -74,50 +85,86 @@ const own = (record: Rec, key: string): unknown => (Object.prototype.hasOwnPrope
 
 const problem = (path: string, reason: string): RescaleOutcome => ({ ok: false, problem: { path, reason } });
 
-/** Les deux premières composantes d'un vecteur (x, y) à l'échelle ; la profondeur reste. Un vecteur illisible passe tel quel. */
-const scaledPoint = (value: unknown, scale: number): unknown =>
-  Array.isArray(value) ? value.map((entry: unknown, index) => (index < 2 && typeof entry === 'number' ? entry * scale : entry)) : value;
+/** Le centième de pixel de la toile 512. */
+const HUNDREDTHS = 100;
 
-const scaledNumber = (value: unknown, scale: number): unknown => (typeof value === 'number' ? value * scale : value);
+type Reshape = (value: unknown) => unknown;
 
-/** Une propriété, fixe (`a: 0`) ou animée (`a: 1`) : chaque état passe par `scaled`, les courbes restent. */
-const scaledProperty = (property: unknown, scaled: (state: unknown) => unknown): unknown => {
-  if (!isRecord(property)) return property;
-  const states = own(property, 'k');
-  if (own(property, 'a') === 0) return { ...property, k: scaled(states) };
-  if (own(property, 'a') !== 1 || !Array.isArray(states)) return property;
-  return { ...property, k: states.map((frame: unknown) => (isRecord(frame) ? { ...frame, s: scaled(own(frame, 's')) } : frame)) };
+/** Une longueur agrandie, au centième ; ce qui n'est pas un nombre passe tel quel. */
+const length = (value: unknown, scale: number): unknown => (typeof value === 'number' ? Math.round(value * scale * HUNDREDTHS) / HUNDREDTHS : value);
+
+/** Un point ou une taille : ses deux premières composantes (x, y) ; la profondeur reste. */
+const point = (value: unknown, scale: number): unknown => (Array.isArray(value) ? value.map((entry: unknown, index) => (index < 2 ? length(entry, scale) : entry)) : value);
+
+/** Une longueur seule, ou chacune d'un état animé (`s: [v]`) : une épaisseur, un arrondi, un tiret, une distance. */
+const lengths = (value: unknown, scale: number): unknown => (Array.isArray(value) ? value.map((entry: unknown) => length(entry, scale)) : length(value, scale));
+
+/** Le même objet, chaque clé de `reshapes` qu'il porte passée par sa fonction, à sa place. */
+const reshaped = (record: Rec, reshapes: Readonly<Record<string, Reshape>>): Rec =>
+  Object.fromEntries(
+    Object.entries(record).map(([key, value]) => {
+      const reshape = Object.prototype.hasOwnProperty.call(reshapes, key) ? reshapes[key] : undefined;
+      return [key, reshape === undefined ? value : reshape(value)];
+    })
+  );
+
+const each = (value: unknown, reshape: Reshape): unknown => (Array.isArray(value) ? value.map((entry: unknown) => reshape(entry)) : value);
+
+/** Une propriété, fixe (`a: 0`) ou animée (`a: 1`) : chaque état passe par `state` ; les courbes des images clés restent. */
+const property =
+  (state: Reshape): Reshape =>
+  (value) => {
+    if (!isRecord(value)) return value;
+    const states = own(value, 'k');
+    if (own(value, 'a') === 0) return { ...value, k: state(states) };
+    if (own(value, 'a') !== 1) return value;
+    return { ...value, k: each(states, (frame) => (isRecord(frame) ? reshaped(frame, { s: state }) : frame)) };
+  };
+
+const pointProperty = (scale: number): Reshape => property((state) => point(state, scale));
+const lengthProperty = (scale: number): Reshape => property((state) => lengths(state, scale));
+
+/** Un tracé : ses sommets et leurs tangentes, relatives au sommet, donc des longueurs aussi. */
+const trace = (value: unknown, scale: number): unknown => {
+  if (!isRecord(value)) return value;
+  const points: Reshape = (list) => each(list, (entry) => point(entry, scale));
+  return reshaped(value, { v: points, i: points, o: points });
 };
 
-const pointProperty = (property: unknown, scale: number): unknown => scaledProperty(property, (state) => scaledPoint(state, scale));
+/** L'état d'un tracé : le tracé lui-même (fixe), ou la liste d'un tracé (image clé). */
+const outlineProperty = (scale: number): Reshape => property((state) => (Array.isArray(state) ? each(state, (entry) => trace(entry, scale)) : trace(state, scale)));
 
-/** Un nombre seul, ou le premier d'un état animé (`s: [v]`) : la distance et la douceur d'une ombre. */
-const lengthProperty = (property: unknown, scale: number): unknown =>
-  scaledProperty(property, (state) => (Array.isArray(state) ? scaledPoint(state, scale) : scaledNumber(state, scale)));
+/** Les tirets d'un trait : tiret, espace et décalage sont trois longueurs. */
+const dashes =
+  (scale: number): Reshape =>
+  (value) =>
+    each(value, (entry) => (isRecord(entry) ? reshaped(entry, { v: lengthProperty(scale) }) : entry));
 
-const fixed = (k: number | readonly number[]): Rec => ({ a: 0, k });
+/** Les longueurs de chaque forme du vocabulaire ; un remplissage et une coupe n'en ont pas. */
+type ShapeLengths = (scale: number) => Readonly<Record<string, Reshape>>;
 
-/** Le transform du groupe qui enveloppe le dessin d'un calque : l'agrandissement, et rien d'autre. */
-const rootTransform = (scale: number): Rec => ({
-  ty: 'tr',
-  a: fixed([0, 0]),
-  p: fixed([0, 0]),
-  s: fixed([scale * 100, scale * 100]),
-  r: fixed(0),
-  o: fixed(100),
-  sk: fixed(0),
-  sa: fixed(0),
-});
+const SHAPE_LENGTHS: ReadonlyMap<string, ShapeLengths> = new Map<string, ShapeLengths>([
+  ['sh', (scale: number) => ({ ks: outlineProperty(scale) })],
+  ['el', (scale: number) => ({ p: pointProperty(scale), s: pointProperty(scale) })],
+  ['rc', (scale: number) => ({ p: pointProperty(scale), s: pointProperty(scale), r: lengthProperty(scale) })],
+  ['st', (scale: number) => ({ w: lengthProperty(scale), d: dashes(scale) })],
+  ['gf', (scale: number) => ({ s: pointProperty(scale), e: pointProperty(scale) })],
+  ['gs', (scale: number) => ({ s: pointProperty(scale), e: pointProperty(scale), w: lengthProperty(scale), d: dashes(scale) })],
+  ['tr', (scale: number) => ({ a: pointProperty(scale), p: pointProperty(scale) })],
+]);
 
-const wrappedShapes = (shapes: unknown, scale: number): unknown => (Array.isArray(shapes) ? [{ ty: 'gr', it: [...shapes, rootTransform(scale)] }] : shapes);
+const scaledShape = (shape: unknown, scale: number): unknown => {
+  if (!isRecord(shape)) return shape;
+  const ty = own(shape, 'ty');
+  if (ty === 'gr') return reshaped(shape, { it: (items) => each(items, (item) => scaledShape(item, scale)) });
+  const lengthsOf = typeof ty === 'string' ? SHAPE_LENGTHS.get(ty) : undefined;
+  return lengthsOf === undefined ? shape : reshaped(shape, lengthsOf(scale));
+};
 
-/** La position et l'ancre du calque passent sur la nouvelle toile ; son échelle, sa rotation et son opacité restent. */
-const layerTransform = (ks: unknown, scale: number): unknown =>
-  isRecord(ks) ? { ...ks, p: pointProperty(own(ks, 'p'), scale), a: pointProperty(own(ks, 'a'), scale) } : ks;
-
+/** La distance et la douceur de l'ombre de la découpe ; sa couleur, son opacité et sa direction restent. */
 const shadowControl = (control: unknown, index: number, scale: number): unknown => {
   if (!isRecord(control) || (index !== SHADOW_DISTANCE && index !== SHADOW_SOFTNESS)) return control;
-  return { ...control, v: lengthProperty(own(control, 'v'), scale) };
+  return reshaped(control, { v: lengthProperty(scale) });
 };
 
 const scaledEffect = (effect: unknown, scale: number): unknown => {
@@ -126,16 +173,15 @@ const scaledEffect = (effect: unknown, scale: number): unknown => {
   return Array.isArray(controls) ? { ...effect, ef: controls.map((control: unknown, index) => shadowControl(control, index, scale)) } : effect;
 };
 
-const scaledLayer = (layer: unknown, scale: number): unknown => {
-  if (!isRecord(layer)) return layer;
-  const effects = own(layer, 'ef');
-  return {
-    ...layer,
-    ks: layerTransform(own(layer, 'ks'), scale),
-    shapes: wrappedShapes(own(layer, 'shapes'), scale),
-    ...(Array.isArray(effects) ? { ef: effects.map((effect: unknown) => scaledEffect(effect, scale)) } : {}),
-  };
-};
+/** La position et l'ancre du calque passent sur la nouvelle toile ; son échelle, sa rotation et son opacité restent. */
+const scaledLayer = (layer: unknown, scale: number): unknown =>
+  isRecord(layer)
+    ? reshaped(layer, {
+        ks: (ks) => (isRecord(ks) ? reshaped(ks, { p: pointProperty(scale), a: pointProperty(scale) }) : ks),
+        shapes: (shapes) => each(shapes, (shape) => scaledShape(shape, scale)),
+        ef: (effects) => each(effects, (effect) => scaledEffect(effect, scale)),
+      })
+    : layer;
 
 type Loop = { readonly markers: readonly Rec[] | null } | { readonly problem: string };
 

@@ -52,11 +52,15 @@ describe('ce que la conversion écrit', () => {
   const drift: StoreDrift = { missing: ['cccc.lottie'], changed: ['bbbb.lottie'], uncited: ['dddd.lottie'] };
 
   test('elle écrit ce qui manque et ce qui diffère, et l’index s’il a changé — et ne retire rien du magasin', () => {
-    expect(storeWrites({ drift, indexStale: true, refused: 0 })).toEqual({ files: ['cccc.lottie', 'bbbb.lottie'], index: true });
-    expect(storeWrites({ drift, indexStale: false, refused: 0 })).toEqual({ files: ['cccc.lottie', 'bbbb.lottie'], index: false });
+    expect(storeWrites({ drift, indexStale: true, refused: 0, lost: 0 })).toEqual({ files: ['cccc.lottie', 'bbbb.lottie'], index: true });
+    expect(storeWrites({ drift, indexStale: false, refused: 0, lost: 0 })).toEqual({ files: ['cccc.lottie', 'bbbb.lottie'], index: false });
   });
 
   test('un film refusé n’écrit RIEN : l’index réécrit sans lui perdrait une identité que des messages citent déjà', () => {
-    expect(storeWrites({ drift, indexStale: true, refused: 1 })).toEqual({ files: [], index: false });
+    expect(storeWrites({ drift, indexStale: true, refused: 1, lost: 0 })).toEqual({ files: [], index: false });
+  });
+
+  test('une identité perdue n’écrit RIEN non plus : un film sorti des sources ne sort pas de l’index sans qu’on le décide', () => {
+    expect(storeWrites({ drift, indexStale: true, refused: 0, lost: 1 })).toEqual({ files: [], index: false });
   });
 });

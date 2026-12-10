@@ -20,7 +20,7 @@ const path = (points: readonly (readonly [number, number])[]): Rec => ({
   ks: fixed({ c: true, v: points, i: points.map(() => [0, 0]), o: points.map(() => [0, 0]) }),
 });
 
-const film = (o: { readonly points?: readonly (readonly [number, number])[]; readonly op?: number; readonly markers?: readonly Rec[] } = {}): Rec => ({
+const film = (o: { readonly points?: readonly (readonly [number, number])[]; readonly shape?: Rec; readonly op?: number; readonly markers?: readonly Rec[] } = {}): Rec => ({
   v: '5.12.0',
   fr: 30,
   ip: 0,
@@ -42,13 +42,13 @@ const film = (o: { readonly points?: readonly (readonly [number, number])[]; rea
       st: 0,
       bm: 0,
       ks: { o: fixed(100), r: fixed(0), p: fixed([0, 0, 0]), a: fixed([0, 0, 0]), s: fixed([100, 100, 100]) },
-      shapes: [{ ty: 'gr', it: [path(o.points ?? [[0, 0], [40, 0], [20, 30]]), { ty: 'fl', c: fixed([1, 0, 0, 1]), o: fixed(100), r: 1 }, still] }],
+      shapes: [{ ty: 'gr', it: [o.shape ?? path(o.points ?? [[0, 0], [40, 0], [20, 30]]), { ty: 'fl', c: fixed([1, 0, 0, 1]), o: fixed(100), r: 1 }, still] }],
     },
   ],
   ...(o.markers === undefined ? {} : { markers: o.markers }),
 });
 
-/** Des coordonnées que le zip ne sait pas ramasser : un film qui pèse, par construction, plus que sa borne. */
+/** Des coordonnées que le zip ne sait pas ramasser, tirées d'un seul flux. */
 const noise = (count: number): readonly (readonly [number, number])[] => {
   let state = 23144;
   const next = (): number => {
@@ -58,6 +58,12 @@ const noise = (count: number): readonly (readonly [number, number])[] => {
     return ((state >>> 0) / 4294967296) * 200;
   };
   return Array.from({ length: count }, () => [next(), next()] as const);
+};
+
+/** Un tracé qui pèse, par construction, plus que la borne une fois agrandi et arrondi au centième : ses sommets ET ses tangentes sont du bruit. */
+const heavyPath = (vertices: number): Rec => {
+  const stream = noise(vertices * 3);
+  return { ty: 'sh', ks: fixed({ c: true, v: stream.slice(0, vertices), i: stream.slice(vertices, vertices * 2), o: stream.slice(vertices * 2) }) };
 };
 
 const legacy = (o: Partial<LegacyFilm> = {}): LegacyFilm => ({ identity: 'cat.animes.essai', lang: '*', path: '/catalogue/films/animes/essai.lottie', loopFrom: 0, digest: null, ...o });
@@ -106,7 +112,7 @@ describe('la conversion d’un film hérité en actif publié', () => {
 });
 
 describe('un film au-delà de 96 Ko donne un rapport chiffré, jamais une coupe silencieuse', () => {
-  const heavy = packDotLottie({ id: 'animes.lourd', animation: film({ points: noise(9000) }) });
+  const heavy = packDotLottie({ id: 'animes.lourd', animation: film({ shape: heavyPath(9000) }) });
   const refused = convertLegacyFilm(legacy({ identity: 'cat.animes.lourd' }), heavy);
 
   test('le film est refusé par le juge de publication, avec son poids et sa borne', () => {

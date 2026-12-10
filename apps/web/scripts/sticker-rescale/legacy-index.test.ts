@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { FilmConversion } from './convert';
-import { buildLegacyFilmIndex, legacyFilmAsset, parseLegacyFilmIndex, serializeLegacyFilmIndex, type LegacyFilmIndex } from './legacy-index';
+import { buildLegacyFilmIndex, legacyFilmAsset, lostIdentities, parseLegacyFilmIndex, serializeLegacyFilmIndex, type LegacyFilmIndex } from './legacy-index';
 import type { LegacyFilm } from './sources';
 
 const SHA_A = 'a'.repeat(64);
@@ -95,5 +95,18 @@ describe('l’index des identités héritées, remis aux manifestes des packs (C
   test('deux langues d’une identité qui partagent un dessin partagent leur actif : une adresse, un fichier', () => {
     const shared = buildLegacyFilmIndex([ok('cat.calendrier.heure-1', 'fr', SHA_A, 10), ok('cat.calendrier.heure-1', 'en', SHA_A, 10)], TOOLCHAIN);
     expect(new Set(shared.films.map((entry) => entry.src)).size).toBe(1);
+  });
+});
+
+describe('une identité ne quitte jamais l’index en silence', () => {
+  test('les identités que l’index précédent portait et que le nouveau n’a plus sont nommées, langue comprise', () => {
+    const next = buildLegacyFilmIndex([ok('cat.moqueurs.abandonne', 'fr', SHA_A, 10)], TOOLCHAIN);
+    expect(lostIdentities({ previous: index, next })).toEqual(['cat.moqueurs.abandonne [ar]', 'mee.bravo [*]']);
+  });
+
+  test('un index qui garde ou gagne des identités n’en perd aucune ; un premier index non plus', () => {
+    const grown = buildLegacyFilmIndex([...conversions, ok('mee.coucou', '*', SHA_A, 10)], TOOLCHAIN);
+    expect(lostIdentities({ previous: index, next: grown })).toEqual([]);
+    expect(lostIdentities({ previous: null, next: index })).toEqual([]);
   });
 });

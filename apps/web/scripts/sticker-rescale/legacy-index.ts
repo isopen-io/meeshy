@@ -108,6 +108,19 @@ export function readLegacyFilmIndex(path: string = LEGACY_FILMS_FILE): LegacyFil
   return reading.index;
 }
 
+/**
+ * Les identités que l'index précédent portait et que le nouveau n'a plus :
+ * des messages déjà envoyés les citent, et C2b ne les résoudrait plus. Un
+ * film sorti des sources n'en sort pas sans qu'on le décide.
+ */
+export function lostIdentities(o: { readonly previous: LegacyFilmIndex | null; readonly next: LegacyFilmIndex }): readonly string[] {
+  const kept = new Set(o.next.films.map(keyOf));
+  return [...(o.previous?.films ?? [])]
+    .filter((entry) => !kept.has(keyOf(entry)))
+    .sort(byKey)
+    .map((entry) => `${entry.id} [${entry.lang}]`);
+}
+
 export function serializeLegacyFilmIndex(index: LegacyFilmIndex): string {
   const lines = [...index.films]
     .sort(byKey)

@@ -60,11 +60,12 @@ export type StoreWrites = {
 };
 
 /**
- * Ce que la conversion écrit. Un film refusé n'écrit RIEN : l'index réécrit
- * sans lui perdrait une identité que des messages citent déjà, et la sortie 1
- * de la commande ne la rendrait pas.
+ * Ce que la conversion écrit. Un film refusé, ou une identité que l'index
+ * précédent portait et que la conversion perd, n'écrit RIEN : l'index réécrit
+ * sans elle perdrait une identité que des messages citent déjà, et la sortie
+ * 1 de la commande ne la rendrait pas.
  */
-export function storeWrites(o: { readonly drift: StoreDrift; readonly indexStale: boolean; readonly refused: number }): StoreWrites {
-  if (o.refused > 0) return { files: [], index: false };
+export function storeWrites(o: { readonly drift: StoreDrift; readonly indexStale: boolean; readonly refused: number; readonly lost: number }): StoreWrites {
+  if (o.refused > 0 || o.lost > 0) return { files: [], index: false };
   return { files: [...o.drift.missing, ...o.drift.changed], index: o.indexStale };
 }
