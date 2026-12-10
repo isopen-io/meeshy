@@ -12,10 +12,13 @@ import Foundation
 /// xcrun simctl spawn <udid> notifyutil -p me.meeshy.debug.incomingCall
 /// ```
 ///
+/// `me.meeshy.debug.incomingVideoCall` fait sonner un appel VIDÉO (bannière d'appel, #23183).
+///
 /// L'appel n'existe que dans cette instance : son identifiant n'est connu
 /// d'aucune passerelle. Rien de ceci n'existe dans un build Release.
 enum CallDebugIncomingTrigger {
     static let darwinName = "me.meeshy.debug.incomingCall"
+    static let videoDarwinName = "me.meeshy.debug.incomingVideoCall"
     static let callerName = "Appel de recette"
 
     private static var isArmed = false
@@ -36,6 +39,18 @@ enum CallDebugIncomingTrigger {
             nil,
             .deliverImmediately
         )
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            nil,
+            { _, _, _, _, _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { CallDebugIncomingTrigger.ring(isVideo: true) }
+                }
+            },
+            videoDarwinName as CFString,
+            nil,
+            .deliverImmediately
+        )
     }
 
     /// Au format d'un ObjectId (24 hex) : un identifiant d'une autre forme est
@@ -46,12 +61,12 @@ enum CallDebugIncomingTrigger {
     }
 
     @MainActor
-    static func ring() {
+    static func ring(isVideo: Bool = false) {
         CallManagerHost.shared.require().incomingRing.handleIncomingCallNotification(
             callId: debugCallId(),
             fromUserId: "",
             fromUsername: callerName,
-            isVideo: false,
+            isVideo: isVideo,
             iceServers: nil,
             conversationId: nil
         )
