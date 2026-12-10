@@ -59,6 +59,22 @@ nonisolated extension ComposerStickerShelf {
         return offered.prefix(catalogueSuggestionLimit).map { .catalogue($0, title: catalogue.title(of: $0)) }
     }
 
+    /// Ce que le MOMENT appelle quand le texte n'appelle rien (#23125) : un mardi matin de décembre, Mardi, Le
+    /// matin, Décembre, Hiver — la fête du jour en tête, l'heure pile à moins d'une demi-heure. Tout se lit sur
+    /// l'appareil.
+    static func momentary(_ moment: StickerMomentReading?, in catalogue: StickerCatalogueSource?) -> Suggested? {
+        guard let moment, let catalogue else { return nil }
+        let items = StickerMoment.now(catalogue.faced, reading: moment)
+            .prefix(suggestedLimit)
+            .map { Item.catalogue($0, title: catalogue.title(of: $0)) }
+        return items.isEmpty ? nil : Suggested(items: Array(items), word: nil, fromText: false)
+    }
+
+    /// Le moment de l'appareil maintenant : son heure, son fuseau. Aucun service de l'app ne donne la météo.
+    static func momentNow(at date: Date = Date(), in timeZone: TimeZone = .current) -> StickerMomentReading {
+        StickerMoment.reading(at: date, in: timeZone)
+    }
+
     /// Le catalogue tel que ce binaire l'offre, la copie de l'appareil d'abord. `nil` tant qu'il n'a jamais
     /// répondu : les sections ne portent alors que des Mee.
     static func loadCatalogue(

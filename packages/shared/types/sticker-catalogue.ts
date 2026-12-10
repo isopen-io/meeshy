@@ -19,6 +19,7 @@
  * copié dans « Mes stickers » (`sticker-copy.ts`).
  */
 import { PACK_LANGUAGES, type PackLanguage } from './content-pack.js';
+import type { StickerMomentFace } from './sticker-moment.js';
 
 export const STICKER_CATALOGUE_LANGUAGES = PACK_LANGUAGES;
 export type StickerCatalogueLanguage = PackLanguage;
@@ -140,8 +141,9 @@ export const isStickerDuoRole = (value: unknown): value is StickerDuoRole =>
  * Une entrée de `core.json`. Les clés sont COURTES parce que le fichier porte
  * plus de deux mille entrées : `f` pack, `t` titre français, `m` humeur,
  * `c` catégorie, `k` mots-clés (clés du lexique), `d` donnée d'un Instant,
- * `e` emoji de repli, `s` style de dessin, `w` personnage, `u` moitié d'un
- * sticker à deux, `r` moteur de rendu.
+ * `q` moment où le sticker est juste (#23125, `sticker-moment.ts`), `e` emoji
+ * de repli, `s` style de dessin, `w` personnage, `u` moitié d'un sticker à
+ * deux, `r` moteur de rendu.
  */
 export type StickerCatalogueEntry = {
   /** `<dossier du pack>.<nom>` — il devient `cat.<id>` dans le `templateId` du message. */
@@ -152,6 +154,7 @@ export type StickerCatalogueEntry = {
   readonly c: string;
   readonly k?: readonly string[];
   readonly d?: StickerInstantData;
+  readonly q?: StickerMomentFace;
   readonly e?: string;
   readonly s?: string;
   readonly w?: string;

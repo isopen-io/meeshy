@@ -4,6 +4,10 @@ final class MainQueueTimerSourceGuardTests: XCTestCase {
 
     private static let debt: [String: Int] = [
         "Primitives/EmojiReactionPicker.swift": 0,
+        "Primitives/EmojiCategory.swift": 0,
+        "Primitives/EmojiFullPickerSheet.swift": 0,
+        "Primitives/CategorizedEmojiPickerSheet.swift": 0,
+        "Primitives/EmojiKeyboardPanel.swift": 0,
         "Community/CommunityListScreen.swift": 0,
         "Primitives/MeeshyAvatar.swift": 0,
         "Media/DocumentViewerView.swift": 0,

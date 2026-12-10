@@ -45,13 +45,13 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
 
     /// La puce sur laquelle la vue s'ouvre : Suggérés quand le texte appelle un
     /// sticker, Duo quand une moitié attend son complément, sinon Récents, sinon
-    /// le premier type servi.
+    /// Suggérés quand le moment le remplit (#23125), sinon le premier type servi.
     public static func opening(fromText: Bool, fromRecent: Bool, completingDuo: Bool,
                                among offered: [StickerFlatChip]) -> StickerFlatChip {
         let wishes: [StickerFlatChip] = (fromText ? [.suggested] : [])
             + (completingDuo ? [.duo] : [])
             + (fromRecent ? [.recents] : [])
-            + [.recents, .normal]
+            + [.recents, .suggested, .normal]
         return wishes.first(where: offered.contains) ?? offered.first ?? .normal
     }
 

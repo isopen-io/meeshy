@@ -13,19 +13,23 @@ struct ComposerStickerDrawerState {
     let chip: StickerFlatChip
     let choose: (StickerFlatChip?) -> Void
     private let reading: ComposerTextReading
+    private let moment: StickerMomentReading
     private let chosen: StickerFlatChip?
     private let usage: StickerUsageStore
     private let gif: Bool
 
     init(reading: ComposerTextReading, pick: ComposerStickerSuggestion.Pick?, chosen: StickerFlatChip?,
          usage: StickerUsageStore = .shared, catalogue: StickerCatalogueSource? = nil, gif: Bool = false,
+         moment: StickerMomentReading = ComposerStickerShelf.momentNow(),
          choose: @escaping (StickerFlatChip?) -> Void) {
         self.pick = pick
         self.gif = gif
         self.reading = reading
+        self.moment = moment
         self.chosen = chosen
         self.usage = usage
-        let suggested = ComposerStickerShelf.suggested(reading: reading, catalog: MeeStickerCatalog.all, catalogue: catalogue)
+        let suggested = ComposerStickerShelf.suggested(reading: reading, catalog: MeeStickerCatalog.all,
+                                                       catalogue: catalogue, moment: moment)
         let chips = ComposerStickerShelf.chips(suggested: suggested, recents: usage.recents, favorites: usage.favorites, gif: gif)
         self.suggested = suggested
         self.chips = chips
@@ -38,7 +42,7 @@ struct ComposerStickerDrawerState {
     /// pas après le catalogue.
     func serving(_ catalogue: StickerCatalogueSource?) -> ComposerStickerDrawerState {
         ComposerStickerDrawerState(reading: reading, pick: pick, chosen: chosen, usage: usage,
-                                   catalogue: catalogue, gif: gif, choose: choose)
+                                   catalogue: catalogue, gif: gif, moment: moment, choose: choose)
     }
 
     /// Le sticker mis en valeur dans « Suggérés » : celui que le texte a appelé (#23097).
@@ -57,7 +61,8 @@ struct ComposerStickerDrawerState {
     /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, l'accent.
     func host(accent: Color) -> StickerFlatHost {
         StickerFlatHost(chip: chip, suggested: suggested?.items.map(\.shelfItem) ?? [],
-                        suggestedWord: suggested?.word, highlighted: highlighted,
+                        suggestedWord: suggested?.word, suggestedFromText: suggested?.fromText == true,
+                        highlighted: highlighted,
                         fromRecent: pick?.origin == .recent, accent: accent)
     }
 }
