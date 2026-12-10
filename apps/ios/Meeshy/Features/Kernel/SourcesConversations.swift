@@ -21,12 +21,24 @@ struct ConversationSourceView: View {
     var hasKernelClient = false
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
     @State private var query = ""
-    /// Cache d'abord (#23119) : ce qui a été servi pour la même famille se peint avant le réseau.
-    @StateObject private var model = ConversationSourceModel()
+    /// Cache d'abord (#23119) : ce qui a été servi pour la même famille se peint avant le réseau — dès le premier
+    /// rendu d'une vue remontée (#23181).
+    @StateObject private var model: ConversationSourceModel
     @State private var join: SourcesJoin = .idle
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
+
+    init(onPick: @escaping ([URL]) -> Void, exits: SourcesExits, family: MeeshySpaceFilter = .conversations,
+         inlineField: Bool = false, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false) {
+        self.onPick = onPick
+        self.exits = exits
+        self.family = family
+        self.inlineField = inlineField
+        self.kernelVerdict = kernelVerdict
+        self.hasKernelClient = hasKernelClient
+        _model = StateObject(wrappedValue: ConversationSourceModel.primed(family: family))
+    }
 
     /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
     nonisolated struct Page: Decodable, Sendable {
@@ -68,22 +80,22 @@ struct ConversationSourceView: View {
     private var attached: [String] { pieces?.attached ?? [] }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if inlineField {
-                ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
-                                    query: $query)
-                    .focused($fieldFocused)
-                    .submitLabel(.search)
-                    .onSubmit { fieldFocused = false }
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.xs)
+        VStack(spacing: 0) { results }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if inlineField {
+                    ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
+                                        query: $query)
+                        .focused($fieldFocused)
+                        .submitLabel(.search)
+                        .onSubmit { fieldFocused = false }
+                        .padding(.horizontal, MeeshySpacing.md)
+                        .padding(.vertical, MeeshySpacing.xs)
+                }
             }
-            results
-        }
-        .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
-        .task(id: searchKey) { await search(debounced: !query.trimmingCharacters(in: .whitespaces).isEmpty) }
-        .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
-        .mediaSaveFlow(kernelKeep)
+            .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
+            .task(id: searchKey) { await search(debounced: !query.trimmingCharacters(in: .whitespaces).isEmpty) }
+            .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
+            .mediaSaveFlow(kernelKeep)
     }
 
     /// Un compte et un Kernel joignable, lus une fois par rendu — jamais par ligne.

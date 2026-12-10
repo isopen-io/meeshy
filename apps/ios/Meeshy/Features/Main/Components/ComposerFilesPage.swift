@@ -25,8 +25,9 @@ extension ComposerFilesWiring {
     }
 }
 
-/// Les fichiers déjà passés par Meeshy (cache d'abord, jamais le réseau), relus en silence à chaque ouverture de
-/// l'onglet : la liste servie reste à l'écran pendant la relecture. Le fichier en cours de préparation ne se joint
+/// Les fichiers déjà passés par Meeshy (cache d'abord, jamais le réseau), relus en silence à l'ouverture de
+/// l'onglet si la dernière lecture a plus de quelques minutes (`SourcesFreshness`, #23181) : la liste servie reste
+/// à l'écran pendant la relecture. Le fichier en cours de préparation ne se joint
 /// pas deux fois, et une pièce que le serveur ne sert plus quitte la liste.
 @MainActor
 final class ComposerRecentFilesModel: ObservableObject {
@@ -38,16 +39,27 @@ final class ComposerRecentFilesModel: ObservableObject {
     @Published private(set) var preparing: String?
 
     private let read: @concurrent @Sendable () async -> [ShareableFileAttachment]
+    private let now: () -> Date
     private var gone: Set<String> = []
+    private var loadedAt: Date?
 
-    init(read: @escaping @concurrent @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead) {
+    init(read: @escaping @concurrent @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead,
+         now: @escaping () -> Date = { Date() }) {
         self.read = read
+        self.now = now
     }
 
     func load() async {
         let fresh = await read()
         files = fresh.filter { !gone.contains($0.attachmentId) && MeeshyDownloadOrigin.url(for: $0.fileUrl) != nil }
         isLoaded = true
+        loadedAt = now()
+    }
+
+    /// L'onglet réapparaît : la base ne se relit que si la dernière lecture n'est plus fraîche.
+    func refresh() async {
+        guard !SourcesFreshness.isFresh(refreshedAt: loadedAt, now: now()) else { return }
+        await load()
     }
 
     /// Prépare une copie locale du fichier et la remet à `attach` ; `false` si elle n'a pas pu être faite.
@@ -239,7 +251,7 @@ struct ComposerFilesPage: View {
 
     var body: some View {
         content
-            .task { await model.load() }
+            .task { await model.refresh() }
             .mediaSaveFlow(kernelKeep)
     }
 
