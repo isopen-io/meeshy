@@ -159,12 +159,15 @@ struct MeeshyStickerSheet: View {
             }
     }
 
-    /// Hors du panneau, « Suggérés » suit le message en cours d'écriture, comme la barre (#22939).
-    static func host(draft: String, catalogue: StickerCatalogueSource?, accent: Color) -> StickerFlatHost {
+    /// Hors du panneau, « Suggérés » suit le message en cours d'écriture, comme la barre (#22939) ; sans texte
+    /// qui appelle, le moment (#23125).
+    static func host(draft: String, catalogue: StickerCatalogueSource?, accent: Color,
+                     moment: StickerMomentReading = ComposerStickerShelf.momentNow()) -> StickerFlatHost {
         let suggested = ComposerStickerShelf.suggested(reading: ComposerTextReading(text: draft),
-                                                       catalog: MeeStickerCatalog.all, catalogue: catalogue)
+                                                       catalog: MeeStickerCatalog.all, catalogue: catalogue,
+                                                       moment: moment)
         return StickerFlatHost(suggested: suggested?.items.map(\.shelfItem) ?? [], suggestedWord: suggested?.word,
-                               accent: accent)
+                               suggestedFromText: suggested?.fromText == true, accent: accent)
     }
 
     private func packName(_ slug: String) -> String? {

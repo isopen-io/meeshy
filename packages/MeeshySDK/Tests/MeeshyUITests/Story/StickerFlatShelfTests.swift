@@ -45,6 +45,16 @@ struct StickerFlatShelfTests {
                                         among: [.normal, .instant]) == .normal)
     }
 
+    @Test("sans texte qui appelle, Suggérés que le moment remplit passe avant Normal, jamais avant Récents (#23125)")
+    func openingOnTheMoment() {
+        #expect(StickerFlatChip.opening(fromText: false, fromRecent: false, completingDuo: false,
+                                        among: [.suggested, .normal, .instant]) == .suggested)
+        #expect(StickerFlatChip.opening(fromText: false, fromRecent: false, completingDuo: false,
+                                        among: [.suggested, .recents, .normal]) == .recents)
+        #expect(StickerFlatChip.opening(fromText: false, fromRecent: false, completingDuo: true,
+                                        among: [.suggested, .normal, .duo]) == .duo)
+    }
+
     @Test("une puce choisie qui n'est plus servie retombe sur l'ouverture")
     func resolved() {
         #expect(StickerFlatChip.resolved(.favorites, opening: .normal, among: [.normal, .duo]) == .normal)
