@@ -37,6 +37,7 @@ extension ConversationView {
                 ComposerPlaceTile(place: place, onRemove: removePendingPlace)
             }
         }
+        .modifier(KernelLocalKeepPort(files: $kernelKeepFiles))
     }
 
     // MARK: - Attachment Preview Tile
@@ -52,11 +53,19 @@ extension ConversationView {
             player: pendingAudioPlayer,
             onTap: { handleAttachmentPreviewTap(attachment) },
             onRemove: { removePendingAttachment(attachment) },
+            onKeepInKernel: kernelKeepAction(for: attachment),
             onToggleAudio: {
                 PendingAudioPlayback(player: pendingAudioPlayer)
                     .toggle(attachmentId: attachment.id, fileURL: composerState.pendingMediaFiles[attachment.id])
             }
         )
+    }
+
+    /// « Ajouter au Kernel » d'une pièce en attente (#23117), absent sinon (un lieu, une pièce encore en préparation).
+    private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
+        KernelPendingKeep.file(type: attachment.type, at: composerState.pendingMediaFiles[attachment.id], originalName: attachment.originalName,
+                               mimeType: attachment.mimeType, viewerIsRegistered: menuAuthority.viewer.isRegistered,
+                               kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { HapticFeedback.light(); kernelKeepFiles = [file] } }
     }
 
     /// Removes a staged attachment: drops it from the tray, deletes its temp
@@ -75,15 +84,7 @@ extension ConversationView {
         guard !gone.isEmpty else { return }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if pendingAudioPlayer.isPlaying { pendingAudioPlayer.stop() }
-            composerState.pendingAttachments.removeAll { gone.contains($0.id) }
-            composerState.preparingAttachments.removeAll { gone.contains($0.id) }
-            for id in gone {
-                if let url = composerState.pendingMediaFiles.removeValue(forKey: id) {
-                    try? FileManager.default.removeItem(at: url)
-                }
-                composerState.pendingThumbnails.removeValue(forKey: id)
-            }
-            composerState.kernelPieceIds.subtract(gone)
+            composerState.detach(gone).forEach { try? FileManager.default.removeItem(at: $0) }
         }
     }
 

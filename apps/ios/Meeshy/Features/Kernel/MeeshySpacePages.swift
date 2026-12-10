@@ -30,6 +30,14 @@ private struct ComposerPanelTintKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
 
+private struct ComposerPanelReturnKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+private struct ComposerPanelDoorKey: EnvironmentKey {
+    static let defaultValue: ((ComposerDrawerTab) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// La puce de l'onglet Meeshy que le panneau a posée ; `nil` hors du panneau (la feuille Sources garde ses segments).
     var composerMeeshyFilter: MeeshySpaceFilter? {
@@ -54,6 +62,19 @@ extension EnvironmentValues {
     var composerPanelNeeds: ((ComposerPanelDetent) -> Void)? {
         get { self[ComposerPanelNeedsKey.self] }
         set { self[ComposerPanelNeedsKey.self] = newValue }
+    }
+
+    /// Rendre l'onglet d'où l'on venait (« Sortir » de My Kernel, #23117) ; `nil` hors du panneau (Réglages, G6).
+    var composerPanelReturn: (() -> Void)? {
+        get { self[ComposerPanelReturnKey.self] }
+        set { self[ComposerPanelReturnKey.self] = newValue }
+    }
+
+    /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le
+    /// sélecteur de l'hôte, jamais un second. `nil` hors du panneau.
+    var composerPanelDoor: ((ComposerDrawerTab) -> Void)? {
+        get { self[ComposerPanelDoorKey.self] }
+        set { self[ComposerPanelDoorKey.self] = newValue }
     }
 
     /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
@@ -92,6 +113,18 @@ struct ComposerPanelPageRequests: ViewModifier {
             .environment(\.composerPanelNeeds) { needed in
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) { detent = detent.raised(to: needed) }
             }
+    }
+}
+
+/// **Où revient le panneau quand une page le rend** (#23117, « Sortir » de My Kernel) : l'onglet d'où l'on venait
+/// s'il est encore servi, sinon celui qui précède la page (le suivant pour la première) ; `nil` seule dans le panneau.
+nonisolated enum ComposerPanelReturn {
+    static func target(leaving current: ComposerDrawerTab, previous: ComposerDrawerTab?,
+                       tabs: [ComposerDrawerTab]) -> ComposerDrawerTab? {
+        if let previous, previous != current, tabs.contains(previous) { return previous }
+        let others = tabs.filter { $0 != current }
+        guard let index = tabs.firstIndex(of: current), index > 0 else { return others.first }
+        return tabs[index - 1]
     }
 }
 

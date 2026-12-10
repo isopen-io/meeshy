@@ -219,9 +219,11 @@ struct MessageListView: UIViewControllerRepresentable {
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
-    /// Une conversation s'ouvre : la table des stickers à deux se relit si sa copie a vieilli (#22858).
+    /// Une conversation s'ouvre : la table des stickers à deux se relit si sa copie a vieilli (#22858), et la clé
+    /// KLIPY est lue une fois par lancement, pour que la puce GIF du panneau soit là à son ouverture (#22998).
     func makeCoordinator() -> Coordinator {
         StickerCombinationCenter.shared.revalidate()
+        Task { await KlipyAvailability.shared.refresh() }
         return Coordinator()
     }
 
