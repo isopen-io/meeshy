@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { STICKER_REFERENCE_PACK_SLUGS, isReservedPackSlug } from '../types/content-pack';
+import { layoutStickerText } from '../types/sticker-pack';
 import {
   STICKER_REF_LIMITS,
   emojiGlyphFromStickerKey,
@@ -313,9 +314,23 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
 
       expect(text).toEqual(vector.expected);
     });
+
+    it('la description d’un Genmoji suit la loi d’un repli : ce que la lecture refuse en repli ne se recopie pas', () => {
+      const genmoji = readOrThrow(libraryRef('chat qui fait du skate'));
+      const copies = (description: string): boolean => stickerMessageText({ ref: genmoji, description, senderLang: 'fr' }) !== null;
+      const texts = vectors.read.flatMap(({ input }) => textsOf(input));
+      const forbidden = pointsOf(TEXT_FORBIDDEN)
+        .filter((point) => point < 0x10000)
+        .map((point) => `chat${String.fromCharCode(point)}`);
+
+      expect(texts.length).toBeGreaterThan(60);
+      expect(texts.filter((text) => copies(text) !== (readStickerRef(libraryRef(text)) !== null))).toEqual([]);
+      expect(texts.filter((text) => copies(text) !== isFilledStickerText(text, STICKER_REF_LIMITS.maxAltLength))).toEqual([]);
+      expect(forbidden.filter(copies)).toEqual([]);
+    });
   });
 
-  describe('la référence loge dans son item : aucun texte ne voyage que l’item ne montre pas', () => {
+  describe('la référence loge dans son item : le dessin ne coupe aucun texte qui voyage', () => {
     it.each(labeled(vectors.fit))('%s', (_label, vector) => {
       expect(stickerRefFitsItem(packRefOrThrow(vector.ref), vector.item)).toBe(vector.expected);
     });
@@ -325,6 +340,35 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
         stickerMessageText({ ref: packRefOrThrow(vector.ref), item: { ...vector.item, titles: { fr: 'Coucou' } }, senderLang: 'fr' }) !== null;
 
       expect(vectors.fit.filter((vector) => composes(vector) !== vector.expected).map((vector) => vector._label)).toEqual([]);
+    });
+
+    it('les attendus écrits à la main sont ceux de la mise en page partagée : un texte qui loge n’est jamais coupé, un texte dans sa longueur qui ne loge pas l’est', () => {
+      const texts = (vector: (typeof vectors.fit)[number]) => {
+        const zones = vector.item.zones ?? [];
+        return Object.entries(packRefOrThrow(vector.ref).slots ?? {}).map(([slot, text]) => ({ text, zone: zones.find((zone) => zone.slot === slot) }));
+      };
+      const cut = (vector: (typeof vectors.fit)[number]): boolean =>
+        texts(vector).some(({ text, zone }) => zone !== undefined && layoutStickerText(text, zone).truncated);
+      const withinLength = (vector: (typeof vectors.fit)[number]): boolean =>
+        texts(vector).every(({ text, zone }) => zone !== undefined && text.length <= zone.maxLength);
+
+      expect(vectors.fit.filter((vector) => vector.expected && cut(vector)).map((vector) => vector._label)).toEqual([]);
+      expect(vectors.fit.filter((vector) => !vector.expected && withinLength(vector) && !cut(vector)).map((vector) => vector._label)).toEqual([]);
+      expect(vectors.fit.filter((vector) => !vector.expected && withinLength(vector)).length).toBeGreaterThan(5);
+    });
+
+    it('sur chaque texte de zone que la lecture admet, la référence loge si et seulement si la mise en page la dessine entière', () => {
+      const zones = vectors.fit.flatMap((vector) => vector.item.zones ?? []).map((zone) => ({ ...zone, maxLength: STICKER_REF_LIMITS.maxSlotTextLength }));
+      const texts = vectors.read.flatMap(({ input }) => textsOf(input)).filter((text) => readStickerRef(zoneRef(text)) !== null);
+      const disagreements = zones.flatMap((zone) =>
+        texts.filter((text) => {
+          const ref = packRefOrThrow({ ...zoneRef(text), slots: { [zone.slot]: text } });
+          return stickerRefFitsItem(ref, { zones: [zone] }) === layoutStickerText(text, zone).truncated;
+        }),
+      );
+
+      expect(texts.length).toBeGreaterThan(30);
+      expect(disagreements).toEqual([]);
     });
   });
 
