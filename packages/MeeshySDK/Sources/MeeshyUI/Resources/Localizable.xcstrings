@@ -4974,43 +4974,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هذه المحادثة مشفّرة من طرف إلى طرف، لكن KLIPY سترى عنوان IP الخاص بك عند البحث عن صورة GIF."
+            "value": "هذه المحادثة مشفّرة من طرف إلى طرف، لكن سترى KLIPY عنوان IP الخاص بك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt, aber KLIPY sieht deine IP-Adresse, wenn du nach einem GIF suchst."
+            "value": "Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt: KLIPY sieht deine IP-Adresse."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This conversation is end-to-end encrypted, but KLIPY will see your IP address when you search for a GIF."
+            "value": "This conversation is end-to-end encrypted: KLIPY will see your IP address."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta conversación está cifrada de extremo a extremo, pero KLIPY verá tu dirección IP cuando busques un GIF."
+            "value": "Esta conversación está cifrada de extremo a extremo: KLIPY verá tu dirección IP."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette conversation est chiffrée de bout en bout, mais KLIPY verra votre adresse IP quand vous cherchez un GIF."
+            "value": "Conversation chiffrée de bout en bout : KLIPY verra votre adresse IP."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa conversazione è crittografata end-to-end, ma KLIPY vedrà il tuo indirizzo IP quando cerchi una GIF."
+            "value": "Questa conversazione è crittografata end-to-end: KLIPY vedrà il tuo indirizzo IP."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta conversa tem criptografia de ponta a ponta, mas a KLIPY verá seu endereço IP quando você buscar um GIF."
+            "value": "Esta conversa tem criptografia de ponta a ponta: a KLIPY verá seu endereço IP."
           }
         }
       }
