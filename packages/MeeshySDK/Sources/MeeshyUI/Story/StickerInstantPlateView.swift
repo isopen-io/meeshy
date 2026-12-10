@@ -40,9 +40,15 @@ public struct StickerInstantPlateView: View {
         }
     }
 
+    /// La plaque fait partie du DESSIN : sa lettre suit la taille du sticker, jamais Dynamic Type, comme
+    /// l'image qui part l'incruste.
+    private static func artwork(_ size: CGFloat, weight: Font.Weight) -> Font {
+        Font.system(size: size, weight: weight, design: .rounded)
+    }
+
     private func line(_ text: String, ratio: CGFloat, weight: Font.Weight, opacity: Double) -> some View {
         Text(text)
-            .font(.system(size: side * ratio, weight: weight, design: .rounded))
+            .font(Self.artwork(side * ratio, weight: weight))
             .foregroundStyle(MeeshyColors.indigo950.opacity(opacity))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
