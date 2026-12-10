@@ -10,8 +10,8 @@ import Foundation
 
 /// Une entrée de `core.json`. Ses clés sont courtes dans le fichier : `f` pack,
 /// `t` titre français, `m` humeur, `c` catégorie, `k` mots-clés, `d` donnée
-/// d'un Instant, `e` emoji de repli, `s` style, `w` personnage, `u` moitié d'un
-/// sticker à deux, `r` moteur de rendu.
+/// d'un Instant, `q` moment où il est juste (#23125), `e` emoji de repli, `s`
+/// style, `w` personnage, `u` moitié d'un sticker à deux, `r` moteur de rendu.
 public struct StickerCatalogueEntry: Decodable, Hashable, Sendable, Identifiable {
     public enum Render: String, Decodable, Sendable {
         /// Un dessin servi par le web, qu'iOS joue par son FILM.
@@ -33,6 +33,8 @@ public struct StickerCatalogueEntry: Decodable, Hashable, Sendable, Identifiable
     public let style: String?
     public let character: String?
     public let duo: StickerCatalogueDuo?
+    /// Le moment où ce sticker est juste (« Mardi » le mardi) : la feuille le propose alors de lui-même.
+    public let moment: StickerMomentFace?
     public let render: Render
 
     private enum CodingKeys: String, CodingKey {
@@ -47,6 +49,7 @@ public struct StickerCatalogueEntry: Decodable, Hashable, Sendable, Identifiable
         case style = "s"
         case character = "w"
         case duo = "u"
+        case moment = "q"
         case render = "r"
     }
 
@@ -54,7 +57,7 @@ public struct StickerCatalogueEntry: Decodable, Hashable, Sendable, Identifiable
         id: String, pack: String, title: String, mood: String, category: String,
         keywords: [String] = [], instantData: String? = nil, emoji: String? = nil,
         style: String? = nil, character: String? = nil, duo: StickerCatalogueDuo? = nil,
-        render: Render = .svg
+        moment: StickerMomentFace? = nil, render: Render = .svg
     ) {
         self.id = id
         self.pack = pack
@@ -67,11 +70,13 @@ public struct StickerCatalogueEntry: Decodable, Hashable, Sendable, Identifiable
         self.style = style
         self.character = character
         self.duo = duo
+        self.moment = moment
         self.render = render
     }
 
     /// Une moitié dont le rôle est inconnu de ce binaire n'emporte pas le
-    /// sticker : il reste dans le catalogue, seul.
+    /// sticker : il reste dans le catalogue, seul. Une face de moment illisible
+    /// non plus : il reste, sans moment.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
@@ -85,6 +90,7 @@ public struct StickerCatalogueEntry: Decodable, Hashable, Sendable, Identifiable
         style = try values.decodeIfPresent(String.self, forKey: .style)
         character = try values.decodeIfPresent(String.self, forKey: .character)
         duo = try? values.decodeIfPresent(StickerCatalogueDuo.self, forKey: .duo)
+        moment = try? values.decodeIfPresent(StickerMomentFace.self, forKey: .moment)
         render = try values.decode(Render.self, forKey: .render)
     }
 

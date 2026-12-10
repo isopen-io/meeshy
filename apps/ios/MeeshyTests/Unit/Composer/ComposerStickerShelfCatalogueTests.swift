@@ -43,6 +43,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         language: String = "fr",
         documents: [StickerCatalogueLanguageDocument] = [french],
         stickers: [StickerCatalogueEntry] = stickers,
+        filmed: [StickerCatalogueEntry] = filmed,
         redrawn: [MeeSticker] = []
     ) throws -> StickerCatalogueSource {
         let rows = filmed.reduce(into: [String: [String: [Any]]]()) { rows, entry in
@@ -159,6 +160,111 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
 
     func test_suggestions_ofABlankText_callNothing() throws {
         XCTAssertEqual(ComposerStickerShelf.suggestions(for: ComposerTextReading(text: "  \n"), in: try Self.source()), [])
+    }
+
+    // MARK: - Ce que le moment appelle quand le texte n'appelle rien (#23125)
+
+    private static func face(_ id: String, _ title: String, _ moment: StickerMomentFace) -> StickerCatalogueEntry {
+        StickerCatalogueEntry(id: id, pack: "meeshy-calendrier", title: title, mood: "defi", category: "jour",
+                              keywords: [title.lowercased()], instantData: "date", moment: moment)
+    }
+
+    private static let mardi = face("calendrier.jour-mardi", "Mardi", .jour(2))
+    private static let matin = face("calendrier.moment-matin", "Le matin", .moment(.matin))
+    private static let huitHeures = face("calendrier.heure-8", "Huit heures pile", .heure(8))
+    private static let decembre = face("calendrier.mois-decembre", "Décembre", .mois(12))
+    private static let hiver = face("calendrier.saison-hiver", "Hiver", .saison(.hiver))
+    private static let ete = face("calendrier.saison-ete", "Été", .saison(.ete))
+    private static let noel = face("meteo-fetes.evenement-noel", "Joyeux Noël", .fete("12-25"))
+    private static let pluie = face("meteo-fetes.meteo-pluie", "Il pleut", .meteo(.pluie))
+    private static let vendredi = face("calendrier.jour-vendredi", "Vendredi", .jour(5))
+    private static let faces = [mardi, matin, huitHeures, decembre, hiver, ete, noel, pluie, vendredi]
+
+    private static func faced(filmed: [StickerCatalogueEntry] = faces) throws -> StickerCatalogueSource {
+        try source(stickers: stickers + faces, filmed: Self.filmed + filmed)
+    }
+
+    private static func moment(_ iso: String, in zone: String = "Europe/Paris") throws -> StickerMomentReading {
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: iso))
+        return ComposerStickerShelf.momentNow(at: date, in: try XCTUnwrap(TimeZone(identifier: zone)))
+    }
+
+    private static let tuesdayMorning = "2026-12-08T07:10:00Z"
+
+    func test_suggested_whenTheTextCallsNothing_servesTheMoment_andNeverTheWeather() throws {
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(
+            reading: ComposerTextReading(text: ""), catalog: catalog, catalogue: try Self.faced(),
+            moment: try Self.moment(Self.tuesdayMorning)))
+
+        XCTAssertEqual(served.items.map(\.id), ["cat.calendrier.jour-mardi", "cat.calendrier.moment-matin",
+                                                "cat.calendrier.heure-8", "cat.calendrier.mois-decembre",
+                                                "cat.calendrier.saison-hiver"])
+        XCTAssertFalse(served.fromText)
+        XCTAssertNil(served.word)
+    }
+
+    func test_suggested_onChristmasNight_putsTheFeastFirst() throws {
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(
+            reading: ComposerTextReading(text: ""), catalog: catalog, catalogue: try Self.faced(),
+            moment: try Self.moment("2026-12-24T23:40:00Z")))
+
+        XCTAssertEqual(served.items.first?.id, "cat.meteo-fetes.evenement-noel")
+        XCTAssertTrue(served.items.map(\.id).contains("cat.calendrier.jour-vendredi"))
+    }
+
+    func test_suggested_inTheSouthernHemisphere_servesSummerInDecember() throws {
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(
+            reading: ComposerTextReading(text: ""), catalog: catalog, catalogue: try Self.faced(),
+            moment: try Self.moment(Self.tuesdayMorning, in: "Australia/Sydney")))
+
+        XCTAssertTrue(served.items.map(\.id).contains("cat.calendrier.saison-ete"))
+        XCTAssertFalse(served.items.map(\.id).contains("cat.calendrier.saison-hiver"))
+    }
+
+    func test_suggested_whenTheTextCalls_theTextKeepsSuggested() throws {
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(
+            reading: ComposerTextReading(text: "bravo à toi"), catalog: catalog, catalogue: try Self.faced(),
+            moment: try Self.moment(Self.tuesdayMorning)))
+
+        XCTAssertTrue(served.fromText)
+        XCTAssertEqual(served.items.map(\.id), ["cat.fait-main.bravo-main"])
+    }
+
+    func test_suggested_aMomentFaceThisBuildCannotDraw_isNotServed() throws {
+        let served = try XCTUnwrap(ComposerStickerShelf.suggested(
+            reading: ComposerTextReading(text: ""), catalog: catalog,
+            catalogue: try Self.faced(filmed: Self.faces.filter { $0.id != Self.mardi.id }),
+            moment: try Self.moment(Self.tuesdayMorning)))
+
+        XCTAssertFalse(served.items.map(\.id).contains("cat.calendrier.jour-mardi"))
+        XCTAssertNil(ComposerStickerShelf.suggested(reading: ComposerTextReading(text: ""), catalog: catalog,
+                                                    catalogue: nil, moment: try Self.moment(Self.tuesdayMorning)),
+                     "sans catalogue lu, le moment n'appelle rien")
+    }
+
+    func test_drawerState_withoutTextOrRecents_opensOnTheMoment_andRecentsKeepTheirPlace() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+        let usage = StickerUsageStore(defaults: defaults, accountChanges: Just(nil).eraseToAnyPublisher())
+        let moment = try Self.moment(Self.tuesdayMorning)
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: nil,
+                                               usage: usage, catalogue: try Self.faced(), moment: moment) { _ in }
+
+        XCTAssertEqual(state.chips.first, .suggested)
+        XCTAssertEqual(state.chip, .suggested, "sans Récents, le moment ouvre la vue plutôt que Normal")
+        XCTAssertFalse(state.host(accent: .red).suggestedFromText)
+
+        usage.noteUse(.catalogue(templateId: Self.tkt.templateId))
+        XCTAssertEqual(state.serving(try Self.faced()).chip, .recents, "le moment ne prend pas la place de Récents")
+    }
+
+    func test_sheetHost_withoutDraft_servesTheMoment_withoutOpeningOnIt() throws {
+        let moment = try Self.moment(Self.tuesdayMorning)
+        let quiet = MeeshyStickerSheet.host(draft: "", catalogue: try Self.faced(), accent: .red, moment: moment)
+        let typed = MeeshyStickerSheet.host(draft: "bravo", catalogue: try Self.faced(), accent: .red, moment: moment)
+
+        XCTAssertEqual(quiet.suggested.first, .catalogue(Self.mardi))
+        XCTAssertFalse(quiet.suggestedFromText)
+        XCTAssertTrue(typed.suggestedFromText)
     }
 
     // MARK: - Ce que la palette retient d'une case
