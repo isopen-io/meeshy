@@ -50,7 +50,7 @@ struct ComposerSuggestedStickerButton: View {
 }
 
 /// L'action VoiceOver des cadres à mots n'existe que si l'hôte sait les envoyer.
-private struct ComposerTextStickersAction: ViewModifier {
+struct ComposerTextStickersAction: ViewModifier {
     let perform: (() -> Void)?
 
     func body(content: Content) -> some View {

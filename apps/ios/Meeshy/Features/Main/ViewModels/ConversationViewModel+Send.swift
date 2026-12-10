@@ -97,7 +97,7 @@ extension ConversationViewModel {
     /// jusqu'à la réponse serveur — l'éphémère s'en sortait par la porte de
     /// derrière (`expiresAt` suffit à le prouver), ses deux voisins non.
     func optimisticEffectFlags(_ intent: MessageProtectionIntent) -> MessageEffectFlags {
-        let apparence: MessageEffectFlags = pendingEffects.hasAnyEffect ? pendingEffects.flags : MessageEffectFlags(rawValue: 0)
+        let apparence: MessageEffectFlags = pendingEffects.flags
         return apparence.union(intent.lifecycleFlags)
     }
 
@@ -105,7 +105,7 @@ extension ConversationViewModel {
     /// composeur, uni aux bits de protection qu'aucune colonne ne porte — la
     /// flamme-œil (#8303). `nil` quand il n'y a rien, comme avant.
     func wireEffectFlags(_ intent: MessageProtectionIntent) -> UInt32? {
-        let apparence: MessageEffectFlags = pendingEffects.hasAnyEffect ? pendingEffects.flags : []
+        let apparence: MessageEffectFlags = pendingEffects.flags
         let bits = apparence.union(intent.wireEffectFlags)
         return bits.isEmpty ? nil : bits.rawValue
     }
@@ -179,7 +179,7 @@ extension ConversationViewModel {
         // elles restent armées jusqu'à ce qu'on les change. Seuls les effets
         // décoratifs sont à usage unique — et c'est à l'ACQUITTEMENT qu'ils
         // tombent, jamais avant (#7498 : un tap produit plusieurs messages).
-        if pendingEffects.hasAnyEffect { pendingEffects = .none }
+        if pendingEffects.carriesFlags { pendingEffects = .none }
         mentionController.clearDraft()
 
         // #5218 — LE moment où la permission de notification a un sens pour un
@@ -354,7 +354,7 @@ extension ConversationViewModel {
             connected: messageSocket.isConnected,
             isEncrypted: payload.isEncrypted,
             intent: context.intent,
-            hasPendingEffects: pendingEffects.hasAnyEffect
+            hasPendingEffects: pendingEffects.carriesFlags
         )
         return try await sendCoordinator.emit(outgoing, payload: payload, context: context, socketFirst: eligible)
     }
@@ -400,7 +400,7 @@ extension ConversationViewModel {
         await collaborators.failureRecovery.recover(
             from: error, outgoing: outgoing, payload: payload, context: context,
             fallbackEligible: fallbackEligible
-                ?? outgoing.socketFallbackEligible(intent: context.intent, hasPendingEffects: pendingEffects.hasAnyEffect),
+                ?? outgoing.socketFallbackEligible(intent: context.intent, hasPendingEffects: pendingEffects.carriesFlags),
             coordinator: sendCoordinator,
             hooks: SendRecoveryHooks(
                 withdraw: { [weak self] in await self?.withdrawRefusedMessage(tempId: $0, restriction: $1) },

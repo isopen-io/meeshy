@@ -268,4 +268,26 @@ final class StickerLibraryStoreTests: XCTestCase {
     func test_announcement_surfacesAFailure_evenAlongsideASuccess() {
         XCTAssertEqual(StickerLibraryReceive.announcement(for: [.saved, .failed]), .failed)
     }
+
+    /// Un identifiant qui sortirait du dossier n'écrit rien et ne lit rien (#23150, revue de sécurité).
+    func test_save_anIdThatLeavesTheFolder_writesNothing() async throws {
+        let (store, dir) = makeStore()
+        for id in ["../evade", "a/b", ".sticker-index.json", "", ".."] {
+            await store.save(Data([1, 2, 3]), id: id)
+            let read = await store.data(forID: id)
+            XCTAssertNil(read, id)
+        }
+        let recents = await store.recentIDs()
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.deletingLastPathComponent().appendingPathComponent("evade").path))
+    }
+
+    func test_isSafeID_acceptsUUIDsAndHashedKeyboardIds_only() {
+        XCTAssertTrue(StickerLibraryStore.isSafeID(UUID().uuidString))
+        XCTAssertTrue(StickerLibraryStore.isSafeID("kbd-" + String(repeating: "a1", count: 32)))
+        XCTAssertFalse(StickerLibraryStore.isSafeID("../x"))
+        XCTAssertFalse(StickerLibraryStore.isSafeID("x/y"))
+        XCTAssertFalse(StickerLibraryStore.isSafeID(".hidden"))
+    }
 }
+

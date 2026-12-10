@@ -268,9 +268,9 @@ struct RiverBubbleView: View, Equatable {
             linkTint: laneColor,
             isDark: isDark,
             linksAreInert: content.linksAreInert,
-            fontSize: FocalMetrics.Text.size
+            fontSize: FocalMetrics.Text.size * content.textScale
         )
-        .lineSpacing(FocalMetrics.Text.lineSpacing(forResolvedFontSize: FocalMetrics.Text.size))
+        .lineSpacing(FocalMetrics.Text.lineSpacing(forResolvedFontSize: FocalMetrics.Text.size * content.textScale))
     }
 
     // MARK: - Corps du message — la bulle proprement dite

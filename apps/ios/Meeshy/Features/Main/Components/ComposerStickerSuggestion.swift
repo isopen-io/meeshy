@@ -108,13 +108,12 @@ nonisolated enum ComposerTrailingSlot {
         case send
     }
 
-    /// Retour porteur 26 : sans clavier, la touche Retour n'existe pas — du
-    /// contenu à envoyer et le clavier caché font du bouton Envoyer la place du sticker.
-    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false,
-                      canSend: Bool = false, keyboardShown: Bool = true) -> [Item] {
+    /// #23151 : du contenu à envoyer fait de l'ancien bouton Envoyer la place du sticker, quel que soit le
+    /// clavier — iOS ne dit pas qu'on est passé au panneau emoji, qui n'a pas de touche Retour.
+    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false, canSend: Bool = false) -> [Item] {
         guard !isRecording else { return [] }
         if isEditing { return [.saveEdit] }
-        if canSend && !keyboardShown { return [.send] }
+        if canSend { return [.send] }
         return hasSticker ? [.sticker] : []
     }
 
