@@ -247,6 +247,8 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .askExtend: return hasAsked ? SharedLocationAskWording.asked : SharedLocationAskWording.extend
         case .history: return LocationMapCopy.history
         case .pullBattery: return BatteryAskWording.action
+        case .askWhere: return LocationAskWording.action
+        case .withdrawMine: return LocationKnownWording.withdraw
         }
     }
 
@@ -257,6 +259,8 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .askExtend: return "hourglass"
         case .history: return "clock.arrow.circlepath"
         case .pullBattery: return "battery.50"
+        case .askWhere: return "location.magnifyingglass"
+        case .withdrawMine: return "location.slash"
         }
     }
 }
