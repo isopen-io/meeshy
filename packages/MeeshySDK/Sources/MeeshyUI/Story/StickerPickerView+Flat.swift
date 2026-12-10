@@ -74,7 +74,7 @@ extension StickerPickerView {
     var displayedChip: StickerFlatChip {
         if let hostChip = flatHost?.chip { return hostChip }
         let offered = offeredChips
-        let opening = StickerFlatChip.opening(fromText: !(flatHost?.suggested.isEmpty ?? true),
+        let opening = StickerFlatChip.opening(fromText: flatHost?.suggestedFromText == true,
                                               fromRecent: flatHost?.fromRecent == true,
                                               completingDuo: hasComplements, among: offered)
         return StickerFlatChip.resolved(chosenChip, opening: opening, among: offered)
