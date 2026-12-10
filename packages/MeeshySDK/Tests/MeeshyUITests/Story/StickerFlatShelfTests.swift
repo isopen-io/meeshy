@@ -162,7 +162,7 @@ struct StickerFlatShelfTests {
         let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 14, minute: 5)))
         let values = StickerInstantPrefill.values(
             at: date, calendar: calendar, locale: Locale(identifier: "fr_FR"),
-            battery: 0.42, device: "iPhone", place: "Lyon"
+            battery: StickerBatteryReading(level: 0.42, charging: false), device: "iPhone", place: "Lyon"
         )
         #expect(values.filled[.heure] == "14:05")
         #expect(values.filled[.date]?.contains("2026") == true)
@@ -176,7 +176,8 @@ struct StickerFlatShelfTests {
     @Test("une batterie inconnue ou un lieu absent ne préremplit rien")
     func prefillUnknown() {
         let values = StickerInstantPrefill.values(at: Date(), calendar: .current, locale: .current,
-                                                  battery: -1, device: nil, place: nil)
+                                                  battery: StickerBatteryReading(level: -1, charging: false),
+                                                  device: nil, place: nil)
         #expect(values.filled[.batterie] == nil)
         #expect(values.filled[.lieu] == nil)
         #expect(values.filled[.appareil] == nil)

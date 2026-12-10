@@ -131,8 +131,10 @@ struct MeeshyStickerSheet: View {
             .stickerFlatHostProvided(panelHost ?? Self.host(draft: draft, catalogue: catalogue.source,
                                                              accent: Color(hex: accentColor)))
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
-            // puce n'est pas rendue.
+            // puce n'est pas rendue. La même carte pose la destination de « Distance de » (#23188).
             .storyLocationPickerProvided(accentColor: accentColor)
+            // La température et la météo des Instants, lues au toucher de leur icône (#23188).
+            .stickerWeatherProvided(StickerOpenMeteo.shared)
             // Le complément attend dans un pack que ce lecteur n'a pas (#23049) : une ligne le dit et y mène.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let missingPack {
@@ -167,7 +169,7 @@ struct MeeshyStickerSheet: View {
                                                        catalog: MeeStickerCatalog.all, catalogue: catalogue,
                                                        moment: moment)
         return StickerFlatHost(suggested: suggested?.items.map(\.shelfItem) ?? [], suggestedWord: suggested?.word,
-                               suggestedFromText: suggested?.fromText == true, accent: accent)
+                               suggestedFromText: suggested?.fromText == true, draft: draft, accent: accent)
     }
 
     private func packName(_ slug: String) -> String? {

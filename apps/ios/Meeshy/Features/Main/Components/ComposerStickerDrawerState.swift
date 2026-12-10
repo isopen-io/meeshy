@@ -58,12 +58,13 @@ struct ComposerStickerDrawerState {
         ) { [choose] _, tapped in choose(StickerFlatChip(rawValue: tapped)) }
     }
 
-    /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, l'accent.
+    /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, le message de la
+    /// zone de saisie (#23188), l'accent.
     func host(accent: Color) -> StickerFlatHost {
         StickerFlatHost(chip: chip, suggested: suggested?.items.map(\.shelfItem) ?? [],
                         suggestedWord: suggested?.word, suggestedFromText: suggested?.fromText == true,
                         highlighted: highlighted,
-                        fromRecent: pick?.origin == .recent, accent: accent)
+                        fromRecent: pick?.origin == .recent, draft: reading.text, accent: accent)
     }
 }
 

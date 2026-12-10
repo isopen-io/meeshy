@@ -267,6 +267,18 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         XCTAssertTrue(typed.suggestedFromText)
     }
 
+    // MARK: - Le message de la zone de saisie (#23188)
+
+    func test_sheetHost_andDrawerState_handTheDraftToTheInstantMessage() throws {
+        let moment = try Self.moment(Self.tuesdayMorning)
+        let sheet = MeeshyStickerSheet.host(draft: "On se voit ce soir", catalogue: nil, accent: .red, moment: moment)
+        let drawer = ComposerStickerDrawerState(reading: ComposerTextReading(text: "Bravo à toi"), pick: nil, chosen: nil,
+                                                moment: moment) { _ in }
+
+        XCTAssertEqual(sheet.draft, "On se voit ce soir", "le champ Message des Instants montre la zone de saisie")
+        XCTAssertEqual(drawer.host(accent: .red).draft, "Bravo à toi", "et le suit à chaque frappe, dans le panneau")
+    }
+
     // MARK: - Ce que la palette retient d'une case
 
     func test_itemUsage_isTheSameEntryWhenSentAndWhenPinned() {
