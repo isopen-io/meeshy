@@ -14,10 +14,16 @@
  * des deux formats (`.lottie`, `.webp`), adressé par son empreinte. Son poids
  * se juge au plafond de son format, le même pour Meeshy et pour un tiers.
  *
- * `readStickerPackRevision` est le SEUL juge : la passerelle avant de publier,
- * et chaque client avant d'afficher. Il rend une COPIE qui ne porte que les
- * champs connus. Les miroirs Swift et Kotlin le rejouent sur les vecteurs de
- * `fixtures/sticker-pack-revision/`, dont le `$format` écrit chaque règle.
+ * `readStickerPackRevision` est le SEUL juge du FORMAT : la passerelle avant de
+ * publier, et chaque client avant d'afficher. Il rend une COPIE qui ne porte que
+ * les champs connus. Les miroirs Swift et Kotlin le rejouent sur les vecteurs de
+ * `fixtures/sticker-pack-revision/`, dont le README écrit chaque règle.
+ *
+ * Il ne décide pas QUI publie : l'éditeur (`official`, `verified`) et la
+ * propriété du slug viennent du compte et des registres, que la passerelle
+ * pose dans le manifeste avant de le juger. Il ne lit pas non plus les actifs :
+ * chacun a son juge (`judgeStickerFilm`, `judgeStickerWebp`), et le manifeste
+ * ne porte que leur empreinte et leur poids.
  *
  * @see packages/shared/decisions/2026-12-10-un-sticker-est-une-reference-a-un-item-de-pack-en-deux-formats-23141.md
  */
@@ -37,6 +43,8 @@ import {
   STICKER_SLOT_PATTERN,
   STICKER_TEXT_ALIGNS,
   STICKER_TEXT_WEIGHTS,
+  fitStickerText,
+  longestStickerText,
   type StickerTextBox,
   type StickerTextZone,
 } from './sticker-pack.js';
@@ -141,12 +149,15 @@ export type StickerPackRevisionProblemCode =
   | 'reserved-slug'
   | 'duplicate-key'
   | 'duplicate-variant'
+  | 'lone-variant-language'
   | 'variant-too-heavy'
   | 'duplicate-slot'
   | 'zones-overlap'
   | 'zone-outside'
   | 'font-range'
   | 'default-too-long'
+  | 'default-overflows'
+  | 'longest-overflows'
   | 'combination-unknown-item'
   | 'combination-fusion-is-a-half'
   | 'duplicate-combination-key'
@@ -268,19 +279,33 @@ const overlaps = (a: StickerTextBox, b: StickerTextBox): boolean =>
 
 const problem = (path: string, code: StickerPackRevisionProblemCode): StickerPackRevisionProblem => ({ path, code });
 
+/**
+ * Une variante en double, une variante seule qui porte une langue, une variante trop lourde. Une variante
+ * seule sert tous les lecteurs : sa langue est `*`, sans quoi une référence qui ne la nomme pas ne trouve rien.
+ */
 const variantProblems = (variants: readonly StickerPackVariant[], path: string): readonly StickerPackRevisionProblem[] => {
   const twice = new Set(repeated(variants.map((variant) => variant.lang)));
+  const alone = variants.length === 1;
   return variants.flatMap((variant, j) => [
     ...(twice.has(j) ? [problem(`${path}.variants.${j}.lang`, 'duplicate-variant')] : []),
+    ...(alone && variant.lang !== STICKER_VARIANT_ANY_LANGUAGE ? [problem(`${path}.variants.${j}.lang`, 'lone-variant-language')] : []),
     ...(variant.bytes > STICKER_ASSET_MAX_BYTES[variant.format] ? [problem(`${path}.variants.${j}.bytes`, 'variant-too-heavy')] : []),
   ]);
 };
 
-const singleZoneProblems = (zone: StickerTextZone, path: string): readonly StickerPackRevisionProblem[] => [
-  ...(zone.box.x + zone.box.width > P.canvas || zone.box.y + zone.box.height > P.canvas ? [problem(`${path}.box`, 'zone-outside')] : []),
-  ...(zone.minFontSize > zone.maxFontSize ? [problem(`${path}.minFontSize`, 'font-range')] : []),
-  ...(zone.defaultText.length > zone.maxLength ? [problem(`${path}.defaultText`, 'default-too-long')] : []),
-];
+/** Une zone mal formée d'abord ; une zone bien formée doit loger son texte par défaut et le plus long texte admis. */
+const singleZoneProblems = (zone: StickerTextZone, path: string): readonly StickerPackRevisionProblem[] => {
+  const misshapen = [
+    ...(zone.box.x + zone.box.width > P.canvas || zone.box.y + zone.box.height > P.canvas ? [problem(`${path}.box`, 'zone-outside')] : []),
+    ...(zone.minFontSize > zone.maxFontSize ? [problem(`${path}.minFontSize`, 'font-range')] : []),
+    ...(zone.defaultText.length > zone.maxLength ? [problem(`${path}.defaultText`, 'default-too-long')] : []),
+  ];
+  if (misshapen.length > 0) return misshapen;
+  return [
+    ...(fitStickerText(zone.defaultText, zone) === null ? [problem(`${path}.defaultText`, 'default-overflows')] : []),
+    ...(fitStickerText(longestStickerText(zone), zone) === null ? [problem(`${path}.maxLength`, 'longest-overflows')] : []),
+  ];
+};
 
 const zoneProblems = (zones: readonly StickerTextZone[], path: string): readonly StickerPackRevisionProblem[] => [
   ...repeated(zones.map((zone) => zone.slot)).map((i) => problem(`${path}.zones.${i}.slot`, 'duplicate-slot')),

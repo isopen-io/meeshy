@@ -23,7 +23,12 @@
  * dimensions), `VP8X` (drapeaux, toile), `ALPH` (méthode de compression),
  * `ANIM` et `ANMF` (chaque image dans la toile, de la taille que son flux
  * déclare). Il ne décode aucun pixel : un flux abîmé derrière un en-tête sain
- * est l'affaire du décodeur qui l'ouvre.
+ * est l'affaire du décodeur qui l'ouvre, et des octets glissés dans un flux ne
+ * se voient pas. C'est la conversion à l'ingestion qui rend un fichier propre ;
+ * ce juge garde la porte de ce qui en sort.
+ *
+ * Ni la durée ni le nombre d'images d'une animation ne sont jugés : leur
+ * plafond reste à décider.
  *
  * Plus strict que libwebp là où libwebp tolère : un octet après la fin du
  * RIFF, un bourrage non nul, un second flux dans la forme simple, une
