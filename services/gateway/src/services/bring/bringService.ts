@@ -122,6 +122,15 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+/**
+ * La PHASE d'un Bring (#14469) : posée d'un seul `SETNX`, que l'envoi (« ringing ») et
+ * l'arrêt (« stopped ») se disputent. Celui qui la pose décide : l'envoi sonne, ou
+ * l'arrêt efface en silence un Bring qui n'a jamais sonné. Elle survit à l'arrêt
+ * jusqu'à la fin de la fenêtre : c'est la pierre tombale que l'envoi relit.
+ */
+const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
+const RINGING = 'ringing';
+const STOPPED = 'stopped';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -320,7 +329,9 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. réclamer la PHASE (#14469) : un arrêt qui l'a réclamée avant a effacé le Bring en
+ *    silence, donc rien ne sonne ; sinon aucun arrêt ne peut plus être silencieux ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -370,6 +381,12 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return still.ok === false ? still : NOT_FOUND;
   }
 
+  if (!(await claimRinging(deps, state.bringId))) {
+    await withdraw(deps, state, true);
+    const again = await judge(deps, fromUserId, toUserId);
+    return again.ok === false ? again : NOT_FOUND;
+  }
+
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
   safely(() => deps.io?.to(ROOMS.user(toUserId)).emit(SERVER_EVENTS.BRING_RING, ring));
   dispatch(deps, buildBringRingPushes({
@@ -397,12 +414,41 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
+/** L'envoi réclame la sonnerie ; une marque illisible ne sonne pas (fail-closed, le décompte est rendu). */
+async function claimRinging(deps: BringDeps, bringId: string): Promise<boolean> {
+  try {
+    return await deps.cache.setnx(phaseKey(bringId), RINGING, WINDOW_SECONDS);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * L'arrêt réclame le silence : vrai ⇒ le Bring n'a jamais sonné et ne sonnera plus. Une
+ * marque illisible compte comme « a sonné » : arrêter un téléphone qui sonne passe avant
+ * le silence d'un arrêt dont le Bring n'aurait pas sonné.
+ */
+async function claimSilentStop(deps: BringDeps, bringId: string): Promise<boolean> {
+  try {
+    return await deps.cache.setnx(phaseKey(bringId), STOPPED, WINDOW_SECONDS);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué
+ * n'est jamais prévenu. Un Bring qui n'a pas encore SONNÉ (#14469) s'efface sans rien
+ * annoncer à personne : sinon un blocage posé pendant l'envoi apprendrait au bloqué qu'un
+ * Bring venait d'être tenté.
+ */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+  const neverRang = await claimSilentStop(deps, state.bringId);
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  if (neverRang) return;
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),

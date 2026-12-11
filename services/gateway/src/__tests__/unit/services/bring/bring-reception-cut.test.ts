@@ -67,6 +67,9 @@ function world() {
   return { deps, emits, pushes, cache, cut, stopped };
 }
 
+/** Les clés d'un Bring EN VOL ; la marque de phase (#14469) survit à l'arrêt jusqu'à la fin de la fenêtre, c'est sa pierre tombale. */
+const inFlightKeys = (store: Map<string, string>): number => [...store.keys()].filter((k) => !k.startsWith('bring:phase:')).length;
+
 describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () => {
   it('le Bring qui sonne vers moi s’arrête chez moi, et son expéditeur n’en reçoit rien', async () => {
     const w = world();
@@ -78,7 +81,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
     expect(w.emits.filter((e) => e.startsWith(`${ROOMS.user(MOI)}|`))).toEqual([]);
     expect(w.pushes.filter((p) => p.userId === MOI)).toEqual([]);
-    expect(w.cache.store.size).toBe(0);
+    expect(inFlightKeys(w.cache.store)).toBe(0);
   });
 
   it('tous les Brings en vol vers moi s’arrêtent, quel que soit l’expéditeur', async () => {
@@ -90,7 +93,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`, `${ROOMS.user(AUTRE)}|bring:stopped`]);
-    expect(w.cache.store.size).toBe(0);
+    expect(inFlightKeys(w.cache.store)).toBe(0);
   });
 
   it('un Bring que J’ENVOIE n’est pas touché : la coupure ne vaut que pour ce que je reçois', async () => {
@@ -101,7 +104,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([]);
-    expect(w.cache.store.size).toBe(2);
+    expect(inFlightKeys(w.cache.store)).toBe(2);
   });
 
   it('un Bring dont l’envoi croise la coupure ne sonne pas', async () => {
@@ -119,7 +122,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
     expect(w.emits.filter((e) => e.endsWith('|bring:ring'))).toEqual([]);
     expect(out).toMatchObject({ ok: false });
-    expect(w.cache.store.size).toBe(0);
+    expect(inFlightKeys(w.cache.store)).toBe(0);
   });
 
   it('un index des expéditeurs injoignable ne laisse pas sonner : BRING_UNAVAILABLE, rien de posé', async () => {
@@ -128,7 +131,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
     expect(out).toMatchObject({ ok: false, code: 'BRING_UNAVAILABLE' });
     expect(w.emits).toEqual([]);
-    expect(w.cache.store.size).toBe(0);
+    expect(inFlightKeys(w.cache.store)).toBe(0);
   });
 
   it('une réception rouverte avant la relecture n’arrête rien', async () => {
@@ -138,7 +141,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([]);
-    expect(w.cache.store.size).toBe(2);
+    expect(inFlightKeys(w.cache.store)).toBe(2);
   });
 });
 
