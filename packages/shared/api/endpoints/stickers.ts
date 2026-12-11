@@ -18,6 +18,9 @@ export const byId = (id: string): string => `/api/v1/stickers/${encodeURICompone
 /** GET /api/v1/stickers/file/:token */
 export const fileByToken = (token: string): string => `/api/v1/stickers/file/${encodeURIComponent(token)}`;
 
+/** POST /api/v1/stickers/legacy-identities */
+export const legacyIdentities = '/api/v1/stickers/legacy-identities';
+
 /** POST /api/v1/stickers/resolve */
 export const resolve = '/api/v1/stickers/resolve';
 
