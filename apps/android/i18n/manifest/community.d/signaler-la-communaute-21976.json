@@ -65,16 +65,22 @@
           "status": "adopted"
         },
         {
+          "catalog": "ui",
+          "iosKey": "community.report.menu",
           "androidName": "community_report_menu",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "community.report.title",
           "androidName": "community_report_title",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "community.report.notFound",
           "androidName": "community_report_not_found",
-          "status": "android-only"
+          "status": "adopted"
         }
       ]
     }

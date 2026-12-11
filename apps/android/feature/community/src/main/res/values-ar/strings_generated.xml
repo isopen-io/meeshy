@@ -60,7 +60,9 @@
     <string name="community_privacy_private">خاص</string>
     <string name="community_privacy_public">عام</string>
     <string name="community_report_error">تعذّر إرسال البلاغ</string>
+    <string name="community_report_menu">الإبلاغ عن المجتمع</string>
     <string name="community_report_nav_title">إبلاغ</string>
+    <string name="community_report_not_found">تعذّر العثور على هذا المجتمع.</string>
     <string name="community_report_reason_harassment">تحرّش</string>
     <string name="community_report_reason_impersonation">انتحال الهوية</string>
     <string name="community_report_reason_inappropriate">محتوى غير لائق</string>
@@ -68,6 +70,7 @@
     <string name="community_report_reason_spam">رسائل مزعجة</string>
     <string name="community_report_send">إرسال</string>
     <string name="community_report_success">تم إرسال البلاغ</string>
+    <string name="community_report_title">لماذا تبلغ عن هذا المجتمع؟</string>
     <string name="community_role_admin">مدير</string>
     <string name="community_role_creator">المنشئ</string>
     <string name="community_role_moderator">مُنظّم</string>

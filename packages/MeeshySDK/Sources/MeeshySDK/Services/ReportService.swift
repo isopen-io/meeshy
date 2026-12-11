@@ -12,6 +12,9 @@ public protocol ReportServiceProviding: Sendable {
     func reportStory(storyId: String, reportType: String, reason: String?) async throws
     func reportComment(commentId: String, reportType: String, reason: String?) async throws
     func reportConversation(conversationId: String, reportType: String, reason: String?) async throws
+    /// #21974 — une communauté, signalée depuis son détail. La passerelle ne l'accepte que de qui a pu l'atteindre
+    /// (#21973) : un refus de lecture rend 404, sans dire si elle existe.
+    func reportCommunity(communityId: String, reportType: String, reason: String?) async throws
 }
 
 public extension ReportServiceProviding {
@@ -114,6 +117,17 @@ public final class ReportService: ReportServiceProviding, Sendable {
         let body = CreateReportBody(
             reportedType: "conversation",
             reportedEntityId: conversationId,
+            reportType: reportType,
+            reason: reason
+        )
+        let _: APIResponse<ReportResponseData> = try await api.post(ReportsEndpoint.root, body: body)
+    }
+
+    /// Aucun signal social : une communauté n'est pas un contenu du fil.
+    public func reportCommunity(communityId: String, reportType: String, reason: String? = nil) async throws {
+        let body = CreateReportBody(
+            reportedType: "community",
+            reportedEntityId: communityId,
             reportType: reportType,
             reason: reason
         )

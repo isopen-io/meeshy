@@ -60,7 +60,9 @@
     <string name="community_privacy_private">Privada</string>
     <string name="community_privacy_public">Pública</string>
     <string name="community_report_error">Erro ao enviar a denúncia</string>
+    <string name="community_report_menu">Denunciar a comunidade</string>
     <string name="community_report_nav_title">Denunciar</string>
+    <string name="community_report_not_found">Esta comunidade não foi encontrada.</string>
     <string name="community_report_reason_harassment">Assédio</string>
     <string name="community_report_reason_impersonation">Falsidade ideológica</string>
     <string name="community_report_reason_inappropriate">Conteúdo inadequado</string>
@@ -68,6 +70,7 @@
     <string name="community_report_reason_spam">Spam</string>
     <string name="community_report_send">Enviar</string>
     <string name="community_report_success">Denúncia enviada</string>
+    <string name="community_report_title">Por que você está denunciando esta comunidade?</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Criador</string>
     <string name="community_role_moderator">Moderador</string>
