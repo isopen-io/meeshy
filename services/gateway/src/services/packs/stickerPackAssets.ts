@@ -23,8 +23,20 @@
  * Le FILM d'un sticker animé (#22860) passe par la même porte, sous sa propre
  * adresse `<sha16>.lottie` et ses propres colonnes (`filmSha256`, `filmPath`) :
  * une image ne se sert jamais sous l'adresse d'un film, ni l'inverse.
+ *
+ * Les actifs des VERSIONS PUBLIÉES (#23143) vivent à part, dans le magasin
+ * adressé du volume (`sticker-pack-assets/<sha16>.webp|lottie`) : l'approbation
+ * d'une proposition y garde chaque actif que le portail a admis, UNE fois pour
+ * toutes. Une adresse ne garde qu'un actif : d'autres octets sous la même
+ * adresse sont une collision, refusée, jamais une réécriture. Rien n'en est
+ * jamais retiré — une version citée reste lisible —, et rien n'y entre que le
+ * portail n'ait admis, à l'approbation d'un pack par un modérateur : tout ce
+ * qu'il garde se sert, relu contre son adresse. Y compris l'actif d'une
+ * approbation qui a échoué plus loin (un fichier refusé, une collision) :
+ * aucune version ne le cite, et seul qui connaît son empreinte peut le
+ * demander.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -38,9 +50,26 @@ export interface StickerPackFileReader {
 
 export type StickerPackFile = { readonly bytes: Buffer; readonly contentType: string };
 
+/** Un actif admis, sous son adresse `<sha16>.webp|lottie` et avec l'empreinte entière de ses octets. */
+export type KeptStickerAsset = { readonly file: string; readonly bytes: Buffer; readonly sha256: string };
+
+/**
+ * Le magasin adressé des actifs PUBLIÉS (#23143) : un actif par adresse, écrit une fois pour toutes.
+ * `keep` rend `collision` quand l'adresse garde déjà un AUTRE actif, `kept` quand elle garde celui-ci.
+ */
+export interface StickerPackAssetStore {
+  keep(asset: KeptStickerAsset): Promise<'kept' | 'collision'>;
+  /** L'adresse garde-t-elle un actif ? Sans lire ses octets. */
+  has(file: string): Promise<boolean>;
+  /** Les octets gardés sous l'adresse, `null` s'il n'y en a pas. */
+  read(file: string): Promise<Buffer | null>;
+}
+
 export type StickerPackAssetsDeps = {
   readonly prisma: Pick<PrismaClient, 'stickerPack' | 'stickerPackItem'>;
   readonly files: StickerPackFileReader;
+  /** Le magasin des actifs publiés ; celui du volume des téléversements par défaut. */
+  readonly store?: StickerPackAssetStore;
 };
 
 export const sha256Hex = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
@@ -67,7 +96,73 @@ export function diskStickerPackFileReader(basePath: string): StickerPackFileRead
   };
 }
 
-export const defaultStickerPackFileReader = (): StickerPackFileReader => diskStickerPackFileReader(process.env.UPLOAD_PATH || '/app/uploads');
+const uploadsRoot = (): string => process.env.UPLOAD_PATH || '/app/uploads';
+
+export const defaultStickerPackFileReader = (): StickerPackFileReader => diskStickerPackFileReader(uploadsRoot());
+
+/** Le dossier du volume qui garde les actifs publiés, un fichier par adresse. */
+export const STICKER_PACK_ASSET_FOLDER = 'sticker-pack-assets';
+
+/** Une adresse d'actif publié : seize hexadécimaux minuscules, puis l'un des deux formats d'un pack. */
+const PUBLISHED_ASSET_FILE = /^[0-9a-f]{16}\.(?:webp|lottie)$/;
+
+const isAlreadyThere = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'EEXIST';
+
+/**
+ * Le magasin des actifs publiés, sur le volume. Une écriture passe par un fichier temporaire puis un lien
+ * vers l'adresse, qui échoue si l'adresse existe : un actif à son adresse est entier, ou absent, et deux
+ * publications simultanées du même actif n'en écrivent qu'un.
+ */
+export function diskStickerPackAssetStore(basePath: string): StickerPackAssetStore {
+  const root = path.resolve(basePath, STICKER_PACK_ASSET_FOLDER);
+  const at = (file: string): string | null => (PUBLISHED_ASSET_FILE.test(file) ? path.join(root, file) : null);
+  const read = async (file: string): Promise<Buffer | null> => {
+    const target = at(file);
+    if (target === null) return null;
+    try {
+      return await fs.readFile(target);
+    } catch (error) {
+      if (isMissing(error)) return null;
+      throw error;
+    }
+  };
+  return {
+    keep: async ({ file, bytes, sha256 }) => {
+      const target = at(file);
+      if (target === null || sha256Hex(bytes) !== sha256 || !file.startsWith(sha256.slice(0, 16))) {
+        throw new Error(`Not the address of these bytes: ${file}`);
+      }
+      const existing = await read(file);
+      if (existing !== null) return sha256Hex(existing) === sha256 ? 'kept' : 'collision';
+      await fs.mkdir(root, { recursive: true });
+      const temporary = path.join(root, `.${file}.${randomUUID()}.tmp`);
+      await fs.writeFile(temporary, bytes, { flag: 'wx' });
+      try {
+        await fs.link(temporary, target);
+        return 'kept';
+      } catch (error) {
+        if (!isAlreadyThere(error)) throw error;
+        const raced = await read(file);
+        return raced !== null && sha256Hex(raced) === sha256 ? 'kept' : 'collision';
+      } finally {
+        await fs.unlink(temporary).catch(() => undefined);
+      }
+    },
+    has: async (file) => {
+      const target = at(file);
+      if (target === null) return false;
+      try {
+        return (await fs.stat(target)).isFile();
+      } catch (error) {
+        if (isMissing(error)) return false;
+        throw error;
+      }
+    },
+    read,
+  };
+}
+
+export const defaultStickerPackAssetStore = (): StickerPackAssetStore => diskStickerPackAssetStore(uploadsRoot());
 
 type Candidate = { readonly packId: string; readonly path: string; readonly sha256: string };
 
@@ -84,22 +179,29 @@ const addressOf = (src: string): Address | null => {
 export class StickerPackAssets {
   private readonly prisma: StickerPackAssetsDeps['prisma'];
   private readonly files: StickerPackFileReader;
+  private readonly store: StickerPackAssetStore;
 
   constructor(deps: StickerPackAssetsDeps) {
     this.prisma = deps.prisma;
     this.files = deps.files;
+    this.store = deps.store ?? defaultStickerPackAssetStore();
   }
 
   /**
-   * Une adresse `<sha16>.png|webp|gif|lottie` appartient-elle à un pack PUBLIÉ ? Deux lectures de base, aucune lecture du
-   * volume ni hachage : c'est la réponse d'une revalidation (304), dont le client détient déjà les octets de l'empreinte.
+   * Une adresse `<sha16>.png|webp|gif|lottie` appartient-elle à un pack PUBLIÉ, ou à une version publiée ? Deux lectures
+   * de base, puis au plus un regard sur le magasin des versions, aucune lecture d'octets ni hachage : c'est la réponse
+   * d'une revalidation (304), dont le client détient déjà les octets de l'empreinte.
    */
   async isApproved(src: string): Promise<boolean> {
     const address = addressOf(src);
-    return address !== null && (await this.publishedCandidates(address)).length > 0;
+    if (address === null) return false;
+    return (await this.publishedCandidates(address)).length > 0 || (await this.store.has(src));
   }
 
-  /** Les octets d'une adresse `<sha16>.png|webp|gif|lottie`, d'un pack PUBLIÉ et intacts — `null` sinon. */
+  /**
+   * Les octets d'une adresse `<sha16>.png|webp|gif|lottie`, d'un pack PUBLIÉ ou d'une version publiée, et intacts — `null`
+   * sinon. Un actif de version se relit contre son adresse : des octets altérés sur le volume ne se servent jamais.
+   */
   async approvedFile(src: string): Promise<StickerPackFile | null> {
     const address = addressOf(src);
     if (address === null) return null;
@@ -107,7 +209,8 @@ export class StickerPackAssets {
       const bytes = await this.files.read(candidate.path);
       if (bytes !== null && sha256Hex(bytes) === candidate.sha256) return { bytes, contentType: address.contentType };
     }
-    return null;
+    const kept = await this.store.read(src);
+    return kept !== null && sha256Hex(kept).startsWith(address.prefix) ? { bytes: kept, contentType: address.contentType } : null;
   }
 
   private async publishedCandidates(address: Address): Promise<readonly Candidate[]> {

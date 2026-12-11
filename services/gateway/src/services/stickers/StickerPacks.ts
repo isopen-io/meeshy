@@ -7,7 +7,8 @@
  * - boutique, packs installés, détail, installation : `services/packs/PackCatalog.ts`,
  *   paramétré par `stickerPackSpec` (Mee, Meo et Mee & Meo installés par
  *   défaut, packs publiés par des tiers) ;
- * - propositions et modération : `services/packs/PackSubmissions.ts`.
+ * - propositions et modération : `services/packs/PackSubmissions.ts` — approuver
+ *   y publie la version suivante du slug, un manifeste immuable (#23143).
  *
  * Un pack non publié n'existe que pour son auteur et les modérateurs : pour
  * tout autre, il rend le même « absent » qu'un slug inconnu.
@@ -15,7 +16,13 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { validateStickerPackManifest, type StickerPackDetail, type StickerPackSubmissionRules, type StickerPackSummary } from '@meeshy/shared/types/sticker-pack';
 import { PackCatalog, type PackInstallationBroadcast, type PackViewer } from '../packs/PackCatalog';
-import { PackSubmissions, type ReviewDecision, type SubmitStickerPackOutcome } from '../packs/PackSubmissions';
+import {
+  PackSubmissions,
+  type ReviewDecision,
+  type ReviewStickerPackOutcome,
+  type StickerPackPublicationDeps,
+  type SubmitStickerPackOutcome,
+} from '../packs/PackSubmissions';
 import { stickerPackSpec } from '../packs/stickerPackSpec';
 import { defaultPackPublishers, type PackPublishers } from '../packs/PackPublishers';
 import { normalizeStickerImage, stickerDecodingWork, type StickerDecodingWork, type StickerImageOutcome } from './stickerImage';
@@ -26,7 +33,14 @@ import { stickerPackCombinationsEnabled } from './stickerCombinationsFlag';
 import { stickerPackFilmsEnabled } from './stickerFilmsFlag';
 import type { StickerFileStore } from './StickerLibrary';
 
-export type { StickerAssetRefusal, SubmitStickerPackOutcome, ReviewDecision } from '../packs/PackSubmissions';
+export type {
+  StickerAssetRefusal,
+  SubmitStickerPackOutcome,
+  ReviewDecision,
+  ReviewStickerPackOutcome,
+  StickerPackPublicationDeps,
+  StickerPackPublicationRefusal,
+} from '../packs/PackSubmissions';
 
 export type StickerPackViewer = PackViewer;
 
@@ -50,6 +64,8 @@ export type StickerPacksDeps = {
   readonly broadcast?: PackInstallationBroadcast;
   /** Les éditeurs (#16274) : qui peut publier, et l'éditeur servi avec chaque pack. */
   readonly publishers?: PackPublishers;
+  /** Approuver publie la version suivante du slug (#23143) ; absent, approuver ne fait que changer l'état. */
+  readonly publication?: StickerPackPublicationDeps;
 };
 
 export class StickerPacks {
@@ -63,6 +79,7 @@ export class StickerPacks {
     this.proposals = new PackSubmissions({
       prisma: deps.prisma,
       publishers,
+      publication: deps.publication,
       spec: {
         validateManifest: validateStickerPackManifest,
         normalizeAsset: deps.normalize ?? normalizeStickerImage,
@@ -120,8 +137,8 @@ export class StickerPacks {
     return this.proposals.pending(moderatorId);
   }
 
-  /** Publie ou refuse un pack EN ATTENTE — `null` s'il n'y en a pas sous ce slug. */
-  review(moderatorId: string, slug: string, decision: ReviewDecision, note: string | null): Promise<StickerPackDetail | null> {
+  /** Publie ou refuse un pack EN ATTENTE ; approuver publie d'abord sa version suivante, ou dit pourquoi elle ne peut pas l'être. */
+  review(moderatorId: string, slug: string, decision: ReviewDecision, note: string | null): Promise<ReviewStickerPackOutcome> {
     return this.proposals.review(moderatorId, slug, decision, note);
   }
 }

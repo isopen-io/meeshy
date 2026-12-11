@@ -7366,6 +7366,37 @@ model StickerPackItem {
   @@index([filmSha256])
 }
 
+/// Une VERSION PUBLIÉE d'un pack de stickers de tiers (#23143) : le manifeste IMMUABLE
+/// qu'approuver une proposition publie, version N+1 de son slug. Elle n'est jamais
+/// réécrite ni supprimée : un message qui la cite la retrouve
+/// (`GET /sticker-packs/:slug/revisions/:rev`), et retirer un pack le sort de la
+/// boutique, pas d'ici. Ses actifs vivent dans le magasin adressé du volume
+/// (`sticker-pack-assets/<sha16>.<ext>`), servis par `/pack-assets`. Les versions des
+/// packs OFFICIELS n'y sont pas : elles vivent au registre du dépôt.
+///
+/// Les deux index uniques sont posés par
+/// `migrations/2026-12-11-sticker-pack-revision-indexes.mongodb.js`, sans `db push`.
+/// Pas de relation Prisma vers `StickerPack` : sa cascade emporterait une version
+/// publiée avec la ligne de sa proposition.
+model StickerPackRevision {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  slug         String
+  /// 1, 2, 3… : chaque approbation d'une proposition du slug publie la suivante
+  rev          Int
+  /// La proposition approuvée qui l'a publiée : une proposition publie au plus une version
+  packId       String   @unique @db.ObjectId
+  /// Le compte qui l'a proposée : toutes les versions d'un slug viennent du même compte
+  submitterId  String   @db.ObjectId
+  /// Le manifeste, à l'octet (UTF-8) : ce que sert la route des versions
+  manifestJson String
+  /// SHA-256 (hex) de ces octets : l'ETag fort de la route
+  sha256       String
+  bytes        Int
+  publishedAt  DateTime @default(now())
+
+  @@unique([slug, rev])
+}
+
 /// Un pack d'APPARENCE proposé par un vendeur tiers (#10709) : fonds, contours ou bannières.
 /// Le contenu est un CONTRAT de données validé par le Zod des packs officiels, jamais un fichier.
 /// `pending` → `approved` par un modérateur, qui fixe aussi le prix ; seuls les `approved` sont servis.
