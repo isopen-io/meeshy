@@ -89,12 +89,34 @@ export const STICKER_LEGACY_IDENTITY_RATE = { max: 30, timeWindow: '1 minute' } 
 /** Les octets d'une adresse signée, sans compte : bornés par IP, SOUS le plafond global (300), car chaque requête rejoue la loi. */
 export const STICKER_FILE_RATE = { max: 240, timeWindow: '1 minute' } as const;
 
+const refusal = () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 });
+
 const perAccount = (bucket: string, rate: { readonly max: number; readonly timeWindow: string }) => ({
   ...rate,
   hook: 'preHandler' as const,
   skipOnError: false,
   keyGenerator: (request: FastifyRequest) => `stickers:${bucket}:${(request as UnifiedAuthRequest).authContext?.userId ?? `ip:${request.ip}`}`,
-  errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
+  errorResponseBuilder: refusal,
+});
+
+/**
+ * Le seau d'une adresse SIGNÉE, qui n'a pas d'appelant nommé (#23143). Il DÉCLARE ses trois gardes, comme
+ * `perAccount`, parce qu'une config de route qui se tait prend les paramètres GLOBAUX en silence
+ * (`mergeParams` est un `Object.assign`) — et le cliquet `rate-limit-key-route-config-sweep` refuse ce silence.
+ *
+ * - `hook: 'onRequest'` : la clé est l'ADRESSE, donc rien n'attend `authContext` — ce seau compte au plus tôt,
+ *   avant la lecture du jeton. C'est aussi la valeur héritée, donc l'ancienne forme est préservée au geste.
+ * - `skipOnError: true` : fail-OPEN, à l'inverse de `perAccount`, et c'est la décision du site. Ce que ce débit
+ *   borne est un VOLUME d'octets, pas une autorisation : la loi de lecture est rejouée à CHAQUE requête par
+ *   `resolveFileRouteVerdict`, et le plafond global par adresse (300/min) reste posé. Un compteur en panne
+ *   fermerait l'affichage de tous les stickers de toutes les bulles pour n'économiser aucune garde d'accès.
+ */
+const perIp = (bucket: string, rate: { readonly max: number; readonly timeWindow: string }) => ({
+  ...rate,
+  hook: 'onRequest' as const,
+  skipOnError: true,
+  keyGenerator: (request: FastifyRequest) => `stickers:${bucket}:ip:${request.ip}`,
+  errorResponseBuilder: refusal,
 });
 
 /** La plus longue des deux formes d'une clé de source : `genmoji:` et son identifiant. */
@@ -289,13 +311,7 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
   fastify.get(
     '/file/:token',
     {
-      config: {
-        rateLimit: {
-          ...STICKER_FILE_RATE,
-          keyGenerator: (request: FastifyRequest) => `stickers:file:ip:${request.ip}`,
-          errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
-        },
-      },
+      config: { rateLimit: perIp('file', STICKER_FILE_RATE) },
       schema: {
         description:
           'Les octets d’un sticker de bibliothèque par son adresse SIGNÉE (#23143) — le jeton lie le sticker, son lecteur et une ' +
