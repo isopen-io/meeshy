@@ -72,6 +72,30 @@ describe('admitStickerAsset — un film publié', () => {
     expect(admittedBytes(first).equals(admittedBytes(second))).toBe(true);
   });
 
+  describe('l’ombre de la découpe, que lottie-ios et lottie-android lisent par le nom de ses réglages (#23238)', () => {
+    const CANONICAL = ['Shadow Color', 'Opacity', 'Direction', 'Distance', 'Softness', 'Shadow Only'];
+    /** Les réglages relevés sur un film ombré du magasin officiel (`7c7486e7546c48b6.lottie`), nommés à la demande. */
+    const shadowed = (names: readonly string[]) => {
+      const control = (rank: number, ty: number, k: number | readonly number[]) => ({ ty, nm: names[rank] ?? '', ix: rank + 1, v: { a: 0, k } });
+      const shadow = { ty: 25, nm: 'Drop Shadow', np: 8, ix: 1, en: 1, ef: [control(0, 2, [0.11, 0.098, 0.255, 1]), control(1, 0, 71.4), control(2, 0, 180), control(3, 0, 5.04), control(4, 0, 20.17), control(5, 7, 0)] };
+      return publishedFilm({ nm: '', layers: [publishedLayer(), { ...publishedLayer(), ind: 2, nm: 'cut', ef: [shadow] }] });
+    };
+    /** Les noms du film gardé, dans l'ordre où il les écrit : le film, ses deux calques, l'effet, puis les six réglages. */
+    const namesOf = (bytes: Buffer): readonly string[] => [...(entriesOf(bytes)[1]?.content ?? '').matchAll(/"nm":"([^"]*)"/g)].map((match) => match[1] ?? '');
+
+    it('un film ombré de Meeshy ressort avec les six noms canoniques de ses réglages, et aucun autre nom', async () => {
+      const bytes = admittedBytes(await admitStickerAsset(dotLottieOf(shadowed(CANONICAL), { id: STICKER_ASSET_FILM_ID })));
+      expect(namesOf(bytes)).toEqual([STICKER_ASSET_FILM_ID, '', '', '', ...CANONICAL]);
+    });
+
+    it('un tiers qui les nomme autrement reçoit, rang pour rang, les mêmes noms, donc le même actif : les trois lecteurs dessinent la même ombre', async () => {
+      const official = admittedBytes(await admitStickerAsset(dotLottieOf(shadowed(CANONICAL))));
+      const renamed = admittedBytes(await admitStickerAsset(dotLottieOf(shadowed(['Couleur de l’ombre', 'Opacité', '', 'Softness', 'Distance', 'x'.repeat(80)]))));
+      expect(namesOf(renamed)).toEqual([STICKER_ASSET_FILM_ID, '', '', '', ...CANONICAL]);
+      expect(renamed.equals(official)).toBe(true);
+    });
+  });
+
   describe('les pièges d’un film hostile sont refusés', () => {
     it('une bombe de compression', async () => {
       const limit = DOT_LOTTIE_READ_LIMITS.maxFilmBytes;

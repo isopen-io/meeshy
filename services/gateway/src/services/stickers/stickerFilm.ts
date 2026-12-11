@@ -21,10 +21,12 @@
  * - le film est jugé UNE fois par la loi du format ouvert (`judgeStickerFilm`),
  *   la même que l'outil de dépôt et que le tournage du catalogue ;
  * - un film admis est RÉÉCRIT sous sa forme gardée (`unnamedStickerFilm`) :
- *   canonique, ses noms vidés, nommé par l'identifiant que l'appelant donne. Ce
- *   qui est gardé ne porte que ce qui a été jugé, et aucun texte que personne
- *   n'a relu. L'ordre des clés reste celui de la source : lottie-android lit
- *   le `ty` d'une forme avant ses autres clés ;
+ *   canonique, nommé par l'identifiant que l'appelant donne, ses noms vidés
+ *   sauf ceux des six réglages de l'ombre, réécrits au nom de leur rang que
+ *   lottie-ios et lottie-android cherchent (#23238). Ce qui est gardé ne porte
+ *   que ce qui a été jugé, et aucun texte que personne n'a relu. L'ordre des
+ *   clés reste celui de la source : lottie-android lit le `ty` d'une forme
+ *   avant ses autres clés ;
  * - c'est ce JSON réécrit qui est pesé, puis le paquet réellement écrit
  *   (`packDotLottie`) : une source écrite court ne passe pas sous la borne.
  *

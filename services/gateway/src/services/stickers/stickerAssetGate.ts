@@ -9,9 +9,11 @@
  *   L'appelant peut RESTREINDRE le format qu'il attend ; un actif d'un autre format est refusé sans être
  *   ouvert.
  * - Un `.lottie` est lu par `readDotLottie`, qui n'en garde que le film ; le film est jugé au profil de
- *   PUBLICATION (la toile de 512, 96 Ko), puis réempaqueté sous une forme CANONIQUE : ses noms vidés, le
- *   même identifiant pour tous, des dates fixes. Le même film donne donc les mêmes octets, quel que soit
- *   l'emballage dans lequel il est arrivé, et la même adresse dans le magasin.
+ *   PUBLICATION (la toile de 512, 96 Ko), puis réempaqueté sous une forme CANONIQUE : ses noms vidés, sauf
+ *   ceux des six réglages de l'ombre, réécrits au nom de leur rang (lottie-ios et lottie-android les
+ *   cherchent par ce nom, #23238), le même identifiant pour tous, des dates fixes. Le même film donne donc
+ *   les mêmes octets, quel que soit l'emballage dans lequel il est arrivé, et la même adresse dans le
+ *   magasin.
  * - Une image est réencodée par `convertToStickerWebp`, puis sa sortie repasse au juge du format WebP
  *   (`judgeStickerWebp`) : le portail ne garde rien que ce juge n'admette.
  */
