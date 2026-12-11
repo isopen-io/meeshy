@@ -580,7 +580,7 @@ class CallViewModel @Inject constructor(
         viewModelScope.launch {
             val result = signalManager.emitJoinAwaitingAck(flight.callId)
             if (joinInFlight === flight) joinInFlight = null
-            if (flight.owedEnd != null || flight.generation != startGeneration || !callState.isActive) {
+            if (flight.owedEnd != null || !callState.isActive) {
                 return@launch settleLateJoin(flight, result)
             }
             when (result) {
