@@ -122,8 +122,15 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
-/** La marque « a sonné » (#14469) : posée juste avant la sonnerie, seule preuve qu'un arrêt a quelque chose à éteindre. */
-const rangKey = (bringId: string) => `bring:rang:${bringId}`;
+/**
+ * La DESTINÉE d'un Bring (#14469) : `rang` ou `erased`, posée d'un seul `SETNX` par l'envoi
+ * juste avant la sonnerie, ou par un arrêt qui le devance. Le premier qui la pose gagne,
+ * l'autre s'y plie : aucun arrêt n'est annoncé pour un Bring qui n'a pas sonné, et aucun
+ * Bring effacé ne sonne.
+ */
+const fateKey = (bringId: string) => `bring:fate:${bringId}`;
+const RANG = 'rang';
+const ERASED = 'erased';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -303,10 +310,13 @@ async function sameBring(deps: BringDeps, state: BringState): Promise<BringOutco
   return { ok: true, status: 200, data: sentView(state, left === undefined ? 0 : left) };
 }
 
-/** Efface un Bring qui n'a pas sonné — index de paire (s'il est encore le sien), état, marque — et rend son décompte. */
+/**
+ * Efface un Bring qui n'a pas sonné — index de paire (s'il est encore le sien), état et destinée — et rend son
+ * décompte. Plus aucun arrêt ne peut le retrouver ensuite : la destinée n'a plus rien à départager.
+ */
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
-  await deps.cache.del(rangKey(state.bringId));
+  await deps.cache.del(fateKey(state.bringId));
   if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
@@ -323,9 +333,8 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. MARQUER « a sonné », puis relire la pierre tombale (l'index de paire) : un arrêt
- *    qui a effacé la paire avant la marque l'a fait EN SILENCE (#14469), donc ce Bring
- *    ne sonne pas et rend son décompte ; un arrêt qui voit la marque l'annonce ;
+ * 6. poser la destinée `rang` d'un `SETNX` : un arrêt qui l'a devancée (`erased`) a
+ *    effacé le Bring EN SILENCE (#14469), qui ne sonne donc pas et rend son décompte ;
  * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
@@ -374,8 +383,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     await withdraw(deps, state, true);
     return still;
   }
-  await deps.cache.set(rangKey(state.bringId), '1', WINDOW_SECONDS);
-  if ((await inFlight(deps, fromUserId, toUserId))?.bringId !== state.bringId) {
+  if (!(await deps.cache.setnx(fateKey(state.bringId), RANG, WINDOW_SECONDS))) {
     await withdraw(deps, state, true);
     return NOT_FOUND;
   }
@@ -411,18 +419,18 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
  * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu.
  *
  * Un Bring qui n'a pas encore SONNÉ s'efface en silence (#14469) : annoncer son arrêt dirait au
- * bloqué qu'un Bring venait d'être tenté. L'ordre répond à celui de `sendBring` (marque, puis
- * relecture de la paire) : la paire s'efface AVANT de lire la marque, donc une marque absente
- * garantit que l'envoi trouvera la pierre tombale et ne sonnera pas — il rend alors le décompte.
+ * bloqué qu'un Bring venait d'être tenté. La destinée tranche : l'arrêt qui la pose (`erased`)
+ * se tait, et l'envoi, perdant, ne sonne pas ; l'arrêt qui la trouve `rang` annonce. Une
+ * destinée `erased` reste jusqu'à la fin de la fenêtre : un second relevé ne rejoue rien.
  */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  const rang = (await deps.cache.get(rangKey(state.bringId))) !== null;
-  await deps.cache.del(rangKey(state.bringId));
-  if (!rang) return;
+  if (await deps.cache.setnx(fateKey(state.bringId), ERASED, WINDOW_SECONDS)) return;
+  if ((await deps.cache.get(fateKey(state.bringId))) !== RANG) return;
+  await deps.cache.del(fateKey(state.bringId));
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),

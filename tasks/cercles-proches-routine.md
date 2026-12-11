@@ -3212,19 +3212,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 
 ## 2026-12-11 — réveil de 13 h 00 UTC : un Bring qui n'a pas sonné ne s'annonce jamais arrêté (#14469)
 
-- Reprise : aucune PR de la routine ouverte ; #14475 fermée. #19682, #18351 et #19419 attendent toujours une décision du
-  porteur : lot pris, #14469 (contre-audit du Bring, N4), `lot-libre.mjs` : LIBRE.
+- Reprise : aucune PR de la routine ouverte ; #14475 fermée. Le run du 2026-12-10 (coupé par une erreur d'API) avait
+  poussé le témoin rouge de #14469 sur `claude/cercles-bring-blocage-avant-sonnerie` : branche reprise, témoin gardé.
+  #19682, #18351 et #19419 attendent toujours une décision du porteur.
 - Constat : `settle` annonçait l'arrêt (socket + push) dès que l'index de paire existait, donc aussi pendant l'envoi, avant
   toute sonnerie. Quand l'expéditeur bloquait le destinataire à cet instant, le bloqué recevait « Bring arrêté » pour un
   Bring qu'il n'avait jamais entendu, et apprenait la tentative.
-- Lot (passerelle seule) : une marque `bring:rang:<id>` posée après le rejugement, juste avant la sonnerie, puis la paire
-  relue (pierre tombale). `settle` efface la paire AVANT de lire la marque : marque absente ⇒ effacement silencieux, et
-  l'envoi, trouvant la paire effacée, ne sonne pas et rend le décompte. Vaut pour le blocage, la coupure de réception et
-  l'annulation.
+- Lot (passerelle seule) : la DESTINÉE du Bring, `bring:fate:<id>`, posée d'un seul `SETNX` — `rang` par l'envoi juste
+  avant la sonnerie, `erased` par un arrêt (blocage, coupure de réception, annulation) qui le devance. Le premier gagne :
+  un arrêt gagnant se tait et l'envoi perdant ne sonne pas et rend son décompte ; un arrêt perdant trouve `rang` et
+  annonce. Aucune fenêtre résiduelle, contrairement à une marque relue. Un second relevé ne rejoue rien.
 - Client : iOS (`BringCenter.end` → `remember`, `receive` garde `seen`) et web (`bring-live` `remember`) ignorent déjà une
-  sonnerie dont l'arrêt est reçu ; aucun sous-lot à écrire.
-- Résidu documenté : marque posée, arrêt qui la lit, puis relecture de l'envoi qui trouve la paire effacée ⇒ un arrêt
-  annoncé sans sonnerie, dans une fenêtre de quelques millisecondes. Le double appui reste #14468.
-- Témoins : `bring-stop-only-if-rang-14469.test.ts` (5). Gates : Bring, relations, annuaire, préférences, notifications
-  (189 suites, 2 474 témoins) et `tsc` passerelle : verts.
+  sonnerie dont l'arrêt est reçu ; aucun sous-lot à écrire. Le double appui pendant un décompte refusé reste #14468.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (6, dont A8 repris et l'annulation sur second appui). Gates : Bring,
+  relations, annuaire, préférences, notifications (189 suites, 2 475 témoins) et `tsc` passerelle : verts.
 - Prochain lot : #14468 (double appui pendant un décompte refusé) ou #22460, tant que #19682 / #18351 attendent.
