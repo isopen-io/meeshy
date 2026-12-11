@@ -618,7 +618,7 @@ class CallViewModel @Inject constructor(
     /** `call:end` de l'appel courant ; pendant l'accusé de `call:join`, il attend cet accusé (#23376). */
     private fun endOnWire(reason: String? = null) {
         val flight = joinInFlight
-        if (flight != null && flight.callId == callId && flight.generation == startGeneration) {
+        if (flight != null && flight.callId == callId) {
             if (flight.owedEnd == null) flight.owedEnd = CallOwedEnd(reason)
             return
         }
