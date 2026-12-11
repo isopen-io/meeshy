@@ -198,6 +198,20 @@ internal fun LazyListScope.communityPostsItems(
             }
         }
     }
+    if (state.offline) {
+        item(key = "community-posts-offline", contentType = "community-posts-placeholder") {
+            Box(Modifier.fillMaxWidth().height(220.dp)) {
+                MeeshyEmptyState(
+                    icon = MeeshyIcons.WifiOff,
+                    title = stringResource(R.string.community_posts_offline_title),
+                    subtitle = "",
+                    actionLabel = stringResource(R.string.community_posts_retry),
+                    onAction = onRetry,
+                    compact = true,
+                )
+            }
+        }
+    }
 }
 
 /** « Créer une publication » au-dessus de la liste (iOS `createButton`, bouton bordé pleine largeur, 44 dp au moins). */

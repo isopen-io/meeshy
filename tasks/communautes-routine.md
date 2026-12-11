@@ -1514,3 +1514,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte. PR #22467 (#22353, publications oubliées au départ) fusionnée le 2026-12-07 ; l'issue restait ouverte (une fusion dans `dev` ne ferme pas) : fermée avec sa preuve.
+- Lot : #22346, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22346` : libre.
+- Constat : l'onglet Publications du détail transformait tout échec de la première page en « Publications indisponibles » ; iOS distingue « Hors ligne » (`CommunityPostsTab.swift`, phase `.offline`).
+- Mise en œuvre : `CommunityPostsUiState.offline` — la première page qui échoue avec le code `NETWORK` (requête qui n'a pas atteint le serveur, `ioApiError`) et sans copie peinte dit « Hors ligne » (icône `WifiOff`) avec « Réessayer » ; tout autre refus garde « indisponible ». Sur une copie peinte, aucun des deux ne se dit (inchangé). Une carte en attente efface aussi « Hors ligne ». Clé iOS `community.posts.offline.title` adoptée, sept langues.
+- Témoins : `CommunityPostsViewModelTest` (+3, 1 complété), `CommunityPendingCardsTest` (1 complété). Preuve par `android.yml` (pas de compilateur Android en conteneur). `xcstrings_to_android.py --check`, verbosité native et budget de fichiers verts.
+- Prochain lot recommandé : #22350 (libellés « Ajouter une conversation », « Sur invitation » / « Ouverte à tous ») ou #22351 (dialogues titrés), Android, matrice #22345.

@@ -37,6 +37,8 @@ data class CommunityPostsUiState(
     val isLoadingMore: Boolean = false,
     /** La première page n'a pas répondu et rien n'est peint : l'écran le dit, avec « Réessayer ». */
     val failed: Boolean = false,
+    /** Comme [failed], mais la requête n'a pas atteint le serveur : l'écran dit « Hors ligne », avec « Réessayer » (#22346). */
+    val offline: Boolean = false,
     /** La passerelle a répondu : la communauté n'a aucune publication que le lecteur peut lire. */
     val isEmpty: Boolean = false,
     val quoteComposer: QuoteComposerState? = null,
@@ -53,12 +55,13 @@ data class CommunityPostsUiState(
  * squelette du chargement.
  */
 internal fun CommunityPostsUiState.alongsidePending(pendingCount: Int): CommunityPostsUiState =
-    if (pendingCount <= 0) this else copy(showSkeleton = false, isEmpty = false, failed = false)
+    if (pendingCount <= 0) this else copy(showSkeleton = false, isEmpty = false, failed = false, offline = false)
 
 private data class CommunityPostsStatus(
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val failed: Boolean = false,
+    val offline: Boolean = false,
 )
 
 /**
@@ -158,11 +161,12 @@ class CommunityPostsViewModel @Inject constructor(
             null
         }
         if (result !is NetworkResult.Success) {
-            status.update { it.copy(isLoading = false, failed = !replacing) }
+            val unreachable = (result as? NetworkResult.Failure)?.error?.code == OFFLINE_CODE
+            status.update { it.copy(isLoading = false, failed = !replacing && !unreachable, offline = !replacing && unreachable) }
             return
         }
         listState.value = PostPageListState().foldPage(result.data)
-        status.update { it.copy(isLoading = false, failed = false) }
+        status.update { it.copy(isLoading = false, failed = false, offline = false) }
         persistCurrent(id)
     }
 
@@ -271,6 +275,7 @@ class CommunityPostsViewModel @Inject constructor(
             showSkeleton = st.isLoading && projected.isEmpty(),
             isLoadingMore = st.isLoadingMore,
             failed = st.failed && projected.isEmpty(),
+            offline = st.offline && projected.isEmpty(),
             isEmpty = list.hasLoaded && projected.isEmpty() && !st.isLoading,
             quoteComposer = gestures.quoteComposer,
             notice = gestures.notice,
@@ -279,5 +284,8 @@ class CommunityPostsViewModel @Inject constructor(
 
     private companion object {
         const val LOAD_MORE_THRESHOLD = 5
+
+        /** Le code que pose la couche réseau quand la requête n'a pas atteint le serveur (`ioApiError`). */
+        const val OFFLINE_CODE = "NETWORK"
     }
 }
