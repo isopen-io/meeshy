@@ -21,7 +21,8 @@ struct ComposerDrawerStickerPage: View {
     var servedDestination: StickerSheetDestination {
         let host = destination.onChoice
         let picked = onPicked
-        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine) { choice in
+        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine,
+                                       mayKeepInServerLibrary: destination.mayKeepInServerLibrary) { choice in
             picked()
             host(choice)
         }

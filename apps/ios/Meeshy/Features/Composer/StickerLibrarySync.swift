@@ -163,7 +163,7 @@ enum StickerLibrarySync {
     private static func currentAccount() async -> StickerLibraryAccount? {
         guard let userID = currentUserID(), let token = await APIClient.shared.freshAuthToken(),
               currentUserID() == userID else { return nil }
-        return StickerLibraryAccount(userID: userID, bearerToken: token)
+        return StickerLibraryAccount(userID: userID, bearerToken: token, serverOrigin: MeeshyConfig.shared.serverOrigin)
     }
 
     private static var stickersFolder: URL? {

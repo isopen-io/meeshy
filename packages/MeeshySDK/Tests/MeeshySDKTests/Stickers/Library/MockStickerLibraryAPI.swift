@@ -51,6 +51,6 @@ actor StickerReadCounter {
 }
 
 extension StickerLibraryAccount {
-    static let testA = StickerLibraryAccount(userID: "user-a", bearerToken: "token-a")
-    static let testB = StickerLibraryAccount(userID: "user-b", bearerToken: "token-b")
+    static let testA = StickerLibraryAccount(userID: "user-a", bearerToken: "token-a", serverOrigin: "https://a.example")
+    static let testB = StickerLibraryAccount(userID: "user-b", bearerToken: "token-b", serverOrigin: "https://b.example")
 }

@@ -26,10 +26,13 @@ public struct StickerLibraryUpload: Sendable, Equatable {
 public struct StickerLibraryAccount: Sendable, Hashable {
     public let userID: String
     public let bearerToken: String
+    /// Le serveur qui a émis le jeton (#21244) : un jeton figé ne part jamais vers un autre environnement.
+    public let serverOrigin: String
 
-    public init(userID: String, bearerToken: String) {
+    public init(userID: String, bearerToken: String, serverOrigin: String) {
         self.userID = userID
         self.bearerToken = bearerToken
+        self.serverOrigin = serverOrigin
     }
 }
 
@@ -48,19 +51,17 @@ public enum StickerLibraryAPIError: Error, Equatable, Sendable {
     case malformedResponse
 }
 
-/// **La bibliothèque de production** : chaque requête part sous le jeton du compte CAPTURÉ (`requestPinned` pour
-/// `resolve`, le même jeton posé à la main sur le multipart de `upload`), jamais sous le jeton courant du client —
-/// celui-là change avec le compte actif. La passerelle lit `file`, `sourceKey` et `origin`.
+/// **La bibliothèque de production** : chaque requête part sous le jeton du compte CAPTURÉ, vers le serveur qui
+/// l'a émis (`requestPinned` pour `resolve`, le même jeton et la même origine sur le multipart de `upload`),
+/// jamais sous le jeton ni vers l'environnement courants du client — ceux-là changent avec le compte actif. La
+/// passerelle lit `file`, `sourceKey` et `origin`.
 public struct StickerLibraryAPI: StickerLibraryAPIProviding {
     public static let shared = StickerLibraryAPI()
 
-    private let api: APIClientProviding
     private let pinned: PinnedRequesting
     private let session: URLSession
 
-    public init(api: APIClientProviding = APIClient.shared, pinned: PinnedRequesting = APIClient.shared,
-                session: URLSession = .shared) {
-        self.api = api
+    public init(pinned: PinnedRequesting = APIClient.shared, session: URLSession = .shared) {
         self.pinned = pinned
         self.session = session
     }
@@ -73,12 +74,14 @@ public struct StickerLibraryAPI: StickerLibraryAPIProviding {
     public func resolve(_ sourceKey: StickerSourceKey, account: StickerLibraryAccount) async throws -> String? {
         let body = try JSONEncoder().encode(ResolveBody(sourceKey: sourceKey.rawValue))
         let response: APIResponse<ResolvedID> = try await pinned.requestPinned(
-            StickersEndpoint.resolve, method: "POST", body: body, headers: [:], bearerToken: account.bearerToken)
+            StickersEndpoint.resolve, method: "POST", body: body, headers: [:], bearerToken: account.bearerToken,
+            serverOrigin: account.serverOrigin)
         return response.data.id
     }
 
     public func upload(_ upload: StickerLibraryUpload, account: StickerLibraryAccount) async throws -> String {
-        guard let url = URL(string: StickersEndpoint.root.absoluteURLString(apiBaseURL: api.baseURL)) else {
+        let apiBaseURL = MeeshyConfig.apiBaseURL(forOrigin: account.serverOrigin)
+        guard let url = URL(string: StickersEndpoint.root.absoluteURLString(apiBaseURL: apiBaseURL)) else {
             throw StickerLibraryAPIError.invalidURL
         }
         let form = StickerLibraryMultipart(upload: upload)

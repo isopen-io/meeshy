@@ -84,7 +84,9 @@ final class StickerLibraryMigrationTests: XCTestCase {
                                        origin: { _ in .paste }, load: loader(library))
         _ = await (first, second)
         let uploads = await api.uploads
+        let resolves = await api.resolveCallCount
         XCTAssertEqual(uploads.count, 3)
+        XCTAssertEqual(resolves, 3, "la seconde migration rejoint la première au lieu de rejouer ses résolutions")
     }
 
     func test_migrate_passesTheOriginOfEachEntry() async {
