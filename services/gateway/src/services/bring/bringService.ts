@@ -122,6 +122,8 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+/** La marque « a sonné » (#14469) : posée AVANT la sonnerie, seule preuve qu'un arrêt est à annoncer au destinataire. */
+const rungKey = (bringId: string) => `bring:rung:${bringId}`;
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -320,7 +322,9 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. poser la marque « a sonné », puis RELIRE l'état (pierre tombale, #14469) : un
+ *    arrêt passé entre-temps l'a effacé, et ne sonne pas ce qu'il vient d'annoncer ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -370,6 +374,12 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return still.ok === false ? still : NOT_FOUND;
   }
 
+  await deps.cache.set(rungKey(state.bringId), '1', WINDOW_SECONDS);
+  if (parseState(await deps.cache.get(stateKey(state.bringId)))?.bringId !== state.bringId) {
+    await withdraw(deps, state, true);
+    return NOT_FOUND;
+  }
+
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
   safely(() => deps.io?.to(ROOMS.user(toUserId)).emit(SERVER_EVENTS.BRING_RING, ring));
   dispatch(deps, buildBringRingPushes({
@@ -397,18 +407,29 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
+/**
+ * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu.
+ *
+ * Le destinataire n'apprend l'arrêt que d'un Bring qui a SONNÉ chez lui (#14469) : sinon l'effacement
+ * est silencieux pour lui, et seul l'expéditeur de l'audience l'entend. La marque se lit APRÈS
+ * l'effacement de l'état : un envoi qui la pose ensuite relira l'état, le trouvera effacé, et ne
+ * sonnera pas — jamais une sonnerie sans arrêt, jamais un arrêt sans sonnerie.
+ */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  const rung = (await deps.cache.get(rungKey(state.bringId))) !== null;
+  await deps.cache.del(rungKey(state.bringId));
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
   };
-  const rooms = audience === 'both' ? [state.toUserId, state.fromUserId] : [...new Set([state.toUserId, audience.blockerId])];
+  const audienceRooms = audience === 'both' ? [state.toUserId, state.fromUserId] : [...new Set([state.toUserId, audience.blockerId])];
+  const rooms = rung ? audienceRooms : audienceRooms.filter((userId) => userId === state.fromUserId);
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
+  if (!rung) return;
   dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, language: await stopLanguage(deps, state.toUserId) }));
 }
 

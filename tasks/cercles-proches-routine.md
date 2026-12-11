@@ -3209,3 +3209,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 03 UTC : un arrêt n'est annoncé au destinataire que pour un Bring qui a sonné (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée. #19682, #18351 et #19419 attendent toujours une décision du porteur : lot
+  pris, #14469 (contre-audit du Bring, N4), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : `stopBringsOnBlock` annonçait un arrêt (socket + push passif) pour un Bring encore en phase d'envoi ;
+  quand l'expéditeur bloque, le bloqué apprenait qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : marque `bring:rung:<id>` posée juste avant la sonnerie, état relu juste après (pierre
+  tombale : un arrêt passé entre-temps empêche la sonnerie et rend le décompte). `settle` lit la marque APRÈS avoir
+  effacé l'état : sans elle, le destinataire n'apprend rien (ni socket ni push) et seul l'expéditeur de l'audience
+  l'entend. Ni sonnerie sans arrêt, ni arrêt sans sonnerie.
+- Sous-lot client du critère de fin : déjà tenu — iOS `BringCenter.remember` et web `createBringStore().ended`
+  ignorent une sonnerie dont l'arrêt est déjà reçu. Rien à changer.
+- Témoins : `bring-stop-only-if-rung-14469.test.ts` (6) ; `bring-reception-cut.test.ts` compte la marque parmi les
+  clés d'un Bring en vol (3). Gates : Bring, routes Bring et relations (38 suites, 513 témoins) et `tsc` passerelle : verts.
+- Prochain lot : #22460 (un arrêt silencieux ne se devine ni par l'annulation de l'expéditeur ni par l'ordre des
+  pushes), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
