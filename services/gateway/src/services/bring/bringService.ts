@@ -118,6 +118,12 @@ type BringState = {
   readonly expiresAt: string;
   readonly quotaKey: string;
   readonly perDay: number | null;
+  /**
+   * Posé par un envoi qui écrit la marque « a sonné » (#14469). Un Bring posé par une passerelle
+   * d'avant ce lot (déploiement progressif, #9223) ne l'a pas : il a pu sonner sans marque, et
+   * son arrêt se notifie toujours — le taire laisserait sonner un téléphone qu'on vient de bloquer.
+   */
+  readonly marked?: true;
 };
 
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
@@ -343,6 +349,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     expiresAt: new Date(now.getTime() + BRING_RING_WINDOW_MS).toISOString(),
     quotaKey: quotaKeyOf(fromUserId, toUserId, day),
     perDay: judged.perDay,
+    marked: true,
   };
 
   if (!(await deps.cache.setnx(pairKey(fromUserId, toUserId), JSON.stringify(state), WINDOW_SECONDS))) {
@@ -437,7 +444,7 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  const rang = audience === 'both' || (await mayHaveRung(deps, state));
+  const rang = audience === 'both' || state.marked !== true || (await mayHaveRung(deps, state));
   await deps.cache.del(rangKey(state.bringId));
   if (!rang) return;
 
