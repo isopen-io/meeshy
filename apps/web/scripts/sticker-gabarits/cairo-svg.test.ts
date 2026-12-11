@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import { GABARIT_CANVAS, normalizeCairoSvg } from './cairo-svg';
-import { descendants, parseSvg } from './svg-tree';
+import { GABARIT_CANVAS, normalizeCairoSvg, referenceCairoSvg, simplifyStops } from './cairo-svg';
+import { descendants, parseSvg, serializeSvg } from './svg-tree';
 
 /** Écrit par `pdftocairo -svg` (poppler 24.02) depuis un PDF à un rectangle arrondi, un dégradé dans un disque, un mot et un trait. */
 const CAIRO = readFileSync(new URL('./fixtures/cairo-clipped-gradient.svg', import.meta.url), 'utf8');
@@ -76,5 +76,40 @@ describe('normalizeCairoSvg — le SVG de cairo se pose sur la toile du sticker 
 
   test('un texte hors balise, que cairo n’écrit jamais, arrête la lecture', () => {
     expect(() => normalizeCairoSvg(page('<g>bonjour</g>'))).toThrow(/texte inattendu/);
+  });
+});
+
+describe('referenceCairoSvg — le juge compare le film au rendu fidèle du PDF', () => {
+  test('le document de cairo est gardé entier, seulement recadré au centre du même carré', () => {
+    const body = '<g clip-path="url(#c1)">\n<path fill="url(#g)" d="M 0 0 L 100 0 L 100 100 Z"/>\n</g>';
+    const reference = parseSvg(referenceCairoSvg(page(body, `${GRADIENT}\n${clip('c1', DISC)}`)));
+    expect(reference.attrs['viewBox']).toBe('0 -50 200 200');
+    expect(reference.attrs['width']).toBe(String(GABARIT_CANVAS));
+    expect(serializeSvg(reference)).toContain('clip-path="url(#c1)"');
+  });
+});
+
+describe('simplifyStops — un dégradé échantillonné par cairo tient dans le format ouvert', () => {
+  const stop = (offset: number, red: number) => ({ name: 'stop', attrs: { offset: String(offset), 'stop-color': `rgb(${red}%, 0%, 0%)`, 'stop-opacity': '1' }, children: [] });
+
+  test('129 arrêts alignés deviennent leurs deux extrémités, sans perte déclarée', () => {
+    const lossy = new Set<string>();
+    const stops = Array.from({ length: 129 }, (_, i) => stop(i / 128, (i / 128) * 100));
+    expect(simplifyStops(stops, lossy).map((s) => s.attrs['offset'])).toEqual(['0', '1']);
+    expect([...lossy]).toEqual([]);
+  });
+
+  test('un coude au milieu est gardé', () => {
+    const stops = Array.from({ length: 129 }, (_, i) => stop(i / 128, i <= 64 ? i : 64));
+    expect(simplifyStops(stops, new Set()).map((s) => s.attrs['offset'])).toEqual(['0', '0.5', '1']);
+  });
+
+  test('sur la sortie réelle de cairo : au plus 32 arrêts, les deux bouts gardés', () => {
+    const { svg } = normalizeCairoSvg(CAIRO);
+    const gradient = descendants(parseSvg(svg)).find((node) => node.name === 'linearGradient');
+    const offsets = gradient?.children.map((s) => s.attrs['offset']) ?? [];
+    expect(offsets.length).toBeLessThanOrEqual(32);
+    expect(offsets[0]).toBe('0');
+    expect(offsets[offsets.length - 1]).toBe('1');
   });
 });

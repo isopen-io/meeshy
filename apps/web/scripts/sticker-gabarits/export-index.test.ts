@@ -1,0 +1,76 @@
+import { describe, expect, test } from 'bun:test';
+
+import { GABARIT_LANGUAGES, gabaritFrame, gabaritItemKey, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedZone } from './export-index';
+
+const graphic = (id: string) => ({ id, family: id.split('.')[0], emoji: '✨', page: { width: 120, height: 80 }, variants: { '*': `${id}.pdf` }, zones: [] });
+const captioned = (id: string) => ({ ...graphic(id), variants: Object.fromEntries(GABARIT_LANGUAGES.map((lang) => [lang, `${id}.${lang}.pdf`])) });
+const index = (gabarits: readonly unknown[]) => ({ schema: 1, gabarits });
+
+const zone = (overrides: Partial<ExportedZone> = {}): ExportedZone => ({
+  slot: 'placeName',
+  label: 'Lieu',
+  box: { x: 20, y: 10, width: 80, height: 30 },
+  fontSize: 14,
+  maxLines: 1,
+  maxLength: 20,
+  defaultText: 'Le Marais',
+  color: '#FFFFFF',
+  weight: 'bold',
+  align: 'start',
+  ...overrides,
+});
+
+describe('parseGabaritExportIndex — deux cents gabarits, tous ou rien', () => {
+  test('un index complet se lit', () => {
+    const all = Array.from({ length: 3 }, (_, i) => graphic(`joy.motif${i}`));
+    expect(parseGabaritExportIndex(index(all), 3).map((g) => g.id)).toEqual(['joy.motif0', 'joy.motif1', 'joy.motif2']);
+  });
+
+  test('un gabarit de moins, ou un doublon, arrête tout', () => {
+    expect(() => parseGabaritExportIndex(index([graphic('joy.a'), graphic('joy.b')]), 3)).toThrow(/attendu 3/);
+    expect(() => parseGabaritExportIndex(index([graphic('joy.a'), graphic('joy.a'), graphic('joy.b')]), 3)).toThrow(/2 uniques/);
+  });
+
+  test('un gabarit à légende porte ses sept langues, et la variante « * » est seule', () => {
+    expect(parseGabaritExportIndex(index([captioned('answer.yes')]), 1)).toHaveLength(1);
+    const missing = { ...captioned('answer.yes'), variants: { fr: 'a.pdf', en: 'b.pdf' } };
+    expect(() => parseGabaritExportIndex(index([missing]), 1)).toThrow(/sept langues/);
+    const mixed = { ...graphic('answer.yes'), variants: { '*': 'a.pdf', fr: 'b.pdf' } };
+    expect(() => parseGabaritExportIndex(index([mixed]), 1)).toThrow(/seule/);
+  });
+
+  test('un identifiant d’une autre famille ou un champ inconnu sont refusés', () => {
+    expect(() => parseGabaritExportIndex(index([{ ...graphic('joy.a'), family: 'mood' }]), 1)).toThrow(/famille/);
+    expect(() => parseGabaritExportIndex(index([{ ...graphic('joy.a'), url: 'x' }]), 1)).toThrow();
+  });
+});
+
+describe('gabaritItemKey — la clé d’item suit le motif des clés de pack', () => {
+  test('famille et nom en minuscules séparés de tirets', () => {
+    expect(gabaritItemKey('text.speechBubble')).toBe('text-speech-bubble');
+    expect(gabaritItemKey('location.pill')).toBe('location-pill');
+    expect(gabaritItemKey('time.timeTag')).toBe('time-time-tag');
+  });
+});
+
+describe('zoneOnCanvas — une zone mesurée dans la page se pose sur le carré de 512, au cadrage du film', () => {
+  test('la boîte suit l’échelle et le centrage de la page, la taille de police aussi', () => {
+    const placed = zoneOnCanvas(zone(), gabaritFrame({ width: 120, height: 80 }));
+    const scale = 512 / 120;
+    expect(placed.box).toEqual({ x: Math.floor(20 * scale), y: Math.floor((512 - 80 * scale) / 2 + 10 * scale), width: Math.ceil(80 * scale), height: Math.ceil(30 * scale) });
+    expect(placed.maxFontSize).toBe(Math.round(14 * scale));
+    expect(placed.minFontSize).toBe(14);
+  });
+
+  test('une boîte qui déborde de la page reste dans la toile', () => {
+    const placed = zoneOnCanvas(zone({ box: { x: 100, y: 70, width: 40, height: 30 } }), gabaritFrame({ width: 120, height: 80 }));
+    expect(placed.box.x + placed.box.width).toBeLessThanOrEqual(512);
+    expect(placed.box.y + placed.box.height).toBeLessThanOrEqual(512);
+  });
+
+  test('le juge des zones dit quand le texte le plus long admis ne loge pas', () => {
+    const frame = gabaritFrame({ width: 120, height: 80 });
+    expect(zoneFitProblems(zoneOnCanvas(zone(), frame))).toEqual([]);
+    expect(zoneFitProblems(zoneOnCanvas(zone({ maxLength: 60, box: { x: 20, y: 10, width: 20, height: 8 } }), frame)).length).toBeGreaterThan(0);
+  });
+});
