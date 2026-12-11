@@ -10,6 +10,8 @@ extension StickerRefLabels {
                          pose: String(localized: "sticker.ref.zones.pose", defaultValue: "Poser", bundle: .main),
                          cancel: String(localized: "sticker.ref.zones.cancel", defaultValue: "Annuler", bundle: .main),
                          tooLong: String(localized: "sticker.ref.zones.tooLong", defaultValue: "Trop long pour la zone",
-                                         bundle: .main))
+                                         bundle: .main),
+                         mediaUnavailable: String(localized: "sticker.ref.mediaUnavailable", defaultValue: "GIF indisponible",
+                                                  bundle: .main))
     }
 }

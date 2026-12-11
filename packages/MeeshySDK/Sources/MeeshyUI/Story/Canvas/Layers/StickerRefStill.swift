@@ -79,7 +79,9 @@ public enum StickerRefStill {
         case .pack(let pack):
             guard let base = await baseImage(of: pack) else { return nil }
             return pack.texts.isEmpty ? base.cgImage : withZoneTexts(base, texts: pack.texts)
-        case .provider, .unavailable:
+        case .providerMedia(_, let data):
+            return await firstFrame(data, maxPixelSize: pixelSide)?.cgImage
+        case .provider, .providerMissing, .unavailable:
             return nil
         }
     }

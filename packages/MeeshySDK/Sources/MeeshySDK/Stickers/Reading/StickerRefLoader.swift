@@ -13,27 +13,32 @@ public protocol StickerRefLoading: Sendable {
 
 /// **La lecture d'un sticker par sa référence, pour une vue (#23147).** Elle assemble les magasins existants —
 /// manifestes (`StickerPackRevisionStore`), actifs par empreinte (`StickerAssetStore`), bibliothèque
-/// (`UserStickerStore`) — et la résolution pure (`StickerRefResolution`). Elle ne garde rien elle-même : chaque
-/// magasin a son cache, borné et vérifié.
+/// (`UserStickerStore`), médias de fournisseur résolus chez le lecteur (`KlipyRefResolver`) — et la résolution
+/// pure (`StickerRefResolution`). Elle ne garde rien elle-même : chaque magasin a son cache, borné et vérifié.
 public struct StickerRefLoader: StickerRefLoading {
     public static let shared = StickerRefLoader()
 
     private let revisions: any StickerPackRevisionStoreProviding
     private let assets: any StickerAssetStoreProviding
     private let userStickers: any UserStickerReading
+    private let providerMedia: any ProviderMediaResolving
 
     public init(revisions: any StickerPackRevisionStoreProviding = StickerPackRevisionStore.shared,
                 assets: any StickerAssetStoreProviding = StickerAssetStore.shared,
-                userStickers: any UserStickerReading = UserStickerStore.shared) {
+                userStickers: any UserStickerReading = UserStickerStore.shared,
+                providerMedia: any ProviderMediaResolving = KlipyRefResolver.shared) {
         self.revisions = revisions
         self.assets = assets
         self.userStickers = userStickers
+        self.providerMedia = providerMedia
     }
 
     public func storedArtwork(for ref: StickerReference, prism: [String]) async -> StickerRefArtwork? {
         switch ref {
-        case .emoji, .provider:
+        case .emoji:
             return Self.immediate(ref)
+        case .provider(let media):
+            return await providerMedia.storedMedia(for: media).map { StickerRefArtwork.providerMedia(media, $0) }
         case .user(let user):
             return await userStickers.storedData(for: user.id).map(StickerRefArtwork.image)
         case .pack(let pack):
@@ -49,8 +54,13 @@ public struct StickerRefLoader: StickerRefLoading {
     public func artwork(for ref: StickerReference, prism: [String]) async -> StickerRefArtwork {
         if let stored = await storedArtwork(for: ref, prism: prism) { return stored }
         switch ref {
-        case .emoji, .provider:
+        case .emoji:
             return Self.immediate(ref)
+        case .provider(let media):
+            switch await providerMedia.media(for: media) {
+            case .data(let data): return .providerMedia(media, data)
+            case .missing: return .providerMissing(media)
+            }
         case .user(let user):
             guard let data = try? await userStickers.data(for: user.id) else { return .unavailable(.of(ref)) }
             return .image(data)

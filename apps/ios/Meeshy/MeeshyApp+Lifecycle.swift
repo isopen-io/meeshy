@@ -170,6 +170,7 @@ extension MeeshyApp {
             RecentUsageLedger.shared.purgeAll()
         case .clearStickerReads:
             Task { await UserStickerStore.shared.purge() }
+            Task { await KlipyRefResolver.shared.purge() }
             StickerRefStill.purge()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }

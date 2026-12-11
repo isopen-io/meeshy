@@ -91,7 +91,7 @@ enum SceneStickerPose {
             }
             return viewModel.addSticker(image: image, provider: meeProvider,
                                         scale: StorySticker.posedScale)?.id
-        case .packItem, .gif:
+        case .packItem:
             return nil
         case .catalogue(let pick):
             return viewModel.addSticker(image: pick.image, provider: catalogueProvider,
@@ -103,8 +103,8 @@ enum SceneStickerPose {
         }
     }
 
-    /// Ce qui attend ses octets avant de se poser : un sticker de pack (cache des images) ou un GIF de KLIPY
-    /// (son CDN). `nil` pour tout le reste, posé sur-le-champ.
+    /// Ce qui attend ses octets avant de se poser : un sticker de pack (cache des images). `nil` pour tout le
+    /// reste, posé sur-le-champ — un GIF de KLIPY compris, posé par sa référence (#23146).
     static func deferredPose(of choice: StickerSheetChoice) -> ((StoryComposerViewModel) async -> String?)? {
         switch choice {
         case .packItem(_, let item):
@@ -112,24 +112,9 @@ enum SceneStickerPose {
                 guard let loaded = await StickerPackItemImages.load(item) else { return nil }
                 return SceneStickerPose.posePackSticker(loaded, on: viewModel)
             }
-        case .gif(let media):
-            return { viewModel in
-                guard let data = await KlipyGifPayload.data(of: media) else { return nil }
-                return SceneStickerPose.poseKlipyGif(data, on: viewModel)
-            }
         default:
             return nil
         }
-    }
-
-    /// Un GIF de KLIPY (#22998) : son fichier animé, posé tel quel, comme un sticker de pack animé.
-    static let klipyProvider = "klipy"
-
-    @discardableResult
-    static func poseKlipyGif(_ data: Data, on viewModel: StoryComposerViewModel) -> String? {
-        guard let image = UIImage(data: data) else { return nil }
-        return viewModel.addSticker(image: image, provider: klipyProvider, scale: StorySticker.posedScale,
-                                    animatedData: AnimatedImageDecoder.animates(data) ? data : nil)?.id
     }
 
     @discardableResult

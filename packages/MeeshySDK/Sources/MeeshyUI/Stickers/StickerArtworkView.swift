@@ -23,7 +23,11 @@ struct StickerArtworkView: View {
         case .glyph(let glyph):
             StickerGlyphView(glyph: glyph)
         case .provider(let media):
-            StickerProviderCard(media: media)
+            ProviderMediaView(media: media, phase: .pending, labels: labels)
+        case .providerMedia(let media, let data):
+            ProviderMediaView(media: media, phase: .loaded(data), labels: labels)
+        case .providerMissing(let media):
+            ProviderMediaView(media: media, phase: .missing, labels: labels)
         case .unavailable(let fallback):
             StickerFallbackView(fallback: fallback, labels: labels, isPending: isPending)
         }
@@ -217,25 +221,6 @@ struct StickerGlyphView: View {
                 .font(StickerZoneStyle.drawnFont(size: min(geometry.size.width, geometry.size.height) * 0.8, weight: .regular))
                 .frame(width: geometry.size.width, height: geometry.size.height)
         }
-    }
-}
-
-/// Un média de fournisseur : une carte titrée à ses proportions, en attendant sa résolution chez le lecteur.
-struct StickerProviderCard: View {
-    let media: ProviderMediaRef
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06))
-            .overlay(
-                Text(media.title)
-                    .font(.footnote.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .padding(8)
-            )
-            .aspectRatio(CGFloat(media.width) / CGFloat(max(1, media.height)), contentMode: .fit)
     }
 }
 

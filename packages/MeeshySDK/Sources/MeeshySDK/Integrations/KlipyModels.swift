@@ -102,6 +102,20 @@ public enum KlipyDecoding {
         return KlipyPage(items: items, page: envelope.data.current_page ?? requested, hasNext: envelope.data.has_next ?? false)
     }
 
+    /// La réponse de `items?slugs=` : la même lecture élément par élément que les pages, que KLIPY range la liste
+    /// sous `data.data` (forme des pages) ou directement sous `data`.
+    public static func items(_ data: Data, kind: KlipyKind) throws -> [KlipyMedia] {
+        if let envelope = try? JSONDecoder().decode(LenientEnvelope.self, from: data) {
+            return envelope.data.data.compactMap { $0.value.flatMap { media(from: $0, kind: kind) } }
+        }
+        guard let flat = try? JSONDecoder().decode(FlatEnvelope.self, from: data) else { throw KlipyError.shape }
+        return flat.data.compactMap { $0.value.flatMap { media(from: $0, kind: kind) } }
+    }
+
+    private struct FlatEnvelope: Decodable {
+        let data: [Lenient<Item>]
+    }
+
     private struct LenientEnvelope: Decodable {
         struct Body: Decodable {
             let data: [Lenient<Item>]

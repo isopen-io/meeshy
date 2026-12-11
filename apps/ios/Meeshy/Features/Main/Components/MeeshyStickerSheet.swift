@@ -17,8 +17,6 @@ enum StickerSheetChoice {
     case packItem(StickerPack, StickerPackItem)
     /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
     case catalogue(StickerCataloguePick)
-    /// Un GIF ou un sticker de KLIPY (#22998), chargé depuis le CDN du fournisseur.
-    case gif(KlipyMedia)
     /// Un sticker choisi PAR SA RÉFÉRENCE (#23147), avec l'échelle de pose que la feuille a lue sur l'item.
     case reference(StickerReferencePick)
 }
@@ -100,7 +98,8 @@ struct MeeshyStickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// La fiche du pack qui porte le complément, au-dessus de la feuille (#23105).
     @StateObject private var packFiche = PackShowcaseModel()
-    /// La puce GIF : servie quand `/integrations` a donné une clé KLIPY à iOS (#22998).
+    /// La puce GIF : servie quand `/integrations` a donné une clé KLIPY à iOS (#22998) ET que la destination sait
+    /// envoyer une référence (#23146).
     @ObservedObject var klipy: KlipyAvailability
     /// Les packs installés, par référence (#23147), cache d'abord.
     @ObservedObject var installedShelf: InstalledStickerShelfStore
@@ -157,9 +156,7 @@ struct MeeshyStickerSheet: View {
                 }
             })
             .stickerRevisionShelfProvided(revisionShelf)
-            .stickerGifShelfProvided(klipy.client.map { client in
-                KlipyAvailability.shelf(client: client) { choose(.gif($0)) }
-            })
+            .stickerGifShelfProvided(KlipyReferencePick.shelf(client: klipy.client, onReference: destination.onReference))
             .stickerFlatHostProvided(panelHost ?? revisionShelf.map {
                 Self.host(draft: draft, installed: $0.shelf, accent: Color(hex: accentColor))
             } ?? Self.host(draft: draft, catalogue: catalogue.source, accent: Color(hex: accentColor)))

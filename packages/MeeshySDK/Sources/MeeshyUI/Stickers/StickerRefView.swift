@@ -12,13 +12,16 @@ public struct StickerRefLabels: Equatable, Sendable {
     public let cancel: String
     /// « Trop long pour la zone » : un texte saisi que la mise en page de sa zone ne pose pas entier.
     public let tooLong: String
+    /// « GIF indisponible » : un média de fournisseur que le lecteur ne trouve pas (#23146).
+    public let mediaUnavailable: String
 
     public init(unavailable: String, pose: String = "Poser", cancel: String = "Annuler",
-                tooLong: String = "Trop long pour la zone") {
+                tooLong: String = "Trop long pour la zone", mediaUnavailable: String = "GIF indisponible") {
         self.unavailable = unavailable
         self.pose = pose
         self.cancel = cancel
         self.tooLong = tooLong
+        self.mediaUnavailable = mediaUnavailable
     }
 }
 
@@ -28,7 +31,8 @@ public struct StickerRefLabels: Equatable, Sendable {
 /// - pack : l'actif de la variante que le Prisme du lecteur élit (`StickerVariantResolver`), `.lottie` par le
 ///   moteur Lottie partagé, `.webp` animé par `AnimatedImageView` (première image sous Réduire les
 ///   animations), et les textes des zones posés par la mise en page PARTAGÉE, dans le sens de leur texte ;
-/// - bibliothèque : les octets de l'adresse signée ; emoji : le glyphe ; fournisseur : une carte titrée ;
+/// - bibliothèque : les octets de l'adresse signée ; emoji : le glyphe ; fournisseur : le média que le lecteur
+///   résout chez KLIPY (`ProviderMediaView`), une carte titrée en attendant, « GIF indisponible » s'il manque ;
 /// - ce qui ne se lit pas : le repli — le texte alternatif, le titre et « Sticker indisponible » —, jamais une
 ///   image vide.
 ///
@@ -102,8 +106,10 @@ enum StickerRefAccessibility {
             return ([pack.title ?? fallback.alt ?? ""] + pack.texts.map(\.text)).filter { !$0.isEmpty }.joined(separator: ", ")
         case .glyph(let glyph)?:
             return glyph
-        case .provider(let media)?:
+        case .provider(let media)?, .providerMedia(let media, _)?:
             return media.title
+        case .providerMissing(let media)?:
+            return [media.title, labels.mediaUnavailable].filter { !$0.isEmpty }.joined(separator: ", ")
         case .image?:
             return fallback.alt ?? ""
         case .unavailable?:

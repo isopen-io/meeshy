@@ -13,6 +13,12 @@ public enum StickerRefArtwork: Equatable, Sendable {
     case glyph(String)
     /// Un média de fournisseur : une carte titrée, en attendant que le lecteur le résolve chez lui (#23146).
     case provider(ProviderMediaRef)
+    /// Un média de fournisseur résolu chez le lecteur : les octets de son rendu, chargés depuis le CDN du
+    /// fournisseur, et la référence qui donne son titre et ses proportions.
+    case providerMedia(ProviderMediaRef, Data)
+    /// Un média de fournisseur que le lecteur ne trouve pas (retiré, fournisseur fermé, hors ligne, clé non
+    /// servie) : une carte à ses proportions, avec son titre et « GIF indisponible » — jamais une bulle vide.
+    case providerMissing(ProviderMediaRef)
     /// Rien à peindre : le repli dit ce que le sticker REPRÉSENTE, jamais une image vide.
     case unavailable(StickerRefFallback)
 
