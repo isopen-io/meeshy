@@ -125,7 +125,7 @@ export type CaptureDedupStore = {
  * |---|---|---|---|
  * | `recordContentCapture` | `MESSAGE_CAPTURE` | `spend` + `giveBack` | débité AVANT la garde de déduplication, donc à RENDRE sur un rejeu |
  * | `noticeOne` | `…_NOTICES_HOURLY` | `checkLimit` | débité APRÈS le `setnx`, et la branche admise ÉCRIT : rien à rendre |
- * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` | `spend` + `giveBack` | débité AVANT la garde du no-op, par un ordre que #18830 exige : à RENDRE |
+ * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` | `spend` + `giveBack` | débité AVANT la garde du no-op, par un ordre que #18830 exige : à RENDRE — **mais seulement si la déclaration ENTIÈRE est un rejeu pur** (voir le discriminant) ; en déclaration MIXTE le jeton est collecté puis jeté, et ce reste est #23409 |
  *
  * Le rendu est GOUVERNÉ PAR UNE SEULE allocation, celle de la déclaration
  * (`ReclaimableSpend`, `capture-budget.ts`) : une seule question décide de tout
@@ -600,10 +600,18 @@ export async function recordContentCapture(
   const attempts: NoticeAttempt[] = [];
   const refunds: ReclaimableSpend[] = [];
   let written = 0;
+  // #23402 (audit adversarial) — un message JUGÉ puis ÉCARTÉ est du travail
+  // fait : `judge` appelle `readerMayReadMessage` par message, soit quatre
+  // lectures. Il ne pousse aucun `attempt`, donc le discriminant d'en bas ne
+  // pouvait pas le voir.
+  let probed = false;
   for (const message of declared) {
     if (written >= MAX_NOTICES_PER_REPORT) break;
     const nature = await judge(deps, { actor, message, now });
-    if (!nature) continue;
+    if (!nature) {
+      probed = true;
+      continue;
+    }
     const attempt = await noticeOne(deps, { actor, message, nature, input, now, refunds });
     attempts.push(attempt);
     if (attempt === 'budget-spent') break;
@@ -611,14 +619,28 @@ export async function recordContentCapture(
     if (attempt !== 'not-written') noticed.push(message.id);
   }
 
-  // Le discriminant du rendu, volontairement CONSERVATEUR (#23402) : la
-  // déclaration n'a produit QUE des `already-noticed`, et au moins un. Une
-  // déclaration dont les messages sont simplement non annonçables n'écrit rien
-  // non plus et ne se rend PAS — rendre un SONDAGE du juge ferait de lui une
-  // lecture gratuite, donc une surface d'énumération de ce qui est éphémère et
-  // de ce qui a été lu. Un rejeu redit ce que le serveur a déjà absorbé ; ce
-  // n'est pas la même phrase.
-  if (attempts.length > 0 && attempts.every((attempt) => attempt === 'already-noticed')) {
+  // LE DISCRIMINANT DU RENDU, et il a DEUX moitiés (#23402).
+  //
+  // 1. la déclaration n'a produit QUE des `already-noticed`, et au moins un ;
+  // 2. **aucun message n'a été jugé puis écarté** — sans quoi une déclaration
+  //    MIXTE (un message déjà annoncé, plus quarante-neuf sondes jamais lues)
+  //    serait rendue, et les quarante-neuf `judge` qu'elle a payés deviendraient
+  //    gratuits. `messageIds` est plafonné à cinquante
+  //    (`CONTENT_CAPTURE_MAX_MESSAGES`), et `MAX_NOTICES_PER_REPORT` ne borne
+  //    que les avis ÉCRITS : sur un rejeu pur, `written` reste à zéro et la
+  //    boucle parcourt les cinquante.
+  //
+  // La première moitié seule était la rédaction d'origine, et **un audit
+  // adversarial l'a cassée** : elle ferme le cas où TOUT est non annonçable
+  // (aucun `attempt`, donc `length === 0`) et laisse ouverte la déclaration
+  // mixte, qui est la forme utile pour un attaquant. Rendre un SONDAGE du juge
+  // en ferait une lecture gratuite — une surface d'énumération de ce qui est
+  // éphémère et de ce qui a été lu.
+  //
+  // Le prix de cette seconde moitié est assumé : un rejeu LÉGITIME dont un
+  // message est sorti de sa fenêtre d'affichage entre-temps ne se rend plus. Il
+  // paie, exactement comme avant ce lot — dégradation monotone.
+  if (!probed && attempts.length > 0 && attempts.every((attempt) => attempt === 'already-noticed')) {
     await budget.rendre(refunds);
   }
 

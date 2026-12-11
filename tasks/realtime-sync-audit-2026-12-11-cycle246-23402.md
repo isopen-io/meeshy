@@ -110,15 +110,90 @@ d'un message). Rendre le second ferait du juge une lecture gratuite : on
 fermerait un défaut de budget en ouvrant une **surface d'énumération de ce qui
 est éphémère et de ce qui a été lu**.
 
+## Le TROISIÈME constat — l'audit adversarial a cassé le discriminant
+
+Le lot a été soumis à `auditeur-adversarial` pendant que la CI tournait. Verdict :
+**non bloquant, aucune régression** — mais *« la structure du lot est juste, et
+c'est son ARITHMÉTIQUE et son VOCABULAIRE qui ne tiennent pas »*. Trois choses,
+et la première est un vrai défaut de ma propre garde.
+
+### Le discriminant laissait passer la déclaration MIXTE
+
+Ma première rédaction était `attempts.length > 0 && attempts.every(=== 'already-noticed')`.
+Elle ferme le cas où TOUT est non annonçable (aucun `attempt`, donc `length === 0`)
+et **laisse ouverte la déclaration mixte**, qui est la forme utile :
+`[une sentinelle déjà annoncée, 49 sondes jamais lues]`. Les 49 sondes paient leur
+`judge` — quatre lectures chacune — puis `continue` **sans pousser d'attempt**,
+donc `every()` ne voit qu'un `already-noticed` et la déclaration est RENDUE.
+
+Trois faits mesurés qui donnent sa taille au trou :
+
+| fait | valeur | où |
+|---|---|---|
+| `messageIds` est plafonné à | **50**, pas 10 | `CONTENT_CAPTURE_MAX_MESSAGES` |
+| `MAX_NOTICES_PER_REPORT` borne | les avis **ÉCRITS** seulement | `written` n'augmente que sur `written`/`tallied` ⇒ un rejeu pur parcourt les 50 |
+| `judge` coûte par message | ~**4 lectures** | `readerMayReadMessage` UNITAIRE dans la boucle |
+
+Soit ~200 lectures par déclaration, **gratuites puisque rendues**. Le discriminant
+a donc une **seconde moitié** : `!probed` — aucun message jugé puis écarté. Son
+prix est assumé et monotone : un rejeu légitime dont un message est sorti de sa
+fenêtre d'affichage ne se rend plus, il paie comme avant le lot.
+
+> **Je voulais exactement cette propriété, je l'ai écrite dans le doc-comment,
+> et mon code ne la tenait pas.** « Une déclaration dont les messages sont
+> simplement non annonçables ne se rend PAS » est vrai de la déclaration
+> HOMOGÈNE et faux de la mixte — et c'est la mixte qui compte. Un discriminant
+> écrit sur ce qu'une boucle PRODUIT ne voit pas ce qu'elle a DÉPENSÉ sans rien
+> produire.
+
+### Deux affirmations du dimensionnement étaient fausses, et mesurables
+
+`MESSAGE_CAPTURE_REPLAY` était à 18 (6 × 3) et sa justification invoquait :
+
+1. **« sous le limiteur global de 300 req/min par IP »** — **FAUX sur le
+   transport nominal**. `registerGlobalRateLimiter` est un plugin **Fastify** :
+   il ne gouverne que les routes HTTP. La déclaration voyage d'abord par
+   l'événement socket (le REST est le repli), et il n'existe **aucun** throttle
+   global au niveau socket — mesuré : pas un `io.use`, pas un `socket.use`, pas
+   un `onAny` dans `src/socketio/`. **Le filet invoqué n'est pas là.**
+2. **« même forme que le 20 → 80 de #21945 et le 30 → 120 de #22036 »** — même
+   forme, **pas même coût**. Le produit qui compte est *requêtes × lectures par
+   requête* : ~240 pour l'envoi, ~360 pour la réaction, **~4 800** ici.
+
+L'allocation descend à **6** — le besoin ÉNONCÉ, un rejeu par déclaration, ce que
+le contrat client prescrit. Le plafond du chemin passe de 6 à **12** au lieu de
+24, et cela couvre intégralement le symptôme de #9617.
+
+> **Une justification fausse coûte plus cher que l'absence de justification** —
+> la règle que le dépôt écrit à propos de la table des routes. Les deux
+> affirmations étaient vérifiables en une commande chacune, et aucune ne l'avait
+> été : elles **sonnaient** comme les lots jumeaux, et c'est ce qui les a fait
+> passer.
+
+### Et `already-noticed` ne veut pas dire « rejeu »
+
+Cinq situations sous un seul nom, dont trois ne sont pas des rejeux — l'avis mort
+(atteignable **sans montage** : la rétention d'un avis est de 24 h, la vie de sa
+clé « déjà annoncé » d'environ 48 h), le compte à 99 (une capture NEUVE), le
+`catch`. **Troisième fois dans ce lot que la leçon 261 se vérifie, et à un endroit
+nouveau** : non pas une liste de sites, mais **la valeur d'un type somme**. Qualifié
+sur place, suivi par #23408 ; le reste du jeton horaire par #23409.
+
+Deux points vérifiés et CLOS par l'audit, qui m'étaient utiles : la clé du rendu
+est littéralement celle du débit sur les deux budgets et `clusterCounted`
+traverse (#21946 respecté) ; et après un rendu, les clés « déjà vu » sont dans
+l'état que #18830 exige — le refus de descendre le débit était le bon arbitrage.
+
 ## Ce que le lot ouvre, et il faut le dire
 
 Le plafond du chemin de capture passe, par acteur et par conversation et par
-minute, de **6** à **24** — 6 déclarations écrivantes plus 18 rejeux dispensés
-(`MESSAGE_CAPTURE_REPLAY`, dimensionné sur l'enveloppe légitime : les 6
-déclarations d'une minute, chacune rejouée trois fois — deux que le contrat
-client prescrit, une de marge). Même forme que le 20 → 80 de #21945 et le
-30 → 120 de #22036. La dégradation est MONOTONE, et l'allocation décide du RENDU,
-jamais de ce qui est SERVI.
+minute, de **6** à **12** — 6 déclarations écrivantes plus 6 rejeux dispensés
+(`MESSAGE_CAPTURE_REPLAY`, dimensionné sur le besoin ÉNONCÉ : un rejeu par
+déclaration, ce que le contrat client prescrit). La dégradation est MONOTONE, et
+l'allocation décide du RENDU, jamais de ce qui est SERVI.
+
+Le premier jet disait 18, sur deux affirmations fausses — voir le troisième
+constat ci-dessus.
 
 ## La preuve — quatre témoins, quatre mutations
 
@@ -131,6 +206,7 @@ qu'un témoin dont on n'a pas prouvé le rouge est une décoration :
 | **B** — le discriminant remplacé par `written === 0` | « ne rend RIEN à une déclaration qui n'annonce rien » |
 | **C** — l'allocation retirée du module | « rend SOUS l'allocation, garde AU-DELÀ » |
 | **D** — le jeton horaire non collecté | « ne brûle pas le budget HORAIRE sur un rejeu » (**6** au lieu de 1) |
+| **E** — la garde `!probed` retirée | « ne rend rien à une déclaration MIXTE » (rendue : 0 jeton au lieu de 1) |
 
 Le troisième témoin a d'abord été écrit **vacant** — il asseyait un compte qui
 vaut 1 dans les deux régimes, donc il ne pouvait pas tomber. Réécrit en CONTRASTE
@@ -187,9 +263,16 @@ cliquet du régime à jour), 13 (complétude — les deux sites de débit du rej
 un seul).
 
 **Non mûres, et chacune a son issue** : la classe n'est pas fermée (#23404,
-#23405), la famille voisine `givenBackOnFailure` ne l'est pas (#23406). Dimension
-2 (performance) non visée : aucune mesure de latence dans ce lot, et le rendu
-n'ajoute qu'un `spend` sur un chemin de rejeu.
+#23405), la famille voisine `givenBackOnFailure` ne l'est pas (#23406), le
+verdict `already-noticed` porte cinq phrases sous un nom (#23408), et le jeton
+horaire d'une déclaration MIXTE est collecté puis jeté — avec son pire cas, un
+rejeu qui épingle le plafond horaire et ferme la capture légitime suivante
+(#23409, dont le remède de fond est le passage de `judge` à
+`readerMayReadMessages`, qui retirerait la raison d'être de toute cette
+arithmétique). Dimension 2 (performance) non visée : aucune mesure de latence
+dans ce lot ; les rendus sont désormais parallèles (`Promise.all`), un rejeu de
+trente messages faisant sinon trente-deux allers-retours séquentiels au magasin
+partagé, bornés à 50 ms chacun.
 
 ## Preuve
 

@@ -863,6 +863,22 @@ describe('recordContentCapture — le budget d’une déclaration REJOUÉE (#234
     expect(h.created).toHaveLength(0);
   });
 
+  it('ne rend rien à une déclaration MIXTE — un message déjà annoncé plus une sonde (audit adversarial)', async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // `OWN` est un message de l'acteur : `judge` l'écarte, donc il ne pousse
+    // aucun `attempt` — mais il a COÛTÉ ses lectures. Une déclaration qui mêle
+    // un rejeu à des sondes n'est pas un rejeu, et ne se rend pas : sans quoi
+    // une sentinelle déjà annoncée ferait voyager quarante-neuf sondes
+    // gratuitement (`CONTENT_CAPTURE_MAX_MESSAGES` vaut 50).
+    await h.capture([TIMED, OWN], { captureId: 'shot-0000001' });
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(1);
+    expect(h.created).toHaveLength(1);
+  });
+
   it('ne brûle pas le budget HORAIRE des avis sur un rejeu — le second site de débit (#23402, 2e constat)', async () => {
     const h = harness();
     await h.capture([TIMED], { captureId: 'shot-0000001' });

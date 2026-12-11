@@ -41,6 +41,34 @@
  * vue unique a été capturé (décision porteur du 2026-10-07, #9617). Le capteur
  * n'avait rien à faire pour l'obtenir : le repli du client le produisait seul.
  *
+ * ## `already-noticed` ne veut PAS dire « rejeu », et l'appelant doit le savoir
+ *
+ * Relevé par l'audit adversarial du lot. `tallyOnExistingNotice` rend cette
+ * valeur dans **cinq** situations, dont trois ne sont pas des rejeux :
+ *
+ * | situation | est-ce un rejeu ? |
+ * |---|---|
+ * | `!isNewCapture && seconds === 0` | **oui** — le vrai rejeu |
+ * | l'avis n'a pas d'id mémorisé, ou la déclaration n'a pas de `captureId` | partiellement |
+ * | l'avis est **supprimé, mort, ou ne nomme pas ce message** | non |
+ * | le compte a atteint `MAX_CAPTURE_COUNT` (99) | **non** — c'est une capture NEUVE |
+ * | la réécriture a **levé** (le `catch`) | non — c'est un échec d'écriture, et son rendu relève de #20795 |
+ *
+ * La troisième ligne est atteignable sans aucun montage : la rétention d'un
+ * avis (24 h) est plus COURTE que la vie de sa clé « déjà annoncé » (~48 h),
+ * donc il existe pour chaque message une fenêtre où l'`onceKey` survit à l'avis.
+ * Une déclaration qui nomme ce message y est remboursable.
+ *
+ * C'est la leçon 261 une fois de plus, et à un endroit nouveau : ce n'est pas
+ * une liste de SITES qui portait deux affirmations, c'est **la valeur d'un type
+ * somme**. « Ce site rend `already-noticed` » est vérifiable ; « `already-noticed`
+ * signifie rejeu » est faux. Suivi : #23408.
+ *
+ * Ce que ces classes coûtent est BORNÉ par l'allocation, et aucune n'ajoute
+ * d'information à l'appelant (`noticedMessageIds` discrimine déjà, et une sonde
+ * qui PASSE le juge écrit un avis, donc se dénonce à la conversation) — c'est
+ * pourquoi elles sont un suivi et non un blocage.
+ *
  * ## Le discriminant du rendu est CONSERVATEUR, par décision
  *
  * Rendu seulement si la déclaration n'a produit QUE des `already-noticed`, et au
@@ -180,11 +208,15 @@ export async function spendCaptureDeclarationBudget(input: {
       const allowance = await limiter.spend(actorKey, replayAllowance);
       if (!allowance.allowed) return;
 
-      await limiter.giveBack(actorKey, budget, spent);
-      for (const extra of extras ?? []) {
-        // eslint-disable-next-line no-await-in-loop
-        await limiter.giveBack(actorKey, extra.config, extra.spent);
-      }
+      // Les rendus sont INDÉPENDANTS, donc parallèles : séquentiels, un rejeu
+      // de trente messages faisait trente-deux allers-retours au magasin
+      // partagé, chacun borné à 50 ms — soit jusqu'à ~1,6 s sur un Redis lent,
+      // précisément le régime que l'audit de #21946 a mesuré et nommé comme le
+      // pire moment pour allonger une requête.
+      await Promise.all([
+        limiter.giveBack(actorKey, budget, spent),
+        ...(extras ?? []).map((extra) => limiter.giveBack(actorKey, extra.config, extra.spent)),
+      ]);
     }),
   };
 }
