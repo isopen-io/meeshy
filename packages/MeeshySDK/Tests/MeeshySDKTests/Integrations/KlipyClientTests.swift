@@ -69,6 +69,12 @@ struct KlipyClientTests {
         #expect(page.items.map(\.id) == ["ok"])
     }
 
+    @Test("un média dont le slug ne pourrait pas partir en référence n'est pas proposé (#23146)")
+    func unsendableSlugIsNotOffered() throws {
+        let page = try KlipyDecoding.page(Self.page([Self.item("a+b"), Self.item("ok")]), kind: .gifs, requested: 1)
+        #expect(page.items.map(\.id) == ["ok"])
+    }
+
     @Test("les requêtes KLIPY (clé, recherche tapée) ne s'écrivent pas dans le cache disque de l'appareil")
     func transportKeepsNothingOnDisk() {
         let configuration = URLSessionKlipyTransport().session.configuration

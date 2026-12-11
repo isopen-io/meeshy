@@ -82,7 +82,7 @@ struct KlipyRefResolverTests {
     @Test("les slugs demandés ensemble partent en UNE requête items")
     func slugsAreBatched() async throws {
         let catalogue = Catalogue(served: [Self.media("a"), Self.media("b"), Self.media("c")])
-        let resolver = Self.resolver(catalogue)
+        let resolver = KlipyRefResolver(items: { catalogue }, transport: CDN(), batchWindow: .milliseconds(400))
         let refs = try ["a", "b", "c"].map { try Self.ref($0) }
         async let first = resolver.media(for: refs[0])
         async let second = resolver.media(for: refs[1])

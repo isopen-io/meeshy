@@ -364,6 +364,13 @@ public final class StoryStickerLayer: CALayer {
         currentLoadTask = Task { @MainActor [weak self] in
             let artwork = await loader.artwork(for: ref, prism: prism)
             guard !Task.isCancelled else { return }
+            // Un GIF ou un sticker KLIPY (#23146) se JOUE sur la scène vivante, par le même chemin qu'un sticker
+            // animé publié — et rien ne s'en garde pour les rendus en un coup (`StickerRefStill.memoKey`).
+            if case .providerMedia(_, let data) = artwork, let self,
+               let animated = AnimatedImageDecoder.decode(data, maxPixelSize: self.decodePixelBudget) {
+                self.finishReference(key: key, animated: animated)
+                return
+            }
             let still = await StickerRefStill.still(of: artwork)
             if let still { StickerRefStill.remember(still, for: memoKey) }
             guard !Task.isCancelled else { return }
@@ -379,6 +386,16 @@ public final class StoryStickerLayer: CALayer {
         currentLoadTask = nil
         setValue(nil, forKey: Self.referenceLoadKeyName)
         if let still { paintReference(still, key: key) }
+    }
+
+    /// La fin d'une lecture qui rend un média ANIMÉ : il se joue, et la couche n'attend plus rien.
+    @MainActor
+    private func finishReference(key: String, animated: AnimatedImageDecoder.Decoded) {
+        guard value(forKey: Self.referenceLoadKeyName) as? String == key else { return }
+        currentLoadTask = nil
+        setValue(nil, forKey: Self.referenceLoadKeyName)
+        stampAnimated(animated)
+        setValue(key, forKey: Self.referencePaintedKeyName)
     }
 
     @MainActor

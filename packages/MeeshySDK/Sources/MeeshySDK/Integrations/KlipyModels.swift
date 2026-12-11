@@ -143,10 +143,11 @@ public enum KlipyDecoding {
         return nil
     }
 
-    /// Le slug s'écrit dans le CHEMIN du signalement d'envoi : une barre oblique en sortirait ;
-    /// la longueur est celle que le relais admet.
+    /// Le slug s'écrit dans le CHEMIN du signalement d'envoi et voyage dans la référence d'un message : seul un
+    /// slug de la grammaire des références (`^[A-Za-z0-9._~-]+$`, 200 au plus, jamais que des points) est servi,
+    /// pour que le panneau ne propose aucun média qui ne pourrait pas partir (#23146).
     static func isServableSlug(_ slug: String) -> Bool {
-        (1...200).contains(slug.count) && !slug.contains("/")
+        StickerRefPattern.isProviderSlug(slug)
     }
 
     /// Seul le CDN de KLIPY, en https, est chargé par l'appareil.
