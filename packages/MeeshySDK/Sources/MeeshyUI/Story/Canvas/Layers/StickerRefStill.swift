@@ -105,7 +105,7 @@ public enum StickerRefStill {
     /// Le cycle animé d'octets d'image (un GIF de fournisseur, #23146), décodé HORS du fil principal : un média
     /// de 15 Mo décodé sur le fil principal ferait perdre des images à la pose. `nil` pour une image fixe.
     @concurrent
-    nonisolated static func animation(_ data: Data, maxPixelSize: Int) async -> sending AnimatedImageDecoder.Decoded? {
+    nonisolated static func animatedCycle(_ data: Data, maxPixelSize: Int) async -> sending AnimatedImageDecoder.Decoded? {
         AnimatedImageDecoder.decode(data, maxPixelSize: maxPixelSize)
     }
 

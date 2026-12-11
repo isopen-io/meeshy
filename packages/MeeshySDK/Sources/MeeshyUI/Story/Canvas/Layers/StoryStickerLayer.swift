@@ -362,8 +362,7 @@ public final class StoryStickerLayer: CALayer {
             return
         }
         if let cg = StoryStickerRasterizer.shared.cgImage(for: Self.referencePlaceholder(ref, sticker: sticker), size: side) {
-            removeAnimation(forKey: Self.animatedContentsKey)
-            playsAnimatedContents = false
+            stopAnimatedContents()
             contents = cg
         }
         guard !oneShot, !keepsLoad else { return }
@@ -375,7 +374,7 @@ public final class StoryStickerLayer: CALayer {
             // Un GIF ou un sticker KLIPY (#23146) se JOUE sur la scène vivante, par le même chemin qu'un sticker
             // animé publié — et rien ne s'en garde pour les rendus en un coup (`StickerRefStill.memoKey`).
             if case .providerMedia(_, let data) = artwork, let budget = self?.decodePixelBudget,
-               let animated = await StickerRefStill.animation(data, maxPixelSize: budget) {
+               let animated = await StickerRefStill.animatedCycle(data, maxPixelSize: budget) {
                 guard !Task.isCancelled else { return }
                 self?.finishReference(key: key, animated: animated)
                 return
@@ -413,10 +412,16 @@ public final class StoryStickerLayer: CALayer {
         setValue(key, forKey: Self.referencePaintedKeyName)
     }
 
+    /// Arrête le contenu animé que la couche jouait : une couche recyclée ne garde jamais le cycle d'un autre.
     @MainActor
-    private func stampBitmap(_ bitmap: CGImage) {
+    private func stopAnimatedContents() {
         removeAnimation(forKey: Self.animatedContentsKey)
         playsAnimatedContents = false
+    }
+
+    @MainActor
+    private func stampBitmap(_ bitmap: CGImage) {
+        stopAnimatedContents()
         animatedFrames = nil
         contents = bitmap
         contentsGravity = .resizeAspect
@@ -464,8 +469,7 @@ public final class StoryStickerLayer: CALayer {
     /// contenu sans le mouvement.
     @MainActor
     private func stampAnimated(_ decoded: AnimatedImageDecoder.Decoded) {
-        removeAnimation(forKey: Self.animatedContentsKey)
-        playsAnimatedContents = false
+        stopAnimatedContents()
         animatedFrames = decoded.frames.count > 1 ? decoded : nil
         contents = decoded.frames.first
         contentsGravity = .resizeAspect
