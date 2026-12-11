@@ -20,9 +20,11 @@
  * La réponse ne dépend que de l'ENSEMBLE demandé (trié, dédoublonné), et part
  * sous ETag fort avec `Cache-Control: private, no-cache` : une revalidation
  * inchangée coûte un 304 sans corps. Le débit est borné par compte, et le
- * nombre d'identifiants DISTINCTS demandés par 24 heures aussi (#23280,
- * `utils/identity-lookup-budget.ts`) : `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`
- * au-delà, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE` si Redis ne répond pas.
+ * nombre d'identifiants DISTINCTS demandés par 24 heures aussi, par compte
+ * (#23280) et par adresse (#23290) (`utils/identity-lookup-budget.ts`) :
+ * `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED` au-delà, ou quand Redis a évincé un
+ * budget avant sa fin (#23292), `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE` si
+ * Redis ne répond pas.
  */
 import { accountsBlockingViewer } from '../../utils/accounts-blocking-viewer';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -37,7 +39,7 @@ import {
   refuseIdentityLookupBudget,
   refuseIdentityLookupUnavailable,
 } from '../../utils/identity-lookup-budget';
-import { logError } from '../../utils/logger.js';
+import { logError, logWarn } from '../../utils/logger.js';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { profileViewerId } from './profile-block-gate';
 
@@ -58,7 +60,7 @@ export function decodeIdentityIds(raw: string | undefined): { ids: string[] } | 
 
 type IdentitiesPrisma = {
   readonly user: {
-    findMany(args: { where: Record<string, unknown>; select: Record<string, unknown> }): Promise<readonly Record<string, unknown>[]>;
+    findMany(args: { where: Record<string, unknown>; select: Record<string, unknown>; take?: number }): Promise<readonly Record<string, unknown>[]>;
   };
 };
 
@@ -68,7 +70,7 @@ type IdentitiesPrisma = {
  */
 export async function servedIdentities(prisma: IdentitiesPrisma, viewerId: string, ids: readonly string[]) {
   const [people, blocked] = await Promise.all([
-    prisma.user.findMany({ where: { id: { in: [...ids] } }, select: IDENTITY_SELECT }),
+    prisma.user.findMany({ where: { id: { in: [...ids] } }, select: IDENTITY_SELECT, take: ids.length }),
     accountsBlockingViewer(prisma, viewerId, ids),
   ]);
   return people
@@ -118,7 +120,8 @@ export async function getUserIdentities(fastify: FastifyInstance) {
     const decoded = decodeIdentityIds(request.query.ids);
     if ('refusal' in decoded) return sendBadRequest(reply, decoded.refusal);
     try {
-      const budget = await admitIdentityLookup(fastify, viewerId, decoded.ids);
+      const budget = await admitIdentityLookup(fastify, { viewerId, ip: request.ip }, decoded.ids);
+      if (budget.evicted) logWarn(fastify.log, '[users/identities] A distinct-identity budget was evicted by Redis before its window ended: refusing until it does (#23292)');
       if (!budget.allowed) return refuseIdentityLookupBudget(reply, budget.retryAfterMs);
     } catch (error) {
       if (!(error instanceof IdentityLookupBudgetUnavailable)) throw error;
