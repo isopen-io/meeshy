@@ -498,6 +498,15 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "« Tu es où ? » (#23175) : demander sa position à un ami en lui envoyant la mienne, lui répondre Oui ou Non, et retirer ma dernière position connue de sa carte. La passerelle les sert (759c1d64c9) et iOS les appelle ; Android les portera avec son action « Tu es où ? » (#23305).",
+   "routes": [
+    "DELETE /api/v1/relations/:userId/location/known",
+    "POST /api/v1/relations/:userId/location/ask",
+    "POST /api/v1/relations/location/asks/:askId/answer"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

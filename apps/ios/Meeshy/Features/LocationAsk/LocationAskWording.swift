@@ -6,10 +6,6 @@ nonisolated enum LocationAskWording {
     static var action: String {
         String(localized: "location.ask.action", defaultValue: "Tu es où ?", bundle: .main)
     }
-    static func hint(name: String) -> String {
-        String(format: String(localized: "location.ask.hint",
-                              defaultValue: "Demande à %@ où il est ; ta position part avec la demande", bundle: .main), name)
-    }
     static var requested: String {
         String(localized: "location.ask.requested", defaultValue: "Demande envoyée", bundle: .main)
     }
