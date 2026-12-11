@@ -3221,9 +3221,14 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   pierre tombale qu'un arrêt pose en l'effaçant), puis sonnerie. Un arrêt de blocage efface l'index AVANT de lire la
   marque : absente ⇒ effacement silencieux, et l'envoi en cours ne sonne plus. Un arrêt ordinaire (destinataire,
   expéditeur) n'est pas touché.
+- Audit adversarial : `get`/`set` du `CacheStore` retombent sur la mémoire du processus en panne Redis — une marque
+  lue `null` sur un autre nœud aurait tu l'arrêt d'une sonnerie partie. Marque écrite et lue par `setStrict` /
+  `getStrict` ; dans le doute (marque illisible, paire qu'on n'a pas pu effacer), l'arrêt est NOTIFIÉ : le silence
+  n'est sûr que s'il est prouvé.
 - Suite iOS ouverte : #23347 (la NSE n'a aucune mémoire d'un arrêt reçu avant sa sonnerie). L'app vivante, iOS et web,
   ignore déjà une sonnerie déjà arrêtée (`BringCenter.seen`, `ended`).
 - Témoins : `bring-service-races.test.ts` (+4 : A8 expéditeur qui bloque avant la sonnerie, destinataire qui bloque le
   Bring avant, blocage après la sonnerie toujours notifié au seul destinataire, coupure de réception avant la
-  sonnerie) ; `bring-reception-cut.test.ts` compte désormais l'index de paire au lieu du nombre de clés.
+  sonnerie, puis +5 : arrêt entre rejugement et marque, entre marque et relecture, marque illisible, paire
+  non effaçable, marque non écrite) ; `bring-reception-cut.test.ts` compte désormais l'index de paire au lieu du nombre de clés.
 - Prochain lot : #22460 (un Bring arrêté en silence se devine encore), ou le jalon 2 dès que #19682 / #18351 sont tranchées.

@@ -82,7 +82,8 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  /** `getStrict` / `setStrict` : la marque « a sonné » (#14469) ne retombe jamais sur la mémoire d'un seul processus. */
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -375,7 +376,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return still;
   }
   try {
-    await deps.cache.set(rangKey(state.bringId), '1', WINDOW_SECONDS);
+    await deps.cache.setStrict(rangKey(state.bringId), '1', WINDOW_SECONDS);
   } catch (error) {
     await withdraw(deps, state, true).catch(() => undefined);
     throw error;
@@ -413,6 +414,20 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
 }
 
 /**
+ * A-t-il pu sonner ? Lu sur Redis seul, et dans le doute OUI (#14469) : une paire restée
+ * en place (effacement en panne) ou une marque illisible notifient l'arrêt — une sonnerie
+ * partie ne continue jamais faute d'arrêt ; le silence n'est sûr que s'il est PROUVÉ.
+ */
+async function mayHaveRung(deps: BringDeps, state: BringState): Promise<boolean> {
+  try {
+    if (parseState(await deps.cache.getStrict(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) return true;
+    return (await deps.cache.getStrict(rangKey(state.bringId))) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué
  * n'est jamais prévenu, et un Bring qui n'a pas encore SONNÉ s'efface en silence (#14469) :
  * l'index de paire est effacé AVANT de lire la marque, donc l'envoi en cours ne sonne plus.
@@ -422,9 +437,9 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  const rang = (await deps.cache.get(rangKey(state.bringId))) !== null;
+  const rang = audience === 'both' || (await mayHaveRung(deps, state));
   await deps.cache.del(rangKey(state.bringId));
-  if (audience !== 'both' && !rang) return;
+  if (!rang) return;
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),

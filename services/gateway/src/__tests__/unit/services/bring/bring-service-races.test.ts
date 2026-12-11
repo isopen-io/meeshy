@@ -20,7 +20,9 @@ const memCache = () => {
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
+    getStrict: async (k: string) => m.get(k) ?? null,
     set: async (k: string, v: string) => { m.set(k, v); },
+    setStrict: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
   };
@@ -164,6 +166,63 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
 
       expect(emits).toEqual([]);
       expect(pushes).toEqual([]);
+    });
+  
+    it('un arrêt entre le rejugement et la marque ⇒ silence, et aucune sonnerie', async () => {
+      const { deps, emits, pushes, cache } = depsWith({ blocked: { at: null } });
+      const hooked = { ...cache, setStrict: async (k: string, v: string) => {
+        if (k.startsWith('bring:rang:')) await stopBringsOnBlock(deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+        await cache.setStrict(k, v);
+      } };
+      const out = await sendBring({ ...deps, cache: hooked }, MOI, AUTRE);
+
+      expect(out).toMatchObject({ ok: false });
+      expect(emits).toEqual([]);
+      expect(pushes).toEqual([]);
+      expect(cache.store.size).toBe(0);
+    });
+
+    it('un arrêt entre la marque et la relecture ⇒ jamais de sonnerie sans arrêt', async () => {
+      const { deps, emits, cache } = depsWith({ blocked: { at: null } });
+      const hooked = { ...cache, setStrict: async (k: string, v: string) => {
+        await cache.setStrict(k, v);
+        if (k.startsWith('bring:rang:')) await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+      } };
+      await sendBring({ ...deps, cache: hooked }, MOI, AUTRE);
+
+      expect(emits.filter((e) => e.endsWith('bring:ring'))).toEqual([]);
+      expect(emits.every((e) => e.startsWith(`user:${AUTRE}:`))).toBe(true);
+    });
+
+    it('une marque illisible (Redis en panne) ⇒ l’arrêt est notifié : une sonnerie partie ne continue jamais', async () => {
+      const { deps, emits, cache } = depsWith({ blocked: { at: null } });
+      await sendBring(deps, MOI, AUTRE);
+      emits.length = 0;
+      const failing = { ...cache, getStrict: async () => { throw new Error('redis'); } };
+      await stopBringsOnBlock({ ...deps, cache: failing }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+      expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
+    });
+
+    it('une paire qu’on n’a pas pu effacer ⇒ l’arrêt est notifié, la sonnerie qui suivrait est couverte', async () => {
+      const { deps, emits, cache } = depsWith({ blocked: { at: null } });
+      await sendBring(deps, MOI, AUTRE);
+      cache.store.forEach((_v, k) => { if (k.startsWith('bring:rang:')) cache.store.delete(k); });
+      emits.length = 0;
+      const stuck = { ...cache, del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); } };
+      await stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+      expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
+    });
+
+    it('une marque qu’on n’a pas pu écrire ⇒ aucune sonnerie, décompte rendu', async () => {
+      const { deps, emits, released, cache } = depsWith({ blocked: { at: null } });
+      const failing = { ...cache, setStrict: async () => { throw new Error('redis'); } };
+      await expect(sendBring({ ...deps, cache: failing }, MOI, AUTRE)).rejects.toThrow('redis');
+
+      expect(emits).toEqual([]);
+      expect(released).toHaveLength(1);
+      expect(cache.store.size).toBe(0);
     });
   });
 });
