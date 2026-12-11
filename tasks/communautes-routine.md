@@ -1515,6 +1515,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
 
+## 2026-12-11 — réveil 13:01 UTC (reprise automatique)
+
+- Début du run : aucune PR de la routine ouverte (#22467 fusionnée le 2026-12-07). Un run parallèle a déclaré #22346 à 13:03 (PR #23334) : cédé. `node scripts/ci/lot-libre.mjs 22347` : libre.
+- Lot : #22347, Android seul (sous-issue de la matrice #22345). Un échec d'invitation se disait par un toast générique « Action impossible » qui s'efface.
+- Mise en œuvre : `CommunityInviteUiState.notice` (`CommunityInviteNotice` : `Throttled` · `Failed`, miroir de l'enum iOS du même nom) vit dans l'état du VM ; il paraît sous la recherche (`InviteNoticeRow`, `liveRegion = Polite` pour TalkBack, apparition animée), reste pendant qu'on cherche et s'efface à la prochaine invitation réussie, comme iOS. Les effets ne portent plus que l'haptique.
+- Chaînes : `community.invite.failed` adoptée d'iOS (« L’invitation a échoué. Réessayez. », sept langues) ; le plafond reprend `community_invite_throttled`. `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts.
+- Témoins : `CommunityInviteViewModelTest` (+2, 3 enrichis). Preuve par `android.yml` (pas de compilateur Android en conteneur).
 ## 2026-12-11 — réveil 13:00 UTC
 
 - Début du run : aucune PR de la routine ouverte (#22467, moitié Android de #22353, fusionnée le 2026-12-07). Le run du 2026-12-09 a été coupé avant d'écrire quoi que ce soit.
@@ -1524,3 +1531,10 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Chaîne : clé iOS `community.posts.offline.title` adoptée (`community_posts_offline_title`, sept langues) ; `xcstrings_to_android.py --check` vert, verbosité native verte.
 - Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
 - Prochain lot recommandé : #22352 (Android, une seule sortie sur l'écran Invitation), puis #21899 (iOS, chiffres localisés des compteurs).
+
+## 2026-12-11 — réveil 13:02 UTC (reprise automatique après l'erreur d'API du 2026-12-10)
+
+- Début du run : aucune PR de la routine ouverte ; aucun journal depuis le 2026-12-06 21:37. #22346 cédée : deux branches (`claude/communautes-22346-hors-ligne`, `claude/communautes-22346-publications-hors-ligne`) y ont poussé leurs témoins rouges à 13:02 UTC. `lot-libre` : #22350 libre, aucune branche ne la porte.
+- Lot : #22350, Android seul (sous-issue de la matrice #22345). La feuille d'ajout adopte la clé iOS `community.addChannel.title` (« Ajouter une conversation », sept langues générées) au lieu de « Ajouter un canal » (android-only). La création dit « Sur invitation » / « Ouverte à tous » comme iOS et les Réglages : `communityPrivacyLabel` (`CommunityCommon.kt`) choisit le libellé pour les deux écrans ; les deux longues phrases android-only quittent les sept langues et le manifeste.
+- Témoin : `CommunityFrenchLabelsTest` (+1). Gardes locales : `xcstrings_to_android.py --check` vert, tests i18n 219/219, `check-verbosity-native.mjs` vert. Preuve de compilation par `android.yml`.
+- Prochain lot recommandé : #22347 (échec d'invitation dit en ligne) ou #22352 (une seule sortie de l'écran Invitation), Android.

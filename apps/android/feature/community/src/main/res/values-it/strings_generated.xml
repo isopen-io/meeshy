@@ -7,6 +7,7 @@
     <string name="community_add_channel_move_confirm_title">Spostare questa conversazione?</string>
     <string name="community_add_channel_other_community">Altra community</string>
     <string name="community_add_channel_search_prompt">Cerca una conversazione...</string>
+    <string name="community_add_channel_title">Aggiungi una conversazione</string>
     <string name="community_addition_too_many">Al massimo %1$d persone possono entrare in una comunità in una volta sola.</string>
     <string name="community_back">Indietro</string>
     <string name="community_common_cancel">Annulla</string>
@@ -39,6 +40,7 @@
     <string name="community_detail_leave_label">Esci dalla community</string>
     <string name="community_detail_menu_leave">Esci</string>
     <string name="community_detail_menu_settings">Impostazioni</string>
+    <string name="community_invite_failed">L’invito non è riuscito. Riprova.</string>
     <string name="community_invite_throttled">Troppe aggiunte per ora. Riprova più tardi.</string>
     <string name="community_join_link_paused">Gli ingressi tramite questo link sono sospesi.</string>
     <string name="community_leave_confirm_keeps_conversations">Le tue conversazioni di questa community restano nel tuo elenco.</string>

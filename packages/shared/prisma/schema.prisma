@@ -2596,6 +2596,11 @@ model RelationFeatureSetting {
   /// préférence de réception, active par défaut ; ni son point sur ma carte, ni l'alerte de
   /// proximité de la paire ne m'arrivent. Ne touche pas au consentement de `otherId`.
   bloodLocationMutedAt  DateTime?
+  /// « Notifications de ses nouveautés » (#19434) : l'exception que `ownerId` pose sur les PUBLICATIONS de
+  /// `otherId`, TRI-ÉTAT — nul ou absent = le cran que `otherId` a choisi par cercle (`circlePublication*`),
+  /// `true` = prévenu même hors de ce cran (sous la loi : Connaissance au moins, aucun blocage, publication
+  /// visible), `false` = tu même dans le cran. `otherId` n'en sait rien. Optionnel, sans migration.
+  newsNotify            Boolean?
   /// L'ACCORD AU PALIER SANG de `ownerId` pour `otherId` (#20362, directive porteur du
   /// 2026-11-22) : la date et la version de la liste acceptée (`BLOOD_BUNDLE_VERSION`,
   /// `utils/blood-bundle.ts`). Posé au rituel ou par la carte de confirmation ; effacé par la
