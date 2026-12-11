@@ -182,6 +182,13 @@ const ASYMETRIES: readonly {
     events: ['location:ask-answered', 'location:asked'],
   },
   {
+    absents: ['web', 'android'],
+    raison:
+      "une identité qui change atteint les listes en cache (#23310) : iOS porte le premier lot client et "
+      + 'repeint ses rangées directes ; le web (#23397) et Android (#23398) liront l\'événement avec leurs lots.',
+    events: ['user:identity-updated'],
+  },
+  {
     absents: ['android', 'ios'],
     raison:
       'surfaces que le WEB SEUL porte aujourd\'hui : la console d\'administration (métriques d\'hôte), '
