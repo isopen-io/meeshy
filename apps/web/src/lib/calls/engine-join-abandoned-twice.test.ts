@@ -84,4 +84,26 @@ describe('deux jointures abandonnées du même appel (#22438)', () => {
 
     expect(departures(h.requested)).toHaveLength(0);
   });
+
+  test('une troisième jointure en cours : les deux accusés abandonnés ne la quittent pas', async () => {
+    const acks = ackQueue(3);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+    h.engine.dismiss();
+    const third = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+
+    acks.pending[0]?.resolve(JOINED);
+    acks.pending[1]?.resolve(JOINED);
+    await Promise.all([first.joined, second.joined]);
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(h.call()).toMatchObject({ callId: 'call-7', phase: { kind: 'connecting' } });
+
+    acks.pending[2]?.resolve(JOINED);
+    await third;
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(h.heartbeats()).toBe(1);
+  });
 });

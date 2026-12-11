@@ -20,6 +20,7 @@ export const createJoinFlights = (): JoinFlights => {
 
   const begin = (callId: string): number => {
     next += 1;
+    abandoned = abandoned.map((flight) => (flight.callId === callId ? { ...flight, owed: null } : flight));
     current = { ticket: next, callId, owed: null };
     return next;
   };

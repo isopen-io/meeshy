@@ -67,4 +67,22 @@ describe('les jointures en vol', () => {
     expect(flights.abandon('call:end')).toBe(false);
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
+
+  test('une nouvelle jointure du même appel reprend le départ des jointures abandonnées', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7');
+    flights.abandon('call:end');
+    const second = flights.begin('call-7');
+    flights.abandon('call:end');
+    expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
+    expect(flights.settle(second, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
+  test('une jointure d’un autre appel ne reprend pas le départ dû', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7');
+    flights.abandon('call:end');
+    flights.begin('call-9');
+    expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
 });
