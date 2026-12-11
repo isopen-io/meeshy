@@ -48,6 +48,8 @@ const SHA256_K = Uint32Array.from([
 
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
+const word = (words: Uint32Array, index: number): number => words[index] ?? 0;
+
 // SHA-256 synchrone (FIPS 180-4) : la version se calcule dans un `map` de sérialisation, sans `await`, et le module
 // reste importable par un navigateur (aucun `node:crypto`).
 function sha256Hex(bytes: Uint8Array): string {
@@ -63,17 +65,18 @@ function sha256Hex(bytes: Uint8Array): string {
   for (let offset = 0; offset < paddedLength; offset += 64) {
     for (let i = 0; i < 16; i += 1) w[i] = view.getUint32(offset + i * 4);
     for (let i = 16; i < 64; i += 1) {
-      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      const s0 = rotr(word(w, i - 15), 7) ^ rotr(word(w, i - 15), 18) ^ (word(w, i - 15) >>> 3);
+      const s1 = rotr(word(w, i - 2), 17) ^ rotr(word(w, i - 2), 19) ^ (word(w, i - 2) >>> 10);
+      w[i] = (word(w, i - 16) + s0 + word(w, i - 7) + s1) >>> 0;
     }
-    let [a, b, c, d, e, f, g, hh] = h;
+    let a = word(h, 0), b = word(h, 1), c = word(h, 2), d = word(h, 3);
+    let e = word(h, 4), f = word(h, 5), g = word(h, 6), hh = word(h, 7);
     for (let i = 0; i < 64; i += 1) {
-      const t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + SHA256_K[i] + w[i]) >>> 0;
+      const t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + word(SHA256_K, i) + word(w, i)) >>> 0;
       const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
       [hh, g, f, e, d, c, b, a] = [g, f, e, (d + t1) >>> 0, c, b, a, (t1 + t2) >>> 0];
     }
-    [a, b, c, d, e, f, g, hh].forEach((value, i) => { h[i] = (h[i] + value) >>> 0; });
+    [a, b, c, d, e, f, g, hh].forEach((value, i) => { h[i] = (word(h, i) + value) >>> 0; });
   }
   return Array.from(h, (word) => word.toString(16).padStart(8, '0')).join('');
 }
