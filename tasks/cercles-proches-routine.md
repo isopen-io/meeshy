@@ -3279,3 +3279,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoin : `bring-service-races.test.ts` (déploiement progressif), rouge puis vert. Gates : Bring, talkie, relations,
   CacheStore (110 suites, 1 294 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 ou #23346.
+
+## 2026-12-11 — réveil de 21 h 13 UTC : un blocage arrête toujours un Bring qui sonne, même si sa marque a disparu (#23346)
+
+- En cours (réservation de branche).
