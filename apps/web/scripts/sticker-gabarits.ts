@@ -1,13 +1,15 @@
 /**
  * LE TOURNAGE DES DEUX CENTS GABARITS (#23144, lot C3) — chaque PDF vectoriel
- * qu'écrit `StickerTemplateExport` (MeeshyUITests) passe par
+ * qu'écrit `StickerTemplateExportTests` (MeeshyUITests) passe par
  * `pdftocairo -svg`, se pose sur le carré de 512 (`sticker-gabarits/cairo-svg.ts`),
  * puis est tourné en `.lottie` par le même moteur que le catalogue
  * (`sticker-lottie/film.ts`), puis remis à la forme PUBLIÉE (toile 512, `sticker-rescale/rescale.ts`,
  * bornes `PUBLICATION_STICKER_FILM_BOUNDS`), comme les films de C2a. Le film est JUGÉ contre le SVG de cairo TEL QUEL
- * (découpes, glyphes, dégradés), sur un fond clair et un fond sombre : un film
+ * (découpes, glyphes, dégradés), et, pour un gabarit sans zone, contre son rendu
+ * iOS ordinaire, sur un fond clair et un fond sombre : un film
  * qui s'en écarte, qui pèse plus de 96 Ko ou que le format ouvert refuse n'est
- * PAS écrit, et sa cause est rangée.
+ * PAS écrit, et sa cause est rangée. Un gabarit à PROBLÈME (`assemble.ts`)
+ * n'écrit aucun film.
  *
  * Il écrit dans `--out` les films (`<clé>.<langue>.lottie`) et `gabarits.json`,
  * l'index que `generate:sticker-packs` lira pour publier `meeshy-gabarits` :
@@ -27,9 +29,9 @@ import { chromium } from '@playwright/test';
 import { PUBLICATION_STICKER_FILM_BOUNDS } from '@meeshy/shared/utils/sticker-film-format';
 import { packPublishedStickerFilm } from '@meeshy/shared/utils/sticker-film-package';
 
-import { normalizeCairoSvg, referenceCairoSvg } from './sticker-gabarits/cairo-svg';
-import { gabaritFrame, gabaritItemKey, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedGabarit } from './sticker-gabarits/export-index';
-import { GABARIT_MAX_BYTES, GABARIT_SOLID, GABARIT_WORST, gabaritVerdict, serializeGabaritIndex, type GabaritVariantVerdict } from './sticker-gabarits/verdict';
+import { iosReferenceSvg, normalizeCairoSvg, referenceCairoSvg } from './sticker-gabarits/cairo-svg';
+import { gabaritFrame, gabaritItemKey, gabaritPngOf, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedGabarit } from './sticker-gabarits/export-index';
+import { GABARIT_MAX_BYTES, GABARIT_SOLID, GABARIT_WORST, gabaritVerdict, serializeGabaritIndex, withheld, type GabaritVariantVerdict } from './sticker-gabarits/verdict';
 import { filmDocument, shootFilm } from './sticker-lottie/film';
 import { judgePackedFilm, refusalCause } from './sticker-lottie/film-format';
 import { browserLaunch, lottieWebSource, openJudge, openStage, playFilm } from './sticker-lottie/parity';
@@ -61,6 +63,17 @@ const lottieWeb = lottieWebSource();
 const browser = await chromium.launch(browserLaunch());
 const bench = { stage: await openStage(browser, SIZE), player: await openStage(browser, SIZE), judge: await openJudge(browser, SIZE) };
 
+/**
+ * Un gabarit sans zone se juge AUSSI contre son rendu iOS ordinaire (le PNG écrit à côté du PDF) : ce que
+ * la capture PDF rend autrement que l'écran ne passe pas en silence. Un gabarit à zones ne le peut pas — son
+ * rendu ordinaire porte la valeur témoin que le film ne porte pas —, et le dit dans son index.
+ */
+const judgeAgainstIos = async (gabarit: ExportedGabarit, pdf: string, shot: string) => {
+  const png = readFileSync(join(from, gabaritPngOf(pdf))).toString('base64');
+  await bench.stage.page.setContent(filmDocument(iosReferenceSvg(png, gabarit.page), SIZE));
+  return bench.judge.compare(await bench.stage.capture(), shot);
+};
+
 const shootVariant = async (gabarit: ExportedGabarit, lang: string, pdf: string): Promise<GabaritVariantVerdict> => {
   const name = `${gabaritItemKey(gabarit.id)}.${lang === '*' ? 'any' : lang}`;
   try {
@@ -72,7 +85,11 @@ const shootVariant = async (gabarit: ExportedGabarit, lang: string, pdf: string)
     const show = await playFilm(bench.player.page, film.animation, SIZE, lottieWeb);
     await show(0);
     const shot = await bench.player.capture();
-    const { ratio, solid, diff } = await bench.judge.compare(reference, shot);
+    const first = await bench.judge.compare(reference, shot);
+    const { diff } = first;
+    const ios = gabarit.zones.length === 0 ? await judgeAgainstIos(gabarit, pdf, shot) : null;
+    const ratio = Math.max(first.ratio, ios?.ratio ?? 0);
+    const solid = Math.max(first.solid, ios?.solid ?? 0);
     if (diffDir !== undefined) {
       mkdirSync(diffDir, { recursive: true });
       writeFileSync(join(diffDir, `${name}-reference.png`), Buffer.from(reference, 'base64'));
@@ -102,16 +119,16 @@ for (const gabarit of chosen) {
 }
 await browser.close();
 
-const index = serializeGabaritIndex(
-  results.map(({ gabarit, zones, problems, variants }) => ({ id: gabarit.id, key: gabaritItemKey(gabarit.id), family: gabarit.family, emoji: gabarit.emoji, zones, problems, variants })),
-);
+const entries = results.map(({ gabarit, zones, problems, variants }) => withheld({ id: gabarit.id, key: gabaritItemKey(gabarit.id), family: gabarit.family, emoji: gabarit.emoji, zones, problems, variants }));
+const index = serializeGabaritIndex(entries);
 if (!dry) {
   mkdirSync(out, { recursive: true });
-  results.forEach(({ variants }) => variants.forEach((v) => v.film !== null && writeFileSync(join(out, `${v.name}.lottie`), v.film)));
-  writeFileSync(join(out, 'gabarits.json'), index);
+  entries.forEach(({ variants }) => variants.forEach((v) => v.film !== null && writeFileSync(join(out, `${v.name}.lottie`), v.film)));
+  // Un tournage partiel (`--ids`) n'écrit pas l'index : il remplacerait celui des deux cents par quelques lignes.
+  if (ids === undefined) writeFileSync(join(out, 'gabarits.json'), index);
 }
 
-const all = results.flatMap((r) => r.variants);
+const all = entries.flatMap((r) => r.variants);
 const kept = all.filter((v) => v.film !== null);
 const heaviest = Math.max(0, ...kept.map((v) => v.film?.length ?? 0));
 process.stdout.write(`\n${results.length} gabarits, ${all.length} variantes : ${kept.length} films, ${all.length - kept.length} refusés${dry ? ' (rien écrit)' : ''}\n`);

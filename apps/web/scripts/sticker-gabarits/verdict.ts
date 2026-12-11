@@ -56,6 +56,12 @@ export type GabaritIndexEntry = {
   readonly variants: readonly GabaritVariantVerdict[];
 };
 
+/** Un gabarit à problème ne publie AUCUN film : ses variantes restent dans l'index, refusées, avec la cause. */
+export function withheld(entry: GabaritIndexEntry): GabaritIndexEntry {
+  if (entry.problems.length === 0) return entry;
+  return { ...entry, variants: entry.variants.map((v) => (v.film === null ? v : { ...v, film: null, cause: 'gabarit à problème : aucun film publié' })) };
+}
+
 /** L'index écrit, trié par identifiant puis par langue : deux tournages des mêmes PDF donnent le même texte. */
 export function serializeGabaritIndex(entries: readonly GabaritIndexEntry[]): string {
   const rows = [...entries]

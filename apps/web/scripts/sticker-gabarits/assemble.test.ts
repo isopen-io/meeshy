@@ -11,10 +11,12 @@ const template = (id: string, lang: string, overrides: Partial<LanguageExport['t
   emoji: '✨',
   page: { width: 100, height: 40 },
   pdf: `${lang}/${id}.pdf`,
+  png: `${lang}/${id}.png`,
   fingerprint: PLAIN,
   zones: [],
   strays: [],
   unzonedSlots: [],
+  bakedTexts: [],
   ...overrides,
 });
 const exportsWith = (perLang: (lang: string) => readonly ReturnType<typeof template>[]): readonly LanguageExport[] =>
@@ -45,8 +47,13 @@ describe('assembleGabaritExport — sept exports, un index', () => {
   });
 
   test('un texte égaré et un emplacement sans zone se disent, une fois chacun', () => {
-    const [clock] = assembleGabaritExport(exportsWith((lang) => [template('time.analog', lang, { strays: ['à 14:32'], unzonedSlots: ['hour', 'minute'] })])).gabarits;
-    expect(clock?.problems).toEqual(['texte égaré « à 14:32 » : une valeur d\'emplacement peinte dans un autre texte', 'emplacement sans zone : hour', 'emplacement sans zone : minute']);
+    const [clock] = assembleGabaritExport(exportsWith((lang) => [template('time.analog', lang, { strays: ['à 14:32'], unzonedSlots: ['hour', 'minute'], bakedTexts: ['septembre'] })])).gabarits;
+    expect(clock?.problems).toEqual([
+      'texte égaré « à 14:32 » : une valeur d\'emplacement peinte dans un autre texte',
+      'emplacement dessiné sans zone : hour',
+      'emplacement dessiné sans zone : minute',
+      'valeur témoin gravée dans le PDF : « septembre »',
+    ]);
   });
 
   test('une langue manquante ou des gabarits différents arrêtent tout', () => {

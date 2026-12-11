@@ -23,6 +23,7 @@ fi
 
 for langue in fr en de es it pt-BR ar; do
   echo "— $langue"
+  rm -f "$OUT/index.$langue.json"
   (cd "$RACINE/packages/MeeshySDK" && \
     TEST_RUNNER_STICKER_TEMPLATE_EXPORT_DIR="$OUT" TEST_RUNNER_STICKER_TEMPLATE_EXPORT_LANG="$langue" \
     xcodebuild test -scheme MeeshySDK-Package \

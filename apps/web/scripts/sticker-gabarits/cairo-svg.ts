@@ -99,12 +99,14 @@ function clippedGradient(node: SvgNode, context: Context): { readonly leaf: SvgN
 function collapse(node: SvgNode, context: Context): SvgNode {
   const found = clippedGradient(node, context);
   if (found === null) return node;
-  const shaped = found.clips.filter((clip) => !(clip.transform === undefined && rectangleOf(clip.d) !== null));
+  // Un dégradé `userSpaceOnUse` se lit dans le repère de la forme peinte : une découpe transformée le déplacerait.
+  if (found.clips.some((clip) => clip.transform !== undefined)) return node;
+  const shaped = found.clips.filter((clip) => rectangleOf(clip.d) === null);
   if (shaped.length > 1) context.lossy.add('clip-path (intersection)');
   const clip = shaped[shaped.length - 1] ?? (found.clips[found.clips.length - 1] as Clip);
   const GEOMETRY = new Set(['d', 'fill-rule', 'x', 'y', 'width', 'height', 'rx', 'ry']);
   const attrs = Object.fromEntries(Object.entries(found.leaf.attrs).filter(([key]) => !GEOMETRY.has(key)));
-  return { name: 'path', attrs: { ...attrs, 'fill-rule': clip.rule, d: clip.d, ...(clip.transform === undefined ? {} : { transform: clip.transform }) }, children: [] };
+  return { name: 'path', attrs: { ...attrs, 'fill-rule': clip.rule, d: clip.d }, children: [] };
 }
 
 /** La chaîne de découpes se lit ENTIÈRE, depuis son groupe le plus extérieur, avant toute réécriture de ses enfants. */
@@ -222,4 +224,19 @@ export function referenceCairoSvg(source: string): string {
   const side = Math.max(page.width, page.height);
   const viewBox = `${round((page.width - side) / 2)} ${round((page.height - side) / 2)} ${round(side)} ${round(side)}`;
   return serializeSvg({ ...root, attrs: { ...root.attrs, width: String(GABARIT_CANVAS), height: String(GABARIT_CANVAS), viewBox } });
+}
+
+/**
+ * La SECONDE référence du juge (constat de l'audit du lot) : le rendu iOS ORDINAIRE, celui de l'écran,
+ * posé sur le même carré. La première (`referenceCairoSvg`) vient du même PDF que le film ; elle ne voit
+ * pas ce que la capture PDF rend autrement que l'écran (`.clear`, `.sourceIn`, ombres, débord de page).
+ */
+export function iosReferenceSvg(pngBase64: string, page: { readonly width: number; readonly height: number }): string {
+  const side = Math.max(page.width, page.height);
+  const viewBox = `${round((page.width - side) / 2)} ${round((page.height - side) / 2)} ${round(side)} ${round(side)}`;
+  return serializeSvg({
+    name: 'svg',
+    attrs: { xmlns: 'http://www.w3.org/2000/svg', width: String(GABARIT_CANVAS), height: String(GABARIT_CANVAS), viewBox },
+    children: [{ name: 'image', attrs: { href: `data:image/png;base64,${pngBase64}`, x: '0', y: '0', width: String(page.width), height: String(page.height) }, children: [] }],
+  });
 }

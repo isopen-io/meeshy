@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import { GABARIT_CANVAS, normalizeCairoSvg, referenceCairoSvg, simplifyStops } from './cairo-svg';
+import { GABARIT_CANVAS, iosReferenceSvg, normalizeCairoSvg, referenceCairoSvg, simplifyStops } from './cairo-svg';
 import { descendants, parseSvg, serializeSvg } from './svg-tree';
 
 /** Écrit par `pdftocairo -svg` (poppler 24.02) depuis un PDF à un rectangle arrondi, un dégradé dans un disque, un mot et un trait. */
@@ -57,6 +57,14 @@ describe('normalizeCairoSvg — le SVG de cairo se pose sur la toile du sticker 
     expect(path?.attrs['d']).toBe(DISC);
     expect(path?.attrs['width']).toBeUndefined();
     expect(lossy).toEqual([]);
+  });
+
+  test('une découpe transformée ne se réduit pas (elle déplacerait le dégradé) : elle reste et se déclare perdue', () => {
+    const body = '<g clip-path="url(#t)">\n<path fill="url(#g)" d="M 0 0 L 100 0 L 100 100 Z"/>\n</g>';
+    const turned = '<clipPath id="t">\n<path clip-rule="nonzero" transform="matrix(1, 0, 0, -1, 0, 100)" d="M 1 1 L 5 1 L 5 9 Z"/>\n</clipPath>';
+    const { svg, lossy } = normalizeCairoSvg(page(body, `${GRADIENT}\n${turned}`));
+    expect(svg).toContain('clip-path="url(#t)"');
+    expect(lossy).toEqual(['clip-path']);
   });
 
   test('une découpe de toute la page ne découpe rien : elle disparaît, son contenu reste', () => {
@@ -129,5 +137,13 @@ describe('simplifyStops — un dégradé échantillonné par cairo tient dans le
     expect(offsets.length).toBeLessThanOrEqual(32);
     expect(offsets[0]).toBe('0');
     expect(offsets[offsets.length - 1]).toBe('1');
+  });
+});
+
+describe('iosReferenceSvg — le rendu iOS ordinaire, sur le même carré que le film', () => {
+  test('l’image couvre la page, recadrée au centre du carré comme la référence de cairo', () => {
+    const svg = parseSvg(iosReferenceSvg('AAAA', { width: 200, height: 100 }));
+    expect(svg.attrs['viewBox']).toBe('0 -50 200 200');
+    expect(svg.children[0]?.attrs).toEqual({ href: 'data:image/png;base64,AAAA', x: '0', y: '0', width: '200', height: '100' });
   });
 });

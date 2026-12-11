@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 
 import { GABARIT_LANGUAGES, GABARIT_PDF_PATH, gabaritFrame, gabaritItemKey, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedZone } from './export-index';
 
@@ -55,11 +56,16 @@ describe('GABARIT_PDF_PATH — un PDF de l’export reste dans son dossier', () 
   });
 });
 
-describe('gabaritItemKey — la clé d’item suit le motif des clés de pack', () => {
-  test('famille et nom en minuscules séparés de tirets', () => {
-    expect(gabaritItemKey('text.speechBubble')).toBe('text-speech-bubble');
-    expect(gabaritItemKey('location.pill')).toBe('location-pill');
-    expect(gabaritItemKey('time.timeTag')).toBe('time-time-tag');
+describe('gabaritItemKey — la clé d’item est l’identifiant, comme le disent les vecteurs partagés', () => {
+  test('le gabarit des vecteurs garde point et capitale', () => {
+    const vectors = JSON.parse(readFileSync(new URL('../../../../packages/shared/fixtures/sticker-ref/sticker-ref.vectors.json', import.meta.url), 'utf8')) as unknown;
+    const keys = JSON.stringify(vectors).match(/"pack":"meeshy-gabarits"[^}]*?"key":"([^"]+)"/)?.[1];
+    expect(keys).toBe('love.heartFrame');
+    expect(gabaritItemKey('love.heartFrame')).toBe(keys);
+  });
+
+  test('un identifiant plus long que la clé d’item admise est refusé à la lecture', () => {
+    expect(() => parseGabaritExportIndex(index([graphic(`joy.${'a'.repeat(40)}`)]), 1)).toThrow();
   });
 });
 
@@ -93,6 +99,11 @@ describe('zoneOnCanvas — une zone mesurée dans la page se pose sur le carré 
     const cramped = zoneOnCanvas(zone({ box: { x: 20, y: 10, width: 6, height: 5 } }), frame);
     expect(cramped.maxLength).toBe('Le Marais'.length);
     expect(zoneFitProblems(cramped).length).toBeGreaterThan(0);
+  });
+
+  test('une zone plus étroite que le plancher du schéma des packs est un problème dit au tournage', () => {
+    const thin = zoneOnCanvas(zone({ box: { x: 20, y: 10, width: 80, height: 5 } }), gabaritFrame({ width: 120, height: 80 }));
+    expect(zoneFitProblems(thin).some((problem) => problem.includes('sous 32 px'))).toBe(true);
   });
 
   test('le libellé vient de l’emplacement', () => {

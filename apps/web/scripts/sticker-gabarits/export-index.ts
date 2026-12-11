@@ -43,7 +43,7 @@ const variantKeys = [GABARIT_ANY_LANGUAGE, ...GABARIT_LANGUAGES] as const;
 
 const gabaritSchema = z
   .strictObject({
-    id: z.string().check(z.regex(/^[a-z]+\.[a-zA-Z0-9]+$/)),
+    id: z.string().check(z.regex(/^[a-z]+\.[a-zA-Z0-9]+$/), z.maxLength(STICKER_PACK_LIMITS.maxKeyLength)),
     family: z.string().check(z.regex(/^[a-z]+$/)),
     emoji: z.string().check(z.minLength(1)),
     page: z.strictObject({ width: positive, height: positive }),
@@ -72,8 +72,15 @@ export function parseGabaritExportIndex(input: unknown, expected: number | 'part
   return gabarits;
 }
 
-/** La clé d'item d'un gabarit dans le pack : `location.pill` ⇒ `location-pill`, `text.speechBubble` ⇒ `text-speech-bubble`. */
-export const gabaritItemKey = (id: string): string => id.replace('.', '-').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+/**
+ * La clé d'item d'un gabarit dans le pack : son identifiant TEL QUEL (`love.heartFrame`). Les vecteurs
+ * partagés de la référence (`packages/shared/fixtures/sticker-ref/sticker-ref.vectors.json`) l'ont
+ * fixé — un gabarit garde point et capitale — et une référence émise selon eux doit trouver l'item.
+ */
+export const gabaritItemKey = (id: string): string => id;
+
+/** Le PNG du rendu iOS ordinaire, écrit à côté de chaque PDF : la seconde référence du juge. */
+export const gabaritPngOf = (pdf: string): string => pdf.replace(/\.pdf$/, '.png');
 
 type Frame = { readonly scale: number; readonly dx: number; readonly dy: number };
 
@@ -134,7 +141,9 @@ export function zoneOnCanvas(zone: ExportedZone, frame: Frame): StickerTextZone 
 
 /** Les problèmes d'une zone posée : un texte par défaut ou le plus long texte admis qui ne logent pas. */
 export function zoneFitProblems(zone: StickerTextZone): readonly string[] {
+  const edge = STICKER_PACK_LIMITS.minZoneEdge;
   return [
+    ...(zone.box.width < edge || zone.box.height < edge ? [`${zone.slot} : zone de ${zone.box.width}×${zone.box.height}, sous ${edge} px`] : []),
     ...(fitStickerText(zone.defaultText, zone) === null ? [`${zone.slot} : le texte par défaut ne loge pas`] : []),
     ...(fitStickerText(longestStickerText(zone), zone) === null ? [`${zone.slot} : ${zone.maxLength} caractères ne logent pas`] : []),
   ];

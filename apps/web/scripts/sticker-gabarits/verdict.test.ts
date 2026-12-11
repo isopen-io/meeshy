@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 
-import { GABARIT_MAX_BYTES, gabaritVerdict, serializeGabaritIndex } from './verdict';
+import { GABARIT_MAX_BYTES, gabaritVerdict, serializeGabaritIndex, withheld } from './verdict';
 
 const bytes = (length: number) => new Uint8Array(length).fill(7);
 const fair = { lang: 'fr', name: 'answer-yes.fr', bytes: bytes(1000), ratio: 0.01, solid: 0, lossy: [], refusal: null } as const;
@@ -47,5 +47,16 @@ describe('serializeGabaritIndex — le même tournage donne le même index', () 
     const text = serializeGabaritIndex([{ id: 'joy.a', key: 'joy-a', family: 'joy', emoji: '😀', zones: [], problems: [], variants: [refused] }]);
     expect(text).toContain('"film": null');
     expect(text).not.toContain('sha256');
+  });
+});
+
+describe('withheld — un gabarit à problème ne publie rien', () => {
+  test('ses films juste tournés sont retenus, la cause dite ; sans problème, rien ne change', () => {
+    const film = gabaritVerdict(fair);
+    const entry = { id: 'time.calendarDay', key: 'time.calendarDay', family: 'time', emoji: '📅', zones: [], problems: ['valeur témoin gravée dans le PDF : « septembre »'], variants: [film] };
+    expect(withheld(entry).variants[0]?.film).toBeNull();
+    expect(withheld(entry).variants[0]?.cause).toMatch(/aucun film publié/);
+    const clean = { ...entry, problems: [] };
+    expect(withheld(clean)).toBe(clean);
   });
 });
