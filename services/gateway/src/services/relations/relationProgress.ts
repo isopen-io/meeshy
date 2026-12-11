@@ -13,7 +13,8 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { relationPairKey, type RelationLevel } from '@meeshy/shared/types/relation';
 import { addUtcDays, isoWeekStart } from '@meeshy/shared/utils/iso-week';
-import { relationThresholdsFor, type RelationThresholds } from '@meeshy/shared/utils/relation-levels';
+import type { RelationThresholds } from '@meeshy/shared/utils/relation-levels';
+import { relationThresholdsNow } from './relationThresholdsNow';
 import {
   acquaintanceProgress,
   pairDayFromRow,
@@ -42,7 +43,7 @@ export async function loadRelationProgress(
   },
 ): Promise<RelationProgress> {
   const pair = relationPairKey(params.userA, params.userB);
-  const thresholds = params.thresholds ?? relationThresholdsFor(process.env.DEPLOY_ENV ?? process.env.NODE_ENV);
+  const thresholds = params.thresholds ?? relationThresholdsNow();
   const rows = await prisma.pairInteractionDay.findMany({
     where: {
       userLowId: pair.userLowId,
@@ -73,7 +74,7 @@ export async function loadProgressByPartner(
   params: { userId: string; targets: ReadonlyArray<RelationProgressTarget>; now: Date; thresholds?: RelationThresholds },
 ): Promise<ReadonlyMap<string, RelationProgress>> {
   if (params.targets.length === 0) return new Map();
-  const thresholds = params.thresholds ?? relationThresholdsFor(process.env.DEPLOY_ENV ?? process.env.NODE_ENV);
+  const thresholds = params.thresholds ?? relationThresholdsNow();
   const rows = await prisma.pairInteractionDay.findMany({
     where: {
       OR: [{ userLowId: params.userId }, { userHighId: params.userId }],
