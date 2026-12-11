@@ -1514,3 +1514,10 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 11:37 UTC (repris à 13:01)
+
+- Début du run : aucune PR de la routine ouverte (#22467, #22353, fusionnée le 2026-12-07). `node scripts/ci/lot-libre.mjs 22346` : libre.
+- Lot : #22346, Android seul (sous-issue de la matrice #22345). L'onglet Publications d'une communauté disait « Publications indisponibles » pour tout échec, réseau absent compris ; iOS dit « Hors ligne » (icône wifi barrée) avec « Réessayer ».
+- Mise en œuvre : `CommunityPostsViewModel` lit `NetworkMonitor` (le même que le fil) ; un échec sans copie peinte, survenu sans réseau, pose `offline` dans `CommunityPostsUiState`. `CommunityPostsTab` montre alors `WifiOff` et « Hors ligne » (clé iOS `community.posts.offline.title` adoptée, sept langues). Une copie peinte ne dit toujours rien ; une carte en attente efface aussi `offline` ; « Réessayer » revenu en ligne remplace l'état par la page.
+- Témoins : `CommunityPostsViewModelTest` (+3). Preuve par `android.yml` (pas de compilateur Android en conteneur). `xcstrings_to_android.py --check` et verbosité native verts.
