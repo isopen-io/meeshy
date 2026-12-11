@@ -594,7 +594,6 @@ const PENDING_CLIENT_ENTRIES = {
   // « Mes cercles » compté par la passerelle, Communauté comprise (#19375, chantier #18857) : iOS le lira
   // d'abord (rangée « Mes cercles » de la fiche) ; le web et Android le liront avec leur profil.
   'relations.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que les clients appelleront' },
-  'relations.byUserIdLocationAsk': { issue: 23176, reason: 'POST /relations/:userId/location/ask — « Tu es où ? », l\'appelant web arrive avec #23176 (iOS l\'appelle déjà)' },
   'relations.locationAsksByAskIdAnswer': { issue: 23176, reason: 'POST /relations/location/asks/:askId/answer — la réponse Oui/Non, appelant web avec #23176' },
   'relations.byUserIdLocationKnown': { issue: 23176, reason: 'DELETE /relations/:userId/location/known — retirer sa dernière position connue, appelant web avec #23176' },
   'relations.summary': { issue: 19375, reason: 'GET /relations/summary — le compte de chaque cercle et des demandes en attente, rangée « Mes cercles »' },

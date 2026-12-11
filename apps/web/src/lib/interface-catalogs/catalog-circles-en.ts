@@ -349,6 +349,14 @@ const en = {
   'shareLocation.replacePoint.others.other': '{count} other people',
   'shareLocation.replacePoint.confirm': 'Show my real location',
   'shareLocation.replacePoint.keep': 'Keep the chosen point',
+  'locationAsk.action': 'Where are you?',
+  'locationAsk.action.a11y': 'Ask {name} for their location',
+  'locationAsk.sent': 'Request sent to {name}',
+  'locationAsk.tooSoon': 'Already asked less than 30 minutes ago.',
+  'locationAsk.forbidden': 'Only a friend can ask where you are.',
+  'locationAsk.unavailable': 'Request unavailable right now.',
+  'locationAsk.offline': "Offline: try again when you're back online.",
+  'locationAsk.failed': 'Request not sent, try again.',
 } as const satisfies CirclesCatalog;
 
 export default en;

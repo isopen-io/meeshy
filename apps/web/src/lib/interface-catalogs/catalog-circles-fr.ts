@@ -351,6 +351,14 @@ const fr = {
   'shareLocation.replacePoint.others.other': '{count} autres personnes',
   'shareLocation.replacePoint.confirm': 'Montrer ma position réelle',
   'shareLocation.replacePoint.keep': 'Garder le point choisi',
+  'locationAsk.action': 'Tu es où ?',
+  'locationAsk.action.a11y': 'Demander sa position à {name}',
+  'locationAsk.sent': 'Demande envoyée à {name}',
+  'locationAsk.tooSoon': 'Déjà demandé il y a moins de 30 minutes.',
+  'locationAsk.forbidden': 'Seul un ami peut vous demander où vous êtes.',
+  'locationAsk.unavailable': 'Demande indisponible pour le moment.',
+  'locationAsk.offline': 'Hors ligne : réessayez au retour du réseau.',
+  'locationAsk.failed': 'Demande non envoyée, réessayez.',
 } as const;
 
 export default fr;
