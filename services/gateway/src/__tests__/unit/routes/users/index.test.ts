@@ -116,6 +116,11 @@ const mockProfileLinkStatsFns = {
 };
 
 jest.mock('../../../../routes/users/profile-link-stats', () => mockProfileLinkStatsFns);
+const mockIdentitiesFns = {
+  getUserIdentities: jest.fn<any>().mockResolvedValue(undefined),
+};
+
+jest.mock('../../../../routes/users/identities', () => mockIdentitiesFns);
 
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
@@ -145,6 +150,7 @@ describe('userRoutes — registers all route handler groups', () => {
     expect(mockInCommonFns.getUserInCommon).toHaveBeenCalledWith(mockFastify);
     expect(mockStoryHighlightFns.storyHighlightRoutes).toHaveBeenCalledWith(mockFastify);
     expect(mockProfileFns.getUserByPhone).toHaveBeenCalledWith(mockFastify);
+    expect(mockIdentitiesFns.getUserIdentities).toHaveBeenCalledWith(mockFastify);
 
     // Contact change routes — surface unifiée (#4341) d'abord
     expect(mockContactChangesFns.initiateContactChange).toHaveBeenCalledWith(mockFastify);

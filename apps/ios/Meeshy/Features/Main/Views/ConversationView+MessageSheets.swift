@@ -81,10 +81,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onToggleStickerFavorite: { if MessageStickerFavorite.toggle(of: msg) { HapticFeedback.light() } },
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
-                    onCopy: {
-                        guard MessageExitTransport.copyDisplayed(msg, in: viewModel) else { return }
-                        HapticFeedback.success()
-                    },
+                    onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
                     onShare: { if MessageExitTransport.mayShare(msg) { overlayState.shareMessage = msg } }, onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },
                     onSelectTranslation: { translation in

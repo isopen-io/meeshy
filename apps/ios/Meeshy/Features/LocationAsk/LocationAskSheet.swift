@@ -25,7 +25,8 @@ struct LocationAskSheet: View {
                     LocationAskAskerMap(ask: ask, position: position, height: Self.mapHeight)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar)
+                MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar,
+                             ring: KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing))
                     .accessibilityHidden(true)
                 Text(LocationAskWording.title(name: ask.asker.name))
                     .font(.title3.weight(.semibold))
@@ -105,7 +106,8 @@ private struct LocationAskAskerMap: View {
 
     var body: some View {
         let pin = LocationKnownPin(id: ask.asker.id, name: ask.asker.name, avatarURL: ask.asker.avatar,
-                                   latitude: position.latitude, longitude: position.longitude, at: position.measuredAt)
+                                   latitude: position.latitude, longitude: position.longitude, at: position.measuredAt,
+                                   ring: KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing))
         let spot: LocationMapSpot = (latitude: pin.latitude, longitude: pin.longitude,
                                      radiusMeters: position.accuracy ?? 0)
         let focus = LocationMapRegion.fitting([spot], margin: 2.4).map {

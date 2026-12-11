@@ -545,6 +545,13 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // Les identités par lot (#23242) : la passerelle les sert d'abord ; le web les demandera quand il résoudra les personnes
+  // réduites à `{ id, identityVersion }` de la capacité `identity-ref` (#23274).
+  'users.identities': { issue: 23274, reason: 'GET /users/identities — les identités des personnes réduites, demandées par lot au cache de personnes du web' },
+  // Les versions immuables des packs de stickers (#23143, #23144) : la passerelle sert le manifeste d'une version et
+  // les versions des packs installés avant que le web ne quitte son catalogue embarqué pour les lire (#23145).
+  'stickerPacks.bySlugRevisionsByRev': { issue: 23145, reason: 'GET /sticker-packs/:slug/revisions/:rev — le manifeste immuable d\'une version, que le web téléchargera une fois pour toutes' },
+  'stickerPacks.installedRevisions': { issue: 23145, reason: 'GET /sticker-packs/installed/revisions — les versions des packs installés, revalidées par leur ETag' },
   // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
   // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },

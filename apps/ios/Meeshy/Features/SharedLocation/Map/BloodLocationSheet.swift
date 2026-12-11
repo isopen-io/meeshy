@@ -161,7 +161,8 @@ struct BloodLocationSheet: View {
                 avatar: {
                     LivePresence { MeeshyAvatar(name: name, context: .custom(32), accentColor: DynamicColorGenerator.colorForName(name),
                                  avatarURL: model.observers[row.observerId]?.avatarURL,
-                                 presenceState: PresenceManager.shared.knownPresenceState(for: row.observerId)) }
+                                 presenceState: PresenceManager.shared.knownPresenceState(for: row.observerId),
+                                 ring: KnownPeopleCache.shared.ring(for: row.observerId, served: model.observers[row.observerId]?.ring)) }
                 },
                 trailing: {
                     if row.isExcessive {

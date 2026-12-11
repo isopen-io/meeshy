@@ -481,6 +481,14 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Le manifeste d'une version immuable de pack et les versions des packs installés (#23143, #23144) : un sticker se lit par sa référence (pack, version, item), et la passerelle sert de quoi la résoudre. iOS les lit (#23147) ; Android les portera avec son magasin d'actifs par empreinte et sa synchronisation des versions (#23226).",
+   "routes": [
+    "GET /api/v1/sticker-packs/:slug/revisions/:rev",
+    "GET /api/v1/sticker-packs/installed/revisions"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

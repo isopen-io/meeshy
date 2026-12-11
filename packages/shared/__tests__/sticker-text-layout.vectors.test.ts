@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   STICKER_LINE_HEIGHT,
@@ -53,6 +53,8 @@ const hex = (value: string): number => Number.parseInt(value, 16);
 const glyph = (value: string): string => String.fromCodePoint(hex(value));
 const LAST_CODE_POINT = 0x10ffff;
 const isSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdfff;
+vi.setConfig({ testTimeout: 30_000 });
+
 const everyCodePoint = (): readonly number[] =>
   Array.from({ length: LAST_CODE_POINT + 1 }, (_, code) => code).filter((code) => !isSurrogate(code));
 

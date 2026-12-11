@@ -13,6 +13,7 @@ import { withOpenCommunities } from './profile-open-communities';
 import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import { isFieldServed } from '../../utils/sparse-fieldset';
 import { targetHasBlockedViewer } from './profile-block-gate';
+import { admitProfileIdentity } from './profile-identity-budget';
 import { isGuestViewer, sendAccountRequired, type GuestViewerContext } from '../../services/guests/guestMemberVisibility';
 
 /**
@@ -362,7 +363,8 @@ export function buildPublicProfile<
  * La détection identifiant/pseudo est celle de `/users/:id` — `isValidObjectId`
  * — donc aucune sémantique nouvelle.
  *
- * Rend `null` quand la personne n'existe pas ET a déjà répondu 404 : l'appelant
+ * Rend `null` quand la réponse est déjà partie — 404 (personne, ou un bloqueur),
+ * 403 (invité de lien), 429 / 503 (budget d'identités, #23295) : l'appelant
  * n'a plus qu'à propager.
  *
  * ## `fields` réduit la REQUÊTE, pas seulement la réponse (#4356)
@@ -396,6 +398,9 @@ export async function servirProfilPublic(
       : { username: { equals: handle, mode: 'insensitive' } },
     select: selectForFields(publicProfilePlan, fields),
   });
+
+  // #23295 — la fiche puise dans le budget d'identités distinctes de `GET /users/identities`, inconnu compris.
+  if (!(await admitProfileIdentity(fastify, request, reply, { handle, targetId: user ? String(user.id) : undefined }))) return null;
 
   if (!user) {
     sendNotFound(reply, 'User not found');

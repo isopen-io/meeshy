@@ -1,4 +1,5 @@
 import { recordCommentFacts } from '../../services/game/commentGameFacts';
+import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { visibilityVariant } from '@meeshy/shared/types/engagement-operations';
@@ -125,7 +126,7 @@ export function registerCommentRoutes(
         prisma,
         result.items.map((c) => hoistCommentCarriers(c as unknown as Record<string, unknown>)),
       );
-      return sendSuccess(reply, servis, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'comments', servis, {
         pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
         meta: { mentionedUsers },
       });
@@ -179,7 +180,7 @@ export function registerCommentRoutes(
         prisma,
         result.items.map((r) => hoistCommentCarriers(r as unknown as Record<string, unknown>)),
       );
-      return sendSuccess(reply, reponsesServies, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'comments', reponsesServies, {
         pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
         meta: { mentionedUsers: replyMentionedUsers },
       });

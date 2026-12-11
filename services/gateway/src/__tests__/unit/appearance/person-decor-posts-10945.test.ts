@@ -19,6 +19,7 @@ import {
 } from '../../../services/posts/postIncludes';
 import { withMentions } from '../../../services/posts/postReferences';
 import { servedPerson } from '../../../services/appearance/authorProfileDecor';
+import { identityVersion } from '@meeshy/shared/utils/person-identity';
 
 const RING = { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null };
 
@@ -75,8 +76,15 @@ describe('#10945 — withMentions sert profileDecor, jamais la colonne', () => {
 
 describe('#10945 — servedPerson', () => {
   it('retire la colonne et étale le contour', () => {
-    expect(servedPerson(person('ana', 'contours-essentiels/filet'))).toEqual({ id: 'ana', username: 'ana', displayName: 'ana', avatar: null, profileDecor: { avatarRing: RING } });
-    expect(servedPerson(person('ana', null))).toEqual({ id: 'ana', username: 'ana', displayName: 'ana', avatar: null });
+    // #23242 — la version de l'identité du compte voyage avec la personne servie.
+    expect(servedPerson(person('ana', 'contours-essentiels/filet'))).toEqual({
+      id: 'ana', username: 'ana', displayName: 'ana', avatar: null, profileDecor: { avatarRing: RING },
+      identityVersion: identityVersion({ username: 'ana', displayName: 'ana', avatar: null, profileDecor: { avatarRing: RING } }),
+    });
+    expect(servedPerson(person('ana', null))).toEqual({
+      id: 'ana', username: 'ana', displayName: 'ana', avatar: null,
+      identityVersion: identityVersion({ username: 'ana', displayName: 'ana', avatar: null }),
+    });
     expect(servedPerson(null)).toBeNull();
   });
 });

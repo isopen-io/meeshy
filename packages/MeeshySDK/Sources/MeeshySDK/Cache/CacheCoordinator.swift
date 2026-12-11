@@ -153,19 +153,19 @@ public actor CacheCoordinator {
         self.accountArchiveDirectory = accountArchiveDirectory
         self.ownerDefaultsSuite = ownerDefaultsSuite
 
-        self.conversations = GRDBCacheStore(policy: .conversations, db: db, namespace: "conv", encrypted: true)
-        self.messages = GRDBCacheStore(policy: .messages, db: db, namespace: "msg", encrypted: true)
+        self.conversations = GRDBCacheStore(policy: .conversations, db: db, namespace: "conv", encrypted: true, onSave: Self.knownPeopleFeed())
+        self.messages = GRDBCacheStore(policy: .messages, db: db, namespace: "msg", encrypted: true, onSave: Self.knownPeopleFeed())
         self.conversationMedia = GRDBCacheStore(policy: .conversationMedia, db: db, namespace: "convmedia", encrypted: true)
-        self.participants = GRDBCacheStore(policy: .participants, db: db, namespace: "part")
-        self.profiles = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "prof", encrypted: true)
-        self.feed = GRDBCacheStore(policy: .feedPosts, db: db, namespace: "feed")
+        self.participants = GRDBCacheStore(policy: .participants, db: db, namespace: "part", onSave: Self.knownPeopleFeed())
+        self.profiles = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "prof", encrypted: true, onSave: Self.knownPeopleFeed())
+        self.feed = GRDBCacheStore(policy: .feedPosts, db: db, namespace: "feed", onSave: Self.knownPeopleFeed())
         self.comments = GRDBCacheStore(policy: .comments, db: db, namespace: "comments")
         // R9 — chiffré comme les autres contenus sociaux (messages, profils,
         // notifications) : le tray porte du contenu privé (FRIENDS/ONLY).
         // Migration douce : les rows legacy en CLAIR échouent au déchiffrement
         // → cache-miss propre (contrat pinné par GRDBCacheStoreEncryptionTests)
         // → un refetch réseau unique au premier lancement, puis tout est chiffré.
-        self.stories = GRDBCacheStore(policy: .stories, db: db, namespace: "stories", encrypted: true)
+        self.stories = GRDBCacheStore(policy: .stories, db: db, namespace: "stories", encrypted: true, onSave: Self.knownPeopleFeed())
         self.stats = GRDBCacheStore(policy: .userStats, db: db, namespace: "stats")
         self.profileStats = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pstats")
         self.participantProfiles = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "partprof", encrypted: true)
@@ -182,7 +182,7 @@ public actor CacheCoordinator {
         self.callTranscripts = GRDBCacheStore(policy: .callTranscripts, db: db, namespace: "calltx", encrypted: true)
         self.callNetworkJournals = GRDBCacheStore(policy: .callNetworkJournals, db: db, namespace: "callnet", encrypted: true)
         self.statuses = GRDBCacheStore(policy: .statuses, db: db, namespace: "statuses")
-        self.friends = GRDBCacheStore(policy: .participants, db: db, namespace: "friends")
+        self.friends = GRDBCacheStore(policy: .participants, db: db, namespace: "friends", onSave: Self.knownPeopleFeed())
         self.friendRequests = GRDBCacheStore(policy: .participants, db: db, namespace: "freq", encrypted: true)
         self.blockedUsers = GRDBCacheStore(policy: .participants, db: db, namespace: "blocked", encrypted: true)
         self.relationLinks = GRDBCacheStore(policy: .participants, db: db, namespace: "rellinks", encrypted: true)
@@ -315,6 +315,8 @@ public actor CacheCoordinator {
         // conversations du compte sortant : RAM pure, aucun autre appelant de
         // clear() — sans cette ligne il survivait au logout ET au switch.
         UserDisplayNameCache.shared.clear()
+        // #23237 — les personnes connues du compte sortant (nom, avatar, contour), RAM et disque.
+        KnownPeopleCache.shared.clear()
         // #8120 — cartes de conversation et verdicts 403/404 : RAM pure d'un
         // singleton du processus, sans quoi le compte B verrait la carte
         // « membre » résolue pour le compte A.

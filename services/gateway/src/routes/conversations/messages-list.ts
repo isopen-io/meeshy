@@ -12,6 +12,7 @@
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
 import { FastifyInstance } from 'fastify';
+import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionedUser } from '@meeshy/shared/types';
 import { sharedPlaceFromMetadata } from '../../services/location/sharedPlace';
@@ -913,7 +914,8 @@ export function registerMessagesListRoute(
         hasNewer?: boolean;
       } = {
         success: true,
-        data: mappedMessages,
+        // #23294 — un client `identity-ref-messages` reçoit les expéditeurs connus réduits, AVANT l'ETag de la fenêtre.
+        data: await servedPeopleForSurface(fastify, request, reply, 'messages', mappedMessages),
         cursorPagination: cursorPaginationMeta,
         meta: {
           userLanguage: userPreferredLanguage,

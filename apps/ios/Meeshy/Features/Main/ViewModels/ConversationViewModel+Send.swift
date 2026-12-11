@@ -243,7 +243,7 @@ extension ConversationViewModel {
 
     /// Garde d'éligibilité partagée avec le composeur (`SendEligibility`) : un message « lieu seul » est valide.
     func validate(_ outgoing: OutgoingMessage) -> SendFailure? {
-        guard SendEligibility.canSend(text: outgoing.text, attachmentIds: outgoing.attachments.ids ?? [], location: outgoing.location) else {
+        guard SendEligibility.canSend(text: outgoing.text, attachmentIds: outgoing.attachments.ids ?? [], location: outgoing.location, sticker: outgoing.sticker) else {
             Logger.messages.error("SendFlow EARLY-RETURN guard=emptyContent convId=\(self.conversationId, privacy: .public)")
             return .ineligible
         }
