@@ -408,6 +408,36 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000,
     keyPrefix: 'socket:message:capture'
   },
+  /**
+   * #23402 — L'ALLOCATION DE REJEU D'UNE DÉCLARATION DE CAPTURE : combien de
+   * fois, par acteur et par conversation et par minute, une déclaration dont
+   * l'avis était DÉJÀ écrit peut être rendue gratuite.
+   *
+   * Même rôle que `MESSAGE_SEND_REPLAY` (#21945) et `REACTION_*_REPLAY`
+   * (#22036), et même raison de ne pas s'en passer : un rendu INCONDITIONNEL
+   * ferait d'un rejeu une suite de lectures gratuite et sans plafond.
+   *
+   * Dimensionnée sur l'enveloppe LÉGITIME de `MESSAGE_CAPTURE` : les six
+   * déclarations qu'une minute admet, chacune rejouée trois fois — le contrat
+   * client en prescrit deux (socket, puis repli REST au même `captureId`,
+   * `ContentCaptureService` iOS et `ContentCaptureReporter` Android), la
+   * troisième est la marge d'un second appareil ou d'un drain. Pas une de plus.
+   *
+   * CE QU'ELLE OUVRE, et le dire fait partie du lot : le plafond du chemin de
+   * capture passe, par acteur et par conversation et par minute, de **6** à
+   * **24** — 6 déclarations écrivantes plus 18 rejeux dispensés. Un plafond
+   * quadruplé sur des lectures, borné, par couple (acteur, conversation), et
+   * sous le limiteur global de 300 req/min par IP. Même forme que le 20 → 80 de
+   * #21945 et le 30 → 120 de #22036.
+   *
+   * Un seul seau, là où les réactions en ont deux : une déclaration de capture
+   * n'a pas de SENS opposé à préserver — il n'existe pas de « décapture ».
+   */
+  MESSAGE_CAPTURE_REPLAY: {
+    maxRequests: 18,
+    windowMs: 60000,
+    keyPrefix: 'socket:message:capture:replay'
+  },
   // #9617 (audit A1) — les AVIS écrits, par acteur et conversation : au plus
   // trente par heure, quel que soit le nombre de déclarations. Chaque avis
   // compte comme non lu pour tous et fait remonter la conversation.

@@ -67,6 +67,33 @@
  * - **l'allocation décide du RENDU, jamais de ce qui est SERVI** — aucun refus
  *   neuf, aucun code client à lire, aucune moitié cliente à livrer.
  *
+ * ## Le SECOND site, trouvé par le balayage de la classe entière
+ *
+ * Le premier jet de ce lot ne rendait que le jeton de la DÉCLARATION, et son
+ * doc-comment affirmait du budget horaire des avis qu'il « n'a rien à rendre ».
+ * Vrai de `noticeOne`, **faux de `tallyOnExistingNotice`** : ce second site
+ * débite AVANT sa garde de no-op, et c'est le MÊME rejeu qui l'atteint. Le
+ * jeton horaire — **30 par HEURE**, bien plus serré en pratique que les 6 par
+ * minute de la déclaration — était donc brûlé six fois pour une capture.
+ *
+ * Une phrase pour deux sites : c'est la leçon 261 (une énumération porte DEUX
+ * affirmations), commise dans le lot qui l'invoquait. Le relevé qui l'a
+ * trouvée partait de la TABLE des budgets, pas des sites déjà corrigés.
+ *
+ * **Et il ne se DÉPLACE pas sous sa garde, il se REND** : l'ordre actuel est
+ * celui que #18830 a écrit pour qu'un refus de budget ne consomme pas les clés
+ * « déjà vu », donc ne perde ni la capture ni sa durée. Descendre le débit
+ * échangerait un défaut de budget contre une perte de donnée.
+ *
+ * ## Une famille VOISINE, et ce n'est pas celle-ci
+ *
+ * `noticeOne` consomme son jeton horaire puis, si `postSystemNotice` rend `null`,
+ * retourne `'not-written'` en laissant le jeton consommé. Ce n'est PAS la classe
+ * de ce module — le geste n'est pas un rejeu et n'a rien d'idempotent : c'est la
+ * famille `givenBackOnFailure` (#20795), « un débit accepté dont l'écriture n'a
+ * pas eu lieu se rend ». Elle a sa propre question d'allocation (l'allocation de
+ * REJEU n'a pas de sens pour un échec de base), donc son propre lot : **#23406**.
+ *
  * ## Ce que ce module ne rend PAS
  *
  * - **Le jeton d'une déclaration REFUSÉE** — non-participant, conversation
@@ -89,21 +116,37 @@ export type CaptureBudgetLimiter = {
   giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
 };
 
+/**
+ * Un débit pris PLUS BAS dans la même déclaration, et qui n'a rien écrit non
+ * plus — le jeton horaire de `tallyOnExistingNotice` (#23402, second constat).
+ *
+ * Il voyage jusqu'ici au lieu d'être rendu sur place parce que **l'allocation
+ * de rejeu gouverne la DÉCLARATION, pas chacun de ses jetons** : une seule
+ * question (« ce rejeu a-t-il droit d'être gratuit ? ») décide de tout ce que
+ * la déclaration a dépensé sans écrire. Deux allocations indépendantes
+ * laisseraient l'une ouverte quand l'autre est fermée, pour un même geste.
+ */
+export type ReclaimableSpend = {
+  readonly config: RateLimitConfig;
+  readonly spent: RateLimitSpend;
+};
+
 export type UndoableCaptureBudget = {
   /** `false` ⇒ la déclaration est refusée ; l'appelant compose SON refus. */
   readonly allowed: boolean;
   /**
-   * Rend le jeton de CE débit — à appeler quand, et seulement quand, la
-   * déclaration n'a produit que des `already-noticed`. Idempotent : un second
-   * appel ne rendrait pas le débit d'une autre déclaration.
+   * Rend le jeton de CE débit, plus ceux que la déclaration a pris plus bas
+   * sans rien écrire — à appeler quand, et seulement quand, elle n'a produit
+   * que des `already-noticed`. Idempotent : un second appel ne rendrait pas le
+   * débit d'une autre déclaration.
    */
-  rendre(): Promise<void>;
+  rendre(extras?: readonly ReclaimableSpend[]): Promise<void>;
 };
 
 /** Un débit ne se rend qu'UNE fois (même garde que `spendReactionBudget`). */
-const once = (give: () => Promise<void>): (() => Promise<void>) => {
+const once = (give: (extras?: readonly ReclaimableSpend[]) => Promise<void>): ((extras?: readonly ReclaimableSpend[]) => Promise<void>) => {
   let given: Promise<void> | null = null;
-  return () => (given ??= give());
+  return (extras) => (given ??= give(extras));
 };
 
 const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
@@ -133,11 +176,15 @@ export async function spendCaptureDeclarationBudget(input: {
 
   return {
     allowed: true,
-    rendre: once(async () => {
+    rendre: once(async (extras) => {
       const allowance = await limiter.spend(actorKey, replayAllowance);
       if (!allowance.allowed) return;
 
       await limiter.giveBack(actorKey, budget, spent);
+      for (const extra of extras ?? []) {
+        // eslint-disable-next-line no-await-in-loop
+        await limiter.giveBack(actorKey, extra.config, extra.spent);
+      }
     }),
   };
 }

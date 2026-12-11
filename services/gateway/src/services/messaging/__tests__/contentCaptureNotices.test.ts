@@ -288,6 +288,13 @@ function harness(world: World = {}) {
     limiter: {
       checkLimit: async (key, config) =>
         config === SOCKET_RATE_LIMITS.MESSAGE_CAPTURE && world.allowDeclarations === false ? false : limiter.checkLimit(key, config),
+      // #23402 — la déclaration passe par `spend`, et c'est le VRAI limiteur qui
+      // compte : les témoins de rejeu mesurent des jetons, pas un drapeau.
+      spend: async (key, config) =>
+        config === SOCKET_RATE_LIMITS.MESSAGE_CAPTURE && world.allowDeclarations === false
+          ? { allowed: false, window: 0, resetInMs: 0, clusterCounted: false }
+          : limiter.spend(key, config),
+      giveBack: (key, config, spent) => limiter.giveBack(key, config, spent),
     },
     deliver: async (delivery) => {
       if (world.failDeliver) throw new Error('socket down');
@@ -856,24 +863,44 @@ describe('recordContentCapture — le budget d’une déclaration REJOUÉE (#234
     expect(h.created).toHaveLength(0);
   });
 
-  it('ne rend rien au-delà de l’allocation de rejeu, et la dégradation redevient l’état d’avant', async () => {
+  it('ne brûle pas le budget HORAIRE des avis sur un rejeu — le second site de débit (#23402, 2e constat)', async () => {
     const h = harness();
     await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(1);
 
-    const allowance = SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY.maxRequests;
-    for (let i = 0; i < allowance; i += 1) {
+    // L'avis écrit a coûté UN jeton horaire, dans `noticeOne`. Les rejeux
+    // passent par `tallyOnExistingNotice`, qui débite AVANT sa garde de no-op :
+    // sans rendu, cinq rejeux emportent cinq des trente jetons de l'HEURE.
+    for (let i = 0; i < 5; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.capture([TIMED], { captureId: 'shot-0000001' });
+    }
+    expect(h.created).toHaveLength(1);
+    expect(h.updates).toHaveLength(0);
+
+    const hourly = await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+    expect(hourly.count).toBe(1);
+  });
+
+  it('rend le jeton SOUS l’allocation de rejeu, et le garde AU-DELÀ — la dégradation est monotone', async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // SOUS l'allocation : le rejeu ne laisse aucun jeton derrière lui.
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(0);
+
+    // On épuise l'allocation — elle seule, le seau de déclaration restant vide.
+    for (let i = 1; i < SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY.maxRequests; i += 1) {
       // eslint-disable-next-line no-await-in-loop
       await h.capture([TIMED], { captureId: 'shot-0000001' });
       // eslint-disable-next-line no-await-in-loop
       await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
     }
 
-    // L'allocation est épuisée : le rejeu suivant paie, comme avant le lot.
-    const spent = await h.limiter.spend(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
-    expect(spent.allowed).toBe(true);
-    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    // AU-DELÀ : le rejeu paie, exactement comme avant ce lot.
     await h.capture([TIMED], { captureId: 'shot-0000001' });
-    const after = await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
-    expect(after.count).toBe(1);
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(1);
   });
 });
