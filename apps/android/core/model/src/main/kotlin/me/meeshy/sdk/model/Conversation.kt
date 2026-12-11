@@ -219,6 +219,22 @@ data class ApiParticipant(
     /** Le décor équipé du participant (#10713, ne sert que son contour ici) ; absent d'une vieille passerelle ou ligne Room. */
     @Serializable(with = TolerantServedProfileDecorSerializer::class)
     val profileDecor: ServedProfileDecor? = null,
+    /**
+     * Le compte du participant tel que `GET /conversations` le sert (#23242) : son identité et la version de celle-ci. Un
+     * client `identity-ref` le reçoit réduit à `{ id, identityVersion }` ([identityRef]) et le complète depuis son cache de
+     * personnes ([hydrated]) avant toute écriture en cache.
+     */
+    val user: ApiParticipantAccount? = null,
+)
+
+/** L'identité du compte d'un participant servi ; la présence qui l'accompagne sur le fil n'est pas gardée. */
+@Serializable
+data class ApiParticipantAccount(
+    val id: String? = null,
+    val username: String? = null,
+    val displayName: String? = null,
+    val avatar: String? = null,
+    val identityVersion: String? = null,
 )
 
 /**

@@ -17,7 +17,17 @@ public enum class ClientCapability(public val wire: String) {
      * pas), et une fenêtre se relit en entier après chaque (re)connexion (`LiveReceiptsContinuity`).
      */
     LIVE_RECEIPTS("live-receipts"),
+
+    /**
+     * #23275 — ce binaire complète une personne réduite à `{ id, identityVersion }` depuis son cache de personnes. Jamais
+     * dans [ClientCapabilities.declared] : elle ne part que sur une requête marquée [IdentityRefOptIn], celle d'un appelant
+     * qui sait compléter la page, et qui la relit sans elle quand une identité ne se résout pas (#23296).
+     */
+    IDENTITY_REF("identity-ref"),
 }
+
+/** Le marqueur (étiquette OkHttp / `@Tag` Retrofit) d'une requête dont l'appelant résout les personnes réduites. */
+public object IdentityRefOptIn
 
 /**
  * Ce que ce binaire sait LIRE, déclaré à chaque requête (`X-Meeshy-Capabilities`) —
