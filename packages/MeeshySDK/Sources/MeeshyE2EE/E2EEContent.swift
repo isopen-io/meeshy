@@ -100,8 +100,13 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.conversationId == conversationId
     }
 
-    /// JSON canonique : clés triées, aucun champ absent écrit.
+    /// JSON canonique : clés triées, aucun champ absent écrit. C'est le chemin de l'ENVOI : un sticker scellé y
+    /// exige son `text` de repli, sans quoi un lecteur antérieur, qui ignore `sticker`, n'afficherait qu'une
+    /// bulle vide (#9223).
     public func encoded() throws -> Data {
+        if sticker != nil, (text ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty {
+            throw E2EEContentError.stickerWithoutFallbackText
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(self)
@@ -129,6 +134,9 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     }
 
     // MARK: - Le sticker scellé (#23431)
+
+    /// Le blanc de `String.prototype.trim` (contrat TS) : les espaces et fins de ligne, plus U+FEFF.
+    static let fallbackBlank = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
 
     /// L'empreinte d'un manifeste : 64 chiffres hexadécimaux MINUSCULES.
     public static func isStickerRevision(_ revision: String) -> Bool {
@@ -180,13 +188,10 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.stickerRevision = sealed.revision
     }
 
-    /// Un sticker scellé exige son `text` de repli : un lecteur antérieur, qui ignore `sticker`, n'afficherait
-    /// sinon qu'une bulle vide (#9223).
+    /// N'a rien à refuser : c'est aussi l'encodeur du COFFRE des clairs reçus (`E2EEPlaintextRecords`), et un
+    /// contenu qu'un pair a scellé sans texte de repli doit s'y ranger, jamais rester en suspens puis se perdre.
+    /// L'exigence du repli vit dans `encoded()`, le chemin de l'envoi.
     public func encode(to encoder: any Encoder) throws {
-        if sticker != nil, (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath,
-                                                         debugDescription: "un sticker scellé porte son texte de repli"))
-        }
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(v, forKey: .v)
         try fields.encodeIfPresent(text, forKey: .text)
@@ -211,6 +216,8 @@ public enum E2EEContentError: Error, Equatable {
     case misattributed
     /// Le serveur présente ce chiffré sous un autre expéditeur que son auteur.
     case misattributedAuthor
+    /// Un sticker scellé sans `text` de repli : refusé à l'ENVOI seulement, jamais à la réception.
+    case stickerWithoutFallbackText
 }
 
 extension E2EEContentError {

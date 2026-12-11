@@ -42,6 +42,22 @@ struct E2EEStickerVectorTests {
         return left == right
     }
 
+    /// Ce que le coffre des clairs écrit (`E2EEPlaintextRecords` : un `JSONEncoder` nu), qui ne refuse rien.
+    private func stored(_ content: E2EEContent) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(content)
+    }
+
+    @Test func aStickerWithoutFallbackText_isStoredWhenReceived_butRefusedWhenSent() throws {
+        let received = Data(#"{"conversationId":"c1","sentAt":1,"sticker":{"key":"1f600","kind":"emoji"},"v":1}"#.utf8)
+        let content = try E2EEContent.decoded(from: received)
+
+        #expect(content.sticker != nil)
+        #expect(throws: Never.self) { try stored(content) }
+        #expect(throws: E2EEContentError.stickerWithoutFallbackText) { try content.encoded() }
+    }
+
     @Test func theFileDeclaresTheSealableKinds() throws {
         let contract = try file()
         #expect(contract["contract"] as? String == "meeshy-e2ee-content-sticker")
@@ -79,7 +95,7 @@ struct E2EEStickerVectorTests {
             let read = try E2EEContent.decoded(from: bytes(entry["plaintextBase64"]))
             let expected = try JSONDecoder().decode(E2EEContent.self, from: json(entry["expected"]))
             #expect(read == expected, "lecture tolérante : \(name)")
-            #expect(try sameJSON(read.encoded(), json(entry["expected"])), "le contenu lu est exactement l'attendu : \(name)")
+            #expect(try sameJSON(stored(read), json(entry["expected"])), "le contenu lu est exactement l'attendu : \(name)")
         }
     }
 
