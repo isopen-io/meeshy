@@ -19,7 +19,10 @@
  *
  * La réponse ne dépend que de l'ENSEMBLE demandé (trié, dédoublonné), et part
  * sous ETag fort avec `Cache-Control: private, no-cache` : une revalidation
- * inchangée coûte un 304 sans corps. Le débit est borné par compte.
+ * inchangée coûte un 304 sans corps. Le débit est borné par compte, et le
+ * nombre d'identifiants DISTINCTS demandés par 24 heures aussi (#23280,
+ * `utils/identity-lookup-budget.ts`) : `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`
+ * au-delà, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE` si Redis ne répond pas.
  */
 import { accountsBlockingViewer } from '../../utils/accounts-blocking-viewer';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -28,6 +31,12 @@ import { errorResponseSchema, personIdentitiesResponseSchema } from '@meeshy/sha
 import { AVATAR_RING_COLUMN, servedPerson } from '../../services/appearance/authorProfileDecor';
 import { isGuestViewer, sendAccountRequired, type GuestViewerContext } from '../../services/guests/guestMemberVisibility';
 import { sendWithETag } from '../../utils/etag';
+import {
+  admitIdentityLookup,
+  IdentityLookupBudgetUnavailable,
+  refuseIdentityLookupBudget,
+  refuseIdentityLookupUnavailable,
+} from '../../utils/identity-lookup-budget';
 import { logError } from '../../utils/logger.js';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { profileViewerId } from './profile-block-gate';
@@ -96,7 +105,9 @@ export async function getUserIdentities(fastify: FastifyInstance) {
         400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
+        429: errorResponseSchema,
         500: errorResponseSchema,
+        503: errorResponseSchema,
       },
     },
   }, async (request: FastifyRequest<{ Querystring: { ids?: string } }>, reply: FastifyReply) => {
@@ -106,6 +117,14 @@ export async function getUserIdentities(fastify: FastifyInstance) {
     }
     const decoded = decodeIdentityIds(request.query.ids);
     if ('refusal' in decoded) return sendBadRequest(reply, decoded.refusal);
+    try {
+      const budget = await admitIdentityLookup(fastify, viewerId, decoded.ids);
+      if (!budget.allowed) return refuseIdentityLookupBudget(reply, budget.retryAfterMs);
+    } catch (error) {
+      if (!(error instanceof IdentityLookupBudgetUnavailable)) throw error;
+      logError(fastify.log, '[users/identities] Budget store unavailable, refusing', error);
+      return refuseIdentityLookupUnavailable(reply);
+    }
     try {
       const body = { success: true, data: { people: await servedIdentities(fastify.prisma as unknown as IdentitiesPrisma, viewerId, decoded.ids) } };
       if (sendWithETag(request, reply, body)) return reply;
