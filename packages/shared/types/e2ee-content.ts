@@ -64,6 +64,10 @@ const uint32 = z.number().int().min(0).max(0xffffffff);
  * (`decodeIfPresent`) ; une clé inconnue est ignorée (une mention ou une pièce
  * d'un lot ultérieur ne casse pas la version 1) ; une clé connue du mauvais type
  * rend le contenu illisible.
+ *
+ * Il ne porte PAS `sticker` ni `stickerRevision` (#23431) : ils se lisent hors
+ * schéma, tolérants (`sealedStickerOf`). Ce schéma est donc ce qu'un lecteur
+ * ANTÉRIEUR admet ; `.parse` efface un sticker — lire par `readE2EEContent`.
  */
 export const e2eeContentV1Schema = z.object({
   v: z.literal(E2EE_CONTENT_VERSION),
@@ -489,6 +493,14 @@ export function wellFormedE2EEText(text: string): string {
   return text.replace(PAIR_OR_SURROGATE, (match) => (match.length === 2 ? match : '\uFFFD'));
 }
 
+/** `null` et `{}` valent absent pour `lang` et `slots` (`readStickerRef`) : la comparaison à la copie ne les compte pas. */
+const withoutAbsentForms = (sticker: unknown): unknown => {
+  if (!isRecord(sticker)) return sticker;
+  const absent = (key: string): boolean =>
+    (key === 'lang' || key === 'slots') && (sticker[key] === null || (isRecord(sticker[key]) && Object.keys(sticker[key] as JsonRecord).length === 0));
+  return Object.fromEntries(Object.entries(sticker).filter(([key]) => !absent(key)));
+};
+
 /**
  * Le sticker tel qu'il s'écrit, ou une levée : l'encodeur n'écrit jamais ce qu'un
  * lecteur ferait tomber (genre `user` ou inconnu, pack sans empreinte, empreinte
@@ -497,8 +509,9 @@ export function wellFormedE2EEText(text: string): string {
 const writableSticker = ({ sticker, stickerRevision }: SealedStickerFields): SealedStickerFields => {
   if (sticker === undefined && stickerRevision === undefined) return {};
   const sealed = sealedStickerOf(sticker, stickerRevision);
+  const given = withoutAbsentForms(sticker);
   const faithful =
-    sealed.sticker !== undefined && sealed.stickerRevision === stickerRevision && canonicalValue(sealed.sticker) === canonicalValue(sticker);
+    sealed.sticker !== undefined && sealed.stickerRevision === stickerRevision && canonicalValue(sealed.sticker) === canonicalValue(given);
   if (!faithful) throw new TypeError('e2ee content: sticker outside the sealed contract');
   return sealed;
 };

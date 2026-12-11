@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   E2EE_STICKER_REVISION_PATTERN,
   E2EE_SEALABLE_STICKER_KINDS,
+  e2eeContentV1Schema,
   encodeE2EEContent,
   openE2EEPlaintext,
   readE2EEContent,
@@ -74,11 +75,25 @@ describe('le destinataire relit le sticker scellé, rempli, sous son enveloppe',
     expect(openE2EEPlaintext(bytesOf(vector.padded.base64), vector.envelope)).toEqual({ payload: 'message', verdict: 'admitted', content: vector.object });
   });
 
-  it.each(vectors.cases.map((c) => [c.name, c] as const))('%s : sans la clé, le contenu reste celui qu’un ancien lecteur admet', (_name, vector) => {
-    const reading = readE2EEContent(bytesOf(vector.padded.base64));
-    expect(reading.verdict).toBe('read');
-    const { sticker: _sticker, stickerRevision: _revision, ...legacy } = reading.verdict === 'read' ? reading.content : vector.object;
-    expect(legacy).toEqual(vector.legacyExpected);
+  it.each(vectors.cases.map((c) => [c.name, c] as const))(
+    '%s : un lecteur ANTÉRIEUR (le schéma v1 seul, qui ignore toute clé inconnue) admet le contenu sans le sticker',
+    (_name, vector) => {
+      const older = e2eeContentV1Schema.safeParse(JSON.parse(vector.canonicalJson));
+      expect(older.success && older.data).toEqual(vector.legacyExpected);
+    },
+  );
+
+  it('les clés du sticker trient pareil par point de code et sous .sortedKeys de Swift (sans casse, numérique)', () => {
+    const keys = [
+      ...Object.keys(e2eeContentV1Schema.shape),
+      'sticker',
+      'stickerRevision',
+      ...vectors.cases.flatMap((c) => Object.keys(c.object.sticker ?? {})),
+      ...vectors.cases.flatMap((c) => Object.keys((c.object.sticker as { readonly slots?: object } | undefined)?.slots ?? {})),
+    ];
+    const unique = [...new Set(keys)];
+    const swiftOrder = [...unique].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true }));
+    expect([...unique].sort()).toEqual(swiftOrder);
   });
 });
 
@@ -106,6 +121,13 @@ describe('un sticker qui tombe tombe pour la raison que son cas nomme', () => {
 });
 
 describe('l’encodeur refuse ce qu’un lecteur ferait tomber', () => {
+  it('une forme équivalente (`slots: {}`, `lang: null`) s’écrit comme son absence, au lieu de faire lever', () => {
+    const [, plain] = vectors.cases;
+    const equivalent = { ...plain.object, sticker: { ...plain.object.sticker, slots: {}, lang: null } } as unknown as E2EEContentV1;
+    expect(encodeE2EEContent(equivalent)).toBe(plain.canonicalJson);
+  });
+
+
   it.each(vectors.refusals.map((r) => [r.name, r] as const))('%s', (_name, refusal) => {
     expect(() => encodeE2EEContent(refusal.object as E2EEContentV1)).toThrow();
   });

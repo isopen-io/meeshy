@@ -268,14 +268,15 @@ describe('MessagingService.handleMessage — envoi libsignal par appareil (#3706
     });
 
     it.each([
-      ['un type « sticker » déclaré', { messageType: 'sticker' }],
-      ['une référence en clair à côté des enveloppes', { sticker: { ref: { kind: 'emoji', key: '1f600' } } }],
-    ])('refuse %s, sans rien écrire', async (_label, extra) => {
+      ['un type « sticker » déclaré', { messageType: 'sticker' }, 'STICKER_TYPE_WITHOUT_REFERENCE'],
+      ['une référence en clair à côté des enveloppes', { sticker: { ref: { kind: 'emoji', key: '1f600' } } }, 'E2EE_PLAINTEXT_REFUSED'],
+    ])('refuse %s, sans rien écrire', async (_label, extra, code) => {
       conversationIn(E2EE);
 
       const response = await service.handleMessage({ ...relaySend(), ...extra } as unknown as MessageRequest, senderParticipantId);
 
       expect(response.success).toBe(false);
+      expect(response.code).toBe(code);
       expect(mockPrisma.message.create).not.toHaveBeenCalled();
       expect(store.collections.MessageEnvelope.rows).toEqual([]);
     });
