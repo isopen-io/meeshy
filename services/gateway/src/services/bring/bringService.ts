@@ -122,6 +122,8 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+/** La marque « a sonné » (#14469) : posée juste avant la sonnerie, seule preuve qu'un arrêt a quelque chose à annoncer. */
+const rangKey = (bringId: string) => `bring:rang:${bringId}`;
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -320,7 +322,10 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. poser la marque « a sonné », PUIS relire l'index de paire (la pierre tombale,
+ *    #14469) : un arrêt qui a lu l'absence de marque a effacé l'index avant, donc la
+ *    relecture le voit et rien ne sonne ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -364,10 +369,21 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   }
 
   const still = await judge(deps, fromUserId, toUserId);
-  const live = (await inFlight(deps, fromUserId, toUserId))?.bringId === state.bringId;
-  if (still.ok === false || !live) {
+  if (still.ok === false) {
     await withdraw(deps, state, true);
-    return still.ok === false ? still : NOT_FOUND;
+    return still;
+  }
+
+  try {
+    await deps.cache.set(rangKey(state.bringId), '1', WINDOW_SECONDS);
+  } catch {
+    await withdraw(deps, state, true).catch(() => undefined);
+    return UNAVAILABLE;
+  }
+  if ((await inFlight(deps, fromUserId, toUserId))?.bringId !== state.bringId) {
+    await deps.cache.del(rangKey(state.bringId));
+    await withdraw(deps, state, true);
+    return NOT_FOUND;
   }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
@@ -397,12 +413,32 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
+/**
+ * A-t-il sonné ? Lu APRÈS l'effacement de l'index de paire : une sonnerie qui pose sa
+ * marque plus tard relit l'index, le trouve vide, et ne part pas. Une lecture en panne
+ * compte comme « a sonné » — annoncer un arrêt de trop vaut mieux qu'une sonnerie
+ * laissée sans arrêt.
+ */
+async function rang(deps: BringDeps, bringId: string): Promise<boolean> {
+  try {
+    return (await deps.cache.get(rangKey(bringId))) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE (ou qui
+ * coupe sa réception) — le bloqué n'est jamais prévenu, et un Bring encore en phase
+ * d'envoi s'efface en SILENCE (#14469) : sans sonnerie, rien à arrêter chez personne.
+ */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  if (audience !== 'both' && !(await rang(deps, state.bringId))) return;
+  await deps.cache.del(rangKey(state.bringId));
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
