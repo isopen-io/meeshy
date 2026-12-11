@@ -61,7 +61,7 @@ import { conversationListScope, emptyDirectVisibility, withExternalVisibility, w
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
-import { listRowWithIdentityRefs } from './list-identity-refs';
+import { withIdentityRefs } from './list-identity-refs';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import {
   conversationListQuerySelect,
@@ -944,11 +944,12 @@ export function registerConversationListRoute(
 
       // #23242 — un client qui garde les personnes les reçoit réduites à `{ id, identityVersion }` ;
       // `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
+      const data = announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)
+        ? await withIdentityRefs(prisma, userId, conversationsWithUnreadCount)
+        : conversationsWithUnreadCount;
       const responseBody = {
         success: true,
-        data: announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)
-          ? conversationsWithUnreadCount.map(listRowWithIdentityRefs)
-          : conversationsWithUnreadCount,
+        data,
         pagination: {
           limit,
           offset,

@@ -21,6 +21,7 @@
  * sous ETag fort avec `Cache-Control: private, no-cache` : une revalidation
  * inchangée coûte un 304 sans corps. Le débit est borné par compte.
  */
+import { accountsBlockingViewer } from '../../utils/accounts-blocking-viewer';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema, personIdentitiesResponseSchema } from '@meeshy/shared/types/api-schemas';
 
@@ -53,16 +54,14 @@ type IdentitiesPrisma = {
 };
 
 /**
- * Les identités SERVIES à ce lecteur. Le blocage se lit par une requête
- * POSITIVE (`blockedUserIds: { has: viewer }`, indexée) : un `NOT` sur un champ
- * absent écarterait sur MongoDB tous les comptes qui ne l'ont jamais écrit.
+ * Les identités SERVIES à ce lecteur : une personne qui l'a bloqué est absente
+ * (`accountsBlockingViewer`).
  */
 export async function servedIdentities(prisma: IdentitiesPrisma, viewerId: string, ids: readonly string[]) {
-  const [people, blockers] = await Promise.all([
+  const [people, blocked] = await Promise.all([
     prisma.user.findMany({ where: { id: { in: [...ids] } }, select: IDENTITY_SELECT }),
-    prisma.user.findMany({ where: { id: { in: [...ids] }, blockedUserIds: { has: viewerId } }, select: { id: true } }),
+    accountsBlockingViewer(prisma, viewerId, ids),
   ]);
-  const blocked = new Set(blockers.map((row) => String(row['id'])));
   return people
     .filter((row) => !blocked.has(String(row['id'])))
     .map((row) => servedPerson(row as { equippedAvatarRing?: string | null }))
@@ -77,7 +76,9 @@ export async function getUserIdentities(fastify: FastifyInstance) {
         max: IDENTITIES_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
         hook: 'preHandler' as const,
-        skipOnError: true,
+        // Fail-CLOSED (#4687, audit #23242 constat 2) : ce débit est la seule borne d'une lecture de 100 identités par
+        // requête ; Redis muet ne doit pas l'effacer. Un client cache-first garde ce qu'il connaît en attendant.
+        skipOnError: false,
         keyGenerator: (request: FastifyRequest) => `user-identities:${profileViewerId(request) ?? `ip:${request.ip}`}`,
       },
     },

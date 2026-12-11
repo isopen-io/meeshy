@@ -10,9 +10,9 @@ const ring = { pack: 'meeshy-rings', item: 'aurore', origin: 'builtin', contract
 const ada = { id: '64b000000000000000000001', username: 'ada', displayName: 'Ada L.', avatar: 'https://cdn.meeshy.me/a.jpg' };
 
 describe('une personne servie porte la version de son identité (#23242)', () => {
-  it('la version est une empreinte courte et stable : huit caractères hexadécimaux, la même à chaque calcul', () => {
+  it('la version est une empreinte courte et stable : seize caractères hexadécimaux (64 bits de SHA-256), la même à chaque calcul', () => {
     const version = identityVersion({ ...ada, profileDecor: { avatarRing: ring } });
-    expect(version).toMatch(/^[0-9a-f]{8}$/);
+    expect(version).toMatch(/^[0-9a-f]{16}$/);
     expect(identityVersion({ ...ada, profileDecor: { avatarRing: { ...ring } } })).toBe(version);
   });
 
@@ -72,5 +72,16 @@ describe('une personne décrite se réduit à son identifiant et sa version, san
   it('ne réduit pas une personne sans version (invité, identité partielle)', () => {
     const guest = { id: 'p1', username: 'ano_x', displayName: 'Invité', avatar: null };
     expect(reducedToIdentityRef(guest)).toEqual(guest);
+  });
+
+  // Audit #23242 : une empreinte de 32 bits se force hors ligne (un nom choisi pour garder la version d'un autre) ;
+  // la version est le préfixe de 64 bits du SHA-256 de la forme canonique.
+  it('la version est le préfixe de 64 bits du SHA-256 de la forme canonique', async () => {
+    const { createHash } = await import('node:crypto');
+    const identity = { username: 'zoé', displayName: 'Zoé 🌸', avatar: 'https://x/a.webp', profileDecor: null };
+    const canonical = JSON.stringify(['zoé', 'Zoé 🌸', 'https://x/a.webp', null]);
+    expect(identityVersion(identity)).toBe(createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 16));
+    const long = { username: 'u', displayName: 'x'.repeat(200), avatar: null };
+    expect(identityVersion(long)).toBe(createHash('sha256').update(JSON.stringify(['u', 'x'.repeat(200), null, null]), 'utf8').digest('hex').slice(0, 16));
   });
 });

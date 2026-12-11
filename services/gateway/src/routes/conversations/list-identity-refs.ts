@@ -19,6 +19,7 @@
  */
 import { identityVersion, reducedToIdentityRef } from '@meeshy/shared/utils/person-identity';
 import type { PersonProfileDecor } from '@meeshy/shared/types/profile-decor';
+import { accountsBlockingViewer, type BlockersPrisma } from '../../utils/accounts-blocking-viewer';
 
 type ServedAccount = {
   readonly username?: string | null;
@@ -28,6 +29,7 @@ type ServedAccount = {
 };
 
 type ServedParticipant = {
+  readonly userId?: string | null;
   readonly displayName?: string | null;
   readonly avatar?: string | null;
   readonly profileDecor?: PersonProfileDecor;
@@ -38,9 +40,9 @@ const accountIsReducible = (participant: ServedParticipant, account: ServedAccou
   !!account.identityVersion
   && identityVersion({ ...account, profileDecor: participant.profileDecor }) === account.identityVersion;
 
-export function participantWithIdentityRef<P extends ServedParticipant>(participant: P): P {
+export function participantWithIdentityRef<P extends ServedParticipant>(participant: P, keepWhole: ReadonlySet<string> = new Set()): P {
   const account = participant.user;
-  if (!account || !accountIsReducible(participant, account)) return participant;
+  if (!account || (participant.userId && keepWhole.has(participant.userId)) || !accountIsReducible(participant, account)) return participant;
   const { username: _u, displayName: accountName, avatar: accountAvatar, ...accountRef } = account;
   const { profileDecor: _p, displayName, avatar, ...rest } = participant;
   return {
@@ -53,14 +55,35 @@ export function participantWithIdentityRef<P extends ServedParticipant>(particip
 
 type ListRow = {
   readonly participants?: readonly ServedParticipant[];
-  readonly lastMessage?: { readonly sender?: (ServedAccount & { readonly profileDecor?: PersonProfileDecor }) | null } | null;
+  readonly lastMessage?: {
+    readonly sender?: (ServedAccount & { readonly userId?: string | null; readonly profileDecor?: PersonProfileDecor }) | null;
+  } | null;
 };
 
-export function listRowWithIdentityRefs<R extends ListRow>(row: R): R {
+/** Les comptes nommés par une ligne de liste — ceux dont il faut savoir s'ils ont bloqué le lecteur. */
+export function listRowAccountIds(row: ListRow): readonly string[] {
+  return [
+    ...(row.participants ?? []).map((participant) => participant.userId),
+    row.lastMessage?.sender?.userId,
+  ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+}
+
+/**
+ * `keepWhole` : les comptes qui ont bloqué le lecteur. `GET /users/identities` les tait ; les réduire ici retirerait
+ * pour toujours au lecteur ce que la liste lui servait déjà (audit #23242, constat 1). Ils partent entiers.
+ */
+export function listRowWithIdentityRefs<R extends ListRow>(row: R, keepWhole: ReadonlySet<string> = new Set()): R {
   const sender = row.lastMessage?.sender;
+  const senderKeptWhole = !!sender?.userId && keepWhole.has(sender.userId);
   return {
     ...row,
-    ...(row.participants ? { participants: row.participants.map(participantWithIdentityRef) } : {}),
-    ...(row.lastMessage && sender ? { lastMessage: { ...row.lastMessage, sender: reducedToIdentityRef(sender) } } : {}),
+    ...(row.participants ? { participants: row.participants.map((participant) => participantWithIdentityRef(participant, keepWhole)) } : {}),
+    ...(row.lastMessage && sender && !senderKeptWhole ? { lastMessage: { ...row.lastMessage, sender: reducedToIdentityRef(sender) } } : {}),
   };
+}
+
+/** La page réduite pour un client `identity-ref` : une lecture du blocage pour toute la page, puis la réduction. */
+export async function withIdentityRefs<R extends ListRow>(prisma: BlockersPrisma, viewerId: string, rows: readonly R[]): Promise<R[]> {
+  const keepWhole = await accountsBlockingViewer(prisma, viewerId, rows.flatMap(listRowAccountIds));
+  return rows.map((row) => listRowWithIdentityRefs(row, keepWhole));
 }

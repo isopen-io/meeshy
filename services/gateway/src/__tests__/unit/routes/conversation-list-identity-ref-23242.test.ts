@@ -77,7 +77,7 @@ const participantRow = (id: string, account: Account, local: { displayName?: str
   user: { ...account, firstName: null, lastName: null, banner: null, isOnline: true, lastActiveAt: at, isActive: true },
 });
 
-const handlerBody = async (options: { headers?: Record<string, string>; peerLocal?: { displayName?: string | null; avatar?: string | null } } = {}) => {
+const handlerBody = async (options: { headers?: Record<string, string>; peerLocal?: { displayName?: string | null; avatar?: string | null }; peerBlocksViewer?: boolean } = {}) => {
   const routes = new Map<string, Handler>();
   const on = (method: string) => (path: string, _options: unknown, handler: Handler) => {
     routes.set(`${method} ${path}`, handler);
@@ -104,7 +104,16 @@ const handlerBody = async (options: { headers?: Record<string, string>; peerLoca
     conversationReadCursor: { findMany: jest.fn<any>().mockResolvedValue([]) },
     message: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]), count: jest.fn<any>().mockResolvedValue(0) },
     messageViewOnceConsumption: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    user: { findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(null) },
+    // Évalue la requête POSITIVE du blocage (`blockedUserIds: { has: lecteur }`) : un double qui ne la lit pas
+    // laisserait vert un site qui ne sait pas nommer le bloqueur.
+    user: {
+      findMany: jest.fn<any>().mockImplementation(async (args: any) => {
+        const where = args?.where ?? {};
+        const asksBlockers = where.blockedUserIds?.has === VIEWER_ID && (where.id?.in ?? []).includes(PEER_ID);
+        return asksBlockers && options.peerBlocksViewer ? [{ id: PEER_ID }] : [];
+      }),
+      findUnique: jest.fn<any>().mockResolvedValue(null),
+    },
     agentConversationSummary: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     agentUserRole: { findMany: jest.fn<any>().mockResolvedValue([]) },
     agentAnalysisSnapshot: { findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -198,6 +207,14 @@ describe('#23242 étape C — un client qui annonce identity-ref ne reçoit que 
     const { peer: servedPeer, sender } = await served({ headers: REF, peerLocal: { displayName: 'Bobby', avatar: 'https://cdn.meeshy.me/local.webp' } });
     expect(servedPeer).toMatchObject({ displayName: 'Bobby', avatar: 'https://cdn.meeshy.me/local.webp' });
     expect(sender).toMatchObject({ displayName: 'Bobby', avatar: 'https://cdn.meeshy.me/local.webp', username: 'bob' });
+  });
+
+  // Audit #23242, constat 1 : la route d'identités tait une personne qui a bloqué le lecteur ; la réduire ici
+  // lui retirerait pour toujours ce que la liste lui servait déjà.
+  it('une personne qui a BLOQUÉ le lecteur part entière : son identité ne se retrouverait pas par la route par lot', async () => {
+    const { peer: servedPeer, sender } = await served({ headers: REF, peerBlocksViewer: true });
+    expect(servedPeer.user).toMatchObject({ username: 'bob', displayName: peer.displayName, avatar: peer.avatar });
+    expect(sender).toMatchObject({ username: 'bob', displayName: peer.displayName, avatar: peer.avatar });
   });
 
   it('la charge réduite est plus légère que la charge entière', async () => {
