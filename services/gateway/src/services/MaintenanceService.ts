@@ -15,7 +15,7 @@ import type { PostMediaByteRemover } from './posts/reclaimPostMediaBytes';
 import { conversationMessageStatsService } from './ConversationMessageStatsService';
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
-import { accountDeletionReminderCandidates, sendAccountDeletionReminders } from './accountDeletionReminders';
+import { sendDueAccountDeletionReminders } from './accountDeletionReminders';
 import { preparePurgedIdentityAnnounce } from './accountPurgeIdentityAnnounce';
 import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
 import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
@@ -894,19 +894,17 @@ export class MaintenanceService {
       }
 
       // 2. Rappels hebdomadaires — `services/accountDeletionReminders.ts` (#23314).
-      const reminderRequests = await accountDeletionReminderCandidates(this.prisma, now);
-      await sendAccountDeletionReminders(
+      const rappels = await sendDueAccountDeletionReminders(
         {
           prisma: this.prisma,
           emailService: this.emailService,
           report: (message, error) => logger.error(message, error),
           note: (message) => logger.info(message),
         },
-        reminderRequests,
         now,
       );
 
-      if (expiredRequests.length === 0 && reminderRequests.length === 0) {
+      if (expiredRequests.length === 0 && rappels.candidates === 0) {
         logger.debug('✅ [DELETION] No account deletion requests to process');
       }
     } catch (error) {

@@ -66,39 +66,40 @@ export type AccountDeletionReminderDeps = {
   readonly note: (message: string) => void;
 };
 
+export type AccountDeletionReminderSweep = {
+  /** Les demandes éligibles — **toujours 0 aujourd'hui**, voir l'interrupteur ci-dessus. */
+  readonly candidates: number;
+  /** Les rappels réellement POSTÉS : jamais le nombre de candidates, qui ne dit pas ce qui est parti. */
+  readonly sent: number;
+};
+
 /**
- * Les demandes déjà expirées dont le dernier rappel date de plus d'une semaine.
- * **Rend TOUJOURS une liste vide aujourd'hui** — voir l'interrupteur en tête de
- * fichier. L'égalité nue est voulue ; ne pas la joindre à un `isSet: false`.
+ * Sélectionne les demandes dues et poste leur rappel. **La requête et la
+ * descente de CADRAGE vivent dans la MÊME fonction, et ce n'est pas un hasard**
+ * (#23314) : `recipient-language-projection-sweep` (#4642) garde le COUPLE
+ * `select` / appel, et une première version de ce module les avait séparés en
+ * deux exports — le balayage ne savait alors plus remonter la chaîne, et un
+ * demi-site (l'appel adopté, la projection perdue) y serait redevenu
+ * indiscernable d'un site juste. Les garder ensemble rend la garde possible.
  */
-export async function accountDeletionReminderCandidates(
-  prisma: AccountDeletionReminderDeps['prisma'],
+export async function sendDueAccountDeletionReminders(
+  deps: AccountDeletionReminderDeps,
   now: Date,
-) {
-  return prisma.accountDeletionRequest.findMany({
+): Promise<AccountDeletionReminderSweep> {
+  const requests = await deps.prisma.accountDeletionRequest.findMany({
     where: {
       status: 'GRACE_PERIOD_EXPIRED',
+      // ⛔ ÉGALITÉ NUE VOULUE — l'interrupteur de la passe (#19900). Ne pas y
+      // joindre un `isSet: false` : voir l'en-tête du fichier.
       OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: new Date(now.getTime() - REMINDER_EVERY_MS) } }],
     },
     include: {
       user: { select: { email: true, displayName: true, firstName: true, ...RECIPIENT_LANG_SELECT } },
     },
   });
-}
 
-type ReminderRequest = Awaited<ReturnType<typeof accountDeletionReminderCandidates>>[number];
-
-/**
- * Poste un rappel par demande éligible. Rend le nombre de rappels ENVOYÉS —
- * jamais le nombre de candidates, qui ne dit pas ce qui est parti.
- */
-export async function sendAccountDeletionReminders(
-  deps: AccountDeletionReminderDeps,
-  requests: readonly ReminderRequest[],
-  now: Date,
-): Promise<number> {
   const emailService = deps.emailService;
-  if (requests.length === 0 || !emailService) return 0;
+  if (requests.length === 0 || !emailService) return { candidates: requests.length, sent: 0 };
 
   let sent = 0;
   for (const req of requests) {
@@ -142,5 +143,5 @@ export async function sendAccountDeletionReminders(
       deps.report(`❌ [DELETION] Failed to send reminder for request=${req.id}:`, error);
     }
   }
-  return sent;
+  return { candidates: requests.length, sent };
 }

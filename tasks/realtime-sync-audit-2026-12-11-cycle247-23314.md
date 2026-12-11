@@ -154,6 +154,32 @@ d'envoi de production. La réparation est une décision du porteur (#19900).
 > protégé par une absolution est l'occasion de demander **ce que l'absolution
 > protège, et si l'endroit où elle le dit est l'endroit où on le lira.**
 
+### Et l'extraction a cassé DEUX cliquets de plus, chacun pour une raison instructive
+
+**`recipient-language-projection-sweep` (#4642) garde le COUPLE `select` / appel**,
+et ma première version du module l'avait rendu AVEUGLE : j'avais découpé en deux
+exports — `accountDeletionReminderCandidates` (la requête) et
+`sendAccountDeletionReminders` (la descente) —, si bien que le balayage recevait
+son `user` par PARAMÈTRE et ne savait plus remonter la chaîne. Il l'a dit comme
+il doit le dire : « n'a AUCUNE chaîne qu'il ne sache remonter — le silence n'est
+pas un verdict ».
+
+> **Un découpage qui sépare une requête de son consommateur ne perd pas une
+> fonctionnalité : il perd la GARDE.** Le défaut qu'elle existe pour attraper —
+> l'appel adopté, la projection gardée étroite — y redevient indiscernable d'un
+> site juste, ce qui est MOT POUR MOT le défaut d'origine de #4642. Le remède
+> n'est donc pas une exemption : c'est de garder la requête et sa descente dans
+> la MÊME fonction (`sendDueAccountDeletionReminders`), ce que faisait la version
+> d'avant extraction — et de l'écrire sur place, pour que le prochain découpage
+> sache ce qu'il casserait.
+
+**Le cliquet de typecheck des tests (#6160)** est passé de 76 à 79 : mon témoin
+de caractérisation déclarait `jest.fn(async () => ({}))` pour le double de
+`update`, donc `mock.calls[0]` typé tuple VIDE et `[0]` qui ne compile pas
+(`TS2493`). Le plafond ne monte pas — c'est un plancher : le double DÉCLARE son
+argument, et la mesure revient à **76 exactement**. C'est la même réparation que
+le cycle 245 avait faite sur un double de `findFirst`, pour la même raison.
+
 ## Preuve
 
 | garde | verdict |
@@ -168,6 +194,8 @@ d'envoi de production. La réparation est une décision du porteur (#19900).
 | `apps/web` — `src/lib/people/` + `my-portrait.test.ts` | **44/44** |
 | voie de parité passerelle (129 suites) | **126 vertes, 2 368 témoins** |
 | `accountDeletionReminders.test.ts` — caractérisation de l'extraction | **6/6** |
+| `recipient-language-projection-sweep` | **vert**, chaîne remontée, inventaire des étroites VIDE |
+| `tsc-never-loaded-tests-ratchet`, rejoué SEUL après extraction | **2/2** ; mesure directe : **76** non muettes pour un plafond de 76 |
 | `gateway-file-size-budget` + `soft-state-equality-filter-guard` + `pending-state-write-discipline` | **42/42** |
 
 **Cinq mutations prouvées ROUGES** : la capture retirée (2 témoins), la garde de pierre
