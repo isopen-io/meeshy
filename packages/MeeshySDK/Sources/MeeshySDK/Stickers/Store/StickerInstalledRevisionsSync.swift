@@ -58,8 +58,8 @@ public actor StickerInstalledRevisionsSync: StickerInstalledRevisionsSyncing {
     private let transport: any StickerPackTransporting
     private let apiBaseURL: @Sendable () -> String
     private let credential: @Sendable () -> String?
-    private let account: @Sendable () async -> String?
-    private let identity: @Sendable () async -> [String: String]
+    private let account: @Sendable @concurrent () async -> String?
+    private let identity: @Sendable @concurrent () async -> [String: String]
     private let retry: StickerPackRetry
     private var saved: Saved?
     private var loaded = false
@@ -72,10 +72,10 @@ public actor StickerInstalledRevisionsSync: StickerInstalledRevisionsSyncing {
         transport: any StickerPackTransporting = URLSessionStickerPackTransport(),
         apiBaseURL: @escaping @Sendable () -> String = { MeeshyConfig.shared.apiBaseURL },
         credential: @escaping @Sendable () -> String? = { APIClient.shared.authToken },
-        account: @escaping @Sendable () async -> String? = {
+        account: @escaping @Sendable @concurrent () async -> String? = {
             await MainActor.run { AuthManager.shared.currentUser?.id }
         },
-        identity: @escaping @Sendable () async -> [String: String] = { await ClientInfoProvider.shared.buildHeaders() },
+        identity: @escaping @Sendable @concurrent () async -> [String: String] = { await ClientInfoProvider.shared.buildHeaders() },
         retry: StickerPackRetry = .standard
     ) {
         self.file = file
