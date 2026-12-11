@@ -21,6 +21,19 @@ import type { PersonProfileDecor } from '../types/profile-decor';
 /** La capacité qu'un client annonce par `X-Meeshy-Capabilities` pour recevoir des personnes réduites. */
 export const IDENTITY_REF_CAPABILITY = 'identity-ref';
 
+/**
+ * Une capacité PAR SURFACE (#23294) : un client l'annonce quand les décodeurs de CETTE surface hydratent une personne
+ * réduite (par `userId` quand il est présent, sinon par `id`). `identity-ref` ne couvre que `GET /conversations` : un
+ * client qui l'annonce ne reçoit pas pour autant des messages ou un fil réduits.
+ */
+export const IDENTITY_REF_SURFACE_CAPABILITIES = {
+  messages: 'identity-ref-messages',
+  feed: 'identity-ref-feed',
+  comments: 'identity-ref-comments',
+} as const;
+
+export type IdentityRefSurface = keyof typeof IDENTITY_REF_SURFACE_CAPABILITIES;
+
 /** Les champs que la version couvre, et que la réduction retire. */
 export const PERSON_IDENTITY_FIELDS = ['username', 'displayName', 'avatar', 'profileDecor'] as const;
 
