@@ -82,7 +82,7 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -414,23 +414,33 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** L'envoi réclame la sonnerie ; une marque illisible ne sonne pas (fail-closed, le décompte est rendu). */
+/**
+ * La phase qui DÉCIDE, relue par `getStrict` après le `SETNX` : pendant un raté de Redis, `setnx` se replie sur
+ * la mémoire de ce processus et rend « pris » sans rien savoir de ce que Redis porte. Seule une relecture stricte
+ * dit qui a gagné, et une relecture impossible LÈVE.
+ */
+async function phaseAfterClaim(deps: BringDeps, bringId: string, claim: typeof RINGING | typeof STOPPED): Promise<string | null> {
+  await deps.cache.setnx(phaseKey(bringId), claim, WINDOW_SECONDS);
+  return deps.cache.getStrict(phaseKey(bringId));
+}
+
+/** L'envoi réclame la sonnerie ; une phase illisible ne sonne pas (fail-closed, le décompte est rendu). */
 async function claimRinging(deps: BringDeps, bringId: string): Promise<boolean> {
   try {
-    return await deps.cache.setnx(phaseKey(bringId), RINGING, WINDOW_SECONDS);
+    return (await phaseAfterClaim(deps, bringId, RINGING)) === RINGING;
   } catch {
     return false;
   }
 }
 
 /**
- * L'arrêt réclame le silence : vrai ⇒ le Bring n'a jamais sonné et ne sonnera plus. Une
- * marque illisible compte comme « a sonné » : arrêter un téléphone qui sonne passe avant
- * le silence d'un arrêt dont le Bring n'aurait pas sonné.
+ * L'arrêt réclame le silence : vrai ⇒ le Bring n'a jamais sonné et ne sonnera plus — que cet arrêt ait posé la
+ * pierre tombale ou qu'un arrêt CONCURRENT l'ait posée avant lui. Une phase illisible compte comme « a sonné » :
+ * arrêter un téléphone qui sonne passe avant le silence d'un arrêt dont le Bring n'aurait pas sonné.
  */
 async function claimSilentStop(deps: BringDeps, bringId: string): Promise<boolean> {
   try {
-    return await deps.cache.setnx(phaseKey(bringId), STOPPED, WINDOW_SECONDS);
+    return (await phaseAfterClaim(deps, bringId, STOPPED)) === STOPPED;
   } catch {
     return false;
   }

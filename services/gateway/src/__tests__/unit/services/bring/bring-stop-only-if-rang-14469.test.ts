@@ -31,6 +31,7 @@ const memCache = (beforeSetnx: { current: Hook }) => {
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
+    getStrict: async (k: string) => m.get(k) ?? null,
     set: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => {
       await beforeSetnx.current(k);
@@ -181,5 +182,57 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
 
     expect(again).toMatchObject({ ok: true, status: 201 });
     expect(rings(h.emits)).toEqual([`user:${AUTRE}:bring:ring`]);
+  });
+
+  it('deux arrêts concurrents avant la sonnerie : le second relit la pierre tombale et n’annonce rien non plus', async () => {
+    const h = harness();
+    stopJustBeforeRinging(h, async () => {
+      h.world.bringBlockedAt.at = new Date(NOW);
+      await Promise.all([
+        stopBringsOnBlock(h.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' }),
+        stopBringsOnBlock(h.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' }),
+      ]);
+    });
+
+    await sendBring(h.deps, MOI, AUTRE);
+
+    expect(h.emits).toEqual([]);
+    expect(h.pushes).toEqual([]);
+    expect(h.released).toHaveLength(1);
+  });
+
+  it('un raté de Redis pendant l’arrêt d’un Bring qui SONNE : setnx replié en mémoire ne fait pas taire l’arrêt', async () => {
+    const h = harness();
+    await sendBring(h.deps, MOI, AUTRE);
+    const bringId = h.emits.length ? [...(h.deps.cache as unknown as { store: Map<string, string> }).store.keys()]
+      .find((k) => /^bring:[0-9a-f]{24}$/.test(k))?.slice('bring:'.length) ?? '' : '';
+    const lying = { ...h.deps.cache, setnx: async () => true };
+
+    await stopBring({ ...h.deps, cache: lying }, AUTRE, bringId);
+
+    expect(stops(h.emits)).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
+  });
+
+  it('une phase illisible à l’arrêt d’un Bring qui sonne : l’arrêt est annoncé', async () => {
+    const h = harness();
+    await sendBring(h.deps, MOI, AUTRE);
+    h.world.bringBlockedAt.at = new Date(NOW);
+    const blind = { ...h.deps.cache, getStrict: async () => { throw new Error('redis'); } };
+
+    await stopBringsOnBlock({ ...h.deps, cache: blind }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(stops(h.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
+  });
+
+  it('une phase illisible à l’envoi : rien ne sonne, le décompte est rendu', async () => {
+    const h = harness();
+    const blind = { ...h.deps.cache, getStrict: async () => { throw new Error('redis'); } };
+
+    const out = await sendBring({ ...h.deps, cache: blind }, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false });
+    expect(rings(h.emits)).toEqual([]);
+    expect(h.pushes).toEqual([]);
+    expect(h.released).toHaveLength(1);
   });
 });
