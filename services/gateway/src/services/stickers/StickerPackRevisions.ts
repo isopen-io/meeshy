@@ -221,10 +221,9 @@ export function officialStickerPackRevisions(deps: OfficialStickerPackRevisionsD
     const loading = known ?? load(slug, rev, manifest);
     remember(key, loading);
     if (known === undefined) {
-      void loading.then(
-        (file) => (file === null ? forget(key, loading) : undefined),
-        () => forget(key, loading),
-      );
+      void loading
+        .then((file) => (file === null ? forget(key, loading) : undefined))
+        .catch(() => forget(key, loading));
     }
     return loading;
   };
