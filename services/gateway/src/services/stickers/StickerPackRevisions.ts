@@ -228,10 +228,9 @@ function revisionMemo(capacity: number): (key: string, load: () => RevisionLoadi
     const loading = known ?? load();
     remember(key, loading);
     if (known === undefined) {
-      void loading.then(
-        (file) => (file === null ? forget(key, loading) : undefined),
-        () => forget(key, loading),
-      );
+      void loading
+        .then((file) => (file === null ? forget(key, loading) : undefined))
+        .catch(() => forget(key, loading));
     }
     return loading;
   };
