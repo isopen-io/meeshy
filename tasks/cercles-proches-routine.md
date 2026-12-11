@@ -3209,3 +3209,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h UTC : un Bring arrêté avant de sonner ne s'annonce à personne (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée le 2026-12-07. Aucune PR de la routine ouverte. #19682, #18351 et #19419
+  attendent toujours une décision du porteur : lot pris, #14469 (contre-audit du Bring, N4), `lot-libre.mjs` : LIBRE.
+- Lot (passerelle seule) : marque de phase `bring:phase:<id>` posée d'un seul `SETNX`, que l'envoi (« ringing », juste
+  avant d'émettre) et l'arrêt (« stopped ») se disputent, puis RELUE par `getStrict`. Un arrêt qui gagne efface le Bring
+  sans socket ni push ; l'envoi qui perd rend son décompte et ne sonne pas. Un blocage posé par l'expéditeur pendant
+  l'envoi n'apprend donc plus au bloqué qu'un Bring venait d'être tenté.
+- Audit adversarial : le premier jet croyait le résultat de `setnx` (qui se replie en mémoire pendant un raté de Redis
+  et rend « pris ») et lisait l'échec d'un second arrêt concurrent comme « a sonné ». Corrigé par la relecture stricte ;
+  illisible ⇒ l'envoi ne sonne pas, l'arrêt s'annonce.
+- Client : iOS ignore déjà une sonnerie dont l'arrêt est reçu (`BringCenter.remember`). Reste ouvert, suivi par #22460 :
+  l'expéditeur qui annule avant la sonnerie reçoit 200 sur son DELETE puis 404 sur son POST.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (10, dont 3 rouges sur le premier jet). Gates : 13 suites Bring
+  (144 témoins) et `tsc` passerelle verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460.
