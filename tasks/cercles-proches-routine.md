@@ -3209,3 +3209,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 01 UTC : un « Bring arrêté » ne part que pour un Bring qui a sonné (#14469)
+
+- Reprise : aucune PR de la routine ouverte ; #19682, #18351 et #19419 attendent toujours le porteur. Lot pris :
+  #14469 (contre-audit du Bring, N4), `lot-libre.mjs` : LIBRE.
+- Constat : `stopBringsOnBlock` et `stopBringsOnReceptionCut` lisaient l'index de paire, posé AVANT la sonnerie, et
+  annonçaient un arrêt (socket + push) pour un Bring qui n'avait pas sonné. Quand l'expéditeur bloquait, le bloqué
+  apprenait qu'un Bring venait d'être tenté vers lui.
+- Lot (passerelle seule, aucun protocole changé) : la DESTINÉE du Bring (`bring:fate:<id>`, TTL de la fenêtre) se
+  réclame d'un seul `SETNX` — `ring` par l'envoi juste avant d'émettre, `stop` par un relevé. Le premier gagne. Un
+  relevé gagnant efface en silence ; un relevé perdant, ou une destinée illisible, annonce l'arrêt comme avant.
+- Audit adversarial : le `setnx` du vrai `CacheStore` se replie en mémoire et rend `true` quand Redis ne répond pas ;
+  un relevé aurait alors effacé en silence un Bring qui sonnait. Corrigé : la destinée se relit par `getStrict` (lève
+  sur panne). Dans le doute, le relevé arrête et le dit ; l'envoi ne sonne pas (`BRING_UNAVAILABLE`, décompte rendu).
+- Client : iOS (`BringCenter.seen`) et web (`bring-live` `ended`) ignorent déjà une sonnerie dont l'arrêt est reçu.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (9, dont A8 repris et trois cas de panne Redis). Gates : Bring,
+  blocage, talkie, préférences (135 suites, 1 685 témoins) et `tsc` passerelle : verts.
+- Reste (hors lot, relevé par l'audit) : un second appui reçoit le `bringId` avant la sonnerie, et `stopBring` par id
+  ne passe pas par la destinée — issue de suivi ouverte.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460.

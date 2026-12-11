@@ -37,6 +37,15 @@
  * silencieux à TOUS les appareils du destinataire. À l'expiration, le serveur
  * n'émet rien : chaque client cesse à `expiresAt`.
  *
+ * ## Un arrêt n'est annoncé que pour un Bring qui a SONNÉ (#14469)
+ *
+ * La destinée d'un Bring — `ring` ou `stop` — se pose d'un seul `SETNX` (`bring:fate:<id>`) :
+ * l'envoi la réclame juste avant de sonner, un blocage ou une coupure de réception la
+ * réclame avant d'arrêter. Le premier gagne. Un relevé qui gagne efface le Bring EN
+ * SILENCE — il n'a sonné nulle part, donc personne n'a rien à apprendre, et surtout pas
+ * le bloqué quand c'est l'expéditeur qui bloque. Un relevé qui perd annonce l'arrêt. La
+ * destinée vit le temps de la fenêtre : c'est la pierre tombale que l'envoi relit.
+ *
  * ## Un blocage n'est annoncé à personne
  *
  * Bloquer l'expéditeur, ou bloquer son Bring, pendant qu'il sonne arrête la
@@ -82,7 +91,7 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -122,6 +131,7 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+const fateKey = (bringId: string) => `bring:fate:${bringId}`;
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -310,6 +320,24 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
 }
 
+type Fate = 'ring' | 'stop';
+
+/**
+ * Réclame la destinée du Bring ; rend celle que REDIS tient (la sienne ou l'autre), `null` si
+ * elle ne se lit pas. Le `setnx` du cache se replie en mémoire quand Redis ne répond pas : son
+ * `true` ne décide donc rien, et seule une relecture stricte (`getStrict`, qui lève sur une
+ * panne) départage — sans quoi un relevé effacerait en silence un Bring qui sonne déjà.
+ */
+async function claimFate(deps: BringDeps, bringId: string, fate: Fate): Promise<Fate | null> {
+  try {
+    await deps.cache.setnx(fateKey(bringId), fate, WINDOW_SECONDS);
+    const held = await deps.cache.getStrict(fateKey(bringId));
+    return held === 'ring' || held === 'stop' ? held : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Envoyer. L'ordre est la garantie :
  *
@@ -320,7 +348,9 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. réclamer la destinée `ring` : un relevé qui l'a prise `stop` avant (#14469) a déjà
+ *    tout effacé en silence — on ne sonne pas, le décompte est rendu ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -370,6 +400,12 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return still.ok === false ? still : NOT_FOUND;
   }
 
+  const fate = await claimFate(deps, state.bringId, 'ring');
+  if (fate !== 'ring') {
+    await withdraw(deps, state, true).catch((error: unknown) => deps.report('Bring withdraw failed', error));
+    return fate === null ? UNAVAILABLE : NOT_FOUND;
+  }
+
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
   safely(() => deps.io?.to(ROOMS.user(toUserId)).emit(SERVER_EVENTS.BRING_RING, ring));
   dispatch(deps, buildBringRingPushes({
@@ -412,6 +448,16 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, language: await stopLanguage(deps, state.toUserId) }));
 }
 
+/**
+ * L'arrêt d'un relevé (blocage, coupure de réception) : un Bring qui n'a pas encore sonné
+ * s'efface en silence (#14469) ; un Bring qui a sonné — ou dont la destinée est illisible :
+ * dans le doute, on éteint ce qui sonne peut-être — s'arrête et le dit.
+ */
+async function stopFound(deps: BringDeps, state: BringState, reason: BringStopReason, blockerId: string): Promise<void> {
+  if ((await claimFate(deps, state.bringId, 'stop')) === 'stop') return withdraw(deps, state, false);
+  return settle(deps, state, reason, { blockerId });
+}
+
 /** Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu. */
 export async function stopBring(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
@@ -437,7 +483,7 @@ export async function stopBringsOnBlock(deps: BringDeps, params: { readonly bloc
     const state = await inFlight(deps, fromUserId, toUserId);
     if (!state) continue;
     const reason: BringStopReason = blockerId === state.toUserId ? 'recipient' : 'sender';
-    await settle(deps, state, reason, { blockerId });
+    await stopFound(deps, state, reason, blockerId);
   }
 }
 
@@ -456,6 +502,6 @@ export async function stopBringsOnReceptionCut(deps: BringDeps, toUserId: string
   for (const fromUserId of await deps.recipients.senders(toUserId)) {
     const state = await inFlight(deps, fromUserId, toUserId);
     if (!state) continue;
-    await settle(deps, state, 'recipient', { blockerId: toUserId });
+    await stopFound(deps, state, 'recipient', toUserId);
   }
 }
