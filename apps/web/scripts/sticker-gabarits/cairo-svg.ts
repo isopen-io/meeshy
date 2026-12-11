@@ -227,8 +227,8 @@ export function referenceCairoSvg(source: string): string {
 }
 
 /**
- * La SECONDE référence du juge (constat de l'audit du lot) : le rendu iOS ORDINAIRE, celui de l'écran,
- * posé sur le même carré. La première (`referenceCairoSvg`) vient du même PDF que le film ; elle ne voit
+ * La SECONDE référence du juge (constat de l'audit du lot) : le rendu de l'ÉCRAN iOS, voie bitmap, sans
+ * les valeurs d'emplacement, posé sur le même carré. La première (`referenceCairoSvg`) vient du même PDF que le film ; elle ne voit
  * pas ce que la capture PDF rend autrement que l'écran (`.clear`, `.sourceIn`, ombres, débord de page).
  */
 export function iosReferenceSvg(pngBase64: string, page: { readonly width: number; readonly height: number }): string {

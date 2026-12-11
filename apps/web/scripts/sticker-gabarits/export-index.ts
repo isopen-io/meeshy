@@ -50,7 +50,7 @@ const gabaritSchema = z
     variants: z.partialRecord(z.enum(variantKeys), z.string().check(z.regex(GABARIT_PDF_PATH))),
     zones: z.array(gabaritZoneSchema).check(z.maxLength(STICKER_PACK_LIMITS.maxZones)),
     /** Ce que l'assemblage a refusé (`assemble.ts`) : un gabarit qui en porte n'entre pas au pack. */
-    problems: z.optional(z.array(z.string())),
+    problems: z.array(z.string()),
   })
   .check(
     z.refine((g) => g.id.startsWith(`${g.family}.`), { message: 'l’identifiant ne commence pas par sa famille' }),

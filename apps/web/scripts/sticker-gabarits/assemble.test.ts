@@ -27,7 +27,7 @@ describe('assembleGabaritExport — sept exports, un index', () => {
   test('sept empreintes égales : une seule variante « * », tirée du PDF français', () => {
     const [joy] = assembleGabaritExport(exportsWith((lang) => [template('joy.bigSmile', lang)])).gabarits;
     expect(joy?.variants).toEqual({ '*': 'fr/joy.bigSmile.pdf' });
-    expect(joy?.problems).toBeUndefined();
+    expect(joy?.problems).toEqual([]);
   });
 
   test('des empreintes qui changent avec la langue : une variante par langue', () => {
@@ -39,7 +39,7 @@ describe('assembleGabaritExport — sept exports, un index', () => {
   test('les zones viennent de l’export français, et une zone qui bouge avec la langue est un problème', () => {
     const steady = assembleGabaritExport(exportsWith((lang) => [template('location.pill', lang, { zones: [zone] })])).gabarits[0];
     expect(steady?.zones).toEqual([zone]);
-    expect(steady?.problems).toBeUndefined();
+    expect(steady?.problems).toEqual([]);
     const moving = assembleGabaritExport(
       exportsWith((lang) => [template('time.timeTag', lang, { fingerprint: captionPrint(lang), zones: [{ ...zone, box: { ...zone.box, x: lang === 'ar' ? 30 : 10 } }] })]),
     ).gabarits[0];

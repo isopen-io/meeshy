@@ -5,8 +5,8 @@
  * puis est tourné en `.lottie` par le même moteur que le catalogue
  * (`sticker-lottie/film.ts`), puis remis à la forme PUBLIÉE (toile 512, `sticker-rescale/rescale.ts`,
  * bornes `PUBLICATION_STICKER_FILM_BOUNDS`), comme les films de C2a. Le film est JUGÉ contre le SVG de cairo TEL QUEL
- * (découpes, glyphes, dégradés), et, pour un gabarit sans zone, contre son rendu
- * iOS ordinaire, sur un fond clair et un fond sombre : un film
+ * (découpes, glyphes, dégradés), et contre son rendu
+ * iOS d'écran, sur un fond clair et un fond sombre : un film
  * qui s'en écarte, qui pèse plus de 96 Ko ou que le format ouvert refuse n'est
  * PAS écrit, et sa cause est rangée. Un gabarit à PROBLÈME (`assemble.ts`)
  * n'écrit aucun film.
@@ -45,7 +45,8 @@ const from = value('--from');
 const out = value('--out');
 const ids = value('--ids')?.split(',');
 const diffDir = value('--diff');
-const dry = args.includes('--dry');
+/** Un tournage partiel (`--ids`) n'écrit RIEN : ses films ne correspondraient plus à l'index des deux cents. */
+const dry = args.includes('--dry') || ids !== undefined;
 if (from === undefined || out === undefined) throw new Error('usage : --from <dossier de l’export iOS> --out <dossier>');
 
 const exported = parseGabaritExportIndex(JSON.parse(readFileSync(join(from, 'index.json'), 'utf8')), args.includes('--partiel') ? 'partiel' : undefined);
@@ -64,9 +65,10 @@ const browser = await chromium.launch(browserLaunch());
 const bench = { stage: await openStage(browser, SIZE), player: await openStage(browser, SIZE), judge: await openJudge(browser, SIZE) };
 
 /**
- * Un gabarit sans zone se juge AUSSI contre son rendu iOS ordinaire (le PNG écrit à côté du PDF) : ce que
- * la capture PDF rend autrement que l'écran ne passe pas en silence. Un gabarit à zones ne le peut pas — son
- * rendu ordinaire porte la valeur témoin que le film ne porte pas —, et le dit dans son index.
+ * Chaque gabarit se juge AUSSI contre son rendu d'ÉCRAN (le PNG écrit par iOS à côté du PDF, par la voie
+ * bitmap, sans les valeurs d'emplacement que le film ne porte pas) : ce que la capture PDF rend autrement
+ * que l'écran (`.clear`, `.sourceIn`, ombres, débord de page) ne passe pas en silence. Un PNG absent lève,
+ * et la variante est refusée.
  */
 const judgeAgainstIos = async (gabarit: ExportedGabarit, pdf: string, shot: string) => {
   const png = readFileSync(join(from, gabaritPngOf(pdf))).toString('base64');
@@ -87,9 +89,9 @@ const shootVariant = async (gabarit: ExportedGabarit, lang: string, pdf: string)
     const shot = await bench.player.capture();
     const first = await bench.judge.compare(reference, shot);
     const { diff } = first;
-    const ios = gabarit.zones.length === 0 ? await judgeAgainstIos(gabarit, pdf, shot) : null;
-    const ratio = Math.max(first.ratio, ios?.ratio ?? 0);
-    const solid = Math.max(first.solid, ios?.solid ?? 0);
+    const ios = await judgeAgainstIos(gabarit, pdf, shot);
+    const ratio = Math.max(first.ratio, ios.ratio);
+    const solid = Math.max(first.solid, ios.solid);
     if (diffDir !== undefined) {
       mkdirSync(diffDir, { recursive: true });
       writeFileSync(join(diffDir, `${name}-reference.png`), Buffer.from(reference, 'base64'));
@@ -111,7 +113,7 @@ const results = [];
 for (const gabarit of chosen) {
   const frame = gabaritFrame(gabarit.page);
   const zones = gabarit.zones.map((zone) => zoneOnCanvas(zone, frame));
-  const problems = [...(gabarit.problems ?? []), ...zones.flatMap(zoneFitProblems)];
+  const problems = [...gabarit.problems, ...zones.flatMap(zoneFitProblems)];
   const variants: GabaritVariantVerdict[] = [];
   for (const [lang, pdf] of Object.entries(gabarit.variants)) variants.push(await shootVariant(gabarit, lang, pdf));
   results.push({ gabarit, zones, problems, variants });
@@ -124,8 +126,7 @@ const index = serializeGabaritIndex(entries);
 if (!dry) {
   mkdirSync(out, { recursive: true });
   entries.forEach(({ variants }) => variants.forEach((v) => v.film !== null && writeFileSync(join(out, `${v.name}.lottie`), v.film)));
-  // Un tournage partiel (`--ids`) n'écrit pas l'index : il remplacerait celui des deux cents par quelques lignes.
-  if (ids === undefined) writeFileSync(join(out, 'gabarits.json'), index);
+  writeFileSync(join(out, 'gabarits.json'), index);
 }
 
 const all = entries.flatMap((r) => r.variants);

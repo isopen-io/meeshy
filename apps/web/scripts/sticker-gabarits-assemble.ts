@@ -17,6 +17,6 @@ const exports = GABARIT_LANGUAGES.map((lang) => parseLanguageExport(JSON.parse(r
 const index = assembleGabaritExport(exports);
 writeFileSync(join(dir, 'index.json'), `${JSON.stringify(index, null, 2)}\n`);
 const captioned = index.gabarits.filter((g) => g.variants[GABARIT_ANY_LANGUAGE] === undefined).length;
-const troubled = index.gabarits.filter((g) => (g.problems ?? []).length > 0);
+const troubled = index.gabarits.filter((g) => g.problems.length > 0);
 process.stdout.write(`${index.gabarits.length} gabarits : ${captioned} à légende, ${index.gabarits.filter((g) => g.zones.length > 0).length} à zones, ${troubled.length} à problème\n`);
-troubled.forEach((g) => process.stdout.write(`  ${g.id} : ${(g.problems ?? []).join(' ; ')}\n`));
+troubled.forEach((g) => process.stdout.write(`  ${g.id} : ${g.problems.join(' ; ')}\n`));

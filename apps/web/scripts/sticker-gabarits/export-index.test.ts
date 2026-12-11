@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { GABARIT_LANGUAGES, GABARIT_PDF_PATH, gabaritFrame, gabaritItemKey, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedZone } from './export-index';
 
-const graphic = (id: string) => ({ id, family: id.split('.')[0], emoji: '✨', page: { width: 120, height: 80 }, variants: { '*': `${id}.pdf` }, zones: [] });
+const graphic = (id: string) => ({ id, family: id.split('.')[0], emoji: '✨', page: { width: 120, height: 80 }, variants: { '*': `${id}.pdf` }, zones: [], problems: [] });
 const captioned = (id: string) => ({ ...graphic(id), variants: Object.fromEntries(GABARIT_LANGUAGES.map((lang) => [lang, `${id}.${lang}.pdf`])) });
 const index = (gabarits: readonly unknown[]) => ({ schema: 1, gabarits });
 
@@ -37,6 +37,11 @@ describe('parseGabaritExportIndex — deux cents gabarits, tous ou rien', () => 
     expect(() => parseGabaritExportIndex(index([missing]), 1)).toThrow(/sept langues/);
     const mixed = { ...graphic('answer.yes'), variants: { '*': 'a.pdf', fr: 'b.pdf' } };
     expect(() => parseGabaritExportIndex(index([mixed]), 1)).toThrow(/seule/);
+  });
+
+  test('un index sans la liste des problèmes est refusé : seul l’assemblage le produit', () => {
+    const { problems: _absent, ...bare } = graphic('joy.a');
+    expect(() => parseGabaritExportIndex(index([bare]), 1)).toThrow();
   });
 
   test('un identifiant d’une autre famille ou un champ inconnu sont refusés', () => {

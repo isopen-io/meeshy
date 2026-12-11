@@ -92,7 +92,7 @@ export function assembleGabaritExport(exports: readonly LanguageExport[]): { rea
       page: template.page,
       variants,
       zones: template.zones,
-      ...(problems.length === 0 ? {} : { problems: [...problems] }),
+      problems: [...problems],
     };
   });
   return { schema: 1, gabarits };
