@@ -10,22 +10,31 @@ public struct KnownPerson: Codable, Hashable, Sendable {
     public let avatarURL: String?
     /// Le contour équipé tel que la dernière charge l'a servi ; `nil` : aucun contour.
     public let ring: ServedProfileDecorItem?
+    /// La version de l'identité servie (#23242) : l'empreinte du pseudo, du nom, de l'avatar et du contour du compte.
+    /// `nil` : la charge ne la portait pas (ancien serveur, entrée écrite avant les versions).
+    public let identityVersion: String?
 
-    public init(id: String, name: String?, username: String?, avatarURL: String?, ring: ServedProfileDecorItem?) {
+    public init(id: String, name: String?, username: String?, avatarURL: String?, ring: ServedProfileDecorItem?,
+                identityVersion: String? = nil) {
         self.id = id
         self.name = name
         self.username = username
         self.avatarURL = avatarURL
         self.ring = ring
+        self.identityVersion = identityVersion
     }
 
-    /// Une nouvelle observation sur une ancienne : ce qu'elle ne porte pas garde ce qu'on connaissait. Un modèle
-    /// décodé ne distingue pas « servi sans contour » de « non servi » (ancien cache, charge qui ne le sélectionne
-    /// pas), donc une absence n'efface jamais un contour connu ; un retrait se propage avec la version d'identité
-    /// (#23242).
+    /// Une nouvelle observation sur une ancienne. Deux versions connues et DIFFÉRENTES : l'identité a changé, la
+    /// nouvelle observation remplace l'ancienne entière, et un contour retiré se propage (#23242). Sinon, ce qu'elle
+    /// ne porte pas garde ce qu'on connaissait : un modèle décodé ne distingue pas « servi sans contour » de « non
+    /// servi », donc une absence sans version n'efface jamais un contour connu.
     func merged(over previous: KnownPerson?) -> KnownPerson {
-        KnownPerson(id: id, name: name ?? previous?.name, username: username ?? previous?.username,
-                    avatarURL: avatarURL ?? previous?.avatarURL, ring: ring ?? previous?.ring)
+        if let identityVersion, let previousVersion = previous?.identityVersion, identityVersion != previousVersion {
+            return self
+        }
+        return KnownPerson(id: id, name: name ?? previous?.name, username: username ?? previous?.username,
+                           avatarURL: avatarURL ?? previous?.avatarURL, ring: ring ?? previous?.ring,
+                           identityVersion: identityVersion ?? previous?.identityVersion)
     }
 }
 
@@ -112,6 +121,16 @@ public final class KnownPeopleCache: Sendable {
     }
     public func ring(for userId: String) -> ServedProfileDecorItem? {
         person(for: userId)?.ring
+    }
+
+    /// Les identifiants dont l'identité est à demander (#23242) : inconnus, connus sans version, ou connus sous une
+    /// autre version que celle servie. Une fois chacun, dans l'ordre de la demande.
+    public func idsNeedingIdentity(_ refs: [IdentityRef]) -> [String] {
+        let needed = table.read { state in
+            refs.filter { ref in state.people[ref.id]?.person.identityVersion != ref.identityVersion }.map(\.id)
+        }
+        var seen = Set<String>()
+        return needed.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// Le contour qu'une surface dessine : celui que sa charge a servi, sinon celui que le client connaît déjà.

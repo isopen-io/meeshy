@@ -133,13 +133,18 @@ public protocol ConversationServiceProviding: Sendable {
 public final class ConversationService: ConversationServiceProviding, Sendable {
     public static let shared = ConversationService()
     private let api: APIClientProviding
+    /// `GET /conversations` peut servir des personnes réduites (`identity-ref`, #23276) : chaque lecture de la
+    /// route les complète ici, avant qu'un appelant ne les convertisse ou ne les écrive en cache.
+    private let identities: ConversationIdentityHydrating
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared,
+         identities: ConversationIdentityHydrating = ConversationIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     public func list(offset: Int = 0, limit: Int = 30) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
-        try await api.offsetPaginatedRequest(ConversationsEndpoint.root, offset: offset, limit: limit)
+        try await identities.hydrate(await api.offsetPaginatedRequest(ConversationsEndpoint.root, offset: offset, limit: limit))
     }
 
     /// Cursor-based pagination over the user's conversations. Pass
@@ -165,11 +170,10 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
         if let cursor, !cursor.isEmpty {
             queryItems.append(URLQueryItem(name: "before", value: cursor))
         }
-        let body: ConversationListResponseBody = try await api.request(
-            ConversationsEndpoint.root,
-            queryItems: queryItems
-        )
-        let items = body.data.map { $0.toConversation(currentUserId: currentUserId) }
+        let (body, served) = try await identities.hydrate(fetching: { () async throws -> ConversationListResponseBody in
+            try await api.request(ConversationsEndpoint.root, queryItems: queryItems)
+        }, conversations: \.data)
+        let items = served.map { $0.toConversation(currentUserId: currentUserId) }
         // Prefer cursorPagination meta when present (modern gateway
         // responses always include it). Fall back to the offset
         // pagination's hasMore as a last-ditch guard so a malformed
@@ -180,7 +184,7 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
             ?? (items.count == limit)
         return ConversationPage(
             items: items,
-            rawItems: body.data,
+            rawItems: served,
             nextCursor: nextCursor,
             hasMore: hasMore
         )
@@ -517,14 +521,12 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
 
     /// Récupère les conversations en commun avec un utilisateur spécifique
     public func listSharedWith(userId: String, limit: Int = 50) async throws -> [APIConversation] {
-        let response: APIResponse<[APIConversation]> = try await api.request(
-            ConversationsEndpoint.root,
-            queryItems: [
+        try await identities.hydrate(fetching: { () async throws -> APIResponse<[APIConversation]> in
+            try await api.request(ConversationsEndpoint.root, queryItems: [
                 URLQueryItem(name: "withUserId", value: userId),
                 URLQueryItem(name: "limit", value: "\(limit)")
-            ]
-        )
-        return response.data
+            ])
+        }, conversations: \.data).conversations
     }
 
     /// Le tête-à-tête existant avec `userId`, ou `nil` : le chiffré de bout en
@@ -537,15 +539,13 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
     }
 
     public func findDirectsWith(userId: String) async throws -> [APIConversation] {
-        let response: APIResponse<[APIConversation]> = try await api.request(
-            ConversationsEndpoint.root,
-            queryItems: [
+        try await identities.hydrate(fetching: { () async throws -> APIResponse<[APIConversation]> in
+            try await api.request(ConversationsEndpoint.root, queryItems: [
                 URLQueryItem(name: "type", value: "direct"),
                 URLQueryItem(name: "withUserId", value: userId),
                 URLQueryItem(name: "limit", value: "\(DirectPairChoice.candidateLimit)")
-            ]
-        )
-        return response.data
+            ])
+        }, conversations: \.data).conversations
     }
 }
 

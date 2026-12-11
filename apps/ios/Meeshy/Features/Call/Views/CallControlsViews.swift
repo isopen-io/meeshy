@@ -183,8 +183,11 @@ struct CallInviteStrip: View, Equatable {
         HStack(spacing: MeeshySpacing.sm) {
             ForEach(invites) { invite in
                 HStack(spacing: MeeshySpacing.xsPlus) {
-                    LivePresence { MeeshyAvatar(name: invite.displayName, context: .typingIndicator, avatarURL: invite.avatar,
-                                 presenceState: PresenceManager.shared.knownPresenceState(for: invite.userId)) }
+                    MeeshyKnownIdentity(invite.userId) { ring in
+                        LivePresence { MeeshyAvatar(name: invite.displayName, context: .typingIndicator, avatarURL: invite.avatar,
+                                                    presenceState: PresenceManager.shared.knownPresenceState(for: invite.userId),
+                                                    ring: ring) }
+                    }
                     Text(invite.displayName)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.white)
