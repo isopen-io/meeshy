@@ -201,7 +201,7 @@ describe('admitStickerRef — un sticker de bibliothèque se cite par son propri
     const outcome = await admitStickerRef(world.deps, { sticker: { ref: userRef }, sender: owner, senderLang: 'fr' });
     expect(outcome).toEqual({
       kind: 'admitted',
-      sticker: { emoji: '🐱', ref: userRef },
+      sticker: { ref: { ...userRef, alt: 'un chat qui danse' } },
       text: { text: 'un chat qui danse', lang: null },
       citation: { stickerId: PUBLIC_ID },
     });
@@ -246,6 +246,11 @@ describe('admitStickerRef — un sticker de bibliothèque se cite par son propri
   it('refuse quand la ligne disparaît entre la lecture et la marque', async () => {
     const outcome = await admitStickerRef(worldOf({ markSucceeds: false }).deps, { sticker: { ref: userRef }, sender: owner, senderLang: 'fr' });
     expect(outcome).toEqual({ kind: 'refused', code: STICKER_REF_REFUSALS.unavailableUserSticker });
+  });
+
+  it('sans description, l’alt du client reste, projeté en emoji hérité', async () => {
+    const outcome = await admitStickerRef(worldOf({ sticker: libraryRow({ description: null }) }).deps, { sticker: { ref: userRef }, sender: owner, senderLang: 'fr' });
+    expect(outcome).toMatchObject({ kind: 'admitted', sticker: { emoji: '🐱', ref: userRef } });
   });
 
   it('une description hors de la loi d’un repli n’est pas recopiée', async () => {

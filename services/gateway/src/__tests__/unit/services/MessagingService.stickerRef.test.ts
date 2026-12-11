@@ -219,6 +219,31 @@ describe('MessagingService.handleMessage — un message sticker porte une réfé
     expect(created().messageType).toBe('sticker');
   });
 
+  it('un texte puis un GIF de même titre, dans la fenêtre, restent DEUX messages', async () => {
+    prisma.message.findFirst.mockResolvedValue({ id: '507f1f77bcf86cd799439077', conversationId: CONVERSATION_ID, content: 'Happy cat', messageType: 'text', createdAt: new Date() });
+    const ref = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'happy-cat', title: 'Happy cat', width: 480, height: 270 };
+
+    await send({ sticker: { ref } });
+
+    expect(prisma.message.create).toHaveBeenCalledTimes(1);
+    expect(created().messageType).toBe('sticker');
+  });
+
+  it('un transfert qui joint la référence de sa source n’est pas refusé : seul le descripteur hérité part', async () => {
+    const response = await send({ content: 'fwd', sticker: { emoji: '👋', ref: packRef() }, forwardedFromId: '507f1f77bcf86cd799439088', messageType: 'sticker' });
+
+    expect((response as { error?: string }).error ?? '').not.toMatch(/whole sticker/);
+  });
+
+  it('un expéditeur qui n’est plus vivant ne cite rien, même si le cache le croyait membre', async () => {
+    prisma.participant.findFirst.mockResolvedValue(null);
+
+    const response = await send({ sticker: { ref: userRef } });
+
+    expect(refusalCode(response)).toBe('STICKER_USER_UNAVAILABLE');
+    expect(mockMarked).toEqual([]);
+  });
+
   it('refuse un lieu partagé posé à côté d’une référence', async () => {
     const response = await send({ sticker: { ref: packRef() }, location: { latitude: 14.7, longitude: -17.4 } });
 

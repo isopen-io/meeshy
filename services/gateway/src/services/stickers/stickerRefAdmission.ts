@@ -35,7 +35,9 @@
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { legacyEmojiOf } from './messageSticker';
 import {
+  isFilledStickerText,
   readStickerRef,
+  STICKER_REF_LIMITS,
   stickerMessageText,
   stickerRefFitsItem,
   type PackStickerRef,
@@ -155,7 +157,10 @@ async function admitUserRef(deps: StickerRefAdmissionDeps, ref: UserStickerRef, 
   if (sticker === null || sticker.moderationHiddenAt !== null) return refused(STICKER_REF_REFUSALS.unavailableUserSticker);
   const mayCite = ownsKeptSticker(sticker, input.sender) || (await deps.mayReadCited(sticker, input.sender, now));
   if (!mayCite || !(await deps.markCited(sticker.id, now))) return refused(STICKER_REF_REFUSALS.unavailableUserSticker);
-  const userRef: UserStickerRef = { kind: 'user', id: ref.id, alt: ref.alt };
+  // L'alt d'un sticker de bibliothèque se lit sur sa LIGNE quand elle en porte un (la description d'un
+  // Genmoji, décision § 5) ; sinon celui du client, que `readStickerRef` a déjà borné.
+  const alt = sticker.description !== null && isFilledStickerText(sticker.description, STICKER_REF_LIMITS.maxAltLength) ? sticker.description : ref.alt;
+  const userRef: UserStickerRef = { kind: 'user', id: ref.id, alt };
   return admitted(userRef, stickerMessageText({ ref: userRef, description: sticker.description, senderLang: input.senderLang }), { stickerId: ref.id });
 }
 

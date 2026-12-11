@@ -177,6 +177,14 @@ describe('MessageValidator.validateRequest', () => {
   it.each([
     [{ kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' }],
     [{ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 }],
+  ])('keeps a FORWARD that carries its source’s pack or provider reference: the reference is ignored there (%p) (#23142)', async (ref) => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { emoji: '👋', ref }, forwardedFromId: '507f1f77bcf86cd799439011' }));
+    expect(result.errors.find(e => e.code === 'STICKER_REF_WITH_PIECES')).toBeUndefined();
+  });
+
+  it.each([
+    [{ kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' }],
+    [{ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 }],
   ])('refuses a pack or provider REFERENCE carried with an attachment (%p) (#23142)', async (ref) => {
     const result = await validator.validateRequest(makeRequest({ content: '', sticker: { ref }, attachmentIds: ['507f1f77bcf86cd799439011'] }));
     expect(result.errors.some(e => e.code === 'STICKER_REF_WITH_PIECES')).toBe(true);

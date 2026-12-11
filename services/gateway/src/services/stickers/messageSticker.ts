@@ -299,6 +299,10 @@ export function stickerReferenceTravelsWithPieces(params: {
   readonly forwardedFromId?: string | null;
   readonly copyAttachmentsFromMessageId?: string | null;
 }): boolean {
-  const carriesPieces = params.hasAttachments || Boolean(params.forwardedFromId) || Boolean(params.copyAttachmentsFromMessageId);
-  return carriesPieces && carriesStickerReference(params.sticker);
+  if (params.hasAttachments) return carriesStickerReference(params.sticker);
+  // Un transfert ou une diffusion ne porte pas de référence de pack, de bibliothèque ou de fournisseur :
+  // elle y est IGNORÉE (`admitSendSticker`) et le descripteur hérité seul part, comme avant #23142. Seule
+  // la référence d'emoji, que la loi du client retient, y est refusée.
+  const copies = Boolean(params.forwardedFromId) || Boolean(params.copyAttachmentsFromMessageId);
+  return copies && parseMessageSticker(params.sticker)?.ref !== undefined;
 }

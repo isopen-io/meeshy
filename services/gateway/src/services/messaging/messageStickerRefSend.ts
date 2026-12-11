@@ -103,6 +103,12 @@ export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRef
   }
   // Une référence d'emoji se prouve par sa clé : `parseMessageSticker` en reste la loi, sans lecture.
   if (refKind === 'emoji') return unchanged(request);
+  // Un transfert ou une diffusion recopie sa SOURCE : la référence que le client y joint est ignorée, et
+  // seul le descripteur hérité (l'alt projeté) part, comme avant #23142. Le transfert par référence est
+  // un suivi.
+  if (request.forwardedFromId || request.copyAttachmentsFromMessageId) {
+    return unchanged(declaresStickerType(request) ? { ...request, messageType: undefined } : request);
+  }
   // UNE référence, rien à côté : un lieu partagé n'accompagne pas un sticker.
   if (request.location !== undefined && request.location !== null) {
     return { kind: 'refused', code: STICKER_REF_REFUSALS.malformed, message: REFUSAL_MESSAGES[STICKER_REF_REFUSALS.malformed]! };
@@ -114,10 +120,12 @@ export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRef
   }
 
   const member = await db.participant.findFirst({ where: { id: input.participantId, ...PARTICIPATION_VIVANTE }, select: { userId: true } });
+  // Un expéditeur qui n'est plus vivant (cache de participant périmé après un bannissement) ne cite rien.
+  if (member === null) return { kind: 'refused', code: STICKER_REF_REFUSALS.unavailableUserSticker, message: REFUSAL_MESSAGES[STICKER_REF_REFUSALS.unavailableUserSticker]! };
   const senderLang = normalizeLanguageCode(request.originalLanguage?.trim() ?? '') ?? 'fr';
   const admission = await admitStickerRef(deps(), {
     sticker: request.sticker,
-    sender: member?.userId ? { kind: 'user', userId: member.userId } : { kind: 'participant', participantId: input.participantId },
+    sender: member.userId ? { kind: 'user', userId: member.userId } : { kind: 'participant', participantId: input.participantId },
     senderLang,
   });
 
