@@ -75,9 +75,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     public let userPreferencesReordered = PassthroughSubject<UserPreferencesReorderedSocketEvent, Never>()
     public let conversationDeleted = PassthroughSubject<ConversationDeletedSocketEvent, Never>()
     public let conversationRestored = PassthroughSubject<ConversationRestoredSocketEvent, Never>()
-
-    // Combine publishers — profil public d'un CONTACT
+    // Combine publishers — profil public et identité (#23310) d'un CONTACT
     public let userUpdated = PassthroughSubject<UserUpdatedEvent, Never>()
+    public let userIdentityUpdated = PassthroughSubject<UserIdentityUpdatedEvent, Never>()
 
     // Combine publishers — user conversation categories
     public let categoryCreated = PassthroughSubject<CategorySocketEvent, Never>()
