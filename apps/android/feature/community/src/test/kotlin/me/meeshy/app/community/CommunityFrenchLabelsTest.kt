@@ -38,4 +38,11 @@ class CommunityFrenchLabelsTest {
         assertThat(french.getString(R.string.community_report_reason_impersonation)).isEqualTo("Usurpation d'identité")
         assertThat(french.getString(R.string.community_menu_more)).isEqualTo("Plus")
     }
+
+    @Test
+    fun `la feuille d'ajout et la confidentialité parlent comme iOS (22350)`() {
+        assertThat(french.getString(R.string.community_add_channel_title)).isEqualTo("Ajouter une conversation")
+        assertThat(french.getString(communityPrivacyLabel(isPrivate = true))).isEqualTo("Sur invitation")
+        assertThat(french.getString(communityPrivacyLabel(isPrivate = false))).isEqualTo("Ouverte à tous")
+    }
 }

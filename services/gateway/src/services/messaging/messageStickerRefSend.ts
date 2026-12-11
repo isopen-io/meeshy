@@ -48,7 +48,8 @@ export type StickerSendInput = {
   readonly participantId: string;
 };
 
-const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
+/** Le texte lisible de chaque refus d'une référence, partagé par les messages, les commentaires et les scènes. */
+export const STICKER_REF_REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   STICKER_REF_MALFORMED: 'Ce sticker est mal formé',
   STICKER_PACK_ITEM_UNKNOWN: 'Ce sticker n’existe pas dans la version de pack citée',
   STICKER_USER_UNAVAILABLE: 'Ce sticker n’est pas disponible',
@@ -111,7 +112,7 @@ export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRef
   }
   // UNE référence, rien à côté : un lieu partagé n'accompagne pas un sticker.
   if (request.location !== undefined && request.location !== null) {
-    return { kind: 'refused', code: STICKER_REF_REFUSALS.malformed, message: REFUSAL_MESSAGES[STICKER_REF_REFUSALS.malformed]! };
+    return { kind: 'refused', code: STICKER_REF_REFUSALS.malformed, message: STICKER_REF_REFUSAL_MESSAGES[STICKER_REF_REFUSALS.malformed]! };
   }
 
   const regime = await db.conversation.findUnique({ where: { id: input.conversationId }, select: { encryptionMode: true } });
@@ -121,7 +122,7 @@ export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRef
 
   const member = await db.participant.findFirst({ where: { id: input.participantId, ...PARTICIPATION_VIVANTE }, select: { userId: true } });
   // Un expéditeur qui n'est plus vivant (cache de participant périmé après un bannissement) ne cite rien.
-  if (member === null) return { kind: 'refused', code: STICKER_REF_REFUSALS.unavailableUserSticker, message: REFUSAL_MESSAGES[STICKER_REF_REFUSALS.unavailableUserSticker]! };
+  if (member === null) return { kind: 'refused', code: STICKER_REF_REFUSALS.unavailableUserSticker, message: STICKER_REF_REFUSAL_MESSAGES[STICKER_REF_REFUSALS.unavailableUserSticker]! };
   const senderLang = normalizeLanguageCode(request.originalLanguage?.trim() ?? '') ?? 'fr';
   const admission = await admitStickerRef(deps(), {
     sticker: request.sticker,
@@ -133,7 +134,7 @@ export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRef
     case 'not-a-reference':
       return unchanged(request);
     case 'refused':
-      return { kind: 'refused', code: admission.code, message: REFUSAL_MESSAGES[admission.code] ?? 'Sticker refusé' };
+      return { kind: 'refused', code: admission.code, message: STICKER_REF_REFUSAL_MESSAGES[admission.code] ?? 'Sticker refusé' };
     case 'admitted':
       return {
         kind: 'send',
