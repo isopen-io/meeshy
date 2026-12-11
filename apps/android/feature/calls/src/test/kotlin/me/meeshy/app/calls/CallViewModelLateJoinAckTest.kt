@@ -1,5 +1,8 @@
 package me.meeshy.app.calls
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
@@ -128,6 +131,15 @@ class CallViewModelLateJoinAckTest {
 
     private fun joined() = CallJoinResult.Success(turn)
 
+    private fun held(store: ViewModelStore): CallViewModel {
+        val vm = vm()
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = vm as T
+        }
+        return ViewModelProvider(store, factory)[CallViewModel::class.java]
+    }
+
     private fun mediaOpenedFor(callId: String, times: Int) = verify(exactly = times) {
         coordinator.startIncoming(any(), callId, turn, "ada", any(), any(), any(), any(), any(), "conv-1")
     }
@@ -188,10 +200,11 @@ class CallViewModelLateJoinAckTest {
     }
 
     @Test
-    fun `a gateway refusal after the hang-up owes no end and keeps the hang-up's reason`() {
+    fun `a refusal proving the call is over or gone owes no end and keeps the hang-up's reason`() {
         listOf(
             CallJoinResult.Failure("Call already ended", code = "CALL_ENDED", endReason = "completed"),
-            CallJoinResult.Failure("You are not a participant", code = "NOT_A_PARTICIPANT"),
+            CallJoinResult.Failure("Call not found", code = "CALL_NOT_FOUND"),
+            CallJoinResult.Failure("Call is not active", code = "CALL_NOT_ACTIVE"),
         ).forEach { refusal ->
             val vm = vm()
             vm.start(incoming())
@@ -206,6 +219,52 @@ class CallViewModelLateJoinAckTest {
         noEndOnTheWire()
         mediaNeverOpened()
         nothingAnnounced()
+    }
+
+    @Test
+    fun `any other failure after the hang-up may have left the call alive, so that call is ended once`() {
+        listOf("RATE_LIMIT_EXCEEDED", "NOT_A_PARTICIPANT", "INTERNAL", "VALIDATION_ERROR").forEach { code ->
+            val vm = vm()
+            vm.start(incoming("in-$code"))
+            vm.accept()
+            vm.hangUp()
+
+            acks.removeFirst().complete(CallJoinResult.Failure("refused", code = code))
+
+            verify(exactly = 1) { signalManager.emitEndAcked("in-$code", null, any()) }
+            assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Local)
+        }
+        verify(exactly = 4) { signalManager.emitEndAcked(any(), any(), any()) }
+        mediaNeverOpened()
+        nothingAnnounced()
+    }
+
+    @Test
+    fun `a view model cleared while the join waits still sends the end the gesture owes, once`() {
+        val store = ViewModelStore()
+        val vm = held(store)
+        vm.start(incoming())
+        vm.accept()
+        vm.decline()
+        noEndOnTheWire()
+
+        store.clear()
+
+        verify(exactly = 1) { signalManager.emitEndAcked("in-1", "rejected", any()) }
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        mediaNeverOpened()
+    }
+
+    @Test
+    fun `a view model cleared while the join waits without any hang-up sends no end`() {
+        val store = ViewModelStore()
+        val vm = held(store)
+        vm.start(incoming())
+        vm.accept()
+
+        store.clear()
+
+        noEndOnTheWire()
     }
 
     @Test
