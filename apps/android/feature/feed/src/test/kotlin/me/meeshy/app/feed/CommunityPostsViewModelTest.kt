@@ -26,6 +26,7 @@ import me.meeshy.sdk.post.PostPage
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.post.UserPostsCacheRepository
 import me.meeshy.sdk.post.UserPostsSnapshot
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.session.SessionRepository
 import org.junit.After
 import org.junit.Before
@@ -66,8 +67,10 @@ class CommunityPostsViewModelTest {
         coEvery { persistCommunity(any(), any(), any()) } coAnswers { written += firstArg<String>() to secondArg<UserPostsSnapshot>() }
     }
 
-    private fun viewModel(cache: UserPostsCacheRepository = cache()) =
-        CommunityPostsViewModel(repository, mockk(relaxed = true), session, MeeshyConfig(), social.socket, cache)
+    private fun viewModel(
+        cache: UserPostsCacheRepository = cache(),
+        network: InMemoryNetworkMonitor = InMemoryNetworkMonitor(),
+    ) = CommunityPostsViewModel(repository, mockk(relaxed = true), session, MeeshyConfig(), social.socket, cache, network)
 
     @Test
     fun `un cache vide montre le squelette jusqu'a la premiere page, puis la garde`() = runTest {
@@ -122,6 +125,57 @@ class CommunityPostsViewModelTest {
         warm.bind("c1")
         assertThat(warm.state.value.failed).isFalse()
         assertThat(warm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `un echec sans reseau se dit hors ligne, un echec en ligne se dit indisponible`() = runTest {
+        coEvery { repository.getCommunityPostsPage(any(), any(), any()) } returns
+            NetworkResult.Failure(ApiError(message = "Unable to resolve host"))
+
+        val offline = viewModel(network = InMemoryNetworkMonitor(initialOnline = false))
+        offline.bind("c1")
+        assertThat(offline.state.value.failed).isTrue()
+        assertThat(offline.state.value.offline).isTrue()
+
+        val online = viewModel()
+        online.bind("c1")
+        assertThat(online.state.value.failed).isTrue()
+        assertThat(online.state.value.offline).isFalse()
+    }
+
+    @Test
+    fun `hors ligne, une copie peinte ne dit ni echec ni hors ligne`() = runTest {
+        coEvery { repository.getCommunityPostsPage(any(), any(), any()) } returns
+            NetworkResult.Failure(ApiError(message = "Unable to resolve host"))
+        val vm = viewModel(
+            cache(CacheResult.Stale(UserPostsSnapshot(listOf(post("a"))), ageMillis = 1)),
+            InMemoryNetworkMonitor(initialOnline = false),
+        )
+
+        vm.bind("c1")
+
+        assertThat(vm.state.value.offline).isFalse()
+        assertThat(vm.state.value.failed).isFalse()
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `reessayer revenu en ligne remplace hors ligne par la page`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returnsMany listOf(
+            NetworkResult.Failure(ApiError(message = "Unable to resolve host")),
+            page("a"),
+        )
+        val network = InMemoryNetworkMonitor(initialOnline = false)
+        val vm = viewModel(network = network)
+        vm.bind("c1")
+        assertThat(vm.state.value.offline).isTrue()
+
+        network.simulateOnline()
+        vm.retry()
+
+        assertThat(vm.state.value.offline).isFalse()
+        assertThat(vm.state.value.failed).isFalse()
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a")
     }
 
     @Test
