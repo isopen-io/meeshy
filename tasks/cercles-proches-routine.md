@@ -3209,3 +3209,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 03 UTC : un arrêt de Bring n'est annoncé que s'il a sonné (#14469)
+
+- Reprise : PR #22461 / #14475 fusionnées ; aucune PR de la routine ouverte. #19682, #18351 et #19419 attendent toujours
+  une décision du porteur : lot pris, #14469 (contre-audit du Bring, N4), `lot-libre.mjs` : LIBRE.
+- Constat : bloquer pendant la phase d'envoi (index de paire posé, sonnerie pas encore partie) faisait annoncer un
+  « Bring arrêté » — quand l'expéditeur bloquait, le BLOQUÉ apprenait qu'on venait de tenter de le sonner.
+- Lot (passerelle seule) : une marque de phase `bring:phase:<id>` disputée d'un seul `SETNX` — `ringing` par l'envoi
+  juste avant d'émettre, `withdrawn` par tout arrêt (`settle`). L'arrêt qui gagne efface en silence (ni socket, ni push),
+  l'envoi qui perd retient la sonnerie et rend son décompte. La marque est la pierre tombale : elle expire avec la
+  fenêtre, et un second arrêt d'un même Bring n'annonce plus rien.
+- Côté client : l'app iOS (`BringCenter.seen`) et le web (`bring-live` `ended`) ignorent déjà une sonnerie dont l'arrêt
+  est reçu. Reste l'extension de notification (essai AlarmKit), sans mémoire entre deux pushes : #23343 ouverte.
+- Témoins : `bring-stop-before-ring-14469.test.ts` (5, dont 3 rouges avant le correctif) ; `bring-reception-cut`
+  compte désormais les clés EN VOL (la marque n'en est pas une).
+- Prochain lot : #22460 (un arrêt silencieux ne se devine pas par l'annulation de l'expéditeur), ou #23343 (iOS), ou le
+  jalon 2 dès que #19682 / #18351 sont tranchées.

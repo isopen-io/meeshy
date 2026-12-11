@@ -122,6 +122,15 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+/**
+ * La marque de PHASE d'un Bring (#14469), disputée d'un seul `SETNX` par la sonnerie
+ * (`ringing`) et par l'arrêt (`withdrawn`) : qui la pose le premier décide. La sonnerie
+ * ne part que si elle l'a gagnée ; l'arrêt n'est annoncé que s'il l'a perdue contre
+ * elle — un Bring qui n'a jamais sonné s'efface en silence.
+ */
+const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
+const RINGING = 'ringing';
+const WITHDRAWN = 'withdrawn';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -320,7 +329,9 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. prendre la marque de phase `ringing` : un arrêt qui l'a prise avant (`withdrawn`)
+ *    retient la sonnerie, et le décompte est rendu (#14469) ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -369,6 +380,10 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     await withdraw(deps, state, true);
     return still.ok === false ? still : NOT_FOUND;
   }
+  if (!(await deps.cache.setnx(phaseKey(state.bringId), RINGING, WINDOW_SECONDS))) {
+    await withdraw(deps, state, true);
+    return NOT_FOUND;
+  }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
   safely(() => deps.io?.to(ROOMS.user(toUserId)).emit(SERVER_EVENTS.BRING_RING, ring));
@@ -397,12 +412,24 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
+/** A-t-il sonné ? L'arrêt dispute la marque de phase : la gagner, c'est retenir une sonnerie qui n'est pas partie. */
+async function hasRung(deps: BringDeps, bringId: string): Promise<boolean> {
+  if (await deps.cache.setnx(phaseKey(bringId), WITHDRAWN, WINDOW_SECONDS)) return false;
+  return (await deps.cache.get(phaseKey(bringId))) === RINGING;
+}
+
+/**
+ * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu.
+ * Un Bring qui n'a pas sonné s'efface sans rien annoncer à personne (#14469) : l'envoi en cours, qui a perdu la
+ * marque, rend lui-même son décompte.
+ */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+  const rang = await hasRung(deps, state.bringId);
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  if (!rang) return;
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
