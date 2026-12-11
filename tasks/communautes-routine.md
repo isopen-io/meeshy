@@ -1514,3 +1514,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 13:01 UTC
+
+- Début du run : aucune PR de la routine ouverte (#22467, #22353, fusionnée le 2026-12-07). `node scripts/ci/lot-libre.mjs 22346` : libre.
+- Lot : #22346, Android seul (sous-issue de la matrice #22345). L'onglet Publications d'une communauté disait « Publications indisponibles » pour tout échec de la première page, y compris sans connexion ; iOS dit « Hors ligne » (`CommunityPostsViewModel.Phase.offline`).
+- Mise en œuvre : `CommunityPostsUiState.offline` qualifie l'échec quand sa cause est le transport — `ApiError` `NETWORK` ou exception levée, classées par `toContentFetchFailure()` (site unique du SDK). L'onglet peint alors « Hors ligne » sous l'icône wifi barrée, avec « Réessayer » ; un refus du serveur garde « Publications indisponibles ». Une copie peinte ne dit rien, une carte en attente efface les deux, un réessai réussi aussi.
+- Chaîne : clé iOS `community.posts.offline.title` adoptée (`community_posts_offline_title`, sept langues), `xcstrings_to_android.py --check` vert.
+- Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- Prochain lot : #22347 (échec d'invitation dit en ligne, mots d'iOS) ou #22348 (ajouter une conversation liste celles du serveur).

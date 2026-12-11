@@ -125,6 +125,56 @@ class CommunityPostsViewModelTest {
     }
 
     @Test
+    fun `un echec reseau sans copie se dit hors ligne, un refus du serveur non (#22346)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "offline"))
+        coEvery { repository.getCommunityPostsPage("c2", null, any()) } returns
+            NetworkResult.Failure(ApiError(code = "INTERNAL", message = "boom", httpStatus = 500))
+
+        val offline = viewModel()
+        offline.bind("c1")
+        assertThat(offline.state.value.failed).isTrue()
+        assertThat(offline.state.value.offline).isTrue()
+
+        val refused = viewModel()
+        refused.bind("c2")
+        assertThat(refused.state.value.failed).isTrue()
+        assertThat(refused.state.value.offline).isFalse()
+    }
+
+    @Test
+    fun `une coupure levee par le transport se dit hors ligne aussi (#22346)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } throws java.io.IOException("no route")
+        val vm = viewModel()
+
+        vm.bind("c1")
+
+        assertThat(vm.state.value.failed).isTrue()
+        assertThat(vm.state.value.offline).isTrue()
+    }
+
+    @Test
+    fun `hors ligne ne se dit ni sur une copie peinte ni apres un reessai reussi (#22346)`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c9", null, any()) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "offline"))
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returnsMany listOf(
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "offline")),
+            page("a"),
+        )
+        val warm = viewModel(cache(CacheResult.Stale(UserPostsSnapshot(listOf(post("z"))), ageMillis = 1)))
+        warm.bind("c9")
+        assertThat(warm.state.value.offline).isFalse()
+        assertThat(warm.state.value.posts.map { it.id }).containsExactly("z")
+
+        val cold = viewModel()
+        cold.bind("c1")
+        assertThat(cold.state.value.offline).isTrue()
+        cold.retry()
+        assertThat(cold.state.value.offline).isFalse()
+        assertThat(cold.state.value.failed).isFalse()
+    }
+
+    @Test
     fun `une communaute sans publication est un vide, pas un echec`() = runTest {
         coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page()
         val vm = viewModel()
