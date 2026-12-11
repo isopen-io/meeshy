@@ -1515,7 +1515,17 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
 
-## 2026-12-11 — réveil 13:00 UTC (reprise du réveil du 2026-12-08 23:37, interrompu)
+## 2026-12-11 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte (#22467, moitié Android de #22353, fusionnée le 2026-12-07). Le run du 2026-12-09 a été coupé avant d'écrire quoi que ce soit.
+- Lot : #22346, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22346` : libre.
+- Constat : l'onglet Publications du détail d'une communauté disait « Publications indisponibles » pour tout échec de la première page sans copie, y compris sans réseau. iOS distingue les deux (`CommunityPostsViewModel.swift`, phase `.offline`).
+- Mise en œuvre : `CommunityPostsUiState.offline` qualifie `failed` quand la passerelle n'a pas été jointe (`ApiError.code == LoadFailure.NETWORK_CODE`, posé par `ApiCall` sur tout échec de transport). L'onglet montre alors « Hors ligne » et l'icône wifi barrée, avec Réessayer. Un refus de la passerelle garde « Publications indisponibles » ; une copie peinte ne dit toujours rien ; une carte en attente efface l'avis comme elle efface l'échec.
+- Chaîne : clé iOS `community.posts.offline.title` adoptée (`community_posts_offline_title`, sept langues) ; `xcstrings_to_android.py --check` vert, verbosité native verte.
+- Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- Prochain lot recommandé : #22352 (Android, une seule sortie sur l'écran Invitation), puis #21899 (iOS, chiffres localisés des compteurs).
+
+## 2026-12-11 — réveil 13:00 UTC, second fil (reprise du réveil du 2026-12-08 23:37, interrompu)
 
 - Début du run : aucune PR ouverte dans le dépôt, `dev` non verrouillée. `node scripts/ci/lot-libre.mjs 21974` : libre. `claude/ios-ui-feed` (cause de la cession de #21974 les 5 et 6) n'a plus bougé depuis le 2026-12-05 17:47 et porte une histoire sans base commune utile avec `dev` (76 078 fichiers d'écart) : elle n'écrit plus rien de fusionnable, le lot est repris.
 - Lot : #21974, iOS — la dernière moitié de « Une communauté se signale depuis son détail ».
