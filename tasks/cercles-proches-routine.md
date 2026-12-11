@@ -3209,3 +3209,24 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h UTC : un arrêt de Bring n'est notifié que pour un Bring qui a sonné (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée le 2026-12-07. Aucune PR de la routine ouverte. #19682, #18351 et #19419
+  attendent toujours une décision du porteur. Lot pris : #14469 (contre-audit du Bring, N4). `lot-libre.mjs` le donnait
+  LIBRE.
+- Constat : `stopBringsOnBlock` lisait l'index de paire pendant l'envoi et notifiait un arrêt (socket et push) pour un
+  Bring qui n'avait jamais sonné. Quand l'expéditeur bloque, le destinataire apprenait ainsi qu'un Bring venait d'être
+  tenté.
+- Lot (passerelle seule) : une lecture en croix. L'envoi pose `bring:rang:<id>` puis relit `bring:gone:<id>`. Un arrêt
+  (blocage, coupure de réception, `DELETE`) pose la pierre tombale puis relit « a sonné ». Si le Bring n'a pas sonné, il
+  s'efface sans rien notifier, et son envoi rend le décompte et répond comme le rejugement. Côté clients, rien à
+  changer : iOS (`BringCenter.seen`) et le web (`ended`) ignorent déjà une sonnerie dont l'arrêt est reçu.
+- Audit adversarial : il a trouvé un bloquant. Un second appui rendait l'identifiant avant la sonnerie, et un `DELETE` de
+  l'expéditeur notifiait alors un arrêt au destinataire. Corrigé : `stopBring` passe par la même lecture en croix, et un
+  témoin couvre le cas. Suite ouverte : #23346 (marque évictable sous `volatile-lru`, et plusieurs passerelles).
+- Témoins : `bring-stop-only-rung-14469.test.ts` (7). `bring-reception-cut.test.ts` compte désormais l'état en vol hors
+  des marques de phase, qui vivent la durée de la fenêtre. Gates : 52 suites qui touchent au Bring (1 913 témoins) et
+  `tsc` de la passerelle, verts.
+- Prochain lot : #22460 (un Bring arrêté en silence ne se devine ni par l'annulation, ni par l'ordre des pushes), ou
+  #23346. Le jalon 2 reprend dès que #19682 et #18351 sont tranchées.
