@@ -79,7 +79,11 @@ function seed() {
     { id: 'o3', userId: PARTI, packKey: 'banner.coupe', source: 'game', reference: 'trophy:season-cup:3', acquiredAt: AT },
     { id: 'o4', userId: VOISIN, packKey: 'banner.fete', source: 'event', reference: 'fete-2026', acquiredAt: AT },
   ];
-  const db = fakePackDb({ userStickerPack, userSticker, stickerPack, stickerPackItem, userPackOwnership });
+  const userStickerCitation: Row[] = [
+    { id: 'k1', stickerId: 's1', subject: 'message:m1', conversationId: 'cv1', messageId: 'm1' },
+    { id: 'k2', stickerId: 's2', subject: 'message:m2', conversationId: 'cv1', messageId: 'm2' },
+  ];
+  const db = fakePackDb({ userStickerPack, userSticker, stickerPack, stickerPackItem, userPackOwnership, userStickerCitation });
   return { db, files };
 }
 
@@ -197,6 +201,14 @@ describe('purgePackData — la purge à l’expiration de la grâce (#10151)', (
       ownershipsDeleted: 2,
       partnerProfilesDeleted: 0,
     });
+  });
+
+  it('efface les citations de ses stickers, et laisse celles du voisin (#23143)', async () => {
+    const { db, files } = seed();
+
+    await purgePackData(db as never, PARTI, { files: files.store });
+
+    expect(db.tables.userStickerCitation.rows.map((row) => row.id)).toEqual(['k2']);
   });
 
   it('laisse en place le pack PUBLIÉ, son auteur anonymisé (PP8)', async () => {

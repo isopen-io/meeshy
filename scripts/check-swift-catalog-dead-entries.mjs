@@ -107,6 +107,10 @@ const KNOWN_LIVE_VIA_OPAQUE_SERVER_URL = new Set([
   // telle quelle par la NSE (`NotificationService` → `NSEAdtsRemux`) — jamais
   // reconstruite via `TalkieEndpoint.byTalkieIdAudio`.
   'TalkieEndpoint.byTalkieIdAudio',
+  // `GET /api/v1/stickers/file/:token` : URL SIGNÉE, courte, rendue par
+  // `GET /stickers/:id` pour CE lecteur (#23143), suivie telle quelle — jamais
+  // reconstruite via `StickersEndpoint.fileByToken` (le jeton porte une MAC).
+  'StickersEndpoint.fileByToken',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';

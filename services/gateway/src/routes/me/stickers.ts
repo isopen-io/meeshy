@@ -55,6 +55,8 @@ export const STICKER_ERROR_CODES = {
   WITHDRAWN: 'STICKER_WITHDRAWN',
   /** La conversion manque à la machine (`heif-convert`) : une panne, jamais le refus de l'image. */
   CONVERTER_UNAVAILABLE: 'STICKER_CONVERTER_UNAVAILABLE',
+  /** La clé de signature des adresses manque : un sticker de bibliothèque ne se lit par aucune adresse nue (#23143). */
+  SIGNING_UNAVAILABLE: 'STICKER_SIGNING_UNAVAILABLE',
 } as const;
 
 export const stickerDefinitionJsonSchema = {

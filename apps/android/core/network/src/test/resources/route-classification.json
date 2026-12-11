@@ -494,7 +494,9 @@
    "routes": [
     "POST /api/v1/stickers",
     "POST /api/v1/stickers/resolve",
-    "DELETE /api/v1/stickers/:id"
+    "DELETE /api/v1/stickers/:id",
+    "GET /api/v1/stickers/:id",
+    "GET /api/v1/stickers/file/:token"
    ]
   },
   {

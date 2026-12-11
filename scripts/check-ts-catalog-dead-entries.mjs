@@ -112,6 +112,9 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // `POST /api/v1/me/device/activity` — les pas du jour ne partent que d'un TÉLÉPHONE (#18750) : iOS (`CMPedometer`) et
   // Android (`TYPE_STEP_COUNTER`) les lisent ; le web REÇOIT et règle l'accord, il ne compte aucun pas.
   'me.deviceActivity',
+  // `GET /api/v1/stickers/file/:token` : URL SIGNÉE, courte, rendue par `GET /stickers/:id` pour CE
+  // lecteur (#23143) et suivie telle quelle — le jeton porte une MAC, aucun client ne le compose.
+  'stickers.fileByToken',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';

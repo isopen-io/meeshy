@@ -196,8 +196,10 @@ class RouteManifestRatchetTest {
          * 185 : plus `POST /stickers`, `POST /stickers/resolve` et `DELETE /stickers/:id` (#23143 : la bibliothèque de
          * stickers d'un compte, téléversée une fois et désignée par un identifiant opaque), servies par la passerelle
          * avant ses clients ; #23227 les portera.
+         * 187 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
+         * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
          */
-        const val TO_PORT_CEILING = 185
+        const val TO_PORT_CEILING = 187
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
