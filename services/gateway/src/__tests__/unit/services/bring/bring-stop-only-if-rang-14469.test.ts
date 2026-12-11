@@ -39,6 +39,12 @@ const memCache = (beforeSetnx: { current: Hook }) => {
       m.set(k, v);
       return true;
     },
+    setnxStrict: async (k: string, v: string) => {
+      await beforeSetnx.current(k);
+      if (m.has(k)) return false;
+      m.set(k, v);
+      return true;
+    },
     del: async (k: string) => { m.delete(k); },
   };
 };
@@ -217,20 +223,20 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
     const h = harness();
     await sendBring(h.deps, MOI, AUTRE);
     h.world.bringBlockedAt.at = new Date(NOW);
-    const blind = { ...h.deps.cache, getStrict: async () => { throw new Error('redis'); } };
+    const blind = { ...h.deps.cache, setnxStrict: async () => { throw new Error('redis'); }, getStrict: async () => { throw new Error('redis'); } };
 
     await stopBringsOnBlock({ ...h.deps, cache: blind }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
 
     expect(stops(h.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
   });
 
-  it('une phase illisible à l’envoi : rien ne sonne, le décompte est rendu', async () => {
+  it('une phase illisible à l’envoi : rien ne sonne, le décompte est rendu, le Bring est indisponible (503)', async () => {
     const h = harness();
-    const blind = { ...h.deps.cache, getStrict: async () => { throw new Error('redis'); } };
+    const blind = { ...h.deps.cache, setnxStrict: async () => { throw new Error('redis'); } };
 
     const out = await sendBring({ ...h.deps, cache: blind }, MOI, AUTRE);
 
-    expect(out).toMatchObject({ ok: false });
+    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
     expect(rings(h.emits)).toEqual([]);
     expect(h.pushes).toEqual([]);
     expect(h.released).toHaveLength(1);
@@ -252,5 +258,39 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
 
     expect(stops(h.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
     expect(h.pushes.filter((p) => p.startsWith(`${AUTRE}:`))).not.toEqual([]);
+  });
+
+  it('deux passerelles, l’envoi replié en mémoire sur l’une : un blocage traité sur l’autre arrête et annonce', async () => {
+    const h = harness();
+    const redis = (h.deps.cache as unknown as { store: Map<string, string> }).store;
+    const nodeA = {
+      ...h.deps.cache,
+      setnx: async (k: string, v: string) => {
+        if (isPhase(k)) return true;
+        return h.deps.cache.setnx(k, v);
+      },
+      setnxStrict: async (k: string, v: string) => {
+        if (isPhase(k)) throw new Error('ETIMEDOUT');
+        return h.deps.cache.setnxStrict(k, v);
+      },
+    };
+
+    const out = await sendBring({ ...h.deps, cache: nodeA }, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
+    expect(rings(h.emits)).toEqual([]);
+    expect(h.released).toHaveLength(1);
+    expect([...redis.keys()].filter(isPhase)).toEqual([]);
+  });
+
+  it('une phase qu’on ne peut écrire à l’arrêt d’un Bring qui sonne : l’arrêt est annoncé', async () => {
+    const h = harness();
+    await sendBring(h.deps, MOI, AUTRE);
+    h.world.bringBlockedAt.at = new Date(NOW);
+    const nodeB = { ...h.deps.cache, setnx: async () => true, setnxStrict: async () => { throw new Error('ETIMEDOUT'); } };
+
+    await stopBringsOnBlock({ ...h.deps, cache: nodeB }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(stops(h.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
   });
 });
