@@ -206,7 +206,7 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
         getStrict: async (k: string) => { if (k.startsWith('bring:pair:')) return cache.getStrict(k); throw new Error('redis'); },
         swapStrict: async () => { throw new Error('redis'); },
       };
-      await stopBringsOnBlock({ ...deps, cache: failing }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+      await expect(stopBringsOnBlock({ ...deps, cache: failing }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' })).rejects.toThrow('redis');
 
       expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
     });

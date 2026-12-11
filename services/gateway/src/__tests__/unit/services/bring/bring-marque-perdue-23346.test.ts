@@ -198,13 +198,40 @@ describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lectu
     await expect(stopBringsOnBlock({ ...deps, cache: mute }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' })).rejects.toThrow('redis');
   });
 
-  it('une phase illisible à l’arrêt ⇒ l’arrêt est notifié', async () => {
+  it('une phase qu’on n’a pas pu sceller à l’arrêt ⇒ l’arrêt est notifié, PUIS l’échec remonte pour être journalisé', async () => {
     const { deps, emits, cache } = world();
     await sendBring(deps, MOI, AUTRE);
     emits.length = 0;
     const mute = { ...cache, swapStrict: async () => { throw new Error('redis'); } };
-    await stopBringsOnBlock({ ...deps, cache: mute }, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
 
+    await expect(stopBringsOnBlock({ ...deps, cache: mute }, { blockerId: MOI, blockedId: AUTRE, scope: 'user' })).rejects.toThrow('redis');
     expect(emits).toContain(`user:${AUTRE}:bring:stopped`);
+  });
+
+  it('un raté passager du scellement se rejoue : l’envoi en cours ne peut plus sonner', async () => {
+    const { deps, emits, cache } = world();
+    let failures = 1;
+    const flaky = { ...cache, swapStrict: async (k: string, v: string) => {
+      if (failures-- > 0) throw new Error('redis');
+      return cache.swapStrict(k, v);
+    } };
+    const hooked = { ...cache, setStrict: async (k: string, v: string) => {
+      if (k.startsWith('bring:rang:')) await stopBringsOnBlock({ ...deps, cache: flaky }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+      await cache.setStrict(k, v);
+    } };
+    await sendBring({ ...deps, cache: hooked }, MOI, AUTRE);
+
+    expect(emits).toEqual([]);
+  });
+
+  it('un Bring retiré par son envoi ne laisse pas un arrêt concurrent notifier faute de phase', async () => {
+    const { deps, emits, cache } = world();
+    const watching = { ...cache, del: async (k: string) => {
+      if (k.startsWith('bring:pair:')) await stopBringsOnBlock(deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+      await cache.del(k);
+    } };
+    await sendBring({ ...deps, cache: watching, quota: { consume: async () => null, release: async () => undefined } }, MOI, AUTRE);
+
+    expect(emits).toEqual([]);
   });
 });

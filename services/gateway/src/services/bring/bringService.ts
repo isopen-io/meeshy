@@ -379,10 +379,10 @@ async function pairStillMine(deps: BringDeps, state: BringState): Promise<boolea
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   await deps.cache.del(rangKey(state.bringId));
-  await deps.cache.del(phaseKey(state.bringId));
   if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  await deps.cache.del(phaseKey(state.bringId));
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
 }
 
@@ -520,12 +520,28 @@ async function mayHaveRung(deps: BringDeps, state: BringState): Promise<boolean>
  * valeur décide : seule « en attente » prouve qu'il n'a pas sonné ; une phase illisible notifie. Les états
  * d'avant gardent leur lecture (marque `bring:rang`, ou toujours notifié).
  */
-async function mayHaveRungBeforeStop(deps: BringDeps, state: BringState, audience: 'both' | { readonly blockerId: string }): Promise<boolean> {
+type StopVerdict = { readonly rang: boolean; readonly unsealed?: unknown };
+
+async function mayHaveRungBeforeStop(deps: BringDeps, state: BringState, audience: 'both' | { readonly blockerId: string }): Promise<StopVerdict> {
   if (state.phased === true) {
-    const previous = await deps.cache.swapStrict(phaseKey(state.bringId), PHASE_STOPPED, WINDOW_SECONDS).catch(() => null);
-    return audience === 'both' || previous !== PHASE_WAITING;
+    const swapped = await swapToStopped(deps, state);
+    if (swapped.ok === false) return { rang: true, unsealed: swapped.error };
+    return { rang: audience === 'both' || swapped.previous !== PHASE_WAITING };
   }
-  return audience === 'both' || state.marked !== true || mayHaveRung(deps, state);
+  return { rang: audience === 'both' || state.marked !== true || (await mayHaveRung(deps, state)) };
+}
+
+/** Deux essais : sans « arrêté » ÉCRIT, l'envoi peut encore passer à « a sonné » — l'échec remonte alors à l'appelant. */
+async function swapToStopped(deps: BringDeps, state: BringState): Promise<{ ok: true; previous: string | null } | { ok: false; error: unknown }> {
+  try {
+    return { ok: true, previous: await deps.cache.swapStrict(phaseKey(state.bringId), PHASE_STOPPED, WINDOW_SECONDS) };
+  } catch {
+    try {
+      return { ok: true, previous: await deps.cache.swapStrict(phaseKey(state.bringId), PHASE_STOPPED, WINDOW_SECONDS) };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  }
 }
 
 /**
@@ -538,9 +554,9 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  const rang = await mayHaveRungBeforeStop(deps, state, audience);
+  const verdict = await mayHaveRungBeforeStop(deps, state, audience);
   await deps.cache.del(rangKey(state.bringId));
-  if (!rang) return;
+  if (!verdict.rang) return;
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
@@ -548,6 +564,9 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   const rooms = audience === 'both' ? [state.toUserId, state.fromUserId] : [...new Set([state.toUserId, audience.blockerId])];
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
   dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, language: await stopLanguage(deps, state.toUserId) }));
+  if (verdict.unsealed === undefined) return;
+  if (audience === 'both') return deps.report('Bring stop not sealed', verdict.unsealed);
+  throw verdict.unsealed;
 }
 
 /** Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu. */
