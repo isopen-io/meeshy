@@ -60,7 +60,7 @@ import { freezeClock, thawClock } from '../../../helpers/relation-app';
 import { AUTRE, MOI, NOW, buildBringApp, lien, type BringAppOptions, type BringTestApp } from '../../../helpers/bring-app';
 
 // #20361 : la catégorie d'écoute arrive ACTIVE dès Proche ; les partages du rituel attendent l'accord au palier.
-const AUCUN_PARTAGE = { bloodLocationMuted: false, listeningCategoryShared: true, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false };
+const AUCUN_PARTAGE = { newsNotify: true, bloodLocationMuted: false, listeningCategoryShared: true, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false };
 
 const appli = (options: BringAppOptions = { liens: [lien('CLOSE', 'CLOSE')] }): Promise<BringTestApp> =>
   buildBringApp(async (a) => { await a.register(relationsRoutes, { prefix: '/api/v1/relations' }); }, options);
@@ -279,7 +279,7 @@ describe('#20361 — de Sang à Sang, rien ne se coupe après l\'accord au palie
     const res = await lire(app);
     await app.close();
 
-    expect(res.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, lockedByLevel: true, bloodBundleAccepted: true, ritualSharesLocked: true });
+    expect(res.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, newsNotify: true, lockedByLevel: true, bloodBundleAccepted: true, ritualSharesLocked: true });
   });
 
   it('sans l\'accord au palier (décision B), ou à une version périmée, la coupure reste possible', async () => {
