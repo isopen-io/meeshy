@@ -610,7 +610,7 @@ class CallViewModel @Inject constructor(
     private fun settleLateJoin(flight: CallJoinFlight, result: CallJoinResult) {
         val owed = flight.owedEnd ?: return
         val rejoined = joinInFlight?.callId == flight.callId ||
-            (flight.generation != startGeneration && callId == flight.callId && callState.isActive)
+            false
         val refused = result is CallJoinResult.Failure && result.code != null
         if (!rejoined && !refused) endReconciler.end(flight.callId, owed.reason)
     }
