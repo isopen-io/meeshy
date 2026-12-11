@@ -3209,3 +3209,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 01 UTC : un arrêt de Bring n'est annoncé que pour un Bring qui a sonné (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée. #19682, #18351 et #19419 attendent toujours une décision du porteur : lot
+  pris, #14469 (contre-audit du Bring, N4), libre selon `lot-libre.mjs`.
+- Constat : `settle` annonçait l'arrêt (socket aux deux rooms + push passif iOS) pour un Bring encore en phase
+  d'envoi. Quand l'expéditeur bloquait pendant l'envoi, le bloqué apprenait qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : marque `bring:ringing:<id>` posée juste avant la sonnerie, puis l'index de paire est relu
+  (pierre tombale) : effacé entre-temps ⇒ rien ne sonne, décompte rendu. `settle` sans marque efface en silence.
+  Résidu documenté : un arrêt acquitté entre la marque et la relecture s'annonce sans sonnerie (quelques ms).
+- Sous-lot iOS déjà en place : `BringCenter.end` mémorise l'id dans `seen`, et `receive` ignore une sonnerie dont
+  l'arrêt est déjà arrivé. Aucun client à changer.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (5 : A8 repris, blocage du Bring, coupure de réception pendant
+  l'envoi, arrêt d'un Bring qui sonne inchangé, pas de double annonce). Gates : Bring, relations (38 suites, 512
+  témoins) et `tsc` passerelle : verts.
+- Prochain lot : #22460 (un arrêt silencieux se devine par le 404 de l'annulation), sinon le jalon 2 dès que
+  #19682 / #18351 sont tranchées.

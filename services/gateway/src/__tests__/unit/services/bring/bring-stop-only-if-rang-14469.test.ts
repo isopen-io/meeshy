@@ -125,7 +125,7 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
     await stopBringsOnBlock(h.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
     await tick();
 
-    expect(stops(h.emits).sort()).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
+    expect(stops(h.emits).sort()).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`].sort());
     expect(stopPushes(h.pushes).map((p) => p.userId)).toEqual([AUTRE, AUTRE]);
   });
 
@@ -138,7 +138,7 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
     await stopBringsOnBlock(h.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
     await tick();
 
-    expect(stops(h.emits).sort()).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`]);
+    expect(stops(h.emits).sort()).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`].sort());
     expect(stopPushes(h.pushes)).toHaveLength(2);
   });
 });
