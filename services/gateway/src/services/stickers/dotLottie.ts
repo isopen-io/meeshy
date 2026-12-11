@@ -1,19 +1,16 @@
 /**
- * LE PAQUET `.lottie` D'UN FILM DE STICKER (#22860, #23143) : la passerelle l'ÉCRIT, et elle LIT celui
- * d'un inconnu sans se faire piéger.
+ * LE PAQUET `.lottie` D'UN FILM DE STICKER (#22860, #23143) : la passerelle le fait ÉCRIRE par l'écrivain
+ * partagé, et elle LIT celui d'un inconnu sans se faire piéger.
  *
- * Le format est dotLottie, celui du catalogue
- * (`apps/web/scripts/sticker-lottie/dotlottie.ts`) : un zip qui porte
- * `manifest.json` et `animations/<id>.json`, que lottie-ios ouvre par
- * `DotLottieFile`.
+ * Le format est dotLottie : un zip qui porte `manifest.json` et `animations/<id>.json`, que lottie-ios
+ * ouvre par `DotLottieFile`.
  *
  * ## Écrire (`packDotLottie`)
  *
- * Un fichier gardé ne porte que ce que la passerelle a jugé : elle écrit
- * ELLE-MÊME le paquet que les clients téléchargent, depuis le film qu'elle
- * vient de réécrire. La date de chaque entrée est fixe et l'ordre aussi : le
- * même film donne les mêmes octets, donc la même empreinte dans le magasin
- * adressé.
+ * Un fichier gardé ne porte que ce que la passerelle a jugé : elle remet le film qu'elle vient de réécrire
+ * à `packStickerFilm` (`@meeshy/shared/utils/sticker-film-package`), le SEUL écrivain du dépôt, celui
+ * qui range aussi les films de Meeshy (#23144). Le même film donne les mêmes octets, sous Node comme sous
+ * Bun, donc la même empreinte dans le magasin adressé, qu'il vienne d'un tiers ou de Meeshy.
  *
  * ## Lire (`readDotLottie`)
  *
@@ -38,82 +35,33 @@
  *   par un autre ;
  * - la somme de contrôle de chaque entrée dépliée est vérifiée.
  *
- * La compression et la décompression partent sur les fils de travail de Node,
- * jamais sur la boucle d'événements. La somme de contrôle est celle de Node,
- * écrite en natif.
+ * La décompression part sur les fils de travail de Node, jamais sur la boucle d'événements, et la
+ * somme de contrôle est celle de Node, écrite en natif. La compression, elle, est celle de l'écrivain
+ * partagé, en JavaScript, sur le fil qui l'appelle : 1,5 ms en moyenne par film du magasin, 40 ms au
+ * plus pour un film d'un mégaoctet déplié (mesuré le 2026-12-11) ; la porte des films rend la main
+ * avant de l'appeler.
  */
 import { promisify } from 'node:util';
-import { crc32, deflateRaw, inflateRaw } from 'node:zlib';
+import { crc32, inflateRaw } from 'node:zlib';
+import { packStickerFilm } from '@meeshy/shared/utils/sticker-film-package';
 import { PUBLICATION_STICKER_FILM_BOUNDS } from '@meeshy/shared/utils/sticker-film-format';
 
-const deflate = promisify(deflateRaw);
 const inflate = promisify(inflateRaw);
 
 const LOCAL_ENTRY = 0x04034b50;
 const DIRECTORY_ENTRY = 0x02014b50;
 const END_OF_DIRECTORY = 0x06054b50;
 const DATA_DESCRIPTOR = 0x08074b50;
-const ZIP_VERSION = 20;
 const STORED = 0;
 const DEFLATE = 8;
-/** Le 1er janvier 1980, la plus petite date qu'un zip sache écrire. */
-const FIXED_DATE = 0x0021;
-const FILM_ID = /^[a-z0-9][a-z0-9.-]{0,95}$/;
-
-type Entry = { readonly name: Buffer; readonly crc: number; readonly packed: Buffer; readonly size: number };
-
-const u16 = (value: number): Buffer => {
-  const bytes = Buffer.alloc(2);
-  bytes.writeUInt16LE(value);
-  return bytes;
-};
-
-const u32 = (value: number): Buffer => {
-  const bytes = Buffer.alloc(4);
-  bytes.writeUInt32LE(value);
-  return bytes;
-};
-
-const entry = async (name: string, content: string): Promise<Entry> => {
-  const bytes = Buffer.from(content, 'utf8');
-  return { name: Buffer.from(name, 'utf8'), crc: crc32(bytes), packed: await deflate(bytes, { level: 9 }), size: bytes.length };
-};
-
-/** Ce que l'en-tête local et celui du répertoire disent tous les deux d'une entrée. */
-const described = (file: Entry): readonly Buffer[] => [
-  u16(0),
-  u16(DEFLATE),
-  u16(0),
-  u16(FIXED_DATE),
-  u32(file.crc),
-  u32(file.packed.length),
-  u32(file.size),
-  u16(file.name.length),
-  u16(0),
-];
-
-const localEntry = (file: Entry): Buffer => Buffer.concat([u32(LOCAL_ENTRY), u16(ZIP_VERSION), ...described(file), file.name, file.packed]);
-
-const directoryEntry = (file: Entry, offset: number): Buffer =>
-  Buffer.concat([u32(DIRECTORY_ENTRY), u16(ZIP_VERSION), u16(ZIP_VERSION), ...described(file), u16(0), u16(0), u16(0), u32(0), u32(offset), file.name]);
-
-function zip(files: readonly Entry[]): Buffer {
-  const locals = files.map(localEntry);
-  const offsets = locals.map((_, index) => locals.slice(0, index).reduce((sum, local) => sum + local.length, 0));
-  const directory = Buffer.concat(files.map((file, index) => directoryEntry(file, offsets[index] as number)));
-  const body = Buffer.concat(locals);
-  const end = Buffer.concat([u32(END_OF_DIRECTORY), u16(0), u16(0), u16(files.length), u16(files.length), u32(directory.length), u32(body.length), u16(0)]);
-  return Buffer.concat([body, directory, end]);
-}
 
 /**
  * Empaquette un film DÉJÀ JUGÉ, tel que la passerelle vient de le réécrire.
  * `id` nomme le film dans le paquet : la clé de son sticker.
  */
 export async function packDotLottie(o: { readonly id: string; readonly json: string }): Promise<Buffer> {
-  if (!FILM_ID.test(o.id)) throw new Error(`identifiant de film irrecevable : ${JSON.stringify(o.id.slice(0, 40))}`);
-  const manifest = { version: '1', generator: 'meeshy/gateway', animations: [{ id: o.id }] };
-  return zip(await Promise.all([entry('manifest.json', JSON.stringify(manifest)), entry(`animations/${o.id}.json`, o.json)]));
+  const packed = packStickerFilm(o);
+  return Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength);
 }
 
 // ── Lire le `.lottie` d'un inconnu ───────────────────────────────────────
