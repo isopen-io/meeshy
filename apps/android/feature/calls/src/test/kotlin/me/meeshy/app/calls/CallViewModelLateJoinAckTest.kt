@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.call.CallCue
 import me.meeshy.sdk.model.call.CallEndedSignal
+import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallJoinAckParser
 import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallQualitySample
@@ -45,6 +46,7 @@ class CallViewModelLateJoinAckTest {
     private val sessionRepository: SessionRepository = mockk(relaxed = true)
     private val timer = ManualTurnTimer()
     private val acks = ArrayDeque<CompletableDeferred<CallJoinResult>>()
+    private val endedCalls = MutableSharedFlow<CallEndedSignal>(extraBufferCapacity = 16)
     private val appStatePresence: AppStatePresenceReporter = mockk {
         every { foreground } returns MutableStateFlow<Boolean?>(null)
     }
@@ -69,7 +71,7 @@ class CallViewModelLateJoinAckTest {
         Dispatchers.setMain(dispatcher)
         every { signalManager.events } returns MutableSharedFlow()
         every { signalManager.incomingOffers } returns MutableSharedFlow()
-        every { signalManager.endedCalls } returns MutableSharedFlow<CallEndedSignal>()
+        every { signalManager.endedCalls } returns endedCalls
         every { signalManager.iceServersRefreshed } returns MutableSharedFlow()
         every { signalManager.callErrors } returns MutableSharedFlow<me.meeshy.sdk.model.call.CallErrorSignal>()
         every { signalManager.qualityAlerts } returns MutableSharedFlow()
@@ -234,5 +236,66 @@ class CallViewModelLateJoinAckTest {
         vm.hangUp()
 
         endSentOnce(reason = null)
+    }
+
+    private val nextIncoming = incoming.copy(peerId = "grace", peerName = "Grace", isVideo = false, conversationId = "conv-2", callId = "in-2")
+
+    private fun answeredThenEndedRemotely(): CallViewModel = vm().also { vm ->
+        vm.start(incoming)
+        vm.accept()
+        check(endedCalls.tryEmit(CallEndedSignal(callId = "in-1", event = CallEvent.RemoteHangUp)))
+    }
+
+    @Test
+    fun `a join ACK that lands after the caller ended the call opens nothing and owes no end`() {
+        answeredThenEndedRemotely()
+
+        acks.removeFirst().complete(joined)
+
+        noEndSent()
+        nothingOpened()
+    }
+
+    @Test
+    fun `the first call's late join ACK leaves an incoming call that rang since ringing and closed`() {
+        val vm = answeredThenEndedRemotely()
+        vm.dismiss()
+        vm.start(nextIncoming)
+
+        acks.removeFirst().complete(joined)
+
+        noEndSent()
+        nothingOpened()
+        assertThat(vm.activeCallId).isEqualTo("in-2")
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.INCOMING)
+    }
+
+    @Test
+    fun `the first call's late join ACK after its hang-up ends the first call only`() {
+        val vm = answeredThenLeft { it.hangUp() }
+        vm.dismiss()
+        vm.start(nextIncoming)
+
+        acks.removeFirst().complete(joined)
+
+        endSentOnce(reason = null)
+        verify(exactly = 0) { signalManager.emitEndAcked("in-2", any(), any()) }
+        nothingOpened()
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.INCOMING)
+    }
+
+    @Test
+    fun `declining a call that rang since does not wait for the previous call's join ACK`() {
+        val vm = answeredThenEndedRemotely()
+        vm.dismiss()
+        vm.start(nextIncoming)
+
+        vm.decline()
+
+        verify(exactly = 1) { signalManager.emitEndAcked("in-2", "rejected", any()) }
+        acks.removeFirst().complete(joined)
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEndAcked("in-1", any(), any()) }
+        nothingOpened()
     }
 }
