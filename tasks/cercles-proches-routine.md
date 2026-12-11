@@ -3216,13 +3216,16 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   pris, #14469 (contre-audit du Bring, N4), libre selon `lot-libre.mjs`.
 - Constat : `settle` annonçait l'arrêt (socket aux deux rooms + push passif iOS) pour un Bring encore en phase
   d'envoi. Quand l'expéditeur bloquait pendant l'envoi, le bloqué apprenait qu'un Bring venait d'être tenté.
-- Lot (passerelle seule) : marque `bring:ringing:<id>` posée juste avant la sonnerie, puis l'index de paire est relu
-  (pierre tombale) : effacé entre-temps ⇒ rien ne sonne, décompte rendu. `settle` sans marque efface en silence.
-  Résidu documenté : un arrêt acquitté entre la marque et la relecture s'annonce sans sonnerie (quelques ms).
+- Lot (passerelle seule) : la PHASE d'un Bring (`bring:phase:<id>`) se pose d'un seul `SETNX`, que l'envoi
+  (`ringing`) et l'arrêt (`stopped`) se disputent ; le gagnant décide, relu par `getStrict` (le `setnx` se replie en
+  mémoire pendant un raté de Redis). Arrêt gagnant ⇒ effacement silencieux, l'envoi ne sonne pas et rend le décompte.
+  Phase illisible : l'envoi ne sonne pas, l'arrêt s'annonce. Un second arrêt concurrent relit `stopped` et se tait.
+- Une exécution parallèle de la routine a codé le même lot (PR #23344, fermée en faveur de #23340) ; son audit a
+  trouvé trois défauts au premier jet de #23340 (fenêtre entre marque et relecture, repli mémoire, double « Bloquer ») :
+  sa mise en œuvre et ses 10 témoins ont été repris tels quels.
 - Sous-lot iOS déjà en place : `BringCenter.end` mémorise l'id dans `seen`, et `receive` ignore une sonnerie dont
   l'arrêt est déjà arrivé. Aucun client à changer.
-- Témoins : `bring-stop-only-if-rang-14469.test.ts` (5 : A8 repris, blocage du Bring, coupure de réception pendant
-  l'envoi, arrêt d'un Bring qui sonne inchangé, pas de double annonce). Gates : Bring, relations (38 suites, 512
-  témoins) et `tsc` passerelle : verts.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (10, dont A8 repris, second arrêt concurrent, `setnx` replié,
+  phase illisible). Gates : Bring, relations (38 suites, 517 témoins) et `tsc` passerelle : verts.
 - Prochain lot : #22460 (un arrêt silencieux se devine par le 404 de l'annulation), sinon le jalon 2 dès que
   #19682 / #18351 sont tranchées.

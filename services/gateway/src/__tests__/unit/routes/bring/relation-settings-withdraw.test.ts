@@ -19,6 +19,10 @@ jest.mock('../../../../services/CacheStore', () => ({
       const hit = cache.get(key);
       return hit && hit.expiresAt > Date.now() ? hit.value : null;
     },
+    getStrict: async (key: string) => {
+      const hit = cache.get(key);
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
     set: async (key: string, value: string, ttl = 3600) => { cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 }); },
     setnx: async (key: string, value: string, ttl = 3600) => {
       const hit = cache.get(key);
