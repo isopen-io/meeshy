@@ -1,8 +1,6 @@
 package me.meeshy.app.calls
 
-import me.meeshy.sdk.model.call.CallJoinAckParser
 import me.meeshy.sdk.model.call.CallJoinResult
-import me.meeshy.sdk.socket.CallSignalManager
 
 /** Une fin locale demandée pendant l'attente de l'accusé de `call:join`, avec la raison qu'elle portera. */
 internal data class CallOwedEnd(val reason: String?)
@@ -23,13 +21,13 @@ internal data class CallJoinFlight(
 
     companion object {
         /**
-         * La fin reste due sauf refus de la passerelle : accusé reçu ou délai dépassé (la jointure a pu passer), socket
-         * absente (l'appel sonne encore côté serveur). Un refus dit que la salle n'a pas reçu ce socket : rien à fermer.
+         * La fin reste due sauf refus CODÉ de la passerelle : accusé reçu ou délai dépassé (la jointure a pu passer),
+         * socket absente ou accusé illisible (l'appel sonne encore côté serveur). Un refus codé (`CALL_ENDED`,
+         * `NOT_A_PARTICIPANT`…) dit que la salle n'a pas reçu ce socket : rien à fermer.
          */
         fun endStaysDue(result: CallJoinResult): Boolean = when (result) {
             is CallJoinResult.Success -> true
-            is CallJoinResult.Failure -> result.message == CallJoinAckParser.NO_ACK ||
-                result.message == CallSignalManager.SOCKET_OFFLINE
+            is CallJoinResult.Failure -> result.code == null
         }
     }
 }
