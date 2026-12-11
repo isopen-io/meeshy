@@ -24,8 +24,14 @@ nonisolated enum IdentityRefAnnouncement {
         }
     }
 
+    /// Les capacités que le drapeau lève : la liste, puis les messages, le fil et les commentaires (#23301), chacune
+    /// complétée par son hydratation — `ConversationIdentityHydrator` pour la liste, `SurfaceIdentityHydrator` pour
+    /// les trois autres, qui ne l'annoncent que dans les lectures qu'il complète.
+    static let capabilities: [ClientCapability] = [.identityRef, .identityRefMessages, .identityRefFeed, .identityRefComments]
+
     /// À appeler au lancement de l'app, avant sa première requête.
     static func apply(defaults: UserDefaults = .standard, environment: [String: String] = ProcessInfo.processInfo.environment) {
-        ClientCapabilities.setEnabled(.identityRef, isEnabled(defaults: defaults, environment: environment))
+        let enabled = isEnabled(defaults: defaults, environment: environment)
+        for capability in capabilities { ClientCapabilities.setEnabled(capability, enabled) }
     }
 }

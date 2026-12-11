@@ -14,12 +14,17 @@
  * ceux du compte. Contrat de lecture : un `displayName` ou un `avatar` ABSENT au
  * niveau participant vaut celui du compte ; `null` reste `null`.
  *
+ * Un lecteur qui ne pourrait plus résoudre ce qu'on lui réduit (budget de
+ * `GET /users/identities` épuisé ou presque, par compte ou par adresse, budget
+ * évincé, Redis muet) reçoit la page ENTIÈRE (#23289).
+ *
  * Sans la capacité, cette fonction n'est pas appelée : la charge est celle
  * d'avant, version additive mise à part.
  */
 import { identityVersion, reducedToIdentityRef } from '@meeshy/shared/utils/person-identity';
 import type { PersonProfileDecor } from '@meeshy/shared/types/profile-decor';
 import { accountsBlockingViewer, type BlockersPrisma } from '../../utils/accounts-blocking-viewer';
+import { IDENTITY_LOOKUP_BUDGET } from '../../utils/identity-lookup-budget';
 
 type ServedAccount = {
   readonly username?: string | null;
@@ -82,8 +87,27 @@ export function listRowWithIdentityRefs<R extends ListRow>(row: R, keepWhole: Re
   };
 }
 
-/** La page réduite pour un client `identity-ref` : une lecture du blocage pour toute la page, puis la réduction. */
-export async function withIdentityRefs<R extends ListRow>(prisma: BlockersPrisma, viewerId: string, rows: readonly R[]): Promise<R[]> {
+/**
+ * Le lecteur peut-il résoudre ce que la page réduirait ? Il lui faut, dans le budget de `GET /users/identities`, les
+ * personnes de la page plus une page pleine de réserve (#23289). Sinon la page part entière : un budget épuisé coûte
+ * des octets, jamais un nom.
+ */
+export function mayReducePage(rows: readonly ListRow[], remainingLookups: number): boolean {
+  const people = new Set(rows.flatMap(listRowAccountIds)).size;
+  return remainingLookups >= people + IDENTITY_LOOKUP_BUDGET.listReserve;
+}
+
+/**
+ * La page réduite pour un client `identity-ref` : une lecture du budget (#23289), une lecture du blocage pour toute
+ * la page, puis la réduction. `remainingLookups` vaut `null` quand le budget n'a pas pu être lu : rien n'est réduit.
+ */
+export async function withIdentityRefs<R extends ListRow>(
+  prisma: BlockersPrisma,
+  viewerId: string,
+  rows: readonly R[],
+  remainingLookups: number | null
+): Promise<R[]> {
+  if (remainingLookups === null || !mayReducePage(rows, remainingLookups)) return [...rows];
   const keepWhole = await accountsBlockingViewer(prisma, viewerId, rows.flatMap(listRowAccountIds));
   return rows.map((row) => listRowWithIdentityRefs(row, keepWhole));
 }

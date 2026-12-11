@@ -2,11 +2,11 @@ import Foundation
 
 extension PostService {
     public func getFeed(cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        listed(try await api.paginatedRequest(PostsEndpoint.feed, cursor: cursor, limit: limit), on: .feed)
+        listed(try await identities.posts { try await api.paginatedRequest(PostsEndpoint.feed, cursor: cursor, limit: limit) }, on: .feed)
     }
 
     public func getPostsByHashtag(tag: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        listed(try await api.paginatedRequest(PostsEndpoint.hashtagByTag(tag: tag), cursor: cursor, limit: limit), on: .hashtag)
+        listed(try await identities.posts { try await api.paginatedRequest(PostsEndpoint.hashtagByTag(tag: tag), cursor: cursor, limit: limit) }, on: .hashtag)
     }
 
     public func getTrendingHashtags(limit: Int = 20) async throws -> [APIHashtag] {
@@ -20,11 +20,11 @@ extension PostService {
         var queryItems = [URLQueryItem(name: "limit", value: "\(limit)")]
         if let cursor { queryItems.append(URLQueryItem(name: "cursor", value: cursor)) }
         if let seedReelId { queryItems.append(URLQueryItem(name: "seed", value: seedReelId)) }
-        return listed(try await api.request(PostsEndpoint.feedReels, queryItems: queryItems), on: .reels)
+        return listed(try await identities.posts { try await api.request(PostsEndpoint.feedReels, queryItems: queryItems) }, on: .reels)
     }
 
     public func getBookmarks(cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        listed(try await api.paginatedRequest(PostsEndpoint.bookmarks, cursor: cursor, limit: limit), on: .bookmarks)
+        listed(try await identities.posts { try await api.paginatedRequest(PostsEndpoint.bookmarks, cursor: cursor, limit: limit) }, on: .bookmarks)
     }
 
     public func getPost(postId: String) async throws -> APIPost {
@@ -57,10 +57,10 @@ extension PostService {
     // MARK: - Feed Variants
 
     public func getUserPosts(userId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        listed(try await api.paginatedRequest(PostsEndpoint.userByUserId(userId: userId), cursor: cursor, limit: limit), on: .profile)
+        listed(try await identities.posts { try await api.paginatedRequest(PostsEndpoint.userByUserId(userId: userId), cursor: cursor, limit: limit) }, on: .profile)
     }
 
     public func getCommunityPosts(communityId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        listed(try await api.paginatedRequest(PostsEndpoint.communityByCommunityId(communityId: communityId), cursor: cursor, limit: limit), on: .community)
+        listed(try await identities.posts { try await api.paginatedRequest(PostsEndpoint.communityByCommunityId(communityId: communityId), cursor: cursor, limit: limit) }, on: .community)
     }
 }
