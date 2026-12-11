@@ -9,6 +9,7 @@ import { parseGloryFramePackContract } from '../types/glory-frame-pack';
 import { GLORY_ATMOSPHERES } from '../types/glory-atmospheres';
 import { PACK_PREVIEW_MAX_BYTES, gloryFrameAtlasFrames, gloryFrameAtlasSize } from '../types/glory-frame-atlas';
 import { flameForm } from '../utils/game/flame';
+import { readStickerPackRevision, stickerAssetFile } from '../types/sticker-pack-revision';
 import {
   PACK_ASSETS_DIR,
   REGISTRY_FILE,
@@ -37,11 +38,14 @@ const APPEARANCE_REGISTRY_FILES = [
   'packages/shared/design/call-capture-frames/packs.json',
 ].map((file) => join(REPO_ROOT, file));
 // Les actifs des stickers du catalogue (#23144) : chaque index engage ses fichiers par leur `src` — les films
-// sur la toile 512 (`.lottie`), et les WebP 512 des stickers encore sans film (#23145).
+// sur la toile 512 (`.lottie`), et les WebP 512 des stickers encore sans film (#23145). Le registre des packs
+// de stickers Meeshy engage la couverture et le manifeste de chaque version courante, `retained.json` le
+// manifeste de chaque version quittée.
+const STICKER_PACK_VERSION_FILES = ['packages/shared/design/sticker-packs/packs.json', 'packages/shared/design/sticker-packs/retained.json'].map((file) => join(REPO_ROOT, file));
 const STICKER_ASSET_INDEX_FILES = [
   'apps/web/scripts/sticker-rescale/legacy-films.json',
   'apps/web/scripts/sticker-webp/catalogue-webp.json',
-].map((file) => join(REPO_ROOT, file));
+].map((file) => join(REPO_ROOT, file)).concat(STICKER_PACK_VERSION_FILES);
 
 /** Chaque `src` d'une référence de fichier du magasin, à n'importe quelle profondeur. */
 const referencedSources = (node: unknown): string[] => {
@@ -51,6 +55,19 @@ const referencedSources = (node: unknown): string[] => {
   const own = typeof record['src'] === 'string' ? [record['src'] as string] : [];
   return own.concat(Object.values(record).flatMap(referencedSources));
 };
+
+/**
+ * Un manifeste de pack de stickers nomme ses actifs par leur empreinte, sans `src` : chaque version, courante
+ * ou quittée, engage le fichier de chacune de ses variantes. Sans cela, un actif que les index ne citent plus
+ * (un film refait) passerait pour orphelin alors qu'une version retenue le sert encore.
+ */
+const stickerVariantFiles = (): readonly string[] =>
+  STICKER_PACK_VERSION_FILES.flatMap((file) => (existsSync(file) ? referencedSources(readJson(file)) : []))
+    .filter((src) => src.endsWith('.json') && existsSync(join(PACK_ASSETS_DIR, src)))
+    .flatMap((src) => {
+      const reading = readStickerPackRevision(readJson(join(PACK_ASSETS_DIR, src)));
+      return reading.ok ? reading.revision.items.flatMap((item) => item.variants.map(stickerAssetFile)) : [];
+    });
 
 const versioned = readJson(REGISTRY_FILE) as readonly RegistryEntry[];
 const { entries, rejected } = parsePackIndex(versioned);
@@ -123,7 +140,7 @@ describe('chaque fichier déclaré est servi, octets et empreinte égaux', () =>
       return [...registryRefs, ...contractRefs];
     });
     const stickerAssets = STICKER_ASSET_INDEX_FILES.flatMap((file) => (existsSync(file) ? referencedSources(readJson(file)) : []));
-    const engaged = new Set([...declared, ...sampleFiles].map((ref) => ref.src).concat(retained, appearanceFiles, stickerAssets));
+    const engaged = new Set([...declared, ...sampleFiles].map((ref) => ref.src).concat(retained, appearanceFiles, stickerAssets, stickerVariantFiles()));
     expect(readdirSync(PACK_ASSETS_DIR).filter((file) => !engaged.has(file))).toEqual([]);
   });
 

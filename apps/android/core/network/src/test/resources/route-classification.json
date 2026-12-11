@@ -489,6 +489,15 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "La bibliothèque de stickers d'un compte (#23143) : une source se résout en identifiant opaque sans un octet téléversé, se téléverse une fois, idempotente sur sa clé, et se retire par cet identifiant. La passerelle les sert avant ses clients ; Android les portera quand un sticker de Gboard ou d'une autre app deviendra un sticker de la bibliothèque (#23227).",
+   "routes": [
+    "POST /api/v1/stickers",
+    "POST /api/v1/stickers/resolve",
+    "DELETE /api/v1/stickers/:id"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

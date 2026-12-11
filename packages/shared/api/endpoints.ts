@@ -79,6 +79,7 @@ import * as staticGroup from './endpoints/static.js';
 import * as statusMetricsGroup from './endpoints/status-metrics.js';
 import * as stickerCombinationsGroup from './endpoints/sticker-combinations.js';
 import * as stickerPacksGroup from './endpoints/sticker-packs.js';
+import * as stickersGroup from './endpoints/stickers.js';
 import * as storiesGroup from './endpoints/stories.js';
 import * as syncGroup from './endpoints/sync.js';
 import * as talkieGroup from './endpoints/talkie.js';
@@ -149,6 +150,7 @@ export const API_ENDPOINTS = {
   statusMetrics: statusMetricsGroup,
   stickerCombinations: stickerCombinationsGroup,
   stickerPacks: stickerPacksGroup,
+  stickers: stickersGroup,
   stories: storiesGroup,
   sync: syncGroup,
   talkie: talkieGroup,
@@ -848,6 +850,9 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/sticker-packs/pending',
   '/api/v1/sticker-packs/submissions',
   '/api/v1/sticker-packs/submissions/rules',
+  '/api/v1/stickers',
+  '/api/v1/stickers/:id',
+  '/api/v1/stickers/resolve',
   '/api/v1/stories/audio',
   '/api/v1/sync',
   '/api/v1/talkie/:talkieId/audio',
@@ -1637,6 +1642,9 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/sticker-packs/pending': ['GET'],
   '/api/v1/sticker-packs/submissions': ['GET', 'POST'],
   '/api/v1/sticker-packs/submissions/rules': ['GET'],
+  '/api/v1/stickers': ['POST'],
+  '/api/v1/stickers/:id': ['DELETE'],
+  '/api/v1/stickers/resolve': ['POST'],
   '/api/v1/stories/audio': ['GET'],
   '/api/v1/sync': ['GET'],
   '/api/v1/talkie/:talkieId/audio': ['GET'],

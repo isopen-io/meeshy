@@ -1,0 +1,186 @@
+{
+  "generated": "GÉNÉRÉ par `bun run compose:sticker-pack-covers` (#23144) — ne pas éditer. La couverture de chaque pack : l’image de repos de l’actif « * » de son premier item.",
+  "size": 256,
+  "covers": {
+    "mee": {
+      "key": "mee-coucou",
+      "source": "5f0059095167db8496bd8ca25ebad1adea3e462f767708d56d801bb4c38c18c4",
+      "cover": {
+        "src": "f8177ec0a0e589c2.webp",
+        "bytes": 12176,
+        "sha256": "f8177ec0a0e589c221ad3dc12586c5b08f87c7aecd6de3f19d98f1afb5a55060"
+      }
+    },
+    "meo": {
+      "key": "meo-salut",
+      "source": "58e47cb9aae19224c417ef005beb3873ca3e28dfc27779e4f4ee16e427a79b91",
+      "cover": {
+        "src": "80e9869850509d74.webp",
+        "bytes": 9822,
+        "sha256": "80e9869850509d74af010331ce71048990fde7bc46d92098b2a0be04dc2fa7f3"
+      }
+    },
+    "mee-et-meo": {
+      "key": "duo-mee-bisou",
+      "source": "8721142fdbac50fb64181b4c85687189b560eea4547c401eed455a448ef32d94",
+      "cover": {
+        "src": "61e975422fe3b813.webp",
+        "bytes": 13272,
+        "sha256": "61e975422fe3b81361cb90cdce44fc7653688e70ba90b8534d7ef4d4f98aeb32"
+      }
+    },
+    "meeshy-animes": {
+      "key": "calin",
+      "source": "b6d208d3aac1a9f3366e66dbe92ff686e0b31d3d9c7a252339230d7cdbe798e4",
+      "cover": {
+        "src": "6388394ccb7f9d17.webp",
+        "bytes": 13658,
+        "sha256": "6388394ccb7f9d176c7691648a4bfacca0735d6bdb2a965e359d0b15761fbeff"
+      }
+    },
+    "meeshy-moqueurs": {
+      "key": "mdr-bd",
+      "source": "1855a0ca78d1e50b929f7f5767f5a9945f40735c8983dae688d1e711693a3ed2",
+      "cover": {
+        "src": "33a60cd1edb9039d.webp",
+        "bytes": 10406,
+        "sha256": "33a60cd1edb9039d1ed2e664be9a86c5617b0fbacb515f959ede3454290c442b"
+      }
+    },
+    "meeshy-moqueurs-dessins": {
+      "key": "visage-mdr",
+      "source": "a33273e48802b44a04633467870c724e3032f4d54cc1e7d9ab9eca113e0ed59c",
+      "cover": {
+        "src": "5d0f7e8abb088766.webp",
+        "bytes": 9278,
+        "sha256": "5d0f7e8abb088766c329e8ce42da835658fe37e3afb9253b18da97bd6be05eb1"
+      }
+    },
+    "meeshy-fait-main": {
+      "key": "jeune-tkt",
+      "source": "8895406e39c5dff3a68f590d4d6789d35a6da7b66179547607d4ad5bd6a1a336",
+      "cover": {
+        "src": "230e107ee5c75221.webp",
+        "bytes": 14758,
+        "sha256": "230e107ee5c752218ebec717973551b4b8b9a6e61143b8dbddfa17a701a955f4"
+      }
+    },
+    "meeshy-instants": {
+      "key": "heure-cadran",
+      "source": "01f06651d1a11347c132484572b3891644575260c98a708951ec1accc6fae573",
+      "cover": {
+        "src": "e6c0d738e2194d48.webp",
+        "bytes": 11140,
+        "sha256": "e6c0d738e2194d487a3d7216f162d8c50b4d81c757d0a28909752ebea130cb3c"
+      }
+    },
+    "meeshy-monde-reel": {
+      "key": "nuage-aplat",
+      "source": "ae2963c5d6d94f0114fda7d427b5d389fb954b6d914702f9c4615279965bcfe1",
+      "cover": {
+        "src": "3e1a11c03b105ecf.webp",
+        "bytes": 4204,
+        "sha256": "3e1a11c03b105ecfd009a9ad136307a8aaa5330dedb00416a9ad6d32fcadc15a"
+      }
+    },
+    "mee-meo-nouveau-trait": {
+      "key": "oeil-beurre-noir-meo",
+      "source": "4dee7b1724e29deb025e5528497f0ca3c5c5db2c25e6b0ffb784c393fe70c3e8",
+      "cover": {
+        "src": "7807ebc448939623.webp",
+        "bytes": 17908,
+        "sha256": "7807ebc448939623469dad052f13da41194273afbc04ee7f37816fe1fffb2681"
+      }
+    },
+    "meeshy-calendrier": {
+      "key": "jour-mardi",
+      "source": "2fb440e4baffff9b4f197df09ab138ba3947f3ab3de8e75b66e569bb2384b4db",
+      "cover": {
+        "src": "ee3f97380474869e.webp",
+        "bytes": 8992,
+        "sha256": "ee3f97380474869ef61335aa6ad78e9726f543713dfcaa62e178428206945ece"
+      }
+    },
+    "meeshy-meteo-fetes": {
+      "key": "meteo-soleil",
+      "source": "2fa2c19e045b51e68524f8f5d6e3953a8fa20c7f4aba4f848278f14811980422",
+      "cover": {
+        "src": "14dadd20dc672371.webp",
+        "bytes": 9982,
+        "sha256": "14dadd20dc672371456e9864dd9855224ea57ec3fe24d3b31a838d5816a150b9"
+      }
+    },
+    "meeshy-lieux": {
+      "key": "lieu-plaque",
+      "source": "4f45087cc348c048dc295dd4b5cf8d28e04e6f214923a7e7cbf37ddf72c3b073",
+      "cover": {
+        "src": "1898bb3261823b24.webp",
+        "bytes": 8794,
+        "sha256": "1898bb3261823b24f1583cb1a2a6f754d88805fade446bab028e8e2561269a5a"
+      }
+    },
+    "meeshy-monuments": {
+      "key": "monument-tour-eiffel",
+      "source": "5d7850a95a839660b324cddd2d5b164edc9e290961839daf4ef084335c65d5b0",
+      "cover": {
+        "src": "cbc5023249b6b495.webp",
+        "bytes": 8646,
+        "sha256": "cbc5023249b6b495efd0602814944b033e8d87224345d9b6f2897475d252842b"
+      }
+    },
+    "meeshy-duos": {
+      "key": "duo-decalage-a",
+      "source": "1e9f382141ea3bf0a66fe49bba003ade9c8aac0b91784ce200f24d157c9e6afe",
+      "cover": {
+        "src": "5ce0994e9ba8be12.webp",
+        "bytes": 13188,
+        "sha256": "5ce0994e9ba8be125b4556df51abca3a96b762a4b411cd76af44308677a04e83"
+      }
+    },
+    "meeshy-kawaii": {
+      "key": "kawaii-miam-onigiri-timide",
+      "source": "3d238e7e1bd155304382ce1c2616ddbf5706a05236292b3c66cab44b6dee0b1c",
+      "cover": {
+        "src": "63576ed0de566458.webp",
+        "bytes": 6518,
+        "sha256": "63576ed0de56645871edbcc61221a32d4a92fae499ae72a18d80cee6354f402a"
+      }
+    },
+    "meeshy-droles": {
+      "key": "drole-quotidien-tartine",
+      "source": "1f092e0aa6c3621b400d07edbd0459cdf9e0d0aa87a87484619b7ef925c396cf",
+      "cover": {
+        "src": "bf73f45836472cc1.webp",
+        "bytes": 5588,
+        "sha256": "bf73f45836472cc125ee120c6deba7b4317c72ae6cbda1b9566b86831cd410c4"
+      }
+    },
+    "meeshy-culture": {
+      "key": "culture-art-joconde",
+      "source": "12941355a8c5f67c8e810f2fe8c809f59cf85debb92eaddb9f6eb103d6ceba8d",
+      "cover": {
+        "src": "d9db876ea40284d0.webp",
+        "bytes": 9394,
+        "sha256": "d9db876ea40284d096c57926727cb194f79640076cac7ba027376ead558ff9cd"
+      }
+    },
+    "meeshy-geek": {
+      "key": "nerd-sciences-chat-schrodinger",
+      "source": "e80f9e1875613278ddb38b865b23a98e5456bfeb6fb89334ec5383d15cfc5451",
+      "cover": {
+        "src": "f99a167eb0886d0d.webp",
+        "bytes": 9420,
+        "sha256": "f99a167eb0886d0d7c52da46a1d0205952598d960bd510a5d1a9317e45b36a10"
+      }
+    },
+    "meeshy-v1": {
+      "key": "pizza-joie",
+      "source": "cd49863f86d28247614545158894d562fee4dca362c68eeb8ef3b7b3f4879c4e",
+      "cover": {
+        "src": "b9c5537b6d8df0b6.webp",
+        "bytes": 10546,
+        "sha256": "b9c5537b6d8df0b68f23d3a9e4997a3c518a8d9f7ce1f4560034d0e8c1c63b5d"
+      }
+    }
+  }
+}

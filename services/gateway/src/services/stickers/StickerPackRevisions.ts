@@ -27,11 +27,18 @@
  * les octets se relisent à la demande, et les plus demandés restent en
  * mémoire, en nombre borné (`STICKER_PACK_REVISIONS_MEMO`).
  *
+ * Les packs de TIERS se lisent en base (`StickerPackRevision`, #23143) : chaque
+ * approbation d'une proposition y publie la version N+1 de son slug, et rien ne
+ * la réécrit ni ne la retire. `layeredStickerPackRevisions` les sert sous la
+ * même interface, APRÈS le registre officiel : un slug que ce registre nomme ne
+ * se lit jamais en base, quoi qu'elle garde.
+ *
  * @see packages/shared/decisions/2026-12-10-un-sticker-est-une-reference-a-un-item-de-pack-en-deux-formats-23141.md
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isFreePack, type PackAssetRef, type PackDefault } from '@meeshy/shared/types/content-pack';
 import { parseStickerPackRetained, type PackIndexEntry, type RetainedStickerPackRevision } from '@meeshy/shared/types/content-pack-index';
 import { readStickerPackRevision, stickerAssetFile, type StickerPackRevision } from '@meeshy/shared/types/sticker-pack-revision';
@@ -198,27 +205,27 @@ export type OfficialStickerPackRevisionsDeps = {
  * courante d'un pack est celle de son entrée, masquée comprise — masquer un pack le retire de la boutique,
  * jamais des messages qui le citent.
  */
-export function officialStickerPackRevisions(deps: OfficialStickerPackRevisionsDeps): StickerPackRevisions {
-  const capacity = Math.max(0, deps.memo ?? STICKER_PACK_REVISIONS_MEMO);
-  const memo = new Map<string, Promise<StickerPackRevisionFile | null>>();
-  const remember = (key: string, loading: Promise<StickerPackRevisionFile | null>): void => {
+type RevisionLoading = Promise<StickerPackRevisionFile | null>;
+
+/**
+ * Une mémoire BORNÉE des versions lues : les `capacity` plus récemment demandées restent, une lecture en
+ * cours se partage, et une lecture qui échoue ou ne rend rien s'oublie — une version absente ne se garde
+ * jamais, celle qui se publie ensuite se lit aussitôt. Une version est immuable : la garder ne la périme pas.
+ */
+function revisionMemo(capacity: number): (key: string, load: () => RevisionLoading) => RevisionLoading {
+  const bound = Math.max(0, capacity);
+  const memo = new Map<string, RevisionLoading>();
+  const remember = (key: string, loading: RevisionLoading): void => {
     memo.delete(key);
     memo.set(key, loading);
-    [...memo.keys()].slice(0, Math.max(0, memo.size - capacity)).forEach((oldest) => memo.delete(oldest));
+    [...memo.keys()].slice(0, Math.max(0, memo.size - bound)).forEach((oldest) => memo.delete(oldest));
   };
-  const forget = (key: string, loading: Promise<StickerPackRevisionFile | null>): void => {
+  const forget = (key: string, loading: RevisionLoading): void => {
     if (memo.get(key) === loading) memo.delete(key);
   };
-  const load = async (slug: string, rev: number, manifest: PackAssetRef): Promise<StickerPackRevisionFile | null> => {
-    const file = readStickerPackRevisionFile(await deps.read(manifest), manifest);
-    return file !== null && isStickerPackRevisionOf(file, slug, rev) ? file : null;
-  };
-  const revision = (slug: string, rev: number): Promise<StickerPackRevisionFile | null> => {
-    const manifest = deps.shelf.stickerRevision(slug, rev);
-    if (manifest === null) return Promise.resolve(null);
-    const key = `${slug}@${rev}`;
+  return (key, load) => {
     const known = memo.get(key);
-    const loading = known ?? load(slug, rev, manifest);
+    const loading = known ?? load();
     remember(key, loading);
     if (known === undefined) {
       void loading
@@ -227,12 +234,89 @@ export function officialStickerPackRevisions(deps: OfficialStickerPackRevisionsD
     }
     return loading;
   };
+}
+
+export function officialStickerPackRevisions(deps: OfficialStickerPackRevisionsDeps): StickerPackRevisions {
+  const recall = revisionMemo(deps.memo ?? STICKER_PACK_REVISIONS_MEMO);
+  const load = async (slug: string, rev: number, manifest: PackAssetRef): Promise<StickerPackRevisionFile | null> => {
+    const file = readStickerPackRevisionFile(await deps.read(manifest), manifest);
+    return file !== null && isStickerPackRevisionOf(file, slug, rev) ? file : null;
+  };
+  const revision = (slug: string, rev: number): Promise<StickerPackRevisionFile | null> => {
+    const manifest = deps.shelf.stickerRevision(slug, rev);
+    if (manifest === null) return Promise.resolve(null);
+    return recall(`${slug}@${rev}`, () => load(slug, rev, manifest));
+  };
   return {
     revision,
     current: (slug) => {
       const entry = deps.shelf.entries('sticker').find((candidate) => candidate.slug === slug);
       return entry === undefined ? Promise.resolve(null) : revision(entry.slug, entry.version);
     },
+  };
+}
+
+export type CommunityStickerPackRevisionsDb = Pick<PrismaClient, 'stickerPackRevision'>;
+
+export type CommunityStickerPackRevisionsDeps = {
+  readonly prisma: CommunityStickerPackRevisionsDb;
+  /** Combien de versions lues restent en mémoire ; `STICKER_PACK_REVISIONS_MEMO` par défaut. */
+  readonly memo?: number;
+};
+
+const COMMUNITY_REVISION_SELECT = { slug: true, rev: true, manifestJson: true, sha256: true, bytes: true } as const;
+
+type CommunityRevisionRow = { readonly slug: string; readonly rev: number; readonly manifestJson: string; readonly sha256: string; readonly bytes: number };
+
+/** Une version gardée en base, relue comme un manifeste du magasin : ses octets, son empreinte, son poids, sa loi, son nom. */
+const servedCommunityRevision = (row: CommunityRevisionRow | null, slug: string, rev: number): StickerPackRevisionFile | null => {
+  if (row === null) return null;
+  const file = readStickerPackRevisionFile(Buffer.from(row.manifestJson, 'utf8'), { bytes: row.bytes, sha256: row.sha256 });
+  return file !== null && isStickerPackRevisionOf(file, slug, rev) ? file : null;
+};
+
+/**
+ * Les versions PUBLIÉES des packs de tiers (#23143), telles que la base les garde. Chacune se relit et se
+ * rejuge comme un manifeste du magasin : des octets qui ne sont plus ceux que la ligne grave, ou qui se
+ * disent une autre version, ne se servent jamais. La version courante d'un pack de tiers est sa plus haute.
+ */
+export function communityStickerPackRevisions(deps: CommunityStickerPackRevisionsDeps): StickerPackRevisions {
+  const recall = revisionMemo(deps.memo ?? STICKER_PACK_REVISIONS_MEMO);
+  const load = async (slug: string, rev: number): Promise<StickerPackRevisionFile | null> => {
+    const row = await deps.prisma.stickerPackRevision.findUnique({ where: { slug_rev: { slug, rev } }, select: COMMUNITY_REVISION_SELECT });
+    return servedCommunityRevision(row, slug, rev);
+  };
+  const revision = (slug: string, rev: number): Promise<StickerPackRevisionFile | null> => recall(`${slug}@${rev}`, () => load(slug, rev));
+  return {
+    revision,
+    current: async (slug) => {
+      const latest = await deps.prisma.stickerPackRevision.findFirst({ where: { slug }, orderBy: { rev: 'desc' }, select: { rev: true } });
+      return latest === null ? null : revision(slug, latest.rev);
+    },
+  };
+}
+
+export type LayeredStickerPackRevisionsDeps = {
+  /** Le registre officiel : un slug qu'il nomme appartient à Meeshy. */
+  readonly shelf: Pick<OfficialStickerPackShelf, 'entries'>;
+  readonly official: StickerPackRevisions;
+  readonly community: StickerPackRevisions;
+};
+
+/**
+ * Le registre officiel, PUIS la base, sous la même interface : une version officielle se sert telle quelle,
+ * et un slug que le registre nomme ne se lit jamais en base — un tiers ne fait jamais servir un manifeste
+ * sous le nom d'un pack de Meeshy, même si la base en garde un.
+ */
+export function layeredStickerPackRevisions(deps: LayeredStickerPackRevisionsDeps): StickerPackRevisions {
+  const isOfficial = (slug: string): boolean => deps.shelf.entries('sticker').some((entry) => entry.slug === slug);
+  return {
+    revision: async (slug, rev) => {
+      const official = await deps.official.revision(slug, rev);
+      if (official !== null || isOfficial(slug)) return official;
+      return deps.community.revision(slug, rev);
+    },
+    current: (slug) => (isOfficial(slug) ? deps.official.current(slug) : deps.community.current(slug)),
   };
 }
 
@@ -244,7 +328,7 @@ export type InstalledStickerPackRevisionsDeps = {
   readonly installedSlugs: (userId: string, registry: readonly PackDefault[]) => Promise<readonly string[]>;
   /** Le registre officiel et les versions qu'il sert, lus au démarrage : la paire d'un pack officiel s'y lit sans relire son manifeste. */
   readonly shelf: OfficialStickerPackShelf;
-  /** La version courante de tout AUTRE pack installé — celle d'un pack de tiers, quand une source la servira. */
+  /** La version courante de tout AUTRE pack installé : celle d'un pack de tiers, lue en base (`layeredStickerPackRevisions`). */
   readonly revisions: StickerPackRevisions;
 };
 

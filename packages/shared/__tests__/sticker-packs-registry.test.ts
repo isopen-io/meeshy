@@ -1,0 +1,514 @@
+/**
+ * Les packs de stickers de l'éditeur Meeshy (#23144, lot C2b) : Mee, Meo, Mee & Meo et les dix-sept
+ * dossiers du catalogue, publiés en versions immuables par `generate:sticker-packs`.
+ *
+ *   packages/shared/design/sticker-packs/packs.json     la version courante de chaque pack
+ *   packages/shared/design/sticker-packs/retained.json  ses versions quittées, toujours servies
+ *   packages/shared/design/sticker-packs/covers.json    la couverture WebP de chaque pack
+ *   services/gateway/assets/packs/<sha16>.json          le manifeste de chaque version
+ *   services/gateway/src/services/stickers/legacy-sticker-identities.json
+ *
+ * Ce témoin rejoue le générateur en mémoire et exige l'égalité avec le dépôt, juge chaque manifeste par
+ * le lecteur que rejouent les clients (`readStickerPackRevision`), chaque actif par le juge de son format,
+ * et compte les items de chaque pack contre le catalogue d'aujourd'hui.
+ */
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { PACK_LANGUAGES, type PackAssetRef } from '../types/content-pack';
+import { parsePackIndex, parseStickerPackRetained, type PackIndexEntry } from '../types/content-pack-index';
+import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry } from '../types/sticker-catalogue';
+import { fitStickerText } from '../types/sticker-pack';
+import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
+import { PUBLICATION_STICKER_FILM_BOUNDS, judgeStickerFilm } from '../utils/sticker-film-format';
+import { judgeStickerWebp } from '../utils/sticker-webp-format';
+import { restPoseOf } from '../scripts/compose-sticker-pack-covers';
+import {
+  COVERS_FILE,
+  LEGACY_IDENTITIES_FILE,
+  MEESHY_STICKER_PACKS,
+  PACK_ASSETS_DIR,
+  REGISTRY_FILE,
+  REPO_ROOT,
+  RETAINED_FILE,
+  buildStickerPacks,
+  identitiesText,
+  jsonText,
+  legacyIdentityOf,
+  readStickerPackSources,
+  type StickerPackSources,
+  type StickerRegistryEntry,
+} from '../scripts/generate-sticker-packs';
+
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8')) as unknown;
+const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
+const sources = readStickerPackSources();
+const generated = buildStickerPacks(sources);
+const versioned = readJson(REGISTRY_FILE) as readonly StickerRegistryEntry[];
+const { entries, rejected } = parsePackIndex(versioned);
+const retained = parseStickerPackRetained(readJson(RETAINED_FILE));
+
+const manifestOf = (ref: PackAssetRef): StickerPackRevision => {
+  const reading = readStickerPackRevision(readJson(join(PACK_ASSETS_DIR, ref.src)));
+  if (!reading.ok) throw new Error(`${ref.src} : ${JSON.stringify(reading.problems.slice(0, 3))}`);
+  return reading.revision;
+};
+const current = new Map(entries.map((entry) => [entry.slug, manifestOf(entry.contract)] as const));
+const stickersOf = (slug: string): readonly StickerCatalogueEntry[] => sources.core.filter((sticker) => sticker.f === slug);
+const itemsOf = (slug: string): readonly StickerPackItem[] => current.get(slug)?.items ?? [];
+
+describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
+  it('régénéré en mémoire, le registre égale celui du dépôt, champs calculés compris', () => {
+    expect(generated.registry).toEqual(versioned);
+  });
+
+  it('chaque manifeste régénéré égale, à l’octet, celui du magasin', () => {
+    for (const [src, text] of generated.files) expect({ src, text: readFileSync(join(PACK_ASSETS_DIR, src), 'utf8') }).toEqual({ src, text });
+  });
+
+  it('les versions retenues égalent celles que la régénération retient', () => {
+    expect(generated.retained).toEqual(readJson(RETAINED_FILE));
+  });
+
+  it('chaque version retenue a son manifeste ET chacun de ses actifs au magasin, à l’octet : une version quittée reste servie', () => {
+    const storedAt = (src: string, ref: { readonly bytes: number; readonly sha256: string }) => {
+      const path = join(PACK_ASSETS_DIR, src);
+      const bytes = existsSync(path) ? readFileSync(path) : null;
+      return bytes !== null && bytes.length === ref.bytes && digest(bytes) === ref.sha256;
+    };
+    const missing = Object.entries(generated.retained).flatMap(([key, ref]) => {
+      if (!storedAt(ref.src, ref)) return [`${key} : ${ref.src}`];
+      const variants = manifestOf(ref).items.flatMap((item) => item.variants);
+      return variants.filter((variant) => !storedAt(stickerAssetFile(variant), variant)).map((variant) => `${key} : ${stickerAssetFile(variant)}`);
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it('la table des anciennes identités égale, à l’octet, celle de la passerelle', () => {
+    expect(readFileSync(LEGACY_IDENTITIES_FILE, 'utf8')).toBe(identitiesText(generated.identities));
+  });
+
+  it('les fichiers de données sont écrits dans leur forme canonique', () => {
+    expect(readFileSync(REGISTRY_FILE, 'utf8')).toBe(jsonText(versioned));
+    expect(readFileSync(RETAINED_FILE, 'utf8')).toBe(jsonText(readJson(RETAINED_FILE)));
+  });
+});
+
+describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 1', () => {
+  it('chaque entrée se lit sans refus, dans l’ordre du catalogue d’aujourd’hui', () => {
+    expect(rejected).toBe(0);
+    expect(entries.map((entry) => entry.slug)).toEqual(STICKER_CATALOGUE_PACKS.map((pack) => pack.slug));
+    expect(entries.map((entry) => entry.order)).toEqual(STICKER_CATALOGUE_PACKS.map((_, index) => index));
+    expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === 1 && entry.contractSchema === 1)).toBe(true);
+    expect(retained).toEqual({ revisions: [], rejected: 0 });
+  });
+
+  it('Mee, Meo et Mee & Meo sont embarqués : installés par défaut, jamais retirés', () => {
+    const builtin = entries.filter((entry) => entry.origin === 'builtin').map(({ slug, installedByDefault, removable, hidden }) => ({ slug, installedByDefault, removable, hidden }));
+    expect(builtin).toEqual(['mee', 'meo', 'mee-et-meo'].map((slug) => ({ slug, installedByDefault: true, removable: false, hidden: false })));
+  });
+
+  it('les dossiers du catalogue sont téléchargés : installés par défaut, retirables ; l’archive est masquée de la boutique', () => {
+    const official = entries.filter((entry) => entry.origin === 'official');
+    expect(official).toHaveLength(17);
+    const stageOf = (slug: string) => STICKER_CATALOGUE_PACKS.find((pack) => pack.slug === slug)?.stage;
+    for (const entry of official) {
+      expect({ slug: entry.slug, installedByDefault: entry.installedByDefault, removable: entry.removable, hidden: entry.hidden }).toEqual({
+        slug: entry.slug,
+        installedByDefault: true,
+        removable: true,
+        hidden: stageOf(entry.slug) === 'archive',
+      });
+    }
+  });
+
+  it('aucun pack n’a de prix, ni d’aperçu, ni de chaînes : tout ce qu’il dit est dans son manifeste', () => {
+    expect(entries.filter((entry) => entry.price !== undefined || entry.preview !== null || Object.keys(entry.strings).length > 0)).toEqual([]);
+  });
+
+  it('le nom du pack au registre est celui de son manifeste, dans les sept langues', () => {
+    for (const entry of entries) {
+      const manifest = current.get(entry.slug);
+      expect({ slug: entry.slug, names: entry.names }).toEqual({ slug: entry.slug, names: manifest?.names });
+      expect(Object.keys(entry.names).sort()).toEqual([...PACK_LANGUAGES].sort());
+    }
+  });
+});
+
+describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
+  it('ses octets sont ceux que le registre grave, et il se dit de CE pack et de CETTE version, édité par Meeshy', () => {
+    for (const entry of entries) {
+      const bytes = readFileSync(join(PACK_ASSETS_DIR, entry.contract.src));
+      expect({ slug: entry.slug, bytes: bytes.length, sha256: digest(bytes) }).toEqual({ slug: entry.slug, bytes: entry.contract.bytes, sha256: entry.contract.sha256 });
+      const manifest = current.get(entry.slug);
+      expect({ pack: manifest?.pack, rev: manifest?.rev, publisher: manifest?.publisher, price: manifest?.price }).toEqual({
+        pack: entry.slug,
+        rev: entry.version,
+        publisher: { slug: 'meeshy', name: 'Meeshy', verified: true, official: true },
+        price: undefined,
+      });
+    }
+  });
+
+  it('chaque pack compte autant d’items que le catalogue d’aujourd’hui, dans son ordre et sous la clé de son ancien nom', () => {
+    for (const pack of STICKER_CATALOGUE_PACKS) {
+      const expected = stickersOf(pack.slug).map((sticker) => sticker.id.slice(sticker.id.indexOf('.') + 1));
+      expect({ pack: pack.slug, keys: itemsOf(pack.slug).map((item) => item.key) }).toEqual({ pack: pack.slug, keys: expected });
+    }
+    expect(Object.fromEntries(MEESHY_STICKER_PACKS.map((pack) => [pack.slug, itemsOf(pack.slug).length]))).toEqual({
+      mee: 100,
+      meo: 100,
+      'mee-et-meo': 64,
+      'meeshy-animes': 62,
+      'meeshy-moqueurs': 478,
+      'meeshy-moqueurs-dessins': 45,
+      'meeshy-fait-main': 985,
+      'meeshy-instants': 390,
+      'meeshy-monde-reel': 402,
+      'mee-meo-nouveau-trait': 83,
+      'meeshy-calendrier': 41,
+      'meeshy-meteo-fetes': 34,
+      'meeshy-lieux': 40,
+      'meeshy-monuments': 36,
+      'meeshy-duos': 36,
+      'meeshy-kawaii': 40,
+      'meeshy-droles': 40,
+      'meeshy-culture': 36,
+      'meeshy-geek': 40,
+      'meeshy-v1': 352,
+    });
+  });
+
+  it('« fait main » tient sous le plafond d’items d’un pack', () => {
+    expect(itemsOf('meeshy-fait-main').length).toBeLessThanOrEqual(STICKER_PACK_REVISION_LIMITS.maxItems);
+  });
+
+  it('chaque item porte le titre de chacune des sept langues, son emoji de repli et le sens du catalogue', () => {
+    for (const pack of STICKER_CATALOGUE_PACKS) {
+      for (const [index, item] of itemsOf(pack.slug).entries()) {
+        const sticker = stickersOf(pack.slug)[index];
+        expect(Object.keys(item.titles).sort()).toEqual([...PACK_LANGUAGES].sort());
+        expect({ key: item.key, fr: item.titles.fr, mood: item.meaning.mood, category: item.meaning.category, keywords: item.meaning.keywords.fr ?? [] }).toEqual({
+          key: item.key,
+          fr: sticker?.t,
+          mood: sticker?.m,
+          category: sticker?.c,
+          keywords: sticker?.k ?? [],
+        });
+        expect(item.alt.trim()).not.toBe('');
+        if (sticker?.e !== undefined) expect(item.alt).toBe(sticker.e);
+        if (sticker?.q !== undefined) expect(item.meaning.moment).toEqual(sticker.q);
+      }
+    }
+  });
+
+  it('chaque catégorie qu’un item nomme est déclarée, libellée dans les sept langues', () => {
+    for (const [slug, manifest] of current) {
+      const declared = new Map(manifest.categories.map((category) => [category.key, category] as const));
+      const named = [...new Set(manifest.items.flatMap((item) => (item.meaning.category === undefined ? [] : [item.meaning.category])))];
+      expect({ slug, declared: [...declared.keys()].sort() }).toEqual({ slug, declared: [...named].sort() });
+      for (const category of declared.values()) expect(Object.keys(category.labels).sort()).toEqual([...PACK_LANGUAGES].sort());
+    }
+  });
+});
+
+describe('les variantes : une pour toutes les langues, et une par langue pour un pack écrit', () => {
+  const written: readonly string[] = STICKER_CATALOGUE_PACKS.filter((pack) => 'drawnIn' in pack).map((pack) => pack.slug);
+
+  it('Moqueurs et Calendrier servent les sept langues, et leur variante « * » est le dessin français', () => {
+    expect(written).toEqual(['meeshy-moqueurs', 'meeshy-calendrier']);
+    for (const slug of written) {
+      for (const item of itemsOf(slug)) {
+        expect({ key: item.key, langs: item.variants.map((variant) => variant.lang) }).toEqual({ key: item.key, langs: [...PACK_LANGUAGES, '*'] });
+        const french = item.variants.find((variant) => variant.lang === 'fr');
+        const any = item.variants.find((variant) => variant.lang === '*');
+        expect({ key: item.key, any: { ...any, lang: 'fr' } }).toEqual({ key: item.key, any: french });
+      }
+    }
+  });
+
+  it('tout autre pack sert une seule variante, pour toutes les langues', () => {
+    for (const [slug, manifest] of current) {
+      if (written.includes(slug)) continue;
+      expect({ slug, alone: manifest.items.filter((item) => item.variants.length !== 1 || item.variants[0]?.lang !== '*').map((item) => item.key) }).toEqual({ slug, alone: [] });
+    }
+  });
+
+  it('chaque variante est l’actif que les index des films (C2a) et des WebP (C1) donnent à son ancienne identité', () => {
+    for (const pack of STICKER_CATALOGUE_PACKS) {
+      for (const [index, item] of itemsOf(pack.slug).entries()) {
+        const sticker = stickersOf(pack.slug)[index];
+        if (sticker === undefined) throw new Error(`${pack.slug} : item ${item.key} sans sticker`);
+        const assets = sources.assets.get(legacyIdentityOf(sticker));
+        for (const variant of item.variants) {
+          const asset = assets?.get(variant.lang === '*' && 'drawnIn' in pack ? 'fr' : variant.lang);
+          expect({ key: item.key, lang: variant.lang, file: stickerAssetFile(variant), sha256: variant.sha256, bytes: variant.bytes }).toEqual({
+            key: item.key,
+            lang: variant.lang,
+            file: asset?.src,
+            sha256: asset?.sha256,
+            bytes: asset?.bytes,
+          });
+        }
+      }
+    }
+  });
+});
+
+describe('chaque actif passe le juge de son format', () => {
+  const variants = [...new Map([...current.values()].flatMap((manifest) => manifest.items.flatMap((item) => item.variants)).map((variant) => [stickerAssetFile(variant), variant] as const)).values()];
+
+  it(
+    'un film est un dotLottie que le profil de publication admet ; un WebP, une image que son juge admet',
+    () => {
+      const refused = variants.flatMap((variant) => {
+        const bytes = readFileSync(join(PACK_ASSETS_DIR, stickerAssetFile(variant)));
+        if (bytes.length !== variant.bytes || digest(bytes) !== variant.sha256) return [`${stickerAssetFile(variant)} : octets`];
+        if (variant.format === 'webp') return judgeStickerWebp(bytes).ok ? [] : [`${stickerAssetFile(variant)} : WebP refusé`];
+        const files = unzipSync(bytes);
+        const film = Object.entries(files).find(([name]) => name.startsWith('animations/'))?.[1];
+        if (film === undefined) return [`${stickerAssetFile(variant)} : aucun film`];
+        const refusals = judgeStickerFilm(JSON.parse(strFromU8(film)) as unknown, { packedBytes: bytes.length, jsonBytes: film.length }, PUBLICATION_STICKER_FILM_BOUNDS);
+        return refusals.length === 0 ? [] : [`${stickerAssetFile(variant)} : ${refusals[0]?.reason}`];
+      });
+      expect(variants.length).toBeGreaterThan(6000);
+      expect(refused).toEqual([]);
+    },
+    120_000,
+  );
+});
+
+describe('les capacités : zones des Instants de Mee, combinaisons des seuls stickers marqués `u`', () => {
+  const meeInstants = sources.core.filter((sticker) => sticker.r === 'mee' && sticker.d !== undefined);
+
+  it('les cent Instants de Mee et de Meo portent leurs zones ; aucun autre item n’en porte', () => {
+    expect(meeInstants).toHaveLength(100);
+    const zoned = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => item.zones.length > 0).map((item) => `${slug}/${item.key}`));
+    expect(zoned.sort()).toEqual(meeInstants.map((sticker) => `${sticker.f}/${sticker.id.slice(sticker.id.indexOf('.') + 1)}`).sort());
+  });
+
+  it('chaque zone loge son texte par défaut et le plus long texte admis, sans déborder la toile', () => {
+    for (const item of [...current.values()].flatMap((manifest) => manifest.items)) {
+      for (const zone of item.zones) {
+        expect({ key: item.key, slot: zone.slot, fits: fitStickerText(zone.defaultText, zone) !== null, inside: zone.box.x + zone.box.width <= 512 && zone.box.y + zone.box.height <= 512 }).toEqual({
+          key: item.key,
+          slot: zone.slot,
+          fits: true,
+          inside: true,
+        });
+      }
+    }
+  });
+
+  it('seuls Animés et Duos se combinent : chaque rôle est un sticker marqué `u` de ce rôle, et chaque sticker marqué entre dans une combinaison', () => {
+    const combining = [...current.entries()].filter(([, manifest]) => manifest.combinations.length > 0).map(([slug]) => slug);
+    expect(combining).toEqual(['meeshy-animes', 'meeshy-duos']);
+    for (const slug of combining) {
+      const marked = stickersOf(slug).filter((sticker) => sticker.u !== undefined);
+      const roles = (current.get(slug)?.combinations ?? []).flatMap((combination) => (['a', 'b', 'fusion'] as const).map((role) => `${combination[role]}:${role}`));
+      expect({ slug, roles: [...roles].sort() }).toEqual({ slug, roles: marked.map((sticker) => `${sticker.id.slice(sticker.id.indexOf('.') + 1)}:${sticker.u?.role}`).sort() });
+    }
+  });
+
+  it('Mee & Meo est un pack normal : aucune combinaison (#23160)', () => {
+    expect(current.get('mee-et-meo')?.combinations).toEqual([]);
+  });
+});
+
+describe('la couverture de chaque pack est un WebP fixe de son premier item', () => {
+  const covers = readJson(COVERS_FILE) as { readonly size: number; readonly covers: Readonly<Record<string, { readonly key: string; readonly source: string; readonly cover: PackAssetRef }>> };
+
+  it('fixe, carrée, sous le plafond d’une image fixe, aux octets que le registre grave', () => {
+    for (const entry of entries) {
+      const bytes = readFileSync(join(PACK_ASSETS_DIR, entry.cover.src));
+      const verdict = judgeStickerWebp(bytes);
+      expect({ slug: entry.slug, src: entry.cover.src.endsWith('.webp'), sha256: digest(bytes), verdict }).toEqual({
+        slug: entry.slug,
+        src: true,
+        sha256: entry.cover.sha256,
+        verdict: { ok: true, image: { width: covers.size, height: covers.size, frames: 1, animated: false } },
+      });
+    }
+  });
+
+  it('elle vient du premier item du pack, de l’actif qu’il sert aujourd’hui à toutes les langues', () => {
+    for (const entry of entries) {
+      const first = itemsOf(entry.slug)[0];
+      const any = first?.variants.find((variant) => variant.lang === '*');
+      expect({ slug: entry.slug, cover: covers.covers[entry.slug] }).toEqual({ slug: entry.slug, cover: { key: first?.key, source: any?.sha256, cover: entry.cover } });
+    }
+  });
+
+  it('downloadBytes est le poids de tout ce que le pack télécharge : manifeste, couverture, actifs', () => {
+    for (const entry of entries) {
+      const files = new Map<string, number>([[entry.contract.src, entry.contract.bytes], [entry.cover.src, entry.cover.bytes]]);
+      itemsOf(entry.slug).forEach((item) => item.variants.forEach((variant) => files.set(stickerAssetFile(variant), variant.bytes)));
+      expect({ slug: entry.slug, story: entry.downloadBytes.story, square: entry.downloadBytes.square }).toEqual({
+        slug: entry.slug,
+        story: [...files.values()].reduce((sum, bytes) => sum + bytes, 0),
+        square: null,
+      });
+    }
+  });
+});
+
+describe('l’image de repos d’un film : le moteur SVG, le canvas quand le SVG ne dessine rien, jamais une image vide', () => {
+  const png = (tag: string) => Buffer.from(tag);
+  const drawn = (engines: readonly string[]) => {
+    const asked: string[] = [];
+    const frame = async (engine: 'svg' | 'canvas') => {
+      asked.push(engine);
+      return png(engine);
+    };
+    const blank = async (image: Buffer) => !engines.includes(image.toString());
+    return { asked, frame, blank };
+  };
+
+  it('le SVG dessine : son image, et le canvas n’est jamais lancé', async () => {
+    const film = drawn(['svg', 'canvas']);
+    expect((await restPoseOf({ frame: film.frame, blank: film.blank, label: 'a.lottie' })).toString()).toBe('svg');
+    expect(film.asked).toEqual(['svg']);
+  });
+
+  it('le SVG ne dessine rien (les moitiés des duos) : l’image du canvas', async () => {
+    const film = drawn(['canvas']);
+    expect((await restPoseOf({ frame: film.frame, blank: film.blank, label: 'a.lottie' })).toString()).toBe('canvas');
+  });
+
+  it('aucun moteur ne dessine : la couverture n’est pas composée, et le refus nomme le film', async () => {
+    const film = drawn([]);
+    await expect(restPoseOf({ frame: film.frame, blank: film.blank, label: 'a.lottie' })).rejects.toThrow('a.lottie');
+  });
+});
+
+describe('la table des anciennes identités (passerelle seulement)', () => {
+  const table = (readJson(LEGACY_IDENTITIES_FILE) as { readonly identities: Readonly<Record<string, { readonly pack: string; readonly key: string }>> }).identities;
+
+  it('nomme chaque sticker d’aujourd’hui sous son ancienne identité, vers un item publié', () => {
+    expect(Object.keys(table)).toHaveLength(sources.core.length);
+    for (const sticker of sources.core) {
+      const target = table[legacyIdentityOf(sticker)];
+      expect({ identity: legacyIdentityOf(sticker), found: itemsOf(target?.pack ?? '').some((item) => item.key === target?.key) }).toEqual({ identity: legacyIdentityOf(sticker), found: true });
+    }
+  });
+
+  it('une identité de Mee s’écrit `mee.<nom>`, une du catalogue `cat.<dossier>.<nom>`', () => {
+    expect(table['mee.meo-salut']).toEqual({ pack: 'meo', key: 'meo-salut' });
+    expect(table['mee.duo-mee-bisou']).toEqual({ pack: 'mee-et-meo', key: 'duo-mee-bisou' });
+    expect(table['mee.instant-canicule']).toEqual({ pack: 'meo', key: 'instant-canicule' });
+    expect(table['cat.animes.duo-calin-a']).toEqual({ pack: 'meeshy-animes', key: 'duo-calin-a' });
+  });
+});
+
+describe('une version ne change jamais : un manifeste qui change monte d’un cran (generate:sticker-packs)', () => {
+  const retitled = (from: StickerPackSources): StickerPackSources => ({
+    ...from,
+    core: from.core.map((sticker, index) => (index === 0 ? { ...sticker, t: `${sticker.t} bis` } : sticker)),
+  });
+
+  it('un titre changé fait la version 2 du seul pack touché, et retient la version 1 avec son manifeste', () => {
+    const regenerated = buildStickerPacks(retitled(sources));
+    const versionOf = (slug: string) => regenerated.registry.find((entry) => entry['slug'] === slug)?.['version'];
+    const before = entries.find((entry) => entry.slug === 'mee') as PackIndexEntry;
+    expect(versionOf('mee')).toBe(2);
+    expect(versionOf('meo')).toBe(1);
+    expect(regenerated.retained).toEqual({ 'mee@1': before.contract });
+  });
+
+  it('régénérée depuis la BASE, une version déjà montée y repart de celle de la base', () => {
+    const base = versioned.map((entry) => (entry['slug'] === 'mee' ? { ...entry, version: 3 } : entry));
+    const regenerated = buildStickerPacks({ ...retitled(sources), baseline: base });
+    expect(regenerated.registry.find((entry) => entry['slug'] === 'mee')?.['version']).toBe(4);
+  });
+
+  it('un pack qui quitte le catalogue garde sa version publiée : elle entre dans retained, depuis le registre comme depuis la base', () => {
+    const departed: StickerRegistryEntry = { slug: 'meeshy-ancien', version: 2, contract: { src: 'aaaaaaaaaaaaaaaa.json', bytes: 10, sha256: 'a'.repeat(64) } };
+    const fromRegistry = buildStickerPacks({ ...sources, registry: [...versioned, departed] });
+    expect(fromRegistry.retained).toEqual({ 'meeshy-ancien@2': departed.contract });
+    expect(fromRegistry.registry.map((entry) => entry['slug'])).not.toContain('meeshy-ancien');
+    const fromBase = buildStickerPacks({ ...sources, baseline: [...versioned, departed] });
+    expect(fromBase.retained).toEqual({ 'meeshy-ancien@2': departed.contract });
+  });
+
+  it('la version courante passe toujours au-dessus d’une version retenue', () => {
+    const regenerated = buildStickerPacks({ ...sources, retained: { 'meo@4': (entries[0] as PackIndexEntry).contract } });
+    expect(regenerated.registry.find((entry) => entry['slug'] === 'meo')?.['version']).toBe(5);
+  });
+});
+
+describe('le cache pré-rempli de Mee, Meo et Mee & Meo (scripts/sync-prefilled-sticker-cache.mjs)', () => {
+  const script = join(REPO_ROOT, 'scripts/sync-prefilled-sticker-cache.mjs');
+  const run = (...args: readonly string[]) => spawnSync(process.execPath, [script, ...args], { cwd: REPO_ROOT, encoding: 'utf8' });
+  const fresh = () => mkdtempSync(join(tmpdir(), 'prefilled-sticker-cache-'));
+
+  it('écrit la forme commune : index.json, manifests/<slug>@<rev>.json et assets/<sha16>.<ext>, et --check la tient pour à jour', () => {
+    const dest = fresh();
+    try {
+      expect(run('--dest', dest).status).toBe(0);
+      const embedded = entries.filter((entry) => entry.origin === 'builtin');
+      expect(readJson(join(dest, 'index.json'))).toEqual({ revisions: embedded.map((entry) => ({ slug: entry.slug, rev: entry.version })) });
+      expect(readdirSync(join(dest, 'manifests')).sort()).toEqual(embedded.map((entry) => `${entry.slug}@${entry.version}.json`).sort());
+      for (const entry of embedded) expect(digest(readFileSync(join(dest, 'manifests', `${entry.slug}@${entry.version}.json`)))).toBe(entry.contract.sha256);
+      const assets = new Set(embedded.flatMap((entry) => itemsOf(entry.slug).flatMap((item) => item.variants.map(stickerAssetFile))));
+      expect(readdirSync(join(dest, 'assets')).sort()).toEqual([...assets].sort());
+      expect(run('--check', '--dest', dest).status).toBe(0);
+    } finally {
+      rmSync(dest, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['un actif altéré', (dest: string) => writeFileSync(join(dest, 'assets', readdirSync(join(dest, 'assets'))[0] ?? 'x'), 'altéré')],
+    ['un manifeste absent', (dest: string) => rmSync(join(dest, 'manifests', readdirSync(join(dest, 'manifests'))[0] ?? 'x'))],
+    ['un actif en trop', (dest: string) => cpSync(join(PACK_ASSETS_DIR, entries[5]?.cover.src ?? ''), join(dest, 'assets', entries[5]?.cover.src ?? 'x'))],
+    ['un index qui ne dit pas les versions', (dest: string) => writeFileSync(join(dest, 'index.json'), '{"revisions":[]}\n')],
+  ])('--check rougit sur un cache désynchronisé : %s', (_label, damage) => {
+    const dest = fresh();
+    try {
+      expect(run('--dest', dest).status).toBe(0);
+      damage(dest);
+      const checked = run('--check', '--dest', dest);
+      expect({ status: checked.status, said: checked.stderr.length > 0 }).toEqual({ status: 1, said: true });
+      expect(run('--dest', dest).status).toBe(0);
+      expect(run('--check', '--dest', dest).status).toBe(0);
+    } finally {
+      rmSync(dest, { recursive: true, force: true });
+    }
+  });
+
+  it('ce qui n’est pas du cache (.DS_Store, une image, un sous-dossier, un texte) n’est ni compté ni effacé', () => {
+    const dest = fresh();
+    try {
+      expect(run('--dest', dest).status).toBe(0);
+      mkdirSync(join(dest, 'assets', 'sous-dossier'));
+      const strangers = ['assets/.DS_Store', 'assets/logo.png', 'assets/sous-dossier/garde.txt', 'manifests/LISEZMOI.md', 'manifests/.DS_Store'];
+      strangers.forEach((path) => writeFileSync(join(dest, path), 'à garder'));
+      expect(run('--check', '--dest', dest).status).toBe(0);
+      expect(run('--dest', dest).status).toBe(0);
+      expect(strangers.filter((path) => !existsSync(join(dest, path)))).toEqual([]);
+    } finally {
+      rmSync(dest, { recursive: true, force: true });
+    }
+  });
+
+  it('un dossier dont l’index.json n’est pas celui d’un cache n’en est pas un : rien ne s’y écrit (sortie 2)', () => {
+    const dest = fresh();
+    try {
+      writeFileSync(join(dest, 'index.json'), '{"name":"autre-outil"}\n');
+      expect(run('--dest', dest).status).toBe(2);
+      expect({ index: readFileSync(join(dest, 'index.json'), 'utf8'), assets: existsSync(join(dest, 'assets')) }).toEqual({ index: '{"name":"autre-outil"}\n', assets: false });
+    } finally {
+      rmSync(dest, { recursive: true, force: true });
+    }
+  });
+
+  it('sans dossier de destination, la commande refuse de deviner (sortie 2)', () => {
+    expect(run('--check').status).toBe(2);
+    expect(existsSync(join(REPO_ROOT, 'index.json'))).toBe(false);
+  });
+});

@@ -10,7 +10,8 @@
  *   - `GET    /sticker-packs/pending`            la file de modération (`canModerateContent`) ;
  *   - `GET    /sticker-packs/:slug`              un pack et ses stickers ;
  *   - `PUT    /sticker-packs/:slug/install`      l'installer ; `DELETE` le retirer ;
- *   - `POST   /sticker-packs/:slug/review`       le publier ou le refuser (`canModerateContent`) ;
+ *   - `POST   /sticker-packs/:slug/review`       le publier ou le refuser (`canModerateContent`) ; approuver
+ *                                                 publie la version suivante du slug (#23143) ;
  *   - `GET    /sticker-packs/:slug/revisions/:rev` le manifeste IMMUABLE d'une version (#23143), public ;
  *   - `GET    /sticker-packs/installed/revisions` les paires (slug, version) des packs installés (#23143).
  *
@@ -41,8 +42,14 @@ import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 import type { UnifiedAuthRequest } from '../middleware/auth';
 import { requirePermission } from '../middleware/authorize';
 import { startupPackIndex, startupStickerPackRevisions, type PackIndex } from '../services/packs/PackIndex';
+import { diskStickerPackAssetStore, diskStickerPackFileReader } from '../services/packs/stickerPackAssets';
 import { StickerPacks } from '../services/stickers/StickerPacks';
-import { installedStickerPackRevisions, type StickerPackRevisions } from '../services/stickers/StickerPackRevisions';
+import {
+  communityStickerPackRevisions,
+  installedStickerPackRevisions,
+  layeredStickerPackRevisions,
+  type StickerPackRevisions,
+} from '../services/stickers/StickerPackRevisions';
 import { STICKER_PACK_SUBMISSION_BUDGET } from '../services/stickers/stickerPackBudget';
 import { computeETag, ifNoneMatchMatches, sendWithValidator } from '../utils/etag';
 import { logError } from '../utils/logger';
@@ -80,6 +87,7 @@ export const STICKER_PACK_ERROR_CODES = {
   TOO_LARGE: 'STICKER_PACK_TOO_LARGE',
   NOT_FOUND: 'STICKER_PACK_NOT_FOUND',
   REVISION_NOT_FOUND: 'STICKER_PACK_REVISION_NOT_FOUND',
+  PUBLICATION_REFUSED: 'STICKER_PACK_PUBLICATION_REFUSED',
 } as const;
 
 /**
@@ -229,10 +237,16 @@ const invalidPackJsonSchema = {
     message: { type: 'string' },
     code: { type: 'string' },
     problems: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, code: { type: 'string' } } } },
-    key: { type: 'string', description: 'STICKER_PACK_FILM_REFUSED : le sticker dont le film est refusé' },
+    reason: {
+      type: 'string',
+      description:
+        'STICKER_PACK_PUBLICATION_REFUSED (#23143) : pourquoi l’approbation n’a rien publié — reserved-slug, slug-owned, ' +
+        'asset-missing, asset-refused, asset-collision, manifest-invalid ; la proposition reste en attente',
+    },
+    key: { type: 'string', description: 'STICKER_PACK_FILM_REFUSED, STICKER_PACK_PUBLICATION_REFUSED : le sticker dont le fichier est refusé' },
     refusals: {
       type: 'array',
-      description: 'STICKER_PACK_FILM_REFUSED : ce que la loi du format refuse dans ce film, et où',
+      description: 'STICKER_PACK_FILM_REFUSED, STICKER_PACK_PUBLICATION_REFUSED : ce que la loi du format, ou le portail des actifs, refuse dans ce fichier, et où',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -431,20 +445,32 @@ async function readSubmission(request: FastifyRequest): Promise<Submission> {
   }
 }
 
+/**
+ * Les versions servies : celles du registre officiel, PUIS celles que les packs de tiers ont publiées en
+ * base (#23143), sous la même interface.
+ */
+const defaultRevisionSources = (fastify: FastifyInstance, index: PackIndex): StickerPackRevisions =>
+  layeredStickerPackRevisions({ shelf: index, official: startupStickerPackRevisions(), community: communityStickerPackRevisions({ prisma: fastify.prisma }) });
+
 export async function stickerPacksRoutes(fastify: FastifyInstance, options: StickerPacksRoutesOptions = {}) {
+  let versions: RevisionSources | undefined;
+  const sources = () => {
+    if (versions === undefined) {
+      const index = options.index ?? startupPackIndex();
+      versions = { index, revisions: options.revisions ?? defaultRevisionSources(fastify, index) };
+    }
+    return versions;
+  };
+  const uploads = process.env.UPLOAD_PATH || '/app/uploads';
   const packs =
     options.packs ??
     new StickerPacks({
       prisma: fastify.prisma,
-      files: diskStickerFileStore(process.env.UPLOAD_PATH || '/app/uploads'),
+      files: diskStickerFileStore(uploads),
       broadcast: packInstallationBroadcaster(fastify),
+      publication: { files: diskStickerPackFileReader(uploads), store: diskStickerPackAssetStore(uploads), official: () => sources().index },
     });
   const requireModerator = requirePermission('canModerateContent');
-  let versions: RevisionSources | undefined;
-  const sources = () => {
-    versions ??= { index: options.index ?? startupPackIndex(), revisions: options.revisions ?? startupStickerPackRevisions() };
-    return versions;
-  };
 
   const guarded = packRouteGuard(fastify, {
     internalErrorMessage: 'Error handling sticker packs',
@@ -638,7 +664,12 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
     {
       onRequest: [fastify.authenticate, requireModerator],
       schema: {
-        description: 'Publie (`approve`) ou refuse (`reject`) un pack en attente, avec un mot facultatif pour son auteur (#9141).',
+        description:
+          'Publie (`approve`) ou refuse (`reject`) un pack en attente, avec un mot facultatif pour son auteur (#9141). ' +
+          'Approuver publie la version N+1 du slug, un manifeste immuable servi par `GET /sticker-packs/:slug/revisions/:rev` : ' +
+          'chaque fichier repasse au portail des actifs et entre dans le magasin adressé (#23143). Si elle ne peut pas être ' +
+          'publiée, 422 STICKER_PACK_PUBLICATION_REFUSED avec sa `reason` (et la `key` du sticker, les `refusals` du portail ' +
+          'ou les `problems` du manifeste), et la proposition reste en attente.',
         tags: ['stickers', 'admin'],
         summary: 'Review a sticker pack',
         params: slugParamsJsonSchema,
@@ -647,15 +678,27 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           required: ['decision'],
           properties: { decision: { type: 'string', enum: ['approve', 'reject'] }, note: { type: 'string', maxLength: STICKER_PACK_LIMITS.maxReviewNoteLength } },
         },
-        response: { 200: envelope(detailJsonSchema), ...ERRORS },
+        response: { 200: envelope(detailJsonSchema), 422: invalidPackJsonSchema, ...ERRORS },
       },
     },
     guarded('[POST /sticker-packs/:slug/review]', async (request: SlugRequest, reply, viewer) => {
       const body = reviewBodySchema.safeParse(request.body);
       if (!body.success) return sendBadRequest(reply, 'Invalid review', { code: 'VALIDATION_ERROR' });
-      const pack = await packs.review(viewer.userId, request.params.slug, body.data.decision, body.data.note ?? null);
-      if (!pack) return sendNotFound(reply, 'No sticker pack awaiting review under this name', { code: STICKER_PACK_ERROR_CODES.NOT_FOUND });
-      return sendSuccess(reply, pack);
+      const outcome = await packs.review(viewer.userId, request.params.slug, body.data.decision, body.data.note ?? null);
+      switch (outcome.kind) {
+        case 'reviewed':
+          return sendSuccess(reply, outcome.pack);
+        case 'absent':
+          return sendNotFound(reply, 'No sticker pack awaiting review under this name', { code: STICKER_PACK_ERROR_CODES.NOT_FOUND });
+        case 'publication-refused':
+          return reply.status(422).send({
+            success: false,
+            error: `Sticker pack not published: ${outcome.refusal.reason}`,
+            message: `Sticker pack not published: ${outcome.refusal.reason}`,
+            code: STICKER_PACK_ERROR_CODES.PUBLICATION_REFUSED,
+            ...outcome.refusal,
+          });
+      }
     }),
   );
 }

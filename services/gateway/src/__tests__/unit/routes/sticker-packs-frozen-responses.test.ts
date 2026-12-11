@@ -24,7 +24,10 @@
  * aucune de ces réponses : ses versions passent par deux routes NOUVELLES
  * (`/:slug/revisions/:rev`, `/installed/revisions`). Le même échange, rejoué
  * avec un registre officiel qui sert des versions — dont une qui porte le slug
- * d'un intégré —, rend le même fichier figé.
+ * d'un intégré —, rend le même fichier figé. Les versions PUBLIÉES des packs
+ * de tiers (#23143), lues en base après le registre officiel, non plus : un
+ * pack de tiers qui a publié deux versions sert la même boutique, le même
+ * détail, les mêmes installés.
  *
  * @jest-environment node
  */
@@ -41,9 +44,16 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 import { stickerPacksRoutes, type StickerPacksRoutesOptions } from '../../../routes/sticker-packs';
 import { buildPackIndex } from '../../../services/packs/PackIndex';
 import { StickerPacks } from '../../../services/stickers/StickerPacks';
-import { officialStickerPackRevisions, readStickerPackRevisionFile } from '../../../services/stickers/StickerPackRevisions';
+import {
+  communityStickerPackRevisions,
+  layeredStickerPackRevisions,
+  officialStickerPackRevisions,
+  readStickerPackRevisionFile,
+  type CommunityStickerPackRevisionsDb,
+} from '../../../services/stickers/StickerPackRevisions';
 import { schemaValidationErrorResponse } from '../../../utils/schema-validation-error';
 import { memoryPrisma } from './sticker-packs.harness';
+import { revisionTable, sha256Hex, type RevisionRow } from '../services/packs/sticker-pack-publication.fakes';
 import { shelve, stickerManifestBytes, stickerRegistryEntry, type MemoryStore } from '../services/packs/sticker-pack-revisions.fixtures';
 
 const FIXTURE = join(__dirname, '__fixtures__', 'sticker-packs-frozen-responses.json');
@@ -66,6 +76,34 @@ function officialRegistry(): OfficialRegistry {
     stickerManifest: (ref) => readStickerPackRevisionFile(store.get(ref.src) ?? null, ref),
   });
   return { index, revisions: officialStickerPackRevisions({ shelf: index, read: async (ref) => store.get(ref.src) ?? null }) };
+}
+
+/** Une version publiée du pack de tiers `chats-de-paris`, telle que la base la garde. */
+const publishedRevision = (rev: number, packId: string): RevisionRow => {
+  const bytes = stickerManifestBytes({ pack: 'chats-de-paris', rev, name: 'Chats de Paris' });
+  return {
+    id: `68d00000000000000000000${rev}`,
+    slug: 'chats-de-paris',
+    rev,
+    packId,
+    submitterId: ALICE,
+    manifestJson: bytes.toString('utf8'),
+    sha256: sha256Hex(bytes),
+    bytes: bytes.length,
+    publishedAt: new Date('2026-12-11T08:00:00.000Z'),
+  };
+};
+
+/** Le registre officiel, PUIS la base : `chats-de-paris`, pack de tiers installé par Alice, a publié deux versions. */
+function officialThenCommunity(): OfficialRegistry {
+  const official = officialRegistry();
+  const table = revisionTable([publishedRevision(1, '68b0000000000000000000e1'), publishedRevision(2, '68b0000000000000000000f1')]);
+  const shelf = official.index;
+  if (shelf === undefined || official.revisions === undefined) throw new Error('registre officiel absent');
+  return {
+    index: shelf,
+    revisions: layeredStickerPackRevisions({ shelf, official: official.revisions, community: communityStickerPackRevisions({ prisma: table as unknown as CommunityStickerPackRevisionsDb }) }),
+  };
 }
 
 async function buildApp(official: OfficialRegistry = {}) {
@@ -200,6 +238,20 @@ describe('/sticker-packs — les réponses servies, figées à l’octet', () =>
     as({ userId: ALICE });
     const pairs = await app.inject({ method: 'GET', url: '/installed/revisions' });
     expect(pairs.json()).toEqual({ success: true, data: { revisions: [{ slug: 'mee', rev: 1 }, { slug: 'coucou', rev: 2 }] } });
+    await app.close();
+  });
+
+  it('reste figé quand la base sert les versions PUBLIÉES d’un pack de tiers, lues après le registre officiel (#23143)', async () => {
+    const actual = await served(officialThenCommunity());
+    const frozen = JSON.parse(readFileSync(FIXTURE, 'utf8')) as typeof actual;
+    expect(Object.keys(actual)).toEqual(Object.keys(frozen));
+    for (const name of Object.keys(frozen)) expect({ name, ...actual[name], body: withoutPublisher(actual[name].body) }).toEqual({ name, ...frozen[name] });
+
+    const { app, as } = await buildApp(officialThenCommunity());
+    as({ userId: ALICE });
+    const pairs = await app.inject({ method: 'GET', url: '/installed/revisions' });
+    expect(pairs.json()).toEqual({ success: true, data: { revisions: [{ slug: 'mee', rev: 1 }, { slug: 'coucou', rev: 2 }, { slug: 'chats-de-paris', rev: 2 }] } });
+    expect((await app.inject({ method: 'GET', url: '/chats-de-paris/revisions/1' })).statusCode).toBe(200);
     await app.close();
   });
 

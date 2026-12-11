@@ -143,6 +143,7 @@ import { meBirthDateRoutes } from './me/birth-date';
 import { meStarredMessagesRoutes } from './me/starred-messages';
 import { meContentsSummaryRoutes } from './me/contents-summary';
 import { meStickersRoutes } from './me/stickers';
+import { stickersRoutes } from './stickers';
 import { gifsRoutes } from './gifs';
 import { clientIntegrationRoutes } from './integrations';
 import { stickerPacksRoutes } from './sticker-packs';
@@ -373,6 +374,10 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // image ou un collage. Montage AUTONOME, même patron que
   // `me-starred-messages` juste au-dessus.
   { name: 'me-stickers', prefix: `${API_PREFIX}/me`, module: meStickersRoutes },
+  // La bibliothèque de stickers PAR RÉFÉRENCE (#23143) — « cette source, l'ai-je
+  // déjà ? », le téléversement unique et l'identifiant opaque qu'un message cite.
+  // `me-stickers` juste au-dessus reste la route des clients d'avant la référence.
+  { name: 'stickers', prefix: `${API_PREFIX}/stickers`, module: stickersRoutes },
   // La recherche de GIF (#22996) — relais KLIPY, la clé reste sur le serveur.
   // DÉPRÉCIÉ par décision du porteur (#22989) : le client cherche chez KLIPY avec
   // la clé que `integrations` lui distribue. Se retire à usage nul (#23011).
