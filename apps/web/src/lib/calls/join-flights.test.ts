@@ -202,3 +202,14 @@ describe('les jointures en vol', () => {
     expect(flights.settle(flights.begin('call-7'), REFUSED, null)).toEqual({ kind: 'current', depart: null });
   });
 });
+
+describe('le départ dû d’une jointure courante perdue (#22437)', () => {
+  test('il garde l’événement choisi au raccroché d’une jointure du même appel encore en vol', () => {
+    const flights = createJoinFlights();
+    const abandoned = flights.begin('call-7');
+    flights.abandon('call:leave');
+    const lost = flights.begin('call-7');
+    expect(flights.settle(lost, NO_ACK, null)).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(abandoned, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:leave' });
+  });
+});
