@@ -516,9 +516,18 @@ const writableSticker = ({ sticker, stickerRevision }: SealedStickerFields): Sea
   return sealed;
 };
 
-/** Le JSON canonique d'un contenu (`E2EEContent.encoded`). Lève sur un contenu hors contrat ; une clé inconnue n'est jamais écrite. */
+/**
+ * Le JSON canonique d'un contenu (`E2EEContent.encoded`). Lève sur un contenu hors contrat ; une clé inconnue
+ * n'est jamais écrite. Un sticker scellé exige son `text` de repli : un lecteur antérieur, qui ignore
+ * `sticker`, n'afficherait sinon qu'une bulle vide (#9223).
+ */
 export function encodeE2EEContent(content: E2EEContentV1): string {
-  return canonicalJson({ ...e2eeContentV1Schema.parse(content), ...writableSticker(content) });
+  const sticker = writableSticker(content);
+  const fields = e2eeContentV1Schema.parse(content);
+  if (sticker.sticker !== undefined && (fields.text ?? '').trim() === '') {
+    throw new TypeError('e2ee content: a sealed sticker carries its fallback text for older readers');
+  }
+  return canonicalJson({ ...fields, ...sticker });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

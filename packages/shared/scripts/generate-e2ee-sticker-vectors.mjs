@@ -153,6 +153,12 @@ const readings = [
     expected: expectedOf({ sticker: PACK_PLAIN, stickerRevision: REVISION }),
   },
   {
+    name: 'integral-double-revision-number-is-an-integer',
+    description: 'Un entier écrit `1.0` reste un entier JSON (comme JSONDecoder pour un `Int`) : la référence se lit, et sa copie l’écrit `3`.',
+    json: plaintextOf(`,"sticker":{"alt":"👋","key":"mee-coucou","kind":"pack","pack":"mee","rev":3.0},"stickerRevision":"${REVISION}"`),
+    expected: expectedOf({ sticker: PACK_PLAIN, stickerRevision: REVISION }),
+  },
+  {
     name: 'revision-without-sticker-is-dropped',
     description: 'Une empreinte seule n’ancre rien.',
     json: plaintextOf(`,"stickerRevision":"${REVISION}"`),
@@ -175,6 +181,8 @@ const refusals = [
   { name: 'invalid-pack', object: { ...base, text: 'x', sticker: { ...PACK_PLAIN, rev: 0 }, stickerRevision: REVISION } },
   { name: 'revision-without-sticker', object: { ...base, text: 'x', stickerRevision: REVISION } },
   { name: 'revision-on-emoji', object: { ...base, text: 'x', sticker: EMOJI, stickerRevision: REVISION } },
+  { name: 'sticker-without-fallback-text', object: { ...base, sticker: EMOJI } },
+  { name: 'sticker-with-blank-fallback-text', object: { ...base, text: '  ', sticker: EMOJI } },
   { name: 'foreign-key-in-sticker', object: { ...base, text: 'x', sticker: { ...PACK_PLAIN, url: 'https://evil.example/x.png' }, stickerRevision: REVISION } },
 ];
 

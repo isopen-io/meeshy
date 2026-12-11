@@ -379,6 +379,35 @@
       }
     },
     {
+      "name": "integral-double-revision-number-is-an-integer",
+      "description": "Un entier écrit `1.0` reste un entier JSON (comme JSONDecoder pour un `Int`) : la référence se lit, et sa copie l’écrit `3`.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjMuMH0sInN0aWNrZXJSZXZpc2lvbiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3.0},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
       "name": "revision-without-sticker-is-dropped",
       "description": "Une empreinte seule n’ancre rien.",
       "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXJSZXZpc2lvbiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgIA==",
@@ -539,6 +568,35 @@
           "key": "1f600"
         },
         "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
+      "name": "sticker-without-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
+      }
+    },
+    {
+      "name": "sticker-with-blank-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "  ",
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
       }
     },
     {
