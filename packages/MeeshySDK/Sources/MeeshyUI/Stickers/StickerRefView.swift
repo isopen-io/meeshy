@@ -6,9 +6,15 @@ import MeeshySDK
 public struct StickerRefLabels: Equatable, Sendable {
     /// « Sticker indisponible » dans la langue du lecteur.
     public let unavailable: String
+    /// « Poser » : le bouton qui valide les textes d'un item à zones.
+    public let pose: String
+    /// « Annuler » : le bouton qui referme la saisie des zones sans rien poser.
+    public let cancel: String
 
-    public init(unavailable: String) {
+    public init(unavailable: String, pose: String = "Poser", cancel: String = "Annuler") {
         self.unavailable = unavailable
+        self.pose = pose
+        self.cancel = cancel
     }
 }
 

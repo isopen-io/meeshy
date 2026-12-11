@@ -90,8 +90,9 @@ extension StickerPickerView {
     /// Mes stickers, les décorations et les familles vivantes, une section
     /// chacune, sous la puce qui les porte.
     @ViewBuilder
-    func familySections(_ familles: [StickerPaletteTab]) -> some View {
-        ForEach(familles) { onglet in
+    func familySections(_ familles: [StickerPaletteTab], showsTemplatesPack: Bool = true) -> some View {
+        let pack = StickerTemplatesPack.replacing(familles, in: revisionShelf)
+        ForEach(StickerTemplatesPack.families(familles, beside: pack)) { onglet in
             Group {
                 if onglet == .place {
                     sectionHeader(symbole: onglet.symbolName, titre: StickerPickerView.tabTitle(onglet)) { placeChips }
@@ -101,6 +102,9 @@ extension StickerPickerView {
             }
             .padding(.top, MeeshySpacing.xl)
             stickerSectionContent(onglet)
+        }
+        if showsTemplatesPack, let pack {
+            templatesPackSection(pack)
         }
     }
 

@@ -165,3 +165,16 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
         return StickerLibraryAccount(userID: userID, bearerToken: token, serverOrigin: origin)
     }
 }
+
+// MARK: - La boutique relit l'étagère (#23147)
+
+extension PackStore where Pack == StickerPack {
+    /// Installe ou retire un pack depuis la boutique ; un geste que la passerelle a confirmé relit l'étagère des
+    /// packs installés : le pack installé y entre, le pack retiré la quitte, sans attendre la prochaine ouverture.
+    /// Un geste refusé (revenu en arrière) ne relit rien.
+    func toggle(_ pack: StickerPack, refreshing shelf: any InstalledStickerShelfProviding) async {
+        await toggle(pack)
+        guard !state.failed else { return }
+        await shelf.refresh()
+    }
+}

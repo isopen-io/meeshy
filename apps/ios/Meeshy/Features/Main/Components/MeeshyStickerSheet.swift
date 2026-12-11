@@ -19,6 +19,8 @@ enum StickerSheetChoice {
     case catalogue(StickerCataloguePick)
     /// Un GIF ou un sticker de KLIPY (#22998), chargé depuis le CDN du fournisseur.
     case gif(KlipyMedia)
+    /// Un sticker choisi PAR SA RÉFÉRENCE (#23147), remis par `StickerSheetDestination.onReference`.
+    case reference(StickerReference)
 }
 
 /// **La seule chose qui distingue une feuille d'une autre** : ce que devient
@@ -251,7 +253,7 @@ struct MeeshyStickerSheet: View {
     private func hostPage(_ page: HostPage) -> some View {
         switch page {
         case .shop:
-            StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
+            StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine, installedShelf: installedShelf)
         case .catalogueCell(let entry, let title, let slots, let side):
             StickerCatalogueCell(entry: entry, title: title, slots: slots, side: side) { destination.onChoice(.catalogue($0)) }
         }
@@ -276,6 +278,8 @@ private struct StickerSheetDetents: ViewModifier {
 struct StickerPackShopScreen: View {
     @ObservedObject var store: StickerPackStore
     var leadsToVitrine = false
+    /// Les packs installés par référence (#23147) : un pack installé ou retiré ici rejoint ou quitte l'étagère.
+    var installedShelf: any InstalledStickerShelfProviding = InstalledStickerShelfStore.shared
 
     @Environment(\.dismiss) private var dismiss
     /// Montée par la vue à plat, la boutique y reçoit la fermeture de la vue entière : partir vers la vitrine
@@ -291,7 +295,7 @@ struct StickerPackShopScreen: View {
             StickerPackShopView(packs: store.state.catalogue,
                                 pending: store.state.pending,
                                 showsFailure: store.state.failed) { pack in
-                Task { await store.toggle(pack) }
+                Task { await store.toggle(pack, refreshing: installedShelf) }
             }
             if leadsToVitrine {
                 vitrineLink

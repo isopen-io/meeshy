@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
@@ -83,6 +84,41 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(received, ["🎉"])
         XCTAssertEqual(picked, 1, "Le choix donne son retour (haptique, interaction).")
         XCTAssertEqual(closed, 0, "Choisir un sticker ne referme pas le tiroir.")
+    }
+
+    /// #23147 — la page du tiroir rebâtit la destination : elle garde ce que devient un sticker choisi PAR SA
+    /// RÉFÉRENCE, sans quoi la scène ne recevrait jamais les packs installés.
+    func test_stickerPage_forwardsTheReferencePick_andGivesItsFeedback() throws {
+        var received: [StickerReference] = []
+        var picked = 0
+        var destination = StickerSheetDestination(diesCut: false) { _ in }
+        destination.onReference = { received.append($0) }
+        let page = ComposerDrawerStickerPage(destination: destination, accentColor: "#6366F1",
+                                             onPicked: { picked += 1 }, onClose: {})
+        let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉")))
+
+        page.servedDestination.onReference?(emoji)
+
+        XCTAssertEqual(received, [emoji])
+        XCTAssertEqual(picked, 1)
+    }
+
+    func test_sceneWiring_posesByReference() throws {
+        var received: [StickerReference] = []
+        let wiring = ComposerAddPanelWiring.scene(pose: { choice in
+            if case .reference(let reference) = choice { received.append(reference) }
+        }, open: { _ in })
+        let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🔥")))
+
+        wiring.stickers?.onReference?(emoji)
+
+        XCTAssertEqual(received, [emoji])
+    }
+
+    func test_stickerPage_withoutReferenceHost_servesNone() {
+        let page = ComposerDrawerStickerPage(destination: StickerSheetDestination(diesCut: true) { _ in },
+                                             accentColor: "#6366F1", onPicked: {}, onClose: {})
+        XCTAssertNil(page.servedDestination.onReference, "une conversation garde l'étagère par référence éteinte")
     }
 
     func test_stickerPage_keepsTheHostFlags_soTheShopLinkFollowsTheHost() {

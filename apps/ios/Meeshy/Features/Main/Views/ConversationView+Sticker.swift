@@ -37,6 +37,10 @@ enum ConversationStickerPayload {
                 return nil
             }
             return pending
+        case .reference:
+            // L'envoi par référence est le lot suivant (#23147, I-send) : aucune conversation ne sert encore
+            // `onReference`, donc aucun choix de cette famille n'arrive ici.
+            return nil
         }
     }
 
