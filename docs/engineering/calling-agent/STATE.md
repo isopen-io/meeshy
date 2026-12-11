@@ -3971,10 +3971,37 @@ socket jusqu'au client.
 2. **#22438** et **#22437**, en commençant par extraire de `engine.ts` le cycle de vie de la jointure.
 3. #22400 (Android, ViewModel détruit pendant la numérotation), #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
 
+## Cycle 119 — 2026-12-11
+
+- **Base** : `origin/dev` @ `445eab2d0`, puis `2f0d69565` fusionnée dans la branche avant la seconde QA. `dev` était rouge sur des jobs sans lien avec les appels (`Tests · shared`, gardes de parité socket ; `Tests · gateway`, `rate-limit-key-route-config-sweep`). « Tests · web » était vert, donc le point 0 du cycle 118 est soldé.
+- **Branche** : `claude/determined-volta-erml8d`. Elle porte le lot et ce journal (aucune autre PR de la routine n'est ouverte).
+- **Objectif** : **#22438**. Sur le web, plusieurs jointures abandonnées du même appel émettent exactement un `call:end`, après tous les accusés de cet appel.
+- **Livré** (seulement `apps/web/src/lib/calls/` ; aucun événement ni aucune charge ne change) :
+  - `ac37a07e1` : extraction du registre des jointures en vol dans `join-flights.ts`. `engine.ts` passe de 1196 à 1187 lignes. Comportement inchangé : la QA a remis `engine.ts` à `445eab2d0` et seuls les nouveaux témoins tombent.
+  - Le registre tient toutes les jointures en attente d'accusé, avec une seule dette de départ par appel. Le départ part au règlement du DERNIER accusé de l'appel, si une jointure abandonnée a été admise (`ok` ou `NO_ACK`), et jamais si une rejointe a abouti ou si l'appel est vivant. Une rejointe refusée après un abandon admis quitte la participation admise.
+  - Un premier correctif (`d25a22c77`, « la nouvelle jointure reprend la dette ») a été rejeté par la QA pour deux régressions : (a) l'ancienne jointure admise et la récente refusée ne donnaient plus aucun départ ; (b) avec des accusés inversés, le départ partait avant le dernier accusé. Les deux sont corrigées et ont leurs témoins (`48b2f7b1d` rouge, `9dcc03c83` vert).
+- **Tests** :
+  - Rouge du témoin initial (`18bddab3e`) : 2 échecs sur 4. Rouge des régressions (`48b2f7b1d`) : 3 échecs sur 10.
+  - Rejoué par l'orchestrateur sur `abb08f52d` : `bun test src/lib/calls src/components/call-` donne `3656 pass, 0 fail` (247 fichiers). `tsc --noEmit` rend 0. Sous bun 1.4.4 seulement ; le verdict sous 1.3.14 se lit sur la CI.
+- **QA** (deux passes `qa-regression`) :
+  - Passe 1 : favorable avec réserves (a) et (b), renvoyées en correction.
+  - Passe 2 : **favorable avec réserves**. 31 mutations ; 5 survivantes non équivalentes (M3, M4, M6, M8, M13) tuées par les témoins `abb08f52d`.
+  - Réserves : la jointure courante en `NO_ACK` sans dette n'est pas quittée, et ce cas rejoint **#22437** (commenté). L'appel redevenu vivant puis la rejointe refusée sont suivis en **#23393**.
+- **Parité de #22196** (enquête en lecture seule) :
+  - **Android, #23376, P1** : `accept()` → `hangUp()` pendant l'accusé de `call:join`. `call:end` part avant l'accusé, et un accusé `Success` tardif appelle `coordinator.startIncoming` sans garde : le micro et la peer connection repartent sur un appel quitté, et rien ne les libère. Lu et confirmé par l'orchestrateur (`CallViewModel.kt:566-593`).
+  - **iOS, #23377** : `endCall` émet `call:end` pendant que l'`emitWithAck(call:join)` de `joinCallRoomReliably` est en vol. Cela crée une course, sans relance du média.
+- **Écart à la routine** : le cinquième sous-agent a servi à la seconde passe de QA. L'intégration (fusion de `dev`, PR, auto-fusion) a donc été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de la PR du cycle 119. La fusionner au vert sur sa tête si l'auto-fusion ne l'a pas fait, puis vérifier que #22438 est fermée.
+1. **#23376** (Android, P1, vie privée) : un témoin `CallViewModelLateJoinAckTest.kt`, jumeau de `CallViewModelLateInitiateAckTest.kt`. Le correctif réutilise la génération de #22195. La preuve passe par `android.yml`.
+2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393, #22400.
+
 ## Cycle 120 — 2026-12-11
 
 - **Base** : `origin/dev` @ `e8ba92211`, puis `36077dd551` fusionnée dans la branche. `dev` est ROUGE sur des jobs sans lien avec les appels (`Tests · shared`, gardes `socket-event-platform-parity-gate` et `swift-socket-payload-shape-gate` ; `Tests · gateway`, tranches 1 et 2). Ce rouge est suivi en #23383 et #23396.
-- **PR #23394 du cycle 119** (#22438, web) : ses seuls jobs rouges sont ces mêmes jobs hérités de `dev` (`Tests · web` est vert sur sa tête `a38ebbe65`). Elle n'est pas fusionnée, puisque la règle est de fusionner au vert.
+- **PR #23394 du cycle 119** (#22438, web) : rouge seulement sur les jobs hérités de `dev` pendant ce cycle (`Tests · web` vert sur sa tête `a38ebbe65`). Fusionnée par le porteur à 21:50 UTC.
 - **Branche** : `claude/determined-volta-opnt41`. Elle porte le lot et ce journal.
 - **Objectif** : **#23376**. Sur Android, raccrocher ou refuser pendant l'attente de l'accusé de `call:join` ne relance plus le micro ni la connexion d'un appel quitté, et n'émet plus `call:end` en course avec `call:join`.
 - **Livré** (seulement `apps/android/feature/calls/` ; aucun événement ni aucune charge ne change) :
@@ -4004,7 +4031,7 @@ socket jusqu'au client.
 
 ### Cycle suivant : par où reprendre
 
-0. `node scripts/ci/dev-verte.mjs`. Dès que les jobs hérités (#23383) sont verts, fusionner **#23394** (cycle 119) puis la PR de ce cycle, chacune au vert sur sa tête. Refusionner `dev` d'abord si elle a avancé. Vérifier que #22438 et #23376 sont fermées.
+0. #23394 est fusionnée. Vérifier que #22438 est fermée. Fusionner la PR de ce cycle (#23418) au vert sur sa tête, en refusionnant `dev` d'abord si elle a avancé. Vérifier que #23376 est fermée.
 1. **#23413** (Android, chiens de garde et double décroché), qui prolonge ce lot.
 2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393 et #22400.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
