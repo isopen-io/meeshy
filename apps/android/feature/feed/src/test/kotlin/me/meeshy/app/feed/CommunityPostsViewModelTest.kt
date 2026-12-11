@@ -116,12 +116,55 @@ class CommunityPostsViewModelTest {
         val cold = viewModel()
         cold.bind("c1")
         assertThat(cold.state.value.failed).isTrue()
+        assertThat(cold.state.value.offline).isFalse()
         assertThat(cold.state.value.showSkeleton).isFalse()
 
         val warm = viewModel(cache(CacheResult.Stale(UserPostsSnapshot(listOf(post("a"))), ageMillis = 1)))
         warm.bind("c1")
         assertThat(warm.state.value.failed).isFalse()
         assertThat(warm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `#22346 sans reseau et sans copie, l'onglet dit hors ligne, pas indisponible`() = runTest {
+        coEvery { repository.getCommunityPostsPage(any(), any(), any()) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "offline"))
+        val vm = viewModel()
+
+        vm.bind("c1")
+
+        assertThat(vm.state.value.offline).isTrue()
+        assertThat(vm.state.value.failed).isFalse()
+        assertThat(vm.state.value.showSkeleton).isFalse()
+    }
+
+    @Test
+    fun `#22346 sans reseau sur une copie peinte, l'onglet ne dit rien`() = runTest {
+        coEvery { repository.getCommunityPostsPage(any(), any(), any()) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "offline"))
+        val vm = viewModel(cache(CacheResult.Stale(UserPostsSnapshot(listOf(post("a"))), ageMillis = 1)))
+
+        vm.bind("c1")
+
+        assertThat(vm.state.value.offline).isFalse()
+        assertThat(vm.state.value.failed).isFalse()
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `#22346 reessayer hors ligne puis refuse passe de hors ligne a indisponible`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returnsMany listOf(
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "offline")),
+            NetworkResult.Failure(ApiError(code = "SERVER_ERROR", message = "boom", httpStatus = 500)),
+        )
+        val vm = viewModel()
+        vm.bind("c1")
+        assertThat(vm.state.value.offline).isTrue()
+
+        vm.retry()
+
+        assertThat(vm.state.value.offline).isFalse()
+        assertThat(vm.state.value.failed).isTrue()
     }
 
     @Test
