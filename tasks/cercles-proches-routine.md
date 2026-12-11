@@ -3209,3 +3209,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h UTC : le fantôme et la perte du rôle d'équipe effacent l'alerte « un Sang s'approche » (#20697)
+
+- Reprise : le run du 2026-12-09 a été coupé avant d'écrire quoi que ce soit. #14469 était pris par une autre session
+  (PR #23340, poussée deux minutes avant) : cédé. #19478 fermée en « non planifiée » : déjà livrée par #19454
+  (`bloodLocationMuted`), puis remplacée par #20361.
+- Lot (passerelle seule, aucun contrat changé) : `retractProximityNoticesVeiledBy` retire l'alerte qui nommait
+  l'émetteur chez chaque lecteur que son fantôme masque désormais (`ownersHidingFrom`, qui épargne le Sang à l'accord au
+  palier) ; branché sur `setLocationGhostAfter` (fantôme global, deux routes) et `updateBloodLocationSettings` (ciblé).
+  Best-effort, après l'écriture. `withdrawSharesTheLinkDoesNotOpen` (perte du rôle d'équipe) retire avant d'écrire.
+- Audit adversarial : non bloquant. Le plafond de 500 candidats se journalise. Course retrait/écriture, bannière à
+  l'échéance et helper unique avec `retractPairNotifications` : #23359.
+- Témoins : `bloodProximityVeilRetraction-20697.test.ts` (6), route du fantôme (1), révocation d'équipe (2).
+  Gates : 135 suites, 1 598 témoins, `tsc` passerelle : verts.
+- Prochain lot : #23359, ou le jalon 2 dès que #19682 / #18351 sont tranchées.
