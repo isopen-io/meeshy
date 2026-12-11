@@ -82,7 +82,7 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -316,6 +316,20 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
 }
 
 /**
+ * Marquer la sonnerie dans le magasin PARTAGÉ, puis relire la pierre tombale (#14469). Les
+ * deux opérations sont strictes : un repli sur la mémoire d'une seule passerelle romprait
+ * l'accord avec un arrêt traité par une autre, donc une panne ne sonne pas.
+ */
+async function ringOrYield(deps: BringDeps, bringId: string): Promise<'ring' | 'stopped' | 'unavailable'> {
+  try {
+    await deps.cache.setStrict(ringingKey(bringId), '1', WINDOW_SECONDS);
+    return (await deps.cache.getStrict(tombstoneKey(bringId))) ? 'stopped' : 'ring';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+/**
  * Envoyer. L'ordre est la garantie :
  *
  * 1. juger ;
@@ -375,18 +389,13 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   const live = (await inFlight(deps, fromUserId, toUserId))?.bringId === state.bringId;
   if (still.ok === false || !live) {
     await withdraw(deps, state, true);
-    return still.ok === false ? still : NOT_FOUND;
+    return still.ok === false ? still : NOT_ALLOWED;
   }
 
-  try {
-    await deps.cache.set(ringingKey(state.bringId), '1', WINDOW_SECONDS);
-  } catch (error) {
+  const verdict = await ringOrYield(deps, state.bringId);
+  if (verdict !== 'ring') {
     await withdraw(deps, state, true).catch(() => undefined);
-    throw error;
-  }
-  if (await deps.cache.get(tombstoneKey(state.bringId))) {
-    await withdraw(deps, state, true);
-    return NOT_ALLOWED;
+    return verdict === 'stopped' ? NOT_ALLOWED : UNAVAILABLE;
   }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
@@ -437,29 +446,46 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
  * AVANT de relire la marque de sonnerie. Marqué ⇒ le Bring a pu sonner, l'arrêt est
  * annoncé à `blockerId` et au destinataire. Sinon il est effacé sans un mot — l'envoi en
  * cours relit la pierre, ne sonne pas, et rend lui-même le décompte. Une pierre qui ne
- * s'écrit pas annonce l'arrêt : mieux vaut un « arrêté » de trop qu'une sonnerie sans fin.
+ * s'écrit pas, ou une marque qui ne se lit pas, annonce l'arrêt : mieux vaut un « arrêté »
+ * de trop qu'une sonnerie sans fin. Pierre et marque passent par le magasin PARTAGÉ (strict).
  */
-async function halt(deps: BringDeps, state: BringState, reason: BringStopReason, blockerId: string): Promise<void> {
+async function mayHaveRung(deps: BringDeps, bringId: string): Promise<boolean> {
   try {
-    await deps.cache.set(tombstoneKey(state.bringId), '1', WINDOW_SECONDS);
+    await deps.cache.setStrict(tombstoneKey(bringId), '1', WINDOW_SECONDS);
+    return (await deps.cache.getStrict(ringingKey(bringId))) !== null;
   } catch {
-    await settle(deps, state, reason, { blockerId });
-    return;
+    return true;
   }
-  if (await deps.cache.get(ringingKey(state.bringId))) {
+}
+
+async function halt(deps: BringDeps, state: BringState, reason: BringStopReason, blockerId: string): Promise<void> {
+  if (await mayHaveRung(deps, state.bringId)) {
     await settle(deps, state, reason, { blockerId });
     return;
   }
   await withdraw(deps, state, false);
 }
 
-/** Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu. */
+/**
+ * Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu.
+ * Une annulation qui précède la sonnerie (l'expéditeur a l'identifiant dès un second appui) passe par la même
+ * pierre tombale : rien ne sonne, et seul celui qui annule l'apprend (#14469).
+ */
 export async function stopBring(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
   const state = parseState(await deps.cache.get(stateKey(bringId)));
   if (!state || (actorId !== state.toUserId && actorId !== state.fromUserId)) return NOT_FOUND;
 
-  await settle(deps, state, actorId === state.toUserId ? 'recipient' : 'sender', 'both');
+  const reason: BringStopReason = actorId === state.toUserId ? 'recipient' : 'sender';
+  if (await mayHaveRung(deps, state.bringId)) {
+    await settle(deps, state, reason, 'both');
+  } else {
+    await withdraw(deps, state, false);
+    const stopped: BringStoppedEventData = {
+      bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
+    };
+    safely(() => deps.io?.to(ROOMS.user(actorId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped));
+  }
   return { ok: true, status: 200, data: { bringId, stopped: true } };
 }
 

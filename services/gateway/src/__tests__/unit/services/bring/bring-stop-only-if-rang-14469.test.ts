@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
-import { sendBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps } from '../../../../services/bring/bringService';
+import { sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps } from '../../../../services/bring/bringService';
 import { memoryBringRecipients } from '../../../../services/bring/bringRecipients';
 import { AUTRE, MOI, NOW, lien } from '../../../helpers/relation-app';
 
@@ -19,23 +19,33 @@ const user = (id: string) => ({
 });
 
 type Hook = (key: string) => Promise<void>;
+type Hooks = { beforeSet?: Hook; afterSet?: Hook; failStrict?: (op: 'get' | 'set', key: string) => boolean };
 
-const memCache = (hooks: { beforeSet?: Hook; afterSet?: Hook }) => {
+const memCache = (hooks: Hooks) => {
   const m = new Map<string, string>();
+  const set = async (k: string, v: string) => {
+    await hooks.beforeSet?.(k);
+    m.set(k, v);
+    await hooks.afterSet?.(k);
+  };
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
-    set: async (k: string, v: string) => {
-      await hooks.beforeSet?.(k);
-      m.set(k, v);
-      await hooks.afterSet?.(k);
+    set,
+    getStrict: async (k: string) => {
+      if (hooks.failStrict?.('get', k)) throw new Error('redis muet');
+      return m.get(k) ?? null;
+    },
+    setStrict: async (k: string, v: string) => {
+      if (hooks.failStrict?.('set', k)) throw new Error('redis muet');
+      await set(k, v);
     },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
   };
 };
 
-function world(hooks: { beforeSet?: Hook; afterSet?: Hook } = {}) {
+function world(hooks: Hooks = {}) {
   const emits: string[] = [];
   const pushes: Array<{ readonly userId: string; readonly kind: string }> = [];
   const released: string[] = [];
@@ -73,8 +83,7 @@ function world(hooks: { beforeSet?: Hook; afterSet?: Hook } = {}) {
   };
   const rings = () => emits.filter((e) => e.endsWith('|bring:ring'));
   const stops = () => emits.filter((e) => e.endsWith('|bring:stopped'));
-  const stopPushes = () => pushes.filter((p) => p.kind !== '' && p.kind !== pushes[0]?.kind);
-  return { deps, emits, pushes, released, blocked, notification, cache, rings, stops, stopPushes };
+  return { deps, emits, pushes, released, blocked, notification, cache, rings, stops };
 }
 
 const isStateWrite = (key: string) => /^bring:[0-9a-f]{24}$/.test(key);
@@ -158,6 +167,90 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
     expect(w.rings()).toEqual([]);
     expect(w.stops()).toEqual([]);
     expect(w.pushes).toEqual([]);
+  });
+
+  it('un arrêt qui tombe ENTRE la marque et la relecture de la pierre : il est annoncé, et rien ne sonne', async () => {
+    let fired = false;
+    const w = world({
+      afterSet: async (key) => {
+        if (fired || !key.startsWith('bring:ringing:')) return;
+        fired = true;
+        w.blocked.bring = true;
+        await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+      },
+    });
+
+    const out = await sendBring(w.deps, MOI, AUTRE);
+
+    expect(fired).toBe(true);
+    expect(out).toMatchObject({ ok: false, status: 403, code: 'BRING_NOT_ALLOWED' });
+    expect(w.rings()).toEqual([]);
+    expect(w.stops()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
+    expect(w.emits.filter((e) => e.startsWith(`${ROOMS.user(MOI)}|`))).toEqual([]);
+    expect(w.released).toHaveLength(1);
+  });
+
+  it('le magasin partagé muet à la pose de la marque : rien ne sonne, 503, décompte rendu', async () => {
+    const w = world({ failStrict: (op, key) => op === 'set' && key.startsWith('bring:ringing:') });
+
+    const out = await sendBring(w.deps, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
+    expect(w.rings()).toEqual([]);
+    expect(w.released).toHaveLength(1);
+  });
+
+  it('le magasin partagé muet à la relecture de la pierre : rien ne sonne, 503', async () => {
+    const w = world({ failStrict: (op, key) => op === 'get' && key.startsWith('bring:stopped:') });
+
+    const out = await sendBring(w.deps, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
+    expect(w.rings()).toEqual([]);
+  });
+
+  it('une pierre tombale qui ne s’écrit pas dans le magasin partagé : l’arrêt est annoncé quand même', async () => {
+    const w = world({ failStrict: (op, key) => op === 'set' && key.startsWith('bring:stopped:') });
+    expect(await sendBring(w.deps, MOI, AUTRE)).toMatchObject({ ok: true, status: 201 });
+
+    w.blocked.bring = true;
+    await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(w.stops()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
+  });
+
+  it('une marque qui ne se lit pas : l’arrêt est annoncé quand même', async () => {
+    const w = world({ failStrict: (op, key) => op === 'get' && key.startsWith('bring:ringing:') });
+    expect(await sendBring(w.deps, MOI, AUTRE)).toMatchObject({ ok: true, status: 201 });
+
+    w.blocked.bring = true;
+    await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(w.stops()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
+  });
+
+  it('l’expéditeur annule AVANT la sonnerie (identifiant tenu d’un second appui) : rien ne sonne, le destinataire n’apprend rien', async () => {
+    let fired = false;
+    let cancelled: unknown;
+    const w = world({
+      beforeSet: async (key) => {
+        if (fired || !key.startsWith('bring:ringing:')) return;
+        fired = true;
+        const again = await sendBring(w.deps, MOI, AUTRE);
+        const bringId = again.ok ? again.data.bringId : '';
+        cancelled = await stopBring(w.deps, MOI, bringId);
+      },
+    });
+
+    const out = await sendBring(w.deps, MOI, AUTRE);
+
+    expect(fired).toBe(true);
+    expect(cancelled).toMatchObject({ ok: true, status: 200 });
+    expect(out).toMatchObject({ ok: false });
+    expect(w.rings()).toEqual([]);
+    expect(w.stops()).toEqual([`${ROOMS.user(MOI)}|bring:stopped`]);
+    expect(w.pushes).toEqual([]);
+    expect(w.released).toHaveLength(1);
   });
 
   it('un Bring qui a SONNÉ puis est bloqué s’arrête toujours chez le destinataire et chez celui qui bloque', async () => {

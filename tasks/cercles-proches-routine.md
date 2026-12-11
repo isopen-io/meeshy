@@ -3209,3 +3209,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 00 UTC : un « Bring arrêté » n'est annoncé que pour un Bring qui a sonné (#14469)
+
+- Reprise : aucune PR de la routine ouverte. #19682, #18351 et #19419 attendent toujours une décision du porteur :
+  lot pris, #14469 (contre-audit du Bring, N4), `lot-libre.mjs` : LIBRE.
+- Constat : `stopBringsOnBlock` (et `stopBringsOnReceptionCut`) lisait l'index de paire posé dès l'envoi et annonçait
+  un arrêt (socket + push) pour un Bring qui n'avait jamais sonné. Quand l'expéditeur bloque, le BLOQUÉ apprenait
+  ainsi qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : marque `bring:ringing:<id>` posée juste avant la sonnerie, puis relecture de la pierre
+  tombale `bring:stopped:<id>` ; un arrêt pose la pierre AVANT de relire la marque (l'un voit toujours l'autre). Sans
+  marque, le Bring est effacé sans un mot et l'envoi, qui voit la pierre, ne sonne pas et rend le décompte.
+  L'annulation de l'expéditeur avant la sonnerie suit le même chemin (seul celui qui annule l'apprend).
+- Audit adversarial : pierre et marque passaient par `set`/`get`, qui se replient en silence sur la mémoire d'UNE
+  passerelle — l'accord entre deux passerelles se perdait sur un accroc Redis. Passées en `setStrict`/`getStrict` :
+  une panne à l'envoi ne sonne pas (503), une panne à l'arrêt annonce l'arrêt. Un Bring dont l'index disparaît
+  pendant l'envoi rend `403 BRING_NOT_ALLOWED` (et non plus 404, qui distinguait un blocage).
+- Clients : iOS (`BringCenter.seen`) et web (`createBringStore.ended`) ignoraient déjà une sonnerie dont l'arrêt est
+  reçu ; rien à changer.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (11). Gates : Bring, relations, blocages, préférences, talkie
+  (154 suites, 1 906 témoins), budgets de taille, promesses détachées et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 (DELETE après un arrêt silencieux,
+  ordre des push sonnerie/arrêt).
