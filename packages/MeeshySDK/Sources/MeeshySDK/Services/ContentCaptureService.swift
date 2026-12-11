@@ -13,6 +13,16 @@ public protocol ContentCaptureSending: Sendable {
 /// muet. Le même `captureId` voyage sur les deux : la passerelle dédoublonne,
 /// un repli après une échéance ne crée rien de plus. Un refus FINAL du socket
 /// (non-participant, budget dépassé…) ne se rejoue pas en REST.
+///
+/// **Et depuis #23402, un repli ne COÛTE rien de plus.** La phrase ci-dessus
+/// était vraie de l'AVIS et fausse du BUDGET : un socket qui avait atteint le
+/// serveur mais dont l'ack s'était perdu avait déjà débité `MESSAGE_CAPTURE`
+/// (6/min, par acteur et par conversation), et le repli débitait une seconde
+/// fois — comme le budget horaire des avis, 30/heure. Ce repli pouvait donc, à
+/// lui seul, faire perdre l'avis qu'il venait réclamer. La passerelle rend
+/// désormais ces jetons sur un rejeu, borné par `MESSAGE_CAPTURE_REPLAY` ; rien
+/// à changer ici, mais ne pas relire la promesse comme si elle avait toujours
+/// porté le budget.
 public final class ContentCaptureService: ContentCaptureSending, Sendable {
     public static let shared = ContentCaptureService()
 
