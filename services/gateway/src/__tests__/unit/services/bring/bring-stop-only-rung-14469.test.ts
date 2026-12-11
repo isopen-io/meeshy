@@ -76,8 +76,8 @@ function world() {
     thresholds: { bring: { perDay: { FRIEND: 1, CLOSE: 3, BLOOD: 30, ATOM: null } } } as never,
     io: { to: (room: string) => ({ emit: (ev: string) => { emits.push(`${room}|${ev}`); } }) } as never,
     push: {
-      sendToUser: async (p: { userId: string; data?: Record<string, unknown> }) => {
-        pushes.push({ userId: p.userId, kind: String(p.data?.type ?? '') });
+      sendToUser: async (p: { userId: string; payload: { data?: Record<string, unknown> } }) => {
+        pushes.push({ userId: p.userId, kind: String(p.payload.data?.type ?? '') });
         return [];
       },
     } as never,
