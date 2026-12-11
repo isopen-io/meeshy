@@ -304,7 +304,7 @@ private fun PrivacyToggle(isPrivate: Boolean, onChange: (Boolean) -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.community_create_privacy_title), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary)
             Text(
-                stringResource(if (isPrivate) R.string.community_create_privacy_private_description else R.string.community_create_privacy_public_description),
+                stringResource(communityPrivacyLabel(isPrivate)),
                 fontSize = 13.sp,
                 color = tokens.textSecondary,
             )
