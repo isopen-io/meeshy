@@ -415,7 +415,7 @@ extension BubbleContent {
     /// mouvement de décoration, ni sticker de bibliothèque. Le film porte tout.
     ///
     /// L'emoji se lit par `MessageSticker.displayedEmoji` (#23147) : la RÉFÉRENCE
-    /// d'abord, résolue par `StickerRefRendering`, le descripteur hérité sinon.
+    /// d'abord (son glyphe quand elle est un emoji), le descripteur hérité sinon.
     static func resolveSticker(
         _ sticker: MessageSticker?,
         attachments: [MeeshyMessageAttachment],

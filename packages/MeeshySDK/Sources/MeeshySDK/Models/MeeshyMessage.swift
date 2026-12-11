@@ -229,6 +229,10 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
 
     public enum MessageType: String, Codable, CaseIterable, Sendable {
         case text, image, file, audio, video, location, poll
+        /// Un sticker PAR RÉFÉRENCE (#23147) : `sticker.ref` porte son adresse, aucune pièce jointe, et
+        /// `content` le texte que l'expéditeur a composé (`stickerMessageText`) — ce que lit un client qui ne
+        /// sait pas encore dessiner la référence.
+        case sticker
 
         /// Le type SERVI (fil, colonne `messageType`) : casse pliée, un type absent ou inconnu vaut `.text`.
         public static func served(_ raw: String?) -> MessageType {
