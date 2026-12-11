@@ -3250,17 +3250,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (`lot-libre.mjs` : LIBRE).
 - Constat : `stopBringsOnBlock` et `stopBringsOnReceptionCut` annonçaient l'arrêt (socket + push) d'un Bring encore
   dans sa phase d'envoi ; quand l'expéditeur bloque, le bloqué apprenait qu'un Bring venait d'être tenté.
-- Lot (passerelle seule) : un ARBITRE `bring:ringing:<id>` pris d'un seul `SETNX`. L'envoi le prend (`ring`) juste
-  avant d'émettre ; un arrêt de blocage ou de coupure efface état et paire puis tente de le prendre (`stop`). Gagné :
-  effacement silencieux, et l'envoi perdant rend le décompte (un seul rendu, toujours par l'envoi). Perdu : le Bring a
-  sonné, l'arrêt s'annonce comme avant. `stopBring` (geste explicite) est inchangé.
-- Audit adversarial : le premier jet (« marque, puis relecture de la paire ») laissait un arrêt lire la marque d'un
-  envoi qui allait se retirer, donc annoncer au bloqué un Bring jamais sonné. Remplacé par l'arbitre atomique, avec
-  le témoin de cet ordre. Résidu connu (préexistant, N = 1 passerelle en production) : sur plusieurs nœuds, l'arrêt
-  peut être publié avant la sonnerie, et APNs/FCM n'ordonnent pas leurs pushes — c'est #22460.
+- Lot (passerelle seule) : la PHASE `bring:phase:<id>`, disputée d'un seul `SETNX` puis RELUE par `getStrict`.
+  L'envoi la réclame (`ringing`) juste avant d'émettre ; tout arrêt (blocage, coupure, et annulation de l'expéditeur)
+  la réclame (`stopped`). Relue `stopped` : le Bring n'a jamais sonné, l'arrêt s'efface en silence et l'envoi perdant
+  rend le décompte puis se rejuge (un refus de blocage ne devient pas un 404 qui le trahirait). Relue `ringing` :
+  l'arrêt s'annonce comme avant. La phase survit à l'arrêt jusqu'à la fin de la fenêtre : c'est la pierre tombale.
+- Réveil de 17 h 13 UTC (reprise de la PR #23348) : les constats des commentaires de 13 h 16 à 13 h 22 soldés. Le
+  premier arbitre se fiait au `true` de `setnx`, qui se replie sur la mémoire du processus pendant un raté de Redis :
+  un Bring bloqué pouvait sonner toute la fenêtre. Désormais une phase illisible ne sonne pas (envoi) et s'annonce
+  (arrêt) ; un second arrêt concurrent relit `stopped` et se tait ; l'annulation de l'expéditeur avant la sonnerie
+  est arbitrée. Un Bring posé par une passerelle d'avant ce lot (sans `arbitrated` dans son état, #9223) s'arrête
+  et s'annonce toujours. Mise en œuvre reprise de la branche jumelle `claude/cercles-14469-bring-arret-sonne`.
 - Sous-lot client de l'issue : déjà tenu. iOS `BringCenter` mémorise tout `bringId` arrêté et ne le fait jamais
   resonner (`BringCenterTests`) ; le web arrête par `bringId` dans `bring-live.ts`.
-- Témoins : `bring-stop-only-rung-14469.test.ts` (6) ; `bring-reception-cut.test.ts` compte désormais les clés hors
-  arbitre. Gates : Bring, talkie, relations (95 suites, 1 135 témoins) et `tsc` passerelle : verts.
+- Témoins : `bring-stop-only-if-rang-14469.test.ts` (11, dont repli mémoire, phase illisible des deux côtés, arrêts
+  concurrents, annulation avant sonnerie, Bring d'avant le déploiement) ; les clés hors phase dans
+  `bring-reception-cut.test.ts`. Gates sur l'arbre fusionné : Bring, talkie, relations (103 suites, 1 218 témoins) et
+  `tsc` passerelle : verts.
+- Reste : la marque évincée sous `volatile-lru` et l'ordre des pushes sur plusieurs nœuds (#23346, #22460).
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 (arrêt silencieux deviné par
   l'annulation de l'expéditeur ou l'ordre des pushes).

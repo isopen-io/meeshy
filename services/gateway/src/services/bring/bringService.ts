@@ -82,7 +82,7 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -117,17 +117,26 @@ type BringState = {
   readonly expiresAt: string;
   readonly quotaKey: string;
   readonly perDay: number | null;
+  /**
+   * Posé par un envoi qui dispute la PHASE (#14469). Un Bring posé par une passerelle d'avant ce lot
+   * (déploiement progressif, #9223) ne l'a pas : il a pu sonner sans phase, et son arrêt s'annonce
+   * toujours — prendre la pierre tombale le ferait taire alors que le téléphone sonne.
+   */
+  readonly arbitrated?: true;
 };
 
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
 /**
- * L'ARBITRE entre la sonnerie et un arrêt de blocage ou de coupure (#14469), pris d'un seul
- * `SETNX` : `ring` posé par l'envoi juste avant d'émettre, `stop` posé par l'arrêt. Qui le
- * prend décide ; l'autre s'incline — l'envoi ne sonne pas, ou l'arrêt s'annonce.
+ * La PHASE d'un Bring (#14469) : posée d'un seul `SETNX`, que l'envoi (« ringing ») et
+ * l'arrêt (« stopped ») se disputent. Celui qui la pose décide : l'envoi sonne, ou
+ * l'arrêt efface en silence un Bring qui n'a jamais sonné. Elle survit à l'arrêt
+ * jusqu'à la fin de la fenêtre : c'est la pierre tombale que l'envoi relit.
  */
-const ringingKey = (bringId: string) => `bring:ringing:${bringId}`;
+const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
+const RINGING = 'ringing';
+const STOPPED = 'stopped';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -313,7 +322,6 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
   if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  await deps.cache.del(ringingKey(state.bringId));
   if (counted && state.perDay !== null) await deps.quota.release(state.perDay, state.quotaKey);
 }
 
@@ -327,8 +335,8 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. prendre l'arbitre (`ring`) : un arrêt qui l'a pris avant a éteint le Bring EN
- *    SILENCE (#14469), et il ne sonne plus — le décompte est rendu ;
+ * 6. réclamer la PHASE (#14469) : un arrêt qui l'a réclamée avant a effacé le Bring en
+ *    silence, donc rien ne sonne ; sinon aucun arrêt ne peut plus être silencieux ;
  * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
@@ -345,6 +353,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     expiresAt: new Date(now.getTime() + BRING_RING_WINDOW_MS).toISOString(),
     quotaKey: quotaKeyOf(fromUserId, toUserId, day),
     perDay: judged.perDay,
+    arbitrated: true,
   };
 
   if (!(await deps.cache.setnx(pairKey(fromUserId, toUserId), JSON.stringify(state), WINDOW_SECONDS))) {
@@ -379,16 +388,10 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return still.ok === false ? still : NOT_FOUND;
   }
 
-  let rings: boolean;
-  try {
-    rings = await deps.cache.setnx(ringingKey(state.bringId), 'ring', WINDOW_SECONDS);
-  } catch (error) {
-    await withdraw(deps, state, true).catch(() => undefined);
-    throw error;
-  }
-  if (!rings) {
+  if (!(await claimRinging(deps, state.bringId))) {
     await withdraw(deps, state, true);
-    return NOT_FOUND;
+    const again = await judge(deps, fromUserId, toUserId);
+    return again.ok === false ? again : NOT_FOUND;
   }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
@@ -419,19 +422,50 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
 }
 
 /**
+ * La phase qui DÉCIDE, relue par `getStrict` après le `SETNX` : pendant un raté de Redis, `setnx` se replie sur
+ * la mémoire de ce processus et rend « pris » sans rien savoir de ce que Redis porte. Seule une relecture stricte
+ * dit qui a gagné, et une relecture impossible LÈVE.
+ */
+async function phaseAfterClaim(deps: BringDeps, bringId: string, claim: typeof RINGING | typeof STOPPED): Promise<string | null> {
+  await deps.cache.setnx(phaseKey(bringId), claim, WINDOW_SECONDS);
+  return deps.cache.getStrict(phaseKey(bringId));
+}
+
+/** L'envoi réclame la sonnerie ; une phase illisible ne sonne pas (fail-closed, le décompte est rendu). */
+async function claimRinging(deps: BringDeps, bringId: string): Promise<boolean> {
+  try {
+    return (await phaseAfterClaim(deps, bringId, RINGING)) === RINGING;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * L'arrêt réclame le silence : vrai ⇒ le Bring n'a jamais sonné et ne sonnera plus — que cet arrêt ait posé la
+ * pierre tombale ou qu'un arrêt CONCURRENT l'ait posée avant lui. Une phase illisible compte comme « a sonné » :
+ * arrêter un téléphone qui sonne passe avant le silence d'un arrêt dont le Bring n'aurait pas sonné.
+ */
+async function claimSilentStop(deps: BringDeps, bringId: string): Promise<boolean> {
+  try {
+    return (await phaseAfterClaim(deps, bringId, STOPPED)) === STOPPED;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué
- * n'est jamais prévenu. Un arrêt de blocage ou de coupure n'est ANNONCÉ que si le Bring a
- * sonné (#14469) : il tente de prendre l'arbitre (`stop`). S'il le prend, l'envoi n'a pas
- * encore sonné et ne sonnera plus — effacement silencieux, et le décompte reste à l'envoi,
- * qui le rend en perdant l'arbitre. S'il le perd, le Bring a sonné et l'arrêt s'annonce.
+ * n'est jamais prévenu. Un Bring qui n'a pas encore SONNÉ (#14469) s'efface sans rien
+ * annoncer à personne : sinon un blocage posé pendant l'envoi apprendrait au bloqué qu'un
+ * Bring venait d'être tenté.
  */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+  const neverRang = state.arbitrated === true && (await claimSilentStop(deps, state.bringId));
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  if (audience !== 'both' && (await deps.cache.setnx(ringingKey(state.bringId), 'stop', WINDOW_SECONDS))) return;
-  await deps.cache.del(ringingKey(state.bringId));
+  if (neverRang) return;
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
