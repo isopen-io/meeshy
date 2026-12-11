@@ -20,6 +20,7 @@ extension ConversationView {
     /// La porte de la barre du haut ET l'onglet Stickers du tiroir : le choix part aussitôt en message (retour porteur 27), une référence sans image (#23147).
     func sendStickerChoice(_ choice: StickerSheetChoice) {
         guard case .reference(let pick) = choice else { return ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) } }
+        ConversationStickerCatalogue.armReply(ofReference: pick.reference, in: &composerState, viewModel: viewModel, authority: menuAuthority)
         StickerSendRoute.dispatch(pick.reference, route: outgoingReplyRoute, composer: &composerState, viewModel: viewModel) { FeedbackToastManager.shared.showError($0) }
     }
 
@@ -79,5 +80,17 @@ enum ConversationStickerDestination {
     nonisolated static func serverMayKeepStickers(encryptionMode: String??) -> Bool {
         guard case .some(let mode) = encryptionMode else { return false }
         return mode == nil || mode == "server" || mode == "hybrid"
+    }
+}
+
+extension StickerSheetDestination {
+    /// La même destination, sans la référence quand cet appareil sait la conversation chiffrée (`sealed`, la mémoire
+    /// « vue e2ee reste e2ee » du fil, #23147) : la feuille du haut et l'onglet du tiroir tranchent par la même loi,
+    /// `ConversationStickerDestination.receivesReferences`.
+    func refusingReferences(sealed: Bool) -> StickerSheetDestination {
+        guard sealed else { return self }
+        var served = self
+        served.onReference = nil
+        return served
     }
 }

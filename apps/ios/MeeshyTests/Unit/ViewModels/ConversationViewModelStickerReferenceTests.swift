@@ -129,21 +129,41 @@ final class ConversationViewModelStickerReferenceTests: XCTestCase {
 
     // MARK: - Refus définitif : retour arrière
 
-    func test_send_refusedByTheGateway_withdrawsTheBubble_withoutReplay() async throws {
-        let refusal = MeeshyError.server(statusCode: 400, message: "Ce sticker n’existe pas dans la version de pack citée")
+    func test_send_refusedWithAStickerCode_withdrawsTheBubble_withoutReplay() async throws {
+        let refusal = MeeshyError.rejected(APIRejection(statusCode: 400, code: "STICKER_PACK_ITEM_UNKNOWN",
+                                                        message: "Ce sticker n’existe pas dans la version de pack citée"))
         let fx = try await makeFixture(restSendFailure: refusal)
         let sticker = MessageSticker.byReference(try Self.packRef())
 
         let result = await fx.sut.send(outgoing(sticker))
 
         guard case .failure(.stickerReferenceRefused) = result else {
-            return XCTFail("un refus de la référence est définitif, reçu \(result)")
+            return XCTFail("un refus codé de la référence est définitif, reçu \(result)")
         }
         XCTAssertEqual(fx.messageSocket.sendViaSocketFallbackCallCount, 0, "aucun repli socket ne rejoue le refus")
         let queued = await fx.offlineQueue.enqueuedItems
         XCTAssertTrue(queued.isEmpty, "aucune file ne rejoue le refus")
         let withdrawn = await MessageStoreObservationHelper.awaitCondition { fx.sut.messages.isEmpty }
         XCTAssertTrue(withdrawn, "la bulle optimiste est retirée")
+    }
+
+    /// Un 400 SANS code est ce que la passerelle rend pour toute erreur de `handleMessage`, passagère comprise :
+    /// le sticker n'est pas perdu, l'envoi suit le chemin normal (repli socket, puis file).
+    func test_send_refusedWithoutCode_keepsTheBubble_andQueuesItForRetry() async throws {
+        let refusal = MeeshyError.server(statusCode: 400, message: "Erreur lors de l'envoi du message")
+        let fx = try await makeFixture(restSendFailure: refusal)
+        let sticker = MessageSticker.byReference(try Self.packRef())
+
+        let result = await fx.sut.send(outgoing(sticker))
+
+        if case .failure(.stickerReferenceRefused) = result {
+            return XCTFail("un 400 sans code n'est pas un refus de la référence")
+        }
+        let queued = await fx.offlineQueue.enqueuedItems
+        XCTAssertEqual(queued.count, 1, "la file rejouera l'envoi")
+        XCTAssertEqual(queued.first?.sticker?.ref, try Self.packRef())
+        let kept = await MessageStoreObservationHelper.awaitCondition { fx.sut.messages.first?.sticker?.ref != nil }
+        XCTAssertTrue(kept, "la bulle reste")
     }
 
     // MARK: - La porte de la conversation

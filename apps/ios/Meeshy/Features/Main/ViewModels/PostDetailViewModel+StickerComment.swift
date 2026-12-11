@@ -17,6 +17,8 @@ extension PostDetailViewModel {
         let parentId = replyingTo.map { $0.parentId ?? $0.id }
         replyingTo = nil
         let cmid = ClientMutationId.generate()
+        // Comme `sendReply` : une réponse déplie son fil, et le retour arrière le replie s'il était fermé.
+        let wasExpanded = parentId.map { expandedThreads.contains($0) } ?? true
         var row = FeedComment.optimistic(id: cmid, by: author, content: "", parentId: parentId,
                                          effectFlags: nil, originalLanguage: originalLanguage)
         row.stickerRef = reference
@@ -29,13 +31,20 @@ extension PostDetailViewModel {
         do {
             try await offlineQueue.enqueueComment(payload, ownerId: CommentPublisher.currentAccountId())
             observeOutcome(cmid: cmid, rollback: { [weak self] in
-                self?.withdrawOptimisticComment(cmid, parentId: parentId)
+                self?.withdrawStickerComment(cmid, parentId: parentId, wasExpanded: wasExpanded)
             }, toast: String(localized: "feed.comment.sendError", defaultValue: "Impossible d'envoyer le commentaire", bundle: .main))
             return true
         } catch {
-            withdrawOptimisticComment(cmid, parentId: parentId)
+            withdrawStickerComment(cmid, parentId: parentId, wasExpanded: wasExpanded)
             showSendError()
             return false
         }
+    }
+
+    /// Le retour arrière de `sendReply`, ligne et fil : la ligne optimiste part (et le total avec elle), le fil
+    /// d'une réponse se replie s'il était fermé avant l'envoi.
+    private func withdrawStickerComment(_ cmid: String, parentId: String?, wasExpanded: Bool) {
+        withdrawOptimisticComment(cmid, parentId: parentId)
+        if let parentId, !wasExpanded { expandedThreads.remove(parentId) }
     }
 }

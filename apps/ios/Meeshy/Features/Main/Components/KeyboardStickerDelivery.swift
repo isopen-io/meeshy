@@ -10,8 +10,10 @@ import MeeshyUI
 /// rien n'est rangé — destination qui ne l'autorise pas (chiffrée, vue chiffrée, inconnue), compte absent,
 /// réseau coupé —, il part comme l'image d'hier (`.library`), sans second essai de rangement.
 ///
-/// Une destination sans `onReference` (une scène, un commentaire d'hier) garde l'ordre d'hier : l'image d'abord,
-/// puis le rangement si la destination l'autorise.
+/// Une destination sans `onReference` — une conversation chiffrée ou de mode inconnu, un commentaire hors du
+/// détail d'un post — garde l'ordre d'hier : l'image d'abord, puis le rangement si la destination l'autorise.
+/// Une destination qui reçoit les références sans autoriser le serveur (un commentaire : `mayKeepInServerLibrary`
+/// reste `false`) part aussi en image.
 enum KeyboardStickerDelivery {
     /// `register` range le sticker si la destination l'autorise, et rend sa référence ou `nil`.
     static func deliver(_ item: StoryStickerLibraryItem, to destination: StickerSheetDestination,

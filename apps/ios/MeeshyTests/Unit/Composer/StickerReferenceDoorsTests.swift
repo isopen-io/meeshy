@@ -49,6 +49,22 @@ final class StickerReferenceDoorsTests: XCTestCase {
                        "une conversation que cet appareil a VUE chiffrée reste chiffrée")
     }
 
+    /// Le tiroir et la feuille tranchent par la MÊME loi : une conversation que cet appareil a vue chiffrée
+    /// retire la référence au tiroir aussi.
+    func test_conversationDrawer_seenEncryptedByThisDevice_refusesReferences() {
+        let plain = ConversationStickerDestination.drawer(offersVisualMedia: true, conversationId: "c1", encryptionMode: .some(nil)) { _ in }
+
+        XCTAssertNil(plain?.refusingReferences(sealed: true).onReference)
+        XCTAssertNotNil(plain?.refusingReferences(sealed: false).onReference)
+    }
+
+    /// Un complément de pack choisi par sa référence se lit par l'identité qu'il porte dans la table d'hier.
+    func test_completedTemplateId_ofAPackReference_isItsLegacyIdentity() throws {
+        XCTAssertEqual(ConversationStickerCatalogue.completedTemplateId(of: try pick().reference), "pack.mee.salut")
+        let user = StickerReference.user(try userRef())
+        XCTAssertNil(ConversationStickerCatalogue.completedTemplateId(of: user), "un sticker de bibliothèque ne complète rien")
+    }
+
     func test_conversationSheet_receivesReferencesOnlyWhenAsked() {
         XCTAssertNil(ConversationStickerDestination.make { _ in }.onReference)
         XCTAssertNotNil(ConversationStickerDestination.make(receivesReferences: true) { _ in }.onReference)
