@@ -1,3 +1,5 @@
+import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
 export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
 export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };
@@ -13,7 +15,8 @@ export type JoinFlights = {
   readonly settle: (ticket: number, ack: JoinAckOutcome, liveCallId: string | null) => JoinSettlement;
 };
 
-const admitted = (ack: JoinAckOutcome): boolean => ack.ok || ack.code === 'NO_ACK';
+const lost = (ack: JoinAckOutcome): boolean => !ack.ok && ack.code === 'NO_ACK';
+const admitted = (ack: JoinAckOutcome): boolean => ack.ok || lost(ack);
 
 export const createJoinFlights = (): JoinFlights => {
   let next = 0;
@@ -48,6 +51,7 @@ export const createJoinFlights = (): JoinFlights => {
 
   const record = (flight: Flight, isCurrent: boolean, ack: JoinAckOutcome): Due | null => {
     const due = dueOf(flight.callId);
+    if (isCurrent && lost(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
     if (due === null) return null;
     return { ...due, admitted: due.admitted || (flight.abandoned && admitted(ack)), rejoined: due.rejoined || (isCurrent && ack.ok) };
   };
