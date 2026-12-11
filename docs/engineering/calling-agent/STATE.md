@@ -3970,3 +3970,41 @@ socket jusqu'au client.
 1. Faire la parité iOS et Android de #22196 (raccroché avant l'accusé de `call:join`), après lecture de `CallOutgoingDial.swift` et de `CallViewModel.kt`. Ouvrir une issue par plateforme où le défaut est vrai.
 2. **#22438** et **#22437**, en commençant par extraire de `engine.ts` le cycle de vie de la jointure.
 3. #22400 (Android, ViewModel détruit pendant la numérotation), #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 120 — 2026-12-11
+
+- **Base** : `origin/dev` @ `e8ba92211`, puis `36077dd551` fusionnée dans la branche. `dev` est ROUGE sur des jobs sans lien avec les appels (`Tests · shared`, gardes `socket-event-platform-parity-gate` et `swift-socket-payload-shape-gate` ; `Tests · gateway`, tranches 1 et 2). Ce rouge est suivi en #23383 et #23396.
+- **PR #23394 du cycle 119** (#22438, web) : ses seuls jobs rouges sont ces mêmes jobs hérités de `dev` (`Tests · web` est vert sur sa tête `a38ebbe65`). Elle n'est pas fusionnée, puisque la règle est de fusionner au vert.
+- **Branche** : `claude/determined-volta-opnt41`. Elle porte le lot et ce journal.
+- **Objectif** : **#23376**. Sur Android, raccrocher ou refuser pendant l'attente de l'accusé de `call:join` ne relance plus le micro ni la connexion d'un appel quitté, et n'émet plus `call:end` en course avec `call:join`.
+- **Livré** (seulement `apps/android/feature/calls/` ; aucun événement ni aucune charge ne change) :
+  - `CallJoinFlight.kt` (nouveau) : un vol par décroché, qui porte `callId`, la génération et la fin due. Seule la première raison compte.
+  - `CallViewModel.kt` (998 lignes) :
+    - `hangUp` et `decline` passent par `endOnWire`. Tant que le `call:join` de l'appel attend son accusé, la fin devient une dette au lieu d'être émise.
+    - À l'accusé, si une dette existe, si la génération a changé ou si l'appel n'est plus actif, `settleLateJoin` ne lance ni `startIncoming`, ni l'annonce caméra, ni le mute, ni TURN. La fin due part alors une seule fois, sauf refus codé de la passerelle.
+    - `onCleared` émet les dettes en attente, pour qu'elles ne soient pas perdues.
+- **Tests** (preuve par `android.yml` seulement, sans Gradle dans le conteneur) :
+  - **Premier rouge** : run 48844155623 sur `937279b87` (branche jetable `-red`), « 1627 tests completed, 4 failed », tous dans `CallViewModelLateJoinAckTest`. Le run 48838241249 sur `0bd90279e` ne compte pas : c'était une erreur de compilation.
+  - **Premier vert** : run 48844049078 sur `de97cbe12`.
+  - **Témoins QA** : `6b101b224` (4 tests). Vert sur le lot (48852356446). Sur `dev` nu sans correctif, « 1631 tests completed, 8 failed » (48852538290).
+  - **Réserves** : rouge `48b0ee025`, run 48861647299, « 1634 tests completed, 3 failed », les trois nouveaux témoins. Vert `327f346f1`, run 48861722926 : success à l'attempt 2. L'attempt 1 avait rendu 949 échecs `MavenArtifactFetcher` (Robolectric n'avait pas pu télécharger son jar, panne réseau de la CI), aucun dans les témoins d'appel.
+  - La fusion de `dev` @ `36077dd551` ne change que `CHANGELOG.md`.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 13 mutations jouées à la main : 6 survivaient, et 5 d'entre elles sont tuées par ses témoins. M8 (`sameFlight` toujours vrai) n'a plus d'objet : la liste de vols l'a remplacée.
+  - Trois réserves, corrigées dans le lot :
+    1. la fin due était perdue si le ViewModel était détruit pendant l'attente (régression du lot) ;
+    2. la dette était écrasée par un décroché suivant ;
+    3. une seconde fin locale écrasait la raison `rejected`.
+- **Écart de parité volontaire** : Android émet la fin due sur tout échec sans code (`NO_ACK`, socket absente, accusé illisible), alors que le web ne l'émet que sur `ok` ou `NO_ACK`. Côté passerelle, un `call:end` répété est sans effet (`NOT_A_PARTICIPANT`).
+- **Hors lot** : **#23413**.
+  - Les chiens de garde (`CallWatchdogsController`, `CallReliabilityMonitor`, `CallErrorController`) émettent `call:end` sans passer par la dette.
+  - `decline()` après `accept()` laisse l'automate en Connecting, et `accept()` n'a pas de garde d'état. Avec accept → decline → accept, l'accusé du second décroché peut ouvrir le média d'un appel refusé.
+- **Ménage** : les branches distantes `claude/determined-volta-opnt41-red`, `claude/determined-volta-opnt41-red2`, `qa/23376-temoin-sans-correctif` et `qa/23376-arbre-fusionne` sont à supprimer. Le proxy refuse la suppression (403).
+- **Coût** : 3 sous-agents (APPEL, QA, relance APPEL). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. `node scripts/ci/dev-verte.mjs`. Dès que les jobs hérités (#23383) sont verts, fusionner **#23394** (cycle 119) puis la PR de ce cycle, chacune au vert sur sa tête. Refusionner `dev` d'abord si elle a avancé. Vérifier que #22438 et #23376 sont fermées.
+1. **#23413** (Android, chiens de garde et double décroché), qui prolonge ce lot.
+2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393 et #22400.
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
