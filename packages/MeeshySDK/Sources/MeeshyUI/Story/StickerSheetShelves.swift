@@ -79,12 +79,12 @@ public struct StickerCatalogueShelf {
     public let moodTitle: (String) -> String
     /// Les identifiants de cases (`StickerShelfItem.id`) que le SENS de la requête appelle, Mee compris (#22958).
     public let search: (String) -> Set<String>
-    /// La case d'une entrée ; les emplacements de sa plaque quand elle est un Instant (#23220).
-    public let cell: (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView
+    /// La case d'une entrée, à la taille de la grille. Un dessin du catalogue ne porte plus de plaque (#23432).
+    public let cell: (StickerCatalogueEntry, CGFloat) -> AnyView
 
     public init(entries: [StickerCatalogueEntry], moodOrder: [String], completing: [String] = [],
                 moodTitle: @escaping (String) -> String, search: @escaping (String) -> Set<String>,
-                cell: @escaping (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView) {
+                cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView) {
         self.entries = entries
         self.moodOrder = moodOrder
         self.completing = completing

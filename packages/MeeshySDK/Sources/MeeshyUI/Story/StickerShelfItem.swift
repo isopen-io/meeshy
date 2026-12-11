@@ -5,10 +5,12 @@ import MeeshySDK
 
 /// **Un élément affichable de la vue Stickers**, quelle que soit sa source :
 /// Mee, Meo et Mee & Meo, les Instants de Mee, le catalogue Meeshy, un pack
-/// tiers installé, Mes stickers. Chacun a UN type — la puce qui le montre.
+/// tiers installé, Mes stickers, et les Instants vivants qui écrivent leur
+/// donnée dans leur dessin (#23432). Chacun a UN type — la puce qui le montre.
 nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     case mee(MeeSticker)
     case meeInstant(MeeInstant)
+    case vivant(StickerVivant)
     case catalogue(StickerCatalogueEntry)
     case pack(slug: String, item: StickerPackItem)
     case library(StoryStickerLibraryItem)
@@ -17,6 +19,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         switch self {
         case .mee(let sticker): "mee:\(sticker.id)"
         case .meeInstant(let instant): "instant:\(instant.id)"
+        case .vivant(let vivant): "vivant:\(vivant.id)"
         case .catalogue(let entry): "cat:\(entry.id)"
         case .pack(let slug, let item): "pack:\(slug)/\(item.key)"
         case .library(let item): "library:\(item.id)"
@@ -26,7 +29,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     public var kind: StickerKind {
         switch self {
         case .mee: .normal
-        case .meeInstant: .instant
+        case .meeInstant, .vivant: .instant
         case .catalogue(let entry): entry.stickerKind
         case .pack(_, let item): item.stickerKind
         case .library: .normal
@@ -57,7 +60,7 @@ nonisolated public struct StickerShelfMoods: Sendable {
         case .catalogue(let entry): entry.mood
         case .mee(let sticker): moodByTemplateID[sticker.templateId]
         case .meeInstant(let instant): moodByTemplateID[instant.templateId]
-        case .pack, .library: nil
+        case .vivant, .pack, .library: nil
         }
     }
 

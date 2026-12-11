@@ -14,6 +14,8 @@ enum StickerSheetChoice {
     case locationTemplate(SharedPlace, StickerTemplate)
     case mee(MeeSticker)
     case instant(MeeInstant, slots: [MeeSlot: String])
+    /// Un Instant vivant (#23432), et ce qu'il écrit — le fuseau de l'auteur compris pour une horloge.
+    case vivant(StickerVivant, slots: [String: String])
     case packItem(StickerPack, StickerPackItem)
     /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
     case catalogue(StickerCataloguePick)
@@ -111,6 +113,7 @@ struct MeeshyStickerSheet: View {
             .stickerSheetDieCut(destination.diesCut)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1)) }
+            .stickerVivantsProvided { choose(.vivant($0, slots: $1)) }
             // Le complément d'une moitié de créateur attend dans SON pack (#22861) : la feuille s'y ouvre.
             .stickerPackShelfProvided(StickerPackShelf(
                 installed: packs.installed,
@@ -121,8 +124,8 @@ struct MeeshyStickerSheet: View {
             // Le catalogue Meeshy (#22810), rangé par la vue sous ses puces et ses humeurs (#23116) ; ses
             // compléments de la moitié qui attend ouvrent la vue sur Duo.
             .stickerCatalogueShelfProvided(catalogue.source.map { source in
-                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, slots, side in
-                    erased(.catalogueCell(entry, title: source.title(of: entry), slots: slots, side: side))
+                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, side in
+                    erased(.catalogueCell(entry, title: source.title(of: entry), side: side))
                 }
             })
             .stickerGifShelfProvided(klipy.client.map { client in
@@ -193,7 +196,7 @@ struct MeeshyStickerSheet: View {
     /// d'un sticker du catalogue.
     private enum HostPage {
         case shop
-        case catalogueCell(StickerCatalogueEntry, title: String, slots: [String: String], side: CGFloat)
+        case catalogueCell(StickerCatalogueEntry, title: String, side: CGFloat)
     }
 
     /// La vue reçoit ces pièces par l'environnement, qui ne porte aucun type générique : elles s'effacent ICI,
@@ -207,8 +210,8 @@ struct MeeshyStickerSheet: View {
         switch page {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
-        case .catalogueCell(let entry, let title, let slots, let side):
-            StickerCatalogueCell(entry: entry, title: title, slots: slots, side: side) { destination.onChoice(.catalogue($0)) }
+        case .catalogueCell(let entry, let title, let side):
+            StickerCatalogueCell(entry: entry, title: title, side: side) { destination.onChoice(.catalogue($0)) }
         }
     }
 }

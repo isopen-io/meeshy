@@ -242,11 +242,12 @@ export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage):
  * moitié qui porte aussi une donnée (pack `meeshy-duos`) ne vit qu'avec
  * l'autre moitié, et doit se trouver sous la puce Duo.
  *
- * Un Instant est un sticker qui ÉCRIT sa donnée (#23215, #23220) : un Mee ou un
- * Meo (`r: 'mee'`) dans l'emplacement que la donnée remplit, un dessin du
- * catalogue (`r: 'svg'`) sur la plaque que le client pose sur lui
- * (`STICKER_INSTANT_PLATE_SLOTS`). Un Mee dont la donnée n'a pas d'emplacement
- * reste normal.
+ * Un Instant est un sticker qui ÉCRIT sa donnée (#23215) : un Mee ou un Meo
+ * (`r: 'mee'`) dans l'emplacement que la donnée remplit. Un dessin du catalogue
+ * (`r: 'svg'`) qui déclare une donnée reste normal : sa valeur est figée dans
+ * son dessin, et une plaque collée dessous ne la rend pas vivante (#23432) —
+ * les Instants vivants (`sticker-vivant.ts`) dessinent leur donnée. Un Mee
+ * dont la donnée n'a pas d'emplacement reste normal.
  */
 export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
 export type StickerKind = (typeof STICKER_KINDS)[number];
@@ -257,9 +258,9 @@ export const STICKER_LIVE_INSTANT_DATA = ['heure', 'lieu', 'meteo', 'texte'] as 
 const isLiveInstantData = (datum: StickerInstantData | undefined): boolean =>
   datum !== undefined && (STICKER_LIVE_INSTANT_DATA as readonly StickerInstantData[]).includes(datum);
 
-/** Le sticker écrit-il sa donnée ? Sur un emplacement redessiné pour un Mee, sur la plaque pour un dessin. */
+/** Le sticker écrit-il sa donnée ? Seul un Mee le fait, dans l'emplacement redessiné de sa donnée vivante. */
 export const writesInstantData = (entry: Pick<StickerCatalogueEntry, 'd' | 'r'>): boolean =>
-  entry.d !== undefined && (entry.r === 'svg' || isLiveInstantData(entry.d));
+  entry.r === 'mee' && isLiveInstantData(entry.d);
 
 export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'd' | 'u' | 'r'>): StickerKind {
   if (entry.u !== undefined) return 'duo';

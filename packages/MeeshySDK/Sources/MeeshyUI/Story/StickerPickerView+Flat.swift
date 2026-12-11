@@ -25,19 +25,12 @@ extension StickerPickerView {
     var shelfItems: [StickerShelfItem] {
         let installed = packShelf?.installed.map { Set($0.map(\.slug)) }
         let mees: [StickerShelfItem] = meeStickerPick == nil ? [] : MeeStickerCatalog.all
-            .filter { installed?.contains(Self.builtinSlug(of: $0.tab)) ?? true }
+            .filter { installed?.contains(MeeStickerCatalog.packSlug(of: $0.tab)) ?? true }
             .map(StickerShelfItem.mee)
+        let vivants: [StickerShelfItem] = stickerVivantPick == nil ? [] : StickerVivant.allCases.map(StickerShelfItem.vivant)
         let instants: [StickerShelfItem] = meeInstantPick == nil ? [] : MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
         let catalogue = (catalogueShelf?.entries ?? []).map(StickerShelfItem.catalogue)
-        return mees + instants + catalogue
-    }
-
-    static func builtinSlug(of character: MeeSticker.Character) -> String {
-        switch character {
-        case .mee: BuiltinStickerPack.mee.rawValue
-        case .meo: BuiltinStickerPack.meo.rawValue
-        case .duo: BuiltinStickerPack.meeEtMeo.rawValue
-        }
+        return mees + vivants + instants + catalogue
     }
 
     var moods: StickerShelfMoods {

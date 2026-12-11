@@ -109,7 +109,7 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
     func test_leComposant_porteTousLesInjecteursEtLesDeuxDetentes() throws {
         let feuille = try source("MeeshyStickerSheet.swift")
         for injecteur in [".storyPasteProvided()", ".storyStickerLibraryProvided()", ".stickerNearbyPlacesProvided()",
-                          ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided",
+                          ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided", ".stickerVivantsProvided",
                           ".stickerPackShelfProvided(", ".stickerCatalogueShelfProvided(", ".storyLocationPickerProvided(",
                           ".stickerWeatherProvided(",
                           ".modifier(StickerSheetDetents(detents: presentation.detents))"] {

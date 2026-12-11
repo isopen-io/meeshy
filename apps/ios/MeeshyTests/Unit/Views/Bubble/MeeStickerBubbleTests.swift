@@ -9,6 +9,9 @@ import MeeshyUI
 /// l'expéditeur a joint — le contrat du web. La bulle doit jouer le FILM que
 /// ce binaire embarque ; un Mee publié par un web plus récent, que le binaire
 /// ne connaît pas, retombe sur le PNG comme tout gabarit inconnu.
+///
+/// **Un Instant vivant reçu se redessine** (#23432) : la bulle le peint avec ce
+/// qu'il écrit, et une horloge y bat, au lieu du PNG figé de l'expéditeur.
 @MainActor
 final class MeeStickerBubbleTests: XCTestCase {
 
@@ -23,8 +26,9 @@ final class MeeStickerBubbleTests: XCTestCase {
         )
     }
 
-    private func makeSticker(templateId: String, emoji: String = "👋") -> BubbleContent.Sticker {
-        BubbleContent.Sticker(templateId: templateId, slots: [:], animation: nil,
+    private func makeSticker(templateId: String, emoji: String = "👋",
+                             slots: [String: String] = [:]) -> BubbleContent.Sticker {
+        BubbleContent.Sticker(templateId: templateId, slots: slots, animation: nil,
                               emoji: emoji, picture: makePicture())
     }
 
@@ -62,5 +66,32 @@ final class MeeStickerBubbleTests: XCTestCase {
     func test_favoriteEntry_ofAMee_pinsTheMee() throws {
         let sticker = try known
         XCTAssertEqual(MessageStickerFavorite.entry(for: sticker.messageSticker), .mee(sticker))
+    }
+
+    // MARK: Les Instants vivants (#23432)
+
+    func test_renderSource_knownVivant_redrawsIt() {
+        for vivant in StickerVivant.allCases {
+            let source = BubbleSticker.RenderSource.resolve(sticker: makeSticker(templateId: vivant.templateId)) { _ in false }
+            XCTAssertEqual(source, .vivant(id: vivant.id))
+        }
+    }
+
+    func test_renderSource_liveClockWithItsTimeZone_stillRedrawsIt() {
+        let sticker = makeSticker(templateId: StickerVivant.horloge.templateId,
+                                  slots: ["lieu": "Paris", StickerVivant.timeZoneSlot: "Europe/Paris"])
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in true }, .vivant(id: "horloge"))
+    }
+
+    func test_renderSource_vivantFromANewerClient_fallsBackToThePicture() {
+        let source = BubbleSticker.RenderSource.resolve(sticker: makeSticker(templateId: "vivant.pas-encore-dessine")) { _ in false }
+        XCTAssertEqual(source, .picture(makePicture()))
+    }
+
+    func test_sentVivant_carriesItsTemplateAndWhatItWrites() throws {
+        let slots = StickerVivant.meteo.slots(shown: [.meteo: "Pluie", .temperature: "12°", .lieu: "Brest"])
+        let pending = try XCTUnwrap(ConversationStickerPayload.vivant(.meteo, slots: slots))
+        XCTAssertEqual(pending.sticker?.templateId, "vivant.meteo")
+        XCTAssertEqual(pending.sticker?.slots, ["meteo": "Pluie", "temperature": "12°", "lieu": "Brest"])
     }
 }

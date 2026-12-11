@@ -24,6 +24,7 @@ enum ConversationStickerPayload {
             return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return Self.mee(mee)
         case .instant(let instant, let slots): return Self.instant(instant, slots: slots)
+        case .vivant(let vivant, let slots): return Self.vivant(vivant, slots: slots)
         case .packItem(let pack, let item):
             guard let loaded = await StickerPackItemImages.load(item) else {
                 FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
@@ -81,6 +82,13 @@ enum ConversationStickerPayload {
     static func instant(_ instant: MeeInstant, slots: [MeeSlot: String]) -> PendingSticker? {
         guard let image = instant.stillImage(slots: slots) else { return Self.emoji(instant.emoji) }
         return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots))
+    }
+
+    /// Un Instant vivant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — une horloge y bat à l'heure
+    /// de l'auteur —, et le dessin tel qu'il est à l'envoi pour les lecteurs qui ne le redessinent pas encore.
+    static func vivant(_ vivant: StickerVivant, slots: [String: String]) -> PendingSticker? {
+        guard let image = vivant.stillImage(slots: slots) else { return Self.emoji(vivant.emoji) }
+        return PendingSticker(image: image, sticker: vivant.messageSticker(slots: slots))
     }
 
     /// « Mes stickers » : le PNG collé EST le sticker, avec son identifiant de

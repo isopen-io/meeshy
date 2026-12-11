@@ -78,7 +78,8 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         // famille garde son chemin, dans `ConversationStickerPayload`.
         for famille in ["case .emoji(let emoji):", "case .library(let item):", "case .template(let gabarit, let slots):",
                         "case .locationTemplate(let lieu, let gabarit):", "case .mee(let mee):",
-                        "case .instant(let instant, let slots):", "case .packItem(let pack, let item):",
+                        "case .instant(let instant, let slots):", "case .vivant(let vivant, let slots):",
+                        "case .packItem(let pack, let item):",
                         "case .catalogue(let pick):"] {
             XCTAssertTrue(sticker.contains(famille), "chaque famille de la palette a son chemin : \(famille)")
         }

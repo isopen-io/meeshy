@@ -88,6 +88,7 @@ extension StickerShelfItem {
     nonisolated public var instantOffer: StickerInstantOffer? {
         switch self {
         case .meeInstant(let instant): instant.instantOffer
+        case .vivant(let vivant): vivant.instantOffer
         case .catalogue(let entry): entry.instantOffer
         case .mee, .pack, .library: nil
         }
@@ -127,16 +128,6 @@ nonisolated public struct StickerInstantsListing: Equatable, Sendable {
         fields = tab.map { StickerInstantTabs.fields(of: $0, among: offers) } ?? []
         self.items = tab.map { StickerInstantTabs.items(of: $0, in: items) } ?? []
         self.families = tab.map { StickerInstantTabs.families(of: $0, in: families) } ?? []
-    }
-}
-
-extension StickerInstantPlate {
-    /// La plaque d'un dessin du catalogue, écrite avec les valeurs de la bande ; vide pour un sticker qui
-    /// n'écrit rien. Les valeurs ne se lisent que pour un Instant.
-    @MainActor
-    static func slots(for entry: StickerCatalogueEntry, values: @autoclosure () -> StickerInstantValues) -> [String: String] {
-        guard entry.render != .mee, entry.instantOffer != nil else { return [:] }
-        return slots(writing: entry.instantDatum ?? .texte, values: values(), label: StickerInstantFieldsBand.label)
     }
 }
 

@@ -58,6 +58,7 @@ enum SceneStickerPose {
     static let meeProvider = "mee"
     static let packProvider = "pack"
     static let catalogueProvider = "catalogue"
+    static let vivantProvider = "vivant"
 
     /// Pose `choice` et rend l'id de l'objet posé. `nil` pour un sticker de
     /// pack, dont les octets se chargent d'abord (`posePackSticker`).
@@ -91,6 +92,11 @@ enum SceneStickerPose {
             }
             return viewModel.addSticker(image: image, provider: meeProvider,
                                         scale: StorySticker.posedScale)?.id
+        case .vivant(let vivant, let slots):
+            guard let image = vivant.stillImage(slots: slots) else {
+                return viewModel.addSticker(emoji: vivant.emoji, scale: StorySticker.posedScale)?.id
+            }
+            return viewModel.addSticker(image: image, provider: vivantProvider, scale: StorySticker.posedScale)?.id
         case .packItem, .gif:
             return nil
         case .catalogue(let pick):

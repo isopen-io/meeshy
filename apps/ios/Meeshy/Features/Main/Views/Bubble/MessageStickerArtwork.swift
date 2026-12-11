@@ -65,7 +65,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .fusion, .mee, .meeInstant, .filmed: return CGSize(width: side, height: side)
+        case .fusion, .mee, .meeInstant, .vivant, .filmed: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -121,6 +121,11 @@ struct MessageStickerArtwork: View {
         case .meeInstant(let id):
             if let instant = MeeInstantCatalog.instant(forTemplateID: MeeStickerCatalog.templatePrefix + id) {
                 MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates)
+            }
+        case .vivant(let id):
+            // Une surface figée (capture, aperçu) montre l'heure de l'instant ; ailleurs l'horloge bat.
+            if let vivant = StickerVivant(rawValue: id) {
+                StickerVivantView(vivant: vivant, slots: sticker.slots, side: side, now: animates ? nil : Date())
             }
         case .template(let id):
             if let templateImage {
