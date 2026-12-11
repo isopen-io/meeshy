@@ -6,7 +6,7 @@ import type { IdentityRef, KnownPeopleStore, ObservedPerson } from '@/lib/people
 import type { ApiFailure, ApiResult, HttpTransport } from './http';
 
 /**
- * **LES IDENTITÉS PAR LOT** (#23274) — `GET /api/v1/users/identities?ids=`
+ * **LES IDENTITÉS PAR LOT** (#23274) — `users.identities` (`?ids=`)
  * (`services/gateway/src/routes/users/identities.ts`) : au plus
  * {@link IDENTITIES_BATCH} identifiants, une personne absente (inconnue, ou
  * qui a bloqué le lecteur) n'est pas dans la réponse. Réponse sous ETag fort :
