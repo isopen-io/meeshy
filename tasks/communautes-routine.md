@@ -1524,3 +1524,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Chaîne : clé iOS `community.posts.offline.title` adoptée (`community_posts_offline_title`, sept langues) ; `xcstrings_to_android.py --check` vert, verbosité native verte.
 - Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
 - Prochain lot recommandé : #22352 (Android, une seule sortie sur l'écran Invitation), puis #21899 (iOS, chiffres localisés des compteurs).
+
+## 2026-12-11 — réveil 13:52 UTC
+
+- Début du run : cinq PR de la routine ouvertes (#23334, #23337, #23339, #23341, #23355), toutes créées entre 13:03 et 13:15 UTC et menées par leurs fils, CI en cours : cédées, aucune n'est reprise ici.
+- Lot : #22348, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22348` : libre ; aucune PR ouverte ne touche `CommunityAddChannel*`.
+- Constat : « Ajouter une conversation » ne lisait que le cache local des conversations et simulait la pagination ; sur un cache froid la feuille était vide ou incomplète, alors qu'iOS lit les pages du serveur.
+- Mise en œuvre : `ConversationRepository.listPage(offset, limit)` (miroir de `ConversationService.list` iOS, n'écrit rien au cache). `CommunityAddChannelViewModel` montre le cache à l'instant (spinner seulement sur cache vide), puis la passerelle complète la liste par pages de 20 ; une ligne servie fait foi sur celle du cache (rattachée entre-temps ou plus administrée ⇒ retirée, titre à jour). Une page où le lecteur n'administre rien enchaîne la suivante (au plus 5 par geste) au lieu de laisser le spinner du bas tourner. Serveur injoignable : le cache reste, sans alerte, et la liste cesse de demander.
+- Témoins : `CommunityAddChannelViewModelTest` (+6 : cache froid, cache puis complément, serveur qui fait foi, page suivante au défilement, page sans candidate, serveur injoignable). Preuve par `android.yml` (pas de compilateur Android en conteneur).
