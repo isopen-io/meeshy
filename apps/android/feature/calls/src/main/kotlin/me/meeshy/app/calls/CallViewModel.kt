@@ -604,15 +604,15 @@ class CallViewModel @Inject constructor(
 
     /**
      * L'accusé d'une jointure quittée pendant l'attente (#23376, web #22196) : il n'ouvre rien. La fin due part une
-     * fois, si la passerelle a pu admettre la jointure (tout sauf un refus qu'elle a motivé), et jamais quand le même
-     * appel a été rejoint depuis.
+     * fois, sauf si le refus prouve l'appel fini ou absent ([CALL_GONE_CODES]) ou si le même appel a été rejoint depuis :
+     * tout autre échec a pu laisser l'appel vivant, et un `call:end` en trop est sans effet côté passerelle.
      */
     private fun settleLateJoin(flight: CallJoinFlight, result: CallJoinResult) {
         val owed = flight.owedEnd ?: return
         val rejoined = joinInFlight?.callId == flight.callId ||
             (flight.generation != startGeneration && callId == flight.callId && callState.isActive)
-        val refused = result is CallJoinResult.Failure && result.code != null
-        if (!rejoined && !refused) endReconciler.end(flight.callId, owed.reason)
+        val gone = result is CallJoinResult.Failure && result.code in CALL_GONE_CODES
+        if (!rejoined && !gone) endReconciler.end(flight.callId, owed.reason)
     }
 
     /** `call:end` de l'appel courant ; pendant l'accusé de `call:join`, il attend cet accusé (#23376). */
@@ -928,11 +928,21 @@ class CallViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        settleClearedJoin()
         preview.release()
         ongoing.detach()
         toneController.release()
         telecomReporter.release()
         extensions.controllers.notifyCleared()
+    }
+
+    /** L'écran meurt pendant l'accusé de `call:join` : la fin qu'un geste y a laissée part maintenant, une fois (#23376). */
+    private fun settleClearedJoin() {
+        val flight = joinInFlight ?: return
+        joinInFlight = null
+        val owed = flight.owedEnd ?: return
+        flight.owedEnd = null
+        endReconciler.end(flight.callId, owed.reason)
     }
 
     /** The 1-Hz timer runs exactly while media flows, so the count freezes at the final length. */
@@ -997,6 +1007,9 @@ class CallViewModel @Inject constructor(
     private companion object {
         const val INITIATE_TIMED_OUT = "call:initiate timed out"
         const val INITIATE_MALFORMED = "malformed call:initiate ack"
+
+        /** Les refus de `call:join` qui prouvent l'appel fini ou absent : seuls à dispenser de la fin due (#23376). */
+        val CALL_GONE_CODES = setOf("CALL_ENDED", "CALL_NOT_FOUND", "CALL_NOT_ACTIVE")
     }
 }
 
