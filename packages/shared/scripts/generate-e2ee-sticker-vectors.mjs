@@ -27,7 +27,7 @@ const AUTHOR = `"authorDeviceId":3,"authorUserId":"${ALICE}"`;
 const HEAD = `${AUTHOR},"conversationId":"${CONV}"`;
 /** L'empreinte sha256 (hexadécimal minuscule) du manifeste de la version citée. */
 const REVISION = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
-const USER_ID = 'k3x9q2m7v8b1n4c6z5w0r2t7y9u1i3o5';
+const USER_ID = '0123456789abcdef0123456789abcdef';
 
 const TIERS = [256, 1024, 4096, 16384];
 const STEP = 16384;

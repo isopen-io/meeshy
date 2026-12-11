@@ -184,8 +184,8 @@
     {
       "name": "user-kind-is-dropped",
       "description": "Un sticker de bibliothèque ne voyage pas scellé (#10789) : lu, il tombe, sans quoi il contournerait la règle d’accès de la passerelle.",
-      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0IjoieCIsImlkIjoiazN4OXEybTd2OGIxbjRjNno1dzByMnQ3eTl1MWkzbzUiLCJraW5kIjoidXNlciJ9LCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
-      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"x\",\"id\":\"k3x9q2m7v8b1n4c6z5w0r2t7y9u1i3o5\",\"kind\":\"user\"},\"text\":\"x\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0IjoieCIsImlkIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJraW5kIjoidXNlciJ9LCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"x\",\"id\":\"0123456789abcdef0123456789abcdef\",\"kind\":\"user\"},\"text\":\"x\",\"v\":1}",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -437,7 +437,7 @@
         "text": "x",
         "sticker": {
           "kind": "user",
-          "id": "k3x9q2m7v8b1n4c6z5w0r2t7y9u1i3o5",
+          "id": "0123456789abcdef0123456789abcdef",
           "alt": "x"
         }
       }

@@ -20,6 +20,7 @@ import {
   type E2EEContentV1,
   type E2EEEnvelopeOrigin,
 } from '../types/e2ee-content.js';
+import { readStickerRef } from '../types/sticker-ref.js';
 
 type StickerCase = {
   readonly name: string;
@@ -93,6 +94,14 @@ describe('la lecture est TOLÉRANTE : un sticker illisible tombe, le message res
   it('la profondeur d’un contenu à sticker (3) reste sous la borne du contrat', () => {
     const [first] = vectors.cases;
     expect(readE2EEContent(bytesOf(first.padded.base64)).verdict).toBe('read');
+  });
+});
+
+describe('un sticker qui tombe tombe pour la raison que son cas nomme', () => {
+  it('la référence `user` des vecteurs est une référence valide : elle tombe pour son GENRE, pas pour sa forme', () => {
+    const refusal = vectors.refusals.find((r) => r.name === 'user-kind');
+    const sticker = (refusal?.object as { readonly sticker?: unknown } | undefined)?.sticker;
+    expect(readStickerRef(sticker)).toMatchObject({ kind: 'user' });
   });
 });
 
