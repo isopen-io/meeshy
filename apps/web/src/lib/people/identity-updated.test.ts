@@ -1,5 +1,5 @@
+import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
 
 import type { IdentityResolver } from '@/lib/api/person-identities';
 
@@ -29,7 +29,7 @@ const row = (participant: Record<string, unknown>) => [
 ];
 
 describe("user:identity-updated sur le web (#23311)", () => {
-  it('ne lit une référence que lorsque la charge nomme les DEUX champs', () => {
+  test('ne lit une référence que lorsque la charge nomme les DEUX champs', () => {
     expect(identityRefOfUserIdentityUpdated({ userId: PEER, identityVersion: 'v2' })).toEqual({ id: PEER, identityVersion: 'v2' });
     expect(identityRefOfUserIdentityUpdated({ userId: PEER })).toBeNull();
     expect(identityRefOfUserIdentityUpdated({ identityVersion: 'v2' })).toBeNull();
@@ -38,7 +38,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(identityRefOfUserIdentityUpdated(null)).toBeNull();
   });
 
-  it("ÉQUIPE un contour sur une rangée qui n'en portait aucun — la case est créée", async () => {
+  test("ÉQUIPE un contour sur une rangée qui n'en portait aucun — la case est créée", async () => {
     const h = harness({ served: [{ id: PEER, username: 'talkiedeux', displayName: 'Talkie Deux', avatar: null, ring: RING, identityVersion: 'v2' }] });
     h.queryClient.setQueryData(['conversations'], row({ userId: PEER, displayName: 'Talkie Deux', avatar: null }));
 
@@ -48,7 +48,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(conversation?.participants[0]?.['profileDecor']).toEqual({ avatarRing: RING });
   });
 
-  it('RETIRE un contour que la nouvelle identité ne porte plus, et garde la bannière', async () => {
+  test('RETIRE un contour que la nouvelle identité ne porte plus, et garde la bannière', async () => {
     const h = harness({ served: [{ id: PEER, username: 'talkiedeux', displayName: 'Talkie Deux', avatar: null, ring: null, identityVersion: 'v3' }] });
     h.queryClient.setQueryData(['conversations'], row({ userId: PEER, displayName: 'Talkie Deux', profileDecor: { avatarRing: RING, banner: 'b1' } }));
 
@@ -58,7 +58,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(conversation?.participants[0]?.['profileDecor']).toEqual({ avatarRing: null, banner: 'b1' });
   });
 
-  it("ne crée aucune case sur une ligne qui partage l'identifiant sans décrire une personne", async () => {
+  test("ne crée aucune case sur une ligne qui partage l'identifiant sans décrire une personne", async () => {
     const h = harness({ served: [{ id: PEER, username: 'talkiedeux', displayName: null, avatar: null, ring: RING, identityVersion: 'v2' }] });
     h.queryClient.setQueryData(['badges'], [{ userId: PEER, count: 3 }]);
 
@@ -67,7 +67,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(h.queryClient.getQueryData(['badges'])).toEqual([{ userId: PEER, count: 3 }]);
   });
 
-  it('ne demande RIEN quand la version annoncée est celle qu\'il garde déjà', async () => {
+  test('ne demande RIEN quand la version annoncée est celle qu\'il garde déjà', async () => {
     const h = harness();
     h.store.remember([{ id: PEER, username: 'talkiedeux', ring: RING, identityVersion: 'v2' }]);
 
@@ -75,7 +75,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(h.asked).toEqual([]);
   });
 
-  it('laisse le cache INTACT quand la route des identités refuse', async () => {
+  test('laisse le cache INTACT quand la route des identités refuse', async () => {
     const h = harness({ failing: true });
     h.queryClient.setQueryData(['conversations'], row({ userId: PEER, displayName: 'Talkie Deux' }));
     const before = h.queryClient.getQueryData(['conversations']);
@@ -84,7 +84,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(h.queryClient.getQueryData(['conversations'])).toBe(before);
   });
 
-  it("ne repeint pas sur une réponse qui sert une AUTRE version que l'annoncée", async () => {
+  test("ne repeint pas sur une réponse qui sert une AUTRE version que l'annoncée", async () => {
     const h = harness({ served: [{ id: PEER, username: 'talkiedeux', ring: RING, identityVersion: 'v1' }] });
     h.queryClient.setQueryData(['conversations'], row({ userId: PEER, displayName: 'Talkie Deux' }));
     const before = h.queryClient.getQueryData(['conversations']);
@@ -93,7 +93,7 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(h.queryClient.getQueryData(['conversations'])).toBe(before);
   });
 
-  it('ne touche pas une rangée qui ne désigne pas la personne', async () => {
+  test('ne touche pas une rangée qui ne désigne pas la personne', async () => {
     const h = harness({ served: [{ id: PEER, username: 'talkiedeux', ring: RING, identityVersion: 'v2' }] });
     h.queryClient.setQueryData(['conversations'], row({ userId: 'autre-compte', displayName: 'Quelqu’un' }));
     const before = h.queryClient.getQueryData(['conversations']);
