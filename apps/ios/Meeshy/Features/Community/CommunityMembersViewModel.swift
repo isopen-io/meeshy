@@ -34,6 +34,7 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
     private let memberLane = OrderedEventLane()
     private let joinRequestLane = OrderedEventLane()
     private var isSteward = false
+    private var createdBy: String?
     private var joinRequestCursor: String?
     private let joinRequestPageSize = 50
 
@@ -137,6 +138,17 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
         }
     }
 
+    /// Le créateur se lit dans le détail servi : tant qu'il n'est pas connu,
+    /// aucune ligne n'offre de geste (#22354).
+    func memberActions(for member: APICommunityMember) -> CommunityMemberActions {
+        CommunityMemberActions.forMember(
+            member,
+            viewerCanManage: isCurrentUserAdmin,
+            viewerId: currentUserId(),
+            createdBy: createdBy
+        )
+    }
+
     func removeMember(userId: String) async {
         do {
             try await service.removeMember(communityId: communityId, userId: userId)
@@ -155,6 +167,7 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
     private func loadStewardship() async {
         let readerId = currentUserId()
         guard !readerId.isEmpty, let community = try? await service.get(communityId: communityId) else { return }
+        createdBy = community.createdBy
         let served = community.currentUserRole.flatMap(MemberRole.init(rawValue:))
         isSteward = community.createdBy == readerId || (served?.hasMinimumRole(.moderator) ?? false)
         guard isSteward else {

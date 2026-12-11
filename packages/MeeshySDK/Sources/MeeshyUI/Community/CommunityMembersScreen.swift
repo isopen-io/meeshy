@@ -128,7 +128,7 @@ public struct CommunityMembersScreen<ViewModel: CommunityMembersModeling, Invite
                         ForEach(section.members) { member in
                             MemberRow(
                                 member: member,
-                                isCurrentUserAdmin: viewModel.isCurrentUserAdmin,
+                                actions: viewModel.memberActions(for: member),
                                 onRoleChange: { newRole in
                                     Task { await viewModel.updateRole(memberId: member.id, role: newRole) }
                                 },
@@ -179,7 +179,7 @@ public struct CommunityMembersScreen<ViewModel: CommunityMembersModeling, Invite
 
 struct MemberRow: View {
     let member: APICommunityMember
-    let isCurrentUserAdmin: Bool
+    let actions: CommunityMemberActions
     var onRoleChange: ((MemberRole) -> Void)? = nil
     var onRemove: (() -> Void)? = nil
 
@@ -218,23 +218,24 @@ struct MemberRow: View {
 
             Spacer()
 
-            if isCurrentUserAdmin {
+            if !actions.isEmpty {
                 Menu {
-                    ForEach(MemberRole.allCases, id: \.self) { role in
+                    ForEach(actions.assignableRoles, id: \.self) { role in
                         Button {
                             onRoleChange?(role)
                         } label: {
                             Label(role.displayName, systemImage: role.icon)
                         }
-                        .disabled(role == member.communityRole)
                     }
 
-                    Divider()
+                    if actions.canRemove {
+                        if !actions.assignableRoles.isEmpty { Divider() }
 
-                    Button(role: .destructive) {
-                        onRemove?()
-                    } label: {
-                        Label(String(localized: "community.members.remove", defaultValue: "Remove", bundle: .module), systemImage: "person.badge.minus")
+                        Button(role: .destructive) {
+                            onRemove?()
+                        } label: {
+                            Label(String(localized: "community.members.remove", defaultValue: "Remove", bundle: .module), systemImage: "person.badge.minus")
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis")

@@ -72,6 +72,43 @@ final class CommunityMembersViewModelTests: XCTestCase {
         XCTAssertEqual(service.removeMemberCallCount, 1)
     }
 
+    // MARK: - Gestes d'une ligne (#22354)
+
+    func test_memberActions_admin_surUnMembre_offreLesAutresRolesEtLeRetrait() async {
+        let (sut, _) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+
+        let actions = sut.memberActions(for: CommunityStubs.member(id: "m1", userId: "u-member", role: "member"))
+
+        XCTAssertEqual(actions.assignableRoles, [.admin, .moderator])
+        XCTAssertTrue(actions.canRemove)
+    }
+
+    func test_memberActions_surSoiOuLeCreateur_nOffreRien() async {
+        let (sut, _) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+
+        XCTAssertTrue(sut.memberActions(for: CommunityStubs.member(id: "m2", userId: "u-admin", role: "admin")).isEmpty)
+        XCTAssertTrue(sut.memberActions(for: CommunityStubs.member(id: "m3", userId: "u-creator", role: "creator")).isEmpty)
+    }
+
+    func test_memberActions_detailIllisible_nOffreRien() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        service.getResult = .failure(MeeshyError.network(.noConnection))
+        await sut.loadIfNeeded()
+
+        XCTAssertTrue(sut.memberActions(for: CommunityStubs.member(id: "m1", userId: "u-member", role: "member")).isEmpty)
+    }
+
+    func test_memberActions_lecteurNonAdmin_nOffreRien() async {
+        let service = MockCommunityService()
+        service.membersResult = .success(CommunityStubs.page(threeRoles()))
+        let sut = CommunityMembersViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+        await sut.loadIfNeeded()
+
+        XCTAssertTrue(sut.memberActions(for: CommunityStubs.member(id: "m4", userId: "u-other", role: "member")).isEmpty)
+    }
+
     func test_loadIfNeeded_secondAppel_neRechargePas() async {
         let (sut, service) = makeSUT(members: threeRoles())
         await sut.loadIfNeeded()
