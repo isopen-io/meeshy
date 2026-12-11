@@ -6206,3 +6206,17 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** Le studio n'a pas encore de porte d'ajout commune avec la barre de saisie : #23033, puis l'objet sticker du studio (#9081). Le zoom à la lecture : #23000.
 
 **Preuve.** Témoins `composer-catalogue-stickers.test.tsx`, `lib/stickers/catalogue.test.ts`, les témoins du collage, de la cascade de rendu et de la pose ; `packages/shared/__tests__/scene-object-scale.test.ts` rejoue les vecteurs partagés.
+
+## D-247 — Un accusé de `call:join` perdu quitte la participation ; un accusé de `call:initiate` perdu ne nomme rien (2026-12-11, #22437 ; complète #22196 et #22438)
+
+**Le contexte.** Quand l'accusé de `call:join` ne revient pas (`NO_ACK`) et que l'utilisateur n'a pas raccroché, l'appel finit en `failed`. La passerelle a pu traiter la jointure et créer la participation, qui restait ouverte jusqu'au ramasse-miettes du battement (`CALL_HEARTBEAT_TIMEOUT_MS`).
+
+**La décision.**
+- **Une jointure courante sans accusé doit son départ** (`lib/calls/join-flights.ts`). Elle devient une dette admise et suit la règle des jointures abandonnées : un seul `call:end {callId}` par appel, envoyé après le dernier accusé de cet appel. Elle garde l'événement d'une dette existante (`call:leave` si le raccroché l'avait choisi). Aucune charge ni aucun événement ne change. Pour la passerelle, un `call:end` qui ne trouve aucune participation est sans effet : elle répond `NOT_A_PARTICIPANT` et ne termine rien. En 1:1, ce départ termine l'appel pour l'autre, comme un raccroché.
+- **Un accusé de `call:initiate` perdu n'émet aucun départ.** L'identifiant d'appel n'existe que dans l'accusé, donc le client n'a rien à nommer. Deux filets s'appliquent :
+  - Chaque nouvel appel de la même conversation est précédé de `call:force-leave {conversationId}` (`engine.ts`, `start`).
+  - La passerelle passe en `missed` une session `initiated` ou `ringing` après `CALL_RING_GC_MS` (`CallCleanupService`, tier 1).
+
+**Ce qui reste.** Une jointure oubliée par une fin servie (`finish` → `clear()`) puis admise n'est pas quittée : #23443.
+
+**Preuve.** Témoins `engine-join-no-ack.test.ts`, `engine-join-no-ack-after-rejoin.test.ts` et `join-flights.test.ts`. Sans le correctif, 6 rouges. 14 mutations, toutes tuées.
