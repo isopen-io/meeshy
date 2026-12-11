@@ -22,7 +22,9 @@
  * contre leur empreinte. Leur ancien chemin, `/attachments/file/*`, reste servi
  * aux clients publiés tant que sa mesure n'est pas à zéro (#9223). Le film d'un
  * sticker animé (#22860) y a sa propre adresse, `<sha16>.lottie`, servie comme
- * une archive (`application/zip`) : c'est la passerelle qui l'a écrite.
+ * une archive (`application/zip`) : c'est la passerelle qui l'a écrite. Les
+ * variantes des packs de stickers OFFICIELS (#23143) — `.lottie` et `.webp` —
+ * entrent dans la liste blanche par les manifestes que `PackIndex` a lus.
  *
  * Un seau de débit PROPRE (`config.rateLimit`), monté par `@fastify/rate-limit`
  * à la place du plafond global : derrière un CGNAT mobile, les GET de
@@ -33,7 +35,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
-import { STICKER_PACK_ASSET_SRC, STICKER_PACK_FILM_SRC } from '@meeshy/shared/types/sticker-pack-asset';
+import { STICKER_PACK_ASSET_SRC, STICKER_PACK_FILM_CONTENT_TYPE, STICKER_PACK_FILM_SRC } from '@meeshy/shared/types/sticker-pack-asset';
 import { CommunityAppearancePacks } from '../services/packs/CommunityAppearancePacks';
 import { LensPacks } from '../services/packs/LensPacks';
 import { resolvePackAssetsDir, startupPackIndex, type PackIndex } from '../services/packs/PackIndex';
@@ -54,6 +56,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   png: 'image/png',
   json: 'application/json; charset=utf-8',
   woff2: 'font/woff2',
+  lottie: STICKER_PACK_FILM_CONTENT_TYPE,
 };
 
 const NOT_FOUND_CODE = 'PACK_ASSET_NOT_FOUND';
@@ -99,7 +102,7 @@ export async function packAssetsRoutes(fastify: FastifyInstance, options: PackAs
       onSend: crossOriginPackHeaders,
       schema: {
         description:
-          'Un fichier d’un pack officiel ou intégré (#10157), ou d’un pack de stickers de tiers publié (#10188), adressé par son contenu : `<sha16>.webp|png|gif|json|woff2`, ou `<sha16>.lottie` pour le film d’un sticker animé (#22860). Public, immuable, ETag fort égal à l’empreinte. 404 pour tout fichier hors de la liste blanche calculée au démarrage depuis les registres des packs.',
+          'Un fichier d’un pack officiel ou intégré (#10157), ou d’un pack de stickers de tiers publié (#10188), adressé par son contenu : `<sha16>.webp|png|gif|json|woff2`, ou `<sha16>.lottie` pour le film d’un sticker animé (#22860) et toute variante dessinée d’un pack de stickers officiel (#23143), servi `application/zip`. Public, immuable, ETag fort égal à l’empreinte. 404 pour tout fichier hors de la liste blanche calculée au démarrage depuis les registres des packs.',
         tags: ['packs'],
         summary: 'Get a pack asset',
         params: { type: 'object', required: ['file'], properties: { file: { type: 'string', maxLength: 32 } } },

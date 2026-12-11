@@ -190,8 +190,11 @@ class RouteManifestRatchetTest {
          * créateurs), servie par la passerelle et lue par iOS ; #22938 la portera avec la fusion des stickers à deux.
          * 180 : plus `GET /sticker-packs/submissions/rules` (#22860 : ce que la passerelle accepte d'un dépôt de pack),
          * lue par l'éditeur de pack du web ; Android la portera avec son dépôt de pack.
+         * 182 : plus `GET /sticker-packs/:slug/revisions/:rev` et `GET /sticker-packs/installed/revisions` (#23143,
+         * #23144 : le manifeste d'une version immuable de pack et les versions installées, qui font lire un sticker
+         * par sa référence), servies par la passerelle et lues par iOS (#23147) ; #23226 les portera.
          */
-        const val TO_PORT_CEILING = 180
+        const val TO_PORT_CEILING = 182
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

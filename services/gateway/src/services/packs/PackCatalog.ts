@@ -36,6 +36,7 @@ import {
   isPackOwned,
   packChoiceKey,
   parsePackChoiceKey,
+  type PackDefault,
   type PackDomain,
   type PackRegistries,
 } from '@meeshy/shared/types/content-pack';
@@ -240,6 +241,22 @@ export class PackCatalog<S, D extends S> {
     const chosen = [...choices.entries()].filter(([slug, choice]) => choice.installed && this.registryPack(slug) === undefined).map(([slug]) => slug);
     if (chosen.length === 0 || this.spec.community === null) return official;
     return [...official, ...(await this.spec.community.installed(chosen, await this.communityOwnedKeys(userId)))];
+  }
+
+  /**
+   * Les slugs que ce lecteur a installés, sans leur contenu (#23143) : ceux de `registry` d'abord, dans son
+   * ordre — le défaut de chacun corrigé par le choix du lecteur —, puis ses autres choix installés, dans
+   * l'ordre de leur dernière écriture. La loi de `installed` (`isPackInstalled`), sur un registre que
+   * l'appelant nomme : les versions des packs de stickers officiels se lisent à côté du registre du
+   * domaine, jamais à sa place.
+   */
+  async installedSlugs(userId: string, registry: readonly PackDefault[]): Promise<readonly string[]> {
+    const choices = await this.choices(userId);
+    const registries: PackRegistries = { [this.domain]: registry };
+    const listed = new Set(registry.map((pack) => pack.slug));
+    const official = registry.filter((pack) => isPackInstalled(this.domain, pack.slug, choices.get(pack.slug), registries)).map((pack) => pack.slug);
+    const chosen = [...choices.entries()].filter(([slug, choice]) => choice.installed && !listed.has(slug)).map(([slug]) => slug);
+    return [...official, ...chosen];
   }
 
   /**
