@@ -1,7 +1,6 @@
 package me.meeshy.app.community
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,6 +58,7 @@ import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.chrome.MeeshyBackButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
@@ -103,13 +103,12 @@ fun CommunityInviteScreen(
                     PlainField(state.query, viewModel::onQuery, stringResource(R.string.community_invite_search_placeholder), ImeAction.Search)
                 }
             }
-            AnimatedVisibility(
-                visible = state.notice != null,
+            MeeshyAnimatedVisibility(
+                value = state.notice,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
-            ) {
-                state.notice?.let { InviteNoticeRow(it) }
-            }
+                label = "inviteNotice",
+            ) { notice -> InviteNoticeRow(notice) }
             AnimatedContent(
                 targetState = if (state.isSearching) 0 else if (state.showsNoResults) 1 else 2,
                 modifier = Modifier.fillMaxSize(),
