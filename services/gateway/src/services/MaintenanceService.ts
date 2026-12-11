@@ -5,7 +5,6 @@
 
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../utils/logger';
-import { buildDeletionPageUrl } from '../utils/email-secret-link';
 import { AttachmentService } from './attachments';
 import { EmailService } from './EmailService';
 import { recomputeConversationLastMessageAt } from './messaging/messageRemovalEffects';
@@ -16,6 +15,7 @@ import type { PostMediaByteRemover } from './posts/reclaimPostMediaBytes';
 import { conversationMessageStatsService } from './ConversationMessageStatsService';
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
+import { accountDeletionReminderCandidates, sendAccountDeletionReminders } from './accountDeletionReminders';
 import { preparePurgedIdentityAnnounce } from './accountPurgeIdentityAnnounce';
 import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
 import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
@@ -24,11 +24,6 @@ import { runDailySoundFilePurge } from './posts/soundPurge';
 import { deactivateCommunityMembershipsOfDeletedAccount } from './deactivateDeletedAccountCommunityMemberships';
 import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
 import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } from './cleanupExpiredData';
-import {
-  RECIPIENT_LANG_SELECT,
-  recipientDateLocale,
-  recipientLanguage,
-} from '../utils/recipient-language';
 import { guardedInterval } from '../utils/guarded-timer';
 import { cutTogetherWhere } from './together/togetherDeps';
 
@@ -898,84 +893,18 @@ export class MaintenanceService {
         logger.info(`🗑️  [DELETION] ${expiredCount}/${expiredRequests.length} grace periods expired`);
       }
 
-      // 2. Rappels hebdomadaires
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-
-      const reminderRequests = await this.prisma.accountDeletionRequest.findMany({
-        where: {
-          status: 'GRACE_PERIOD_EXPIRED',
-          OR: [
-            { lastReminderAt: null },
-            { lastReminderAt: { lt: sevenDaysAgo } }
-          ]
+      // 2. Rappels hebdomadaires — `services/accountDeletionReminders.ts` (#23314).
+      const reminderRequests = await accountDeletionReminderCandidates(this.prisma, now);
+      await sendAccountDeletionReminders(
+        {
+          prisma: this.prisma,
+          emailService: this.emailService,
+          report: (message, error) => logger.error(message, error),
+          note: (message) => logger.info(message),
         },
-        include: {
-          user: {
-            select: { email: true, displayName: true, firstName: true, ...RECIPIENT_LANG_SELECT }
-          }
-        }
-      });
-
-      if (reminderRequests.length > 0 && this.emailService) {
-        for (const req of reminderRequests) {
-          try {
-            const user = req.user;
-            if (!user?.email) continue;
-
-            const name = user.displayName || user.firstName || 'Utilisateur';
-
-            // We need the raw tokens to build links, but we only store hashes.
-            // The reminder email uses confirmTokenHash for delete-now and cancelTokenHash for cancel.
-            // Since we can't reverse hashes, we pass the hash directly — the links will use a
-            // special hash-based lookup. Actually, the routes expect raw tokens that get hashed.
-            // So for reminders, we generate new tokens and update the hashes.
-            const crypto = await import('crypto');
-            const newConfirmToken = crypto.randomBytes(32).toString('base64url');
-            const newCancelToken = crypto.randomBytes(32).toString('base64url');
-            const newConfirmHash = crypto.createHash('sha256').update(newConfirmToken).digest('hex');
-            const newCancelHash = crypto.createHash('sha256').update(newCancelToken).digest('hex');
-
-            await this.prisma.accountDeletionRequest.update({
-              where: { id: req.id },
-              data: {
-                confirmTokenHash: newConfirmHash,
-                cancelTokenHash: newCancelHash,
-                lastReminderAt: now,
-                reminderCount: { increment: 1 },
-              }
-            });
-
-            // #10859 — la page web, jeton dans le fragment : les anciennes
-            // adresses `GET` de la passerelle (`delete-now`, `cancel`) ne font
-            // plus que rediriger vers elle, et journalisaient le jeton.
-            const deleteNowLink = buildDeletionPageUrl('purge', newConfirmToken);
-            const cancelLink = buildDeletionPageUrl('cancel', newCancelToken);
-            // La date se lit DANS l'e-mail, donc dans la langue de l'e-mail :
-            // un `'fr-FR'` en dur datait « à la française » un courrier
-            // allemand ou espagnol.
-            const lang = recipientLanguage(user, 'en');
-            const gracePeriodEndDate = req.gracePeriodEndsAt
-              ? req.gracePeriodEndsAt.toLocaleDateString(
-                  recipientDateLocale(user, 'en'),
-                  { day: 'numeric', month: 'long', year: 'numeric' },
-                )
-              : 'N/A';
-
-            await this.emailService.sendAccountDeletionReminderEmail({
-              to: user.email,
-              name,
-              deleteNowLink,
-              cancelLink,
-              gracePeriodEndDate,
-              language: lang,
-            });
-
-            logger.info(`📧 [DELETION] Reminder sent to user=${req.userId} (reminder #${req.reminderCount + 1})`);
-          } catch (error) {
-            logger.error(`❌ [DELETION] Failed to send reminder for request=${req.id}:`, error);
-          }
-        }
-      }
+        reminderRequests,
+        now,
+      );
 
       if (expiredRequests.length === 0 && reminderRequests.length === 0) {
         logger.debug('✅ [DELETION] No account deletion requests to process');

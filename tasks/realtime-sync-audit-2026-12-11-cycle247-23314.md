@@ -125,6 +125,35 @@ Et il n'a pas été trouvé par relecture : il a été trouvé parce que le tém
 le journal ENTIER (`toEqual`) au lieu du seul fait attendu. Un `expect(journal).toContain`
 l'aurait manqué.
 
+## Le budget de taille, et ce que l'extraction a trouvé
+
+La CI a refusé le lot sur `gateway-file-size-budget` : `MaintenanceService.ts`
+était à **999 lignes sur `dev`** — UNE sous le seuil — et le lot l'a porté à
+1 024. La réparation n'est pas un plafond relevé mais l'EXTRACTION que la règle
+exige, par RESPONSABILITÉ : `processAccountDeletionRequests` faisait deux choses
+qui ne partagent que la table — EXPIRER les grâces (cinq étapes destructrices)
+et RELANCER par e-mail. La seconde part dans
+`services/accountDeletionReminders.ts` ; 953 lignes restent.
+
+**Et le déménagement a déplacé un site que le cliquet des soft-states absolvait
+PAR FICHIER.** Son rouge — « une absolution périmée absout le suivant » — a mené
+à la raison gelée, qui dit ceci : `{ lastReminderAt: null }` **EST
+l'interrupteur de la passe**. Aucun créateur ne pose la colonne, délibérément
+(#19802 avait écrit la discipline d'écriture et l'a RETIRÉE quand l'audit du
+cycle 184 a montré qu'elle était l'interrupteur), et sur le connecteur MongoDB
+cette forme n'apparie pas un champ ABSENT : rien ne part. « Réparer » le filtre
+enverrait un courriel la nuit où le compte est détruit, puis tous les sept jours
+SANS FIN, vers `…@deleted.meeshy.invalid` — un TLD réservé, depuis le domaine
+d'envoi de production. La réparation est une décision du porteur (#19900).
+
+> **Un déménagement de code déplace les clés de tout ce qui l'absout.** Et ici
+> l'absolution ne portait pas une dette mais une GARDE, dont l'énoncé ne vivait
+> QUE dans la raison gelée d'un cliquet — invisible à qui ouvre le fichier.
+> L'avertissement est donc désormais en tête du module, et la mutation qui
+> l'« arrangerait » (`isSet: false`) fait tomber trois témoins. Déplacer du code
+> protégé par une absolution est l'occasion de demander **ce que l'absolution
+> protège, et si l'endroit où elle le dit est l'endroit où on le lira.**
+
 ## Preuve
 
 | garde | verdict |
@@ -138,10 +167,13 @@ l'aurait manqué.
 | `tsc-never-loaded-tests-ratchet`, rejoué SEUL | **2/2**, plafond tenu |
 | `apps/web` — `src/lib/people/` + `my-portrait.test.ts` | **44/44** |
 | voie de parité passerelle (129 suites) | **126 vertes, 2 368 témoins** |
+| `accountDeletionReminders.test.ts` — caractérisation de l'extraction | **6/6** |
+| `gateway-file-size-budget` + `soft-state-equality-filter-guard` + `pending-state-write-discipline` | **42/42** |
 
-**Quatre mutations prouvées ROUGES** : la capture retirée (2 témoins), la garde de pierre
+**Cinq mutations prouvées ROUGES** : la capture retirée (2 témoins), la garde de pierre
 tombale retirée (1), l'annonce placée avant l'anonymisation (1), la capture sortie du
-best-effort (1).
+best-effort (1), et l'interrupteur de la passe de rappels « réparé » en `isSet: false`
+(3).
 
 ### Les trois rouges de la voie de parité ne sont pas de ce lot
 
