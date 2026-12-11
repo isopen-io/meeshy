@@ -186,4 +186,79 @@ describe('deux jointures abandonnées du même appel (#22438)', () => {
     await second;
     expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
   });
+
+  test('une jointure abandonnée admise puis une rejointe sans accusé : la participation admise est quittée, une fois', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+
+    acks.pending[0]?.resolve(JOINED);
+    await first.joined;
+    acks.pending[1]?.resolve(null);
+    await second;
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('une jointure abandonnée admise, puis la rejointe abandonnée à son tour et refusée : le call:end part une fois', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+
+    acks.pending[0]?.resolve(JOINED);
+    await first.joined;
+    h.engine.hangup();
+    acks.pending[1]?.resolve(RATE_LIMITED);
+    await second;
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('un départ déjà réglé ne repart pas au refus d’une jointure suivante du même appel', async () => {
+    const acks = ackQueue(3);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+    acks.pending[0]?.resolve(JOINED);
+    acks.pending[1]?.resolve(JOINED);
+    await Promise.all([first.joined, second.joined]);
+    h.engine.dismiss();
+
+    const third = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+    acks.pending[2]?.resolve(RATE_LIMITED);
+    await third;
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('une rejointe aboutie puis raccrochée, puis une jointure abandonnée admise : chaque participation est quittée', async () => {
+    const acks = ackQueue(3);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+    acks.pending[1]?.resolve(JOINED);
+    await second;
+    h.engine.hangup();
+    h.engine.dismiss();
+    const third = await abandonOnce(h);
+
+    acks.pending[0]?.resolve(REFUSED);
+    acks.pending[2]?.resolve(JOINED);
+    await Promise.all([first.joined, third.joined]);
+
+    expect(departures(h.requested)).toEqual([
+      [CLIENT_EVENTS.CALL_END, { callId: 'call-7' }],
+      [CLIENT_EVENTS.CALL_END, { callId: 'call-7' }],
+    ]);
+  });
 });
