@@ -24,6 +24,7 @@ const memCache = () => {
     set: async (k: string, v: string) => { m.set(k, v); },
     setStrict: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
+    setnxStrict: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
   };
 };
@@ -219,10 +220,10 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
       const { deps, emits, cache } = depsWith({ blocked: { at: null } });
       await sendBring(deps, MOI, AUTRE);
       const legacy = (raw: string): string => {
-        const { marked: _marked, ...rest } = JSON.parse(raw) as Record<string, unknown>;
+        const { marked: _marked, phased: _phased, ...rest } = JSON.parse(raw) as Record<string, unknown>;
         return JSON.stringify(rest);
       };
-      [...cache.store.keys()].filter((k) => k.startsWith('bring:rang:')).forEach((k) => cache.store.delete(k));
+      [...cache.store.keys()].filter((k) => k.startsWith('bring:rang:') || k.startsWith('bring:phase:')).forEach((k) => cache.store.delete(k));
       [...cache.store.entries()].filter(([k]) => k.startsWith('bring:')).forEach(([k, v]) => cache.store.set(k, legacy(v)));
       emits.length = 0;
       await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
@@ -232,7 +233,10 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
 
     it('une marque qu’on n’a pas pu écrire ⇒ aucune sonnerie, décompte rendu', async () => {
       const { deps, emits, released, cache } = depsWith({ blocked: { at: null } });
-      const failing = { ...cache, setStrict: async () => { throw new Error('redis'); } };
+      const failing = { ...cache, setStrict: async (k: string, v: string) => {
+        if (k.startsWith('bring:rang:')) throw new Error('redis');
+        await cache.setStrict(k, v);
+      } };
       await expect(sendBring({ ...deps, cache: failing }, MOI, AUTRE)).rejects.toThrow('redis');
 
       expect(emits).toEqual([]);

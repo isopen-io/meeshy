@@ -82,8 +82,11 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  /** `getStrict` / `setStrict` : la marque « a sonné » (#14469) ne retombe jamais sur la mémoire d'un seul processus. */
-  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'del'>;
+  /**
+   * `getStrict` / `setStrict` / `setnxStrict` : la phase « en attente » / « a sonné » (#14469, #23346) et la
+   * réclamation de la paire ne retombent jamais sur la mémoire d'un seul processus.
+   */
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'setnxStrict' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -124,6 +127,12 @@ type BringState = {
    * son arrêt se notifie toujours — le taire laisserait sonner un téléphone qu'on vient de bloquer.
    */
   readonly marked?: true;
+  /**
+   * Posé par un envoi qui écrit la PHASE (#23346) : « en attente » avant de réclamer la paire, « a sonné » juste
+   * avant la sonnerie. Seule une phase LUE « en attente » autorise un arrêt muet : une phase évincée
+   * (`volatile-lru`) ou perdue au redémarrage de Redis se lit absente, et l'arrêt est notifié.
+   */
+  readonly phased?: true;
 };
 
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
@@ -131,6 +140,10 @@ const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
 /** La marque « a sonné » (#14469) : posée APRÈS le rejugement, juste avant la sonnerie ; sans elle, un arrêt reste muet. */
 const rangKey = (bringId: string) => `bring:rang:${bringId}`;
+/** La phase d'un Bring (#23346) : `attente` tant qu'il n'a pas pu sonner, `sonne` dès qu'il le peut. */
+const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
+const PHASE_WAITING = 'attente';
+const PHASE_RUNG = 'sonne';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -310,10 +323,34 @@ async function sameBring(deps: BringDeps, state: BringState): Promise<BringOutco
   return { ok: true, status: 200, data: sentView(state, left === undefined ? 0 : left) };
 }
 
+/**
+ * Phase « en attente » puis réclamation de la paire, Redis seul arbitre (#23346) : `true` réclamée, `false` déjà
+ * tenue, `mute` quand le magasin partagé n'a pas répondu — deux passerelles ne croient jamais, chacune de son
+ * côté, avoir gagné la même paire.
+ */
+async function claimPair(deps: BringDeps, state: BringState): Promise<boolean | 'mute'> {
+  try {
+    await deps.cache.setStrict(phaseKey(state.bringId), PHASE_WAITING, WINDOW_SECONDS);
+    return await deps.cache.setnxStrict(pairKey(state.fromUserId, state.toUserId), JSON.stringify(state), WINDOW_SECONDS);
+  } catch {
+    return 'mute';
+  }
+}
+
+/** La paire est-elle encore la sienne, lue sur Redis (#23346) ? `mute` quand Redis n'a pas répondu. */
+async function pairStillMine(deps: BringDeps, state: BringState): Promise<boolean | 'mute'> {
+  try {
+    return parseState(await deps.cache.getStrict(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId;
+  } catch {
+    return 'mute';
+  }
+}
+
 /** Efface un Bring qui n'a pas sonné — index de paire (s'il est encore le sien) et état — et rend son décompte. */
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   await deps.cache.del(rangKey(state.bringId));
+  await deps.cache.del(phaseKey(state.bringId));
   if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
@@ -323,16 +360,18 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
 /**
  * Envoyer. L'ordre est la garantie :
  *
- * 1. juger ;
- * 2. poser l'index de paire AVEC l'état entier, d'un seul `SETNX` : un second appui
- *    concurrent lit le Bring complet et rend LE MÊME (200), jamais un 503 ;
+ * 1. juger, puis écrire la phase « en attente » (#23346) — un magasin partagé muet refuse ;
+ * 2. poser l'index de paire AVEC l'état entier, d'un seul `SET NX` que Redis seul arbitre
+ *    (un magasin muet refuse) : un second appui concurrent lit le Bring complet et rend
+ *    LE MÊME (200), jamais un 503 ;
  * 3. décompter (un refus ou un compteur injoignable efface l'index) ;
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. MARQUER « a sonné », puis relire l'index de paire — la pierre tombale qu'un arrêt
- *    pose en l'effaçant : un arrêt qui lit la marque absente reste muet (#14469), et
- *    celui qui la lit présente sait qu'une sonnerie a pu partir ;
+ * 6. MARQUER « a sonné » (la marque des passerelles d'avant, puis la phase), puis relire
+ *    l'index de paire SUR REDIS — la pierre tombale qu'un arrêt pose en l'effaçant : un
+ *    arrêt qui lit la phase « en attente » reste muet (#14469), tout autre lecture —
+ *    « a sonné », absente, illisible — sait qu'une sonnerie a pu partir (#23346) ;
  * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
@@ -350,9 +389,13 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     quotaKey: quotaKeyOf(fromUserId, toUserId, day),
     perDay: judged.perDay,
     marked: true,
+    phased: true,
   };
 
-  if (!(await deps.cache.setnx(pairKey(fromUserId, toUserId), JSON.stringify(state), WINDOW_SECONDS))) {
+  const claimed = await claimPair(deps, state);
+  if (claimed !== true) {
+    await deps.cache.del(phaseKey(state.bringId));
+    if (claimed === 'mute') return UNAVAILABLE;
     const ringing = await inFlight(deps, fromUserId, toUserId);
     return ringing ? sameBring(deps, ringing) : UNAVAILABLE;
   }
@@ -384,13 +427,15 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   }
   try {
     await deps.cache.setStrict(rangKey(state.bringId), '1', WINDOW_SECONDS);
+    await deps.cache.setStrict(phaseKey(state.bringId), PHASE_RUNG, WINDOW_SECONDS);
   } catch (error) {
     await withdraw(deps, state, true).catch(() => undefined);
     throw error;
   }
-  if ((await inFlight(deps, fromUserId, toUserId))?.bringId !== state.bringId) {
+  const mine = await pairStillMine(deps, state);
+  if (mine !== true) {
     await withdraw(deps, state, true);
-    return NOT_FOUND;
+    return mine === 'mute' ? UNAVAILABLE : NOT_FOUND;
   }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
@@ -424,10 +469,13 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
  * A-t-il pu sonner ? Lu sur Redis seul, et dans le doute OUI (#14469) : une paire restée
  * en place (effacement en panne) ou une marque illisible notifient l'arrêt — une sonnerie
  * partie ne continue jamais faute d'arrêt ; le silence n'est sûr que s'il est PROUVÉ.
+ * Pour un Bring à phase (#23346), seule la phase LUE « en attente » le prouve : une phase
+ * évincée ou perdue se lit absente, donc notifiée.
  */
 async function mayHaveRung(deps: BringDeps, state: BringState): Promise<boolean> {
   try {
     if (parseState(await deps.cache.getStrict(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) return true;
+    if (state.phased === true) return (await deps.cache.getStrict(phaseKey(state.bringId))) !== PHASE_WAITING;
     return (await deps.cache.getStrict(rangKey(state.bringId))) !== null;
   } catch {
     return true;
@@ -444,8 +492,10 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  const rang = audience === 'both' || state.marked !== true || (await mayHaveRung(deps, state));
+  const silenceable = state.marked === true || state.phased === true;
+  const rang = audience === 'both' || !silenceable || (await mayHaveRung(deps, state));
   await deps.cache.del(rangKey(state.bringId));
+  await deps.cache.del(phaseKey(state.bringId));
   if (!rang) return;
 
   const stopped: BringStoppedEventData = {

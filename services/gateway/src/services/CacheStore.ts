@@ -32,6 +32,13 @@ export type CacheStore = {
   del(key: string): Promise<void>;
   keys(pattern: string): Promise<string[]>;
   setnx(key: string, value: string, ttlSeconds?: number): Promise<boolean>;
+  /**
+   * Un `SET NX` que REDIS seul arbitre (#14469) : vrai si Redis a pris la clé, faux s'il la tenait déjà ; LÈVE
+   * quand Redis est configuré et n'a pas répondu, là où `setnx` se replierait sur la mémoire de ce seul
+   * processus et rendrait « pris » — deux passerelles croiraient alors, chacune, avoir gagné. Aucune copie
+   * mémoire n'est posée. Sans Redis configuré, la mémoire fait foi (un seul processus).
+   */
+  setnxStrict(key: string, value: string, ttlSeconds: number): Promise<boolean>;
   expire(key: string, seconds: number): Promise<boolean>;
   publish(channel: string, message: string): Promise<number>;
   info(section?: string): Promise<string>;
@@ -325,6 +332,16 @@ export class RedisCacheStore implements CacheStore {
 
     this.setMemory(key, value, { ttlSeconds, lock: true });
     return true;
+  }
+
+  async setnxStrict(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    if (!this.redis) return this.setnx(key, value, ttlSeconds);
+    const result = await this.viaRedis(
+      this.redis,
+      (client) => client.set(key, value, 'EX', ttlSeconds, 'NX'),
+      `${key} not claimed`,
+    );
+    return result === 'OK';
   }
 
   async expire(key: string, seconds: number): Promise<boolean> {
