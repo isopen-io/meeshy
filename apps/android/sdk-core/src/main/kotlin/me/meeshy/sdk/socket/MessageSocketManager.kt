@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.TypingEvent
 import me.meeshy.sdk.model.UnreadUpdateEvent
 import me.meeshy.sdk.model.UserStatusEvent
 import me.meeshy.sdk.model.UserUpdatedEvent
+import me.meeshy.sdk.model.identity.UserIdentityUpdatedEvent
 import me.meeshy.sdk.model.MessageDeletedEvent
 import me.meeshy.sdk.model.MessageExpiredEvent
 import me.meeshy.sdk.model.MessagePinnedEvent
@@ -94,6 +95,7 @@ class MessageSocketManager @Inject constructor(
     private val _conversationObsoleted = SocketInboundRoute.subject<ConversationObsoletedSocketEvent>()
     private val _userStatus = SocketInboundRoute.subject<UserStatusEvent>()
     private val _userUpdated = SocketInboundRoute.subject<UserUpdatedEvent>()
+    private val _userIdentityUpdated = SocketInboundRoute.subject<UserIdentityUpdatedEvent>()
     private val _presenceSnapshot = SocketInboundRoute.subject<PresenceSnapshotEvent>()
     private val _participantLeft = SocketInboundRoute.subject<ParticipantLeftEvent>()
     private val _participantBanned = SocketInboundRoute.subject<ParticipantBannedEvent>()
@@ -157,6 +159,12 @@ class MessageSocketManager @Inject constructor(
      * `UserUpdatedEvent.repainted(...)` (loi unique, miroir de `UserProfileRepaint`). Sans replay, comme `user:status`.
      */
     val userUpdated: SharedFlow<UserUpdatedEvent> = _userUpdated.exposed()
+    /**
+     * `user:identity-updated` (#23310) — l'identité d'un contact (pseudo, nom, avatar, CONTOUR) a changé, et la charge
+     * n'en porte que la nouvelle VERSION. Le contour n'arrive par aucun autre canal : `user:updated` ne porte que nom et
+     * photo. `InterlocutorIdentityBinding` relit l'identité par lot et repeint les lignes en cache. Sans replay.
+     */
+    val userIdentityUpdated: SharedFlow<UserIdentityUpdatedEvent> = _userIdentityUpdated.exposed()
     val presenceSnapshot: SharedFlow<PresenceSnapshotEvent> = _presenceSnapshot.exposed()
     val participantLeft: SharedFlow<ParticipantLeftEvent> = _participantLeft.exposed()
     val participantBanned: SharedFlow<ParticipantBannedEvent> = _participantBanned.exposed()
@@ -238,6 +246,7 @@ class MessageSocketManager @Inject constructor(
         route(SocketEventNames.CONVERSATION_OBSOLETED, _conversationObsoleted)
         route(SocketEventNames.USER_STATUS, _userStatus)
         route(SocketEventNames.USER_UPDATED, _userUpdated)
+        route(SocketEventNames.USER_IDENTITY_UPDATED, _userIdentityUpdated)
         route(SocketEventNames.PRESENCE_SNAPSHOT, _presenceSnapshot)
         route(SocketEventNames.CONVERSATION_PARTICIPANT_LEFT, _participantLeft)
         route(SocketEventNames.CONVERSATION_PARTICIPANT_BANNED, _participantBanned)
