@@ -87,6 +87,16 @@ on:
       - 'packages/shared/fixtures/sticker-moment/**'
       - 'packages/shared/utils/sticker-moment.ts'
       - 'packages/shared/types/sticker-moment.ts'
+      # La référence d'un sticker, le manifeste d'une version de pack et la mise en page des zones
+      # (#23141, #23147) : StickerRefVectorTests, StickerPackRevisionVectorTests et
+      # StickerTextLayoutVectorTests rejouent ces vecteurs ; StickerPackRevisionVectorTests relit
+      # les humeurs de sticker-catalogue.ts — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/sticker-ref/**'
+      - 'packages/shared/types/sticker-ref.ts'
+      - 'packages/shared/fixtures/sticker-pack-revision/**'
+      - 'packages/shared/types/sticker-pack-revision.ts'
+      - 'packages/shared/fixtures/sticker-text-layout/**'
+      - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -176,6 +186,16 @@ on:
       - 'packages/shared/fixtures/sticker-moment/**'
       - 'packages/shared/utils/sticker-moment.ts'
       - 'packages/shared/types/sticker-moment.ts'
+      # La référence d'un sticker, le manifeste d'une version de pack et la mise en page des zones
+      # (#23141, #23147) : StickerRefVectorTests, StickerPackRevisionVectorTests et
+      # StickerTextLayoutVectorTests rejouent ces vecteurs ; StickerPackRevisionVectorTests relit
+      # les humeurs de sticker-catalogue.ts — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/sticker-ref/**'
+      - 'packages/shared/types/sticker-ref.ts'
+      - 'packages/shared/fixtures/sticker-pack-revision/**'
+      - 'packages/shared/types/sticker-pack-revision.ts'
+      - 'packages/shared/fixtures/sticker-text-layout/**'
+      - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'

@@ -413,6 +413,9 @@ extension BubbleContent {
     /// Une moitié réunie à sa complémentaire (`fusion`, #22858) se dessine
     /// comme le sticker ENTIER de la combinaison : ni emplacements, ni
     /// mouvement de décoration, ni sticker de bibliothèque. Le film porte tout.
+    ///
+    /// L'emoji se lit par `MessageSticker.displayedEmoji` (#23147) : la RÉFÉRENCE
+    /// d'abord, résolue par `StickerRefRendering`, le descripteur hérité sinon.
     static func resolveSticker(
         _ sticker: MessageSticker?,
         attachments: [MeeshyMessageAttachment],
@@ -437,7 +440,7 @@ extension BubbleContent {
                 templateId: sticker.templateId,
                 slots: sticker.slots,
                 animation: sticker.animation,
-                emoji: sticker.emoji,
+                emoji: sticker.displayedEmoji,
                 picture: picture,
                 libraryStickerId: sticker.stickerId
             )
@@ -446,7 +449,7 @@ extension BubbleContent {
             templateId: fusion.templateId,
             slots: [:],
             animation: nil,
-            emoji: sticker.emoji,
+            emoji: sticker.displayedEmoji,
             picture: picture,
             fusion: Sticker.Fusion(
                 halfATemplateId: fusion.combination.a,

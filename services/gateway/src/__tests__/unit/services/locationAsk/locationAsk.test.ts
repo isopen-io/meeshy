@@ -103,6 +103,20 @@ describe('location:ask — la demande', () => {
     expect(await m.read(AMI)).toEqual([]);
   });
 
+  it('nomme le demandeur AVEC son contour équipé (#23237) : la fiche le peint sans attendre une autre charge', async () => {
+    const m = monde({ users: { [AMI]: { equippedAvatarRing: 'contours-essentiels/filet' } } });
+    await demander(m);
+
+    expect((askedEvents(m)[0]!.data as LocationAskedEventData).asker).toEqual({
+      id: AMI,
+      username: 'uf1',
+      displayName: 'Awa',
+      avatar: null,
+      profileDecor: { avatarRing: { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null } },
+    });
+    expect(JSON.stringify(askedEvents(m)[0]!.data)).not.toContain('equippedAvatarRing');
+  });
+
   it('la position gardée est SCELLÉE : jamais une coordonnée en clair dans Redis', async () => {
     const previous = process.env.SECRETS_AT_REST_KEY;
     process.env.SECRETS_AT_REST_KEY = randomBytes(32).toString('base64');

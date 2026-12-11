@@ -6,7 +6,7 @@ import { resolveWireSenderId } from './messageEditedPayload';
 import { stickerFromMetadata } from '../services/stickers/messageSticker';
 import { servedQuotedMessage } from '../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../services/messaging/attachmentReplySnapshot';
-import { authorProfileDecor, type AuthorAccount } from '../services/appearance/authorProfileDecor';
+import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '../services/appearance/authorProfileDecor';
 
 /**
  * Source UNIQUE de la charge utile `message:new`.
@@ -106,6 +106,8 @@ function buildSenderPayload(message: Message) {
     lastName: user?.lastName || '',
     // #10713 — le contour équipé de l'auteur, résolu au registre ; clé absente sans lui.
     ...authorProfileDecor(user as AuthorAccount),
+    // #23242 — la version de l'identité du compte, quand la jointure la porte entière.
+    ...accountIdentityVersion(user),
   };
 }
 

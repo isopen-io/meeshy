@@ -156,7 +156,20 @@ const MAX_COLOUR_STOPS = 32;
 /** La version d'un Lottie : des chiffres séparés par des points, ce que tout lecteur exige avant de lire le reste. */
 const LOTTIE_VERSION = /^\d+\.\d+(?:\.\d+)?$/;
 const SHADOW_EFFECT = 25;
-const SHADOW_CONTROLS: readonly number[] = [2, 0, 0, 0, 0, 7];
+/**
+ * Les six réglages de l'ombre de la découpe, à leur rang : leur type, et leur
+ * nom d'After Effects. lottie-ios et lottie-android cherchent chaque réglage
+ * par ce NOM, et sans lui ne dessinent pas l'ombre ; lottie-web le lit par son
+ * RANG (#23238).
+ */
+const SHADOW_CONTROLS: readonly { readonly ty: number; readonly nm: string }[] = [
+  { ty: 2, nm: 'Shadow Color' },
+  { ty: 0, nm: 'Opacity' },
+  { ty: 0, nm: 'Direction' },
+  { ty: 0, nm: 'Distance' },
+  { ty: 0, nm: 'Softness' },
+  { ty: 7, nm: 'Shadow Only' },
+];
 const TOP_KEYS: readonly string[] = ['v', 'fr', 'ip', 'op', 'w', 'h', 'nm', 'ddd', 'assets', 'layers', 'markers'];
 
 type Rec = Readonly<Record<string, unknown>>;
@@ -432,7 +445,7 @@ const shadow = (value: unknown, path: string, bounds: StickerFilmBounds): Tally 
   if (!isRecord(value) || own(value, 'ty') !== SHADOW_EFFECT) return refused('unknown-effect', path);
   const controls = own(value, 'ef');
   if (!Array.isArray(controls) || controls.length !== SHADOW_CONTROLS.length) return refused('unknown-effect', path);
-  if (!controls.every((control, index) => isRecord(control) && own(control, 'ty') === SHADOW_CONTROLS[index])) return refused('unknown-effect', path);
+  if (!controls.every((control, index) => isRecord(control) && own(control, 'ty') === SHADOW_CONTROLS[index]?.ty)) return refused('unknown-effect', path);
   return all([
     ruled(value, path, SHADOW, bounds, ['ef']),
     ...controls.map((control, index) => ruled(control, `${at(path, 'ef')}[${index}]`, SHADOW_CONTROL, bounds)),
@@ -589,18 +602,30 @@ export function stickerFilmTiming(film: unknown, bounds: StickerFilmBounds = CRE
 
 const isNumberList = (list: readonly unknown[]): boolean => list.length === 0 || typeof list[0] === 'number';
 
+/** Chaque réglage de l'ombre prend le nom de son rang, à la place qu'avait le sien : lottie-android lit le nom avant la valeur. */
+const canonicalShadow = (effect: Rec): Rec => {
+  const controls = own(effect, 'ef');
+  if (!Array.isArray(controls)) return effect;
+  return { ...effect, ef: controls.map((control, index) => (isRecord(control) ? { ...control, nm: SHADOW_CONTROLS[index]?.nm ?? '' } : control)) };
+};
+
 const unnamed = (value: unknown): unknown => {
   if (Array.isArray(value)) return isNumberList(value) ? value : value.map(unnamed);
   if (!isRecord(value)) return value;
-  return Object.fromEntries(Object.keys(value).map((key) => [key, key === 'nm' ? '' : unnamed(own(value, key))]));
+  const kept = Object.fromEntries(Object.keys(value).map((key) => [key, key === 'nm' ? '' : unnamed(own(value, key))]));
+  return own(value, 'ty') === SHADOW_EFFECT ? canonicalShadow(kept) : kept;
 };
 
 /**
- * La forme GARDÉE d'un film admis : chaque nom (`nm`) est vidé, et le film
- * prend le nom de son sticker. Un nom ne sert à aucun lecteur, et c'est le seul
- * texte libre que le vocabulaire admette : un film gardé ne porte donc aucun
- * texte que personne n'a relu. Ne s'applique qu'à un film que
- * `judgeStickerFilm` admet ; les nombres et les tracés ne sont pas recopiés.
+ * La forme GARDÉE d'un film admis : le film prend le nom de son sticker,
+ * chaque réglage de l'ombre de la découpe le nom canonique de son rang, et
+ * tout autre nom (`nm`) est vidé. Un nom de calque, de forme ou d'effet ne sert
+ * à aucun lecteur ; celui d'un réglage de l'ombre, si : lottie-ios et
+ * lottie-android le cherchent, et sans lui perdent l'ombre que lottie-web
+ * dessine par le rang (#23238). Les noms sont le seul texte libre que le
+ * vocabulaire admette : un film gardé ne porte donc que ceux que l'appelant
+ * et la loi écrivent, aucun que personne n'a relu. Ne s'applique qu'à un film
+ * que `judgeStickerFilm` admet ; les nombres et les tracés ne sont pas recopiés.
  */
 export function unnamedStickerFilm(film: unknown, name: string): unknown {
   const kept = unnamed(film);

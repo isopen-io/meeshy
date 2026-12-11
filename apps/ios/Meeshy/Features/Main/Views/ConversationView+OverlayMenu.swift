@@ -43,11 +43,8 @@ struct ConversationOverlayMenu: View {
             isPresented: $overlayState.showOverlayMenu,
             // #11214 — la fabrique unique : les verdicts de la loi partagée.
             menuContext: MessageMenuContext.make(message: msg, viewModel: viewModel, authority: authority),
-            onCopy: {
-                // Prisme : copie ce que la bulle AFFICHE, drapeau basculé compris (#11233).
-                guard MessageExitTransport.copyDisplayed(msg, in: viewModel) else { return }
-                HapticFeedback.success()
-            },
+            // Prisme : copie ce que la bulle AFFICHE, drapeau basculé compris (#11233) ; un sticker part en image (#23150).
+            onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
             onEdit: { actions.beginEdit(msg) },
             onReply: { actions.reply(msg) },
             onRetry: { Task { await viewModel.retryMessage(messageId: msg.id) } },

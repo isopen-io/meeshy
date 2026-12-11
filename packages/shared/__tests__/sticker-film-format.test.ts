@@ -63,6 +63,8 @@ const shadow: Json = {
     { ty: 7, nm: 'Shadow Only', ix: 6, v: fixed(0) },
   ],
 };
+/** Les noms d'After Effects des six réglages de l'ombre, à leur rang : ceux que lottie-ios et lottie-android cherchent. */
+const SHADOW_CONTROL_NAMES: readonly string[] = ['Shadow Color', 'Opacity', 'Direction', 'Distance', 'Softness', 'Shadow Only'];
 
 const judge = (candidate: unknown, bounds?: StickerFilmBounds): readonly StickerFilmRefusal[] =>
   bounds === undefined ? judgeStickerFilm(candidate, light) : judgeStickerFilm(candidate, light, bounds);
@@ -499,7 +501,7 @@ describe("le format ouvert d'un film de sticker : son poids se juge seul, sa for
     ]);
   });
 
-  it('vide chaque nom du film gardé, et lui donne celui de son sticker', () => {
+  it('vide tout autre nom du film gardé, et lui donne celui de son sticker', () => {
     const named = film({
       nm: 'un texte que personne ne relit',
       layers: [layer({ nm: 'calque bavard', ef: [shadow], shapes: [group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, stroke({ d: [{ ty: 'dash', n: 'd', nm: 'tiret bavard', v: fixed(4) }] })])] })],
@@ -508,9 +510,21 @@ describe("le format ouvert d'un film de sticker : son poids se juge seul, sa for
     const kept = unnamedStickerFilm(named, 'dodo');
     const names = JSON.stringify(kept).match(/"nm":"[^"]*"/g) ?? [];
     expect(names.length).toBeGreaterThan(8);
-    expect([...new Set(names)].sort()).toEqual(['"nm":""', '"nm":"dodo"']);
+    expect([...new Set(names)].sort()).toEqual(['', 'dodo', ...SHADOW_CONTROL_NAMES].map((name) => `"nm":"${name}"`).sort());
     expect(kept).toMatchObject({ nm: 'dodo', v: '5.12.0', op: 90 });
     expect(judge(kept)).toEqual([]);
+  });
+
+  it("écrit à chaque réglage de l'ombre le nom canonique de son rang : lottie-ios et lottie-android le cherchent par ce nom, lottie-web par son rang (#23238)", () => {
+    const controls = shadow.ef as readonly Json[];
+    const named = (names: readonly string[]): Json => ({ ...shadow, ef: controls.map((control, index) => ({ ...control, nm: names[index] })) });
+    const cut = (effect: Json, names: { readonly film: string; readonly art: string; readonly cut: string }): Json =>
+      film({ nm: names.film, layers: [layer({ nm: names.art }), layer({ ind: 2, nm: names.cut, ef: [effect] })] });
+    const kept = cut({ ...named(SHADOW_CONTROL_NAMES), nm: '' }, { film: 'dodo', art: '', cut: '' });
+    const bavard = cut({ ...named(['', 'Opacité', 'x'.repeat(80), 'Softness', 'Distance', 'rien']), nm: 'Ombre portée' }, { film: 'essai', art: 'art', cut: 'cut' });
+    expect(judge(bavard)).toEqual([]);
+    expect(JSON.stringify(unnamedStickerFilm(bavard, 'dodo'))).toBe(JSON.stringify(kept));
+    expect(JSON.stringify(unnamedStickerFilm(cut(shadow, { film: 'essai', art: 'art', cut: 'cut' }), 'dodo'))).toBe(JSON.stringify(kept));
   });
 
   it('ne touche à rien d’autre que les noms : les nombres et les tracés sont les mêmes', () => {

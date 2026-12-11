@@ -180,7 +180,7 @@ struct PersonLocationMapScreen: View {
         MeeshyAvatarMorph(id: LocationMapMorph.id(pin.id), size: MeeshyAvatarMorphSize.hero) {
             MeeshyAvatar(name: pin.name, context: .custom(CGFloat(MeeshyAvatarMorphSize.hero)),
                          accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL,
-                         presenceState: pin.presence)
+                         presenceState: pin.presence, ring: KnownPeopleCache.shared.ring(for: pin.id, served: pin.ring))
         }
         .padding(.top, 120)
         .accessibilityHidden(true)

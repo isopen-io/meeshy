@@ -68,7 +68,7 @@ extension ConversationSyncEngine {
         for page in 0..<Self.rehydratationMaxPages {
             let response: OffsetPaginatedAPIResponse<[APIConversation]>
             do {
-                response = try await api.request(
+                response = try await ConversationIdentityHydrator.shared.hydrate(await api.request(
                     ConversationsEndpoint.root,
                     method: "GET",
                     body: nil,
@@ -77,7 +77,7 @@ extension ConversationSyncEngine {
                         URLQueryItem(name: "offset", value: String(page * Self.deltaPageLimit)),
                         URLQueryItem(name: "updatedSince", value: WireDate.string(from: since))
                     ]
-                )
+                ))
             } catch {
                 Self.logger.error("[SyncEngine] réhydratation des lignes en retard : \(error.localizedDescription, privacy: .public)")
                 return .echouee

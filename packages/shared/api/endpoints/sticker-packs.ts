@@ -21,8 +21,14 @@ export const bySlugInstall = (slug: string): string => `/api/v1/sticker-packs/${
 /** POST /api/v1/sticker-packs/:slug/review */
 export const bySlugReview = (slug: string): string => `/api/v1/sticker-packs/${encodeURIComponent(slug)}/review`;
 
+/** GET /api/v1/sticker-packs/:slug/revisions/:rev */
+export const bySlugRevisionsByRev = (slug: string, rev: string): string => `/api/v1/sticker-packs/${encodeURIComponent(slug)}/revisions/${encodeURIComponent(rev)}`;
+
 /** GET /api/v1/sticker-packs/installed */
 export const installed = '/api/v1/sticker-packs/installed';
+
+/** GET /api/v1/sticker-packs/installed/revisions */
+export const installedRevisions = '/api/v1/sticker-packs/installed/revisions';
 
 /** GET /api/v1/sticker-packs/pending */
 export const pending = '/api/v1/sticker-packs/pending';

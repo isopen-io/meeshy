@@ -51,17 +51,23 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
     /// rend) : il dit seulement d'où vient le sticker, ce que la passerelle
     /// compte pour le défi « Envoyer N stickers ».
     public let stickerId: String?
+    /// L'ADRESSE du sticker (#23147, `StickerRef`) : un message qui la porte part
+    /// sans pièce jointe. Les autres champs restent le descripteur que lisent
+    /// les clients d'avant la référence.
+    public let ref: StickerRef?
 
     public init(templateId: String? = nil,
                 slots: [String: String] = [:],
                 animation: StickerAnimation? = nil,
                 emoji: String? = nil,
-                stickerId: String? = nil) {
+                stickerId: String? = nil,
+                ref: StickerRef? = nil) {
         self.templateId = templateId
         self.slots = slots
         self.animation = animation
         self.emoji = emoji
         self.stickerId = stickerId
+        self.ref = ref
     }
 
     /// Un sticker de « Mes stickers » : seulement son identifiant de bibliothèque, quand c'est
@@ -82,7 +88,7 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
     /// peindre. Une chaîne vide compte comme absente : le fil peut porter
     /// `"templateId": ""` sans que cela désigne quoi que ce soit.
     public var isRenderable: Bool {
-        !(templateId ?? "").isEmpty || !(emoji ?? "").isEmpty
+        !(templateId ?? "").isEmpty || !(displayedEmoji ?? "").isEmpty
     }
 
     /// `self` s'il est rendable, `nil` sinon — le site UNIQUE de la règle
@@ -105,13 +111,21 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
                        emoji: template.fallbackEmoji)
     }
 
-    /// Un sticker qui n'est qu'un emoji.
+    /// Un sticker qui n'est qu'un emoji : son glyphe, que lit un ancien client,
+    /// et sa référence quand le glyphe est un emoji (#23147).
     public static func emoji(_ emoji: String) -> MessageSticker {
-        MessageSticker(emoji: emoji)
+        MessageSticker(emoji: emoji, ref: StickerRef.emoji(glyph: emoji))
+    }
+
+    /// Ce qu'un lecteur dessine pour l'emoji de ce sticker : la référence d'abord,
+    /// le descripteur hérité sinon.
+    public var displayedEmoji: String? {
+        if let ref, case .glyph(let glyph) = StickerRefRendering.resolve(ref) { return glyph }
+        return emoji
     }
 
     enum CodingKeys: String, CodingKey {
-        case templateId, slots, animation, emoji, stickerId
+        case templateId, slots, animation, emoji, stickerId, ref
     }
 
     /// Décodage TOLÉRANT : chaque clé est optionnelle, `slots` absent vaut
@@ -126,6 +140,7 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
             .flatMap(StickerAnimation.init(rawValue:))
         emoji = try c.decodeIfPresent(String.self, forKey: .emoji)
         stickerId = try? c.decodeIfPresent(String.self, forKey: .stickerId)
+        ref = try? c.decodeIfPresent(StickerRef.self, forKey: .ref)
     }
 
     /// Encodage minimal : les `nil` sont omis et `slots` vide aussi — le corps
@@ -138,5 +153,6 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
         try c.encodeIfPresent(animation?.rawValue, forKey: .animation)
         try c.encodeIfPresent(emoji, forKey: .emoji)
         try c.encodeIfPresent(stickerId, forKey: .stickerId)
+        try c.encodeIfPresent(ref, forKey: .ref)
     }
 }

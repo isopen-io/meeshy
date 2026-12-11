@@ -221,7 +221,8 @@ extension LocationAskCenter {
     func present(_ ask: LocationAsked) async {
         guard ask.asker.name.isEmpty else { return await receive(ask) }
         let named = LocationAsker(id: ask.asker.id, username: ask.asker.username,
-                                  displayName: BatteryAnnouncementWording.someoneClose, avatar: ask.asker.avatar)
+                                  displayName: BatteryAnnouncementWording.someoneClose, avatar: ask.asker.avatar,
+                                  profileDecor: ask.asker.profileDecor)
         await receive(LocationAsked(askId: ask.askId, askedAt: ask.askedAt, asker: named, askerPosition: ask.askerPosition))
     }
 }

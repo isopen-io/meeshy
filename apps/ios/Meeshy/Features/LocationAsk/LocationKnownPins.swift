@@ -11,6 +11,8 @@ nonisolated struct LocationKnownPin: Identifiable, Equatable, Sendable {
     let latitude: Double
     let longitude: Double
     let at: Date
+    /// Le contour équipé : servi par l'annuaire, sinon connu du cache des personnes (#23237).
+    var ring: ServedProfileDecorItem? = nil
 
     /// Les épingles à peindre, nommées par l'annuaire ; une personne qu'il ne connaît pas reste « un proche ».
     @MainActor
@@ -20,7 +22,8 @@ nonisolated struct LocationKnownPin: Identifiable, Equatable, Sendable {
             return LocationKnownPin(id: position.userId,
                                     name: person?.name ?? BatteryAnnouncementWording.someoneClose,
                                     avatarURL: person?.avatarURL,
-                                    latitude: position.latitude, longitude: position.longitude, at: position.at)
+                                    latitude: position.latitude, longitude: position.longitude, at: position.at,
+                                    ring: KnownPeopleCache.shared.ring(for: position.userId, served: person?.ring))
         }
     }
 
@@ -41,7 +44,7 @@ struct LocationKnownPinView: View, Equatable {
         VStack(spacing: MeeshySpacing.xxs) {
             ZStack(alignment: .bottomTrailing) {
                 MeeshyAvatar(name: pin.name, context: .custom(Self.avatarSize),
-                             accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL)
+                             accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL, ring: pin.ring)
                     .padding(3)
                     .overlay(Circle().strokeBorder(MeeshyColors.indigo500,
                                                    style: StrokeStyle(lineWidth: 2, dash: [4, 3])))
