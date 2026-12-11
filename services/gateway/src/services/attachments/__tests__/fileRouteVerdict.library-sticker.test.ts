@@ -11,7 +11,9 @@ const KEY = 'stickers/65f0c0ffee0000000000a11c/0b0e8d2c-1d3c-4b6e-9a10-6f1ad3c2f
 const NOW = new Date('2026-12-11T10:00:00Z');
 
 function prismaWith(row: { moderationHiddenAt: Date | null } | null, withLibrary = true) {
-  const findFirst = jest.fn(async (_query: unknown) => row);
+  /* Le double DÉCLARE l'argument que la production lui passe : sans lui, `toHaveBeenCalledWith` est typé
+     « 0 argument attendu » (TS2554) et le cliquet de typecheck des tests (#6160, gate A) le compte. */
+  const findFirst = jest.fn(async (_args: { readonly where: unknown; readonly select: unknown }) => row);
   const prisma = {
     messageAttachment: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => null) },
     message: { findMany: jest.fn(async () => []) },
