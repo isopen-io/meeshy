@@ -7,7 +7,9 @@ import { TrackingLinkService } from './TrackingLinkService';
 import { syncCommentTrackingLinks } from './posts/publicationTrackingLinks';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace } from './location/sharedPlace';
-import { parseMessageSticker } from './stickers/messageSticker';
+import { writableMessageSticker } from './stickers/messageSticker';
+import type { StickerCitationToRecord } from './stickers/stickerRefAdmission';
+import { UserStickerCitations } from './stickers/UserStickerCitations';
 import { assertCommentMediaClaimable, claimCommentMedia, transcribeCommentAudio } from './posts/commentMediaClaim';
 import { applyCommentMediaOrder } from './posts/mediaOrder';
 import type { QuotedPostMedia } from './posts/quotedPostMediaSnapshot';
@@ -95,6 +97,9 @@ export class PostCommentService {
       /// BLANCHI par `parseMessageSticker` avant écriture ; l'image rendue,
       /// elle, arrive par `mediaIds` comme tout média de commentaire.
       sticker?: unknown;
+      /// Le sticker de bibliothèque que ce commentaire CITE (#23142), déjà admis par
+      /// `admitCommentSticker` : la citation se range une fois le commentaire né.
+      stickerCitation?: StickerCitationToRecord | null;
       /// Le média du POST COMMENTÉ que ce commentaire CITE (#6578), déjà ADMIS
       /// par `admitQuotedPostMedia` — ce service ne revalide pas l'appartenance,
       /// il n'en a pas les moyens (il ne reçoit que l'instantané). La garde vit
@@ -110,6 +115,7 @@ export class PostCommentService {
       mobileTranscription,
       location,
       sticker,
+      stickerCitation,
       quotedPostMedia,
     } = options;
     // Un id répété ne doit consommer qu'une place — `Set` préserve l'ordre de
@@ -142,7 +148,7 @@ export class PostCommentService {
     // dans `metadata.location`, même décision assumée que pour message/post
     // (cf. services/location/sharedPlace.ts).
     const sharedPlace = parseSharedPlace(location);
-    const stickerDescriptor = parseMessageSticker(sticker);
+    const stickerDescriptor = writableMessageSticker(sticker);
 
     const creation = {
       data: {
@@ -211,6 +217,12 @@ export class PostCommentService {
     [...new Set([post.authorId, parentAuthorId])].forEach((otherId) => {
       if (otherId) notePairInteraction(this.prisma, { actorId: authorId, otherId, nature: 'comment', at: comment.createdAt });
     });
+    if (stickerCitation) {
+      await this.afterBirth('sticker.citation', comment.id, () => new UserStickerCitations({ prisma: this.prisma }).record({
+        stickerId: stickerCitation.stickerId,
+        subject: { kind: 'comment', postId, commentId: comment.id },
+      }));
+    }
     if (parentId) {
       await this.afterBirth('parent.replyCount', comment.id, () => this.prisma.postComment.update({
         where: { id: parentId },
