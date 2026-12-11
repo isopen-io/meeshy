@@ -1,5 +1,8 @@
 package me.meeshy.app.calls
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
@@ -296,6 +299,52 @@ class CallViewModelLateJoinAckTest {
         acks.removeFirst().complete(joined)
         verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
         verify(exactly = 0) { signalManager.emitEndAcked("in-1", any(), any()) }
+        nothingOpened()
+    }
+
+    private fun clearedWith(vm: CallViewModel) {
+        val store = ViewModelStore()
+        ViewModelProvider(store, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = vm as T
+        })[CallViewModel::class.java]
+        store.clear()
+    }
+
+    @Test
+    fun `a screen torn down while the join waits still sends the end owed by the hang-up, once`() {
+        val vm = answeredThenLeft { it.hangUp() }
+        noEndSent()
+
+        clearedWith(vm)
+
+        endSentOnce(reason = null)
+        nothingOpened()
+    }
+
+    @Test
+    fun `answering the next call keeps the end owed by the previous call's pending join`() {
+        val vm = answeredThenLeft { it.hangUp() }
+        vm.dismiss()
+        vm.start(nextIncoming)
+        vm.accept()
+
+        acks.removeFirst().complete(joined)
+
+        endSentOnce(reason = null)
+        verify(exactly = 0) { signalManager.emitEndAcked("in-2", any(), any()) }
+    }
+
+    @Test
+    fun `a hang-up after a decline during the join keeps the rejection as the owed reason`() {
+        answeredThenLeft { vm ->
+            vm.decline()
+            vm.hangUp()
+        }
+
+        acks.removeFirst().complete(joined)
+
+        endSentOnce(reason = "rejected")
         nothingOpened()
     }
 }
