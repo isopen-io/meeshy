@@ -41,4 +41,13 @@ final class SendEligibilityTests: XCTestCase {
     func test_texteBlancAvecLieu_estEligible() {
         XCTAssertTrue(SendEligibility.canSend(text: "   ", attachmentIds: [], location: paris))
     }
+
+    func test_stickerParReferenceSeul_estEligible() {
+        // #23147 : un sticker part par sa référence, sans texte ni pièce jointe.
+        XCTAssertTrue(SendEligibility.canSend(text: "", attachmentIds: [], location: nil, sticker: .emoji("👋")))
+    }
+
+    func test_stickerSansRienARendre_estRefuse() {
+        XCTAssertFalse(SendEligibility.canSend(text: "", attachmentIds: [], location: nil, sticker: MessageSticker(templateId: "")))
+    }
 }

@@ -121,8 +121,8 @@ struct MeeshyStickerSheet: View {
             // Le catalogue Meeshy (#22810), rangé par la vue sous ses puces et ses humeurs (#23116) ; ses
             // compléments de la moitié qui attend ouvrent la vue sur Duo.
             .stickerCatalogueShelfProvided(catalogue.source.map { source in
-                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, side in
-                    erased(.catalogueCell(entry, title: source.title(of: entry), side: side))
+                StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, slots, side in
+                    erased(.catalogueCell(entry, title: source.title(of: entry), slots: slots, side: side))
                 }
             })
             .stickerGifShelfProvided(klipy.client.map { client in
@@ -193,7 +193,7 @@ struct MeeshyStickerSheet: View {
     /// d'un sticker du catalogue.
     private enum HostPage {
         case shop
-        case catalogueCell(StickerCatalogueEntry, title: String, side: CGFloat)
+        case catalogueCell(StickerCatalogueEntry, title: String, slots: [String: String], side: CGFloat)
     }
 
     /// La vue reçoit ces pièces par l'environnement, qui ne porte aucun type générique : elles s'effacent ICI,
@@ -207,8 +207,8 @@ struct MeeshyStickerSheet: View {
         switch page {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
-        case .catalogueCell(let entry, let title, let side):
-            StickerCatalogueCell(entry: entry, title: title, side: side) { destination.onChoice(.catalogue($0)) }
+        case .catalogueCell(let entry, let title, let slots, let side):
+            StickerCatalogueCell(entry: entry, title: title, slots: slots, side: side) { destination.onChoice(.catalogue($0)) }
         }
     }
 }

@@ -57,7 +57,7 @@ final class StickerPackShelfTests: XCTestCase {
         let b = StickerCatalogueEntry(id: "duo.b", pack: "meeshy-duos", title: "B", mood: "amour", category: "c", render: .svg)
         let shelf = StickerCatalogueShelf(entries: [a, b], moodOrder: [],
                                           completing: [b.templateId, "cat.absent", a.templateId],
-                                          moodTitle: { $0 }, search: { _ in [] }, cell: { _, _ in AnyView(EmptyView()) })
+                                          moodTitle: { $0 }, search: { _ in [] }, cell: { _, _, _ in AnyView(EmptyView()) })
         XCTAssertEqual(shelf.complements.map { $0.id }, ["duo.b", "duo.a"])
     }
 }

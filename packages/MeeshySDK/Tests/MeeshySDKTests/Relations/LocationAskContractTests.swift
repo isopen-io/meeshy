@@ -31,6 +31,27 @@ final class LocationAskContractTests: XCTestCase {
         XCTAssertEqual(event.askerPosition?.accuracy, 12)
     }
 
+    func test_asked_askerServedWithHisRing_carriesIt() throws {
+        let event = try decode(LocationAsked.self, """
+        {"askId":"\(askId)","askedAt":"2026-12-10T10:00:00.000Z",
+         "asker":{"id":"aaaaaaaaaaaaaaaaaaaaaaaa","username":"mina","displayName":"Mina","avatar":null,
+                  "profileDecor":{"avatarRing":{"pack":"contours-essentiels","item":"filet","origin":"builtin","contract":null}}},
+         "askerPosition":null}
+        """)
+
+        XCTAssertEqual(event.asker.avatarRing, ServedProfileDecorItem(pack: "contours-essentiels", item: "filet", origin: .builtin))
+    }
+
+    func test_asked_unreadableRing_keepsTheAskWithoutRing() throws {
+        let event = try decode(LocationAsked.self, """
+        {"askId":"\(askId)","askedAt":"2026-12-10T10:00:00.000Z",
+         "asker":{"id":"aaaaaaaaaaaaaaaaaaaaaaaa","username":"mina","profileDecor":42},"askerPosition":null}
+        """)
+
+        XCTAssertNil(event.asker.avatarRing)
+        XCTAssertEqual(event.asker.name, "mina")
+    }
+
     func test_asked_withoutPosition_staysReadable() throws {
         let event = try decode(LocationAsked.self, """
         {"askId":"\(askId)","askedAt":"2026-12-10T10:00:00.000Z",

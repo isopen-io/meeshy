@@ -46,6 +46,29 @@ final class MessageStickerFavoriteTests: XCTestCase {
         XCTAssertNil(MessageStickerFavorite.entry(for: MessageSticker(templateId: "pack.chats.c1", emoji: "🐱")))
     }
 
+    /// **Un sticker du catalogue Meeshy reçu s'épingle comme la case de la feuille l'épingle** (#23235) : la même
+    /// entrée `.catalogue(templateId:)`, que l'onglet Favoris relit.
+    func test_unStickerDuCatalogue_sEpingleCommeLaCaseDeLaFeuille() {
+        let entree = MessageStickerFavorite.entry(for: MessageSticker(templateId: "cat.joie.saut", emoji: "🤸"))
+        XCTAssertEqual(entree, .catalogue(templateId: "cat.joie.saut"))
+    }
+
+    func test_unIdentifiantCatMalForme_neRendRien() {
+        XCTAssertNil(MessageStickerFavorite.entry(for: MessageSticker(templateId: "cat.joie", emoji: "🤸")))
+    }
+
+    /// Le magasin le garde, le relit après relance, et la feuille le dessine là où l'hôte sert le catalogue.
+    func test_unStickerDuCatalogueEpingle_revientDansLesFavorisDeLaFeuille() {
+        let suite = "test.\(UUID().uuidString)"
+        let ecrit = StickerUsageStore(defaults: UserDefaults(suiteName: suite)!)
+        MessageStickerFavorite.toggle(for: MessageSticker(templateId: "cat.joie.saut"), in: ecrit)
+
+        let relu = StickerUsageStore(defaults: UserDefaults(suiteName: suite)!)
+        let entree = StickerUsageEntry.catalogue(templateId: "cat.joie.saut")
+        XCTAssertTrue(relu.isFavorite(entree))
+        XCTAssertEqual(StickerUsageEntry.drawnBySheet(relu.favorites, hasMee: false, hasCatalogue: true), [entree])
+    }
+
     func test_unGabaritInconnuDuCatalogue_neRendRien() {
         XCTAssertNil(MessageStickerFavorite.entry(for: MessageSticker(templateId: "future.template", emoji: "✨")))
     }

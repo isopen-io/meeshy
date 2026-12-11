@@ -52,6 +52,17 @@ describe('messageSchema — sérialisation REST du sticker', () => {
     expect(out.sticker).toEqual(STICKER);
   });
 
+  it.each([
+    ['emoji', { kind: 'emoji', key: '1f389' }],
+    ['pack', { kind: 'pack', pack: 'mee', rev: 3, key: 'hello', alt: '👋', lang: 'fr', slots: { title: 'Salut' } }],
+    ['user', { kind: 'user', id: 'a'.repeat(32), alt: '🙂' }],
+    ['provider', { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'abc', title: 'Bravo', width: 200, height: 150 }],
+  ])('#23142 — sert la RÉFÉRENCE « %s » entière, sans en perdre un champ', (_kind, ref) => {
+    const out = serialize(stickerMessage({ emoji: '👋', ref }));
+
+    expect(out.sticker.ref).toEqual(ref);
+  });
+
   it('un message sans sticker n’en fabrique pas', () => {
     const out = serialize(stickerMessage(undefined));
 

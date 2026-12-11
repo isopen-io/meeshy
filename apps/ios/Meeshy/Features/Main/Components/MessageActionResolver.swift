@@ -430,7 +430,7 @@ enum MessageActionResolver {
         // d'Éditer, parmi les premiers éléments (jamais dans « Plus… »).
         out.append(.select)
         if ctx.hasText && showsContent && (ctx.canTranslate || ctx.translatesOnDevice) { out.append(.translate) }
-        if ctx.hasText && showsContent && !ctx.isLocation && ctx.exits.offers(.copy) { out.append(.copy) }
+        if (ctx.hasText || ctx.isSticker) && showsContent && !ctx.isLocation && ctx.exits.offers(.copy) { out.append(.copy) }
         if ctx.canImagine && showsContent && ctx.exits.offers(.imagine) {
             out.append(.exportImage)
             if ctx.hasDefaultExportFormat { out.append(.exportQuick) }
@@ -464,7 +464,7 @@ enum MessageActionResolver {
         var sections: [MoreSection] = []
 
         // « Faire » (exécutent + ferment) : répondre, transférer, discussion,
-        // éditer (si éditable), copier (si texte), partager, épingler/favori,
+        // éditer (si éditable), copier (texte, ou sticker en image), partager, épingler/favori,
         // supprimer.
         let showsContent = !ctx.isBlurred
         var actions: [MoreItem] = ctx.canReply ? [.reply] : []
@@ -474,7 +474,7 @@ enum MessageActionResolver {
         if ctx.canForward && ctx.exits.offers(.forward) { actions.append(.forward) }
         actions.append(.thread)
         if ctx.canEdit && ctx.hasText { actions.append(.edit) }
-        if ctx.hasText && showsContent && ctx.exits.offers(.copy) { actions.append(.copy) }
+        if (ctx.hasText || ctx.isSticker) && showsContent && ctx.exits.offers(.copy) { actions.append(.copy) }
         if showsContent && ctx.exits.offers(.share) { actions.append(.share) }
         if ctx.canImagine && showsContent && ctx.exits.offers(.imagine) { actions.append(.imager) }
         if ctx.canPin { actions.append(ctx.isPinned ? .unpin : .pin) }

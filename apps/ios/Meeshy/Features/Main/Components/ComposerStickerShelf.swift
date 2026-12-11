@@ -62,7 +62,15 @@ nonisolated enum ComposerStickerShelf {
     static func chips(suggested: Suggested?, recents: [StickerUsageEntry],
                       favorites: [StickerUsageEntry], gif: Bool = false) -> [StickerFlatChip] {
         StickerFlatChip.offered(suggested: suggested != nil, favorites: !favorites.isEmpty, recents: !recents.isEmpty,
-                                kinds: Set(StickerKind.allCases), gif: gif)
+                                kinds: [.normal, .duo], gif: gif)
+    }
+
+    /// Ce que la vue des Instants range (#23220) : les Instants de Mee, ceux du catalogue servi, et les familles
+    /// vivantes — la même loi que la vue du SDK.
+    static func instantOffers(catalogue: StickerCatalogueSource?) -> [StickerInstantOffer] {
+        let items = MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
+            + (catalogue?.offered ?? []).map(StickerShelfItem.catalogue)
+        return StickerInstantTabs.offers(items, families: StickerFlatChip.livingFamilies)
     }
 
     /// La puce active quand on touche le sticker de la barre : « Suggérés » s'il vient du texte (#23097),

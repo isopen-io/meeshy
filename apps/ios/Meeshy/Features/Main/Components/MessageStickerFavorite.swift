@@ -38,6 +38,11 @@ nonisolated enum MessageStickerFavorite {
         // Un Mee s'épingle comme Mee (#9067) — jamais comme le gabarit
         // `mee.<id>`, que la feuille ne sait pas relire, ni comme son emoji.
         if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) { return .mee(mee) }
+        // Un sticker du catalogue Meeshy (fusion comprise) s'épingle comme sa case de la feuille (#23235) : l'onglet
+        // Favoris le relit parmi les stickers que l'hôte sert, et ignore sans le purger celui qui n'y est plus.
+        if let catalogue = StickerCatalogueTemplate(templateId: sticker.templateId) {
+            return .catalogue(templateId: catalogue.templateId)
+        }
         // Le GABARIT d'abord : il porte aussi un emoji de repli, et le lire en
         // premier épinglerait le repli à la place de la chose.
         // Seul un gabarit du CATALOGUE s'épingle : la palette ne relit que lui.

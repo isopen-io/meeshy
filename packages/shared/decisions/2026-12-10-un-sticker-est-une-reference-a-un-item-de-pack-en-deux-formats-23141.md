@@ -150,6 +150,13 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
   - Elle se joue d'abord en staging. En PRODUCTION, elle attend le feu vert du porteur et une sauvegarde vérifiée.
   - Pas de rétrocompatibilité côté client (décision du 2026-12-09) : une version minimale invite à mettre à jour.
 
+### 9. Le transport de la référence (#23142, premier lot)
+
+- **La référence voyage DANS le champ `sticker`** (`MessageSticker.ref`), jamais dans un champ racine de plus. Les trois transports (REST, `message:send`, `message:send-with-attachments`), le refus en clair d'une conversation chiffrée (#13113), la relecture de la base et chaque surface de lecture la portent ainsi sans un site de plus. Quand la migration aura retiré le descripteur hérité, `sticker` ne portera plus que `ref`.
+- **La passerelle n'admet que ce qu'elle sait prouver.** Aujourd'hui, l'emoji, dont la clé suffit. Une référence de pack attend le manifeste de sa version (#23144, #23206), un sticker de bibliothèque son identifiant opaque, un média KLIPY son lot (#23146). Bien formée, une telle référence n'est pas retenue et le descripteur qui la porte reste ; malformée, elle rejette le sticker.
+- **Un ancien lecteur lit le descripteur hérité, que la passerelle remplit** : pour une référence d'emoji, elle y projette le glyphe. Un emoji hérité qui désignerait un AUTRE emoji, ou une référence d'emoji posée sur un gabarit, des textes ou un sticker de bibliothèque, rejette le sticker, et l'emoji hérité écrit est toujours le glyphe de la référence (jamais la variante texte FE0E envoyée par le client). **Une référence est tout le sticker** : posée avec des pièces jointes, une copie de pièces ou un transfert, le message est refusé (`STICKER_REF_WITH_PIECES`, `MessageValidator`, les trois transports). L'ancien et le nouveau lecteur voient ainsi la même chose.
+- Le type de message `sticker` attend le plancher de version (contre-analyse de #23142) : d'ici là, un message sticker sans pièce jointe garde son type.
+
 ### Conséquences
 
 - Un sticker envoyé coûte quelques dizaines d'octets au lieu d'un PNG de 512 px.

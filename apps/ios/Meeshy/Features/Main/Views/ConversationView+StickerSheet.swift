@@ -24,7 +24,7 @@ extension ConversationView {
 
     func sendPendingSticker(_ pending: PendingSticker) {
         ConversationStickerCatalogue.armReply(of: pending, in: &composerState, viewModel: viewModel, authority: menuAuthority)
-        sendStickerImage(pending.image, sticker: pending.sticker, original: pending.original)
+        StickerSendRoute.dispatch(pending, route: outgoingReplyRoute, composer: &composerState, viewModel: viewModel) { sendStickerImage($0.image, sticker: $0.sticker, original: $0.original) }
     }
 }
 

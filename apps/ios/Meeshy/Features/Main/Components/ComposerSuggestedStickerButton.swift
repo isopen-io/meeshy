@@ -6,12 +6,12 @@ import MeeshyUI
 /// planche de la barre, #22767) : POSÉ sur la barre, sans case, sans fond ni
 /// bordure (retour porteur 13). Il suit le texte en cours et
 /// change en tourbillon. Le toucher ouvre le panneau d'ajout sous la barre,
-/// sur Stickers ; l'appui long ouvre les cadres à mots quand l'hôte sait les
-/// envoyer (le bouton d'envoi qui les portait a quitté la barre).
+/// sur Stickers ; l'appui long l'ouvre sur la vue des Instants, rangée par
+/// donnée (#23220). VoiceOver a la même porte en action nommée.
 struct ComposerSuggestedStickerButton: View {
     let pick: ComposerStickerSuggestion.Pick
     let onOpen: () -> Void
-    var onTextStickers: (() -> Void)?
+    let onInstants: () -> Void
 
     static let side: CGFloat = ComposerBarMetrics.controlSide
 
@@ -28,16 +28,19 @@ struct ComposerSuggestedStickerButton: View {
         .buttonStyle(MeeshyGlassPressStyle())
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                guard let onTextStickers else { return }
                 HapticFeedback.medium()
-                onTextStickers()
+                onInstants()
             }
         )
-        .modifier(ComposerTextStickersAction(perform: onTextStickers))
+        .accessibilityAction(named: Text(Self.instantsActionName), onInstants)
         .id(pick.sticker.id)
         .transition(.composerTourbillon)
         .accessibilityLabel(Self.accessibilityLabel(for: pick.sticker))
         .accessibilityShowsLargeContentViewer()
+    }
+
+    static var instantsActionName: String {
+        String(localized: "composer.suggestedSticker.instants", defaultValue: "Ouvrir les Instants", bundle: .main)
     }
 
     /// L'emoji du sticker, que VoiceOver lit dans la langue de l'appareil : le

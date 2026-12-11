@@ -33,12 +33,22 @@ final class ComposerSendVisibilityTests: XCTestCase {
     }
 
     func test_visible_softwareKeyboard_dropsSendOnly() {
-        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: true), [])
+        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: true, hasSticker: false), [])
         XCTAssertEqual(ComposerSendVisibility.visible([.saveEdit], softwareKeyboardShown: true), [.saveEdit])
         XCTAssertEqual(ComposerSendVisibility.visible([.sticker], softwareKeyboardShown: true), [.sticker])
     }
 
     func test_visible_noSoftwareKeyboard_keepsSend() {
         XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: false), [.send])
+    }
+
+    /// Retour porteur : le sticker de droite ne part QUE pour laisser sa place à Envoyer. Clavier à
+    /// l'écran, Envoyer ne paraît pas : le sticker reste.
+    func test_visible_softwareKeyboardWithContent_keepsTheSticker() {
+        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: true, hasSticker: true), [.sticker])
+    }
+
+    func test_visible_sendShown_replacesTheSticker() {
+        XCTAssertEqual(ComposerSendVisibility.visible([.send], softwareKeyboardShown: false, hasSticker: true), [.send])
     }
 }

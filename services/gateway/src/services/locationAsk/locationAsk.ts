@@ -34,6 +34,7 @@ import {
 } from '@meeshy/shared/types/location-ask';
 import { SHARED_LOCATION_ERROR_CODES } from '@meeshy/shared/types/shared-location-constants';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { AVATAR_RING_COLUMN, authorProfileDecor } from '../appearance/authorProfileDecor';
 import type { CacheStore } from '../CacheStore';
 import { emitServerEvent, type ServerEmitIO, type ServerEventName, type ServerEventPayload } from '../../socketio/serverEmit';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
@@ -94,8 +95,10 @@ function parseStored(raw: string | null, askId: string): StoredAsk | null {
 }
 
 async function askerProfile(deps: LocationAskDeps, askerId: string): Promise<LocationAsker | null> {
-  const user = await deps.prisma.user.findUnique({ where: { id: askerId }, select: { id: true, username: true, displayName: true, avatar: true } });
-  return user ? { id: user.id, username: user.username, displayName: user.displayName ?? null, avatar: user.avatar ?? null } : null;
+  const user = await deps.prisma.user.findUnique({ where: { id: askerId }, select: { id: true, username: true, displayName: true, avatar: true, ...AVATAR_RING_COLUMN } });
+  return user
+    ? { id: user.id, username: user.username, displayName: user.displayName ?? null, avatar: user.avatar ?? null, ...authorProfileDecor(user) }
+    : null;
 }
 
 function emitTo<E extends ServerEventName>(deps: LocationAskDeps, userId: string, event: E, data: ServerEventPayload<E>): void {

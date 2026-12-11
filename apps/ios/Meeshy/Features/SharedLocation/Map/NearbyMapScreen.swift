@@ -252,7 +252,8 @@ struct NearbyMapScreen: View {
                         avatar: {
                             LivePresence { MeeshyAvatar(name: person.name, context: .custom(44),
                                          accentColor: DynamicColorGenerator.colorForName(person.name), avatarURL: person.avatarURL,
-                                         presenceState: PresenceManager.shared.knownPresenceState(for: person.id)) }
+                                         presenceState: PresenceManager.shared.knownPresenceState(for: person.id),
+                                         ring: KnownPeopleCache.shared.ring(for: person.id)) }
                         },
                         trailing: { reaskButton(person) }
                     )
