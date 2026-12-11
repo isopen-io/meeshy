@@ -20,6 +20,7 @@
  */
 import type { PrismaClient, PostVisibility } from '@meeshy/shared/prisma/client';
 import { resolveMessageReadVerdict } from '../attachments/attachmentReadVerdict';
+import { ADMITTED_FILE_READER_WHERE } from '../attachments/fileReaderAdmission';
 import { canUserConsumePost, type PostAclPrisma } from '../posts/postVisibility';
 import type { StickerReader } from './stickerFileSignature';
 import type { StickerCitationReads } from './UserStickerCitations';
@@ -34,8 +35,11 @@ export type ReadableStickerRow = {
   readonly moderationHiddenAt?: Date | null;
 };
 
-/** Combien de messages cités, dans les conversations du lecteur, la loi rejoue au plus. */
+/** Combien de messages cités, dans les conversations où le lecteur est ADMIS, la loi rejoue au plus. */
 export const STICKER_READ_MESSAGE_PROBES = 5;
+
+/** Combien de publications citantes la loi confronte au plus : une adresse rejouée ne fait pas lire 500 publications. */
+export const STICKER_READ_POST_PROBES = 10;
 
 const POST_ACL_SELECT = {
   id: true,
@@ -76,6 +80,7 @@ async function readsACitingMessage(
     where: {
       conversationId: { in: conversationIds },
       ...(reader.kind === 'user' ? { userId: reader.userId } : { id: reader.participantId }),
+      ...ADMITTED_FILE_READER_WHERE,
     },
     select: { conversationId: true },
   });
@@ -96,13 +101,22 @@ async function readsACitingPost(
 ): Promise<boolean> {
   if (citations.length === 0) return false;
   const commentIds = citations.map((citation) => citation.commentId).filter((id): id is string => id !== null);
-  const liveComments =
+  const liveCommentPost =
     commentIds.length === 0
-      ? new Set<string>()
-      : new Set(
-          (await prisma.postComment.findMany({ where: { id: { in: commentIds }, deletedAt: null }, select: { id: true } })).map((comment) => comment.id),
+      ? new Map<string, string>()
+      : new Map(
+          (await prisma.postComment.findMany({ where: { id: { in: commentIds }, deletedAt: null }, select: { id: true, postId: true } })).map(
+            (comment) => [comment.id, comment.postId] as const,
+          ),
         );
-  const postIds = [...new Set(citations.filter((citation) => citation.commentId === null || liveComments.has(citation.commentId)).map((citation) => citation.postId))];
+  // Un commentaire ne cite pour une publication que s'il lui APPARTIENT : la publication se lit en base.
+  const postIds = [
+    ...new Set(
+      citations
+        .filter((citation) => citation.commentId === null || liveCommentPost.get(citation.commentId) === citation.postId)
+        .map((citation) => citation.postId),
+    ),
+  ].slice(0, STICKER_READ_POST_PROBES);
   if (postIds.length === 0) return false;
 
   const posts: readonly CitedPost[] = await prisma.post.findMany({ where: { id: { in: postIds } }, select: POST_ACL_SELECT });

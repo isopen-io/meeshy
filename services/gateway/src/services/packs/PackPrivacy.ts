@@ -121,9 +121,15 @@ export const defaultPackFileStore = (): PackFileStore => diskPackFileStore(proce
 
 // ── L'export ──────────────────────────────────────────────────────────────
 
+/**
+ * Tout ce que `/me/stickers` sert déjà au propriétaire, et ce qui le concerne sans lui être servi : son
+ * retrait (`deletedAt`), un retrait de modération (`moderationHiddenAt`), sa dernière citation. Jamais qui a
+ * modéré (#23143, relecture de conformité : art. 15 et 20).
+ */
 const LIBRARY_SELECT = {
-  id: true, name: true, origin: true, mimeType: true, filePath: true, width: true, height: true,
-  sizeBytes: true, animated: true, createdAt: true, lastUsedAt: true,
+  id: true, publicId: true, sourceKey: true, name: true, description: true, semantics: true, origin: true, mimeType: true,
+  filePath: true, width: true, height: true, sizeBytes: true, animated: true, createdAt: true, lastUsedAt: true,
+  lastCitedAt: true, deletedAt: true, moderationHiddenAt: true,
 } as const;
 
 const SUBMISSION_SELECT = {

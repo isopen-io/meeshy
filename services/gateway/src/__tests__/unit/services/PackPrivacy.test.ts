@@ -120,6 +120,26 @@ describe('exportPackData — ce que le compte a fait des packs (#10151)', () => 
       }),
     ]);
     expect(data.library.items[0]).not.toHaveProperty('contentHash');
+    expect(data.library.items[0]).not.toHaveProperty('moderationHiddenById');
+  });
+
+  it('exporte aussi ce que /me/stickers lui sert et ce qui le concerne : source, description, sens, retrait, modération (#23143)', async () => {
+    const { db } = seed();
+    const row = db.tables.userSticker.rows.find((r) => r.id === 's1');
+    Object.assign(row ?? {}, {
+      publicId: '0123456789abcdef0123456789abcdef', sourceKey: 'genmoji:abc', description: 'Un chat qui danse',
+      semantics: { mood: 'joie' }, deletedAt: LATER, moderationHiddenAt: null, lastCitedAt: AT, moderationHiddenById: 'mod1',
+    });
+
+    const data = await exportPackData(db as never, PARTI, PAGE);
+
+    expect(data.library.items[0]).toEqual(
+      expect.objectContaining({
+        publicId: '0123456789abcdef0123456789abcdef', sourceKey: 'genmoji:abc', description: 'Un chat qui danse',
+        semantics: { mood: 'joie' }, deletedAt: LATER, lastCitedAt: AT,
+      }),
+    );
+    expect(data.library.items[0]).not.toHaveProperty('moderationHiddenById');
   });
 
   it('exporte ses propositions — manifeste, statut, note — publiées comprises', async () => {

@@ -6,7 +6,11 @@
  *
  * `record` est l'unique porte d'écriture. L'envoi d'une `UserStickerRef` l'appelle, et la migration des
  * anciens messages aussi. Elle consigne un FAIT, sans juger qui a le droit de citer : cela revient à
- * l'appelant. Elle refuse un sticker qui n'existe pas, ou plus, et un sticker que la modération a retiré :
+ * l'appelant, et c'est une obligation de SÉCURITÉ (audit G3b) — une citation REND l'accès au sticker à tout
+ * membre du sujet cité. L'appelant :
+ *  - n'appelle `record` que si le citeur est le propriétaire, ou si `mayReadUserSticker` l'admet déjà ;
+ *    sinon un ex-membre qui a gardé le `publicId` se rendrait l'accès en le citant ailleurs ;
+ *  - prend `conversationId` et `postId` du message ou du commentaire EN BASE, jamais de la charge du client. Elle refuse un sticker qui n'existe pas, ou plus, et un sticker que la modération a retiré :
  * une citation neuve ne s'attache jamais à ce que la modération a sorti. Un sticker que son propriétaire a
  * retiré de sa bibliothèque, mais qu'un message garde, se cite encore : un transfert reste lisible.
  *

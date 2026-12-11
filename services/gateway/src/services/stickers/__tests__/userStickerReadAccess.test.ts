@@ -16,7 +16,7 @@ const canUserConsumePost = jest.fn<(...args: unknown[]) => Promise<boolean>>();
 jest.mock('../../attachments/attachmentReadVerdict', () => ({ resolveMessageReadVerdict: (...args: unknown[]) => resolveMessageReadVerdict(...args) }));
 jest.mock('../../posts/postVisibility', () => ({ canUserConsumePost: (...args: unknown[]) => canUserConsumePost(...args) }));
 
-import { mayReadUserSticker, STICKER_READ_MESSAGE_PROBES } from '../userStickerReadAccess';
+import { mayReadUserSticker, STICKER_READ_MESSAGE_PROBES, STICKER_READ_POST_PROBES } from '../userStickerReadAccess';
 import type { StickerCitationsOfRow } from '../UserStickerCitations';
 import type { StickerReader } from '../stickerFileSignature';
 
@@ -39,14 +39,15 @@ type World = {
   readonly memberOf?: readonly string[];
   readonly posts?: readonly Record<string, unknown>[];
   readonly liveComments?: readonly string[];
+  readonly commentPost?: string;
 };
 
 function world(seed: World = {}) {
   const participantFindMany = jest.fn(async (args: { where: { conversationId: { in: string[] } } }) =>
     (seed.memberOf ?? []).filter((id) => args.where.conversationId.in.includes(id)).map((conversationId) => ({ conversationId })),
   );
-  const postFindMany = jest.fn(async () => seed.posts ?? []);
-  const commentFindMany = jest.fn(async () => (seed.liveComments ?? []).map((id) => ({ id })));
+  const postFindMany = jest.fn(async (args: { where: { id: { in: string[] } } }) => (seed.posts ?? []).filter((row) => args.where.id.in.includes(String(row.id))));
+  const commentFindMany = jest.fn(async () => (seed.liveComments ?? []).map((id) => ({ id, postId: seed.commentPost ?? POST })));
   const prisma = { participant: { findMany: participantFindMany }, post: { findMany: postFindMany }, postComment: { findMany: commentFindMany } };
   const readersOf = jest.fn(async () => seed.cited ?? { messages: [], posts: [] });
   const read = (reader: StickerReader, sticker: Record<string, unknown> = {}, ownerStillKeepsIt = true) =>
@@ -115,7 +116,10 @@ describe('mayReadUserSticker — un message qui le cite', () => {
     const { read, participantFindMany } = world({ cited: { messages: [{ conversationId: CONV, messageId: MESSAGE }], posts: [] }, memberOf: [CONV] });
 
     expect(await read({ kind: 'participant', participantId: GUEST })).toBe(true);
-    expect(participantFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { conversationId: { in: [CONV] }, id: GUEST } }));
+    expect(participantFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ conversationId: { in: [CONV] }, id: GUEST, isActive: true }) }),
+    );
+    expect(participantFindMany.mock.calls[0]?.[0].where).not.toHaveProperty('userId');
     expect(resolveMessageReadVerdict).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reader: { participantId: GUEST } }));
   });
 
@@ -161,6 +165,31 @@ describe('mayReadUserSticker — une publication qui le cite', () => {
 
     expect(await world({ cited, posts: [post()], liveComments: [] }).read(bob)).toBe(false);
     expect(await world({ cited, posts: [post()], liveComments: [COMMENT] }).read(bob)).toBe(true);
+  });
+
+  it('un commentaire d’une AUTRE publication ne rend pas l’accès à celle que la citation nomme', async () => {
+    canUserConsumePost.mockResolvedValue(true);
+    const cited = { messages: [], posts: [{ postId: POST, commentId: COMMENT }] };
+
+    expect(await world({ cited, posts: [post()], liveComments: [COMMENT], commentPost: '65f0c0ffee00000000000f09' }).read(bob)).toBe(false);
+  });
+
+  it('ne confronte qu’un nombre borné de publications', async () => {
+    canUserConsumePost.mockResolvedValue(false);
+    const many = Array.from({ length: 40 }, (_, i) => `65f0c0ffee0000000000f1${String(i).padStart(2, '0')}`);
+    const { read } = world({ cited: { messages: [], posts: many.map((postId) => ({ postId, commentId: null })) }, posts: many.map((id) => post({ id })) });
+
+    await read(bob);
+
+    expect(canUserConsumePost.mock.calls.length).toBeLessThanOrEqual(STICKER_READ_POST_PROBES);
+  });
+
+  it('ne sonde que les conversations où le lecteur est ADMIS (actif, non banni)', async () => {
+    const { read, participantFindMany } = world({ cited: { messages: [{ conversationId: CONV, messageId: MESSAGE }], posts: [] }, memberOf: [] });
+
+    await read(bob);
+
+    expect(participantFindMany.mock.calls[0]?.[0].where).toEqual(expect.objectContaining({ userId: BOB, isActive: true }));
   });
 
   it('un invité de lien n’est jugé que comme un lecteur sans compte', async () => {

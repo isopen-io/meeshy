@@ -73,6 +73,9 @@ export const STICKER_RESOLVE_RATE = { max: 300, timeWindow: '1 minute' } as cons
 /** Une remise d'adresse précède chaque affichage d'un sticker de bibliothèque : une lecture par bulle. */
 export const STICKER_READ_RATE = { max: 600, timeWindow: '1 minute' } as const;
 
+/** Les octets d'une adresse signée, sans compte : bornés par IP, SOUS le plafond global (300), car chaque requête rejoue la loi. */
+export const STICKER_FILE_RATE = { max: 240, timeWindow: '1 minute' } as const;
+
 const perAccount = (bucket: string, rate: { readonly max: number; readonly timeWindow: string }) => ({
   ...rate,
   hook: 'preHandler' as const,
@@ -150,7 +153,7 @@ const grantedResponseSchema = {
       required: ['id', 'url', 'expiresAt', 'mimeType', 'width', 'height', 'animated'],
       properties: {
         id: { type: 'string', description: 'L’identifiant opaque' },
-        url: { type: 'string', description: 'L’adresse signée, courte, liée à CE lecteur' },
+        url: { type: 'string', description: 'L’adresse signée, courte, liée à CE lecteur ; elle change par pas de 5 minutes — un client garde les octets sous la clé `id`, jamais sous l’adresse' },
         expiresAt: { type: 'string', format: 'date-time' },
         mimeType: { type: 'string' },
         width: { type: 'integer' },
@@ -230,6 +233,13 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
   fastify.get(
     '/file/:token',
     {
+      config: {
+        rateLimit: {
+          ...STICKER_FILE_RATE,
+          keyGenerator: (request: FastifyRequest) => `stickers:file:ip:${request.ip}`,
+          errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
+        },
+      },
       schema: {
         description:
           'Les octets d’un sticker de bibliothèque par son adresse SIGNÉE (#23143) — le jeton lie le sticker, son lecteur et une ' +
@@ -238,8 +248,9 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
         summary: 'Get a library sticker file by signed address',
         params: tokenParamsJsonSchema,
         response: {
-          200: { description: 'Les octets du sticker, WebP', type: 'string', format: 'binary' },
+          200: { description: 'Les octets du sticker : image/webp, ou png / gif pour une ligne d’avant #23143', type: 'string', format: 'binary' },
           404: errorResponseSchema,
+          429: errorResponseSchema,
           500: errorResponseSchema,
         },
       },
