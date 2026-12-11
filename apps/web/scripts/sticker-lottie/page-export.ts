@@ -249,13 +249,26 @@ export function exportSticker(o: ExportOptions): ExportResult {
     const colors = stops.flatMap((stop) => [fraction(stop.getAttribute('offset'), 0), ...(rgb(getComputedStyle(stop).stopColor)?.color ?? [0, 0, 0])]);
     const alphas = stops.flatMap((stop) => [fraction(stop.getAttribute('offset'), 0), r2((rgb(getComputedStyle(stop).stopColor)?.alpha ?? 1) * parseFloat(getComputedStyle(stop).stopOpacity || '1'))]);
     const translucent = alphas.some((value, index) => index % 2 === 1 && value < 1);
-    const at = (fx: number, fy: number) => [r2(box.x + fx * box.width), r2(box.y + fy * box.height)];
     const linear = g.tagName.toLowerCase() === 'lineargradient';
-    const cx = fraction(g.getAttribute('cx'), 0.5);
-    const cy = fraction(g.getAttribute('cy'), 0.5);
-    const radius = fraction(g.getAttribute('r'), 0.5) * Math.sqrt((box.width * box.width + box.height * box.height) / 2);
-    const start = linear ? at(fraction(g.getAttribute('x1'), 0), fraction(g.getAttribute('y1'), 0)) : at(cx, cy);
-    const end = linear ? at(fraction(g.getAttribute('x2'), 1), fraction(g.getAttribute('y2'), 0)) : [r2((start[0] as number) + radius), start[1] as number];
+    /*
+     * `userSpaceOnUse` (ce qu'écrit cairo pour les gabarits, #23144) : les points sont déjà dans le
+     * repère de la forme, passés par `gradientTransform` ; le rayon suit l'échelle de cette transformation.
+     */
+    const absolute = g.getAttribute('gradientUnits') === 'userSpaceOnUse';
+    const matrix = absolute && g instanceof SVGGradientElement ? (g.gradientTransform.baseVal.consolidate()?.matrix ?? new DOMMatrix()) : new DOMMatrix();
+    const at = (fx: number, fy: number) => {
+      if (!absolute) return [r2(box.x + fx * box.width), r2(box.y + fy * box.height)];
+      const p = new DOMPoint(fx, fy).matrixTransform(matrix);
+      return [r2(p.x), r2(p.y)];
+    };
+    const number = (name: string, relative: number) => (absolute ? parseFloat(g.getAttribute(name) ?? '') || 0 : fraction(g.getAttribute(name), relative));
+    const cx = number('cx', 0.5);
+    const cy = number('cy', 0.5);
+    const radius = absolute
+      ? (parseFloat(g.getAttribute('r') ?? '') || 0) * Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c))
+      : fraction(g.getAttribute('r'), 0.5) * Math.sqrt((box.width * box.width + box.height * box.height) / 2);
+    const start = linear ? at(number('x1', 0), number('y1', 0)) : at(cx, cy);
+    const end = linear ? at(absolute ? number('x2', 0) : fraction(g.getAttribute('x2'), 1), number('y2', 0)) : [r2((start[0] as number) + radius), start[1] as number];
     return { ty, o: fixed(r2(opacity * 100)), r: 1, t: linear ? 1 : 2, s: fixed(start), e: fixed(end), g: { p: stops.length, k: fixed(translucent ? [...colors, ...alphas] : colors) } };
   };
 
