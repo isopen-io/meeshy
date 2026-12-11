@@ -107,3 +107,21 @@ Mesure du 2026-12-10 sur `dev` :
 - **Écarté : un crochet `preSerialization`** — asynchrone, il rendait un corps vide pour les gestionnaires qui rendent `undefined` après `reply.send`.
 - **Mesuré** (données synthétiques au vrai sérialiseur des messages, cache client plein) : une page de 50 messages de 5 expéditeurs passe de 48 425 à 41 105 octets (−15 %, gzip 2 035 → 1 735) ; une page de 20 posts à 8 auteurs et 2 commentaires en aperçu, de 22 483 à 13 685 (−39 %, gzip 1 325 → 957).
 - `replyTo.sender` ne porte pas de version et part entier.
+
+### Une identité qui change atteint les listes déjà en cache (#23310, 2026-12-11)
+
+- **Le défaut, mesuré sur staging** : un contour équipé à un interlocuteur ne paraissait ni sur la rangée de la conversation directe, ni dans son en-tête, même après un tirer-pour-rafraîchir ou une relance à froid. `/users/identities` servait bien la nouvelle version (`9a7683f5615e0ce5`). Mais le delta `/sync?since=` rendait `modified: []` : le keyset de la liste est `(Conversation.updatedAt, id)`, et changer l'identité d'un participant ne fait pas bouger `updatedAt`. Seul un `/sync` complet servait la bonne ligne. Le tirer-pour-rafraîchir, qui le déclenche, voyait sa tâche annulée par la vue (`CancellationError`, issue à part).
+- **Mécanisme retenu, les deux voies ensemble** :
+  1. **En temps réel**, l'événement `user:identity-updated` porte `{ userId, identityVersion }` et rien d'autre. Le client compare cette version à la sienne et ne relit que ce qui diffère, par lot, via `/users/identities`. Émetteurs : `PUT /me/profile-decor` quand `avatarRing` est dans le corps, et `NotificationService.emitUserUpdated` quand le nom, le pseudo ou l'avatar change (site unique `services/gateway/src/services/notifications/identity-updated.ts`).
+  2. **Au retour en ligne**, à la reconnexion et à chaque rechargement de la liste, le client relit les interlocuteurs des directes en cache : au plus 300, au plus une fois toutes les 5 minutes (iOS : `InterlocutorIdentityRelay`).
+- **Audience : celle de `user:profile-changed`, jamais plus large.** Liés Connaissance et au-dessus, plus partenaires de directes, moins les blocages dans les deux sens, moins le sujet. Elle est plus étroite que ce que `/users/identities` sert déjà à ces mêmes lecteurs, et la charge ne contient aucun champ d'identité : un lecteur n'y apprend rien que la route ne lui donnerait pas. Coût assumé, relevé à l'audit : un lié Connaissance sans conversation commune apprend désormais l'instant d'un changement de nom ou d'avatar. C'est la politique de #19384, sur la même audience.
+- **Budget** : la relecture compte une fois par jour et par identifiant distinct. Les mêmes interlocuteurs, relus au retour en ligne, ne coûtent rien de plus le même jour.
+- **Écarté** :
+  - (c) un delta étendu aux changements d'identité des participants : il faudrait, pour chaque changement, toucher l'`updatedAt` de toutes les conversations de la personne, ce qui réordonne les listes et réveille les clients pour rien ;
+  - un `user:updated` élargi : sa charge porte des champs publics, et son audience est celle des partenaires de conversation ;
+  - un événement porteur de l'identité entière : il doublerait la route, et ses droits avec.
+- **Rétrocompatible** : l'événement est additif. `user:updated` et `user:profile-changed` sont inchangés. Un ancien client ignore l'événement et garde son comportement d'avant.
+- **Limites connues** :
+  - la purge d'un compte efface son identité sans rien annoncer (suivi à part) ;
+  - un contour qui sort du registre change la version de tous ceux qui le portent, sans annonce : seule la relecture au retour en ligne l'attrape ;
+  - le web et Android n'écoutent pas encore l'événement (issues à part).

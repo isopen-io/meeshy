@@ -703,6 +703,10 @@ export const SERVER_EVENTS = {
   // Ville, adresses et décor dépendent du cercle du lecteur : rien de la fiche ne voyage ici.
   // Le client relit `GET /directory/people/:handle` avec `If-None-Match` (304 bon marché).
   USER_PROFILE_CHANGED: 'user:profile-changed',
+  // --- L'identité d'un autre a changé (#23310) : nom, pseudo, avatar ou contour — `{ userId, identityVersion }` ---
+  // La version est celle que `GET /users/identities` sert ; le client ne relit que si la sienne diffère.
+  // Même audience que `user:profile-changed` : liés Connaissance et plus, partenaires de directes, hors blocage.
+  USER_IDENTITY_UPDATED: 'user:identity-updated',
 
   // --- Conversation Categories ---
   CATEGORY_CREATED: 'category:created',

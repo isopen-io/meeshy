@@ -9,6 +9,7 @@ import { NotificationService } from '../../../../services/notifications/Notifica
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...(jest.requireActual('../../../../utils/logger-enhanced') as object),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: { logViolation: jest.fn() },
 }));

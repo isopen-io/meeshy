@@ -31,7 +31,7 @@ import type {
   Notification,
 } from '@meeshy/shared/types/notification';
 import type { UserUpdatedEventData } from '@meeshy/shared/types/socketio-events';
-import { emitUserUpdatedToPartners } from './user-updated-payload';
+import { emitUserUpdatedToPartners, touchesIdentity } from './user-updated-payload';
 import {
   NOTIFICATION_PREFERENCE_DEFAULTS,
   type NotificationPreference as NotifPrefs,
@@ -2299,10 +2299,22 @@ export class NotificationService {
     });
   }
 
-  /** `user:updated` vers les co-participants, champs publics SEULS (#8889) — `user-updated-payload.ts`. */
+  /** `user:updated` vers les co-participants, champs publics SEULS (#8889) — `user-updated-payload.ts` ; puis `user:identity-updated` quand le nom, le pseudo ou l'avatar change (#23310). */
   async emitUserUpdated(params: { userId: string; changes: UserUpdatedEventData['changes'] }): Promise<void> {
     if (!this.io) return;
-    await emitUserUpdatedToPartners({ io: this.io, prisma: this.prisma }, params);
+    const io = this.io;
+    try {
+      await emitUserUpdatedToPartners({ io, prisma: this.prisma }, params);
+    } finally {
+      if (touchesIdentity(params.changes)) {
+        try {
+          const { emitIdentityUpdated } = await import('./identity-updated');
+          await emitIdentityUpdated({ io, prisma: this.prisma }, { userId: params.userId });
+        } catch (error) {
+          notificationLogger.warn('[IDENTITY_UPDATED] emit failed', { userId: params.userId, error });
+        }
+      }
+    }
   }
 
   // ==============================================

@@ -363,7 +363,7 @@ import type {
   MessageTranslationSharedEventData,
   TranslationEvent,
 } from './translation.js';
-import type { UserProfileChangedEventData, UserUpdatedEventData } from './user.js';
+import type { UserIdentityUpdatedEventData, UserProfileChangedEventData, UserUpdatedEventData } from './user.js';
 
 // Événements du serveur vers le client
 export interface ServerToClientEvents {
@@ -620,6 +620,7 @@ export interface ServerToClientEvents {
   // User Profile
   [SERVER_EVENTS.USER_UPDATED]: (data: UserUpdatedEventData) => void;
   [SERVER_EVENTS.USER_PROFILE_CHANGED]: (data: UserProfileChangedEventData) => void;
+  [SERVER_EVENTS.USER_IDENTITY_UPDATED]: (data: UserIdentityUpdatedEventData) => void;
 
   // Conversation Categories
   [SERVER_EVENTS.CATEGORY_CREATED]: (data: CategoryCreatedEventData) => void;

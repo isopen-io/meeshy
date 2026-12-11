@@ -25,6 +25,12 @@ export function publicProfileChanges(changes: PublicProfileChanges): PublicProfi
   );
 }
 
+const IDENTITY_FIELDS = ['displayName', 'username', 'avatar'] as const;
+
+/** Les champs de `user:updated` qui entrent dans la version d'identité (#23310) : le nom affiché, le pseudo, l'avatar. */
+export const touchesIdentity = (changes: PublicProfileChanges): boolean =>
+  IDENTITY_FIELDS.some((field) => changes[field] !== undefined);
+
 /**
  * Le changement de profil atteint la room personnelle de chaque co-participant
  * d'une conversation ACTIVE — jamais une diffusion générale, jamais une ligne
