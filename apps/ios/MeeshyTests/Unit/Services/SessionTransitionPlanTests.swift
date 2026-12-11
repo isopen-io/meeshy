@@ -92,4 +92,17 @@ final class SessionTransitionPlanTests: XCTestCase {
     func test_closing_cancelsBackgroundTasksLast() {
         XCTAssertEqual(SessionTransitionPlan.closing(makeContext()).last, .cancelBackgroundTasks)
     }
+
+    /// #23147 — les images fixes des stickers par référence s'oublient avec les stickers de bibliothèque : une
+    /// session suivante ne reçoit rien de la précédente.
+    func test_clearStickerReads_alsoPurgesTheSceneStills() throws {
+        let appRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: appRoot.appendingPathComponent("Meeshy/MeeshyApp+Lifecycle.swift"), encoding: .utf8)
+        let step = try XCTUnwrap(source.range(of: "case .clearStickerReads:"))
+        let following = source[step.upperBound...].prefix(160)
+        XCTAssertTrue(following.contains("UserStickerStore.shared.purge()"))
+        XCTAssertTrue(following.contains("StickerRefStill.purge()"))
+    }
 }

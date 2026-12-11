@@ -12,9 +12,12 @@ import MeeshySDK
 /// - les textes des ZONES d'un item se posent par-dessus, avec la mise en page PARTAGÉE : la même vue que
 ///   `StickerRefView` (`StickerZoneTextOverlay`), rendue par `ImageRenderer` (iOS 16) dans le carré de référence.
 ///
-/// Le résultat se garde dans un cache BORNÉ en octets, indexé par la référence et le prisme : une couche
-/// reconfigurée à chaque image d'un geste retrouve son image sans rien relire ni clignoter.
-enum StickerRefStill {
+/// Le résultat se garde dans un cache BORNÉ en octets, indexé par une clé STABLE (genre, identité, version,
+/// variante, textes triés par zone, prisme) : une couche reconfigurée à chaque image d'un geste retrouve son image
+/// sans rien relire ni clignoter. **Un sticker de BIBLIOTHÈQUE n'y entre jamais** : il passe toujours par
+/// `UserStickerStore`, qui sait de quel serveur et de quel compte il vient, l'oublie au bout de cinq minutes et à
+/// chaque changement de session. Le cache s'oublie avec lui (`purge`, à la fermeture de session).
+public enum StickerRefStill {
 
     /// Le côté, en pixels, de l'image fabriquée : celui du carré de référence d'un sticker (512).
     static let pixelSide = StickerPackRevisionLimits.canvas
@@ -25,18 +28,45 @@ enum StickerRefStill {
         return cache
     }())
 
-    /// La clé d'une référence pour un lecteur : l'item, sa version, ses textes et le prisme qui élit la variante.
+    /// La clé d'une référence pour un lecteur, stable d'un lancement à l'autre : jamais la description d'un
+    /// dictionnaire, dont l'ordre n'est pas garanti.
     nonisolated static func key(_ ref: StickerReference, prism: [String]) -> String {
-        "\(String(describing: ref))|\(prism.joined(separator: ","))"
+        var parts = [kind(of: ref), ref.identity]
+        if case .pack(let pack) = ref {
+            parts += ["\(pack.rev)", pack.lang ?? ""]
+            parts += pack.slots.keys.sorted().map { "\($0)=\(pack.slots[$0] ?? "")" }
+        }
+        return (parts + ["|"] + prism).joined(separator: "\u{1F}")
+    }
+
+    /// La clé sous laquelle l'image se GARDE ; `nil` pour un sticker de bibliothèque, qui ne se garde jamais ici.
+    nonisolated static func memoKey(_ ref: StickerReference, prism: [String]) -> String? {
+        if case .user = ref { return nil }
+        return key(ref, prism: prism)
+    }
+
+    private nonisolated static func kind(of ref: StickerReference) -> String {
+        switch ref {
+        case .pack: "pack"
+        case .user: "user"
+        case .emoji: "emoji"
+        case .provider: "provider"
+        }
     }
 
     /// L'image déjà fabriquée pour cette clé, sans rien lire.
-    nonisolated static func remembered(_ key: String) -> CGImage? {
-        stills.object(forKey: key as NSString)
+    nonisolated static func remembered(_ key: String?) -> CGImage? {
+        key.flatMap { stills.object(forKey: $0 as NSString) }
     }
 
-    nonisolated static func remember(_ image: CGImage, for key: String) {
+    nonisolated static func remember(_ image: CGImage, for key: String?) {
+        guard let key else { return }
         stills.setObject(image, forKey: key as NSString, cost: image.bytesPerRow * image.height)
+    }
+
+    /// Oublie toutes les images fabriquées : à la déconnexion et à la bascule de compte, avec `UserStickerStore`.
+    public nonisolated static func purge() {
+        stills.removeAllObjects()
     }
 
     /// L'image fixe de ce que la référence dessine ; `nil` pour un repli ou un média de fournisseur.

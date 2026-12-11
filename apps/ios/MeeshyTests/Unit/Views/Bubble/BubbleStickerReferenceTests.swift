@@ -87,6 +87,14 @@ final class BubbleStickerReferenceTests: XCTestCase {
 
     // MARK: - L'héritage ne bouge pas
 
+    /// L'emoji d'AVANT la référence (un descripteur sans `ref`) : le même glyphe, le même chemin.
+    func test_emojiWithoutReference_keepsItsGlyphPath() {
+        let content = build(makeMessage(sticker: MessageSticker(emoji: "🎉")))
+
+        XCTAssertNil(content.sticker?.ref)
+        XCTAssertEqual(source(content.sticker), .emoji("🎉"))
+    }
+
     func test_legacyEmojiSticker_keepsItsGlyphPath() {
         let content = build(makeMessage(sticker: MessageSticker.emoji("🎉")))
 

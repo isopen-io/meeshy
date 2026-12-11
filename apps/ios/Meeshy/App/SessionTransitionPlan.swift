@@ -22,7 +22,8 @@ enum SessionClosingStep: Equatable {
     /// Les récents du panneau d'ajout (contacts partagés, usage) et le registre des récents (#23181) :
     /// `ComposerRecentsUsage.purgeAll()`, `RecentUsageLedger.shared.purgeAll()`.
     case clearComposerRecents
-    /// Les stickers de bibliothèque lus pour ce compte (#23147) : `UserStickerStore.shared.purge()`.
+    /// Les stickers de bibliothèque lus pour ce compte (#23147) : `UserStickerStore.shared.purge()`, et les images
+    /// fixes des stickers par référence posés sur les scènes : `StickerRefStill.purge()`.
     case clearStickerReads
     case clearE2EESessions
     case stopEndToEnd

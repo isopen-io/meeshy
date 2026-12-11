@@ -313,26 +313,33 @@ public final class StoryStickerLayer: CALayer {
 
     /// Le nom, dans le stockage clé-valeur de la couche, de la référence dont la lecture est en vol.
     private static let referenceLoadKeyName = "meeshy.sticker.referenceLoad"
+    /// Le nom, dans le même stockage, de la référence dont l'image est POSÉE sur la couche.
+    private static let referencePaintedKeyName = "meeshy.sticker.referencePainted"
 
-    /// Annule le chargement précédent — sauf la lecture EN VOL de la même référence : une couche reconfigurée à
-    /// chaque image d'un geste ne la relance pas. `true` quand cette lecture est gardée.
+    /// Annule le chargement précédent — sauf la lecture EN VOL (ni finie, ni annulée) de la même référence : une
+    /// couche reconfigurée à chaque image d'un geste ne la relance pas. `true` quand cette lecture est gardée.
+    /// L'image posée d'une autre référence, ou d'un autre chemin, n'est plus celle de la couche.
     @MainActor
     private func prepareLoad(for sticker: StorySticker, prism: [String]) -> Bool {
         let key = Self.drawnReference(of: sticker).map { StickerRefStill.key($0, prism: prism) }
-        let keeps = key != nil && currentLoadTask != nil && value(forKey: Self.referenceLoadKeyName) as? String == key
+        let inFlight = currentLoadTask.map { !$0.isCancelled } ?? false
+        let keeps = key != nil && inFlight && value(forKey: Self.referenceLoadKeyName) as? String == key
         if !keeps {
             currentLoadTask?.cancel()
             currentLoadTask = nil
             setValue(nil, forKey: Self.referenceLoadKeyName)
         }
+        if key == nil || value(forKey: Self.referencePaintedKeyName) as? String != key {
+            setValue(nil, forKey: Self.referencePaintedKeyName)
+        }
         animatedFrames = nil
         return keeps
     }
 
-    /// **Un sticker par sa RÉFÉRENCE (#23147)** : l'image déjà fabriquée se pose aussitôt ; sinon l'emoji de repli
-    /// tient la place et la référence se lit par le même chargeur que `StickerRefView` — une seule fois, `self`
-    /// capturé faiblement. Un rendu EN UN COUP (export, couverture, instantané) ne lance aucune tâche : il garde le
-    /// repli, comme le ferait un actif pas encore sur l'appareil.
+    /// **Un sticker par sa RÉFÉRENCE (#23147)** : l'image déjà posée reste, celle déjà fabriquée se pose aussitôt ;
+    /// sinon l'emoji de repli tient la place et la référence se lit par le même chargeur que `StickerRefView` — une
+    /// seule fois, `self` capturé faiblement. Un rendu EN UN COUP (export, couverture, instantané) ne lance aucune
+    /// tâche : il garde le repli, comme le ferait un actif pas encore sur l'appareil.
     @MainActor
     private func beginReference(_ ref: StickerReference,
                                 of sticker: StorySticker,
@@ -343,8 +350,9 @@ public final class StoryStickerLayer: CALayer {
                                 loader: any StickerRefLoading = StickerRefLoader.shared) {
         bounds = CGRect(x: 0, y: 0, width: side, height: side)
         let key = StickerRefStill.key(ref, prism: prism)
-        if let still = StickerRefStill.remembered(key) {
-            stampBitmap(still)
+        if value(forKey: Self.referencePaintedKeyName) as? String == key { return }
+        if let still = StickerRefStill.remembered(StickerRefStill.memoKey(ref, prism: prism)) {
+            paintReference(still, key: key)
             return
         }
         if let cg = StoryStickerRasterizer.shared.cgImage(for: Self.referencePlaceholder(ref, sticker: sticker), size: side) {
@@ -352,19 +360,31 @@ public final class StoryStickerLayer: CALayer {
         }
         guard !oneShot, !keepsLoad else { return }
         setValue(key, forKey: Self.referenceLoadKeyName)
+        let memoKey = StickerRefStill.memoKey(ref, prism: prism)
         currentLoadTask = Task { @MainActor [weak self] in
             let artwork = await loader.artwork(for: ref, prism: prism)
-            guard !Task.isCancelled, let still = await StickerRefStill.still(of: artwork) else { return }
-            StickerRefStill.remember(still, for: key)
-            guard !Task.isCancelled, let self else { return }
-            self.stampBitmap(still)
+            guard !Task.isCancelled else { return }
+            let still = await StickerRefStill.still(of: artwork)
+            if let still { StickerRefStill.remember(still, for: memoKey) }
+            guard !Task.isCancelled else { return }
+            self?.finishReference(key: key, still: still)
         }
     }
 
-    /// Retirée de la scène, la couche abandonne sa lecture en vol.
-    public override nonisolated func removeFromSuperlayer() {
-        currentLoadTask?.cancel()
-        super.removeFromSuperlayer()
+    /// La fin d'une lecture, réussie ou non : si elle est toujours celle de la couche, la couche n'attend plus
+    /// rien — une reconfiguration relira — et l'image se pose quand il y en a une.
+    @MainActor
+    private func finishReference(key: String, still: CGImage?) {
+        guard value(forKey: Self.referenceLoadKeyName) as? String == key else { return }
+        currentLoadTask = nil
+        setValue(nil, forKey: Self.referenceLoadKeyName)
+        if let still { paintReference(still, key: key) }
+    }
+
+    @MainActor
+    private func paintReference(_ still: CGImage, key: String) {
+        stampBitmap(still)
+        setValue(key, forKey: Self.referencePaintedKeyName)
     }
 
     @MainActor

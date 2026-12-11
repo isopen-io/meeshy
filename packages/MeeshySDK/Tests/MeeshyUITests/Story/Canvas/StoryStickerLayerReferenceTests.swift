@@ -89,10 +89,75 @@ final class StoryStickerLayerReferenceTests: XCTestCase {
         let base = square(1, side: 512)
 
         let withTexts = try XCTUnwrap(StickerRefStill.withZoneTexts(base, texts: [text]))
-        let bare = try XCTUnwrap(base.cgImage)
+        let bare = try XCTUnwrap(StickerRefStill.withZoneTexts(base, texts: []))
 
         XCTAssertEqual(withTexts.width, StickerRefStill.pixelSide)
+        XCTAssertEqual(bare.width, StickerRefStill.pixelSide, "les deux rendus sont au même carré de 512 px")
         XCTAssertNotEqual(UIImage(cgImage: withTexts).pngData(), UIImage(cgImage: bare).pngData(),
                           "les textes de la zone sont dessinés sur l'image fixe")
+    }
+
+    // MARK: - Relecture du second tour
+
+    private func providerRef() throws -> StickerReference {
+        let json: StickerJSONValue = .object([
+            "kind": .string("provider"), "provider": .string("klipy"), "media": .string("sticker"),
+            "slug": .string("chat-qui-danse"), "title": .string("Chat"), "width": .number(320), "height": .number(320),
+        ])
+        return try XCTUnwrap(StickerReference.read(json))
+    }
+
+    func test_aLibrarySticker_isNeverKeptInTheSceneCache() throws {
+        let ref = StickerReference.user(try XCTUnwrap(UserStickerRef(id: "0f1e2d3c4b5a69788796a5b4c3d2e1f0", alt: "🐱")))
+        XCTAssertNil(StickerRefStill.memoKey(ref, prism: ["fr"]), "un sticker de bibliothèque passe toujours par son magasin")
+        StickerRefStill.remember(try XCTUnwrap(square(0.3).cgImage), for: StickerRefStill.memoKey(ref, prism: ["fr"]))
+        XCTAssertNil(StickerRefStill.remembered(StickerRefStill.memoKey(ref, prism: ["fr"])))
+    }
+
+    func test_purge_forgetsEveryStill() throws {
+        let ref = try packRef()
+        let key = StickerRefStill.memoKey(ref, prism: ["de"])
+        StickerRefStill.remember(try XCTUnwrap(square(0.4).cgImage), for: key)
+        StickerRefStill.purge()
+        XCTAssertNil(StickerRefStill.remembered(key))
+    }
+
+    func test_key_isStable_whateverTheOrderOfTheZoneTexts() throws {
+        let a = try XCTUnwrap(PackStickerRef(pack: "mee", rev: 1, key: "carte", alt: "💌", slots: ["a": "1", "b": "2", "c": "3"]))
+        let b = try XCTUnwrap(PackStickerRef(pack: "mee", rev: 1, key: "carte", alt: "💌", slots: ["c": "3", "a": "1", "b": "2"]))
+        XCTAssertEqual(StickerRefStill.key(.pack(a), prism: ["fr"]), StickerRefStill.key(.pack(b), prism: ["fr"]))
+        XCTAssertNotEqual(StickerRefStill.key(.pack(a), prism: ["fr"]), StickerRefStill.key(.pack(a), prism: ["en"]))
+    }
+
+    func test_sameReference_afterAFailedRead_readsAgain() async throws {
+        let sticker = StorySticker(id: "st-5", emoji: "🐱", ref: try providerRef())
+        let layer = StoryStickerLayer()
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2, readerLanguages: ["fr"])
+        let first = try XCTUnwrap(layer._currentImageLoadTaskForTesting())
+        await first.value
+        XCTAssertNil(layer._currentImageLoadTaskForTesting(), "une lecture finie ne tient plus la couche en attente")
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2, readerLanguages: ["fr"])
+        let second = try XCTUnwrap(layer._currentImageLoadTaskForTesting(), "la même référence se relit")
+        XCTAssertNotEqual(second, first)
+        second.cancel()
+    }
+
+    func test_sameReference_afterSuccessAndEviction_keepsThePaintedStill() async throws {
+        let ref = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🦊")))
+        let sticker = StorySticker(id: "st-6", emoji: "🦊", ref: ref)
+        let layer = StoryStickerLayer()
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2, readerLanguages: ["pt"])
+        await layer._currentImageLoadTaskForTesting()?.value
+        let painted = try XCTUnwrap(layer.contents)
+        StickerRefStill.purge()
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2, readerLanguages: ["pt"])
+
+        XCTAssertTrue((try XCTUnwrap(layer.contents) as AnyObject) === (painted as AnyObject),
+                      "l'image posée n'est pas recouverte par l'emoji d'attente")
+        XCTAssertNil(layer._currentImageLoadTaskForTesting())
     }
 }
