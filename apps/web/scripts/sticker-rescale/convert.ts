@@ -1,10 +1,16 @@
 /**
  * UN FILM HÉRITÉ DEVIENT UN ACTIF PUBLIÉ (#23144) — ouvert, porté sur la
- * toile de 512 (`rescale.ts`), empaqueté sous sa forme canonique
- * (`packStickerAsset`), puis JUGÉ par le profil de publication de S2
+ * toile de 512 (`rescale.ts`), empaqueté sous sa forme publiée
+ * (`packPublishedStickerFilm`), puis JUGÉ par le profil de publication de S2
  * (`PUBLICATION_STICKER_FILM_BOUNDS`) : la toile de 512, 96 Ko au plus, la
  * liste blanche du format. Le juge est celui de la passerelle et des tiers :
  * un film de Meeshy n'a aucun droit qu'un film de tiers n'a pas.
+ *
+ * L'écrivain l'est aussi : `packPublishedStickerFilm`
+ * (`@meeshy/shared/utils/sticker-film-package`) est celui du portail des
+ * actifs. Il vide les noms du film, sauf ceux des six réglages de l'ombre,
+ * que lottie-ios et lottie-android cherchent. Un actif rangé ici, repassé
+ * par le portail, redonne donc ses octets, et son adresse.
  *
  * Un film refusé n'est jamais écrit, et jamais tu : sa conversion porte ses
  * problèmes, chacun avec ce qui a été trouvé et la borne, et le rapport les
@@ -15,8 +21,8 @@
 import { createHash } from 'node:crypto';
 
 import { PUBLICATION_STICKER_FILM_BOUNDS } from '@meeshy/shared/utils/sticker-film-format';
+import { packPublishedStickerFilm } from '@meeshy/shared/utils/sticker-film-package';
 
-import { packStickerAsset } from '../sticker-lottie/dotlottie';
 import { judgePackedFilm, openPackedFilm, type OpenedFilm } from '../sticker-lottie/film-format';
 import { filmDigest } from '../sticker-lottie/film-index';
 import { legacyFilmAsset } from './legacy-index';
@@ -64,7 +70,7 @@ export function convertLegacyFilm(film: LegacyFilm, bytes: Uint8Array): FilmConv
   if (opened === undefined) return refusedAs(film, source, [{ reason: 'malformed', path: '' }]);
   const rescaled = rescaleStickerFilm(opened.animation, { loopFrom: film.loopFrom });
   if (!rescaled.ok) return refusedAs(film, source, [{ reason: 'rescale', path: rescaled.problem.path, found: rescaled.problem.reason }]);
-  const packed = packStickerAsset(rescaled.film.animation);
+  const packed = packPublishedStickerFilm(rescaled.film.animation);
   const refusals = judgePackedFilm(packed, PUBLICATION_STICKER_FILM_BOUNDS);
   if (refusals.length > 0) return refusedAs(film, source, refusals);
   return { ok: true, film, source, asset: assetOf(packed), packed };

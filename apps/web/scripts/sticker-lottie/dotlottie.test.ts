@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 
-import { STICKER_ASSET_ANIMATION_ID, packDotLottie, packStickerAsset } from './dotlottie';
+import { packDotLottie } from './dotlottie';
 
 const animation = { v: '5.12.0', fr: 30, ip: 0, op: 60, w: 216, h: 216, layers: [] };
 
@@ -35,50 +35,5 @@ describe('packDotLottie — un fichier .lottie que lottie-ios ouvre', () => {
     const first = packDotLottie({ id: 'a', animation });
     const second = packDotLottie({ id: 'a', animation });
     expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true);
-  });
-});
-
-describe('packStickerAsset — l’actif d’un sticker publié, adressé par son contenu (#23144)', () => {
-  const film = {
-    v: '5.12.0',
-    fr: 30,
-    ip: 0,
-    op: 60,
-    w: 512,
-    h: 512,
-    nm: 'moqueurs/ar.a-la-poubelle-givre',
-    ddd: 0,
-    assets: [],
-    layers: [{ ddd: 0, ind: 1, ty: 4, nm: 'cut', sr: 1, ip: 0, op: 60, st: 0, bm: 0, ks: {}, shapes: [], ef: [{ ty: 25, nm: 'Drop Shadow', ef: [{ ty: 0, nm: 'Distance', ix: 4, v: { a: 0, k: 4.4 } }] }] }],
-  };
-  const entries = (bytes: Uint8Array): Readonly<Record<string, Uint8Array>> => unzipSync(bytes);
-  const animationOf = (bytes: Uint8Array): Record<string, unknown> => JSON.parse(strFromU8(entries(bytes)[`animations/${STICKER_ASSET_ANIMATION_ID}.json`] as Uint8Array)) as Record<string, unknown>;
-
-  test('le paquet porte deux entrées, le manifeste puis le film, sous un identifiant fixe que lottie-ios lit en premier', () => {
-    const files = entries(packStickerAsset(film));
-    expect(Object.keys(files)).toEqual(['manifest.json', `animations/${STICKER_ASSET_ANIMATION_ID}.json`]);
-    expect(JSON.parse(strFromU8(files['manifest.json'] as Uint8Array))).toEqual({ version: '1', generator: 'meeshy/sticker-lottie', animations: [{ id: STICKER_ASSET_ANIMATION_ID }] });
-  });
-
-  test('un actif ne nomme personne : la composition perd son nom, et le même dessin sous deux noms donne les mêmes octets', () => {
-    expect(animationOf(packStickerAsset(film))['nm']).toBe('');
-    const other = packStickerAsset({ ...film, nm: 'cat.moqueurs.a-la-poubelle-givre' });
-    expect(Buffer.from(other).equals(Buffer.from(packStickerAsset(film)))).toBe(true);
-  });
-
-  test('les noms des calques et des réglages d’effet restent : lottie-ios et lottie-android lisent l’ombre par le nom de ses réglages', () => {
-    const kept = animationOf(packStickerAsset(film));
-    expect(kept['layers']).toEqual(film.layers);
-  });
-
-  test('rejouer donne les mêmes octets, et la date de chaque entrée est fixe', () => {
-    const first = packStickerAsset(film);
-    expect(Buffer.from(packStickerAsset(JSON.parse(JSON.stringify(film)) as unknown)).equals(Buffer.from(first))).toBe(true);
-    expect(new DataView(first.buffer, first.byteOffset).getUint16(12, true)).toBe(0x0021);
-  });
-
-  test('un film qui n’est pas un objet n’est pas un actif', () => {
-    expect(() => packStickerAsset([])).toThrow();
-    expect(() => packStickerAsset(null)).toThrow();
   });
 });

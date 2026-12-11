@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 
 import { PUBLICATION_STICKER_FILM_BOUNDS } from '@meeshy/shared/utils/sticker-film-format';
+import { STICKER_ASSET_FILM_ID, packPublishedStickerFilm } from '@meeshy/shared/utils/sticker-film-package';
 
 import { packDotLottie } from '../sticker-lottie/dotlottie';
 import { judgePackedFilm, openPackedFilm } from '../sticker-lottie/film-format';
@@ -20,7 +21,7 @@ const path = (points: readonly (readonly [number, number])[]): Rec => ({
   ks: fixed({ c: true, v: points, i: points.map(() => [0, 0]), o: points.map(() => [0, 0]) }),
 });
 
-const film = (o: { readonly points?: readonly (readonly [number, number])[]; readonly shape?: Rec; readonly op?: number; readonly markers?: readonly Rec[] } = {}): Rec => ({
+const film = (o: { readonly points?: readonly (readonly [number, number])[]; readonly shape?: Rec; readonly op?: number; readonly markers?: readonly Rec[]; readonly effects?: readonly Rec[] } = {}): Rec => ({
   v: '5.12.0',
   fr: 30,
   ip: 0,
@@ -43,10 +44,22 @@ const film = (o: { readonly points?: readonly (readonly [number, number])[]; rea
       bm: 0,
       ks: { o: fixed(100), r: fixed(0), p: fixed([0, 0, 0]), a: fixed([0, 0, 0]), s: fixed([100, 100, 100]) },
       shapes: [{ ty: 'gr', it: [o.shape ?? path(o.points ?? [[0, 0], [40, 0], [20, 30]]), { ty: 'fl', c: fixed([1, 0, 0, 1]), o: fixed(100), r: 1 }, still] }],
+      ...(o.effects === undefined ? {} : { ef: o.effects }),
     },
   ],
   ...(o.markers === undefined ? {} : { markers: o.markers }),
 });
+
+/** L'ombre de la découpe, telle que l'exporteur l'écrit : six réglages, que lottie-ios et lottie-android cherchent par leur nom. */
+const SHADOW_CONTROLS: readonly (readonly [number, string, unknown])[] = [
+  [2, 'Shadow Color', [0.11, 0.098, 0.255, 1]],
+  [0, 'Opacity', 63.75],
+  [0, 'Direction', 180],
+  [0, 'Distance', 5.59],
+  [0, 'Softness', 22.34],
+  [7, 'Shadow Only', 0],
+];
+const shadow: Rec = { ty: 25, nm: 'Drop Shadow', np: 8, ix: 1, en: 1, ef: SHADOW_CONTROLS.map(([ty, nm, k], index) => ({ ty, nm, ix: index + 1, v: fixed(k) })) };
 
 /** Des coordonnées que le zip ne sait pas ramasser, tirées d'un seul flux. */
 const noise = (count: number): readonly (readonly [number, number])[] => {
@@ -81,7 +94,22 @@ describe('la conversion d’un film hérité en actif publié', () => {
     expect(asset).toEqual({ src: `${sha256.slice(0, 16)}.lottie`, sha256, bytes: packed.length });
     expect(digest).toBe(filmDigest(source));
     expect(judgePackedFilm(packed, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual([]);
-    expect(openPackedFilm(packed)?.animation).toMatchObject({ w: 512, h: 512, nm: '' });
+    expect(openPackedFilm(packed)?.animation).toMatchObject({ w: 512, h: 512, nm: STICKER_ASSET_FILM_ID });
+  });
+
+  test('l’actif est la forme qu’écrit le portail des actifs pour un tiers : son film, réempaqueté par l’écrivain partagé, redonne ses octets (#23144)', () => {
+    const source = packDotLottie({ id: 'animes.essai', animation: film({ effects: [shadow] }) });
+    const { packed } = written(convertLegacyFilm(legacy(), source));
+    expect(Buffer.from(packPublishedStickerFilm(openPackedFilm(packed)?.animation)).equals(Buffer.from(packed))).toBe(true);
+  });
+
+  test('l’ombre de la découpe garde le nom de ses six réglages, que lottie-ios et lottie-android lisent ; tout autre nom se vide', () => {
+    const source = packDotLottie({ id: 'animes.essai', animation: film({ effects: [shadow] }) });
+    const [layer] = (openPackedFilm(written(convertLegacyFilm(legacy(), source)).packed)?.animation as { readonly layers: readonly Rec[] }).layers;
+    const [effect] = layer?.['ef'] as readonly Rec[];
+    expect(layer?.['nm']).toBe('');
+    expect(effect?.['nm']).toBe('');
+    expect((effect?.['ef'] as readonly Rec[]).map((control) => control['nm'])).toEqual(SHADOW_CONTROLS.map(([, nm]) => nm));
   });
 
   test('la boucle de l’index devient le repère « loop » de l’actif', () => {

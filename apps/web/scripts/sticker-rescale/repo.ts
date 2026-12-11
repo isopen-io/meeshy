@@ -34,5 +34,7 @@ export const legacyFilms = (): readonly LegacyFilm[] => [...catalogueLegacyFilms
 /** Convertit un film hérité depuis son fichier. */
 export const convertFromDisk = (film: LegacyFilm): FilmConversion => convertLegacyFilm(film, new Uint8Array(readFileSync(film.path)));
 
-/** L'outillage qui écrit les octets : le fflate épinglé du web. */
-export const currentToolchain = (): LegacyFilmToolchain => ({ fflate: (createRequire(import.meta.url)('fflate/package.json') as { readonly version: string }).version });
+/** L'outillage qui écrit les octets : le fflate épinglé de l'écrivain partagé (`@meeshy/shared/utils/sticker-film-package`). */
+export const currentToolchain = (): LegacyFilmToolchain => ({
+  fflate: (createRequire(join(REPO, 'packages/shared/package.json'))('fflate/package.json') as { readonly version: string }).version,
+});

@@ -15,14 +15,14 @@
  * paquet : la même partout, et le même film donne les mêmes octets sur tout
  * poste.
  *
- * ## L'actif d'un sticker publié (#23144)
+ * ## L'actif d'un sticker publié n'est pas écrit ici (#23144)
  *
- * Un actif est adressé par son contenu (`<sha16>.lottie`, décision #23141,
- * § 3) et partagé par tous les items qui le citent : il ne nomme personne.
- * `packStickerAsset` en écrit la forme CANONIQUE : le film sous un
- * identifiant fixe, sa composition sans nom. Les noms des calques et des
- * réglages d'effet restent : lottie-ios et lottie-android lisent l'ombre de la
- * découpe par le nom de ses réglages (« Distance », « Softness »…).
+ * Ce paquet est celui des films du catalogue HÉRITÉ, à leur toile d'origine.
+ * L'actif d'un sticker PUBLIÉ dans un pack (`<sha16>.lottie`, décision
+ * #23141, § 3) a un seul écrivain, partagé avec la passerelle :
+ * `packPublishedStickerFilm` (`@meeshy/shared/utils/sticker-film-package`).
+ * Un film de Meeshy et le même film admis par le portail des actifs ont
+ * ainsi les mêmes octets, donc la même adresse.
  */
 import { strToU8, zipSync } from 'fflate';
 
@@ -39,15 +39,4 @@ export function packDotLottie(o: { readonly id: string; readonly animation: unkn
     },
     { level: 9 },
   );
-}
-
-/** L'identifiant du film dans le paquet d'un actif : le même pour tous les actifs, celui que lottie-ios lit en premier. */
-export const STICKER_ASSET_ANIMATION_ID = 'sticker';
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Le `.lottie` canonique d'un film publié : rejouer donne les mêmes octets, et deux noms du même dessin aussi. */
-export function packStickerAsset(animation: unknown): Uint8Array {
-  if (!isRecord(animation)) throw new Error('un actif de sticker est un film : un objet JSON');
-  return packDotLottie({ id: STICKER_ASSET_ANIMATION_ID, animation: { ...animation, nm: '' } });
 }
