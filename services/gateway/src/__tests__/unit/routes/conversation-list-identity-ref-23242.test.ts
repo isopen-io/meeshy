@@ -59,6 +59,7 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
 import { registerConversationListRoute } from '../../../routes/conversations/core-list';
 import { conversationListWithEngagementResponseSchema } from '../../../routes/conversations/engagement';
 import { accountIdentityVersion, servedPerson } from '../../../services/appearance/authorProfileDecor';
+import { IDENTITY_LOOKUP_BUDGET } from '../../../utils/identity-lookup-budget';
 
 const at = new Date('2026-12-01T10:00:00.000Z');
 
@@ -77,7 +78,7 @@ const participantRow = (id: string, account: Account, local: { displayName?: str
   user: { ...account, firstName: null, lastName: null, banner: null, isOnline: true, lastActiveAt: at, isActive: true },
 });
 
-const handlerBody = async (options: { headers?: Record<string, string>; peerLocal?: { displayName?: string | null; avatar?: string | null }; peerBlocksViewer?: boolean } = {}) => {
+const handlerBody = async (options: { headers?: Record<string, string>; peerLocal?: { displayName?: string | null; avatar?: string | null }; peerBlocksViewer?: boolean; redis?: unknown } = {}) => {
   const routes = new Map<string, Handler>();
   const on = (method: string) => (path: string, _options: unknown, handler: Handler) => {
     routes.set(`${method} ${path}`, handler);
@@ -85,6 +86,7 @@ const handlerBody = async (options: { headers?: Record<string, string>; peerLoca
   const fastify = {
     get: on('GET'), post: on('POST'), put: on('PUT'), patch: on('PATCH'), delete: on('DELETE'),
     notificationService: null, mentionService: null, presenceChecker: undefined,
+    redis: options.redis,
   };
   const peerRow = participantRow(PEER_PARTICIPANT_ID, peer, options.peerLocal);
   const row = {
@@ -132,7 +134,7 @@ const handlerBody = async (options: { headers?: Record<string, string>; peerLoca
       type: 'user', isAuthenticated: true, isAnonymous: false, userId: VIEWER_ID,
       registeredUser: { id: VIEWER_ID, role: 'USER' }, sessionToken: null,
     },
-    params: {}, query: {}, body: {}, headers: options.headers ?? {},
+    params: {}, query: {}, body: {}, headers: options.headers ?? {}, ip: '203.0.113.7',
   }, reply);
   expect(reply.statusCode).toBe(200);
   return { body: reply.body, headers };
@@ -221,5 +223,60 @@ describe('#23242 étape C — un client qui annonce identity-ref ne reçoit que 
     const full = await served();
     const reduced = await served({ headers: REF });
     expect(reduced.bytes).toBeLessThan(full.bytes);
+  });
+});
+
+// #23289 — un lecteur dont le budget de `GET /users/identities` est épuisé ne pourrait plus résoudre une personne
+// réduite : sans nom ni avatar jusqu'à la fin de la fenêtre. La liste la lui sert alors ENTIÈRE.
+describe('#23289 — budget d’identités épuisé ⇒ la ligne de liste part entière', () => {
+  const expectWhole = (servedPeer: any, sender: any) => {
+    expect(servedPeer).toMatchObject({ displayName: 'Bob B.', avatar: PEER_AVATAR, profileDecor: { avatarRing: RING } });
+    expect(servedPeer.user).toMatchObject({ username: 'bob', displayName: 'Bob B.', avatar: PEER_AVATAR });
+    expect(sender).toMatchObject({ username: 'bob', displayName: 'Bob B.', avatar: PEER_AVATAR });
+  };
+
+  it('budget épuisé (le reste lu dans Redis vaut 0) : la personne est servie ENTIÈRE', async () => {
+    const redis = { eval: jest.fn(async () => 0) };
+    const { peer: servedPeer, sender } = await served({ headers: REF, redis });
+    expectWhole(servedPeer, sender);
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+  });
+
+  it('budget presque épuisé (moins que la page plus une réserve) : entière aussi', async () => {
+    const { peer: servedPeer, sender } = await served({ headers: REF, redis: { eval: jest.fn(async () => 50) } });
+    expectWhole(servedPeer, sender);
+  });
+
+  it('budget large : la personne reste réduite', async () => {
+    const { peer: servedPeer } = await served({ headers: REF, redis: { eval: jest.fn(async () => 4_000) } });
+    expect(servedPeer.user).not.toHaveProperty('username');
+  });
+
+  // La page porte UNE personne (le pair ; le lecteur n'a pas de version) : la bordure est 1 + la réserve de 300.
+  it('bordure : le reste doit couvrir les personnes de la page PLUS la réserve', async () => {
+    const reserve = IDENTITY_LOOKUP_BUDGET.listReserve;
+    const people = 2;
+    const at = (left: number) => served({ headers: REF, redis: { eval: jest.fn(async () => left) } });
+    expect((await at(reserve + people - 1)).peer.user).toHaveProperty('username');
+    expect((await at(reserve + people)).peer.user).not.toHaveProperty('username');
+  });
+
+  it('le reste se lit sur les DEUX portées : le compte du lecteur et son adresse', async () => {
+    const redis = { eval: jest.fn(async (..._args: unknown[]) => 4_000) };
+    await served({ headers: REF, redis });
+    const args = redis.eval.mock.calls[0].map(String);
+    expect(args).toEqual(expect.arrayContaining([`identities:distinct:d:${VIEWER_ID}`, 'identities:distinct:ip:203.0.113.7']));
+  });
+
+  it('Redis muet : rien n’est réduit (la réduction ne perd jamais rien) et la liste répond', async () => {
+    const redis = { eval: jest.fn(async () => { throw new Error('Connection is closed.'); }) };
+    const { peer: servedPeer, sender } = await served({ headers: REF, redis });
+    expectWhole(servedPeer, sender);
+  });
+
+  it('sans la capacité, le budget n’est pas lu', async () => {
+    const redis = { eval: jest.fn(async () => 0) };
+    await served({ redis });
+    expect(redis.eval).not.toHaveBeenCalled();
   });
 });
