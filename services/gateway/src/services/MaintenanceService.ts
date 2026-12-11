@@ -16,6 +16,7 @@ import type { PostMediaByteRemover } from './posts/reclaimPostMediaBytes';
 import { conversationMessageStatsService } from './ConversationMessageStatsService';
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
+import { preparePurgedIdentityAnnounce } from './accountPurgeIdentityAnnounce';
 import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
 import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
 import { purgeMediaOfDeletedAccount } from './purgeDeletedAccountMedia';
@@ -812,6 +813,26 @@ export class MaintenanceService {
   }
 
   /**
+   * L'identité anonymisée atteint les listes déjà en cache des autres (#23314).
+   * Appelée AVANT `purgeIsolatedDataOfExpiredAccount`, qui efface `UserRelation`
+   * et `FriendRequest` : l'audience ne serait plus calculable après lui.
+   *
+   * **Elle ne lève JAMAIS, et c'est sa seule obligation ici.** Les quatre étapes
+   * qui la suivent sont la purge elle-même — ce que `privacy.json` promet —, et
+   * un accroc sur ce canal LATÉRAL ne doit pas les faire sauter. Sans
+   * Socket.IO, elle ne lit rien et rend une annonce muette.
+   */
+  private async prepareAnonymizedIdentityAnnounce(userId: string): Promise<() => Promise<void>> {
+    const report = (error: unknown) => logger.warn(`⚠️ [DELETION] Anonymized identity not announced for user=${userId}:`, error);
+    try {
+      return await preparePurgedIdentityAnnounce({ io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, prisma: this.prisma, report }, userId);
+    } catch (error) {
+      report(error);
+      return async () => undefined;
+    }
+  }
+
+  /**
    * Aucun des trois chemins de suppression de compte ne touchait
    * `CommunityMember` (#5801) : un compte purgé restait compté comme membre
    * ACTIF de chaque communauté qu'il avait rejointe. Même geste que le
@@ -831,7 +852,8 @@ export class MaintenanceService {
    * 1. Expirer les grace periods terminées (CONFIRMED -> GRACE_PERIOD_EXPIRED),
    *    révoquer les sessions, purger les données isolées (#3632), anonymiser
    *    les messages (#5689) puis les médias (#5690) du compte, anonymiser son
-   *    identité (#5691), désactiver ses adhésions aux communautés (#5801)
+   *    identité (#5691), l'annoncer aux listes déjà en cache des autres
+   *    (#23314), désactiver ses adhésions aux communautés (#5801)
    * 2. Envoyer les rappels hebdomadaires pour les requests GRACE_PERIOD_EXPIRED
    */
   private async processAccountDeletionRequests(): Promise<void> {
@@ -861,10 +883,13 @@ export class MaintenanceService {
               })
             ]), afterWrite: () => this.revokeSessionsOfDeletedAccount(req.userId), forget: true });
             expiredCount++;
+            // #23314 — les deux audiences AVANT l'effacement des liens, l'annonce APRÈS l'anonymisation.
+            const announceAnonymizedIdentity = await this.prepareAnonymizedIdentityAnnounce(req.userId);
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
             await this.purgeMessagesOfDeletedAccount(req.userId);
             await this.purgeMediaOfExpiredAccount(req.userId);
             await this.anonymizeIdentityOfExpiredAccount(req.userId);
+            await this.bestEffortDeletionStep(req.userId, 'Anonymized-identity announce', announceAnonymizedIdentity);
             await this.deactivateCommunityMembershipsOfExpiredAccount(req.userId);
           } catch (error) {
             logger.error(`❌ [DELETION] Failed to expire request=${req.id} for user=${req.userId}:`, error);
