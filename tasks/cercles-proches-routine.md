@@ -3319,3 +3319,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `restore-for-me-e2ee-talkie-cut-18035.test.ts` (7), rouge (3) avant le correctif. Gates : socketio,
   conversations, talkie, suppressions/restaurations (186 suites, 2 397 témoins), `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #23428 fusionnée.
+- Audit adversarial : M1 corrigé dans le lot (la paire avait déjà un autre direct chiffré actif : pas de coupure,
+  sinon une voix scellée légitime tombait), témoins de casse et de mode inconnu ajoutés. Suivis : #23438 (levée de
+  bannissement et réadmissions ne coupent pas), #23439 (deux directs chiffrés actifs après restauration ; deux
+  définitions de « chiffré » dans la garde de retour).

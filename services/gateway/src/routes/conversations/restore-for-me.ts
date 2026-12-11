@@ -13,7 +13,7 @@ import { planSalonReturn } from '../../services/conversations/communityMembershi
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
-import { serverReadsMode } from '../../services/conversations/directPair';
+import { otherEndToEndDirectOf, pairOfMembers, serverReadsMode } from '../../services/conversations/directPair';
 import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/talkieCut';
 
 const logger = enhancedLogger.child({ module: 'ConversationRestoreForMe' });
@@ -33,8 +33,10 @@ type RestoredConversation = { readonly type: string; readonly encryptionMode: st
  * côtés (`END_TO_END_DIRECT_CONVERSATION`). Restaurer pour soi un tête-à-tête que le
  * serveur ne lit pas refait passer la paire en bout en bout : sa voix en clair s'arrête
  * à l'instant, comme à l'activation et à la création (#14490). Un fil obsolète (#14643)
- * ou dont l'autre côté est parti ne compte pas pour la porte, donc ne coupe rien. Une
- * coupure qui ne s'écrit pas ne défait pas la restauration : le rejugement prend le relais.
+ * ou dont l'autre côté est parti ne compte pas pour la porte, donc ne coupe rien. Si la
+ * paire avait DÉJÀ un autre tête-à-tête chiffré actif, la porte refusait déjà la voix en
+ * clair : rien n'est à couper, et couper tuerait une voix scellée légitime. Une coupure qui
+ * ne s'écrit pas ne défait pas la restauration : le rejugement prend le relais.
  */
 async function cutClearTalkieOnEndToEndReturn(
   prisma: PrismaClient,
@@ -47,8 +49,10 @@ async function cutClearTalkieOnEndToEndReturn(
       where: { conversationId, isActive: true },
       select: { userId: true },
     });
-    if (members.length !== 2) return;
-    await cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: members.map((member) => member.userId) });
+    const pair = members.length === 2 ? pairOfMembers(members.map((member) => member.userId)) : null;
+    if (!pair) return;
+    if (await otherEndToEndDirectOf(prisma, { conversationId, pair })) return;
+    await cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: [pair.userId, pair.peerId] });
   } catch (error) {
     logger.warn('end-to-end direct restored but the talkie cut was not written', {
       conversationId,

@@ -54,10 +54,14 @@ type Shape = {
   readonly encryptionMode: string | null;
   readonly deletedAt?: Date | null;
   readonly activeMembers: ReadonlyArray<string>;
+  readonly otherEndToEnd?: string | null;
 };
 
 function prismaFor(shape: Shape) {
   return {
+    conversation: {
+      findMany: jest.fn(async () => (shape.otherEndToEnd ? [{ id: shape.otherEndToEnd }] : [])),
+    },
     participant: {
       findFirst: jest.fn(async () => ({
         id: 'part-alice',
@@ -107,10 +111,18 @@ describe('#18035 — restaurer pour soi un tête-à-tête chiffré coupe la voix
     expect([...cutCalls[0]].sort()).toEqual([ALICE, BOB].sort());
   });
 
-  it('un mode inconnu se lit comme chiffré (même liste positive que la porte du talkie)', async () => {
+  it('la casse ne change rien, et un mode inconnu se lit comme chiffré (même liste positive que la porte)', async () => {
     await restore({ type: 'direct', encryptionMode: 'E2EE', activeMembers: [ALICE, BOB] });
+    await restore({ type: 'direct', encryptionMode: 'signal', activeMembers: [ALICE, BOB] });
+    await restore({ type: 'direct', encryptionMode: 'SERVER', activeMembers: [ALICE, BOB] });
 
-    expect(cutCalls).toHaveLength(1);
+    expect(cutCalls).toHaveLength(3);
+  });
+
+  it('la paire avait déjà un autre tête-à-tête chiffré actif : la voix en clair était déjà refusée, une voix scellée n’est pas coupée', async () => {
+    await restore({ type: 'direct', encryptionMode: 'e2ee', activeMembers: [ALICE, BOB], otherEndToEnd: 'bbbbbbbbbbbbbbbbbbbbbbbb' });
+
+    expect(cutCalls).toHaveLength(0);
   });
 
   it('un tête-à-tête lisible par le serveur ne coupe rien', async () => {
