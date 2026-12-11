@@ -25,8 +25,9 @@ public protocol ProviderMediaResolving: Sendable {
 ///   et toutes celles d'un même genre arrivées dans la fenêtre sont groupées (`KlipyClient` découpe au-delà de
 ///   ses lots).
 /// - Ce qui est résolu se garde en MÉMOIRE seulement, borné, oublié à la fin du processus ou à la purge. Un
-///   média introuvable se garde `missingTTL` (cinq minutes) : une bulle qui revient au défilement ne relance ni
-///   `/integrations` ni `items` à chaque passage ; passé ce délai, la prochaine apparition redemande.
+///   média que KLIPY a dit ne plus servir (réponse sans son slug) se garde `missingTTL` (cinq minutes) : une
+///   bulle qui revient au défilement ne relance pas `items` à chaque passage. Un échec PASSAGER (hors ligne, clé
+///   pas encore servie, erreur du fournisseur ou du CDN) ne se garde pas : la prochaine apparition redemande.
 /// - Sans clé servie à iOS (`GET /api/v1/integrations`), tout est `missing` : la vue montre sa carte titrée.
 public actor KlipyRefResolver: ProviderMediaResolving {
     /// Le résolveur de l'app, sur la clé que la passerelle sert à iOS, lue une fois par lancement.
@@ -45,16 +46,29 @@ public actor KlipyRefResolver: ProviderMediaResolving {
         let slug: String
     }
 
+    /// Ce que dit le fournisseur d'un slug : servi, absent de sa réponse, ou rien (pas de réponse).
+    private enum Lookup: Sendable {
+        case found(KlipyRendition)
+        case absent
+        case unanswered
+    }
+
+    private enum Fetch: Sendable {
+        case data(Data)
+        case absent
+        case failed
+    }
+
     private let items: @Sendable () async -> (any KlipyItemsReading)?
     private let transport: KlipyTransport
     private let batchWindow: Duration
     private let byteBudget: Int
 
     private var renditions: [Key: KlipyRendition] = [:]
-    private var waiting: [KlipyKind: [String: [CheckedContinuation<KlipyRendition?, Never>]]] = [:]
+    private var waiting: [KlipyKind: [String: [CheckedContinuation<Lookup, Never>]]] = [:]
     private var bytes: [Key: Data] = [:]
     private var recency: [Key] = []
-    private var loading: [Key: Task<Data?, Never>] = [:]
+    private var loading: [Key: Task<Fetch, Never>] = [:]
     private var missingSince: [Key: ContinuousClock.Instant] = [:]
     /// Le numéro de la session de lecture : une résolution partie avant une purge n'écrit plus rien après elle.
     private var generation = 0
@@ -97,32 +111,45 @@ public actor KlipyRefResolver: ProviderMediaResolving {
         }
         if let since = missingSince[key], since.duration(to: clock.now) < missingTTL { return .missing }
         if let running = loading[key] {
-            return await running.value.map(ProviderMediaLoad.data) ?? .missing
+            return Self.load(await running.value)
         }
         let started = generation
         let task = Task { await self.fetch(key) }
         loading[key] = task
-        let data = await task.value
-        guard started == generation else { return data.map(ProviderMediaLoad.data) ?? .missing }
+        let outcome = await task.value
+        guard started == generation else { return Self.load(outcome) }
         loading[key] = nil
-        guard let data else {
+        switch outcome {
+        case .data(let data):
+            missingSince[key] = nil
+            remember(data, for: key)
+        case .absent:
             missingSince[key] = clock.now
-            return .missing
+        case .failed:
+            missingSince[key] = nil
         }
-        missingSince[key] = nil
-        remember(data, for: key)
-        return .data(data)
+        return Self.load(outcome)
+    }
+
+    private static func load(_ outcome: Fetch) -> ProviderMediaLoad {
+        if case .data(let data) = outcome { return .data(data) }
+        return .missing
     }
 
     // MARK: Résolution groupée
 
-    private func fetch(_ key: Key) async -> Data? {
-        guard let rendition = await rendition(for: key), !Task.isCancelled else { return nil }
-        return await download(rendition.url)
+    private func fetch(_ key: Key) async -> Fetch {
+        switch await rendition(for: key) {
+        case .absent: return .absent
+        case .unanswered: return .failed
+        case .found(let rendition):
+            guard !Task.isCancelled, let data = await download(rendition.url) else { return .failed }
+            return .data(data)
+        }
     }
 
-    private func rendition(for key: Key) async -> KlipyRendition? {
-        if let known = renditions[key] { return known }
+    private func rendition(for key: Key) async -> Lookup {
+        if let known = renditions[key] { return .found(known) }
         return await withCheckedContinuation { continuation in
             let opensBatch = waiting[key.kind] == nil
             waiting[key.kind, default: [:]][key.slug, default: []].append(continuation)
@@ -141,14 +168,18 @@ public actor KlipyRefResolver: ProviderMediaResolving {
         let started = generation
         let served = await resolve(kind, slugs: Array(pending.keys))
         for (slug, continuations) in pending {
-            let rendition = served[slug]
-            if let rendition, started == generation { renditions[Key(kind: kind, slug: slug)] = rendition }
-            continuations.forEach { $0.resume(returning: rendition) }
+            let lookup: Lookup = served.map { answer in answer[slug].map(Lookup.found) ?? .absent } ?? .unanswered
+            if case .found(let rendition) = lookup, started == generation {
+                renditions[Key(kind: kind, slug: slug)] = rendition
+            }
+            continuations.forEach { $0.resume(returning: lookup) }
         }
     }
 
-    private func resolve(_ kind: KlipyKind, slugs: [String]) async -> [String: KlipyRendition] {
-        guard let client = await items(), let media = try? await client.items(kind, slugs: slugs) else { return [:] }
+    /// Les rendus servis pour ces slugs, ou `nil` quand le fournisseur n'a pas répondu (aucune clé, hors ligne,
+    /// erreur) : une absence ne se prouve que par une réponse.
+    private func resolve(_ kind: KlipyKind, slugs: [String]) async -> [String: KlipyRendition]? {
+        guard let client = await items(), let media = try? await client.items(kind, slugs: slugs) else { return nil }
         let wanted = Set(slugs)
         return media.reduce(into: [String: KlipyRendition]()) { found, item in
             if wanted.contains(item.id), found[item.id] == nil { found[item.id] = item.preview }

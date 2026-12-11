@@ -148,7 +148,7 @@ public final class StoryStickerLayer: CALayer {
             bounds = CGRect(x: 0, y: 0, width: renderedSide, height: renderedSide)
         } else if let ref = Self.drawnReference(of: sticker) {
             beginReference(ref, of: sticker, side: renderedSide, prism: readerLanguages,
-                           oneShot: imageCache is ComposerImageCacheReader, keepsLoad: keepsReferenceLoad)
+                           oneShot: Self.rendersOnce(imageCache), keepsLoad: keepsReferenceLoad)
         } else {
             // `wireEmoji` et non `emoji` : un sticker gabarit posé sans emoji,
             // ou dont le gabarit est inconnu, doit quand même peindre quelque
@@ -299,6 +299,12 @@ public final class StoryStickerLayer: CALayer {
         }
     }
 
+    /// Un rendu EN UN COUP (export, couverture, instantané) ne lance aucune lecture ; le canevas vivant du
+    /// composer, si (#23146) : c'est le lecteur qui le dit, jamais son type.
+    nonisolated static func rendersOnce(_ imageCache: (any ImageCacheReader)?) -> Bool {
+        (imageCache as? ComposerImageCacheReader)?.rendersOnce ?? false
+    }
+
     /// Ce qui tient la place d'une référence le temps de la lire : son emoji de repli, sinon celui de l'objet.
     nonisolated static func referencePlaceholder(_ ref: StickerReference, sticker: StorySticker) -> String {
         ref.emojiAlt ?? sticker.wireEmoji
@@ -356,6 +362,8 @@ public final class StoryStickerLayer: CALayer {
             return
         }
         if let cg = StoryStickerRasterizer.shared.cgImage(for: Self.referencePlaceholder(ref, sticker: sticker), size: side) {
+            removeAnimation(forKey: Self.animatedContentsKey)
+            playsAnimatedContents = false
             contents = cg
         }
         guard !oneShot, !keepsLoad else { return }
@@ -366,9 +374,10 @@ public final class StoryStickerLayer: CALayer {
             guard !Task.isCancelled else { return }
             // Un GIF ou un sticker KLIPY (#23146) se JOUE sur la scène vivante, par le même chemin qu'un sticker
             // animé publié — et rien ne s'en garde pour les rendus en un coup (`StickerRefStill.memoKey`).
-            if case .providerMedia(_, let data) = artwork, let self,
-               let animated = AnimatedImageDecoder.decode(data, maxPixelSize: self.decodePixelBudget) {
-                self.finishReference(key: key, animated: animated)
+            if case .providerMedia(_, let data) = artwork, let budget = self?.decodePixelBudget,
+               let animated = await StickerRefStill.animation(data, maxPixelSize: budget) {
+                guard !Task.isCancelled else { return }
+                self?.finishReference(key: key, animated: animated)
                 return
             }
             let still = await StickerRefStill.still(of: artwork)

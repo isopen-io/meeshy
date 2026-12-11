@@ -36,6 +36,16 @@ final class StoryStickerLayerReferenceTests: XCTestCase {
         XCTAssertNotNil(StickerRefStill.memoKey(try packRef(), prism: ["fr"]), "un item de pack, lui, se garde")
     }
 
+    /// #23146 — le canevas VIVANT du composer lit et anime un sticker par référence ; l'export, la couverture et
+    /// l'instantané ne lancent aucune lecture. Le lecteur d'images le dit, jamais son type.
+    func test_theLiveComposerCanvas_readsReferences_whileOneShotRendersDoNot() {
+        let live = ComposerImageCacheReader(images: [:], version: 0, rendersOnce: false)
+        let export = ComposerImageCacheReader(images: [:], version: 0)
+        XCTAssertFalse(StoryStickerLayer.rendersOnce(live))
+        XCTAssertTrue(StoryStickerLayer.rendersOnce(export))
+        XCTAssertFalse(StoryStickerLayer.rendersOnce(nil), "un lecteur de story lit la référence")
+    }
+
     func test_aPublishedImage_isStillServedFirst_byTheOneShotPath() throws {
         let published = square(0.2)
         let sticker = StorySticker(id: "st-1", emoji: "💌", postMediaId: "pm-1", ref: try packRef())

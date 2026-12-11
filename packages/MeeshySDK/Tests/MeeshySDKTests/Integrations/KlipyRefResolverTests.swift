@@ -136,24 +136,42 @@ struct KlipyRefResolverTests {
         #expect(await cdn.urls.isEmpty)
     }
 
-    @Test("un média introuvable se garde un moment : une bulle qui revient ne redemande pas aussitôt")
-    func missingIsKeptForAWhile() async throws {
+    @Test("un slug que KLIPY ne sert plus se garde un moment : une bulle qui revient ne redemande pas aussitôt")
+    func provenAbsenceIsKeptForAWhile() async throws {
+        let empty = Catalogue(served: [])
+        let resolver = Self.resolver(empty)
+        let ref = try Self.ref("retire")
+        #expect(await resolver.media(for: ref) == .missing)
+        #expect(await resolver.media(for: ref) == .missing)
+        #expect(await empty.calls.count == 1)
+    }
+
+    @Test("passé le délai, une absence se redemande")
+    func provenAbsenceExpires() async throws {
+        let empty = Catalogue(served: [])
+        let resolver = Self.resolver(empty, missingTTL: .zero)
+        let ref = try Self.ref("retire")
+        _ = await resolver.media(for: ref)
+        _ = await resolver.media(for: ref)
+        #expect(await empty.calls.count == 2)
+    }
+
+    @Test("un échec passager du fournisseur ne se garde pas : la prochaine apparition redemande")
+    func transientFailureIsNotKept() async throws {
         let failing = Catalogue(served: [Self.media("a")], fails: true)
         let resolver = Self.resolver(failing)
         let ref = try Self.ref("a")
         #expect(await resolver.media(for: ref) == .missing)
         #expect(await resolver.media(for: ref) == .missing)
-        #expect(await failing.calls.count == 1)
+        #expect(await failing.calls.count == 2)
     }
 
-    @Test("passé le délai, un média introuvable se redemande")
-    func missingExpires() async throws {
-        let failing = Catalogue(served: [Self.media("a")], fails: true)
-        let resolver = Self.resolver(failing, missingTTL: .zero)
+    @Test("sans clé servie (hors ligne au démarrage), l'absence ne se garde pas")
+    func missingClientIsNotKept() async throws {
+        let resolver = Self.resolver(nil)
         let ref = try Self.ref("a")
-        _ = await resolver.media(for: ref)
-        _ = await resolver.media(for: ref)
-        #expect(await failing.calls.count == 2)
+        #expect(await resolver.media(for: ref) == .missing)
+        #expect(await resolver.storedMedia(for: ref) == nil)
     }
 
     /// Un CDN qui retient chaque téléchargement jusqu'à `release()` : la purge tombe PENDANT la résolution.
