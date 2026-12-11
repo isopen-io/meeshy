@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.cache.LoadFailure
 import me.meeshy.sdk.model.PostEngagementPatch
 import me.meeshy.sdk.model.SocketPostCreatedData
 import me.meeshy.sdk.net.MeeshyConfig
@@ -37,6 +38,8 @@ data class CommunityPostsUiState(
     val isLoadingMore: Boolean = false,
     /** La première page n'a pas répondu et rien n'est peint : l'écran le dit, avec « Réessayer ». */
     val failed: Boolean = false,
+    /** L'échec [failed] vient du transport (aucune connexion, délai) : l'écran dit « Hors ligne », comme iOS (#22346). */
+    val offline: Boolean = false,
     /** La passerelle a répondu : la communauté n'a aucune publication que le lecteur peut lire. */
     val isEmpty: Boolean = false,
     val quoteComposer: QuoteComposerState? = null,
@@ -53,12 +56,13 @@ data class CommunityPostsUiState(
  * squelette du chargement.
  */
 internal fun CommunityPostsUiState.alongsidePending(pendingCount: Int): CommunityPostsUiState =
-    if (pendingCount <= 0) this else copy(showSkeleton = false, isEmpty = false, failed = false)
+    if (pendingCount <= 0) this else copy(showSkeleton = false, isEmpty = false, failed = false, offline = false)
 
 private data class CommunityPostsStatus(
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val failed: Boolean = false,
+    val offline: Boolean = false,
 )
 
 /**
@@ -158,11 +162,12 @@ class CommunityPostsViewModel @Inject constructor(
             null
         }
         if (result !is NetworkResult.Success) {
-            status.update { it.copy(isLoading = false, failed = !replacing) }
+            val unreachable = (result as? NetworkResult.Failure)?.error?.code == LoadFailure.NETWORK_CODE
+            status.update { it.copy(isLoading = false, failed = !replacing, offline = !replacing && unreachable) }
             return
         }
         listState.value = PostPageListState().foldPage(result.data)
-        status.update { it.copy(isLoading = false, failed = false) }
+        status.update { it.copy(isLoading = false, failed = false, offline = false) }
         persistCurrent(id)
     }
 
@@ -271,6 +276,7 @@ class CommunityPostsViewModel @Inject constructor(
             showSkeleton = st.isLoading && projected.isEmpty(),
             isLoadingMore = st.isLoadingMore,
             failed = st.failed && projected.isEmpty(),
+            offline = st.offline && st.failed && projected.isEmpty(),
             isEmpty = list.hasLoaded && projected.isEmpty() && !st.isLoading,
             quoteComposer = gestures.quoteComposer,
             notice = gestures.notice,
