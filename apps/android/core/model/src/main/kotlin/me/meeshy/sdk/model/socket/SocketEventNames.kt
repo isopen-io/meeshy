@@ -325,6 +325,7 @@ object SocketEventNames {
     const val TYPING_STOP = "typing:stop"
 
     // user
+    const val USER_IDENTITY_UPDATED = "user:identity-updated"
     const val USER_PREFERENCES_UPDATED = "user:preferences-updated"
     const val USER_PREFERENCES_REORDERED = "user:preferences-reordered"
     const val USER_STATUS = "user:status"
@@ -594,6 +595,7 @@ object SocketEventNames {
         STORY_VIEWED,
         TYPING_START,
         TYPING_STOP,
+        USER_IDENTITY_UPDATED,
         USER_PREFERENCES_UPDATED,
         USER_PREFERENCES_REORDERED,
         USER_STATUS,
