@@ -288,6 +288,13 @@ function harness(world: World = {}) {
     limiter: {
       checkLimit: async (key, config) =>
         config === SOCKET_RATE_LIMITS.MESSAGE_CAPTURE && world.allowDeclarations === false ? false : limiter.checkLimit(key, config),
+      // #23402 — la déclaration passe par `spend`, et c'est le VRAI limiteur qui
+      // compte : les témoins de rejeu mesurent des jetons, pas un drapeau.
+      spend: async (key, config) =>
+        config === SOCKET_RATE_LIMITS.MESSAGE_CAPTURE && world.allowDeclarations === false
+          ? { allowed: false, window: 0, resetInMs: 0, clusterCounted: false }
+          : limiter.spend(key, config),
+      giveBack: (key, config, spent) => limiter.giveBack(key, config, spent),
     },
     deliver: async (delivery) => {
       if (world.failDeliver) throw new Error('socket down');
@@ -811,5 +818,105 @@ describe('recordContentCapture — combien de captures, combien de temps (#18830
     await h.capture([SECRET], { captureId: 'shot-0000001' });
     await h.capture([SECRET], { captureId: 'shot-0000002' });
     expect(JSON.stringify(h.created)).not.toContain('4242');
+  });
+});
+
+describe('recordContentCapture — le budget d’une déclaration REJOUÉE (#23402)', () => {
+  const KEY = captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV });
+
+  it('cinq rejeux de la MÊME capture ne ferment pas l’annonce de la capture suivante', async () => {
+    const h = harness();
+
+    expect(await h.capture([TIMED], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED],
+    });
+    expect(h.created).toHaveLength(1);
+
+    for (let i = 0; i < SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.maxRequests - 1; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await h.capture([TIMED], { captureId: 'shot-0000001' })).toEqual({
+        kind: 'recorded',
+        noticedMessageIds: [TIMED],
+      });
+    }
+    expect(h.created).toHaveLength(1);
+    expect(h.updates).toHaveLength(0);
+
+    const next = await h.capture([AFTER_READ], { captureId: 'shot-0000002' });
+    expect(next).toEqual({ kind: 'recorded', noticedMessageIds: [AFTER_READ] });
+    expect(h.created).toHaveLength(2);
+  });
+
+  it('ne rend RIEN à une déclaration qui n’annonce rien — sonder le juge reste payant', async () => {
+    const h = harness();
+
+    for (let i = 0; i < SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.maxRequests; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await h.capture([OWN], { captureId: `shot-${String(i).padStart(8, '0')}` })).toEqual({
+        kind: 'recorded',
+        noticedMessageIds: [],
+      });
+    }
+
+    expect(await h.capture([TIMED], { captureId: 'shot-0000099' })).toEqual({ kind: 'rate-limited' });
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('ne rend rien à une déclaration MIXTE — un message déjà annoncé plus une sonde (audit adversarial)', async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // `OWN` est un message de l'acteur : `judge` l'écarte, donc il ne pousse
+    // aucun `attempt` — mais il a COÛTÉ ses lectures. Une déclaration qui mêle
+    // un rejeu à des sondes n'est pas un rejeu, et ne se rend pas : sans quoi
+    // une sentinelle déjà annoncée ferait voyager quarante-neuf sondes
+    // gratuitement (`CONTENT_CAPTURE_MAX_MESSAGES` vaut 50).
+    await h.capture([TIMED, OWN], { captureId: 'shot-0000001' });
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(1);
+    expect(h.created).toHaveLength(1);
+  });
+
+  it('ne brûle pas le budget HORAIRE des avis sur un rejeu — le second site de débit (#23402, 2e constat)', async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(1);
+
+    // L'avis écrit a coûté UN jeton horaire, dans `noticeOne`. Les rejeux
+    // passent par `tallyOnExistingNotice`, qui débite AVANT sa garde de no-op :
+    // sans rendu, cinq rejeux emportent cinq des trente jetons de l'HEURE.
+    for (let i = 0; i < 5; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.capture([TIMED], { captureId: 'shot-0000001' });
+    }
+    expect(h.created).toHaveLength(1);
+    expect(h.updates).toHaveLength(0);
+
+    const hourly = await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+    expect(hourly.count).toBe(1);
+  });
+
+  it('rend le jeton SOUS l’allocation de rejeu, et le garde AU-DELÀ — la dégradation est monotone', async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // SOUS l'allocation : le rejeu ne laisse aucun jeton derrière lui.
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(0);
+
+    // On épuise l'allocation — elle seule, le seau de déclaration restant vide.
+    for (let i = 1; i < SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY.maxRequests; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.capture([TIMED], { captureId: 'shot-0000001' });
+      // eslint-disable-next-line no-await-in-loop
+      await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    }
+
+    // AU-DELÀ : le rejeu paie, exactement comme avant ce lot.
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(1);
   });
 });
