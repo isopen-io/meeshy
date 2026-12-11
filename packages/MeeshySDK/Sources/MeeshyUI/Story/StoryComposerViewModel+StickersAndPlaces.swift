@@ -57,7 +57,7 @@ extension StoryComposerViewModel {
         return place(sticker)
     }
 
-    /// Pose un sticker PAR SA RÉFÉRENCE (#23147) : `StorySticker.posed` écrit son repli et son échelle.
+    /// Pose un sticker PAR SA RÉFÉRENCE (#23147) ; `scale` vient du site qui connaît l'item (`nil` : référence).
     @discardableResult
     public func addSticker(reference: StickerReference, scale: Double? = nil) -> StorySticker? {
         guard canAddSticker else { refuse(.sticker); return nil }

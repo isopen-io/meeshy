@@ -419604,6 +419604,54 @@
           }
         }
       }
+    },
+    "sticker.ref.zones.tooLong": {
+      "comment": "Message sous la saisie des zones d'un sticker quand un texte ne tient pas entier dans sa zone ; « Poser » reste grisé (#23147).",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أطول من المساحة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu lang für das Feld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too long for the field"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiado largo para la zona"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop long pour la zone"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo lungo per la zona"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longo demais para a área"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

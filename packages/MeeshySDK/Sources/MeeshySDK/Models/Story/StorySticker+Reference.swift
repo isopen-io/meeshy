@@ -2,29 +2,51 @@ import Foundation
 import CoreGraphics
 
 /// **Un sticker posé PAR SA RÉFÉRENCE (#23147)** : la référence est l'adresse que la couche de la scène rend
-/// d'abord ; l'emoji n'est que le repli d'un lecteur qui ne sait pas la lire.
+/// d'abord.
+///
+/// Le repli d'un lecteur qui ne lit pas `ref` est l'affaire de la PASSERELLE pour un item de pack ou de
+/// bibliothèque : `admitCanvasStickerRefs` (`services/gateway/src/services/posts/canvasStickerRefs.ts`) y projette
+/// l'`alt` du MANIFESTE (`legacyEmojiOf`, 16 unités au plus), et seulement quand l'objet n'a aucun repli
+/// (`emoji`, `postMediaId`, `templateId`). Un 🖼️ posé ici bloquerait cette projection et montrerait une image
+/// générique à tout lecteur web, Android ou ancien iOS ; le client ne pose donc AUCUN emoji pour ces deux
+/// genres, et la charge v3 omet la clé (`canvasEmoji`).
 extension StorySticker {
 
-    /// Le sticker d'une référence posé en `point` : son repli, et l'échelle à laquelle il se voit d'emblée.
-    /// - Parameter scale: l'échelle de pose ; `nil` applique `referenceScale(for:)`.
+    /// L'échelle de RÉFÉRENCE du modèle, celle d'un gabarit : la taille du dessin, sans agrandissement.
+    public static let referenceScale: Double = 1.0
+
+    /// Le sticker d'une référence posé en `point`.
+    /// - Parameter scale: l'échelle de pose, que décide le site qui connaît l'item (un gabarit ou un item à zones
+    ///   garde `referenceScale`, le reste `posedScale`) ; `nil` garde l'échelle de référence.
     public static func posed(reference: StickerReference, sourceLanguage: String?, at point: CGPoint,
                              scale: Double? = nil) -> StorySticker {
-        var sticker = StorySticker(emoji: fallbackEmoji(for: reference), sourceLanguage: sourceLanguage,
-                                   x: point.x, y: point.y, ref: reference)
-        if let chosen = scale ?? referenceScale(for: reference) { sticker.scale = chosen }
-        return sticker
+        StorySticker(emoji: fallbackEmoji(for: reference), sourceLanguage: sourceLanguage, x: point.x, y: point.y,
+                     scale: scale ?? referenceScale, ref: reference)
     }
 
-    /// Le glyphe d'un emoji ; le repli d'une image pour tout le reste.
+    /// Le repli écrit à la pose : le glyphe d'un emoji, le repli générique d'un média de fournisseur (qui n'a pas
+    /// d'`alt` à projeter), RIEN pour un item de pack ou de bibliothèque, dont la passerelle projette l'`alt`.
     public static func fallbackEmoji(for reference: StickerReference) -> String {
-        guard case .emoji(let emoji) = reference, !emoji.glyph.isEmpty else { return imageFallbackEmoji }
-        return emoji.glyph
+        switch reference {
+        case .emoji(let emoji): emoji.glyph.isEmpty ? imageFallbackEmoji : emoji.glyph
+        case .provider: imageFallbackEmoji
+        case .pack, .user: ""
+        }
     }
 
-    /// `posedScale` — le sticker se voit en grand —, sauf un item de pack dont l'auteur a écrit les zones : comme
-    /// un gabarit, il garde l'échelle de référence (`nil`), ses textes déjà mesurés dans leurs zones.
-    public static func referenceScale(for reference: StickerReference) -> Double? {
-        if case .pack(let pack) = reference, !pack.slots.isEmpty { return nil }
-        return posedScale
+    /// La passerelle projette-t-elle le repli de cette référence ? Oui pour un pack ou un sticker de bibliothèque.
+    static func gatewayProjectsFallback(of reference: StickerReference?) -> Bool {
+        switch reference {
+        case .pack?, .user?: true
+        case .emoji?, .provider?, nil: false
+        }
+    }
+
+    /// L'emoji que la charge v3 porte, ou `nil` pour OMETTRE la clé : un sticker de pack ou de bibliothèque sans
+    /// repli, ni image, ni gabarit laisse la passerelle y projeter l'`alt` du manifeste.
+    public var canvasEmoji: String? {
+        let leavesItToTheGateway = emoji.isEmpty && postMediaId.isEmpty && templateId.isEmpty
+            && Self.gatewayProjectsFallback(of: ref)
+        return leavesItToTheGateway ? nil : wireEmoji
     }
 }

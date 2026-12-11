@@ -19,8 +19,8 @@ enum StickerSheetChoice {
     case catalogue(StickerCataloguePick)
     /// Un GIF ou un sticker de KLIPY (#22998), chargé depuis le CDN du fournisseur.
     case gif(KlipyMedia)
-    /// Un sticker choisi PAR SA RÉFÉRENCE (#23147), remis par `StickerSheetDestination.onReference`.
-    case reference(StickerReference)
+    /// Un sticker choisi PAR SA RÉFÉRENCE (#23147), avec l'échelle de pose que la feuille a lue sur l'item.
+    case reference(StickerReferencePick)
 }
 
 /// **La seule chose qui distingue une feuille d'une autre** : ce que devient
@@ -41,7 +41,14 @@ struct StickerSheetDestination {
     /// Ce que devient un sticker choisi PAR SA RÉFÉRENCE (#23147). Une destination qui la sait envoyer la donne ;
     /// tant qu'elle est `nil`, la feuille garde ses sources d'hier et les favoris ne migrent pas — un favori
     /// traduit en référence ne se dessinerait nulle part.
-    var onReference: ((StickerReference) -> Void)? = nil
+    var onReference: ((StickerReferencePick) -> Void)? = nil
+
+    /// La même destination, qui sait aussi recevoir un sticker par sa référence.
+    func receivingReferences(_ onReference: @escaping (StickerReferencePick) -> Void) -> StickerSheetDestination {
+        var served = self
+        served.onReference = onReference
+        return served
+    }
 
     /// Le pack à aller chercher pour compléter la moitié qui attend (#23049). Une destination qui ne mène pas
     /// à la vitrine n'annonce rien : la ligne serait une porte sur rien.
@@ -168,7 +175,7 @@ struct MeeshyStickerSheet: View {
                 }
             }
             .stickerPackShowcase(packFiche, packs: packs.state.catalogue, pending: packs.state.pending) { pack in
-                Task { await packs.toggle(pack) }
+                Task { await packs.toggle(pack, refreshing: installedShelf) }
             }
             .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }

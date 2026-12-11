@@ -60,8 +60,13 @@ extension PackStickerRef {
 
 extension StickerInstalledShelfItem {
 
-    /// L'item écrit-il ce que l'auteur saisit ? Alors un toucher ouvre ses zones au lieu de le poser.
-    public var hasZones: Bool { !item.zones.isEmpty }
+    /// L'item a-t-il une zone que la référence peut remplir ? Alors un toucher ouvre ses zones au lieu de le poser.
+    public var hasZones: Bool { !PackStickerRef.declaredZones(item.zones).isEmpty }
+
+    /// Une scène le pose-t-elle à l'échelle de RÉFÉRENCE ? Oui pour un item qui mesure son texte dans ses zones et
+    /// pour un gabarit (`StickerInstalledShelf.templatesPack`) : comme un gabarit local, l'agrandir ferait déborder
+    /// un cartouche qui mesure déjà son contenu. Les autres se posent en grand (`StorySticker.posedScale`).
+    public var posesAtReferenceScale: Bool { hasZones || ref.pack == StickerInstalledShelf.templatesPack }
 
     /// La référence de cet item, avec les textes bornés de ses zones.
     public func reference(filling texts: [String: String]) -> PackStickerRef {

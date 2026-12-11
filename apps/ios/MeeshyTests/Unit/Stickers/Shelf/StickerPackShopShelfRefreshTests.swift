@@ -30,11 +30,16 @@ final class StickerPackShopShelfRefreshTests: XCTestCase {
         func save(_ snapshot: StickerPackSnapshot, account: String) async {}
     }
 
+    /// L'étagère du compte : `refresh()` publie `served`, l'étagère que la passerelle sert APRÈS le geste.
     @MainActor
     private final class MockInstalledStickerShelf: InstalledStickerShelfProviding {
         var shelf: StickerInstalledShelf?
+        var served: StickerInstalledShelf?
         private(set) var refreshCount = 0
-        func refresh() async { refreshCount += 1 }
+        func refresh() async {
+            refreshCount += 1
+            shelf = served
+        }
         func migrateUsage() async {}
     }
 
@@ -89,17 +94,29 @@ final class StickerPackShopShelfRefreshTests: XCTestCase {
         return try XCTUnwrap(StickerPackRevision.read(try XCTUnwrap(file.manifests[name])).revision)
     }
 
-    private func revisionShelf(_ names: [String]) throws -> StickerRevisionShelf {
-        let shelf = StickerInstalledShelf(revisions: try names.map { try manifest($0) }, language: "fr", lexicons: [])
-        return StickerRevisionShelf(shelf: shelf, prism: ["fr"], labels: StickerRefLabels(unavailable: "Sticker indisponible"),
-                                    onPick: { _ in })
+    private func installedShelf(_ names: [String]) throws -> StickerInstalledShelf {
+        StickerInstalledShelf(revisions: try names.map { try manifest($0) }, language: "fr", lexicons: [])
     }
 
-    func test_unPackRetire_quitteLesCasesDeLaFeuille() throws {
-        let avant = try revisionShelf(["mee", "chats-mignons"])
-        let apres = try revisionShelf(["mee"])
+    private func revisionShelf(_ shelf: StickerInstalledShelf) -> StickerRevisionShelf {
+        StickerRevisionShelf(shelf: shelf, prism: ["fr"], labels: StickerRefLabels(unavailable: "Sticker indisponible"),
+                             onPick: { _ in })
+    }
 
+    /// Le chemin réel : le geste confirmé relit l'étagère, et la feuille rebâtie sur ce qu'elle sert ne range plus
+    /// le pack retiré.
+    func test_retirerDepuisLaBoutique_faitQuitterLePackDesCasesDeLaFeuille() async throws {
+        let service = MockShopService()
+        let store = makeStore(service)
+        let shelf = MockInstalledStickerShelf()
+        shelf.shelf = try installedShelf(["mee", "chats-mignons"])
+        shelf.served = try installedShelf(["mee"])
+        let avant = revisionShelf(try XCTUnwrap(shelf.shelf))
         XCTAssertTrue(avant.items.contains { $0.id == "ref:chats-mignons/miaou" })
+
+        await store.toggle(pack("chats-mignons", installed: true), refreshing: shelf)
+
+        let apres = revisionShelf(try XCTUnwrap(shelf.shelf))
         XCTAssertFalse(apres.items.contains { $0.id.hasPrefix("ref:chats-mignons/") })
         XCTAssertFalse(apres.draws("chats-mignons/miaou"))
     }

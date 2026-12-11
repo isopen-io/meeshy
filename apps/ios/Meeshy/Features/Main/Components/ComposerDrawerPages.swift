@@ -22,9 +22,9 @@ struct ComposerDrawerStickerPage: View {
         let host = destination.onChoice
         let picked = onPicked
         let byReference = destination.onReference.map { place in
-            { (reference: StickerReference) in
+            { (pick: StickerReferencePick) in
                 picked()
-                place(reference)
+                place(pick)
             }
         }
         return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine,

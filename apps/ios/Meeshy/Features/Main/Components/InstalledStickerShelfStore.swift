@@ -35,6 +35,9 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
     private var served: [StickerPackRevisionKey] = []
     private var lexiconsRead: [StickerMoodLexicon] = []
     private var isReading = false
+    /// Une relecture demandée pendant une lecture en cours (un pack installé ou retiré entre-temps) : rejouée à la
+    /// fin, jamais perdue.
+    private var rereadRequested = false
     private var accountSubscription: AnyCancellable?
 
     private let installed: any StickerInstalledRevisionsSyncing
@@ -82,12 +85,24 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
         served = []
     }
 
-    /// L'appareil d'abord, puis le serveur. Un appel pendant une lecture en cours ne fait rien ; une lecture dont
-    /// le compte change en route ne publie rien.
+    /// L'appareil d'abord, puis le serveur. Un appel pendant une lecture en cours la fait REJOUER à sa fin ; une
+    /// lecture dont le compte change en route ne publie rien. Une étagère qui était vide et qui ne l'est plus fait
+    /// migrer les favoris hérités : le premier pack installé depuis la boutique les rend dessinables.
     func refresh() async {
-        guard !isReading, let reader = currentUserID() else { return }
+        guard !isReading else { rereadRequested = true; return }
+        guard let reader = currentUserID() else { return }
         isReading = true
-        defer { isReading = false }
+        let wasEmpty = shelf?.packs.isEmpty ?? true
+        repeat {
+            rereadRequested = false
+            await read(as: reader)
+        } while rereadRequested && currentUserID() == reader
+        isReading = false
+        if wasEmpty, shelf?.packs.isEmpty == false { await migrateUsage() }
+    }
+
+    /// Une lecture : l'appareil, les libellés des humeurs, puis UNE synchronisation conditionnelle.
+    private func read(as reader: String) async {
         forget(unless: reader)
         if shelf == nil, let stored = await installed.storedRevisions() {
             await publish(await storedManifests(stored), for: reader)
@@ -169,12 +184,11 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
 // MARK: - La boutique relit l'étagère (#23147)
 
 extension PackStore where Pack == StickerPack {
-    /// Installe ou retire un pack depuis la boutique ; un geste que la passerelle a confirmé relit l'étagère des
-    /// packs installés : le pack installé y entre, le pack retiré la quitte, sans attendre la prochaine ouverture.
-    /// Un geste refusé (revenu en arrière) ne relit rien.
+    /// Installe ou retire un pack depuis la boutique ou la fiche d'un pack ; un geste que la passerelle a CONFIRMÉ
+    /// relit l'étagère des packs installés : le pack installé y entre, le pack retiré la quitte, sans attendre la
+    /// prochaine ouverture. Un geste refusé, ou qui n'est pas parti, ne relit rien.
     func toggle(_ pack: StickerPack, refreshing shelf: any InstalledStickerShelfProviding) async {
-        await toggle(pack)
-        guard !state.failed else { return }
+        guard await toggle(pack) else { return }
         await shelf.refresh()
     }
 }

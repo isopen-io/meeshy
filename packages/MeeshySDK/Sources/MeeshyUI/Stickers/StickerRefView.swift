@@ -10,11 +10,15 @@ public struct StickerRefLabels: Equatable, Sendable {
     public let pose: String
     /// « Annuler » : le bouton qui referme la saisie des zones sans rien poser.
     public let cancel: String
+    /// « Trop long pour la zone » : un texte saisi que la mise en page de sa zone ne pose pas entier.
+    public let tooLong: String
 
-    public init(unavailable: String, pose: String = "Poser", cancel: String = "Annuler") {
+    public init(unavailable: String, pose: String = "Poser", cancel: String = "Annuler",
+                tooLong: String = "Trop long pour la zone") {
         self.unavailable = unavailable
         self.pose = pose
         self.cancel = cancel
+        self.tooLong = tooLong
     }
 }
 

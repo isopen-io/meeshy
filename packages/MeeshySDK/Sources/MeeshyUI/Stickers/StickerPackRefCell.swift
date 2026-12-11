@@ -5,7 +5,7 @@ import MeeshySDK
 /// toucher remet la référence à l'hôte et la note aux récents ; l'appui long l'épingle par son identité.
 ///
 /// Un item à ZONES ne part pas d'un seul toucher : il ouvre sa saisie (`StickerZoneEntryView`), et c'est « Poser »
-/// qui remet la référence bornée à l'hôte.
+/// qui remet la référence bornée à l'hôte. Le choix porte l'échelle de pose, lue sur l'item (`StickerReferencePick`).
 struct StickerPackRefCell: View {
     let item: StickerInstalledShelfItem
     let shelf: StickerRevisionShelf
@@ -40,9 +40,10 @@ struct StickerPackRefCell: View {
         }
     }
 
+    /// Le seul retour haptique d'un choix, qu'il parte d'un toucher ou de « Poser ».
     private func pick(_ reference: StickerReference) {
         usage.noteUse(.ref(reference))
-        shelf.onPick(reference)
+        shelf.onPick(StickerReferencePick(item: item, reference: reference))
         HapticFeedback.medium()
     }
 }

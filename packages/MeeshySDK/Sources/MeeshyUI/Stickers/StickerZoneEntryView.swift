@@ -6,6 +6,10 @@ import MeeshySDK
 /// `StickerRefView`. « Poser » remet la référence bornée par la loi (`StickerInstalledShelfItem.reference(filling:)`) ;
 /// une zone laissée vide montre son texte par défaut.
 ///
+/// **La saisie se juge par la loi de la passerelle** (`PackStickerRef.fits(zones:)`, qui rejoue `stickerRefFitsItem`) :
+/// un texte que la mise en page de sa zone ne pose pas entier ferait refuser la scène ENTIÈRE à l'envoi. Tant qu'il ne
+/// tient pas, « Poser » est grisé et la vue le dit ; rien n'est coupé en silence pour le faire tenir.
+///
 /// Vue FEUILLE : elle ne reçoit que l'item, le prisme, les libellés et deux closures ; aucun singleton observé.
 struct StickerZoneEntryView: View {
     let item: StickerInstalledShelfItem
@@ -21,12 +25,15 @@ struct StickerZoneEntryView: View {
     private var zones: [StickerPackTextZone] { PackStickerRef.declaredZones(item.item.zones) }
 
     var body: some View {
+        let reference = item.reference(filling: texts)
+        let fits = reference.fits(zones: item.item.zones)
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: MeeshySpacing.lg) {
-                header
-                StickerRefView(ref: .pack(item.reference(filling: texts)), prism: prism, labels: labels)
+                header(reference: reference, fits: fits)
+                StickerRefView(ref: .pack(reference), prism: prism, labels: labels)
                     .equatable()
                     .frame(width: Self.previewSide, height: Self.previewSide)
+                if !fits { tooLongNotice }
                 ForEach(zones, id: \.slot) { zone in
                     field(zone)
                 }
@@ -37,7 +44,7 @@ struct StickerZoneEntryView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private var header: some View {
+    private func header(reference: PackStickerRef, fits: Bool) -> some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button(action: onCancel) {
                 Text(labels.cancel)
@@ -54,18 +61,27 @@ struct StickerZoneEntryView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
             Button {
-                HapticFeedback.medium()
-                onPose(item.reference(filling: texts))
+                onPose(reference)
             } label: {
                 Text(labels.pose)
                     .font(MeeshyFont.relative(15, weight: .semibold))
-                    .foregroundStyle(MeeshyColors.brandPrimary)
+                    .foregroundStyle(fits ? MeeshyColors.brandPrimary : Color.secondary)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(!fits)
+            .accessibilityHint(fits ? "" : labels.tooLong)
             .accessibilityIdentifier("sticker.ref.zones.pose")
         }
+    }
+
+    private var tooLongNotice: some View {
+        Label(labels.tooLong, systemImage: "exclamationmark.triangle.fill")
+            .font(MeeshyFont.relative(13, weight: .medium))
+            .foregroundStyle(MeeshyColors.error)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("sticker.ref.zones.tooLong")
     }
 
     private func field(_ zone: StickerPackTextZone) -> some View {
@@ -87,7 +103,8 @@ struct StickerZoneEntryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// La saisie d'une zone, coupée à sa longueur à la frappe ; les blancs autour ne se rognent qu'à la pose.
+    /// La saisie d'une zone, coupée à sa LONGUEUR à la frappe (le champ montre ce qui partira) ; les blancs autour
+    /// ne se rognent qu'à la pose. La LARGEUR ne coupe rien : elle grise « Poser ».
     private func text(of zone: StickerPackTextZone) -> Binding<String> {
         Binding(
             get: { texts[zone.slot] ?? "" },

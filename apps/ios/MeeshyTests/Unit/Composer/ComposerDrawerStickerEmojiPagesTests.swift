@@ -89,30 +89,31 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     /// #23147 — la page du tiroir rebâtit la destination : elle garde ce que devient un sticker choisi PAR SA
     /// RÉFÉRENCE, sans quoi la scène ne recevrait jamais les packs installés.
     func test_stickerPage_forwardsTheReferencePick_andGivesItsFeedback() throws {
-        var received: [StickerReference] = []
+        var received: [StickerReferencePick] = []
         var picked = 0
-        var destination = StickerSheetDestination(diesCut: false) { _ in }
-        destination.onReference = { received.append($0) }
+        let destination = StickerSheetDestination(diesCut: false) { _ in }.receivingReferences { received.append($0) }
         let page = ComposerDrawerStickerPage(destination: destination, accentColor: "#6366F1",
                                              onPicked: { picked += 1 }, onClose: {})
-        let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉")))
+        let pick = StickerReferencePick(reference: .emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉"))))
 
-        page.servedDestination.onReference?(emoji)
+        page.servedDestination.onReference?(pick)
 
-        XCTAssertEqual(received, [emoji])
+        XCTAssertEqual(received, [pick])
         XCTAssertEqual(picked, 1)
     }
 
-    func test_sceneWiring_posesByReference() throws {
-        var received: [StickerReference] = []
+    func test_sceneWiring_posesByReference_withTheScaleTheSheetRead() throws {
+        var received: [StickerReferencePick] = []
         let wiring = ComposerAddPanelWiring.scene(pose: { choice in
-            if case .reference(let reference) = choice { received.append(reference) }
+            if case .reference(let pick) = choice { received.append(pick) }
         }, open: { _ in })
-        let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🔥")))
+        let pick = StickerReferencePick(reference: .emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🔥"))),
+                                        sceneScale: StorySticker.referenceScale)
 
-        wiring.stickers?.onReference?(emoji)
+        wiring.stickers?.onReference?(pick)
 
-        XCTAssertEqual(received, [emoji])
+        XCTAssertEqual(received, [pick])
+        XCTAssertEqual(wiring.stickers?.diesCut, false)
     }
 
     func test_stickerPage_withoutReferenceHost_servesNone() {

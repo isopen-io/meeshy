@@ -35,27 +35,3 @@ enum StickerTemplatesPack {
         }
     }
 }
-
-extension StickerFlatChip {
-    /// Ce que Favoris ou Récents disent quand ils sont vides. `.module` est isolé au `MainActor` (SE-0466).
-    @MainActor
-    var usageEmptyLabel: String {
-        switch self {
-        case .favorites:
-            String(localized: "sticker.sheet.favorites.empty",
-                   defaultValue: "Appuyez longuement sur une décoration pour l'épingler ici.", bundle: .module)
-        default:
-            String(localized: "sticker.sheet.recents.empty",
-                   defaultValue: "Ce que vous posez apparaîtra ici.", bundle: .module)
-        }
-    }
-}
-
-extension StickerPaletteTab {
-    /// La famille répond-elle à la requête ? Sans casse ni accent ; une requête vide les garde toutes.
-    func matches(_ query: String) -> Bool {
-        let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !wanted.isEmpty else { return true }
-        return StickerPickerView.tabTitle(self).range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-    }
-}

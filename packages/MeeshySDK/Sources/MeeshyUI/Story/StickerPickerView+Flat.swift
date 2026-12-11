@@ -219,7 +219,7 @@ extension StickerPickerView {
                                      defaultValue: "Aucun sticker ne répond à cette recherche", bundle: .module))
         } else {
             moodSections(StickerFlatListing.sections(found, moods: moods, category: nil))
-            familySections(families, showsTemplatesPack: false)
+            familySections(families, includesTemplatesPackSection: false)
         }
     }
 }

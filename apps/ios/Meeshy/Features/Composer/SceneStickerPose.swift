@@ -96,9 +96,10 @@ enum SceneStickerPose {
         case .catalogue(let pick):
             return viewModel.addSticker(image: pick.image, provider: catalogueProvider,
                                         scale: StorySticker.posedScale)?.id
-        case .reference(let reference):
-            // La référence est l'ADRESSE du sticker : la scène la rend d'abord, sans octets à attendre.
-            return viewModel.addSticker(reference: reference)?.id
+        case .reference(let pick):
+            // La référence est l'ADRESSE du sticker : la scène la rend d'abord, sans octets à attendre. L'échelle
+            // vient de la feuille, qui connaît l'item (un gabarit ou un item à zones garde l'échelle de référence).
+            return viewModel.addSticker(reference: pick.reference, scale: pick.sceneScale)?.id
         }
     }
 

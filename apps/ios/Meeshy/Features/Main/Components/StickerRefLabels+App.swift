@@ -8,6 +8,8 @@ extension StickerRefLabels {
     static var app: StickerRefLabels {
         StickerRefLabels(unavailable: String(localized: "sticker.ref.unavailable", bundle: .main),
                          pose: String(localized: "sticker.ref.zones.pose", defaultValue: "Poser", bundle: .main),
-                         cancel: String(localized: "sticker.ref.zones.cancel", defaultValue: "Annuler", bundle: .main))
+                         cancel: String(localized: "sticker.ref.zones.cancel", defaultValue: "Annuler", bundle: .main),
+                         tooLong: String(localized: "sticker.ref.zones.tooLong", defaultValue: "Trop long pour la zone",
+                                         bundle: .main))
     }
 }

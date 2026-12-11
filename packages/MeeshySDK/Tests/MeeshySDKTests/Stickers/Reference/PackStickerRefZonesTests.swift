@@ -30,11 +30,49 @@ struct PackStickerRefZonesTests {
         #expect(PackStickerRef.clippedSlotText("ab👍🏽", maxLength: 4) == "ab")
     }
 
-    @Test("la longueur d'une zone ne dépasse jamais celle d'une référence")
+    @Test("la longueur d'une zone ne dépasse jamais celle d'une référence, et 60 « a » ne tiennent pas sur une ligne")
     func zoneLengthIsCappedByTheReference() throws {
+        let zone = Self.zone("prenom", maxLength: 200)
         let long = String(repeating: "a", count: 90)
-        let filled = try Self.ref().filling(["prenom": long], zones: [Self.zone("prenom", maxLength: 200)])
+        let filled = try Self.ref().filling(["prenom": long], zones: [zone])
         #expect(filled.slots["prenom"]?.utf16.count == StickerRefLimits.maxSlotTextLength)
+        #expect(!filled.fits(zones: [zone]), "borner la longueur ne fait pas TENIR : la loi de la passerelle refuserait")
+    }
+
+    @Test("60 « W » ne tiennent pas dans une zone d'une ligne : la saisie ne passe pas")
+    func sixtyWideLettersDoNotFit() throws {
+        let zone = Self.zone("prenom", maxLength: 60)
+        let filled = try Self.ref().filling(["prenom": String(repeating: "W", count: 60)], zones: [zone])
+        #expect(filled.slots["prenom"]?.utf16.count == 60)
+        #expect(!filled.fits(zones: [zone]))
+    }
+
+    @Test("un prénom court tient, et une saisie vide tient toujours")
+    func shortTextFits() throws {
+        let zone = Self.zone("prenom")
+        #expect(try Self.ref().filling(["prenom": "Mia"], zones: [zone]).fits(zones: [zone]))
+        #expect(try Self.ref().filling([:], zones: [zone]).fits(zones: [zone]))
+    }
+
+    static func shelfItem(pack: String = "chats-mignons", zones: [StickerPackTextZone]) throws -> StickerInstalledShelfItem {
+        let ref = try #require(PackStickerRef(pack: pack, rev: 3, key: "carte", alt: "Carte"))
+        let item = StickerPackRevisionItem(key: "carte", titles: ["fr": "Carte"], alt: "Carte",
+                                           meaning: StickerPackItemMeaning(mood: nil, category: nil, keywords: [:], moment: nil),
+                                           variants: [], zones: zones)
+        return StickerInstalledShelfItem(ref: ref, item: item, title: "Carte", kind: zones.isEmpty ? .normal : .instant)
+    }
+
+    @Test("un item à zones, ou un gabarit, se pose à l'échelle de référence ; un item nu, en grand")
+    func referenceScaleIsReadOnTheItem() throws {
+        #expect(try Self.shelfItem(zones: [Self.zone("prenom")]).posesAtReferenceScale)
+        #expect(try Self.shelfItem(pack: StickerInstalledShelf.templatesPack, zones: []).posesAtReferenceScale)
+        #expect(try !Self.shelfItem(zones: []).posesAtReferenceScale)
+    }
+
+    @Test("une zone dont le slot ne se lit pas n'ouvre aucune saisie")
+    func undeclarableZoneIsNoZone() throws {
+        #expect(try !Self.shelfItem(zones: [Self.zone("Prenom")]).hasZones)
+        #expect(try Self.shelfItem(zones: [Self.zone("prenom")]).hasZones)
     }
 
     @Test("un texte vide ou blanc est retiré, et la référence reste valide sans textes")
