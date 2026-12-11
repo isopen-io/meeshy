@@ -43,12 +43,12 @@ public protocol CommunityDetailModeling: ObservableObject {
 }
 
 /// Les entrées du menu « … » du détail d'une communauté (#21974), dans leur ordre.
-public enum CommunityDetailMenuEntry: Hashable, Sendable {
+public nonisolated enum CommunityDetailMenuEntry: Hashable, Sendable {
     case settings
     case leave
     case report
 
-    public static func entries(isCreator: Bool, isMember: Bool, mayReport: Bool) -> [CommunityDetailMenuEntry] {
+    public nonisolated static func entries(isCreator: Bool, isMember: Bool, mayReport: Bool) -> [CommunityDetailMenuEntry] {
         let settings: [CommunityDetailMenuEntry] = isCreator ? [.settings] : []
         let leave: [CommunityDetailMenuEntry] = isMember && !isCreator ? [.leave] : []
         let report: [CommunityDetailMenuEntry] = mayReport && !isCreator ? [.report] : []
