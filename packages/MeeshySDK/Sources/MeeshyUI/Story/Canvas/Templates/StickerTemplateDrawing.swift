@@ -53,7 +53,7 @@ enum StickerTemplateDrawing {
         if StickerTemplateExportCapture.current?.claims(
             texte, in: cadre, attributes: [.font: font, .foregroundColor: color],
             alignment: .center, wrapped: false) == true { return }
-        draw(texte, font: font, color: color, at: cadre.origin)
+        (texte as NSString).draw(at: cadre.origin, withAttributes: [.font: font, .foregroundColor: color])
     }
 
     /// Dessine `texte` dans `rect` avec ses attributs — le geste des cadres qui

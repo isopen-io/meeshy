@@ -57,7 +57,8 @@ final class StickerTemplateExportCapture {
                 alignment: NSTextAlignment, wrapped: Bool) -> Bool {
         let slot = slotValues.first(where: { $0.value == texte || $0.value.uppercased() == texte })?.key
         guard let slot else {
-            if slotValues.values.contains(where: { !$0.isEmpty && texte.contains($0) }) { strays.append(texte) }
+            let capitales = texte.uppercased()
+            if slotValues.values.contains(where: { !$0.isEmpty && capitales.contains($0.uppercased()) }) { strays.append(texte) }
             return false
         }
         let font = attributes[.font] as? UIFont ?? UIFont.systemFont(ofSize: UIFont.systemFontSize)

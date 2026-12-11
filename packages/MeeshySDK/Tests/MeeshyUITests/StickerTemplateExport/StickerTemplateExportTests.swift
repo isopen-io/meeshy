@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import CryptoKit
+import PDFKit
 @testable import MeeshyUI
 @testable import MeeshySDK
 
@@ -48,10 +49,12 @@ final class StickerTemplateExportTests: XCTestCase {
         let emoji: String
         let page: ExportedPage
         let pdf: String
+        let png: String
         let fingerprint: String
         let zones: [ExportedZone]
         let strays: [String]
         let unzonedSlots: [String]
+        let bakedTexts: [String]
     }
 
     struct ExportedLanguage: Codable, Equatable {
@@ -135,9 +138,29 @@ final class StickerTemplateExportTests: XCTestCase {
 
     struct Rendered {
         let pdf: Data
+        let png: Data
         let page: CGSize
         let fingerprint: String
         let capture: StickerTemplateExportCapture
+        let unzonedSlots: [String]
+        let bakedTexts: [String]
+    }
+
+    static func fingerprint(of png: Data) -> String {
+        SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Une valeur de même longueur, aux glyphes différents : si elle change le dessin, l'emplacement est DESSINÉ.
+    static func perturbed(_ valeur: String) -> String {
+        String(valeur.map { $0.isNumber ? ($0 == "8" ? "3" : "8") : ($0.isLetter ? ($0 == "W" ? "M" : "W") : $0) })
+    }
+
+    /// Les mots des valeurs témoins (deux caractères au moins) que le texte du PDF porte encore : une valeur
+    /// découpée (« 1 » / « septembre 2026 ») ou peinte hors des trois sites de texte y reste lisible.
+    static func bakedTexts(in pdf: Data, values: [String: String]) -> [String] {
+        let texte = (PDFDocument(data: pdf)?.string ?? "").uppercased()
+        let mots = Set(values.values.flatMap { $0.split(whereSeparator: { $0 == " " || $0 == ":" }).map(String.init) })
+        return mots.filter { $0.count >= 2 && texte.contains($0.uppercased()) }.sorted()
     }
 
     func render(_ gabarit: StickerTemplate) throws -> Rendered {
@@ -151,23 +174,36 @@ final class StickerTemplateExportTests: XCTestCase {
             contexte.beginPage()
             StickerTemplateExportCapture.capturing(capture) { _ = drawer.draw(valeurs, mesures, 1) }
         }
-        let image = try XCTUnwrap(drawer.draw(valeurs, mesures, 2).0?.pngData(), "\(gabarit.id) : aucun rendu ordinaire")
-        let empreinte = SHA256.hash(data: image).map { String(format: "%02x", $0) }.joined()
-        return Rendered(pdf: pdf, page: page, fingerprint: empreinte, capture: capture)
+        let ordinaire = drawer.draw(valeurs, mesures, 2)
+        XCTAssertEqual(ordinaire.1, page, "\(gabarit.id) : la page du PDF est la taille mesurée, sinon le dessin serait rogné")
+        let png = try XCTUnwrap(ordinaire.0?.pngData(), "\(gabarit.id) : aucun rendu ordinaire")
+        let empreinte = Self.fingerprint(of: png)
+        let relevés = Set(capture.zones.map(\.slot))
+        // Un emplacement non relevé en zone mais dont la valeur change le dessin est consommé sans texte
+        // (les aiguilles d'une horloge) ; un emplacement déclaré qui ne change rien est ignoré.
+        let sansZone = try valeurs.keys.filter { !relevés.contains($0) }.filter { slot in
+            var autres = valeurs
+            autres[slot] = Self.perturbed(valeurs[slot] ?? "")
+            let autre = try XCTUnwrap(drawer.draw(autres, mesures, 2).0?.pngData())
+            return Self.fingerprint(of: autre) != empreinte
+        }.sorted()
+        return Rendered(pdf: pdf, png: png, page: page, fingerprint: empreinte, capture: capture,
+                        unzonedSlots: sansZone, bakedTexts: Self.bakedTexts(in: pdf, values: valeurs))
     }
 
     func exported(_ gabarit: StickerTemplate, rendered: Rendered, lang: String) -> ExportedTemplate {
-        let relevés = Set(rendered.capture.zones.map(\.slot))
-        return ExportedTemplate(
+        ExportedTemplate(
             id: gabarit.id,
             family: gabarit.family.rawValue,
             emoji: gabarit.fallbackEmoji,
             page: .init(width: Double(rendered.page.width), height: Double(rendered.page.height)),
             pdf: "\(lang)/\(gabarit.id).pdf",
+            png: "\(lang)/\(gabarit.id).png",
             fingerprint: rendered.fingerprint,
             zones: rendered.capture.zones.map { Self.zone($0, defaultText: Self.slotValues[$0.slot] ?? "") },
             strays: rendered.capture.strays,
-            unzonedSlots: gabarit.slots.map(\.name).filter { !relevés.contains($0) }.sorted())
+            unzonedSlots: rendered.unzonedSlots,
+            bakedTexts: rendered.bakedTexts)
     }
 
     // MARK: - Les témoins
@@ -186,7 +222,26 @@ final class StickerTemplateExportTests: XCTestCase {
         let zone = try XCTUnwrap(rendu.capture.zones.first)
         XCTAssertTrue(CGRect(origin: .zero, size: rendu.page).contains(zone.rect), "la zone tient dans la page")
         XCTAssertTrue(rendu.capture.strays.isEmpty)
+        XCTAssertEqual(rendu.unzonedSlots, [], "placeDetail est déclaré mais la pastille ne le dessine pas : ignoré")
+        XCTAssertEqual(rendu.bakedTexts, [], "le nom du lieu n'est pas gravé dans le PDF")
         XCTAssertEqual(rendu.pdf.prefix(5), Data("%PDF-".utf8))
+    }
+
+    func test_perturbation_garde_la_longueur_et_change_les_glyphes() {
+        for valeur in Self.slotValues.values {
+            let autre = Self.perturbed(valeur)
+            XCTAssertEqual(autre.count, valeur.count)
+            XCTAssertNotEqual(autre, valeur)
+        }
+    }
+
+    func test_texteGrave_unMotTemoinLisibleDansLePDF_estDit() {
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 60)).pdfData { contexte in
+            contexte.beginPage()
+            ("1" as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+            ("septembre 2026" as NSString).draw(at: CGPoint(x: 0, y: 20), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+        }
+        XCTAssertEqual(Self.bakedTexts(in: pdf, values: ["date": "1 septembre 2026"]), ["2026", "septembre"])
     }
 
     func test_capture_rasterisation_dessineDansLeContexteCourantSansImage() {
@@ -206,6 +261,12 @@ final class StickerTemplateExportTests: XCTestCase {
         XCTAssertFalse(pris)
         XCTAssertEqual(capture.strays, ["à 14:32"])
         XCTAssertTrue(capture.zones.isEmpty)
+    }
+
+    func test_capture_valeurEnCapitalesDansUnePhrase_estReleveeEgaree() {
+        let capture = StickerTemplateExportCapture(slotValues: ["text": "Bon anniversaire"])
+        XCTAssertFalse(capture.claims("JOYEUX BON ANNIVERSAIRE", in: .zero, attributes: [:], alignment: .center, wrapped: true))
+        XCTAssertEqual(capture.strays, ["JOYEUX BON ANNIVERSAIRE"])
     }
 
     func test_capture_valeurEnCapitales_estPriseCommeLaValeur() {
@@ -239,6 +300,7 @@ final class StickerTemplateExportTests: XCTestCase {
             let rendu = try render(gabarit)
             let modèle = exported(gabarit, rendered: rendu, lang: langue)
             try rendu.pdf.write(to: racine.appendingPathComponent(modèle.pdf))
+            try rendu.png.write(to: racine.appendingPathComponent(modèle.png))
             return modèle
         }
         let encodeur = JSONEncoder()
