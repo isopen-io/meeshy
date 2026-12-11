@@ -161,8 +161,8 @@ public struct APIParticipant: Decodable, Identifiable, Sendable {
     public let conversationId: String?
     public let type: ParticipantType?
     public let userId: String?
-    public let displayName: String?
-    public let avatar: String?
+    public var displayName: String?
+    public var avatar: String?
     public let banner: String?
     public let role: String?
     public let conversationRole: String?
@@ -175,9 +175,9 @@ public struct APIParticipant: Decodable, Identifiable, Sendable {
     public let bannedAt: Date?
     public let nickname: String?
     public let lastActiveAt: Date?
-    public let user: APIConversationUser?
+    public var user: APIConversationUser?
     /// Le contour d'avatar équipé, servi avec le participant (#10713) — absent sans contour ou sans compte.
-    public let profileDecor: ServedProfileDecor?
+    public var profileDecor: ServedProfileDecor?
     /// Compte supprimé ou désactivé (#15717) — servi à vrai seulement, clé absente sinon.
     public let accountClosed: Bool?
 

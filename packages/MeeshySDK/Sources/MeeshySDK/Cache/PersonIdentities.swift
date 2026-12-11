@@ -69,6 +69,9 @@ public final class PersonIdentitiesService: PersonIdentitiesProviding, Sendable 
     public static let shared = PersonIdentitiesService()
     /// La borne de la passerelle (`MAX_IDENTITIES_PER_REQUEST`).
     public static let maxIdsPerRequest = 100
+    /// Le refus du budget anti-balayage de la route (#23280) : 5 000 identifiants distincts par compte et par jour.
+    /// Il ne se rejoue pas (`APIRetryPolicy.neverReplayed429Codes`) : son `Retry-After` se compte en heures.
+    public static let budgetRefusalCode = "IDENTITY_LOOKUP_BUDGET_EXCEEDED"
 
     private let api: APIClientProviding
 
@@ -95,7 +98,7 @@ public actor IdentityRefResolver {
 
     private let service: PersonIdentitiesProviding
     private let cache: KnownPeopleCache
-    private var inFlight: [String: Task<Void, Never>] = [:]
+    private var inFlight: [String: Task<Bool, Never>] = [:]
 
     public init(service: PersonIdentitiesProviding, cache: KnownPeopleCache) {
         self.service = service
@@ -103,6 +106,12 @@ public actor IdentityRefResolver {
     }
 
     public func resolve(_ refs: [IdentityRef]) async {
+        _ = await resolveAll(refs)
+    }
+
+    /// Comme `resolve`, en disant si chaque lot attendu a reçu sa réponse : `false` quand un lot a échoué (réseau,
+    /// budget de la route), ce qui laisse le cache tel quel pour les identifiants de ce lot.
+    public func resolveAll(_ refs: [IdentityRef]) async -> Bool {
         let needed = cache.idsNeedingIdentity(refs)
         let pending = needed.compactMap { inFlight[$0] }
         let fresh = needed.filter { inFlight[$0] == nil }
@@ -111,13 +120,16 @@ public actor IdentityRefResolver {
         }
         let started = batches.map { batch in (batch, Task { await self.fetch(batch) }) }
         for (batch, task) in started { batch.forEach { inFlight[$0] = task } }
-        for (_, task) in started { await task.value }
+        var answered = true
+        for (_, task) in started { answered = await task.value && answered }
         for (batch, _) in started { batch.forEach { inFlight[$0] = nil } }
-        for task in pending { await task.value }
+        for task in pending { answered = await task.value && answered }
+        return answered
     }
 
-    private func fetch(_ ids: [String]) async {
-        guard let people = try? await service.identities(ids: ids) else { return }
+    private func fetch(_ ids: [String]) async -> Bool {
+        guard let people = try? await service.identities(ids: ids) else { return false }
         cache.remember(people.map(\.knownPerson))
+        return true
     }
 }
