@@ -201,8 +201,10 @@ class RouteManifestRatchetTest {
          * appelées par iOS) ; #23305 les portera (#23299).
          * 190 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
          * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
+         * 191 : plus `POST /stickers/legacy-identities` (#23142 : les identités héritées des favoris traduites en
+         * identifiants de bibliothèque), entrée au manifeste par 33efc206e5 sans classement ; #23227 la portera.
          */
-        const val TO_PORT_CEILING = 190
+        const val TO_PORT_CEILING = 191
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
