@@ -17,6 +17,7 @@
 
 import { EXTERNAL_CONVERSATIONS_CAPABILITY } from '@meeshy/shared/types/external-conversation';
 import { LIVE_RECEIPTS_CAPABILITY } from '@meeshy/shared/types/live-receipts';
+import { IDENTITY_REF_CAPABILITY } from '@meeshy/shared/utils/person-identity';
 
 export const CLIENT_CAPABILITIES_HEADER = 'x-meeshy-capabilities';
 
@@ -31,6 +32,8 @@ export const CLIENT_CAPABILITIES = {
   externalConversations: EXTERNAL_CONVERSATIONS_CAPABILITY,
   /** #19049 — ce client tient ses accusés par la socket : la fenêtre de messages se revalide sans eux (ETag faible). */
   liveReceipts: LIVE_RECEIPTS_CAPABILITY,
+  /** #23242 — ce client garde les personnes qu'il a vues : une personne décrite lui arrive réduite à `{ id, identityVersion }`. */
+  identityRef: IDENTITY_REF_CAPABILITY,
 } as const;
 
 export type ClientCapability = (typeof CLIENT_CAPABILITIES)[keyof typeof CLIENT_CAPABILITIES];

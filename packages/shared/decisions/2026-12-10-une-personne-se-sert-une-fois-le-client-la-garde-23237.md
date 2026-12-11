@@ -46,3 +46,12 @@ Mesure du 2026-12-10 sur `dev` :
 - Une surface qui n'a qu'un identifiant affiche le contour dès que la personne a été vue dans une liste, sans requête.
 - La charge des listes ne baisse qu'à l'étape C ; la mesure du poids d'une page de `GET /conversations` avant et après se fait dans son issue.
 - Le web (#23240) et Android (#23241) adoptent la même loi. La passerelle sert les étapes B et C sous #23242 ; les dernières surfaces iOS sous #23243.
+
+### Livraison des étapes B et C côté passerelle (#23242, 2026-12-11)
+
+- **Site unique** : `packages/shared/utils/person-identity.ts` — `identityVersion()` (FNV-1a 32 bits sur `[username, displayName, avatar, contour]` en UTF-8, huit caractères hexadécimaux ; absent et `null` se valent), `withIdentityVersion()`, `reducedToIdentityRef()` et la capacité `IDENTITY_REF_CAPABILITY`. La passerelle l'emploie par `accountIdentityVersion()` et `servedPerson()` (`services/appearance/authorProfileDecor.ts`).
+- **La version est celle du COMPTE** tel que `GET /users/identities` le sert, contour résolu compris. Elle n'est posée que si la jointure sélectionne les quatre colonnes : une identité partielle aurait une autre version, et un client la redemanderait sans fin.
+- **La réduction ne perd jamais rien** : une personne n'est réduite que si l'empreinte de ce qui est SERVI égale sa version. Un nom ou un avatar LOCAL de participant part donc entier. Contrat de lecture au niveau participant de `GET /conversations` : `displayName` / `avatar` ABSENT vaut celui du compte, `null` reste `null` ; le contour du participant se retrouve par la version de son compte.
+- **Périmètre de la réduction** : `GET /conversations` (compte de chaque participant, auteur du dernier message). Les messages, le fil et les commentaires portent la version (étape B) sans réduction ; les étendre se fait sous une issue, client par client.
+- **`GET /api/v1/users/identities?ids=`** : 100 identifiants au plus (ObjectId), compte requis (un invité de lien reçoit `403 ACCOUNT_REQUIRED`), une personne qui a bloqué le lecteur est absente comme un identifiant inconnu, aucune présence ni colonne voisine, réponse triée par identifiant sous ETag fort et `Cache-Control: private, no-cache`, 60 requêtes par minute et par compte.
+- **Clients** : aucun n'annonce encore `identity-ref`. iOS (#23276), web (#23274) et Android (#23275) l'annoncent quand ils résolvent toutes les surfaces réduites.

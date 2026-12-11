@@ -60,7 +60,8 @@ import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode
 import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
-import { authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { listRowWithIdentityRefs } from './list-identity-refs';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import {
   conversationListQuerySelect,
@@ -754,7 +755,9 @@ export function registerConversationListRoute(
                 ? {
                     ...m.user,
                     isOnline: hideOnline ? false : (liveOnline === undefined ? m.user?.isOnline : liveOnline),
-                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt
+                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt,
+                    // #23242 — la version de l'identité du compte, contour compris.
+                    ...accountIdentityVersion(m.user)
                   }
                 : null
             };
@@ -884,6 +887,7 @@ export function registerConversationListRoute(
                   ? (sender.user?.lastActiveAt ?? sender.lastActiveAt ?? null)
                   : null,
                 ...authorProfileDecor(sender.user),
+                ...accountIdentityVersion(sender.user),
               } : null
             };
           })(),
@@ -938,9 +942,13 @@ export function registerConversationListRoute(
       // a coordinated client update (breaking change).
       const tombstones = tombstonesPromise ? await tombstonesPromise : null;
 
+      // #23242 — un client qui garde les personnes les reçoit réduites à `{ id, identityVersion }` ;
+      // `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
       const responseBody = {
         success: true,
-        data: conversationsWithUnreadCount,
+        data: announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)
+          ? conversationsWithUnreadCount.map(listRowWithIdentityRefs)
+          : conversationsWithUnreadCount,
         pagination: {
           limit,
           offset,
