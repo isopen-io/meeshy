@@ -38,6 +38,8 @@ public struct StickerInstalledShelf: Sendable {
     public static let meePacks: Set<String> = ["mee", "meo", "mee-et-meo"]
     /// Les 200 gabarits, publiés en pack par C3.
     public static let templatesPack = "meeshy-gabarits"
+    /// La loi rend aussi le sticker entier d'un duo, qui n'est pas offert : on lui en demande assez pour remplir.
+    static let reachFactor = 4
 
     public let packs: [StickerInstalledShelfPack]
     public let index: StickerSearchIndex
@@ -47,7 +49,7 @@ public struct StickerInstalledShelf: Sendable {
         let current = StickerRevisionCombinations.current(revisions)
         let packs = current.map { Self.pack(of: $0, language: language) }
         self.packs = packs
-        self.index = StickerRevisionCatalogue.searchIndex(of: current, lexicons: lexicons)
+        self.index = StickerRevisionCatalogue.searchIndex(of: current, lexicons: Self.withKeyLanguage(lexicons))
         self.byIdentity = Dictionary(packs.flatMap(\.items).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -79,12 +81,22 @@ public struct StickerInstalledShelf: Sendable {
 
     /// Ce que le message en cours appelle, dans l'ordre de la loi.
     public func suggestions(for message: String, limit: Int) -> [StickerInstalledShelfItem] {
-        index.suggestions(for: message, options: StickerQueryOptions(limit: limit)).compactMap { byIdentity[$0.entry.id] }
+        let reach = limit * Self.reachFactor
+        return Array(index.suggestions(for: message, options: StickerQueryOptions(limit: reach))
+            .compactMap { byIdentity[$0.entry.id] }.prefix(limit))
     }
 
     /// Ce que le moment appelle (#23125), dans l'ordre de la loi.
     public func momentary(_ reading: StickerMomentReading) -> [StickerInstalledShelfItem] {
         StickerMoment.now(index.entries.filter { $0.moment != nil }, reading: reading).compactMap { byIdentity[$0.id] }
+    }
+
+    /// L'index n'indexe mots-clés et titres que par document de langue, et le français est la langue des clés : il
+    /// est toujours là, sans libellés d'humeur quand le lecteur n'en a pas encore — la recherche ne meurt pas au
+    /// démarrage à froid.
+    static func withKeyLanguage(_ lexicons: [StickerMoodLexicon]) -> [StickerMoodLexicon] {
+        let key = StickerRevisionCatalogue.frenchLanguage
+        return lexicons.contains { $0.lang == key } ? lexicons : lexicons + [StickerMoodLexicon(lang: key, moods: [:])]
     }
 
     // MARK: - Lecture d'un manifeste

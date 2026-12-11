@@ -165,7 +165,8 @@ public enum StickerRevisionCatalogue {
 
     /// Un item sans catégorie compte dans celle de son pack, libellée du nom du pack.
     static func packCategory(of revision: StickerPackRevision) -> Category {
-        Category(name: packMark + revision.pack, labels: revision.names.mapValues(\.name), fallback: revision.pack)
+        Category(name: packMark + revision.pack,
+                 labels: revision.names.filter { packLanguages.contains($0.key) }.mapValues(\.name), fallback: revision.pack)
     }
 
     static func placed(_ revisions: [StickerPackRevision]) -> [Placed] {

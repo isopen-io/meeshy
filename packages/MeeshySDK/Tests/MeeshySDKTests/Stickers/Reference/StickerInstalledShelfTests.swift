@@ -67,6 +67,12 @@ struct StickerInstalledShelfTests {
         #expect(shelf.hits(for: "  ").isEmpty)
     }
 
+    @Test("sans lexique, la recherche par mot-clé vit encore : le français est toujours indexé")
+    func searchWithoutLexicons() throws {
+        let shelf = StickerInstalledShelf(revisions: try Self.revisions(["chats-mignons"]), language: "fr", lexicons: [])
+        #expect(shelf.index.languages.contains("fr"))
+    }
+
     @Test("le titre se lit dans la langue du lecteur, le français à défaut")
     func titleInReaderLanguage() throws {
         #expect(try Self.shelf(["chats-mignons"], language: "en").item(identity: "chats-mignons/miaou")?.title == "Meow")

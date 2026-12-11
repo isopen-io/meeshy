@@ -322,7 +322,7 @@ public final class StickerUsageStore: ObservableObject {
     /// Les clés héritées à traduire, sans doublon.
     nonisolated static func legacyKeys(in entries: [StickerUsageEntry]) -> [String] {
         var seen = Set<String>()
-        return entries.filter { packLegacyKinds.contains($0.kind) && seen.insert($0.id).inserted }.map(\.id)
+        return entries.filter { StickerUsageEntry.packLegacyKinds.contains($0.kind) && seen.insert($0.id).inserted }.map(\.id)
     }
 
     nonisolated static func translating(_ entries: [StickerUsageEntry], with identities: [String: String]) -> [StickerUsageEntry] {
