@@ -94,6 +94,15 @@ describe('POST /stickers/legacy-identities', () => {
     expect(response.json()).toEqual({ success: true, data: { refs: [null] } });
   });
 
+  it('une clé trop longue rend null à sa place, sans faire refuser le lot', async () => {
+    const { app } = await buildApp();
+
+    const response = await translate(app, [`emoji:${'x'.repeat(400)}`, 'emoji:👋']);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ success: true, data: { refs: [null, { kind: 'emoji', key: '1f44b' }] } });
+  });
+
   it('refuse plus de deux cents clés', async () => {
     const { app } = await buildApp();
 

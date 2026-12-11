@@ -165,7 +165,7 @@ const legacyIdentitiesBodySchema = {
     identities: {
       type: 'array',
       maxItems: LEGACY_IDENTITY_BATCH_MAX,
-      items: { type: 'string', maxLength: 256 },
+      items: { type: 'string' },
       description: 'Les clés des favoris et des récents d’un client : `emoji:<glyphe>`, `template:<gabarit>`, `mee:<id>`, `catalogue:cat.<dossier>.<nom>`, `library:<id de ligne>`',
     },
   },

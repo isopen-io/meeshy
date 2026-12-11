@@ -18,6 +18,9 @@
  *
  * Les clés de la route sont celles que les clients rangent déjà (`StickerUsageEntry.id` sur iOS) :
  * `emoji:<glyphe>`, `template:<gabarit>`, `mee:<id>`, `catalogue:cat.<dossier>.<nom>`, `library:<id de ligne>`.
+ * `library:` ne traduit qu'un identifiant de LIGNE serveur (ObjectId) : un favori iOS qui porte un identifiant
+ * local (UUID, `kbd-…`) rend `null`, et la migration de ce client le sait — ce n'est pas une perte de la passerelle.
+ * Lire les stickers possédés attribue à la volée l'identifiant opaque d'une ligne d'avant #23143 (une écriture).
  */
 import {
   emojiStickerKey,
