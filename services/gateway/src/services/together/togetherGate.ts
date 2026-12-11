@@ -19,7 +19,7 @@
  * ferme (`TOGETHER_UNAVAILABLE`).
  */
 import type { RelationLevel } from '@meeshy/shared/types/relation';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { TogetherMediaKind } from '@meeshy/shared/types/together';
 import { pairAccess, type PairAccessDb } from '../relations/pairAccess';
 import { niveauEffectif } from '../friendship';
@@ -48,6 +48,16 @@ export const togetherMediaOf = (mimeType: unknown): TogetherMediaKind | null => 
   if (lower.startsWith('audio/')) return 'audio';
   return null;
 };
+
+/**
+ * La loi du point 3, écrite pour la BASE (#18817) : ce que `playableMedia` refuse, la galerie
+ * ne le propose pas (`GET /conversations/:id/attachments?together=true`). Une pièce ou un message
+ * à vue unique, un message éphémère. Le genre (audio, vidéo) reste au filtre `type` de la galerie,
+ * et le message supprimé aux invariants du porteur (`carrierMessageStillServesWhere`).
+ */
+export const togetherPlayableAttachmentWhere = (): Prisma.MessageAttachmentWhereInput => ({
+  NOT: [{ isViewOnce: true }, { message: { isViewOnce: true } }, { message: { expiresAt: { gt: new Date(0) } } }],
+});
 
 async function playableMedia(prisma: TogetherGateDb, subject: TogetherSubject): Promise<TogetherMediaKind | null> {
   const attachment = await prisma.messageAttachment.findUnique({
