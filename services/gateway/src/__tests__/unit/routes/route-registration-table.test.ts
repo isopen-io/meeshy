@@ -300,7 +300,11 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 108 : #22861 ajoute `sticker-combinations` — la table des combinaisons des packs de stickers publiés
     // (`GET /api/v1/sticker-combinations`). Aucun alias, aucune route retirée ni renommée ; le manifeste
     // gagne exactement cette route.
-    expect(ROUTE_TABLE.length).toBe(108);
+    // 109 : #23143 ajoute `stickers` — la bibliothèque de stickers par référence, par compte
+    // (`POST /api/v1/stickers/resolve`, `POST /api/v1/stickers`, `DELETE /api/v1/stickers/:id`).
+    // `me-stickers` reste montée pour les clients d'avant la référence. Aucun alias, aucune route
+    // retirée ni renommée. Vérifié : le manifeste passe de 974 à 977 routes, soit exactement ces trois-là.
+    expect(ROUTE_TABLE.length).toBe(109);
   });
 });
 
