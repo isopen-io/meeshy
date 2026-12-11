@@ -6,7 +6,8 @@
  * fonctions la portent. Les bornes sont testées UNE par UNE parce que la
  * première qui tombe nomme la règle perdue.
  */
-import { parseMessageSticker, stickerFromMetadata, hoistStickerOnto } from '../messageSticker';
+import { parseMessageSticker, stickerFromMetadata, hoistStickerOnto, writableMessageSticker, markAdmittedSticker, carriesStickerReference } from '../messageSticker';
+import { previewStickerOf } from '../../../routes/conversations/utils/last-message-media';
 import { MESSAGE_STICKER_ANIMATIONS } from '@meeshy/shared/types/message-sticker';
 
 describe('parseMessageSticker', () => {
@@ -191,5 +192,41 @@ describe('parseMessageSticker — la référence d’un sticker (#23142)', () =>
   });
   it('writes the legacy emoji FROM the reference, never the variant the client sent (#23142)', () => {
     expect(parseMessageSticker({ ref: { kind: 'emoji', key: '2764-fe0f' }, emoji: '\u2764\uFE0E' })?.emoji).toBe('\u2764\uFE0F');
+  });
+});
+
+describe('la référence ADMISE (#23142) : relue en base, jamais forgée par une charge', () => {
+  const packRef = { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } as const;
+
+  it('la relecture de la base rend une référence de pack, de bibliothèque ou de fournisseur, seule', () => {
+    expect(stickerFromMetadata({ sticker: { ref: packRef } })).toEqual({ ref: packRef });
+    const provider = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 };
+    expect(stickerFromMetadata({ sticker: { ref: provider, animation: 'pulse' } })).toEqual({ ref: provider });
+  });
+
+  it('une référence stockée à côté d’un descripteur hérité ne se relit pas', () => {
+    expect(stickerFromMetadata({ sticker: { ref: packRef, templateId: 'cadre' } })).toBeNull();
+  });
+
+  it('une entrée client de pack n’est pas écrite sans être admise, même déguisée', () => {
+    expect(writableMessageSticker({ ref: packRef })).toBeNull();
+    expect(writableMessageSticker(JSON.parse(JSON.stringify({ ref: packRef, admitted: true })))).toBeNull();
+  });
+
+  it('un descripteur marqué par l’admission s’écrit tel quel', () => {
+    const admitted = markAdmittedSticker({ ref: packRef });
+    expect(writableMessageSticker(admitted)).toBe(admitted);
+    expect(writableMessageSticker({ ...admitted })).toBeNull();
+  });
+
+  it('une référence bien formée de tout genre est portée ; une malformée ne l’est pas', () => {
+    expect(carriesStickerReference({ ref: packRef })).toBe(true);
+    expect(carriesStickerReference({ ref: { kind: 'pack', pack: 'mee' } })).toBe(false);
+    expect(carriesStickerReference({ templateId: 'cadre' })).toBe(false);
+  });
+
+  it('l’aperçu de liste sert la référence d’un message sticker', () => {
+    expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: false, attachments: [] })).toEqual({ ref: packRef });
+    expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: true, attachments: [] })).toBeNull();
   });
 });
