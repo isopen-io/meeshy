@@ -48,6 +48,10 @@ public struct SendMessageRequest: Encodable, Sendable {
     /// synthétisé omet les optionnels nil : un `sticker` nil n'apparaît PAS
     /// dans le corps envoyé.
     public var sticker: MessageSticker?
+    /// Le type que déclare un sticker PAR SA RÉFÉRENCE (#23147) — clé JSON `messageType`, `sticker` pour une
+    /// référence de pack, de bibliothèque ou de fournisseur, que la passerelle prouve (`admitSendSticker`) ;
+    /// absent sinon. L'initialiseur le DÉRIVE du sticker, pour que chaque corps (envoi, file, transfert) le porte.
+    public var messageType: String?
     /// **La PIÈCE que cette réponse cite** (#6164, moitié ÉCRITURE) — clé JSON
     /// `attachmentReplyTo`, que `messages-send.ts` valide
     /// (`z.object({ attachmentId: z.string().min(1) }).optional()`) puis ADMET
@@ -99,6 +103,7 @@ public struct SendMessageRequest: Encodable, Sendable {
         self.location = location
         self.copyAttachmentsFromMessageId = copyAttachmentsFromMessageId
         self.sticker = sticker
+        self.messageType = sticker?.referenceMessageType?.rawValue
         self.attachmentReplyTo = attachmentReplyTo
         self.forwardedAttachmentIds = forwardedAttachmentIds
     }

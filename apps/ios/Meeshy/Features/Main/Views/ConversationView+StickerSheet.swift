@@ -17,9 +17,10 @@ struct PendingSticker: Identifiable {
 
 extension ConversationView {
 
-    /// La porte de la barre du haut ET l'onglet Stickers du tiroir : le choix part aussitôt en message (retour porteur 27).
+    /// La porte de la barre du haut ET l'onglet Stickers du tiroir : le choix part aussitôt en message (retour porteur 27), une référence sans image (#23147).
     func sendStickerChoice(_ choice: StickerSheetChoice) {
-        ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) }
+        guard case .reference(let pick) = choice else { return ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) } }
+        StickerSendRoute.dispatch(pick.reference, route: outgoingReplyRoute, composer: &composerState, viewModel: viewModel) { FeedbackToastManager.shared.showError($0) }
     }
 
     func sendPendingSticker(_ pending: PendingSticker) {
@@ -34,16 +35,28 @@ extension ConversationView {
 /// cinématique, compté par le défi —, jamais une image préparée comme une
 /// photo ; et les deux portes mènent à la même boutique.
 enum ConversationStickerDestination {
-    static func make(_ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
-        StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)
+    /// `receivesReferences` : la feuille sert les packs installés et rend le choix PAR SA RÉFÉRENCE (#23147), un
+    /// `.reference` que la porte envoie sans image. Faux, elle garde ses sources d'hier.
+    static func make(receivesReferences: Bool = false, _ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
+        let destination = StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)
+        guard receivesReferences else { return destination }
+        return destination.receivingReferences { onChoice(.reference($0)) }
     }
 
     static func drawer(offersVisualMedia: Bool, conversationId: String? = nil, encryptionMode: String?? = .none,
                        stage: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination? {
         guard offersVisualMedia else { return nil }
-        var destination = make(stage)
+        var destination = make(receivesReferences: receivesReferences(encryptionMode: encryptionMode), stage)
         destination.mayKeepInServerLibrary = serverLibraryGate(conversationId: conversationId, encryptionMode: encryptionMode)
         return destination
+    }
+
+    /// **Une conversation reçoit-elle un sticker par sa référence ?** (#23147) Seulement si le serveur peut la lire
+    /// (`serverMayKeepStickers`) et que cet appareil ne la sait pas chiffrée (`sealed`, la mémoire « vue e2ee reste
+    /// e2ee » du fil) : une référence ne voyage jamais en clair vers une conversation chiffrée, que la passerelle
+    /// refuserait. Sinon la feuille garde ses sources d'hier, donc le chemin de l'image et sa garde E2EE.
+    nonisolated static func receivesReferences(encryptionMode: String??, sealed: Bool = false) -> Bool {
+        !sealed && serverMayKeepStickers(encryptionMode: encryptionMode)
     }
 
     /// **La porte de la bibliothèque serveur d'une conversation**, interrogée à l'envoi : le mode servi doit être

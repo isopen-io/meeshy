@@ -120,6 +120,30 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
         MessageSticker(emoji: emoji, ref: EmojiStickerRef(glyph: emoji).map(StickerReference.emoji))
     }
 
+    /// Un sticker qui part PAR SA RÉFÉRENCE, et rien d'autre (#23147, décision #23141 § 9) : la passerelle refuse
+    /// une référence de pack, de bibliothèque ou de fournisseur posée à côté d'un descripteur hérité. L'emoji garde
+    /// son glyphe, que lit un ancien client.
+    public static func byReference(_ ref: StickerReference) -> MessageSticker {
+        if case .emoji(let emojiRef) = ref { return .emoji(emojiRef.glyph) }
+        return MessageSticker(ref: ref)
+    }
+
+    /// Le type que déclare le message qui porte ce sticker : `sticker` pour une référence que la passerelle
+    /// prouve (pack, bibliothèque, fournisseur), `nil` sinon — l'emoji et le descripteur hérité gardent le
+    /// type du message.
+    public var referenceMessageType: MeeshyMessage.MessageType? {
+        switch ref {
+        case .pack?, .user?, .provider?: return .sticker
+        case .emoji?, nil: return nil
+        }
+    }
+
+    /// Le descripteur hérité seul, sans la référence : ce qu'un TRANSFERT recopie (la passerelle ignore une
+    /// référence de pack sur un transfert et y refuse celle d'un emoji, #23142).
+    public var withoutReference: MessageSticker {
+        MessageSticker(templateId: templateId, slots: slots, animation: animation, emoji: emoji, stickerId: stickerId)
+    }
+
     /// Ce qu'un lecteur dessine pour l'emoji de ce sticker : la référence d'abord,
     /// le descripteur hérité sinon.
     public var displayedEmoji: String? {

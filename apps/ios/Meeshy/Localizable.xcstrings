@@ -140028,6 +140028,53 @@
         }
       }
     },
+    "conversation.send.stickerReferenceRefused": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يعد هذا الملصق متاحًا: لم يتم إرساله."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Sticker ist nicht mehr verfügbar: Er wurde nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sticker is no longer available: it wasn’t sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este sticker ya no está disponible: no se ha enviado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce sticker n’est plus disponible : il n’est pas parti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo sticker non è più disponibile: non è stato inviato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta figurinha não está mais disponível: ela não foi enviada."
+          }
+        }
+      }
+    },
     "conversation.send.e2ee.sessionUnavailable": {
       "extractionState": "manual",
       "localizations": {

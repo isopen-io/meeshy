@@ -20,8 +20,8 @@ import MeeshySDK
 ///     explicite de l'utilisateur, sur un appareil à un seul compte, une fois par appareil, et seulement pour les
 ///     entrées héritées (`migrationAllowed`).
 ///
-/// L'envoi par référence (`UserStickerRef` dans un message `sticker`) revient au lot I-send : ce fichier ne
-/// change pas encore ce qui part dans une conversation.
+/// L'envoi par référence (`UserStickerRef` dans un message `sticker`, #23147) se décide chez
+/// `KeyboardStickerDelivery`, avec la référence que `register` rend : ce fichier range, il n'envoie rien.
 @MainActor
 enum StickerLibrarySync {
 

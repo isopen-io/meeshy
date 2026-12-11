@@ -43,7 +43,7 @@ extension ConversationView {
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))
         .modifier(ConversationFileImportPipeline(composerState: $composerState, onReport: { admitFileImportReport($0) }))
         .modifier(ConversationComposerStickerSheet(
-            composerState: $composerState, accentColor: accentColor, catalogue: ConversationStickerCatalogue.context(text: composerText, viewModel: viewModel), onChoice: { sendStickerChoice($0) }))
+            composerState: $composerState, accentColor: accentColor, catalogue: ConversationStickerCatalogue.context(text: composerText, viewModel: viewModel), receivesReferences: ConversationStickerDestination.receivesReferences(encryptionMode: liveConversation.map(\.encryptionMode), sealed: viewModel.endToEndPieceRefusal != nil), onChoice: { sendStickerChoice($0) }))
         .modifier(ConversationComposerEditingCovers(
             composerState: $composerState, scrollState: $scrollState, accentColor: accentColor,
             onRetouched: { replacePendingWithRetouchedPieces($0) }, onSceneMedia: { stageSceneMedia($0) },

@@ -127,21 +127,27 @@ enum ComposerKeyboardStickers {
     }
 
     /// Chaque sticker entre dans « Mes stickers » sous son identité stable — renvoyé, il retrouve la même entrée —,
-    /// part comme un sticker par la porte du tiroir, puis, SI la destination l'autorise (jamais une conversation
-    /// chiffrée de bout en bout), rejoint la bibliothèque du serveur sous sa clé de source : résolu, téléversé une
-    /// fois (#23150). Ce qui part est le PNG rendu du glyphe ; son HEIC reste sur l'appareil, et sa description ne
-    /// voyage que comme texte de remplacement.
+    /// et part en message À PART (#23156) par la porte du tiroir (`KeyboardStickerDelivery`) : PAR SA RÉFÉRENCE de
+    /// bibliothèque (`UserStickerRef`, #23147) quand la destination la reçoit et l'autorise, sinon comme l'image
+    /// d'hier. SI la destination l'autorise (jamais une conversation chiffrée de bout en bout), il rejoint la
+    /// bibliothèque du serveur sous sa clé de source : résolu, téléversé une fois (#23150). Ce qui part est le PNG
+    /// rendu du glyphe ; son HEIC reste sur l'appareil, et sa description ne voyage que comme texte de remplacement.
     static func deliver(_ stickers: [ComposerKeyboardSticker], to destination: StickerSheetDestination?) {
         guard let destination else { return }
         for sticker in stickers {
             Task { @MainActor in
                 guard let item = await StickerLibraryPaste.keep(image: sticker.image, id: sticker.id) else { return }
-                destination.onChoice(.library(item))
-                guard await destination.mayKeepInServerLibrary(), let png = sticker.image.pngData() else { return }
-                await StickerLibrarySync.register(localID: sticker.id, sourceKey: sticker.sourceKey, alt: sticker.alt,
-                                                  origin: .paste, image: { StickerLibraryImage(bytes: png, mimeType: "image/png") })
+                await KeyboardStickerDelivery.deliver(item, to: destination) { await Self.register(sticker, for: destination) }
             }
         }
+    }
+
+    /// Range le sticker dans la bibliothèque du serveur, au nom du compte actif, si la destination l'autorise À
+    /// L'ENVOI ; rend sa référence, ou `nil` quand rien n'est parti.
+    private static func register(_ sticker: ComposerKeyboardSticker, for destination: StickerSheetDestination) async -> UserStickerRef? {
+        guard await destination.mayKeepInServerLibrary(), let png = sticker.image.pngData() else { return nil }
+        return await StickerLibrarySync.register(localID: sticker.id, sourceKey: sticker.sourceKey, alt: sticker.alt,
+                                                 origin: .paste, image: { StickerLibraryImage(bytes: png, mimeType: "image/png") })
     }
 }
 

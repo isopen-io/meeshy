@@ -3,23 +3,26 @@ import MeeshySDK
 
 /// Le chemin d'envoi d'un sticker (#23147).
 ///
-/// Un sticker que TOUT lecteur dessine depuis son descripteur part par sa
-/// RÉFÉRENCE, sans aucun octet téléversé : aujourd'hui l'emoji, dont la
-/// passerelle prouve la clé et projette le glyphe pour les anciens lecteurs
-/// (#23142). Le reste garde l'image rendue jusqu'à ce que la passerelle sache
-/// prouver sa référence (manifeste de pack, identifiant opaque de « Mes
-/// stickers », média KLIPY).
+/// Un sticker que TOUT lecteur dessine depuis sa RÉFÉRENCE part par elle, sans
+/// aucun octet téléversé : l'emoji, dont la passerelle prouve la clé et projette
+/// le glyphe pour les anciens lecteurs (#23142), et la référence de pack, de
+/// bibliothèque ou de fournisseur, que la passerelle prouve et réécrit (G4) —
+/// un message `sticker`, une référence, zéro pièce jointe. Le reste (gabarit,
+/// Mee, image d'un pack d'hier) garde l'image rendue.
 ///
 /// Une conversation chiffrée ne reçoit jamais la référence en clair : elle
-/// suit le chemin de l'image, dont la garde E2EE refuse l'envoi (#11379).
+/// suit le chemin de l'image, dont la garde E2EE refuse l'envoi (#11379), et
+/// une référence choisie y est refusée avant tout transport, avec la même phrase.
 nonisolated enum StickerSendRoute: Equatable {
     case reference(MessageSticker)
     case picture
 
     static func route(for sticker: MessageSticker?, endToEnd: Bool) -> StickerSendRoute {
-        guard !endToEnd, let sticker, case .emoji = sticker.ref else { return .picture }
+        guard !endToEnd, let sticker, let ref = sticker.ref else { return .picture }
         guard sticker.templateId?.isEmpty ?? true, sticker.slots.isEmpty, sticker.stickerId == nil else { return .picture }
-        return .reference(sticker)
+        if case .emoji = ref { return .reference(sticker) }
+        // Une référence prouvée par la passerelle est TOUT le sticker : aucun emoji hérité à côté (G4).
+        return (sticker.emoji ?? "").isEmpty ? .reference(sticker) : .picture
     }
 
     /// L'envoi d'un sticker par sa référence : ni texte, ni pièce jointe.
@@ -51,8 +54,27 @@ nonisolated enum StickerSendRoute: Equatable {
         guard case .reference(let sticker) = self.route(for: pending.sticker, endToEnd: viewModel.endToEndPieceRefusal != nil) else {
             return picture(pending)
         }
+        send(sticker, route: route, composer: &composer, viewModel: viewModel)
+    }
+
+    /// Un sticker choisi PAR SA RÉFÉRENCE dans la feuille (#23147) : il n'a pas d'image à rendre. Hors chiffrement
+    /// il part aussitôt ; dans une conversation que cet appareil sait chiffrée (mode servi ou mémoire « vue e2ee
+    /// reste e2ee »), rien ne part — `refused` reçoit la phrase que le chemin de l'image y dit déjà.
+    @MainActor
+    static func dispatch(_ reference: StickerReference, route: OutgoingReplyRoute, composer: inout ConversationComposerState,
+                         viewModel: ConversationViewModel, refused: (String) -> Void) {
+        let refusal = viewModel.endToEndPieceRefusal
+        guard case .reference(let sticker) = self.route(for: MessageSticker.byReference(reference), endToEnd: refusal != nil) else {
+            return refused((refusal ?? .contentUnsealable).userMessage)
+        }
+        send(sticker, route: route, composer: &composer, viewModel: viewModel)
+    }
+
+    @MainActor
+    private static func send(_ sticker: MessageSticker, route: OutgoingReplyRoute, composer: inout ConversationComposerState,
+                             viewModel: ConversationViewModel) {
         let language = composer.selectedLanguage
-        let outgoing = outgoing(
+        let message = Self.outgoing(
             sticker: sticker, conversationId: ConversationID(viewModel.conversationId),
             relation: ComposerSendRelation.of(route, citing: nil),
             protection: viewModel.captureArmedProtection(replyingTo: route.replyToId), originalLanguage: language
@@ -60,6 +82,6 @@ nonisolated enum StickerSendRoute: Equatable {
         ReplyContextCleaner(conversationId: viewModel.conversationId).clear(pendingReplyReference: &composer.pendingReplyReference)
         viewModel.stopTypingEmission()
         HapticFeedback.light()
-        Task { _ = await viewModel.send(outgoing) }
+        Task { _ = await viewModel.send(message) }
     }
 }

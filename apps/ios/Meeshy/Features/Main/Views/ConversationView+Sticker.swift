@@ -38,8 +38,8 @@ enum ConversationStickerPayload {
             }
             return pending
         case .reference:
-            // L'envoi par référence est le lot suivant (#23147, I-send) : aucune conversation ne sert encore
-            // `onReference`, donc aucun choix de cette famille n'arrive ici.
+            // Une référence n'a pas d'image à rendre : la porte l'envoie avant ce rendu (`sendStickerChoice`,
+            // `StickerSendRoute.dispatch(_:route:composer:viewModel:refused:)`, #23147).
             return nil
         }
     }
@@ -117,9 +117,8 @@ extension ConversationView {
     /// rasterisée : elle amorce le cache d'aperçu sous l'URL locale — connue
     /// avant que le fichier existe — et la bulle peint sans rien attendre.
     ///
-    /// **Un sticker ANIMÉ part avec son fichier d'origine** (#9210) : `original`
-    /// porte les octets et le type du pack cinématique, écrits tels quels ;
-    /// `image`, sa première image, ne sert qu'à peindre la bulle tout de suite.
+    /// **Un sticker ANIMÉ part avec son fichier d'origine** (#9210) : `original` porte les octets et le type du
+    /// pack cinématique, écrits tels quels ; `image`, sa première image, peint la bulle tout de suite.
     func sendStickerImage(_ image: UIImage, sticker: MessageSticker?,
                           original: StickerSendPipeline.OriginalFile? = nil) {
         let attachmentId = UUID().uuidString
