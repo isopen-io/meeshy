@@ -61,7 +61,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "talkie:chunk", "talkie:ended", "talkie:incoming",
         "together:ended", "together:invited", "together:started", "together:synced",
         "translation:failed", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
-        "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
+        "user:identity-updated", "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
         "viewing:start", "viewing:stop"
     ]
 
