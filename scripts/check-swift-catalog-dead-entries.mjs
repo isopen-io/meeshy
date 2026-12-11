@@ -569,6 +569,11 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La bibliothèque de stickers d'un compte (#23143) : la passerelle résout une source, la téléverse une fois et la
+  // retire par son identifiant opaque avant que le clavier Apple n'en fasse des stickers Meeshy (#23150).
+  'StickersEndpoint.resolve': { issue: 23150, reason: 'POST /stickers/resolve — un Genmoji ou un sticker du clavier déjà rangé rend son identifiant opaque, sans un octet téléversé' },
+  'StickersEndpoint.root': { issue: 23150, reason: 'POST /stickers — le téléversement unique d\'une source, converti en WebP, idempotent sur sa clé' },
+  'StickersEndpoint.byId': { issue: 23150, reason: 'DELETE /stickers/:id — le retrait par l\'identifiant opaque' },
   // Les versions immuables des packs de stickers (#23143, #23144) : la passerelle sert le manifeste d'une version et
   // les versions des packs installés avant que le SDK iOS n'affiche un sticker par sa référence de pack (#23147).
   'StickerPacksEndpoint.bySlugRevisionsByRev': { issue: 23147, reason: 'GET /sticker-packs/:slug/revisions/:rev — le manifeste immuable d\'une version, que le SDK iOS télécharge une fois pour toutes' },

@@ -193,8 +193,11 @@ class RouteManifestRatchetTest {
          * 182 : plus `GET /sticker-packs/:slug/revisions/:rev` et `GET /sticker-packs/installed/revisions` (#23143,
          * #23144 : le manifeste d'une version immuable de pack et les versions installées, qui font lire un sticker
          * par sa référence), servies par la passerelle et lues par iOS (#23147) ; #23226 les portera.
+         * 185 : plus `POST /stickers`, `POST /stickers/resolve` et `DELETE /stickers/:id` (#23143 : la bibliothèque de
+         * stickers d'un compte, téléversée une fois et désignée par un identifiant opaque), servies par la passerelle
+         * avant ses clients ; #23227 les portera.
          */
-        const val TO_PORT_CEILING = 182
+        const val TO_PORT_CEILING = 185
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
