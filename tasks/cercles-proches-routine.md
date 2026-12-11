@@ -3265,3 +3265,17 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   témoins voisins verts (éventails, publications, réglages, Bring). `tsc` passerelle vert. Le cliquet
   `tsc-never-loaded-tests-ratchet` rend 78 pour 76, identique sur `dev` (b6f24344a) : rouge étranger.
 - Prochain lot : #23368, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-11 — réveil de 17 h 13 UTC : un Bring qui sonne pendant un déploiement s'arrête toujours (#23414)
+
+- Reprise : la PR #23348 (#14469) a été retravaillée pour solder ses relectures (phase disputée par un nouveau
+  `CacheStore.setnxStrict`), puis la PR jumelle #23350 a été fusionnée dans `dev` par un autre réveil, avec une autre
+  forme : une marque `bring:rang:<id>` écrite par `setStrict` puis relecture de la paire, lue par `getStrict` à l'arrêt.
+  Ce dessin couvre déjà la panne Redis partielle, les arrêts concurrents et l'ordre envoi/arrêt. #23348 fermée sans
+  fusion.
+- Ce qui manquait encore à `dev` : un Bring posé par une passerelle d'avant ce lot (déploiement progressif, #9223) a
+  sonné sans marque, et un blocage traité par une passerelle à jour restait muet : le téléphone sonnait toute la
+  fenêtre. Lot : l'état porte `marked: true` ; un état sans ce champ notifie toujours son arrêt.
+- Témoin : `bring-service-races.test.ts` (déploiement progressif), rouge puis vert. Gates : Bring, talkie, relations,
+  CacheStore (110 suites, 1 294 témoins) et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 ou #23346.
