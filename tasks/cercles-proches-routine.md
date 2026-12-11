@@ -3210,6 +3210,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
 
+## 2026-12-11 — réveil de 13 h 04 UTC : le staging applique ses seuils abaissés de Proche et de Sang (#19838)
+
+- Reprise : cinq PR de cette routine sont ouvertes et menées par leurs propres réveils (#23348, #23350, #23354, #23360,
+  #23371) ; `bringService.ts` est écrit par deux d'entre elles, donc #22460 cède. #19682, #18351 et #19419 attendent
+  toujours le porteur. Lot pris : #19838, LIBRE par `lot-libre.mjs` (issue et chemins).
+- Constat : les quatre lecteurs des seuils lisaient `DEPLOY_ENV ?? NODE_ENV` ; le conteneur de staging porte
+  `MEESHY_ENV=staging` et `NODE_ENV=production`, donc le staging attendait 4 et 12 semaines comme la production.
+- Lot (passerelle seule) : site unique `relationThresholdsNow.ts` — `MEESHY_ENV` décide dès qu'il est posé, par
+  `isStagingEnvironment` ; sans lui, l'ancienne lecture reste (rétrocompatible). `relationRequestGate.thresholdsNow`,
+  `relationProgress` (deux sites) et `autoAcquaintance` l'appellent.
+- Témoins : `relationThresholdsStaging-19838.test.ts` (6). Gates : relations services et routes (64 suites, 645
+  témoins), suites voisines (8 suites, 56 témoins), `tsc` passerelle : verts.
+- Reste : vérifier sur le staging redéployé qu'une paire Ami neuve rend `needed: 1` (critère de fin de l'issue).
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #14469 fusionnée.
+
 ## 2026-12-11 — réveil de 13 h 02 UTC : le fantôme et la coupure de réception effacent les alertes de proximité (#20697)
 
 - Reprise : aucune PR de la routine ouverte ; le run du 2026-12-08 a été coupé avant d'écrire quoi que ce soit.
