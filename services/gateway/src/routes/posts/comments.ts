@@ -14,22 +14,23 @@ import { EngagementService } from '../../services/engagement/EngagementService';
 import { creditSource } from '../../services/posts/postEngagementCredits';
 import { admitCommentHome, commentEventAudience, commentThreadOf, threadAudience } from '../../services/posts/commentHome';
 import { notifyCommentAdded } from './commentAddedNotifications';
-import { DailyGestureGate, DailyGestureLimitReached, mayCredit } from '../../services/engagement/DailyGestureGate';
-import { refuseDailyGesture } from '../../utils/daily-gesture-refusal';
+import { DailyGestureGate, mayCredit } from '../../services/engagement/DailyGestureGate';
 import { CreateCommentSchema, UpdateCommentSchema, FeedQuerySchema, LikeSchema, PostParams, CommentParams, UnlikeSchema, TranslatePostSchema } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
-import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict, sendGone } from '../../utils/response';
+import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
 import { ConflictError } from '../../errors/custom-errors';
 import { resolveMentionedUsers, MentionService } from '../../services/MentionService';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
-import { withMutationLog, withMutationVerdict, MutationResultGone } from '../../utils/withMutationLog';
-import { MutationInFlight } from '../../services/MutationLogService';
+import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
+import { commentCreationRefusal } from './commentCreationRefusals';
+import { admitCommentSticker, commentStickerWrite } from '../../services/posts/commentStickerAdmission';
+import { productionStickerRefAdmissionDeps } from '../../services/messaging/messageStickerRefSend';
 import { admitCommentThread } from '../../services/posts/commentThreadGate';
 import {
   resolveInteractionTarget,
@@ -257,6 +258,15 @@ export function registerCommentRoutes(
         });
       }
 
+      // #23142 — une référence de sticker se prouve par la porte des messages, avant toute écriture.
+      const stickerAdmission = await admitCommentSticker(() => productionStickerRefAdmissionDeps(prisma), {
+        sticker: parsed.data.sticker, content: parsed.data.content, commenterId: authContext.registeredUser.id,
+        carriesOtherContent: (parsed.data.attachmentIds?.length ?? 0) > 0 || parsed.data.location != null || parsed.data.quotedPostMedia != null,
+        lang: parsed.data.originalLanguage,
+      });
+      if (stickerAdmission.kind === 'refused') return sendBadRequest(reply, stickerAdmission.message, { code: stickerAdmission.code });
+      const written = commentStickerWrite(stickerAdmission, parsed.data);
+
       // Idempotent via clientMutationId — replays return the same comment.
       //
       // #9603 — et ils ne REFONT rien : ni crédit, ni diffusion, ni
@@ -282,17 +292,18 @@ export function registerCommentRoutes(
           const c = await commentService.addComment(
             targetPostId,
             authContext.registeredUser.id,
-            SecuritySanitizer.sanitizeText(parsed.data.content),
+            SecuritySanitizer.sanitizeText(written.content),
             {
               parentId: parsed.data.parentId,
               effectFlags: parsed.data.effectFlags,
-              originalLanguage: parsed.data.originalLanguage,
+              originalLanguage: written.originalLanguage,
               // TOUS les médias joints (#6578) — le bandeau du composer en
               // affiche plusieurs, et il n'en envoyait qu'un.
               mediaIds: parsed.data.attachmentIds,
               mobileTranscription: parsed.data.mobileTranscription,
               location: parsed.data.location,
-              sticker: parsed.data.sticker,
+              sticker: written.sticker,
+              stickerCitation: written.stickerCitation,
               quotedPostMedia: citation.snapshot,
             },
           ).catch(async (err: unknown) => {
@@ -336,7 +347,7 @@ export function registerCommentRoutes(
       if (replayed) {
         return sendSuccess(reply, commentCite, {
           statusCode: 201,
-          meta: { mentionedUsers: parsed.data.content ? await resolveMentionedUsers(prisma, [parsed.data.content]) : [] },
+          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content]) : [] },
         });
       }
 
@@ -367,19 +378,19 @@ export function registerCommentRoutes(
         commentId: comment.id,
         postId: targetPostId,
         post,
-        content: parsed.data.content,
+        content: written.content,
         parentId: parsed.data.parentId,
         audience: threadAudience(prisma, target, home, authContext.registeredUser.id),
       });
 
       // Trigger async translation for comment content (fire-and-forget)
-      if (parsed.data.content) {
+      if (written.content) {
         try {
           const translationService = PostTranslationService.shared;
           translationService.translateComment(
             comment.id,
             targetPostId,
-            parsed.data.content,
+            written.content,
             (comment as any).originalLanguage,
           ).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: translate comment failed', { err }));
         } catch {
@@ -443,34 +454,13 @@ export function registerCommentRoutes(
         post,
       }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: comment game facts failed', { err }));
 
-      const newCommentMentionedUsers = parsed.data.content
-        ? await resolveMentionedUsers(prisma, [parsed.data.content])
+      const newCommentMentionedUsers = written.content
+        ? await resolveMentionedUsers(prisma, [written.content])
         : [];
 
       return sendSuccess(reply, commentCite, { statusCode: 201, meta: { mentionedUsers: newCommentMentionedUsers } });
     } catch (error) {
-      // Le cmid a bien été appliqué, mais son résultat n'est plus relisible
-      // (contenu supprimé, expiré, ou hors de la tranche ACL du lecteur) et
-      // l'op DIVERGE — la rejouer recréerait une ligne que l'auteur a fait
-      // disparaître. 410 le dit exactement : le geste a eu lieu, il n'y a
-      // rien à refaire.
-      if (error instanceof MutationResultGone) {
-        return sendGone(reply, 'Comment already applied, its result is gone', { code: 'MUTATION_RESULT_GONE' });
-      }
-      if (error instanceof DailyGestureLimitReached) {
-        return refuseDailyGesture(reply, error);
-      }
-      // Une requête jumelle (même cmid) applique ce commentaire en ce moment :
-      // ni resservir ni rejouer. 409, que la file durable iOS retente.
-      if (error instanceof MutationInFlight) {
-        return sendConflict(reply, 'Comment already in flight', { code: 'MUTATION_IN_FLIGHT' });
-      }
-      if (error instanceof Error && error.message === 'PARENT_NOT_FOUND') {
-        return sendNotFound(reply, 'Parent comment not found', { code: 'COMMENT_NOT_FOUND' });
-      }
-      if (error instanceof Error && error.message === 'MEDIA_NOT_AVAILABLE') {
-        return sendBadRequest(reply, 'Attached media not found or already linked', { code: 'MEDIA_NOT_AVAILABLE' });
-      }
+      if (commentCreationRefusal(reply, error)) return reply;
       enhancedLogger.error('[POST /posts/:postId/comments]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
     }
@@ -605,6 +595,7 @@ export function registerCommentRoutes(
         return sendBadRequest(reply, 'A text comment cannot be edited to blank', { code: 'EMPTY_CONTENT' });
       }
       if (error instanceof Error && error.message === 'COMMENTS_DISABLED') return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
+      if (error instanceof Error && error.message === 'STICKER_CONTENT_NOT_EDITABLE') return sendBadRequest(reply, 'A sticker comment text cannot be edited', { code: 'STICKER_CONTENT_NOT_EDITABLE' });
       enhancedLogger.error('[PATCH /posts/:postId/comments/:commentId]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
     }

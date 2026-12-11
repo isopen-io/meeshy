@@ -1525,6 +1525,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
 - Prochain lot recommandé : #22352 (Android, une seule sortie sur l'écran Invitation), puis #21899 (iOS, chiffres localisés des compteurs).
 
+## 2026-12-11 — réveil 13:02 UTC (reprise automatique après l'erreur d'API du 2026-12-10)
+
+- Début du run : aucune PR de la routine ouverte ; aucun journal depuis le 2026-12-06 21:37. #22346 cédée : deux branches (`claude/communautes-22346-hors-ligne`, `claude/communautes-22346-publications-hors-ligne`) y ont poussé leurs témoins rouges à 13:02 UTC. `lot-libre` : #22350 libre, aucune branche ne la porte.
+- Lot : #22350, Android seul (sous-issue de la matrice #22345). La feuille d'ajout adopte la clé iOS `community.addChannel.title` (« Ajouter une conversation », sept langues générées) au lieu de « Ajouter un canal » (android-only). La création dit « Sur invitation » / « Ouverte à tous » comme iOS et les Réglages : `communityPrivacyLabel` (`CommunityCommon.kt`) choisit le libellé pour les deux écrans ; les deux longues phrases android-only quittent les sept langues et le manifeste.
+- Témoin : `CommunityFrenchLabelsTest` (+1). Gardes locales : `xcstrings_to_android.py --check` vert, tests i18n 219/219, `check-verbosity-native.mjs` vert. Preuve de compilation par `android.yml`.
+- Prochain lot recommandé : #22347 (échec d'invitation dit en ligne) ou #22352 (une seule sortie de l'écran Invitation), Android.
+
 ## 2026-12-11 — réveil 13:52 UTC
 
 - Début du run : cinq PR de la routine ouvertes (#23334, #23337, #23339, #23341, #23355), toutes créées entre 13:03 et 13:15 UTC et menées par leurs fils, CI en cours : cédées, aucune n'est reprise ici.
