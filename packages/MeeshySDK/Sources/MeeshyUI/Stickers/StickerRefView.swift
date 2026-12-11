@@ -62,6 +62,7 @@ public struct StickerRefView: View, Equatable {
     }
 
     private func load() async {
+        artwork = Self.immediateArtwork(ref)
         if let stored = await loader.storedArtwork(for: ref, prism: prism), !stored.isUnavailable {
             artwork = stored
             return

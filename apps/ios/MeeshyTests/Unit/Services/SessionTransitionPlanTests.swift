@@ -67,6 +67,7 @@ final class SessionTransitionPlanTests: XCTestCase {
             .resetNotifications,
             .clearFriendships,
             .clearComposerRecents,
+            .clearStickerReads,
             .clearE2EESessions,
             .stopEndToEnd,
             .unbindCache,
@@ -81,6 +82,11 @@ final class SessionTransitionPlanTests: XCTestCase {
     /// Les contacts partagés depuis le panneau d'ajout ne survivent pas au compte (#22446).
     func test_closing_anySession_clearsTheComposerRecents() {
         XCTAssertTrue(SessionTransitionPlan.closing(makeContext(activeCall: false)).contains(.clearComposerRecents))
+    }
+
+    /// Un sticker de bibliothèque lu par ce compte ne se peint pas pour le suivant (#23147).
+    func test_closing_anySession_clearsTheStickerReads() {
+        XCTAssertTrue(SessionTransitionPlan.closing(makeContext(activeCall: false)).contains(.clearStickerReads))
     }
 
     func test_closing_cancelsBackgroundTasksLast() {

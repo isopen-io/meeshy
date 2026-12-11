@@ -167,6 +167,8 @@ extension MeeshyApp {
         case .clearComposerRecents:
             ComposerRecentsUsage.purgeAll()
             RecentUsageLedger.shared.purgeAll()
+        case .clearStickerReads:
+            Task { await UserStickerStore.shared.purge() }
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:

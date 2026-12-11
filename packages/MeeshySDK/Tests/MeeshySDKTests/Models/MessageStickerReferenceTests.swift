@@ -47,13 +47,22 @@ final class MessageStickerReferenceTests: XCTestCase {
         XCTAssertEqual(sticker.displayedEmoji, "🔥")
     }
 
-    /// Un sticker de pack servi par sa SEULE référence reste un sticker : `ifWireWorthy` le garde. Il n'est pas
-    /// encore « rendable » par l'ancien chemin des bulles (ni gabarit ni emoji) : la bulle montre son texte tant
-    /// que le lot I3 ne la branche pas sur `StickerRefView`.
+    /// Un sticker servi par sa SEULE référence (média de fournisseur, `alt` qui n'est pas un emoji) reste un
+    /// sticker : `ifWireWorthy` le garde. L'ancien chemin des bulles ne le dessine pas (ni gabarit ni emoji)
+    /// tant que le lot I3 ne branche pas la bulle sur `StickerRefView`.
     func test_referenceOnlyPackSticker_isKeptButNotLegacyRenderable() throws {
         let sticker = try XCTUnwrap(try decode(Self.json(sticker: #"{"ref":\#(Self.packRef)}"#), .api).sticker)
         XCTAssertEqual(sticker.ifWireWorthy, sticker)
         XCTAssertFalse(sticker.isRenderable)
+    }
+
+    /// La forme que la passerelle SERT pour un item de pack à `alt` emoji : l'emoji hérité (`legacyEmojiOf`) à côté
+    /// de la référence. L'ancien chemin des bulles dessine l'emoji ; la référence voyage avec lui.
+    func test_servedPackShape_carriesTheLegacyEmojiAndTheReference() throws {
+        let sticker = try XCTUnwrap(try decode(Self.json(sticker: #"{"emoji":"👋","ref":\#(Self.packRef)}"#), .api).sticker)
+        XCTAssertEqual(sticker.ref, try Self.expectedPack())
+        XCTAssertEqual(sticker.displayedEmoji, "👋")
+        XCTAssertTrue(sticker.isRenderable)
     }
 
     func test_emojiSticker_carriesItsGlyphAndItsReference() throws {

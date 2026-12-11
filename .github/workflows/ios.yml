@@ -144,6 +144,7 @@ on:
       - 'scripts/verbosity-native-budgets.json'
       - 'scripts/build-ios-sticker-prefill.mjs'
       - 'packages/shared/design/sticker-packs/**'
+      - 'services/gateway/assets/packs/**'
   pull_request:
     branches:
       - main
@@ -166,6 +167,7 @@ on:
       - 'scripts/verbosity-native-budgets.json'
       - 'scripts/build-ios-sticker-prefill.mjs'
       - 'packages/shared/design/sticker-packs/**'
+      - 'services/gateway/assets/packs/**'
   workflow_dispatch:
     # Suites ciblées (noms de classes MeeshyTests séparés par des virgules) :
     # la suite complète dépasse la limite du job, et un lot doit pouvoir

@@ -57,9 +57,11 @@ public struct StickerRefLoader: StickerRefLoading {
         case .pack(let pack):
             guard let key = StickerPackRevisionKey(citedBy: pack),
                   let revision = try? await revisions.revision(key),
-                  let resolved = StickerRefResolution.packItem(pack, in: revision, prism: prism),
-                  let data = try? await assets.data(for: resolved.variant)
+                  let resolved = StickerRefResolution.packItem(pack, in: revision, prism: prism)
             else { return .unavailable(.of(ref)) }
+            guard let data = try? await assets.data(for: resolved.variant) else {
+                return .unavailable(StickerRefFallback(alt: pack.alt, title: resolved.title))
+            }
             return Self.packArtwork(resolved, data: data)
         }
     }

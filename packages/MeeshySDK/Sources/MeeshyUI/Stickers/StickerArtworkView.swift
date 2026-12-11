@@ -19,7 +19,7 @@ struct StickerArtworkView: View {
         case .pack(let pack):
             StickerPackArtworkView(pack: pack)
         case .image(let data):
-            StickerImageArtwork(data: data, sha256: nil)
+            StickerImageArtwork(data: data)
         case .glyph(let glyph):
             StickerGlyphView(glyph: glyph)
         case .provider(let media):
@@ -38,7 +38,7 @@ struct StickerPackArtworkView: View {
         ZStack {
             switch pack.format {
             case .lottie: StickerLottieArtwork(data: pack.data, sha256: pack.sha256)
-            case .webp: StickerImageArtwork(data: pack.data, sha256: pack.sha256)
+            case .webp: StickerImageArtwork(data: pack.data)
             }
             if !pack.texts.isEmpty { StickerZoneTextOverlay(texts: pack.texts) }
         }
@@ -73,10 +73,10 @@ nonisolated enum StickerFilmFile {
 
     @concurrent
     static func url(for data: Data, sha256: String) async -> URL? {
-        let name = String(sha256.prefix(16))
-        guard name.count == 16, name.allSatisfy(\.isHexDigit) else { return nil }
-        let file = directory.appendingPathComponent("\(name).lottie")
-        if FileManager.default.fileExists(atPath: file.path) { return file }
+        guard sha256.count == 64, sha256.allSatisfy(\.isHexDigit) else { return nil }
+        let file = directory.appendingPathComponent("\(sha256.lowercased()).lottie")
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? nil
+        if size == data.count { return file }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)
@@ -90,7 +90,6 @@ nonisolated enum StickerFilmFile {
 /// Une image (WebP de pack, sticker de bibliothèque) : animée si elle l'est, sa première image sinon.
 struct StickerImageArtwork: View {
     let data: Data
-    let sha256: String?
     @State private var presentation: StickerImagePresentation?
 
     var body: some View {
@@ -101,7 +100,7 @@ struct StickerImageArtwork: View {
             case nil: EmptyView()
             }
         }
-        .task(id: sha256 ?? String(data.hashValue)) {
+        .task(id: data) {
             presentation = await StickerImagePresentation.decode(data)
         }
     }

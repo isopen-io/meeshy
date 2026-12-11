@@ -166,12 +166,81 @@ struct StickerRefReadingTests {
                 return UserStickerGrant(id: id, url: "/api/v1/stickers/file/jeton", mimeType: "image/webp",
                                         width: 512, height: 512, animated: false)
             },
-            transport: StickerStoreStub.transport(), serverOrigin: { "https://\(host)" })
+            transport: StickerStoreStub.transport(), serverOrigin: { "https://\(host)" }, reader: { "lecteur-a" })
         let id = String(repeating: "b", count: 32)
         #expect(try await store.data(for: id) == Data([9, 9]))
         #expect(try await store.data(for: id) == Data([9, 9]))
         #expect(await store.storedData(for: id) == Data([9, 9]))
         #expect(grants.mutateUnchecked { $0 } == 1)
+    }
+
+    // MARK: - Un lecteur, pas un processus
+
+    /// Un magasin dont la passerelle sert le sticker au lecteur A et le refuse (404) à tout autre.
+    private func accountScopedStore(host: String, reader: Locked<String?>, now: Locked<Date>) -> UserStickerStore {
+        StickerStoreStubProtocol.enqueue([.ok(Data([7])), .ok(Data([7])), .ok(Data([7]))], for: "https://\(host)/api/v1/stickers/file/a")
+        return UserStickerStore(
+            grant: { id in
+                guard reader.mutateUnchecked({ $0 }) == "lecteur-a" else { throw UserStickerReadingError.status(404) }
+                return UserStickerGrant(id: id, url: "/api/v1/stickers/file/a", mimeType: "image/webp", width: 512, height: 512, animated: false)
+            },
+            transport: StickerStoreStub.transport(), serverOrigin: { "https://\(host)" },
+            reader: { reader.mutateUnchecked { $0 } }, clock: { now.mutateUnchecked { $0 } })
+    }
+
+    @Test("ce que le compte A a lu ne se peint pas pour le compte B, qui redemande et se voit refuser")
+    func anotherAccountSeesNothingOfTheFirst() async throws {
+        let reader = Locked<String?>(uncheckedState: "lecteur-a")
+        let store = accountScopedStore(host: StickerStoreStub.host(), reader: reader, now: Locked(uncheckedState: Date()))
+        let id = String(repeating: "c", count: 32)
+        #expect(try await store.data(for: id) == Data([7]))
+        reader.mutateUnchecked { $0 = "lecteur-b" }
+        #expect(await store.storedData(for: id) == nil)
+        await #expect(throws: UserStickerReadingError.self) { try await store.data(for: id) }
+    }
+
+    @Test("sans session, rien ne se garde ni ne se lit")
+    func noSessionReadsNothing() async throws {
+        let store = accountScopedStore(host: StickerStoreStub.host(), reader: Locked(uncheckedState: nil), now: Locked(uncheckedState: Date()))
+        await #expect(throws: UserStickerReadingError.self) { try await store.data(for: String(repeating: "d", count: 32)) }
+    }
+
+    @Test("les octets ne survivent pas à l'adresse qui les a servis, ni à la purge de la session")
+    func keptBytesExpireAndPurge() async throws {
+        let now = Locked(uncheckedState: Date())
+        let store = accountScopedStore(host: StickerStoreStub.host(), reader: Locked(uncheckedState: "lecteur-a"), now: now)
+        let id = String(repeating: "e", count: 32)
+        _ = try await store.data(for: id)
+        now.mutateUnchecked { $0 = $0.addingTimeInterval(UserStickerStore.grantLifetime + 1) }
+        #expect(await store.storedData(for: id) == nil)
+        _ = try await store.data(for: id)
+        await store.purge()
+        #expect(await store.storedData(for: id) == nil)
+    }
+
+    @Test("un refus se retient : la liste qui défile ne redemande pas l'adresse")
+    func refusalIsRemembered() async throws {
+        let grants = Locked(uncheckedState: 0)
+        let store = UserStickerStore(
+            grant: { _ in
+                grants.mutateUnchecked { $0 += 1 }
+                throw UserStickerReadingError.status(404)
+            },
+            transport: StickerStoreStub.transport(), serverOrigin: { "https://gate.test" }, reader: { "lecteur-a" })
+        let id = String(repeating: "f", count: 32)
+        await #expect(throws: UserStickerReadingError.self) { try await store.data(for: id) }
+        await #expect(throws: UserStickerReadingError.self) { try await store.data(for: id) }
+        #expect(grants.mutateUnchecked { $0 } == 1)
+    }
+
+    @Test("l'adresse signée refuse un hôte déguisé : identifiants, autre schéma, barre inverse")
+    func signedAddressRefusesDisguisedHosts() {
+        let origin = "https://gate.meeshy.me"
+        #expect(UserStickerStore.address("https://gate.meeshy.me@evil.example/x", origin: origin) == nil)
+        #expect(UserStickerStore.address("https://x@gate.meeshy.me/x", origin: origin) == nil)
+        #expect(UserStickerStore.address("http://gate.meeshy.me/x", origin: origin) == nil)
+        #expect(UserStickerStore.address("/\\evil.example/x", origin: origin) == nil)
+        #expect(UserStickerStore.address("api/v1/stickers/file/t", origin: origin) == nil)
     }
 }
 
