@@ -401,7 +401,7 @@ export class StickerLibrary {
       rows.map(async (row) => {
         if (presentString(row.publicId)) return row;
         await this.assignPublicId(row.id);
-        return this.prisma.userSticker.findUnique({ where: { id: row.id }, select });
+        return this.prisma.userSticker.findFirst({ where: inLibrary({ id: row.id, userId }), select });
       }),
     );
     return new Map(
