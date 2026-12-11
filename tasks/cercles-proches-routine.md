@@ -3224,3 +3224,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   témoins), suites voisines (8 suites, 56 témoins), `tsc` passerelle : verts.
 - Reste : vérifier sur le staging redéployé qu'une paire Ami neuve rend `needed: 1` (critère de fin de l'issue).
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #14469 fusionnée.
+
+## 2026-12-11 — réveil de 13 h 04 UTC : « Regarder ensemble » entre comptes de l'équipe, et seuls les médias qui se lisent ensemble sont proposés (#18817)
+
+- Reprise : le run du 2026-12-08 a été coupé par une erreur d'API avant d'écrire quoi que ce soit. Cinq PR de la
+  routine étaient ouvertes depuis moins d'une heure par d'autres réveils (#23348 et #23350 portent toutes deux #14469,
+  #23354, #23360, #23371) : chacune est menée par sa session, aucune reprise. Lot pris : #18817 (`lot-libre.mjs` : LIBRE).
+- Passerelle : `GET /conversations/:id/attachments?together=true` applique en base la loi de `togetherGate` (pièce ou
+  message à vue unique, message éphémère) par `togetherPlayableAttachmentWhere`, posé au niveau de la pièce par
+  l'option `attachmentFilter` de `getConversationAttachments` (les invariants du porteur restent intouchables). Sans le
+  paramètre, rien ne change ; un ancien serveur l'ignore et la porte d'invitation refuse comme avant.
+- Web : la ligne lit `accessLevel` (`GET /relations/:userId`) quand le lien n'est pas Proche — deux comptes de l'équipe
+  se voient proposer l'écoute comme la passerelle l'accepte. Web et SDK iOS demandent `?together=true`.
+- Laissé à #23374 (iso iOS, avec #18816) : retirer l'état vide de la fiche et lancer depuis le média.
+- Témoins : passerelle `conversation-attachments-together.test.ts` (6) ; web `user-profile-together.test.tsx` (11) ;
+  SDK `TogetherTests.directPiecesAsksOnlyWhatPlaysTogether`.
