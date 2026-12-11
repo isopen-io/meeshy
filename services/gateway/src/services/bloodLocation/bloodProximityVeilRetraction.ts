@@ -25,6 +25,7 @@ export async function retractProximityNoticesVeiledBy(
     const readers = params.readerId !== undefined
       ? [params.readerId]
       : await relationConsentCounterpartsOf(deps.prisma, { subjectId: params.ownerId, subjectIs: 'target', features: ['location.proximity'], limit: CANDIDATES_LIMIT });
+    if (readers.length >= CANDIDATES_LIMIT) deps.report?.(new Error(`blood proximity veil retraction: ${CANDIDATES_LIMIT} candidates reached, the rest wait for expiry`));
     for (const otherId of readers) {
       const hiding = await ownersHidingFrom(deps.prisma, otherId, [params.ownerId]);
       if (hiding.has(params.ownerId)) await deps.retractProximityNotices({ kind: 'at', ownerId: params.ownerId, readerId: otherId });
