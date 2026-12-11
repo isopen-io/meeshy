@@ -8,8 +8,9 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { BLOOD_PROXIMITY_NOTIFICATION_TYPE } from '@meeshy/shared/types/blood-location';
+import { BLOOD_BUNDLE_VERSION } from '@meeshy/shared/utils/blood-bundle';
 import { updateBloodLocationSettings } from '../../../../services/bloodLocation/bloodLocationService';
-import { AUTRE_SANG, MOI, SANG, T0, bloodWorldAvecConsentements } from '../../../helpers/blood-location-world';
+import { AUTRE_SANG, MOI, SANG, T0, TOUT_PARTAGE, bloodLocationWorld } from '../../../helpers/blood-location-world';
 
 const alerte = (id: string, userId: string, acteur: string) => ({
   id,
@@ -21,7 +22,13 @@ const alerte = (id: string, userId: string, acteur: string) => ({
 });
 
 const monde = () =>
-  bloodWorldAvecConsentements({
+  bloodLocationWorld({
+    consents: [
+      [SANG, MOI, TOUT_PARTAGE],
+      [SANG, AUTRE_SANG, TOUT_PARTAGE],
+      [AUTRE_SANG, MOI, TOUT_PARTAGE],
+      [MOI, SANG, TOUT_PARTAGE],
+    ],
     notifications: [
       alerte('sang-chez-moi', MOI, SANG),
       alerte('sang-chez-autre', AUTRE_SANG, SANG),
@@ -45,6 +52,14 @@ describe('#20697 — le fantôme efface les alertes de proximité chez ceux qu\'
     await updateBloodLocationSettings(w.deps, SANG, { ghost: true, userId: MOI });
 
     expect(restantes(w)).toEqual(['autre-chez-moi', 'moi-chez-sang', 'sang-chez-autre']);
+  });
+
+  it('le Sang pour qui j\'ai donné l\'accord au palier n\'est pas masqué : son alerte reste (#20361)', async () => {
+    const w = monde();
+    w.consentir(SANG, MOI, { ...TOUT_PARTAGE, bloodBundleAcceptedAt: new Date(T0), bloodBundleVersion: BLOOD_BUNDLE_VERSION });
+    await updateBloodLocationSettings(w.deps, SANG, { ghost: true });
+
+    expect(restantes(w)).toEqual(['autre-chez-moi', 'moi-chez-sang', 'sang-chez-moi']);
   });
 
   it('lever le fantôme ne retire rien', async () => {

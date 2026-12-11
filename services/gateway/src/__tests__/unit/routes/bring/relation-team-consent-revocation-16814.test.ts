@@ -118,4 +118,28 @@ describe('#16814 — le consentement entre collègues tombe avec le rôle ou le 
 
     expect(app.prisma.relationFeatureSetting.updateMany).not.toHaveBeenCalled();
   });
+
+  it('#20697 — la proximité éteinte avec le rôle efface, chez l\'autre, les alertes qui nommaient chaque émetteur', async () => {
+    const alerte = (id: string, userId: string, acteur: string) => ({ id, userId, type: 'blood_proximity', actor: { id: acteur }, expiresAt: new Date(NOW.getTime() + 3_600_000) });
+    const TIERS = '507f1f77bcf86cd799439033';
+    const app = await appli({ ...collegues(), notifications: [alerte('moi-chez-autre', AUTRE, MOI), alerte('autre-chez-moi', MOI, AUTRE), alerte('tiers-chez-moi', MOI, TIERS)] });
+    await accorderLesDeux(app);
+    app.users.get(MOI)!.role = 'USER';
+    await revokeTeamSharesOf(app.prisma, { userId: MOI, now: NOW });
+    await app.close();
+
+    expect(app.notifications().map((row) => row.id)).toEqual(['tiers-chez-moi']);
+  });
+
+  it('#20697 — au Sang, la proximité tient : aucune alerte n\'est effacée', async () => {
+    const alerte = (id: string, userId: string, acteur: string) => ({ id, userId, type: 'blood_proximity', actor: { id: acteur }, expiresAt: new Date(NOW.getTime() + 3_600_000) });
+    const app = await appli({ ...collegues(), liens: [], notifications: [alerte('moi-chez-autre', AUTRE, MOI)] });
+    await lier(app, 'BLOOD');
+    await accorderLesDeux(app);
+    app.users.get(MOI)!.role = 'USER';
+    await revokeTeamSharesOf(app.prisma, { userId: MOI, now: NOW });
+    await app.close();
+
+    expect(app.notifications().map((row) => row.id)).toEqual(['moi-chez-autre']);
+  });
 });

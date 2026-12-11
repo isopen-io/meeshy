@@ -37,6 +37,7 @@ import { alertBloodProximity, isPlausibleMove } from './bloodProximity';
 import { signalBloodMoved } from './bloodMoved';
 import { minorProtectedBetween } from '@meeshy/shared/utils/age';
 import { ownersHidingFrom, pointVeilOf } from './bloodLocationVeil';
+import { retractProximityNoticesVeiledBy } from './bloodProximityVeilRetraction';
 import { openPoint, pointVisibleTo, sealPoint } from './bloodLocationSeal';
 import type { BloodLocationDeps } from './bloodLocationTypes';
 
@@ -214,6 +215,7 @@ export async function updateBloodLocationSettings(deps: BloodLocationDeps, owner
   if (settings.userId === undefined) {
     if (settings.ghost === undefined) return { ok: false };
     await writeLocationGhost(deps.prisma, ownerId, settings.ghost, at);
+    if (settings.ghost) await retractProximityNoticesVeiledBy(deps, { ownerId });
     return { ok: true };
   }
   if (settings.userId === ownerId || !(await locationMayOpenWith(deps, ownerId, settings.userId))) return { ok: false };
@@ -232,5 +234,6 @@ export async function updateBloodLocationSettings(deps: BloodLocationDeps, owner
     create: { ownerId, otherId: settings.userId, ...data },
     update: data,
   });
+  if (settings.ghost === true) await retractProximityNoticesVeiledBy(deps, { ownerId, readerId: settings.userId });
   return { ok: true };
 }

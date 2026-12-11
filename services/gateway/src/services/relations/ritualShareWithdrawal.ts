@@ -279,7 +279,7 @@ export async function withdrawSharesAfterDrop(
 /** Un sens dont l'accord d'écoute vient de s'éteindre : ce que le lecteur voyait avant, pour l'effacer chez lui. */
 export type ListeningCut = { readonly emitterId: string; readonly readerId: string; readonly listening: 'title' | 'category' };
 
-export type SharesBeyondLinkDb = RelationLevelDb & Pick<PrismaClient, 'relationFeatureSetting'>;
+export type SharesBeyondLinkDb = RelationLevelDb & Pick<PrismaClient, 'relationFeatureSetting' | 'notification'>;
 
 const SHARE_ROW_SELECT = {
   ownerId: true,
@@ -332,6 +332,10 @@ const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<st
  * chaque émetteur — c'est la fin d'un accord donné hors rituel entre collègues de l'équipe,
  * que seul l'appelant (`revokeTeamSharesOf`) sait reconnaître. Aucune ligne n'est créée. Rend
  * les sens dont l'écoute s'est éteinte, pour que l'appelant l'efface chez le lecteur.
+ *
+ * Un sens dont la proximité s'éteint efface d'abord, chez le lecteur, les alertes « un Sang
+ * s'approche » qui nommaient l'émetteur (#20697), dans l'ordre de `withdrawRitualSharesBetween` :
+ * un effacement en panne lève avant l'écriture, la proximité reste allumée et le rejeu la solde.
  */
 export async function withdrawSharesTheLinkDoesNotOpen(
   prisma: SharesBeyondLinkDb,
@@ -345,6 +349,7 @@ export async function withdrawSharesTheLinkDoesNotOpen(
     rows.map(async (row): Promise<ListeningCut | null> => {
       const data = revocationOf(row, await niveauEffectif(prisma, row.ownerId, row.otherId), params.at);
       if (Object.keys(data).length === 0) return null;
+      if (data.proximityShared === false) await bloodProximityRetractorOf(prisma)({ kind: 'at', ownerId: row.ownerId, readerId: row.otherId });
       await prisma.relationFeatureSetting.updateMany({ where: { ownerId: row.ownerId, otherId: row.otherId }, data });
       const listening = 'listeningTitleShared' in data ? 'title' : 'listeningCategoryShared' in data ? 'category' : null;
       return listening === null ? null : { emitterId: row.ownerId, readerId: row.otherId, listening };

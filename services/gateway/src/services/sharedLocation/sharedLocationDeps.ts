@@ -19,6 +19,8 @@ import { sharedLocationNoticesOf } from './sharedLocationNotices';
 import type { SharedLocationRequestDeps } from './sharedLocationRequest';
 import type { LocationGhostState } from '@meeshy/shared/types/shared-location';
 import { setLocationGhost } from './locationGhost';
+import { bloodProximityRetractorOf } from '../bloodLocation/bloodProximityRetraction';
+import { retractProximityNoticesVeiledBy } from '../bloodLocation/bloodProximityVeilRetraction';
 import { forgetKnownPositionsAfterGhostOf, settleKnownPositionsAfter } from '../locationAsk/locationAskDeps';
 import { exportSharedLocationEnds, type SharedLocationEnd } from './sharedLocationEnds';
 import { lazySharedLocationCache as lazyCache } from './sharedLocationLazyCache';
@@ -163,6 +165,8 @@ export async function setLocationGhostAfter(params: RefreshParams, userId: strin
   const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report }, userId, ghost);
   // #23174 — l'entrée en fantôme efface les dernières positions connues laissées : la sortie ne les fait pas revenir.
   if (state.ghost) await forgetKnownPositionsAfterGhostOf(params, userId);
+  // #20697 — l'alerte « un Sang s'approche » disait où j'étais : elle quitte la cloche de qui je masque.
+  if (state.ghost) await retractProximityNoticesVeiledBy({ prisma: params.prisma, retractProximityNotices: bloodProximityRetractorOf(params.prisma), report: params.report }, { ownerId: userId });
   // #18738 — la dernière position servie dans une alerte d'inactivité suit le fantôme.
   await refreshInactivityServedAfter(params, userId);
   // #18742 — le mode de déplacement suit le voile de la position.

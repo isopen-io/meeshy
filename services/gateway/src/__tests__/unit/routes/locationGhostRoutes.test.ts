@@ -31,7 +31,7 @@ async function app(world: ReturnType<typeof bloodLocationWorld>, as: string): Pr
   fastify.decorate('authenticate', async (request: { user: unknown }) => {
     request.user = { userId: as };
   });
-  fastify.decorate('prisma', world.prisma as never);
+  fastify.decorate('prisma', { ...world.prisma, notification: world.notifications.prisma.notification } as never);
   await fastify.register(locationGhostMeRoutes, { prefix: '/me' });
   await fastify.register(bloodLocationMeRoutes, { prefix: '/me' });
   await fastify.ready();
@@ -114,6 +114,18 @@ describe('PUT /me/location/ghost — le fantôme pour tous, drapeau Sang éteint
     mockStoreDown = false;
     expect(response.statusCode).toBe(500);
     expect(await ghostOf(world, MOI)).toBeInstanceOf(Date);
+  });
+
+  it('#20697 — entrer en fantôme efface, chez chaque Sang masqué, l\'alerte de proximité qui me nommait', async () => {
+    const alerte = (id: string, userId: string, acteur: string) => ({ id, userId, type: 'blood_proximity', actor: { id: acteur }, expiresAt: new Date(T0 + 3_600_000) });
+    const world = bloodLocationWorld({
+      consents: [[MOI, SANG, { proximityShared: true }]],
+      notifications: [alerte('moi-chez-sang', SANG, MOI), alerte('sang-chez-moi', MOI, SANG)],
+    });
+    fastify = await app(world, MOI);
+
+    expect((await fastify.inject({ method: 'PUT', url: '/me/location/ghost', payload: { ghost: true } })).statusCode).toBe(200);
+    expect(world.notifications.rows().map((row) => row.id)).toEqual(['sang-chez-moi']);
   });
 
   it('blood-settings reste derrière le drapeau : 404 drapeau éteint, rétrocompatible', async () => {

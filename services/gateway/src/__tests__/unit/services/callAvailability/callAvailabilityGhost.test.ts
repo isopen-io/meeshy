@@ -22,6 +22,7 @@ jest.mock('../../../../services/sharedLocation/locationGhost', () => ({ setLocat
 jest.mock('../../../../services/inactivityCheck/inactivityDeps', () => ({ refreshInactivityServedAfter: async () => undefined }));
 jest.mock('../../../../services/motion/motionDeps', () => ({ refreshMotionAfterVeil: async () => undefined }));
 jest.mock('../../../../services/bloodDistance/bloodDistanceDeps', () => ({ refreshBloodDistancesAroundOf: async () => undefined }));
+jest.mock('../../../../services/bloodLocation/bloodProximityVeilRetraction', () => ({ retractProximityNoticesVeiledBy: async () => undefined }));
 
 import { setLocationGhostAfter } from '../../../../services/sharedLocation/sharedLocationDeps';
 
