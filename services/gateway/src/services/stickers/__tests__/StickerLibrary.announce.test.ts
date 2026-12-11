@@ -11,75 +11,26 @@
  * `personalMessageVisibilitySync` — « keeping them in one module is what
  * stops a fourth writer from honouring only part of the contract ».
  *
- * Le double de la base applique l'unicité `(userId, contentHash)` comme Mongo,
- * et la normalisation est la VRAIE (sharp) : un double permissif rendrait vert
- * un dédoublonnage qui n'existe pas, donc une annonce `promoted` qui ne
+ * Le double de la base (`stickerLibraryMemoryDb.ts`) applique les unicités comme
+ * Mongo, et la normalisation est la VRAIE (sharp) : un double permissif rendrait
+ * vert un dédoublonnage qui n'existe pas, donc une annonce `promoted` qui ne
  * partirait jamais.
  *
  * @jest-environment node
  */
 import sharp from 'sharp';
 import { describe, it, expect } from '@jest/globals';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { StickerLibraryUpdatedEventData } from '@meeshy/shared/types/socketio-events';
-import { StickerLibrary, type StickerFileStore } from '../StickerLibrary';
-
-type Row = Record<string, unknown> & { id: string; userId: string; contentHash: string; lastUsedAt: Date };
+import { StickerLibrary } from '../StickerLibrary';
+import { memoryStickerDb, memoryStickerFiles, stickerClock } from './stickerLibraryMemoryDb';
 
 const ALICE = '65f0c0ffee0000000000a11c';
 
-function memoryPrisma() {
-  const rows: Row[] = [];
-  let seq = 0;
-  const matches = (row: Row, where: Record<string, unknown>) =>
-    Object.entries(where).every(([key, value]) => row[key] === value);
-  const userSticker = {
-    findMany: async ({ where, take }: { where: Record<string, unknown>; take: number }) =>
-      rows
-        .filter((row) => matches(row, where))
-        .sort((a, b) => b.lastUsedAt.getTime() - a.lastUsedAt.getTime())
-        .slice(0, take),
-    count: async ({ where }: { where: Record<string, unknown> }) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where }: { where: Record<string, unknown> }) => rows.find((row) => matches(row, where)) ?? null,
-    create: async ({ data }: { data: Omit<Row, 'id'> }) => {
-      if (rows.some((row) => row.userId === data.userId && row.contentHash === data.contentHash)) {
-        throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
-      }
-      seq += 1;
-      const row = { ...data, id: `65f0c0ffee00000000${String(seq).padStart(6, '0')}` } as Row;
-      rows.push(row);
-      return row;
-    },
-    update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
-      const index = rows.findIndex((row) => row.id === where.id);
-      rows[index] = { ...rows[index], ...data } as Row;
-      return rows[index];
-    },
-    delete: async ({ where }: { where: { id: string } }) => {
-      const index = rows.findIndex((row) => row.id === where.id);
-      return rows.splice(index, 1)[0];
-    },
-  };
-  return { prisma: { userSticker } as unknown as PrismaClient, rows };
-}
-
-function memoryFiles() {
-  const stored = new Map<string, Buffer>();
-  const files: StickerFileStore = {
-    write: async (path, bytes) => void stored.set(path, bytes),
-    remove: async (path) => void stored.delete(path),
-  };
-  return { files };
-}
-
-function clock(start = Date.parse('2026-11-06T10:00:00Z')) {
-  let t = start;
-  return () => new Date((t += 1000));
-}
+const clock = () => stickerClock(Date.parse('2026-11-06T10:00:00Z'));
 
 function library(announce?: (event: StickerLibraryUpdatedEventData) => void) {
-  const db = memoryPrisma();
-  const disk = memoryFiles();
+  const db = memoryStickerDb();
+  const disk = memoryStickerFiles();
   let fileSeq = 0;
   const announced: StickerLibraryUpdatedEventData[] = [];
   const lib = new StickerLibrary({
@@ -207,8 +158,8 @@ describe('StickerLibrary — chaque écriture atteint les autres appareils du co
 
   /** Un service construit sans annonceur écrit exactement comme avant. */
   it('sans annonceur, les écritures se font quand même', async () => {
-    const db = memoryPrisma();
-    const lib = new StickerLibrary({ prisma: db.prisma, files: memoryFiles().files, now: clock(), newFileId: () => 'file-1' });
+    const db = memoryStickerDb();
+    const lib = new StickerLibrary({ prisma: db.prisma, files: memoryStickerFiles().files, now: clock(), newFileId: () => 'file-1' });
 
     const outcome = await lib.create(ALICE, { bytes: await png(70), origin: 'upload' });
 

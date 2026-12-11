@@ -7188,10 +7188,30 @@ model AffiliateVisitSession {
 /// « Mes stickers » — un sticker de BIBLIOTHÈQUE qu'un utilisateur possède (#7938).
 /// Définition partagée : `packages/shared/types/sticker-definition.ts`.
 /// Le fichier vit sous `stickers/<userId>/` du volume d'uploads et se sert par
-/// `GET /attachments/file/*`, comme une pièce jointe.
+/// `GET /attachments/file/*`, comme une pièce jointe, à qui en tient le chemin. Ce
+/// chemin nomme le compte : il ne se DONNE qu'au propriétaire (`/me/stickers`,
+/// `/stickers`), jamais à un destinataire. Un message cite le sticker par
+/// `publicId` (#23143), et la lecture d'un tiers passe par `UserStickerCitation`.
+///
+/// Deux index vivent HORS de Prisma, posés par
+/// `migrations/2026-12-11-user-sticker-library-identity.mongodb.js` : l'unicité de
+/// `publicId` et celle de `(userId, sourceKey)` sont PARTIELLES (`$exists: true` :
+/// une ligne d'avant #23143 n'a ni l'un ni l'autre), ce que le connecteur MongoDB de
+/// Prisma ne sait pas déclarer — un `@unique` y traiterait toutes les absences comme
+/// UNE valeur. D'où les `@@index` simples ci-dessous, comme `Message.clientMessageId`.
 model UserSticker {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   userId      String   @db.ObjectId
+  /// L'identifiant OPAQUE (#23143) : 32 hexadécimaux minuscules tirés au hasard,
+  /// sans rien qui dérive du compte ni de la source — celui d'une `UserStickerRef`.
+  /// Unique (index partiel). Absent d'une ligne d'avant #23143 jusqu'au rattrapage
+  /// `scripts/backfill-user-sticker-ids.ts` ; toute écriture le pose.
+  publicId    String?
+  /// L'identité de la SOURCE, calculée par le client AVANT toute conversion
+  /// (décision #23141 § 5) : `genmoji:<contentIdentifier>` ou `sha256:<octets reçus>`.
+  /// Unique PAR PROPRIÉTAIRE (index partiel), jamais comparée d'un compte à l'autre.
+  /// Absente des stickers créés par `/me/stickers`, qui se retrouvent par `contentHash`.
+  sourceKey   String?
   /// Nom donné par l'utilisateur, facultatif (≤ 40 caractères)
   name        String?
   /// upload · paste · lift · received — le geste qui l'a créé
@@ -7203,8 +7223,16 @@ model UserSticker {
   height      Int
   sizeBytes   Int
   animated    Boolean  @default(false)
-  /// SHA-256 des octets stockés : re-créer la même image remonte le sticker existant
+  /// SHA-256 des octets REÇUS, tels que le client les a envoyés : re-créer la même
+  /// image remonte le sticker existant
   contentHash String
+  /// SHA-256 des octets GARDÉS, le fichier servi : ce que le client vérifie au
+  /// téléchargement. Absent d'une ligne d'avant #23143.
+  sha256      String?
+  /// La description d'un Genmoji (#23150) : publiée comme repli et texte du message,
+  /// jamais dans le fichier ; elle suit la loi d'un repli (`isFilledStickerText`,
+  /// 100 unités UTF-16 au plus).
+  description String?
   createdAt   DateTime @default(now())
   /// Récence dans la grille ; posée à la création, remontée à chaque envoi
   lastUsedAt  DateTime @default(now())
@@ -7213,11 +7241,59 @@ model UserSticker {
   /// Forme : `StickerSemantics` (`types/sticker-copy.ts`), relue par
   /// `parseStickerSemantics`. Absent sur les stickers faits d'une image.
   semantics   Json?
+  /// La DERNIÈRE fois qu'un message, un commentaire ou une publication l'a cité
+  /// (`UserStickerCitations.record`). null = jamais cité : le retirer de la
+  /// bibliothèque efface alors la ligne et le fichier, que personne ne lit. Posé
+  /// AVANT la citation, sur cette ligne même : l'effacement, conditionné à son
+  /// absence, ne peut jamais emporter un sticker qu'une citation vient de nommer.
+  lastCitedAt DateTime?
+  /// Retiré de la bibliothèque par son propriétaire (suppression LOGIQUE) : ni listé,
+  /// ni résolu, ni remonté, mais gardé tant qu'un message le cite — ce qu'il a déjà
+  /// montré reste lisible. null = dans la bibliothèque.
+  deletedAt   DateTime?
+  /// RETRAIT DE MODÉRATION, réversible (#23143), comme `Post.moderationHiddenAt` :
+  /// null = servi ; non-null = retiré à cette date. Un sticker retiré n'est plus
+  /// résolu, et sa source ne se re-téléverse pas pour le ressusciter.
+  moderationHiddenAt   DateTime?
+  /// Qui l'a retiré : le lever exige un rang au moins égal au sien.
+  moderationHiddenById String?   @db.ObjectId
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, contentHash])
   @@index([userId, lastUsedAt])
+  @@index([publicId])
+  @@index([userId, sourceKey])
+}
+
+/// Un message, un commentaire ou une publication qui CITE un sticker de bibliothèque
+/// (#23143) : ce que la lecture d'un tiers confronte à son lecteur — le sticker se
+/// sert au propriétaire, aux membres d'une conversation qui le cite et à l'audience
+/// d'une publication qui le cite, à personne d'autre. Écrite par
+/// `UserStickerCitations.record` (`services/gateway/src/services/stickers/`), une
+/// fois par sujet.
+///
+/// Pas de relation Prisma vers `UserSticker` : sa cascade émulée relirait les lignes
+/// à effacer AVANT de les effacer, et rouvrirait la fenêtre que `lastCitedAt` ferme.
+/// Un sujet supprimé ne retire pas sa citation : la lecture juge le sujet vivant.
+model UserStickerCitation {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  /// `UserSticker.id` — la ligne, jamais l'identifiant opaque
+  stickerId      String   @db.ObjectId
+  /// `message:<id>` · `comment:<id>` · `post:<id>` — ce qui cite, une fois par sticker
+  subject        String
+  /// La conversation du message qui cite
+  conversationId String?  @db.ObjectId
+  messageId      String?  @db.ObjectId
+  /// La publication qui cite, ou celle du commentaire qui cite
+  postId         String?  @db.ObjectId
+  commentId      String?  @db.ObjectId
+  createdAt      DateTime @default(now())
+
+  @@unique([stickerId, subject])
+  @@index([subject])
+  @@index([conversationId])
+  @@index([postId])
 }
 
 /// Un PACK de stickers proposé par un tiers (#9141). Définition partagée :
