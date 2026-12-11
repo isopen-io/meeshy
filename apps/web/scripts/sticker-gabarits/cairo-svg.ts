@@ -11,8 +11,8 @@
  *     texte (`STICKER_PACK_LIMITS.canvas`). Le dessin est mis à l'échelle et
  *     centré dans ce carré, sans jamais être rogné ;
  *   - le DÉGRADÉ DÉCOUPÉ : CoreGraphics peint un dégradé dans une découpe
- *     (`clip()` puis `drawLinearGradient`) ; cairo l'écrit comme un rectangle
- *     peint du dégradé, dans un ou plusieurs groupes `clip-path`. L'exportateur
+ *     (`clip()` puis `drawLinearGradient`, ou un mot qui découpe un dégradé) ;
+ *     cairo l'écrit comme un rectangle (`<path>` ou `<rect>`) peint du dégradé, dans un ou plusieurs groupes `clip-path`. L'exportateur
  *     ne sait pas découper : ce rectangle reprend la forme de sa découpe, ce
  *     qui est exact tant que le rectangle couvre la découpe, ce que cairo
  *     garantit (il écrit le rectangle d'emprise de la découpe) ;
@@ -54,9 +54,16 @@ function clipsOf(defs: readonly SvgNode[]): ReadonlyMap<string, Clip | null> {
   const all = defs.flatMap((node) => node.children).filter((node) => node.name === 'clipPath');
   return new Map(
     all.map((clip) => {
-      const [path, ...rest] = clip.children;
-      const single = path !== undefined && rest.length === 0 && path.name === 'path' && path.children.length === 0;
-      return [clip.attrs['id'] ?? '', single ? { d: path.attrs['d'] ?? '', rule: path.attrs['clip-rule'] ?? 'nonzero', transform: path.attrs['transform'] } : null];
+      const [first] = clip.children;
+      const paths = clip.children.every((child) => child.name === 'path' && child.children.length === 0);
+      const transforms = new Set(clip.children.map((child) => child.attrs['transform']));
+      const rules = new Set(clip.children.map((child) => child.attrs['clip-rule'] ?? 'nonzero'));
+      // Plusieurs tracés de même repère et de même règle (les glyphes d'un mot qui découpe un dégradé) font UNE forme.
+      const joined = first !== undefined && paths && transforms.size === 1 && rules.size === 1;
+      return [
+        clip.attrs['id'] ?? '',
+        joined ? { d: clip.children.map((child) => child.attrs['d'] ?? '').join(' '), rule: first.attrs['clip-rule'] ?? 'nonzero', transform: first.attrs['transform'] } : null,
+      ];
     }),
   );
 }
@@ -85,7 +92,7 @@ function clippedGradient(node: SvgNode, context: Context): { readonly leaf: SvgN
     chain.push(clip);
     at = child;
   }
-  const painted = at.name === 'path' && /^url\(#/.test(at.attrs['fill'] ?? '') && at.attrs['transform'] === undefined && at.attrs['stroke'] === undefined;
+  const painted = (at.name === 'path' || at.name === 'rect') && /^url\(#/.test(at.attrs['fill'] ?? '') && at.attrs['transform'] === undefined && at.attrs['stroke'] === undefined;
   return painted && chain.length > 0 ? { leaf: at, clips: chain } : null;
 }
 
@@ -95,7 +102,8 @@ function collapse(node: SvgNode, context: Context): SvgNode {
   const shaped = found.clips.filter((clip) => !(clip.transform === undefined && rectangleOf(clip.d) !== null));
   if (shaped.length > 1) context.lossy.add('clip-path (intersection)');
   const clip = shaped[shaped.length - 1] ?? (found.clips[found.clips.length - 1] as Clip);
-  const attrs = Object.fromEntries(Object.entries(found.leaf.attrs).filter(([key]) => key !== 'd' && key !== 'fill-rule'));
+  const GEOMETRY = new Set(['d', 'fill-rule', 'x', 'y', 'width', 'height', 'rx', 'ry']);
+  const attrs = Object.fromEntries(Object.entries(found.leaf.attrs).filter(([key]) => !GEOMETRY.has(key)));
   return { name: 'path', attrs: { ...attrs, 'fill-rule': clip.rule, d: clip.d, ...(clip.transform === undefined ? {} : { transform: clip.transform }) }, children: [] };
 }
 

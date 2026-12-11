@@ -41,6 +41,24 @@ describe('normalizeCairoSvg — le SVG de cairo se pose sur la toile du sticker 
     expect(svg).not.toContain('clip-path="');
   });
 
+  test('une découpe faite de plusieurs tracés (un mot) devient une seule forme, ses tracés réunis', () => {
+    const body = '<g clip-path="url(#w)">\n<path fill="url(#g)" d="M 0 0 L 100 0 L 100 100 Z"/>\n</g>';
+    const word = '<clipPath id="w">\n<path clip-rule="nonzero" d="M 1 1 L 5 1 L 5 9 Z"/>\n<path clip-rule="nonzero" d="M 6 1 L 9 1 L 9 9 Z"/>\n</clipPath>';
+    const { svg, lossy } = normalizeCairoSvg(page(body, `${GRADIENT}\n${word}`));
+    expect(drawn(svg)[0]?.attrs['d']).toBe('M 1 1 L 5 1 L 5 9 Z M 6 1 L 9 1 L 9 9 Z');
+    expect(lossy).toEqual([]);
+  });
+
+  test('un dégradé peint en <rect> (ce que cairo écrit pour un mot qui découpe un dégradé) prend aussi la forme de sa découpe', () => {
+    const body = '<g clip-path="url(#c1)">\n<rect x="-22" y="-9" width="264" height="108" fill="url(#g)"/>\n</g>';
+    const { svg, lossy } = normalizeCairoSvg(page(body, `${GRADIENT}\n${clip('c1', DISC)}`));
+    const [path] = drawn(svg);
+    expect(path?.name).toBe('path');
+    expect(path?.attrs['d']).toBe(DISC);
+    expect(path?.attrs['width']).toBeUndefined();
+    expect(lossy).toEqual([]);
+  });
+
   test('une découpe de toute la page ne découpe rien : elle disparaît, son contenu reste', () => {
     const body = '<g clip-path="url(#p)">\n<path fill="rgb(0%, 0%, 0%)" d="M 10 10 L 20 10 L 20 20 Z"/>\n</g>';
     const { svg, lossy } = normalizeCairoSvg(page(body, clip('p', 'M 0 0 L 200 0 L 200 100 L 0 100 Z')));

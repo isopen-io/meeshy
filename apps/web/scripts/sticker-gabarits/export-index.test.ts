@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { GABARIT_LANGUAGES, gabaritFrame, gabaritItemKey, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedZone } from './export-index';
+import { GABARIT_LANGUAGES, GABARIT_PDF_PATH, gabaritFrame, gabaritItemKey, parseGabaritExportIndex, zoneFitProblems, zoneOnCanvas, type ExportedZone } from './export-index';
 
 const graphic = (id: string) => ({ id, family: id.split('.')[0], emoji: '✨', page: { width: 120, height: 80 }, variants: { '*': `${id}.pdf` }, zones: [] });
 const captioned = (id: string) => ({ ...graphic(id), variants: Object.fromEntries(GABARIT_LANGUAGES.map((lang) => [lang, `${id}.${lang}.pdf`])) });
@@ -8,7 +8,6 @@ const index = (gabarits: readonly unknown[]) => ({ schema: 1, gabarits });
 
 const zone = (overrides: Partial<ExportedZone> = {}): ExportedZone => ({
   slot: 'placeName',
-  label: 'Lieu',
   box: { x: 20, y: 10, width: 80, height: 30 },
   fontSize: 14,
   maxLines: 1,
@@ -45,6 +44,17 @@ describe('parseGabaritExportIndex — deux cents gabarits, tous ou rien', () => 
   });
 });
 
+describe('GABARIT_PDF_PATH — un PDF de l’export reste dans son dossier', () => {
+  test('le dossier de langue est admis, un chemin qui remonte ou absolu ne l’est pas', () => {
+    expect(GABARIT_PDF_PATH.test('fr/location.pill.pdf')).toBe(true);
+    expect(GABARIT_PDF_PATH.test('pt-BR/answer.yes.pdf')).toBe(true);
+    expect(GABARIT_PDF_PATH.test('answer.yes.ar.pdf')).toBe(true);
+    expect(GABARIT_PDF_PATH.test('../secret.pdf')).toBe(false);
+    expect(GABARIT_PDF_PATH.test('/etc/x.pdf')).toBe(false);
+    expect(GABARIT_PDF_PATH.test('fr/../../x.y.pdf')).toBe(false);
+  });
+});
+
 describe('gabaritItemKey — la clé d’item suit le motif des clés de pack', () => {
   test('famille et nom en minuscules séparés de tirets', () => {
     expect(gabaritItemKey('text.speechBubble')).toBe('text-speech-bubble');
@@ -68,9 +78,24 @@ describe('zoneOnCanvas — une zone mesurée dans la page se pose sur le carré 
     expect(placed.box.y + placed.box.height).toBeLessThanOrEqual(512);
   });
 
-  test('le juge des zones dit quand le texte le plus long admis ne loge pas', () => {
+  test('la longueur annoncée est ramenée à ce que la zone loge, jamais plus que le plafond', () => {
     const frame = gabaritFrame({ width: 120, height: 80 });
-    expect(zoneFitProblems(zoneOnCanvas(zone(), frame))).toEqual([]);
-    expect(zoneFitProblems(zoneOnCanvas(zone({ maxLength: 60, box: { x: 20, y: 10, width: 20, height: 8 } }), frame)).length).toBeGreaterThan(0);
+    const roomy = zoneOnCanvas(zone({ maxLength: 20 }), frame);
+    expect(roomy.maxLength).toBe(20);
+    expect(zoneFitProblems(roomy)).toEqual([]);
+    const narrow = zoneOnCanvas(zone({ maxLength: 60, box: { x: 20, y: 10, width: 40, height: 8 } }), frame);
+    expect(narrow.maxLength).toBeLessThan(60);
+    expect(narrow.maxLength).toBeGreaterThanOrEqual('Le Marais'.length);
+  });
+
+  test('un texte par défaut qui ne loge pas reste un problème dit, jamais une longueur rognée sous lui', () => {
+    const frame = gabaritFrame({ width: 120, height: 80 });
+    const cramped = zoneOnCanvas(zone({ box: { x: 20, y: 10, width: 6, height: 5 } }), frame);
+    expect(cramped.maxLength).toBe('Le Marais'.length);
+    expect(zoneFitProblems(cramped).length).toBeGreaterThan(0);
+  });
+
+  test('le libellé vient de l’emplacement', () => {
+    expect(zoneOnCanvas(zone(), gabaritFrame({ width: 120, height: 80 })).label).toBe('Lieu');
   });
 });

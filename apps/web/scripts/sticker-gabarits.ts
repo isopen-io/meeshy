@@ -94,7 +94,7 @@ const results = [];
 for (const gabarit of chosen) {
   const frame = gabaritFrame(gabarit.page);
   const zones = gabarit.zones.map((zone) => zoneOnCanvas(zone, frame));
-  const problems = zones.flatMap(zoneFitProblems);
+  const problems = [...(gabarit.problems ?? []), ...zones.flatMap(zoneFitProblems)];
   const variants: GabaritVariantVerdict[] = [];
   for (const [lang, pdf] of Object.entries(gabarit.variants)) variants.push(await shootVariant(gabarit, lang, pdf));
   results.push({ gabarit, zones, problems, variants });

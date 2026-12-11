@@ -24,9 +24,8 @@ export const GABARIT_ANY_LANGUAGE = '*';
 const finite = z.number().check(z.refine(Number.isFinite));
 const positive = finite.check(z.positive());
 
-const zoneSchema = z.strictObject({
+export const gabaritZoneSchema = z.strictObject({
   slot: z.string().check(z.regex(/^[a-z][a-zA-Z0-9]*$/)),
-  label: z.string().check(z.minLength(1), z.maxLength(40)),
   box: z.strictObject({ x: finite, y: finite, width: positive, height: positive }),
   fontSize: positive,
   maxLines: z.int().check(z.gte(1), z.lte(STICKER_PACK_LIMITS.maxLines)),
@@ -37,6 +36,9 @@ const zoneSchema = z.strictObject({
   align: z.enum(STICKER_TEXT_ALIGNS),
 });
 
+/** Un PDF de l'export : `<langue>/<gabarit>.pdf`, jamais un chemin qui remonte ni un chemin absolu. */
+export const GABARIT_PDF_PATH = /^(?:[a-zA-Z]{2}(?:-[A-Z]{2})?\/)?[a-z]+\.[a-zA-Z0-9]+(?:\.[a-zA-Z-]+)?\.pdf$/;
+
 const variantKeys = [GABARIT_ANY_LANGUAGE, ...GABARIT_LANGUAGES] as const;
 
 const gabaritSchema = z
@@ -45,8 +47,10 @@ const gabaritSchema = z
     family: z.string().check(z.regex(/^[a-z]+$/)),
     emoji: z.string().check(z.minLength(1)),
     page: z.strictObject({ width: positive, height: positive }),
-    variants: z.partialRecord(z.enum(variantKeys), z.string().check(z.regex(/^[\w.-]+\.pdf$/))),
-    zones: z.array(zoneSchema).check(z.maxLength(STICKER_PACK_LIMITS.maxZones)),
+    variants: z.partialRecord(z.enum(variantKeys), z.string().check(z.regex(GABARIT_PDF_PATH))),
+    zones: z.array(gabaritZoneSchema).check(z.maxLength(STICKER_PACK_LIMITS.maxZones)),
+    /** Ce que l'assemblage a refusé (`assemble.ts`) : un gabarit qui en porte n'entre pas au pack. */
+    problems: z.optional(z.array(z.string())),
   })
   .check(
     z.refine((g) => g.id.startsWith(`${g.family}.`), { message: 'l’identifiant ne commence pas par sa famille' }),
@@ -58,7 +62,7 @@ const gabaritSchema = z
 const indexSchema = z.strictObject({ schema: z.literal(1), gabarits: z.array(gabaritSchema) });
 
 export type ExportedGabarit = z.infer<typeof gabaritSchema>;
-export type ExportedZone = z.infer<typeof zoneSchema>;
+export type ExportedZone = z.infer<typeof gabaritZoneSchema>;
 
 /** L'index de l'export iOS, refusé s'il ne porte pas exactement deux cents gabarits uniques. */
 export function parseGabaritExportIndex(input: unknown, expected: number | 'partiel' = GABARIT_COUNT): readonly ExportedGabarit[] {
@@ -81,6 +85,31 @@ export const gabaritFrame = (page: ExportedGabarit['page']): Frame => {
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
+/** Ce que l'expéditeur lit au-dessus du champ, par emplacement — la langue d'écriture du pack, comme les Instants. */
+export const GABARIT_SLOT_LABELS: Readonly<Record<string, string>> = {
+  placeName: 'Lieu',
+  placeDetail: 'Adresse',
+  time: 'Heure',
+  hour: 'Heure',
+  minute: 'Minutes',
+  date: 'Date',
+  text: 'Texte',
+};
+
+/**
+ * La plus longue valeur que la zone loge, au plus `cap` : la complexité se paie ici, pas chez
+ * l'expéditeur — une zone n'annonce jamais une longueur que son dessin ne tient pas.
+ */
+export function fittedMaxLength(zone: Omit<StickerTextZone, 'maxLength'>, cap: number): number {
+  const fits = (length: number): boolean => fitStickerText('M'.repeat(length), zone) !== null;
+  const search = (low: number, high: number): number => {
+    if (low >= high) return low;
+    const middle = Math.ceil((low + high) / 2);
+    return fits(middle) ? search(middle, high) : search(low, middle - 1);
+  };
+  return fits(1) ? search(1, cap) : 0;
+}
+
 /** Une zone mesurée dans la page, posée sur le carré de 512 ; la boîte ne sort jamais de la toile. */
 export function zoneOnCanvas(zone: ExportedZone, frame: Frame): StickerTextZone {
   const x = clamp(Math.floor(frame.dx + zone.box.x * frame.scale), 0, GABARIT_CANVAS);
@@ -88,12 +117,11 @@ export function zoneOnCanvas(zone: ExportedZone, frame: Frame): StickerTextZone 
   const width = Math.min(GABARIT_CANVAS - x, Math.ceil(zone.box.width * frame.scale));
   const height = Math.min(GABARIT_CANVAS - y, Math.ceil(zone.box.height * frame.scale));
   const maxFontSize = clamp(Math.round(zone.fontSize * frame.scale), STICKER_PACK_LIMITS.minFontSize, STICKER_PACK_LIMITS.maxFontSize);
-  return {
+  const placed = {
     slot: zone.slot,
-    label: zone.label,
+    label: GABARIT_SLOT_LABELS[zone.slot] ?? zone.slot,
     box: { x, y, width, height },
     defaultText: zone.defaultText,
-    maxLength: zone.maxLength,
     maxLines: zone.maxLines,
     minFontSize: STICKER_PACK_LIMITS.minFontSize,
     maxFontSize,
@@ -101,6 +129,7 @@ export function zoneOnCanvas(zone: ExportedZone, frame: Frame): StickerTextZone 
     weight: zone.weight,
     align: zone.align,
   };
+  return { ...placed, maxLength: Math.max(zone.defaultText.length, fittedMaxLength(placed, zone.maxLength)) };
 }
 
 /** Les problèmes d'une zone posée : un texte par défaut ou le plus long texte admis qui ne logent pas. */
