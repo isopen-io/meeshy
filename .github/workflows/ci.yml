@@ -306,6 +306,31 @@ jobs:
             exit 1
           fi
 
+      # #23144 — la version d'un pack de stickers officiel est IMMUABLE : une
+      # référence de sticker cite { pack, rev, key }, et un client garde le
+      # manifeste d'une version pour toujours. Même forme que le cliquet des
+      # cadres de gloire ci-dessus : le registre se confronte à `retained.json`
+      # et au registre de la BRANCHE CIBLE (même version ⇒ même manifeste, donc
+      # mêmes fichiers ; jamais plus bas ; ce que la base sert, version courante
+      # ou quittée, la branche le sert encore), puis la seconde commande prouve le
+      # rouge — chaque pack tombe, nommé, à sa version abaissée de 1 ⇒ sortie 1,
+      # et seulement 1. Une base qui ne porte pas encore de registre (`main`
+      # avant la promotion qui le lui apporte) ne publie aucun pack. Le témoin
+      # `__tests__/sticker-pack-version-ratchet.test.ts` garde cette forme.
+      - name: Versions des packs de stickers officiels (cliquet #23144)
+        env:
+          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_BRANCH"
+          cd packages/shared
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "origin/$BASE_BRANCH"
+          status=0
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "origin/$BASE_BRANCH" --mutate lower-version || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "::error::le cliquet des versions de stickers ne rougit pas sous mutation (version abaissée de 1) : sortie $status, attendu 1 (preuve tenue)"
+            exit 1
+          fi
+
       # #5442 : cette étape passe par le cache Turborepo (`bun run lint` sans
       # filtre), donc son verdict dépend de la température du cache — un run à
       # cache chaud rejoue d'anciens logs sans jamais relinter. Elle reste
