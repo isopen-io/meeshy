@@ -90,19 +90,80 @@ public final class PersonIdentitiesService: PersonIdentitiesProviding, Sendable 
 
 // MARK: - Résolution par lot
 
+/// Ce qui complète, en tâche de fond, une personne qu'une surface ne connaît que par son identifiant (#23243).
+public protocol PersonIdentityResolving: Sendable {
+    /// Demande les identités que le cache n'a jamais vues, regroupées en une requête pour les appels proches ;
+    /// rend `true` si au moins une personne demandée par CET appel est désormais connue.
+    func resolveUnknown(_ ids: [String]) async -> Bool
+}
+
 /// Résout des personnes réduites : ne demande que les identités inconnues ou d'une autre version, par lots bornés,
 /// une seule fois pour des demandes concurrentes, et range ce qu'il apprend dans le cache. Un échec réseau laisse
 /// le cache tel quel : la surface continue de dessiner ce qu'elle connaissait.
-public actor IdentityRefResolver {
+public actor IdentityRefResolver: PersonIdentityResolving {
     public static let shared = IdentityRefResolver(service: PersonIdentitiesService.shared, cache: KnownPeopleCache.shared)
+
+    /// Le temps pendant lequel les surfaces qui apparaissent ensemble (une liste qui se dessine) regroupent leurs
+    /// identifiants inconnus en une seule requête.
+    public static let defaultGatherDelay: Duration = .milliseconds(80)
 
     private let service: PersonIdentitiesProviding
     private let cache: KnownPeopleCache
+    private let gatherDelay: Duration
     private var inFlight: [String: Task<Bool, Never>] = [:]
+    private var gathered: [String] = []
+    private var gathering: Task<Void, Never>?
+    /// Les identifiants déjà demandés pour une surface et répondus : une personne que la passerelle ne sert pas
+    /// (inconnue, ou qui a bloqué le lecteur) n'use pas le budget de la route à chaque apparition.
+    private var settled: Set<String> = []
 
-    public init(service: PersonIdentitiesProviding, cache: KnownPeopleCache) {
+    public init(service: PersonIdentitiesProviding, cache: KnownPeopleCache,
+                gatherDelay: Duration = IdentityRefResolver.defaultGatherDelay) {
         self.service = service
         self.cache = cache
+        self.gatherDelay = gatherDelay
+    }
+
+    public func resolveUnknown(_ ids: [String]) async -> Bool {
+        let wanted = Array(Set(ids.filter { !$0.isEmpty && !settled.contains($0) && cache.person(for: $0) == nil }))
+        guard !wanted.isEmpty else { return false }
+        let pending = wanted.compactMap { inFlight[$0] }
+        for id in wanted where inFlight[id] == nil && !gathered.contains(id) { gathered.append(id) }
+        if wanted.contains(where: { inFlight[$0] == nil }) {
+            let gather = gathering ?? startGathering()
+            await gather.value
+        }
+        for task in pending { _ = await task.value }
+        return wanted.contains { cache.person(for: $0) != nil }
+    }
+
+    /// Oublie les identifiants déjà répondus : un autre compte peut voir qui le précédent ne voyait pas.
+    public func forgetAnswers() {
+        settled.removeAll()
+    }
+
+    private func startGathering() -> Task<Void, Never> {
+        let task = Task {
+            do { try await Task.sleep(for: self.gatherDelay) } catch {}
+            await self.flushGathered()
+        }
+        gathering = task
+        return task
+    }
+
+    private func flushGathered() async {
+        let ids = gathered.filter { inFlight[$0] == nil }
+        gathered = []
+        gathering = nil
+        let batches = stride(from: 0, to: ids.count, by: PersonIdentitiesService.maxIdsPerRequest).map {
+            Array(ids[$0 ..< min($0 + PersonIdentitiesService.maxIdsPerRequest, ids.count)])
+        }
+        let started = batches.map { batch in (batch, Task { await self.fetch(batch) }) }
+        for (batch, task) in started { batch.forEach { inFlight[$0] = task } }
+        for (batch, task) in started {
+            if await task.value { settled.formUnion(batch) }
+            batch.forEach { inFlight[$0] = nil }
+        }
     }
 
     public func resolve(_ refs: [IdentityRef]) async {

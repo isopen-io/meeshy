@@ -70,8 +70,10 @@ struct ContentLinkCardAuthorBand: View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             Button(action: onOpenProfile) {
                 HStack(spacing: MeeshySpacing.xsPlus) {
-                    MeeshyAvatar(name: card.author.name, context: .custom(ContentLinkCardLayout.avatarSide),
-                                 avatarURL: card.author.avatarURL, isDark: true)
+                    MeeshyKnownIdentity(card.author.id) { ring in
+                        MeeshyAvatar(name: card.author.name, context: .custom(ContentLinkCardLayout.avatarSide),
+                                     avatarURL: card.author.avatarURL, ring: ring, isDark: true)
+                    }
                     Text(card.author.name)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                         .lineLimit(1)

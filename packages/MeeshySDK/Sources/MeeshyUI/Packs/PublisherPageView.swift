@@ -116,9 +116,11 @@ struct PublisherPageView: View {
                 shownOwner = owner
             } label: {
                 HStack(spacing: MeeshySpacing.md) {
-                    MeeshyLivePresence {
-                        MeeshyAvatar(name: owner.displayName ?? owner.username, context: .custom(44), avatarURL: owner.avatar,
-                                     presenceState: ownerProfile?.presence(owner.id))
+                    MeeshyKnownIdentity(owner.id) { ring in
+                        MeeshyLivePresence {
+                            MeeshyAvatar(name: owner.displayName ?? owner.username, context: .custom(44), avatarURL: owner.avatar,
+                                         presenceState: ownerProfile?.presence(owner.id), ring: ring)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(localized: "shop.publisher.editedBy", defaultValue: "Édité par", bundle: .module))
