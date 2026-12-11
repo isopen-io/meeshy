@@ -1,0 +1,185 @@
+/**
+ * #14469 (contre-audit du Bring, N4) — un arrêt n'est annoncé que pour un Bring qui a
+ * SONNÉ. Un Bring encore en cours d'envoi qu'un blocage, une coupure de réception ou
+ * une annulation arrête s'efface en silence : ni `bring:stopped`, ni push d'arrêt — sans
+ * quoi le bloqué apprendrait qu'un Bring venait d'être tenté. La décision « a sonné / a
+ * été arrêté avant » se prend d'un seul `SETNX` sur la marque de phase, que l'envoi et
+ * l'arrêt se disputent : un seul des deux gagne, quel que soit l'entrelacement.
+ *
+ * @jest-environment node
+ */
+import { describe, it, expect } from '@jest/globals';
+import {
+  sendBring,
+  stopBring,
+  stopBringsOnBlock,
+  stopBringsOnReceptionCut,
+  type BringDeps,
+} from '../../../../services/bring/bringService';
+import { memoryBringRecipients } from '../../../../services/bring/bringRecipients';
+import { AUTRE, MOI, NOW, lien } from '../../../helpers/relation-app';
+
+const user = (id: string) => ({
+  id, isActive: true, deletedAt: null, deactivatedAt: null, timezone: null, birthDate: null, displayName: 'X', username: 'x', avatar: null,
+  systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null,
+});
+
+type Hook = (key: string) => Promise<void>;
+
+const memCache = (beforeSetnx: { current: Hook }) => {
+  const m = new Map<string, string>();
+  return {
+    store: m,
+    get: async (k: string) => m.get(k) ?? null,
+    set: async (k: string, v: string) => { m.set(k, v); },
+    setnx: async (k: string, v: string) => {
+      await beforeSetnx.current(k);
+      if (m.has(k)) return false;
+      m.set(k, v);
+      return true;
+    },
+    del: async (k: string) => { m.delete(k); },
+  };
+};
+
+type World = {
+  readonly bringBlockedAt: { at: Date | null };
+  readonly receives: { value: boolean };
+};
+
+function harness() {
+  const world: World = { bringBlockedAt: { at: null }, receives: { value: true } };
+  const emits: string[] = [];
+  const pushes: string[] = [];
+  const released: string[] = [];
+  const beforeSetnx = { current: (async () => undefined) as Hook };
+  const cache = memCache(beforeSetnx);
+  const deps: BringDeps = {
+    prisma: {
+      user: { findUnique: async (a: { where: { id: string } }) => user(a.where.id), findFirst: async () => null },
+      userRelation: { findUnique: async () => lien('CLOSE', 'CLOSE') },
+      friendRequest: { findFirst: async () => null, findMany: async () => [] },
+      relationFeatureSetting: { findUnique: async () => ({ bringBlockedAt: world.bringBlockedAt.at }) },
+      userPreferences: { findUnique: async () => ({ notification: { bringEnabled: world.receives.value } }) },
+    } as never,
+    cache,
+    recipients: memoryBringRecipients(() => NOW.getTime()),
+    quota: {
+      consume: async () => ({ remaining: 2, exceeded: false }),
+      release: async (_perDay, key) => { released.push(key); },
+    },
+    thresholds: { bring: { perDay: { FRIEND: 1, CLOSE: 3, BLOOD: 30, ATOM: null } } } as never,
+    io: { to: (room: string) => ({ emit: (ev: string) => { emits.push(`${room}:${ev}`); } }) } as never,
+    push: { sendToUser: async (p: { userId: string; data?: Record<string, unknown> }) => { pushes.push(`${p.userId}:${String(p.data?.type ?? '')}`); return []; } } as never,
+    now: () => new Date(NOW),
+    criticalAlerts: false,
+    enabled: true,
+    report: () => undefined,
+  };
+  return { deps, world, emits, pushes, released, beforeSetnx };
+}
+
+const stops = (emits: readonly string[]) => emits.filter((e) => e.endsWith('bring:stopped'));
+const rings = (emits: readonly string[]) => emits.filter((e) => e.endsWith('bring:ring'));
+const isPhase = (key: string) => key.startsWith('bring:phase:');
+
+/** L'arrêt s'exécute ENTRE le rejugement de l'envoi et sa sonnerie : la fenêtre que N4 décrit. */
+function stopJustBeforeRinging(h: ReturnType<typeof harness>, stop: () => Promise<unknown>): void {
+  let fired = false;
+  h.beforeSetnx.current = async (key) => {
+    if (!isPhase(key) || fired) return;
+    fired = true;
+    await stop();
+  };
+}
+
+describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné', () => {
+  it('le destinataire bloque le Bring pendant l’envoi : rien ne sonne, rien ne s’annonce, le décompte est rendu', async () => {
+    const h = harness();
+    stopJustBeforeRinging(h, async () => {
+      h.world.bringBlockedAt.at = new Date(NOW);
+      await stopBringsOnBlock(h.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+    });
+
+    const out = await sendBring(h.deps, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false });
+    expect(rings(h.emits)).toEqual([]);
+    expect(stops(h.emits)).toEqual([]);
+    expect(h.pushes).toEqual([]);
+    expect(h.released).toHaveLength(1);
+  });
+
+  it('l’expéditeur bloque le destinataire pendant l’envoi : le bloqué n’apprend pas qu’un Bring venait d’être tenté', async () => {
+    const h = harness();
+    stopJustBeforeRinging(h, async () => {
+      h.world.bringBlockedAt.at = new Date(NOW);
+      await stopBringsOnBlock(h.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+    });
+
+    await sendBring(h.deps, MOI, AUTRE);
+
+    expect(h.emits.filter((e) => e.startsWith(`user:${AUTRE}`))).toEqual([]);
+    expect(h.pushes.filter((p) => p.startsWith(`${AUTRE}:`))).toEqual([]);
+  });
+
+  it('la réception coupée pendant l’envoi : aucun arrêt annoncé sur les appareils du destinataire', async () => {
+    const h = harness();
+    stopJustBeforeRinging(h, async () => {
+      h.world.receives.value = false;
+      await stopBringsOnReceptionCut(h.deps, AUTRE);
+    });
+
+    const out = await sendBring(h.deps, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false });
+    expect(rings(h.emits)).toEqual([]);
+    expect(stops(h.emits)).toEqual([]);
+    expect(h.pushes).toEqual([]);
+  });
+
+  it('l’expéditeur annule avant la sonnerie : l’annulation réussit, le destinataire ne reçoit rien', async () => {
+    const h = harness();
+    let cancelled: unknown;
+    stopJustBeforeRinging(h, async () => {
+      const bringId = [...(h.deps.cache as unknown as { store: Map<string, string> }).store.keys()]
+        .find((k) => /^bring:[0-9a-f]{24}$/.test(k))?.slice('bring:'.length) ?? '';
+      cancelled = await stopBring(h.deps, MOI, bringId);
+    });
+
+    const out = await sendBring(h.deps, MOI, AUTRE);
+
+    expect(cancelled).toMatchObject({ ok: true, data: { stopped: true } });
+    expect(out).toMatchObject({ ok: false, code: 'BRING_NOT_FOUND' });
+    expect(h.emits).toEqual([]);
+    expect(h.pushes).toEqual([]);
+  });
+
+  it('un blocage APRÈS la sonnerie arrête toujours le Bring chez le destinataire, socket et push', async () => {
+    const h = harness();
+    const out = await sendBring(h.deps, MOI, AUTRE);
+    expect(out).toMatchObject({ ok: true, status: 201 });
+
+    h.world.bringBlockedAt.at = new Date(NOW);
+    await stopBringsOnBlock(h.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(stops(h.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
+    expect(h.pushes.filter((p) => p.startsWith(`${AUTRE}:`)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('un arrêt silencieux libère la paire : un nouveau Bring peut partir et sonner', async () => {
+    const h = harness();
+    stopJustBeforeRinging(h, async () => {
+      h.world.receives.value = false;
+      await stopBringsOnReceptionCut(h.deps, AUTRE);
+    });
+    await sendBring(h.deps, MOI, AUTRE);
+
+    h.world.receives.value = true;
+    h.beforeSetnx.current = async () => undefined;
+    const again = await sendBring(h.deps, MOI, AUTRE);
+
+    expect(again).toMatchObject({ ok: true, status: 201 });
+    expect(rings(h.emits)).toEqual([`user:${AUTRE}:bring:ring`]);
+  });
+});
