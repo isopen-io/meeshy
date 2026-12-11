@@ -4,9 +4,9 @@ import Foundation
 
 public struct APIAuthor: Codable, Sendable, ProfileDecorWearer {
     public let id: String
-    public let username: String?
-    public let displayName: String?
-    public let avatar: String?
+    public internal(set) var username: String?
+    public internal(set) var displayName: String?
+    public internal(set) var avatar: String?
 
     /// Présence auteur — servie UNIQUEMENT par le chemin stories du gateway
     /// (`storyAuthorSelect` : feed complet + projection tray) pour que
@@ -17,7 +17,10 @@ public struct APIAuthor: Codable, Sendable, ProfileDecorWearer {
     public let lastActiveAt: Date?
     /// Le contour d'avatar équipé (#10945), servi avec la personne. Additif et tolérant : absent
     /// (ancien serveur, aucun contour) ⇒ `nil` ; illisible ⇒ aucun contour (`avatarRing == nil`).
-    public let profileDecor: ServedProfileDecor?
+    public internal(set) var profileDecor: ServedProfileDecor?
+    /// La version de l'identité du compte (#23242). Le fil et les commentaires servis à un client qui annonce leur
+    /// capacité retirent le reste d'une personne connue (#23294) : `SurfaceIdentityHydrator` le complète.
+    public var identityVersion: String? = nil
 
     public var name: String { displayName ?? username ?? "Anonymous" }
 
@@ -108,7 +111,7 @@ public struct APIRepostOf: Codable, Sendable {
     public let audioUrl: String?
     public let moodEmoji: String?
     public let originalRepostOfId: String?
-    public let author: APIAuthor
+    public internal(set) var author: APIAuthor
     public let media: [APIPostMedia]?
     public let createdAt: Date
     public let likeCount: Int?
@@ -151,7 +154,7 @@ public struct APIPostComment: Decodable, Sendable {
     public let replyCount: Int?
     public let effectFlags: Int?
     public let createdAt: Date
-    public let author: APIAuthor
+    public internal(set) var author: APIAuthor
     public let currentUserReactions: [String]?
     /// Média unique attaché au commentaire (image/vidéo/audio). Réutilise le modèle
     /// `APIPostMedia` (mêmes champs Prisme : transcription/translations). Un commentaire
@@ -269,7 +272,7 @@ public struct APIPost: Sendable {
     /// `trackingLinks` plus bas, pour rester source-compatible avec le
     /// memberwise init déjà utilisé par les tests existants.
     public var location: SharedPlace? = nil
-    public let author: APIAuthor
+    public internal(set) var author: APIAuthor
     public let likeCount: Int?
     public let commentCount: Int?
     public let repostCount: Int?
@@ -296,8 +299,8 @@ public struct APIPost: Sendable {
     public let isPinned: Bool?
     public let isEdited: Bool?
     public let media: [APIPostMedia]?
-    public let comments: [APIPostComment]?
-    public let repostOf: APIRepostOf?
+    public internal(set) var comments: [APIPostComment]?
+    public internal(set) var repostOf: APIRepostOf?
     public let originalRepostOfId: String?
     public let isQuote: Bool?
     public let moodEmoji: String?
