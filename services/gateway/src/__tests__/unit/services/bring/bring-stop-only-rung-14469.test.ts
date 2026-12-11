@@ -188,4 +188,22 @@ describe('#14469 — un arrêt n’est notifié que pour un Bring qui a sonné',
     expect(w.of('bring:ring')).toEqual([]);
     expect(w.pushes.map((p) => p.kind).filter((k) => k === 'bring_ring' || k === 'bring')).toEqual([]);
   });
+
+  it('un second appui rend l’identifiant avant la sonnerie, l’expéditeur annule : rien ne sonne, et le destinataire n’apprend rien', async () => {
+    const w = world();
+    w.beforeSetnx.current = async (key) => {
+      if (!key.startsWith('bring:rang:')) return;
+      w.beforeSetnx.current = async () => undefined;
+      const second = await sendBring(w.deps, MOI, AUTRE);
+      if (!second.ok) throw new Error('le second appui devait rendre le même Bring');
+      expect(await stopBring(w.deps, MOI, second.data.bringId)).toMatchObject({ ok: true, status: 200 });
+    };
+
+    await sendBring(w.deps, MOI, AUTRE);
+
+    expect(w.of('bring:ring')).toEqual([]);
+    expect(w.of('bring:stopped')).toEqual([]);
+    expect(w.pushes).toEqual([]);
+    expect(w.released).toHaveLength(1);
+  });
 });

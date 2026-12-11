@@ -439,7 +439,6 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
 
 /** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
-  await deps.cache.setnx(goneKey(state.bringId), '1', WINDOW_SECONDS);
   await erase(deps, state);
 
   const stopped: BringStoppedEventData = {
@@ -456,7 +455,7 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
   const state = parseState(await deps.cache.get(stateKey(bringId)));
   if (!state || (actorId !== state.toUserId && actorId !== state.fromUserId)) return NOT_FOUND;
 
-  await settle(deps, state, actorId === state.toUserId ? 'recipient' : 'sender', 'both');
+  if (await rangBeforeTombstone(deps, state)) await settle(deps, state, actorId === state.toUserId ? 'recipient' : 'sender', 'both');
   return { ok: true, status: 200, data: { bringId, stopped: true } };
 }
 
@@ -466,9 +465,19 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
  * d'être tenté ; seul un Bring qui sonne s'arrête et se notifie.
  */
 async function halt(deps: BringDeps, state: BringState, reason: BringStopReason, blockerId: string): Promise<void> {
+  if (await rangBeforeTombstone(deps, state)) await settle(deps, state, reason, { blockerId });
+}
+
+/**
+ * L'autre moitié de la lecture en croix (#14469) : poser la pierre tombale, puis relire
+ * « a sonné ». Un Bring qui n'a pas sonné s'efface ici, sans rien notifier ; son envoi
+ * voit la pierre tombale et rend le décompte.
+ */
+async function rangBeforeTombstone(deps: BringDeps, state: BringState): Promise<boolean> {
   await deps.cache.setnx(goneKey(state.bringId), '1', WINDOW_SECONDS);
-  if ((await deps.cache.get(rangKey(state.bringId))) === null) return erase(deps, state);
-  await settle(deps, state, reason, { blockerId });
+  if ((await deps.cache.get(rangKey(state.bringId))) !== null) return true;
+  await erase(deps, state);
+  return false;
 }
 
 /**
