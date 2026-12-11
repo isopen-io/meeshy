@@ -109,13 +109,13 @@ const runners = [
     service.createMentionNotification({ mentionedUserId: RECIPIENT_ID, mentionerUserId: SENDER_USER_ID, messageId: MSG_ID, conversationId: CONV_ID, messagePreview: 'Coucou', contentDetail } as any)],
 ] as const;
 
-const PACK = { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: 'Petit coucou de la main' };
+const PACK = { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋' };
 
 describe.each(runners)('%s — un sticker par référence', (_name, run) => {
   it('dit « Sticker · alt » pour un pack, sans « Message texte »', async () => {
     const { service, sendToUser } = makeService();
     await run(service, await sticker(PACK));
-    expect(sendToUser.mock.calls[0]?.[0]?.payload?.body).toBe('Sticker · Petit coucou de la main');
+    expect(sendToUser.mock.calls[0]?.[0]?.payload?.body).toBe('Sticker · 👋');
   });
 
   it('ne dit pas l’alt d’un sticker de bibliothèque, écrit par son auteur', async () => {
@@ -136,10 +136,15 @@ describe.each(runners)('%s — un sticker par référence', (_name, run) => {
 });
 
 describe('le détail d’un sticker par référence', () => {
-  it('un emoji dit son glyphe, un média de fournisseur son titre', async () => {
+  it('un emoji dit son glyphe', async () => {
     expect((await sticker({ kind: 'emoji', key: '1f44b' })).sticker).toEqual(expect.objectContaining({ kind: 'emoji', alt: '👋' }));
-    expect((await sticker({ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat-danse', title: 'Chat qui danse', width: 200, height: 200 })).sticker)
-      .toEqual({ emoji: null, kind: 'provider', alt: 'Chat qui danse' });
+  });
+
+  it("aucun TEXTE d'utilisateur ne part (#14309) : ni le titre libre d'un fournisseur, ni l'alt texte d'un pack", async () => {
+    expect((await sticker({ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat-danse', title: 'Rendez-vous 22h derrière la gare', width: 200, height: 200 })).sticker)
+      .toEqual({ emoji: null, kind: 'provider' });
+    expect((await sticker({ kind: 'pack', pack: 'communaute', rev: 1, key: 'k', alt: 'Rendez-vous 22h' })).sticker)
+      .toEqual({ emoji: null, kind: 'pack' });
   });
 
   it('un sticker hérité garde son détail d’avant, sans genre ni alt', async () => {

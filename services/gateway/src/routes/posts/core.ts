@@ -466,7 +466,8 @@ export function registerCoreRoutes(
         });
       }
 
-      if (!replayed) await canvasStickers.record(post.id);
+      // La scène voyage aussi dans le réel compagnon : ses lecteurs citent le sticker au nom de SA publication.
+      if (!replayed) await Promise.all([post.id, companionReel?.id].filter((id): id is string => !!id).map((id) => canvasStickers.record(id)));
       if (replayed) {
         return sendSuccess(reply, await servePublishedPost({
           post: post as unknown as Record<string, unknown>,

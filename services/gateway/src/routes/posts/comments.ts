@@ -261,7 +261,8 @@ export function registerCommentRoutes(
       // #23142 — une référence de sticker se prouve par la porte des messages, avant toute écriture.
       const stickerAdmission = await admitCommentSticker(() => productionStickerRefAdmissionDeps(prisma), {
         sticker: parsed.data.sticker, content: parsed.data.content, commenterId: authContext.registeredUser.id,
-        hasMedia: (parsed.data.attachmentIds?.length ?? 0) > 0, lang: parsed.data.originalLanguage,
+        carriesOtherContent: (parsed.data.attachmentIds?.length ?? 0) > 0 || parsed.data.location != null || parsed.data.quotedPostMedia != null,
+        lang: parsed.data.originalLanguage,
       });
       if (stickerAdmission.kind === 'refused') return sendBadRequest(reply, stickerAdmission.message, { code: stickerAdmission.code });
       const written = commentStickerWrite(stickerAdmission, parsed.data);
@@ -346,7 +347,7 @@ export function registerCommentRoutes(
       if (replayed) {
         return sendSuccess(reply, commentCite, {
           statusCode: 201,
-          meta: { mentionedUsers: parsed.data.content ? await resolveMentionedUsers(prisma, [parsed.data.content]) : [] },
+          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content]) : [] },
         });
       }
 
@@ -453,8 +454,8 @@ export function registerCommentRoutes(
         post,
       }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: comment game facts failed', { err }));
 
-      const newCommentMentionedUsers = parsed.data.content
-        ? await resolveMentionedUsers(prisma, [parsed.data.content])
+      const newCommentMentionedUsers = written.content
+        ? await resolveMentionedUsers(prisma, [written.content])
         : [];
 
       return sendSuccess(reply, commentCite, { statusCode: 201, meta: { mentionedUsers: newCommentMentionedUsers } });
@@ -594,6 +595,7 @@ export function registerCommentRoutes(
         return sendBadRequest(reply, 'A text comment cannot be edited to blank', { code: 'EMPTY_CONTENT' });
       }
       if (error instanceof Error && error.message === 'COMMENTS_DISABLED') return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
+      if (error instanceof Error && error.message === 'STICKER_CONTENT_NOT_EDITABLE') return sendBadRequest(reply, 'A sticker comment text cannot be edited', { code: 'STICKER_CONTENT_NOT_EDITABLE' });
       enhancedLogger.error('[PATCH /posts/:postId/comments/:commentId]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
     }

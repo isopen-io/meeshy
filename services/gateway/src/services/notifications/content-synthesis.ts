@@ -165,7 +165,7 @@ export function contentSynthesis(lang: string, params: {
   const bareText = withoutUrl(withoutUrl(params.text ?? '', params.detail?.invite?.url), params.detail?.link?.url);
   return [
     // Le texte d'un sticker par référence est celui du sticker (#23142) : il ne compte pour aucun mot.
-    params.detail?.sticker?.kind ? '' : textSynthesis(lang, bareText),
+    params.detail?.sticker?.kind && params.detail.sticker.kind !== 'emoji' ? '' : textSynthesis(lang, bareText),
     detailLabel(table, params.detail),
     params.detail?.sticker ? '' : attachmentsSynthesis(lang, params.attachments),
   ].filter((part) => part !== '').join(BODY_SEPARATOR);

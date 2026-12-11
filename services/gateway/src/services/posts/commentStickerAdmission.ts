@@ -2,8 +2,8 @@
  * Le STICKER D'UN COMMENTAIRE (#23142, G4b) : une référence de pack, de bibliothèque ou de fournisseur
  * passe par la MÊME porte que celle d'un message (`admitStickerRef`), et rien d'autre.
  *
- * - Le commentaire porte UNE référence et aucun média joint : posée à côté d'une pièce, l'ancien lecteur
- *   dessinerait la pièce et le nouveau la référence.
+ * - Le commentaire porte UNE référence, et rien à côté (ni média joint, ni lieu, ni média cité) : posée à
+ *   côté d'une pièce, l'ancien lecteur dessinerait la pièce et le nouveau la référence.
  * - Le texte du commentaire est composé par l'admission, dans la langue du commentateur ; ce que le client
  *   avait posé dans `content` n'atteint pas la base, comme pour un message.
  * - Un sticker de bibliothèque est cité par le COMMENTAIRE : la citation se range après l'écriture, avec
@@ -27,8 +27,8 @@ export type CommentStickerAdmissionInput = {
   readonly sticker: unknown;
   readonly content: string;
   readonly commenterId: string;
-  /** Le commentaire joint-il un média ? */
-  readonly hasMedia: boolean;
+  /** Le commentaire porte-t-il autre chose : un média joint, un lieu, un média cité ? */
+  readonly carriesOtherContent: boolean;
   /** La langue déclarée du commentaire, celle où son texte se compose. */
   readonly lang?: string;
 };
@@ -58,7 +58,7 @@ export async function admitCommentSticker(
 ): Promise<CommentStickerAdmission> {
   const refKind = stickerReferenceKind(input.sticker);
   if (refKind === null || refKind === 'emoji') return { kind: 'unchanged' };
-  if (input.hasMedia) return refused(STICKER_REF_REFUSALS.malformed);
+  if (input.carriesOtherContent) return refused(STICKER_REF_REFUSALS.malformed);
 
   const admission = await admitStickerRef(deps(), {
     sticker: input.sticker,

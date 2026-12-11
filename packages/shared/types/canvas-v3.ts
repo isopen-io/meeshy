@@ -105,7 +105,8 @@ export const ObjectV3Schema = z.object({
  * restent lisibles. Le mouvement appartient à l'objet, jamais à la référence.
  */
 function stickerRefIssues(kind: string, payload: Record<string, unknown>): string[] {
-  if (payload['ref'] === undefined) return [];
+  // `null` vaut absent, comme pour un message : un client qui sérialise ses nuls ne perd pas sa scène.
+  if (payload['ref'] === undefined || payload['ref'] === null) return [];
   if (kind !== 'sticker') return [`STICKER_REF_ON_NON_STICKER:${kind}`];
   return readStickerRef(payload['ref']) === null ? ['STICKER_REF_MALFORMED'] : [];
 }

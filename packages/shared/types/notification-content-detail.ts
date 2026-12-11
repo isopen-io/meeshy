@@ -33,9 +33,9 @@ export type NotificationContentDetail = {
     /** Le genre de la référence d'un sticker par référence (#23142) ; absent pour un sticker hérité. */
     readonly kind?: 'pack' | 'user' | 'emoji' | 'provider';
     /**
-     * Ce que le sticker MONTRE, quand ce texte n'est pas de l'auteur (#14309) : l'`alt` du manifeste d'un
-     * pack, le glyphe d'un emoji, le titre d'un média de fournisseur. Jamais celui d'un sticker de
-     * bibliothèque, que son auteur a écrit.
+     * Ce que le sticker MONTRE, seulement quand ce sont des emoji (#14309 : aucune bannière ne montre un
+     * texte écrit par quelqu'un) : le glyphe d'un emoji, l'`alt` emoji d'un pack. Jamais un titre de
+     * fournisseur ni l'`alt` texte d'un pack ou d'un sticker de bibliothèque.
      */
     readonly alt?: string;
   };

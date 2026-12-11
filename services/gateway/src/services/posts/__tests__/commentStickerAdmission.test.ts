@@ -55,7 +55,7 @@ const packRef = { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: 'FALSIF
 
 describe('admitCommentSticker', () => {
   it('sans référence, laisse le sticker et le texte tels quels', async () => {
-    const outcome = await admitCommentSticker(() => depsOf(), { sticker: { emoji: '🔥' }, content: 'bravo', commenterId: COMMENTER, hasMedia: false });
+    const outcome = await admitCommentSticker(() => depsOf(), { sticker: { emoji: '🔥' }, content: 'bravo', commenterId: COMMENTER, carriesOtherContent: false });
     expect(outcome).toEqual({ kind: 'unchanged' });
   });
 
@@ -64,7 +64,7 @@ describe('admitCommentSticker', () => {
       sticker: { ref: packRef },
       content: 'ce que le client a posé',
       commenterId: COMMENTER,
-      hasMedia: false,
+      carriesOtherContent: false,
       lang: 'en',
     });
     expect(outcome.kind).toBe('admitted');
@@ -80,7 +80,7 @@ describe('admitCommentSticker', () => {
       sticker: { ref: { ...packRef, key: 'inconnu' } },
       content: '',
       commenterId: COMMENTER,
-      hasMedia: false,
+      carriesOtherContent: false,
     });
     expect(outcome).toEqual(expect.objectContaining({ kind: 'refused', code: STICKER_REF_REFUSALS.unknownPackItem }));
   });
@@ -90,7 +90,7 @@ describe('admitCommentSticker', () => {
       sticker: { ref: { kind: 'user', id: PUBLIC_ID, alt: 'chat' } },
       content: '',
       commenterId: COMMENTER,
-      hasMedia: false,
+      carriesOtherContent: false,
     });
     expect(outcome.kind).toBe('admitted');
     if (outcome.kind !== 'admitted') return;
@@ -102,13 +102,13 @@ describe('admitCommentSticker', () => {
       sticker: { ref: { kind: 'user', id: PUBLIC_ID, alt: 'chat' } },
       content: '',
       commenterId: COMMENTER,
-      hasMedia: false,
+      carriesOtherContent: false,
     });
     expect(outcome).toEqual(expect.objectContaining({ kind: 'refused', code: STICKER_REF_REFUSALS.unavailableUserSticker }));
   });
 
   it('une référence posée à côté d’un média joint est refusée : UNE référence, aucune pièce', async () => {
-    const outcome = await admitCommentSticker(() => depsOf(), { sticker: { ref: packRef }, content: '', commenterId: COMMENTER, hasMedia: true });
+    const outcome = await admitCommentSticker(() => depsOf(), { sticker: { ref: packRef }, content: '', commenterId: COMMENTER, carriesOtherContent: true });
     expect(outcome).toEqual(expect.objectContaining({ kind: 'refused', code: STICKER_REF_REFUSALS.malformed }));
   });
 });

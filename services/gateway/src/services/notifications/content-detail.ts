@@ -26,7 +26,7 @@ import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 
 import { sharedPlaceFromMetadata } from '../location/sharedPlace';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
-import { emojiGlyphFromStickerKey } from '@meeshy/shared/types/sticker-ref';
+import { emojiGlyphFromStickerKey, emojiStickerKey } from '@meeshy/shared/types/sticker-ref';
 import { stickerFromMetadata } from '../stickers/messageSticker';
 import { publicMediaUrlFromEnv } from '../attachments/publicMediaUrl';
 
@@ -143,26 +143,18 @@ function storyReplyOf(storyReplyToId: string | null | undefined, metadata: unkno
 }
 
 /**
- * Le détail d'un sticker (#23142). Une référence dit son genre ; son texte servi est celui qui n'appartient
- * pas à l'auteur (#14309) : l'`alt` du manifeste d'un pack, le glyphe d'un emoji, le titre d'un média de
- * fournisseur. Celui d'un sticker de bibliothèque est écrit par son auteur : il ne part pas.
+ * Le détail d'un sticker (#23142). Une référence dit son genre. Son `alt` ne part que s'il n'est QUE des
+ * emoji (#14309 : une bannière ne montre aucun texte écrit par quelqu'un) : un titre de fournisseur, l'`alt`
+ * d'un pack communautaire ou d'un sticker de bibliothèque sont des textes d'utilisateur, ils ne partent pas.
  */
 function stickerDetailOf(sticker: MessageSticker): NonNullable<NotificationContentDetail['sticker']> {
   const ref = sticker.ref;
   const emoji = sticker.emoji ?? null;
   if (ref === undefined) return { emoji };
-  switch (ref.kind) {
-    case 'pack':
-      return { emoji, kind: 'pack', alt: ref.alt };
-    case 'emoji': {
-      const glyph = emojiGlyphFromStickerKey(ref.key);
-      return glyph === null ? { emoji, kind: 'emoji' } : { emoji, kind: 'emoji', alt: glyph };
-    }
-    case 'provider':
-      return { emoji, kind: 'provider', alt: ref.title };
-    case 'user':
-      return { emoji: null, kind: 'user' };
-  }
+  const onlyEmoji = (text: string | null): string | null => (text !== null && emojiStickerKey(text.trim()) !== null ? text.trim() : null);
+  const alt = onlyEmoji(ref.kind === 'emoji' ? emojiGlyphFromStickerKey(ref.key) : ref.kind === 'pack' ? ref.alt : null);
+  // L'emoji hérité d'une référence est son `alt` projeté (`legacyEmojiOf`) : la même règle le garde.
+  return { emoji: onlyEmoji(emoji), kind: ref.kind, ...(alt !== null ? { alt } : {}) };
 }
 
 function attachmentDetailOf(att: ContentDetailAttachment | undefined): NotificationContentDetail {
@@ -250,7 +242,7 @@ function contentBody(lang: string, text: string, detail: NotificationContentDeta
     const label = `${detail.sticker.emoji ?? '🏷'} ${notificationString(lang, 'content.sticker')}`;
     const line = detail.sticker.alt && detail.sticker.alt !== detail.sticker.emoji ? `${label} · ${detail.sticker.alt}` : label;
     // Le texte d'un sticker par référence est CELUI DU STICKER (`stickerMessageText`), pas un message de l'auteur.
-    return [detail.sticker.kind ? '' : text.trim(), line].filter(Boolean).join('\n');
+    return [detail.sticker.kind && detail.sticker.kind !== 'emoji' ? '' : text.trim(), line].filter(Boolean).join('\n');
   }
   if (detail.invite) {
     const title = detail.invite.conversationTitle;

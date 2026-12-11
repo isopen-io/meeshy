@@ -178,4 +178,12 @@ describe('#23142 — un commentaire-sticker par référence', () => {
     expect(mockAddComment).not.toHaveBeenCalled();
     await app.close();
   });
+
+  it('une référence posée à côté d’un lieu est REFUSÉE', async () => {
+    const app = await buildApp(buildPrisma());
+    const res = await send(app, { sticker: { ref: PACK_REF }, location: { latitude: 48.85, longitude: 2.35, name: 'Paris' } });
+    expect(res.statusCode).toBe(400);
+    expect(mockAddComment).not.toHaveBeenCalled();
+    await app.close();
+  });
 });

@@ -32,4 +32,8 @@ describe("l'objet sticker d'une scène porte une référence OPTIONNELLE (#23142
   it("une référence posée sur un objet qui n'est pas un sticker est refusée", () => {
     expect(messagesOf(objectOf('text', { text: 'x', ref: { kind: 'emoji', key: '1f44b' } }))).toEqual(['STICKER_REF_ON_NON_STICKER:text']);
   });
+
+  it('`ref: null` vaut absent', () => {
+    expect(messagesOf(objectOf('sticker', { ref: null, emoji: '🔥' }))).toEqual([]);
+  });
 });

@@ -7,7 +7,7 @@ import { TrackingLinkService } from './TrackingLinkService';
 import { syncCommentTrackingLinks } from './posts/publicationTrackingLinks';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace } from './location/sharedPlace';
-import { writableMessageSticker } from './stickers/messageSticker';
+import { stickerFromMetadata, writableMessageSticker } from './stickers/messageSticker';
 import type { StickerCitationToRecord } from './stickers/stickerRefAdmission';
 import { UserStickerCitations } from './stickers/UserStickerCitations';
 import { assertCommentMediaClaimable, claimCommentMedia, transcribeCommentAudio } from './posts/commentMediaClaim';
@@ -273,7 +273,7 @@ export class PostCommentService {
   ) {
     const existing = await this.prisma.postComment.findFirst({
       where: { id: commentId, deletedAt: NOT_DELETED },
-      select: { id: true, postId: true, authorId: true, content: true },
+      select: { id: true, postId: true, authorId: true, content: true, metadata: true },
     });
     if (!existing) return null;
     if (existing.authorId !== userId) throw new Error('FORBIDDEN');
@@ -285,6 +285,9 @@ export class PostCommentService {
     // Contenu blanc : accepté SEULEMENT pour un commentaire à média (retrait
     // de légende) — un commentaire texte ne s'édite pas vers du vide (le
     // retrait passe par DELETE).
+    // #23142 — le texte d'un commentaire-sticker par référence EST celui du sticker : il ne se réécrit pas,
+    // comme celui d'un message sticker.
+    if (data.content !== undefined && stickerFromMetadata(existing.metadata)?.ref !== undefined) throw new Error('STICKER_CONTENT_NOT_EDITABLE');
     if (data.content !== undefined && data.content.trim() === '') {
       const mediaCount = await this.prisma.postMedia.count({ where: { commentId } });
       if (mediaCount === 0) throw new Error('EMPTY_CONTENT');

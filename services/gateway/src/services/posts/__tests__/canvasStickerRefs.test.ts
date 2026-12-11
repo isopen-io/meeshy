@@ -9,7 +9,7 @@ import { describe, expect, it } from '@jest/globals';
 import { MEESHY_PUBLISHER } from '@meeshy/shared/types/pack-publisher';
 import type { StickerPackItem, StickerPackRevision } from '@meeshy/shared/types/sticker-pack-revision';
 import { STICKER_REF_REFUSALS, type CitableUserSticker, type StickerRefAdmissionDeps } from '../../stickers/stickerRefAdmission';
-import { admitCanvasStickerRefs, CANVAS_STICKER_REFS_MAX } from '../canvasStickerRefs';
+import { admitCanvasStickerRefs, CANVAS_STICKER_REFS_MAX, CANVAS_USER_STICKER_REFS_MAX } from '../canvasStickerRefs';
 
 const coucou: StickerPackItem = {
   key: 'coucou',
@@ -116,7 +116,7 @@ describe('admitCanvasStickerRefs', () => {
     expect(outcome.kind).toBe('admitted');
     if (outcome.kind !== 'admitted') return;
     expect((outcome.storyEffects as { stickerObjects: Array<Record<string, unknown>> }).stickerObjects[0]).toEqual({
-      id: 's', x: 0.2, ref: { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋' },
+      id: 's', x: 0.2, ref: { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋' }, emoji: '👋',
     });
   });
 
@@ -126,5 +126,35 @@ describe('admitCanvasStickerRefs', () => {
     const outcome = await admitCanvasStickerRefs(() => deps(calls), { storyEffects: canvasOf(...objects), authorId: AUTHOR });
     expect(outcome).toEqual(expect.objectContaining({ kind: 'refused', code: STICKER_REF_REFUSALS.malformed }));
     expect(calls.revisions).toBe(0);
+  });
+
+  it('`ref: null` vaut absent, comme pour un message : la scène passe, telle quelle', async () => {
+    const canvas = canvasOf(stickerObject({ ref: null, emoji: '🔥' }));
+    expect(await admitCanvasStickerRefs(() => deps(), { storyEffects: canvas, authorId: AUTHOR })).toEqual({ kind: 'admitted', storyEffects: canvas, citations: [] });
+  });
+
+  it(`au-delà de ${CANVAS_USER_STICKER_REFS_MAX} stickers de bibliothèque distincts, refusée sans rien lire`, async () => {
+    const calls = { revisions: 0 };
+    const objects = Array.from({ length: CANVAS_USER_STICKER_REFS_MAX + 1 }, (_, i) =>
+      ({ ...stickerObject({ ref: { kind: 'user', id: i.toString(16).padStart(32, '0'), alt: 'x' } }), id: `o${i}` }));
+    const outcome = await admitCanvasStickerRefs(() => deps(calls), { storyEffects: canvasOf(...objects), authorId: AUTHOR });
+    expect(outcome).toEqual(expect.objectContaining({ kind: 'refused', code: STICKER_REF_REFUSALS.malformed }));
+  });
+
+  it('le PREMIER refus arrête tout : la référence suivante ne se lit pas', async () => {
+    const calls = { revisions: 0 };
+    const outcome = await admitCanvasStickerRefs(() => deps(calls), {
+      storyEffects: canvasOf(stickerObject({ ref: { ...PACK_REF, rev: 9 } }), { ...stickerObject({ ref: PACK_REF }), id: 'o2' }),
+      authorId: AUTHOR,
+    });
+    expect(outcome.kind).toBe('refused');
+    expect(calls.revisions).toBe(1);
+  });
+
+  it("un objet sans repli reçoit l'emoji projeté de l'alt, pour l'ancien client", async () => {
+    const outcome = await admitCanvasStickerRefs(() => deps(), { storyEffects: canvasOf(stickerObject({ ref: PACK_REF })), authorId: AUTHOR });
+    if (outcome.kind !== 'admitted') throw new Error('refusée');
+    const object = (outcome.storyEffects as ReturnType<typeof canvasOf>).scenes[0]!.objects[0] as ReturnType<typeof stickerObject>;
+    expect(object.payload.emoji).toBe('👋');
   });
 });

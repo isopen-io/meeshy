@@ -14,13 +14,14 @@
  * - Les deux formes du document sont lues : la v3 (`scenes[].objects[]` de genre `sticker`, `payload.ref`)
  *   et la v1 (`stickerObjects[].ref`), tant que l'écriture stricte n'est pas la règle
  *   (`CANVAS_V3_WRITE_STRICT`).
- * - Le nombre de références est BORNÉ avant toute lecture : un canevas en porte au plus 600 objets, et
- *   chaque référence de bibliothèque coûte une lecture.
+ * - Le nombre de références est BORNÉ avant toute lecture (60, et 10 stickers de bibliothèque distincts,
+ *   chacun coûtant la loi de lecture entière), et le premier refus arrête l'admission.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { readStickerRef, stickerRefIdentity, type StickerRef } from '@meeshy/shared/types/sticker-ref';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { STICKER_REF_REFUSAL_MESSAGES } from '../messaging/messageStickerRefSend';
+import { legacyEmojiOf } from '../stickers/messageSticker';
 import {
   admitStickerRef,
   STICKER_REF_REFUSALS,
@@ -33,6 +34,9 @@ const logger = enhancedLogger.child({ module: 'canvasStickerRefs' });
 
 /** Le plafond des références d'un même canevas. */
 export const CANVAS_STICKER_REFS_MAX = 60;
+
+/** Le plafond des stickers de BIBLIOTHÈQUE distincts d'un canevas : chacun coûte la loi de lecture entière. */
+export const CANVAS_USER_STICKER_REFS_MAX = 10;
 
 export type CanvasStickerRefAdmission =
   | { readonly kind: 'admitted'; readonly storyEffects: unknown; readonly citations: readonly StickerCitationToRecord[] }
@@ -57,12 +61,12 @@ const v3Sites = (storyEffects: Plain): RefSite[] =>
     .flatMap((scene) => (Array.isArray(scene['objects']) ? scene['objects'] : []))
     .filter((object): object is Plain => isPlain(object) && object['kind'] === 'sticker' && isPlain(object['payload']))
     .map((object) => object['payload'] as Plain)
-    .filter((payload) => payload['ref'] !== undefined)
+    .filter((payload) => payload['ref'] !== undefined && payload['ref'] !== null)
     .map((payload) => ({ carrier: payload, ref: payload['ref'] }));
 
 const v1Sites = (storyEffects: Plain): RefSite[] =>
   (Array.isArray(storyEffects['stickerObjects']) ? storyEffects['stickerObjects'] : [])
-    .filter((object): object is Plain => isPlain(object) && object['ref'] !== undefined)
+    .filter((object): object is Plain => isPlain(object) && object['ref'] !== undefined && object['ref'] !== null)
     .map((object) => ({ carrier: object, ref: object['ref'] }));
 
 type Admitted = { readonly ref: StickerRef; readonly citation: StickerCitationToRecord | null };
@@ -87,7 +91,11 @@ function rewrite(value: unknown, admitted: ReadonlyMap<Plain, StickerRef>): unkn
   if (!isPlain(value)) return value;
   const own = admitted.get(value);
   const copy = Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rewrite(entry, admitted)]));
-  return own === undefined ? copy : { ...copy, ref: own };
+  if (own === undefined) return copy;
+  // L'ancien client ne lit pas `ref` : il dessine l'emoji de repli, projeté de l'`alt` comme pour un message
+  // (décision § 9, `legacyEmojiOf`) quand l'objet n'en porte pas déjà un.
+  const fallback = copy['emoji'] === undefined ? legacyEmojiOf(own) : undefined;
+  return { ...copy, ref: own, ...(fallback !== undefined ? { emoji: fallback } : {}) };
 }
 
 /**
@@ -107,26 +115,31 @@ export async function admitCanvasStickerRefs(
   const read = sites.map((site) => ({ carrier: site.carrier, ref: readStickerRef(site.ref) }));
   if (read.some((site) => site.ref === null)) return refused(STICKER_REF_REFUSALS.malformed);
 
+  const userIds = new Set(read.flatMap((site) => (site.ref?.kind === 'user' ? [site.ref.id] : [])));
+  if (userIds.size > CANVAS_USER_STICKER_REFS_MAX) return refused(STICKER_REF_REFUSALS.malformed);
+
   const built = deps();
-  const byIdentity = new Map<string, Admitted | { readonly code: string }>();
+  const byIdentity = new Map<string, Admitted>();
+  // Une à une, et la PREMIÈRE refusée arrête tout : rien ne se lit ni ne se marque au-delà d'un refus.
   for (const site of read) {
     const ref = site.ref as StickerRef;
     const identity = stickerRefIdentity(ref) + JSON.stringify(ref);
-    if (!byIdentity.has(identity)) byIdentity.set(identity, await admitOne(built, ref, input.authorId, input.lang ?? 'fr'));
+    if (byIdentity.has(identity)) continue;
+    const outcome = await admitOne(built, ref, input.authorId, input.lang ?? 'fr');
+    if ('code' in outcome) return refused(outcome.code);
+    byIdentity.set(identity, outcome);
   }
   const outcomes = [...byIdentity.values()];
-  const failure = outcomes.find((outcome): outcome is { readonly code: string } => 'code' in outcome);
-  if (failure !== undefined) return refused(failure.code);
 
   const admitted = new Map<Plain, StickerRef>(
     read.map((site) => {
       const ref = site.ref as StickerRef;
-      return [site.carrier, (byIdentity.get(stickerRefIdentity(ref) + JSON.stringify(ref)) as Admitted).ref];
+      return [site.carrier, byIdentity.get(stickerRefIdentity(ref) + JSON.stringify(ref))!.ref];
     }),
   );
   const citations = [
     ...new Map(
-      (outcomes as Admitted[]).flatMap((outcome) => (outcome.citation ? [[outcome.citation.stickerId, outcome.citation] as const] : [])),
+      outcomes.flatMap((outcome) => (outcome.citation ? [[outcome.citation.stickerId, outcome.citation] as const] : [])),
     ).values(),
   ];
   return { kind: 'admitted', storyEffects: rewrite(storyEffects, admitted), citations };
