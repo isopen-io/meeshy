@@ -1,4 +1,4 @@
-# Un instrument de mesure cassé rend un ZÉRO, et un zéro ne pose aucune question
+## Un instrument de mesure cassé rend un ZÉRO, et un zéro ne pose aucune question (cycle 245, #23383)
 
 **Mesuré le 2026-12-11, cycle 245 (#23383).** Pour trouver les deux erreurs de
 typecheck qui faisaient dépasser le plafond du cliquet #6160, j'ai rejoué sa
@@ -31,7 +31,7 @@ information.
 > Un artefact périmé rend un vert qu'on ne vérifie pas ; un filtre cassé rend un
 > zéro qu'on ne vérifie pas. Même forme, même remède.
 
-## Le remède : borner la mesure par sa propre non-vacuité
+### Le remède : borner la mesure par sa propre non-vacuité
 
 C'est exactement ce que le cliquet #6160 fait, et qu'il ÉCRIT :
 
@@ -53,7 +53,7 @@ compte AVANT filtrage avec le compte après.
 echo "TOTAL=$(grep -c 'error TS' brut.txt)  NONMUTE=$(wc -l < filtre.txt)"
 ```
 
-## Et une SEPTIÈME espèce de rouge d'environnement, trouvée au même endroit
+### Et une SEPTIÈME espèce de rouge d'environnement, trouvée au même endroit
 
 Le § *Local Test Parity* du `CLAUDE.md` racine recense les rouges qui
 n'appartiennent pas au dépôt : artefacts périmés (trois lignes), binaires
@@ -80,10 +80,20 @@ famille, parce qu'il accuse l'instrument et non la mesure.
 > Et c'est la preuve que la borne de non-vacuité valait son prix : sans elle, ce
 > run aurait rendu « 0 erreur non muette ≤ 76 », VERT, pour la pire des raisons.
 
-## Les deux questions à poser
+### Les trois questions à poser
 
 1. **À une mesure qu'on vient de fabriquer** : *si mon instrument était cassé,
    rendrait-il un chiffre distinguable de celui-ci ?* Si la réponse est non, la
    mesure n'en est pas une.
 2. **À un rouge qui accuse l'instrument et non le sujet** : *combien de choses
    tournaient à côté ?*
+
+3. **À un « CI check failed » qui arrive sur une PR dont on vient de pousser** :
+   *la conclusion du RUN est-elle `cancelled` ?* Ce cycle a reçu trois faux
+   rouges de cette forme, pour avoir dispatché `ci.yml` après CHAQUE poussée —
+   exactement la faute que
+   `lessons/un-verdict-agrege-en-if-always-ne-distingue-pas-non-reussi-de-non-eu-lieu.md`
+   (cycle 230, #21538) avait déjà consignée, avec sa règle : **pousser tout, puis
+   dispatcher UNE fois.** Elle était écrite ; je ne l'ai pas récitée. C'est la
+   même leçon qu'ici d'un cran plus haut — un rouge d'instrument ressemble à un
+   rouge de sujet, dans les deux sens.
