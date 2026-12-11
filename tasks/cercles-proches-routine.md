@@ -3225,6 +3225,24 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Reste : vérifier sur le staging redéployé qu'une paire Ami neuve rend `needed: 1` (critère de fin de l'issue).
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #14469 fusionnée.
 
+## 2026-12-11 — réveil de 13 h 03 UTC : je peux être prévenu des nouveautés d'UNE personne (#19434, serveur)
+
+- Reprise : deux runs parallèles menaient #14469 (PR #23340, #23344, poussées à 13 h 07 et 13 h 10) et #22460 écrit
+  le même `bringService.ts` : cédé. Lot pris : #19434 (chaîne serveur de l'interrupteur « Notifications de ses
+  nouveautés » que l'iOS de #19433 lit déjà), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Lot : `RelationFeatureSetting.newsNotify` (tri-état, sans migration, MA ligne sur l'auteur). L'entourage de la famille
+  « publication » lit les suiveurs (bornés, APRÈS l'entourage) et les muets (sur les candidats, une panne n'envoie
+  rien) ; un suiveur est jugé par la loi au plancher Connaissance, puis par l'admission de la publication ; un auteur
+  mineur déclaré garde son cran. `GET|PUT /relations/:userId/settings` servent l'état effectif (défaut par cercle sans
+  exception, jamais le cran réel de l'auteur ; lectures uniformes #20502) et écrivent `true | false | null`.
+- Audit adversarial : M1 (borne évincée par les suiveurs), M2 (muets oubliés au-delà de la borne ou en panne), M3
+  (« bouclier des mineurs » annoncé mais absent) corrigés dans le lot ; m2 (retour au cran) aussi.
+- Suites : #23368 (web et Android), #23369 (export RGPD des préférences de réception, index), décision #23370.
+- Témoins : `nouveautes-par-personne-19434.test.ts` (18), `relation-news-notify-19434.test.ts` (13) ; 8 857 + 1 224
+  témoins voisins verts (éventails, publications, réglages, Bring). `tsc` passerelle vert. Le cliquet
+  `tsc-never-loaded-tests-ratchet` rend 78 pour 76, identique sur `dev` (b6f24344a) : rouge étranger.
+- Prochain lot : #23368, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
 ## 2026-12-11 — réveil de 13 h 03 UTC : la paire chiffrée de bout en bout a une seule définition (#18036)
 
 - Reprise : aucun réveil n'a écrit depuis le 2026-12-06 à 23 h 13 (celui du 2026-12-08 a été coupé par une erreur

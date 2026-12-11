@@ -5,6 +5,7 @@
     <string name="community_posts_empty_title">Nessun post</string>
     <string name="community_posts_failed_title">Post non disponibili</string>
     <string name="community_posts_loading">Caricamento dei post</string>
+    <string name="community_posts_offline_title">Offline</string>
     <string name="community_posts_retry">Riprova</string>
     <string name="feed_action_bookmark">Salva</string>
     <string name="feed_action_cancel">Annulla</string>
