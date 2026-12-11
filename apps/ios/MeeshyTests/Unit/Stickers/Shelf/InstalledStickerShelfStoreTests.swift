@@ -38,7 +38,7 @@ final class InstalledStickerShelfStoreTests: XCTestCase {
 
     static let vectors: URL = {
         var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<6 { url.deleteLastPathComponent() }
+        for _ in 0..<7 { url.deleteLastPathComponent() }
         return url.appendingPathComponent("packages/shared/fixtures/sticker-revision-adapters/sticker-revision-adapters.vectors.json")
     }()
 
