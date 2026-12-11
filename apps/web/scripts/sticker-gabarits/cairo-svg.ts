@@ -1,0 +1,140 @@
+/**
+ * LE SVG D'UN GABARIT, PRÊT À TOURNER (#23144, lot C3) — iOS rend chacun des
+ * deux cents gabarits CoreGraphics en PDF VECTORIEL (`StickerTemplateExport`,
+ * MeeshyUITests) ; `pdftocairo -svg` en fait un SVG ; ce module le met dans la
+ * forme que lit le tournage des films (`../sticker-lottie/film.ts`).
+ *
+ * Trois écarts entre ce qu'écrit cairo et ce que lit l'exportateur :
+ *
+ *   - la TOILE : cairo garde la page du PDF (en points, pas forcément carrée) ;
+ *     le film se pose sur le carré de 512 du sticker gardé, celui des zones de
+ *     texte (`STICKER_PACK_LIMITS.canvas`). Le dessin est mis à l'échelle et
+ *     centré dans ce carré, sans jamais être rogné ;
+ *   - le DÉGRADÉ DÉCOUPÉ : CoreGraphics peint un dégradé dans une découpe
+ *     (`clip()` puis `drawLinearGradient`) ; cairo l'écrit comme un rectangle
+ *     peint du dégradé, dans un ou plusieurs groupes `clip-path`. L'exportateur
+ *     ne sait pas découper : ce rectangle reprend la forme de sa découpe, ce
+ *     qui est exact tant que le rectangle couvre la découpe, ce que cairo
+ *     garantit (il écrit le rectangle d'emprise de la découpe) ;
+ *   - la DÉCOUPE DE PAGE : un rectangle qui couvre toute la toile ne découpe
+ *     rien, il disparaît.
+ *
+ * Une découpe qu'on ne sait pas rendre (deux formes non rectangulaires en
+ * intersection, une découpe autour d'autre chose qu'un dégradé) reste dans le
+ * document et se déclare dans `lossy` : le juge de parité tranche, et un film
+ * faux n'est pas écrit.
+ */
+import { parsePathData } from '../sticker-lottie/geometry';
+import { parseSvg, serializeSvg, type SvgNode } from './svg-tree';
+
+export const GABARIT_CANVAS = 512;
+
+export type NormalizedGabarit = { readonly svg: string; readonly lossy: readonly string[] };
+
+type Clip = { readonly d: string; readonly rule: string; readonly transform: string | undefined };
+
+const clipIdOf = (value: string | undefined): string | undefined => value?.match(/url\(#([^)]+)\)/)?.[1];
+
+/** Les quatre coins d'un rectangle droit, ou nul : la forme d'une découpe de page ou d'emprise. */
+function rectangleOf(d: string): { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null {
+  const shapes = parsePathData(d).filter((shape) => shape.vertices.length > 1);
+  const [only] = shapes;
+  if (shapes.length !== 1 || only === undefined) return null;
+  const curved = [...only.inTangents, ...only.outTangents].some(([x, y]) => x !== 0 || y !== 0);
+  const corners = only.vertices.filter((point, index, all) => index === 0 || point[0] !== all[index - 1]?.[0] || point[1] !== all[index - 1]?.[1]);
+  const distinct = corners.filter((point, index) => index < corners.length - 1 || point[0] !== corners[0]?.[0] || point[1] !== corners[0]?.[1]);
+  if (curved || distinct.length !== 4) return null;
+  const xs = [...new Set(distinct.map(([x]) => x))];
+  const ys = [...new Set(distinct.map(([, y]) => y))];
+  if (xs.length !== 2 || ys.length !== 2) return null;
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+function clipsOf(defs: readonly SvgNode[]): ReadonlyMap<string, Clip | null> {
+  const all = defs.flatMap((node) => node.children).filter((node) => node.name === 'clipPath');
+  return new Map(
+    all.map((clip) => {
+      const [path, ...rest] = clip.children;
+      const single = path !== undefined && rest.length === 0 && path.name === 'path' && path.children.length === 0;
+      return [clip.attrs['id'] ?? '', single ? { d: path.attrs['d'] ?? '', rule: path.attrs['clip-rule'] ?? 'nonzero', transform: path.attrs['transform'] } : null];
+    }),
+  );
+}
+
+type Page = { readonly width: number; readonly height: number };
+
+const coversPage = (clip: Clip, page: Page): boolean => {
+  if (clip.transform !== undefined) return false;
+  const box = rectangleOf(clip.d);
+  return box !== null && box.x0 <= 0 && box.y0 <= 0 && box.x1 >= page.width && box.y1 >= page.height;
+};
+
+const withoutClip = (node: SvgNode): SvgNode => ({ ...node, attrs: Object.fromEntries(Object.entries(node.attrs).filter(([key]) => key !== 'clip-path')) });
+
+type Context = { readonly clips: ReadonlyMap<string, Clip | null>; readonly page: Page; readonly lossy: Set<string> };
+
+/** Le dégradé peint au fond d'une chaîne de groupes découpés à un seul enfant, et les découpes traversées. */
+function clippedGradient(node: SvgNode, context: Context): { readonly leaf: SvgNode; readonly clips: readonly Clip[] } | null {
+  const chain: Clip[] = [];
+  let at: SvgNode = node;
+  while (at.name === 'g') {
+    const keys = Object.keys(at.attrs);
+    const clip = context.clips.get(clipIdOf(at.attrs['clip-path']) ?? '');
+    const [child, ...rest] = at.children;
+    if (keys.length !== 1 || keys[0] !== 'clip-path' || clip == null || child === undefined || rest.length > 0) return null;
+    chain.push(clip);
+    at = child;
+  }
+  const painted = at.name === 'path' && /^url\(#/.test(at.attrs['fill'] ?? '') && at.attrs['transform'] === undefined && at.attrs['stroke'] === undefined;
+  return painted && chain.length > 0 ? { leaf: at, clips: chain } : null;
+}
+
+function collapse(node: SvgNode, context: Context): SvgNode {
+  const found = clippedGradient(node, context);
+  if (found === null) return node;
+  const shaped = found.clips.filter((clip) => !(clip.transform === undefined && rectangleOf(clip.d) !== null));
+  if (shaped.length > 1) context.lossy.add('clip-path (intersection)');
+  const clip = shaped[shaped.length - 1] ?? (found.clips[found.clips.length - 1] as Clip);
+  const attrs = Object.fromEntries(Object.entries(found.leaf.attrs).filter(([key]) => key !== 'd' && key !== 'fill-rule'));
+  return { name: 'path', attrs: { ...attrs, 'fill-rule': clip.rule, d: clip.d, ...(clip.transform === undefined ? {} : { transform: clip.transform }) }, children: [] };
+}
+
+/** La chaîne de découpes se lit ENTIÈRE, depuis son groupe le plus extérieur, avant toute réécriture de ses enfants. */
+function rewrite(node: SvgNode, context: Context): SvgNode {
+  const id = clipIdOf(node.attrs['clip-path']);
+  const collapsed = id === undefined ? node : collapse(node, context);
+  if (collapsed !== node) return collapsed;
+  const rebuilt = { ...node, children: node.children.map((child) => rewrite(child, context)) };
+  if (id === undefined) return rebuilt;
+  const clip = context.clips.get(id);
+  if (clip != null && coversPage(clip, context.page)) return withoutClip(rebuilt);
+  context.lossy.add('clip-path');
+  return rebuilt;
+}
+
+function pageOf(root: SvgNode): Page {
+  const [, , width = Number.NaN, height = Number.NaN] = (root.attrs['viewBox'] ?? '').split(/[\s,]+/).map(Number);
+  if (!(width > 0 && height > 0)) throw new Error(`boîte de vue illisible : « ${root.attrs['viewBox'] ?? ''} »`);
+  return { width, height };
+}
+
+const round = (value: number): number => Math.round(value * 10000) / 10000;
+
+/** Le SVG de cairo, sur la toile carrée de 512, ses dégradés découpés rendus à leur forme. */
+export function normalizeCairoSvg(source: string): NormalizedGabarit {
+  const root = parseSvg(source);
+  const page = pageOf(root);
+  const defs = root.children.filter((node) => node.name === 'defs');
+  const context: Context = { clips: clipsOf(defs), page, lossy: new Set() };
+  const body = root.children.filter((node) => node.name !== 'defs').map((node) => rewrite(node, context));
+  const scale = GABARIT_CANVAS / Math.max(page.width, page.height);
+  const dx = (GABARIT_CANVAS - page.width * scale) / 2;
+  const dy = (GABARIT_CANVAS - page.height * scale) / 2;
+  const art: SvgNode = { name: 'g', attrs: { transform: `translate(${round(dx)} ${round(dy)}) scale(${round(scale)})` }, children: body };
+  const svg: SvgNode = {
+    name: 'svg',
+    attrs: { xmlns: 'http://www.w3.org/2000/svg', 'xmlns:xlink': 'http://www.w3.org/1999/xlink', width: String(GABARIT_CANVAS), height: String(GABARIT_CANVAS), viewBox: `0 0 ${GABARIT_CANVAS} ${GABARIT_CANVAS}` },
+    children: [...defs, art],
+  };
+  return { svg: serializeSvg(svg), lossy: [...context.lossy].sort() };
+}
