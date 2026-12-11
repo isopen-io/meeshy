@@ -40,6 +40,17 @@ jest.mock('../../../../services/CacheStore', () => ({
       cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
       return true;
     },
+    swapStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
+    advanceStrict: async (key: string, from: string, to: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (!hit || hit.expiresAt <= Date.now() || hit.value !== from) return false;
+      cache.set(key, { value: to, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
     del: async (key: string) => { cache.delete(key); },
   }),
 }));

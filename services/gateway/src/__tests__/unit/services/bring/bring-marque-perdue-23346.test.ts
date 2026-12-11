@@ -29,6 +29,8 @@ const memCache = () => {
     setStrict: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     setnxStrict: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
+    swapStrict: async (k: string, v: string) => { const old = m.get(k) ?? null; m.set(k, v); return old; },
+    advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
   };
 };
@@ -163,14 +165,46 @@ describe('#23346 — la paire se réclame et se relit sur Redis seul', () => {
 
   it('une marque « a sonné » qu’on n’a pas pu écrire ⇒ aucune sonnerie, décompte rendu', async () => {
     const { deps, emits, released, cache } = world();
-    const failing = { ...cache, setStrict: async (k: string, v: string) => {
-      if (k.startsWith('bring:phase:') && v === 'sonne') throw new Error('redis');
-      await cache.setStrict(k, v);
-    } };
+    const failing = { ...cache, advanceStrict: async () => { throw new Error('redis'); } };
     await expect(sendBring({ ...deps, cache: failing }, MOI, AUTRE)).rejects.toThrow('redis');
 
     expect(emits).toEqual([]);
     expect(released).toHaveLength(1);
     expect(cache.store.size).toBe(0);
+  });
+});
+
+describe('#23346 — l’arrêt ne dépend ni d’un effacement ni d’une lecture qui retombent sur la mémoire', () => {
+  it('un effacement de la paire perdu en route pendant l’envoi ⇒ l’arrêt muet empêche toute sonnerie', async () => {
+    const { deps, emits, cache } = world();
+    const stuck = {
+      ...cache,
+      del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
+      setStrict: async (k: string, v: string) => {
+        if (k.startsWith('bring:rang:')) await stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+        await cache.setStrict(k, v);
+      },
+    };
+    await sendBring({ ...deps, cache: stuck }, MOI, AUTRE);
+
+    expect(emits.filter((e) => e.endsWith('bring:ring'))).toEqual([]);
+  });
+
+  it('une paire illisible sur Redis à l’arrêt ⇒ l’arrêt échoue bruyamment, il ne conclut pas « aucun Bring »', async () => {
+    const { deps, cache } = world();
+    await sendBring(deps, MOI, AUTRE);
+    const mute = { ...cache, get: async () => null, getStrict: async () => { throw new Error('redis'); } };
+
+    await expect(stopBringsOnBlock({ ...deps, cache: mute }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' })).rejects.toThrow('redis');
+  });
+
+  it('une phase illisible à l’arrêt ⇒ l’arrêt est notifié', async () => {
+    const { deps, emits, cache } = world();
+    await sendBring(deps, MOI, AUTRE);
+    emits.length = 0;
+    const mute = { ...cache, swapStrict: async () => { throw new Error('redis'); } };
+    await stopBringsOnBlock({ ...deps, cache: mute }, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+
+    expect(emits).toContain(`user:${AUTRE}:bring:stopped`);
   });
 });

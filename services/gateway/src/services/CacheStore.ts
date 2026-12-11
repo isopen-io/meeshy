@@ -39,6 +39,16 @@ export type CacheStore = {
    * mémoire n'est posée. Sans Redis configuré, la mémoire fait foi (un seul processus).
    */
   setnxStrict(key: string, value: string, ttlSeconds: number): Promise<boolean>;
+  /**
+   * Pose `value` et rend l'ANCIENNE valeur d'un seul geste (`SET … GET`, #23346) : deux écrivains concurrents ne
+   * lisent jamais la même ancienne valeur. LÈVE quand Redis est configuré et n'a pas répondu ; aucune copie mémoire.
+   */
+  swapStrict(key: string, value: string, ttlSeconds: number): Promise<string | null>;
+  /**
+   * Fait passer la clé de `from` à `to` si et seulement si elle vaut `from` (#23346) : vrai si le passage a eu lieu.
+   * Atomique sur Redis ; LÈVE quand Redis est configuré et n'a pas répondu ; aucune copie mémoire.
+   */
+  advanceStrict(key: string, from: string, to: string, ttlSeconds: number): Promise<boolean>;
   expire(key: string, seconds: number): Promise<boolean>;
   publish(channel: string, message: string): Promise<number>;
   info(section?: string): Promise<string>;
@@ -46,6 +56,8 @@ export type CacheStore = {
   close(): Promise<void>;
   getNativeClient(): Redis | null;
 };
+
+const ADVANCE_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) return 1 end return 0";
 
 const REDIS_RECONNECT_STEP_MS = 250;
 const REDIS_RECONNECT_CAP_MS = 5000;
@@ -342,6 +354,33 @@ export class RedisCacheStore implements CacheStore {
       `${key} not claimed`,
     );
     return result === 'OK';
+  }
+
+  async swapStrict(key: string, value: string, ttlSeconds: number): Promise<string | null> {
+    if (!this.redis) {
+      const previous = this.getMemory(key);
+      this.setMemory(key, value, { ttlSeconds, lock: false });
+      return previous;
+    }
+    return this.viaRedis(
+      this.redis,
+      (client) => client.call('SET', key, value, 'EX', String(ttlSeconds), 'GET') as Promise<string | null>,
+      `${key} not swapped`,
+    );
+  }
+
+  async advanceStrict(key: string, from: string, to: string, ttlSeconds: number): Promise<boolean> {
+    if (!this.redis) {
+      if (this.getMemory(key) !== from) return false;
+      this.setMemory(key, to, { ttlSeconds, lock: false });
+      return true;
+    }
+    const moved = await this.viaRedis(
+      this.redis,
+      (client) => client.eval(ADVANCE_LUA, 1, key, from, to, String(ttlSeconds)) as Promise<number>,
+      `${key} not advanced`,
+    );
+    return moved === 1;
   }
 
   async expire(key: string, seconds: number): Promise<boolean> {
