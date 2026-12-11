@@ -813,3 +813,67 @@ describe('recordContentCapture — combien de captures, combien de temps (#18830
     expect(JSON.stringify(h.created)).not.toContain('4242');
   });
 });
+
+describe('recordContentCapture — le budget d’une déclaration REJOUÉE (#23402)', () => {
+  const KEY = captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV });
+
+  it('cinq rejeux de la MÊME capture ne ferment pas l’annonce de la capture suivante', async () => {
+    const h = harness();
+
+    expect(await h.capture([TIMED], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED],
+    });
+    expect(h.created).toHaveLength(1);
+
+    for (let i = 0; i < SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.maxRequests - 1; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await h.capture([TIMED], { captureId: 'shot-0000001' })).toEqual({
+        kind: 'recorded',
+        noticedMessageIds: [TIMED],
+      });
+    }
+    expect(h.created).toHaveLength(1);
+    expect(h.updates).toHaveLength(0);
+
+    const next = await h.capture([AFTER_READ], { captureId: 'shot-0000002' });
+    expect(next).toEqual({ kind: 'recorded', noticedMessageIds: [AFTER_READ] });
+    expect(h.created).toHaveLength(2);
+  });
+
+  it('ne rend RIEN à une déclaration qui n’annonce rien — sonder le juge reste payant', async () => {
+    const h = harness();
+
+    for (let i = 0; i < SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.maxRequests; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await h.capture([OWN], { captureId: `shot-${String(i).padStart(8, '0')}` })).toEqual({
+        kind: 'recorded',
+        noticedMessageIds: [],
+      });
+    }
+
+    expect(await h.capture([TIMED], { captureId: 'shot-0000099' })).toEqual({ kind: 'rate-limited' });
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('ne rend rien au-delà de l’allocation de rejeu, et la dégradation redevient l’état d’avant', async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+
+    const allowance = SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY.maxRequests;
+    for (let i = 0; i < allowance; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.capture([TIMED], { captureId: 'shot-0000001' });
+      // eslint-disable-next-line no-await-in-loop
+      await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    }
+
+    // L'allocation est épuisée : le rejeu suivant paie, comme avant le lot.
+    const spent = await h.limiter.spend(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    expect(spent.allowed).toBe(true);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    const after = await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    expect(after.count).toBe(1);
+  });
+});

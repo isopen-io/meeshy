@@ -1,0 +1,143 @@
+/**
+ * LE BUDGET D'UNE DÉCLARATION DE CAPTURE, DÉPENSÉ ICI ET RENDU QUAND L'AVIS
+ * ÉTAIT DÉJÀ ÉCRIT (#23402).
+ *
+ * ## Le défaut
+ *
+ * `recordContentCapture` débite `SOCKET_RATE_LIMITS.MESSAGE_CAPTURE` AVANT la
+ * garde de déduplication `dedup.setnx(onceKey, …)` qui vit dans `noticeOne`.
+ * Une déclaration rejouée au même `captureId`, pour les mêmes messages et la
+ * même sorte, rend `already-noticed` — rien n'est écrit, rien n'est diffusé —
+ * et le jeton restait consommé.
+ *
+ * C'est la forme de #21945 (l'envoi) et de #22036 (les quatre réactions), posée
+ * à la question que ces deux lots laissent ouverte : *quel autre budget du
+ * temps réel est débité au-dessus d'une garde qui rend l'écriture inutile ?*
+ *
+ * **Le fichier portait déjà le bon ordre une fonction plus bas** : son SECOND
+ * budget, `MESSAGE_CAPTURE_NOTICES_HOURLY`, est vérifié APRÈS le `setnx`. Un
+ * seul des deux budgets du fichier était mal placé — et c'est le plus serré.
+ *
+ * ## Sévérité — plus HAUTE que #21945, et il faut le dire
+ *
+ * Les deux lots précédents étaient des imprécisions de budget. Celui-ci perd
+ * une annonce de confidentialité, pour deux raisons qui se composent.
+ *
+ * **Le rejeu est PRESCRIT par le contrat client, sur les deux clients qui
+ * l'implémentent.** `ContentCaptureService.sendContentCapture` (iOS) tente le
+ * socket puis se replie sur REST quand il est « absent ou muet », et son
+ * doc-comment l'écrit : « Le même `captureId` voyage sur les deux : la
+ * passerelle dédoublonne, un repli après une échéance ne crée rien de plus. »
+ * C'était vrai de l'AVIS et faux du BUDGET — un socket qui a atteint le serveur
+ * mais dont l'ack s'est perdu avait déjà débité, et le repli débitait une
+ * seconde fois. `ContentCaptureReporter.kt` (Android) porte le même contrat.
+ *
+ * **Et le seau est le plus SERRÉ de la famille : 6 par minute**, par acteur et
+ * par conversation — contre 20/min pour `MESSAGE_SEND` et 30/min pour les
+ * réactions. Trois captures sur un réseau instable épuisaient la minute.
+ *
+ * Un budget épuisé rend `rate-limited`, donc **l'avis n'est pas écrit** — et cet
+ * avis est la seule chose qui apprend à la victime que son contenu éphémère ou à
+ * vue unique a été capturé (décision porteur du 2026-10-07, #9617). Le capteur
+ * n'avait rien à faire pour l'obtenir : le repli du client le produisait seul.
+ *
+ * ## Le discriminant du rendu est CONSERVATEUR, par décision
+ *
+ * Rendu seulement si la déclaration n'a produit QUE des `already-noticed`, et au
+ * moins un : ni `written`, ni `tallied`, ni `not-written`, ni `budget-spent`.
+ *
+ * Une déclaration dont les messages sont simplement **non annonçables** — le
+ * sien, pas lu, hors de la fenêtre d'affichage, loi de sortie muette — ne se
+ * rend PAS, bien qu'elle n'écrive rien non plus. C'est la différence entre un
+ * REJEU (le client redit ce que le serveur a déjà absorbé) et un SONDAGE (le
+ * client apprend ce que le juge pense d'un message). Rendre le second ferait du
+ * juge une lecture gratuite : on fermerait un défaut de budget en ouvrant une
+ * surface d'énumération sur ce qui est éphémère et sur ce qui a été lu.
+ *
+ * ## Pourquoi le rendu est BORNÉ
+ *
+ * Même raison que ses deux aînés : un rendu INCONDITIONNEL ferait d'un no-op une
+ * suite de lectures gratuite et sans plafond. `MESSAGE_CAPTURE_REPLAY` la borne,
+ * et au-delà un rejeu paie comme toute déclaration.
+ *
+ * Deux propriétés qui le rendent livrable :
+ *
+ * - **la dégradation est MONOTONE** — allocation épuisée ⇒ le comportement
+ *   redevient exactement celui d'avant ce lot ;
+ * - **l'allocation décide du RENDU, jamais de ce qui est SERVI** — aucun refus
+ *   neuf, aucun code client à lire, aucune moitié cliente à livrer.
+ *
+ * ## Ce que ce module ne rend PAS
+ *
+ * - **Le jeton d'une déclaration REFUSÉE** — non-participant, conversation
+ *   close, budget déjà plein. Un geste refusé coûte une unité partout dans le
+ *   dépôt (#20795) : la structure l'interdit plutôt que de le recommander, le
+ *   refus rendant un budget dont `rendre` est un no-op.
+ * - **Le jeton d'une fenêtre qui a ROULÉ**, ni celui que la grappe n'a pas
+ *   compté — `SocketRateLimiter.giveBack` prend le DÉBIT, pas sa seule fenêtre
+ *   (`clusterCounted`, #21946).
+ */
+import type { RateLimitConfig, RateLimitSpend } from '../../utils/socket-rate-limiter.js';
+
+/**
+ * La part du limiteur que ce module emploie — un PORT, pas la classe, comme
+ * `ReactionBudgetLimiter` : le module est pur et ses témoins tournent contre le
+ * vrai limiteur, mais rien ne doit dépendre du magasin.
+ */
+export type CaptureBudgetLimiter = {
+  spend(key: string, config: RateLimitConfig): Promise<RateLimitSpend>;
+  giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
+};
+
+export type UndoableCaptureBudget = {
+  /** `false` ⇒ la déclaration est refusée ; l'appelant compose SON refus. */
+  readonly allowed: boolean;
+  /**
+   * Rend le jeton de CE débit — à appeler quand, et seulement quand, la
+   * déclaration n'a produit que des `already-noticed`. Idempotent : un second
+   * appel ne rendrait pas le débit d'une autre déclaration.
+   */
+  rendre(): Promise<void>;
+};
+
+/** Un débit ne se rend qu'UNE fois (même garde que `spendReactionBudget`). */
+const once = (give: () => Promise<void>): (() => Promise<void>) => {
+  let given: Promise<void> | null = null;
+  return () => (given ??= give());
+};
+
+const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
+
+/**
+ * Dépense le seau d'une déclaration de capture, et rend de quoi le RENDRE si
+ * l'avis était déjà écrit.
+ *
+ * `actorKey` est l'identité sous laquelle le seau compte — la MÊME que le
+ * service passait à `checkLimit` (`captureRateLimitKey`, par acteur ET par
+ * conversation), parce qu'un rendu adressé à une autre clé créditerait le seau
+ * de quelqu'un d'autre. Ce module ne la compose pas, il la reçoit.
+ */
+export async function spendCaptureDeclarationBudget(input: {
+  readonly limiter: CaptureBudgetLimiter;
+  readonly actorKey: string;
+  readonly budget: RateLimitConfig;
+  readonly replayAllowance: RateLimitConfig;
+}): Promise<UndoableCaptureBudget> {
+  const { limiter, actorKey, budget, replayAllowance } = input;
+
+  const spent = await limiter.spend(actorKey, budget);
+
+  if (!spent.allowed) {
+    return { allowed: false, rendre: NOTHING_TO_GIVE_BACK };
+  }
+
+  return {
+    allowed: true,
+    rendre: once(async () => {
+      const allowance = await limiter.spend(actorKey, replayAllowance);
+      if (!allowance.allowed) return;
+
+      await limiter.giveBack(actorKey, budget, spent);
+    }),
+  };
+}
