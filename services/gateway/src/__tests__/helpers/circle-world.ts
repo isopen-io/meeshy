@@ -64,6 +64,9 @@ export type World = {
   readonly silent?: readonly string[];
   readonly previousCommenters?: readonly string[];
   readonly post?: Readonly<Record<string, unknown>>;
+  /** Les exceptions par personne (#19434) : lecteur → auteur → `newsNotify`. */
+  readonly newsNotify?: Readonly<Record<string, Readonly<Record<string, boolean>>>>;
+  readonly newsNotifyDown?: boolean;
 };
 
 export const COMMUNAUTE_PAR_DEFAUT = { 'c-1': [AUTEUR, CO_MEMBRE] };
@@ -155,6 +158,15 @@ export function monde(world: World = {}) {
     },
     postComment: { findMany: async () => (world.previousCommenters ?? []).map((authorId) => ({ authorId })) },
     postReaction: { findMany: async () => [] },
+    relationFeatureSetting: {
+      findMany: async (args: { where: Record<string, unknown>; take?: number }) => {
+        if (world.newsNotifyDown) throw new Error('mongo down');
+        const rows = Object.entries(world.newsNotify ?? {}).flatMap(([ownerId, byAuthor]) =>
+          Object.entries(byAuthor).map(([otherId, newsNotify]) => ({ ownerId, otherId, newsNotify }))
+        );
+        return rows.filter((row) => matchesMongoWhere(row, args.where)).slice(0, args.take);
+      },
+    },
   };
 
   const createNotification = jest.fn(async (_params: { userId: string; type: string }) => null);
