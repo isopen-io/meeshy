@@ -190,17 +190,13 @@ const legacyIdentitiesResponseSchema = {
 } as const;
 
 /** Les dépendances de production : les versions servies (registre puis base) et la bibliothèque du PROPRIÉTAIRE. */
-const productionLegacyIdentities = (fastify: FastifyInstance): LegacyStickerIdentityDeps => ({
+const productionLegacyIdentities = (fastify: FastifyInstance, library: StickerLibrary): LegacyStickerIdentityDeps => ({
   revisions: layeredStickerPackRevisions({
     shelf: startupPackIndex(),
     official: startupStickerPackRevisions(),
     community: communityStickerPackRevisions({ prisma: fastify.prisma }),
   }),
-  findOwnedSticker: (ownerId, rowId) =>
-    fastify.prisma.userSticker.findFirst({
-      where: { id: rowId, userId: ownerId, deletedAt: null, moderationHiddenAt: null },
-      select: { publicId: true, description: true },
-    }),
+  findOwnedStickers: (ownerId, rowIds) => library.ownedByRowIds(ownerId, rowIds),
 });
 
 const grantedResponseSchema = {
@@ -408,7 +404,7 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
         return sendBadRequest(reply, `At most ${LEGACY_IDENTITY_BATCH_MAX} identities`, { code: 'VALIDATION_ERROR' });
       }
       try {
-        legacyIdentities ??= productionLegacyIdentities(fastify);
+        legacyIdentities ??= productionLegacyIdentities(fastify, library);
         const { refs, unknown } = await translateLegacyIdentityKeys(legacyIdentities, { ownerId: stickerOwnerId(request), keys });
         if (unknown > 0) fastify.log.info({ requested: keys.length, unknown }, 'legacy sticker identities not translated');
         reply.header('Cache-Control', 'private, no-store');

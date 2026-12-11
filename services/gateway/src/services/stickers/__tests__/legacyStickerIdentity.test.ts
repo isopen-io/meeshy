@@ -15,7 +15,6 @@ import {
   translateLegacyIdentityKeys,
   translateLegacyStickerIdentity,
   type LegacyStickerIdentityDeps,
-  type OwnedLibrarySticker,
 } from '../legacyStickerIdentity';
 
 const item = (key: string, alt: string): StickerPackItem => ({
@@ -51,15 +50,20 @@ const CURRENT: ReadonlyMap<string, StickerPackRevisionFile> = new Map([
   ['chats-de-lea', manifest('chats-de-lea', 7, [item('ronron', '😺')])],
 ]);
 
-const depsOf = (over: { readonly owned?: OwnedLibrarySticker | null; readonly reads?: string[] } = {}): LegacyStickerIdentityDeps => ({
+type Owned = { readonly publicId: string; readonly description: string | null };
+
+const depsOf = (over: { readonly owned?: Owned | null; readonly reads?: string[]; readonly lookups?: (readonly string[])[] } = {}): LegacyStickerIdentityDeps => ({
   revisions: {
     current: async (slug) => {
       over.reads?.push(slug);
       return CURRENT.get(slug) ?? null;
     },
   },
-  findOwnedSticker: async (ownerId, rowId) =>
-    ownerId === OWNER && rowId === ROW ? (over.owned === undefined ? { publicId: PUBLIC_ID, description: 'chat qui danse' } : over.owned) : null,
+  findOwnedStickers: async (ownerId, rowIds) => {
+    over.lookups?.push(rowIds);
+    const owned = over.owned === undefined ? { publicId: PUBLIC_ID, description: 'chat qui danse' } : over.owned;
+    return new Map(ownerId === OWNER && owned !== null && rowIds.includes(ROW) ? [[ROW, owned]] : []);
+  },
 });
 
 describe('translateLegacyIdentityKeys — chaque famille héritée devient une référence à la version courante', () => {
@@ -100,10 +104,20 @@ describe('translateLegacyIdentityKeys — chaque famille héritée devient une r
     expect(unknown).toBe(1);
   });
 
-  it('une ligne pas encore rattrapée (sans identifiant opaque) rend null', async () => {
-    const { refs } = await translateLegacyIdentityKeys(depsOf({ owned: { publicId: null, description: null } }), { ownerId: OWNER, keys: [`library:${ROW}`] });
-    expect(refs).toEqual([null]);
+  it('lit les stickers de bibliothèque d’un lot en UNE fois', async () => {
+    const lookups: (readonly string[])[] = [];
+    await translateLegacyIdentityKeys(depsOf({ lookups }), { ownerId: OWNER, keys: [`library:${ROW}`, 'emoji:👋', `library:${'d'.repeat(24)}`] });
+    expect(lookups).toEqual([[ROW, 'd'.repeat(24)]]);
   });
+
+  it.each(['__proto__:x', 'constructor:x', 'toString:x', 'hasOwnProperty:x', 'valueOf:x'])(
+    'une clé nommée comme une propriété du prototype (%s) rend null, sans faire tomber le lot',
+    async (key) => {
+      const { refs, unknown } = await translateLegacyIdentityKeys(depsOf(), { ownerId: OWNER, keys: [key, 'emoji:👋'] });
+      expect(refs).toEqual([null, { kind: 'emoji', key: '1f44b' }]);
+      expect(unknown).toBe(1);
+    },
+  );
 
   it('une identité inconnue rend null, à sa place, et elle est comptée', async () => {
     const { refs, unknown } = await translateLegacyIdentityKeys(depsOf(), {

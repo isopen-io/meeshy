@@ -27,6 +27,7 @@ import {
   type StickerRef,
 } from '@meeshy/shared/types/sticker-ref';
 import legacyTable from './legacy-sticker-identities.json';
+import type { OwnedStickerIdentity } from './StickerLibrary';
 import type { StickerPackRevisionFile, StickerPackRevisions } from './StickerPackRevisions';
 
 /** Au plus autant de clés par appel : une migration se fait par lots, jamais d'un trait. */
@@ -45,13 +46,13 @@ export type LegacyStickerIdentity =
   /** L'identifiant de LIGNE d'un sticker de bibliothèque (`MessageSticker.stickerId`, ObjectId). */
   | { readonly family: 'library'; readonly stickerId: string };
 
-/** Ce que la traduction lit d'un sticker de bibliothèque possédé. */
-export type OwnedLibrarySticker = { readonly publicId: string | null; readonly description: string | null };
-
 export type LegacyStickerIdentityDeps = {
   readonly revisions: Pick<StickerPackRevisions, 'current'>;
-  /** Le sticker de LIGNE `rowId` s'il appartient à `ownerId`, vivant et non retiré ; sinon `null`. */
-  readonly findOwnedSticker: (ownerId: string, rowId: string) => Promise<OwnedLibrarySticker | null>;
+  /**
+   * Les stickers de LIGNE `rowIds` que `ownerId` garde dans sa bibliothèque, vivants et servis, en UNE lecture
+   * (`StickerLibrary.ownedByRowIds`) ; une ligne d'un autre compte n'y figure pas.
+   */
+  readonly findOwnedStickers: (ownerId: string, rowIds: readonly string[]) => Promise<ReadonlyMap<string, OwnedStickerIdentity>>;
   /** La table des anciennes identités ; la table générée par défaut. */
   readonly table?: ReadonlyMap<string, PackItemAddress>;
 };
@@ -71,20 +72,21 @@ const GENERATED_TABLE: ReadonlyMap<string, PackItemAddress> = new Map(
   ),
 );
 
-const KEY_FAMILIES: Readonly<Record<string, (value: string) => LegacyStickerIdentity | null>> = {
-  emoji: (glyph) => ({ family: 'emoji', glyph }),
-  template: (templateId) => ({ family: 'template', templateId }),
-  mee: (id) => ({ family: 'template', templateId: `mee.${id}` }),
-  catalogue: (templateId) => (templateId.startsWith('cat.') ? { family: 'template', templateId } : null),
-  library: (stickerId) => (OBJECT_ID.test(stickerId) ? { family: 'library', stickerId: stickerId.toLowerCase() } : null),
-};
+/** Une `Map`, jamais un objet littéral : une clé `__proto__:` ou `constructor:` ne remonte aucun prototype. */
+const KEY_FAMILIES: ReadonlyMap<string, (value: string) => LegacyStickerIdentity | null> = new Map([
+  ['emoji', (glyph: string): LegacyStickerIdentity | null => ({ family: 'emoji', glyph })],
+  ['template', (templateId: string): LegacyStickerIdentity | null => ({ family: 'template', templateId })],
+  ['mee', (id: string): LegacyStickerIdentity | null => ({ family: 'template', templateId: `mee.${id}` })],
+  ['catalogue', (templateId: string): LegacyStickerIdentity | null => (templateId.startsWith('cat.') ? { family: 'template', templateId } : null)],
+  ['library', (stickerId: string): LegacyStickerIdentity | null => (OBJECT_ID.test(stickerId) ? { family: 'library', stickerId: stickerId.toLowerCase() } : null)],
+]);
 
 /** Lit une clé de client (`<famille>:<valeur>`) ; `null` pour une forme inconnue. */
 export function readLegacyIdentityKey(key: unknown): LegacyStickerIdentity | null {
   if (typeof key !== 'string' || key.length === 0 || key.length > LEGACY_KEY_MAX_LENGTH) return null;
   const colon = key.indexOf(':');
   if (colon <= 0) return null;
-  const family = KEY_FAMILIES[key.slice(0, colon)];
+  const family = KEY_FAMILIES.get(key.slice(0, colon));
   const value = key.slice(colon + 1);
   return family === undefined || value.length === 0 ? null : family(value);
 }
@@ -121,21 +123,22 @@ const thirdPartyAddress = (templateId: string): PackItemAddress | null => {
 const templateAddress = (table: ReadonlyMap<string, PackItemAddress>, templateId: string): PackItemAddress | null =>
   table.get(templateId) ?? (templateId.startsWith('pack.') ? thirdPartyAddress(templateId) : null);
 
-async function libraryRef(deps: LegacyStickerIdentityDeps, ownerId: string | null, stickerId: string): Promise<StickerRef | null> {
-  if (ownerId === null) return null;
-  const owned = await deps.findOwnedSticker(ownerId, stickerId);
-  if (owned === null || owned.publicId === null) return null;
-  const alt = owned.description !== null && isFilledStickerText(owned.description, STICKER_REF_LIMITS.maxAltLength)
-    ? owned.description
+type OwnedStickers = ReadonlyMap<string, OwnedStickerIdentity>;
+
+const libraryRef = (owned: OwnedStickers, stickerId: string): StickerRef | null => {
+  const sticker = owned.get(stickerId);
+  if (sticker === undefined) return null;
+  const alt = sticker.description !== null && isFilledStickerText(sticker.description, STICKER_REF_LIMITS.maxAltLength)
+    ? sticker.description
     : LIBRARY_STICKER_FALLBACK_ALT;
-  return { kind: 'user', id: owned.publicId, alt };
-}
+  return { kind: 'user', id: sticker.publicId, alt };
+};
 
 async function translateWith(
   deps: LegacyStickerIdentityDeps,
   current: CurrentRevisions,
+  owned: OwnedStickers,
   identity: LegacyStickerIdentity,
-  ownerId: string | null,
 ): Promise<StickerRef | null> {
   switch (identity.family) {
     case 'emoji': {
@@ -147,20 +150,30 @@ async function translateWith(
       return address === null ? null : packRefAt(current, address);
     }
     case 'library':
-      return libraryRef(deps, ownerId, identity.stickerId);
+      return libraryRef(owned, identity.stickerId);
   }
 }
+
+/** Les stickers de bibliothèque que nomme un lot, lus en UNE fois, pour leur propriétaire seulement. */
+const ownedStickersOf = async (
+  deps: LegacyStickerIdentityDeps,
+  ownerId: string | null,
+  identities: readonly (LegacyStickerIdentity | null)[],
+): Promise<OwnedStickers> => {
+  const rowIds = identities.flatMap((identity) => (identity?.family === 'library' ? [identity.stickerId] : []));
+  return ownerId === null || rowIds.length === 0 ? new Map() : deps.findOwnedStickers(ownerId, rowIds);
+};
 
 /**
  * Traduit UNE identité héritée en référence, à la version courante. `ownerId` : le compte qui la
  * demande — seul le propriétaire d'un sticker de bibliothèque le retrouve.
  */
-export function translateLegacyStickerIdentity(
+export async function translateLegacyStickerIdentity(
   deps: LegacyStickerIdentityDeps,
   identity: LegacyStickerIdentity,
   ownerId: string | null,
 ): Promise<StickerRef | null> {
-  return translateWith(deps, memoizedCurrent(deps.revisions), identity, ownerId);
+  return translateWith(deps, memoizedCurrent(deps.revisions), await ownedStickersOf(deps, ownerId, [identity]), identity);
 }
 
 export type LegacyIdentitiesTranslation = {
@@ -176,11 +189,8 @@ export async function translateLegacyIdentityKeys(
   input: { readonly ownerId: string | null; readonly keys: readonly unknown[] },
 ): Promise<LegacyIdentitiesTranslation> {
   const current = memoizedCurrent(deps.revisions);
-  const refs = await Promise.all(
-    input.keys.map(async (key) => {
-      const identity = readLegacyIdentityKey(key);
-      return identity === null ? null : translateWith(deps, current, identity, input.ownerId);
-    }),
-  );
+  const identities = input.keys.map(readLegacyIdentityKey);
+  const owned = await ownedStickersOf(deps, input.ownerId, identities);
+  const refs = await Promise.all(identities.map((identity) => (identity === null ? null : translateWith(deps, current, owned, identity))));
   return { refs, unknown: refs.filter((ref) => ref === null).length };
 }

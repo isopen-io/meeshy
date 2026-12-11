@@ -41,7 +41,8 @@ const legacyIdentities: LegacyStickerIdentityDeps = {
           }
         : null,
   },
-  findOwnedSticker: async (ownerId, rowId) => (ownerId === ALICE && rowId === ROW ? { publicId: PUBLIC_ID, description: null } : null),
+  findOwnedStickers: async (ownerId, rowIds) =>
+    new Map(ownerId === ALICE && rowIds.includes(ROW) ? [[ROW, { publicId: PUBLIC_ID, description: null }]] : []),
 };
 
 async function buildApp() {
