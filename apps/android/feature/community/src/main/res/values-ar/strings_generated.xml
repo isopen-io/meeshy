@@ -39,6 +39,7 @@
     <string name="community_detail_leave_label">مغادرة المجتمع</string>
     <string name="community_detail_menu_leave">مغادرة</string>
     <string name="community_detail_menu_settings">الإعدادات</string>
+    <string name="community_invite_failed">فشلت الدعوة. حاول مرة أخرى.</string>
     <string name="community_invite_throttled">عدد كبير جدًا من الإضافات حاليًا. حاول لاحقًا.</string>
     <string name="community_join_link_paused">الانضمام عبر هذا الرابط متوقف.</string>
     <string name="community_leave_confirm_keeps_conversations">تبقى محادثاتك في هذا المجتمع في قائمتك.</string>

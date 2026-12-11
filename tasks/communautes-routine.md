@@ -1514,3 +1514,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 13:01 UTC (reprise automatique)
+
+- Début du run : aucune PR de la routine ouverte (#22467 fusionnée le 2026-12-07). Un run parallèle a déclaré #22346 à 13:03 (PR #23334) : cédé. `node scripts/ci/lot-libre.mjs 22347` : libre.
+- Lot : #22347, Android seul (sous-issue de la matrice #22345). Un échec d'invitation se disait par un toast générique « Action impossible » qui s'efface.
+- Mise en œuvre : `CommunityInviteUiState.notice` (`CommunityInviteNotice` : `Throttled` · `Failed`, miroir de l'enum iOS du même nom) vit dans l'état du VM ; il paraît sous la recherche (`InviteNoticeRow`, `liveRegion = Polite` pour TalkBack, apparition animée), reste pendant qu'on cherche et s'efface à la prochaine invitation réussie, comme iOS. Les effets ne portent plus que l'haptique.
+- Chaînes : `community.invite.failed` adoptée d'iOS (« L’invitation a échoué. Réessayez. », sept langues) ; le plafond reprend `community_invite_throttled`. `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts.
+- Témoins : `CommunityInviteViewModelTest` (+2, 3 enrichis). Preuve par `android.yml` (pas de compilateur Android en conteneur).

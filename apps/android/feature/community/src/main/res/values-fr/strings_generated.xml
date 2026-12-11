@@ -39,6 +39,7 @@
     <string name="community_detail_leave_label">Quitter la communauté</string>
     <string name="community_detail_menu_leave">Quitter</string>
     <string name="community_detail_menu_settings">Réglages</string>
+    <string name="community_invite_failed">L’invitation a échoué. Réessayez.</string>
     <string name="community_invite_throttled">Trop d’ajouts pour l’instant. Réessayez plus tard.</string>
     <string name="community_join_link_paused">Les arrivées par ce lien sont suspendues.</string>
     <string name="community_leave_confirm_keeps_conversations">Vos conversations de cette communauté restent dans votre liste.</string>

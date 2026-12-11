@@ -39,6 +39,7 @@
     <string name="community_detail_leave_label">Salir de la comunidad</string>
     <string name="community_detail_menu_leave">Salir</string>
     <string name="community_detail_menu_settings">Ajustes</string>
+    <string name="community_invite_failed">La invitación falló. Inténtalo de nuevo.</string>
     <string name="community_invite_throttled">Demasiadas incorporaciones por ahora. Inténtalo más tarde.</string>
     <string name="community_join_link_paused">Las entradas por este enlace están suspendidas.</string>
     <string name="community_leave_confirm_keeps_conversations">Tus conversaciones de esta comunidad siguen en tu lista.</string>

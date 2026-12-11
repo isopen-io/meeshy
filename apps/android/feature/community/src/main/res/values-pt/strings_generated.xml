@@ -39,6 +39,7 @@
     <string name="community_detail_leave_label">Sair da comunidade</string>
     <string name="community_detail_menu_leave">Sair</string>
     <string name="community_detail_menu_settings">Configurações</string>
+    <string name="community_invite_failed">O convite falhou. Tente novamente.</string>
     <string name="community_invite_throttled">Muitas adições por agora. Tente mais tarde.</string>
     <string name="community_join_link_paused">As entradas por este link estão suspensas.</string>
     <string name="community_leave_confirm_keeps_conversations">Suas conversas desta comunidade continuam na sua lista.</string>

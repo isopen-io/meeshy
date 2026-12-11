@@ -39,6 +39,7 @@
     <string name="community_detail_leave_label">Community verlassen</string>
     <string name="community_detail_menu_leave">Verlassen</string>
     <string name="community_detail_menu_settings">Einstellungen</string>
+    <string name="community_invite_failed">Die Einladung ist fehlgeschlagen. Versuche es erneut.</string>
     <string name="community_invite_throttled">Gerade zu viele Hinzufügungen. Versuche es später erneut.</string>
     <string name="community_join_link_paused">Beitritte über diesen Link sind ausgesetzt.</string>
     <string name="community_leave_confirm_keeps_conversations">Ihre Unterhaltungen dieser Community bleiben in Ihrer Liste.</string>

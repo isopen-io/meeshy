@@ -1,6 +1,11 @@
 package me.meeshy.app.community
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,13 +33,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,13 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.feature.community.R
 import me.meeshy.sdk.net.api.UserSearchResult
 import me.meeshy.sdk.theme.DynamicColorGenerator
-import me.meeshy.ui.component.FeedbackKind
-import me.meeshy.ui.component.FeedbackToastHost
-import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.ui.component.rememberPresence
@@ -69,19 +72,11 @@ fun CommunityInviteScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptics = rememberMeeshyHaptics()
-    val toasts = remember { MutableSharedFlow<FeedbackToastRequest>(extraBufferCapacity = 1) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 CommunityInviteEffect.Invited -> haptics.success()
-                CommunityInviteEffect.Failed -> {
-                    haptics.error()
-                    toasts.emit(FeedbackToastRequest(R.string.community_action_failed, FeedbackKind.Error))
-                }
-                CommunityInviteEffect.Throttled -> {
-                    haptics.error()
-                    toasts.emit(FeedbackToastRequest(R.string.community_invite_throttled, FeedbackKind.Error))
-                }
+                CommunityInviteEffect.Failed, CommunityInviteEffect.Throttled -> haptics.error()
             }
         }
     }
@@ -107,6 +102,13 @@ fun CommunityInviteScreen(
                 Box(Modifier.weight(1f)) {
                     PlainField(state.query, viewModel::onQuery, stringResource(R.string.community_invite_search_placeholder), ImeAction.Search)
                 }
+            }
+            AnimatedVisibility(
+                visible = state.notice != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                state.notice?.let { InviteNoticeRow(it) }
             }
             AnimatedContent(
                 targetState = if (state.isSearching) 0 else if (state.showsNoResults) 1 else 2,
@@ -152,7 +154,26 @@ fun CommunityInviteScreen(
                 }
             }
         }
-        FeedbackToastHost(toasts = toasts, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+}
+
+/** La phrase d'une invitation refusée, sous la recherche (iOS `CommunityInviteNoticeRow`) : annoncée par TalkBack, jamais en toast qui s'efface. */
+@Composable
+private fun InviteNoticeRow(notice: CommunityInviteNotice) {
+    val text = stringResource(
+        when (notice) {
+            CommunityInviteNotice.Throttled -> R.string.community_invite_throttled
+            CommunityInviteNotice.Failed -> R.string.community_invite_failed
+        },
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(MeeshyIcons.ErrorFilled, null, tint = MeeshyPalette.Warning, modifier = Modifier.size(18.dp))
+        Text(text, Modifier.weight(1f), fontSize = 15.sp, color = MeeshyTheme.tokens.textSecondary)
     }
 }
 
