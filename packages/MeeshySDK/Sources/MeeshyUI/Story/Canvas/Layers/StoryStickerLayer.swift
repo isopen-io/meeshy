@@ -14,7 +14,8 @@ public final class StoryStickerLayer: CALayer {
     // défaut) → double-free `pointer being freed was not allocated` (abrt)
     // au démontage hors d'une tâche (test XCTest synchrone, vue démontée).
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
-    nonisolated deinit {}
+    // Une lecture de référence en vol meurt avec la couche (#23147).
+    nonisolated deinit { currentLoadTask?.cancel() }
     public private(set) nonisolated(unsafe) var sticker: StorySticker?
 
     /// Chargeur du bitmap d'un sticker IMAGE publié — le même shim que celui de
@@ -103,9 +104,7 @@ public final class StoryStickerLayer: CALayer {
                           imageCache: ImageCacheReader? = nil,
                           resolver: (@Sendable (String) -> URL?)? = nil, readerLanguages: [String] = []) {
         self.sticker = sticker
-        currentLoadTask?.cancel()
-        currentLoadTask = nil
-        animatedFrames = nil
+        let keepsReferenceLoad = prepareLoad(for: sticker, prism: readerLanguages)
         // Règle partagée avec le composite et l'export — voir
         // `CanvasGeometry.stickerFontSize`, qui les faisait diverger.
         let renderedSide = CanvasGeometry.stickerFontSize(baseSize: sticker.baseSize, scale: sticker.scale,
@@ -117,10 +116,8 @@ public final class StoryStickerLayer: CALayer {
         //
         // Un gabarit INCONNU (publié par une version plus récente) retombe sur
         // la branche emoji ci-dessous, qui sert `wireEmoji` : le lecteur voit
-        // « 🕐 » plutôt qu'un trou. Une RÉFÉRENCE (#23147) passe avant tout : `beginReference`.
-        if let ref = sticker.ref {
-            beginReference(ref, of: sticker, side: renderedSide, prism: readerLanguages, imageCache, resolver)
-        } else if sticker.kind == .template,
+        // « 🕐 » plutôt qu'un trou.
+        if sticker.kind == .template,
            let (image, taille) = StickerTemplateRenderer.image(
                templateID: sticker.templateId,
                slots: sticker.slots,
@@ -149,6 +146,9 @@ public final class StoryStickerLayer: CALayer {
             contents = bitmap
             contentsGravity = .resizeAspect
             bounds = CGRect(x: 0, y: 0, width: renderedSide, height: renderedSide)
+        } else if let ref = Self.drawnReference(of: sticker) {
+            beginReference(ref, of: sticker, side: renderedSide, prism: readerLanguages,
+                           oneShot: imageCache is ComposerImageCacheReader, keepsLoad: keepsReferenceLoad)
         } else {
             // `wireEmoji` et non `emoji` : un sticker gabarit posé sans emoji,
             // ou dont le gabarit est inconnu, doit quand même peindre quelque
@@ -304,70 +304,67 @@ public final class StoryStickerLayer: CALayer {
         ref.emojiAlt ?? sticker.wireEmoji
     }
 
-    /// **Un sticker par sa RÉFÉRENCE (#23147)** : son emoji de repli tient la place, puis ce que la référence
-    /// dessine se pose — lu par le même chargeur que `StickerRefView`, appareil d'abord, réseau ensuite. Ce qui ne
-    /// se dessine pas sur une couche (repli, média de fournisseur) rend la main à l'image publiée de l'objet,
-    /// comme pour une scène d'avant la référence.
+    /// **La référence que la couche dessine (#23147)** — seulement pour un objet SANS image publiée : une image
+    /// publiée reste servie par les chemins d'hier (synchrones pour l'export, la couverture et la miniature), et
+    /// elle porte déjà les textes des zones que l'auteur a vus.
+    nonisolated static func drawnReference(of sticker: StorySticker) -> StickerReference? {
+        sticker.postMediaId.isEmpty ? sticker.ref : nil
+    }
+
+    /// Le nom, dans le stockage clé-valeur de la couche, de la référence dont la lecture est en vol.
+    private static let referenceLoadKeyName = "meeshy.sticker.referenceLoad"
+
+    /// Annule le chargement précédent — sauf la lecture EN VOL de la même référence : une couche reconfigurée à
+    /// chaque image d'un geste ne la relance pas. `true` quand cette lecture est gardée.
+    @MainActor
+    private func prepareLoad(for sticker: StorySticker, prism: [String]) -> Bool {
+        let key = Self.drawnReference(of: sticker).map { StickerRefStill.key($0, prism: prism) }
+        let keeps = key != nil && currentLoadTask != nil && value(forKey: Self.referenceLoadKeyName) as? String == key
+        if !keeps {
+            currentLoadTask?.cancel()
+            currentLoadTask = nil
+            setValue(nil, forKey: Self.referenceLoadKeyName)
+        }
+        animatedFrames = nil
+        return keeps
+    }
+
+    /// **Un sticker par sa RÉFÉRENCE (#23147)** : l'image déjà fabriquée se pose aussitôt ; sinon l'emoji de repli
+    /// tient la place et la référence se lit par le même chargeur que `StickerRefView` — une seule fois, `self`
+    /// capturé faiblement. Un rendu EN UN COUP (export, couverture, instantané) ne lance aucune tâche : il garde le
+    /// repli, comme le ferait un actif pas encore sur l'appareil.
     @MainActor
     private func beginReference(_ ref: StickerReference,
                                 of sticker: StorySticker,
                                 side: CGFloat,
                                 prism: [String],
-                                _ imageCache: ImageCacheReader?,
-                                _ resolver: (@Sendable (String) -> URL?)?,
+                                oneShot: Bool,
+                                keepsLoad: Bool,
                                 loader: any StickerRefLoading = StickerRefLoader.shared) {
         bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let key = StickerRefStill.key(ref, prism: prism)
+        if let still = StickerRefStill.remembered(key) {
+            stampBitmap(still)
+            return
+        }
         if let cg = StoryStickerRasterizer.shared.cgImage(for: Self.referencePlaceholder(ref, sticker: sticker), size: side) {
             contents = cg
         }
-        currentLoadTask = Task { @MainActor in
-            guard !Task.isCancelled else { return }
+        guard !oneShot, !keepsLoad else { return }
+        setValue(key, forKey: Self.referenceLoadKeyName)
+        currentLoadTask = Task { @MainActor [weak self] in
             let artwork = await loader.artwork(for: ref, prism: prism)
-            guard !Task.isCancelled else { return }
-            guard await self.stampReference(artwork, side: side), !Task.isCancelled else {
-                guard !Task.isCancelled else { return }
-                self.startLoadingBitmap(for: sticker, imageCache: imageCache, resolver: resolver)
-                return
-            }
+            guard !Task.isCancelled, let still = await StickerRefStill.still(of: artwork) else { return }
+            StickerRefStill.remember(still, for: key)
+            guard !Task.isCancelled, let self else { return }
+            self.stampBitmap(still)
         }
     }
 
-    /// Pose sur la couche ce qu'une référence dessine. `false` : rien à poser.
-    @MainActor
-    private func stampReference(_ artwork: StickerRefArtwork, side: CGFloat) async -> Bool {
-        switch artwork {
-        case .glyph(let glyph):
-            guard let cg = StoryStickerRasterizer.shared.cgImage(for: glyph, size: side) else { return false }
-            stampBitmap(cg)
-            return true
-        case .image(let data):
-            return stampImageData(data)
-        case .pack(let pack):
-            switch pack.format {
-            case .webp:
-                return stampImageData(pack.data)
-            case .lottie:
-                guard let url = await StickerFilmFile.url(for: pack.data, sha256: pack.sha256),
-                      let film = await MeeStickerCatalog.film(at: url, maxPixelSize: decodePixelBudget),
-                      !Task.isCancelled else { return false }
-                stampAnimated(film.decoded)
-                return true
-            }
-        case .provider, .unavailable:
-            return false
-        }
-    }
-
-    /// Une image de sticker : animée si ses octets animent, sa première image sinon.
-    @MainActor
-    private func stampImageData(_ data: Data) -> Bool {
-        if let animated = AnimatedImageDecoder.decode(data, maxPixelSize: decodePixelBudget) {
-            stampAnimated(animated)
-            return true
-        }
-        guard let image = CanvasImageOrientation.displayCGImage(UIImage(data: data)) else { return false }
-        stampBitmap(image)
-        return true
+    /// Retirée de la scène, la couche abandonne sa lecture en vol.
+    public override nonisolated func removeFromSuperlayer() {
+        currentLoadTask?.cancel()
+        super.removeFromSuperlayer()
     }
 
     @MainActor

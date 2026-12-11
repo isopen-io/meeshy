@@ -61,13 +61,13 @@ final class BubbleStickerReferenceTests: XCTestCase {
                        "un sticker de bibliothèque servi par sa seule référence se dessine, il n'est pas absent")
     }
 
-    func test_emojiReference_rendersByReference() {
-        let content = build(makeMessage(sticker: .emoji("🎉")))
+    /// La forme RÉELLE d'un sticker emoji envoyé par iOS : `MessageSticker.emoji(_:)` pose une référence emoji.
+    /// Il garde le glyphe d'hier (118 pt, boîte de 80) : sa taille et son mouvement ne changent pas.
+    func test_emojiReference_keepsTheLegacyGlyph() {
+        let content = build(makeMessage(sticker: MessageSticker.emoji("🎉")))
 
-        guard case .reference(.emoji(let emoji))? = source(content.sticker) else {
-            return XCTFail("un emoji par référence se rend par sa référence, obtenu \(String(describing: source(content.sticker)))")
-        }
-        XCTAssertEqual(emoji.glyph, "🎉")
+        XCTAssertNotNil(content.sticker?.ref, "la forme réelle porte bien une référence emoji")
+        XCTAssertEqual(source(content.sticker), .emoji("🎉"))
     }
 
     func test_reference_comesFirst_evenBeforeAKnownTemplate() {
@@ -88,9 +88,8 @@ final class BubbleStickerReferenceTests: XCTestCase {
     // MARK: - L'héritage ne bouge pas
 
     func test_legacyEmojiSticker_keepsItsGlyphPath() {
-        let content = build(makeMessage(sticker: MessageSticker(emoji: "🎉")))
+        let content = build(makeMessage(sticker: MessageSticker.emoji("🎉")))
 
-        XCTAssertNil(content.sticker?.ref)
         XCTAssertEqual(source(content.sticker), .emoji("🎉"))
     }
 

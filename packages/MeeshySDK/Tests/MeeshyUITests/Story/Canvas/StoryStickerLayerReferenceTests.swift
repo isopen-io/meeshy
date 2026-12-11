@@ -1,0 +1,98 @@
+import XCTest
+import UIKit
+@testable import MeeshyUI
+@testable import MeeshySDK
+
+/// **#23147, lot I3 (relecture) — un sticker posé sur une scène et sa RÉFÉRENCE.**
+///
+/// - une image PUBLIÉE reste servie par les chemins d'hier : l'export, la couverture et la miniature la gardent,
+///   et elle porte déjà les textes des zones que l'auteur a vus ;
+/// - la référence ne prend la main que pour un objet sans image publiée ; en rendu EN UN COUP, aucune tâche ;
+/// - l'image fabriquée se garde : une couche reconfigurée à chaque image d'un geste ne relance rien ;
+/// - les textes des zones se posent sur l'image fixe par la mise en page partagée.
+@MainActor
+final class StoryStickerLayerReferenceTests: XCTestCase {
+
+    private let geometry = CanvasGeometry(renderSize: CGSize(width: 402, height: 715))
+
+    private func square(_ gray: CGFloat, side: CGFloat = 8) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            UIColor(white: gray, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        }
+    }
+
+    private func packRef() throws -> StickerReference {
+        .pack(try XCTUnwrap(PackStickerRef(pack: "mee", rev: 1, key: "carte", alt: "💌", slots: ["prenom": "Awa"])))
+    }
+
+    func test_aPublishedImage_isStillServedFirst_byTheOneShotPath() throws {
+        let published = square(0.2)
+        let sticker = StorySticker(id: "st-1", emoji: "💌", postMediaId: "pm-1", ref: try packRef())
+        let layer = StoryStickerLayer()
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2,
+                        imageCache: ComposerImageCacheReader(images: ["pm-1": published], version: 1))
+
+        XCTAssertNil(StoryStickerLayer.drawnReference(of: sticker), "une image publiée garde la main")
+        let painted = try XCTUnwrap(layer.contents)
+        XCTAssertTrue((painted as AnyObject) === published.cgImage, "l'export et la couverture gardent l'image publiée")
+        XCTAssertNil(layer._currentImageLoadTaskForTesting())
+    }
+
+    func test_aReferenceWithoutPublishedImage_inAOneShotRender_launchesNoTask() throws {
+        let sticker = StorySticker(id: "st-2", emoji: "💌", ref: try packRef())
+        let layer = StoryStickerLayer()
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2,
+                        imageCache: ComposerImageCacheReader(images: [:], version: 1))
+
+        XCTAssertNotNil(layer.contents, "le repli tient la place")
+        XCTAssertNil(layer._currentImageLoadTaskForTesting(), "un rendu en un coup ne lance aucune lecture")
+    }
+
+    func test_aRememberedStill_isPaintedAtOnce_withoutAnyTask() throws {
+        let ref = try packRef()
+        let still = try XCTUnwrap(square(0.6, side: 16).cgImage)
+        StickerRefStill.remember(still, for: StickerRefStill.key(ref, prism: ["fr"]))
+        let layer = StoryStickerLayer()
+
+        layer.configure(with: StorySticker(id: "st-3", emoji: "💌", ref: ref), geometry: geometry, mode: .play,
+                        renderScale: 2, readerLanguages: ["fr"])
+
+        let painted = try XCTUnwrap(layer.contents)
+        XCTAssertTrue((painted as AnyObject) === still)
+        XCTAssertNil(layer._currentImageLoadTaskForTesting())
+    }
+
+    func test_reconfiguringTheSameReference_keepsTheLoadInFlight() throws {
+        let ref = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🦉")))
+        let sticker = StorySticker(id: "st-4", emoji: "🦉", ref: ref)
+        let layer = StoryStickerLayer()
+
+        layer.configure(with: sticker, geometry: geometry, mode: .play, renderScale: 2, readerLanguages: ["it"])
+        let first = layer._currentImageLoadTaskForTesting()
+        var moved = sticker
+        moved.x = 0.7
+        layer.configure(with: moved, geometry: geometry, mode: .play, renderScale: 2, readerLanguages: ["it"])
+
+        XCTAssertNotNil(first)
+        XCTAssertEqual(layer._currentImageLoadTaskForTesting(), first, "un geste ne relance pas la lecture")
+        first?.cancel()
+    }
+
+    func test_zoneTexts_arePaintedOnTheStill_bySharedLayout() throws {
+        let zone = StickerPackTextZone(slot: "prenom", label: "Prénom", box: StickerTextBox(x: 64, y: 352, width: 384, height: 96),
+                                       defaultText: "Toi", maxLength: 12, maxLines: 1, minFontSize: 20, maxFontSize: 64,
+                                       color: "#1c1941", weight: .black, align: .center)
+        let text = StickerZoneText(zone: zone, text: "Awa", layout: StickerTextLayout.layout("Awa", in: zone))
+        let base = square(1, side: 512)
+
+        let withTexts = try XCTUnwrap(StickerRefStill.withZoneTexts(base, texts: [text]))
+        let bare = try XCTUnwrap(base.cgImage)
+
+        XCTAssertEqual(withTexts.width, StickerRefStill.pixelSide)
+        XCTAssertNotEqual(UIImage(cgImage: withTexts).pngData(), UIImage(cgImage: bare).pngData(),
+                          "les textes de la zone sont dessinés sur l'image fixe")
+    }
+}

@@ -27,6 +27,15 @@ final class MessageListStickerFusions {
     private(set) var revealedOnce: Set<String> = []
     /// Les lignes dont la fusion a changé depuis la dernière pose qui a redessiné.
     private(set) var pendingRows: Set<String> = []
+    /// Les manifestes de pack que citent les stickers de la fenêtre et que l'appareil GARDE (#23147) : un duo par
+    /// référence se lit dans la version qu'il cite. Lus sur le magasin local, jamais sur le réseau.
+    private(set) var revisions: [StickerPackRevision] = []
+    /// Le magasin des manifestes, remplaçable pour les témoins.
+    var revisionStore: any StickerPackRevisionStoreProviding = StickerPackRevisionStore.shared
+    /// Les versions déjà demandées au magasin : une version absente n'est pas redemandée à chaque pose.
+    private var requestedRevisions: Set<StickerPackRevisionKey> = []
+    /// Ce que l'hôte rejoue quand ce qui décide des fusions change (`follow`).
+    private var onChange: (() -> Void)?
     private var subscriptions: Set<AnyCancellable> = []
 
     /// Une `deinit` isolée au MainActor tue xctest au démontage (Swift #85663) : celle-ci ne l'est pas.
@@ -43,6 +52,7 @@ final class MessageListStickerFusions {
     ) {
         combinations = center.table.value
         revealedOnce = reveals.lifted(by: viewerId)
+        self.onChange = onChange
         subscriptions = [
             center.table
                 .dropFirst()
@@ -82,8 +92,49 @@ final class MessageListStickerFusions {
 
     /// Une préparation vient d'être refaite : les lignes dont la fusion s'est formée, défaite ou a changé
     /// rejoignent celles qui attendent d'être redessinées.
-    func note(from old: [String: StickerFusionPlacement.Fusion], to new: [String: StickerFusionPlacement.Fusion]) {
+    /// `citedBy` : la fenêtre posée — les versions de pack qu'elle cite et qui manquent encore se lisent sur le
+    /// magasin local, puis la pose se rejoue si l'une d'elles y était.
+    func note(from old: [String: StickerFusionPlacement.Fusion], to new: [String: StickerFusionPlacement.Fusion],
+              citedBy records: [MessageRecord] = []) {
         pendingRows.formUnion(StickerFusionPlacement.changedRows(from: old, to: new))
+        requestStoredRevisions(citedBy: records)
+    }
+
+    /// Lit sur le magasin local, hors du fil principal, les versions citées qu'on n'a pas encore demandées.
+    /// Rend la tâche, pour les témoins ; `nil` quand rien n'est à lire.
+    @discardableResult
+    func requestStoredRevisions(citedBy records: [MessageRecord]) -> Task<Void, Never>? {
+        let missing = StickerFusionPlacement.citedRevisionKeys(in: records).subtracting(requestedRevisions)
+        guard !missing.isEmpty else { return nil }
+        requestedRevisions.formUnion(missing)
+        let store = revisionStore
+        return Task { [weak self] in
+            let found = await Self.storedRevisions(missing, in: store)
+            guard let self, self.adopt(revisions: found) else { return }
+            self.onChange?()
+        }
+    }
+
+    /// Les manifestes que le magasin GARDE pour ces versions, sans réseau, dans un ordre stable.
+    nonisolated static func storedRevisions(
+        _ keys: Set<StickerPackRevisionKey>, in store: any StickerPackRevisionStoreProviding
+    ) async -> [StickerPackRevision] {
+        var found: [StickerPackRevision] = []
+        for key in keys.sorted(by: { $0.description < $1.description }) {
+            if let revision = await store.storedRevision(key) { found.append(revision) }
+        }
+        return found
+    }
+
+    /// Ajoute des manifestes lus. `true` quand l'un d'eux est neuf : il y a alors une pose à refaire.
+    @discardableResult
+    func adopt(revisions found: [StickerPackRevision]) -> Bool {
+        let fresh = found.filter { candidate in
+            !revisions.contains { $0.pack == candidate.pack && $0.rev == candidate.rev }
+        }
+        guard !fresh.isEmpty else { return false }
+        revisions += fresh
+        return true
     }
 
     /// Les items à reconfigurer, augmentés des lignes en attente. Comme tout reconfigure, seulement celles qui sont

@@ -71,8 +71,11 @@ struct BubbleSticker: View, Equatable {
     /// qui divergerait au premier ajustement.
     nonisolated enum RenderSource: Equatable {
         /// **Un sticker par sa RÉFÉRENCE** (#23147) : item de pack, sticker de
-        /// bibliothèque, emoji ou média de fournisseur, dessiné par `StickerRefView`.
-        /// Il passe avant tout autre chemin ; un message hérité n'en a pas.
+        /// bibliothèque ou média de fournisseur, dessiné par `StickerRefView`.
+        /// Il passe avant tout autre chemin ; un message hérité n'en a pas. Un
+        /// EMOJI par référence garde le glyphe d'hier (`.emoji`, 118 pt, taille
+        /// dynamique) : `MessageSticker.emoji(_:)` pose une référence sur chaque
+        /// sticker emoji envoyé, et sa taille ne change pas.
         case reference(StickerReference)
         /// Deux moitiés réunies (#22858) : le film du sticker ENTIER. Tant
         /// qu'il n'est pas sur l'appareil, les deux moitiés côte à côte.
@@ -99,7 +102,7 @@ struct BubbleSticker: View, Equatable {
             sticker: BubbleContent.Sticker,
             registryKnows: (String) -> Bool
         ) -> RenderSource {
-            if let ref = sticker.ref {
+            if let ref = drawnReference(of: sticker) {
                 return .reference(ref)
             }
             if let halves = sticker.fusion, let id = sticker.templateId,
@@ -142,6 +145,13 @@ struct BubbleSticker: View, Equatable {
                 return .picture(picture)
             }
             return .emoji(fallbackEmoji(for: sticker))
+        }
+
+        /// La référence que `StickerRefView` dessine : toute sauf un emoji, qui garde son glyphe.
+        static func drawnReference(of sticker: BubbleContent.Sticker) -> StickerReference? {
+            guard let ref = sticker.ref else { return nil }
+            if case .emoji = ref { return nil }
+            return ref
         }
 
         /// Le PNG joint, s'il a une adresse : une image sans adresse ne se charge pas.
@@ -198,7 +208,7 @@ struct BubbleSticker: View, Equatable {
     /// « nom du gabarit + valeurs des emplacements, ou l'emoji ». Deux
     /// écritures d'une règle de parole divergent au premier gabarit ajouté.
     static func accessibilityLabel(for sticker: BubbleContent.Sticker) -> String {
-        if let ref = sticker.ref {
+        if let ref = RenderSource.drawnReference(of: sticker) {
             let drawing = referenceAccessibilityLabel(ref)
             guard let signature = sticker.fusion?.signature else { return drawing }
             return "\(drawing), \(signature)"

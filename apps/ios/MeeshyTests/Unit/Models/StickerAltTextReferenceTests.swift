@@ -23,6 +23,13 @@ final class StickerAltTextReferenceTests: XCTestCase {
         XCTAssertNil(StickerAltText.describe(MessageSticker(ref: .user(ref))))
     }
 
+    /// La passerelle projette l'alt d'un sticker de bibliothèque dans l'`emoji` hérité : en mots, il ne ressort pas.
+    func test_libraryReference_doesNotFallBackToALegacyEmojiWrittenInWords() throws {
+        let ref = try XCTUnwrap(UserStickerRef(id: "0f1e2d3c4b5a69788796a5b4c3d2e1f0", alt: "mon chat"))
+        XCTAssertNil(StickerAltText.describe(MessageSticker(emoji: "mon chat", ref: .user(ref))))
+        XCTAssertEqual(StickerAltText.describe(MessageSticker(emoji: "🐱", ref: .user(ref))), "🐱")
+    }
+
     func test_legacyEmojiSticker_isUnchanged() {
         XCTAssertEqual(StickerAltText.describe(MessageSticker(emoji: "🎉")), "🎉")
     }

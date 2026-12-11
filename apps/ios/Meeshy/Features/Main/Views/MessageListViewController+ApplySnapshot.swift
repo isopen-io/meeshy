@@ -77,11 +77,11 @@ extension MessageListViewController {
 
     /// Mémoïsation par empreinte (#4944) : la préparation ne dépend que de la composition de la fenêtre, jamais d'un événement de contenu.
     func snapshotPrep() -> MessageListSnapshotPrep {
-        let (combinations, openings) = (stickerFusions.combinations, stickerFusions.openings(viewerId: currentUserId))
-        let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages, combinations: combinations, openings: openings)
+        let (combinations, openings, revisions) = (stickerFusions.combinations, stickerFusions.openings(viewerId: currentUserId), stickerFusions.revisions)
+        let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages, combinations: combinations, openings: openings, revisions: revisions)
         if let memo = lastSnapshotPrep, memo.fingerprint == fingerprint { return memo }
-        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current, combinations: combinations, openings: openings)
-        stickerFusions.note(from: lastSnapshotPrep?.fusions ?? [:], to: prep.fusions)
+        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current, combinations: combinations, openings: openings, revisions: revisions)
+        stickerFusions.note(from: lastSnapshotPrep?.fusions ?? [:], to: prep.fusions, citedBy: store.messages)
         lastSnapshotPrep = prep
         snapshotPrepBuildsForTesting += 1
         return prep

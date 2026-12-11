@@ -185,23 +185,44 @@ nonisolated enum StickerFusionPlacement {
         openedBy openings: StickerHalfOpenings
     ) -> [StickerHalf] {
         guard let facet else { return [] }
-        let halves = facet.ref.map { StickerRevisionCombinations.halves(of: $0, among: revisions) }
-            ?? combinations.halves(ofTemplateId: facet.templateId)
+        let halves = Self.citedRevisionIsKnown(facet.ref, among: revisions)
+            ? facet.ref.map { StickerRevisionCombinations.halves(of: $0, among: revisions) } ?? []
+            : combinations.halves(ofTemplateId: facet.templateId)
         guard !halves.isEmpty, openings.hasOpened(StickerHalfOpenings.Half(record: record)) else { return [] }
         return halves
     }
 
-    /// La combinaison que nomme `key` : dans la version que cite la référence de la ligne qui complète, sinon
-    /// dans la table héritée.
+    /// La combinaison que nomme `key` : dans la version que cite la référence de la ligne qui complète quand
+    /// l'appareil l'a, sinon dans la table héritée.
     private static func combination(
         forKey key: String,
         ref: StickerReference?,
         legacy combinations: StickerCombinationTable,
         revisions: [StickerPackRevision]
     ) -> StickerCombination? {
-        guard let ref else { return combinations.combination(forKey: key) }
-        guard case .pack(let pack) = ref,
-              let revision = StickerRevisionCombinations.cited(pack, among: revisions) else { return nil }
+        guard case .pack(let pack)? = ref,
+              let revision = StickerRevisionCombinations.cited(pack, among: revisions) else {
+            return combinations.combination(forKey: key)
+        }
         return StickerRevisionCombinations.combinations(of: revision).first { $0.key == key }
+    }
+
+    /// La ligne se lit-elle par le manifeste qu'elle cite ? Oui pour un emoji, un sticker de bibliothèque ou un
+    /// média (ils ne se combinent jamais) et pour un item de pack dont l'appareil a la version. Un item dont la
+    /// version manque encore retombe sur la table héritée par son `templateId`, s'il en porte un.
+    static func citedRevisionIsKnown(_ ref: StickerReference?, among revisions: [StickerPackRevision]) -> Bool {
+        switch ref {
+        case nil: return false
+        case .pack(let pack)?: return StickerRevisionCombinations.cited(pack, among: revisions) != nil
+        case .user?, .emoji?, .provider?: return true
+        }
+    }
+
+    /// Les versions de pack que citent les stickers de la fenêtre : ce que la liste demande au magasin local.
+    static func citedRevisionKeys(in records: [MessageRecord]) -> Set<StickerPackRevisionKey> {
+        Set(records.compactMap { record -> StickerPackRevisionKey? in
+            guard case .pack(let pack)? = facet(of: record)?.ref else { return nil }
+            return StickerPackRevisionKey(citedBy: pack)
+        })
     }
 }

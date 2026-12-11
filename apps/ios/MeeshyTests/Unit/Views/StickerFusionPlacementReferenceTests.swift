@@ -119,4 +119,70 @@ final class StickerFusionPlacementReferenceTests: XCTestCase {
         XCTAssertEqual(placement.fusions["m2"]?.combination, calin)
         XCTAssertNil(placement.fusions["m2"]?.fusionRef)
     }
+
+    // MARK: - La préparation de la liste (#23147, relecture)
+
+    private static func calendar() -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        return calendar
+    }
+
+    func test_snapshotPrep_fusesTwoHalvesFromTheStoredManifest() throws {
+        let records = [
+            Self.record("m1", sender: "alice", stickerJson: Self.refJSON("miaou", alt: "🐱")),
+            Self.record("m2", sender: "bob", stickerJson: Self.refJSON("miaou", alt: "🐱")),
+        ]
+        let without = MessageListSnapshotPrep(records: records, calendar: Self.calendar())
+        let with = MessageListSnapshotPrep(records: records, calendar: Self.calendar(), revisions: [try Self.revision()])
+
+        XCTAssertTrue(without.fusions.isEmpty, "sans manifeste, rien ne se réunit")
+        XCTAssertEqual(with.fusions["m2"]?.fusionRef, PackStickerRef(pack: "chats", rev: 3, key: "bonne-nuit", alt: "🌙"))
+        XCTAssertNotEqual(without.fingerprint, with.fingerprint, "un manifeste arrivé refait la préparation")
+    }
+
+    func test_aReferenceWhoseRevisionIsUnknown_fallsBackToItsLegacyTemplate() {
+        let calin = StickerCombination(key: "calin", a: "cat.animes.duo-calin-a", b: "cat.animes.duo-calin-b",
+                                       fusion: "cat.animes.duo-calin")
+        let both = { (template: String) in
+            #"{"templateId":"\#(template)","emoji":"🐱","ref":{"kind":"pack","pack":"chats","rev":9,"key":"miaou","alt":"🐱"}}"#
+        }
+        let records = [
+            Self.record("m1", sender: "alice", stickerJson: both(calin.a)),
+            Self.record("m2", sender: "bob", stickerJson: both(calin.b)),
+        ]
+        let prep = MessageListSnapshotPrep(records: records, calendar: Self.calendar(),
+                                           combinations: StickerCombinationTable([calin]), revisions: [])
+
+        XCTAssertEqual(prep.fusions["m2"]?.combination, calin)
+    }
+
+    func test_listFusions_readCitedManifestsFromTheLocalStore_once() async throws {
+        let fusions = MessageListStickerFusions()
+        let stub = StoredRevisionsStub(kept: [try Self.revision()])
+        fusions.revisionStore = stub
+        let records = [Self.record("m1", sender: "alice", stickerJson: Self.refJSON("miaou", alt: "🐱"))]
+
+        await fusions.requestStoredRevisions(citedBy: records)?.value
+
+        XCTAssertEqual(fusions.revisions.map(\.pack), ["chats"])
+        XCTAssertNil(fusions.requestStoredRevisions(citedBy: records), "une version déjà demandée ne se redemande pas")
+    }
+}
+
+/// Un magasin de manifestes LOCAL : il rend ce qu'il garde et ne télécharge jamais.
+nonisolated struct StoredRevisionsStub: StickerPackRevisionStoreProviding {
+    let kept: [StickerPackRevision]
+
+    func revision(_ key: StickerPackRevisionKey) async throws -> StickerPackRevision {
+        throw StickerStoreError.unreachable
+    }
+
+    func storedRevision(_ key: StickerPackRevisionKey) async -> StickerPackRevision? {
+        kept.first { $0.pack == key.slug && $0.rev == key.rev }
+    }
+
+    func hasRevision(_ key: StickerPackRevisionKey) async -> Bool {
+        kept.contains { $0.pack == key.slug && $0.rev == key.rev }
+    }
 }
