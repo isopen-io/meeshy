@@ -12,14 +12,10 @@ import {
 } from './webp-index';
 
 const sha = (digit: string): string => digit.repeat(64);
-const entry = (o: Partial<CatalogueWebpEntry> & Pick<CatalogueWebpEntry, 'id'>): CatalogueWebpEntry => ({
-  lang: '*',
-  sha256: sha('a'),
-  bytes: 1024,
-  frames: 12,
-  svg: sha('b'),
-  ...o,
-});
+const entry = (o: Partial<CatalogueWebpEntry> & Pick<CatalogueWebpEntry, 'id'>): CatalogueWebpEntry => {
+  const sha256 = o.sha256 ?? sha('a');
+  return { lang: '*', src: catalogueWebpAsset({ sha256 }), sha256, bytes: 1024, frames: 12, svg: sha('b'), ...o };
+};
 const index = (stickers: readonly CatalogueWebpEntry[]): CatalogueWebpIndex => ({
   version: 1,
   size: 512,
@@ -46,6 +42,20 @@ describe('l’index des WebP du catalogue — ce que lit le lot des manifestes (
 
   test('l’adresse d’une entrée est celle du magasin adressé par contenu : seize caractères de l’empreinte, puis .webp', () => {
     expect(catalogueWebpAsset(entry({ id: 'cat.fait-main.bravo', sha256: `0123456789abcdef${'f'.repeat(48)}` }))).toBe('0123456789abcdef.webp');
+  });
+
+  test('chaque entrée écrit son fichier au magasin en `src`, comme l’index des films : c’est lui qu’engage la garde des orphelins du magasin', () => {
+    const written = serializeCatalogueWebpIndex(index([entry({ id: 'cat.fait-main.bravo', sha256: `0123456789abcdef${'f'.repeat(48)}` })]));
+    const line = (written.split('\n').find((text) => text.startsWith('    {"id"')) ?? '{}').replace(/,$/, '');
+    expect(Object.keys(JSON.parse(line) as object)).toEqual(['id', 'lang', 'src', 'sha256', 'bytes', 'frames', 'svg']);
+    expect((JSON.parse(line) as CatalogueWebpEntry).src).toBe('0123456789abcdef.webp');
+  });
+
+  test('refuse un `src` qui n’est pas l’adresse de son empreinte, et une entrée qui n’en porte pas', () => {
+    expect(problemsOf(raw({ stickers: [entry({ id: 'cat.fait-main.bravo', src: 'ffffffffffffffff.webp' })] }))).toEqual(['stickers.0.src']);
+    expect(problemsOf(raw({ stickers: [entry({ id: 'cat.fait-main.bravo', src: `${'a'.repeat(16)}.lottie` })] }))).toEqual(['stickers.0.src']);
+    const { id, lang, sha256, bytes, frames, svg } = entry({ id: 'cat.fait-main.bravo' });
+    expect(problemsOf(raw({ stickers: [{ id, lang, sha256, bytes, frames, svg }] }))).toEqual(['stickers.0.src']);
   });
 
   test('refuse une empreinte qui n’est pas un SHA-256 en hexadécimal minuscule', () => {

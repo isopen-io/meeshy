@@ -5,7 +5,11 @@
  * langue où elle est dessinée (`*` pour toutes), vers l'empreinte SHA-256 et
  * le poids de son WebP. Le fichier vit au magasin adressé par contenu de la
  * passerelle, `services/gateway/assets/packs/<sha16>.webp`
- * (`catalogueWebpAsset`, la même adresse que `stickerAssetFile`).
+ * (`catalogueWebpAsset`, la même adresse que `stickerAssetFile`) ; l'entrée
+ * l'écrit en `src`, comme l'index des films (`legacy-films.json`) : c'est ce
+ * `src` qu'engage la garde des orphelins du magasin partagé
+ * (`packages/shared/__tests__/glory-frames-generated.test.ts`), et il n'est
+ * jamais autre chose que l'adresse de l'empreinte.
  *
  * L'index porte aussi ce qui permet de le JUGER : le nombre d'images de chaque
  * fichier, l'empreinte du SVG dont il sort (un dessin changé sans nouveau rendu
@@ -36,14 +40,20 @@ export const CATALOGUE_WEBP_SIZE = 512;
 const SHA256 = /^[0-9a-f]{64}$/;
 const LEGACY_ID = /^cat\.[a-z0-9-]+\.[a-z0-9-]+$/;
 
-const entrySchema = z.strictObject({
-  id: z.string().check(z.regex(LEGACY_ID)),
-  lang: z.enum([...PACK_LANGUAGES, STICKER_VARIANT_ANY_LANGUAGE]),
-  sha256: z.string().check(z.regex(SHA256)),
-  bytes: z.int().check(z.minimum(1), z.maximum(STICKER_WEBP_BOUNDS.maxAnimatedBytes)),
-  frames: z.int().check(z.minimum(1)),
-  svg: z.string().check(z.regex(SHA256)),
-});
+/** Le nom du fichier au magasin adressé par contenu de la passerelle. */
+export const catalogueWebpAsset = (entry: { readonly sha256: string }): string => stickerAssetFile({ sha256: entry.sha256, format: 'webp' });
+
+const entrySchema = z
+  .strictObject({
+    id: z.string().check(z.regex(LEGACY_ID)),
+    lang: z.enum([...PACK_LANGUAGES, STICKER_VARIANT_ANY_LANGUAGE]),
+    src: z.string(),
+    sha256: z.string().check(z.regex(SHA256)),
+    bytes: z.int().check(z.minimum(1), z.maximum(STICKER_WEBP_BOUNDS.maxAnimatedBytes)),
+    frames: z.int().check(z.minimum(1)),
+    svg: z.string().check(z.regex(SHA256)),
+  })
+  .check(z.refine((entry) => entry.src === catalogueWebpAsset(entry), { path: ['src'] }));
 
 const indexSchema = z.strictObject({
   version: z.literal(1),
@@ -88,17 +98,14 @@ export function readCatalogueWebpIndex(path: string = CATALOGUE_WEBP_INDEX_FILE)
 }
 
 export const serializeCatalogueWebpIndex = (index: CatalogueWebpIndex): string => {
-  const lines = [...index.stickers].sort(byKey).map((entry) =>
-    JSON.stringify({ id: entry.id, lang: entry.lang, sha256: entry.sha256, bytes: entry.bytes, frames: entry.frames, svg: entry.svg }),
-  );
+  const lines = [...index.stickers]
+    .sort(byKey)
+    .map((entry) => JSON.stringify({ id: entry.id, lang: entry.lang, src: entry.src, sha256: entry.sha256, bytes: entry.bytes, frames: entry.frames, svg: entry.svg }));
   const { platform, chromium, sharp, libwebp } = index.toolchain;
   const toolchain = JSON.stringify({ platform, chromium, sharp, libwebp });
   const stickers = lines.length === 0 ? '[]' : `[\n    ${lines.join(',\n    ')}\n  ]`;
   return `{\n  "version": ${index.version},\n  "size": ${index.size},\n  "toolchain": ${toolchain},\n  "count": ${index.count},\n  "stickers": ${stickers}\n}\n`;
 };
-
-/** Le nom du fichier au magasin adressé par contenu de la passerelle. */
-export const catalogueWebpAsset = (entry: Pick<CatalogueWebpEntry, 'sha256'>): string => stickerAssetFile({ sha256: entry.sha256, format: 'webp' });
 
 /** Un rendu partiel (`--only`, `--ids`) remplace les entrées qu'il a rendues et garde les autres. */
 export function mergeCatalogueWebpEntries(previous: readonly CatalogueWebpEntry[], rendered: readonly CatalogueWebpEntry[]): readonly CatalogueWebpEntry[] {

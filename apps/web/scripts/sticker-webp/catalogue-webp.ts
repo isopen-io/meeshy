@@ -170,11 +170,12 @@ const toolchain: CatalogueWebpIndex['toolchain'] = { platform: `${process.platfo
 const outcomes = await renderAll(browsers);
 await Promise.all(browsers.map((browser) => browser.close()));
 
-const entries: readonly CatalogueWebpEntry[] = outcomes.flatMap((outcome) =>
-  outcome.webp.ok
-    ? [{ id: outcome.source.id, lang: outcome.source.lang, sha256: sha256(outcome.webp.bytes), bytes: outcome.webp.bytes.byteLength, frames: outcome.webp.frames, svg: outcome.svg }]
-    : [],
-);
+const entries: readonly CatalogueWebpEntry[] = outcomes.flatMap((outcome) => {
+  if (!outcome.webp.ok) return [];
+  const digest = sha256(outcome.webp.bytes);
+  const { bytes, frames } = outcome.webp;
+  return [{ id: outcome.source.id, lang: outcome.source.lang, src: catalogueWebpAsset({ sha256: digest }), sha256: digest, bytes: bytes.byteLength, frames, svg: outcome.svg }];
+});
 
 /** Par dossier : le compte, le poids, l'animé, l'écart le plus grand et un échantillon nommé. */
 function folderReport(): readonly string[] {
