@@ -408,6 +408,52 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000,
     keyPrefix: 'socket:message:capture'
   },
+  /**
+   * #23402 — L'ALLOCATION DE REJEU D'UNE DÉCLARATION DE CAPTURE : combien de
+   * fois, par acteur et par conversation et par minute, une déclaration dont
+   * l'avis était DÉJÀ écrit peut être rendue gratuite.
+   *
+   * Même rôle que `MESSAGE_SEND_REPLAY` (#21945) et `REACTION_*_REPLAY`
+   * (#22036), et même raison de ne pas s'en passer : un rendu INCONDITIONNEL
+   * ferait d'un rejeu une suite de lectures gratuite et sans plafond.
+   *
+   * Dimensionnée sur le besoin ÉNONCÉ, et sur rien de plus : le contrat client
+   * prescrit **UN** rejeu — socket, puis repli REST au même `captureId`
+   * (`ContentCaptureService` iOS, `ContentCaptureReporter` Android). Six
+   * déclarations par minute, chacune rejouée une fois : **six**.
+   *
+   * **Le premier jet disait 18 (6 × 3) et sa justification était fausse sur
+   * deux points mesurables** — un audit adversarial les a relevés :
+   *
+   * 1. elle invoquait « le limiteur global de 300 req/min par IP » comme filet.
+   *    `registerGlobalRateLimiter` est un plugin **Fastify** : il ne gouverne
+   *    que les routes HTTP. Le transport NOMINAL de la déclaration est
+   *    l'événement socket (le REST est le repli), et il n'existe **aucun**
+   *    throttle global au niveau socket — mesuré : pas un `io.use`, pas un
+   *    `socket.use`, pas un `onAny` dans `src/socketio/`. Le seau par (acteur,
+   *    conversation) est donc le SEUL plafond de ce chemin.
+   * 2. elle invoquait « la même forme que le 20 → 80 de #21945 et le 30 → 120
+   *    de #22036 ». Même forme, **pas même coût** : ce qui compte est
+   *    *requêtes × lectures par requête*, et une déclaration de capture lit
+   *    jusqu'à cinquante messages (`CONTENT_CAPTURE_MAX_MESSAGES`), chacun jugé
+   *    par `readerMayReadMessage` à quatre lectures — deux ordres de grandeur
+   *    au-dessus des deux lots cités.
+   *
+   * CE QU'ELLE OUVRE : le plafond du chemin passe, par acteur et par
+   * conversation et par minute, de **6** à **12** — 6 déclarations écrivantes
+   * plus 6 rejeux dispensés. Un doublement, pas un quadruplement, et il couvre
+   * intégralement le symptôme de #9617 (trois captures sur réseau instable =
+   * 3 écritures + 3 rejeux rendus = 3 jetons). La marge de confort du premier
+   * jet n'était pas gratuite : elle se payait en lectures de base.
+   *
+   * Un seul seau, là où les réactions en ont deux : une déclaration de capture
+   * n'a pas de SENS opposé à préserver — il n'existe pas de « décapture ».
+   */
+  MESSAGE_CAPTURE_REPLAY: {
+    maxRequests: 6,
+    windowMs: 60000,
+    keyPrefix: 'socket:message:capture:replay'
+  },
   // #9617 (audit A1) — les AVIS écrits, par acteur et conversation : au plus
   // trente par heure, quel que soit le nombre de déclarations. Chaque avis
   // compte comme non lu pour tous et fait remonter la conversation.

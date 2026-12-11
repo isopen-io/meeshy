@@ -215,6 +215,21 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
       expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
     });
 
+    it('un Bring posé par une passerelle d’avant la marque (déploiement progressif) qui sonne ⇒ un blocage l’arrête et le notifie', async () => {
+      const { deps, emits, cache } = depsWith({ blocked: { at: null } });
+      await sendBring(deps, MOI, AUTRE);
+      const legacy = (raw: string): string => {
+        const { marked: _marked, ...rest } = JSON.parse(raw) as Record<string, unknown>;
+        return JSON.stringify(rest);
+      };
+      [...cache.store.keys()].filter((k) => k.startsWith('bring:rang:')).forEach((k) => cache.store.delete(k));
+      [...cache.store.entries()].filter(([k]) => k.startsWith('bring:')).forEach(([k, v]) => cache.store.set(k, legacy(v)));
+      emits.length = 0;
+      await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+
+      expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);
+    });
+
     it('une marque qu’on n’a pas pu écrire ⇒ aucune sonnerie, décompte rendu', async () => {
       const { deps, emits, released, cache } = depsWith({ blocked: { at: null } });
       const failing = { ...cache, setStrict: async () => { throw new Error('redis'); } };
