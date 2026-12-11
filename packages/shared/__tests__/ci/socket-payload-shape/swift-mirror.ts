@@ -108,7 +108,7 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 194 le 2026-12-06 : `relation:settings-changed` (#22123), la fiche iOS relit un réglage changé sur un autre de mes appareils.
 // 196 le 2026-12-06 : `battery:asked` et `battery:ask-answered` (« Tu as la charge ? »), iOS lit la demande et la réponse.
 // 198 le 2026-12-10 : `location:asked` et `location:ask-answered` (« Tu es où ? », #23175), iOS lit la demande et la réponse.
-// 199 le 2026-12-11 : `user:identity-updated` (#23310), iOS relit l'identité d'un lié qui a changé de contour, de nom ou d'avatar.
+// 199 le 2026-12-11 : `user:identity-updated` (#23310), iOS relit l'identité d'un interlocuteur à sa nouvelle version.
 export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 199;
 
 export type SwiftProperty = {
