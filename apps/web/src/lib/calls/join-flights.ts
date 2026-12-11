@@ -1,8 +1,10 @@
 export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
-export type JoinSettlement = { readonly kind: 'current' } | { readonly kind: 'abandoned'; readonly depart: string | null };
+export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };
 
-type Flight = { readonly ticket: number; readonly callId: string; readonly owed: string | null };
+type Flight = { readonly ticket: number; readonly callId: string; readonly abandoned: boolean };
+
+type Due = { readonly callId: string; readonly owed: string; readonly admitted: boolean; readonly rejoined: boolean };
 
 export type JoinFlights = {
   readonly begin: (callId: string) => number;
@@ -16,18 +18,26 @@ const admitted = (ack: JoinAckOutcome): boolean => ack.ok || ack.code === 'NO_AC
 export const createJoinFlights = (): JoinFlights => {
   let next = 0;
   let current: Flight | null = null;
-  let abandoned: ReadonlyArray<Flight> = [];
+  let pending: ReadonlyArray<Flight> = [];
+  let dues: ReadonlyArray<Due> = [];
+
+  const dueOf = (callId: string): Due | null => dues.find((due) => due.callId === callId) ?? null;
+  const withDue = (due: Due): void => {
+    dues = [...dues.filter((other) => other.callId !== due.callId), due];
+  };
 
   const begin = (callId: string): number => {
     next += 1;
-    abandoned = abandoned.map((flight) => (flight.callId === callId ? { ...flight, owed: null } : flight));
-    current = { ticket: next, callId, owed: null };
+    current = { ticket: next, callId, abandoned: false };
+    pending = [...pending, current];
     return next;
   };
 
   const abandon = (event: string): boolean => {
     if (current === null) return false;
-    abandoned = [...abandoned, { ...current, owed: event }];
+    const flight: Flight = { ...current, abandoned: true };
+    pending = pending.map((candidate) => (candidate.ticket === flight.ticket ? flight : candidate));
+    withDue({ callId: flight.callId, owed: event, admitted: dueOf(flight.callId)?.admitted ?? false, rejoined: false });
     current = null;
     return true;
   };
@@ -36,16 +46,27 @@ export const createJoinFlights = (): JoinFlights => {
     current = null;
   };
 
+  const record = (flight: Flight, isCurrent: boolean, ack: JoinAckOutcome): Due | null => {
+    const due = dueOf(flight.callId);
+    if (due === null) return null;
+    return { ...due, admitted: due.admitted || (flight.abandoned && admitted(ack)), rejoined: due.rejoined || (isCurrent && ack.ok) };
+  };
+
   const settle = (ticket: number, ack: JoinAckOutcome, liveCallId: string | null): JoinSettlement => {
-    if (current?.ticket === ticket) {
-      current = null;
-      return { kind: 'current' };
+    const isCurrent = current?.ticket === ticket;
+    const kind = isCurrent ? 'current' : 'abandoned';
+    if (isCurrent) current = null;
+    const flight = pending.find((candidate) => candidate.ticket === ticket) ?? null;
+    pending = pending.filter((candidate) => candidate.ticket !== ticket);
+    const due = flight === null ? null : record(flight, isCurrent, ack);
+    if (due === null) return { kind, depart: null };
+    if (pending.some((candidate) => candidate.callId === due.callId)) {
+      withDue(due);
+      return { kind, depart: null };
     }
-    const flight = abandoned.find((candidate) => candidate.ticket === ticket) ?? null;
-    abandoned = abandoned.filter((candidate) => candidate.ticket !== ticket);
-    if (flight === null || flight.owed === null) return { kind: 'abandoned', depart: null };
-    const rejoined = current?.callId === flight.callId || liveCallId === flight.callId;
-    return { kind: 'abandoned', depart: !rejoined && admitted(ack) ? flight.owed : null };
+    dues = dues.filter((other) => other.callId !== due.callId);
+    const rejoined = due.rejoined || (!isCurrent && liveCallId === due.callId);
+    return { kind, depart: due.admitted && !rejoined ? due.owed : null };
   };
 
   return { begin, abandon, clear, settle };

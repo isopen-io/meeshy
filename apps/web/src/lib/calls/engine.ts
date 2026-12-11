@@ -598,9 +598,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
-    if (settled.kind === 'current') return ack;
     if (settled.depart !== null) void request(settled.depart, { callId });
-    return null;
+    return settled.kind === 'current' ? ack : null;
   };
 
   const joinExisting = async (request_: JoinCallRequest, callId: string): Promise<void> => {
