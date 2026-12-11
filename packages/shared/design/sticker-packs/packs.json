@@ -1,1 +1,1142 @@
-[]
+[
+  {
+    "slug": "mee",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 1,
+    "order": 0,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "f8177ec0a0e589c2.webp",
+      "bytes": 12176,
+      "sha256": "f8177ec0a0e589c221ad3dc12586c5b08f87c7aecd6de3f19d98f1afb5a55060"
+    },
+    "preview": null,
+    "contract": {
+      "src": "480fc5ea6c120371.json",
+      "bytes": 106411,
+      "sha256": "480fc5ea6c1203718aaae5632136aa1ea1ec9c40f254e3b7b439e8e2d8cd9106"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 568588,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee",
+        "description": "Le colibri de Meeshy : ses humeurs, ses gestes et ses Instants qui écrivent ton message."
+      },
+      "en": {
+        "name": "Mee",
+        "description": "Meeshy's hummingbird: its moods, gestures and Moments that write your message."
+      },
+      "es": {
+        "name": "Mee",
+        "description": "El colibrí de Meeshy: sus estados de ánimo, gestos e Instantes que escriben tu mensaje."
+      },
+      "pt": {
+        "name": "Mee",
+        "description": "O beija-flor do Meeshy: seus humores, gestos e Instantes que escrevem a sua mensagem."
+      },
+      "de": {
+        "name": "Mee",
+        "description": "Der Kolibri von Meeshy: seine Launen, Gesten und Momente, die deine Nachricht schreiben."
+      },
+      "it": {
+        "name": "Mee",
+        "description": "Il colibrì di Meeshy: i suoi stati d’animo, i gesti e gli Istanti che scrivono il tuo messaggio."
+      },
+      "ar": {
+        "name": "Mee",
+        "description": "طائر الطنان في Meeshy: مزاجاته وإيماءاته ولحظاته التي تكتب رسالتك."
+      }
+    }
+  },
+  {
+    "slug": "meo",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 1,
+    "order": 1,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "80e9869850509d74.webp",
+      "bytes": 9822,
+      "sha256": "80e9869850509d74af010331ce71048990fde7bc46d92098b2a0be04dc2fa7f3"
+    },
+    "preview": null,
+    "contract": {
+      "src": "2ea38ef1c2761e1c.json",
+      "bytes": 105544,
+      "sha256": "2ea38ef1c2761e1c5621c1d3391759d433319388bd83d4481d88385e3f05d2ef"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 578281,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Meo",
+        "description": "Le complice de Mee, crête au vent : les mêmes envies de dire, avec son caractère."
+      },
+      "en": {
+        "name": "Meo",
+        "description": "Mee's partner in crime, crest in the wind: the same urge to say it, with his own character."
+      },
+      "es": {
+        "name": "Meo",
+        "description": "El cómplice de Mee, con la cresta al viento: las mismas ganas de decir, con su carácter."
+      },
+      "pt": {
+        "name": "Meo",
+        "description": "O cúmplice de Mee, de crista ao vento: a mesma vontade de dizer, com o seu caráter."
+      },
+      "de": {
+        "name": "Meo",
+        "description": "Mees Komplize, Kamm im Wind: dieselbe Lust, etwas zu sagen, mit eigenem Charakter."
+      },
+      "it": {
+        "name": "Meo",
+        "description": "Il complice di Mee, cresta al vento: la stessa voglia di dire, col suo carattere."
+      },
+      "ar": {
+        "name": "Meo",
+        "description": "رفيق Mee بعرفه المتطاير مع الريح: الرغبة نفسها في التعبير، بطابعه الخاص."
+      }
+    }
+  },
+  {
+    "slug": "mee-et-meo",
+    "domain": "sticker",
+    "origin": "builtin",
+    "version": 1,
+    "order": 2,
+    "installedByDefault": true,
+    "removable": false,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "61e975422fe3b813.webp",
+      "bytes": 13272,
+      "sha256": "61e975422fe3b81361cb90cdce44fc7653688e70ba90b8534d7ef4d4f98aeb32"
+    },
+    "preview": null,
+    "contract": {
+      "src": "925aa491a022ccd1.json",
+      "bytes": 59477,
+      "sha256": "925aa491a022ccd17512a0aff5112a7ff6b9cb9f4945214788c17acca59a2edc"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 532851,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee & Meo",
+        "description": "Les deux ensemble : câlins, chamailleries et fêtes à deux."
+      },
+      "en": {
+        "name": "Mee & Meo",
+        "description": "Both together: cuddles, squabbles and parties for two."
+      },
+      "es": {
+        "name": "Mee & Meo",
+        "description": "Los dos juntos: abrazos, peleítas y fiestas a dos."
+      },
+      "pt": {
+        "name": "Mee & Meo",
+        "description": "Os dois juntos: carinhos, brigas e festas a dois."
+      },
+      "de": {
+        "name": "Mee & Meo",
+        "description": "Beide zusammen: Kuscheln, Zankereien und Feste zu zweit."
+      },
+      "it": {
+        "name": "Mee & Meo",
+        "description": "Tutti e due insieme: coccole, battibecchi e feste in due."
+      },
+      "ar": {
+        "name": "Mee & Meo",
+        "description": "الاثنان معًا: عناق ومشاكسات واحتفالات لشخصين."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-animes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 3,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "6388394ccb7f9d17.webp",
+      "bytes": 13658,
+      "sha256": "6388394ccb7f9d176c7691648a4bfacca0735d6bdb2a965e359d0b15761fbeff"
+    },
+    "preview": null,
+    "contract": {
+      "src": "cc370d54247d1f3d.json",
+      "bytes": 76030,
+      "sha256": "cc370d54247d1f3d1fb49877857ca82895a3839a4bf0aa542c50b41594715385"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 564868,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Animés",
+        "description": "Étreintes, arcs-en-ciel, comptes à rebours, trajets en direct, parler jeune et stickers à deux qui se complètent."
+      },
+      "en": {
+        "name": "Animated",
+        "description": "Hugs, rainbows, countdowns, live trips, youth slang and stickers for two that complete each other."
+      },
+      "es": {
+        "name": "Animados",
+        "description": "Abrazos, arcoíris, cuentas atrás, trayectos en directo, jerga joven y stickers a dos que se completan."
+      },
+      "pt": {
+        "name": "Animados",
+        "description": "Abraços, arco-íris, contagens regressivas, trajetos ao vivo, gírias jovens e stickers a dois que se completam."
+      },
+      "de": {
+        "name": "Animiert",
+        "description": "Umarmungen, Regenbögen, Countdowns, Fahrten live, Jugendsprache und Sticker zu zweit, die sich ergänzen."
+      },
+      "it": {
+        "name": "Animati",
+        "description": "Abbracci, arcobaleni, conti alla rovescia, tragitti in diretta, slang giovane e sticker a due che si completano."
+      },
+      "ar": {
+        "name": "متحركة",
+        "description": "عناق، أقواس قزح، عد تنازلي، رحلات مباشرة، لغة الشباب وملصقات لاثنين تكمل بعضها."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-moqueurs",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 4,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "33a60cd1edb9039d.webp",
+      "bytes": 10406,
+      "sha256": "33a60cd1edb9039d1ed2e664be9a86c5617b0fbacb515f959ede3454290c442b"
+    },
+    "preview": null,
+    "contract": {
+      "src": "90882af711aac023.json",
+      "bytes": 717760,
+      "sha256": "90882af711aac023365a251c872ebc1361f5e19a13c06aa0e90c3556e4b8afcd"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 64710666,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Moqueurs",
+        "description": "Mort de rire, moqueries, dénonciations, rejets et ghosting, en net et fait main, plus la forte chaleur, le grand froid, le laser et le bonhomme de neige."
+      },
+      "en": {
+        "name": "Teasing",
+        "description": "Dying of laughter, teasing, calling out, rejecting and ghosting, crisp and handmade, plus scorching heat, freezing cold, lasers and snowmen."
+      },
+      "es": {
+        "name": "Burlones",
+        "description": "Muertos de risa, burlas, delaciones, rechazos y ghosting, nítidos y hechos a mano, más calor extremo, frío glacial, láser y muñecos de nieve."
+      },
+      "pt": {
+        "name": "Zoeira",
+        "description": "Morrendo de rir, zoeira, dedurar, rejeitar e ghostar, nítidos e feitos à mão, mais calor intenso, frio congelante, laser e bonecos de neve."
+      },
+      "de": {
+        "name": "Frech",
+        "description": "Totlachen, Necken, Verpetzen, Abblitzen und Ghosting, klar und handgemacht, dazu Hitze, Eiseskälte, Laser und Schneemänner."
+      },
+      "it": {
+        "name": "Sfottò",
+        "description": "Morti dal ridere, prese in giro, denunce, rifiuti e ghosting, nitidi e fatti a mano, più caldo torrido, freddo gelido, laser e pupazzi di neve."
+      },
+      "ar": {
+        "name": "ساخرة",
+        "description": "ضحك حتى الموت، سخرية، فضح، رفض وتجاهل، بخط واضح ويدوي، مع حر شديد وبرد قارس وليزر ورجال ثلج."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-moqueurs-dessins",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 5,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "5d0f7e8abb088766.webp",
+      "bytes": 9278,
+      "sha256": "5d0f7e8abb088766c329e8ce42da835658fe37e3afb9253b18da97bd6be05eb1"
+    },
+    "preview": null,
+    "contract": {
+      "src": "762d17aefe0cb07a.json",
+      "bytes": 35394,
+      "sha256": "762d17aefe0cb07a6c077ec5f85b41dd0f7d1fd1c75428d82198b5bc64c727d5"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 462311,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Moqueurs dessinés",
+        "description": "Des visages et des scènes pour rire, se moquer, griller ou geler, sans un mot."
+      },
+      "en": {
+        "name": "Mocking drawings",
+        "description": "Faces and scenes to laugh, mock, roast or freeze, without a word."
+      },
+      "es": {
+        "name": "Burlones dibujados",
+        "description": "Caras y escenas para reír, burlarse, asarse o congelarse, sin palabras."
+      },
+      "pt": {
+        "name": "Zoeiras desenhadas",
+        "description": "Rostos e cenas para rir, zoar, torrar ou congelar, sem palavras."
+      },
+      "de": {
+        "name": "Spott-Zeichnungen",
+        "description": "Gesichter und Szenen zum Lachen, Spotten, Schmoren oder Frieren, ganz ohne Worte."
+      },
+      "it": {
+        "name": "Prese in giro disegnate",
+        "description": "Facce e scene per ridere, prendere in giro, arrostire o congelare, senza parole."
+      },
+      "ar": {
+        "name": "رسومات ساخرة",
+        "description": "وجوه ومشاهد للضحك والسخرية والاحتراق والتجمد، بلا كلمات."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-fait-main",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 6,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "230e107ee5c75221.webp",
+      "bytes": 14758,
+      "sha256": "230e107ee5c752218ebec717973551b4b8b9a6e61143b8dbddfa17a701a955f4"
+    },
+    "preview": null,
+    "contract": {
+      "src": "4d19f261c8a73258.json",
+      "bytes": 757864,
+      "sha256": "4d19f261c8a732581f5cb4ef761386aacba7cafb80e0b8fe328372070b4bb12b"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 66000591,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Fait main",
+        "description": "Tags, calligraphies, cœurs à la plume et Instants dessinés à la main."
+      },
+      "en": {
+        "name": "Handmade",
+        "description": "Tags, calligraphy, pen-drawn hearts and hand-drawn Instants."
+      },
+      "es": {
+        "name": "Hecho a mano",
+        "description": "Tags, caligrafías, corazones a pluma e Instantes dibujados a mano."
+      },
+      "pt": {
+        "name": "Feito à mão",
+        "description": "Tags, caligrafias, corações a pena e Instantes desenhados à mão."
+      },
+      "de": {
+        "name": "Handgemacht",
+        "description": "Tags, Kalligrafien, Federherzen und handgezeichnete Augenblicke."
+      },
+      "it": {
+        "name": "Fatto a mano",
+        "description": "Tag, calligrafie, cuori a penna e Istanti disegnati a mano."
+      },
+      "ar": {
+        "name": "صنع يدوي",
+        "description": "وسوم وخطوط وقلوب بالريشة ولحظات مرسومة باليد."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 7,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e6c0d738e2194d48.webp",
+      "bytes": 11140,
+      "sha256": "e6c0d738e2194d487a3d7216f162d8c50b4d81c757d0a28909752ebea130cb3c"
+    },
+    "preview": null,
+    "contract": {
+      "src": "d6cd284abea01b84.json",
+      "bytes": 380022,
+      "sha256": "d6cd284abea01b8428943bc8e25493d18b7c5774f23f57af7d0bcab9db2bb116"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 14016374,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants",
+        "description": "L'heure, le lieu, la météo, la batterie… des Instants nets, zoomables jusqu'à la scène."
+      },
+      "en": {
+        "name": "Instants",
+        "description": "The time, the place, the weather, the battery… crisp Instants, zoomable all the way up to the scene."
+      },
+      "es": {
+        "name": "Instantes",
+        "description": "La hora, el lugar, el tiempo, la batería… Instantes nítidos, ampliables hasta la escena."
+      },
+      "pt": {
+        "name": "Instantes",
+        "description": "A hora, o lugar, o clima, a bateria… Instantes nítidos, ampliáveis até a cena."
+      },
+      "de": {
+        "name": "Augenblicke",
+        "description": "Uhrzeit, Ort, Wetter, Akku … gestochen scharfe Augenblicke, bis zur Szene zoombar."
+      },
+      "it": {
+        "name": "Istanti",
+        "description": "L'ora, il luogo, il meteo, la batteria… Istanti nitidi, ingrandibili fino alla scena."
+      },
+      "ar": {
+        "name": "لحظات",
+        "description": "الوقت والمكان والطقس والبطارية… لحظات واضحة يمكن تكبيرها حتى المشهد."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-monde-reel",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 8,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "3e1a11c03b105ecf.webp",
+      "bytes": 4204,
+      "sha256": "3e1a11c03b105ecfd009a9ad136307a8aaa5330dedb00416a9ad6d32fcadc15a"
+    },
+    "preview": null,
+    "contract": {
+      "src": "d5e8075820c4c409.json",
+      "bytes": 351778,
+      "sha256": "d5e8075820c4c4098fe5e0702b9ba1e6aad5e353187f80b926742b112fb46d6a"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2161534,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monde réel",
+        "description": "Objets, animaux et situations de la vie, chacun en plusieurs manières."
+      },
+      "en": {
+        "name": "Real world",
+        "description": "Objects, animals and everyday situations, each in several styles."
+      },
+      "es": {
+        "name": "Mundo real",
+        "description": "Objetos, animales y situaciones de la vida, cada uno de varias maneras."
+      },
+      "pt": {
+        "name": "Mundo real",
+        "description": "Objetos, animais e situações da vida, cada um de várias maneiras."
+      },
+      "de": {
+        "name": "Echte Welt",
+        "description": "Gegenstände, Tiere und Alltagssituationen, jeweils in mehreren Varianten."
+      },
+      "it": {
+        "name": "Mondo reale",
+        "description": "Oggetti, animali e situazioni di vita, ognuno in più modi."
+      },
+      "ar": {
+        "name": "العالم الحقيقي",
+        "description": "أشياء وحيوانات ومواقف من الحياة، كلٌّ بعدّة أساليب."
+      }
+    }
+  },
+  {
+    "slug": "mee-meo-nouveau-trait",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 9,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "7807ebc448939623.webp",
+      "bytes": 17908,
+      "sha256": "7807ebc448939623469dad052f13da41194273afbc04ee7f37816fe1fffb2681"
+    },
+    "preview": null,
+    "contract": {
+      "src": "2b07636ab32da2f6.json",
+      "bytes": 90917,
+      "sha256": "2b07636ab32da2f6a4d953fa59e7531e19a5f088f51e218f417c0f99652cf854"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2107836,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Mee & Meo · nouveau trait",
+        "description": "Mee et Meo redessinés, en pleine action : disputes, câlins, bouderies, soins."
+      },
+      "en": {
+        "name": "Mee & Meo · new line",
+        "description": "Mee and Meo redrawn, in full action: fights, cuddles, sulks, care."
+      },
+      "es": {
+        "name": "Mee & Meo · nuevo trazo",
+        "description": "Mee y Meo redibujados, en plena acción: peleas, mimos, enfados, cuidados."
+      },
+      "pt": {
+        "name": "Mee & Meo · novo traço",
+        "description": "Mee e Meo redesenhados, em plena ação: brigas, carinhos, amuos, cuidados."
+      },
+      "de": {
+        "name": "Mee & Meo · neuer Strich",
+        "description": "Mee und Meo neu gezeichnet, mitten in Aktion: Streit, Kuscheln, Schmollen, Fürsorge."
+      },
+      "it": {
+        "name": "Mee & Meo · nuovo tratto",
+        "description": "Mee e Meo ridisegnati, in piena azione: litigi, coccole, broncio, cure."
+      },
+      "ar": {
+        "name": "مي وميو · خطّ جديد",
+        "description": "مي وميو برسم جديد، في قلب الحدث: خصام، عناق، زعل، رعاية."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-calendrier",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 10,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "ee3f97380474869e.webp",
+      "bytes": 8992,
+      "sha256": "ee3f97380474869ef61335aa6ad78e9726f543713dfcaa62e178428206945ece"
+    },
+    "preview": null,
+    "contract": {
+      "src": "9c1ad9c91425250d.json",
+      "bytes": 105927,
+      "sha256": "9c1ad9c91425250d3e19f3fa3b99038edfc8404f88c938b85bda43211f2ad9e6"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1458780,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Calendrier",
+        "description": "Les jours, les heures, les mois, les saisons et les moments de la journée, chacun avec son petit personnage."
+      },
+      "en": {
+        "name": "Calendar",
+        "description": "Days, hours, months, seasons and moments of the day, each with its own little character."
+      },
+      "es": {
+        "name": "Calendario",
+        "description": "Los días, las horas, los meses, las estaciones y los momentos del día, cada uno con su personajito."
+      },
+      "pt": {
+        "name": "Calendário",
+        "description": "Os dias, as horas, os meses, as estações e os momentos do dia, cada um com a sua personagem."
+      },
+      "de": {
+        "name": "Kalender",
+        "description": "Tage, Stunden, Monate, Jahreszeiten und Tageszeiten, jede mit ihrer kleinen Figur."
+      },
+      "it": {
+        "name": "Calendario",
+        "description": "I giorni, le ore, i mesi, le stagioni e i momenti della giornata, ognuno con il suo personaggino."
+      },
+      "ar": {
+        "name": "التقويم",
+        "description": "الأيام والساعات والشهور والفصول وأوقات اليوم، لكلٍّ منها شخصيته الصغيرة."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-meteo-fetes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 11,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "14dadd20dc672371.webp",
+      "bytes": 9982,
+      "sha256": "14dadd20dc672371456e9864dd9855224ea57ec3fe24d3b31a838d5816a150b9"
+    },
+    "preview": null,
+    "contract": {
+      "src": "ce46b591073fc18d.json",
+      "bytes": 69380,
+      "sha256": "ce46b591073fc18dcb4c3887db15c1479ab3f88e7d0bb71461a6c73dbb8923dc"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 297498,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Météo et fêtes",
+        "description": "Le temps qu'il fait et les grands jours : anniversaires, mariages, diplômes et fêtes de l'année."
+      },
+      "en": {
+        "name": "Weather and celebrations",
+        "description": "The weather outside and the big days: birthdays, weddings, graduations and the year's holidays."
+      },
+      "es": {
+        "name": "Tiempo y fiestas",
+        "description": "El tiempo que hace y los grandes días: cumpleaños, bodas, graduaciones y las fiestas del año."
+      },
+      "pt": {
+        "name": "Tempo e festas",
+        "description": "O tempo lá fora e os grandes dias: aniversários, casamentos, formaturas e as festas do ano."
+      },
+      "de": {
+        "name": "Wetter und Feste",
+        "description": "Das Wetter draußen und die großen Tage: Geburtstage, Hochzeiten, Abschlüsse und die Feste des Jahres."
+      },
+      "it": {
+        "name": "Meteo e feste",
+        "description": "Il tempo che fa e i grandi giorni: compleanni, matrimoni, lauree e le feste dell'anno."
+      },
+      "ar": {
+        "name": "الطقس والأعياد",
+        "description": "حالة الطقس والأيام الكبيرة: أعياد الميلاد والأعراس والتخرّج وأعياد السنة."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-lieux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 12,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "1898bb3261823b24.webp",
+      "bytes": 8794,
+      "sha256": "1898bb3261823b24f1583cb1a2a6f754d88805fade446bab028e8e2561269a5a"
+    },
+    "preview": null,
+    "contract": {
+      "src": "a0f0d978144d08d1.json",
+      "bytes": 59400,
+      "sha256": "a0f0d978144d08d14e728c74fdb832171ca6e7ed91534640ba2a47d3a053dfec"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 289540,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Lieux et rendez-vous",
+        "description": "Où, à quelle distance, quel jour, à quelle heure : plaques de rue, billets, cartes d'embarquement et cachets de la poste."
+      },
+      "en": {
+        "name": "Places and meetups",
+        "description": "Where, how far, which day, what time: street signs, tickets, boarding passes and postmarks."
+      },
+      "es": {
+        "name": "Lugares y citas",
+        "description": "Dónde, a qué distancia, qué día, a qué hora: placas de calle, billetes, tarjetas de embarque y matasellos."
+      },
+      "pt": {
+        "name": "Lugares e encontros",
+        "description": "Onde, a que distância, em que dia, a que horas: placas de rua, bilhetes, cartões de embarque e carimbos dos correios."
+      },
+      "de": {
+        "name": "Orte und Verabredungen",
+        "description": "Wo, wie weit, an welchem Tag, um wie viel Uhr: Straßenschilder, Fahrkarten, Bordkarten und Poststempel."
+      },
+      "it": {
+        "name": "Luoghi e appuntamenti",
+        "description": "Dove, a che distanza, che giorno, a che ora: targhe stradali, biglietti, carte d'imbarco e timbri postali."
+      },
+      "ar": {
+        "name": "أماكن ومواعيد",
+        "description": "أين، وعلى أي مسافة، وفي أي يوم، وفي أي ساعة: لافتات شوارع وتذاكر وبطاقات صعود وأختام بريد."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-monuments",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 13,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "cbc5023249b6b495.webp",
+      "bytes": 8646,
+      "sha256": "cbc5023249b6b495efd0602814944b033e8d87224345d9b6f2897475d252842b"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c455ec75cb2a6dbe.json",
+      "bytes": 58082,
+      "sha256": "c455ec75cb2a6dbed6859dddf22ac55545e66e7f9ade87a57e9c92507187ca9b"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 250401,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Monuments et personnalités",
+        "description": "La tour Eiffel, le Sphinx, Big Ben… et Napoléon, Cléopâtre ou Mozart, pris sur le vif."
+      },
+      "en": {
+        "name": "Landmarks and legends",
+        "description": "The Eiffel Tower, the Sphinx, Big Ben… and Napoleon, Cleopatra or Mozart, caught in the act."
+      },
+      "es": {
+        "name": "Monumentos y personajes",
+        "description": "La torre Eiffel, la Esfinge, el Big Ben… y Napoleón, Cleopatra o Mozart, pillados en plena acción."
+      },
+      "pt": {
+        "name": "Monumentos e personalidades",
+        "description": "A Torre Eiffel, a Esfinge, o Big Ben… e Napoleão, Cleópatra ou Mozart, apanhados em flagrante."
+      },
+      "de": {
+        "name": "Wahrzeichen und Persönlichkeiten",
+        "description": "Der Eiffelturm, die Sphinx, Big Ben … und Napoleon, Kleopatra oder Mozart, auf frischer Tat ertappt."
+      },
+      "it": {
+        "name": "Monumenti e personaggi",
+        "description": "La Torre Eiffel, la Sfinge, il Big Ben… e Napoleone, Cleopatra o Mozart, colti sul fatto."
+      },
+      "ar": {
+        "name": "معالم وشخصيات",
+        "description": "برج إيفل وأبو الهول وبيغ بن… ونابليون وكليوباترا وموتسارت، في لقطات عفوية."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-duos",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 14,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "5ce0994e9ba8be12.webp",
+      "bytes": 13188,
+      "sha256": "5ce0994e9ba8be125b4556df51abca3a96b762a4b411cd76af44308677a04e83"
+    },
+    "preview": null,
+    "contract": {
+      "src": "e0fec661e60da105.json",
+      "bytes": 73608,
+      "sha256": "e0fec661e60da1050090fe53565a1ed6d70bb5c153e7f634d0e619229ba4a74f"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 305179,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Duos",
+        "description": "Douze stickers à deux : chacun envoie sa moitié, et les deux se rejoignent en un seul."
+      },
+      "en": {
+        "name": "Duos",
+        "description": "Twelve stickers for two: each sends a half, and the two come together as one."
+      },
+      "es": {
+        "name": "Dúos",
+        "description": "Doce stickers para dos: cada uno envía su mitad y las dos se unen en uno solo."
+      },
+      "pt": {
+        "name": "Duos",
+        "description": "Doze stickers a dois: cada um envia a sua metade e as duas juntam-se num só."
+      },
+      "de": {
+        "name": "Duos",
+        "description": "Zwölf Sticker zu zweit: Jeder schickt seine Hälfte, und beide werden eins."
+      },
+      "it": {
+        "name": "Duetti",
+        "description": "Dodici sticker a due: ognuno manda la sua metà e le due si uniscono in uno solo."
+      },
+      "ar": {
+        "name": "ثنائيات",
+        "description": "اثنا عشر ملصقًا لاثنين: يرسل كلٌّ نصفه، فيلتقي النصفان في ملصق واحد."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-kawaii",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 15,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "63576ed0de566458.webp",
+      "bytes": 6518,
+      "sha256": "63576ed0de56645871edbcc61221a32d4a92fae499ae72a18d80cee6354f402a"
+    },
+    "preview": null,
+    "contract": {
+      "src": "a961792c891524ec.json",
+      "bytes": 78107,
+      "sha256": "a961792c891524ec7eb331dfa214ccac433a4d705aafb43d3d463cfbdf3bb721"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 328953,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Kawaii",
+        "description": "Onigiri timides, axolotls, chaussettes dépareillées : tout ce qui est petit, rond et attendrissant."
+      },
+      "en": {
+        "name": "Kawaii",
+        "description": "Shy onigiri, axolotls, odd socks: everything small, round and heart-melting."
+      },
+      "es": {
+        "name": "Kawaii",
+        "description": "Onigiris tímidos, ajolotes, calcetines desparejados: todo lo pequeño, redondo y enternecedor."
+      },
+      "pt": {
+        "name": "Kawaii",
+        "description": "Onigiris tímidos, axolotes, meias desemparelhadas: tudo o que é pequeno, redondo e enternecedor."
+      },
+      "de": {
+        "name": "Kawaii",
+        "description": "Schüchterne Onigiri, Axolotl, einzelne Socken: alles, was klein, rund und herzerwärmend ist."
+      },
+      "it": {
+        "name": "Kawaii",
+        "description": "Onigiri timidi, axolotl, calzini spaiati: tutto ciò che è piccolo, tondo e tenerissimo."
+      },
+      "ar": {
+        "name": "كاواي",
+        "description": "أونيغيري خجول وأكسولوتل وجوارب غير متطابقة: كل ما هو صغير ومستدير ولطيف."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-droles",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 16,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "bf73f45836472cc1.webp",
+      "bytes": 5588,
+      "sha256": "bf73f45836472cc125ee120c6deba7b4317c72ae6cbda1b9566b86831cd410c4"
+    },
+    "preview": null,
+    "contract": {
+      "src": "d117604c17ef78e7.json",
+      "bytes": 65361,
+      "sha256": "d117604c17ef78e783c0656f1382e07489ab4c88d352a0bc9fe0a62ccba1fed2"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 341127,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Drôles",
+        "description": "La tartine côté confiture, le pigeon voleur de frites, le T-rex qui veut applaudir : les petites catastrophes qui font rire."
+      },
+      "en": {
+        "name": "Funny",
+        "description": "Toast landing jam-side down, the chip-stealing pigeon, the T-rex who wants to clap: the little disasters that make you laugh."
+      },
+      "es": {
+        "name": "Graciosos",
+        "description": "La tostada por el lado de la mermelada, la paloma ladrona de patatas, el T-rex que quiere aplaudir: las pequeñas catástrofes que hacen reír."
+      },
+      "pt": {
+        "name": "Engraçados",
+        "description": "A torrada do lado da compota, o pombo ladrão de batatas, o T-rex que quer bater palmas: as pequenas catástrofes que fazem rir."
+      },
+      "de": {
+        "name": "Lustig",
+        "description": "Das Brot auf der Marmeladenseite, die Pommes klauende Taube, der T-Rex, der klatschen will: die kleinen Katastrophen, die zum Lachen bringen."
+      },
+      "it": {
+        "name": "Divertenti",
+        "description": "La fetta caduta dal lato della marmellata, il piccione ladro di patatine, il T-rex che vuole applaudire: le piccole catastrofi che fanno ridere."
+      },
+      "ar": {
+        "name": "مضحكة",
+        "description": "الخبز الساقط على وجه المربّى، والحمامة سارقة البطاطا، والتيرانوصور الذي يريد التصفيق: الكوارث الصغيرة التي تُضحك."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-culture",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 17,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "d9db876ea40284d0.webp",
+      "bytes": 9394,
+      "sha256": "d9db876ea40284d096c57926727cb194f79640076cac7ba027376ead558ff9cd"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c61a17300a5cbdaa.json",
+      "bytes": 73914,
+      "sha256": "c61a17300a5cbdaa76f1339ea173d6daeef43d3c992b939cb80c65dc4abb4b22"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 324463,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Culture",
+        "description": "Chefs-d'œuvre qui s'animent, mythes revisités, expressions prises au pied de la lettre et coups de théâtre."
+      },
+      "en": {
+        "name": "Culture",
+        "description": "Masterpieces come to life, myths revisited, sayings taken literally and plot twists."
+      },
+      "es": {
+        "name": "Cultura",
+        "description": "Obras maestras que cobran vida, mitos revisitados, dichos tomados al pie de la letra y golpes de efecto."
+      },
+      "pt": {
+        "name": "Cultura",
+        "description": "Obras-primas que ganham vida, mitos revisitados, expressões levadas à letra e reviravoltas."
+      },
+      "de": {
+        "name": "Kultur",
+        "description": "Meisterwerke, die lebendig werden, neu erzählte Mythen, wörtlich genommene Redewendungen und Theatercoups."
+      },
+      "it": {
+        "name": "Cultura",
+        "description": "Capolavori che prendono vita, miti rivisitati, modi di dire presi alla lettera e colpi di scena."
+      },
+      "ar": {
+        "name": "ثقافة",
+        "description": "روائع تدبّ فيها الحياة، وأساطير بنظرة جديدة، وتعابير تؤخذ بحرفيّتها، ومفاجآت مسرحية."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-geek",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 18,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "f99a167eb0886d0d.webp",
+      "bytes": 9420,
+      "sha256": "f99a167eb0886d0d7c52da46a1d0205952598d960bd510a5d1a9317e45b36a10"
+    },
+    "preview": null,
+    "contract": {
+      "src": "ba5bc200297eb055.json",
+      "bytes": 57201,
+      "sha256": "ba5bc200297eb0557fac495def3e88fa1eab055746ead6e15b59e653b05d23a7"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 318074,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Geek",
+        "description": "Le chat de Schrödinger, l'erreur 404, le dé à vingt faces et l'imprimante démon : sciences, code, jeux et machines."
+      },
+      "en": {
+        "name": "Geek",
+        "description": "Schrödinger's cat, error 404, the twenty-sided die and the demon printer: science, code, games and machines."
+      },
+      "es": {
+        "name": "Geek",
+        "description": "El gato de Schrödinger, el error 404, el dado de veinte caras y la impresora demonio: ciencia, código, juegos y máquinas."
+      },
+      "pt": {
+        "name": "Geek",
+        "description": "O gato de Schrödinger, o erro 404, o dado de vinte faces e a impressora demónio: ciência, código, jogos e máquinas."
+      },
+      "de": {
+        "name": "Geek",
+        "description": "Schrödingers Katze, Fehler 404, der zwanzigseitige Würfel und der Dämonendrucker: Wissenschaft, Code, Spiele und Maschinen."
+      },
+      "it": {
+        "name": "Geek",
+        "description": "Il gatto di Schrödinger, l'errore 404, il dado a venti facce e la stampante demoniaca: scienza, codice, giochi e macchine."
+      },
+      "ar": {
+        "name": "مهووسو التقنية",
+        "description": "قطة شرودنغر، والخطأ 404، والنرد ذو العشرين وجهًا، والطابعة الشيطانية: علوم وبرمجة وألعاب وآلات."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-v1",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 19,
+    "installedByDefault": true,
+    "removable": true,
+    "hidden": true,
+    "contractSchema": 1,
+    "cover": {
+      "src": "b9c5537b6d8df0b6.webp",
+      "bytes": 10546,
+      "sha256": "b9c5537b6d8df0b68f23d3a9e4997a3c518a8d9f7ce1f4560034d0e8c1c63b5d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "7982d197e231e3f2.json",
+      "bytes": 322013,
+      "sha256": "7982d197e231e3f2edb1a02e0bc977de564671ecb195a920e134104f34ec0f0a"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1656232,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Premières humeurs",
+        "description": "Les premiers tours : objets, bestioles, mochi, mots et glyphes."
+      },
+      "en": {
+        "name": "First moods",
+        "description": "The first rounds: objects, critters, mochi, words and glyphs."
+      },
+      "es": {
+        "name": "Primeros ánimos",
+        "description": "Las primeras tandas: objetos, bichitos, mochi, palabras y glifos."
+      },
+      "pt": {
+        "name": "Primeiros humores",
+        "description": "As primeiras levas: objetos, bichinhos, mochi, palavras e glifos."
+      },
+      "de": {
+        "name": "Erste Stimmungen",
+        "description": "Die ersten Runden: Objekte, Krabbeltiere, Mochi, Wörter und Glyphen."
+      },
+      "it": {
+        "name": "Primi umori",
+        "description": "I primi giri: oggetti, bestioline, mochi, parole e glifi."
+      },
+      "ar": {
+        "name": "أولى المزاجات",
+        "description": "الجولات الأولى: أشياء ومخلوقات صغيرة وموتشي وكلمات ورموز."
+      }
+    }
+  }
+]
