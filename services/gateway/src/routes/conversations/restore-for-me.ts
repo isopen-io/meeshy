@@ -48,6 +48,7 @@ async function cutClearTalkieOnEndToEndReturn(
     const members = await prisma.participant.findMany({
       where: { conversationId, isActive: true },
       select: { userId: true },
+      take: 3,
     });
     const pair = members.length === 2 ? pairOfMembers(members.map((member) => member.userId)) : null;
     if (!pair) return;
