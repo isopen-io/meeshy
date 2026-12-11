@@ -164,7 +164,8 @@ describe('MessagingService.handleMessage — un message sticker porte une réfé
       },
       participant: {
         findUnique: jest.fn().mockResolvedValue({ id: PARTICIPANT_ID, conversationId: CONVERSATION_ID, isActive: true, userId: OWNER_ID, type: 'user' }),
-        findFirst: jest.fn(),
+        findFirst: jest.fn(async ({ where }: { where: { id?: string; isActive?: boolean } }) =>
+          where.id === PARTICIPANT_ID && where.isActive === true ? { userId: OWNER_ID } : null),
         findMany: jest.fn().mockResolvedValue([]),
       },
       message: {

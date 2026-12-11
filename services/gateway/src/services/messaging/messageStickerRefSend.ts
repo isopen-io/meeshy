@@ -18,6 +18,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MessageRequest } from '@meeshy/shared/types/messaging';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
+import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { startupPackIndex, startupStickerPackRevisions } from '../packs/PackIndex';
 import { carriesStickerReference, markAdmittedSticker } from '../stickers/messageSticker';
@@ -94,7 +95,7 @@ export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRef
     return { kind: 'refused', code: E2EE_PLAINTEXT_REFUSED, message: E2EE_PLAINTEXT_STICKER_REFUSAL_MESSAGE };
   }
 
-  const member = await db.participant.findUnique({ where: { id: input.participantId }, select: { userId: true } });
+  const member = await db.participant.findFirst({ where: { id: input.participantId, ...PARTICIPATION_VIVANTE }, select: { userId: true } });
   const senderLang = normalizeLanguageCode(request.originalLanguage?.trim() ?? '') ?? 'fr';
   const admission = await admitStickerRef(deps(), {
     sticker: request.sticker,
