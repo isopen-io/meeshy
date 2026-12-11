@@ -38,6 +38,8 @@ import { BRAND, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-style';
  *   sous Ami : « Arrêter » ne disparaît jamais avant le partage.
  * - La position ne se suit que tant que Meeshy est ouvert ; un onglet fermé laisse le
  *   terme serveur couper le partage.
+ * - **« Tu es où ? »** (#23316) se pose à côté, dès Ami seulement : hors du cercle il est
+ *   absent, même quand la ligne reste pour « Arrêter ».
  */
 
 const PRECISIONS_SHOWN: readonly SharedLocationPrecision[] = ['city', 'neighborhood', 'exact'];
