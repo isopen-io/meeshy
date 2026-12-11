@@ -32,8 +32,8 @@ import org.junit.Test
 
 /**
  * #23376 — l'appelé décroche puis raccroche (ou refuse) pendant que `call:join` attend son accusé. Le `call:end` dû ne
- * part qu'une fois l'accusé rendu, et seulement si la jointure a pu être admise (accusé reçu, délai dépassé, socket
- * absente) : jamais en course avec `call:join`, jamais sur un refus. L'accusé tardif n'ouvre rien — ni médias, ni TURN,
+ * part qu'une fois l'accusé rendu, et seulement si la passerelle n'a pas refusé la jointure (accusé reçu, délai dépassé,
+ * socket absente) : jamais en course avec `call:join`, jamais sur un refus codé. L'accusé tardif n'ouvre rien — ni médias, ni TURN,
  * ni annonce caméra, ni micro coupé. Jumeau de [CallViewModelLateInitiateAckTest] (#22195), web #22196.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -197,7 +197,7 @@ class CallViewModelLateJoinAckTest {
     fun `a join that never left an offline socket after the decline still owes the rejection once`() {
         answeredThenLeft { it.decline() }
 
-        acks.removeFirst().complete(CallJoinResult.Failure(CallSignalManager.SOCKET_OFFLINE))
+        acks.removeFirst().complete(CallJoinResult.Failure("socket not connected"))
 
         endSentOnce(reason = "rejected")
         nothingOpened()
