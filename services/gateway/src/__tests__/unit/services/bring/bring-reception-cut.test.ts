@@ -22,6 +22,7 @@ const memCache = () => {
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
+    getStrict: async (k: string) => m.get(k) ?? null,
     set: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
@@ -101,7 +102,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([]);
-    expect(w.cache.store.size).toBe(2);
+    expect(w.cache.store.size).toBe(3);
   });
 
   it('un Bring dont l’envoi croise la coupure ne sonne pas', async () => {
@@ -138,7 +139,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([]);
-    expect(w.cache.store.size).toBe(2);
+    expect(w.cache.store.size).toBe(3);
   });
 });
 

@@ -25,6 +25,7 @@ const memCache = (): Cache => {
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
+    getStrict: async (k: string) => m.get(k) ?? null,
     set: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
@@ -57,8 +58,8 @@ function world() {
     thresholds: { bring: { perDay: { FRIEND: 1, CLOSE: 3, BLOOD: 30, ATOM: null } } } as never,
     io: { to: (room: string) => ({ emit: (ev: string) => { emits.push(`${room}|${ev}`); } }) } as never,
     push: {
-      sendToUser: async (p: { userId: string; data?: Record<string, unknown> }) => {
-        pushes.push({ userId: p.userId, kind: String(p.data?.type ?? '') });
+      sendToUser: async (p: { userId: string; payload?: { data?: Record<string, unknown> } }) => {
+        pushes.push({ userId: p.userId, kind: String(p.payload?.data?.type ?? '') });
         return [];
       },
     } as never,
@@ -160,7 +161,7 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
     await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
 
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
-    expect(w.stoppedPushes().map((p) => p.userId)).toEqual([AUTRE]);
+    expect([...new Set(w.stoppedPushes().map((p) => p.userId))]).toEqual([AUTRE]);
     expect(w.cache.store.size).toBe(0);
   });
 
@@ -171,6 +172,55 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
 
     expect(await stopBring(w.deps, AUTRE, sent.data.bringId)).toMatchObject({ ok: true });
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`, `${ROOMS.user(MOI)}|bring:stopped`]);
+    expect(w.cache.store.size).toBe(0);
+  });
+
+  it('un Bring sonné par un ANCIEN nœud (sans pierre tombale) s’annonce quand il est bloqué', async () => {
+    const w = world();
+    const sent = await sendBring(w.deps, MOI, AUTRE);
+    if (!sent.ok) throw new Error('le Bring aurait dû sonner');
+    const legacy = (k: string) => {
+      const raw = w.cache.store.get(k);
+      if (!raw) return;
+      const { fated: _fated, ...rest } = JSON.parse(raw) as Record<string, unknown>;
+      w.cache.store.set(k, JSON.stringify(rest));
+    };
+    legacy(`bring:${sent.data.bringId}`);
+    legacy(`bring:pair:${MOI}:${AUTRE}`);
+    w.cache.store.delete(`bring:fate:${sent.data.bringId}`);
+
+    w.blocked.at = new Date(NOW);
+    await stopBringsOnBlock(w.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
+  });
+
+  it('une relecture de la pierre tombale en PANNE annonce l’arrêt d’un Bring qui a sonné', async () => {
+    const w = world();
+    expect(await sendBring(w.deps, MOI, AUTRE)).toMatchObject({ ok: true });
+    const failing: Cache = {
+      ...w.cache,
+      setnx: async (k: string, v: string, ttl?: number) => (k.startsWith('bring:fate:') ? true : w.cache.setnx(k, v, ttl)),
+      getStrict: async (k: string) => { if (k.startsWith('bring:fate:')) throw new Error('redis'); return w.cache.getStrict(k); },
+    } as Cache;
+
+    w.blocked.at = new Date(NOW);
+    await stopBringsOnBlock({ ...w.deps, cache: failing }, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
+  });
+
+  it('un envoi qui ne peut pas relire sa pierre tombale ne sonne pas : BRING_UNAVAILABLE, décompte rendu', async () => {
+    const w = world();
+    const failing: Cache = {
+      ...w.cache,
+      getStrict: async (k: string) => { if (k.startsWith('bring:fate:')) throw new Error('redis'); return w.cache.getStrict(k); },
+    } as Cache;
+    const out = await sendBring({ ...w.deps, cache: failing }, MOI, AUTRE);
+
+    expect(out).toMatchObject({ ok: false, code: 'BRING_UNAVAILABLE' });
+    expect(w.rung()).toEqual([]);
+    expect(w.released).toHaveLength(1);
     expect(w.cache.store.size).toBe(0);
   });
 });

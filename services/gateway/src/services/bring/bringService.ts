@@ -82,7 +82,7 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -117,11 +117,21 @@ type BringState = {
   readonly expiresAt: string;
   readonly quotaKey: string;
   readonly perDay: number | null;
+  /** Posé par tout Bring qui porte une pierre tombale (#14469) ; absent (Bring d'un ancien nœud) ⇒ un arrêt s'annonce. */
+  readonly fated?: true;
 };
 
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+/**
+ * La PIERRE TOMBALE d'un Bring (#14469), posée d'un seul `SETNX` par celui qui la
+ * prend le premier : `RANG` par l'envoi juste avant de sonner, `WITHHELD` par un arrêt
+ * qui le devance. Sonner et effacer en silence ne peuvent pas gagner tous les deux.
+ */
+const fateKey = (bringId: string) => `bring:fate:${bringId}`;
+const RANG = 'rang';
+const WITHHELD = 'withheld';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -304,6 +314,7 @@ async function sameBring(deps: BringDeps, state: BringState): Promise<BringOutco
 /** Efface un Bring qui n'a pas sonné — index de paire (s'il est encore le sien) et état — et rend son décompte. */
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
+  await deps.cache.del(fateKey(state.bringId));
   if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
@@ -320,7 +331,9 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. prendre la pierre tombale (`RANG`) : un arrêt qui l'a prise avant a effacé le
+ *    Bring en silence (#14469), il ne sonne pas et le décompte est rendu ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -336,6 +349,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     expiresAt: new Date(now.getTime() + BRING_RING_WINDOW_MS).toISOString(),
     quotaKey: quotaKeyOf(fromUserId, toUserId, day),
     perDay: judged.perDay,
+    fated: true,
   };
 
   if (!(await deps.cache.setnx(pairKey(fromUserId, toUserId), JSON.stringify(state), WINDOW_SECONDS))) {
@@ -369,6 +383,11 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     await withdraw(deps, state, true);
     return still.ok === false ? still : NOT_FOUND;
   }
+  const fate = await claimFate(deps, state.bringId, RANG);
+  if (fate !== RANG) {
+    await withdraw(deps, state, true);
+    return fate === null ? UNAVAILABLE : NOT_FOUND;
+  }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
   safely(() => deps.io?.to(ROOMS.user(toUserId)).emit(SERVER_EVENTS.BRING_RING, ring));
@@ -397,12 +416,43 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
+/**
+ * Prend la pierre tombale puis la RELIT au magasin partagé : `CacheStore.setnx` se replie
+ * en mémoire quand Redis ne répond pas, et un « oui » de repli ne prouve rien. Rend la
+ * valeur relue, `null` quand la relecture est impossible (le doute).
+ */
+async function claimFate(deps: BringDeps, bringId: string, claim: typeof RANG | typeof WITHHELD): Promise<string | null> {
+  try {
+    await deps.cache.setnx(fateKey(bringId), claim, WINDOW_SECONDS);
+    return await deps.cache.getStrict(fateKey(bringId));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Le Bring a-t-il pu sonner ? Seul un silence PROUVÉ (`WITHHELD` relu) se tait : un Bring
+ * d'un ancien nœud (sans pierre tombale) ou une relecture en panne s'annoncent, car une
+ * sonnerie qu'aucun arrêt n'éteint est pire qu'un arrêt de trop.
+ */
+async function hasRung(deps: BringDeps, state: BringState): Promise<boolean> {
+  if (state.fated !== true) return true;
+  return (await claimFate(deps, state.bringId, WITHHELD)) !== WITHHELD;
+}
+
+/**
+ * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu.
+ * Un Bring qui n'a pas sonné s'efface en SILENCE (#14469) : personne n'apprend qu'il venait d'être tenté, et
+ * l'envoi en cours, qui trouve la pierre tombale prise, rend lui-même le décompte.
+ */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+  const rang = await hasRung(deps, state);
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  if (!rang) return;
+  await deps.cache.del(fateKey(state.bringId));
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
