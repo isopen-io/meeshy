@@ -137,9 +137,17 @@ public actor UserStickerStore: UserStickerReading {
             keep(data, for: key)
             return data
         } catch {
-            refusals[key] = clock()
+            if Self.isRefusal(error) { refusals[key] = clock() }
             throw error
         }
+    }
+
+    /// Seul un REFUS de la passerelle se retient ; une coupure ou une annulation se retente à la lecture suivante.
+    static func isRefusal(_ error: any Error) -> Bool {
+        guard case .status(let status)? = error as? UserStickerReadingError else {
+            return (error as? UserStickerReadingError) == .foreignAddress
+        }
+        return [403, 404, 410].contains(status)
     }
 
     /// Oublie tout : à la déconnexion et à la bascule de compte.

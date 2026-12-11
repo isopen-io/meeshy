@@ -233,6 +233,15 @@ struct StickerRefReadingTests {
         #expect(grants.mutateUnchecked { $0 } == 1)
     }
 
+    @Test("une coupure ne se retient pas comme un refus")
+    func outageIsNotARefusal() {
+        #expect(UserStickerStore.isRefusal(UserStickerReadingError.status(404)))
+        #expect(UserStickerStore.isRefusal(UserStickerReadingError.foreignAddress))
+        #expect(!UserStickerStore.isRefusal(UserStickerReadingError.status(503)))
+        #expect(!UserStickerStore.isRefusal(URLError(.notConnectedToInternet)))
+        #expect(!UserStickerStore.isRefusal(CancellationError()))
+    }
+
     @Test("l'adresse signée refuse un hôte déguisé : identifiants, autre schéma, barre inverse")
     func signedAddressRefusesDisguisedHosts() {
         let origin = "https://gate.meeshy.me"
