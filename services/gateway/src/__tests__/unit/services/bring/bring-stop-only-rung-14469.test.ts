@@ -2,8 +2,8 @@
  * #14469 — un arrêt n'est annoncé que pour un Bring qui a SONNÉ. Un blocage, ou une
  * coupure de « Recevoir des Bring », qui tombe pendant la phase d'envoi efface le Bring
  * en silence : personne n'apprend qu'un Bring venait d'être tenté — surtout pas le
- * bloqué, quand c'est l'expéditeur qui bloque. Et l'envoi relit la pierre tombale juste
- * avant d'émettre : un Bring effacé entre-temps ne sonne pas.
+ * bloqué, quand c'est l'expéditeur qui bloque. La marque « sonne » est un ARBITRE
+ * (`SETNX`) entre l'envoi et l'arrêt : qui la prend décide, l'autre s'incline.
  *
  * @jest-environment node
  */
@@ -28,8 +28,8 @@ const memCache = () => {
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
-    set: async (k: string, v: string) => { m.set(k, v); },
-    setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
+    set: async (k: string, v: string, _ttl?: number) => { m.set(k, v); },
+    setnx: async (k: string, v: string, _ttl?: number) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
   };
 };
@@ -168,21 +168,25 @@ describe('#14469 — un arrêt n’est annoncé que pour un Bring qui a sonné',
     expect(w.cache.store.size).toBe(0);
   });
 
-  it('pierre tombale : un Bring effacé après le dernier jugement, avant l’émission, ne sonne pas', async () => {
+  it('arbitre : un blocage qui prend la marque avant l’envoi l’éteint en silence, et l’envoi ne sonne plus', async () => {
     const w = world();
-    const pairKey = `bring:pair:${MOI}:${AUTRE}`;
-    const eraseOnMark = {
+    const stopOnMark = {
       ...w.cache,
-      set: async (k: string, v: string) => {
-        await w.cache.set(k, v);
-        if (k.startsWith('bring:ringing:')) await w.cache.del(pairKey);
+      setnx: async (k: string, v: string, ttl?: number) => {
+        if (k.startsWith('bring:ringing:')) {
+          w.block(MOI, AUTRE);
+          await stopBringsOnBlock({ ...w.deps, cache: w.cache }, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+        }
+        return w.cache.setnx(k, v, ttl);
       },
     };
-    const out = await sendBring({ ...w.deps, cache: eraseOnMark }, MOI, AUTRE);
+    const out = await sendBring({ ...w.deps, cache: stopOnMark }, MOI, AUTRE);
 
     expect(out).toMatchObject({ ok: false });
     expect(w.rings()).toEqual([]);
+    expect(w.stopped()).toEqual([]);
     expect(w.pushes).toEqual([]);
     expect(w.released).toHaveLength(1);
   });
 });
+
