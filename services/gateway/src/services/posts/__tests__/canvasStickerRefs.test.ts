@@ -157,4 +157,11 @@ describe('admitCanvasStickerRefs', () => {
     const object = (outcome.storyEffects as ReturnType<typeof canvasOf>).scenes[0]!.objects[0] as ReturnType<typeof stickerObject>;
     expect(object.payload.emoji).toBe('👋');
   });
+
+  it("un objet qui a déjà son image de repli ne reçoit pas d'emoji", async () => {
+    const outcome = await admitCanvasStickerRefs(() => deps(), { storyEffects: canvasOf(stickerObject({ ref: PACK_REF, postMediaId: 'm1' })), authorId: AUTHOR });
+    if (outcome.kind !== 'admitted') throw new Error('refusée');
+    const object = (outcome.storyEffects as ReturnType<typeof canvasOf>).scenes[0]!.objects[0] as ReturnType<typeof stickerObject>;
+    expect(object.payload.emoji).toBeUndefined();
+  });
 });

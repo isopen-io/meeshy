@@ -93,8 +93,9 @@ function rewrite(value: unknown, admitted: ReadonlyMap<Plain, StickerRef>): unkn
   const copy = Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rewrite(entry, admitted)]));
   if (own === undefined) return copy;
   // L'ancien client ne lit pas `ref` : il dessine l'emoji de repli, projeté de l'`alt` comme pour un message
-  // (décision § 9, `legacyEmojiOf`) quand l'objet n'en porte pas déjà un.
-  const fallback = copy['emoji'] === undefined ? legacyEmojiOf(own) : undefined;
+  // (décision § 9, `legacyEmojiOf`) quand l'objet n'a aucun repli (emoji, image, gabarit).
+  const hasFallback = ['emoji', 'postMediaId', 'mediaId', 'templateId'].some((key) => copy[key] !== undefined);
+  const fallback = hasFallback ? undefined : legacyEmojiOf(own);
   return { ...copy, ref: own, ...(fallback !== undefined ? { emoji: fallback } : {}) };
 }
 
