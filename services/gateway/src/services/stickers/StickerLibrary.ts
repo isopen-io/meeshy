@@ -341,6 +341,9 @@ function addressed(kept: KeptSticker): AddedSticker {
   return { ...kept, id };
 }
 
+/** Ce que la traduction d'une identité héritée lit d'un sticker possédé. */
+export type OwnedStickerIdentity = { readonly publicId: string; readonly description: string | null };
+
 export class StickerLibrary {
   private readonly prisma: PrismaClient;
   private readonly files: StickerFileStore;
@@ -382,6 +385,30 @@ export class StickerLibrary {
     if (row === null) return null;
     if (presentString(row.publicId) && presentString(row.sourceKey)) return row.publicId;
     return (await this.identified(row, sourceKey))?.publicId ?? null;
+  }
+
+  /**
+   * Les stickers de LIGNE `rowIds` que ce compte garde dans sa bibliothèque (vivants et servis, l'absence de
+   * `deletedAt` ou de `moderationHiddenAt` comprise), avec leur identifiant opaque — attribué à la volée à une
+   * ligne d'avant #23143 — et leur description. Une ligne d'un autre compte n'y figure pas. Sert la traduction
+   * des identités héritées (`legacyStickerIdentity.ts`, #23142), en UNE lecture par lot.
+   */
+  async ownedByRowIds(userId: string, rowIds: readonly string[]): Promise<ReadonlyMap<string, OwnedStickerIdentity>> {
+    if (rowIds.length === 0) return new Map();
+    const select = { id: true, publicId: true, description: true } as const;
+    const rows = await this.prisma.userSticker.findMany({ where: inLibrary({ userId, id: { in: [...new Set(rowIds)] } }), select });
+    const identified = await Promise.all(
+      rows.map(async (row) => {
+        if (presentString(row.publicId)) return row;
+        await this.assignPublicId(row.id);
+        return this.prisma.userSticker.findFirst({ where: inLibrary({ id: row.id, userId }), select });
+      }),
+    );
+    return new Map(
+      identified.flatMap((row) =>
+        row !== null && presentString(row.publicId) ? [[row.id, { publicId: row.publicId, description: row.description ?? null }] as const] : [],
+      ),
+    );
   }
 
   /** Range une source, UNE fois : connue, elle rend le sticker existant sans repasser par le portail. */
