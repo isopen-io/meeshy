@@ -619,7 +619,7 @@ class CallViewModel @Inject constructor(
     private fun endOnWire(reason: String? = null) {
         val flight = joinInFlight
         if (flight != null && flight.callId == callId && flight.generation == startGeneration) {
-            if (flight.owedEnd == null) flight.owedEnd = CallOwedEnd(reason)
+            flight.owedEnd = CallOwedEnd(reason)
             return
         }
         emitIfIdentified { endReconciler.end(it, reason) }
