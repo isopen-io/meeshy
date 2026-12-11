@@ -308,7 +308,9 @@ public extension LastMessageNature {
             isForwarded: message.forwardedFromId != nil,
             callSummary: call,
             attachmentSummary: LastMessageAttachmentSummary(attachments: message.attachments),
-            sticker: message.sticker.map { ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji) }
+            sticker: message.sticker.map {
+                ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji, alt: $0.ref?.emojiAlt)
+            }
         )
     }
 }

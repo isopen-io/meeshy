@@ -13,6 +13,8 @@ import MeeshyUI
 ///
 /// ## Ce qui est dessiné, par PRIORITÉ (`RenderSource.resolve`)
 ///
+/// 0. la RÉFÉRENCE (#23147), par `StickerRefView` — un message hérité n'en a
+///    pas et suit les rangs suivants, inchangés ;
 /// 1. le GABARIT, quand `StickerTemplateRenderer` sait le dessiner : un rendu
 ///    vectoriel natif à l'échelle de l'écran, net et animable ;
 /// 2. sinon, pour un sticker du CATALOGUE (`cat.…`), le PNG joint puis son
@@ -68,6 +70,10 @@ struct BubbleSticker: View, Equatable {
     /// mesurable, et pour qu'aucune seconde surface n'en réécrive une version
     /// qui divergerait au premier ajustement.
     nonisolated enum RenderSource: Equatable {
+        /// **Un sticker par sa RÉFÉRENCE** (#23147) : item de pack, sticker de
+        /// bibliothèque, emoji ou média de fournisseur, dessiné par `StickerRefView`.
+        /// Il passe avant tout autre chemin ; un message hérité n'en a pas.
+        case reference(StickerReference)
         /// Deux moitiés réunies (#22858) : le film du sticker ENTIER. Tant
         /// qu'il n'est pas sur l'appareil, les deux moitiés côte à côte.
         case fusion(templateId: String, halves: BubbleContent.Sticker.Fusion, ownPicture: BubbleContent.Sticker.Picture?)
@@ -93,6 +99,9 @@ struct BubbleSticker: View, Equatable {
             sticker: BubbleContent.Sticker,
             registryKnows: (String) -> Bool
         ) -> RenderSource {
+            if let ref = sticker.ref {
+                return .reference(ref)
+            }
             if let halves = sticker.fusion, let id = sticker.templateId,
                StickerCatalogueTemplate(templateId: id) != nil {
                 return .fusion(templateId: id, halves: halves, ownPicture: usablePicture(of: sticker))
@@ -189,6 +198,11 @@ struct BubbleSticker: View, Equatable {
     /// « nom du gabarit + valeurs des emplacements, ou l'emoji ». Deux
     /// écritures d'une règle de parole divergent au premier gabarit ajouté.
     static func accessibilityLabel(for sticker: BubbleContent.Sticker) -> String {
+        if let ref = sticker.ref {
+            let drawing = referenceAccessibilityLabel(ref)
+            guard let signature = sticker.fusion?.signature else { return drawing }
+            return "\(drawing), \(signature)"
+        }
         if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
             return mee.title
         }
@@ -197,6 +211,22 @@ struct BubbleSticker: View, Equatable {
         // d'un sticker que quelqu'un aurait envoyé seul.
         guard let signature = sticker.fusion?.signature else { return drawing }
         return "\(drawing), \(signature)"
+    }
+
+    /// Ce que VoiceOver dit d'un sticker par référence (#23147) : son texte
+    /// alternatif — l'emoji de repli, le titre d'un média de fournisseur — puis
+    /// les textes de ses zones, dans l'ordre de leurs clés. Jamais un vide : la
+    /// feuille ne se tait pas.
+    nonisolated static func referenceAccessibilityLabel(_ ref: StickerReference) -> String {
+        let fallback = StickerRefFallback.of(ref)
+        let slots: [String]
+        if case .pack(let pack) = ref {
+            slots = pack.slots.keys.sorted().compactMap { pack.slots[$0] }
+        } else {
+            slots = []
+        }
+        let parts = ([fallback.alt ?? fallback.title ?? ""] + slots).filter { !$0.isEmpty }
+        return parts.isEmpty ? StorySticker.imageFallbackEmoji : parts.joined(separator: ", ")
     }
 
     /// Le sticker de conversation vu comme un objet de scène — position et

@@ -417158,6 +417158,54 @@
         }
       }
     },
+    "sticker.ref.unavailable": {
+      "comment": "Repli d'un sticker par référence que l'appareil ne peut pas dessiner (#23147) : passé par l'app à StickerRefView, sous son emoji et son titre.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملصق غير متاح"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker nicht verfügbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker unavailable"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker no disponible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker indisponible"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker non disponibile"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figurinha indisponível"
+          }
+        }
+      }
+    },
     "sticker.catalogue.duo.sign": {
       "extractionState": "manual",
       "localizations": {

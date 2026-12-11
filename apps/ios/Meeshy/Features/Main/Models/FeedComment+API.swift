@@ -31,5 +31,6 @@ nonisolated extension FeedComment {
             trackedLinkMap: c.trackedLinkMap
         )
         self.authorRing = c.author.avatarRing
+        self.stickerRef = c.stickerReference
     }
 }

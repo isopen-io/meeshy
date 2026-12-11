@@ -103,6 +103,8 @@ extension CanvasV3 {
         if let fadeIn = sticker.fadeIn { payload["fadeIn"] = .number(fadeIn) }
         if let fadeOut = sticker.fadeOut { payload["fadeOut"] = .number(fadeOut) }
         if let duration = sticker.duration { payload["duration"] = .number(duration) }
+        // La RÉFÉRENCE voyage avec l'objet (#23147) ; absente, la charge reste octet pour octet celle d'avant.
+        if let ref = sticker.ref?.canvasValue { payload["ref"] = ref }
         return payload
     }
 

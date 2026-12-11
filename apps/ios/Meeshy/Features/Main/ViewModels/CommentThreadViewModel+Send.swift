@@ -125,6 +125,7 @@ extension FeedComment {
             content: api.content, timestamp: api.createdAt, likes: 0, replies: 0, parentId: parentId,
             effectFlags: api.effectFlags ?? effectFlags ?? 0, originalLanguage: api.originalLanguage,
             media: (api.media ?? []).map { $0.toFeedMedia() }, quotedMedia: api.quotedCitation ?? quoted)
+        self.stickerRef = api.stickerReference
     }
 }
 

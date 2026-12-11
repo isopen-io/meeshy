@@ -113,6 +113,7 @@ struct CommentRowView: View, Equatable {
         // ligne se déclare égale à elle-même. `Equatable` sur une vue de liste
         // est une DÉCLARATION de ce qui la fait changer, pas une optimisation.
         lhs.comment.quotedMedia == rhs.comment.quotedMedia &&
+        lhs.comment.stickerRef == rhs.comment.stickerRef &&
         // #8709 — l'arbre qu'« Imager » emporte : sans ces lignes, une racine
         // éditée ou une réponse arrivée laisserait le menu sur l'ancien fil.
         lhs.threadRoot?.id == rhs.threadRoot?.id &&
@@ -267,7 +268,7 @@ struct CommentRowView: View, Equatable {
                         .padding(.top, MeeshySpacing.xxs)
                     }
                 }
-                .commentBody(effects: comment.effects)
+                .modifier(CommentStickerModifier(ref: comment.stickerRef, prism: readerLanguages)).commentBody(effects: comment.effects)
 
                 // Lieu attaché au commentaire (`FeedComment.location`, hissé du
                 // gateway) — sticker cliquable → carte plein écran. Couvre la

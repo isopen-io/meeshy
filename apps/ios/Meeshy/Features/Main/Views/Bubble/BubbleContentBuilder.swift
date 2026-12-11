@@ -416,11 +416,17 @@ extension BubbleContent {
     ///
     /// L'emoji se lit par `MessageSticker.displayedEmoji` (#23147) : la RÉFÉRENCE
     /// d'abord (son glyphe quand elle est un emoji), le descripteur hérité sinon.
+    ///
+    /// Un sticker qui porte une RÉFÉRENCE se dessine par elle (#23147), même sans
+    /// image jointe ni descripteur hérité : `ref` et le prisme du lecteur passent
+    /// à la feuille. Une fusion d'items de pack porte le sticker ENTIER par sa
+    /// référence (`StickerFusion.fusionRef`).
     static func resolveSticker(
         _ sticker: MessageSticker?,
         attachments: [MeeshyMessageAttachment],
         fusion: StickerFusion? = nil,
-        senderId: String? = nil
+        senderId: String? = nil,
+        readerPrism: [String] = []
     ) -> Sticker? {
         guard let sticker = sticker?.ifWireWorthy else { return nil }
         let picture = attachments.first(where: { $0.type == .image }).map {
@@ -433,8 +439,8 @@ extension BubbleContent {
             )
         }
         // #10655 — un sticker de bibliothèque envoyé du web ne porte que son `stickerId` :
-        // il se dessine par son image jointe. Sans image, ni gabarit ni emoji : rien à peindre.
-        guard sticker.isRenderable || picture != nil else { return nil }
+        // il se dessine par son image jointe. Sans image, ni gabarit ni emoji ni référence : rien à peindre.
+        guard sticker.isRenderable || picture != nil || sticker.ref != nil else { return nil }
         guard let fusion else {
             return Sticker(
                 templateId: sticker.templateId,
@@ -442,7 +448,26 @@ extension BubbleContent {
                 animation: sticker.animation,
                 emoji: sticker.displayedEmoji,
                 picture: picture,
-                libraryStickerId: sticker.stickerId
+                libraryStickerId: sticker.stickerId,
+                ref: sticker.ref,
+                readerPrism: readerPrism
+            )
+        }
+        if let whole = fusion.fusionRef {
+            return Sticker(
+                templateId: nil,
+                slots: [:],
+                animation: nil,
+                emoji: whole.alt,
+                picture: nil,
+                fusion: Sticker.Fusion(
+                    halfATemplateId: fusion.combination.a,
+                    halfBTemplateId: fusion.combination.b,
+                    ownHalfIsA: fusion.authorAId == senderId,
+                    signature: fusionSignature(fusion)
+                ),
+                ref: .pack(whole),
+                readerPrism: readerPrism
             )
         }
         return Sticker(
@@ -477,12 +502,16 @@ extension BubbleContent {
 
     /// Le sticker d'un message tel que la liste le lui a posé : sa moitié, ou la
     /// fusion qui l'a réunie à sa complémentaire.
-    static func resolveSticker(of message: MeeshyMessage) -> Sticker? {
+    static func resolveSticker(
+        of message: MeeshyMessage,
+        readerPrism: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    ) -> Sticker? {
         resolveSticker(
             message.sticker,
             attachments: message.attachments,
             fusion: message.stickerFusion,
-            senderId: message.senderId
+            senderId: message.senderId,
+            readerPrism: readerPrism
         )
     }
 

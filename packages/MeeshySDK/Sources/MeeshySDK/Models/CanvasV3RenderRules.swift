@@ -133,7 +133,8 @@ enum CanvasV3RenderRules {
             startTime: object.timing?.start,
             duration: object.payload.double("duration"),
             fadeIn: object.payload.double("fadeIn"),
-            fadeOut: object.payload.double("fadeOut"))
+            fadeOut: object.payload.double("fadeOut"),
+            ref: StickerReference.ofCanvas(object.payload["ref"]))
     }
 
     /// Un sticker image reste rendable même si l'écrivain d'en face n'a posé

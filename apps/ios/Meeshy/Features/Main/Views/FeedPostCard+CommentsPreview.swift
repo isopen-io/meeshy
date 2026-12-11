@@ -177,7 +177,7 @@ extension FeedPostCard {
                             .padding(.top, MeeshySpacing.xxs)
                         }
                     }
-                    .commentBody(effects: comment.effects)
+                    .modifier(CommentStickerModifier(ref: comment.stickerRef)).commentBody(effects: comment.effects)
 
                     // Lieu attaché au commentaire — sticker cliquable (même
                     // véhicule SharedPlace que le post porteur).

@@ -46,6 +46,9 @@ public struct FeedComment: Identifiable, Sendable {
     /// `[rawURL: token]` — la carte des liens suivis du commentaire, pour son
     /// texte ET la légende de son média (`APIPostComment.trackedLinkMap`, #9075).
     public var trackedLinkMap: [String: String] = [:]
+    /// **Le sticker du commentaire, par sa RÉFÉRENCE** (#23147) — `APIPostComment.stickerReference`. `nil` pour
+    /// un commentaire sans sticker, ou dont le sticker hérité ne porte qu'une image jointe (`media`).
+    public var stickerRef: StickerReference? = nil
 
     public var displayContent: String { translatedContent ?? content }
 
@@ -115,6 +118,7 @@ public struct FeedComment: Identifiable, Sendable {
             trackedLinkMap: trackedLinkMap
         )
         edited.authorRing = authorRing
+        edited.stickerRef = stickerRef
         return edited
     }
 
@@ -149,6 +153,7 @@ extension FeedComment: Codable {
         case id, author, authorId, authorUsername, authorAvatarURL, parentId, content, timestamp, likes, replies
         case effectFlags, originalLanguage, translatedContent, currentUserReactions, media, location
         case quotedMedia, trackedLinkMap, translations, authorRing
+        case stickerRef
     }
 
     public init(from decoder: Decoder) throws {
@@ -176,6 +181,8 @@ extension FeedComment: Codable {
         quotedMedia = try c.decodeIfPresent(CommentQuotedMedia.self, forKey: .quotedMedia)
         trackedLinkMap = try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:]
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
+        // Tolérante : un blob gravé avant le champ, ou une référence illisible, se relit sans sticker.
+        stickerRef = try? c.decodeIfPresent(StickerReference.self, forKey: .stickerRef)
         authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
     }
 
@@ -203,5 +210,6 @@ extension FeedComment: Codable {
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(quotedMedia, forKey: .quotedMedia)
         if !trackedLinkMap.isEmpty { try c.encode(trackedLinkMap, forKey: .trackedLinkMap) }
+        try c.encodeIfPresent(stickerRef, forKey: .stickerRef)
     }
 }

@@ -94,22 +94,21 @@ public final class StoryStickerLayer: CALayer {
     ///     interrogé dans la tâche de chargement.
     ///   - resolver: `postMediaId` → URL du `PostMedia` publié, la même fermeture
     ///     que celle des médias (`StoryReaderContext.postMediaURLResolver`).
+    ///   - readerLanguages: la descente STRICTE du lecteur, qui élit la variante d'un item de pack (#23147).
     @MainActor
     public func configure(with sticker: StorySticker,
                           geometry: CanvasGeometry,
                           mode: RenderMode,
                           renderScale: CGFloat = StoryCanvasDisplayScale.ambient,
                           imageCache: ImageCacheReader? = nil,
-                          resolver: (@Sendable (String) -> URL?)? = nil) {
+                          resolver: (@Sendable (String) -> URL?)? = nil, readerLanguages: [String] = []) {
         self.sticker = sticker
         currentLoadTask?.cancel()
         currentLoadTask = nil
         animatedFrames = nil
-
         // Règle partagée avec le composite et l'export — voir
         // `CanvasGeometry.stickerFontSize`, qui les faisait diverger.
-        let renderedSide = CanvasGeometry.stickerFontSize(baseSize: sticker.baseSize,
-                                                          scale: sticker.scale,
+        let renderedSide = CanvasGeometry.stickerFontSize(baseSize: sticker.baseSize, scale: sticker.scale,
                                                           canvasWidth: geometry.renderSize.width)
 
         // **Une décoration se dessine, elle ne se rasterise pas en glyphe**
@@ -118,8 +117,10 @@ public final class StoryStickerLayer: CALayer {
         //
         // Un gabarit INCONNU (publié par une version plus récente) retombe sur
         // la branche emoji ci-dessous, qui sert `wireEmoji` : le lecteur voit
-        // « 🕐 » plutôt qu'un trou.
-        if sticker.kind == .template,
+        // « 🕐 » plutôt qu'un trou. Une RÉFÉRENCE (#23147) passe avant tout : `beginReference`.
+        if let ref = sticker.ref {
+            beginReference(ref, of: sticker, side: renderedSide, prism: readerLanguages, imageCache, resolver)
+        } else if sticker.kind == .template,
            let (image, taille) = StickerTemplateRenderer.image(
                templateID: sticker.templateId,
                slots: sticker.slots,
@@ -296,6 +297,77 @@ public final class StoryStickerLayer: CALayer {
             guard !Task.isCancelled, let cgImage = CanvasImageOrientation.displayCGImage(loaded) else { return }
             self.stampBitmap(cgImage)
         }
+    }
+
+    /// Ce qui tient la place d'une référence le temps de la lire : son emoji de repli, sinon celui de l'objet.
+    nonisolated static func referencePlaceholder(_ ref: StickerReference, sticker: StorySticker) -> String {
+        ref.emojiAlt ?? sticker.wireEmoji
+    }
+
+    /// **Un sticker par sa RÉFÉRENCE (#23147)** : son emoji de repli tient la place, puis ce que la référence
+    /// dessine se pose — lu par le même chargeur que `StickerRefView`, appareil d'abord, réseau ensuite. Ce qui ne
+    /// se dessine pas sur une couche (repli, média de fournisseur) rend la main à l'image publiée de l'objet,
+    /// comme pour une scène d'avant la référence.
+    @MainActor
+    private func beginReference(_ ref: StickerReference,
+                                of sticker: StorySticker,
+                                side: CGFloat,
+                                prism: [String],
+                                _ imageCache: ImageCacheReader?,
+                                _ resolver: (@Sendable (String) -> URL?)?,
+                                loader: any StickerRefLoading = StickerRefLoader.shared) {
+        bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        if let cg = StoryStickerRasterizer.shared.cgImage(for: Self.referencePlaceholder(ref, sticker: sticker), size: side) {
+            contents = cg
+        }
+        currentLoadTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            let artwork = await loader.artwork(for: ref, prism: prism)
+            guard !Task.isCancelled else { return }
+            guard await self.stampReference(artwork, side: side), !Task.isCancelled else {
+                guard !Task.isCancelled else { return }
+                self.startLoadingBitmap(for: sticker, imageCache: imageCache, resolver: resolver)
+                return
+            }
+        }
+    }
+
+    /// Pose sur la couche ce qu'une référence dessine. `false` : rien à poser.
+    @MainActor
+    private func stampReference(_ artwork: StickerRefArtwork, side: CGFloat) async -> Bool {
+        switch artwork {
+        case .glyph(let glyph):
+            guard let cg = StoryStickerRasterizer.shared.cgImage(for: glyph, size: side) else { return false }
+            stampBitmap(cg)
+            return true
+        case .image(let data):
+            return stampImageData(data)
+        case .pack(let pack):
+            switch pack.format {
+            case .webp:
+                return stampImageData(pack.data)
+            case .lottie:
+                guard let url = await StickerFilmFile.url(for: pack.data, sha256: pack.sha256),
+                      let film = await MeeStickerCatalog.film(at: url, maxPixelSize: decodePixelBudget),
+                      !Task.isCancelled else { return false }
+                stampAnimated(film.decoded)
+                return true
+            }
+        case .provider, .unavailable:
+            return false
+        }
+    }
+
+    /// Une image de sticker : animée si ses octets animent, sa première image sinon.
+    @MainActor
+    private func stampImageData(_ data: Data) -> Bool {
+        if let animated = AnimatedImageDecoder.decode(data, maxPixelSize: decodePixelBudget) {
+            stampAnimated(animated)
+            return true
+        }
+        guard let image = CanvasImageOrientation.displayCGImage(UIImage(data: data)) else { return false }
+        stampBitmap(image)
+        return true
     }
 
     @MainActor

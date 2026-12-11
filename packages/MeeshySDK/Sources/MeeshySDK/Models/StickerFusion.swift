@@ -22,19 +22,25 @@ public struct StickerFusion: Equatable, Hashable, Sendable {
     /// lui-même) : la fusion se signe à deux.
     public let authorAName: String?
     public let authorBName: String?
+    /// **Le sticker entier, par sa RÉFÉRENCE** (#23147) : l'item fusion de la version que cite le message qui
+    /// complète (`StickerRevisionCombinations.fusionRef`). `nil` pour une fusion héritée, dessinée par son
+    /// `templateId`.
+    public let fusionRef: PackStickerRef?
 
     public init(
         combination: StickerCombination,
         authorAId: String,
         authorBId: String,
         authorAName: String? = nil,
-        authorBName: String? = nil
+        authorBName: String? = nil,
+        fusionRef: PackStickerRef? = nil
     ) {
         self.combination = combination
         self.authorAId = authorAId
         self.authorBId = authorBId
         self.authorAName = authorAName
         self.authorBName = authorBName
+        self.fusionRef = fusionRef
     }
 
     /// Le sticker entier de la combinaison.

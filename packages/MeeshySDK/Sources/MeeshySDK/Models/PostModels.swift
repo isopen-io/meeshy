@@ -178,6 +178,12 @@ public struct APIPostComment: Decodable, Sendable {
     /// lues, la hissée d'abord.
     public var trackingLinks: [TrackedLink]? = nil
     var metadata: TrackingLinksMetadata? = nil
+    /// Le sticker du commentaire, hissé par la passerelle depuis `metadata.sticker` (#9080, #23142) — lu sans
+    /// jamais faire tomber le commentaire (`ServedCommentSticker`).
+    var sticker: ServedCommentSticker? = nil
+
+    /// L'ADRESSE du sticker du commentaire (#23147), quand il en porte une.
+    public var stickerReference: StickerReference? { sticker?.value?.ref }
 
     /// `[rawURL: token]`, la forme que lit `MessageTextRenderer`.
     public var trackedLinkMap: [String: String] {
@@ -200,6 +206,16 @@ public struct APIPostComment: Decodable, Sendable {
             kind: CommentQuotedMedia.Kind(rawValue: ancre.kind) ?? .file,
             media: quotedMedia?.toFeedMedia()
         )
+    }
+}
+
+/// Le sticker hissé d'un commentaire, lu par le décodage TOLÉRANT de `MessageSticker` : un sticker illisible
+/// vaut absent, et le commentaire reste.
+struct ServedCommentSticker: Decodable, Sendable {
+    let value: MessageSticker?
+
+    init(from decoder: Decoder) throws {
+        value = try? MessageSticker(from: decoder)
     }
 }
 
@@ -695,6 +711,7 @@ extension APIPost {
                         quotedMedia: c.quotedCitation,
                         trackedLinkMap: c.trackedLinkMap)
             comment.authorRing = c.author.avatarRing
+            comment.stickerRef = c.stickerReference
             return comment
         }
     }
