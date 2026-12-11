@@ -37,18 +37,33 @@ enum StickerTemplateDrawing {
 
     @MainActor
     static func draw(_ texte: String, font: UIFont, color: UIColor, at origin: CGPoint) {
-        (texte as NSString).draw(at: origin, withAttributes: [
-            .font: font, .foregroundColor: color,
-        ])
+        let attributs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        if StickerTemplateExportCapture.current?.claims(
+            texte, in: CGRect(origin: origin, size: measure(texte, font: font)),
+            attributes: attributs, alignment: .natural, wrapped: false) == true { return }
+        (texte as NSString).draw(at: origin, withAttributes: attributs)
     }
 
     /// Dessine `texte` CENTRÉ dans `rect`.
     @MainActor
     static func drawCentered(_ texte: String, font: UIFont, color: UIColor, in rect: CGRect) {
         let taille = measure(texte, font: font)
-        draw(texte, font: font, color: color,
-             at: CGPoint(x: rect.midX - taille.width / 2,
-                         y: rect.midY - taille.height / 2))
+        let cadre = CGRect(x: rect.midX - taille.width / 2, y: rect.midY - taille.height / 2,
+                           width: taille.width, height: taille.height)
+        if StickerTemplateExportCapture.current?.claims(
+            texte, in: cadre, attributes: [.font: font, .foregroundColor: color],
+            alignment: .center, wrapped: false) == true { return }
+        draw(texte, font: font, color: color, at: cadre.origin)
+    }
+
+    /// Dessine `texte` dans `rect` avec ses attributs — le geste des cadres qui
+    /// posent eux-mêmes leur texte (la pastille de lieu, le texte plié).
+    @MainActor
+    static func draw(_ texte: String, in rect: CGRect, attributes: [NSAttributedString.Key: Any],
+                     alignment: NSTextAlignment, wrapped: Bool) {
+        if StickerTemplateExportCapture.current?.claims(
+            texte, in: rect, attributes: attributes, alignment: alignment, wrapped: wrapped) == true { return }
+        (texte as NSString).draw(in: rect, withAttributes: attributes)
     }
 
     // MARK: Les fonds
@@ -114,6 +129,11 @@ enum StickerTemplateDrawing {
     static func rasterize(size: CGSize, screenScale: CGFloat,
                           _ dessin: () -> Void) -> (UIImage?, CGSize) {
         guard size.width > 0, size.height > 0 else { return (nil, size) }
+        // L'export des gabarits (#23144) : dans sa page PDF, le dessin reste vectoriel.
+        if StickerTemplateExportCapture.current != nil {
+            dessin()
+            return (nil, size)
+        }
         let format = UIGraphicsImageRendererFormat()
         format.scale = screenScale
         format.opaque = false
