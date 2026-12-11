@@ -201,7 +201,29 @@ describe('MessagingService.handleMessage — un message sticker porte une réfé
 
     expect(response.success).toBe(true);
     expect(created().messageType).toBe('sticker');
-    expect(created().metadata?.sticker).toEqual({ ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } });
+    expect(created().metadata?.sticker).toEqual({ emoji: '👋', ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } });
+  });
+
+  it('un ancien lecteur, qui ne connaît pas ref, lit l’alt projeté en emoji hérité, jamais une bulle vide', async () => {
+    await send({ sticker: { ref: userRef } });
+
+    expect(created().metadata?.sticker).toMatchObject({ emoji: '🐱' });
+  });
+
+  it('un GIF KLIPY part par référence, sans URL, avec son titre pour texte', async () => {
+    const ref = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'happy-cat', title: 'Happy cat', width: 480, height: 270 };
+    await send({ sticker: { ref: { ...ref, url: 'https://static.klipy.com/x.gif' } } });
+
+    expect(created().metadata?.sticker).toEqual({ ref });
+    expect(created().content).toBe('Happy cat');
+    expect(created().messageType).toBe('sticker');
+  });
+
+  it('refuse un lieu partagé posé à côté d’une référence', async () => {
+    const response = await send({ sticker: { ref: packRef() }, location: { latitude: 14.7, longitude: -17.4 } });
+
+    expect(refusalCode(response)).toBe('STICKER_REF_MALFORMED');
+    expect(prisma.message.create).not.toHaveBeenCalled();
   });
 
   it('compose content depuis les textes des zones, jamais depuis ce que le client a posé', async () => {
@@ -213,7 +235,7 @@ describe('MessagingService.handleMessage — un message sticker porte une réfé
   it('réécrit un alt falsifié et retire les clés étrangères', async () => {
     await send({ sticker: { ref: { ...packRef({ alt: '💩' }), url: 'https://evil.example/x.png' }, animation: 'pulse', extra: true } });
 
-    expect(created().metadata?.sticker).toEqual({ ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } });
+    expect(created().metadata?.sticker).toEqual({ emoji: '👋', ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } });
   });
 
   it.each([

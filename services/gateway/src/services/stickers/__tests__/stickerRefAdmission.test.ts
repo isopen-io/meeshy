@@ -122,7 +122,7 @@ describe('admitStickerRef — une référence de pack se prouve par le manifeste
     });
     expect(outcome).toEqual({
       kind: 'admitted',
-      sticker: { ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'instant-soleil', alt: '☀️', lang: 'fr', slots: { temp: '31°', ville: 'Dakar' } } },
+      sticker: { emoji: '☀️', ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'instant-soleil', alt: '☀️', lang: 'fr', slots: { temp: '31°', ville: 'Dakar' } } },
       text: { text: '31°\nDakar', lang: null },
       citation: null,
     });
@@ -135,7 +135,7 @@ describe('admitStickerRef — une référence de pack se prouve par le manifeste
 
   it('réécrit un alt falsifié depuis le manifeste', async () => {
     const outcome = await admitStickerRef(worldOf().deps, { sticker: { ref: packRef({ key: 'coucou', alt: '💩' }) }, sender: owner, senderLang: 'fr' });
-    expect(outcome).toMatchObject({ kind: 'admitted', sticker: { ref: { alt: '👋' } } });
+    expect(outcome).toMatchObject({ kind: 'admitted', sticker: { emoji: '👋', ref: { alt: '👋' } } });
   });
 
   it('retire les clés étrangères de la référence et du descripteur', async () => {
@@ -145,7 +145,7 @@ describe('admitStickerRef — une référence de pack se prouve par le manifeste
       senderLang: 'fr',
     });
     expect(outcome).toMatchObject({ kind: 'admitted' });
-    expect(outcome.kind === 'admitted' ? outcome.sticker : null).toEqual({ ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } });
+    expect(outcome.kind === 'admitted' ? outcome.sticker : null).toEqual({ emoji: '👋', ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } });
   });
 
   it.each([
@@ -201,7 +201,7 @@ describe('admitStickerRef — un sticker de bibliothèque se cite par son propri
     const outcome = await admitStickerRef(world.deps, { sticker: { ref: userRef }, sender: owner, senderLang: 'fr' });
     expect(outcome).toEqual({
       kind: 'admitted',
-      sticker: { ref: userRef },
+      sticker: { emoji: '🐱', ref: userRef },
       text: { text: 'un chat qui danse', lang: null },
       citation: { stickerId: PUBLIC_ID },
     });
@@ -259,10 +259,10 @@ describe('admitStickerRef — un sticker de bibliothèque se cite par son propri
 });
 
 describe('admitStickerRef — un média de fournisseur voyage par référence, sans URL', () => {
-  it('admet un GIF KLIPY borné, champ par champ', async () => {
+  it('admet un GIF KLIPY borné, champ par champ ; son titre est le texte du message, jamais une bulle vide', async () => {
     const ref = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'happy-cat-123', title: 'Happy cat', width: 480, height: 270 };
     const outcome = await admitStickerRef(worldOf().deps, { sticker: { ref: { ...ref, url: 'https://static.klipy.com/x.gif' } }, sender: owner, senderLang: 'fr' });
-    expect(outcome).toEqual({ kind: 'admitted', sticker: { ref }, text: null, citation: null });
+    expect(outcome).toEqual({ kind: 'admitted', sticker: { ref }, text: { text: 'Happy cat', lang: null }, citation: null });
   });
 
   it('refuse un autre fournisseur', async () => {

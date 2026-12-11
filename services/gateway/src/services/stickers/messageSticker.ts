@@ -119,11 +119,10 @@ function parseStickerId(value: unknown): { ok: true; value?: string } | { ok: fa
 }
 
 /**
- * Les genres de référence que la passerelle sait PROUVER aujourd'hui (#23142).
- * Un emoji se prouve par sa clé. Un item de pack attend le manifeste de sa
- * version (#23144, #23206), un sticker de bibliothèque son identifiant opaque
- * (#23150), un média de fournisseur son envoi par référence (#23146) : jusque-là
- * leur référence n'est pas retenue, et le descripteur hérité qui la porte reste.
+ * Les genres de référence qu'une ENTRÉE client fait passer sans autre preuve (#23142) : l'emoji, que sa
+ * clé prouve. Une référence de pack, de bibliothèque ou de fournisseur n'entre que par
+ * `stickerRefAdmission.ts`, qui la prouve et marque le descripteur admis (`markAdmittedSticker`) ; sans
+ * cette marque elle n'est pas retenue, et le descripteur hérité qui la porte reste.
  */
 const CLIENT_REF_KINDS: ReadonlySet<StickerRef['kind']> = new Set(['emoji']);
 
@@ -179,8 +178,28 @@ export function parseMessageSticker(input: unknown): MessageSticker | null {
  * hérité à côté. Le mouvement de décoration appartient à l'objet posé sur une scène, jamais à elle.
  */
 function referenceOnly(ref: StickerRef, parts: { templateId?: string; slots?: unknown; stickerId?: string; emoji?: string }): MessageSticker | null {
-  if (parts.templateId !== undefined || parts.slots !== undefined || parts.stickerId !== undefined || parts.emoji !== undefined) return null;
-  return { ref };
+  if (parts.templateId !== undefined || parts.slots !== undefined || parts.stickerId !== undefined) return null;
+  const legacyEmoji = legacyEmojiOf(ref);
+  if (parts.emoji !== undefined && parts.emoji !== legacyEmoji) return null;
+  return legacyEmoji === undefined ? { ref } : { emoji: legacyEmoji, ref };
+}
+
+/**
+ * Ce qu'un ANCIEN lecteur dessine d'une référence de pack ou de bibliothèque (décision #23141 § 9) :
+ * son `alt`, projeté dans le descripteur hérité, borné comme une saisie. Un lecteur qui ne connaît pas
+ * `ref` jette un descripteur sans gabarit, emoji ni bibliothèque, et montrerait une bulle vide. Un média
+ * de fournisseur n'a pas d'emoji : son titre voyage dans le texte du message.
+ */
+export function legacyEmojiOf(ref: StickerRef): string | undefined {
+  if (ref.kind !== 'pack' && ref.kind !== 'user') return undefined;
+  const alt = ref.alt.trim();
+  return alt.length > 0 && alt.length <= EMOJI_MAX_LENGTH ? alt : undefined;
+}
+
+/** Le genre de la référence bien formée que porte le champ `sticker`, ou `null`. */
+export function stickerReferenceKind(input: unknown): StickerRef['kind'] | null {
+  if (!isPlainObject(input) || input['ref'] === undefined || input['ref'] === null) return null;
+  return readStickerRef(input['ref'])?.kind ?? null;
 }
 
 function readMessageSticker(input: unknown, refKinds: ReadonlySet<StickerRef['kind']>): MessageSticker | null {
@@ -246,7 +265,7 @@ export function writableMessageSticker(input: unknown): MessageSticker | null {
 
 /** Le champ `sticker` porte-t-il une référence BIEN FORMÉE, de tout genre ? Elle reste à admettre. */
 export function carriesStickerReference(input: unknown): boolean {
-  return isPlainObject(input) && input['ref'] !== undefined && input['ref'] !== null && readStickerRef(input['ref']) !== null;
+  return stickerReferenceKind(input) !== null;
 }
 
 /**

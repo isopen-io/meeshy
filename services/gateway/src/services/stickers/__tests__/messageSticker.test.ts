@@ -199,13 +199,15 @@ describe('la référence ADMISE (#23142) : relue en base, jamais forgée par une
   const packRef = { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } as const;
 
   it('la relecture de la base rend une référence de pack, de bibliothèque ou de fournisseur, seule', () => {
-    expect(stickerFromMetadata({ sticker: { ref: packRef } })).toEqual({ ref: packRef });
+    expect(stickerFromMetadata({ sticker: { ref: packRef } })).toEqual({ emoji: '👋', ref: packRef });
+    expect(stickerFromMetadata({ sticker: { emoji: '👋', ref: packRef } })).toEqual({ emoji: '👋', ref: packRef });
     const provider = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 };
     expect(stickerFromMetadata({ sticker: { ref: provider, animation: 'pulse' } })).toEqual({ ref: provider });
   });
 
   it('une référence stockée à côté d’un descripteur hérité ne se relit pas', () => {
     expect(stickerFromMetadata({ sticker: { ref: packRef, templateId: 'cadre' } })).toBeNull();
+    expect(stickerFromMetadata({ sticker: { ref: packRef, emoji: '💩' } })).toBeNull();
   });
 
   it('une entrée client de pack n’est pas écrite sans être admise, même déguisée', () => {
@@ -226,7 +228,7 @@ describe('la référence ADMISE (#23142) : relue en base, jamais forgée par une
   });
 
   it('l’aperçu de liste sert la référence d’un message sticker', () => {
-    expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: false, attachments: [] })).toEqual({ ref: packRef });
+    expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: false, attachments: [] })).toEqual({ emoji: '👋', ref: packRef });
     expect(previewStickerOf({ sticker: { ref: packRef } }, { messageWithheld: true, attachments: [] })).toBeNull();
   });
 });

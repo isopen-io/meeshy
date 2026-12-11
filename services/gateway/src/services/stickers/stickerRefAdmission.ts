@@ -18,7 +18,11 @@
  *   du message lu en base (`recordMessageStickerCitation`).
  * - **emoji** : sa clé suffit, et `parseMessageSticker` l'admet déjà avec le descripteur hérité ; elle ne
  *   passe pas ici.
- * - **provider** : `klipy` seul, slug, titre et dimensions bornés, aucune URL (`readStickerRef`).
+ * - **provider** : `klipy` seul, slug, titre et dimensions bornés, aucune URL (`readStickerRef`) ; son titre
+ *   devient le texte du message.
+ *
+ * L'ancien lecteur (décision § 9) lit le descripteur hérité : la référence admise d'un pack ou d'une
+ * bibliothèque y projette son `alt` en `emoji` (`legacyEmojiOf`).
  *
  * Un refus ne dit jamais POURQUOI un sticker de bibliothèque n'est pas admis : inconnu, retiré, ou d'un
  * autre compte rendent le même code, sans quoi la route deviendrait un oracle d'existence.
@@ -29,6 +33,7 @@
  * @see packages/shared/decisions/2026-12-10-un-sticker-est-une-reference-a-un-item-de-pack-en-deux-formats-23141.md
  */
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
+import { legacyEmojiOf } from './messageSticker';
 import {
   readStickerRef,
   stickerMessageText,
@@ -108,12 +113,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 
 const refused = (code: StickerRefRefusalCode): StickerRefAdmission => ({ kind: 'refused', code });
 
-const admitted = (ref: StickerRef, text: StickerMessageText | null, citation: StickerCitationToRecord | null): StickerRefAdmission => ({
-  kind: 'admitted',
-  sticker: { ref },
-  text,
-  citation,
-});
+/** Le descripteur ADMIS : la référence, et pour l'ancien lecteur son `alt` en emoji hérité (§ 9). */
+const admitted = (ref: StickerRef, text: StickerMessageText | null, citation: StickerCitationToRecord | null): StickerRefAdmission => {
+  const emoji = legacyEmojiOf(ref);
+  return { kind: 'admitted', sticker: emoji === undefined ? { ref } : { emoji, ref }, text, citation };
+};
 
 const isPaid = (price: number | undefined): boolean => price !== undefined && price > 0;
 
@@ -155,10 +159,11 @@ async function admitUserRef(deps: StickerRefAdmissionDeps, ref: UserStickerRef, 
   return admitted(userRef, stickerMessageText({ ref: userRef, description: sticker.description, senderLang: input.senderLang }), { stickerId: ref.id });
 }
 
+/** Le titre d'un média de fournisseur voyage dans le texte : c'est ce qu'un ancien lecteur montre, jamais une bulle vide. */
 const admitProviderRef = (ref: ProviderMediaRef): StickerRefAdmission =>
   admitted(
     { kind: 'provider', provider: ref.provider, media: ref.media, slug: ref.slug, title: ref.title, width: ref.width, height: ref.height },
-    null,
+    { text: ref.title, lang: null },
     null,
   );
 

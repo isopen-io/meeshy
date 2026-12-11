@@ -18,13 +18,13 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MessageRequest } from '@meeshy/shared/types/messaging';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { startupPackIndex, startupStickerPackRevisions } from '../packs/PackIndex';
-import { carriesStickerReference, markAdmittedSticker } from '../stickers/messageSticker';
+import { markAdmittedSticker, stickerReferenceKind } from '../stickers/messageSticker';
 import { markStickerCited } from '../stickers/StickerLibrary';
 import { communityStickerPackRevisions, layeredStickerPackRevisions } from '../stickers/StickerPackRevisions';
-import { admitStickerRef, type StickerCitationToRecord, type StickerRefAdmissionDeps } from '../stickers/stickerRefAdmission';
+import { admitStickerRef, STICKER_REF_REFUSALS, type StickerCitationToRecord, type StickerRefAdmissionDeps } from '../stickers/stickerRefAdmission';
 import { UserStickerCitations } from '../stickers/UserStickerCitations';
 import { mayReadUserSticker } from '../stickers/userStickerReadAccess';
 import { E2EE_PLAINTEXT_REFUSED, E2EE_PLAINTEXT_STICKER_REFUSAL_MESSAGE, isEndToEndMode } from './e2eePlaintextAdmission';
@@ -54,8 +54,19 @@ const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   STICKER_USER_UNAVAILABLE: 'Ce sticker n’est pas disponible',
 };
 
-/** Les dépendances de production : les versions servies (registre puis base), la bibliothèque, la loi de lecture. */
+const PRODUCTION_DEPS = new WeakMap<PrismaClient, StickerRefAdmissionDeps>();
+
+/** Les dépendances de production, construites une fois par client Prisma. */
 export function productionStickerRefAdmissionDeps(prisma: PrismaClient): StickerRefAdmissionDeps {
+  const known = PRODUCTION_DEPS.get(prisma);
+  if (known !== undefined) return known;
+  const built = buildStickerRefAdmissionDeps(prisma);
+  PRODUCTION_DEPS.set(prisma, built);
+  return built;
+}
+
+/** Les versions servies (registre puis base), la bibliothèque, la loi de lecture. */
+function buildStickerRefAdmissionDeps(prisma: PrismaClient): StickerRefAdmissionDeps {
   const citations = new UserStickerCitations({ prisma });
   return {
     revisions: layeredStickerPackRevisions({
@@ -84,10 +95,17 @@ const declaresStickerType = (request: MessageRequest): boolean => request.messag
  */
 export async function admitSendSticker(db: StickerSendDb, deps: () => StickerRefAdmissionDeps, input: StickerSendInput): Promise<StickerSendAdmission> {
   const { request } = input;
-  if (!carriesStickerReference(request.sticker)) {
+  const refKind = stickerReferenceKind(request.sticker);
+  if (refKind === null) {
     return declaresStickerType(request)
       ? { kind: 'refused', code: STICKER_TYPE_WITHOUT_REFERENCE, message: 'Un message sticker porte une référence de sticker' }
       : unchanged(request);
+  }
+  // Une référence d'emoji se prouve par sa clé : `parseMessageSticker` en reste la loi, sans lecture.
+  if (refKind === 'emoji') return unchanged(request);
+  // UNE référence, rien à côté : un lieu partagé n'accompagne pas un sticker.
+  if (request.location !== undefined && request.location !== null) {
+    return { kind: 'refused', code: STICKER_REF_REFUSALS.malformed, message: REFUSAL_MESSAGES[STICKER_REF_REFUSALS.malformed]! };
   }
 
   const regime = await db.conversation.findUnique({ where: { id: input.conversationId }, select: { encryptionMode: true } });
