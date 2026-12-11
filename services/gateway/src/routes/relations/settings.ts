@@ -292,6 +292,8 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
       if (requested.proximityShared === false) {
         await bloodProximityRetractorOf(fastify.prisma)({ kind: 'at', ownerId, readerId: userId });
       }
+      // #20697 — couper la réception de sa position retire chez moi les alertes « tout près » qui le nomment.
+      if (bloodLocationMuted === true) await bloodProximityRetractorOf(fastify.prisma)({ kind: 'at', ownerId: userId, readerId: ownerId });
       // #13934 — un accord fait remonter l'écoute en cours chez l'autre ; un retrait l'efface chez qui la voyait.
       if ((granting && close) || teamGrant || cutsListening) await refreshNowPlayingAfter(ecoute, { userA: ownerId, userB: userId, before: ecouteAvant });
       if ((blocking && !linked) || (granting && !close)) return sendNotFound(reply, 'Personne introuvable');

@@ -227,6 +227,8 @@ export async function updateBloodLocationSettings(deps: BloodLocationDeps, owner
     ...(minorRevokes ? { bloodBundleAcceptedAt: null, bloodBundleVersion: null } : {}),
     ...(settings.proximityRadiusMeters === undefined ? {} : { proximityRadiusMeters: clampRadius(settings.proximityRadiusMeters) }),
   };
+  // #20697 — se cacher d'un Sang retire d'abord chez lui les alertes « tout près » qui me nomment.
+  if (settings.ghost === true) await deps.retractProximityNotices({ kind: 'at', ownerId, readerId: settings.userId });
   await deps.prisma.relationFeatureSetting.upsert({
     where: { ownerId_otherId: { ownerId, otherId: settings.userId } },
     create: { ownerId, otherId: settings.userId, ...data },

@@ -279,7 +279,7 @@ export async function withdrawSharesAfterDrop(
 /** Un sens dont l'accord d'écoute vient de s'éteindre : ce que le lecteur voyait avant, pour l'effacer chez lui. */
 export type ListeningCut = { readonly emitterId: string; readonly readerId: string; readonly listening: 'title' | 'category' };
 
-export type SharesBeyondLinkDb = RelationLevelDb & Pick<PrismaClient, 'relationFeatureSetting'>;
+export type SharesBeyondLinkDb = RelationLevelDb & Pick<PrismaClient, 'relationFeatureSetting' | 'notification'>;
 
 const SHARE_ROW_SELECT = {
   ownerId: true,
@@ -345,6 +345,8 @@ export async function withdrawSharesTheLinkDoesNotOpen(
     rows.map(async (row): Promise<ListeningCut | null> => {
       const data = revocationOf(row, await niveauEffectif(prisma, row.ownerId, row.otherId), params.at);
       if (Object.keys(data).length === 0) return null;
+      // #20697 — la proximité qui s'éteint retire d'abord, chez l'autre, les alertes qui nommaient l'émetteur.
+      if (data.proximityShared === false) await bloodProximityRetractorOf(prisma)({ kind: 'at', ownerId: row.ownerId, readerId: row.otherId });
       await prisma.relationFeatureSetting.updateMany({ where: { ownerId: row.ownerId, otherId: row.otherId }, data });
       const listening = 'listeningTitleShared' in data ? 'title' : 'listeningCategoryShared' in data ? 'category' : null;
       return listening === null ? null : { emitterId: row.ownerId, readerId: row.otherId, listening };
