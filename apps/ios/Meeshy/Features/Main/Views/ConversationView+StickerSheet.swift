@@ -38,12 +38,26 @@ enum ConversationStickerDestination {
         StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)
     }
 
-    static func drawer(offersVisualMedia: Bool, encryptionMode: String?? = .none,
+    static func drawer(offersVisualMedia: Bool, conversationId: String? = nil, encryptionMode: String?? = .none,
                        stage: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination? {
         guard offersVisualMedia else { return nil }
         var destination = make(stage)
-        destination.keepsInServerLibrary = serverMayKeepStickers(encryptionMode: encryptionMode)
+        destination.mayKeepInServerLibrary = serverLibraryGate(conversationId: conversationId, encryptionMode: encryptionMode)
         return destination
+    }
+
+    /// **La porte de la bibliothèque serveur d'une conversation**, interrogée à l'envoi : le mode servi doit être
+    /// lisible par le serveur ET la garde du bout en bout (`EndToEndDestinationGuard` : mémoire « vue e2ee reste
+    /// e2ee », ligne et fil du cache) ne doit pas sceller la conversation. Sans identifiant, rien ne part.
+    static func serverLibraryGate(
+        conversationId: String?, encryptionMode: String??,
+        seals: @escaping @MainActor (String, String?) async -> Bool = { await EndToEndDestinationGuard().seals($0, served: [$1]) }
+    ) -> @MainActor () async -> Bool {
+        {
+            guard let conversationId, case .some(let mode) = encryptionMode,
+                  serverMayKeepStickers(encryptionMode: encryptionMode) else { return false }
+            return await !seals(conversationId, mode)
+        }
     }
 
     /// **Un sticker posé dans cette conversation peut-il rejoindre la bibliothèque du serveur ?** (#23150) Seulement

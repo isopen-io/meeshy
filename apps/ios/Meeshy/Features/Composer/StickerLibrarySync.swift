@@ -9,9 +9,10 @@ import MeeshySDK
 /// L'orchestration produit des primitives du SDK (`StickerSourceKey`, `StickerLibraryUploader`,
 /// `StickerLibraryMigration`) : quand ranger, sous quel compte, avec quel texte de remplacement. Quatre règles,
 /// toutes FAIL-CLOSED, posées après la revue adversariale du lot :
-///   - **rien ne part sans une destination qui l'autorise** (`StickerSheetDestination.keepsInServerLibrary`) :
-///     un sticker posé dans une conversation chiffrée de bout en bout ne part jamais en clair vers le serveur, et
-///     une destination qui ne sait pas dire où elle est n'autorise rien ;
+///   - **rien ne part sans une destination qui l'autorise, interrogée à l'envoi**
+///     (`StickerSheetDestination.mayKeepInServerLibrary`) : un sticker posé dans une conversation chiffrée de bout
+///     en bout — ou que cet appareil a VUE chiffrée — ne part jamais en clair vers le serveur, et une destination
+///     qui ne sait pas dire où elle est n'autorise rien ;
 ///   - **chaque opération parle au nom du compte capturé à son départ** (`StickerLibraryAccount`) : un changement
 ///     de compte en vol ne range jamais les stickers de l'un chez l'autre ;
 ///   - le registre identifiant local → identifiant serveur est PAR COMPTE ;
@@ -24,9 +25,11 @@ import MeeshySDK
 @MainActor
 enum StickerLibrarySync {
 
-    /// Le consentement à ranger côté serveur la bibliothèque locale d'avant la référence. Aucune interface ne le
-    /// pose encore : c'est une décision produit ouverte, et sans elle la migration ne part pas.
-    static let migrationConsentKey = "sticker.library.serverMigration.consented"
+    /// Le consentement d'UN compte à ranger côté serveur la bibliothèque locale d'avant la référence. Aucune
+    /// interface ne le pose encore (décision produit #23386) : sans lui, la migration ne part pas.
+    static func migrationConsentKey(for userID: String) -> String {
+        "sticker.library.serverMigration.consented.\(userID)"
+    }
     /// Une passe de migration range au plus ce nombre de stickers.
     static let migrationPassLimit = 10
 
@@ -62,10 +65,11 @@ enum StickerLibrarySync {
         consented && savedAccountCount <= 1 && (claimedBy == nil || claimedBy == userID)
     }
 
-    /// Les entrées héritées seulement : une entrée `src-` est née avec sa clé de source et se range par sa propre
-    /// voie — la migrer la rangerait une seconde fois, sous une autre clé.
+    /// Les entrées héritées qu'on peut migrer : jamais une entrée `src-`, née avec sa clé de source et rangée par
+    /// sa propre voie, ni un sticker REÇU (`received-`), qui a pu être déchiffré d'une conversation chiffrée de bout
+    /// en bout et dont le serveur ne doit pas voir le clair.
     nonisolated static func legacyIDs(_ ids: [String]) -> [String] {
-        ids.filter { !$0.hasPrefix("src-") }
+        ids.filter { !$0.hasPrefix("src-") && !$0.hasPrefix(StoryStickerLibrary.receivedIDPrefix) }
     }
 
     /// La provenance d'une entrée héritée, lue à son identifiant.
@@ -78,7 +82,7 @@ enum StickerLibrarySync {
         guard let userID = currentUserID(), !migratedThisSession.contains(userID) else { return }
         let legacy = legacyIDs(localIDs)
         guard !legacy.isEmpty,
-              migrationAllowed(consented: UserDefaults.standard.bool(forKey: migrationConsentKey),
+              migrationAllowed(consented: UserDefaults.standard.bool(forKey: migrationConsentKey(for: userID)),
                                savedAccountCount: AuthManager.shared.savedAccounts.count,
                                claimedBy: migrationClaim(), userID: userID),
               let ledger = ledger(for: userID) else { return }

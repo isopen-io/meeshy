@@ -30,10 +30,11 @@ struct StickerSheetDestination {
     /// La conversation l'offre ; la scène d'un composer non — partir vers Réglages y
     /// laisserait la composition derrière une couverture.
     var leadsToVitrine = false
-    /// Un sticker choisi ici peut-il rejoindre la bibliothèque du SERVEUR (#23150) ? Faux par défaut : seule une
-    /// destination qui sait que le serveur peut lire ce qu'on y pose l'autorise — jamais une conversation chiffrée
-    /// de bout en bout, dont le serveur ne doit voir aucun clair.
-    var keepsInServerLibrary = false
+    /// Un sticker choisi ici peut-il rejoindre la bibliothèque du SERVEUR (#23150) ? Interrogée AU MOMENT de
+    /// l'envoi, jamais au rendu de la feuille ; non par défaut : seule une destination qui sait que le serveur peut
+    /// lire ce qu'on y pose l'autorise — jamais une conversation chiffrée de bout en bout, ni une conversation que
+    /// cet appareil a VUE chiffrée, dont le serveur ne doit voir aucun clair.
+    var mayKeepInServerLibrary: @MainActor () async -> Bool = { false }
     let onChoice: (StickerSheetChoice) -> Void
 
     /// Le pack à aller chercher pour compléter la moitié qui attend (#23049). Une destination qui ne mène pas

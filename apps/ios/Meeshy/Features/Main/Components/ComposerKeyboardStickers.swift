@@ -137,7 +137,7 @@ enum ComposerKeyboardStickers {
             Task { @MainActor in
                 guard let item = await StickerLibraryPaste.keep(image: sticker.image, id: sticker.id) else { return }
                 destination.onChoice(.library(item))
-                guard destination.keepsInServerLibrary, let png = sticker.image.pngData() else { return }
+                guard await destination.mayKeepInServerLibrary(), let png = sticker.image.pngData() else { return }
                 await StickerLibrarySync.register(localID: sticker.id, sourceKey: sticker.sourceKey, alt: sticker.alt,
                                                   origin: .paste, image: { StickerLibraryImage(bytes: png, mimeType: "image/png") })
             }

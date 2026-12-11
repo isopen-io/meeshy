@@ -54,7 +54,7 @@ final class StickerLibrarySyncTests: XCTestCase {
         XCTAssertTrue(reader.contains("sticker.image.pngData()"), "le rendu détouré, en PNG")
         XCTAssertTrue(reader.contains("StickerLibraryImage(bytes: png, mimeType: \"image/png\")"))
         XCTAssertTrue(reader.contains("alt: sticker.alt"), "la description ne voyage que comme texte de remplacement")
-        XCTAssertTrue(reader.contains("guard destination.keepsInServerLibrary"), "rien ne part sans une destination qui l'autorise")
+        XCTAssertTrue(reader.contains("guard await destination.mayKeepInServerLibrary()"), "rien ne part sans une destination qui l'autorise, à l'envoi")
     }
 
     // MARK: - Fail-closed : chiffrement, compte, bibliothèque commune
@@ -68,12 +68,29 @@ final class StickerLibrarySyncTests: XCTestCase {
         XCTAssertTrue(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .some("hybrid")))
     }
 
-    func test_drawer_ofAnEncryptedConversation_keepsNothingOnTheServer() throws {
-        let encrypted = try XCTUnwrap(ConversationStickerDestination.drawer(offersVisualMedia: true, encryptionMode: .some("e2ee")) { _ in })
-        let plain = try XCTUnwrap(ConversationStickerDestination.drawer(offersVisualMedia: true, encryptionMode: .some(nil)) { _ in })
-        XCTAssertFalse(encrypted.keepsInServerLibrary)
-        XCTAssertTrue(plain.keepsInServerLibrary)
-        XCTAssertFalse(StickerSheetDestination(diesCut: false, onChoice: { _ in }).keepsInServerLibrary, "défaut : rien ne part")
+    func test_gate_ofAnEncryptedConversation_keepsNothingOnTheServer() async {
+        let encrypted = ConversationStickerDestination.serverLibraryGate(conversationId: "c1", encryptionMode: .some("e2ee"), seals: { _, _ in false })
+        let plain = ConversationStickerDestination.serverLibraryGate(conversationId: "c1", encryptionMode: .some(nil), seals: { _, _ in false })
+        let anonymous = ConversationStickerDestination.serverLibraryGate(conversationId: nil, encryptionMode: .some(nil), seals: { _, _ in false })
+        let isEncryptedAllowed = await encrypted()
+        let isPlainAllowed = await plain()
+        let isAnonymousAllowed = await anonymous()
+        let isDefaultAllowed = await StickerSheetDestination(diesCut: false, onChoice: { _ in }).mayKeepInServerLibrary()
+        XCTAssertFalse(isEncryptedAllowed)
+        XCTAssertTrue(isPlainAllowed)
+        XCTAssertFalse(isAnonymousAllowed, "sans conversation identifiée, rien ne part")
+        XCTAssertFalse(isDefaultAllowed, "défaut : rien ne part")
+    }
+
+    /// **Mode servi absent, mais l'appareil a VU la conversation chiffrée** (#12949) : la garde du bout en bout
+    /// scelle, donc rien ne part — le mode servi ne suffit jamais à autoriser.
+    func test_gate_servedWithoutModeButSeenEncrypted_keepsNothing() async {
+        let asked = AskedConversations()
+        let gate = ConversationStickerDestination.serverLibraryGate(conversationId: "c1", encryptionMode: .some(nil),
+                                                                    seals: { id, _ in asked.ids.append(id); return true })
+        let allowed = await gate()
+        XCTAssertFalse(allowed)
+        XCTAssertEqual(asked.ids, ["c1"], "la garde est interrogée pour cette conversation")
     }
 
     func test_migrationAllowed_onlyWithConsent_oneAccount_andNoOtherClaim() {
@@ -85,7 +102,9 @@ final class StickerLibrarySyncTests: XCTestCase {
     }
 
     func test_legacyIDs_leaveTheEntriesBornWithTheirSourceKey() {
-        XCTAssertEqual(StickerLibrarySync.legacyIDs(["kbd-1", "src-2", "UUID-3", "received-4"]), ["kbd-1", "UUID-3", "received-4"])
+        XCTAssertEqual(StickerLibrarySync.legacyIDs(["kbd-1", "src-2", "UUID-3", StoryStickerLibrary.receivedIDPrefix + "4"]), ["kbd-1", "UUID-3"],
+                       "ni les entrées nées avec leur clé, ni les stickers reçus (peut-être déchiffrés d'une conversation chiffrée)")
+        XCTAssertNotEqual(StickerLibrarySync.migrationConsentKey(for: "a"), StickerLibrarySync.migrationConsentKey(for: "b"))
     }
 
     func test_origin_ofAReceivedEntry_isReceived() {
@@ -102,4 +121,10 @@ final class StickerLibrarySyncTests: XCTestCase {
         XCTAssertFalse(paste.contains("StickerLibrarySync.register("), "aucun rangement serveur sans contexte connu")
         XCTAssertTrue(paste.contains("StickerLibrarySync.migrateLocalLibraryInBackground"), "la bibliothèque héritée peut migrer")
     }
+}
+
+/// Les conversations sur lesquelles la garde du bout en bout a été interrogée.
+@MainActor
+private final class AskedConversations {
+    var ids: [String] = []
 }

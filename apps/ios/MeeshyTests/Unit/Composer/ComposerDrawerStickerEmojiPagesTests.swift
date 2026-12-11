@@ -117,7 +117,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     func test_theConversationDrawer_sendsTheStickerAtOnce() throws {
         let composer = AppSourceGuard.stripComments(try String(
             contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
-        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) }"),
+        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia, conversationId: viewModel.conversationId, encryptionMode: liveConversation.map(\\.encryptionMode)) { sendStickerChoice($0) }"),
                       "Le tiroir de la conversation pose encore le sticker dans la zone au lieu de l'envoyer.")
         XCTAssertFalse(composer.contains("stageStickerChoice"))
     }
