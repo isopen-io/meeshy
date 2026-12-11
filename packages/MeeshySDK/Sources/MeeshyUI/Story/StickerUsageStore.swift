@@ -184,7 +184,12 @@ public final class StickerUsageStore: ObservableObject {
     private let defaults: UserDefaults
     private static let recentsBase = "meeshy.sticker.recents"
     private static let favoritesBase = "meeshy.sticker.favorites"
-    private static let refsMigratedBase = "meeshy.sticker.refs-migrated"
+    private static let translationsBase = "meeshy.sticker.ref-translations"
+    /// Ce que la passerelle a traduit : clé héritée (`StickerUsageEntry.id`) → identité de référence.
+    @Published public private(set) var refTranslations: [String: String] = [:]
+    private var attemptedKeys = Set<String>()
+    private var isTranslating = false
+    private var translationsKey: String { Self.key(Self.translationsBase, account) }
     /// Le compte dont on sert les listes : récents et favoris lui appartiennent.
     /// Sous des clés globales, le compte suivant voyait ceux du précédent.
     private var account: String?
@@ -209,6 +214,7 @@ public final class StickerUsageStore: ObservableObject {
         self.defaults = defaults
         recents = decode(recentsKey)
         favorites = decode(favoritesKey)
+        decodeTranslations()
         let changes = accountChanges
             ?? AuthManager.shared.$currentUser.map { $0?.id }.removeDuplicates().eraseToAnyPublisher()
         accountSubscription = changes.sink { [weak self] id in
@@ -233,6 +239,7 @@ public final class StickerUsageStore: ObservableObject {
         }
         recents = decode(recentsKey)
         favorites = decode(favoritesKey)
+        decodeTranslations()
     }
 
     // MARK: - Lecture
@@ -267,24 +274,28 @@ public final class StickerUsageStore: ObservableObject {
         encode(favorites, forKey: favoritesKey)
     }
 
-    // MARK: - La migration UNIQUE vers les références (#23142, #23147)
+    // MARK: - La traduction UNIQUE vers les références (#23142, #23147)
 
-    /// **Traduit UNE fois les favoris et les récents hérités du compte en références**, par la route de la
-    /// passerelle (`StickerLegacyIdentityTranslating`) : aucune table côté client. Une entrée traduite en item de
-    /// pack devient `.ref(<pack>/<clé>)` À SA PLACE, sans doublon ; une entrée que la passerelle ne sait pas
-    /// traduire reste telle quelle, comptée. Rejouée, elle ne fait rien : le drapeau est posé par compte, et
-    /// seulement quand chaque lot a répondu — une coupure la laisse à refaire, sans rien avoir écrit.
+    /// **Traduit UNE fois les entrées de pack héritées du compte en identités de référence**, par la route de la
+    /// passerelle (`StickerLegacyIdentityTranslating`) : aucune table côté client.
     ///
-    /// - Returns: `nil` quand rien n'a été fait (déjà faite, autre compte, échec du réseau) ; sinon le compte des
-    ///   entrées traduites et non traduites.
+    /// Elle n'ÉCRIT PAS les listes : chaque surface qui ne dessine pas encore une référence (composer de story,
+    /// gabarits de texte, épinglage des films) continue de lire les entrées héritées telles quelles. La traduction
+    /// est gardée À CÔTÉ, par compte (`refTranslations`), et seule une surface qui dessine les packs installés la
+    /// lit (`resolvingRefs`). Une clé n'est envoyée qu'une fois, traduite ou non ; une entrée ajoutée pendant la
+    /// requête part à la suivante ; une coupure ne retient rien, et tout repart à la prochaine ouverture.
+    ///
+    /// - Returns: `nil` quand rien n'a été fait (rien à traduire, autre compte, échec du réseau) ; sinon le compte
+    ///   des clés traduites et non traduites.
     @discardableResult
     public func migrateLegacyEntries(account: StickerLibraryAccount,
                                      translator: any StickerLegacyIdentityTranslating) async -> StickerUsageMigrationReport? {
         let owner = account.userID
-        guard !owner.isEmpty, owner == self.account else { return nil }
-        let doneKey = Self.key(Self.refsMigratedBase, owner)
-        guard !defaults.bool(forKey: doneKey) else { return nil }
-        let keys = Self.legacyKeys(in: recents + favorites)
+        guard !owner.isEmpty, owner == self.account, !isTranslating else { return nil }
+        let keys = Self.legacyKeys(in: recents + favorites).filter { !attemptedKeys.contains($0) }.sorted()
+        guard !keys.isEmpty else { return nil }
+        isTranslating = true
+        defer { isTranslating = false }
         var translated: [String: String] = [:]
         for start in stride(from: 0, to: keys.count, by: StickerLegacyIdentities.batchMax) {
             let batch = Array(keys[start..<min(start + StickerLegacyIdentities.batchMax, keys.count)])
@@ -295,28 +306,48 @@ public final class StickerUsageStore: ObservableObject {
                 translated[key] = ref.identity
             }
         }
-        recents = Self.translating(recents, with: translated)
-        favorites = Self.translating(favorites, with: translated)
-        encode(recents, forKey: recentsKey)
-        encode(favorites, forKey: favoritesKey)
-        defaults.set(true, forKey: doneKey)
+        refTranslations.merge(translated) { _, fresh in fresh }
+        attemptedKeys.formUnion(keys)
+        encodeTranslations()
         return StickerUsageMigrationReport(translated: translated.count, untranslated: keys.count - translated.count)
     }
 
-    /// Les clés héritées à traduire, sans doublon, dans l'ordre où elles paraissent.
+    /// Les entrées telles qu'une surface qui dessine les packs installés les lit : une entrée héritée traduite
+    /// prend la place de sa référence quand `draws` la dessine — sinon elle reste, dessinée comme hier —, et une
+    /// référence déjà présente plus haut n'est pas répétée.
+    public func resolvingRefs(_ entries: [StickerUsageEntry], draws: (String) -> Bool) -> [StickerUsageEntry] {
+        Self.translating(entries, with: refTranslations.filter { draws($0.value) })
+    }
+
+    /// Les clés héritées à traduire, sans doublon.
     nonisolated static func legacyKeys(in entries: [StickerUsageEntry]) -> [String] {
         var seen = Set<String>()
         return entries.filter { packLegacyKinds.contains($0.kind) && seen.insert($0.id).inserted }.map(\.id)
     }
 
-    /// La liste où chaque entrée traduite prend la place de l'héritée ; une référence déjà présente plus haut
-    /// n'est pas répétée.
     nonisolated static func translating(_ entries: [StickerUsageEntry], with identities: [String: String]) -> [StickerUsageEntry] {
         var seen = Set<StickerUsageEntry>()
         return entries.compactMap { entry in
             let next = identities[entry.id].map { StickerUsageEntry(kind: .ref, value: $0) } ?? entry
             return seen.insert(next).inserted ? next : nil
         }
+    }
+
+    private struct StoredTranslations: Codable {
+        let translations: [String: String]
+        let attempted: [String]
+    }
+
+    private func decodeTranslations() {
+        let stored = defaults.data(forKey: translationsKey).flatMap { try? JSONDecoder().decode(StoredTranslations.self, from: $0) }
+        refTranslations = stored?.translations ?? [:]
+        attemptedKeys = Set(stored?.attempted ?? [])
+    }
+
+    private func encodeTranslations() {
+        let stored = StoredTranslations(translations: refTranslations, attempted: attemptedKeys.sorted())
+        guard let data = try? JSONEncoder().encode(stored) else { return }
+        defaults.set(data, forKey: translationsKey)
     }
 
     // MARK: - Persistance

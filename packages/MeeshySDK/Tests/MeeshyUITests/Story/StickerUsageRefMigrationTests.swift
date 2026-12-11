@@ -44,7 +44,7 @@ final class StickerUsageRefMigrationTests: XCTestCase {
         .pack(PackStickerRef(pack: pack, rev: 1, key: key, alt: "🙂")!)
     }
 
-    func test_migrate_favoriHeriteTraduit_devientUneReferenceASaPlace() async {
+    func test_migrate_favoriHeriteTraduit_seLitParSaReferenceLaOuLEtagereLeDessine() async {
         let (sut, _) = makeSUT()
         sut.toggleFavorite(.emoji("🔥"))
         sut.toggleFavorite(StickerUsageEntry(kind: .mee, value: "mee-coeur"))
@@ -53,11 +53,38 @@ final class StickerUsageRefMigrationTests: XCTestCase {
         let report = await sut.migrateLegacyEntries(account: account(), translator: translator)
 
         XCTAssertEqual(report, StickerUsageMigrationReport(translated: 1, untranslated: 0))
-        XCTAssertEqual(sut.favorites, [StickerUsageEntry(kind: .ref, value: "mee/coeur"), .emoji("🔥")])
+        XCTAssertEqual(sut.resolvingRefs(sut.favorites, draws: { _ in true }),
+                       [StickerUsageEntry(kind: .ref, value: "mee/coeur"), .emoji("🔥")])
         XCTAssertEqual(translator.calls, [["mee:mee-coeur"]], "un glyphe ne part pas à la passerelle")
     }
 
-    func test_migrate_rejouee_neFaitRienUneSecondeFois() async {
+    /// Les surfaces qui ne dessinent pas encore de référence (composer de story, gabarits de texte, films épinglés)
+    /// lisent les listes telles quelles : la migration ne leur retire rien.
+    func test_migrate_laisseLesListesIntactesPourLesAutresSurfaces() async {
+        let (sut, _) = makeSUT()
+        sut.toggleFavorite(StickerUsageEntry(kind: .mee, value: "mee-coeur"))
+        sut.noteUse(StickerUsageEntry(kind: .catalogue, value: "cat.chats.miaou"))
+        let before = (sut.favorites, sut.recents)
+        let translator = MockStickerLegacyIdentityTranslator(result: .success([
+            "mee:mee-coeur": packRef("mee", "coeur"), "catalogue:cat.chats.miaou": packRef("chats-mignons", "miaou")]))
+
+        _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
+
+        XCTAssertEqual(sut.favorites, before.0)
+        XCTAssertEqual(sut.recents, before.1)
+        XCTAssertEqual(StickerUsageEntry.drawnBySheet(sut.favorites, hasMee: true).count, 1)
+    }
+
+    func test_resolving_uneReferenceQueLEtagereNeDessinePas_garde_lEntreeHeritee() async {
+        let (sut, _) = makeSUT()
+        sut.toggleFavorite(StickerUsageEntry(kind: .mee, value: "mee-coeur"))
+        let translator = MockStickerLegacyIdentityTranslator(result: .success(["mee:mee-coeur": packRef("mee", "coeur")]))
+        _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
+
+        XCTAssertEqual(sut.resolvingRefs(sut.favorites, draws: { _ in false }), [StickerUsageEntry(kind: .mee, value: "mee-coeur")])
+    }
+
+    func test_migrate_rejouee_neRenvoieAucuneCle() async {
         let (sut, _) = makeSUT()
         sut.noteUse(StickerUsageEntry(kind: .catalogue, value: "cat.chats.miaou"))
         let translator = MockStickerLegacyIdentityTranslator(result: .success([:]))
@@ -67,8 +94,18 @@ final class StickerUsageRefMigrationTests: XCTestCase {
 
         XCTAssertNil(second)
         XCTAssertEqual(translator.calls.count, 1)
-        XCTAssertEqual(sut.recents, [StickerUsageEntry(kind: .catalogue, value: "cat.chats.miaou")],
-                       "une identité inconnue reste telle quelle")
+    }
+
+    func test_migrate_uneEntreeAjouteeEnsuite_partALaSuivante() async {
+        let (sut, _) = makeSUT()
+        sut.noteUse(StickerUsageEntry(kind: .mee, value: "mee-coeur"))
+        let translator = MockStickerLegacyIdentityTranslator(result: .success([:]))
+        _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
+
+        sut.noteUse(StickerUsageEntry(kind: .mee, value: "mee-dodo"))
+        _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
+
+        XCTAssertEqual(translator.calls, [["mee:mee-coeur"], ["mee:mee-dodo"]])
     }
 
     func test_migrate_echecDuReseau_resteAFaire() async {
@@ -82,7 +119,7 @@ final class StickerUsageRefMigrationTests: XCTestCase {
 
         XCTAssertNil(first)
         XCTAssertEqual(second?.translated, 1)
-        XCTAssertEqual(sut.recents, [StickerUsageEntry(kind: .ref, value: "mee/coeur")])
+        XCTAssertEqual(sut.refTranslations, ["mee:mee-coeur": "mee/coeur"])
     }
 
     func test_migrate_compteQuiNEstPasCeluiDesListes_neFaitRien() async {
@@ -96,7 +133,18 @@ final class StickerUsageRefMigrationTests: XCTestCase {
         XCTAssertTrue(translator.calls.isEmpty)
     }
 
-    func test_migrate_deuxHeritesVersLaMemeReference_neLaRepetentPas() async {
+    func test_traductions_appartiennentAuCompte() async {
+        let (sut, changes) = makeSUT()
+        sut.noteUse(StickerUsageEntry(kind: .mee, value: "mee-coeur"))
+        let translator = MockStickerLegacyIdentityTranslator(result: .success(["mee:mee-coeur": packRef("mee", "coeur")]))
+        _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
+
+        changes.send("64b000000000000000000002")
+
+        XCTAssertTrue(sut.refTranslations.isEmpty)
+    }
+
+    func test_resolving_deuxHeritesVersLaMemeReference_neLaRepetentPas() async {
         let (sut, _) = makeSUT()
         sut.noteUse(StickerUsageEntry(kind: .catalogue, value: "cat.mee.coeur"))
         sut.noteUse(StickerUsageEntry(kind: .mee, value: "mee-coeur"))
@@ -106,18 +154,18 @@ final class StickerUsageRefMigrationTests: XCTestCase {
 
         _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
 
-        XCTAssertEqual(sut.recents, [StickerUsageEntry(kind: .ref, value: "mee/coeur")])
+        XCTAssertEqual(sut.resolvingRefs(sut.recents, draws: { _ in true }), [StickerUsageEntry(kind: .ref, value: "mee/coeur")])
     }
 
-    func test_migrate_unStickerDeBibliotheque_garde_saNature() async {
+    func test_migrate_unStickerDeBibliotheque_neParPas() async {
         let (sut, _) = makeSUT()
         sut.noteUse(StickerUsageEntry(kind: .library, value: "64b0000000000000000000aa"))
         let translator = MockStickerLegacyIdentityTranslator(result: .success([:]))
 
-        _ = await sut.migrateLegacyEntries(account: account(), translator: translator)
+        let report = await sut.migrateLegacyEntries(account: account(), translator: translator)
 
-        XCTAssertTrue(translator.calls.flatMap { $0 }.isEmpty)
-        XCTAssertEqual(sut.recents.map(\.kind), [.library])
+        XCTAssertNil(report)
+        XCTAssertTrue(translator.calls.isEmpty)
     }
 
     func test_drawnBySheet_uneReferenceSansCible_nEstPasDessinee() {

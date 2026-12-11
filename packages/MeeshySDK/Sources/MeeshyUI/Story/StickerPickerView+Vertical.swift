@@ -20,7 +20,7 @@ extension StickerPickerView {
     @ViewBuilder
     func usageSections(_ entrees: [StickerUsageEntry],
                        vide: StickerFlatChip) -> some View {
-        let entrees = StickerUsageEntry.drawnBySheet(entrees, hasMee: meeStickerPick != nil,
+        let entrees = StickerUsageEntry.drawnBySheet(revisionShelf?.resolving(entrees, usage) ?? entrees, hasMee: meeStickerPick != nil,
                                                     hasCatalogue: catalogueShelf != nil, drawsRef: { revisionShelf?.draws($0) ?? false })
         if entrees.isEmpty {
             emptyState(symbole: vide.symbolName, texte: Self.emptyLabel(for: vide))

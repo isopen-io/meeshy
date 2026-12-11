@@ -35,6 +35,12 @@ public struct StickerRevisionShelf {
         shelf.item(identity: identity) != nil
     }
 
+    /// Les favoris ou les récents tels que cette étagère les dessine : une entrée héritée traduite (#23142) prend
+    /// la place de sa référence quand l'étagère la dessine.
+    public func resolving(_ entries: [StickerUsageEntry], _ usage: StickerUsageStore) -> [StickerUsageEntry] {
+        usage.resolvingRefs(entries, draws: draws)
+    }
+
     /// Les humeurs présentes, dans l'ordre de la loi.
     public var moodOrder: [String] { shelf.index.moods }
 

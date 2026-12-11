@@ -60,7 +60,8 @@ extension StickerPickerView {
     /// Ce que Favoris et Récents savent dessiner ICI : une puce faite d'entrées qu'aucune case ne rend serait
     /// une puce blanche, servie et vide (loi 3).
     private func drawn(_ entries: [StickerUsageEntry]) -> [StickerUsageEntry] {
-        StickerUsageEntry.drawnBySheet(entries, hasMee: meeStickerPick != nil, hasCatalogue: catalogueShelf != nil, drawsRef: { revisionShelf?.draws($0) ?? false })
+        StickerUsageEntry.drawnBySheet(revisionShelf?.resolving(entries, usage) ?? entries, hasMee: meeStickerPick != nil,
+                                       hasCatalogue: catalogueShelf != nil, drawsRef: { revisionShelf?.draws($0) ?? false })
     }
 
     var displayedChip: StickerFlatChip {

@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -14,9 +15,11 @@ protocol InstalledStickerShelfProviding: AnyObject {
 ///
 /// À l'ouverture de la feuille : les versions installées gardées sur l'appareil et leurs manifestes gardés
 /// (`StickerInstalledRevisionsSync.storedRevisions`, `StickerPackRevisionStore.storedRevision`) font l'étagère
-/// AUSSITÔT, sans réseau ; puis UNE synchronisation conditionnelle (304 quand rien n'a changé) et les manifestes
-/// qui manquent la refont. Une relecture qui échoue ne retire rien de ce qui est servi. Un pack retiré n'est plus
-/// dans la liste rendue : il quitte l'étagère.
+/// AUSSITÔT, sans réseau ; puis les libellés des humeurs, et UNE synchronisation conditionnelle (304 quand rien n'a
+/// changé). L'étagère se republie dès que les versions disponibles diffèrent de celles qui sont servies : un
+/// manifeste qui manquait arrive, un pack retiré la quitte. Une relecture qui échoue ne retire rien. Elle appartient
+/// au compte qui l'a lue : un changement de compte la retire, et une lecture dont le compte change en route ne
+/// publie rien.
 ///
 /// Les humeurs se libellent par les documents de langue du catalogue (cache d'abord) : aucun manifeste ne les
 /// porte. La migration UNIQUE des favoris et des récents hérités passe par la route de la passerelle, jamais par
@@ -25,8 +28,14 @@ protocol InstalledStickerShelfProviding: AnyObject {
 final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfProviding {
     static let shared = InstalledStickerShelfStore()
 
+    /// L'étagère du compte connecté ; `nil` dès que le compte change, jamais celle d'un autre.
     @Published private(set) var shelf: StickerInstalledShelf?
+    private var owner: String?
+    /// Les versions servies, pour savoir si une lecture apporte du neuf (un manifeste qui manquait, un pack retiré).
+    private var served: [StickerPackRevisionKey] = []
+    private var lexiconsRead: [StickerMoodLexicon] = []
     private var isReading = false
+    private var accountSubscription: AnyCancellable?
 
     private let installed: any StickerInstalledRevisionsSyncing
     private let manifests: any StickerPackRevisionStoreProviding
@@ -35,6 +44,7 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
     private let usage: StickerUsageStore
     private let translator: any StickerLegacyIdentityTranslating
     private let account: @MainActor () async -> StickerLibraryAccount?
+    private let currentUserID: @MainActor () -> String?
 
     init(installed: any StickerInstalledRevisionsSyncing = StickerInstalledRevisionsSync.shared,
          manifests: any StickerPackRevisionStoreProviding = StickerPackRevisionStore.shared,
@@ -42,7 +52,9 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
          language: @escaping @MainActor () -> String = { StickerCatalogueInterface.language },
          usage: StickerUsageStore = .shared,
          translator: any StickerLegacyIdentityTranslating = StickerLegacyIdentities.shared,
-         account: @escaping @MainActor () async -> StickerLibraryAccount? = { await InstalledStickerShelfStore.currentAccount() }) {
+         account: @escaping @MainActor () async -> StickerLibraryAccount? = { await InstalledStickerShelfStore.currentAccount() },
+         currentUserID: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
+         accountChanges: AnyPublisher<String?, Never>? = nil) {
         self.installed = installed
         self.manifests = manifests
         self.lexicons = lexicons
@@ -50,24 +62,45 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
         self.usage = usage
         self.translator = translator
         self.account = account
+        self.currentUserID = currentUserID
+        let changes = accountChanges
+            ?? AuthManager.shared.$currentUser.map { $0?.id }.removeDuplicates().eraseToAnyPublisher()
+        accountSubscription = changes.sink { [weak self] id in
+            MainActor.assumeIsolated { self?.forget(unless: id) }
+        }
     }
 
     /// Une classe de l'app est isolée au MainActor par défaut : sans ceci, sa libération passerait par
     /// l'exécuteur principal.
     nonisolated deinit {}
 
-    /// L'appareil d'abord, puis le serveur. Un appel pendant une lecture en cours ne fait rien.
+    /// Le compte a changé : ce qui était servi appartenait à l'autre.
+    func forget(unless id: String?) {
+        guard owner != id else { return }
+        shelf = nil
+        owner = nil
+        served = []
+    }
+
+    /// L'appareil d'abord, puis le serveur. Un appel pendant une lecture en cours ne fait rien ; une lecture dont
+    /// le compte change en route ne publie rien.
     func refresh() async {
-        guard !isReading else { return }
+        guard !isReading, let reader = currentUserID() else { return }
         isReading = true
         defer { isReading = false }
-        let lexicons = await lexicons()
+        forget(unless: reader)
         if shelf == nil, let stored = await installed.storedRevisions() {
-            publish(await storedManifests(stored), lexicons: lexicons)
+            await publish(await storedManifests(stored), for: reader)
+        }
+        let lexicons = await lexicons()
+        if lexicons != lexiconsRead {
+            lexiconsRead = lexicons
+            let kept = served
+            served = []
+            if shelf != nil { await publish(await storedManifests(kept), for: reader) }
         }
         guard let report = try? await installed.sync() else { return }
-        guard report.changed || shelf == nil else { return }
-        publish(await downloadedManifests(report.revisions), lexicons: lexicons)
+        await publish(await downloadedManifests(report.revisions), for: reader)
     }
 
     /// Traduit UNE fois les favoris et les récents hérités du compte ; ne fait rien sans compte.
@@ -76,8 +109,25 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
         await usage.migrateLegacyEntries(account: account, translator: translator)
     }
 
-    private func publish(_ revisions: [StickerPackRevision], lexicons: [StickerMoodLexicon]) {
-        shelf = StickerInstalledShelf(revisions: revisions, language: language(), lexicons: lexicons)
+    /// Publie l'étagère de ces manifestes quand elle diffère de celle qui est servie, bâtie hors du fil principal,
+    /// et seulement si le lecteur est toujours le compte connecté.
+    private func publish(_ revisions: [StickerPackRevision], for reader: String) async {
+        let keys = revisions.compactMap { StickerPackRevisionKey(slug: $0.pack, rev: $0.rev) }
+        guard keys != served || shelf == nil else { return }
+        let language = language()
+        let lexicons = lexiconsRead
+        let built = await Self.build(revisions, language: language, lexicons: lexicons)
+        guard currentUserID() == reader else { return }
+        shelf = built
+        owner = reader
+        served = keys
+    }
+
+    /// L'index de recherche des 200 gabarits et des packs se bâtit hors du fil principal.
+    @concurrent
+    nonisolated static func build(_ revisions: [StickerPackRevision], language: String,
+                                  lexicons: [StickerMoodLexicon]) async -> StickerInstalledShelf {
+        StickerInstalledShelf(revisions: revisions, language: language, lexicons: lexicons)
     }
 
     /// Les manifestes gardés, dans l'ordre de l'étagère ; une version dont le manifeste manque n'est pas montrée.
@@ -109,8 +159,9 @@ final class InstalledStickerShelfStore: ObservableObject, InstalledStickerShelfP
     /// Le compte actif et SON jeton, lus ensemble : si le compte a changé pendant que le jeton se rafraîchissait,
     /// rien n'est rendu.
     static func currentAccount() async -> StickerLibraryAccount? {
+        let origin = MeeshyConfig.shared.serverOrigin
         guard let userID = AuthManager.shared.currentUser?.id, let token = await APIClient.shared.freshAuthToken(),
-              AuthManager.shared.currentUser?.id == userID else { return nil }
-        return StickerLibraryAccount(userID: userID, bearerToken: token, serverOrigin: MeeshyConfig.shared.serverOrigin)
+              AuthManager.shared.currentUser?.id == userID, MeeshyConfig.shared.serverOrigin == origin else { return nil }
+        return StickerLibraryAccount(userID: userID, bearerToken: token, serverOrigin: origin)
     }
 }
