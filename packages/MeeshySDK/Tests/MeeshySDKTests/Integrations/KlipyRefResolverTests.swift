@@ -46,8 +46,9 @@ struct KlipyRefResolverTests {
         }
     }
 
-    private static func resolver(_ catalogue: Catalogue?, cdn: CDN = CDN()) -> KlipyRefResolver {
-        KlipyRefResolver(items: { catalogue }, transport: cdn, batchWindow: .milliseconds(20))
+    private static func resolver(_ catalogue: Catalogue?, cdn: CDN = CDN(),
+                                 missingTTL: Duration = .seconds(300)) -> KlipyRefResolver {
+        KlipyRefResolver(items: { catalogue }, transport: cdn, batchWindow: .milliseconds(20), missingTTL: missingTTL)
     }
 
     // MARK: - Ce qui part
@@ -135,14 +136,53 @@ struct KlipyRefResolverTests {
         #expect(await cdn.urls.isEmpty)
     }
 
-    @Test("un échec du fournisseur ne se garde pas : la prochaine apparition redemande")
-    func failureIsNotRemembered() async throws {
+    @Test("un média introuvable se garde un moment : une bulle qui revient ne redemande pas aussitôt")
+    func missingIsKeptForAWhile() async throws {
         let failing = Catalogue(served: [Self.media("a")], fails: true)
         let resolver = Self.resolver(failing)
         let ref = try Self.ref("a")
         #expect(await resolver.media(for: ref) == .missing)
         #expect(await resolver.media(for: ref) == .missing)
+        #expect(await failing.calls.count == 1)
+    }
+
+    @Test("passé le délai, un média introuvable se redemande")
+    func missingExpires() async throws {
+        let failing = Catalogue(served: [Self.media("a")], fails: true)
+        let resolver = Self.resolver(failing, missingTTL: .zero)
+        let ref = try Self.ref("a")
+        _ = await resolver.media(for: ref)
+        _ = await resolver.media(for: ref)
         #expect(await failing.calls.count == 2)
+    }
+
+    /// Un CDN qui retient chaque téléchargement jusqu'à `release()` : la purge tombe PENDANT la résolution.
+    private actor GatedCDN: KlipyTransport {
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        private(set) var started = 0
+        func send(_ request: URLRequest) async throws -> (Data, Int) {
+            started += 1
+            await withCheckedContinuation { waiters.append($0) }
+            return (Data("GIF89a".utf8), 200)
+        }
+        func release() {
+            waiters.forEach { $0.resume() }
+            waiters = []
+        }
+    }
+
+    @Test("une résolution partie avant la purge n'écrit rien après elle")
+    func purgeWinsOverAResolutionInFlight() async throws {
+        let cdn = GatedCDN()
+        let catalogue = Catalogue(served: [Self.media("a")])
+        let resolver = KlipyRefResolver(items: { catalogue }, transport: cdn, batchWindow: .milliseconds(1))
+        let ref = try Self.ref("a")
+        let inFlight = Task { await resolver.media(for: ref) }
+        while await cdn.started == 0 { await Task.yield() }
+        await resolver.purge()
+        await cdn.release()
+        _ = await inFlight.value
+        #expect(await resolver.storedMedia(for: ref) == nil)
     }
 
     @Test("la purge oublie ce qui a été résolu")

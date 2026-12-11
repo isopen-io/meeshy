@@ -83,7 +83,7 @@ public struct KlipyClient: KlipySearching, KlipyItemsReading {
 
     /// Le signalement d'envoi d'un slug (`POST …/share/{slug}`). Un slug qui sortirait du chemin n'est pas envoyé.
     public func share(_ kind: KlipyKind, slug: String, query: String?) async {
-        guard KlipyDecoding.isServableSlug(slug) else { return }
+        guard StickerRefPattern.isProviderSlug(slug) else { return }
         var request = URLRequest(url: endpoint(kind, slug, prefix: "share"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -93,19 +93,22 @@ public struct KlipyClient: KlipySearching, KlipyItemsReading {
         _ = try? await transport.send(request)
     }
 
-    /// Les médias de ces slugs, par lots de `itemsBatchSize`, sans doublon ; un slug qui ne tiendrait pas dans
-    /// la requête n'est pas demandé. Le classement de contenu est celui de la recherche.
+    /// Les médias de ces slugs, par lots de `itemsBatchSize`, sans doublon ; seul un slug de la grammaire des
+    /// références (`^[A-Za-z0-9._~-]+$`) est demandé. Le classement de contenu est celui de la recherche. Un lot
+    /// qui échoue ne fait pas perdre les autres ; l'erreur ne remonte que si AUCUN lot n'a répondu.
     public func items(_ kind: KlipyKind, slugs: [String]) async throws -> [KlipyMedia] {
         let wanted = slugs.reduce(into: [String]()) { kept, slug in
-            if KlipyDecoding.isServableSlug(slug), !slug.contains(","), !kept.contains(slug) { kept.append(slug) }
+            if StickerRefPattern.isProviderSlug(slug), !kept.contains(slug) { kept.append(slug) }
         }
         let batches = stride(from: 0, to: wanted.count, by: Self.itemsBatchSize).map {
             Array(wanted[$0..<min($0 + Self.itemsBatchSize, wanted.count)])
         }
         var served: [KlipyMedia] = []
+        var failure: Error?
         for batch in batches {
-            served += try await loadItems(kind, slugs: batch)
+            do { served += try await loadItems(kind, slugs: batch) } catch { failure = error }
         }
+        if let failure, served.isEmpty { throw failure }
         return served
     }
 

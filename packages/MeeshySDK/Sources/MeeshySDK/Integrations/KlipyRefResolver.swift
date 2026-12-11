@@ -24,8 +24,9 @@ public protocol ProviderMediaResolving: Sendable {
 /// - Les slugs que la liste montre en même temps partent en UNE requête : chaque demande attend `batchWindow`,
 ///   et toutes celles d'un même genre arrivées dans la fenêtre sont groupées (`KlipyClient` découpe au-delà de
 ///   ses lots).
-/// - Ce qui est résolu se garde en MÉMOIRE seulement, borné, oublié à la fin du processus ; un échec ne se garde
-///   pas, la prochaine apparition redemande.
+/// - Ce qui est résolu se garde en MÉMOIRE seulement, borné, oublié à la fin du processus ou à la purge. Un
+///   média introuvable se garde `missingTTL` (cinq minutes) : une bulle qui revient au défilement ne relance ni
+///   `/integrations` ni `items` à chaque passage ; passé ce délai, la prochaine apparition redemande.
 /// - Sans clé servie à iOS (`GET /api/v1/integrations`), tout est `missing` : la vue montre sa carte titrée.
 public actor KlipyRefResolver: ProviderMediaResolving {
     /// Le résolveur de l'app, sur la clé que la passerelle sert à iOS, lue une fois par lancement.
@@ -54,22 +55,33 @@ public actor KlipyRefResolver: ProviderMediaResolving {
     private var bytes: [Key: Data] = [:]
     private var recency: [Key] = []
     private var loading: [Key: Task<Data?, Never>] = [:]
+    private var missingSince: [Key: ContinuousClock.Instant] = [:]
+    /// Le numéro de la session de lecture : une résolution partie avant une purge n'écrit plus rien après elle.
+    private var generation = 0
+    private let missingTTL: Duration
+    private let clock = ContinuousClock()
 
     public init(items: @escaping @Sendable () async -> (any KlipyItemsReading)?,
                 transport: KlipyTransport = URLSessionKlipyTransport(),
                 batchWindow: Duration = .milliseconds(60),
-                byteBudget: Int = 32 * 1024 * 1024) {
+                byteBudget: Int = 32 * 1024 * 1024,
+                missingTTL: Duration = .seconds(300)) {
         self.items = items
         self.transport = transport
         self.batchWindow = batchWindow
         self.byteBudget = byteBudget
+        self.missingTTL = missingTTL
     }
 
     /// Oublie tout ce qui a été résolu : à la déconnexion et à la bascule de compte.
     public func purge() {
+        generation += 1
         renditions = [:]
         bytes = [:]
         recency = []
+        missingSince = [:]
+        loading.values.forEach { $0.cancel() }
+        loading = [:]
     }
 
     public func storedMedia(for ref: ProviderMediaRef) async -> Data? {
@@ -83,14 +95,21 @@ public actor KlipyRefResolver: ProviderMediaResolving {
             touch(key)
             return .data(known)
         }
+        if let since = missingSince[key], since.duration(to: clock.now) < missingTTL { return .missing }
         if let running = loading[key] {
             return await running.value.map(ProviderMediaLoad.data) ?? .missing
         }
+        let started = generation
         let task = Task { await self.fetch(key) }
         loading[key] = task
         let data = await task.value
+        guard started == generation else { return data.map(ProviderMediaLoad.data) ?? .missing }
         loading[key] = nil
-        guard let data else { return .missing }
+        guard let data else {
+            missingSince[key] = clock.now
+            return .missing
+        }
+        missingSince[key] = nil
         remember(data, for: key)
         return .data(data)
     }
@@ -98,7 +117,7 @@ public actor KlipyRefResolver: ProviderMediaResolving {
     // MARK: Résolution groupée
 
     private func fetch(_ key: Key) async -> Data? {
-        guard let rendition = await rendition(for: key) else { return nil }
+        guard let rendition = await rendition(for: key), !Task.isCancelled else { return nil }
         return await download(rendition.url)
     }
 
@@ -119,10 +138,11 @@ public actor KlipyRefResolver: ProviderMediaResolving {
 
     private func flush(_ kind: KlipyKind) async {
         guard let pending = waiting.removeValue(forKey: kind) else { return }
+        let started = generation
         let served = await resolve(kind, slugs: Array(pending.keys))
         for (slug, continuations) in pending {
             let rendition = served[slug]
-            if let rendition { renditions[Key(kind: kind, slug: slug)] = rendition }
+            if let rendition, started == generation { renditions[Key(kind: kind, slug: slug)] = rendition }
             continuations.forEach { $0.resume(returning: rendition) }
         }
     }

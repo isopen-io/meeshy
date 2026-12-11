@@ -39,10 +39,15 @@ public enum StickerRefStill {
         return (parts + ["|"] + prism).joined(separator: "\u{1F}")
     }
 
-    /// La clé sous laquelle l'image se GARDE ; `nil` pour un sticker de bibliothèque, qui ne se garde jamais ici.
+    /// La clé sous laquelle l'image se GARDE ; `nil` pour un sticker de bibliothèque, et pour un média de
+    /// fournisseur (#23146) : ni l'un ni l'autre ne se garde ici. Les rendus EN UN COUP (couverture du brouillon,
+    /// écrite sur disque ; export vers Photos) ne lisent que cette mémoire : une image de KLIPY n'y entre donc
+    /// jamais, et ils peignent le repli — KLIPY interdit de stocker ou de copier ses médias.
     nonisolated static func memoKey(_ ref: StickerReference, prism: [String]) -> String? {
-        if case .user = ref { return nil }
-        return key(ref, prism: prism)
+        switch ref {
+        case .user, .provider: return nil
+        case .pack, .emoji: return key(ref, prism: prism)
+        }
     }
 
     private nonisolated static func kind(of ref: StickerReference) -> String {

@@ -156,10 +156,11 @@ struct KlipyClientTests {
         #expect(await wire.requests.count == 2)
     }
 
-    @Test("un slug qui sortirait de la requête (virgule, barre oblique) n'est pas demandé")
-    func itemsDropUnsafeSlugs() async throws {
+    @Test("seul un slug de la grammaire des références est demandé ou signalé (virgule, &, #, %, barre oblique, ..)")
+    func itemsAndShareDropUnsafeSlugs() async throws {
         let wire = Wire(body: Self.page([]))
-        _ = try await client(wire).items(.gifs, slugs: ["a,b", "../x"])
+        _ = try await client(wire).items(.gifs, slugs: ["a,b", "../x", "a&b", "a#b", "a%20", ".."])
+        await client(wire).share(.gifs, slug: "..", query: nil)
         #expect(await wire.requests.isEmpty)
     }
 

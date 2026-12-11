@@ -26,6 +26,16 @@ final class StoryStickerLayerReferenceTests: XCTestCase {
         .pack(try XCTUnwrap(PackStickerRef(pack: "mee", rev: 1, key: "carte", alt: "💌", slots: ["prenom": "Awa"])))
     }
 
+    /// #23146 — une image de KLIPY n'entre jamais dans la mémoire que lisent la couverture du brouillon (écrite
+    /// sur disque) et l'export vers Photos : ces rendus peignent le repli, KLIPY interdisant de copier ses médias.
+    func test_aProviderMedia_isNeverKeptForTheOneShotRenders() throws {
+        let media = try XCTUnwrap(ProviderMediaRef(source: ProviderMediaSource(
+            provider: "klipy", media: "gif", slug: "chat-roux", title: "Chat roux", width: 480, height: 350)))
+        let ref = StickerReference.provider(media)
+        XCTAssertNil(StickerRefStill.memoKey(ref, prism: ["fr"]))
+        XCTAssertNotNil(StickerRefStill.memoKey(try packRef(), prism: ["fr"]), "un item de pack, lui, se garde")
+    }
+
     func test_aPublishedImage_isStillServedFirst_byTheOneShotPath() throws {
         let published = square(0.2)
         let sticker = StorySticker(id: "st-1", emoji: "💌", postMediaId: "pm-1", ref: try packRef())
