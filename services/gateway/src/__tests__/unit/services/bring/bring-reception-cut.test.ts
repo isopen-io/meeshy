@@ -101,7 +101,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([]);
-    expect(w.cache.store.size).toBe(2);
+    expect([...w.cache.store.keys()].filter((k) => k.startsWith('bring:pair:'))).toHaveLength(1);
   });
 
   it('un Bring dont l’envoi croise la coupure ne sonne pas', async () => {
@@ -138,7 +138,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([]);
-    expect(w.cache.store.size).toBe(2);
+    expect([...w.cache.store.keys()].filter((k) => k.startsWith('bring:pair:'))).toHaveLength(1);
   });
 });
 

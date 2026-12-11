@@ -3209,3 +3209,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 01 UTC : un blocage posé avant la sonnerie n'envoie aucun « Bring arrêté » (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée le 2026-12-07. #19682, #18351 et #19419 attendent toujours une décision du
+  porteur : lot pris, #14469 (contre-audit du Bring, N4), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : `stopBringsOnBlock` (et `stopBringsOnReceptionCut`) lisait l'index de paire, posé dès l'étape 2 de l'envoi,
+  et notifiait un arrêt (socket + push) pour un Bring qui n'avait jamais sonné ; quand l'expéditeur bloque, le bloqué
+  apprenait ainsi qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : marque `bring:rang:<id>` posée APRÈS le rejugement, puis relecture de l'index de paire (la
+  pierre tombale qu'un arrêt pose en l'effaçant), puis sonnerie. Un arrêt de blocage efface l'index AVANT de lire la
+  marque : absente ⇒ effacement silencieux, et l'envoi en cours ne sonne plus. Un arrêt ordinaire (destinataire,
+  expéditeur) n'est pas touché.
+- Suite iOS ouverte : #23347 (la NSE n'a aucune mémoire d'un arrêt reçu avant sa sonnerie). L'app vivante, iOS et web,
+  ignore déjà une sonnerie déjà arrêtée (`BringCenter.seen`, `ended`).
+- Témoins : `bring-service-races.test.ts` (+4 : A8 expéditeur qui bloque avant la sonnerie, destinataire qui bloque le
+  Bring avant, blocage après la sonnerie toujours notifié au seul destinataire, coupure de réception avant la
+  sonnerie) ; `bring-reception-cut.test.ts` compte désormais l'index de paire au lieu du nombre de clés.
+- Prochain lot : #22460 (un Bring arrêté en silence se devine encore), ou le jalon 2 dès que #19682 / #18351 sont tranchées.
