@@ -13,6 +13,8 @@ import { planSalonReturn } from '../../services/conversations/communityMembershi
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
+import { serverReadsMode } from '../../services/conversations/directPair';
+import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/talkieCut';
 
 const logger = enhancedLogger.child({ module: 'ConversationRestoreForMe' });
 
@@ -22,6 +24,37 @@ function refuseNonMemberReturn(reply: FastifyReply): void {
 
 function refuseBannedRestore(reply: FastifyReply): void {
   return sendForbidden(reply, 'You are banned from this conversation', { code: 'BANNED' });
+}
+
+type RestoredConversation = { readonly type: string; readonly encryptionMode: string | null; readonly deletedAt?: Date | null };
+
+/**
+ * #18035 — la porte du talkie juge la paire par ses tête-à-tête chiffrés ACTIFS des deux
+ * côtés (`END_TO_END_DIRECT_CONVERSATION`). Restaurer pour soi un tête-à-tête que le
+ * serveur ne lit pas refait passer la paire en bout en bout : sa voix en clair s'arrête
+ * à l'instant, comme à l'activation et à la création (#14490). Un fil obsolète (#14643)
+ * ou dont l'autre côté est parti ne compte pas pour la porte, donc ne coupe rien. Une
+ * coupure qui ne s'écrit pas ne défait pas la restauration : le rejugement prend le relais.
+ */
+async function cutClearTalkieOnEndToEndReturn(
+  prisma: PrismaClient,
+  params: { readonly conversationId: string; readonly conversation: RestoredConversation },
+): Promise<void> {
+  const { conversationId, conversation } = params;
+  if (conversation.type !== 'direct' || serverReadsMode(conversation.encryptionMode) || conversation.deletedAt) return;
+  try {
+    const members = await prisma.participant.findMany({
+      where: { conversationId, isActive: true },
+      select: { userId: true },
+    });
+    if (members.length !== 2) return;
+    await cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: members.map((member) => member.userId) });
+  } catch (error) {
+    logger.warn('end-to-end direct restored but the talkie cut was not written', {
+      conversationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /**
@@ -60,7 +93,7 @@ export async function restoreConversationForMe(
           deletedForMe: true,
           bannedAt: true,
           language: true,
-          conversation: { select: { isActive: true, communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true } },
+          conversation: { select: { isActive: true, communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true, deletedAt: true } },
         },
       });
 
@@ -160,6 +193,7 @@ export async function restoreConversationForMe(
       // diffusion. Les deux règles et ce que coûtait l'oubli :
       // `utils/rejoin-restored-membership.ts`.
       await rejoinRestoredMembership(fastify, { roomKey: userId, conversationId });
+      await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation: participant.conversation });
 
       const restoredPayload: ConversationRestoredEventData = { userId, conversationId };
       broadcastToUser(fastify, userId, SERVER_EVENTS.CONVERSATION_RESTORED, restoredPayload);
