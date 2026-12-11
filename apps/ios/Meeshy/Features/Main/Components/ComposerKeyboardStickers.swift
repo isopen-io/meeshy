@@ -127,16 +127,17 @@ enum ComposerKeyboardStickers {
     }
 
     /// Chaque sticker entre dans « Mes stickers » sous son identité stable — renvoyé, il retrouve la même entrée —,
-    /// part comme un sticker par la porte du tiroir, puis rejoint la bibliothèque du serveur sous sa clé de source :
-    /// résolu, téléversé une fois (#23150). Ce qui part est le PNG rendu du glyphe ; son HEIC reste sur l'appareil,
-    /// et sa description ne voyage que comme texte de remplacement.
+    /// part comme un sticker par la porte du tiroir, puis, SI la destination l'autorise (jamais une conversation
+    /// chiffrée de bout en bout), rejoint la bibliothèque du serveur sous sa clé de source : résolu, téléversé une
+    /// fois (#23150). Ce qui part est le PNG rendu du glyphe ; son HEIC reste sur l'appareil, et sa description ne
+    /// voyage que comme texte de remplacement.
     static func deliver(_ stickers: [ComposerKeyboardSticker], to destination: StickerSheetDestination?) {
         guard let destination else { return }
         for sticker in stickers {
             Task { @MainActor in
                 guard let item = await StickerLibraryPaste.keep(image: sticker.image, id: sticker.id) else { return }
                 destination.onChoice(.library(item))
-                guard let png = sticker.image.pngData() else { return }
+                guard destination.keepsInServerLibrary, let png = sticker.image.pngData() else { return }
                 await StickerLibrarySync.register(localID: sticker.id, sourceKey: sticker.sourceKey, alt: sticker.alt,
                                                   origin: .paste, image: { StickerLibraryImage(bytes: png, mimeType: "image/png") })
             }
@@ -160,9 +161,10 @@ struct ComposerKeyboardSticker {
     /// un nom de fichier.
     var id: String { sourceKey.localFileName }
 
-    /// La clé d'un glyphe : son identifiant de contenu ; s'il sort des bornes admises, l'empreinte du rendu.
-    nonisolated static func sourceKey(contentIdentifier: String, rendered: Data?) -> StickerSourceKey? {
-        StickerSourceKey.genmoji(contentIdentifier: contentIdentifier) ?? rendered.map(StickerSourceKey.bytes)
+    /// La clé d'un glyphe : son identifiant de contenu ; s'il sort des bornes admises, l'empreinte du rendu (son
+    /// PNG, le HEIC reçu ne quittant jamais l'appareil). Le rendu n'est encodé que pour ce repli.
+    nonisolated static func sourceKey(contentIdentifier: String, rendered: () -> Data?) -> StickerSourceKey? {
+        StickerSourceKey.genmoji(contentIdentifier: contentIdentifier) ?? rendered().map(StickerSourceKey.bytes)
     }
 
     @available(iOS 18.0, *)
@@ -172,7 +174,7 @@ struct ComposerKeyboardSticker {
         guard let rendered = glyph.image(forProposedSize: CGSize(width: Self.side, height: Self.side), scaleFactor: scale,
                                          imageOffset: &offset, imageSize: &size) else { return nil }
         let image = UIImage(cgImage: rendered, scale: scale, orientation: .up)
-        guard let key = Self.sourceKey(contentIdentifier: glyph.contentIdentifier, rendered: image.pngData()) else { return nil }
+        guard let key = Self.sourceKey(contentIdentifier: glyph.contentIdentifier, rendered: { image.pngData() }) else { return nil }
         sourceKey = key
         self.image = image
         let description = glyph.contentDescription.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -22,7 +22,7 @@ public enum StickerLibraryUploadError: Error, Equatable, Sendable {
 
 /// Ce qui transforme une source en référence de bibliothèque.
 public protocol StickerLibraryUploading: Sendable {
-    func reference(for sourceKey: StickerSourceKey, alt: String, origin: StickerLibraryOrigin,
+    func reference(for sourceKey: StickerSourceKey, alt: String, origin: StickerLibraryOrigin, account: StickerLibraryAccount,
                    image: @escaping @Sendable () async -> StickerLibraryImage?) async throws -> UserStickerRef
 }
 
@@ -32,23 +32,29 @@ public protocol StickerLibraryUploading: Sendable {
 /// 2. seulement si elle est inconnue, `image()` est lue et part en UN téléversement ;
 /// 3. l'identifiant opaque rendu devient la référence, avec le texte de remplacement donné.
 ///
-/// Deux collages concurrents d'une même source partagent la MÊME tâche : ils ne résolvent qu'une fois et ne
-/// téléversent qu'une fois. La résolution est toujours rejouée ensuite — un sticker retiré de la bibliothèque
+/// Deux collages concurrents d'une même source, par le MÊME compte, partagent la même tâche : ils ne résolvent
+/// qu'une fois et ne téléversent qu'une fois. Deux comptes ne partagent jamais une tâche — l'identifiant rendu à
+/// l'un ne vaut rien pour l'autre. La résolution est toujours rejouée ensuite — un sticker retiré de la bibliothèque
 /// doit être rangé de nouveau, jamais cité sur la foi d'un souvenir local.
 public actor StickerLibraryUploader: StickerLibraryUploading {
     public static let shared = StickerLibraryUploader()
 
     private let api: StickerLibraryAPIProviding
-    private var inFlight: [StickerSourceKey: Task<String, Error>] = [:]
+    private struct FlightKey: Hashable {
+        let userID: String
+        let sourceKey: StickerSourceKey
+    }
+
+    private var inFlight: [FlightKey: Task<String, Error>] = [:]
 
     public init(api: StickerLibraryAPIProviding = StickerLibraryAPI.shared) {
         self.api = api
     }
 
-    public func reference(for sourceKey: StickerSourceKey, alt: String, origin: StickerLibraryOrigin,
+    public func reference(for sourceKey: StickerSourceKey, alt: String, origin: StickerLibraryOrigin, account: StickerLibraryAccount,
                           image: @escaping @Sendable () async -> StickerLibraryImage?) async throws -> UserStickerRef {
         guard let servedAlt = Self.servedAlt(alt) else { throw StickerLibraryUploadError.invalidAlt }
-        let id = try await serverID(for: sourceKey, origin: origin, image: image)
+        let id = try await serverID(for: sourceKey, origin: origin, account: account, image: image)
         guard let ref = UserStickerRef(id: id, alt: servedAlt) else { throw StickerLibraryUploadError.invalidID }
         return ref
     }
@@ -67,18 +73,19 @@ public actor StickerLibraryUploader: StickerLibraryUploading {
         return StickerTextLaw.isFilledStickerText(served, maxLength: StickerRefLimits.maxAltLength) ? served : nil
     }
 
-    private func serverID(for sourceKey: StickerSourceKey, origin: StickerLibraryOrigin,
+    private func serverID(for sourceKey: StickerSourceKey, origin: StickerLibraryOrigin, account: StickerLibraryAccount,
                           image: @escaping @Sendable () async -> StickerLibraryImage?) async throws -> String {
-        if let running = inFlight[sourceKey] { return try await running.value }
+        let key = FlightKey(userID: account.userID, sourceKey: sourceKey)
+        if let running = inFlight[key] { return try await running.value }
         let api = self.api
         let task = Task<String, Error> {
-            if let known = try await api.resolve(sourceKey) { return known }
+            if let known = try await api.resolve(sourceKey, account: account) { return known }
             guard let read = await image() else { throw StickerLibraryUploadError.imageUnavailable }
             return try await api.upload(StickerLibraryUpload(sourceKey: sourceKey, bytes: read.bytes,
-                                                              mimeType: read.mimeType, origin: origin))
+                                                              mimeType: read.mimeType, origin: origin), account: account)
         }
-        inFlight[sourceKey] = task
-        defer { inFlight[sourceKey] = nil }
+        inFlight[key] = task
+        defer { inFlight[key] = nil }
         return try await task.value
     }
 }

@@ -21,12 +21,24 @@ public struct StickerLibraryUpload: Sendable, Equatable {
     }
 }
 
+/// **Le compte au nom duquel une opération de bibliothèque parle**, capturé UNE fois à son départ : un changement
+/// de compte pendant qu'elle est en vol ne la fait jamais parler au nom de l'autre (#23150, revue adversariale).
+public struct StickerLibraryAccount: Sendable, Hashable {
+    public let userID: String
+    public let bearerToken: String
+
+    public init(userID: String, bearerToken: String) {
+        self.userID = userID
+        self.bearerToken = bearerToken
+    }
+}
+
 /// Ce que le client demande à la bibliothèque de stickers PAR RÉFÉRENCE (`/api/v1/stickers`, #23143, #23150).
 public protocol StickerLibraryAPIProviding: Sendable {
     /// « Cette source, l'ai-je déjà ? », sans un octet : l'identifiant opaque, ou `nil` si ce compte ne l'a pas.
-    func resolve(_ sourceKey: StickerSourceKey) async throws -> String?
+    func resolve(_ sourceKey: StickerSourceKey, account: StickerLibraryAccount) async throws -> String?
     /// Range une source neuve, UNE fois, et rend son identifiant opaque (200 si déjà rangée, 201 sinon).
-    func upload(_ upload: StickerLibraryUpload) async throws -> String
+    func upload(_ upload: StickerLibraryUpload, account: StickerLibraryAccount) async throws -> String
 }
 
 /// Une réponse de la bibliothèque que le client ne sait pas lire, ou un refus.
@@ -36,16 +48,20 @@ public enum StickerLibraryAPIError: Error, Equatable, Sendable {
     case malformedResponse
 }
 
-/// **La bibliothèque de production** : `resolve` par le client d'API (rafraîchissement du jeton compris),
-/// `upload` en multipart sous le jeton frais du compte — la passerelle lit `file` et `sourceKey`.
+/// **La bibliothèque de production** : chaque requête part sous le jeton du compte CAPTURÉ (`requestPinned` pour
+/// `resolve`, le même jeton posé à la main sur le multipart de `upload`), jamais sous le jeton courant du client —
+/// celui-là change avec le compte actif. La passerelle lit `file`, `sourceKey` et `origin`.
 public struct StickerLibraryAPI: StickerLibraryAPIProviding {
     public static let shared = StickerLibraryAPI()
 
     private let api: APIClientProviding
+    private let pinned: PinnedRequesting
     private let session: URLSession
 
-    public init(api: APIClientProviding = APIClient.shared, session: URLSession = .shared) {
+    public init(api: APIClientProviding = APIClient.shared, pinned: PinnedRequesting = APIClient.shared,
+                session: URLSession = .shared) {
         self.api = api
+        self.pinned = pinned
         self.session = session
     }
 
@@ -54,12 +70,14 @@ public struct StickerLibraryAPI: StickerLibraryAPIProviding {
     private struct Added: Decodable { let id: String }
     private struct AddedEnvelope: Decodable { let data: Added }
 
-    public func resolve(_ sourceKey: StickerSourceKey) async throws -> String? {
-        let response: APIResponse<ResolvedID> = try await api.post(StickersEndpoint.resolve, body: ResolveBody(sourceKey: sourceKey.rawValue))
+    public func resolve(_ sourceKey: StickerSourceKey, account: StickerLibraryAccount) async throws -> String? {
+        let body = try JSONEncoder().encode(ResolveBody(sourceKey: sourceKey.rawValue))
+        let response: APIResponse<ResolvedID> = try await pinned.requestPinned(
+            StickersEndpoint.resolve, method: "POST", body: body, headers: [:], bearerToken: account.bearerToken)
         return response.data.id
     }
 
-    public func upload(_ upload: StickerLibraryUpload) async throws -> String {
+    public func upload(_ upload: StickerLibraryUpload, account: StickerLibraryAccount) async throws -> String {
         guard let url = URL(string: StickersEndpoint.root.absoluteURLString(apiBaseURL: api.baseURL)) else {
             throw StickerLibraryAPIError.invalidURL
         }
@@ -70,9 +88,7 @@ public struct StickerLibraryAPI: StickerLibraryAPIProviding {
             request.setValue(value, forHTTPHeaderField: name)
         }
         request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
-        if let token = await api.freshAuthToken() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
+        request.setValue("Bearer \(account.bearerToken)", forHTTPHeaderField: "Authorization")
         request.httpBody = form.body
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

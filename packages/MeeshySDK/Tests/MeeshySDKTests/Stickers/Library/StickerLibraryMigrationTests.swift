@@ -23,7 +23,7 @@ final class StickerLibraryMigrationTests: XCTestCase {
 
     func test_migrate_portsEveryLocalSticker_underTheEmpreinteOfItsBytes() async {
         let (sut, api, _) = makeSUT()
-        let ledger = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", load: loader(library))
+        let ledger = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", account: .testA, limit: 50, origin: { _ in .paste }, load: loader(library))
         let uploads = await api.uploads
         XCTAssertEqual(ledger.count, 3)
         XCTAssertEqual(Set(uploads.map(\.sourceKey)), Set(library.values.map(StickerSourceKey.bytes)))
@@ -31,8 +31,8 @@ final class StickerLibraryMigrationTests: XCTestCase {
 
     func test_migrate_replayed_hasNoSecondEffect() async {
         let (sut, api, _) = makeSUT()
-        let first = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", load: loader(library))
-        let second = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", load: loader(library))
+        let first = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", account: .testA, limit: 50, origin: { _ in .paste }, load: loader(library))
+        let second = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", account: .testA, limit: 50, origin: { _ in .paste }, load: loader(library))
         let uploads = await api.uploads
         let resolves = await api.resolveCallCount
         XCTAssertEqual(first, second)
@@ -45,15 +45,54 @@ final class StickerLibraryMigrationTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let (first, firstAPI, _) = makeSUT(ledgerURL: url)
         let partial = library.filter { $0.key != "src-cc" }
-        _ = await first.migrate(localIDs: Array(library.keys), alt: "Sticker", load: loader(partial))
+        _ = await first.migrate(localIDs: Array(library.keys), alt: "Sticker", account: .testA, limit: 50, origin: { _ in .paste }, load: loader(partial))
         let firstUploads = await firstAPI.uploads
         XCTAssertEqual(firstUploads.count, 2, "un sticker illisible reste local")
 
         let (relaunched, secondAPI, _) = makeSUT(ledgerURL: url)
-        let ledger = await relaunched.migrate(localIDs: Array(library.keys), alt: "Sticker", load: loader(library))
+        let ledger = await relaunched.migrate(localIDs: Array(library.keys), alt: "Sticker", account: .testA, limit: 50, origin: { _ in .paste }, load: loader(library))
         let secondUploads = await secondAPI.uploads
         XCTAssertEqual(ledger.count, 3)
         XCTAssertEqual(secondUploads.map(\.sourceKey), [StickerSourceKey.bytes(library["src-cc"]!)])
+    }
+
+    func test_migrate_isBoundedPerPass() async {
+        let (sut, api, _) = makeSUT()
+        let ledger = await sut.migrate(localIDs: Array(library.keys), alt: "Sticker", account: .testA, limit: 2,
+                                       origin: { _ in .paste }, load: loader(library))
+        let uploads = await api.uploads
+        XCTAssertEqual(ledger.count, 2)
+        XCTAssertEqual(uploads.count, 2)
+    }
+
+    func test_migrate_stopsAtTheFirstRefusal_withoutSpendingTheRest() async {
+        let (sut, api, _) = makeSUT()
+        await api.refuseUploads(after: 1)
+        let ledger = await sut.migrate(localIDs: ["kbd-aa", "0B7C6E2A-UUID", "src-cc"], alt: "Sticker", account: .testA,
+                                       limit: 50, origin: { _ in .paste }, load: loader(library))
+        let resolves = await api.resolveCallCount
+        XCTAssertEqual(ledger.count, 1)
+        XCTAssertEqual(resolves, 2, "la passe s'arrête au refus : le troisième n'est même pas résolu")
+    }
+
+    func test_migrate_concurrentCalls_portOnce() async {
+        let (sut, api, _) = makeSUT()
+        let ids = Array(library.keys)
+        async let first = sut.migrate(localIDs: ids, alt: "Sticker", account: .testA, limit: 50,
+                                      origin: { _ in .paste }, load: loader(library))
+        async let second = sut.migrate(localIDs: ids, alt: "Sticker", account: .testA, limit: 50,
+                                       origin: { _ in .paste }, load: loader(library))
+        _ = await (first, second)
+        let uploads = await api.uploads
+        XCTAssertEqual(uploads.count, 3)
+    }
+
+    func test_migrate_passesTheOriginOfEachEntry() async {
+        let (sut, api, _) = makeSUT()
+        _ = await sut.migrate(localIDs: ["kbd-aa"], alt: "Sticker", account: .testA, limit: 50,
+                              origin: { _ in .received }, load: loader(library))
+        let origin = await api.uploads.first?.origin
+        XCTAssertEqual(origin, .received)
     }
 
     func test_ledger_unreadableFile_startsEmpty() async throws {

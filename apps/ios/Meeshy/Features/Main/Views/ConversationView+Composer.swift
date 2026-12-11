@@ -145,7 +145,7 @@ extension ConversationView {
             onFilePicker: guestDoor(doors.file) { openFileDoor() },
             onContactPicker: guestDoor(doors.contact) { composerState.showContactPicker = true },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) },
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia, encryptionMode: liveConversation.map(\.encryptionMode)) { sendStickerChoice($0) },
             onSendTextSticker: textStickerDoor(allowance),
             onRecentMediaSelected: recentMediaPickDoor(allowance),
             onRecentMediaEdit: recentMediaEditDoor(allowance),

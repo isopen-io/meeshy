@@ -19,8 +19,8 @@ final class StickerLibraryUploaderTests: XCTestCase {
     func test_reference_genmojiPastedTwice_uploadsOnce() async throws {
         let (sut, api) = makeSUT()
         let image = png
-        let first = try await sut.reference(for: genmoji(), alt: "Chat qui danse", origin: .paste, image: { image })
-        let second = try await sut.reference(for: genmoji(), alt: "Chat qui danse", origin: .paste, image: { image })
+        let first = try await sut.reference(for: genmoji(), alt: "Chat qui danse", origin: .paste, account: .testA, image: { image })
+        let second = try await sut.reference(for: genmoji(), alt: "Chat qui danse", origin: .paste, account: .testA, image: { image })
         let uploads = await api.uploads
         XCTAssertEqual(uploads.count, 1)
         XCTAssertEqual(first, second)
@@ -32,7 +32,7 @@ final class StickerLibraryUploaderTests: XCTestCase {
         let (sut, api) = makeSUT(known: [key: MockStickerLibraryAPI.publicID(7)])
         let reads = StickerReadCounter()
         let image = png
-        let ref = try await sut.reference(for: key, alt: "Chat", origin: .paste, image: { await reads.increment(); return image })
+        let ref = try await sut.reference(for: key, alt: "Chat", origin: .paste, account: .testA, image: { await reads.increment(); return image })
         let uploads = await api.uploads
         let readCount = await reads.count
         XCTAssertEqual(ref.id, MockStickerLibraryAPI.publicID(7))
@@ -44,8 +44,8 @@ final class StickerLibraryUploaderTests: XCTestCase {
         let (sut, api) = makeSUT()
         let image = png
         let key = genmoji()
-        async let first = sut.reference(for: key, alt: "A", origin: .paste, image: { image })
-        async let second = sut.reference(for: key, alt: "A", origin: .paste, image: { image })
+        async let first = sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image })
+        async let second = sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image })
         let (a, b) = try await (first, second)
         let uploads = await api.uploads
         let resolves = await api.resolveCallCount
@@ -58,7 +58,7 @@ final class StickerLibraryUploaderTests: XCTestCase {
         let (sut, api) = makeSUT()
         let key = StickerSourceKey.bytes(Data([9, 9]))
         let image = png
-        _ = try await sut.reference(for: key, alt: "Photo détourée", origin: .lift, image: { image })
+        _ = try await sut.reference(for: key, alt: "Photo détourée", origin: .lift, account: .testA, image: { image })
         let upload = await api.uploads.first
         XCTAssertEqual(upload?.sourceKey, key)
         XCTAssertEqual(upload?.bytes, png.bytes)
@@ -68,7 +68,7 @@ final class StickerLibraryUploaderTests: XCTestCase {
     func test_reference_unknownSourceWithoutImage_throws() async {
         let (sut, _) = makeSUT()
         do {
-            _ = try await sut.reference(for: genmoji(), alt: "A", origin: .paste, image: { nil })
+            _ = try await sut.reference(for: genmoji(), alt: "A", origin: .paste, account: .testA, image: { nil })
             XCTFail("une source inconnue sans octets ne se range pas")
         } catch {
             XCTAssertEqual(error as? StickerLibraryUploadError, .imageUnavailable)
@@ -79,7 +79,7 @@ final class StickerLibraryUploaderTests: XCTestCase {
         let (sut, api) = makeSUT()
         let image = png
         do {
-            _ = try await sut.reference(for: genmoji(), alt: "  \n ", origin: .paste, image: { image })
+            _ = try await sut.reference(for: genmoji(), alt: "  \n ", origin: .paste, account: .testA, image: { image })
             XCTFail("un texte de remplacement vide est refusé")
         } catch {
             XCTAssertEqual(error as? StickerLibraryUploadError, .invalidAlt)
@@ -93,19 +93,32 @@ final class StickerLibraryUploaderTests: XCTestCase {
         let image = png
         await api.failUpload(with: StickerLibraryAPIError.status(503))
         do {
-            _ = try await sut.reference(for: genmoji(), alt: "A", origin: .paste, image: { image })
+            _ = try await sut.reference(for: genmoji(), alt: "A", origin: .paste, account: .testA, image: { image })
             XCTFail("l'échec du téléversement remonte")
         } catch {}
         await api.failUpload(with: nil)
-        let ref = try await sut.reference(for: genmoji(), alt: "A", origin: .paste, image: { image })
+        let ref = try await sut.reference(for: genmoji(), alt: "A", origin: .paste, account: .testA, image: { image })
         XCTAssertEqual(ref.id, MockStickerLibraryAPI.publicID(1))
     }
 
-    func test_servedAlt_isOneLine_boundedInUTF16_andNeverSplitsAnEmoji() {
+    func test_reference_twoAccounts_neverShareARangement() async throws {
+        let (sut, api) = makeSUT()
+        let image = png
+        let key = genmoji()
+        async let first = sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image })
+        async let second = sut.reference(for: key, alt: "A", origin: .paste, account: .testB, image: { image })
+        let (a, b) = try await (first, second)
+        let accounts = await api.uploadAccounts
+        XCTAssertNotEqual(a.id, b.id, "l'identifiant rangé pour A ne vaut rien pour B")
+        XCTAssertEqual(Set(accounts), ["user-a", "user-b"])
+    }
+
+    func test_servedAlt_isOneLine_boundedInUTF16_andNeverSplitsAnEmoji() throws {
         XCTAssertEqual(StickerLibraryUploader.servedAlt("  Chat\nqui danse  "), "Chat qui danse")
         XCTAssertNil(StickerLibraryUploader.servedAlt(" \n "))
         let emojis = String(repeating: "👩‍👩‍👧", count: 30)
-        let served = StickerLibraryUploader.servedAlt(emojis) ?? ""
+        let served = try XCTUnwrap(StickerLibraryUploader.servedAlt(emojis))
+        XCTAssertFalse(served.isEmpty)
         XCTAssertLessThanOrEqual(served.utf16.count, StickerRefLimits.maxAltLength)
         XCTAssertTrue(served.allSatisfy { $0 == "👩‍👩‍👧" })
     }

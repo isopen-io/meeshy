@@ -38,7 +38,19 @@ enum ConversationStickerDestination {
         StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)
     }
 
-    static func drawer(offersVisualMedia: Bool, stage: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination? {
-        offersVisualMedia ? make(stage) : nil
+    static func drawer(offersVisualMedia: Bool, encryptionMode: String?? = .none,
+                       stage: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination? {
+        guard offersVisualMedia else { return nil }
+        var destination = make(stage)
+        destination.keepsInServerLibrary = serverMayKeepStickers(encryptionMode: encryptionMode)
+        return destination
+    }
+
+    /// **Un sticker posé dans cette conversation peut-il rejoindre la bibliothèque du serveur ?** (#23150) Seulement
+    /// si la conversation est CONNUE (`.some`) et que son mode laisse le serveur lire le clair : sans chiffrement,
+    /// `server` ou `hybrid`. Une conversation `e2ee`, inconnue ou d'un mode non reconnu n'autorise rien.
+    nonisolated static func serverMayKeepStickers(encryptionMode: String??) -> Bool {
+        guard case .some(let mode) = encryptionMode else { return false }
+        return mode == nil || mode == "server" || mode == "hybrid"
     }
 }

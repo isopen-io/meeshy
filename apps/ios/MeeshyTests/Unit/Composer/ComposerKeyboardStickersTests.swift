@@ -52,16 +52,16 @@ final class ComposerKeyboardStickersTests: XCTestCase {
 
     /// La clé d'un glyphe est son identifiant de contenu ; hors bornes, l'empreinte de son rendu.
     func test_sourceKey_isTheGenmojiIdentifier_elseTheRenderedBytes() {
-        XCTAssertEqual(ComposerKeyboardSticker.sourceKey(contentIdentifier: "ABC-1", rendered: nil)?.rawValue, "genmoji:ABC-1")
+        XCTAssertEqual(ComposerKeyboardSticker.sourceKey(contentIdentifier: "ABC-1", rendered: { nil })?.rawValue, "genmoji:ABC-1")
         let rendered = Data([1, 2, 3])
-        XCTAssertEqual(ComposerKeyboardSticker.sourceKey(contentIdentifier: "avec espace", rendered: rendered), StickerSourceKey.bytes(rendered))
-        XCTAssertNil(ComposerKeyboardSticker.sourceKey(contentIdentifier: "avec espace", rendered: nil))
+        XCTAssertEqual(ComposerKeyboardSticker.sourceKey(contentIdentifier: "avec espace", rendered: { rendered }), StickerSourceKey.bytes(rendered))
+        XCTAssertNil(ComposerKeyboardSticker.sourceKey(contentIdentifier: "avec espace", rendered: { nil }))
     }
 
     /// Le nom de fichier local dérive de la clé : jamais un chemin, stable d'un envoi à l'autre.
     func test_localFileName_isSafeAndStable() throws {
-        let key = try XCTUnwrap(ComposerKeyboardSticker.sourceKey(contentIdentifier: "../../etc/x", rendered: nil))
+        let key = try XCTUnwrap(ComposerKeyboardSticker.sourceKey(contentIdentifier: "../../etc/x", rendered: { nil }))
         XCTAssertTrue(StickerLibraryStore.isSafeID(key.localFileName))
-        XCTAssertEqual(key.localFileName, ComposerKeyboardSticker.sourceKey(contentIdentifier: "../../etc/x", rendered: nil)?.localFileName)
+        XCTAssertEqual(key.localFileName, ComposerKeyboardSticker.sourceKey(contentIdentifier: "../../etc/x", rendered: { nil })?.localFileName)
     }
 }

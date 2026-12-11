@@ -54,13 +54,52 @@ final class StickerLibrarySyncTests: XCTestCase {
         XCTAssertTrue(reader.contains("sticker.image.pngData()"), "le rendu détouré, en PNG")
         XCTAssertTrue(reader.contains("StickerLibraryImage(bytes: png, mimeType: \"image/png\")"))
         XCTAssertTrue(reader.contains("alt: sticker.alt"), "la description ne voyage que comme texte de remplacement")
+        XCTAssertTrue(reader.contains("guard destination.keepsInServerLibrary"), "rien ne part sans une destination qui l'autorise")
     }
 
-    /// Le collage et le sujet détouré entrent sous leur clé de source, jamais sous un identifiant par geste.
-    func test_paste_keepsUnderTheSourceKey_neverAGestureUUID() throws {
+    // MARK: - Fail-closed : chiffrement, compte, bibliothèque commune
+
+    func test_serverMayKeepStickers_neverFromAnEncryptedOrUnknownConversation() {
+        XCTAssertFalse(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .some("e2ee")))
+        XCTAssertFalse(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .none), "conversation inconnue")
+        XCTAssertFalse(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .some("futur-mode")))
+        XCTAssertTrue(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .some(nil)))
+        XCTAssertTrue(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .some("server")))
+        XCTAssertTrue(ConversationStickerDestination.serverMayKeepStickers(encryptionMode: .some("hybrid")))
+    }
+
+    func test_drawer_ofAnEncryptedConversation_keepsNothingOnTheServer() throws {
+        let encrypted = try XCTUnwrap(ConversationStickerDestination.drawer(offersVisualMedia: true, encryptionMode: .some("e2ee")) { _ in })
+        let plain = try XCTUnwrap(ConversationStickerDestination.drawer(offersVisualMedia: true, encryptionMode: .some(nil)) { _ in })
+        XCTAssertFalse(encrypted.keepsInServerLibrary)
+        XCTAssertTrue(plain.keepsInServerLibrary)
+        XCTAssertFalse(StickerSheetDestination(diesCut: false, onChoice: { _ in }).keepsInServerLibrary, "défaut : rien ne part")
+    }
+
+    func test_migrationAllowed_onlyWithConsent_oneAccount_andNoOtherClaim() {
+        XCTAssertFalse(StickerLibrarySync.migrationAllowed(consented: false, savedAccountCount: 1, claimedBy: nil, userID: "a"))
+        XCTAssertFalse(StickerLibrarySync.migrationAllowed(consented: true, savedAccountCount: 2, claimedBy: nil, userID: "a"))
+        XCTAssertFalse(StickerLibrarySync.migrationAllowed(consented: true, savedAccountCount: 1, claimedBy: "b", userID: "a"))
+        XCTAssertTrue(StickerLibrarySync.migrationAllowed(consented: true, savedAccountCount: 1, claimedBy: nil, userID: "a"))
+        XCTAssertTrue(StickerLibrarySync.migrationAllowed(consented: true, savedAccountCount: 1, claimedBy: "a", userID: "a"))
+    }
+
+    func test_legacyIDs_leaveTheEntriesBornWithTheirSourceKey() {
+        XCTAssertEqual(StickerLibrarySync.legacyIDs(["kbd-1", "src-2", "UUID-3", "received-4"]), ["kbd-1", "UUID-3", "received-4"])
+    }
+
+    func test_origin_ofAReceivedEntry_isReceived() {
+        XCTAssertEqual(StickerLibrarySync.origin(ofLocalID: StoryStickerLibrary.receivedIDPrefix + "m1"), .received)
+        XCTAssertEqual(StickerLibrarySync.origin(ofLocalID: "kbd-1"), .paste)
+    }
+
+    /// Le collage et le sujet détouré entrent sous leur clé de source, jamais sous un identifiant par geste — et
+    /// restent LOCAUX : la feuille qui les reçoit ne sait pas si elle est ouverte dans une conversation chiffrée.
+    func test_paste_keepsUnderTheSourceKey_andStaysLocal() throws {
         let paste = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/StickerLibraryPaste.swift"))
         XCTAssertFalse(paste.contains("UUID().uuidString"), "plus d'identifiant par geste")
         XCTAssertTrue(paste.contains("StickerSourceKey.bytes(original)"), "la clé des octets REÇUS, avant conversion")
-        XCTAssertTrue(paste.contains("StickerLibrarySync.migrateLocalLibraryInBackground"), "la bibliothèque locale migre")
+        XCTAssertFalse(paste.contains("StickerLibrarySync.register("), "aucun rangement serveur sans contexte connu")
+        XCTAssertTrue(paste.contains("StickerLibrarySync.migrateLocalLibraryInBackground"), "la bibliothèque héritée peut migrer")
     }
 }

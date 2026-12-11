@@ -142,18 +142,7 @@ nonisolated enum StickerLibraryPaste {
         }
         let id = sourceKey.localFileName
         await store.save(bytes, id: id)
-        registerInBackground(localID: id, sourceKey: sourceKey, bytes: bytes, origin: .paste)
         return StickerLibraryArtwork.item(id: id, bytes: bytes)
-    }
-
-    /// Range côté serveur, sans retenir le geste, ce qui vient d'entrer dans « Mes stickers » (#23150).
-    @MainActor
-    private static func registerInBackground(localID: String, sourceKey: StickerSourceKey, bytes: Data,
-                                             origin: StickerLibraryOrigin) {
-        let image = StickerLibraryImage(bytes: bytes, mimeType: StickerLibrarySync.mimeType(of: bytes))
-        Task { @MainActor in
-            await StickerLibrarySync.register(localID: localID, sourceKey: sourceKey, alt: nil, origin: origin, image: { image })
-        }
     }
 
     /// **La bibliothèque s'alimente aussi depuis une image DÉJÀ en main** —
@@ -166,10 +155,8 @@ nonisolated enum StickerLibraryPaste {
     @MainActor
     static func save(image: UIImage) async -> StoryStickerLibraryItem? {
         guard let encoded = image.pngData() else { return nil }
-        let sourceKey = StickerSourceKey.bytes(encoded)
-        let id = sourceKey.localFileName
+        let id = StickerSourceKey.bytes(encoded).localFileName
         await store.save(encoded, id: id)
-        registerInBackground(localID: id, sourceKey: sourceKey, bytes: encoded, origin: .lift)
         return StoryStickerLibraryItem(id: id, thumbnail: image)
     }
 

@@ -45,9 +45,12 @@ public actor StickerLibraryLedger {
 /// **La bibliothèque locale passe UNE fois vers les identifiants du serveur, sans double effet** (#23150).
 ///
 /// Chaque sticker local non encore porté est lu, désigné par l'empreinte de ses octets (`sha256:` — les octets
-/// d'origine d'un sticker déjà gardé ne sont plus sur l'appareil), rangé par le téléverseur, et inscrit au
-/// registre AUSSITÔT : une migration interrompue reprend où elle s'est arrêtée, une migration rejouée ne
-/// téléverse rien de ce qui est déjà inscrit, et deux appels concurrents n'en font qu'un.
+/// d'origine d'un sticker déjà gardé ne sont plus sur l'appareil), rangé par le téléverseur AU NOM DU COMPTE
+/// donné, et inscrit au registre AUSSITÔT : une migration interrompue reprend où elle s'est arrêtée, une migration
+/// rejouée ne téléverse rien de ce qui est déjà inscrit, et deux appels concurrents n'en font qu'un.
+///
+/// Une passe est BORNÉE (`limit` rangements au plus) et s'ARRÊTE au premier refus du serveur : une grosse
+/// bibliothèque ne vide jamais le seau de débit des téléversements au détriment des vrais collages.
 public actor StickerLibraryMigration {
     private let uploader: StickerLibraryUploading
     private let ledger: StickerLibraryLedger
@@ -58,19 +61,28 @@ public actor StickerLibraryMigration {
         self.ledger = ledger
     }
 
-    /// Porte les identifiants locaux donnés et rend le registre complet. Un sticker dont la lecture ou le
-    /// rangement échoue reste local : il sera repris à la migration suivante.
-    public func migrate(localIDs: [String], alt: String,
+    /// Porte les identifiants locaux donnés et rend le registre complet. Un sticker illisible reste local et
+    /// n'arrête pas la passe ; un refus du serveur l'arrête, et tout ce qui reste sera repris à la passe suivante.
+    public func migrate(localIDs: [String], alt: String, account: StickerLibraryAccount, limit: Int,
+                        origin: @escaping @Sendable (String) -> StickerLibraryOrigin,
                         load: @escaping @Sendable (String) async -> StickerLibraryImage?) async -> [String: String] {
         if let running { return await running.value }
         let uploader = self.uploader
         let ledger = self.ledger
         let task = Task<[String: String], Never> {
+            var ported = 0
             for localID in localIDs {
+                guard ported < limit else { break }
                 guard await ledger.serverID(forLocalID: localID) == nil, let image = await load(localID) else { continue }
                 let key = StickerSourceKey.bytes(image.bytes)
-                guard let ref = try? await uploader.reference(for: key, alt: alt, origin: .paste, image: { image }) else { continue }
-                await ledger.record(localID: localID, serverID: ref.id)
+                do {
+                    let ref = try await uploader.reference(for: key, alt: alt, origin: origin(localID), account: account,
+                                                           image: { image })
+                    await ledger.record(localID: localID, serverID: ref.id)
+                    ported += 1
+                } catch {
+                    break
+                }
             }
             return await ledger.snapshot()
         }
