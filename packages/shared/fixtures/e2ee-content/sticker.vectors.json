@@ -1,0 +1,623 @@
+{
+  "_doc": "Le sticker scellé dans le contenu chiffré, E2EEContent v1 + `sticker` / `stickerRevision` (#23431). Voir README.md § « Le sticker scellé ».",
+  "contract": "meeshy-e2ee-content-sticker",
+  "version": 1,
+  "revisionPattern": "^[0-9a-f]{64}$",
+  "sealableKinds": [
+    "pack",
+    "emoji",
+    "provider"
+  ],
+  "cases": [
+    {
+      "name": "pack-with-zones",
+      "description": "Un sticker de pack à zones : la référence (variante vue, textes des zones) et l'empreinte du manifeste cité voyagent DANS le chiffré ; `text` est le repli d'un ancien lecteur. Les clés de `sticker` et de `slots` se trient aussi.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "clientMessageId": "cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "language": "fr",
+        "text": "👋 31° Dakar",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "instant-soleil",
+          "alt": "👋",
+          "lang": "fr",
+          "slots": {
+            "ville": "Dakar",
+            "temp": "31°"
+          }
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"clientMessageId\":\"cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"language\":\"fr\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"instant-soleil\",\"kind\":\"pack\",\"lang\":\"fr\",\"pack\":\"mee\",\"rev\":3,\"slots\":{\"temp\":\"31°\",\"ville\":\"Dakar\"}},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"👋 31° Dakar\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic3RpY2tlciI6eyJhbHQiOiLwn5GLIiwia2V5IjoiaW5zdGFudC1zb2xlaWwiLCJraW5kIjoicGFjayIsImxhbmciOiJmciIsInBhY2siOiJtZWUiLCJyZXYiOjMsInNsb3RzIjp7InRlbXAiOiIzMcKwIiwidmlsbGUiOiJEYWthciJ9fSwic3RpY2tlclJldmlzaW9uIjoiOWY4NmQwODE4ODRjN2Q2NTlhMmZlYWEwYzU1YWQwMTVhM2JmNGYxYjJiMGI4MjJjZDE1ZDZjMTViMGYwMGEwOCIsInRleHQiOiLwn5GLIDMxwrAgRGFrYXIiLCJ2IjoxfQ==",
+      "canonicalLength": 457,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 2,
+        "length": 1024,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic3RpY2tlciI6eyJhbHQiOiLwn5GLIiwia2V5IjoiaW5zdGFudC1zb2xlaWwiLCJraW5kIjoicGFjayIsImxhbmciOiJmciIsInBhY2siOiJtZWUiLCJyZXYiOjMsInNsb3RzIjp7InRlbXAiOiIzMcKwIiwidmlsbGUiOiJEYWthciJ9fSwic3RpY2tlclJldmlzaW9uIjoiOWY4NmQwODE4ODRjN2Q2NTlhMmZlYWEwYzU1YWQwMTVhM2JmNGYxYjJiMGI4MjJjZDE1ZDZjMTViMGYwMGEwOCIsInRleHQiOiLwn5GLIDMxwrAgRGFrYXIiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "clientMessageId": "cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "language": "fr",
+        "text": "👋 31° Dakar"
+      }
+    },
+    {
+      "name": "pack-without-variant",
+      "description": "Un Mee sans variante ni zone : ni `lang` ni `slots` ne s’écrivent.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "👋",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"👋\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjN9LCJzdGlja2VyUmV2aXNpb24iOiI5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNWEzYmY0ZjFiMmIwYjgyMmNkMTVkNmMxNWIwZjAwYTA4IiwidGV4dCI6IvCfkYsiLCJ2IjoxfQ==",
+      "canonicalLength": 313,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 1,
+        "length": 1024,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjN9LCJzdGlja2VyUmV2aXNpb24iOiI5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNWEzYmY0ZjFiMmIwYjgyMmNkMTVkNmMxNWIwZjAwYTA4IiwidGV4dCI6IvCfkYsiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "👋"
+      }
+    },
+    {
+      "name": "emoji",
+      "description": "Un emoji dessiné par le système : sa clé de points de code, sans empreinte (aucun manifeste).",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "😀",
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"key\":\"1f600\",\"kind\":\"emoji\"},\"text\":\"😀\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsia2V5IjoiMWY2MDAiLCJraW5kIjoiZW1vamkifSwidGV4dCI6IvCfmIAiLCJ2IjoxfQ==",
+      "canonicalLength": 190,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 1,
+        "length": 256,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsia2V5IjoiMWY2MDAiLCJraW5kIjoiZW1vamkifSwidGV4dCI6IvCfmIAiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "😀"
+      }
+    },
+    {
+      "name": "provider",
+      "description": "Un GIF KLIPY par référence : slug, titre et dimensions, jamais une URL ; `text` porte le titre pour un ancien lecteur.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Happy Dance",
+        "sticker": {
+          "kind": "provider",
+          "provider": "klipy",
+          "media": "gif",
+          "slug": "happy-dance-4Xa",
+          "title": "Happy Dance",
+          "width": 480,
+          "height": 270
+        }
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"height\":270,\"kind\":\"provider\",\"media\":\"gif\",\"provider\":\"klipy\",\"slug\":\"happy-dance-4Xa\",\"title\":\"Happy Dance\",\"width\":480},\"text\":\"Happy Dance\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiaGVpZ2h0IjoyNzAsImtpbmQiOiJwcm92aWRlciIsIm1lZGlhIjoiZ2lmIiwicHJvdmlkZXIiOiJrbGlweSIsInNsdWciOiJoYXBweS1kYW5jZS00WGEiLCJ0aXRsZSI6IkhhcHB5IERhbmNlIiwid2lkdGgiOjQ4MH0sInRleHQiOiJIYXBweSBEYW5jZSIsInYiOjF9",
+      "canonicalLength": 291,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 3,
+        "length": 1024,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiaGVpZ2h0IjoyNzAsImtpbmQiOiJwcm92aWRlciIsIm1lZGlhIjoiZ2lmIiwicHJvdmlkZXIiOiJrbGlweSIsInNsdWciOiJoYXBweS1kYW5jZS00WGEiLCJ0aXRsZSI6IkhhcHB5IERhbmNlIiwid2lkdGgiOjQ4MH0sInRleHQiOiJIYXBweSBEYW5jZSIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Happy Dance"
+      }
+    }
+  ],
+  "readings": [
+    {
+      "name": "user-kind-is-dropped",
+      "description": "Un sticker de bibliothèque ne voyage pas scellé (#10789) : lu, il tombe, sans quoi il contournerait la règle d’accès de la passerelle.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0IjoieCIsImlkIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJraW5kIjoidXNlciJ9LCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"x\",\"id\":\"0123456789abcdef0123456789abcdef\",\"kind\":\"user\"},\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "unknown-kind-is-dropped",
+      "description": "Un genre d’une version ultérieure : le sticker tombe, le message se lit par son texte — jamais illisible, jamais perdu.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsia2V5IjoieCIsImtpbmQiOiJob2xvZ3JhbSJ9LCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"key\":\"x\",\"kind\":\"hologram\"},\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "sticker-not-an-object-is-dropped",
+      "description": "Une chaîne n’est pas une référence.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOiJtZWUvbWVlLWNvdWNvdSIsInRleHQiOiJ4IiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":\"mee/mee-coucou\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "sticker-array-is-dropped",
+      "description": "Un tableau n’est pas une référence.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOlt7ImFsdCI6IvCfkYsiLCJrZXkiOiJtZWUtY291Y291Iiwia2luZCI6InBhY2siLCJwYWNrIjoibWVlIiwicmV2IjozfV0sInN0aWNrZXJSZXZpc2lvbiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":[{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3}],\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "sticker-null-is-absent",
+      "description": "Une clé à null se lit absente.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOm51bGwsInN0aWNrZXJSZXZpc2lvbiI6bnVsbCwidGV4dCI6IngiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":null,\"stickerRevision\":null,\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "pack-without-revision-is-dropped",
+      "description": "Sans empreinte du manifeste, une référence de pack ne se vérifie contre rien : elle tombe (fail-closed), le texte reste.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjN9LCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3},\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "pack-with-malformed-revision-is-dropped",
+      "description": "Une empreinte qui n’est pas 64 chiffres hexadécimaux MINUSCULES n’ancre rien.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjN9LCJzdGlja2VyUmV2aXNpb24iOiI5Rjg2RDA4MTg4NEM3RDY1OUEyRkVBQTBDNTVBRDAxNUEzQkY0RjFCMkIwQjgyMkNEMTVENkMxNUIwRjAwQTA4IiwidGV4dCI6IngiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3},\"stickerRevision\":\"9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "invalid-pack-is-dropped",
+      "description": "Une référence de pack hors de ses bornes (version 0) tombe.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjB9LCJzdGlja2VyUmV2aXNpb24iOiI5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNWEzYmY0ZjFiMmIwYjgyMmNkMTVkNmMxNWIwZjAwYTA4IiwidGV4dCI6IngiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":0},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "foreign-keys-are-copied-out",
+      "description": "La lecture COPIE la référence champ par champ : une URL, une empreinte d’actif ou toute autre clé reste dehors.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjMsInNoYTI1NiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ1cmwiOiJodHRwczovL2V2aWwuZXhhbXBsZS94LnBuZyJ9LCJzdGlja2VyUmV2aXNpb24iOiI5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNWEzYmY0ZjFiMmIwYjgyMmNkMTVkNmMxNWIwZjAwYTA4IiwidGV4dCI6IngiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3,\"sha256\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"url\":\"https://evil.example/x.png\"},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
+      "name": "integral-double-revision-number-is-an-integer",
+      "description": "Un entier écrit `1.0` reste un entier JSON (comme JSONDecoder pour un `Int`) : la référence se lit, et sa copie l’écrit `3`.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsiYWx0Ijoi8J+RiyIsImtleSI6Im1lZS1jb3Vjb3UiLCJraW5kIjoicGFjayIsInBhY2siOiJtZWUiLCJyZXYiOjMuMH0sInN0aWNrZXJSZXZpc2lvbiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"alt\":\"👋\",\"key\":\"mee-coucou\",\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":3.0},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
+      "name": "revision-without-sticker-is-dropped",
+      "description": "Une empreinte seule n’ancre rien.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXJSZXZpc2lvbiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x"
+      }
+    },
+    {
+      "name": "revision-on-emoji-is-dropped",
+      "description": "Seul un pack a un manifeste : l’empreinte d’un emoji tombe, l’emoji reste.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsia2V5IjoiMWY2MDAiLCJraW5kIjoiZW1vamkifSwic3RpY2tlclJldmlzaW9uIjoiOWY4NmQwODE4ODRjN2Q2NTlhMmZlYWEwYzU1YWQwMTVhM2JmNGYxYjJiMGI4MjJjZDE1ZDZjMTViMGYwMGEwOCIsInRleHQiOiJ4IiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"key\":\"1f600\",\"kind\":\"emoji\"},\"stickerRevision\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\",\"text\":\"x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "user-kind",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "user",
+          "id": "0123456789abcdef0123456789abcdef",
+          "alt": "x"
+        }
+      }
+    },
+    {
+      "name": "unknown-kind",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "hologram",
+          "key": "x"
+        }
+      }
+    },
+    {
+      "name": "pack-without-revision",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋"
+        }
+      }
+    },
+    {
+      "name": "pack-with-malformed-revision",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋"
+        },
+        "stickerRevision": "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08"
+      }
+    },
+    {
+      "name": "invalid-pack",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 0,
+          "key": "mee-coucou",
+          "alt": "👋"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
+      "name": "revision-without-sticker",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
+      "name": "revision-on-emoji",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    },
+    {
+      "name": "sticker-without-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
+      }
+    },
+    {
+      "name": "sticker-with-blank-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "  ",
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
+      }
+    },
+    {
+      "name": "foreign-key-in-sticker",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "sticker": {
+          "kind": "pack",
+          "pack": "mee",
+          "rev": 3,
+          "key": "mee-coucou",
+          "alt": "👋",
+          "url": "https://evil.example/x.png"
+        },
+        "stickerRevision": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}
