@@ -105,9 +105,29 @@ describe('#19434 — « Notifications de ses nouveautés » sur la fiche d’une
     expect(await publier({ newsNotify: suivre(AMI, true) }, { excludeUserIds: [AMI] })).not.toContain(AMI);
   });
 
-  it('exceptions illisibles (base en panne) : le cran de l’auteur s’applique tel quel', async () => {
-    const recipients = await publier({ newsNotify: suivre(PROCHE, false), newsNotifyDown: true });
-    expect(recipients.sort()).toEqual([PROCHE, SANG].sort());
+  it('réglages par personne illisibles (base en panne) : rien ne part — un « ne plus me prévenir » ne se perd pas', async () => {
+    expect(await publier({ newsNotify: suivre(PROCHE, false), newsNotifyDown: true })).toEqual([]);
+  });
+
+  it('une foule de suiveurs n’évince jamais le Sang ni le Proche de la borne', async () => {
+    const foule = Object.fromEntries(
+      Array.from({ length: 1200 }, (_, i) => [`62${String(i).padStart(22, '0')}`, { [AUTEUR]: true }])
+    );
+    const recipients = await publier({ newsNotify: foule });
+    expect(recipients).toEqual(expect.arrayContaining([SANG, PROCHE]));
+  });
+
+  it('suivre ne passe pas le « Personne » d’un auteur mineur déclaré', async () => {
+    const recipients = await publier({
+      settings: reglage('circlePublicationPost', 'NOBODY'),
+      newsNotify: suivre(AMI, true),
+      minors: [AUTEUR],
+    });
+    expect(recipients).toEqual([]);
+  });
+
+  it('chez un auteur mineur, se taire reste entendu', async () => {
+    expect(await publier({ newsNotify: suivre(PROCHE, false), minors: [AUTEUR] })).not.toContain(PROCHE);
   });
 
   it('l’exception ne touche que les publications : l’activité relayée (commentaire d’une story) garde son réglage', async () => {

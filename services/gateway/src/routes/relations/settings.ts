@@ -202,11 +202,11 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, writes.middleware()],
     schema: {
-      description: 'Set what I allow this person: { bringBlocked?, talkieBlocked?, togetherBlocked?, bloodLocationMuted? (stop receiving their continuous Blood location; their consent is untouched), newsNotify? (true: notified of their publications even outside their circle setting; false: never), listeningCategoryShared? (granted from Close), listeningTitleShared?, locationShared?, locationHistoryShared?, proximityShared? }. A ritual share can always be withdrawn (false); granting one (true) outside the ritual is accepted only between two team accounts (ANALYST and above), otherwise 400. Unknown settings are refused (400).',
+      description: 'Set what I allow this person: { bringBlocked?, talkieBlocked?, togetherBlocked?, bloodLocationMuted? (stop receiving their continuous Blood location; their consent is untouched), newsNotify? (true: notified of their publications even outside their circle setting; false: never; null: back to their circle setting), listeningCategoryShared? (granted from Close), listeningTitleShared?, locationShared?, locationHistoryShared?, proximityShared? }. A ritual share can always be withdrawn (false); granting one (true) outside the ritual is accepted only between two team accounts (ANALYST and above), otherwise 400. Unknown settings are refused (400).',
       tags: ['relations'],
       summary: 'Update per-person settings',
       params: userIdParams,
-      body: { type: 'object', minProperties: 1, properties: { bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { enum: [true, false] }, ...shareFlagsUpdate } },
+      body: { type: 'object', minProperties: 1, properties: { bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { enum: [true, false, null] }, ...shareFlagsUpdate } },
       response: { 200: settingsSchema, ...errorResponses },
       security: [{ bearerAuth: [] }],
     },

@@ -4,7 +4,7 @@
  *
  * - exception `false` : non ;
  * - exception `true` : oui si la loi le laisse au plancher Connaissance (le même que l'éventail,
- *   `resolveEntourage`) — lien vivant, aucun blocage, bouclier des mineurs ;
+ *   `resolveEntourage`) — lien vivant, aucun blocage ; chez un auteur mineur déclaré, son cran tient ;
  * - aucune exception : le DÉFAUT de la famille « publication » (Proche et au-dessus). Jamais le cran
  *   que l'auteur a réellement choisi : c'est SON réglage, et le servir le dirait à chaque lecteur.
  *
@@ -47,7 +47,8 @@ export async function newsNotifyServed(
       viewerRole: reader.role,
       targetRole: author.role,
       feature: 'notify.newContent',
-      ownerAudience: exception === true ? 'ACQUAINTANCE' : undefined,
+      // « Suivre » ne passe pas le cran d'un auteur mineur déclaré (même règle que l'éventail).
+      ownerAudience: exception === true && author.age !== 'minor' ? 'ACQUAINTANCE' : undefined,
     }).allowed;
   } catch {
     return false;

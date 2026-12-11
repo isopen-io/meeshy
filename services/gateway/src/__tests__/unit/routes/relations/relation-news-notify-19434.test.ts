@@ -116,6 +116,16 @@ describe('#19434 — newsNotify écrit', () => {
     expect(app.reglages.get(`${AUTRE}:${MOI}`)).toMatchObject({ newsNotify: false });
   });
 
+  it('`null` efface l’exception : on revient au défaut par cercle', async () => {
+    const app = await appli({ liens: [lien('ACQUAINTANCE', 'ACQUAINTANCE')], reglages: [{ ownerId: AUTRE, otherId: MOI, bringBlockedAt: null, newsNotify: true }] });
+    const res = await regler(app, { newsNotify: null });
+    await app.close();
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.newsNotify).toBe(false);
+    expect(app.reglages.get(`${AUTRE}:${MOI}`)).toMatchObject({ newsNotify: null });
+  });
+
   it('sans lien, rien ne s’écrit : le même 404 qu’une personne inconnue', async () => {
     const app = await appli({ liens: [] });
     const res = await regler(app, { newsNotify: true });

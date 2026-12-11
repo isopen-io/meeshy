@@ -67,6 +67,8 @@ export type World = {
   /** Les exceptions par personne (#19434) : lecteur → auteur → `newsNotify`. */
   readonly newsNotify?: Readonly<Record<string, Readonly<Record<string, boolean>>>>;
   readonly newsNotifyDown?: boolean;
+  /** Comptes mineurs déclarés (`birthDate` récente), lus par `peopleOf`. */
+  readonly minors?: readonly string[];
 };
 
 export const COMMUNAUTE_PAR_DEFAUT = { 'c-1': [AUTEUR, CO_MEMBRE] };
@@ -119,7 +121,15 @@ export function monde(world: World = {}) {
       findMany: async (args: { where: LivingWhere & { id: { in: string[] }; blockedUserIds?: { has: string }; isActive?: boolean } }) => {
         const { blockedUserIds } = args.where;
         if (blockedUserIds) return args.where.id.in.filter((id) => blockedOf(id).includes(blockedUserIds.has)).map((id) => ({ id }));
-        if (args.where.isActive !== true) return [];
+        if (args.where.isActive !== true) {
+          return args.where.id.in.map((id) => ({
+            id,
+            role: 'USER',
+            birthDate: (world.minors ?? []).includes(id) ? new Date(2016, 0, 1) : null,
+            isActive: !(world.inactive ?? []).includes(id),
+            deactivatedAt: null,
+          }));
+        }
         const docOf = (id: string): Record<string, unknown> => ((world.deleted ?? []).includes(id) ? { deletedAt: new Date(0) } : {});
         return args.where.id.in
           .filter((id) => !(world.inactive ?? []).includes(id) && livingMatches(docOf(id), args.where))

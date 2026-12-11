@@ -98,8 +98,8 @@ export const relationPersonSettingsUpdateSchema = z
     locationShared: z.boolean().optional(),
     locationHistoryShared: z.boolean().optional(),
     proximityShared: z.boolean().optional(),
-    /** #19434 — `true` : prévenu même hors du cran de l'auteur ; `false` : tu même dans son cran. */
-    newsNotify: z.boolean().optional(),
+    /** #19434 — `true` : prévenu même hors du cran de l'auteur ; `false` : tu même dans son cran ; `null` : retour au cran. */
+    newsNotify: z.boolean().nullable().optional(),
   })
   .strict()
   .refine((update) => Object.keys(update).length > 0, { message: 'Aucun réglage' });
