@@ -197,7 +197,9 @@ export async function getUserByUsername(fastify: FastifyInstance) {
           }
         },
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema,
       }
     }
   }, async (request: FastifyRequest<{ Params: UsernameParams }>, reply: FastifyReply) => {
@@ -273,7 +275,9 @@ export async function getUserById(fastify: FastifyInstance) {
           }
         },
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema,
       }
     }
   }, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
@@ -401,7 +405,9 @@ export async function getUserByIdDedicated(fastify: FastifyInstance) {
         },
         400: errorResponseSchema,
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema,
       }
     }
   }, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {

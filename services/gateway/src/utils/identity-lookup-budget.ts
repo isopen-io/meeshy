@@ -46,6 +46,16 @@
  * personnes entières à un lecteur qui ne pourrait plus les résoudre (#23289).
  * Une IPv6 se compte sur son /64, ce qu'un abonné reçoit entier.
  *
+ * ## Les fiches puisent dans le même budget (#23295)
+ *
+ * `GET /users/:id`, `/users/id/:id`, `/u/:username` et
+ * `/directory/people/:handle` servent la même identité par identifiant ou par
+ * pseudo : elles admettent ici l'identifiant RÉSOLU (une personne lue par son
+ * identifiant puis par son pseudo ne coûte qu'une fois), ou le pseudo inconnu
+ * tel quel (le 404 n'est pas un oracle gratuit). Sa propre fiche ne coûte
+ * rien ; celle d'un ami reste servie quand le budget refuse
+ * (`routes/users/profile-identity-budget.ts`).
+ *
  * ## Un ensemble effacé avant sa fenêtre REFUSE (#23292)
  *
  * La production borne Redis en `volatile-lru` : toute clé à durée de vie est
@@ -87,13 +97,16 @@ export const IDENTITY_LOOKUP_UNAVAILABLE_CODE = 'IDENTITY_LOOKUP_BUDGET_UNAVAILA
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const ACCOUNT_PREFIX = 'identities:distinct:d:';
 const ADDRESS_PREFIX = 'identities:distinct:ip:';
+/** Les lecteurs SANS compte d'une adresse ont leur propre ensemble : les vider ne ferme rien aux inscrits derrière le même NAT (#23295). */
+const ANONYMOUS_ADDRESS_PREFIX = 'identities:distinct:anon:';
 const WITNESS_KEY = 'identities:distinct:windows';
 
 export type IdentityBudgetVerdict = { readonly allowed: boolean; readonly retryAfterMs: number; readonly evicted: boolean };
 
 export type BudgetScope = { readonly key: string; readonly max: number };
 
-export type IdentityLookupCaller = { readonly viewerId: string; readonly ip: string | undefined };
+/** `viewerId` absent : un lecteur sans compte (une fiche lue sans session, #23295) ne puise que dans le budget de son adresse. */
+export type IdentityLookupCaller = { readonly viewerId: string | undefined; readonly ip: string | undefined };
 
 export class IdentityLookupBudgetUnavailable extends Error {
   constructor(cause: unknown) {
@@ -144,10 +157,11 @@ export function addressBucket(ip: string | undefined): string {
 }
 
 export function identityLookupScopes(caller: IdentityLookupCaller): readonly BudgetScope[] {
-  return [
-    { key: `${ACCOUNT_PREFIX}${caller.viewerId}`, max: IDENTITY_LOOKUP_BUDGET.distinctPerDay },
-    { key: `${ADDRESS_PREFIX}${addressBucket(caller.ip)}`, max: IDENTITY_LOOKUP_BUDGET.distinctPerAddressPerDay },
-  ];
+  const bucket = addressBucket(caller.ip);
+  const max = IDENTITY_LOOKUP_BUDGET.distinctPerAddressPerDay;
+  return caller.viewerId
+    ? [{ key: `${ACCOUNT_PREFIX}${caller.viewerId}`, max: IDENTITY_LOOKUP_BUDGET.distinctPerDay }, { key: `${ADDRESS_PREFIX}${bucket}`, max }]
+    : [{ key: `${ANONYMOUS_ADDRESS_PREFIX}${bucket}`, max }];
 }
 
 /**
