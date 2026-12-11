@@ -3209,3 +3209,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 03 UTC : un « Bring arrêté » ne s'annonce que pour un Bring qui a sonné (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée le 2026-12-07. #19682, #18351 et #19419 attendent toujours une décision du
+  porteur : lot pris, #14469 (contre-audit du Bring, N4), `lot-libre.mjs` : LIBRE.
+- Lot (passerelle seule) : une pierre tombale par Bring, `bring:fate:<id>`, prise d'un seul `SETNX` puis RELUE par
+  `getStrict` — `rang` par l'envoi juste avant d'émettre, `withheld` par un arrêt qui le devance. Un blocage ou une
+  coupure de réception qui croise l'envoi efface en silence (ni socket ni push, à personne) ; l'envoi perdant rend le
+  décompte, une seule fois. L'état porte `fated: true` : un Bring sonné par un ancien nœud, ou une relecture en panne,
+  s'annonce comme avant (une sonnerie qu'aucun arrêt n'éteint est pire qu'un arrêt de trop).
+- Client : iOS ignore déjà une sonnerie dont l'arrêt est reçu (`BringCenter.seen`) ; web et Android à vérifier, #23366.
+- Audit adversarial : rien de bloquant ; les deux constats moyens (repli mémoire de `CacheStore.setnx`, déploiement
+  progressif) corrigés dans le lot ; double arrêt concurrent et nœuds dégradés ouverts en #23366.
+- Témoins : `bring-stop-only-rung-14469.test.ts` (9). Gates : Bring, blocages de l'annuaire, préférences, relations
+  (566 + 362 témoins) et `tsc` passerelle : verts. Le cliquet `tsc-never-loaded` rend 78 pour 76 : aucune erreur dans
+  les fichiers du lot (relevé du `tsc` de test).
+- Prochain lot : #23366, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
