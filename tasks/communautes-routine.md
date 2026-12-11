@@ -1514,3 +1514,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 13:00 UTC (reprise après la limite d'usage du 2026-12-09)
+
+- Début du run : aucune PR de la routine ouverte ; #22353 (Android) fusionnée. `dev` rouge au verdict de 12:18 (jobs passerelle et shared, aucun fichier de communauté). `claude/ios-ui-feed` (sans PR, dernière poussée 2026-12-05) réécrit toujours `CommunityDetailScreen.swift` : les points de #22354 qui y vivent restent cédés.
+- Lot : #22354, point « menu de rôle » (iOS seul). `node scripts/ci/lot-libre.mjs 22354` : libre.
+- Constat : le menu « … » d'une ligne de membre offrait à un admin les quatre rôles (dont « Créateur », hors de l'enum de la passerelle), le rôle actuel grisé, et s'ouvrait sur sa propre ligne et sur celle du créateur (`COMMUNITY_CREATOR_PROTECTED`) : 400 ou 403 silencieux.
+- Mise en œuvre : `CommunityMemberActions` (MeeshySDK, miroir d'Android) ; `CommunityMembersModeling.memberActions(for:)` ; le VM lit `createdBy` dans le détail déjà relu pour les demandes d'entrée (fail-closed tant qu'il manque) ; `MemberRow` n'affiche le menu que s'il porte un geste. Référence de cohésion reverrouillée (gain de `FeedViewModel` venu de `dev`, qui faisait rougir le script sur `dev` nu).
+- Témoins : SDK `CommunityMemberActionsTests` (6, poussés rouges), app `CommunityMembersViewModelTests` (+4). Preuve par `ios.yml` / `sdk-tests.yml`. PR #23341.
+- Reste de #22354 : signalement (#21974), cœur inerte et « Créer » de l'état vide du détail (cédés à `claude/ios-ui-feed`). Le web : relever si son menu de membre a le même défaut.
