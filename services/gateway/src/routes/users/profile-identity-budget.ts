@@ -24,9 +24,16 @@
  * de la route par lot ; Redis muet : `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`
  * (fail-closed). Un lecteur sans compte puise dans le budget des lecteurs sans compte de son adresse,
  * distinct de celui des inscrits. Un pseudo inconnu se compte par son empreinte.
+ *
+ * **Les autres portes d'une personne passent ici (#23298)** : `/users/:userId/stats`,
+ * `/users/:id/highlights`, le fil d'un auteur (`/social/posts?scope=author`, `/posts/user/:userId`)
+ * par `admitProfileIdentity`, et la carte `og` d'une fiche par `profileIdentityVerdict`, qui ne
+ * répond rien : la carte d'un robot d'aperçu dégrade vers le générique au lieu de refuser.
  */
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+
+import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 
 import { amitieAcceptee } from '../../services/friendship';
 import {
@@ -38,7 +45,7 @@ import {
 import { logError, logWarn } from '../../utils/logger';
 import { profileViewerId } from './profile-block-gate';
 
-type ProfileLookup = {
+export type ProfileLookup = {
   readonly handle: string;
   /** L'identifiant du compte trouvé, `undefined` quand le handle ne désigne personne. */
   readonly targetId: string | undefined;
@@ -51,6 +58,38 @@ const isFriend = (fastify: FastifyInstance, viewerId: string | undefined, target
 const unknownHandleKey = (handle: string): string =>
   `h:${createHash('sha256').update(handle.trim().toLowerCase()).digest('hex').slice(0, 24)}`;
 
+export type ProfileIdentityVerdict =
+  | { readonly kind: 'served' }
+  | { readonly kind: 'refused'; readonly retryAfterMs: number }
+  | { readonly kind: 'unavailable' };
+
+/**
+ * Le verdict, sans rien envoyer : une porte qui ne répond pas par un refus (la carte `og`
+ * des robots d'aperçu, #23298) dégrade elle-même. `admitProfileIdentity` en est la forme
+ * qui répond 429 ou 503.
+ */
+export async function profileIdentityVerdict(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  lookup: ProfileLookup,
+): Promise<ProfileIdentityVerdict> {
+  const viewerId = profileViewerId(request);
+  if (viewerId && viewerId === lookup.targetId) return { kind: 'served' };
+  const key = lookup.targetId ?? unknownHandleKey(lookup.handle);
+  try {
+    const verdict = await admitIdentityLookup(fastify, { viewerId, ip: request.ip }, [key]);
+    if (verdict.allowed) return { kind: 'served' };
+    if (verdict.evicted) logWarn(fastify.log, '[profile] A distinct-identity budget was evicted by Redis before its window ended: refusing until it does (#23292)');
+    if (await isFriend(fastify, viewerId, lookup.targetId)) return { kind: 'served' };
+    return { kind: 'refused', retryAfterMs: verdict.retryAfterMs };
+  } catch (error) {
+    if (!(error instanceof IdentityLookupBudgetUnavailable)) throw error;
+    if (await isFriend(fastify, viewerId, lookup.targetId)) return { kind: 'served' };
+    logError(fastify.log, '[profile] Identity budget store unavailable, refusing (#23295)', error);
+    return { kind: 'unavailable' };
+  }
+}
+
 /**
  * `true` : la fiche peut être servie. `false` : le refus est déjà envoyé (429 ou 503).
  */
@@ -60,21 +99,17 @@ export async function admitProfileIdentity(
   reply: FastifyReply,
   lookup: ProfileLookup,
 ): Promise<boolean> {
-  const viewerId = profileViewerId(request);
-  if (viewerId && viewerId === lookup.targetId) return true;
-  const key = lookup.targetId ?? unknownHandleKey(lookup.handle);
-  try {
-    const verdict = await admitIdentityLookup(fastify, { viewerId, ip: request.ip }, [key]);
-    if (verdict.allowed) return true;
-    if (verdict.evicted) logWarn(fastify.log, '[profile] A distinct-identity budget was evicted by Redis before its window ended: refusing until it does (#23292)');
-    if (await isFriend(fastify, viewerId, lookup.targetId)) return true;
-    refuseIdentityLookupBudget(reply, verdict.retryAfterMs);
-    return false;
-  } catch (error) {
-    if (!(error instanceof IdentityLookupBudgetUnavailable)) throw error;
-    if (await isFriend(fastify, viewerId, lookup.targetId)) return true;
-    logError(fastify.log, '[profile] Identity budget store unavailable, refusing (#23295)', error);
-    refuseIdentityLookupUnavailable(reply);
-    return false;
-  }
+  const verdict = await profileIdentityVerdict(fastify, request, lookup);
+  if (verdict.kind === 'served') return true;
+  if (verdict.kind === 'refused') refuseIdentityLookupBudget(reply, verdict.retryAfterMs);
+  else refuseIdentityLookupUnavailable(reply);
+  return false;
 }
+
+/**
+ * Une porte qui reçoit l'identifiant d'une personne SANS le résoudre (stories à la une, fil
+ * d'un auteur, #23298) : un ObjectId se compte tel quel (en minuscules, la forme de
+ * l'ensemble), toute autre chaîne par son empreinte, comme un pseudo inconnu.
+ */
+export const personLookupOf = (raw: string): ProfileLookup =>
+  isValidObjectId(raw) ? { handle: raw, targetId: raw.toLowerCase() } : { handle: raw, targetId: undefined };
