@@ -52,6 +52,7 @@ import { E2EE_PLAINTEXT_REFUSED } from '../../services/messaging/e2eePlaintextAd
 import { SERVER_AT_REST_CIPHERTEXT_REFUSED, SERVER_AT_REST_UNAVAILABLE } from '../../services/messaging/serverAtRest';
 import { isClientMessageType } from '../../validation/client-message-type';
 import { relayRefusalStatus } from '../../services/e2ee/e2ee-relay-errors';
+import { isStickerSendRefusalCode } from '../../services/messaging/messageStickerRefSend';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { logger } from './messages-shared';
 import { withQuoteServedToReader } from './ephemeralReaderDeadlines';
@@ -541,7 +542,7 @@ export function registerSendMessageRoute(
         if (result.code === CLIENT_MESSAGE_ID_TAKEN) {
           return sendError(reply, 409, result.error || CLIENT_MESSAGE_ID_TAKEN_MESSAGE, { code: result.code });
         }
-        if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED) {
+        if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED || isStickerSendRefusalCode(result.code)) {
           return sendBadRequest(reply, result.error || 'Invalid message request', { code: result.code });
         }
         return sendBadRequest(reply, result.error || 'Invalid message request');

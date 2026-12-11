@@ -15,6 +15,7 @@ import type { ContentCaptureAck } from '@meeshy/shared/types/content-capture';
 import { handleContentCapture, listenContentCapture, type ContentCaptureHandlerDeps } from '../ContentCaptureHandler';
 import type { SocketUser } from '../../utils/socket-helpers';
 import type { MeeshySocket } from '../../typed-socket';
+import { limiterSpendPortFrom } from '../../../__tests__/helpers/socket-rate-limiter-double';
 
 const CONV = '507f1f77bcf86cd799439011';
 const PARTICIPANT = '507f1f77bcf86cd7994390a1';
@@ -97,7 +98,12 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       get: async () => null,
       set: async () => undefined,
     },
-    limiter: { checkLimit: async () => overrides.allowed ?? true },
+    limiter: {
+      checkLimit: async () => overrides.allowed ?? true,
+      // #23402 — la déclaration passe désormais par `spend` : le verdict se
+      // pilote sur les DEUX, sans quoi le témoin de refus deviendrait inerte.
+      ...limiterSpendPortFrom({ allowed: () => overrides.allowed ?? true }),
+    },
     mayRead: async () => true,
     now: () => NOW,
   };
