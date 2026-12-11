@@ -1,0 +1,87 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
+import { DIRECT, flush, harness, PEER } from '@/test-support/call-engine-harness';
+
+import { resetCallTransportForTests } from './call-transport';
+
+afterEach(() => resetCallTransportForTests());
+
+const deferred = <T>() => {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((settle) => (resolve = settle));
+  return { promise, resolve };
+};
+
+const ackQueue = (count: number) => {
+  const pending = Array.from({ length: count }, () => deferred<unknown>());
+  const queue = [...pending];
+  const thenable = { then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => void queue.shift()?.promise.then(resolve, reject) };
+  return { thenable, pending };
+};
+
+const JOINED = { success: true, data: { callSession: { participants: [{ userId: PEER, participantId: 'p-peer', username: 'amina', displayName: 'Amina' }] }, iceServers: [] } };
+const REFUSED = { success: false, error: { code: 'CALL_ENDED', message: 'ended' } };
+
+const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END || event === CLIENT_EVENTS.CALL_LEAVE);
+
+const abandonOnce = async (h: ReturnType<typeof harness>) => {
+  const joined = h.engine.join({ ...DIRECT, callId: 'call-7' });
+  await flush();
+  h.engine.hangup();
+  return { joined };
+};
+
+describe('deux jointures abandonnées du même appel (#22438)', () => {
+  test('les deux accusés arrivent après le second raccroché : un seul call:end part', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+
+    acks.pending[0]?.resolve(JOINED);
+    acks.pending[1]?.resolve(JOINED);
+    await Promise.all([first.joined, second.joined]);
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('le départ cédé part après le DERNIER accusé, jamais avant', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+
+    acks.pending[0]?.resolve(JOINED);
+    await first.joined;
+    expect(departures(h.requested)).toHaveLength(0);
+
+    acks.pending[1]?.resolve(JOINED);
+    await second.joined;
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('une seule jointure abandonnée émet toujours son call:end', async () => {
+    const ack = deferred<unknown>();
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: ack.promise } });
+    const { joined } = await abandonOnce(h);
+
+    ack.resolve(JOINED);
+    await joined;
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('une jointure abandonnée puis refusée n’émet aucun départ', async () => {
+    const ack = deferred<unknown>();
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: ack.promise } });
+    const { joined } = await abandonOnce(h);
+
+    ack.resolve(REFUSED);
+    await joined;
+
+    expect(departures(h.requested)).toHaveLength(0);
+  });
+});
