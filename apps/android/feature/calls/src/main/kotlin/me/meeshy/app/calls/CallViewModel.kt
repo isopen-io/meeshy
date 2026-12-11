@@ -123,6 +123,9 @@ class CallViewModel @Inject constructor(
     /** Chaque [start] admis ouvre une génération : un accusé de `call:initiate` d'une génération passée n'y touche pas. */
     private var startGeneration = 0
 
+    /** Le `call:join` du décroché qui attend son accusé : une fin demandée pendant l'attente y est due, pas émise (#23376). */
+    private var joinFlight: CallJoinFlight? = null
+
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
     private var mediaEstablished = false
@@ -572,8 +575,17 @@ class CallViewModel @Inject constructor(
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
         // is in the room AND carries the ICE servers, so media opens straight away.
         // A fire-and-forget join raced the room -> NOT_A_PARTICIPANT on answer.
+        val flight = CallJoinFlight(callId, startGeneration)
+        joinFlight = flight
         viewModelScope.launch {
-            when (val result = signalManager.emitJoinAwaitingAck(callId)) {
+            val result = signalManager.emitJoinAwaitingAck(flight.callId)
+            val settled = joinFlight?.takeIf { it.sameFlight(flight) }
+            if (settled != null) joinFlight = null
+            val owed = settled?.owedEnd
+            if (owed != null || flight.generation != startGeneration || !callState.isActive) {
+                return@launch settleLateJoin(flight.callId, owed, result)
+            }
+            when (result) {
                 is CallJoinResult.Success -> {
                     coordinator.startIncoming(
                         viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
@@ -592,6 +604,21 @@ class CallViewModel @Inject constructor(
         }
     }
 
+    /** iOS « ACK arrived after end » côté appelé : la fin due part une fois, sauf refus de la jointure ; rien ne s'ouvre. */
+    private fun settleLateJoin(joined: String, owed: CallOwedEnd?, result: CallJoinResult) {
+        if (owed != null && CallJoinFlight.endStaysDue(result)) endReconciler.end(joined, owed.reason)
+    }
+
+    /** Une fin locale : différée tant que le `call:join` de cet appel attend son accusé, émise sinon. */
+    private fun endOnWire(reason: String? = null) {
+        val flight = joinFlight
+        if (flight != null && flight.callId == callId && flight.generation == startGeneration) {
+            joinFlight = flight.owing(CallOwedEnd(reason))
+            return
+        }
+        emitIfIdentified { endReconciler.end(it, reason) }
+    }
+
     /** P17.9 : le micro coupé de la barre d'avant le décroché, posé juste après la réponse (jamais avant). */
     private fun applyAnswerMuted() {
         val muted = answerMuted
@@ -604,7 +631,7 @@ class CallViewModel @Inject constructor(
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
         // reason=rejected: else the server resolves this pre-answer end as missed.
-        emitIfIdentified { endReconciler.end(it, reason = END_REASON_REJECTED) }
+        endOnWire(reason = END_REASON_REJECTED)
         releaseMedia()
     }
 
@@ -613,7 +640,7 @@ class CallViewModel @Inject constructor(
         // Le bye in-band part AVANT la bascule en Ended : l'arête déclenche le démontage, qui ferme le canal.
         coordinator.sendHangupBye()
         dispatch(CallEvent.LocalHangUp)
-        emitIfIdentified { endReconciler.end(it) }
+        endOnWire()
         releaseMedia()
     }
 
