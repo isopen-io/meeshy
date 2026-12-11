@@ -23,6 +23,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
 }));
 
 import { registerMessageCaptureRoutes, type MessageCaptureRouteOptions } from '../../../routes/conversations/messages-capture';
+import { limiterSpendPortFrom } from '../../helpers/socket-rate-limiter-double';
 
 const CONV = '507f1f77bcf86cd799439011';
 const USER = '507f1f77bcf86cd799439022';
@@ -117,7 +118,11 @@ async function buildApp(params: { member?: boolean; allowed?: boolean; closed?: 
       get: async () => null,
       set: async () => undefined,
     },
-    limiter: { checkLimit: async () => params.allowed ?? true },
+    limiter: {
+      checkLimit: async () => params.allowed ?? true,
+      // #23402 — idem : le refus se pilote aussi sur `spend`.
+      ...limiterSpendPortFrom({ allowed: () => params.allowed ?? true }),
+    },
     mayRead: async () => true,
     now: () => NOW,
   };
