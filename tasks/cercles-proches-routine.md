@@ -3227,5 +3227,5 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `bring-stop-only-if-rang-14469.test.ts` (9, dont A8 repris et trois cas de panne Redis). Gates : Bring,
   blocage, talkie, préférences (135 suites, 1 685 témoins) et `tsc` passerelle : verts.
 - Reste (hors lot, relevé par l'audit) : un second appui reçoit le `bringId` avant la sonnerie, et `stopBring` par id
-  ne passe pas par la destinée — issue de suivi ouverte.
+  ne passe pas par la destinée — #23351.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460.
