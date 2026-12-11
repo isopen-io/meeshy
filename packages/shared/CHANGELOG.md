@@ -1,5 +1,168 @@
 # @meeshy/shared
 
+## 1.53.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - les messages, le fil et les commentaires réduisent les personnes connues, chacun sous sa capacité
+  - une fiche lue par identifiant ou par pseudo paie le budget d'identités distinctes
+  - la liste des conversations complète ses personnes réduites depuis le cache, et relit la page entière quand une identité ne se résout pas
+  - la liste sert entier un lecteur au budget d'identités épuisé, l'adresse a son budget, et une éviction Redis refuse
+  - la route d'identités par lot ne sert plus que 5 000 identifiants distincts par compte et par jour
+  - la promesse détachée de StickerPackRevisions est gardée par .catch, et les témoins exhaustifs d'Unicode ont 30 s
+  - le cache de personnes garde la version d'identité et résout par lot ce qui lui manque
+  - la version d'identité tient sur 64 bits de SHA-256, et une personne qui a bloqué le lecteur n'est jamais réduite
+  - chaque personne servie porte la version de son identité, et un client identity-ref ne reçoit plus que son identifiant
+  - le manifeste d'une version de pack et les versions installées sont classés « à porter »
+  - l'index des WebP du catalogue engage ses fichiers au magasin partagé — chaque entrée écrit son src, la garde des orphelins le lit
+  - les stickers du catalogue sans film se rendent en WebP 512, hors réseau et à l'octet près
+  - la conversion des films de Meeshy écrit par l'écrivain du portail — un actif rangé, repassé par admitStickerAsset, redonne ses octets
+  - un seul écrivain du .lottie publié, partagé par le portail et la conversion — le même film donne les mêmes octets, sous Node comme sous Bun
+  - le film gardé par le portail garde son ombre sur iOS et Android — chaque réglage de l'ombre reprend le nom canonique de son rang
+  - la recherche, le moment, les combinaisons et l'appariement se nourrissent des manifestes de pack
+  - un seul portail pour tout actif de sticker — un .lottie lu sans risque et réempaqueté à l'identique, toute image réencodée en WebP de 512
+  - la toile 512 agrandit les longueurs du dessin, aucune échelle — l'ombre de la découpe se lit pareil sur Android
+  - le SDK rejoue la référence d'un sticker, le manifeste d'une version de pack et la mise en page des zones
+  - relecture G1 n°1 — les paires des packs installés se lisent à l'index, sans relire un manifeste
+  - les films de Mee et du catalogue passent à la toile 512, leur boucle en repère « loop »
+  - un cache des personnes garde nom, avatar et contour, et « Tu es où ? », les cartes et la batterie dessinent le contour
+  - le demandeur de « Tu es où ? » est servi avec son contour, et une personne se sert une fois (décision)
+  - un sticker emoji part par sa référence, zéro octet téléversé, et un sticker se copie en image
+  - la passerelle sert les versions immuables des packs de stickers officiels
+  - le registre officiel des packs de stickers — packs.json et retained.json, vides jusqu'à C2b
+  - un sticker voyage par sa référence d'emoji, sans pièce jointe
+  - tout sticker reçu se touche, un sticker du catalogue s'épingle, et une image transparente n'a plus de fond noir
+  - le sticker de droite ne part que pour laisser sa place à Envoyer
+  - la lettre de la plaque d'un Instant suit le dessin, pas Dynamic Type — règle maison tenue
+  - l'appui long sur le sticker de la barre ouvre TOUS les Instants, rangés par donnée
+  - « Tu es où ? » — demander sa position à un ami, la sienne jointe ; seul un Oui renvoie la sienne
+  - relecture S2b n°3 — la mise en page des zones de texte départage ses dernières lectures ambiguës
+  - l'app embarque le client OPAQUE publié — le Kernel n'est plus réservé à la recette locale
+  - toucher le sticker suggéré ouvre « Suggérés » avec CE sticker en tête, puis ses semblables
+  - la puce Instant ne liste que les stickers qui capturent une valeur du moment
+  - relecture S2b n°3 — la règle 6 se calcule en double précision, et un vecteur à multiple exact départage la simple
+  - relecture S2b n°3 — la porte majore les images qu'un décodeur lit dans toute disposition, et refuse encore sur son compte avant de ré-encoder
+  - relecture S2b n°2 — quatre vecteurs de sens départagent la catégorie L de la classe bidi et de la propriété Alphabetic
+  - relecture S2b n°2 — une proposition ne fait lire ses en-têtes qu'une fois admise, une image à la fois, et la porte compte les images d'une animation avant le décodeur
+  - relecture n°5 — la lecture d'une référence ne dépend plus de la métrique, et rien ne promet plus que le dessin ne coupe aucun texte
+  - relecture S2 — une adresse d'actif ne désigne qu'un actif, et ce que le juge ne voit pas d'un manifeste à l'autre est écrit
+  - relecture S2b — une proposition de pack est bornée par son budget, jamais par son nombre de stickers
+  - relecture S2b — le refus du nombre de stickers écrit les bornes de STICKER_PACK_LIMITS dans la langue de l'interface
+  - relecture S2b — huit vecteurs départagent la définition des lectures qu'elle interdit
+  - relecture n°4 — une description de Genmoji ne se recopie que sous la loi d'un repli, une référence ne loge que si chaque texte se dessine entier dans SA zone
+  - relecture « contrat-correction » — le manifeste garde la catégorie de chaque item, que son pack déclare et nomme
+  - le champ tient à 36 pt comme le (+), et Envoyer ne paraît que sans clavier logiciel
+  - l'onglet Meeshy offre l'action de création de sa puce à droite de la recherche, et les liens partagés ont leur puce
+  - l'onglet My Kernel ferme toujours la rangée dès que le serveur sert le Kernel, configuré ou non
+  - relecture n°3 — un média KLIPY part par providerMediaRef, une référence loge dans son item et le texte du message s'y appuie
+  - les onglets du panneau d'ajout redescendent de 40 % vers le bord bas
+  - un texte publié suit la loi des textes d'une référence, le premier bloc inconnu se lit à son octet
+  - un pack porte 1 000 items, et la mise en page d'une zone de texte dit son sens et se rejoue à l'identique
+  - la barre de saisie est plus fine — champ, (+), Envoyer et micro à une cote commune de 36 pt, puce de langue sans drapeau
+  - l'app ne plante plus au lancement quand l'accès « Mouvements et forme » est accordé
+  - chaque item sert tout lecteur, chaque plafond est un vecteur, une animation dure 10 s au plus
+  - relecture n°2 — une balise ne passe que dans un drapeau dessiné, une zone non remplie recopie son texte par défaut, la loi des textes s'exporte
+  - ce qu'une référence nomme a la borne de la référence
+  - une variante seule est celle de tous, et une zone publiée loge ses textes
+  - le contrat StickerRef — quatre références lues champ par champ, la variante servie et le texte du message
+  - un registre unique et borné des récents par compte, alimenté aux points d'usage réels
+  - le manifeste d'une version de pack et ses deux formats, jugés par un seul validateur
+  - la recherche flottante devient un petit type à elle, StickerPickerView ne grossit plus
+  - le déclencheur DEBUG d'appel vidéo partage le rappel Darwin de l'appel vocal
+  - les conditions de l'app disent une fois ce que reçoit un service tiers intégré (KLIPY)
+  - l'onglet Meeshy se sert depuis le cache sans relecture continue, la galerie perd « Sélectionner », les recherches flottent
+  - la puce GIF ne dit plus que KLIPY verra l'adresse IP ; les CGU de l'app le disent une fois
+  - le (+) ouvre à mi-hauteur, la poignée monte la zone à 90 %, et le panneau perd Récents et Emoji au profit de Galerie puis Meeshy
+  - la bande des Instants va chercher la donnée exacte, et le message suit la zone de saisie
+  - le panneau d'ajout pose ses onglets au-dessus de l'indicateur et fait flotter ses filtres, la recherche des stickers flotte
+  - contrat StickerRef — lecture, empreinte, clé d'emoji, slugs réservés (brouillon, à revoir après la recherche)
+  - au premier plan, un appel entrant paraît dans une grande bannière qui porte ses contrôles
+  - demander sa position à un ami en lui envoyant la mienne, et la carte garde la dernière position connue de chacun
+  - l'identifiant d'un sticker du clavier est haché, et « Mes stickers » refuse tout identifiant qui sortirait de son dossier
+  - le sticker du moment remplit « Suggérés » quand le texte n'appelle rien
+  - un Genmoji ou un sticker du clavier part détouré, sans fond noir, et garde une identité unique d'un envoi à l'autre
+  - la loi du sticker du moment et sa matière dans le catalogue
+  - Envoyer dès qu'il y a du contenu, la taille se lit en mode Script et rivière, et Genmoji et stickers du clavier deviennent des stickers Meeshy
+  - un duo est un sticker qui SE COMBINE — Mee & Meo ensemble redevient un sticker normal (Refs #23115)
+  - restaurer les 19 clés de stickers que #23132 a retirées, encore lues par Android (#23157)
+  - les gardes que le lot rougissait repassent au vert — chevron directionnel, fonction async isolée, deinit écrite, clés du Kernel retirées (Refs #23116 #22998 #23117)
+  - values()/seasonName() de StickerInstantPrefill dérogent au nonisolated pour Bundle.module (#23155)
+  - un duo qui porte aussi une donnée d'Instant reste duo — les 36 stickers de meeshy-duos (#23123) passent sous la puce Duo
+  - Envoyer paraît sans touche Retour (emoji, dictée), c'est l'ancien bouton, et glisser depuis lui règle la taille du texte envoyé
+  - StickerFlatChip.title déroge au nonisolated pour lire Bundle.module (#23155)
+  - raccourcir l'avis E2EE de la puce GIF sous le budget de bavardage (#23132)
+  - verrouiller les cliquets house-rules et cohésion après la fusion de dev (#23132)
+  - EmojiReactionPicker.swift se découpe par type — catégories, feuilles, panneau clavier (#23082)
+  - ConversationAnimatedBackground.swift se découpe par type — mesure, configuration, décor (#23082)
+  - une copie remise ne s'écrit que dans son dossier — « . », « .. » ou un nom vide n'effacent plus le dossier ni son parent (Refs #23119)
+  - recette — les gardes rougies par les lots repassent au vert, la cohésion de ConversationView revient sous sa référence, les tests nouveaux sont inscrits au projet
+  - la déconnexion purge les recherches, scènes et documents gardés par le panneau ; la vignette d'entrée au Kernel se tire hors du fil principal [xcodegen] (Refs #23119)
+  - cache d'abord et miniatures — recherche des conversations, scènes persistées et paginées, documents relus du disque, image fixe des stickers, affiche des vidéos du Kernel [xcodegen] (Refs #23119)
+  - « Tout » vide dans My Kernel se dessine en compact, plus un vide plein écran sans sortie que le kit efface (Refs #23117)
+  - « Parcourir les fichiers » de l'espace Meeshy est absent chez un hôte sans Fichiers, jamais un bouton mort (Refs #23118)
+  - « Parcourir les fichiers » de l'espace Meeshy ouvre le sélecteur de l'hôte, plus de second fileImporter [xcodegen] (Refs #23118)
+  - une pièce de la zone suit l'autorité du fil, un type générique ne range pas une photo dans Documents (Refs #23117)
+  - My Kernel sans porte Galerie ni Fichiers, « Ajouter au Kernel » à l'appui long partout (Refs #23117)
+  - rien de ce qui part chez KLIPY ne s'écrit sur le disque, un slug reste dans son chemin, seul un vrai GIF part en image/gif
+  - neuf packs d'Instants typés, de duos et d'humour entrent au catalogue, dans les sept langues (#23123)
+  - la puce GIF sert KLIPY dans l'onglet Stickers et la feuille, le GIF choisi part ou se pose [xcodegen]
+  - la puce GIF de la vue Stickers cherche chez KLIPY en direct, avec la clé servie par /integrations
+  - les champs d'Instant gardent la frappe, les puces vides disparaissent, le filtre suit la puce (Refs #23116)
+  - garder un sticker reçu suit la loi de sortie de son message, par le menu comme par sa fiche (#23113)
+  - règles de la vue Stickers à plat — puces, catégories en intertitres, recherche unique, champs d'Instant préremplis (Refs #23116)
+  - un Instant de Mee prend l'humeur de son entrée du catalogue, comme un Mee (Refs #23115)
+  - miroir Swift StickerKind et StickerInstantData, projection de la vue Stickers à plat, champs d'Instant saisissables (Refs #23115)
+  - le menu « Plus… » d'un sticker flouté n'offre plus de l'épingler (#23010)
+  - la recherche de la page du catalogue trouve aussi les stickers Mee et Meo (#22958)
+  - la fiche du pack qui porte le complément s'ouvre au-dessus de la feuille de stickers (#23105)
+  - les films de stickers se gardent dans un cache borné où favoris et récents restent (#23108)
+  - une ligne mène au pack non installé qui porte le complément (#23049)
+  - le complément pris dans l'onglet d'un pack part en réponse à sa moitié (#23048)
+  - N5 lit la même ligne que N3, l'échec périmé s'efface à la relecture, témoins rendus qui peuvent rougir (recette 3, revue 2)
+  - le pavé de code est vivant — touches qui rebondissent, points qui grossissent à la couleur de l'hôte
+  - « Fichiers » devient l'onglet Meeshy, « My Kernel » ferme la rangée
+  - la pastille des onglets du panneau d'ajout glisse d'un onglet à l'autre
+  - dev de nouveau verte sur la suite iOS — cinq cliquets cassés depuis la fusion de #23077 (#23093)
+  - « Sélectionner » revient (décision 12), la croix ne mord plus sur la vignette, N3 garde les essais rendus par l'échec (recette 3, revue)
+  - l'assistant de création monte le panneau à sa grande hauteur, et un code faux ne répète plus deux fois les essais restants (recette 3)
+  - l'assistant de création monte le panneau à sa grande hauteur
+  - la Galerie n'a plus de bouton « Sélectionner » (P2, retour porteur § 20) et la croix d'une pièce jointe se touche sur 44 pt
+  - les gardes iOS suivent les lots de stickers, et deux fonctions async écrivent leur isolement (#23083)
+  - les modèles d'auth et de préférences vivent un type par fichier
+  - les règles du dépôt d'un pack sont classées « à porter » (#22860, #11817)
+  - les langues du lecteur traversent l'aiguillage des films (#22862, #22995)
+  - iOS lit les combinaisons des créateurs et joue les films de leurs packs (#22861, #22862)
+  - l'éditeur de pack ne propose le film que là où son dépôt est ouvert (#22860)
+  - rounded-ios-\* (classe sans règle) remplacé par rounded-card / rounded-field
+  - portes d'harmonie, de classes et de poids après la fenêtre vidéo et la construction de sticker
+  - le relais GIF passe par logWarn et guardedTimeout
+  - réponse d'appui des boutons GIF, et l'URL KLIPY n'est plus lue comme une adresse Meeshy
+  - la passerelle relaie la recherche de GIF KLIPY, sans jamais donner sa clé
+  - un sticker animé transparent sous 2 Mo
+  - la loi partagée d'un sticker construit à partir d'une réponse
+  - une vue unique ne fusionne pas, une moitié voilée non ouverte ne prend pas son complément
+  - le côté d'un sticker et d'une fusion vient de la loi de taille partagée
+  - une moitié protégée garde sa rangée, et les flous révélés s'oublient au changement de compte
+  - une moitié protégée fusionne une fois ouverte par le lecteur
+  - la fusion voyage sur la rangée, la moitié ouverte par un magasin — l'écran du fil reste sous 1000 lignes (#22853)
+  - la feuille propose d'abord ce qui complète une moitié laissée ouverte (#22853)
+  - deux moitiés envoyées par deux personnes s'affichent comme leur fusion dans le fil web (#22853)
+  - les quatre boutons de l'éditeur de pack répondent à l'appui (#22860, #22861)
+  - l'éditeur de pack déclare les stickers à deux d'un pack (#22861)
+  - l'éditeur de pack reçoit le film d'un sticker et le juge avant l'envoi (#22860)
+  - « Construire un sticker » depuis la réponse à un sticker
+  - fenêtre de 2 à 3 s sur la vidéo d'une réponse, pour le sticker construit
+  - onglet GIF du (+), recherche KLIPY relayée par la passerelle
+  - le SHA-256 de la version d'identité compile sous noUncheckedIndexedAccess
+  - le baril des types passe à 999 lignes — le cliquet de taille compte 1000 comme hors budget
+  - le baril des types reste à 1000 lignes après la fusion de dev — la référence de sticker s'y exporte sous l'en-tête des stickers
+  - le baril des types retombe à 1000 lignes — « Tu es où ? » y exporte ses types d'une ligne
+  - le contrat partagé déclare les quatre événements de « Tu es où ? »
+  - type de sticker normal · instant · duo calculé par stickerKindOf, données d'Instant « pas » et « reference » (Refs #23115)
+  - les témoins de parité de langue suivent AuthModels.swift découpé en MeeshyUser.swift (#23111)
+
 ## 1.52.0
 
 ### Minor Changes

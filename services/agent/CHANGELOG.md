@@ -1,5 +1,12 @@
 # @meeshy/agent
 
+## 1.0.83
+
+### Patch Changes
+
+- Updated dependencies
+  - @meeshy/shared@1.53.0
+
 ## 1.0.82
 
 ### Patch Changes
