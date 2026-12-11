@@ -3221,9 +3221,11 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   joue dans `writeLocationGhost`, AVANT l'écriture (une panne lève, le rejeu solde) ; le fantôme ciblé et la coupure
   de réception par le lecteur (`bloodLocationMuted`) jouent `at` ; la fin d'un accord d'équipe hors rituel
   (`withdrawSharesTheLinkDoesNotOpen`) aussi, avant d'éteindre la colonne.
-- Témoins : `bloodProximityRetraction.paths-20697.test.ts` (7), deux dans `relation-team-consent-revocation-16814`,
+- Audit adversarial : aucun bloquant ; majeur corrigé (une alerte jugée juste avant le geste et insérée pendant
+  l'écriture survivait) par un second retrait APRÈS l'écriture, témoin de course ajouté.
+- Témoins : `bloodProximityRetraction.paths-20697.test.ts` (8), deux dans `relation-team-consent-revocation-16814`,
   deux dans `relation-person-settings`. 6 rouges avant, verts après.
-- Gates : 281 suites, 3 377 témoins (position Sang, position partagée, relations, Bring, admin, `me`) et `tsc`
+- Gates : 281 suites, 3 378 témoins (position Sang, position partagée, relations, Bring, admin, `me`) et `tsc`
   passerelle : verts ; dette `any` inchangée.
 - Suite ouverte : #23353 (re-confirmation de rituel, échéance de la bannière, helper unique, témoin du vrai
   producteur, décision écrite).

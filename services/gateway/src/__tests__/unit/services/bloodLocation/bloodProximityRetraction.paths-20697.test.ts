@@ -71,6 +71,16 @@ describe('#20697 — le fantôme efface ce que l’alerte disait de moi', () => 
     expect(ids(store.rows())).toEqual(['batterie-qui-me-nomme', 'entre-eux', 'ma-cloche']);
   });
 
+  it('une alerte jugée juste avant le fantôme et insérée pendant l’écriture est rattrapée', async () => {
+    const store = notificationRawStore(lignes());
+    const db = ghostDb(store) as { user: { updateMany: (a: unknown) => Promise<unknown> } };
+    const course = { ...(db as object), user: { ...db.user, updateMany: async (a: unknown) => { store.insert(alerte('en-course', SANG, MOI)); return db.user.updateMany(a); } } } as never;
+
+    await writeLocationGhost(course, MOI, true, new Date(T0));
+
+    expect(ids(store.rows())).toEqual(['batterie-qui-me-nomme', 'entre-eux', 'ma-cloche']);
+  });
+
   it('SORTIR du fantôme ne retire rien', async () => {
     const store = notificationRawStore(lignes());
     const db = ghostDb(store);
