@@ -141,4 +141,78 @@ final class KnownPeopleIdentityVersionTests: XCTestCase {
 
         XCTAssertNil(cache.person(for: "u1"))
     }
+
+    // MARK: - Résolution d'une surface qui n'a que l'identifiant (#23243)
+
+    func test_resolveUnknown_fetchesOnlyPeopleTheCacheHasNeverSeen_inOneRequest() async {
+        let cache = makeSUT()
+        cache.remember([KnownPerson(id: "known", name: "A", username: "a", avatarURL: nil, ring: nil)])
+        let api = MockAPIClient()
+        api.stub("/users/identities", result: identities([
+            PersonIdentity(id: "u1", username: "bob", displayName: "Bob", avatar: nil,
+                           profileDecor: PersonIdentityDecor(avatarRing: ring("ember")), identityVersion: "0000000b"),
+        ]))
+        let sut = IdentityRefResolver(service: PersonIdentitiesService(api: api), cache: cache, gatherDelay: .milliseconds(30))
+
+        async let first = sut.resolveUnknown(["known", "u1"])
+        async let second = sut.resolveUnknown(["u2", "u1"])
+        let learned = await (first, second)
+
+        XCTAssertEqual(api.requestCount, 1)
+        XCTAssertEqual(Set((api.lastRequest?.queryItems?.first(where: { $0.name == "ids" })?.value ?? "").split(separator: ",")), ["u1", "u2"])
+        XCTAssertEqual(cache.ring(for: "u1"), ring("ember"))
+        XCTAssertTrue(learned.0 || learned.1)
+    }
+
+    func test_resolveUnknown_personTheServerDidNotServe_isNotAskedAgain() async {
+        let cache = makeSUT()
+        let api = MockAPIClient()
+        api.stub("/users/identities", result: identities([]))
+        let sut = IdentityRefResolver(service: PersonIdentitiesService(api: api), cache: cache, gatherDelay: .zero)
+
+        let first = await sut.resolveUnknown(["blocked"])
+        let second = await sut.resolveUnknown(["blocked"])
+
+        XCTAssertFalse(first)
+        XCTAssertFalse(second)
+        XCTAssertEqual(api.requestCount, 1)
+    }
+
+    func test_resolveUnknown_afterForgettingAnswers_asksAgain() async {
+        let cache = makeSUT()
+        let api = MockAPIClient()
+        api.stub("/users/identities", result: identities([]))
+        let sut = IdentityRefResolver(service: PersonIdentitiesService(api: api), cache: cache, gatherDelay: .zero)
+
+        _ = await sut.resolveUnknown(["blocked"])
+        await sut.forgetAnswers()
+        _ = await sut.resolveUnknown(["blocked"])
+
+        XCTAssertEqual(api.requestCount, 2)
+    }
+
+    func test_resolveUnknown_networkFailure_asksAgainNextTime() async {
+        let cache = makeSUT()
+        let api = MockAPIClient()
+        api.errorToThrow = URLError(.notConnectedToInternet)
+        let sut = IdentityRefResolver(service: PersonIdentitiesService(api: api), cache: cache, gatherDelay: .zero)
+
+        _ = await sut.resolveUnknown(["u1"])
+        _ = await sut.resolveUnknown(["u1"])
+
+        XCTAssertEqual(api.requestCount, 2)
+        XCTAssertNil(cache.person(for: "u1"))
+    }
+
+    func test_resolveUnknown_knownPerson_doesNotCallTheNetwork() async {
+        let cache = makeSUT()
+        cache.remember([KnownPerson(id: "known", name: "A", username: "a", avatarURL: nil, ring: nil)])
+        let api = MockAPIClient()
+        let sut = IdentityRefResolver(service: PersonIdentitiesService(api: api), cache: cache, gatherDelay: .zero)
+
+        let learned = await sut.resolveUnknown(["known", ""])
+
+        XCTAssertFalse(learned)
+        XCTAssertEqual(api.requestCount, 0)
+    }
 }

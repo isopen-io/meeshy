@@ -10,7 +10,7 @@ final class IdentityRefAnnouncementTests: XCTestCase {
     }
 
     override func tearDown() {
-        ClientCapabilities.setEnabled(.identityRef, false)
+        for capability in IdentityRefAnnouncement.capabilities { ClientCapabilities.setEnabled(capability, false) }
         super.tearDown()
     }
 
@@ -45,5 +45,27 @@ final class IdentityRefAnnouncementTests: XCTestCase {
         IdentityRefAnnouncement.apply(defaults: makeIsolatedDefaults(), environment: [IdentityRefAnnouncement.environmentKey: "1"])
         IdentityRefAnnouncement.apply(defaults: makeIsolatedDefaults(), environment: [IdentityRefAnnouncement.environmentKey: "0"])
         XCTAssertFalse(ClientCapabilities.headerValue().split(separator: ",").contains("identity-ref"))
+    }
+
+    func test_apply_enabled_announcesSurfaceCapabilitiesOnlyInsideTheirReads() async {
+        IdentityRefAnnouncement.apply(defaults: makeIsolatedDefaults(), environment: [IdentityRefAnnouncement.environmentKey: "1"])
+        let outside = ClientCapabilities.headerValue().split(separator: ",").map(String.init)
+        let inside = await ClientCapabilities.announcing(.identityRefFeed) {
+            ClientCapabilities.headerValue().split(separator: ",").map(String.init)
+        }
+
+        XCTAssertFalse(outside.contains("identity-ref-feed"))
+        XCTAssertTrue(inside.contains("identity-ref-feed"))
+        XCTAssertFalse(inside.contains("identity-ref-messages"))
+    }
+
+    func test_apply_cutOff_withdrawsSurfaceCapabilitiesEvenInsideTheirReads() async {
+        IdentityRefAnnouncement.apply(defaults: makeIsolatedDefaults(), environment: [IdentityRefAnnouncement.environmentKey: "1"])
+        IdentityRefAnnouncement.apply(defaults: makeIsolatedDefaults(), environment: [IdentityRefAnnouncement.environmentKey: "0"])
+        let inside = await ClientCapabilities.announcing(.identityRefMessages) {
+            ClientCapabilities.headerValue().split(separator: ",").map(String.init)
+        }
+
+        XCTAssertFalse(inside.contains("identity-ref-messages"))
     }
 }

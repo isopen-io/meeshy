@@ -181,11 +181,12 @@ struct CallLinkConfirmationSheet: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
-            MeeshyAvatar(
+            MeeshyKnownIdentity(target.userId) { ring in MeeshyAvatar(
                 name: target.displayName,
                 context: .profileSheet,
-                avatarURL: target.avatarURL
-            )
+                avatarURL: target.avatarURL,
+                ring: ring
+            ) }
             .accessibilityHidden(true)
 
             Text(target.title)

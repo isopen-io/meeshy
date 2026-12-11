@@ -72,4 +72,11 @@ class RetryDecisionTest {
     fun `le budget d'ajouts d'une communaute ne se rejoue jamais`() {
         assertThat(RetryDecision.shouldRetry(429, 0, EndpointRetryPolicy.STANDARD, "COMMUNITY_ADDITION_BUDGET_EXCEEDED")).isFalse()
     }
+
+    @Test
+    fun `un refus du budget d'identites ne se rejoue jamais, 429 comme 503`() {
+        assertThat(RetryDecision.shouldRetry(429, 0, EndpointRetryPolicy.STANDARD, "IDENTITY_LOOKUP_BUDGET_EXCEEDED")).isFalse()
+        assertThat(RetryDecision.shouldRetry(503, 0, EndpointRetryPolicy.STANDARD, "IDENTITY_LOOKUP_BUDGET_UNAVAILABLE")).isFalse()
+        assertThat(RetryDecision.shouldRetry(503, 0, EndpointRetryPolicy.STANDARD, "OTHER")).isTrue()
+    }
 }
