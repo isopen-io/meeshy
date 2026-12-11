@@ -130,7 +130,7 @@ enum StickerTemplateDrawing {
                           _ dessin: () -> Void) -> (UIImage?, CGSize) {
         guard size.width > 0, size.height > 0 else { return (nil, size) }
         // L'export des gabarits (#23144) : dans sa page PDF, le dessin reste vectoriel.
-        if StickerTemplateExportCapture.current != nil {
+        if StickerTemplateExportCapture.current?.vector == true {
             dessin()
             return (nil, size)
         }

@@ -152,15 +152,21 @@ final class StickerTemplateExportTests: XCTestCase {
 
     /// Une valeur de même longueur, aux glyphes différents : si elle change le dessin, l'emplacement est DESSINÉ.
     static func perturbed(_ valeur: String) -> String {
-        String(valeur.map { $0.isNumber ? ($0 == "8" ? "3" : "8") : ($0.isLetter ? ($0 == "W" ? "M" : "W") : $0) })
+        let autre: (Character) -> Character = { c in
+            if c.isNumber { return c == "8" ? "3" : "8" }
+            if c.isLetter { return c == "W" ? "M" : "W" }
+            return c
+        }
+        return String(valeur.map(autre))
     }
 
     /// Les mots des valeurs témoins (deux caractères au moins) que le texte du PDF porte encore : une valeur
     /// découpée (« 1 » / « septembre 2026 ») ou peinte hors des trois sites de texte y reste lisible.
     static func bakedTexts(in pdf: Data, values: [String: String]) -> [String] {
-        let texte = (PDFDocument(data: pdf)?.string ?? "").uppercased()
-        let mots = Set(values.values.flatMap { $0.split(whereSeparator: { $0 == " " || $0 == ":" }).map(String.init) })
-        return mots.filter { $0.count >= 2 && texte.contains($0.uppercased()) }.sorted()
+        let séparateur: (Character) -> Bool = { !$0.isLetter && !$0.isNumber }
+        let lus = Set((PDFDocument(data: pdf)?.string ?? "").uppercased().split(whereSeparator: séparateur).map(String.init))
+        let mots = Set(values.values.flatMap { $0.split(whereSeparator: séparateur).map(String.init) })
+        return mots.filter { $0.count >= 2 && lus.contains($0.uppercased()) }.sorted()
     }
 
     func render(_ gabarit: StickerTemplate) throws -> Rendered {
@@ -176,8 +182,11 @@ final class StickerTemplateExportTests: XCTestCase {
         }
         let ordinaire = drawer.draw(valeurs, mesures, 2)
         XCTAssertEqual(ordinaire.1, page, "\(gabarit.id) : la page du PDF est la taille mesurée, sinon le dessin serait rogné")
-        let png = try XCTUnwrap(ordinaire.0?.pngData(), "\(gabarit.id) : aucun rendu ordinaire")
-        let empreinte = Self.fingerprint(of: png)
+        let empreinte = Self.fingerprint(of: try XCTUnwrap(ordinaire.0?.pngData(), "\(gabarit.id) : aucun rendu ordinaire"))
+        // La seconde référence du juge : le rendu de l'ÉCRAN (voie bitmap), sans les valeurs que le film ne porte pas.
+        let sansValeurs = StickerTemplateExportCapture(slotValues: valeurs, vector: false)
+        let écran = StickerTemplateExportCapture.capturing(sansValeurs) { drawer.draw(valeurs, mesures, 2) }
+        let png = try XCTUnwrap(écran.0?.pngData(), "\(gabarit.id) : aucun rendu d'écran sans valeurs")
         let relevés = Set(capture.zones.map(\.slot))
         // Un emplacement non relevé en zone mais dont la valeur change le dessin est consommé sans texte
         // (les aiguilles d'une horloge) ; un emplacement déclaré qui ne change rien est ignoré.
@@ -242,6 +251,19 @@ final class StickerTemplateExportTests: XCTestCase {
             ("septembre 2026" as NSString).draw(at: CGPoint(x: 0, y: 20), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
         }
         XCTAssertEqual(Self.bakedTexts(in: pdf, values: ["date": "1 septembre 2026"]), ["2026", "septembre"])
+        XCTAssertEqual(Self.bakedTexts(in: pdf, values: ["placeName": "Le Marais", "text": "sept"]), [],
+                       "un mot se compare entier : « sept » n'est pas lu dans « septembre »")
+    }
+
+    func test_capture_horsVectoriel_gardeLaVoieBitmapEtRelèveLesValeurs() throws {
+        let gabarit = try XCTUnwrap(StickerTemplateCatalog.template(id: "location.pill"))
+        let drawer = try XCTUnwrap(StickerTemplateRenderer.drawer(for: gabarit.id))
+        let capture = StickerTemplateExportCapture(slotValues: slots(for: gabarit), vector: false)
+        let (image, _) = StickerTemplateExportCapture.capturing(capture) { drawer.draw(slots(for: gabarit), metrics(for: .location), 2) }
+        let ordinaire = drawer.draw(slots(for: gabarit), metrics(for: .location), 2).0?.pngData()
+        XCTAssertNotNil(image, "la voie bitmap est gardée")
+        XCTAssertNotEqual(image?.pngData(), ordinaire, "la valeur n'est pas peinte")
+        XCTAssertEqual(capture.zones.map(\.slot), [StickerSlotFiller.placeNameSlot])
     }
 
     func test_capture_rasterisation_dessineDansLeContexteCourantSansImage() {

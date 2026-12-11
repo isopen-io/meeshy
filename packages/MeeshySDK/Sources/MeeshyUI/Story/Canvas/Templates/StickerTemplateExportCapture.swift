@@ -33,11 +33,15 @@ final class StickerTemplateExportCapture {
     }
 
     let slotValues: [String: String]
+    /// Vrai pour la page PDF (le dessin y va droit) ; faux pour le rendu ordinaire SANS les valeurs : la voie
+    /// bitmap de l'écran est gardée — `.clear`, `.sourceIn`, ombres compris —, seules les valeurs sont relevées.
+    let vector: Bool
     private(set) var zones: [Zone] = []
     private(set) var strays: [String] = []
 
-    init(slotValues: [String: String]) {
+    init(slotValues: [String: String], vector: Bool = true) {
         self.slotValues = slotValues
+        self.vector = vector
     }
 
     /// La capture en cours ; `nil` hors de l'export, donc en production.
