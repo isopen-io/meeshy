@@ -80,9 +80,10 @@ import {
 } from '@meeshy/shared/utils/capture-notice';
 import { contentExitLawOfSource, type ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
+import { spendCaptureDeclarationBudget, type ReclaimableSpend } from '../../socketio/utils/capture-budget';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
-import { SOCKET_RATE_LIMITS, type RateLimitConfig } from '../../utils/socket-rate-limiter';
+import { SOCKET_RATE_LIMITS, type RateLimitConfig, type RateLimitSpend } from '../../utils/socket-rate-limiter';
 import { postSystemNotice } from '../conversations/conversationNotice';
 import type { HistoryReader } from '../historyFloor';
 import { captureNoticeAudience, captureNoticeExpiresAt, type CaptureNoticeRecipient } from './captureNoticeVisibility';
@@ -110,8 +111,37 @@ export type CaptureDedupStore = {
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
 };
 
+/**
+ * Les deux budgets de ce fichier passent par ce port, et ils ne l'emploient pas
+ * pareil — c'est la distinction que #23402 a eu à poser. **Le compte n'est pas
+ * deux budgets mais TROIS sites de débit**, et le premier jet de ce tableau
+ * s'est trompé précisément là : il disait du budget horaire « déjà vérifié
+ * APRÈS la garde : il n'a rien à rendre », ce qui est vrai de `noticeOne` et
+ * **faux de `tallyOnExistingNotice`**, son autre site. Une phrase pour deux
+ * sites : la leçon 261 (une énumération porte DEUX affirmations), commise dans
+ * le lot qui l'invoquait.
+ *
+ * | site de débit | budget | méthode | pourquoi |
+ * |---|---|---|---|
+ * | `recordContentCapture` | `MESSAGE_CAPTURE` | `spend` + `giveBack` | débité AVANT la garde de déduplication, donc à RENDRE sur un rejeu |
+ * | `noticeOne` | `…_NOTICES_HOURLY` | `checkLimit` | débité APRÈS le `setnx`, et la branche admise ÉCRIT : rien à rendre |
+ * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` | `spend` + `giveBack` | débité AVANT la garde du no-op, par un ordre que #18830 exige : à RENDRE — **mais seulement si la déclaration ENTIÈRE est un rejeu pur** (voir le discriminant) ; en déclaration MIXTE le jeton est collecté puis jeté, et ce reste est #23409 |
+ *
+ * Le rendu est GOUVERNÉ PAR UNE SEULE allocation, celle de la déclaration
+ * (`ReclaimableSpend`, `capture-budget.ts`) : une seule question décide de tout
+ * ce qu'un rejeu a dépensé sans écrire.
+ *
+ * Le port reste STRUCTUREL et NOMMÉ (régime gelé par
+ * `__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) : ses
+ * suites pilotent le refus, ce que la classe nominale interdirait. Une
+ * intersection `CaptureRateLimiter & {…}` serait classée `indécidable` par ce
+ * cliquet, et un `Partial<…>` serait un paramètre dont l'absence désactive le
+ * rendu en silence — les deux sont donc exclus par construction.
+ */
 export type CaptureRateLimiter = {
   checkLimit(key: string, config: RateLimitConfig): Promise<boolean>;
+  spend(key: string, config: RateLimitConfig): Promise<RateLimitSpend>;
+  giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
 };
 
 /** Un avis écrit, et à qui le porter : `message:new` aux destinataires, le non-lu aux seuls `unreadRecipients`. */
@@ -394,9 +424,17 @@ async function tallyOnExistingNotice(
     readonly message: CapturedMessage;
     readonly input: ContentCaptureInput;
     readonly now: Date;
+    /** #23402 — où déposer un jeton pris ici et qui n'a rien écrit. */
+    readonly refunds: ReclaimableSpend[];
   },
 ): Promise<'tallied' | 'already-noticed' | 'budget-spent'> {
   const { onceKey, actor, message, input, now } = params;
+  // Déclaré HORS du `try` : le `catch` qui suit rend `already-noticed`, et un
+  // jeton pris avant la levée doit pouvoir être rendu comme les autres.
+  let hourly: RateLimitSpend | null = null;
+  const reclaimHourly = (): void => {
+    if (hourly) params.refunds.push({ config: SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, spent: hourly });
+  };
   try {
     const noticeId = await deps.dedup.get(noticeIdKey(onceKey));
     if (!noticeId || !input.report.captureId) return 'already-noticed';
@@ -410,16 +448,26 @@ async function tallyOnExistingNotice(
     // La réécriture compte dans le budget horaire des avis, AVANT de consommer
     // les clés « déjà vu » : un refus ne perd ni la capture ni sa durée, et
     // arrête la déclaration comme à la création (audit #18830, 2 et a/c).
-    const withinHourlyBudget = await deps.limiter.checkLimit(
+    //
+    // #23402 — cet ordre est la RAISON pour laquelle ce jeton se rend au lieu de
+    // se déplacer : le descendre sous la garde du no-op consommerait les clés
+    // « déjà vu » avant de savoir si le budget passe, et un refus perdrait la
+    // capture — exactement ce que #18830 a écrit cet ordre pour éviter. On garde
+    // donc l'ordre, et on RÉPARE le jeton (`spend`, pas `checkLimit` : un rendu
+    // prend le DÉBIT, jamais sa seule fenêtre — #21946).
+    hourly = await deps.limiter.spend(
       captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
       SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY,
     );
-    if (!withinHourlyBudget) return 'budget-spent';
+    if (!hourly.allowed) return 'budget-spent';
     const isNewCapture = (current.count ?? 1) < MAX_CAPTURE_COUNT && await deps.dedup.setnx(
       captureSeenKey(onceKey, input.report.captureId, 'count'), '1', CAPTURE_ONCE_TTL_SECONDS,
     );
     const seconds = await claimedSeconds(deps, { onceKey, report: input.report });
-    if (!isNewCapture && seconds === 0) return 'already-noticed';
+    if (!isNewCapture && seconds === 0) {
+      reclaimHourly();
+      return 'already-noticed';
+    }
 
     const next = captureNoticeMetadata({
       actor: current.actor,
@@ -441,6 +489,9 @@ async function tallyOnExistingNotice(
       messageId: message.id,
       error: error instanceof Error ? error.message : String(error),
     });
+    // La réécriture a levé : le jeton est un débit dont l'écriture n'a pas eu
+    // lieu, et la doctrine du dépôt le rend (#20795).
+    reclaimHourly();
     return 'already-noticed';
   }
 }
@@ -459,12 +510,13 @@ async function noticeOne(
     readonly nature: CapturedNature;
     readonly input: ContentCaptureInput;
     readonly now: Date;
+    readonly refunds: ReclaimableSpend[];
   },
 ): Promise<NoticeAttempt> {
   const { actor, message, nature, input, now } = params;
   const onceKey = captureOnceKey({ actorParticipantId: actor.notice.participantId, messageId: message.id, kind: input.report.kind });
   if (!(await deps.dedup.setnx(onceKey, '1', CAPTURE_ONCE_TTL_SECONDS))) {
-    return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now });
+    return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now, refunds: params.refunds });
   }
 
   const withinHourlyBudget = await deps.limiter.checkLimit(
@@ -521,11 +573,19 @@ export async function recordContentCapture(
   if (!actor) return { kind: 'not-a-participant' };
   if (await conversationIsClosed(deps.prisma, input.conversationId)) return { kind: 'conversation-closed' };
 
-  const allowed = await deps.limiter.checkLimit(
-    captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
-    SOCKET_RATE_LIMITS.MESSAGE_CAPTURE,
-  );
-  if (!allowed) return { kind: 'rate-limited' };
+  // #23402 — le jeton de la déclaration se REND quand l'avis était déjà écrit :
+  // le contrat client prescrit le rejeu (socket puis repli REST au même
+  // `captureId`), et ce seau est le plus serré de la famille. Un budget épuisé
+  // ne coûte pas une imprécision, il perd l'avis — la seule chose qui apprend à
+  // la victime que son contenu éphémère a été capturé. Détail et bornes :
+  // `socketio/utils/capture-budget.ts`.
+  const budget = await spendCaptureDeclarationBudget({
+    limiter: deps.limiter,
+    actorKey: captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
+    budget: SOCKET_RATE_LIMITS.MESSAGE_CAPTURE,
+    replayAllowance: SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY,
+  });
+  if (!budget.allowed) return { kind: 'rate-limited' };
 
   const rows = (await deps.prisma.message.findMany({
     where: { id: { in: [...input.report.messageIds] }, conversationId: input.conversationId },
@@ -537,15 +597,52 @@ export async function recordContentCapture(
     .filter((row): row is CapturedMessage => row !== undefined);
 
   const noticed: string[] = [];
+  const attempts: NoticeAttempt[] = [];
+  const refunds: ReclaimableSpend[] = [];
   let written = 0;
+  // #23402 (audit adversarial) — un message JUGÉ puis ÉCARTÉ est du travail
+  // fait : `judge` appelle `readerMayReadMessage` par message, soit quatre
+  // lectures. Il ne pousse aucun `attempt`, donc le discriminant d'en bas ne
+  // pouvait pas le voir.
+  let probed = false;
   for (const message of declared) {
     if (written >= MAX_NOTICES_PER_REPORT) break;
     const nature = await judge(deps, { actor, message, now });
-    if (!nature) continue;
-    const attempt = await noticeOne(deps, { actor, message, nature, input, now });
+    if (!nature) {
+      probed = true;
+      continue;
+    }
+    const attempt = await noticeOne(deps, { actor, message, nature, input, now, refunds });
+    attempts.push(attempt);
     if (attempt === 'budget-spent') break;
     if (attempt === 'written' || attempt === 'tallied') written += 1;
     if (attempt !== 'not-written') noticed.push(message.id);
   }
+
+  // LE DISCRIMINANT DU RENDU, et il a DEUX moitiés (#23402).
+  //
+  // 1. la déclaration n'a produit QUE des `already-noticed`, et au moins un ;
+  // 2. **aucun message n'a été jugé puis écarté** — sans quoi une déclaration
+  //    MIXTE (un message déjà annoncé, plus quarante-neuf sondes jamais lues)
+  //    serait rendue, et les quarante-neuf `judge` qu'elle a payés deviendraient
+  //    gratuits. `messageIds` est plafonné à cinquante
+  //    (`CONTENT_CAPTURE_MAX_MESSAGES`), et `MAX_NOTICES_PER_REPORT` ne borne
+  //    que les avis ÉCRITS : sur un rejeu pur, `written` reste à zéro et la
+  //    boucle parcourt les cinquante.
+  //
+  // La première moitié seule était la rédaction d'origine, et **un audit
+  // adversarial l'a cassée** : elle ferme le cas où TOUT est non annonçable
+  // (aucun `attempt`, donc `length === 0`) et laisse ouverte la déclaration
+  // mixte, qui est la forme utile pour un attaquant. Rendre un SONDAGE du juge
+  // en ferait une lecture gratuite — une surface d'énumération de ce qui est
+  // éphémère et de ce qui a été lu.
+  //
+  // Le prix de cette seconde moitié est assumé : un rejeu LÉGITIME dont un
+  // message est sorti de sa fenêtre d'affichage entre-temps ne se rend plus. Il
+  // paie, exactement comme avant ce lot — dégradation monotone.
+  if (!probed && attempts.length > 0 && attempts.every((attempt) => attempt === 'already-noticed')) {
+    await budget.rendre(refunds);
+  }
+
   return { kind: 'recorded', noticedMessageIds: noticed };
 }

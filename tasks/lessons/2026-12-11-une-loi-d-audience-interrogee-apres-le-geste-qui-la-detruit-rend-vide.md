@@ -1,6 +1,6 @@
 ## Une loi d'audience interrogée APRÈS le geste qui la détruit rend une réponse valide et vide (#23314)
 
-**Date** : 2026-12-11 · **Lot** : #23314 (cycle 246) · **Famille** : temps réel, suppression de compte
+**Date** : 2026-12-11 · **Lot** : #23314 (cycle 247) · **Famille** : temps réel, suppression de compte
 
 ### Le fait
 

@@ -1,10 +1,18 @@
-# Cycle 246 — la purge d'un compte effaçait son identité du SERVEUR et la laissait chez les autres (#23314)
+# Cycle 247 — la purge d'un compte effaçait son identité du SERVEUR et la laissait chez les autres (#23314)
 
 **Date** : 2026-12-11 · **Branche** : `claude/exciting-planck-g0pc7f` · **PR** : #23420 ·
 **`dev` contenue** : `ee5be30e2` · **Issues** : #23314 (livrée), #23421 (ouverte) ·
 **Milestone** : #189 · **Instruit par** : cycle 245 (les lecteurs web et Android de
 `user:identity-updated`), leçon du cycle 123 (« suivre la donnée jusqu'au PIXEL »),
 #20805 (`prepareAccountExit` : capturer l'audience avant l'écriture qui la détruit)
+
+> **Ce journal s'appelait « cycle 246 », et une session parallèle a livré le
+> sien sous le même numéro le même jour** (`…-cycle246-23402.md`, #23402, fusionné
+> dans `dev` avant celui-ci). Renuméroté 247 à la fusion, par la règle que le
+> `CLAUDE.md` racine énonce pour les espaces de noms partagés : la réclamation la
+> plus ANCIENNE garde, et **un identifiant qui ne s'alloue pas collisionne** (#5102)
+> — un numéro de cycle n'étant alloué par rien, deux sessions qui comptent depuis
+> le dernier journal qu'elles ont lu tombent mécaniquement sur le même.
 
 ## Comment ce cycle a choisi son lot
 
