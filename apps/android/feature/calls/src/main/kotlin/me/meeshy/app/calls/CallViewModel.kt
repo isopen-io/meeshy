@@ -123,8 +123,8 @@ class CallViewModel @Inject constructor(
     /** Chaque [start] admis ouvre une génération : un accusé de `call:initiate` d'une génération passée n'y touche pas. */
     private var startGeneration = 0
 
-    /** Le `call:join` du décroché qui attend son accusé : une fin demandée pendant l'attente y est due, pas émise (#23376). */
-    private var joinFlight: CallJoinFlight? = null
+    /** Les `call:join` des décrochés qui attendent leur accusé : une fin demandée pendant l'attente y est due, pas émise (#23376). */
+    private var joinFlights: List<CallJoinFlight> = emptyList()
 
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
@@ -576,12 +576,11 @@ class CallViewModel @Inject constructor(
         // is in the room AND carries the ICE servers, so media opens straight away.
         // A fire-and-forget join raced the room -> NOT_A_PARTICIPANT on answer.
         val flight = CallJoinFlight(callId, startGeneration)
-        joinFlight = flight
+        joinFlights = joinFlights + flight
         viewModelScope.launch {
             val result = signalManager.emitJoinAwaitingAck(flight.callId)
-            val settled = joinFlight?.takeIf { it.sameFlight(flight) }
-            if (settled != null) joinFlight = null
-            val owed = settled?.owedEnd
+            joinFlights = joinFlights - flight
+            val owed = flight.owedEnd
             if (owed != null || flight.generation != startGeneration || !callState.isActive) {
                 return@launch settleLateJoin(flight.callId, owed, result)
             }
@@ -611,12 +610,15 @@ class CallViewModel @Inject constructor(
 
     /** Une fin locale : différée tant que le `call:join` de cet appel attend son accusé, émise sinon. */
     private fun endOnWire(reason: String? = null) {
-        val flight = joinFlight
-        if (flight != null && flight.callId == callId && flight.generation == startGeneration) {
-            joinFlight = flight.owing(CallOwedEnd(reason))
-            return
-        }
+        val flight = joinFlights.lastOrNull { it.callId == callId && it.generation == startGeneration }
+        if (flight != null) return flight.owe(CallOwedEnd(reason))
         emitIfIdentified { endReconciler.end(it, reason) }
+    }
+
+    /** L'écran part avant l'accusé : la fin due part maintenant, en course avec `call:join` plutôt que perdue. */
+    private fun settleOwedJoinEnds() {
+        joinFlights.forEach { flight -> flight.owedEnd?.let { endReconciler.end(flight.callId, it.reason) } }
+        joinFlights = emptyList()
     }
 
     /** P17.9 : le micro coupé de la barre d'avant le décroché, posé juste après la réponse (jamais avant). */
@@ -922,6 +924,7 @@ class CallViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        settleOwedJoinEnds()
         preview.release()
         ongoing.detach()
         toneController.release()

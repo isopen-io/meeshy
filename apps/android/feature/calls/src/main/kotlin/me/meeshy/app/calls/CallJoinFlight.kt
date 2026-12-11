@@ -7,17 +7,18 @@ internal data class CallOwedEnd(val reason: String?)
 
 /**
  * Le `call:join` d'un décroché en vol (#23376, web #22196) : l'appel [callId] de la génération [generation], et la fin
- * [owedEnd] demandée pendant l'attente. Chaque décroché ouvre son propre vol : [token] les distingue.
+ * [owedEnd] demandée pendant l'attente. Chaque décroché ouvre son propre vol, que sa coroutine garde jusqu'à l'accusé :
+ * un décroché suivant n'efface donc pas la dette d'un vol encore en attente.
  */
-internal data class CallJoinFlight(
-    val callId: String,
-    val generation: Int,
-    val owedEnd: CallOwedEnd? = null,
-    private val token: Any = Any(),
-) {
-    fun owing(end: CallOwedEnd): CallJoinFlight = copy(owedEnd = end)
+internal class CallJoinFlight(val callId: String, val generation: Int) {
 
-    fun sameFlight(other: CallJoinFlight): Boolean = token === other.token
+    /** La première fin demandée fait foi, comme [CallEndReconciler.end] : un refus (`rejected`) n'est jamais écrasé. */
+    var owedEnd: CallOwedEnd? = null
+        private set
+
+    fun owe(end: CallOwedEnd) {
+        if (owedEnd == null) owedEnd = end
+    }
 
     companion object {
         /**
