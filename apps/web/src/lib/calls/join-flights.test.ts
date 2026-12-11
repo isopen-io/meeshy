@@ -1,0 +1,70 @@
+import { describe, expect, test } from 'bun:test';
+
+import { createJoinFlights } from './join-flights';
+
+const JOINED = { ok: true } as const;
+const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
+const NO_ACK = { ok: false, code: 'NO_ACK' } as const;
+
+describe('les jointures en vol', () => {
+  test('une jointure qui n’a pas été abandonnée rend la main à son hôte', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'current' });
+  });
+
+  test('rien en vol : un raccroché n’est pas différé', () => {
+    expect(createJoinFlights().abandon('call:end')).toBe(false);
+  });
+
+  test('une jointure abandonnée doit son départ une fois l’accusé positif reçu', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    expect(flights.abandon('call:end')).toBe(true);
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
+  test('un accusé absent vaut une admission possible : le départ part', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    flights.abandon('call:leave');
+    expect(flights.settle(ticket, NO_ACK, null)).toEqual({ kind: 'abandoned', depart: 'call:leave' });
+  });
+
+  test('un refus ne crée aucune participation : aucun départ', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    flights.abandon('call:end');
+    expect(flights.settle(ticket, REFUSED, null)).toEqual({ kind: 'abandoned', depart: null });
+  });
+
+  test('le même appel vivant de nouveau : l’accusé abandonné ne le quitte pas', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    flights.abandon('call:end');
+    expect(flights.settle(ticket, JOINED, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
+  });
+
+  test('un autre appel vivant n’efface pas le départ dû au premier', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    flights.abandon('call:end');
+    expect(flights.settle(ticket, JOINED, 'call-9')).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
+  test('un départ ne se règle qu’une fois', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    flights.abandon('call:end');
+    flights.settle(ticket, JOINED, null);
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
+  });
+
+  test('une fin du moteur oublie la jointure en vol sans lui devoir de départ', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    flights.clear();
+    expect(flights.abandon('call:end')).toBe(false);
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
+  });
+});

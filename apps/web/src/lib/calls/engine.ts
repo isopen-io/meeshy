@@ -23,6 +23,7 @@ import {
 } from './call-decode';
 import { createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
+import { createJoinFlights } from './join-flights';
 import {
   adoptJoinedSession,
   callStore,
@@ -200,8 +201,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   let incomingTimer: unknown = null;
   let generation = 0;
   let screenPicking = false;
-  /** La jointure qui attend l'accusé de `call:join` : un raccroché pendant l'attente lui DOIT son départ (#22196). */
-  let joinInFlight: { readonly callId: string; owed: string | null } | null = null;
+  const joinFlights = createJoinFlights();
 
   const read = (): ActiveCall | null => store.getState().call;
   const write = (call: ActiveCall | null): void => store.setState({ call });
@@ -295,7 +295,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const resetToIdle = (): void => {
-    joinInFlight = null;
+    joinFlights.clear();
     endedTimer = clear(endedTimer);
     stopTimers();
     teardownMedia();
@@ -308,7 +308,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
-    joinInFlight = null;
+    joinFlights.clear();
     const retry = session.retry;
     if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
@@ -459,11 +459,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
-    if (joinInFlight !== null) {
-      joinInFlight.owed = event;
-      joinInFlight = null;
-      return;
-    }
+    if (joinFlights.abandon(event)) return;
     const callId = read()?.callId ?? null;
     if (callId === null) return;
     void request(event, { callId });
@@ -598,16 +594,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
   const requestJoin = async (callId: string, stream: MediaStream): Promise<ReturnType<typeof decodeAck> | null> => {
-    const flight: { readonly callId: string; owed: string | null } = { callId, owed: null };
-    joinInFlight = flight;
+    const ticket = joinFlights.begin(callId);
     const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
-    if (joinInFlight === flight) {
-      joinInFlight = null;
-      return ack;
-    }
     const current = read();
-    const rejoined = joinInFlight?.callId === callId || (current?.callId === callId && isCallLive(current));
-    if (flight.owed !== null && !rejoined && (ack.ok || ack.code === 'NO_ACK')) void request(flight.owed, { callId });
+    const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
+    if (settled.kind === 'current') return ack;
+    if (settled.depart !== null) void request(settled.depart, { callId });
     return null;
   };
 
