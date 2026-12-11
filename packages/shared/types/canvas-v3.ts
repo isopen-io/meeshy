@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readStickerRef } from './sticker-ref.js';
 
 /** Kinds réservés (O1/S5/O10) — nomenclature connue, REFUSÉS en v1. */
 export const RESERVED_KINDS = ['hashtag', 'annotation', 'interactive'] as const;
@@ -92,10 +93,22 @@ export const ObjectV3Schema = z.object({
   //
   // La charge reste permissive : on ne contraint QUE ces quatre clés, et
   // seulement là où elles ont un sens.
-  for (const issue of mediaCropIssues(o.kind, o.payload)) {
+  for (const issue of [...mediaCropIssues(o.kind, o.payload), ...stickerRefIssues(o.kind, o.payload)]) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue });
   }
 });
+
+/**
+ * **L'objet sticker porte une référence OPTIONNELLE** (#23142, décision #23141) : la passerelle la
+ * prouve et la réécrit (`canvasStickerRefs.ts`) ; le contrat dit seulement qu'elle est BIEN FORMÉE et
+ * qu'elle n'appartient qu'à un sticker. Sans elle, un sticker garde son image : les anciennes scènes
+ * restent lisibles. Le mouvement appartient à l'objet, jamais à la référence.
+ */
+function stickerRefIssues(kind: string, payload: Record<string, unknown>): string[] {
+  if (payload['ref'] === undefined) return [];
+  if (kind !== 'sticker') return [`STICKER_REF_ON_NON_STICKER:${kind}`];
+  return readStickerRef(payload['ref']) === null ? ['STICKER_REF_MALFORMED'] : [];
+}
 
 /** Les quatre bornes, telles qu'elles voyagent — à plat, jamais imbriquées. */
 export const CROP_PAYLOAD_KEYS = ['cropX', 'cropY', 'cropW', 'cropH'] as const;

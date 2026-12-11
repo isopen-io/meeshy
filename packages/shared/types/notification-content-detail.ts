@@ -28,7 +28,17 @@ export type NotificationContentDetail = {
     readonly memberCount: number | null;
   };
   readonly link?: { readonly url: string; readonly domain: string };
-  readonly sticker?: { readonly emoji: string | null };
+  readonly sticker?: {
+    readonly emoji: string | null;
+    /** Le genre de la référence d'un sticker par référence (#23142) ; absent pour un sticker hérité. */
+    readonly kind?: 'pack' | 'user' | 'emoji' | 'provider';
+    /**
+     * Ce que le sticker MONTRE, quand ce texte n'est pas de l'auteur (#14309) : l'`alt` du manifeste d'un
+     * pack, le glyphe d'un emoji, le titre d'un média de fournisseur. Jamais celui d'un sticker de
+     * bibliothèque, que son auteur a écrit.
+     */
+    readonly alt?: string;
+  };
   /** Référence de la vignette d'une VIDÉO, telle que la base la porte (clé de stockage ou URL). */
   readonly videoThumbnailUrl?: string;
   /** `authorId` de la story citée — dit au lecteur si c'est SA story. `null` sur instantané legacy. */
