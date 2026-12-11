@@ -292,6 +292,8 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
       config: {
         rateLimit: {
           ...STICKER_FILE_RATE,
+          hook: 'onRequest' as const,
+          skipOnError: false,
           keyGenerator: (request: FastifyRequest) => `stickers:file:ip:${request.ip}`,
           errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
         },
