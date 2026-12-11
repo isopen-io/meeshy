@@ -278,6 +278,15 @@ const ASYMETRIES: readonly {
       + '#20544, #20540.',
     events: ['location:blood-proximity'],
   },
+  {
+    absents: ['web', 'android'],
+    raison:
+      "`user:identity-updated` — un contour, un nom ou un avatar changé fait relire `/users/identities` aux "
+      + "liés (c7cfe2b31f, décision #23310). iOS le lit le premier (`19995c3697` : les rangées directes en cache "
+      + "prennent la nouvelle identité). Le web et Android ne le portent pas ENCORE : un retard suivi, pas une "
+      + 'décision — #23311 (web) et #23312 (Android).',
+    events: ['user:identity-updated'],
+  },
 ];
 
 const contract = readContractPayloads();
