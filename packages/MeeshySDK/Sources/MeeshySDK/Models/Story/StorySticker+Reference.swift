@@ -25,13 +25,26 @@ extension StorySticker {
     }
 
     /// Le repli écrit à la pose : le glyphe d'un emoji, le repli générique d'un média de fournisseur (qui n'a pas
-    /// d'`alt` à projeter), RIEN pour un item de pack ou de bibliothèque, dont la passerelle projette l'`alt`.
+    /// d'`alt` à projeter), RIEN pour un item de pack ou de bibliothèque dont la passerelle projette l'`alt`. Un
+    /// `alt` que la passerelle ne projette pas (vide, ou plus long que `projectedAltMaxLength`) garde le repli
+    /// générique : sans lui, un lecteur qui ne lit pas `ref` perdrait le sticker.
     public static func fallbackEmoji(for reference: StickerReference) -> String {
         switch reference {
         case .emoji(let emoji): emoji.glyph.isEmpty ? imageFallbackEmoji : emoji.glyph
         case .provider: imageFallbackEmoji
-        case .pack, .user: ""
+        case .pack(let pack): projectsAlt(pack.alt) ? "" : imageFallbackEmoji
+        case .user(let user): projectsAlt(user.alt) ? "" : imageFallbackEmoji
         }
+    }
+
+    /// La borne de `legacyEmojiOf` (`services/gateway/src/services/stickers/messageSticker.ts`), en unités UTF-16.
+    public static let projectedAltMaxLength = 16
+
+    /// La passerelle projette-t-elle cet `alt` en repli ? La loi de `legacyEmojiOf` : rogné, non vide, au plus
+    /// `projectedAltMaxLength` unités UTF-16.
+    public static func projectsAlt(_ alt: String) -> Bool {
+        let trimmed = alt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && trimmed.utf16.count <= projectedAltMaxLength
     }
 
     /// La passerelle projette-t-elle le repli de cette référence ? Oui pour un pack ou un sticker de bibliothèque.
