@@ -177,7 +177,7 @@ export function registerSendMessageRoute(
             pattern: '^cid_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
           },
           originalLanguage: { type: 'string', description: 'Language code (e.g., fr, en)', default: 'fr' },
-          messageType: { type: 'string', enum: ['text', 'image', 'file', 'audio', 'video'], default: 'text' },
+          messageType: { type: 'string', enum: ['text', 'image', 'file', 'audio', 'video', 'sticker'], default: 'text' },
           replyToId: { type: 'string', description: 'ID of message being replied to' },
           attachmentReplyTo: {
             type: 'object',

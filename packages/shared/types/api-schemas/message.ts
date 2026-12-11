@@ -158,8 +158,8 @@ export const messageSchema = {
     originalLanguage: { type: 'string', description: 'Original message language (ISO 639-1)' },
     messageType: {
       type: 'string',
-      enum: ['text', 'image', 'file', 'audio', 'video', 'location', 'system'],
-      description: 'Type of message'
+      enum: ['text', 'image', 'file', 'audio', 'video', 'location', 'system', 'sticker'],
+      description: 'Type of message — `sticker` : une référence de sticker, aucune pièce jointe (#23142)'
     },
     messageSource: {
       type: 'string',
