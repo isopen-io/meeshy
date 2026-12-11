@@ -3209,3 +3209,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 02 UTC : un arrêt de Bring n'est annoncé que s'il a sonné (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée. #19682, #18351 et #19419 attendent toujours une décision du porteur : lot
+  pris, #14469 (contre-audit du Bring, N4), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : un blocage posé pendant la phase d'envoi annonçait « Bring arrêté » (socket + push) pour un Bring qui
+  n'avait jamais sonné ; quand l'expéditeur bloquait, le bloqué apprenait ainsi qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : un ARBITRE unique `bring:rang:<id>` pris en `SETNX` — par l'expéditeur juste avant de
+  sonner, par le blocage ou la coupure de réception sinon. Le premier écrit décide : l'expéditeur qui perd se retire
+  sans sonner (décompte rendu), l'arrêt qui perd annonce l'arrêt d'un Bring qui a bien sonné. Un Bring d'avant le lot
+  (sans `arbitrated`) garde l'ancien comportement.
+- Audit adversarial : le premier jet (marque « a sonné » puis relecture de la paire) annonçait encore l'arrêt d'un
+  Bring muet dans un entrelacement, et son repli de panne était du code mort (`CacheStore` n'en lève pas). Refait en
+  arbitre. Suites : #23363 (lectures strictes pendant une coupure Redis, limite antérieure), #23364 (sous-lot client :
+  ignorer une sonnerie arrivée après son arrêt).
+- Témoins : `bring-stop-only-when-rung-14469.test.ts` (7), `bring-reception-cut.test.ts` ajusté (la clé d'arbitre
+  survit à sa fenêtre). Gates : Bring, relations, préférences (59 suites, 738 témoins) et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 ou #23364.

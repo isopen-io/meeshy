@@ -120,7 +120,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
     expect(w.emits.filter((e) => e.endsWith('|bring:ring'))).toEqual([]);
     expect(out).toMatchObject({ ok: false });
-    expect(w.cache.store.size).toBe(0);
+    expect([...w.cache.store.keys()]).toEqual([expect.stringMatching(/^bring:rang:/)]);
   });
 
   it('un index des expéditeurs injoignable ne laisse pas sonner : BRING_UNAVAILABLE, rien de posé', async () => {

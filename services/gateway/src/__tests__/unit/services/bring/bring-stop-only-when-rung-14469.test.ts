@@ -2,9 +2,9 @@
  * #14469 — un arrêt de Bring n'est annoncé que pour un Bring qui a SONNÉ. Un blocage (ou une
  * coupure de réception) posé pendant la phase d'envoi efface le Bring en silence : le bloqué
  * n'apprend pas qu'un Bring venait d'être tenté, et le destinataire ne reçoit aucun « Bring
- * arrêté » pour une sonnerie qu'il n'a jamais entendue. Et une sonnerie relit la pierre
- * tombale juste avant d'émettre : un effacement silencieux lu AVANT la marque de sonnerie
- * l'empêche de partir.
+ * arrêté » pour une sonnerie qu'il n'a jamais entendue. Entre la sonnerie et l'arrêt, un
+ * seul ARBITRE pris en SETNX : le premier écrit décide, si bien qu'aucun entrelacement ne
+ * fait sonner sans arrêt possible ni n'annonce l'arrêt d'un Bring muet.
  *
  * @jest-environment node
  */
@@ -26,27 +26,27 @@ const gate = (): Gate => {
 };
 const tick = () => new Promise((r) => setImmediate(r));
 
-const memCache = (hooks: { readonly beforeSet?: (key: string) => Promise<void> } = {}) => {
+const memCache = (hooks: { readonly beforeSetnx?: (key: string) => Promise<void> } = {}) => {
   const m = new Map<string, string>();
   return {
     store: m,
     get: async (k: string) => m.get(k) ?? null,
-    set: async (k: string, v: string) => { await hooks.beforeSet?.(k); m.set(k, v); },
-    setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
+    set: async (k: string, v: string) => { m.set(k, v); },
+    setnx: async (k: string, v: string) => { await hooks.beforeSetnx?.(k); if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
   };
 };
 
 function scene(options: {
   readonly consume?: BringDeps['quota']['consume'];
-  readonly beforeSet?: (key: string) => Promise<void>;
+  readonly beforeSetnx?: (key: string) => Promise<void>;
   readonly receives?: { value: boolean };
 } = {}) {
   const blocked = { at: null as Date | null };
   const emits: string[] = [];
   const pushes: string[] = [];
   const released: string[] = [];
-  const cache = memCache({ beforeSet: options.beforeSet });
+  const cache = memCache({ beforeSetnx: options.beforeSetnx });
   const receives = options.receives ?? { value: true };
   const deps: BringDeps = {
     prisma: {
@@ -92,7 +92,7 @@ describe('#14469 — un arrêt n’est notifié que pour un Bring qui a sonné',
     expect(stops(s.emits)).toEqual([]);
     expect(s.pushes).toEqual([]);
     expect(s.released).toHaveLength(1);
-    expect(s.cache.store.size).toBe(0);
+    expect([...s.cache.store.keys()]).toEqual([expect.stringMatching(/^bring:rang:/)]);
   });
 
   it('le destinataire bloque le Bring pendant l’envoi ⇒ rien n’est annoncé, à lui non plus', async () => {
@@ -121,12 +121,14 @@ describe('#14469 — un arrêt n’est notifié que pour un Bring qui a sonné',
     expect(s.cache.store.has(`bring:pair:${MOI}:${AUTRE}`)).toBe(false);
   });
 
-  it('pierre tombale : un effacement silencieux lu AVANT la marque de sonnerie empêche la sonnerie de partir', async () => {
+  it('arbitre : le blocage prend l’arbitre avant la sonnerie ⇒ rien ne sonne, rien n’est annoncé, décompte rendu', async () => {
     const marking = gate();
     const reached = gate();
+    const paused = { once: false };
     const s = scene({
-      beforeSet: async (key) => {
-        if (!key.startsWith('bring:rang:')) return;
+      beforeSetnx: async (key) => {
+        if (!key.startsWith('bring:rang:') || paused.once) return;
+        paused.once = true;
         reached.open();
         await marking.wait;
       },
@@ -134,8 +136,10 @@ describe('#14469 — un arrêt n’est notifié que pour un Bring qui a sonné',
     const sending = sendBring(s.deps, MOI, AUTRE);
     await reached.wait;
     s.blocked.at = new Date(NOW);
-    await stopBringsOnBlock(s.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+    const blocking = stopBringsOnBlock(s.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+    await tick();
     marking.open();
+    await blocking;
     const out = await sending;
 
     expect(out).toMatchObject({ ok: false });
@@ -143,6 +147,41 @@ describe('#14469 — un arrêt n’est notifié que pour un Bring qui a sonné',
     expect(stops(s.emits)).toEqual([]);
     expect(s.pushes).toEqual([]);
     expect(s.released).toHaveLength(1);
+  });
+
+  it('arbitre : la sonnerie a pris l’arbitre avant le blocage ⇒ elle part, et son arrêt est annoncé au destinataire qui l’a entendue et à celui qui bloque', async () => {
+    const ringing = gate();
+    const s = scene();
+    const io = s.deps.io as unknown as { to: (room: string) => { emit: (ev: string) => void } };
+    const deps: BringDeps = {
+      ...s.deps,
+      io: {
+        to: (room: string) => ({
+          emit: (ev: string) => {
+            io.to(room).emit(ev);
+            if (ev === 'bring:ring') ringing.open();
+          },
+        }),
+      } as never,
+    };
+    const sending = sendBring(deps, AUTRE, MOI);
+    await ringing.wait;
+    s.blocked.at = new Date(NOW);
+    await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
+    await sending;
+
+    expect(rings(s.emits)).toEqual([`user:${MOI}:bring:ring`]);
+    expect(stops(s.emits).sort()).toEqual([`user:${AUTRE}:bring:stopped`, `user:${MOI}:bring:stopped`].sort());
+  });
+
+  it('un Bring d’avant l’arbitre (sans marque) qui sonne au déploiement reste arrêté et annoncé au blocage', async () => {
+    const s = scene();
+    const legacy = { bringId: 'a'.repeat(24), fromUserId: MOI, toUserId: AUTRE, sentAt: NOW.toISOString(), expiresAt: NOW.toISOString(), quotaKey: 'k', perDay: 3 };
+    s.cache.store.set(`bring:pair:${MOI}:${AUTRE}`, JSON.stringify(legacy));
+    s.cache.store.set(`bring:${legacy.bringId}`, JSON.stringify(legacy));
+    await stopBringsOnBlock(s.deps, { blockerId: AUTRE, blockedId: MOI, scope: 'bring' });
+
+    expect(stops(s.emits)).toEqual([`user:${AUTRE}:bring:stopped`]);
   });
 
   it('couper « Recevoir des Bring » pendant l’envoi efface en silence : aucun arrêt sur les appareils du destinataire', async () => {

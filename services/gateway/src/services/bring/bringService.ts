@@ -117,13 +117,22 @@ type BringState = {
   readonly expiresAt: string;
   readonly quotaKey: string;
   readonly perDay: number | null;
+  /** Posé par tout envoi qui passe par l'arbitre ; absent ⇒ un Bring d'avant #14469, dont l'arrêt s'annonce toujours. */
+  readonly arbitrated?: true;
 };
 
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
-/** La marque « a sonné » (#14469) : posée juste avant la sonnerie, seule preuve qu'un arrêt a quelque chose à annoncer. */
+/**
+ * L'ARBITRE de la sonnerie (#14469) : une seule clé, prise en `SETNX` par le premier des
+ * deux — l'expéditeur juste avant de sonner (`RANG`), celui qui bloque ou coupe sa
+ * réception (`SILENCED`). Le premier écrit décide : un expéditeur qui perd se retire sans
+ * sonner, un arrêt qui perd annonce l'arrêt d'un Bring qui a bien sonné.
+ */
 const rangKey = (bringId: string) => `bring:rang:${bringId}`;
+const RANG = 'rang';
+const SILENCED = 'silenced';
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -322,9 +331,8 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. poser la marque « a sonné », PUIS relire l'index de paire (la pierre tombale,
- *    #14469) : un arrêt qui a lu l'absence de marque a effacé l'index avant, donc la
- *    relecture le voit et rien ne sonne ;
+ * 6. prendre l'arbitre de la sonnerie (#14469) : un blocage ou une coupure qui l'a
+ *    pris avant a effacé le Bring en silence, et rien ne sonne ;
  * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
@@ -341,6 +349,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     expiresAt: new Date(now.getTime() + BRING_RING_WINDOW_MS).toISOString(),
     quotaKey: quotaKeyOf(fromUserId, toUserId, day),
     perDay: judged.perDay,
+    arbitrated: true,
   };
 
   if (!(await deps.cache.setnx(pairKey(fromUserId, toUserId), JSON.stringify(state), WINDOW_SECONDS))) {
@@ -374,14 +383,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return still;
   }
 
-  try {
-    await deps.cache.set(rangKey(state.bringId), '1', WINDOW_SECONDS);
-  } catch {
-    await withdraw(deps, state, true).catch(() => undefined);
-    return UNAVAILABLE;
-  }
-  if ((await inFlight(deps, fromUserId, toUserId))?.bringId !== state.bringId) {
-    await deps.cache.del(rangKey(state.bringId));
+  if (!(await deps.cache.setnx(rangKey(state.bringId), RANG, WINDOW_SECONDS))) {
     await withdraw(deps, state, true);
     return NOT_FOUND;
   }
@@ -414,20 +416,6 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
 }
 
 /**
- * A-t-il sonné ? Lu APRÈS l'effacement de l'index de paire : une sonnerie qui pose sa
- * marque plus tard relit l'index, le trouve vide, et ne part pas. Une lecture en panne
- * compte comme « a sonné » — annoncer un arrêt de trop vaut mieux qu'une sonnerie
- * laissée sans arrêt.
- */
-async function rang(deps: BringDeps, bringId: string): Promise<boolean> {
-  try {
-    return (await deps.cache.get(rangKey(bringId))) !== null;
-  } catch {
-    return true;
-  }
-}
-
-/**
  * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE (ou qui
  * coupe sa réception) — le bloqué n'est jamais prévenu, et un Bring encore en phase
  * d'envoi s'efface en SILENCE (#14469) : sans sonnerie, rien à arrêter chez personne.
@@ -437,7 +425,7 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
-  if (audience !== 'both' && !(await rang(deps, state.bringId))) return;
+  if (audience !== 'both' && state.arbitrated && (await deps.cache.setnx(rangKey(state.bringId), SILENCED, WINDOW_SECONDS))) return;
   await deps.cache.del(rangKey(state.bringId));
 
   const stopped: BringStoppedEventData = {
