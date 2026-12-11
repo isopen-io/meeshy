@@ -21,7 +21,7 @@ final class StickerPackShelfTests: XCTestCase {
     /// Chaque distribution de Mee appartient à SON pack intégré : retirer le pack la retire de la vue.
     func test_eachCast_belongsToItsBuiltinPack_andBack() {
         for cast in [MeeSticker.Character.mee, .meo, .duo] {
-            XCTAssertEqual(MeeStickerCatalog.cast(forPackSlug: StickerPickerView.builtinSlug(of: cast)), cast)
+            XCTAssertEqual(MeeStickerCatalog.cast(forPackSlug: MeeStickerCatalog.packSlug(of: cast)), cast)
         }
         XCTAssertNil(MeeStickerCatalog.cast(forPackSlug: "chats"))
     }

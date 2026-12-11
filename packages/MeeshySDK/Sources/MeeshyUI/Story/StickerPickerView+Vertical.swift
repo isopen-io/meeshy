@@ -21,7 +21,7 @@ extension StickerPickerView {
     func usageSections(_ entrees: [StickerUsageEntry],
                        vide: StickerFlatChip) -> some View {
         let entrees = StickerUsageEntry.drawnBySheet(entrees, hasMee: meeStickerPick != nil,
-                                                    hasCatalogue: catalogueShelf != nil)
+                                                    hasCatalogue: catalogueShelf != nil, drawsRef: { revisionShelf?.draws($0) ?? false })
         if entrees.isEmpty {
             emptyState(symbole: vide.symbolName, texte: Self.emptyLabel(for: vide))
         } else {
@@ -95,6 +95,7 @@ extension StickerPickerView {
                 return MeeStickerCatalog.sticker(for: entree).map(StickerShelfItem.mee)
             case .catalogue:
                 return catalogueShelf?.entries.first { $0.templateId == entree.value }.map(StickerShelfItem.catalogue)
+            case .ref: return revisionShelf?.shelf.item(identity: entree.value).map(StickerShelfItem.packRef)
             case .emoji, .template, .library:
                 return nil
             }

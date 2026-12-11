@@ -64,6 +64,7 @@ extension StickerPickerView {
             .stickerFavoriteMenu(.library(libraryItem), usage: usage)
             .accessibilityLabel(String(localized: "story.sticker.library.a11y",
                                        defaultValue: "Autocollant de votre bibliothèque", bundle: .module))
+        case .packRef(let shelfItem): if let revisionShelf { StickerPackRefCell(item: shelfItem, shelf: revisionShelf, usage: usage) }
         }
     }
 

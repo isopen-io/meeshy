@@ -36,6 +36,10 @@ struct StickerSheetDestination {
     /// cet appareil a VUE chiffrée, dont le serveur ne doit voir aucun clair.
     var mayKeepInServerLibrary: @MainActor () async -> Bool = { false }
     let onChoice: (StickerSheetChoice) -> Void
+    /// Ce que devient un sticker choisi PAR SA RÉFÉRENCE (#23147). Une destination qui la sait envoyer la donne ;
+    /// tant qu'elle est `nil`, la feuille garde ses sources d'hier et les favoris ne migrent pas — un favori
+    /// traduit en référence ne se dessinerait nulle part.
+    var onReference: ((StickerReference) -> Void)? = nil
 
     /// Le pack à aller chercher pour compléter la moitié qui attend (#23049). Une destination qui ne mène pas
     /// à la vitrine n'annonce rien : la ligne serait une porte sur rien.
@@ -89,16 +93,29 @@ struct MeeshyStickerSheet: View {
     @StateObject private var packFiche = PackShowcaseModel()
     /// La puce GIF : servie quand `/integrations` a donné une clé KLIPY à iOS (#22998).
     @ObservedObject var klipy: KlipyAvailability
+    /// Les packs installés, par référence (#23147), cache d'abord.
+    @ObservedObject var installedShelf: InstalledStickerShelfStore
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
          presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared,
-         catalogue: ComposerStickerCatalogue = .shared, klipy: KlipyAvailability = .shared) {
+         catalogue: ComposerStickerCatalogue = .shared, klipy: KlipyAvailability = .shared,
+         installedShelf: InstalledStickerShelfStore = .shared) {
         self.destination = destination
         self.accentColor = accentColor
         self.presentation = presentation
         self.packs = packs
         self.catalogue = catalogue
         self.klipy = klipy
+        self.installedShelf = installedShelf
+    }
+
+    /// Les packs installés servis à la vue, là où la destination sait envoyer une référence et qu'au moins un
+    /// pack est sur l'étagère ; sinon `nil`, et la feuille garde ses sources d'hier.
+    private var revisionShelf: StickerRevisionShelf? {
+        guard let onReference = destination.onReference, let shelf = installedShelf.shelf, !shelf.packs.isEmpty
+        else { return nil }
+        return StickerRevisionShelf(shelf: shelf, prism: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                                    labels: .app, onPick: onReference)
     }
 
     var body: some View {
@@ -130,11 +147,13 @@ struct MeeshyStickerSheet: View {
                     erased(.catalogueCell(entry, title: source.title(of: entry), slots: slots, side: side))
                 }
             })
+            .stickerRevisionShelfProvided(revisionShelf)
             .stickerGifShelfProvided(klipy.client.map { client in
                 KlipyAvailability.shelf(client: client) { choose(.gif($0)) }
             })
-            .stickerFlatHostProvided(panelHost ?? Self.host(draft: draft, catalogue: catalogue.source,
-                                                             accent: Color(hex: accentColor)))
+            .stickerFlatHostProvided(panelHost ?? revisionShelf.map {
+                Self.host(draft: draft, installed: $0.shelf, accent: Color(hex: accentColor))
+            } ?? Self.host(draft: draft, catalogue: catalogue.source, accent: Color(hex: accentColor)))
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
             // puce n'est pas rendue. La même carte pose la destination de « Distance de » (#23188).
             .storyLocationPickerProvided(accentColor: accentColor)
@@ -153,6 +172,13 @@ struct MeeshyStickerSheet: View {
             .task { await packs.loadInstalled() }
             .task { await catalogue.refresh() }
             .task { await klipy.refresh() }
+            // Les packs installés, puis la migration UNIQUE des favoris hérités — seulement là où une référence
+            // se choisit et se dessine.
+            .task(id: destination.onReference != nil) {
+                guard destination.onReference != nil else { return }
+                await installedShelf.refresh()
+                if installedShelf.shelf?.packs.isEmpty == false { await installedShelf.migrateUsage() }
+            }
             // Le nom du pack vient de la Boutique, cache d'abord : elle n'est relue que s'il y a un pack à nommer.
             .task(id: missingPack) {
                 if missingPack != nil { await packs.loadCatalogue() }
@@ -175,6 +201,20 @@ struct MeeshyStickerSheet: View {
                                                        moment: moment)
         return StickerFlatHost(suggested: suggested?.items.map(\.shelfItem) ?? [], suggestedWord: suggested?.word,
                                suggestedFromText: suggested?.fromText == true, draft: draft, accent: accent)
+    }
+
+    /// « Suggérés » nourri par les packs installés (#23147) : ce que le message en cours appelle, par les mêmes
+    /// lois de sens ; sans texte qui appelle, le moment.
+    static func host(draft: String, installed: StickerInstalledShelf, accent: Color,
+                     moment: StickerMomentReading = ComposerStickerShelf.momentNow()) -> StickerFlatHost {
+        let reading = ComposerTextReading(text: draft)
+        let fromText = reading.isBlank ? [] : installed.suggestions(for: reading.text,
+                                                                     limit: ComposerStickerShelf.catalogueSuggestionLimit)
+        let items = fromText.isEmpty
+            ? Array(installed.momentary(moment).prefix(ComposerStickerShelf.catalogueSuggestionLimit))
+            : fromText
+        return StickerFlatHost(suggested: items.map(StickerShelfItem.packRef), suggestedWord: nil,
+                               suggestedFromText: !fromText.isEmpty, draft: draft, accent: accent)
     }
 
     private func packName(_ slug: String) -> String? {

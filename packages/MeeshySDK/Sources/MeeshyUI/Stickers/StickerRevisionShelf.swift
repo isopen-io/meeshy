@@ -1,0 +1,67 @@
+import SwiftUI
+import MeeshySDK
+
+// MARK: - Les packs installés que l'hôte sert à la feuille (#23147)
+
+/// **Ce que l'app injecte pour que la feuille se nourrisse des packs INSTALLÉS** : l'étagère des versions
+/// installées (`StickerInstalledShelf`), le prisme du lecteur et les libellés que `StickerRefView` dit, et ce que
+/// fait un sticker choisi — l'hôte le reçoit PAR SA RÉFÉRENCE.
+///
+/// Injectée, elle REMPLACE ce que la feuille lisait du catalogue intégré et du catalogue d'hier (Mee, catalogue
+/// Meeshy, packs de tiers) : un pack retiré quitte l'étagère, et rien ne se range deux fois. Sans injection, la
+/// feuille garde ses sources d'hier (loi 4) : l'hôte ne la sert que là où il sait envoyer une référence.
+public struct StickerRevisionShelf {
+    public let shelf: StickerInstalledShelf
+    public let prism: [String]
+    public let labels: StickerRefLabels
+    public let onPick: (StickerReference) -> Void
+
+    public init(shelf: StickerInstalledShelf, prism: [String], labels: StickerRefLabels,
+                onPick: @escaping (StickerReference) -> Void) {
+        self.shelf = shelf
+        self.prism = prism
+        self.labels = labels
+        self.onPick = onPick
+    }
+
+    /// Les cases de l'étagère, dans son ordre : Mee et Meo, puis les autres packs, puis les gabarits.
+    public var items: [StickerShelfItem] {
+        (shelf.meeshyCharacterPacks + shelf.otherPacks + (shelf.templates.map { [$0] } ?? []))
+            .flatMap(\.items).map(StickerShelfItem.packRef)
+    }
+
+    /// Un favori ou un récent par référence se dessine-t-il ici ? Sans cible (pack retiré), il est ignoré.
+    public func draws(_ identity: String) -> Bool {
+        shelf.item(identity: identity) != nil
+    }
+
+    /// Les humeurs présentes, dans l'ordre de la loi.
+    public var moodOrder: [String] { shelf.index.moods }
+
+    /// Le libellé d'une humeur dans la langue du lecteur.
+    public func moodTitle(_ mood: String) -> String? {
+        prism.lazy.compactMap { shelf.index.document(for: $0)?.moods[mood]?.label }.first
+    }
+
+    /// Les cases que la requête appelle par le sens (`StickerShelfItem.id`).
+    public func hits(for query: String) -> Set<String> {
+        Set(shelf.hits(for: query).compactMap { shelf.item(identity: $0) }.map { StickerShelfItem.packRef($0).id })
+    }
+}
+
+public struct StickerRevisionShelfKey: EnvironmentKey {
+    public static let defaultValue: StickerRevisionShelf? = nil
+}
+
+extension EnvironmentValues {
+    public var stickerRevisionShelf: StickerRevisionShelf? {
+        get { self[StickerRevisionShelfKey.self] }
+        set { self[StickerRevisionShelfKey.self] = newValue }
+    }
+}
+
+extension View {
+    public func stickerRevisionShelfProvided(_ shelf: StickerRevisionShelf?) -> some View {
+        environment(\.stickerRevisionShelf, shelf)
+    }
+}
