@@ -3998,3 +3998,26 @@ socket jusqu'au client.
 1. **#23376** (Android, P1, vie privée) : un témoin `CallViewModelLateJoinAckTest.kt`, jumeau de `CallViewModelLateInitiateAckTest.kt`. Le correctif réutilise la génération de #22195. La preuve passe par `android.yml`.
 2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393, #22400.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 120 — 2026-12-11
+
+- **Base** : `origin/dev` @ `36077dd55`, puis `d83707cc8` fusionnée dans la branche avant la PR. `dev-verte` rendait ROUGE au démarrage (run 48821228902 : gardes `rate-limit-key-route-config-sweep`, `tsc-never-loaded-tests-ratchet`, `socket-event-platform-parity-gate`, `swift-socket-payload-shape-gate`), hors périmètre appels, et déjà réparé sur la tête (rejoué localement : vert).
+- **Branche** : `claude/determined-volta-c120`.
+- **Priorité 1, #23394 (#22438, web)** : `dev` @ `36077dd55` fusionnée dans la branche (tête `b6506126b`). Rejoué : `bun test src/lib/calls src/components/call-` = 3656 pass, 0 fail ; `tsc --noEmit` = 0. Run `ci.yml` 48871280216 : 26 jobs sur 26 verts. Fusionnée par le porteur (`3783e91d9`), #22438 fermée. L'auto-merge est refusé par le dépôt (HTTP 422).
+- **Lot #23376 (Android)** : raccrocher ou refuser pendant l'attente de l'accusé de `call:join` n'ouvre plus ni micro ni connexion pair à pair, et la fin due part une fois, après l'accusé. `CallViewModel.kt` seulement (1021 lignes) ; aucune charge ni nom d'événement ne change.
+  - `joinInFlight` (`CallJoinFlight(callId, generation)`) est posé par `accept()`. `hangUp()`/`decline()` passent par `endOnWire` : pendant l'attente, la fin est retenue avec sa raison.
+  - `settleLateJoin` : un accusé tardif (fin due, génération périmée ou appel inactif) n'appelle ni `startIncoming`, ni `emitToggleVideo`, ni `applyAnswerMuted`, ni le TURN. La fin due part une fois, sauf si le même appel a été rejoint depuis, ou si la passerelle prouve l'appel fini (`CALL_ENDED`, `CALL_NOT_FOUND`, `CALL_NOT_ACTIVE`).
+  - `onCleared` solde la fin due (`settleClearedJoin`).
+- **Tests** (seul compilateur : `android.yml`) :
+  - Rouge 1 `ff970e1b6`, run 48871340928 : `1629 tests completed, 6 failed`, tous dans `CallViewModelLateJoinAckTest`. Vert `11882b1f2`, run 48871268715.
+  - QA (`qa-regression`) : **favorable avec réserves**. 16 mutations, 5 survivantes tuées par `CallViewModelLateJoinRejoinTest` (`73f553b33`, run 48877414765 vert ; chaque mutant rougit son seul témoin, runs 48877418805 à 48877435485).
+  - Réserves R1 (un refus « codé » quelconque perdait le raccroché) et R2 (`onCleared` pendant l'attente perdait la fin due), deux régressions par rapport à avant le lot : corrigées. Rouge 2 `e3e8ae810`, run 48886337315 : `1637 tests completed, 2 failed`, exactement les deux nouveaux témoins. Vert `1e8151814`, run 48886390748.
+- **Suivis ouverts** : **#23429** (web : même règle trop large que R1 dans `engine.ts`/`join-flights.ts`).
+- **Limites** : un refus après décroché laisse l'automate local en `Connecting` jusqu'au `call:ended` de la passerelle (préexistant). Un appel re-sonné pendant l'attente absorbe la fin due du premier tant qu'il est actif (sans perte définitive). `CallViewModel.kt` dépasse 1000 lignes : la prochaine évolution commence par une extraction.
+- **Ménage à faire à la main** (suppression refusée par le proxy, 403) : branches distantes `claude/determined-volta-c120-temoin-rouge`, `claude/determined-volta-c120-rouge-r1r2`, `qa/23376-mut-{m2,m7,m8,m5,m11}`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 120 n'est pas fusionnée : refusionner `dev`, relancer `android.yml` et fusionner au vert.
+1. **#23429** (web, R1), puis **#23377** (iOS, parité de #22196).
+2. **#22437**, **#23393**, #22400, #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
