@@ -82,7 +82,8 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  /** `getStrict` / `setStrict` : la marque « a sonné » (#14469) ne retombe jamais sur la mémoire d'un seul processus. */
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'del'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -122,6 +123,8 @@ type BringState = {
 const WINDOW_SECONDS = Math.ceil(BRING_RING_WINDOW_MS / 1000);
 const stateKey = (bringId: string) => `bring:${bringId}`;
 const pairKey = (fromUserId: string, toUserId: string) => `bring:pair:${fromUserId}:${toUserId}`;
+/** La marque « a sonné » (#14469) : posée APRÈS le rejugement, juste avant la sonnerie ; sans elle, un arrêt reste muet. */
+const rangKey = (bringId: string) => `bring:rang:${bringId}`;
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
@@ -304,6 +307,7 @@ async function sameBring(deps: BringDeps, state: BringState): Promise<BringOutco
 /** Efface un Bring qui n'a pas sonné — index de paire (s'il est encore le sien) et état — et rend son décompte. */
 async function withdraw(deps: BringDeps, state: BringState, counted: boolean): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
+  await deps.cache.del(rangKey(state.bringId));
   if (parseState(await deps.cache.get(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
@@ -320,7 +324,10 @@ async function withdraw(deps: BringDeps, state: BringState, counted: boolean): P
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
  *    a pu manquer ou effacer — empêche la sonnerie, et le décompte est rendu ;
- * 6. sonner : socket puis push.
+ * 6. MARQUER « a sonné », puis relire l'index de paire — la pierre tombale qu'un arrêt
+ *    pose en l'effaçant : un arrêt qui lit la marque absente reste muet (#14469), et
+ *    celui qui la lit présente sait qu'une sonnerie a pu partir ;
+ * 7. sonner : socket puis push.
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
@@ -364,10 +371,19 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   }
 
   const still = await judge(deps, fromUserId, toUserId);
-  const live = (await inFlight(deps, fromUserId, toUserId))?.bringId === state.bringId;
-  if (still.ok === false || !live) {
+  if (still.ok === false) {
     await withdraw(deps, state, true);
-    return still.ok === false ? still : NOT_FOUND;
+    return still;
+  }
+  try {
+    await deps.cache.setStrict(rangKey(state.bringId), '1', WINDOW_SECONDS);
+  } catch (error) {
+    await withdraw(deps, state, true).catch(() => undefined);
+    throw error;
+  }
+  if ((await inFlight(deps, fromUserId, toUserId))?.bringId !== state.bringId) {
+    await withdraw(deps, state, true);
+    return NOT_FOUND;
   }
 
   const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
@@ -397,12 +413,33 @@ async function stopLanguage(deps: BringDeps, userId: string): Promise<string | u
   }
 }
 
-/** `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué n'est jamais prévenu. */
+/**
+ * A-t-il pu sonner ? Lu sur Redis seul, et dans le doute OUI (#14469) : une paire restée
+ * en place (effacement en panne) ou une marque illisible notifient l'arrêt — une sonnerie
+ * partie ne continue jamais faute d'arrêt ; le silence n'est sûr que s'il est PROUVÉ.
+ */
+async function mayHaveRung(deps: BringDeps, state: BringState): Promise<boolean> {
+  try {
+    if (parseState(await deps.cache.getStrict(pairKey(state.fromUserId, state.toUserId)))?.bringId === state.bringId) return true;
+    return (await deps.cache.getStrict(rangKey(state.bringId))) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué
+ * n'est jamais prévenu, et un Bring qui n'a pas encore SONNÉ s'efface en silence (#14469) :
+ * l'index de paire est effacé AVANT de lire la marque, donc l'envoi en cours ne sonne plus.
+ */
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
+  const rang = audience === 'both' || (await mayHaveRung(deps, state));
+  await deps.cache.del(rangKey(state.bringId));
+  if (!rang) return;
 
   const stopped: BringStoppedEventData = {
     bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
