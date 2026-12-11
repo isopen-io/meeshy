@@ -13,12 +13,14 @@ import Foundation
 
 public enum StickersEndpoint: MeeshyEndpoint, Sendable {
     case byId(id: String)
+    case fileByToken(token: String)
     case resolve
     case root
 
     public var path: String {
         switch self {
         case .byId(let id): return "/api/v1/stickers/\(id)"
+        case .fileByToken(let token): return "/api/v1/stickers/file/\(token)"
         case .resolve: return "/api/v1/stickers/resolve"
         case .root: return "/api/v1/stickers"
         }

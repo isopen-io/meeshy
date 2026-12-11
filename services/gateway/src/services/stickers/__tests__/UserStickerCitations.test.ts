@@ -128,3 +128,26 @@ describe('UserStickerCitations.record', () => {
     expect(rows).toHaveLength(1);
   });
 });
+
+describe('UserStickerCitations.readersOf', () => {
+  it('rend ce qui cite une ligne, rangé par famille, la plus récente d’abord', async () => {
+    const { service } = citations();
+    await service.record({ stickerId: PUBLIC_ID, subject: message });
+    await service.record({ stickerId: PUBLIC_ID, subject: { kind: 'comment', postId: POST, commentId: COMMENT } });
+    await service.record({ stickerId: PUBLIC_ID, subject: { kind: 'post', postId: POST } });
+
+    const read = await service.readersOf('65f0c0ffee00000000000aa1');
+
+    expect(read.messages).toEqual([{ conversationId: CONVERSATION, messageId: MESSAGE }]);
+    expect(read.posts).toEqual(expect.arrayContaining([{ postId: POST, commentId: COMMENT }, { postId: POST, commentId: null }]));
+    expect(read.posts).toHaveLength(2);
+  });
+
+  it('ne rend rien d’une autre ligne, ni d’un identifiant malformé', async () => {
+    const { service } = citations();
+    await service.record({ stickerId: PUBLIC_ID, subject: message });
+
+    expect(await service.readersOf('65f0c0ffee00000000000aa2')).toEqual({ messages: [], posts: [] });
+    expect(await service.readersOf(PUBLIC_ID)).toEqual({ messages: [], posts: [] });
+  });
+});

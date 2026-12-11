@@ -199,8 +199,10 @@ class RouteManifestRatchetTest {
          * 188 : plus `POST /relations/:userId/location/ask`, `POST /relations/location/asks/:askId/answer` et
          * `DELETE /relations/:userId/location/known` (#23175 : « Tu es où ? », servies par la passerelle et
          * appelées par iOS) ; #23305 les portera (#23299).
+         * 190 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
+         * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
          */
-        const val TO_PORT_CEILING = 188
+        const val TO_PORT_CEILING = 190
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

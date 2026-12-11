@@ -455,6 +455,7 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'GET', url: '/api/v1/attachments/file/*', why: 'noms de fichiers UUIDv4 non énumérables + garde anti path-traversal, CDN de fichiers publics par design' },
   { method: 'GET', url: '/api/attachments/file/*', why: 'même route, montage legacy sans /v1' },
   { method: 'GET', url: '/api/v1/attachments/signed/:token/*', why: "adresse SIGNÉE par lecteur (#9600) : l'autorisation EST le jeton — HMAC-SHA-256 sur la clé de stockage, la pièce, le participant lecteur et l'échéance, comparé en temps constant ; puis la pièce vivante et l'état du lecteur (membre actif, message vivant, échéance, vue unique non ouverte). Tout refus rend 404, jamais 401/403, pour ne rien révéler de l'existence du fichier." },
+  { method: 'GET', url: '/api/v1/stickers/file/:token', why: "adresse SIGNÉE, courte, d'un sticker de bibliothèque (#23143) : l'autorisation EST le jeton — HMAC-SHA-256 sur l'identifiant opaque, le lecteur et l'échéance, comparé en temps constant ; puis la loi de lecture rejouée pour CE lecteur (propriétaire, message ou publication qui le cite, retrait de modération). Tout refus rend 404, jamais 401/403, pour ne rien révéler de l'existence du sticker." },
 ];
 
 // ---------------------------------------------------------------------------

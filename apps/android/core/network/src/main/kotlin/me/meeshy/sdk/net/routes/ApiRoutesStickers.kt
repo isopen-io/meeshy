@@ -13,6 +13,7 @@ package me.meeshy.sdk.net.routes
 
 public object ApiRoutesStickers {
     public const val BY_ID: String = "stickers/{id}"
+    public const val FILE_BY_TOKEN: String = "stickers/file/{token}"
     public const val RESOLVE: String = "stickers/resolve"
     public const val ROOT: String = "stickers"
 }

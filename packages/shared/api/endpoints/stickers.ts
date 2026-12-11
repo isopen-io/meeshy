@@ -12,8 +12,11 @@
  * Les paramètres sont encodés ICI (encodeURIComponent) : passer la valeur brute.
  */
 
-/** DELETE /api/v1/stickers/:id */
+/** GET · DELETE /api/v1/stickers/:id */
 export const byId = (id: string): string => `/api/v1/stickers/${encodeURIComponent(id)}`;
+
+/** GET /api/v1/stickers/file/:token */
+export const fileByToken = (token: string): string => `/api/v1/stickers/file/${encodeURIComponent(token)}`;
 
 /** POST /api/v1/stickers/resolve */
 export const resolve = '/api/v1/stickers/resolve';

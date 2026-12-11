@@ -8,7 +8,12 @@
  *     facultatifs) range une source neuve, UNE fois : le portail des actifs la ramène en WebP de 512 sans
  *     métadonnée. 201 à la création, et quand la source revient après un retrait ; 200 quand elle était déjà
  *     rangée — rien n'est reconverti ni réécrit ;
- *   - `DELETE /stickers/:id` la retire de la bibliothèque, une suppression LOGIQUE (`StickerLibrary`).
+ *   - `DELETE /stickers/:id` la retire de la bibliothèque, une suppression LOGIQUE (`StickerLibrary`) ;
+ *   - `GET    /stickers/:id` remet à un lecteur AUTORISÉ — le propriétaire, le lecteur d'un message qui le
+ *     cite, l'audience d'une publication qui le cite — une adresse SIGNÉE, COURTE, liée à lui ; tout autre
+ *     appelant reçoit le 404 d'un identifiant inconnu (`UserStickerReader`, G3b) ;
+ *   - `GET    /stickers/file/:token` sert les octets de cette adresse, en rejouant la loi pour son lecteur,
+ *     `Cache-Control: private` borné par l'échéance. Sans jeton de session : une `<img>` n'en envoie pas.
  *
  * L'identifiant est OPAQUE (`publicId`), celui qu'une `UserStickerRef` cite. `/me/stickers` reste la route
  * des clients d'avant la référence ; ses schémas et sa lecture du multipart sont partagés ici.
@@ -25,10 +30,18 @@ import {
   isStickerPublicId,
   readStickerSourceKey,
 } from '@meeshy/shared/types/sticker-definition';
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import type { UnifiedAuthRequest } from '../middleware/auth';
 import { StickerLibrary, type AddStickerOutcome } from '../services/stickers/StickerLibrary';
 import { stickerLibraryAnnouncer } from '../services/stickers/stickerLibraryAnnounce';
 import { StickerImageConverterUnavailableError } from '../services/stickers/stickerImage';
+import { UserStickerCitations } from '../services/stickers/UserStickerCitations';
+import { UserStickerReader, type StickerFileReader } from '../services/stickers/UserStickerReader';
+import { mayReadUserSticker } from '../services/stickers/userStickerReadAccess';
+import type { StickerReader } from '../services/stickers/stickerFileSignature';
+import { readSigningKeys } from '../services/attachments/readerFileSignature';
+import { isAnonymousUser, type UnifiedAuthContext } from '../middleware/auth';
 import { logError } from '../utils/logger';
 import {
   sendBadRequest,
@@ -56,6 +69,12 @@ export const STICKER_UPLOAD_RATE = { max: 30, timeWindow: '10 minutes' } as cons
 
 /** Une résolution précède chaque envoi d'un sticker du clavier : une lecture d'index, généreuse, jamais illimitée. */
 export const STICKER_RESOLVE_RATE = { max: 300, timeWindow: '1 minute' } as const;
+
+/** Une remise d'adresse précède chaque affichage d'un sticker de bibliothèque : une lecture par bulle. */
+export const STICKER_READ_RATE = { max: 600, timeWindow: '1 minute' } as const;
+
+/** Les octets d'une adresse signée, sans compte : bornés par IP, SOUS le plafond global (300), car chaque requête rejoue la loi. */
+export const STICKER_FILE_RATE = { max: 240, timeWindow: '1 minute' } as const;
 
 const perAccount = (bucket: string, rate: { readonly max: number; readonly timeWindow: string }) => ({
   ...rate,
@@ -122,7 +141,53 @@ const REGISTERED_USER_REQUIRED = { code: 'REGISTERED_USER_REQUIRED' } as const;
 
 export type StickersRoutesOptions = {
   readonly library?: StickerLibrary;
+  readonly reader?: UserStickerReader;
 };
+
+const grantedResponseSchema = {
+  type: 'object',
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'object',
+      required: ['id', 'url', 'expiresAt', 'mimeType', 'width', 'height', 'animated'],
+      properties: {
+        id: { type: 'string', description: 'L’identifiant opaque' },
+        url: { type: 'string', description: 'L’adresse signée, courte, liée à CE lecteur ; elle change par pas de 5 minutes — un client garde les octets sous la clé `id`, jamais sous l’adresse' },
+        expiresAt: { type: 'string', format: 'date-time' },
+        mimeType: { type: 'string' },
+        width: { type: 'integer' },
+        height: { type: 'integer' },
+        animated: { type: 'boolean' },
+      },
+    },
+  },
+} as const;
+
+const tokenParamsJsonSchema = {
+  type: 'object',
+  required: ['token'],
+  properties: { token: { type: 'string', maxLength: 100 } },
+} as const;
+
+/** Le lecteur de l'appel : un compte inscrit, ou un invité de lien par sa participation. */
+function stickerReaderOf(request: FastifyRequest): StickerReader | null {
+  const authContext: UnifiedAuthContext | undefined = (request as UnifiedAuthRequest).authContext;
+  if (!authContext?.isAuthenticated) return null;
+  if (isAnonymousUser(authContext)) return authContext.participantId ? { kind: 'participant', participantId: authContext.participantId } : null;
+  const userId = stickerOwnerId(request);
+  return userId ? { kind: 'user', userId } : null;
+}
+
+/** Le disque des stickers, sans jamais sortir de sa racine : un chemin de base qui s'en échappe ne se lit pas. */
+export function diskStickerFileReader(basePath: string): StickerFileReader {
+  const root = path.resolve(basePath);
+  return async (relativePath) => {
+    const resolved = path.resolve(root, relativePath);
+    if (!resolved.startsWith(`${root}${path.sep}`)) return null;
+    return fs.readFile(resolved).catch(() => null);
+  };
+}
 
 type ResolveRequest = FastifyRequest<{ Body: { sourceKey?: unknown } }>;
 type PublicIdRequest = FastifyRequest<{ Params: { id: string } }>;
@@ -155,6 +220,102 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
       files: diskStickerFileStore(process.env.UPLOAD_PATH || '/app/uploads'),
       announce: stickerLibraryAnnouncer(fastify),
     });
+
+  const reader =
+    options.reader ??
+    new UserStickerReader({
+      prisma: fastify.prisma,
+      law: (input) => mayReadUserSticker(fastify.prisma, new UserStickerCitations({ prisma: fastify.prisma }), input),
+      keys: () => readSigningKeys(),
+      readFile: diskStickerFileReader(process.env.UPLOAD_PATH || '/app/uploads'),
+    });
+
+  fastify.get(
+    '/file/:token',
+    {
+      config: {
+        rateLimit: {
+          ...STICKER_FILE_RATE,
+          keyGenerator: (request: FastifyRequest) => `stickers:file:ip:${request.ip}`,
+          errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
+        },
+      },
+      schema: {
+        description:
+          'Les octets d’un sticker de bibliothèque par son adresse SIGNÉE (#23143) — le jeton lie le sticker, son lecteur et une ' +
+          'échéance courte ; la loi de lecture est rejouée à chaque requête. `Cache-Control: private`. Tout refus est un 404.',
+        tags: ['stickers'],
+        summary: 'Get a library sticker file by signed address',
+        params: tokenParamsJsonSchema,
+        response: {
+          200: { description: 'Les octets du sticker : image/webp, ou png / gif pour une ligne d’avant #23143', type: 'string', format: 'binary' },
+          404: errorResponseSchema,
+          429: errorResponseSchema,
+          500: errorResponseSchema,
+        },
+      },
+    },
+    async (request: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) => {
+      try {
+        const opening = await reader.open(request.params.token, new Date());
+        if (opening.kind !== 'serve') return sendNotFound(reply, 'Sticker not found', { code: STICKER_ERROR_CODES.NOT_FOUND });
+        return reply
+          .header('Cache-Control', `private, max-age=${opening.maxAgeSeconds}`)
+          .header('X-Content-Type-Options', 'nosniff')
+          .type(opening.mimeType)
+          .send(opening.bytes);
+      } catch (error) {
+        logError(fastify.log, '[GET /stickers/file/:token]', error);
+        return sendInternalError(reply, 'Error reading sticker');
+      }
+    },
+  );
+
+  fastify.get(
+    '/:id',
+    {
+      onRequest: [fastify.authenticate],
+      config: { rateLimit: perAccount('read', STICKER_READ_RATE) },
+      schema: {
+        description:
+          'Un sticker de bibliothèque, désigné par son identifiant opaque (#23143) — servi à son propriétaire, au lecteur d’un ' +
+          'message qui le cite (règle des pièces jointes) et à l’audience d’une publication qui le cite ; à tout autre, le même ' +
+          '404 qu’un inconnu. Rend une adresse SIGNÉE, courte, liée à l’appelant, jamais publique. Un sticker retiré par la ' +
+          'modération n’est servi à personne.',
+        tags: ['stickers'],
+        summary: 'Read a library sticker',
+        params: publicIdParamsJsonSchema,
+        response: {
+          200: grantedResponseSchema,
+          400: errorResponseSchema,
+          401: errorResponseSchema,
+          404: errorResponseSchema,
+          429: errorResponseSchema,
+          500: errorResponseSchema,
+          503: errorResponseSchema,
+        },
+      },
+    },
+    async (request: PublicIdRequest, reply: FastifyReply) => {
+      const who = stickerReaderOf(request);
+      if (!who) return sendNotFound(reply, 'Sticker not found', { code: STICKER_ERROR_CODES.NOT_FOUND });
+      const { id } = request.params;
+      if (!isStickerPublicId(id)) return sendBadRequest(reply, 'Invalid sticker id', { code: 'VALIDATION_ERROR' });
+      try {
+        const granted = await reader.grant(id, who, new Date());
+        reply.header('Cache-Control', 'private, no-store');
+        if (granted.kind === 'not-found') return sendNotFound(reply, 'Sticker not found', { code: STICKER_ERROR_CODES.NOT_FOUND });
+        if (granted.kind === 'signing-unavailable') {
+          return sendError(reply, 503, 'Sticker reading is unavailable', { code: STICKER_ERROR_CODES.SIGNING_UNAVAILABLE });
+        }
+        const { kind: _kind, expiresAt, ...served } = granted;
+        return sendSuccess(reply, { ...served, expiresAt: expiresAt.toISOString() });
+      } catch (error) {
+        logError(fastify.log, '[GET /stickers/:id]', error);
+        return sendInternalError(reply, 'Error reading sticker');
+      }
+    },
+  );
 
   fastify.post(
     '/resolve',

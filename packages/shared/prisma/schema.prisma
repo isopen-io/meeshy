@@ -7264,6 +7264,8 @@ model UserSticker {
   @@index([userId, lastUsedAt])
   @@index([publicId])
   @@index([userId, sourceKey])
+  /// L'adresse nue d'un sticker se juge sur sa ligne (`fileRouteVerdict`, #23143)
+  @@index([filePath])
 }
 
 /// Un message, un commentaire ou une publication qui CITE un sticker de bibliothèque
@@ -7291,6 +7293,8 @@ model UserStickerCitation {
   createdAt      DateTime @default(now())
 
   @@unique([stickerId, subject])
+  /// `readersOf` : les citations d'un sticker, les plus récentes d'abord
+  @@index([stickerId, createdAt])
   @@index([subject])
   @@index([conversationId])
   @@index([postId])
