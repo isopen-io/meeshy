@@ -647,12 +647,12 @@ extension ConversationSyncEngine {
                 URLQueryItem(name: "updatedSince", value: sinceStr)
             ]
 
-            let response: OffsetPaginatedAPIResponse<[APIConversation]> = try await api.request(
+            let response: OffsetPaginatedAPIResponse<[APIConversation]> = try await ConversationIdentityHydrator.shared.hydrate(await api.request(
                 ConversationsEndpoint.root,
                 method: "GET",
                 body: nil,
                 queryItems: queryItems
-            )
+            ))
 
             let userId = await currentUserId()
             let deltaConversations = (await Self.mapConversationsOffMain(response.data, userId: userId))

@@ -23,15 +23,53 @@ public enum ClientCapability: String, CaseIterable, Sendable {
     /// L'étape d'onboarding `profile` — avatar et bannière (#17236) : la
     /// passerelle ne la sert dans `/me/onboarding` qu'à qui sait la dessiner.
     case onboardingProfile = "onboarding-profile"
+    /// Les personnes réduites à `{ id, identityVersion }` dans `GET /conversations` (#23242, #23276). Ce n'est pas
+    /// une capacité du BINAIRE mais du PROCESSUS qui sait les compléter : l'app la lève au lancement
+    /// (`ClientCapabilities.setEnabled`), l'extension de notification, qui n'a ni cache de personnes ni résolveur,
+    /// ne la lève jamais.
+    case identityRef = "identity-ref"
+
+    /// Une capacité que le processus doit lever lui-même, au lieu que tout binaire la déclare.
+    public var isPerProcess: Bool { self == .identityRef }
 }
 
 public enum ClientCapabilities {
     public static let headerName = "X-Meeshy-Capabilities"
 
-    /// Toutes les capacités de ce binaire, dans l'ordre de leur déclaration.
-    public static let declared: [ClientCapability] = ClientCapability.allCases
+    /// Les capacités de tout processus de ce binaire (app et extensions), dans l'ordre de leur déclaration.
+    public static let declared: [ClientCapability] = ClientCapability.allCases.filter { !$0.isPerProcess }
 
-    public static func headerValue(_ capabilities: [ClientCapability] = declared) -> String {
+    private static let enabled = Locked<[ClientCapability]>([])
+
+    /// Les capacités que la tâche en cours tait, le temps d'une relecture (`withholding`).
+    @TaskLocal private static var withheld: Set<ClientCapability> = []
+
+    /// Ce que CE processus annonce : les capacités du binaire, puis celles qu'il a levées, moins celles que la tâche
+    /// en cours tait.
+    public static var announced: [ClientCapability] {
+        (declared + enabled.read { $0 }).filter { !withheld.contains($0) }
+    }
+
+    /// Exécute `operation` sans annoncer `capability` : ses requêtes reçoivent la forme d'avant la capacité
+    /// (#23296 — relire une page de conversations entière quand les identités ne se résolvent pas).
+    public static func withholding<T>(
+        _ capability: ClientCapability,
+        isolation: isolated (any Actor)? = #isolation,
+        _ operation: () async throws -> T
+    ) async rethrows -> T {
+        try await $withheld.withValue(withheld.union([capability])) { try await operation() }
+    }
+
+    /// Lève une capacité de processus (#23276). Idempotent ; `false` la retire, c'est l'interrupteur du drapeau.
+    public static func setEnabled(_ capability: ClientCapability, _ isEnabled: Bool) {
+        guard capability.isPerProcess else { return }
+        enabled.mutate { current in
+            current.removeAll { $0 == capability }
+            if isEnabled { current.append(capability) }
+        }
+    }
+
+    public static func headerValue(_ capabilities: [ClientCapability] = announced) -> String {
         capabilities.map(\.rawValue).joined(separator: ",")
     }
 }
