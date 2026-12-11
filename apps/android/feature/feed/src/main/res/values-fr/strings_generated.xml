@@ -5,6 +5,7 @@
     <string name="community_posts_empty_title">Aucune publication</string>
     <string name="community_posts_failed_title">Publications indisponibles</string>
     <string name="community_posts_loading">Chargement des publications</string>
+    <string name="community_posts_offline_title">Hors ligne</string>
     <string name="community_posts_retry">Réessayer</string>
     <string name="feed_action_bookmark">Enregistrer</string>
     <string name="feed_action_cancel">Annuler</string>
