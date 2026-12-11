@@ -3265,3 +3265,39 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   témoins voisins verts (éventails, publications, réglages, Bring). `tsc` passerelle vert. Le cliquet
   `tsc-never-loaded-tests-ratchet` rend 78 pour 76, identique sur `dev` (b6f24344a) : rouge étranger.
 - Prochain lot : #23368, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-11 — réveil de 17 h 13 UTC : un Bring qui sonne pendant un déploiement s'arrête toujours (#23414)
+
+- Reprise : la PR #23348 (#14469) a été retravaillée pour solder ses relectures (phase disputée par un nouveau
+  `CacheStore.setnxStrict`), puis la PR jumelle #23350 a été fusionnée dans `dev` par un autre réveil, avec une autre
+  forme : une marque `bring:rang:<id>` écrite par `setStrict` puis relecture de la paire, lue par `getStrict` à l'arrêt.
+  Ce dessin couvre déjà la panne Redis partielle, les arrêts concurrents et l'ordre envoi/arrêt. #23348 fermée sans
+  fusion.
+- Ce qui manquait encore à `dev` : un Bring posé par une passerelle d'avant ce lot (déploiement progressif, #9223) a
+  sonné sans marque, et un blocage traité par une passerelle à jour restait muet : le téléphone sonnait toute la
+  fenêtre. Lot : l'état porte `marked: true` ; un état sans ce champ notifie toujours son arrêt.
+- Témoin : `bring-service-races.test.ts` (déploiement progressif), rouge puis vert. Gates : Bring, talkie, relations,
+  CacheStore (110 suites, 1 294 témoins) et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 ou #23346.
+
+## 2026-12-11 — réveil de 13 h 03 UTC : la paire chiffrée de bout en bout a une seule définition (#18036)
+
+- Reprise : aucun réveil n'a écrit depuis le 2026-12-06 à 23 h 13 (celui du 2026-12-08 a été coupé par une erreur
+  d'API avant toute écriture). La PR #23340 (#14469, arrêt de Bring annoncé seulement s'il a sonné) venait d'être
+  ouverte par un autre réveil, encore actif : ce réveil ne la touche pas. #19682, #18351 et #19419 attendent toujours
+  le porteur : lot pris, #18036, qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : la porte du talkie (`pairHasE2eeDirectConversation`) comptait un tête-à-tête `e2ee` OBSOLÈTE (#14643)
+  comme chiffré, la règle de la paire (`otherEndToEndDirectOf`) l'écartait. La règle acceptait alors un second `e2ee`,
+  dont la coupure (#14490) tuait une voix scellée légitime.
+- Lot (passerelle seule) : `END_TO_END_DIRECT_CONVERSATION` (`directPair.ts`), lu par les deux sites.
+- Témoin : `pair-end-to-end-single-definition-18036.test.ts` (11 formes de paire, sur le double qui évalue le
+  `where`) ; rouge sur le cas obsolète avant le correctif.
+- Audit adversarial : non bloquant. Seul producteur de `Conversation.deletedAt` : `obsoleteConversation` (contenu
+  effacé, purge à 48 h) ; l'effet ne change que cette fenêtre. Écart consigné, cohérent des deux côtés : un `e2ee`
+  fermé (`closedAt`) reste « paire chiffrée ».
+- Gates : conversations, talkie, routes de conversation (136 suites, 1 798 témoins), `src/__tests__/security`
+  (386 témoins), cliquets d'audience, `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #18035 (restaurer « pour moi » un
+  tête-à-tête chiffré coupe le talkie en clair) ou #22460.
+- PR #23360 : CI verte en `workflow_dispatch` (run 48867272641, tête c0c12cfbb) après la correction sur `dev` des
+  rouges venus d'autres lots (#23385) ; `dev` fusionnée dans la branche, fusion dans `dev` le 2026-12-11 vers 22 h UTC.

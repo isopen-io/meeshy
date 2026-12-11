@@ -1,0 +1,140 @@
+/**
+ * #23402 — le budget d'une déclaration de capture, et les trois propriétés que
+ * ses deux jumeaux (`message-send-budget`, `reaction-budget`) gardent déjà.
+ *
+ * Relevé par l'audit adversarial du lot : ce module était le SEUL des trois
+ * sans suite à lui, donc l'idempotence de `rendre`, son no-op sur un budget
+ * refusé et la boucle des `extras` n'avaient aucun témoin direct. Une asymétrie
+ * entre jumeaux est une question, pas un détail.
+ *
+ * Les témoins tournent contre le VRAI `SocketRateLimiter` : le module est pur,
+ * et un double de limiteur ne pourrait pas dire si un jeton est revenu.
+ *
+ * @jest-environment node
+ */
+
+import { describe, it, expect, afterEach } from '@jest/globals';
+
+import { SOCKET_RATE_LIMITS, SocketRateLimiter, type RateLimitConfig } from '../../../utils/socket-rate-limiter';
+import { spendCaptureDeclarationBudget } from '../capture-budget';
+
+const limiters: SocketRateLimiter[] = [];
+afterEach(() => limiters.splice(0).forEach((limiter) => limiter.destroy()));
+
+const KEY = 'acteur:conversation';
+
+const BUDGET: RateLimitConfig = { maxRequests: 2, windowMs: 60_000, keyPrefix: 'test:capture:budget' };
+const ALLOWANCE: RateLimitConfig = { maxRequests: 1, windowMs: 60_000, keyPrefix: 'test:capture:allowance' };
+const VOISIN: RateLimitConfig = { maxRequests: 5, windowMs: 60_000, keyPrefix: 'test:capture:voisin' };
+
+function makeLimiter(): SocketRateLimiter {
+  const limiter = new SocketRateLimiter();
+  limiters.push(limiter);
+  return limiter;
+}
+
+const countOf = async (limiter: SocketRateLimiter, config: RateLimitConfig): Promise<number> =>
+  (await limiter.getRateLimitInfo(KEY, config)).count;
+
+describe('spendCaptureDeclarationBudget — le jeton revient, une fois, et sous allocation (#23402)', () => {
+  it('rend le jeton du débit, et le seau retrouve son compte', async () => {
+    const limiter = makeLimiter();
+
+    const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    expect(budget.allowed).toBe(true);
+    expect(await countOf(limiter, BUDGET)).toBe(1);
+
+    await budget.rendre();
+    expect(await countOf(limiter, BUDGET)).toBe(0);
+  });
+
+  it('ne rend qu’UNE fois — un second appel ne crédite pas le débit d’une autre déclaration', async () => {
+    const limiter = makeLimiter();
+    const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+
+    await budget.rendre();
+    await budget.rendre();
+    await budget.rendre();
+
+    expect(await countOf(limiter, BUDGET)).toBe(0);
+    // Et l'allocation n'a été consommée qu'une fois, pas trois.
+    expect(await countOf(limiter, ALLOWANCE)).toBe(1);
+  });
+
+  it('un budget REFUSÉ ne rend rien — la structure l’interdit, elle ne le recommande pas (#20795)', async () => {
+    const limiter = makeLimiter();
+    await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+
+    const refuse = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    expect(refuse.allowed).toBe(false);
+
+    const avant = await countOf(limiter, BUDGET);
+    await refuse.rendre();
+    expect(await countOf(limiter, BUDGET)).toBe(avant);
+    // Un refus ne touche même pas l'allocation.
+    expect(await countOf(limiter, ALLOWANCE)).toBe(0);
+  });
+
+  it('au-delà de l’allocation, le jeton reste consommé — dégradation MONOTONE', async () => {
+    const limiter = makeLimiter();
+
+    const premier = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    await premier.rendre();
+    expect(await countOf(limiter, BUDGET)).toBe(0);
+
+    // L'allocation (1) est épuisée : le rejeu suivant paie, comme avant le lot.
+    const second = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    await second.rendre();
+    expect(await countOf(limiter, BUDGET)).toBe(1);
+  });
+
+  it('rend AUSSI les jetons pris plus bas sans rien écrire, sous la MÊME allocation', async () => {
+    const limiter = makeLimiter();
+    const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+
+    const voisin = await limiter.spend(KEY, VOISIN);
+    const autre = await limiter.spend(KEY, VOISIN);
+    expect(await countOf(limiter, VOISIN)).toBe(2);
+
+    await budget.rendre([
+      { config: VOISIN, spent: voisin },
+      { config: VOISIN, spent: autre },
+    ]);
+
+    expect(await countOf(limiter, BUDGET)).toBe(0);
+    expect(await countOf(limiter, VOISIN)).toBe(0);
+  });
+
+  it('l’allocation épuisée ne rend NI le débit NI les extras — une seule question gouverne tout', async () => {
+    const limiter = makeLimiter();
+    await (await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE })).rendre();
+
+    const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    const voisin = await limiter.spend(KEY, VOISIN);
+
+    await budget.rendre([{ config: VOISIN, spent: voisin }]);
+
+    expect(await countOf(limiter, BUDGET)).toBe(1);
+    expect(await countOf(limiter, VOISIN)).toBe(1);
+  });
+
+  it('le rendu nomme la clé du DÉBIT — jamais le seau de quelqu’un d’autre', async () => {
+    const limiter = makeLimiter();
+    const autreActeur = 'quelqu-un-autre:conversation';
+
+    await limiter.spend(autreActeur, BUDGET);
+    const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
+    await budget.rendre();
+
+    expect(await countOf(limiter, BUDGET)).toBe(0);
+    expect((await limiter.getRateLimitInfo(autreActeur, BUDGET)).count).toBe(1);
+  });
+
+  it('les deux budgets réels du chemin de capture sont ceux que le service dépense', () => {
+    expect(SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.maxRequests).toBe(6);
+    // L'allocation ne dépasse pas le besoin ÉNONCÉ : un rejeu par déclaration.
+    expect(SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY.maxRequests).toBe(SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.maxRequests);
+    expect(SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_REPLAY.windowMs).toBe(SOCKET_RATE_LIMITS.MESSAGE_CAPTURE.windowMs);
+  });
+});

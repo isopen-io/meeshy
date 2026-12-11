@@ -116,7 +116,16 @@ describe('#22161 — ce que le type d’une dépendance de limiteur INTERDIT, et
       verdict: 'structurel',
       methodes: ['checkLimit'],
     });
-    expect(classerType('CaptureRateLimiter', alias)).toEqual({ verdict: 'structurel', methodes: ['checkLimit'] });
+    // #23402 (2026-12-11) — `CaptureRateLimiter` a gagné `spend` + `giveBack` :
+    // la DÉCLARATION de capture est débitée au-dessus de sa garde de
+    // déduplication, donc son jeton se rend. Le RÉGIME ne change pas — c'est ce
+    // que ce cliquet gèle — et le port reste un type NOMMÉ : une intersection
+    // sortirait `indécidable`, et un `Partial<…>` désactiverait le rendu en
+    // silence. Seule la liste de méthodes bouge, avec le lot qui la fait bouger.
+    expect(classerType('CaptureRateLimiter', alias)).toEqual({
+      verdict: 'structurel',
+      methodes: ['checkLimit', 'spend', 'giveBack'],
+    });
     expect(classerType('ReactionBudgetLimiter', alias)).toEqual({
       verdict: 'structurel',
       methodes: ['spend', 'giveBack'],
