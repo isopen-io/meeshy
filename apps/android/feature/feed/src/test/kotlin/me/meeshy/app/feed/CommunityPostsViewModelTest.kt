@@ -125,6 +125,52 @@ class CommunityPostsViewModelTest {
     }
 
     @Test
+    fun `un echec de transport sans copie dit Hors ligne, un refus de la passerelle ne le dit pas`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "Network unavailable"))
+        val unreachable = viewModel()
+        unreachable.bind("c1")
+        assertThat(unreachable.state.value.failed).isTrue()
+        assertThat(unreachable.state.value.offline).isTrue()
+
+        coEvery { repository.getCommunityPostsPage("c2", null, any()) } returns
+            NetworkResult.Failure(ApiError(code = "FORBIDDEN", message = "forbidden", httpStatus = 403))
+        val refused = viewModel()
+        refused.bind("c2")
+        assertThat(refused.state.value.failed).isTrue()
+        assertThat(refused.state.value.offline).isFalse()
+    }
+
+    @Test
+    fun `un transport rompu sur une copie peinte ne dit pas Hors ligne`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "Network unavailable"))
+        val vm = viewModel(cache(CacheResult.Stale(UserPostsSnapshot(listOf(post("a"))), ageMillis = 1)))
+
+        vm.bind("c1")
+
+        assertThat(vm.state.value.offline).isFalse()
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `reessayer apres Hors ligne efface l'avis quand la page arrive`() = runTest {
+        coEvery { repository.getCommunityPostsPage("c1", null, any()) } returnsMany listOf(
+            NetworkResult.Failure(ApiError(code = "NETWORK", message = "Network unavailable")),
+            page("a"),
+        )
+        val vm = viewModel()
+        vm.bind("c1")
+        assertThat(vm.state.value.offline).isTrue()
+
+        vm.retry()
+
+        assertThat(vm.state.value.offline).isFalse()
+        assertThat(vm.state.value.failed).isFalse()
+        assertThat(vm.state.value.posts.map { it.id }).containsExactly("a")
+    }
+
+    @Test
     fun `une communaute sans publication est un vide, pas un echec`() = runTest {
         coEvery { repository.getCommunityPostsPage("c1", null, any()) } returns page()
         val vm = viewModel()
