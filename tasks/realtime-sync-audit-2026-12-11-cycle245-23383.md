@@ -1,6 +1,6 @@
 # Cycle 245 — `dev` était rouge sur quatre cliquets, et deux d'entre eux étaient le même lot à moitié livré (#23311, #23312, #23383)
 
-**Date** : 2026-12-11 · **Branche** : `claude/exciting-planck-j77n24` · **PR** : #23385 ·
+**Date** : 2026-12-11 · **Branche** : `claude/exciting-planck-j77n24` · **PR** : #23385 · **`dev` contenu** : `2f0d695659` ·
 **Issues** : #23311, #23312 (livrées), #23383 (ouverte et livrée) · **Milestones** : #319, #341 ·
 **Instruit par** : cycle 244 (un verdict porte sur un SHA *et* sur un ensemble de workflows ;
 un cliquet de comptabilité rougit pour tout le dépôt), leçon 261 (une énumération
@@ -166,6 +166,8 @@ média de la passerelle : rien à corriger dans le dépôt, un fait à connaîtr
 |---|---|
 | `packages/shared` — suite complète | **537 fichiers, 13 517 témoins verts** |
 | `packages/shared` — les 27 cliquets de `__tests__/ci/` | 237 verts, parité **3 clients sur 3** |
+| `apps/web` — suite complète | **3 197 fichiers, 40 391 témoins verts** |
+| `apps/web` — `bun run build` | **vert** (PWA v2.0.0, 2 046 entrées de precache) |
 | `apps/web` — `people/identity-updated.test.ts` | **8/8** |
 | `apps/web` — `my-portrait.test.ts` + `socket.test.ts` | **59/59** |
 | `:core:model` — `jvm-check -PjvmCheckModelOnly` | BUILD SUCCESSFUL ; `InterlocutorIdentityRepaintTest` **8/8** (relevé dans le rapport JUnit) |
@@ -198,17 +200,15 @@ Aucun des deux n'appartient au dépôt, et les deux sont consignés dans
 
 - **`android.yml` et `ci.yml` sur la PR #23385** sont la seule preuve du
   demi-lot `sdk-core` : les conteneurs n'atteignent pas `dl.google.com`.
-- **Le bandeau Android annonce `jvm-check` en deux minutes sans dire que le
-  drapeau `-PjvmCheckModelOnly` est nécessaire derrière un proxy sortant.** À
-  ouvrir (une ligne de documentation, pas un correctif).
+- **#23395 — le bandeau Android annonce `jvm-check` en deux minutes sans dire
+  que `-PjvmCheckModelOnly` est nécessaire derrière un proxy sortant.** Ouverte.
 - **`dev-verte.mjs` ne voit que `ci.yml`** — suivi du cycle 244, intact : la
   commande d'ouverture de la routine a une portée qu'elle n'annonce pas.
-- **Une PR qui constate un rouge hérité et fusionne quand même laisse `dev`
-  rouge** (voir l'encadré ci-dessus). Le remède n'est pas une interdiction : un
-  lot n'a pas à solder la dette d'un autre. C'est de faire DIRE au constat ce
-  qu'il implique — « ce rouge n'est pas de moi ET il n'est de personne ». À
-  instruire comme outil (le corps de PR pourrait citer l'issue qui le porte, ou
-  `dev-verte.mjs` pourrait nommer les cliquets hérités). À ouvrir.
+- **#23396 — un rouge hérité de `dev` a un porteur** (voir l'encadré
+  ci-dessus). Le remède n'est pas une interdiction : un lot n'a pas à solder la
+  dette d'un autre. C'est de faire DIRE au constat ce qu'il implique — « ce
+  rouge n'est pas de moi ET il n'est de personne » — et de l'outiller dans
+  `dev-verte.mjs` plutôt que dans une convention de prose. Ouverte.
 - **Suivis des cycles précédents intacts** : **#22338**, **#22130**, C5–C7 de
   l'audit, **S6 du cycle 240**, **#22060**, **#21993**, **#21661**, **#21721**,
   **#21625 pt 2**, **#21683**, et les trois suivis du cycle 243.
