@@ -123,6 +123,9 @@ class CallViewModel @Inject constructor(
     /** Chaque [start] admis ouvre une génération : un accusé de `call:initiate` d'une génération passée n'y touche pas. */
     private var startGeneration = 0
 
+    /** La jointure dont `call:join` attend son accusé (#23376) : un raccroché pendant l'attente y laisse sa fin due. */
+    private var joinInFlight: CallJoinFlight? = null
+
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
     private var mediaEstablished = false
@@ -572,8 +575,15 @@ class CallViewModel @Inject constructor(
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
         // is in the room AND carries the ICE servers, so media opens straight away.
         // A fire-and-forget join raced the room -> NOT_A_PARTICIPANT on answer.
+        val flight = CallJoinFlight(callId, startGeneration)
+        joinInFlight = flight
         viewModelScope.launch {
-            when (val result = signalManager.emitJoinAwaitingAck(callId)) {
+            val result = signalManager.emitJoinAwaitingAck(flight.callId)
+            if (joinInFlight === flight) joinInFlight = null
+            if (flight.owedEnd != null || flight.generation != startGeneration || !callState.isActive) {
+                return@launch settleLateJoin(flight, result)
+            }
+            when (result) {
                 is CallJoinResult.Success -> {
                     coordinator.startIncoming(
                         viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
@@ -592,6 +602,29 @@ class CallViewModel @Inject constructor(
         }
     }
 
+    /**
+     * L'accusé d'une jointure quittée pendant l'attente (#23376, web #22196) : il n'ouvre rien. La fin due part une
+     * fois, si la passerelle a pu admettre la jointure (tout sauf un refus qu'elle a motivé), et jamais quand le même
+     * appel a été rejoint depuis.
+     */
+    private fun settleLateJoin(flight: CallJoinFlight, result: CallJoinResult) {
+        val owed = flight.owedEnd ?: return
+        val rejoined = joinInFlight?.callId == flight.callId ||
+            (flight.generation != startGeneration && callId == flight.callId && callState.isActive)
+        val refused = result is CallJoinResult.Failure && result.code != null
+        if (!rejoined && !refused) endReconciler.end(flight.callId, owed.reason)
+    }
+
+    /** `call:end` de l'appel courant ; pendant l'accusé de `call:join`, il attend cet accusé (#23376). */
+    private fun endOnWire(reason: String? = null) {
+        val flight = joinInFlight
+        if (flight != null && flight.callId == callId && flight.generation == startGeneration) {
+            if (flight.owedEnd == null) flight.owedEnd = CallOwedEnd(reason)
+            return
+        }
+        emitIfIdentified { endReconciler.end(it, reason) }
+    }
+
     /** P17.9 : le micro coupé de la barre d'avant le décroché, posé juste après la réponse (jamais avant). */
     private fun applyAnswerMuted() {
         val muted = answerMuted
@@ -604,7 +637,7 @@ class CallViewModel @Inject constructor(
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
         // reason=rejected: else the server resolves this pre-answer end as missed.
-        emitIfIdentified { endReconciler.end(it, reason = END_REASON_REJECTED) }
+        endOnWire(END_REASON_REJECTED)
         releaseMedia()
     }
 
@@ -613,7 +646,7 @@ class CallViewModel @Inject constructor(
         // Le bye in-band part AVANT la bascule en Ended : l'arête déclenche le démontage, qui ferme le canal.
         coordinator.sendHangupBye()
         dispatch(CallEvent.LocalHangUp)
-        emitIfIdentified { endReconciler.end(it) }
+        endOnWire()
         releaseMedia()
     }
 
@@ -966,3 +999,10 @@ class CallViewModel @Inject constructor(
         const val INITIATE_MALFORMED = "malformed call:initiate ack"
     }
 }
+
+/** Une jointure en attente de son accusé, et la fin qu'un raccroché y a laissée. */
+private class CallJoinFlight(val callId: String, val generation: Int) {
+    var owedEnd: CallOwedEnd? = null
+}
+
+private data class CallOwedEnd(val reason: String?)
