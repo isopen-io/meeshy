@@ -3209,3 +3209,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h UTC : un arrêt de Bring n'est annoncé que s'il a sonné (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée le 2026-12-07, #14475 fermée. Aucune PR de la routine ouverte. #19682,
+  #18351 et #19419 attendent toujours une décision du porteur : lot pris, #14469, qu'aucune branche n'écrivait
+  (`lot-libre.mjs` : LIBRE).
+- Constat : `stopBringsOnBlock` et `stopBringsOnReceptionCut` annonçaient l'arrêt (socket + push) d'un Bring encore
+  dans sa phase d'envoi ; quand l'expéditeur bloque, le bloqué apprenait qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : un ARBITRE `bring:ringing:<id>` pris d'un seul `SETNX`. L'envoi le prend (`ring`) juste
+  avant d'émettre ; un arrêt de blocage ou de coupure efface état et paire puis tente de le prendre (`stop`). Gagné :
+  effacement silencieux, et l'envoi perdant rend le décompte (un seul rendu, toujours par l'envoi). Perdu : le Bring a
+  sonné, l'arrêt s'annonce comme avant. `stopBring` (geste explicite) est inchangé.
+- Audit adversarial : le premier jet (« marque, puis relecture de la paire ») laissait un arrêt lire la marque d'un
+  envoi qui allait se retirer, donc annoncer au bloqué un Bring jamais sonné. Remplacé par l'arbitre atomique, avec
+  le témoin de cet ordre. Résidu connu (préexistant, N = 1 passerelle en production) : sur plusieurs nœuds, l'arrêt
+  peut être publié avant la sonnerie, et APNs/FCM n'ordonnent pas leurs pushes — c'est #22460.
+- Sous-lot client de l'issue : déjà tenu. iOS `BringCenter` mémorise tout `bringId` arrêté et ne le fait jamais
+  resonner (`BringCenterTests`) ; le web arrête par `bringId` dans `bring-live.ts`.
+- Témoins : `bring-stop-only-rung-14469.test.ts` (6) ; `bring-reception-cut.test.ts` compte désormais les clés hors
+  arbitre. Gates : Bring, talkie, relations (95 suites, 1 135 témoins) et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 (arrêt silencieux deviné par
+  l'annulation de l'expéditeur ou l'ordre des pushes).
