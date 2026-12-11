@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { getUserPresenceStatus, type UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { knownPersonByHandle, knownPersonById } from '@/lib/people/known-people-reads';
 import { knownPerson, type KnownPerson } from '@/lib/profile/known-people';
 
 /**
@@ -28,7 +29,7 @@ import { knownPerson, type KnownPerson } from '@/lib/profile/known-people';
  * l'écran qui ne cherchait qu'un nom.
  */
 export function knownPersonOrCached(client: QueryClient, handle: string): KnownPerson | null {
-  return knownPerson(handle) ?? knownPersonInConversations(client, handle);
+  return knownPerson(handle) ?? knownPersonInConversations(client, handle) ?? knownPersonByHandle(handle);
 }
 
 type Loose = Readonly<Record<string, unknown>>;
@@ -65,10 +66,13 @@ export function knownPersonInConversations(client: QueryClient, handle: string):
   return participantsInConversations(client).find((person) => person.username.toLowerCase() === key) ?? null;
 }
 
-/** La même lecture, par `User.id` : un événement qui ne nomme personne (le Bring, #13936) se nomme ainsi. */
+/**
+ * La même lecture, par `User.id` : un événement qui ne nomme personne (le Bring, #13936) se nomme ainsi. Une personne
+ * que la liste ne porte pas se lit dans le cache de personnes (#23240), qui garde tout ce que les charges ont servi.
+ */
 export function knownPersonByIdInConversations(client: QueryClient, userId: string): KnownPerson | null {
   if (userId === '') return null;
-  return participantsInConversations(client).find((person) => person.id === userId) ?? null;
+  return participantsInConversations(client).find((person) => person.id === userId) ?? knownPersonById(userId);
 }
 
 /**

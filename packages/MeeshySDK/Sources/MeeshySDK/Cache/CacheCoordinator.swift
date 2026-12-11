@@ -317,6 +317,8 @@ public actor CacheCoordinator {
         UserDisplayNameCache.shared.clear()
         // #23237 — les personnes connues du compte sortant (nom, avatar, contour), RAM et disque.
         KnownPeopleCache.shared.clear()
+        // #23243 — les identifiants que la passerelle n'a pas servis au compte sortant (blocage, inconnus).
+        await IdentityRefResolver.shared.forgetAnswers()
         // #8120 — cartes de conversation et verdicts 403/404 : RAM pure d'un
         // singleton du processus, sans quoi le compte B verrait la carte
         // « membre » résolue pour le compte A.
