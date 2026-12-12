@@ -67,7 +67,7 @@ class CallRingGuardController @Inject constructor() : CallRingGuarding {
         job = null
         if (CallRingGuardPolicy.guardFor(host.callState) != guard) return
         host.dispatch(CallEvent.RingTimeout)
-        if (guard == CallRingGuard.Outgoing && host.callId.isNotBlank()) host.endOnWire()
+        if (guard == CallRingGuard.Outgoing && host.callId.isNotBlank()) host.endOnWire("rejected")
         host.endMedia()
     }
 
