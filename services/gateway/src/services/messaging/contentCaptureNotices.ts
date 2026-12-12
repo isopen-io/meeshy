@@ -577,12 +577,20 @@ async function noticeOne(
    *   elle refuse, les lectures que le rendu dispense portent sur une base
    *   indisponible, donc il n'y a aucune amplification à y gagner.
    * - `sealed` — la ligne A ÉTÉ écrite, puis scellée parce que la conversation
-   *   est obsolète (#14643). Le geste a écrit, et **cet état est atteignable à
-   *   volonté** : la garde d'entrée de `recordContentCapture` juge
-   *   `isActive`/`closedAt` et ne lit PAS `deletedAt`. Le rendre ouvrirait une
-   *   lecture gratuite et non bornée à tout acteur d'une conversation
-   *   supprimée — la surface même que #23402 a refusé d'ouvrir. Il ne se rend
-   *   donc pas, et aucun budget n'aurait fait écrire cet avis.
+   *   est obsolète (#14643). **Le jeton reste payé parce que l'écriture A EU
+   *   LIEU** : `givenBackOnFailure` rend un débit dont l'écriture n'a PAS eu
+   *   lieu, et c'est le seul discriminant de la doctrine. La ressource a été
+   *   consommée ; la rendre invisible ne la rend pas gratuite.
+   *
+   *   Et il n'y a **aucune surface d'abus à arbitrer**, dans un sens ni dans
+   *   l'autre : cet état n'est atteignable que par la COURSE de #14643 — la
+   *   déclaration admise sur une conversation vivante, obsolétée pendant la
+   *   composition de l'avis. `Conversation.deletedAt` a UN seul écrivain
+   *   (`obsoleteConversation.ts`), qui le pose dans le MÊME `data` que
+   *   `isActive: false` et `closedAt`, si bien que la garde d'entrée
+   *   (`isConversationClosed`) refuse toute déclaration SUIVANTE. Un acteur ne
+   *   peut donc pas boucler : chaque passage lui coûte la destruction
+   *   irréversible d'une conversation, et la suivante est refusée à l'entrée.
    */
   if (outcome.kind === 'not-persisted') {
     await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);

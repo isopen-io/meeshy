@@ -1018,10 +1018,19 @@ describe('un avis que la base a refusé d’écrire rend son jeton horaire (#234
  * lot : la seconde est un avis **parfaitement écrit**, scellé parce que la
  * conversation est obsolète (#14643). Le geste a écrit ; il paie.
  *
- * Et cet état est atteignable À VOLONTÉ, ce qui décide de l'arbitrage : la garde
- * d'entrée de `recordContentCapture` juge `isActive` et `closedAt`, et ne lit
- * PAS `deletedAt`. Rendre ce jeton ouvrirait une lecture gratuite et non bornée
- * à tout acteur d'une conversation supprimée.
+ * L'arbitrage se décide sur CELA SEUL, et pas sur une surface d'abus : cet état
+ * n'est atteignable que par la COURSE de #14643 (déclaration admise sur une
+ * conversation vivante, obsolétée pendant la composition). `Conversation.deletedAt`
+ * a un SEUL écrivain, qui le pose dans le même `data` qu'`isActive: false` et
+ * `closedAt` — donc la garde d'entrée refuse la déclaration suivante, et personne
+ * ne peut boucler sur ce chemin.
+ *
+ * La première rédaction de ce lot affirmait l'inverse (« atteignable à volonté,
+ * la garde ne lit pas `deletedAt` »). Mesuré FAUX le jour même : la garde lit
+ * `isActive`/`closedAt`, que l'obsolescence pose. Le verdict ne change pas, sa
+ * raison change — et c'est le genre de justification qui coûte plus cher que
+ * son absence, parce qu'elle envoie le lot suivant chercher une fuite qui
+ * n'existe pas.
  */
 describe('un avis écrit puis SCELLÉ paie son jeton (#23406)', () => {
   it('conversation obsolète : la ligne est écrite, scellée, et le jeton horaire reste consommé', async () => {
