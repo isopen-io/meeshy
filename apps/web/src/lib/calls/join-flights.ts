@@ -13,12 +13,30 @@ export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; reado
 
 export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };
 
-type Flight = { readonly ticket: number; readonly callId: string; readonly abandoned: boolean };
+/**
+ * **CE QU'UN REFUS FAIT DE L'APPEL LOCAL** — donc si la participation peut-être créée
+ * est ABANDONNÉE, et doit être quittée (#23458).
+ *
+ * Trois des quatre chemins de jointure ferment l'appel sur un refus (`afterJoinAck` →
+ * `finish('failed', code)`) : la ligne que la passerelle a peut-être écrite n'a plus de
+ * propriétaire, et c'est un fantôme. **La rejointe de RECONNEXION ne la ferme pas** —
+ * son rappel ne traite que `CALL_ENDED` et ignore tout autre code, par décision : la
+ * personne EST dans l'appel, le média passe en P2P, et un accroc de réauthentification
+ * ne doit pas y mettre fin. Lui faire contracter la dette enverrait `call:end` pour un
+ * appel EN COURS — pire que le défaut qu'elle corrige.
+ *
+ * La déclaration est REQUISE, comme le `viewer` d'une porte de confidentialité : aucun
+ * des deux défauts possibles n'est sûr (fermer un appel vivant, ou laisser un fantôme),
+ * donc le choix ne se devine pas — il se dit au site qui connaît la suite.
+ */
+export type EffetDuRefus = 'ferme-l-appel' | 'laisse-l-appel-vivant';
+
+type Flight = { readonly ticket: number; readonly callId: string; readonly abandoned: boolean; readonly effetDuRefus: EffetDuRefus };
 
 type Due = { readonly callId: string; readonly owed: string; readonly admitted: boolean; readonly rejoined: boolean };
 
 export type JoinFlights = {
-  readonly begin: (callId: string) => number;
+  readonly begin: (callId: string, effetDuRefus: EffetDuRefus) => number;
   readonly abandon: (event: string) => boolean;
   readonly forget: () => void;
   readonly settle: (ticket: number, ack: JoinAckOutcome, liveCallId: string | null) => JoinSettlement;
@@ -70,9 +88,9 @@ export const createJoinFlights = (): JoinFlights => {
     dues = [...dues.filter((other) => other.callId !== due.callId), due];
   };
 
-  const begin = (callId: string): number => {
+  const begin = (callId: string, effetDuRefus: EffetDuRefus): number => {
     next += 1;
-    current = { ticket: next, callId, abandoned: false };
+    current = { ticket: next, callId, abandoned: false, effetDuRefus };
     pending = [...pending, current];
     return next;
   };
@@ -110,7 +128,7 @@ export const createJoinFlights = (): JoinFlights => {
 
   const record = (flight: Flight, isCurrent: boolean, ack: JoinAckOutcome): Due | null => {
     const due = dueOf(flight.callId);
-    if (isCurrent && peutAvoirLaisseUneLigne(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
+    if (isCurrent && flight.effetDuRefus === 'ferme-l-appel' && peutAvoirLaisseUneLigne(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
     if (due === null) return null;
     return { ...due, admitted: due.admitted || (flight.abandoned && admitted(ack)), rejoined: due.rejoined || (isCurrent && ack.ok) };
   };

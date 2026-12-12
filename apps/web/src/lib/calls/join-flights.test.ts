@@ -17,7 +17,7 @@ const NO_ACK = { ok: false, code: 'NO_ACK' } as const;
 describe('les jointures en vol', () => {
   test('une jointure qui n’a pas été abandonnée rend la main à son hôte', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'current', depart: null });
   });
 
@@ -27,42 +27,42 @@ describe('les jointures en vol', () => {
 
   test('une jointure abandonnée doit son départ une fois l’accusé positif reçu', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.abandon('call:end')).toBe(true);
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
   test('un accusé absent vaut une admission possible : le départ part', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:leave');
     expect(flights.settle(ticket, NO_ACK, null)).toEqual({ kind: 'abandoned', depart: 'call:leave' });
   });
 
   test('un refus ne crée aucune participation : aucun départ', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     expect(flights.settle(ticket, REFUSED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
 
   test('le même appel vivant de nouveau : l’accusé abandonné ne le quitte pas', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     expect(flights.settle(ticket, JOINED, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
   });
 
   test('un autre appel vivant n’efface pas le départ dû au premier', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     expect(flights.settle(ticket, JOINED, 'call-9')).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
   test('un départ ne se règle qu’une fois', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     flights.settle(ticket, JOINED, null);
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
@@ -70,7 +70,7 @@ describe('les jointures en vol', () => {
 
   test('une fin PROUVÉE oublie la jointure en vol sans lui devoir de départ', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     flights.forget();
     expect(flights.abandon('call:end')).toBe(false);
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
@@ -78,9 +78,9 @@ describe('les jointures en vol', () => {
 
   test('deux jointures abandonnées du même appel : un seul départ, au règlement de la dernière', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
     expect(flights.settle(second, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
@@ -88,17 +88,17 @@ describe('les jointures en vol', () => {
 
   test('une jointure d’un autre appel ne retient pas le départ dû', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    flights.begin('call-9');
+    flights.begin('call-9', 'ferme-l-appel');
     expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
   test('accusés inversés : le départ attend le règlement de la première jointure', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     expect(flights.settle(second, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
     expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
@@ -106,9 +106,9 @@ describe('les jointures en vol', () => {
 
   test('une jointure admise suffit : le refus de la suivante ne retire pas le départ', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     flights.settle(first, JOINED, null);
     expect(flights.settle(second, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
@@ -116,27 +116,27 @@ describe('les jointures en vol', () => {
 
   test('une rejointe qui aboutit annule le départ, même réglée avant l’accusé abandonné', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(second, JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
     expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
 
   test('une rejointe refusée rend le départ dû par la jointure abandonnée admise', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(first, JOINED, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
     expect(flights.settle(second, REFUSED, 'call-7')).toEqual({ kind: 'current', depart: 'call:end' });
   });
 
   test('une admission déjà comptée survit au raccroché de la rejointe suivante', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.settle(first, JOINED, 'call-7');
     flights.abandon('call:end');
     expect(flights.settle(second, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
@@ -144,19 +144,19 @@ describe('les jointures en vol', () => {
 
   test('une rejointe sans accusé ne vaut pas rejointe : la participation admise est quittée', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.settle(first, JOINED, 'call-7');
     expect(flights.settle(second, NO_ACK, 'call-7')).toEqual({ kind: 'current', depart: 'call:end' });
   });
 
   test('une rejointe aboutie puis quittée n’efface pas le départ d’une jointure abandonnée ensuite', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    flights.settle(flights.begin('call-7'), JOINED, 'call-7');
-    const third = flights.begin('call-7');
+    flights.settle(flights.begin('call-7', 'ferme-l-appel'), JOINED, 'call-7');
+    const third = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     flights.settle(first, REFUSED, null);
     expect(flights.settle(third, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
@@ -164,9 +164,9 @@ describe('les jointures en vol', () => {
 
   test('une jointure oubliée par une fin prouvée ne compte pas comme admise', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.forget();
     flights.settle(first, REFUSED, null);
     expect(flights.settle(second, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
@@ -174,49 +174,49 @@ describe('les jointures en vol', () => {
 
   test('un départ réglé ne se redoit pas à la jointure suivante du même appel', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
     flights.settle(first, JOINED, null);
     flights.settle(second, JOINED, null);
-    const third = flights.begin('call-7');
+    const third = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(third, REFUSED, null)).toEqual({ kind: 'current', depart: null });
   });
   test('une jointure courante sans accusé doit son départ : la passerelle a pu l’admettre (#22437)', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(ticket, NO_ACK, 'call-7')).toEqual({ kind: 'current', depart: 'call:end' });
   });
 
   test('une jointure courante refusée ou admise ne doit aucun départ', () => {
     const flights = createJoinFlights();
-    expect(flights.settle(flights.begin('call-7'), REFUSED, 'call-7')).toEqual({ kind: 'current', depart: null });
-    expect(flights.settle(flights.begin('call-7'), JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(flights.begin('call-7', 'ferme-l-appel'), REFUSED, 'call-7')).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(flights.begin('call-7', 'ferme-l-appel'), JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
   });
 
   test('une jointure courante sans accusé attend le dernier accusé du même appel, puis part une fois', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(second, NO_ACK, 'call-7')).toEqual({ kind: 'current', depart: null });
     expect(flights.settle(first, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
   test('une jointure courante sans accusé, réglée, ne se redoit pas', () => {
     const flights = createJoinFlights();
-    flights.settle(flights.begin('call-7'), NO_ACK, 'call-7');
-    expect(flights.settle(flights.begin('call-7'), REFUSED, null)).toEqual({ kind: 'current', depart: null });
+    flights.settle(flights.begin('call-7', 'ferme-l-appel'), NO_ACK, 'call-7');
+    expect(flights.settle(flights.begin('call-7', 'ferme-l-appel'), REFUSED, null)).toEqual({ kind: 'current', depart: null });
   });
 });
 
 describe('le départ dû d’une jointure courante perdue (#22437)', () => {
   test('il garde l’événement choisi au raccroché d’une jointure du même appel encore en vol', () => {
     const flights = createJoinFlights();
-    const abandoned = flights.begin('call-7');
+    const abandoned = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:leave');
-    const lost = flights.begin('call-7');
+    const lost = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(lost, NO_ACK, null)).toEqual({ kind: 'current', depart: null });
     expect(flights.settle(abandoned, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:leave' });
   });
@@ -242,7 +242,7 @@ describe('le départ dû d’une jointure abandonnée, face au refus de la passe
   for (const code of REFUS_SANS_PREUVE)
     test(`« ${code} » ne prouve rien de l’appel : le départ dû part`, () => {
       const flights = createJoinFlights();
-      const ticket = flights.begin('call-7');
+      const ticket = flights.begin('call-7', 'ferme-l-appel');
       flights.abandon('call:end');
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
     });
@@ -250,7 +250,7 @@ describe('le départ dû d’une jointure abandonnée, face au refus de la passe
   for (const code of REFUS_QUI_PROUVE)
     test(`« ${code} » prouve qu’il n’y a plus rien à quitter : aucun départ`, () => {
       const flights = createJoinFlights();
-      const ticket = flights.begin('call-7');
+      const ticket = flights.begin('call-7', 'ferme-l-appel');
       flights.abandon('call:end');
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: null });
     });
@@ -265,7 +265,7 @@ describe('le départ dû d’une jointure abandonnée, face au refus de la passe
    */
   test('un refus sans preuve sur une jointure JAMAIS abandonnée doit son départ — la ligne a peut-être été écrite', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(ticket, { ok: false, code: 'INTERNAL' }, null)).toEqual({ kind: 'current', depart: 'call:end' });
   });
 });
@@ -306,7 +306,7 @@ describe('élargir le jeu de preuve rouvre le fantôme — le sens dangereux est
   for (const code of CODES_DE_LA_PASSERELLE_SANS_PREUVE)
     test(`« ${code} » n'est PAS une preuve : le départ dû part`, () => {
       const flights = createJoinFlights();
-      const ticket = flights.begin('call-7');
+      const ticket = flights.begin('call-7', 'ferme-l-appel');
       flights.abandon('call:end');
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
     });
@@ -329,38 +329,59 @@ describe('le départ dû d’une jointure COURANTE refusée', () => {
   for (const code of ['Participant not found after joining', 'Failed to join call', 'adapter timeout', 'NO_ACK'] as const)
     test(`« ${code} » n'a rien prouvé : la ligne peut-être écrite est quittée`, () => {
       const flights = createJoinFlights();
-      const ticket = flights.begin('call-7');
+      const ticket = flights.begin('call-7', 'ferme-l-appel');
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'current', depart: 'call:end' });
     });
 
   for (const code of [...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne'], ...CALL_JOIN_REFUSALS_BY_PROOF['refus-d-entree']])
     test(`« ${code} » prouve qu'aucune ligne n'a été laissée : aucun départ`, () => {
       const flights = createJoinFlights();
-      const ticket = flights.begin('call-7');
+      const ticket = flights.begin('call-7', 'ferme-l-appel');
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'current', depart: null });
     });
 
+  /**
+   * **LA DÉCLARATION DE L'APPELANT DÉCIDE, ET SON ABSENCE N'EST PAS UNE OPTION**
+   * (#23458). La rejointe de RECONNEXION est le seul chemin dont un refus laisse l'appel
+   * vivant : son rappel ne traite que `CALL_ENDED` et ignore tout autre code, par
+   * décision — la personne EST dans l'appel. Lui faire contracter la dette enverrait
+   * `call:end` pour un appel EN COURS, c'est-à-dire pire que le fantôme qu'on corrige.
+   */
+  for (const code of ['Participant not found after joining', 'Failed to join call', 'NO_ACK'] as const)
+    test(`« ${code} » sur un chemin dont le refus LAISSE l'appel vivant : aucun départ`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7', 'laisse-l-appel-vivant');
+      expect(flights.settle(ticket, { ok: false, code }, 'call-7')).toEqual({ kind: 'current', depart: null });
+    });
+
+  test('la déclaration ne dispense PAS un vol abandonné de sa dette — le raccroché l’a inscrite', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7', 'laisse-l-appel-vivant');
+    expect(flights.abandon('call:end')).toBe(true);
+    expect(flights.settle(ticket, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
   test('un accusé POSITIF ne doit évidemment rien', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'current', depart: null });
   });
 
   test('une autre jointure du même appel est encore en vol : le départ attend le DERNIER accusé', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:end');
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(second, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'current', depart: null });
     expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
   test('la dette d’un refus courant reprend l’événement de celle qu’un abandon avait inscrite', () => {
     const flights = createJoinFlights();
-    const first = flights.begin('call-7');
+    const first = flights.begin('call-7', 'ferme-l-appel');
     flights.abandon('call:leave');
     flights.settle(first, JOINED, null);
-    const second = flights.begin('call-7');
+    const second = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(second, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'current', depart: 'call:end' });
   });
 });
@@ -377,7 +398,7 @@ describe('le départ dû d’une jointure COURANTE refusée', () => {
 describe('la dette survit à la remise à zéro du moteur', () => {
   test('une dette inscrite par abandon part encore après un forget()', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.abandon('call:end')).toBe(true);
 
     flights.forget();
@@ -387,7 +408,7 @@ describe('la dette survit à la remise à zéro du moteur', () => {
 
   test('un forget() sur une jointure SANS dette ne lui en crée pas', () => {
     const flights = createJoinFlights();
-    const ticket = flights.begin('call-7');
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
 
     flights.forget();
 

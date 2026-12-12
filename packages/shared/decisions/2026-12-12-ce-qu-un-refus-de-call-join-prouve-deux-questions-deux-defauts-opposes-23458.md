@@ -66,6 +66,19 @@ premier segment du MESSAGE de l'erreur. Une loi qui ne ferait payer que des code
   classification, et le portage iOS / Android (#23461) a besoin d'UNE autorité à
   refléter.
 
+### Un troisième axe, trouvé en relisant le diff : ce qu'un refus fait de l'appel LOCAL
+
+La dette d'un vol courant suppose que l'échec ABANDONNE la participation. C'est vrai de
+trois des quatre chemins de jointure (`afterJoinAck` → `finish('failed', code)`) et FAUX
+de la rejointe de reconnexion, dont le rappel ne traite que `CALL_ENDED` et absorbe tout
+autre code : la personne est dans l'appel, le média passe en P2P, et un accroc de
+réauthentification ne doit pas y mettre fin. Y contracter la dette enverrait `call:end`
+pour un appel EN COURS — pire que le fantôme corrigé.
+
+`EffetDuRefus` (`ferme-l-appel` | `laisse-l-appel-vivant`) est donc déclaré par chaque
+appelant de `requestJoin`, et il est REQUIS : aucun des deux défauts possibles n'est sûr,
+donc le choix ne se devine pas — il se dit au site qui connaît la suite.
+
 ### Conséquences
 
 - `apps/web/src/lib/calls/join-flights.ts` consomme la loi ; `lost()` disparaît, `NO_ACK`

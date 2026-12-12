@@ -81,6 +81,32 @@ l'a dit.
 > première.** Les deux autres rougissaient ; la troisième a nommé l'orthographe que le
 > discriminant ne couvrait pas.
 
+## La relecture du diff a trouvé une régression PIRE que le défaut corrigé
+
+Le premier jet faisait contracter la dette à TOUT vol courant dont le refus n'a rien
+prouvé. Les 2 731 témoins de `src/lib/calls/` étaient verts, et le lot était faux sur un
+chemin : **la rejointe de RECONNEXION**.
+
+Son rappel (`listenCallEvents`) ne traite que `CALL_ENDED` et ignore tout autre code, par
+décision — la personne EST dans l'appel, le média passe en P2P, et un accroc de
+réauthentification ne doit pas y mettre fin. La dette y envoyait donc `call:end` **pour un
+appel en cours** : un raccroché que personne n'a demandé, contre un fantôme que personne
+ne voit. Aucun témoin ne le disait, parce que le seul témoin de non-régression de ce
+chemin résout son accusé en SUCCÈS.
+
+> **Une dette qui se contracte « faute de preuve » suppose que l'échec abandonne la
+> chose.** Sur trois des quatre chemins de jointure c'est vrai (`afterJoinAck` →
+> `finish('failed', code)`) ; sur le quatrième, l'échec est ABSORBÉ. La question à poser à
+> tout défaut « on paie quand on ne sait pas » n'est pas « que coûte le paiement ? » mais
+> **« qui, chez l'appelant, décide de ce que l'échec fait de l'objet ? »**.
+
+D'où `EffetDuRefus`, déclaré par chaque appelant de `requestJoin` et REQUIS — comme le
+`viewer` d'une porte de confidentialité : aucun des deux défauts possibles n'est sûr
+(fermer un appel vivant, ou laisser un fantôme), donc le choix ne se devine pas. Trois
+sites déclarent `ferme-l-appel`, un déclare `laisse-l-appel-vivant`, et le témoin qui
+l'oblige vit dans `engine-rejoin-reconnexion-join-ack.test.ts`, à côté des quatre de
+#23459.
+
 ## Le garde-fou, et pourquoi il vit dans la PASSERELLE
 
 La table des classes est une ÉNUMÉRATION, donc elle porte deux affirmations : « ces codes
@@ -106,7 +132,7 @@ et 1.
 | gate | résultat |
 |---|---|
 | `bun test src/lib/calls/engine-join-refus-apres-ecriture.test.ts` (AVANT le correctif) | **10 pass, 5 fail** — les trois codes post-écriture, le « un départ chacun » et le « après l'accusé » |
-| `bun test src/lib/calls/` (APRÈS) | **2 731 pass, 0 fail** (179 fichiers) — dont les quatorze témoins de `engine-join-abandoned-twice`, verts et sans changement de compte |
+| `bun test src/lib/calls/` (APRÈS) | **2 732 pass, 0 fail** (179 fichiers) — dont les quatorze témoins de `engine-join-abandoned-twice`, verts et sans changement de compte |
 | `vitest run __tests__/types/` (shared) | **680 pass, 0 fail** (27 fichiers) |
 | `jest src/__tests__/security/call-join-refusal-classes.test.ts` | **4 pass** — et ROUGE sous chacune de ses trois mutations |
 | `tsc --noEmit` web et passerelle | aucune erreur |
