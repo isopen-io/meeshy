@@ -30,6 +30,8 @@ nonisolated enum StickerFusionPlacement {
         let partnerLocalId: String
         let authorAId: String
         let authorBId: String
+        /// Le sticker entier par sa référence, quand les deux moitiés citent un manifeste de pack (#23147).
+        var fusionRef: PackStickerRef? = nil
     }
 
     nonisolated struct Placement: Equatable {
@@ -48,14 +50,20 @@ nonisolated enum StickerFusionPlacement {
         Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }
     }
 
+    /// - Parameter revisions: les manifestes de pack que l'appareil a (#23147) — un sticker par référence tire ses
+    ///   moitiés de la version qu'il CITE (`StickerRevisionCombinations`), un sticker hérité de la table héritée.
     static func place(
         _ records: [MessageRecord],
         combinations: StickerCombinationTable,
-        openings: StickerHalfOpenings = .closed
+        openings: StickerHalfOpenings = .closed,
+        revisions: [StickerPackRevision] = []
     ) -> Placement {
         let untouched = Placement(displayed: records, fusions: [:], absorbedServerIds: [:])
-        guard !combinations.combinations.isEmpty else { return untouched }
-        let halvesByRecord = records.map { Self.halves(of: $0, in: combinations, openedBy: openings) }
+        guard !combinations.combinations.isEmpty || !revisions.isEmpty else { return untouched }
+        let facets = records.map(Self.facet(of:))
+        let halvesByRecord = zip(records, facets).map { record, facet in
+            Self.halves(of: record, facet: facet, in: combinations, revisions: revisions, openedBy: openings)
+        }
         guard halvesByRecord.contains(where: { !$0.isEmpty }) else { return untouched }
 
         let messages = zip(records, halvesByRecord).map { record, recordHalves in
@@ -71,15 +79,19 @@ nonisolated enum StickerFusionPlacement {
             records.map { (pairingId(of: $0), $0) },
             uniquingKeysWith: { _, last in last }
         )
-        let fusions = zip(records, pairings).reduce(into: [String: Fusion]()) { found, entry in
-            guard case .fusion(let key, let withId, let authorA, let authorB) = entry.1,
-                  let combination = combinations.combination(forKey: key),
-                  let partner = recordByPairingId[withId] else { return }
-            found[entry.0.localId] = Fusion(
+        let fusions = records.indices.reduce(into: [String: Fusion]()) { found, index in
+            guard case .fusion(let key, let withId, let authorA, let authorB) = pairings[index],
+                  let partner = recordByPairingId[withId],
+                  let combination = Self.combination(forKey: key, ref: facets[index]?.ref,
+                                                     legacy: combinations, revisions: revisions) else { return }
+            found[records[index].localId] = Fusion(
                 combination: combination,
                 partnerLocalId: partner.localId,
                 authorAId: authorA,
-                authorBId: authorB
+                authorBId: authorB,
+                fusionRef: facets[index]?.ref.flatMap {
+                    StickerRevisionCombinations.fusionRef(of: $0, key: key, among: revisions)
+                }
             )
         }
         guard !fusions.isEmpty else { return untouched }
@@ -121,7 +133,8 @@ nonisolated enum StickerFusionPlacement {
             authorAId: fusion.authorAId,
             authorBId: fusion.authorBId,
             authorAName: name(fusion.authorAId),
-            authorBName: name(fusion.authorBId)
+            authorBName: name(fusion.authorBId),
+            fusionRef: fusion.fusionRef
         )
     }
 
@@ -140,22 +153,76 @@ nonisolated enum StickerFusionPlacement {
         return serverId
     }
 
-    nonisolated private struct StickerFacet: Decodable {
+    /// Ce que la loi lit du blob d'un sticker : son gabarit hérité et sa référence. Tolérant champ par champ :
+    /// une référence illisible ne retire pas le gabarit.
+    nonisolated struct StickerFacet: Decodable {
         let templateId: String?
+        let ref: StickerReference?
+
+        private enum CodingKeys: String, CodingKey { case templateId, ref }
+
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            templateId = try? values.decodeIfPresent(String.self, forKey: .templateId)
+            ref = try? values.decodeIfPresent(StickerReference.self, forKey: .ref)
+        }
+    }
+
+    static func facet(of record: MessageRecord) -> StickerFacet? {
+        guard record.deletedAt == nil, let json = record.stickerJson else { return nil }
+        return try? JSONDecoder().decode(StickerFacet.self, from: Data(json.utf8))
     }
 
     /// Les moitiés que la loi lit de cette ligne POUR CE LECTEUR : aucune tant qu'il ne l'a pas ouverte. La règle
-    /// des ouvertures n'est interrogée que pour une ligne qui porte une moitié : elle relit ses pièces.
+    /// des ouvertures n'est interrogée que pour une ligne qui porte une moitié : elle relit ses pièces. Un sticker
+    /// par référence se lit dans la version qu'il cite ; un sticker hérité, dans la table héritée — les deux
+    /// tables ne se mêlent jamais.
     private static func halves(
         of record: MessageRecord,
+        facet: StickerFacet?,
         in combinations: StickerCombinationTable,
+        revisions: [StickerPackRevision],
         openedBy openings: StickerHalfOpenings
     ) -> [StickerHalf] {
-        guard record.deletedAt == nil,
-              let json = record.stickerJson,
-              let facet = try? JSONDecoder().decode(StickerFacet.self, from: Data(json.utf8)) else { return [] }
-        let halves = combinations.halves(ofTemplateId: facet.templateId)
+        guard let facet else { return [] }
+        let halves = Self.citedRevisionIsKnown(facet.ref, among: revisions)
+            ? facet.ref.map { StickerRevisionCombinations.halves(of: $0, among: revisions) } ?? []
+            : combinations.halves(ofTemplateId: facet.templateId)
         guard !halves.isEmpty, openings.hasOpened(StickerHalfOpenings.Half(record: record)) else { return [] }
         return halves
+    }
+
+    /// La combinaison que nomme `key` : dans la version que cite la référence de la ligne qui complète quand
+    /// l'appareil l'a, sinon dans la table héritée.
+    private static func combination(
+        forKey key: String,
+        ref: StickerReference?,
+        legacy combinations: StickerCombinationTable,
+        revisions: [StickerPackRevision]
+    ) -> StickerCombination? {
+        guard case .pack(let pack)? = ref,
+              let revision = StickerRevisionCombinations.cited(pack, among: revisions) else {
+            return combinations.combination(forKey: key)
+        }
+        return StickerRevisionCombinations.combinations(of: revision).first { $0.key == key }
+    }
+
+    /// La ligne se lit-elle par le manifeste qu'elle cite ? Oui pour un emoji, un sticker de bibliothèque ou un
+    /// média (ils ne se combinent jamais) et pour un item de pack dont l'appareil a la version. Un item dont la
+    /// version manque encore retombe sur la table héritée par son `templateId`, s'il en porte un.
+    static func citedRevisionIsKnown(_ ref: StickerReference?, among revisions: [StickerPackRevision]) -> Bool {
+        switch ref {
+        case nil: return false
+        case .pack(let pack)?: return StickerRevisionCombinations.cited(pack, among: revisions) != nil
+        case .user?, .emoji?, .provider?: return true
+        }
+    }
+
+    /// Les versions de pack que citent les stickers de la fenêtre : ce que la liste demande au magasin local.
+    static func citedRevisionKeys(in records: [MessageRecord]) -> Set<StickerPackRevisionKey> {
+        Set(records.compactMap { record -> StickerPackRevisionKey? in
+            guard case .pack(let pack)? = facet(of: record)?.ref else { return nil }
+            return StickerPackRevisionKey(citedBy: pack)
+        })
     }
 }

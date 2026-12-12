@@ -4,6 +4,30 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // Budget CHOISI d'un témoin, et non hérité (#23616). Le défaut de vitest
+    // est 5 000 ms — une valeur mesurée contre aucune suite de ce dépôt.
+    //
+    // Un délai d'attente en temps de MONTRE, sous concurrence, mesure la
+    // CHARGE DU RUNNER et non le code. Mesuré ici, le 2026-12-12, sur 4 cœurs :
+    // un témoin à 185 ms isolé (`sticker-catalogue.test.ts`) rend 2 164 ms
+    // quand la suite tourne, soit un facteur de 11,7x. La CI lance les 541
+    // fichiers de cette suite sur un runner plus étroit encore, et le job
+    // `Tests · shared` a dépassé les 5 s DEUX fois sur `dev` sans qu'une ligne
+    // de `packages/shared` ait changé (runs 48856868778 et 49020610657 — 13 587
+    // témoins verts sur 13 588, le rouge nommant à chaque fois le témoin le
+    // plus lent au lieu d'un défaut, qui n'existait pas).
+    //
+    // 30 s = 21,6x le témoin NON déclaré le plus lent de la suite (1 391 ms en
+    // suite, 1 232 ms isolé : `__tests__/ci/socket-event-emitter-gate.test.ts`)
+    // — le même ordre de grandeur de marge que le raisonnement déjà ratifié
+    // pour `behaviour-matrix.test.ts` (60 s pour 4,2 s), et la valeur que le
+    // dépôt emploie déjà pour un budget généreux
+    // (`services/gateway/jest.config.status-tests.json`). Elle ne masque pas un
+    // blocage : un témoin bloqué tombe toujours, 30 s plus tard.
+    //
+    // Quatorze témoins déclarent déjà le leur (30 s à 120 s) : ils gardent le
+    // leur, ce réglage ne porte que sur les 9 508 qui ne demandent rien.
+    testTimeout: 30_000,
     include: ['**/__tests__/**/*.test.ts', '**/*.test.ts'],
     exclude: ['node_modules', 'dist'],
     coverage: {

@@ -214,11 +214,13 @@ struct ConversationComposerStickerSheet: ViewModifier {
     /// Ce que le catalogue de la feuille lit de la conversation (#22810). Posé ICI, autour du composer entier :
     /// la feuille de la barre du haut et l'onglet Stickers du tiroir le reçoivent tous deux.
     var catalogue: StickerCatalogueContext? = nil
+    /// La conversation reçoit un sticker PAR SA RÉFÉRENCE (#23147) : `ConversationStickerDestination.receivesReferences`.
+    var receivesReferences = false
     let onChoice: (StickerSheetChoice) -> Void
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $composerState.showStickerPicker) {
-            MeeshyStickerSheet(destination: ConversationStickerDestination.make { choice in
+            MeeshyStickerSheet(destination: ConversationStickerDestination.make(receivesReferences: receivesReferences) { choice in
                 composerState.showStickerPicker = false
                 onChoice(choice)
             }, accentColor: accentColor)

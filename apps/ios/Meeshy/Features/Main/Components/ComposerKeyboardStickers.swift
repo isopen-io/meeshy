@@ -1,6 +1,6 @@
 import SwiftUI
 import UIKit
-import CryptoKit
+import MeeshySDK
 
 /// **La vue de texte que SwiftUI monte pour un `TextField`**, retrouvée depuis
 /// une sonde posée en `background` du champ : parmi les descendantes des
@@ -127,30 +127,50 @@ enum ComposerKeyboardStickers {
     }
 
     /// Chaque sticker entre dans « Mes stickers » sous son identité stable — renvoyé, il retrouve la même entrée —,
-    /// puis part comme un sticker, par la porte du tiroir.
+    /// et part en message À PART (#23156) par la porte du tiroir (`KeyboardStickerDelivery`) : PAR SA RÉFÉRENCE de
+    /// bibliothèque (`UserStickerRef`, #23147) quand la destination la reçoit et l'autorise, sinon comme l'image
+    /// d'hier. SI la destination l'autorise (jamais une conversation chiffrée de bout en bout), il rejoint la
+    /// bibliothèque du serveur sous sa clé de source : résolu, téléversé une fois (#23150). Ce qui part est le PNG
+    /// rendu du glyphe ; son HEIC reste sur l'appareil, et sa description ne voyage que comme texte de remplacement.
     static func deliver(_ stickers: [ComposerKeyboardSticker], to destination: StickerSheetDestination?) {
         guard let destination else { return }
         for sticker in stickers {
             Task { @MainActor in
                 guard let item = await StickerLibraryPaste.keep(image: sticker.image, id: sticker.id) else { return }
-                destination.onChoice(.library(item))
+                await KeyboardStickerDelivery.deliver(item, to: destination) { await Self.register(sticker, for: destination) }
             }
         }
     }
+
+    /// Range le sticker dans la bibliothèque du serveur, au nom du compte actif, si la destination l'autorise À
+    /// L'ENVOI ; rend sa référence, ou `nil` quand rien n'est parti.
+    private static func register(_ sticker: ComposerKeyboardSticker, for destination: StickerSheetDestination) async -> UserStickerRef? {
+        guard await destination.mayKeepInServerLibrary(), let png = sticker.image.pngData() else { return nil }
+        return await StickerLibrarySync.register(localID: sticker.id, sourceKey: sticker.sourceKey, alt: sticker.alt,
+                                                 origin: .paste, image: { StickerLibraryImage(bytes: png, mimeType: "image/png") })
+    }
 }
 
-/// **Un Genmoji ou un sticker du clavier**, rendu DÉTOURÉ comme le clavier le montre, avec son identité stable
-/// (`contentIdentifier` : le même glyphe garde le même identifiant d'un envoi à l'autre).
+/// **Un Genmoji ou un sticker du clavier**, rendu DÉTOURÉ comme le clavier le montre, avec sa clé de source
+/// (`genmoji:<contentIdentifier>`, #23150) calculée AVANT toute conversion : le même glyphe garde la même clé, donc
+/// la même entrée de « Mes stickers » et le même sticker de bibliothèque, d'un envoi à l'autre.
 struct ComposerKeyboardSticker {
     /// Le côté du rendu en points : la taille d'un sticker de bulle, au facteur de l'écran.
     static let side: CGFloat = 160
 
-    let id: String
+    let sourceKey: StickerSourceKey
     let image: UIImage
+    /// La description que le système donne du glyphe (celle d'un Genmoji), ou `nil`.
+    let alt: String?
 
-    /// L'identifiant du système n'est jamais un nom de fichier : haché (SHA-256), préfixé, stable d'un envoi à l'autre.
-    nonisolated static func libraryID(for contentIdentifier: String) -> String {
-        "kbd-" + SHA256.hash(data: Data(contentIdentifier.utf8)).map { String(format: "%02x", $0) }.joined()
+    /// Le nom de fichier local : dérivé de la clé, jamais la clé elle-même — un identifiant du système n'est pas
+    /// un nom de fichier.
+    var id: String { sourceKey.localFileName }
+
+    /// La clé d'un glyphe : son identifiant de contenu ; s'il sort des bornes admises, l'empreinte du rendu (son
+    /// PNG, le HEIC reçu ne quittant jamais l'appareil). Le rendu n'est encodé que pour ce repli.
+    nonisolated static func sourceKey(contentIdentifier: String, rendered: () -> Data?) -> StickerSourceKey? {
+        StickerSourceKey.genmoji(contentIdentifier: contentIdentifier) ?? rendered().map(StickerSourceKey.bytes)
     }
 
     @available(iOS 18.0, *)
@@ -159,7 +179,11 @@ struct ComposerKeyboardSticker {
         var size = CGSize.zero
         guard let rendered = glyph.image(forProposedSize: CGSize(width: Self.side, height: Self.side), scaleFactor: scale,
                                          imageOffset: &offset, imageSize: &size) else { return nil }
-        id = ComposerKeyboardSticker.libraryID(for: glyph.contentIdentifier)
-        image = UIImage(cgImage: rendered, scale: scale, orientation: .up)
+        let image = UIImage(cgImage: rendered, scale: scale, orientation: .up)
+        guard let key = Self.sourceKey(contentIdentifier: glyph.contentIdentifier, rendered: { image.pngData() }) else { return nil }
+        sourceKey = key
+        self.image = image
+        let description = glyph.contentDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        alt = description.isEmpty ? nil : description
     }
 }
