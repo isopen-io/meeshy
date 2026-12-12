@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  CATALOGUE_INSTANT_DIGIT_SEGMENTS,
   CATALOGUE_INSTANT_MIN_SCALE,
   CATALOGUE_INSTANT_SLACK,
   STICKER_CATALOGUE_INSTANTS_PATH,
@@ -10,10 +11,17 @@ import {
   STICKER_CATALOGUE_LINE_PREFIX,
   catalogueInstantFittedSize,
   catalogueInstantLineText,
+  catalogueInstantClockRotations,
+  catalogueInstantClockTime,
+  catalogueInstantDisplayLit,
+  catalogueInstantTimeTokens,
   catalogueInstantDrawn,
+  catalogueInstantHandAngle,
   catalogueInstantNumber,
   catalogueInstantSlots,
   type CatalogueInstant,
+  type CatalogueInstantClock,
+  type CatalogueInstantDisplay,
   type CatalogueInstantScale,
   type CatalogueInstantLine,
 } from '../types/sticker-catalogue-instants';
@@ -154,6 +162,167 @@ describe('la valeur saisie choisit le dessin de son palier (#23608)', () => {
   });
 });
 
+const cadran: CatalogueInstant = {
+  src: '0',
+  freeze: ['boil'],
+  lines: [],
+  clock: {
+    slot: 'ligne.1',
+    text: '18:42',
+    cx: 120,
+    cy: 120,
+    hands: [
+      { unit: 'heure', angle: 199.35, points: [[118.6, 109.8], [104, 158.4], [106.2, 159.3]], layers: [], pd: 'h' },
+      { unit: 'minute', angle: 251.23, points: [[127.5, 114], [58.9, 139], [59.4, 140.6]], layers: [], pd: 'm' },
+    ],
+    cap: { r: 6.5, fill: '#1c1941' },
+  },
+};
+
+describe('un cadran à aiguilles montre l’heure de son emplacement (#23606)', () => {
+  const clock = cadran.clock as CatalogueInstantClock;
+
+  it('le cadran est un emplacement de l’heure, après les lignes, avec l’heure du dessin', () => {
+    expect(catalogueInstantSlots(cadran)).toEqual([{ slot: 'ligne.1', datum: 'heure', text: '18:42' }]);
+  });
+
+  it('les heures s’écrivent de plusieurs façons, et ce qui n’en est pas une n’est pas lu', () => {
+    expect(catalogueInstantClockTime('19:53')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('7h15')).toEqual({ hours: 7, minutes: 15 });
+    expect(catalogueInstantClockTime(' 19 h 53 ')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('20 h')).toEqual({ hours: 20, minutes: 0 });
+    expect(catalogueInstantClockTime('25:00')).toBeNull();
+    expect(catalogueInstantClockTime('bientôt')).toBeNull();
+  });
+
+  it('une heure écrite en 12 heures, comme la pré-remplit une locale américaine, se lit sur 24 heures (#23637)', () => {
+    expect(catalogueInstantClockTime('7:53\u202FPM')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('7:53 pm')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('7:53 p.m.')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('12:05 AM')).toEqual({ hours: 0, minutes: 5 });
+    expect(catalogueInstantClockTime('12:30 PM')).toEqual({ hours: 12, minutes: 30 });
+    expect(catalogueInstantClockTime('13:00 PM')).toBeNull();
+    expect(catalogueInstantClockTime('0:30 AM')).toBeNull();
+  });
+
+  it('à 19:53, l’aiguille des heures est presque sur 8, celle des minutes sur 53', () => {
+    expect(catalogueInstantHandAngle('heure', { hours: 19, minutes: 53 })).toBeCloseTo(236.5);
+    expect(catalogueInstantHandAngle('minute', { hours: 19, minutes: 53 })).toBe(318);
+  });
+
+  it('chaque aiguille tourne de l’écart entre l’heure visée et l’angle où le dessin la pose', () => {
+    const [hour, minute] = catalogueInstantClockRotations(clock, '19:53');
+    expect(hour).toBeCloseTo(236.5 - 199.35);
+    expect(minute).toBeCloseTo(318 - 251.23);
+  });
+
+  it('sans heure lisible, les aiguilles restent où le dessin les pose', () => {
+    expect(catalogueInstantClockRotations(clock, undefined)).toEqual([0, 0]);
+    expect(catalogueInstantClockRotations(clock, 'midi pile')).toEqual([0, 0]);
+  });
+
+  it('les cadrans publiés ont deux aiguilles et montrent l’heure de leur titre', () => {
+    const published = JSON.parse(readFileSync(join(__dirname, '../../../apps/web/public', STICKER_CATALOGUE_INSTANTS_PATH), 'utf8')) as {
+      items: Record<string, CatalogueInstant>;
+    };
+    const clocks = Object.entries(published.items).flatMap(([id, item]) => (item.clock === undefined ? [] : [[id, item.clock] as const]));
+    expect(clocks.map(([id]) => id).sort()).toEqual(['fait-main.heure-cadran-0', 'fait-main.heure-cadran-1', 'fait-main.heure-montre-8', 'fait-main.heure-montre-9']);
+    const off = clocks.flatMap(([id, c]) =>
+      catalogueInstantClockRotations(c, c.text)
+        .filter((turn) => Math.abs(turn) > 8)
+        .map((turn) => `${id} ${turn}`),
+    );
+    expect(off).toEqual([]);
+  });
+});
+
+describe('un afficheur à segments allume les chiffres de l’heure de son emplacement (#23630)', () => {
+  const segment = (pd: string | null) => ({ points: [[0, 0], [1, 0], [1, 1], [0, 1]] as const, pd });
+  const display: CatalogueInstantDisplay = {
+    slot: 'ligne.1',
+    text: '23:59',
+    layers: [{ fill: '#c6ff4d', stroke: '#c6ff4d', sw: 1, opacity: 1 }],
+    digits: [0, 1, 2, 3].map(() => ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((_, at) => segment(at % 2 === 0 ? 'aaaaaaaa' : null))),
+  };
+  const segments = (...digits: string[]): readonly (readonly boolean[])[] => digits.map((lit) => ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((role) => lit.includes(role)));
+
+  it('l’afficheur est un emplacement de l’heure, avec l’heure du dessin', () => {
+    expect(catalogueInstantSlots({ src: '00000000', freeze: [], lines: [], display })).toEqual([{ slot: 'ligne.1', datum: 'heure', text: '23:59' }]);
+  });
+
+  it('19:53 allume, chiffre par chiffre, les segments de 1, 9, 5 et 3', () => {
+    expect(catalogueInstantDisplayLit(display, '19:53')).toEqual(segments('bc', 'abcdfg', 'acdfg', 'abcdg'));
+  });
+
+  it('une heure à un chiffre garde son zéro, comme l’heure qui court', () => {
+    expect(catalogueInstantDisplayLit(display, '7h05')).toEqual(segments('abcdef', 'abc', 'abcdef', 'acdfg'));
+  });
+
+  it('sans heure lisible, l’afficheur montre l’heure du dessin', () => {
+    expect(catalogueInstantDisplayLit(display, undefined)).toEqual(segments('abdeg', 'abcdg', 'acdfg', 'abcdfg'));
+    expect(catalogueInstantDisplayLit(display, 'bientôt')).toEqual(segments('abdeg', 'abcdg', 'acdfg', 'abcdfg'));
+  });
+
+  it('les afficheurs publiés ont quatre chiffres de sept segments, et les segments dessinés écrivent l’heure du titre', () => {
+    const published = JSON.parse(readFileSync(join(__dirname, '../../../apps/web/public', STICKER_CATALOGUE_INSTANTS_PATH), 'utf8')) as {
+      items: Record<string, CatalogueInstant>;
+    };
+    const displays = Object.entries(published.items).flatMap(([id, item]) => (item.display === undefined ? [] : [[id, item.display] as const]));
+    expect(displays.map(([id]) => id).sort()).toEqual(['fait-main.heure-segments-4', 'fait-main.heure-segments-5']);
+    displays.forEach(([id, shown]) => {
+      expect(shown.digits.map((digit) => digit.length), id).toEqual([7, 7, 7, 7]);
+      expect(shown.digits.map((digit) => digit.map((s) => s.pd !== null)), id).toEqual(catalogueInstantDisplayLit(shown, undefined));
+    });
+  });
+});
+
+describe('une heure s’écrit dans la FORME de son dessin : en toutes lettres, ou dans une phrase (#23607)', () => {
+  const words = (time: string) => {
+    const tokens = catalogueInstantTimeTokens(catalogueInstantClockTime(time) as { hours: number; minutes: number });
+    return `${tokens.Heure} ${tokens.heures} ${tokens.minutes}`.replace(/\s+/g, ' ').trim();
+  };
+
+  it('les heures des dessins se disent comme le dessin les dit', () => {
+    expect(words('18:45')).toBe('Dix-neuf heures moins le quart');
+    expect(words('07:15')).toBe('Sept heures et quart');
+    expect(words('00:00')).toBe('Minuit pile');
+  });
+
+  it('19:53 se dit « Dix-neuf heures cinquante-trois », comme sur la planche', () => {
+    expect(words('19:53')).toBe('Dix-neuf heures cinquante-trois');
+  });
+
+  it('une heure et ses minutes au féminin, midi et demi, minuit moins le quart', () => {
+    expect(words('01:21')).toBe('Une heure vingt et une');
+    expect(words('21:30')).toBe('Vingt et une heures et demie');
+    expect(words('12:30')).toBe('Midi et demi');
+    expect(words('23:45')).toBe('Minuit moins le quart');
+    expect(words('09:05')).toBe('Neuf heures cinq');
+  });
+
+  const postit = (template: string, text: string) => line({ slot: 'ligne.1', datum: 'heure', text, form: { template, value: '16:30' } });
+
+  it('une ligne en forme écrit la valeur saisie dans son gabarit, et le dessin sans valeur', () => {
+    expect(catalogueInstantLineText(postit('Il est {h}', 'Il est 16'), { 'ligne.1': '19:53' })).toBe('Il est 19');
+    expect(catalogueInstantLineText(postit('h{mm}!', 'h30!'), { 'ligne.1': '7h05' })).toBe('h05!');
+    expect(catalogueInstantLineText(postit('Déjà {hh}', 'Déjà 02'), { 'ligne.1': '7:05 PM' })).toBe('Déjà 19');
+    expect(catalogueInstantLineText(postit('Déjà {hh}', 'Déjà 02'), { 'ligne.1': '2:13' })).toBe('Déjà 02');
+    expect(catalogueInstantLineText(postit('Il est {h}', 'Il est 16'), {})).toBe('Il est 16');
+    expect(catalogueInstantLineText(postit('Il est {h}', 'Il est 16'), { 'ligne.1': 'bientôt' })).toBe('Il est 16');
+  });
+
+  it('les lignes en forme d’une heure ne font qu’un emplacement, dont la valeur est l’heure du dessin', () => {
+    const instant: CatalogueInstant = { src: '00000000', freeze: [], lines: [postit('Il est {h}', 'Il est 16'), postit('h{mm}!', 'h30!')] };
+    expect(catalogueInstantSlots(instant)).toEqual([{ slot: 'ligne.1', datum: 'heure', text: '16:30' }]);
+  });
+
+  it('un mot d’heure absent laisse une ligne sans blanc de trop', () => {
+    const minuit = line({ slot: 'ligne.1', datum: 'heure', text: 'Minuit', form: { template: '{Heure} {heures}', value: '00:00' } });
+    expect(catalogueInstantLineText(minuit, { 'ligne.1': '00:10' })).toBe('Minuit');
+    expect(catalogueInstantLineText(minuit, { 'ligne.1': '07:10' })).toBe('Sept heures');
+  });
+});
+
 describe('le miroir Swift dit le même index et les mêmes règles', () => {
   const swift = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift'), 'utf8');
 
@@ -173,6 +342,32 @@ describe('le miroir Swift dit le même index et les mêmes règles', () => {
       expect(scale, field).toContain(field),
     );
     expect(scale).toContain('abs(candidate - number) < abs(kept - number)');
+  });
+
+  it('le cadran est lu sous les clés que le relevé écrit, et tourne ses aiguilles par la même règle', () => {
+    const clock = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantClock.swift'), 'utf8');
+    expect(swift).toContain('public let clock: StickerCatalogueInstantClock?');
+    ['public let unit: Unit', 'public let angle: Double', 'public let points: [[Double]]', 'public let cx: Double', 'public let cy: Double', 'public let cap: StickerCatalogueInstantCap?', 'case heure, minute'].forEach((field) =>
+      expect(clock, field).toContain(field),
+    );
+    expect(clock).toContain('case .minute: Double(time.minutes) * 6');
+    expect(clock).toContain('case .heure: (Double(time.hours % 12) + Double(time.minutes) / 60) * 30');
+    expect(clock).toContain('static func meridiem(in tail: Substring) -> (isPM: Bool, rest: Substring)?');
+  });
+
+  it('l’afficheur est lu sous les clés que le relevé écrit, et allume ses segments par la même table', () => {
+    const shown = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantDisplay.swift'), 'utf8');
+    expect(swift).toContain('public let display: StickerCatalogueInstantDisplay?');
+    ['public let digits: [[StickerCatalogueInstantSegment]]', 'public let points: [[Double]]', 'public let pd: String?', 'public let layers: [StickerCatalogueInstantLayer]'].forEach((field) =>
+      expect(shown, field).toContain(field),
+    );
+    expect(shown).toContain(`static let digitSegments = [${CATALOGUE_INSTANT_DIGIT_SEGMENTS.map((lit) => `"${lit}"`).join(', ')}]`);
+  });
+
+  it('la forme d’une ligne est lue sous la clé que le relevé écrit, et se dit avec les mêmes mots', () => {
+    const form = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantForm.swift'), 'utf8');
+    expect(swift).toContain('public let form: StickerCatalogueInstantForm?');
+    ['public let template: String', 'public let value: String', '"moins le quart"', '"et quart"', '"pile"', '"minuit"', '"midi"', '"cinquante"'].forEach((field) => expect(form, field).toContain(field));
   });
 
   it('chaque champ d’une ligne est lu sous la clé que le relevé écrit', () => {

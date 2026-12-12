@@ -40,7 +40,6 @@ export const CATALOGUE_REWRITES: Readonly<Record<string, readonly Listed[]>> = {
   'fait-main.mois-chalk-11': [{ digest: 'd8b10cbf', rows: ['Décembre'], font: 'londrina-sketch' }],
   'fait-main.mois-chalk-16': [{ digest: 'e7352fc2', rows: ['Vendredi'], font: 'cabin-sketch-700' }],
   'fait-main.mois-chalk-5': [{ digest: 'd02b6a49', rows: ['Juin'], font: 'cabin-sketch-700' }],
-  'fait-main.mois-neon-18': [{ digest: 'bb2f60ca', rows: ['Dimanche'], font: 'neonderthaw' }],
   'fait-main.mois-tag-10': [{ digest: 'afc0efa7', rows: ['Novembre'], font: 'rock-salt' }],
   'fait-main.monument-eiffel-0': [{ digest: 'b642e871', rows: ['TOUR EIFFEL'], font: 'permanent-marker', standIn: true }],
   'fait-main.saison-crayon-4': [{ digest: '5925e3e4', rows: ['C’est le'], font: 'finger-paint' }, { digest: '27c27379', rows: ['printemps'], font: 'finger-paint' }],
