@@ -150,6 +150,35 @@ valait d'être gardée : il cherchait `playwright install-deps` dans le texte EN
 script, donc il trouvait l'étage 1 **dans son propre doc-comment**, qui nomme les trois
 étages avant de les écrire. Il lit désormais le CODE, pas la prose — le commentaire le dit.
 
+## Cycle 257 bis — trois défauts de ce lot, trouvés APRÈS sa fusion
+
+En vérifiant les **deux sites d'appel que ce lot avait réécrits sans les lire**, trois
+défauts, tous à moi, corrigés par PR #23500 (`a5368e2f`) :
+
+| # | défaut | ce qu'il aurait coûté |
+|---|---|---|
+| 1 | chemin RELATIF, alors que `glory-frames` pose `defaults.run.working-directory: docs/product/cadres-de-gloire/generateur` | l'étape meurt sur « No such file or directory » |
+| 2 | `./node_modules/.bin/playwright` (1.56.1, épinglé) remplacé par `npx` | ce job compare des PIXELS, et sa référence vient du Chromium 141.0.7390.37 de cette version — son commentaire le disait |
+| 3 | `run: "$CHEMIN" argument`, qui n'est **pas du YAML valide** | **aucun job du fichier ne tourne** |
+
+**Le (3) est celui qui enseigne.** Les cinq témoins du cliquet sont restés VERTS : ils
+comparent des chaînes dans le workflow, et les chaînes étaient justes.
+
+> **Un témoin qui lit un fichier de configuration par recherche de texte atteste de son
+> CONTENU sans rien dire de sa VALIDITÉ.** Et le pire n'est pas que la CI aurait rougi :
+> **elle n'aurait pas tourné.** Un garde dont le mode de défaillance supprime le mécanisme
+> qui l'exécute ne peut pas se signaler lui-même — le remède est de charger le fichier
+> avec son vrai parseur, pas de mieux chercher dans son texte.
+
+Correctif : les trois sites en `"$GITHUB_WORKSPACE/…"` et en scalaire de BLOC, le site
+unique honore `PLAYWRIGHT_CLI` (que `glory-frames` nomme), et **deux invariants neufs** —
+chaque appel est absolu, chaque workflow du dépôt se PARSE. Six invariants, et le sabotage
+de la forme YAML exacte que j'avais commise rougit.
+
+La règle de geste : **un lot qui route N sites d'appel vers un site unique doit LIRE les N
+sites, pas celui qui a motivé le lot.** Leçon :
+`tasks/lessons/2026-12-12-un-temoin-de-texte-sur-un-fichier-de-configuration-atteste-du-contenu-pas-de-la-validite.md`.
+
 ## Ce que ce lot ne ferme pas
 
 - **#23491** — les 3 rouges de garde à installation saine. Famille distincte, issue
