@@ -1,4 +1,4 @@
-# Cycle 247 — la purge d'un compte effaçait son identité du SERVEUR et la laissait chez les autres (#23314)
+# Cycle 248 — la purge d'un compte effaçait son identité du SERVEUR et la laissait chez les autres (#23314)
 
 **Date** : 2026-12-11 · **Branche** : `claude/exciting-planck-g0pc7f` · **PR** : #23420 ·
 **`dev` contenue** : `ee5be30e2` · **Issues** : #23314 (livrée), #23421 (ouverte) ·
@@ -6,13 +6,20 @@
 `user:identity-updated`), leçon du cycle 123 (« suivre la donnée jusqu'au PIXEL »),
 #20805 (`prepareAccountExit` : capturer l'audience avant l'écriture qui la détruit)
 
-> **Ce journal s'appelait « cycle 246 », et une session parallèle a livré le
-> sien sous le même numéro le même jour** (`…-cycle246-23402.md`, #23402, fusionné
-> dans `dev` avant celui-ci). Renuméroté 247 à la fusion, par la règle que le
-> `CLAUDE.md` racine énonce pour les espaces de noms partagés : la réclamation la
-> plus ANCIENNE garde, et **un identifiant qui ne s'alloue pas collisionne** (#5102)
-> — un numéro de cycle n'étant alloué par rien, deux sessions qui comptent depuis
-> le dernier journal qu'elles ont lu tombent mécaniquement sur le même.
+> **Ce journal a été renuméroté DEUX FOIS en une nuit, 246 → 247 → 248, et
+> c'est la mesure qui compte plus que le numéro.** Deux sessions parallèles ont
+> livré leur journal sous le même numéro que le mien, chacune fusionnée dans
+> `dev` avant celui-ci : `…-cycle246-23402.md` (#23402) puis
+> `…-2026-12-12-cycle247.md` (#22835 et al.). Les deux fois, la réclamation la
+> plus ANCIENNE garde — la règle que le `CLAUDE.md` racine énonce pour les
+> espaces de noms partagés — et les deux fois la cause est la même :
+> **un identifiant qui ne s'alloue pas collisionne** (#5102). Un numéro de cycle
+> n'est alloué par rien, donc chaque session compte depuis le dernier journal
+> qu'elle a LU, et trois sessions actives tombent mécaniquement sur le même
+> entier. Deux collisions en une nuit sur un dépôt à dix-neuf branches vivantes
+> ne sont pas de la malchance : c'est le taux attendu. Ce qui identifie
+> réellement ce journal est sa DATE et son ISSUE, que le nom de fichier porte
+> déjà ; le numéro n'est qu'un ordinal de lecture.
 
 ## Comment ce cycle a choisi son lot
 
