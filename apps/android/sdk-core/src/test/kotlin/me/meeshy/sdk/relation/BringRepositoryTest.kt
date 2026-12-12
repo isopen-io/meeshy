@@ -18,7 +18,9 @@ import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.BringStoppedEvent
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.RelationPersonSettings
+import me.meeshy.sdk.model.relation.RelationSubscription
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationShareGrant
 import me.meeshy.sdk.model.relation.TalkieBlockBody
@@ -193,5 +195,21 @@ class BringRepositoryTest {
 
         coEvery { relations.setListeningCategoryShared("u2", ListeningCategoryShareBody(false)) } throws http(500)
         assertThat(repository.setShareGranted("u2", RelationShareGrant.LISTENING_CATEGORY, granted = false)).isNull()
+    }
+
+    @Test
+    fun `etre prevenu de ses nouveautes ecrit son seul champ, et un refus rend null (#23464)`() = runTest {
+        val repository = repository()
+        coEvery { relations.setNewsNotify("u2", NewsNotifyBody(true)) } returns
+            ApiResponse(success = true, data = RelationPersonSettings("u2", newsNotify = true))
+
+        val served = repository.setSubscribed("u2", RelationSubscription.NEWS, subscribed = true)
+
+        assertThat(served?.isSubscribed(RelationSubscription.NEWS)).isTrue()
+        coVerify(exactly = 0) { relations.setBringBlocked(any(), any()) }
+        coVerify(exactly = 0) { relations.setListeningCategoryShared(any(), any()) }
+
+        coEvery { relations.setNewsNotify("u2", NewsNotifyBody(false)) } throws http(500)
+        assertThat(repository.setSubscribed("u2", RelationSubscription.NEWS, subscribed = false)).isNull()
     }
 }
