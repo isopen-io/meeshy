@@ -127,6 +127,30 @@ puis tient quatre règles dont aucune ne subsume les autres :
 Mesuré : `avantEcriture` rend 5 refus au gestionnaire et 4 au service, `apresEcriture` 1
 et 1.
 
+## Les miroirs : ce que #23461 affirme, et ce que la mesure dit
+
+L'issue de portage (#23461) porte un tableau : « web : la règle ; iOS : aucun équivalent ;
+Android : le socle lui-même (#22196) n'est pas porté — #23376, encore OUVERTE ». **Deux
+tiers en sont faux au 2026-12-12**, et je l'ai su en cherchant les miroirs de ma propre
+loi plutôt qu'en lisant l'issue :
+
+| miroir | mesuré |
+|---|---|
+| Android | **a le mécanisme** — `apps/android/feature/calls/.../CallJoinFlight.kt`, avec `owedEnd`, `rejoinedBy`, et un jeu de preuve `CALL_GONE_CODES` qui compte les MÊMES trois codes que le web d'avant ce lot. #23376 et #23462 sont **fermées**. |
+| iOS | rien — aucun registre de vols, aucun jeu de preuve (relevé sur `apps/ios` et `packages/MeeshySDK`) |
+
+**Ce lot CRÉE donc une divergence du miroir Kotlin, et elle est précise** : Android ne
+porte ni les trois codes entrés dans le jeu de preuve par #23460, ni la dette du vol
+COURANT de #23458, ni la déclaration `EffetDuRefus`. Ce n'est pas « Android n'a pas la
+règle » : c'est « Android a la règle d'il y a deux jours ». La dette est consignée et
+#23461 corrigée dans le même mouvement.
+
+> **Une énumération CORRIGÉE reste une énumération** — et celle-ci a été écrite il y a
+> trois jours, par le lot qui l'a instruite. Elle est devenue fausse par les fermetures de
+> #23376 et #23462, qui l'ont rendue périmée sans la toucher. Avant de citer le tableau de
+> parité d'une issue, **chercher le miroir** : `grep -rln` sur le nom du mécanisme coûte
+> une commande, et c'est ce qui a trouvé `CallJoinFlight.kt`.
+
 ## Preuve
 
 | gate | résultat |
