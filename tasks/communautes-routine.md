@@ -1539,6 +1539,14 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoin : `CommunityFrenchLabelsTest` (+1). Gardes locales : `xcstrings_to_android.py --check` vert, tests i18n 219/219, `check-verbosity-native.mjs` vert. Preuve de compilation par `android.yml`.
 - Prochain lot recommandé : #22347 (échec d'invitation dit en ligne) ou #22352 (une seule sortie de l'écran Invitation), Android.
 
+## 2026-12-11 — réveil 13:52 UTC
+
+- Début du run : cinq PR de la routine ouvertes (#23334, #23337, #23339, #23341, #23355), toutes créées entre 13:03 et 13:15 UTC et menées par leurs fils, CI en cours : cédées, aucune n'est reprise ici.
+- Lot : #22348, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22348` : libre ; aucune PR ouverte ne touche `CommunityAddChannel*`.
+- Constat : « Ajouter une conversation » ne lisait que le cache local des conversations et simulait la pagination ; sur un cache froid la feuille était vide ou incomplète, alors qu'iOS lit les pages du serveur.
+- Mise en œuvre : `ConversationRepository.listPage(offset, limit)` (miroir de `ConversationService.list` iOS, n'écrit rien au cache). `CommunityAddChannelViewModel` montre le cache à l'instant (spinner seulement sur cache vide), puis la passerelle complète la liste par pages de 20 ; une ligne servie fait foi sur celle du cache (rattachée entre-temps ou plus administrée ⇒ retirée, titre à jour). Une page où le lecteur n'administre rien enchaîne la suivante (au plus 5 par geste) au lieu de laisser le spinner du bas tourner. Serveur injoignable : le cache reste, sans alerte, et la liste cesse de demander.
+- Témoins : `CommunityAddChannelViewModelTest` (+6 : cache froid, cache puis complément, serveur qui fait foi, page suivante au défilement, page sans candidate, serveur injoignable). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
 ## 2026-12-11 — réveil 13:00 UTC, second fil (reprise du réveil du 2026-12-08 23:37, interrompu)
 
 - Début du run : aucune PR ouverte dans le dépôt, `dev` non verrouillée. `node scripts/ci/lot-libre.mjs 21974` : libre. `claude/ios-ui-feed` (cause de la cession de #21974 les 5 et 6) n'a plus bougé depuis le 2026-12-05 17:47 et porte une histoire sans base commune utile avec `dev` (76 078 fichiers d'écart) : elle n'écrit plus rien de fusionnable, le lot est repris.

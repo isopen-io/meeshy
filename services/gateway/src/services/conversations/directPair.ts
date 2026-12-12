@@ -27,13 +27,27 @@ import { LEAVABLE_ACTIVE_MODES, SERVER_BLIND_REGIME_FILTER, SERVER_READABLE_REGI
 
 export type DirectPair = { readonly userId: string; readonly peerId: string };
 
+// #14643 — une conversation obsolète (contenu effacé, purge programmée) n'est
+// plus celle de la paire : la recréer en ouvre une neuve.
+const NOT_OBSOLETE = unsetOrNull('deletedAt');
+
 const bothActive = (pair: DirectPair): readonly Record<string, unknown>[] => [
   { participants: { some: { userId: pair.userId, isActive: true } } },
   { participants: { some: { userId: pair.peerId, isActive: true } } },
-  // #14643 — une conversation obsolète (contenu effacé, purge programmée) n'est
-  // plus celle de la paire : la recréer en ouvre une neuve.
-  unsetOrNull('deletedAt'),
+  NOT_OBSOLETE,
 ];
+
+/**
+ * « La paire est chiffrée de bout en bout » — UNE définition (#18036), pour la
+ * règle de la paire (`otherEndToEndDirectOf`) comme pour la porte du talkie
+ * (`pairHasE2eeDirectConversation`) : un tête-à-tête non obsolète que le serveur
+ * ne lit pas (`SERVER_BLIND_REGIME_FILTER`). Les deux jugeaient différemment un
+ * `e2ee` obsolète, et la coupure du talkie (#14490) tuait alors une voix scellée.
+ */
+export const END_TO_END_DIRECT_CONVERSATION: Readonly<Record<string, unknown>> = {
+  type: 'direct',
+  AND: [NOT_OBSOLETE, SERVER_BLIND_REGIME_FILTER],
+};
 
 /**
  * Le serveur lit-il ce mode ? La MÊME liste positive que
@@ -88,17 +102,18 @@ export function pairOfMembers(userIds: readonly (string | null | undefined)[]): 
 
 /**
  * L'AUTRE tête-à-tête de la paire déjà chiffré de bout en bout, ou `null`.
- * « Chiffré » se juge comme partout ici (`serverReadsMode`).
+ * « Chiffré » se juge par `END_TO_END_DIRECT_CONVERSATION`, la définition
+ * partagée avec la porte du talkie.
  */
 export async function otherEndToEndDirectOf(
   prisma: Pick<PrismaClient, 'conversation'>,
   params: { readonly conversationId: string; readonly pair: DirectPair },
 ): Promise<string | null> {
   const others = await prisma.conversation.findMany({
-    where: { type: 'direct', id: { not: params.conversationId }, AND: [...bothActive(params.pair)] },
-    select: { id: true, encryptionMode: true },
-  } as never) as ReadonlyArray<{ readonly id: string; readonly encryptionMode: string | null }>;
-  return others.find((other) => !serverReadsMode(other.encryptionMode))?.id ?? null;
+    where: { id: { not: params.conversationId }, AND: [...bothActive(params.pair), END_TO_END_DIRECT_CONVERSATION] },
+    select: { id: true },
+  } as never) as ReadonlyArray<{ readonly id: string }>;
+  return others[0]?.id ?? null;
 }
 
 /** Tous les tête-à-tête actifs de la paire (le chiffré et le lisible, au plus deux), par leur identifiant. */

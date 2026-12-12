@@ -36,6 +36,19 @@ export const STICKER_MESSAGE_TYPE = 'sticker';
 /** Un `messageType: 'sticker'` sans référence : le type ne se déclare pas sans son contenu. */
 export const STICKER_TYPE_WITHOUT_REFERENCE = 'STICKER_TYPE_WITHOUT_REFERENCE';
 
+const STICKER_SEND_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  ...Object.values(STICKER_REF_REFUSALS),
+  STICKER_TYPE_WITHOUT_REFERENCE,
+]);
+
+/**
+ * Le code est-il un refus DÉFINITIF d'un message sticker (#23422) ? Un transport le sert tel quel : c'est le seul
+ * moyen pour le client de le distinguer d'une erreur passagère, qui rend le même statut sans code.
+ */
+export function isStickerSendRefusalCode(code: string | undefined): boolean {
+  return code !== undefined && STICKER_SEND_REFUSAL_CODES.has(code);
+}
+
 export type StickerSendAdmission =
   | { readonly kind: 'send'; readonly request: MessageRequest; readonly citation: StickerCitationToRecord | null }
   | { readonly kind: 'refused'; readonly code: string; readonly message: string };
