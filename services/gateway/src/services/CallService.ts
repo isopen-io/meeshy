@@ -702,10 +702,32 @@ export class CallService {
     // preserved; only the generic default `completed` is normalized to
     // `missed`, same rule as endCall().
     const wasPreAnswered = !session.answeredAt;
-    const targetStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered && endReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : endReason;
+    // #23570 — LE TROISIÈME ÉCRIVAIN TERMINAL TIENT LA PAIRE, LUI AUSSI. #23559
+    // a posé « un manque est une PAIRE » sur `endCall` et `leaveCall` et laissé
+    // ce site de côté : il gardait `wasPreAnswered && endReason === completed`,
+    // donc pré-réponse avec une raison ANNONCÉE il gravait `missed` /
+    // `connectionLost` — la paire SCINDÉE, dont les deux moitiés partent chacune
+    // de son côté : `handleMissedCall` lit le STATUT et notifie « appel
+    // manqué », `sendCallCancellationPushes` lit la RAISON et n'éteint PAS la
+    // sonnerie fantôme. L'appelé recevait donc sa notification pendant que son
+    // téléphone continuait de sonner. Ce n'était pas hypothétique :
+    // `CallEventsHandler` appelle ce site avec `connectionLost` CODÉ EN DUR sur
+    // le chemin de récupération d'erreur de déconnexion.
+    //
+    // Pas de preuve de décroché à interroger ici : ce site force la fin d'une
+    // session ORPHELINE, donc il n'a aucun émetteur dont la ligne prouverait
+    // quoi que ce soit. Seule la règle de la paire s'applique.
+    const forcedOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: endReason,
+      pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: false }
+    });
+    const targetStatus = !forcedOutcome.isMissed
+      ? CallStatus.ended
+      : endReason === CallEndReason.rejected
+        ? CallStatus.rejected
+        : CallStatus.missed;
+    const targetEndReason = forcedOutcome.endReason;
     // Audit Vague 27 — anchor duration on answeredAt (talk time), exactly
     // like endCall()'s `call.answeredAt ? … : 0`. This was the one terminal
     // writer still anchoring on startedAt unconditionally (ring+talk time),
