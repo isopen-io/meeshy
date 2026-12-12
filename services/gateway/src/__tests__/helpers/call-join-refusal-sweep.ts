@@ -11,19 +11,58 @@ import { readFileSync } from 'node:fs';
  * le gestionnaire et `joinCallAttempt` à l'endroit où la participation est ÉCRITE, et
  * rend, de chaque côté, les codes que la passerelle peut servir.
  *
- * Il juge une SOURCE, donc il énonce sa limite : il lit les codes écrits en littéral ou
- * en `CALL_ERROR_CODES.X`, et se tait sur une valeur calculée — le `catch` du
- * gestionnaire en est une (son code est le premier segment du MESSAGE de l'erreur), et
- * c'est précisément pour ce cas que le défaut de la loi est « sans preuve ».
+ * Il juge une SOURCE, et il a DEUX limites, toutes deux écrites parce qu'une limite
+ * tacite redevient un angle mort :
+ *
+ * 1. **Une valeur calculée n'est pas lisible.** Le `catch` du gestionnaire en est une —
+ *    son code est le premier segment du MESSAGE de l'erreur attrapée —, et c'est
+ *    précisément pour ce cas que le défaut de la loi est `sans-preuve`. Ce qui n'est pas
+ *    lisible et vit du côté POST-écriture est relevé `illisible`, et le cliquet le
+ *    REFUSE : un refus qu'on ne peut pas classer ne peut pas être déclaré sûr.
+ * 2. **Un `throw` d'une fonction APPELÉE est invisible.** C'est par là que
+ *    `CALL_NOT_FOUND` — un code du jeu de PREUVE — est devenu atteignable après
+ *    l'écriture, via la relecture `getCallSession` : aucun relevé de littéraux ne pouvait
+ *    le voir. Le cliquet ne l'infère pas ; il interdit nommément l'appel de cette
+ *    relecture-là dans la tranche post-écriture (`APPELS_INTERDITS_APRES_ECRITURE`), et
+ *    le cas général est suivi par #23537.
  */
 
-export type RefusReleve = { readonly code: string; readonly ligne: number; readonly forme: 'ack' | 'throw' | 'throw-classe' };
+export type RefusReleve = { readonly code: string; readonly ligne: number; readonly forme: 'ack' | 'throw' | 'throw-classe' | 'illisible' };
 
-/** Le code d'un accusé s'écrit en `CALL_ERROR_CODES.X` **ou** en littéral entre quotes —
- *  les deux orthographes vivent dans ce fichier. Ne lire que la première laissait un
- *  refus écrit en littéral INVISIBLE au relevé : trouvé par la mutation qui devait faire
- *  rougir ce cliquet et ne l'a pas fait. */
-const CODE_D_ACK = /ack\?\.\(\{\s*success:\s*false,\s*error:\s*\{\s*code:\s*(?:CALL_ERROR_CODES\.)?['"`]?([A-Za-z_][A-Za-z0-9_]*)/g;
+/**
+ * **UN REFUS QUE LE RELEVÉ NE SAIT PAS LIRE EST RELEVÉ COMME `illisible`, jamais ignoré.**
+ *
+ * Trois formes d'évasion ont été MESURÉES contre le premier jet, chacune laissant le
+ * cliquet vert : un code écrit en littéral entre quotes, un `code:` qui n'est pas la
+ * PREMIÈRE clé de l'objet d'erreur, et un `throw new Error(` dont l'argument n'est pas un
+ * littéral (`CALL_ERROR_CODES.X + ': …'`). Les deux premières sont fermées en balançant
+ * les accolades au lieu de lire une suite de clés ; la troisième ne peut pas l'être par
+ * un relevé de source — elle est donc PUBLIÉE `illisible`, et le cliquet refuse un
+ * illisible du côté POST-écriture. Un refus qu'on ne peut pas classer ne peut pas être
+ * déclaré sûr.
+ */
+const DEBUT_D_ACK = /ack\?\.\(/g;
+const CODE_DANS_L_ACK = /code:\s*(?:CALL_ERROR_CODES\.)?['"`]?([A-Za-z_][A-Za-z0-9_]*)/;
+/** Le refus de l'ESPACE dans le lookahead n'est pas cosmétique : avec `(?!['"`])` seul,
+ *  `\s*` RÉTROGRADE jusqu'à laisser le lookahead regarder une espace — qui n'est pas une
+ *  quote — et tout `throw new Error(` suivi d'un saut de ligne devenait « illisible ».
+ *  Mesuré sur le plafond de participants, dont le gabarit est à la ligne suivante. */
+const THROW_ILLISIBLE = /throw new Error\(\s*(?![\s'"`])/g;
+
+/** L'argument d'un appel, lu en BALANÇANT les parenthèses et les accolades — un relevé qui
+ *  coupe son entrée juge une autre entrée que la sienne (leçon du cliquet des doubles). */
+const argumentDe = (source: string, ouvrante: number): string => {
+  let profondeur = 0;
+  for (let i = ouvrante; i < source.length; i += 1) {
+    const caractere = source[i];
+    if (caractere === '(' || caractere === '{' || caractere === '[') profondeur += 1;
+    if (caractere === ')' || caractere === '}' || caractere === ']') {
+      profondeur -= 1;
+      if (profondeur === 0) return source.slice(ouvrante, i + 1);
+    }
+  }
+  return source.slice(ouvrante);
+};
 const CODE_DE_THROW = /throw new Error\(\s*[`'"](?:\$\{(?:CALL_ERROR_CODES\.)?([A-Za-z_][A-Za-z0-9_]*)\}|([^`'"]+))/g;
 /** Un refus levé par une CLASSE porte son code dans son constructeur, hors de portée de
  *  toute lecture de littéral : il est relevé par le NOM de la classe, et l'inventaire du
@@ -43,8 +82,15 @@ const ligneDe = (source: string, index: number): number => source.slice(0, index
 
 const relever = (tranche: string, decalage: number, source: string): ReadonlyArray<RefusReleve> => {
   const releves: RefusReleve[] = [];
-  for (const match of tranche.matchAll(CODE_D_ACK))
-    releves.push({ code: match[1] ?? '', ligne: ligneDe(source, decalage + (match.index ?? 0)), forme: 'ack' });
+  for (const match of tranche.matchAll(DEBUT_D_ACK)) {
+    const ouvrante = (match.index ?? 0) + match[0].length - 1;
+    const argument = argumentDe(tranche, ouvrante);
+    if (!/success:\s*false/.test(argument)) continue;
+    const code = CODE_DANS_L_ACK.exec(argument)?.[1];
+    releves.push({ code: code ?? '', ligne: ligneDe(source, decalage + (match.index ?? 0)), forme: code === undefined ? 'illisible' : 'ack' });
+  }
+  for (const match of tranche.matchAll(THROW_ILLISIBLE))
+    releves.push({ code: '', ligne: ligneDe(source, decalage + (match.index ?? 0)), forme: 'illisible' });
   for (const match of tranche.matchAll(CODE_DE_THROW)) {
     const code = match[1] ?? (match[2] ?? '').split(':')[0] ?? '';
     releves.push({ code, ligne: ligneDe(source, decalage + (match.index ?? 0)), forme: 'throw' });
@@ -54,10 +100,37 @@ const relever = (tranche: string, decalage: number, source: string): ReadonlyArr
   return releves;
 };
 
+/**
+ * **LES APPELS INTERDITS DANS LA TRANCHE POST-ÉCRITURE**, et la raison de chacun.
+ *
+ * Un relevé de littéraux ne voit pas ce qu'une fonction APPELÉE lève. `getCallSession`
+ * lève `CALL_NOT_FOUND` — un code du jeu de PREUVE — quand son `findUnique` rend `null`,
+ * ce qui arrive sur une lecture servie par un secondaire en retard : appelée après
+ * l'écriture, elle fait renoncer les clients à un départ qu'ils doivent. La relecture
+ * post-écriture passe donc par `sessionReadBackAfterJoinWrite`, qui convertit TOUTE
+ * levée en un message sans code.
+ */
+export const APPELS_INTERDITS_APRES_ECRITURE: ReadonlyArray<{ readonly appel: string; readonly raison: string }> = [
+  { appel: 'this.getCallSession(', raison: 'lève CALL_NOT_FOUND (jeu de preuve) sur une lecture qui rend null — passer par sessionReadBackAfterJoinWrite' },
+];
+
 export type RefusDeJointure = {
   readonly avantEcriture: ReadonlyArray<RefusReleve>;
   readonly apresEcriture: ReadonlyArray<RefusReleve>;
+  /** Les appels de `APPELS_INTERDITS_APRES_ECRITURE` trouvés APRÈS l'écriture. */
+  readonly appelsInterdits: ReadonlyArray<{ readonly appel: string; readonly ligne: number }>;
 };
+
+const appelsInterditsDans = (tranche: string, decalage: number, source: string): ReadonlyArray<{ readonly appel: string; readonly ligne: number }> =>
+  APPELS_INTERDITS_APRES_ECRITURE.flatMap(({ appel }) => {
+    const trouves: Array<{ readonly appel: string; readonly ligne: number }> = [];
+    let index = tranche.indexOf(appel);
+    while (index >= 0) {
+      trouves.push({ appel, ligne: ligneDe(source, decalage + index) });
+      index = tranche.indexOf(appel, index + appel.length);
+    }
+    return trouves;
+  });
 
 /**
  * Le gestionnaire `call:join`, coupé à `this.callService.joinCall(` — l'appel qui ÉCRIT —
@@ -74,6 +147,7 @@ export const refusDuGestionnaireDeJointure = (fichier: string): RefusDeJointure 
   return {
     avantEcriture: relever(handler.slice(0, ecriture), decalage, source),
     apresEcriture: relever(handler.slice(ecriture, succes), decalage + ecriture, source),
+    appelsInterdits: appelsInterditsDans(handler.slice(ecriture, succes), decalage + ecriture, source),
   };
 };
 
@@ -90,5 +164,6 @@ export const refusDeJoinCallAttempt = (fichier: string): RefusDeJointure => {
   return {
     avantEcriture: relever(methode.slice(0, ecriture), decalage, source),
     apresEcriture: relever(methode.slice(ecriture), decalage + ecriture, source),
+    appelsInterdits: appelsInterditsDans(methode.slice(ecriture), decalage + ecriture, source),
   };
 };

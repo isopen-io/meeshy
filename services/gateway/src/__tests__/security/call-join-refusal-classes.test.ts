@@ -36,7 +36,7 @@ import { describe, expect, it } from '@jest/globals';
 import { classerRefusDeJointure } from '@meeshy/shared/types/call-join-refusal';
 import { resolve as resolvePath } from 'node:path';
 
-import { refusDeJoinCallAttempt, refusDuGestionnaireDeJointure, type RefusReleve } from '../helpers/call-join-refusal-sweep';
+import { APPELS_INTERDITS_APRES_ECRITURE, refusDeJoinCallAttempt, refusDuGestionnaireDeJointure, type RefusReleve } from '../helpers/call-join-refusal-sweep';
 
 const SRC = resolvePath(__dirname, '..', '..');
 const GESTIONNAIRE = resolvePath(SRC, 'socketio', 'CallEventsHandler.ts');
@@ -67,6 +67,12 @@ const CODE_DES_CLASSES: Readonly<Record<string, string>> = {
 const PREUVES_ADMISES_APRES_ECRITURE: Readonly<Record<string, ReadonlyArray<string>>> = {
   'services/CallService.ts': ['CALL_STATE_CONFLICT'],
 };
+
+const tranchesApres = () =>
+  [
+    ['socketio/CallEventsHandler.ts', refusDuGestionnaireDeJointure(GESTIONNAIRE).apresEcriture],
+    ['services/CallService.ts', refusDeJoinCallAttempt(SERVICE).apresEcriture],
+  ] as const;
 
 const codeDe = (releve: RefusReleve): string => (releve.forme === 'throw-classe' ? CODE_DES_CLASSES[releve.code] ?? `CLASSE NON INVENTORIÉE: ${releve.code}` : releve.code);
 
@@ -102,18 +108,46 @@ describe('les refus de call:join, confrontés à la loi qui les classe (#23458, 
    * hors l'exception déclarée, qui porte sa raison.
    */
   it('AUCUN refus postérieur à l’écriture n’est une preuve, hors l’exception déclarée', () => {
-    const apres = [
-      ['socketio/CallEventsHandler.ts', refusDuGestionnaireDeJointure(GESTIONNAIRE).apresEcriture],
-      ['services/CallService.ts', refusDeJoinCallAttempt(SERVICE).apresEcriture],
-    ] as const;
-
-    const fautifs = apres.flatMap(([fichier, releves]) =>
+    const fautifs = tranchesApres().flatMap(([fichier, releves]) =>
       releves
+        .filter((releve) => releve.forme !== 'illisible')
         .map((releve) => ({ fichier, ligne: releve.ligne, code: codeDe(releve), classe: classerRefusDeJointure(codeDe(releve)) }))
         .filter((site) => site.classe !== 'sans-preuve' && !(PREUVES_ADMISES_APRES_ECRITURE[fichier] ?? []).includes(site.code))
     );
 
     expect(fautifs).toEqual([]);
+  });
+
+  /**
+   * **UN REFUS QU'ON NE PEUT PAS CLASSER NE PEUT PAS ÊTRE DÉCLARÉ SÛR.** Trois évasions
+   * ont été MESURÉES contre le premier jet de ce cliquet, chacune le laissant vert : un
+   * code en littéral entre quotes, un `code:` qui n'est pas la première clé, et un
+   * `throw new Error(CALL_ERROR_CODES.X + ': …')`. Les deux premières sont désormais
+   * lues ; la troisième ne peut pas l'être par un relevé de source, donc elle est
+   * PUBLIÉE `illisible` et refusée de ce côté-ci de l'écriture.
+   */
+  it('aucun refus ILLISIBLE du côté post-écriture — un code non lisible ne se déclare pas sûr', () => {
+    const illisibles = tranchesApres().flatMap(([fichier, releves]) =>
+      releves.filter((releve) => releve.forme === 'illisible').map((releve) => ({ fichier, ligne: releve.ligne }))
+    );
+
+    expect(illisibles).toEqual([]);
+  });
+
+  /**
+   * **CE QU'UNE FONCTION APPELÉE LÈVE EST INVISIBLE À TOUT RELEVÉ DE LITTÉRAUX**, et
+   * c'est par là que `CALL_NOT_FOUND` — un code du jeu de PREUVE — est devenu
+   * atteignable après l'écriture : la relecture `getCallSession` le lève quand son
+   * `findUnique` rend `null`, ce qu'une lecture servie par un secondaire en retard
+   * produit. Le cliquet n'infère rien ; il interdit nommément cet appel dans la tranche
+   * post-écriture, chaque interdit portant sa raison.
+   */
+  it('aucun APPEL interdit dans la tranche post-écriture', () => {
+    expect(APPELS_INTERDITS_APRES_ECRITURE.length).toBeGreaterThan(0);
+    expect([
+      ...refusDuGestionnaireDeJointure(GESTIONNAIRE).appelsInterdits,
+      ...refusDeJoinCallAttempt(SERVICE).appelsInterdits,
+    ]).toEqual([]);
   });
 
   /**

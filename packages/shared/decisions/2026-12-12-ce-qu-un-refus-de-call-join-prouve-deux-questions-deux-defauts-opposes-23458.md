@@ -11,8 +11,12 @@ s'il reste une ligne `CallParticipant` à quitter. La passerelle met un code à 
 exception de ce verbe (`parseCallHandlerError`, qui coupe au premier deux-points et rend
 le message ENTIER quand il n'y en a pas) : **un code n'est donc pas, en soi, une preuve
 d'absence de participation.** Une ligne laissée derrière est une présence que les autres
-voient, et qu'aucun des quatre niveaux de `CallCleanupService` ne balaie — ils terminent
-une SESSION, aucun ne balaie par PARTICIPANT.
+voient, et qu'aucun des quatre niveaux de `CallCleanupService` ne balaie TANT QUE LA
+SESSION VIT — ils terminent une SESSION, aucun ne balaie par PARTICIPANT. La formulation
+exacte est PIRE que l'absolu : une ligne qui ne BAT jamais sort du relevé de
+`getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session — il exige autant de
+participants périmés que de participants — et elle survit jusqu'au plafond horaire du
+niveau 2. **Un fantôme tient la session ouverte** (#23535).
 
 Jusqu'à ce lot, la règle vivait dans une constante de `apps/web`
 (`REFUS_QUI_PROUVE_LA_FIN`, trois codes) et ne répondait qu'à la question du vol
@@ -58,6 +62,13 @@ premier segment du MESSAGE de l'erreur. Une loi qui ne ferait payer que des code
   alors un `call:end` inutile — un aller-retour, un `call:error NOT_A_PARTICIPANT` en
   retour, et un jeton sur le seau `CALL_LEAVE` de 20/min que `call:end` PARTAGE avec le
   vrai raccroché — au moment précis où la passerelle vient de dire qu'il dépense trop.
+  **Et `call:end` ne REND pas son jeton** : `call-leave-budget.rendre()` n'est appelé que
+  par `call:leave` et `call:force-leave` (#23404), jamais par le gestionnaire de
+  `call:end`, dont la branche `NOT_A_PARTICIPANT` se tait. Tout départ dû à tort coûte
+  donc un jeton non remboursable sur le seau du raccroché — ce qui inclut `NO_ACK` et le
+  repli `UNKNOWN` de `decodeAck`. L'arbitrage tient (l'ignorance n'est pas une preuve),
+  et c'est une raison de plus de ne pas étendre le défaut « payer » au-delà de ce qu'il
+  couvre.
 - **Faire entrer les quatre `refus-d-entree` dans le jeu de preuve.** Ils prouvent
   l'absence de ligne eux aussi. Les y mettre change le compte d'un témoin GELÉ par
   #22438 ; élargir le jeu de preuve est la direction DANGEREUSE (#23429) et se décide

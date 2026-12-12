@@ -361,6 +361,56 @@ describe('le départ dû d’une jointure COURANTE refusée', () => {
     expect(flights.settle(ticket, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
+  /**
+   * **UN VOL SUPPLANTÉ DOIT SA DETTE, ET ELLE ATTEND LE DERNIER ACCUSÉ** (audit
+   * adversarial de #23458). `begin()` écrase `current` sans régler le vol qu'il
+   * remplace : celui-ci reste dans `pending`, non abandonné et sans dette. Le premier
+   * jet exigeait `isCurrent`, donc il ne payait RIEN — alors qu'un vol unique payait.
+   *
+   * Atteignable : le rappel de `listenCallEvents` part à CHAQUE réauthentification, et
+   * sa garde passe en phase `connecting`, c'est-à-dire pendant que `joinExisting`,
+   * `joinLive` ou `accept` attendent leur accusé.
+   */
+  test('un vol SUPPLANTÉ par un vol qui laisse l’appel vivant : la dette attend, puis part UNE fois', () => {
+    const flights = createJoinFlights();
+    const supplante = flights.begin('call-7', 'ferme-l-appel');
+    const suivant = flights.begin('call-7', 'laisse-l-appel-vivant');
+
+    expect(flights.settle(supplante, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'abandoned', depart: null });
+    expect(flights.settle(suivant, { ok: false, code: 'Failed to join call' }, null)).toEqual({ kind: 'current', depart: 'call:end' });
+  });
+
+  test('un vol SUPPLANTÉ dont le successeur REJOINT l’appel ne le quitte pas : le lecteur y est', () => {
+    const flights = createJoinFlights();
+    const supplante = flights.begin('call-7', 'ferme-l-appel');
+    const suivant = flights.begin('call-7', 'laisse-l-appel-vivant');
+
+    expect(flights.settle(suivant, JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(supplante, { ok: false, code: 'Participant not found after joining' }, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
+  });
+
+  test('l’accusé du supplanté arrive LE DERNIER : son successeur a rejoint, donc aucun départ', () => {
+    const flights = createJoinFlights();
+    const supplante = flights.begin('call-7', 'ferme-l-appel');
+    const suivant = flights.begin('call-7', 'laisse-l-appel-vivant');
+
+    expect(flights.settle(supplante, { ok: false, code: 'Participant not found after joining' }, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
+    expect(flights.settle(suivant, JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
+  });
+
+  /**
+   * **`forget()` NE DOIT PAS NON PLUS EFFACER LA DETTE D'UN VOL EN COURS** (même audit).
+   * Son doc-comment affirme « toute FIN passe par `abandon`, qui garde la dette » : c'est
+   * faux de `retry`, `dispose` et `decline`, qui atteignent `resetToIdle` sans garde de
+   * phase. Un vol oublié n'est ni courant ni abandonné — il ne payait rien.
+   */
+  test('un vol OUBLIÉ par forget() doit encore son départ', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
+    flights.forget();
+    expect(flights.settle(ticket, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
   test('un accusé POSITIF ne doit évidemment rien', () => {
     const flights = createJoinFlights();
     const ticket = flights.begin('call-7', 'ferme-l-appel');

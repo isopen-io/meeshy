@@ -106,7 +106,11 @@ export const classerRefusDeJointure = (code: string): CallJoinRefusalProof => {
  * Élargir cet ensemble est la direction DANGEREUSE (#23429) : un code mal classé rouvre
  * une participation fantôme, qu'aucun des quatre niveaux de `CallCleanupService` ne
  * balaie (ils terminent une SESSION, aucun ne balaie par PARTICIPANT), et le symptôme
- * est muet. Les `refus-d-entree` n'y sont donc PAS, bien qu'ils prouvent l'absence de
+ * est muet — et la formulation exacte est PIRE que l'absolu : une ligne qui ne BAT jamais
+ * sort du relevé de `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session
+ * (il exige autant de participants périmés que de participants), qui survit jusqu'au
+ * plafond horaire du niveau 2. **Un fantôme tient la session ouverte** (#23535). Les
+ * `refus-d-entree` n'y sont donc PAS, bien qu'ils prouvent l'absence de
  * ligne : le départ de trop qu'ils coûtent est absorbé par l'idempotence de `call:end`,
  * et les faire entrer se décide code par code, dans son lot. Suivi : #23524.
  */

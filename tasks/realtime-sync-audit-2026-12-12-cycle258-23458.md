@@ -127,6 +127,112 @@ puis tient quatre règles dont aucune ne subsume les autres :
 Mesuré : `avantEcriture` rend 5 refus au gestionnaire et 4 au service, `apresEcriture` 1
 et 1.
 
+## L'audit adversarial a rendu BLOQUANT, et il avait raison deux fois
+
+La relecture du diff avait déjà trouvé une régression (§ ci-dessus). L'audit adversarial,
+lancé sur le diff pendant que les gates tournaient, en a trouvé **deux de plus que je
+n'avais pas vues**, et chacune touche le cœur de la propriété livrée.
+
+### La dette appartient au VOL, pas à son RANG
+
+`begin()` écrase `current` **sans régler le vol qu'il supplante** : celui-ci reste dans
+`pending`, non abandonné et sans dette. Le premier jet exigeait `isCurrent`, donc **un vol
+supplanté ne payait RIEN**, là où le même refus sur un vol unique payait.
+
+Et c'est atteignable sans cas limite : le rappel de `listenCallEvents` part à CHAQUE
+`authenticated()` — rafraîchissement de jeton, blip réseau — et sa garde (`isCallLive`,
+donc `phase !== 'ended'`) **passe en phase `connecting`**, c'est-à-dire pendant que
+`joinExisting`, `joinLive` ou `accept` attendent leur accusé. Une réauthentification
+pendant l'accusé suffisait à faire disparaître la dette. Même famille pour `forget()` :
+`retry`, `dispose` et `decline` atteignent `resetToIdle` sans garde de phase, et le
+doc-comment de `forget` **affirme** « toute FIN passe par `abandon`, qui garde la dette »
+— faux de ces trois-là.
+
+> **Une propriété écrite sur l'état COURANT d'un registre ne vaut que pour
+> l'entrelacement le plus simple.** La question à poser à toute dette conditionnée par un
+> rang est : *qui fait perdre ce rang sans régler ce qui le portait ?* — et la réponse ne
+> se lit pas dans le prédicat, elle se lit dans les écritures du registre.
+
+La correction retire `isCurrent` de la condition. **Et la suite complète a aussitôt nommé
+le contre-cas** : `rejoined` ne doit PAS être hérité par une dette FRAÎCHE — le vol
+courant est la tentative la plus récente, donc un « cet appel a été rejoint » d'avant est
+périmé, et le garder faisait cesser de payer la troisième jointure perdue de
+`engine-join-no-ack-after-rejoin`. Le rang garde donc un rôle, et un seul :
+`rejoined` se propage à une dette ANCIENNE (un successeur peut avoir rejoint l'appel) et
+s'efface sur une dette FRAÎCHE.
+
+### Un code du jeu de PREUVE était atteignable APRÈS l'écriture
+
+`joinCallAttempt` relit la session après sa transaction (`getCallSession(callId)`), et
+cette relecture lève `CALL_NOT_FOUND` quand son `findUnique` rend `null` — ce que produit
+une lecture servie par un secondaire en retard sur le jeu de réplicas, que le dépôt
+documente déjà comme réel. Servi de là, `CALL_NOT_FOUND` est un **mensonge** : la ligne
+vient d'être committée, et les clients lisent ce code comme « il n'y a plus rien à
+quitter » — web ET Android (`CALL_GONE_CODES`). C'est-à-dire exactement la direction que
+ce lot déclare dangereuse, par un chemin que le cliquet ne pouvait pas voir.
+
+> **Un relevé de littéraux ne voit pas ce qu'une fonction APPELÉE lève.** Le cliquet
+> vérifiait les refus ÉCRITS de part et d'autre de l'écriture ; celui-ci était écrit
+> ailleurs, dans un helper appelé une ligne plus bas. La limite était dans son
+> doc-comment — « il se tait sur une valeur calculée » — et elle ne nommait pas cette
+> troisième catégorie.
+
+Correctif au SITE : `sessionReadBackAfterJoinWrite` convertit toute levée de la relecture
+post-écriture en un message qui n'est le préfixe d'aucun code connu, donc `sans-preuve`,
+donc départ dû. La loi n'est pas affaiblie — c'est la passerelle qui cesse de la
+contredire. Et le cliquet gagne la règle qui interdit nommément cet appel dans la tranche
+post-écriture, le cas général étant suivi par #23537.
+
+### Trois évasions du cliquet, mesurées, dont deux fermées
+
+L'audit adversarial a fait rougir **ce que mes trois mutations n'avaient pas couvert** :
+
+| forme | avant | après |
+|---|---|---|
+| `throw new Error(CALL_ERROR_CODES.X + ': …')` | **VERT** | relevé `illisible`, et un illisible post-écriture est ROUGE |
+| `code:` qui n'est pas la première clé de l'objet d'erreur | **VERT** | lu, par balancement des accolades |
+| un `throw` d'une fonction APPELÉE | **VERT** | interdit nommément pour la relecture connue ; cas général #23537 |
+
+**Et les deux correctifs du cliquet ont eux-mêmes rendu deux défauts, tous deux à moi** :
+le lookahead `(?!['"\`])` laissait `\s*` RÉTROGRADER jusqu'à regarder une espace, donc
+tout `throw new Error(` suivi d'un saut de ligne devenait « illisible » (le plafond de
+participants, faux positif) ; et la règle des appels interdits refusait **le wrapper qui
+porte le correctif**, parce que je l'avais posé entre `joinCallAttempt` et `leaveCall`,
+c'est-à-dire dans la tranche qu'il balaie — la forme exacte du cycle 256, *un cliquet qui
+refuse le code de son propre lot*, et ici la bonne réponse était de déplacer le wrapper,
+pas d'exempter.
+
+### Ce que l'audit a vérifié sans rien trouver
+
+Le **double départ** : il a construit les deux ordres d'accusé, abandon→refus courant,
+refus courant→abandon, un `liveCallId` qui change, un `liveCallId` nul sur un appel
+vivant, `forget()` entre deux accusés, trois vols du même appel — **aucun entrelacement
+ne produit deux `call:end` pour un appel**. Le mode de défaillance de ce lot est le départ
+MANQUANT, jamais le double ; les témoins « un seul départ » gardent donc le côté facile.
+Il a aussi relu chaque `throw` de `joinCallAttempt` et chaque `ack` du gestionnaire sans
+trouver d'autre code de preuve post-écriture que celui ci-dessus.
+
+Trois constats restants sont consignés, pas soldés : **#23535** (une réauthentification
+pendant l'accusé laisse l'appel sans battement ni session adoptée — et une ligne qui ne
+bat jamais empêche le niveau 4 de `CallCleanupService` de juger, donc le fantôme TIENT la
+session ouverte), **#23536** (un départ perdu par la socket est perdu pour toujours : la
+dette est consommée avant l'émission, qui est un `void request` avalé), **#23537** (la
+limite inter-procédurale du cliquet).
+
+Il a aussi corrigé deux affirmations de ce journal, et les deux corrections sont écrites
+là où elles vivaient : la phrase sur `CallCleanupService` était vraie au sens qui compte
+et **plus faible que la réalité** (`forceEndCall` écrit bien `leftAt` sur tous les
+participants, en fin de session ; mais un fantôme qui ne bat pas prolonge la session), et
+le § sur le seau partagé omettait que **`call:end` ne rend pas son jeton** — seuls
+`call:leave` et `call:force-leave` le font (#23404).
+
+> **Un lot qui ferme un défaut de registre temps réel mérite un audit adversarial même
+> quand sa relecture a déjà trouvé une régression.** La mienne avait trouvé la plus
+> visible — un `call:end` sur un appel vivant. Les deux que l'audit a trouvées sont du
+> même genre et plus discrètes : elles ne se voient pas dans le prédicat, elles se voient
+> dans ce que les ÉCRITURES du registre font au rang, et dans ce qu'une fonction appelée
+> lève.
+
 ## Les miroirs : ce que #23461 affirme, et ce que la mesure dit
 
 L'issue de portage (#23461) porte un tableau : « web : la règle ; iOS : aucun équivalent ;

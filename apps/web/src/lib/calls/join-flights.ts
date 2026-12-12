@@ -64,9 +64,13 @@ export type JoinFlights = {
  * L'asymétrie qui décide des deux défauts : un départ de trop est absorbé par
  * l'idempotence de `call:end` quand l'appel est terminal, et sur un appel VIVANT il fait
  * ce que le lecteur local vient de demander — il raccroche ; un départ qui MANQUE laisse
- * une participation que les autres voient, et qu'aucun ramasse-miettes du dépôt ne
- * retire (les quatre niveaux de `CallCleanupService` terminent une SESSION, aucun ne
- * balaie par PARTICIPANT).
+ * une participation que les autres voient, et qu'aucun ramasse-miettes du dépôt ne retire
+ * TANT QUE LA SESSION VIT — les quatre niveaux de `CallCleanupService` terminent une
+ * SESSION, aucun ne balaie par PARTICIPANT. Et la formulation exacte est PIRE que
+ * l'absolu : une ligne qui ne BAT jamais sort du relevé de `getStaleHeartbeats`, donc le
+ * niveau 4 ne peut plus juger la session (il exige autant de participants périmés que de
+ * participants), qui survit jusqu'au plafond horaire du niveau 2. **Un fantôme tient la
+ * session ouverte** (#23535).
  */
 
 /** La passerelle a pu ADMETTRE un vol abandonné : accusé positif, ou refus qui n'a pas
@@ -126,9 +130,36 @@ export const createJoinFlights = (): JoinFlights => {
     current = null;
   };
 
+  /**
+   * **LA DETTE APPARTIENT AU VOL, PAS À SON RANG** (audit adversarial de #23458). Le
+   * premier jet exigeait `isCurrent`, et trois états la perdaient en silence :
+   *
+   * - **SUPPLANTÉ** — `begin()` écrase `current` sans régler le vol qu'il remplace, qui
+   *   reste dans `pending`, non abandonné et sans dette. Atteignable : le rappel de
+   *   `listenCallEvents` part à CHAQUE réauthentification, et sa garde (`isCallLive`,
+   *   donc `phase !== 'ended'`) passe en phase `connecting` — c'est-à-dire pendant que
+   *   `joinExisting` / `joinLive` / `accept` attendent leur accusé.
+   * - **OUBLIÉ** — `forget()` remet `current` à `null` ; `retry`, `dispose` et `decline`
+   *   atteignent `resetToIdle` sans garde de phase.
+   * - et dans les deux cas le refus post-écriture ne payait RIEN, alors qu'un vol unique
+   *   payait : la propriété ne tenait que sur l'entrelacement le plus simple.
+   *
+   * Ce qui protège un appel VIVANT n'est donc pas le rang mais `settle` : une autre
+   * jointure du même appel encore en vol fait ATTENDRE la dette (`pending.some`), et un
+   * appel rejoint la fait RENONCER (`rejoined`).
+   *
+   * **Et c'est là que le rang garde un rôle, le seul : `rejoined` se propage à une dette
+   * ANCIENNE et s'efface sur une dette FRAÎCHE.** Le vol COURANT est la tentative la
+   * plus récente : s'il échoue, le « cet appel a été rejoint » d'avant est périmé — le
+   * garder referait renoncer à un départ dû (mesuré : la troisième jointure perdue de
+   * `engine-join-no-ack-after-rejoin` cessait de payer le sien). Un vol SUPPLANTÉ ou
+   * OUBLIÉ, lui, a un successeur : si celui-ci rejoint l'appel, le lecteur y est, et
+   * effacer le drapeau raccrocherait un appel vivant.
+   */
   const record = (flight: Flight, isCurrent: boolean, ack: JoinAckOutcome): Due | null => {
     const due = dueOf(flight.callId);
-    if (isCurrent && flight.effetDuRefus === 'ferme-l-appel' && peutAvoirLaisseUneLigne(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
+    if (flight.effetDuRefus === 'ferme-l-appel' && peutAvoirLaisseUneLigne(ack))
+      return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: isCurrent ? false : (due?.rejoined ?? false) };
     if (due === null) return null;
     return { ...due, admitted: due.admitted || (flight.abandoned && admitted(ack)), rejoined: due.rejoined || (isCurrent && ack.ok) };
   };

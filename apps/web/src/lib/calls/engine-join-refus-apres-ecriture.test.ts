@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { DIRECT, flush, harness } from '@/test-support/call-engine-harness';
+import { DIRECT, flush, harness, stream, track } from '@/test-support/call-engine-harness';
 
 import { resetCallTransportForTests } from './call-transport';
 
@@ -16,8 +16,10 @@ import { resetCallTransportForTests } from './call-transport';
  * Or « Participant not found after joining » est levé APRÈS que `joinCall` a créé la
  * participation ET que la socket a rejoint la room (`CallEventsHandler`, juste après
  * `socket.join(ROOMS.call(...))`). La ligne existe, les autres la voient, l'écran local
- * dit « échec » — et aucun des quatre niveaux de `CallCleanupService` ne la balaie : ils
- * terminent une SESSION, aucun ne balaie par PARTICIPANT. **Un fantôme.**
+ * dit « échec » — et aucun des quatre niveaux de `CallCleanupService` ne la balaie tant
+ * que la session vit : ils terminent une SESSION, aucun ne balaie par PARTICIPANT. Pire,
+ * une ligne qui ne BAT jamais sort du relevé de `getStaleHeartbeats`, donc le niveau 4 ne
+ * peut plus juger la session : **le fantôme la tient ouverte** (#23535).
  *
  * La loi qui décide est partagée : `classerRefusDeJointure`
  * (`packages/shared/types/call-join-refusal.ts`). Son défaut est `sans-preuve`, et c'est
@@ -85,6 +87,59 @@ describe('une jointure refusée après l’écriture quitte la participation qu�
       [CLIENT_EVENTS.CALL_END, { callId: 'call-7' }],
       [CLIENT_EVENTS.CALL_END, { callId: 'call-9' }],
     ]);
+  });
+
+  /**
+   * **UNE RÉAUTHENTIFICATION PENDANT L'ACCUSÉ NE FAIT PAS DISPARAÎTRE LA DETTE** (audit
+   * adversarial de #23458).
+   *
+   * Le rappel de `listenCallEvents` part à CHAQUE `authenticated()` — rafraîchissement de
+   * jeton, blip réseau — et sa garde (`isCallLive`, donc `phase !== 'ended'`) passe en
+   * phase `connecting`, c'est-à-dire pendant que `joinExisting` attend son accusé. Le vol
+   * de la jointure est alors SUPPLANTÉ : il reste dans `pending`, non abandonné et sans
+   * dette. Le premier jet du lot ne payait donc RIEN dans cet entrelacement, alors que le
+   * même refus sur un vol unique payait — la propriété ne tenait que sur le cas simple.
+   */
+  test('une réauthentification pendant l’accusé : le refus post-écriture paie quand même, une fois', async () => {
+    const acks = [] as Array<(value: unknown) => void>;
+    const thenable = { then: (resolve: (value: unknown) => void) => void acks.push(resolve) };
+    const microphone = track('audio');
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: thenable }, acquireMedia: async () => stream([microphone]) });
+
+    const joined = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+    h.binding.authenticated();
+    await flush();
+    expect(acks).toHaveLength(2);
+    expect(departures(h.requested)).toHaveLength(0);
+
+    acks[0]?.({ success: false, error: { code: 'Participant not found after joining', message: 'x' } });
+    acks[1]?.({ success: false, error: { code: 'Failed to join call', message: 'x' } });
+    await joined;
+    await flush();
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('une réauthentification pendant l’accusé dont la REJOINTE aboutit : aucun départ, le lecteur est dans l’appel', async () => {
+    const acks = [] as Array<(value: unknown) => void>;
+    const thenable = { then: (resolve: (value: unknown) => void) => void acks.push(resolve) };
+    const microphone = track('audio');
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: thenable }, acquireMedia: async () => stream([microphone]) });
+
+    const joined = h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+    h.binding.authenticated();
+    await flush();
+
+    acks[1]?.({ success: true, data: { callSession: { participants: [] }, iceServers: [] } });
+    await flush();
+    acks[0]?.({ success: false, error: { code: 'Participant not found after joining', message: 'x' } });
+    await joined;
+    await flush();
+
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(h.call()?.phase.kind).not.toBe('ended');
   });
 
   /**
