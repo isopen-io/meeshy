@@ -620,16 +620,20 @@ class PostCommentsViewModel @Inject constructor(
     }
 
     /**
-     * #22970 — le sticker choisi part d'un geste, commentaire à lui seul (web `onSendSticker`) : son image monte comme une
-     * pièce, puis sa recette part avec elle, sous la réponse visée s'il y en a une. Le brouillon en cours reste dans le champ.
+     * #22970, #23512 — le sticker choisi part d'un geste (iOS d8218f7078, web #23514) : son image monte comme une pièce,
+     * puis sa recette part avec elle ET le texte en cours, en un seul commentaire, sous la réponse visée s'il y en a une.
+     * Le champ se vide aussitôt ; le texte y revient si l'image ne monte pas ou si l'envoi échoue.
      */
     fun sendSticker(item: MediaUploadItem, sticker: MessageSticker?) {
         if (postId.isBlank() || status.value.isSubmitting || closed.value || composerDraft.value.editing != null) return MediaIntake.release(item)
+        val content = composerDraft.value.text.trim()
+        val pill = composerDraft.value.language
+        if (content.isNotEmpty()) composerDraft.update { it.copy(text = "") }
         status.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
             val media = mediaUploader.firstUploaded(item).also { MediaIntake.release(item) }
-            if (media == null) return@launch status.update { it.copy(isSubmitting = false, notice = CommentNotice.MEDIA_FAILED) }
-            deliver("", listOf(media.id), composerDraft.value.language, CommentExtras(effectFlags = null, place = null, sticker = sticker))
+            if (media == null) return@launch sendFailed(null, content, CommentNotice.MEDIA_FAILED, place = null)
+            deliver(content, listOf(media.id), pill, CommentExtras(effectFlags = null, place = null, sticker = sticker))
         }
     }
 
@@ -637,7 +641,7 @@ class PostCommentsViewModel @Inject constructor(
     private fun deliver(content: String, attachmentIds: List<String>?, pill: ComposerLanguageState, extras: CommentExtras) {
         composer.value?.let { target -> return sendReply(target.parentId, content, attachmentIds, pill, extras) }
         val tempId = "pending-${pendingSeq++}"
-        thread.update { it.optimistic(optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(effectFlags = extras.effectFlags, location = extras.place)) }
+        thread.update { it.optimistic(optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(effectFlags = extras.effectFlags, location = extras.place, sticker = extras.sticker)) }
         status.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
             try {
@@ -929,7 +933,7 @@ class PostCommentsViewModel @Inject constructor(
 
     private fun sendReply(parentId: String, content: String, attachmentIds: List<String>?, pill: ComposerLanguageState, extras: CommentExtras) {
         val tempId = "pending-${pendingSeq++}"
-        val row = optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(parentId = parentId, effectFlags = extras.effectFlags, location = extras.place)
+        val row = optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(parentId = parentId, effectFlags = extras.effectFlags, location = extras.place, sticker = extras.sticker)
         replies.update { it.optimisticReply(parentId, row) }
         thread.update { it.bumpReplyCount(parentId, 1) }
         composer.value = null

@@ -5,6 +5,9 @@ import { canSendPlaintext } from '@/lib/end-to-end-regime-ledger';
 import { messagesQueryKey } from './messages';
 import { appCacheHooks, appQueryClient } from './query-client';
 import { sessionStore } from './session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * #12986 (audit) — LA SURVEILLANCE DU CACHE EST POSÉE AVEC LE CLIENT DE

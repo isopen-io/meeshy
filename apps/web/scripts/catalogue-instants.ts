@@ -12,7 +12,7 @@
  *    police, taille, ligne de base, interlettrage ;
  * 3. désigne les lignes qui portent la donnée — celles que nomme le titre du
  *    sticker (`catalogue-instants/select.ts`), au plus trois emplacements ;
- * 4. écrit `public/stickers/catalogue/instants.json`
+ * 4. écrit `public/stickers/catalogue/instants-lignes.json`
  *    (`packages/shared/types/sticker-catalogue-instants.ts`).
  *
  * Un dessin entre dans l'index s'il a au moins une donnée relue. Ses lignes
@@ -43,7 +43,7 @@ import { filmSourceHash } from './sticker-lottie/film-index';
 import { browserLaunch } from './sticker-lottie/parity';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
-const INDEX_FILE = join(CATALOGUE, 'instants.json');
+const INDEX_FILE = join(CATALOGUE, 'instants-lignes.json');
 const BOX = 240;
 
 const args = process.argv.slice(2);

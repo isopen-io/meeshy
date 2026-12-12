@@ -28,7 +28,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,15 +82,7 @@ fun CommunityInviteScreen(
     val tokens = MeeshyTheme.tokens
     Box(Modifier.fillMaxSize().background(tokens.backgroundPrimary)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeeshyBackButton(onClick = onDone)
-                Text(
-                    stringResource(R.string.community_invite_title), Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary,
-                )
-                TextButton(onClick = onDone) { Text(stringResource(R.string.community_common_done), color = tokens.textSecondary) }
-            }
+            CommunityInviteTopBar(onDone = onDone)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(RoundedCornerShape(12.dp))
                     .background(tokens.backgroundSecondary.copy(alpha = 0.5f)).padding(12.dp),
@@ -153,6 +144,26 @@ fun CommunityInviteScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * L'en-tête : la flèche et le titre, UNE sortie (#22352). L'écran est empilé (iOS le pousse, `NavBackChrome`) : la
+ * flèche et le glissé du bord le ferment, comme le retour système ; un « Terminé » à côté répétait la même sortie.
+ */
+@Composable
+internal fun CommunityInviteTopBar(onDone: () -> Unit) {
+    val tokens = MeeshyTheme.tokens
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        MeeshyBackButton(onClick = onDone)
+        Text(
+            stringResource(R.string.community_invite_title), Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary,
+        )
+        Spacer(Modifier.size(48.dp))
     }
 }
 

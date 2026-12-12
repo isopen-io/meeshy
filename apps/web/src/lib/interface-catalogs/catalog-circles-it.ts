@@ -57,6 +57,8 @@ const it = {
   'circles.sheet.settings.title': 'Impostazioni per questa persona',
   'circles.sheet.settings.unavailable': 'Queste impostazioni arrivano con la prossima tappa di Meeshy. Per ora sono disattivate.',
   'circles.settings.listening': 'Cosa sto ascoltando',
+  'circles.settings.newsNotify': 'Notifiche delle sue novità',
+  'circles.settings.newsNotify.failed': 'Impossibile salvare l’impostazione',
   'circles.settings.talkie': 'Walkie-talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Posizione in tempo reale',

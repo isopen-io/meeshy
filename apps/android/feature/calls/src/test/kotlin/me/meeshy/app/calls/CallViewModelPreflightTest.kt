@@ -132,7 +132,7 @@ class CallViewModelPreflightTest {
         CallTeardownController(emptySet()),
         videoFallbackAnnouncer = fallbackAnnouncer,
         preflightAnnouncer = announcer,
-        ringGuard = CallRingGuardController(signalManager),
+        ringGuard = CallRingGuardController(),
     )
 
     @Test

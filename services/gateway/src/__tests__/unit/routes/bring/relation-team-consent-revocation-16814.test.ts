@@ -33,6 +33,7 @@ import { AUTRE, MOI, NOW, buildBringApp, type BringAppOptions, type BringTestApp
 const appli = (options: BringAppOptions): Promise<BringTestApp> =>
   buildBringApp(async (a) => { await a.register(relationsRoutes, { prefix: '/api/v1/relations' }); }, options);
 
+const TIERS = '6400000000000000000000c9';
 const TOUT = { listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true };
 const collegues = (): BringAppOptions => ({ personnes: { [MOI]: { role: 'MODERATOR' }, [AUTRE]: { role: 'ADMIN' } } });
 const accorderLesDeux = async (app: BringTestApp) => {
@@ -108,6 +109,28 @@ describe('#16814 — le consentement entre collègues tombe avec le rôle ou le 
 
     expect(auSang.slice(0, 4)).toEqual(['granted', 'granted', 'granted', 'granted']);
     expect(auProche).toEqual(['refused', 'refused', 'refused', 'refused', 'granted']);
+  });
+
+  it('#20697 : la proximité éteinte retire, chez chacun, les alertes « tout près » qui nommaient l\'autre', async () => {
+    const alerte = (id: string, userId: string, actorId: string) => ({ id, userId, type: 'blood_proximity', actor: { id: actorId }, expiresAt: null });
+    const app = await appli({ ...collegues(), notifications: [alerte('chez-autre', AUTRE, MOI), alerte('chez-moi', MOI, AUTRE), alerte('ailleurs', MOI, TIERS)] });
+    await accorderLesDeux(app);
+    app.users.get(MOI)!.role = 'USER';
+    await revokeTeamSharesOf(app.prisma, { userId: MOI, now: NOW });
+    await app.close();
+
+    expect(app.notifications().map((row) => row.id)).toEqual(['ailleurs']);
+  });
+
+  it('#20697 : ce que le lien Sang garde ouvert garde aussi ses alertes', async () => {
+    const app = await appli({ ...collegues(), liens: [], notifications: [{ id: 'chez-autre', userId: AUTRE, type: 'blood_proximity', actor: { id: MOI }, expiresAt: null }] });
+    await lier(app, 'BLOOD');
+    await accorderLesDeux(app);
+    app.users.get(MOI)!.role = 'USER';
+    await revokeTeamSharesOf(app.prisma, { userId: MOI, now: NOW });
+    await app.close();
+
+    expect(app.notifications().map((row) => row.id)).toEqual(['chez-autre']);
   });
 
   it('un compte sans aucun réglage ne déclenche aucune écriture', async () => {

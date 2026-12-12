@@ -28,6 +28,7 @@ class CallTeardownControllerTest {
         override fun dispatch(event: CallEvent) {
             dispatched += event
         }
+        override fun endOnWire(reason: String?) = Unit
         override fun endMedia() {
             mediaEnded++
         }

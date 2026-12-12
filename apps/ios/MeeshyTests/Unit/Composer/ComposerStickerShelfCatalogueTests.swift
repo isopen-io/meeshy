@@ -349,6 +349,43 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         let reads = await answers.reads
         XCTAssertEqual(reads, 2)
     }
+
+    // MARK: - Épingler un favori ne change pas de puce (#23326)
+
+    func test_forgetsChoice_whenFavoritesLeaveTheOffer_pinningAgainKeepsThePanelWhereItWas() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+        let usage = StickerUsageStore(defaults: defaults, accountChanges: Just(nil).eraseToAnyPublisher())
+        let pinned = StickerUsageEntry.catalogue(templateId: Self.tkt.templateId)
+        usage.noteUse(pinned)
+        usage.toggleFavorite(pinned)
+        var chosen: StickerFlatChip? = .favorites
+        func state() -> ComposerStickerDrawerState {
+            ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: chosen,
+                                       usage: usage) { chosen = $0 }
+        }
+        let onFavorites = state()
+        XCTAssertEqual(onFavorites.chip, .favorites)
+
+        usage.toggleFavorite(pinned)
+        let fallenBack = state()
+        XCTAssertEqual(fallenBack.chip, .recents, "sans favori, la vue retombe sur Récents")
+        fallenBack.forgetsChoice(leaving: onFavorites.chips)
+
+        usage.toggleFavorite(pinned)
+        XCTAssertEqual(state().chip, .recents, "épingler depuis Récents laisse la vue sur Récents")
+    }
+
+    func test_forgetsChoice_keepsAChipNotYetServed() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+        let usage = StickerUsageStore(defaults: defaults, accountChanges: Just(nil).eraseToAnyPublisher())
+        var chosen: StickerFlatChip? = .suggested
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: chosen,
+                                               usage: usage) { chosen = $0 }
+
+        state.forgetsChoice(leaving: state.chips)
+
+        XCTAssertEqual(chosen, .suggested, "Suggérés attend le catalogue, il ne s'oublie pas avant d'avoir été servi")
+    }
 }
 
 /// Les réponses successives du catalogue, dans l'ordre où le panneau le relit.

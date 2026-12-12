@@ -55,7 +55,7 @@ struct StoryComposerBarView: View {
     /// top-level sur la story. `pendingMedia` non-nil = commentaire avec UN média.
     /// `place` non-nil = un lieu a été choisi via le picker et voyage jusqu'à
     /// l'envoi, exactement comme n'importe quel autre message/commentaire.
-    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
+    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?, _ sticker: MessageSticker?) -> Void
 
     // Comment attachments + real voice capture (parity with feed/reels composer).
     @State private var commentAttachments: [ComposerAttachment] = []
@@ -373,10 +373,12 @@ struct StoryComposerBarView: View {
         case .send:
             break
         }
-        let media = CommentComposerStaging.firstPendingMedia(in: staged)
+        let place = pendingPlace
+        // #23513 — le sticker de la zone part comme sticker, sa référence seule s'il est seul.
+        let outgoing = CommentStickerWire.outgoing(zone: staged, carriesPlaceOrCitation: place != nil)
+        let media = outgoing.media.first
         commentAttachments = []
         CommentSendTrace.log("story : envoi, texte=\(!trimmed.isEmpty), pièce=\(media != nil)/\(staged.count)")
-        let place = pendingPlace
         pendingPlace = nil
         let effects = commentEffects
         let blur = commentBlurEnabled
@@ -390,7 +392,7 @@ struct StoryComposerBarView: View {
         // à l'ouverture de la réponse (cf. makeStoryCommentRow).
         let parentId = replyingToStoryComment?.parentId ?? replyingToStoryComment?.id
         replyingToStoryComment = nil
-        sendComment(trimmed, effectFlags, parentId, media, place)
+        sendComment(trimmed, effectFlags, parentId, media, place, outgoing.sticker)
     }
 
     /// Le message part vers l'auteur ; le lecteur reste, la citation tombe. Un échec rend le texte et la citation.

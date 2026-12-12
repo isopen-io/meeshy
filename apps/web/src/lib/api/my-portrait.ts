@@ -39,7 +39,11 @@ import { LIVE_CACHE_ROOT, writeLive } from './live-cache-journal';
  * - un objet COMPTE (désigné par `id`) porte `User.displayName` tel quel, et
  *   un nom d'affichage EFFACÉ y reste effacé.
  * Un prénom ou un nom effacé garde la forme de sa case : `''` là où elle
- * tenait une chaîne, `null` ailleurs.
+ * tenait une chaîne, `null` ailleurs. Un prénom ou un nom ABSENT (`undefined`)
+ * n'est pas CONNU — l'identité servie par `users.identities` ne les porte pas
+ * (#23311) : la case garde ce qu'elle tenait, et une ligne de participant dont
+ * le nom d'affichage est vide garde son nom composé plutôt que de retomber sur
+ * le pseudo.
  *
  * **Le CONTOUR** (`profileDecor.avatarRing`, #23311) est le TROISIÈME champ que
  * cette loi écrit, et le seul qui n'arrive par aucun autre canal : la passerelle
@@ -59,8 +63,8 @@ import { LIVE_CACHE_ROOT, writeLive } from './live-cache-journal';
 
 export type ProfileName = {
   readonly displayName: string | null;
-  readonly firstName: string | null;
-  readonly lastName: string | null;
+  readonly firstName?: string | null;
+  readonly lastName?: string | null;
   readonly username: string;
 };
 
@@ -93,7 +97,7 @@ const isPlain = (value: unknown): value is Plain => {
 
 const isTextSlot = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
 
-const nonBlank = (value: string | null): string | undefined => {
+const nonBlank = (value: string | null | undefined): string | undefined => {
   const trimmed = value?.trim() ?? '';
   return trimmed === '' ? undefined : trimmed;
 };
@@ -110,15 +114,18 @@ function designationOf(value: Plain, userId: string): Designation | undefined {
 
 const clearedLike = (current: unknown): string | null => (typeof current === 'string' ? '' : null);
 
+const namePartsUnknown = (name: ProfileName): boolean => name.firstName === undefined && name.lastName === undefined;
+
 function servedName(key: string, current: unknown, designation: Designation, name: ProfileName): unknown {
   switch (key) {
     case 'displayName':
-      return designation === 'participant' ? composedName(name) : name.displayName;
+      if (designation !== 'participant') return name.displayName;
+      return namePartsUnknown(name) && nonBlank(name.displayName) === undefined ? current : composedName(name);
     case 'username':
       return name.username;
     case 'firstName':
     case 'lastName':
-      return name[key] ?? clearedLike(current);
+      return name[key] === undefined ? current : (name[key] ?? clearedLike(current));
     default:
       return undefined;
   }

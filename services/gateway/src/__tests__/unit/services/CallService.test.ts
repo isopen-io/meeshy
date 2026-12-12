@@ -6054,7 +6054,9 @@ describe('CallService - createCallSummaryMessage', () => {
     // `answeredAt`. A ringing call force-ended by the disconnect-cleanup or
     // call:end-failure paths must resolve to `missed` so the callee gets a
     // missed-call notification, exactly like its siblings.
-    it('force-ends a never-answered (ringing) session: status=missed, preserves an explicit non-default endReason', async () => {
+    // #23570 — la paire ne se scinde plus. Motif, direction et converse :
+    // `CallService.terminalPairInvariant-23570.test.ts`.
+    it('force-ends a never-answered (ringing) session: status=missed, and the pair is not split', async () => {
       mockPrisma.callSession.findUnique.mockResolvedValue({
         startedAt: new Date(Date.now() - 8_000),
         conversationId: 'conv-123',
@@ -6070,7 +6072,7 @@ describe('CallService - createCallSummaryMessage', () => {
       const result = await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost);
 
       expect(result?.status).toBe(CallStatus.missed);
-      expect(result?.endReason).toBe(CallEndReason.connectionLost);
+      expect(result?.endReason).toBe(CallEndReason.missed);
       // Audit Vague 27 — a never-answered call must report duration=0
       // (mirrors endCall()'s `call.answeredAt ? … : 0`), not ring time.
       expect(result?.duration).toBe(0);
@@ -6078,7 +6080,7 @@ describe('CallService - createCallSummaryMessage', () => {
         where: { id: 'call-123', status: { in: expect.any(Array) } },
         data: expect.objectContaining({
           status: CallStatus.missed,
-          endReason: CallEndReason.connectionLost
+          endReason: CallEndReason.missed
         })
       });
     });

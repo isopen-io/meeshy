@@ -4,11 +4,15 @@
  * elle survivait à l'effacement de l'historique, au retrait du consentement de X et à sa propre
  * échéance, au-delà des 30 jours des points.
  *
- * Trois gestes l'effacent, tous ici :
+ * Quatre gestes l'effacent, tous ici :
  * - `everywhere` — X efface son historique : toute alerte qui NOMME X, chez tous ses Sangs, et toute
  *   alerte de SA cloche (« Y est tout près » dit aussi où X était) ;
+ * - `named` — X entre en fantôme global (#20697) : toute alerte qui NOMME X, chez tous ses Sangs ; sa
+ *   propre cloche reste (elle dit où sont les autres, pas où il est) ;
  * - `at` — X retire `location.proximity` à Y, par le réglage ou parce que le lien tombe sous le Sang
- *   (`withdrawRitualSharesBetween`) : les alertes qui nomment X chez Y, et elles seules ;
+ *   (`withdrawRitualSharesBetween`), se cache de Y (fantôme ciblé), perd un accord d'équipe hors rituel
+ *   (`withdrawSharesTheLinkDoesNotOpen`), ou Y coupe la réception de sa position (#20697) : les alertes
+ *   qui nomment X chez Y, et elles seules ;
  * - l'ÉCHÉANCE (2 h) : l'index TTL partiel de `2026-11-27-notification-blood-proximity-ttl.mongodb.js`
  *   la tient une fois posé ; d'ici là, et partout où il ne l'est pas, `purgeExpiredBloodProximityNotices`
  *   balaie toutes les heures les lignes échues (tâche armée par `BLOOD_LOCATION_ENABLED`).
@@ -25,6 +29,7 @@ import { retractedNotificationOf, type RetractedNotification } from '../notifica
 
 export type BloodProximityRetraction =
   | { readonly kind: 'everywhere'; readonly ownerId: string }
+  | { readonly kind: 'named'; readonly ownerId: string }
   | {
       readonly kind: 'at';
       readonly ownerId: string;
@@ -48,6 +53,7 @@ const idOf = (value: RawId): string | null => (typeof value === 'string' ? value
 export function bloodProximityRetractionFilter(scope: BloodProximityRetraction): Prisma.InputJsonObject {
   const type = BLOOD_PROXIMITY_NOTIFICATION_TYPE;
   if (scope.kind === 'at') return { type, userId: { $oid: scope.readerId }, 'actor.id': scope.ownerId };
+  if (scope.kind === 'named') return { type, 'actor.id': scope.ownerId };
   return { type, $or: [{ 'actor.id': scope.ownerId }, { userId: { $oid: scope.ownerId } }] };
 }
 

@@ -9,6 +9,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { formatCount } from '@/lib/view/game-copy';
 
 import { AVATAR_CLEARANCE, GLORY_GLYPH, GameProfileBanner, SPARK_GLYPH, type BannerStanding } from './game-profile-banner';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LE JEU SUR LA BANNIÈRE DU PROFIL (#10231, #10951 ; le rang en tête depuis la

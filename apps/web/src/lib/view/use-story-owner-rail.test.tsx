@@ -14,6 +14,9 @@ import * as storySaveStore from '@/lib/stories/save-store';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { useStoryOwnerRail, type StoryExportLauncher, type StoryOwnerRail, type StorySceneExporter } from './use-story-owner-rail';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * `useStoryOwnerRail` (#7116) — l'hôte du plan AUTEUR, mesuré par son API

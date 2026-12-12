@@ -35,6 +35,9 @@ struct ComposerAttachment: Identifiable, Equatable {
     var size: Int?
     var duration: TimeInterval?
     var thumbnailColor: String = "808080"
+    /// Le sticker que cette image REPRÉSENTE (#23513) : posé par la porte
+    /// sticker d'un commentaire, il part comme sticker, pas comme photo.
+    var sticker: MessageSticker? = nil
 
     /// **Égales seulement si ELLES SONT les mêmes** (#9743). Comparer le seul
     /// identifiant faisait tenir pour inchangée une pièce dont le fichier
@@ -44,6 +47,7 @@ struct ComposerAttachment: Identifiable, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.url == rhs.url && lhs.size == rhs.size
             && lhs.duration == rhs.duration && lhs.type == rhs.type && lhs.name == rhs.name
+            && lhs.sticker == rhs.sticker
     }
 
     // Convenience factories

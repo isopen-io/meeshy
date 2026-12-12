@@ -85,7 +85,7 @@ type EmojiStickerRef = { kind: 'emoji'; key: string };   // points de code en he
 type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 'sticker'; slug: string; title: string; width: number; height: number };
 ```
 
-- **Aucune empreinte dans le message.** La paire `(pack, rev)` est immuable, et son manifeste donne l'empreinte de chaque variante. La passerelle refuse une référence dont la version ou la clé n'existe pas. Le client vérifie l'empreinte de ce qu'il télécharge.
+- **Aucune empreinte dans le message.** La paire `(pack, rev)` est immuable, et son manifeste donne l'empreinte de chaque variante. La passerelle refuse une référence dont la version ou la clé n'existe pas. Le client vérifie l'empreinte de ce qu'il télécharge. *(Amendé le 2026-12-11, #23431 : dans une conversation CHIFFRÉE, le contenu scellé porte l'empreinte du manifeste cité, `stickerRevision` — voir § 6.)*
 - **Une référence se lit contre son item** (`stickerRefMatchesItem`) : chaque texte de `slots` remplit une zone de l'item, de même clé, et tient dans la longueur de CETTE zone (`maxLength`, en unités UTF-16). Sinon le client qui la lit déchiffrée applique le repli. La lecture ne rejuge pas la mise en page : quand sa métrique change, une référence déjà admise se lit encore, et ce qui ne tient plus finit par « … » (`layoutStickerText`).
 - **À l'envoi, elle loge aussi dans son item** (`stickerRefFitsItem`) : la mise en page partagée (`fitStickerText`) pose chaque texte entier dans sa zone, sans « … ». Sinon la passerelle refuse la référence ; un éditeur juge la saisie par la même fonction.
   - Ce que le code garantit : la mise en page partagée ne coupe aucun texte admis.
@@ -126,6 +126,14 @@ type ProviderMediaRef = { kind: 'provider'; provider: 'klipy'; media: 'gif' | 's
   - Un item d'un pack PUBLIC se télécharge par son empreinte. Le serveur n'apprend que ce téléchargement, que le cache pré-rempli rend rare.
   - Dans une conversation chiffrée, un sticker de la bibliothèque voyage comme un blob chiffré avec sa propre clé (modèle WhatsApp). La bibliothèque garde le pointeur et la clé, pour le renvoyer sans le retéléverser.
   - Aucune déduplication sur le clair côté serveur.
+  - **Le sticker scellé (amendé le 2026-12-11, E2 de #23142, #23431).** Dans une conversation chiffrée, la passerelle ne voit pas la référence et ne peut donc pas la prouver : le DESTINATAIRE la prouve. Le contenu chiffré (`e2eeContentV1`, `packages/shared/types/e2ee-content.ts`) gagne deux clés OPTIONNELLES : `sticker` (une référence `pack`, `emoji` ou `provider`, lue par `readStickerRef`, copie champ par champ) et, pour un pack seulement, `stickerRevision` — l'empreinte sha256 du manifeste de la version citée. **C'est l'exception à « aucune empreinte dans le message »** : sans elle, un serveur compromis servirait un autre manifeste sous le même `(pack, rev)`, et le destinataire n'aurait rien contre quoi le juger (l'équivalent de la `packKey` de Signal).
+    - Le type extérieur ne change pas (`text`, `[Encrypted]`) : la passerelle ne voit ni que c'est un sticker, ni son texte. `text` scellé est le repli d'un ancien lecteur (l'`alt` et les textes des zones, le glyphe, ou le titre KLIPY).
+    - La lecture est TOLÉRANTE : un sticker malformé, de genre `user` ou inconnu, ou un pack sans empreinte valide, tombe ; le message se lit par son `text`. Un genre futur ne rend jamais le message illisible.
+    - Un sticker `user` garde le chemin d'aujourd'hui jusqu'à #10789 : scellé, il contournerait la règle d'accès de la bibliothèque.
+    - Le destinataire vérifie : empreinte du manifeste égale à `stickerRevision`, item existant, `lang` servi, `stickerRefMatchesItem`, pack gratuit ; l'`alt` affiché est celui du manifeste. Sinon le repli : `text` sous « Sticker indisponible ».
+    - **Aucune version de pack publiée ne se collecte** : une citation chiffrée est invisible au serveur.
+    - Vecteurs : `fixtures/e2ee-content/sticker.vectors.json`, à part de `content.vectors.json`, resté identique à l'octet.
+    - Ouvert, hors du modèle : le palier de remplissage (un sticker de pack passe au palier 1 024 quand un texte court reste à 256) et le canal auxiliaire du téléchargement d'un actif après remise. Relèvent d'un audit tiers (#3710).
 
 ### 7. KLIPY : par référence, jamais copié
 

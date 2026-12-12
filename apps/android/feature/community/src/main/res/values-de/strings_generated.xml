@@ -62,7 +62,9 @@
     <string name="community_privacy_private">Privat</string>
     <string name="community_privacy_public">Öffentlich</string>
     <string name="community_report_error">Fehler beim Senden der Meldung</string>
+    <string name="community_report_menu">Community melden</string>
     <string name="community_report_nav_title">Melden</string>
+    <string name="community_report_not_found">Diese Community wurde nicht gefunden.</string>
     <string name="community_report_reason_harassment">Belästigung</string>
     <string name="community_report_reason_impersonation">Identitätsdiebstahl</string>
     <string name="community_report_reason_inappropriate">Unangemessener Inhalt</string>
@@ -70,6 +72,7 @@
     <string name="community_report_reason_spam">Spam</string>
     <string name="community_report_send">Senden</string>
     <string name="community_report_success">Meldung gesendet</string>
+    <string name="community_report_title">Warum meldest du diese Community?</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Ersteller</string>
     <string name="community_role_moderator">Moderator</string>

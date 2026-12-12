@@ -34,6 +34,8 @@ export type LegacyFilm = {
   readonly loopFrom: number;
   /** L'empreinte (seize caractères) que l'index du catalogue annonce ; `null` pour Mee, qui n'a pas d'index. */
   readonly digest: string | null;
+  /** Les groupes du film que les zones d'un Instant écrivent (`t:<i>`, #22816) : la conversion les retire. */
+  readonly erase?: readonly string[];
 };
 
 type Shelves = Readonly<Record<string, Readonly<Record<string, FilmEntry>>>>;
@@ -61,18 +63,28 @@ const byIdentity = (a: LegacyFilm, b: LegacyFilm): number => {
   return a.lang < b.lang ? -1 : a.lang > b.lang ? 1 : 0;
 };
 
-/** Les films du catalogue, d'après les rayons de son index ; `root` est le dossier du catalogue. */
-export function catalogueFilms(o: { readonly root: string; readonly shelves: Shelves }): readonly LegacyFilm[] {
-  return Object.entries(o.shelves)
+/**
+ * Les films du catalogue, d'après les rayons de son index ; `root` est le dossier du catalogue. `erase` donne,
+ * par identifiant de sticker (`<dossier>.<nom>`), les pièces que les zones d'un Instant écrivent (#22816) :
+ * chaque variante de ce sticker les reçoit. Une liste qui ne nomme aucun film arrête tout.
+ */
+export function catalogueFilms(o: { readonly root: string; readonly shelves: Shelves; readonly erase?: Readonly<Record<string, readonly string[]>> }): readonly LegacyFilm[] {
+  const erase = o.erase ?? {};
+  const films = Object.entries(o.shelves)
     .flatMap(([shelf, entries]) => {
       const lang = languageOf(shelf);
       const dir = shelf.split('/')[0] as string;
       return Object.entries(entries).map(([name, [, loopFrom, digest]]): LegacyFilm => {
         if (!NAME.test(name)) throw new Error(`nom de sticker illisible : ${shelf}/${name}`);
-        return { identity: `cat.${dir}.${name}`, lang, path: join(o.root, 'films', shelf, `${name}.lottie`), loopFrom, digest };
+        const pieces = erase[`${dir}.${name}`];
+        return { identity: `cat.${dir}.${name}`, lang, path: join(o.root, 'films', shelf, `${name}.lottie`), loopFrom, digest, ...(pieces === undefined ? {} : { erase: pieces }) };
       });
     })
     .sort(byIdentity);
+  const named = new Set(films.map((film) => film.identity));
+  const orphan = Object.keys(erase).find((id) => !named.has(`cat.${id}`));
+  if (orphan !== undefined) throw new Error(`pièces à retirer d'un sticker sans film : ${orphan}`);
+  return films;
 }
 
 /** Les films de Mee, d'après les fichiers de leur dossier ; un fichier qui n'est pas un `.lottie` est ignoré. */

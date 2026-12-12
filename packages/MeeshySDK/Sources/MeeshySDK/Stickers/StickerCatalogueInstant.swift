@@ -6,7 +6,7 @@ import Foundation
 // (`apps/web/scripts/catalogue-instants.ts`, #23589) a relu chacune de leurs
 // lignes : police, graisse, taille, ligne de base, interlettrage, peinture et
 // transformation. Il a désigné celles qui portent la DONNÉE, au plus trois
-// emplacements, et publié `/stickers/catalogue/instants.json`.
+// emplacements, et publié `/stickers/catalogue/instants-lignes.json`.
 //
 // Le client joue le dessin SANS ces lignes (l'étagère `films-instants`, #23590)
 // et les RÉÉCRIT avec la valeur saisie, dans le même style.
@@ -163,7 +163,7 @@ public struct StickerCatalogueInstantSlot: Equatable, Sendable {
 
 /// Un dessin du catalogue qui écrit sa donnée.
 public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
-    public static let path = "/stickers/catalogue/instants.json"
+    public static let path = "/stickers/catalogue/instants-lignes.json"
     public static let supportedVersion = 1
     /// Les emplacements voyagent sous `ligne.1`, `ligne.2`, `ligne.3`.
     public static let linePrefix = "ligne."
@@ -238,7 +238,7 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
     }
 }
 
-/// `instants.json` : les dessins qui écrivent leur donnée, et leurs polices.
+/// `instants-lignes.json` : les dessins qui écrivent leur donnée, et leurs polices.
 ///
 /// La lecture est tolérante ENTRÉE PAR ENTRÉE : un dessin illisible, ou qui
 /// cite une police absente, est retiré seul. Une version inconnue retire tout.

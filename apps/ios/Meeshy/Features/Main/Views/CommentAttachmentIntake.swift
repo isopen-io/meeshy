@@ -268,9 +268,16 @@ enum CommentAttachmentIntake {
     /// commentaire (#14335) : la pièce paraît au toucher, son fichier (le PNG
     /// du sticker, ou le fichier d'un pack) s'écrit ensuite.
     @discardableResult
+    ///
+    /// L'image SAIT ce qu'elle représente (#23513) : son descripteur part avec
+    /// elle, et `CommentStickerWire` décide à l'envoi si l'image voyage. Un
+    /// commentaire porte UN sticker : le nouveau remplace celui de la zone.
     static func stage(sticker choice: StickerSheetChoice, into attachments: Binding<[ComposerAttachment]>,
                       limit: Int = MAX_POST_MEDIA) -> ComposerAttachment? {
-        guard let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
+        remove(ids: attachments.wrappedValue.filter { $0.sticker != nil }.map(\.id), from: &attachments.wrappedValue)
+        var staged = placeholder(isVideo: false)
+        staged.sticker = CommentStickerPiece.descriptor(for: choice)
+        guard let piece = admit([staged], into: &attachments.wrappedValue, limit: limit).first else {
             return nil
         }
         Task { @MainActor in

@@ -47,7 +47,7 @@ struct StickerCatalogueInstantTests {
 
     @Test("les constantes sont celles de packages/shared")
     func constants() {
-        #expect(StickerCatalogueInstant.path == "/stickers/catalogue/instants.json")
+        #expect(StickerCatalogueInstant.path == "/stickers/catalogue/instants-lignes.json")
         #expect(StickerCatalogueInstant.supportedVersion == 1)
         #expect(StickerCatalogueInstant.linePrefix == "ligne.")
         #expect(StickerCatalogueInstant.minScale == 0.55)

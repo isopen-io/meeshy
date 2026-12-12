@@ -28,6 +28,7 @@ import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
+import { stickerFromMetadata } from '../../services/stickers/messageSticker';
 import { commentCreationRefusal } from './commentCreationRefusals';
 import { admitCommentSticker, commentStickerWrite } from '../../services/posts/commentStickerAdmission';
 import { productionStickerRefAdmissionDeps } from '../../services/messaging/messageStickerRefSend';
@@ -381,6 +382,7 @@ export function registerCommentRoutes(
         content: written.content,
         parentId: parsed.data.parentId,
         audience: threadAudience(prisma, target, home, authContext.registeredUser.id),
+        sticker: stickerFromMetadata((comment as { metadata?: unknown }).metadata),
       });
 
       // Trigger async translation for comment content (fire-and-forget)
@@ -721,7 +723,7 @@ export function registerCommentRoutes(
         const [likedComment, likedPost] = await Promise.all([
           fastify.prisma?.postComment?.findUnique({
             where: { id: commentId },
-            select: { content: true },
+            select: { content: true, metadata: true },
           }),
           fastify.prisma?.post?.findUnique({
             where: { id: commentPostId },
@@ -735,6 +737,7 @@ export function registerCommentRoutes(
           commentAuthorId: result.authorId,
           emoji,
           commentPreview: likedComment?.content ?? undefined,
+          commentSticker: stickerFromMetadata(likedComment?.metadata),
           postType: likedPost?.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL' | undefined,
         }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments/:commentId/like]: notify comment like failed', { err }));
       }

@@ -59,7 +59,9 @@ enum CommentMenuPolicy {
             && !servedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let offered: [(CommentMenuAction, Bool)] = [
             (.copy, copyable),
-            (.edit, mine && editable && !commentsClosed),
+            // Le texte d'un commentaire-sticker par référence est celui du sticker : la passerelle
+            // refuse de le réécrire (`STICKER_CONTENT_NOT_EDITABLE`, #23325).
+            (.edit, mine && editable && !commentsClosed && comment.sticker?.ref == nil),
             (.report, known && !mine),
             (.delete, mine && deletable),
             (.remove, known && !mine && removable),

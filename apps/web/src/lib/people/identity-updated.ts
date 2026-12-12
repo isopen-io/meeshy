@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { repaintProfile } from '@/lib/api/my-portrait';
 import type { IdentityResolver } from '@/lib/api/person-identities';
 
-import type { IdentityRef, KnownPeopleStore } from './known-people-store';
+import type { IdentityRef, KnownPeopleStore, KnownPersonEntry } from './known-people-store';
 
 /**
  * **UNE IDENTITÉ QUI CHANGE ATTEINT LES LISTES DÉJÀ EN CACHE** (#23311, suite
@@ -15,27 +15,20 @@ import type { IdentityRef, KnownPeopleStore } from './known-people-store';
  * `{ userId, identityVersion }` et RIEN d'autre — le client compare la version
  * à celle qu'il garde et ne relit que si elle diffère.
  *
- * **Ce que ce lecteur repeint, et ce qu'il ne repeint pas.** Il écrit le
- * CONTOUR et la PHOTO ; il ne touche pas au NOM, et c'est une décision mesurée,
- * pas un oubli :
+ * **Ce que ce lecteur repeint** : le CONTOUR, la PHOTO et le NOM affiché.
  *
  * - le contour n'a **aucun autre porteur** sur le fil. `PUT /me/profile-decor`
  *   n'annonce que cet événement ; `user:updated` (#8889) ne porte que nom et
  *   photo. C'est le défaut exact qu'a constaté #23310 ;
- * - le nom voyage en GROUPE (`displayName`, `firstName`, `lastName`,
- *   `username` — règle d'`UserUpdatedEventData`) et `GET /users/identities` ne
- *   sert ni prénom ni nom. Les passer à `null` les EFFACERAIT du cache, pour
- *   une route qui ne les a jamais lus ; le nom reste donc l'affaire de
- *   `user:updated`, qui part au même instant pour un renommage.
+ * - le nom (pseudo et nom d'affichage) est servi par `GET /users/identities`,
+ *   qui ne sert ni prénom ni nom : ils partent ABSENTS, et la loi du portrait
+ *   (`my-portrait.ts`) garde ce que le cache en tenait — rien n'est effacé
+ *   pour une route qui ne les a jamais lus. `user:updated` reste le porteur du
+ *   groupe complet.
  *
- * **La voie du RETOUR EN LIGNE n'a rien à ajouter ici, et c'est structurel.**
- * Sous la capacité `identity-ref` (#23274, annoncée par défaut), chaque lecture
- * de liste — page ET delta — sert les personnes RÉDUITES à `{ id,
- * identityVersion }`, donc confronte la version servie à celle du cache et
- * relit ce qui diffère. La relecture bornée que le moteur iOS doit programmer
- * est ici PAYÉE PAR LA LECTURE elle-même. Capacité coupée
- * (`VITE_IDENTITY_REF=off`) : la relecture complète de la liste
- * (`FULL_RECONCILE_INTERVAL_MS`, 15 min) la rattrape.
+ * La voie du RETOUR EN LIGNE — la relecture bornée des interlocuteurs des
+ * directes, indépendante de la capacité `identity-ref` — vit dans
+ * `interlocutor-revalidation.ts`.
  */
 
 type Plain = Readonly<Record<string, unknown>>;
@@ -72,6 +65,16 @@ export async function applyUserIdentityUpdated(deps: IdentityUpdatedDeps, payloa
   if ((await deps.resolver.resolve([ref])) !== null) return false;
   const entry = deps.store.person(ref.id);
   if (entry === null || entry.identityVersion !== ref.identityVersion) return false;
-  repaintProfile(deps.queryClient, { userId: ref.id, avatar: entry.avatar, ring: entry.ring });
+  repaintKnownIdentity(deps.queryClient, entry);
   return true;
+}
+
+/** L'identité SERVIE d'une personne posée sur chaque copie du cache : photo, contour et nom (prénom et nom inconnus). */
+export function repaintKnownIdentity(queryClient: QueryClient, entry: KnownPersonEntry): void {
+  repaintProfile(queryClient, {
+    userId: entry.id,
+    avatar: entry.avatar,
+    ring: entry.ring,
+    ...(entry.username === null ? {} : { name: { displayName: entry.displayName, username: entry.username } }),
+  });
 }

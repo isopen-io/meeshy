@@ -57,6 +57,8 @@ const pt = {
   'circles.sheet.settings.title': 'Ajustes para esta pessoa',
   'circles.sheet.settings.unavailable': 'Estes ajustes chegam com a próxima etapa do Meeshy. Por enquanto estão desativados.',
   'circles.settings.listening': 'O que estou ouvindo',
+  'circles.settings.newsNotify': 'Notificações das novidades',
+  'circles.settings.newsNotify.failed': 'Não foi possível salvar a configuração',
   'circles.settings.talkie': 'Walkie-talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Localização ao vivo',

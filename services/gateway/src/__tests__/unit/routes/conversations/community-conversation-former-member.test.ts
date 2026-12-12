@@ -171,6 +171,29 @@ describe('#16603 — POST /conversations dans une communauté', () => {
   });
 });
 
+describe('#21978 — POST /conversations dans une communauté PRIVÉE dont on est étranger', () => {
+  it('répond comme une communauté inexistante (404 « Community not found »), sans rien créer', async () => {
+    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', isActive: false }], { isPrivate: true });
+
+    expect(sendForbidden).not.toHaveBeenCalled();
+    expect(sendNotFound).toHaveBeenCalledWith(expect.anything(), 'Community not found');
+    expect(prisma.conversation.create).not.toHaveBeenCalled();
+  });
+
+  it('une communauté inexistante rend la même réponse — le témoin miroir', async () => {
+    await creerDansLaCommunaute([{ userId: MOI, role: 'member', isActive: true }], { isActive: false });
+
+    expect(sendNotFound).toHaveBeenCalledWith(expect.anything(), 'Community not found');
+  });
+
+  it('un membre ACTIF de la communauté privée y crée son salon', async () => {
+    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'admin', isActive: true }], { isPrivate: true });
+
+    expect(sendNotFound).not.toHaveBeenCalled();
+    expect(prisma.conversation.create).toHaveBeenCalledTimes(1);
+  });
+});
+
 const INVITE = '507f1f77bcf86cd799439055';
 
 describe('#16639 — créer une conversation n\'admet dans la communauté que ce que l\'appelant peut admettre', () => {

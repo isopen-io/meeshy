@@ -99,6 +99,7 @@ internal fun OurCircleContent(
             color = MeeshyTheme.tokens.textSecondary,
         )
         GrantLines(view.grants, displayName)
+        OurCircleWhereSection(userId = circle.link.userId, displayName = displayName)
         OpenSection(view)
         LockedSection(view)
         MissingLine(view.missing, displayName)

@@ -23,6 +23,10 @@ import { maskedByEffects } from '@/lib/export/message-card-subject';
  *   fil OUVERT** (#16930) : sur une publication aux commentaires fermés, la
  *   passerelle refuse le `PATCH` (`403 COMMENTS_DISABLED`) — Supprimer, lui,
  *   reste (retirer ce qu'on a publié ne dépend pas du réglage d'un autre).
+ *   **Ni sur un commentaire porté par une RÉFÉRENCE de sticker** (#23325, G4b
+ *   de #23142) : la passerelle refuse son édition
+ *   (`STICKER_CONTENT_NOT_EDITABLE`) ; un sticker hérité (image jointe) reste
+ *   modifiable.
  * - **Retirer** (#11150) : aux AUTRES seuls, pour la modération de plateforme
  *   (l'hôte n'en remet la capacité qu'à MODERATOR/ADMIN/BIGBOSS) — motif
  *   demandé, l'auteur en est prévenu.
@@ -43,6 +47,15 @@ export function commentImageable(params: {
   if (comment.pending === true || !canImage) return false;
   return postComposition?.imageable ?? commentCardSubjectOf({ comment, servedText, parent: null }) !== null;
 }
+
+const recordOf = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined;
+
+/** Le sticker du commentaire voyage-t-il par sa RÉFÉRENCE ? — hissé (`sticker`), ou rangé (`metadata.sticker`). */
+const carriesStickerRef = (comment: PostComment): boolean => {
+  const sticker = recordOf(comment.sticker) ?? recordOf(recordOf(comment.metadata)?.['sticker']);
+  return recordOf(sticker?.['ref']) !== undefined;
+};
 
 export function commentMenuEntries(params: {
   readonly comment: PostComment;
@@ -69,7 +82,7 @@ export function commentMenuEntries(params: {
   return [
     ...(copyable ? (['copy'] as const) : []),
     ...(imageable && isRoot && hasReplies && postComposition === undefined ? (['imageWithReplies'] as const) : []),
-    ...(isMine && params.commentsClosed !== true ? (['edit'] as const) : []),
+    ...(isMine && params.commentsClosed !== true && !carriesStickerRef(comment) ? (['edit'] as const) : []),
     ...(isMine ? (['delete'] as const) : []),
     ...(!isMine && params.canRemove === true ? (['remove'] as const) : []),
     ...(!isMine && canReport ? (['report'] as const) : []),

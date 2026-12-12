@@ -21,7 +21,7 @@
 import { STICKER_CATALOGUE_ROOT } from './sticker-catalogue';
 import { STICKER_VIVANT_MAX_LENGTH } from './sticker-vivant';
 
-export const STICKER_CATALOGUE_INSTANTS_PATH = `${STICKER_CATALOGUE_ROOT}/instants.json`;
+export const STICKER_CATALOGUE_INSTANTS_PATH = `${STICKER_CATALOGUE_ROOT}/instants-lignes.json`;
 export const STICKER_CATALOGUE_INSTANTS_VERSION = 1;
 export const STICKER_CATALOGUE_LINE_PREFIX = 'ligne.';
 

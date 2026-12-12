@@ -75,8 +75,7 @@ async function ouvrir(script: Script = {}, url = '/probe') {
   const { Router } = createRouter({ probe: { pattern: '/probe', screen: async () => ({ default: () => <ListScreen script={script} /> }) } }, () => <p>absent</p>);
   navigate(url, true);
   const host = await mount(<Router wrap={(children) => children} skeleton={null} />, BIGBOSS);
-  for (let attempt = 0; attempt < 30 && host.querySelector('[data-admin-list]') === null; attempt += 1) await mounter.settle();
-  await mounter.settle();
+  await mounter.settleUntil(() => host.querySelector('[data-admin-list]') !== null, 'la liste d’administration est montée ([data-admin-list])');
   return host;
 }
 

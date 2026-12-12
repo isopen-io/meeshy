@@ -22,6 +22,9 @@ import { GameMintPreview } from './game-mint-preview';
 import { GameMissions } from './game-missions';
 import { GamePhotoOffer } from './game-photo-offer';
 import { rankMoment } from '@/lib/game-photo/moments';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LE JEU, DANS LES SEPT LANGUES (#9379) — chaque surface du jeu se rend dans

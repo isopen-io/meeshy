@@ -26,6 +26,9 @@ const memCache = () => {
     set: async (k: string, v: string) => { m.set(k, v); },
     setStrict: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
+    setnxStrict: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
+    swapStrict: async (k: string, v: string) => { const old = m.get(k) ?? null; m.set(k, v); return old; },
+    advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
   };
 };
@@ -80,7 +83,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
     expect(w.emits.filter((e) => e.startsWith(`${ROOMS.user(MOI)}|`))).toEqual([]);
     expect(w.pushes.filter((p) => p.userId === MOI)).toEqual([]);
-    expect(w.cache.store.size).toBe(0);
+    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
   });
 
   it('tous les Brings en vol vers moi s’arrêtent, quel que soit l’expéditeur', async () => {
@@ -92,7 +95,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`, `${ROOMS.user(AUTRE)}|bring:stopped`]);
-    expect(w.cache.store.size).toBe(0);
+    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
   });
 
   it('un Bring que J’ENVOIE n’est pas touché : la coupure ne vaut que pour ce que je reçois', async () => {
@@ -121,7 +124,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
     expect(w.emits.filter((e) => e.endsWith('|bring:ring'))).toEqual([]);
     expect(out).toMatchObject({ ok: false });
-    expect(w.cache.store.size).toBe(0);
+    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
   });
 
   it('un index des expéditeurs injoignable ne laisse pas sonner : BRING_UNAVAILABLE, rien de posé', async () => {
@@ -130,7 +133,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
     expect(out).toMatchObject({ ok: false, code: 'BRING_UNAVAILABLE' });
     expect(w.emits).toEqual([]);
-    expect(w.cache.store.size).toBe(0);
+    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
   });
 
   it('une réception rouverte avant la relecture n’arrête rien', async () => {

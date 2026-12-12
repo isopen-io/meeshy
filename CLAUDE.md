@@ -379,10 +379,16 @@ soir (3 090 / 3 096 suites vertes, 45 964 / 45 982 témoins verts) :
 | `services/gateway/src/services/attachments/__tests__/ExifStrip.orientation.test.ts` | l'orientation EXIF (`jpegtran`) |
 | `services/gateway/src/services/attachments/__tests__/avif-variants.test.ts` | les variantes AVIF (`avifenc`) |
 | `services/gateway/src/services/attachments/__tests__/heif-upload-conversion.test.ts` | la conversion HEIC à l'envoi |
+| `services/gateway/src/services/stickers/__tests__/stickerAssetGate.images.test.ts` | un HEIC admis comme sticker (2 témoins) — **SEPTIÈME suite, mesurée le 2026-12-12 sur la suite entière (3 461 suites)** |
 
-> **Ce compte a été écrit « trois suites, 4 rouges » le matin du 2026-11-28 et
-> remesuré SIX suites, 17 rouges le soir — sur un dépôt inchangé sur ce
-> point.** L'écart ne vient pas d'une régression : les trois premières ont été
+> **Ce compte a été écrit « trois suites, 4 rouges » le matin du 2026-11-28,
+> remesuré SIX suites / 17 rouges le soir, puis SEPT suites / 20 rouges le
+> 2026-12-12 — sur un dépôt inchangé sur ce point.** La septième n'est pas une
+> régression : elle a paru parce que le cycle 247 a lancé la suite ENTIÈRE pour
+> une autre raison, et elle vit dans une famille (`stickers`) que les six
+> premières ne nommaient pas. **Un tableau de suites est une énumération, donc
+> il porte la seconde affirmation que personne ne vérifie** (leçon 261) : ce
+> compte-ci se remesure, il ne se cite pas. L'écart ne vient pas d'une régression : les trois premières ont été
 > trouvées en rejouant les suites que le lot du matin touchait, et les trois
 > autres n'ont paru qu'à la suite ENTIÈRE. **Un compte est une AFFIRMATION, et
 > sa PORTÉE en est une aussi** (§ cliquet des schémas de réponse) : « j'ai

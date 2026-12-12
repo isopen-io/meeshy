@@ -35,12 +35,17 @@ export const touchesIdentity = (changes: PublicProfileChanges): boolean =>
  * Le changement de profil atteint la room personnelle de chaque co-participant
  * d'une conversation ACTIVE — jamais une diffusion générale, jamais une ligne
  * `Notification` (signal temps réel seul). tasks/socketio-events-cleanup.md #6.
+ *
+ * `readers` : l'audience DÉJÀ capturée, pour le seul appelant qui annonce APRÈS
+ * une purge de compte (#23314) — l'invariant « l'audience est celle d'avant la
+ * purge » y est structurel, au lieu de dépendre des tables que la purge
+ * n'atteint pas. Absente, elle se calcule ici.
  */
 export async function emitUserUpdatedToPartners(
   deps: { readonly io: ServerEmitIO; readonly prisma: PrismaClient },
-  params: { readonly userId: string; readonly changes: PublicProfileChanges },
+  params: { readonly userId: string; readonly changes: PublicProfileChanges; readonly readers?: readonly string[] },
 ): Promise<void> {
-  const partnerIds = await getDistinctConversationPartnerUserIds(deps.prisma, params.userId);
+  const partnerIds = params.readers ?? (await getDistinctConversationPartnerUserIds(deps.prisma, params.userId));
   const payload: UserUpdatedEventData = { userId: params.userId, changes: publicProfileChanges(params.changes) };
   partnerIds.forEach((partnerId) => deps.io.to(ROOMS.user(partnerId)).emit(SERVER_EVENTS.USER_UPDATED, payload));
 }

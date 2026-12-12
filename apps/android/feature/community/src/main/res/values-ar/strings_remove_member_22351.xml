@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La confirmation du retrait d'un membre le nomme (#22351). iOS retire sans confirmer : texte propre à Android. -->
+<resources>
+    <string name="community_members_remove_confirm_title">إزالة %1$s؟</string>
+    <string name="community_members_remove_confirm_body">لن يكون %1$s جزءًا من المجتمع بعد الآن.</string>
+</resources>

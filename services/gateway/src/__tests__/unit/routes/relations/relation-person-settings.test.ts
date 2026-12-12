@@ -384,6 +384,23 @@ describe('#20542 — retirer la proximité efface chez l\'autre les alertes qui 
     expect(retraits).toEqual([{ kind: 'at', ownerId: AUTRE, readerId: MOI }]);
   });
 
+  it('#20697 : couper la RÉCEPTION de la position d\'un Sang retire chez moi les alertes « tout près » qui le nomment', async () => {
+    const app = await appli({ liens: [lien('BLOOD', 'BLOOD')] });
+    const res = await regler(app, { bloodLocationMuted: true });
+    await app.close();
+
+    expect(res.status).toBe(200);
+    expect(retraits).toEqual([{ kind: 'at', ownerId: MOI, readerId: AUTRE }]);
+  });
+
+  it('#20697 : rouvrir la réception ne retire rien', async () => {
+    const app = await appli({ liens: [lien('BLOOD', 'BLOOD')] });
+    await regler(app, { bloodLocationMuted: false });
+    await app.close();
+
+    expect(retraits).toEqual([]);
+  });
+
   it('un autre retrait (position, historique) ou un blocage ne touche pas aux alertes', async () => {
     const app = await appli({ liens: [lien('BLOOD', 'BLOOD')] });
     app.reglages.set(`${AUTRE}:${MOI}`, { ownerId: AUTRE, otherId: MOI, locationShared: true, locationHistoryShared: true, proximityShared: true });

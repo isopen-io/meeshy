@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.RelationPersonSettings
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationShareGrant
+import me.meeshy.sdk.model.relation.RelationSubscription
 import org.junit.Test
 
 /**
@@ -49,6 +50,12 @@ class BringSendControlTest {
             userId: String,
             grant: RelationShareGrant,
             granted: Boolean,
+        ): RelationPersonSettings? = null
+
+        override suspend fun setSubscribed(
+            userId: String,
+            subscription: RelationSubscription,
+            subscribed: Boolean,
         ): RelationPersonSettings? = null
     }
 

@@ -45,4 +45,11 @@ class CommunityFrenchLabelsTest {
         assertThat(french.getString(communityPrivacyLabel(isPrivate = true))).isEqualTo("Sur invitation")
         assertThat(french.getString(communityPrivacyLabel(isPrivate = false))).isEqualTo("Ouverte à tous")
     }
+
+    @Test
+    fun `la confirmation du retrait nomme le membre et dit la conséquence (22351)`() {
+        assertThat(french.getString(R.string.community_members_remove_confirm_title, "Awa")).isEqualTo("Retirer Awa ?")
+        assertThat(french.getString(R.string.community_members_remove_confirm_body, "Awa"))
+            .isEqualTo("Awa ne fera plus partie de la communauté.")
+    }
 }

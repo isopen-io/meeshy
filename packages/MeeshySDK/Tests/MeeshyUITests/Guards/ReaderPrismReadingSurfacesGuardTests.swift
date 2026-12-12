@@ -50,7 +50,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         "Main/ViewModels/ConversationIncomingMessageReconciler.swift", "Main/ViewModels/Conversation/ConversationSearchHandler.swift",
         "Main/Views/ConversationListView.swift", "Main/Services/ConversationMessageSearchService.swift",
         "Main/Services/PostSearchService.swift", "Main/Services/WidgetDataManager.swift",
-        "Main/Views/WidgetPreviewView.swift", "Main/Services/NSEPendingMessageConsumer.swift", "Main/Views/RootViewComponents.swift",
+        "Main/Views/WidgetPreviewView.swift", "Main/Services/NSEPendingMessageConsumer.swift", "Main/Views/RootViewComponents+PostActions.swift",
         "Main/Services/LanguageProviding.swift",
     ]
 

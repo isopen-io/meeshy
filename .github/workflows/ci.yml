@@ -417,6 +417,16 @@ jobs:
           # n'y ont droit à aucune ligne.
           node scripts/check-test-global-restoration.mjs --self-test
           node scripts/check-test-global-restoration.mjs
+          # Le TROISIÈME volet de la même famille (#23488) : les singletons de
+          # MODULE, que ni le cliquet des prototypes ni celui des globals ne
+          # peut voir. `document.documentElement.lang` vit à profondeur DEUX,
+          # donc sous la racine que le second lit ; `sessionStore` n'est ni un
+          # prototype ni un global. Les deux ont fait rougir `dev` dans la même
+          # nuit (#23475, #23487 puis #23493), et la session est la plus chère
+          # des deux : `appQueryClient` vide TOUT le cache à chaque changement
+          # d'identité, donc une session laissée posée est un état permanent.
+          node scripts/check-test-singleton-restoration.mjs --self-test
+          node scripts/check-test-singleton-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -544,6 +554,27 @@ jobs:
       # sans l'arbre qu'il décrit.
       - name: Lockfile alignment guard
         run: node --test scripts/__tests__/check-lockfile-alignment.test.mjs && node scripts/check-lockfile-alignment.mjs --self-test && node scripts/check-lockfile-alignment.mjs
+
+      # #23474 — un dépôt tiers de l'image du runner (ici packages.microsoft.com,
+      # 403) faisait sortir `apt-get update` en 1 et tuait la tranche 3/3 de la
+      # passerelle AVANT son premier témoin : le rafraîchissement des listes
+      # décidait du job, alors que le contrat de l'étape est « les paquets sont
+      # là ». Le site unique rend le verdict à l'`install` ; la garde prouve la
+      # propriété en jouant le script pour de vrai, et son cliquet refuse qu'une
+      # étape réécrive la boucle à côté.
+      - name: Apt install single-site guard
+        run: node --test scripts/__tests__/apt-install.test.mjs
+
+      # #23498 — la MÊME classe, sous un autre nom. `playwright install
+      # --with-deps` lance `apt-get update` à l'intérieur de la CLI Playwright,
+      # donc le cliquet d'#23474 — qui cherche la chaîne `apt-get` — ne pouvait
+      # pas le voir. Un 403 d'un dépôt tiers a ainsi empêché Chromium d'arriver
+      # et fait rendre un verdict de garde aux 16 gardes de la tranche 2, qui
+      # n'avaient rien mesuré. Ce cliquet juge la PROPRIÉTÉ (« cette étape
+      # laisse-t-elle apt décider ? ») et exige en plus que toute garde du job
+      # `web-navigateur` SAUTE quand le navigateur n'est pas là.
+      - name: Playwright install single-site guard
+        run: node --test scripts/__tests__/playwright-install.test.mjs
 
       # #20026 — un bun plus récent que BUN_VERSION réécrit bun.lock dans un
       # format que ce bun-ci ne relit pas (lockfileVersion 1 -> 3), sans changer
@@ -856,8 +887,19 @@ jobs:
       # `flow-end`. Les deux témoins étaient fautifs et sont corrigés ; ce qui
       # restait à réparer, c'est qu'un changement de navigateur arrive par une
       # PR de dépendance RELUE, jamais par surprise un mardi soir.
+      #
+      # #23498 — `--with-deps` lançait `apt-get update` AVANT le téléchargement,
+      # donc un 403 d'un dépôt tiers de l'image du runner (dont aucune garde
+      # n'installe rien) empêchait Chromium d'arriver : les 16 gardes de la
+      # tranche 2 ont toutes rougi sur « Executable doesn't exist », soit ZÉRO
+      # invariant mesuré. Le site unique sépare les trois étages — dépendances
+      # système ADVISORY (le seul qui touche apt), binaire, puis LANCEMENT, qui
+      # est le verdict : un téléchargement qui rend 0 ne prouve pas qu'un
+      # navigateur démarre. Même forme qu'#23474 pour la passerelle.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        id: navigateurs
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       # CHAQUE GATE RAPPORTE SON VERDICT, PAS SEULEMENT LE PREMIER (#6137).
       # GitHub arrête un travail à la première étape rouge : les dix gates
@@ -873,7 +915,7 @@ jobs:
       # leur arrêt — un gate qui tourne sans `dist` rendrait un rouge de
       # plomberie qui ne mesure rien, soit le défaut inverse.
       - name: Gate cache institutionnel
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-institutional.mjs
@@ -883,7 +925,7 @@ jobs:
       # ses trois groupes et « Supprimer mon compte », en clair et en sombre —
       # sur les documents prérendus du même `dist`.
       - name: Gate cadre de la vitrine
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-vitrine-chrome.mjs
@@ -893,7 +935,7 @@ jobs:
       # colonnes ; le halo s'arrête au héros et les étapes commencent par le QR,
       # en clair et en sombre — sur les landings prérendues du même `dist`.
       - name: Gate landing de la vitrine
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-landing-hero.mjs
@@ -903,7 +945,7 @@ jobs:
       # entrée amène sa section sous l'en-tête collant, titre de 30 à 44 px,
       # en clair et en sombre — sur les pages prérendues du même `dist`.
       - name: Gate pages longues de la vitrine
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-long-page.mjs
@@ -913,7 +955,7 @@ jobs:
       # son volet sous l'en-tête collant, les thèmes en puces sur téléphone et
       # en sommaire en bureau, le contact en trois cartes — clair et sombre.
       - name: Gate aide et contact de la vitrine
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-help-pages.mjs
@@ -923,7 +965,7 @@ jobs:
       # d'alerte, sans défilement de côté, étapes puis bouton puis données sur
       # téléphone, deux colonnes sans trou en bureau et retournées en arabe.
       - name: Gate guide de suppression de compte
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-deletion-guide.mjs
@@ -934,7 +976,7 @@ jobs:
       # morts en rendant 200. Il lit le même `dist` : un document atteint doit
       # différer de la coquille par son titre et son poids.
       - name: Gate adresses émises servies
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-emitted-addresses.mjs
@@ -943,7 +985,7 @@ jobs:
       # même navigateur sur le même `dist`, et un second travail paierait une
       # installation de Chromium pour rien.
       - name: Gate flux de la Lentille (mise en page invariable au défilement)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-lens.mjs
@@ -954,7 +996,7 @@ jobs:
       # y compris ceux qu'aucun navigateur de gate ne visite. Sans navigateur,
       # donc joué même si Chromium manque.
       - name: Gate inventaire des avatars (aucun `Avatar` muet)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-avatar-src.mjs
@@ -966,7 +1008,7 @@ jobs:
       # rougir un seul verdict. `naturalWidth` après `decode()`, sur les trois
       # RANGS de la loi partagée, plus un contre-témoin sans photo.
       - name: Gate photo de profil peinte (trois rangs, pixels)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-avatar-pixels.mjs
@@ -976,7 +1018,7 @@ jobs:
       # rogne ce qui dépasse sa boîte de vue, et aucun aperçu fixe ne le montre.
       # Chaque animation du catalogue est rejouée en trente pas et mesurée.
       - name: Gate enveloppe des stickers animés (catalogue)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-sticker-envelope.mjs --self-test
@@ -987,7 +1029,7 @@ jobs:
       # (elementFromPoint, deux schémas, 390×844 et 320×568) ; l'en-tête du Flux
       # s'escamote ; les cotes du plateau sont celles d'iOS (88 / 36).
       - name: Gate couloir des disques flottants (Flux et liste)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-floating-clearance.mjs
@@ -998,7 +1040,7 @@ jobs:
       # glisser tenu n'ouvre rien et suit le pointeur sans retard, la place
       # survit au rechargement, un réel de carte ramène au même défilement.
       - name: Gate disque du Flux (bascule, appui long, glisser)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-feed-disc.mjs
@@ -1009,7 +1051,7 @@ jobs:
       # contrôle n'est volé par un disque (elementFromPoint, deux schémas,
       # 390×844 et 320×568).
       - name: Gate cloche des notifications (pastille, catégories, marquage, cible)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-notifications.mjs
@@ -1020,7 +1062,7 @@ jobs:
       # photo avant de l'envoyer, désactive l'écriture hors ligne ; aucun
       # contrôle ni texte n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate profil (lecture, édition optimiste, langues, recompression, hors-ligne)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-profile.mjs
@@ -1031,7 +1073,7 @@ jobs:
       # mène au legacy, la déconnexion efface la session ; aucun contrôle ni
       # texte n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate réglages (thème, langue d'interface, bascules, legacy, déconnexion)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-settings.mjs
@@ -1041,7 +1083,7 @@ jobs:
       # états, refus compris, à 360 et 390 px. Un témoin unitaire dit qu'un
       # bouton est rendu ; il ne dit pas à quelle ordonnée il tombe.
       - name: Gate jonction par lien (action primaire dans le premier écran, 360 et 390)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-join-first-screen.mjs
@@ -1053,7 +1095,7 @@ jobs:
       # au pire pixel ; aucun contrôle ni texte n'est volé par un disque (deux
       # schémas, deux gabarits).
       - name: Gate communautés (liste, recherche, détail, création, hors-ligne)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-communities.mjs
@@ -1064,7 +1106,7 @@ jobs:
       # le cache, une ligne ouvre son fil ; chaque texte tient AA et aucun n'est
       # volé par un disque (deux schémas, deux gabarits).
       - name: Gate journal d'appels (directions, filtre, fil, hors-ligne)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-calls.mjs
@@ -1073,7 +1115,7 @@ jobs:
       # par nom et par numéro, la fiche /call/:id se lit sans numéro, un appel
       # vivant se rejoint par lien profond, bannière et pastille « Rejoindre ».
       - name: Gate appels rejoints (pavé, fiche, reprise)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-calls-join.mjs
@@ -1084,7 +1126,7 @@ jobs:
       # et envoyer dans une autre conversation, se déplace au doigt et au
       # clavier, revient en un geste ; l'image dans l'image s'ouvre.
       - name: Gate appel en cours (bulle, image dans l'image, périphériques)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-calls-during.mjs
@@ -1096,7 +1138,7 @@ jobs:
       # l'écran du pair s'affiche entier sous sa bannière. Sans getDisplayMedia
       # (coque Android), aucun bouton.
       - name: Gate partage d'écran pendant un appel
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-calls-screen.mjs
@@ -1108,7 +1150,7 @@ jobs:
       # seconde, puis tout reprend ; indicateur et détail de qualité, alertes du
       # pair, call:quality-report et call:analytics (codec réel).
       - name: Gate qualité d'appel (paliers, survie vidéo, indicateur, alertes)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-calls-quality.mjs
@@ -1119,7 +1161,7 @@ jobs:
       # effets ; la capsule de zoom passe de 1× à 1,3× sur une caméra qui expose
       # la capacité zoom.
       - name: Gate effets et zoom d'appel (piste envoyée, micro tenu, zoom)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-calls-effects.mjs
@@ -1131,7 +1173,7 @@ jobs:
       # remises à l'envoi, < 5 % perdues, aucune tâche longue pendant un
       # glissé, p95 du traitement d'une image ≤ 4 ms.
       - name: Gate perf des effets d'appel (worker, flou, zoom)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-calls-effects-perf.mjs
@@ -1145,7 +1187,7 @@ jobs:
       # coupe un micro (call:mute-participant) et confirme avant de retirer ;
       # le pair coupe mon micro et le dit.
       - name: Gate contrôles d'appel (ajouter, modérer, réagir, enregistrer)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-calls-controls.mjs
@@ -1160,7 +1202,7 @@ jobs:
       # déplie la transcription gravée, servie par le Prisme du lecteur. Sans
       # reconnaissance vocale : on reçoit, rien ne part.
       - name: Gate sous-titres d'appel (deux sens, journal, transcription du fil)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-calls-captions.mjs
@@ -1171,7 +1213,7 @@ jobs:
       # geste, aucun point de présence peint ; chaque texte tient AA et aucun
       # n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate découverte de personnes (relations, demandes, bloqués, compte)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-discover.mjs
@@ -1182,7 +1224,7 @@ jobs:
       # remplace l'écran par le lien créé ; chaque texte tient AA et aucun
       # n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate Mes liens (hub, liens de partage, détail, création)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-links.mjs
@@ -1194,7 +1236,7 @@ jobs:
       # tient AA au pixel, le retour ne laisse aucun lecteur ; hors ligne chaud
       # et froid, lien profond, mouvement réduit (deux schémas, deux gabarits).
       - name: Gate Réels (lecteur plein écran, balayage, lecture unique, retour)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-reels.mjs
@@ -1204,7 +1246,7 @@ jobs:
       # lecture. Porte ses deux contre-épreuves — l'affiche d'un RÉEL ne monte
       # aucun élément média (#6457), une story IMAGE reste une image.
       - name: Gate médias du fil (une vidéo, un son et une story vidéo SE JOUENT)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-feed-media.mjs
@@ -1217,7 +1259,7 @@ jobs:
       # traverse la porte de création : ses deux formats, le refus NOMMÉ d'un
       # réel non qualifiant, la bascule qui garde la saisie, la publication.
       - name: Gate colonne du fil (centrage large, porte de création, publication)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-feed-column.mjs
@@ -1229,7 +1271,7 @@ jobs:
       # valeur EXACTE et que « Réessayer » repart. Surface partagée par
       # `/post/$post` et le panneau du lecteur de stories.
       - name: Gate commentaires (aimer, modifier, supprimer — optimiste et refus)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-post-comments.mjs
@@ -1240,7 +1282,7 @@ jobs:
       # état DESSINÉ, ANNONCÉ, lisible et SANS bouton — il n'y a rien à
       # retenter — sans emporter la story autour d'elle.
       - name: Gate médias absents (état dessiné, annoncé, non destructeur)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-medias-absents.mjs
@@ -1250,7 +1292,7 @@ jobs:
       # joue à la fois (`prefers-reduced-motion` en tient une hors du jeu), et
       # chaque tuile d'un agencement montre la scène de SA slide.
       - name: Gate scènes du fil (texte, cadrage 1,4, une seule lecture, tuiles)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-feed-scenes.mjs
@@ -1261,7 +1303,7 @@ jobs:
       # Prisme (rang 2), son de fond dont le bouton dit la vérité et a un effet,
       # image seule sans moteur, épingle de timeline autoritaire, v1 intact.
       - name: Gate scènes du lecteur de story (placeholder, plateau, son, image seule)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-scene.mjs
@@ -1272,7 +1314,7 @@ jobs:
       # en-tête. Ce gate mesure l'EFFET (readyState, duration), l'absence de
       # jeton dans l'URL, et qu'un refus dégrade sans promesse rejetée.
       - name: Gate son de fond de story (route authentifiée, URL d'objet, refus)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-sound.mjs
@@ -1283,7 +1325,7 @@ jobs:
       # 9:16 est centrée dans son plateau aux deux gabarits, cinq cibles
       # ≥ 44 px, le texte tapé survit à un rechargement (brouillon).
       - name: Gate studio de story (moteur peint, carte 9:16, cibles, brouillon)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-story-studio.mjs
@@ -1313,7 +1355,7 @@ jobs:
       # un appel de fonction lui est opaque, et « opaque && faux » ne se lit
       # pas comme faux).
       - name: Gate cadres de gloire (peintre, échantillon de L21a, stabilité)
-        if: ${{ env.PACKAGE_MANAGER == 'bun' && !cancelled() && matrix.tranche == 4 }}
+        if: ${{ env.PACKAGE_MANAGER == 'bun' && !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           bun scripts/check-glory-frames.ts --report
@@ -1327,7 +1369,7 @@ jobs:
       # (`dist-gateway/`) : le `dist/` de fixtures court-circuite la
       # publication, donc il n'y aurait AUCUN document à relire.
       - name: Gate plateau de story (deux textes, gestes, langue, style, légende, document publié)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-plateau.mjs
@@ -1338,13 +1380,13 @@ jobs:
       # pastilles sur un même avatar), 💭 sans humeur et l'emoji animé avec,
       # chaque porte ouverte par un VRAI clic — clair, sombre et RTL miroité.
       - name: Gate rail « soi » (deux portes, cibles disjointes, 💭 / emoji, RTL)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-self-rail.mjs
 
       - name: Gate états du fil (vide, coupure, échec d'envoi rejouable)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-states.mjs
@@ -1354,7 +1396,7 @@ jobs:
       # frappe ne la re-peint pas, elle ne vole pas la saisie et ne s'annonce
       # qu'une fois. `--self-test` prouve d'abord que le gate voit un défaut.
       - name: Gate pastille de l'acte (aucune image perdue à la frappe, saisie gardée)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-act-pill-frames.mjs --self-test
@@ -1366,7 +1408,7 @@ jobs:
       # la ligne re-rendaient tout le fil. `--self-test` prouve d'abord que le
       # gate voit une touche qui bloque le fil principal.
       - name: Gate frappe sans longue image (pair qui écrit, passage à la ligne)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-typing-frames.mjs --self-test
@@ -1382,7 +1424,7 @@ jobs:
       # propre sortie (`dist-capacitor`, `dist-gateway`) : ils ne touchent pas
       # au `dist` que les pas précédents ont mesuré.
       - name: Gate actions de rangée (un contrôle existe s'il a un EFFET)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-list-actions.mjs
@@ -1390,7 +1432,7 @@ jobs:
       # #8694 — une section repliée porte le compte de non-lus qu'elle cache,
       # à jour sans la déplier (le câblage, que les témoins `bun test` ne voient pas).
       - name: Gate section repliée (compte de non-lus)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-list-folded-unread.mjs
@@ -1398,13 +1440,13 @@ jobs:
       # #12885 — la liste virtualisée ne se fige pas sous « animations réduites » :
       # une cale ne s'anime jamais, chaque saut de défilement reste où on l'a posé.
       - name: Gate fenêtre de rangées (animations réduites)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-list-window-reduced-motion.mjs
 
       - name: Gate mode de lecture (l'EFFET, pas le rendu du contrôle)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-reading-mode.mjs
@@ -1412,7 +1454,7 @@ jobs:
       # #8147 — LE MESSAGE LONG : extrait au quart, dépliage en place, verre
       # Focal flouté, voisins atténués, mouvement réduit — mesurés au navigateur.
       - name: Gate message long (dépliage en place, verre Focal)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-long-message.mjs
@@ -1422,7 +1464,7 @@ jobs:
       # `pointer-events`, positions et `scrollTop` RÉELS, dans les deux
       # schémas — rien de tout cela n'est visible d'un test unitaire.
       - name: Gate chrome du fil (escamotage, pilule de jour, retour en bas)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-chrome.mjs
@@ -1433,7 +1475,7 @@ jobs:
       # à la teinte de l'effet armé (3:1 au moins). Gate écrit et joué par aucune
       # chaîne jusqu'au lot #18900 (#7663).
       - name: Gate bande du composeur (occultation, geste, teinte de l'effet)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-composer-band.mjs
@@ -1442,7 +1484,7 @@ jobs:
       # des nœuds texte sous la capsule et opacité calculée, deux schémas,
       # deux gabarits, trois modes rendus — une géométrie, jamais un booléen.
       - name: Gate pilule de jour au repos (#6101)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-day-pill-rest.mjs
@@ -1452,7 +1494,7 @@ jobs:
       # dans la langue, UN SEUL catalogue téléchargé, aucune erreur de page,
       # atteignabilité à 320×568 en allemand et en arabe.
       - name: Gate langue d'interface (#6206)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-interface-language.mjs
@@ -1463,7 +1505,7 @@ jobs:
       # liste aux trois largeurs, clair et sombre, en RTL et à 200 %, et la clé inconnue
       # qui laisse la liste. Lit le `dist` de fixtures construit plus haut.
       - name: Gate catalogue du kit (cliquet du verre, registre, liste)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-kit.mjs
@@ -1474,7 +1516,7 @@ jobs:
       # budget MONTE par rapport à `origin/dev`. Une vue qu'on ne peut pas ouvrir
       # en fixtures est listée « non couverte », jamais omise.
       - name: Gate des mots visibles (épure)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/capture-verbosity.mjs
@@ -1484,7 +1526,7 @@ jobs:
       # check-thread-chrome.mjs : rien de ceci n'est visible d'un test
       # unitaire, seule la mesure de rectangles réels le prouve.
       - name: Gate arêtes de défilement du fil (#6213)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-scroll-edges.mjs
@@ -1493,13 +1535,13 @@ jobs:
       # voisines glissent image par image, fil calé en bas ET remonté, et un
       # refus les fait revenir de même. Seule la mesure à l'écran le prouve.
       - name: Gate repli d'un message masqué pour moi (#12634)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-row-exit.mjs
 
       - name: Gate couple de focus des champs (l'anneau et son contre-anneau)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-field-focus.mjs
@@ -1510,7 +1552,7 @@ jobs:
       # connexion à 1440×900 et 834×1194, et garde la colonne de la tablette à
       # 390×844 (plus petit ancêtre commun du contenu perceptible).
       - name: Gate colonne des pages d'accès (centrée, jamais plus large que la connexion)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-access-column.mjs
@@ -1519,7 +1561,7 @@ jobs:
       # moyen de passer le numéro, le refus se dit sous le champ, et la charge
       # envoyée porte le couple numéro + pays (la passerelle reste permissive).
       - name: Gate inscription (numéro requis par l'écran)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-signup.mjs
@@ -1529,13 +1571,13 @@ jobs:
       # champ n'est écrit sous 16 px (zoom de Safari iOS au focus), et la
       # connexion tient entière dans 375×667.
       - name: Gate cadre téléphone (aucun défilement de côté, connexion dans la vue)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-phone-frame.mjs
 
       - name: Gate dist de la coque Capacitor (variante B)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-shell-dist.mjs
@@ -1544,7 +1586,7 @@ jobs:
       # exécuté par AUCUN job : `gate-ci-parity.test.ts` le signalait vert par
       # omission. Pur node, il ne lit que le manifeste versionné de la coque.
       - name: Gate manifeste de la coque Android (permissions requises)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-android-manifest.mjs
@@ -1553,13 +1595,13 @@ jobs:
       # par la CLI, jamais en ESM : `bun test` ne peut pas voir un `import.meta`
       # qui casse ce chargeur-là. Ce gate rejoue le VRAI chargeur (`bunx cap ls`).
       - name: Gate capacitor.config.ts (chargeur CJS réel de la CLI)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-capacitor-config.mjs
 
       - name: Gate build passerelle (VITE_DATA_SOURCE=gateway parle vraiment)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-gateway-build.mjs
@@ -1571,7 +1613,7 @@ jobs:
       # connecté. Il construit sa propre sortie (`dist-app-update-a`, puis la
       # version B qui en dérive) et ne touche pas au `dist` mesuré plus haut.
       - name: Gate mise à jour de l'application (bannière, purge, session gardée)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-app-update.mjs
@@ -1584,7 +1626,7 @@ jobs:
       # TRADUIT, mesuré sous un prisme à DEUX échelons (`fr`,`en`) avec son
       # contre-témoin à un seul ; aucun href hostile, aucun <script>.
       - name: Gate texte enrichi (liens, mentions, quatre emphases, texte traduit)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-rich-text.mjs
@@ -1595,7 +1637,7 @@ jobs:
       # navigateur la ferment sans quitter le fil, que le focus revient à la
       # carte et que Cmd/Ctrl+clic reste au navigateur (nouvel onglet).
       - name: Gate feuille de détail d'une publication (ouverture, fermeture, focus, retour)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-publication-detail-sheet.mjs
@@ -1605,7 +1647,7 @@ jobs:
       # mise en page à chaque image. Cliquet sur les sources : aucun nouveau
       # site, et les sites tolérés ne font que décroître.
       - name: Gate animations de géométrie (transform et opacity seulement)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-animated-properties.mjs
@@ -1616,7 +1658,7 @@ jobs:
       # tient AA sur une photo noire puis blanche, en clair et en sombre —
       # mesuré sur les PIXELS rendus par Chromium, avec les feuilles du dépôt.
       - name: Gate fond de l'aperçu de conversation (contraste de l'en-tête)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-peek-backdrop.mjs
@@ -1627,7 +1669,7 @@ jobs:
       # clavier et navigation vers /admin sur UNE lecture de la matrice ; six
       # barreaux sans le droit, sur 403 et en vol ; aucune lecture sans session.
       - name: Gate barreau Administration du menu flottant (#6458)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-admin-rung.mjs
@@ -1640,7 +1682,7 @@ jobs:
       # et aucune clé de contenu laissée dans `localStorage` après la lecture.
       # Le gate construit son propre `dist-admin-souverain`, comme son voisin.
       - name: Gate lecture souveraine et section Agent (#6862, #6733)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-admin-souverain.mjs
@@ -1649,7 +1691,7 @@ jobs:
       # (`src/lib/api/deps.ts`). Un huitième site qui reconstruirait
       # `{ source: apiConfig.source, … }` divergerait en silence sans ce gate.
       - name: Gate adaptateur unique de apiConfig.source (#6151)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-api-source.mjs
@@ -1659,7 +1701,7 @@ jobs:
       # (`'wasm-unsafe-eval'`), et la politique refuse `new Function`, une
       # amorce altérée et un script tiers.
       - name: Gate politique de sécurité du contenu
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-csp.mjs
@@ -1669,7 +1711,7 @@ jobs:
       # reconstruit normalement. Le placer avant les deux autres leur ferait
       # mesurer un `dist` qui n'est pas celui qu'on livre.
       - name: Gate virtualisation du fil (500 messages)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-thread-virtualization.mjs
@@ -1850,7 +1892,7 @@ jobs:
       - name: Playwright épinglé (Chromium) et sharp
         run: |
           npm install --prefix . --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1 sharp@0.35.5
-          ./node_modules/.bin/playwright install --with-deps chromium
+          PLAYWRIGHT_CLI=./node_modules/.bin/playwright "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       # Les témoins du générateur : le plan des cibles sans navigateur
       # (lib/cible-plan.test.mjs), la cohérence de ce que ce job épingle —
@@ -2135,24 +2177,9 @@ jobs:
       - name: Install ffmpeg, jpegtran, avifenc, heif-convert and redis-server (gateway)
         if: ${{ matrix.package.path == 'services/gateway' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         run: |
-          # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
-          # 97 paquets, tranche 1/3 tuée par le délai du job, couverture
-          # fusionnée privée d'un tiers) doit échouer VITE et se retenter, pas
-          # consommer le budget des tests : délai réseau court, reprises, et
-          # chaque tentative bornée.
-          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
-          for i in 1 2 3; do
-            sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server \
-              && break
-            [ "$i" = 3 ] && exit 1
-            echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
-            sleep 10
-            # Un `timeout` qui tue apt pendant l'installation laisse dpkg
-            # INTERROMPU, et toute reprise échoue alors sur « dpkg was
-            # interrupted » (2026-11-19, run 44452585237, deux fois de suite).
-            sudo timeout 240 dpkg --configure -a || true
-          done
+          # Le miroir qui cale, le dpkg interrompu et le dépôt tiers qui refuse
+          # sont tenus par le site unique (#21126, #23474).
+          scripts/ci/apt-install.sh --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server
           ffprobe -version | head -1
           jpegtran -version 2>&1 | head -1
           command -v heif-convert
@@ -2305,24 +2332,9 @@ jobs:
 
       - name: Install ffmpeg, jpegtran, avifenc and heif-convert (gateway)
         run: |
-          # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
-          # 97 paquets, tranche 1/3 tuée par le délai du job, couverture
-          # fusionnée privée d'un tiers) doit échouer VITE et se retenter, pas
-          # consommer le budget des tests : délai réseau court, reprises, et
-          # chaque tentative bornée.
-          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
-          for i in 1 2 3; do
-            sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 \
-              && break
-            [ "$i" = 3 ] && exit 1
-            echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
-            sleep 10
-            # Un `timeout` qui tue apt pendant l'installation laisse dpkg
-            # INTERROMPU, et toute reprise échoue alors sur « dpkg was
-            # interrupted » (2026-11-19, run 44452585237, deux fois de suite).
-            sudo timeout 240 dpkg --configure -a || true
-          done
+          # Le miroir qui cale, le dpkg interrompu et le dépôt tiers qui refuse
+          # sont tenus par le site unique (#21126, #23474).
+          scripts/ci/apt-install.sh --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265
 
       - name: Parity lane self-test
         run: node scripts/ci/voie-parite.mjs --self-test
@@ -2411,10 +2423,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2525,10 +2536,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2651,10 +2661,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 libsox-dev pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 libsox-dev pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2789,10 +2798,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2897,7 +2905,8 @@ jobs:
       # restait à réparer, c'est qu'un changement de navigateur arrive par une
       # PR de dépendance RELUE, jamais par surprise un mardi soir.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       - name: Run Voice E2E Benchmark Tests
         env:

@@ -57,6 +57,8 @@ const de = {
   'circles.sheet.settings.title': 'Einstellungen für diese Person',
   'circles.sheet.settings.unavailable': 'Diese Einstellungen kommen mit Meeshys nächstem Schritt. Vorerst sind sie deaktiviert.',
   'circles.settings.listening': 'Was ich höre',
+  'circles.settings.newsNotify': 'Benachrichtigungen zu seinen Neuigkeiten',
+  'circles.settings.newsNotify.failed': 'Die Einstellung konnte nicht gespeichert werden',
   'circles.settings.talkie': 'Walkie-Talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Live-Standort',

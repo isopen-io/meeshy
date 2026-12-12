@@ -16,6 +16,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { WORLD_ENTRY_HANDOFF_KEY } from '@/landing/world-entry';
 
 import { WorldGuestEntry, type WorldEntryDeps } from './world-entry';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * ENTRER DANS WORLD WIDE SANS COMPTE (#10003, #10098) — une vue : le nom, la

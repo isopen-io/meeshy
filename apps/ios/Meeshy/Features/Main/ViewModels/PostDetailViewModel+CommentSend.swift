@@ -146,7 +146,9 @@ extension PostDetailViewModel {
     /// l'OfflineQueue, un commentaire média DOIT passer en direct (l'upload du fichier
     /// exige le réseau). Optimistic-first avec le média local, puis upload TUS
     /// (`uploadContext=comment`) → `addComment(attachmentIds:)`, réconcilie/rollback.
-    func submitCommentWithMedia(_ content: String, originalLanguage: String?, effectFlags: Int?, parentId: String?, pendingMedia: [PendingCommentMedia], location: SharedPlace? = nil, quoted: CommentQuotedMedia? = nil) async -> Bool {
+    /// Un commentaire-sticker (#23513) prend ce chemin, avec ou sans image :
+    /// direct d'abord, la file durable sinon, sous le même cmid.
+    func submitCommentWithMedia(_ content: String, originalLanguage: String?, effectFlags: Int?, parentId: String?, pendingMedia: [PendingCommentMedia], location: SharedPlace? = nil, quoted: CommentQuotedMedia? = nil, sticker: MessageSticker? = nil) async -> Bool {
         guard let post else { return false }
         if parentId != nil { replyingTo = nil }
         // La ligne optimiste est keyée par le cmid envoyé au gateway : l'écho
@@ -156,7 +158,8 @@ extension PostDetailViewModel {
         let me = AuthManager.shared.currentUser
         commentThreadModel.insertOptimistic(.optimistic(
             id: tempId, by: me, content: content, parentId: parentId, effectFlags: effectFlags,
-            originalLanguage: originalLanguage, media: pendingMedia.map(\.optimistic), quoted: quoted))
+            originalLanguage: originalLanguage, media: pendingMedia.map(\.optimistic), quoted: quoted,
+            sticker: sticker))
         let snapshotCount = post.commentCount
         self.post?.commentCount = snapshotCount + 1
 
@@ -167,7 +170,8 @@ extension PostDetailViewModel {
             content: content, originalLanguage: originalLanguage, authorId: me?.id,
             location: location, effectFlags: effectFlags,
             quotedPostMediaId: quoted?.postMediaId,
-            mobileTranscription: pendingMedia.first?.mobileTranscription)
+            mobileTranscription: pendingMedia.first?.mobileTranscription,
+            sticker: sticker)
         switch await commentThreadModel.deliver(payload, media: pendingMedia, quoted: quoted) {
         case .delivered:
             await bestEffort("postDetailViewModelCommentSend.comments.savePreservingFreshness.4", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(comments, for: "post-\(post.id)") }

@@ -120,6 +120,35 @@ final class ReportServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.bodyJSON?["reportType"] as? String, "harassment")
     }
 
+    // MARK: - reportCommunity (#21974)
+
+    func testReportCommunity_postsACommunityTargetToReports() async throws {
+        let response = APIResponse<ReportResponseData>(success: true, data: ReportResponseData(id: "report-cy"), error: nil)
+        mock.stub("/reports", result: response)
+
+        try await service.reportCommunity(communityId: "cy123", reportType: "spam", reason: "Arnaque")
+
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/reports")
+        XCTAssertEqual(mock.lastRequest?.method, "POST")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["reportedType"] as? String, "community")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["reportedEntityId"] as? String, "cy123")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["reportType"] as? String, "spam")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["reason"] as? String, "Arnaque")
+    }
+
+    func testReportCommunity_propagatesANotFoundRefusal() async {
+        mock.errorToThrow = MeeshyError.server(statusCode: 404, message: "Not found")
+
+        do {
+            try await service.reportCommunity(communityId: "cy404", reportType: "spam", reason: nil)
+            XCTFail("Expected error to be thrown")
+        } catch let error as MeeshyError {
+            guard case .server(statusCode: 404, _) = error else { return XCTFail("Expected the 404 untouched, got \(error)") }
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
+        }
+    }
+
     // MARK: - reportStory
 
     func testReportStoryPostsToAdminReports() async throws {

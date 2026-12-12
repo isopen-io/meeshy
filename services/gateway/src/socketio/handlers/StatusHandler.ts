@@ -182,6 +182,29 @@ export class StatusHandler {
     ttlMs: IDENTITY_CACHE_TTL_MS
   });
   private typingThrottleMap = new Map<string, number>();
+  /**
+   * **LE REGISTRE DE LA FRAPPE EST PAR PROCESSUS — et le FILTRE ne l'est pas**
+   * (#21127, constat C8 de l'audit de #21081).
+   *
+   * L'en-tête de `TypingAudienceVerdict` dit que l'exclusion porte désormais
+   * des ROOMS PERSONNELLES, donc qu'elle couvre **la grappe entière**. C'est
+   * juste du FILTRE. Cette carte, et la `userSockets` qu'elle accompagne,
+   * restent des `Map` d'INSTANCE.
+   *
+   * **Conséquence à deux nœuds ou plus** : la SUPPRESSION MULTI-APPAREIL — les
+   * deux `anotherIsTyping`, qui taisent un `typing:stop` tant qu'un AUTRE
+   * socket du même compte écrit encore — ne voit que les sockets de CE
+   * processus. Un second appareil connecté à un autre nœud est invisible, donc
+   * un `typing:stop` rétracte une pastille « écrit… » que cet appareil doit
+   * encore faire afficher. **UX, pas confidentialité** : on en dit moins, pas
+   * plus, et les trois clients périment la pastille seuls (15 s).
+   *
+   * À UN nœud ce registre EST la vérité, ce que le dépôt déploie aujourd'hui.
+   * Le jour où #9232 monte la seconde passerelle : **#23598**.
+   *
+   * > « Un invariant annoncé plus fort qu'il n'est vaut moins que pas
+   * > d'invariant » (#16800).
+   */
   private activeTypers = new Map<string, Array<ActiveTyper>>();
   private static readonly TYPING_THROTTLE_MS = 2_000;
   private static readonly TYPING_THROTTLE_TTL_MS = 30_000;

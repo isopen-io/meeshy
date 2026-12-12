@@ -810,3 +810,92 @@ private final class RemovedCommunities {
 private final class SeenFlags {
     var values: [Bool] = []
 }
+
+// MARK: - Signaler la communauté (#21974)
+
+@MainActor
+final class CommunityDetailReportTests: XCTestCase {
+
+    private func loadedSUT(reader: String, reports: MockReportService = MockReportService()) async -> CommunityDetailViewModel {
+        let service = MockCommunityService()
+        service.getResult = .success(CommunityStubs.community(id: "c1", createdBy: "u-creator", members: []))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, reports: reports, currentUserId: { reader })
+        await viewModel.load()
+        return viewModel
+    }
+
+    func test_mayReport_unLecteurQuiNEstPasLeCreateur_peutSignaler() async {
+        let viewModel = await loadedSUT(reader: "u-visitor")
+
+        XCTAssertTrue(viewModel.mayReport)
+    }
+
+    func test_mayReport_leCreateur_neSignalePasSaPropreCommunaute() async {
+        let viewModel = await loadedSUT(reader: "u-creator")
+
+        XCTAssertFalse(viewModel.mayReport)
+    }
+
+    func test_mayReport_avantQueLaFicheSoitLue_rienNeSOffre() {
+        let viewModel = CommunityDetailViewModel(communityId: "c1", reports: MockReportService(), currentUserId: { "u-visitor" })
+
+        XCTAssertFalse(viewModel.mayReport, "fail-closed : sans fiche, on ne sait pas qui l'a créée")
+    }
+
+    func test_report_envoieLaCommunauteLeMotifEtLeMot() async {
+        let reports = MockReportService()
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: "Arnaque")
+
+        XCTAssertEqual(outcome, .sent)
+        XCTAssertEqual(reports.reportCommunityCallCount, 1)
+        XCTAssertEqual(reports.lastReportCommunityId, "c1")
+        XCTAssertEqual(reports.lastReportCommunityType, "spam")
+        XCTAssertEqual(reports.lastReportCommunityReason, "Arnaque")
+    }
+
+    func test_report_unRefus404_seLitIntrouvable() async {
+        let reports = MockReportService()
+        reports.reportCommunityResult = .failure(MeeshyError.server(statusCode: 404, message: "Community not found"))
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: nil)
+
+        XCTAssertEqual(outcome, .unreachable)
+    }
+
+    func test_report_uneCoupureReseau_seLitEchouee() async {
+        let reports = MockReportService()
+        reports.reportCommunityResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: nil)
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertFalse(viewModel.isReporting, "un échec rend la main : on peut renvoyer")
+    }
+
+    func test_report_leCreateur_rienNePart() async {
+        let reports = MockReportService()
+        let viewModel = await loadedSUT(reader: "u-creator", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: nil)
+
+        XCTAssertEqual(outcome, .ignored)
+        XCTAssertEqual(reports.reportCommunityCallCount, 0)
+    }
+
+    func test_report_unDoubleToucher_nEnvoieQuUnSignalement() async {
+        let reports = MockReportService()
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        async let first = viewModel.report(type: "spam", reason: nil)
+        async let second = viewModel.report(type: "spam", reason: nil)
+        let outcomes = await [first, second]
+
+        XCTAssertEqual(reports.reportCommunityCallCount, 1)
+        XCTAssertTrue(outcomes.contains(.sent))
+        XCTAssertTrue(outcomes.contains(.ignored))
+    }
+}

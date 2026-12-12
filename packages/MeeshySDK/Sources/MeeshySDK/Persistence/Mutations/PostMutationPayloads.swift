@@ -446,6 +446,11 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
     /// courant. `nil` pour une ligne gravée avant le champ — qui, faute
     /// d'auteur lisible, ne se rejoue JAMAIS (fail-closed).
     public let authorId: String?
+    /// **Le sticker du commentaire** (#23513, contrat #23325) — la forme d'un
+    /// sticker de message. Une référence voyage seule ; un descripteur hérité
+    /// voyage avec son image, portée par `localMediaPaths`. Tolérant au
+    /// décodage, comme ses voisins : une ligne gravée avant lui se relit sans.
+    public let sticker: MessageSticker?
 
     public init(
         clientMutationId: String,
@@ -462,12 +467,14 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         localMediaPaths: [String]? = nil,
         localMediaMimeTypes: [String]? = nil,
         uploadedMedia: [UploadedCommentMedia]? = nil,
-        mobileTranscription: MobileTranscriptionPayload? = nil
+        mobileTranscription: MobileTranscriptionPayload? = nil,
+        sticker: MessageSticker? = nil
     ) {
         self.clientMutationId = clientMutationId
         self.postId = postId
         self.parentCommentId = parentCommentId
         self.content = content
+        self.sticker = sticker
         self.originalLanguage = originalLanguage
         self.location = location
         self.effectFlags = effectFlags
@@ -494,6 +501,7 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         localMediaMimeTypes = try c.decodeIfPresent([String].self, forKey: .localMediaMimeTypes)
         uploadedMedia = try c.decodeIfPresent([UploadedCommentMedia].self, forKey: .uploadedMedia)
         mobileTranscription = try c.decodeIfPresent(MobileTranscriptionPayload.self, forKey: .mobileTranscription)
+        sticker = try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker)
     }
 }
 

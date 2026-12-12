@@ -149,6 +149,15 @@ export const E2EE_DIRECT_ALREADY_END_TO_END_MESSAGE =
   'You already have an end-to-end encrypted conversation with this person. Open it to chat encrypted; this one stays readable by the server.';
 
 /**
+ * Le texte servi avec `E2EE_DIRECT_ALREADY_END_TO_END` quand on veut REVENIR
+ * dans un ancien tête-à-tête chiffré (« restaurer pour moi », levée d'un
+ * bannissement) alors que la paire en a ouvert un autre depuis (#23439). La
+ * réponse nomme celui de la paire (`existingConversationId`).
+ */
+export const E2EE_DIRECT_RETURN_SUPERSEDED_MESSAGE =
+  'You already have a newer end-to-end encrypted conversation with this person. Open it to keep chatting; this older one cannot be restored.';
+
+/**
  * Le texte servi avec `E2EE_PARTICIPANT_WITHOUT_DEVICE` (#20073). La bascule
  * nomme les membres sans appareil chiffré (`withoutDeviceUserIds`) ; la création
  * ne nomme personne (aucun sondage des clés d'un tiers). Un ancien client

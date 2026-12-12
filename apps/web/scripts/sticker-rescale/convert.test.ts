@@ -139,6 +139,41 @@ describe('la conversion d’un film hérité en actif publié', () => {
   });
 });
 
+describe('un Instant du catalogue perd, à la conversion, le texte d’exemple que ses zones écrivent (#22816)', () => {
+  const named = (nm: string, points: readonly (readonly [number, number])[]): Rec => ({ ty: 'gr', nm, it: [path(points), { ty: 'fl', c: fixed([0, 0, 1, 1]), o: fixed(100), r: 1 }, still] });
+  const pieces = (packed: Uint8Array): readonly unknown[] => {
+    const animation = openPackedFilm(packed)?.animation as { readonly layers: readonly { readonly shapes: readonly Rec[] }[] };
+    const walk = (items: readonly Rec[]): readonly unknown[] =>
+      items.flatMap((item) => (item['ty'] === 'gr' ? walk(item['it'] as readonly Rec[]) : item['ty'] === 'sh' ? [(item['ks'] as Rec)['k']] : []));
+    return animation.layers.flatMap((layer) => walk(layer.shapes));
+  };
+  const instant = (): Rec => {
+    const base = film();
+    const [layer] = base['layers'] as readonly Rec[];
+    const [art] = (layer?.['shapes'] as readonly Rec[]) ?? [];
+    const text = named('t:0', [[10, 10], [30, 10], [20, 20]]);
+    const gauge = named('f:0', [[50, 50], [70, 50], [60, 60]]);
+    const nested = { ty: 'gr', it: [named('t:1', [[90, 90], [110, 90], [100, 100]]), still] };
+    const cut = { ...layer, ind: 2, nm: 'cut', shapes: [named('t:0', [[12, 12], [32, 12], [22, 22]])] };
+    return { ...base, layers: [{ ...layer, shapes: [text, gauge, nested, art] }, cut] };
+  };
+
+  test('les groupes nommés dans la liste sont retirés de chaque calque, à toute profondeur ; les autres restent', () => {
+    const source = packDotLottie({ id: 'instants.essai', animation: instant() });
+    const kept = pieces(written(convertLegacyFilm(legacy({ erase: ['t:0', 't:1'] }), source)).packed);
+    const all = pieces(written(convertLegacyFilm(legacy(), source)).packed);
+    expect(all).toHaveLength(5);
+    expect(kept).toHaveLength(2);
+    expect(kept).toEqual([all[1], all[3]]);
+  });
+
+  test('une pièce à retirer que le film ne porte pas est un problème : le film d’origine précède le marquage', () => {
+    const source = packDotLottie({ id: 'instants.essai', animation: instant() });
+    const conversion = convertLegacyFilm(legacy({ erase: ['t:0', 't:2'] }), source);
+    expect(conversion.ok ? [] : conversion.problems).toEqual([{ reason: 'erase', path: 't:2', found: 'absent' }]);
+  });
+});
+
 describe('un film au-delà de 96 Ko donne un rapport chiffré, jamais une coupe silencieuse', () => {
   const heavy = packDotLottie({ id: 'animes.lourd', animation: film({ shape: heavyPath(9000) }) });
   const refused = convertLegacyFilm(legacy({ identity: 'cat.animes.lourd' }), heavy);

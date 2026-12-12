@@ -147,7 +147,7 @@ function storyReplyOf(storyReplyToId: string | null | undefined, metadata: unkno
  * emoji (#14309 : une bannière ne montre aucun texte écrit par quelqu'un) : un titre de fournisseur, l'`alt`
  * d'un pack communautaire ou d'un sticker de bibliothèque sont des textes d'utilisateur, ils ne partent pas.
  */
-function stickerDetailOf(sticker: MessageSticker): NonNullable<NotificationContentDetail['sticker']> {
+export function stickerDetailOf(sticker: MessageSticker): NonNullable<NotificationContentDetail['sticker']> {
   const ref = sticker.ref;
   const emoji = sticker.emoji ?? null;
   if (ref === undefined) return { emoji };

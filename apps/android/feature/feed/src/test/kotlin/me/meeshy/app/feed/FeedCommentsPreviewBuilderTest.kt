@@ -6,6 +6,8 @@ import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.StickerRenderSource
 import org.junit.Test
 
 /** #14314 — sous chaque carte du fil, les trois commentaires les plus aimés, dans la langue du lecteur (iOS `topComments`). */
@@ -66,5 +68,23 @@ class FeedCommentsPreviewBuilderTest {
         assertThat(row.authorId).isEqualTo("a-a")
         assertThat(row.likeCount).isEqualTo(7)
         assertThat(row.effects.hasPersistentEffect).isTrue()
+    }
+
+    @Test
+    fun `un commentaire-sticker sans texte se montre sur la carte par son sticker`() {
+        val sticker = ApiPostComment(id = "s", content = "", likeCount = 3, sticker = MessageSticker(emoji = "🔥"))
+
+        val row = build(listOf(sticker))!!.top.single()
+
+        assertThat(row.text).isEmpty()
+        assertThat(row.sticker?.source).isEqualTo(StickerRenderSource.Emoji("🔥"))
+    }
+
+    @Test
+    fun `un sticker et son texte se montrent ensemble sur la carte`() {
+        val row = build(listOf(ApiPostComment(id = "s", content = "Trop bien", sticker = MessageSticker(emoji = "🔥"))))!!.top.single()
+
+        assertThat(row.text).isEqualTo("Trop bien")
+        assertThat(row.sticker).isNotNull()
     }
 }

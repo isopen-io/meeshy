@@ -16,6 +16,9 @@ import {
   unmountAll,
   type Harness,
 } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * `StoryComposeScreen` — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT

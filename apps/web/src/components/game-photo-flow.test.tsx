@@ -9,6 +9,9 @@ import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { by, choose, env, rank, scene, settle, setupGamePhotoFlowTests, takeFrame, type FlowLog } from '@/test-support/game-photo-flow-harness';
 
 import { GamePhotoFlow } from './game-photo-flow';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 const { mount, unmountAll, click, open } = setupGamePhotoFlowTests();
 type Log = FlowLog;

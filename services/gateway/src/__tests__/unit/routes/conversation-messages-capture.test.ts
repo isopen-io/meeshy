@@ -85,7 +85,11 @@ function buildPrisma(member = true, closed = false) {
       },
     },
     messageStatusEntry: {
-      findFirst: async () => ({ readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null }),
+      // #23409 — relevée en UNE lecture pour la déclaration (voir le double du
+      // handler socket : un `findFirst` seul rend une preuve vide, donc un 200
+      // à zéro avis).
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] } } }) =>
+        where.messageId.in.map((messageId) => ({ messageId, readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null })),
     },
     conversation: { update: async () => ({}), findUnique: async () => ({ isActive: true, closedAt: closed ? NOW : null }) },
   };
@@ -123,7 +127,8 @@ async function buildApp(params: { member?: boolean; allowed?: boolean; closed?: 
       // #23402 — idem : le refus se pilote aussi sur `spend`.
       ...limiterSpendPortFrom({ allowed: () => params.allowed ?? true }),
     },
-    mayRead: async () => true,
+    // #23409 — la forme ENSEMBLISTE, comme la production.
+    mayRead: async (_prisma, { messages }) => new Set(messages.map((message) => message.id)),
     now: () => NOW,
   };
   registerMessageCaptureRoutes(app, prisma as never, auth, options);

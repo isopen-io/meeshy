@@ -207,10 +207,11 @@ fun CommunityMembersScreen(
         )
     }
     confirmRemove?.let { member ->
+        val name = member.user?.let { it.displayName ?: it.username } ?: stringResource(R.string.community_members_unknown_user)
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
-            title = { Text(member.user?.let { it.displayName ?: it.username } ?: stringResource(R.string.community_members_unknown_user)) },
-            text = { Text(stringResource(R.string.community_members_remove)) },
+            title = { Text(stringResource(R.string.community_members_remove_confirm_title, name)) },
+            text = { Text(stringResource(R.string.community_members_remove_confirm_body, name)) },
             confirmButton = {
                 TextButton(onClick = { haptics.warning(); viewModel.remove(member); confirmRemove = null }) {
                     Text(stringResource(R.string.community_members_remove), color = MeeshyTheme.tokens.error)

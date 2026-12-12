@@ -55,7 +55,7 @@ public actor StickerCatalogueInstantStore: StickerCatalogueInstantProviding {
     public static let coldRetryFloor: TimeInterval = 30
     static let maxIndexBytes = 2 * 1024 * 1024
     static let maxFontBytes = 2 * 1024 * 1024
-    static let indexFileName = "instants.json"
+    static let indexFileName = "instants-lignes.json"
 
     private let directory: URL
     private let fetcher: any StickerCatalogueInstantFetching

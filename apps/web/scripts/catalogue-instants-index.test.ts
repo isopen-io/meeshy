@@ -1,5 +1,5 @@
 /**
- * LE TÉMOIN DE L'INDEX DES INSTANTS DU CATALOGUE (#23589) — `instants.json`
+ * LE TÉMOIN DE L'INDEX DES INSTANTS DU CATALOGUE (#23589) — `instants-lignes.json`
  * dit, pour chaque dessin qui écrit sa donnée, quelles lignes il réécrit et
  * dans quel style. Ce témoin le confronte au catalogue et aux polices servies.
  *
@@ -23,7 +23,7 @@ import { judgeOpenedFilm, openPackedFilm } from './sticker-lottie/film-format';
 import { INSTANT_FILMS, filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
-const index = JSON.parse(readFileSync(join(CATALOGUE, 'instants.json'), 'utf8')) as CatalogueInstantIndex;
+const index = JSON.parse(readFileSync(join(CATALOGUE, 'instants-lignes.json'), 'utf8')) as CatalogueInstantIndex;
 const entries = (JSON.parse(readFileSync(join(CATALOGUE, 'core.json'), 'utf8')) as { readonly stickers: readonly StickerCatalogueEntry[] }).stickers;
 const byId = new Map(entries.map((entry) => [entry.id, entry]));
 const items = Object.entries(index.items);

@@ -108,6 +108,33 @@ export class ConversationViewingHandler {
   private readonly connectedUsers: Map<string, SocketUser>;
   private readonly socketToUser: Map<string, string>;
   private readonly now: () => number;
+  /**
+   * **LE REGISTRE DES REGARDS EST PAR PROCESSUS — et le FILTRE ne l'est pas**
+   * (#21127, constat C8 de l'audit de #21081).
+   *
+   * Depuis #21081, les exclusions de confidentialité de ce handler portent des
+   * ROOMS PERSONNELLES que chaque nœud résout chez lui : **le filtre couvre la
+   * grappe entière.** Cette phrase est juste du FILTRE, et elle se relit trop
+   * facilement comme « ce handler est correct en grappe ». Ces deux cartes,
+   * elles, restent des `Map` d'INSTANCE.
+   *
+   * **Conséquence à deux nœuds ou plus** : `viewersOf` et `isHere` ne
+   * connaissent que les regards de CE processus, donc l'instantané
+   * `viewing:snapshot` (`alreadyHere`) omet les lecteurs hébergés ailleurs, et
+   * la sonde `setConversationViewingProbe` répond « pas ici » pour eux. Ses
+   * lecteurs sont TROIS services, pas un (mesuré) : la batterie des Proches
+   * (#14147, `phoneCallDeps`), la joignabilité (`phoneReachabilityDeps`) et
+   * l'heure locale (`localTimeDeps`).
+   *
+   * **Ce n'est PAS une fuite** — on omet des lecteurs, on n'en révèle aucun —
+   * et à UN nœud ce registre EST la vérité, ce que le dépôt déploie
+   * aujourd'hui (`container_name` fixe, aucun `replicas` : N = 1). Le jour où
+   * #9232 monte la seconde passerelle, ce registre est à partager : **#23599**.
+   *
+   * > « Un invariant annoncé plus fort qu'il n'est vaut moins que pas
+   * > d'invariant » (#16800). Ce commentaire existe pour que la phrase de
+   * > #21081 ne couvre pas, par contagion, ce qu'elle ne dit pas.
+   */
   private readonly bySocket = new Map<string, SocketViewing>();
   private readonly byConversation = new Map<string, Map<string, Set<string>>>();
   /**

@@ -29,14 +29,21 @@ const IDENTITY_SELECT = { username: true, displayName: true, avatar: true, equip
 
 export { touchesIdentity } from './user-updated-payload';
 
+/**
+ * `readers` : l'audience DÉJÀ capturée, pour le seul appelant qui ne peut plus
+ * la calculer — la purge d'un compte efface ses liens avant d'anonymiser son
+ * identité, et `profileChangedAudience` ne nommerait alors plus personne
+ * (#23314, `accountPurgeIdentityAnnounce.ts`). Absente, la loi est interrogée
+ * ici, comme pour tout autre geste.
+ */
 export async function emitIdentityUpdated(
   deps: { readonly io: ServerEmitIO; readonly prisma: PrismaClient },
-  params: { readonly userId: string },
+  params: { readonly userId: string; readonly readers?: readonly string[] },
 ): Promise<void> {
   const account = await deps.prisma.user.findUnique({ where: { id: params.userId }, select: IDENTITY_SELECT });
   const { identityVersion } = accountIdentityVersion(account);
   if (!identityVersion) return;
-  const readers = await profileChangedAudience(deps.prisma, params.userId);
+  const readers = params.readers ?? (await profileChangedAudience(deps.prisma, params.userId));
   const payload: UserIdentityUpdatedEventData = { userId: params.userId, identityVersion };
   readers.forEach((readerId) => deps.io.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.USER_IDENTITY_UPDATED, payload));
 }

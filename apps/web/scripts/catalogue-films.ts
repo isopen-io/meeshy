@@ -15,7 +15,7 @@
  * empreintes aux fichiers : un dessin changé sans retournage rougit.
  *
  * `--instants` tourne les films des Instants SANS leur donnée (#23590) : le
- * dessin de chaque entrée de `instants.json`, privé des lignes que le client
+ * dessin de chaque entrée de `instants-lignes.json`, privé des lignes que le client
  * réécrit (`catalogue-instants/blank.ts`), sous `films-instants/`, avec ses
  * propres index. Les films d'origine ne changent pas : un ancien client les
  * joue toujours.
@@ -54,7 +54,7 @@ const dry = args.includes('--dry');
 const list = args.includes('--list');
 const instants = args.includes('--instants');
 const shelf = instants ? INSTANT_FILMS : CATALOGUE_FILMS;
-const instantIndex = instants ? (JSON.parse(readFileSync(join(CATALOGUE, 'instants.json'), 'utf8')) as CatalogueInstantIndex) : null;
+const instantIndex = instants ? (JSON.parse(readFileSync(join(CATALOGUE, 'instants-lignes.json'), 'utf8')) as CatalogueInstantIndex) : null;
 if (from !== undefined && only === undefined) throw new Error('--from demande --only <nom du dossier>');
 
 type Job = { readonly dir: string; readonly name: string; readonly file: string; readonly svg: () => string };

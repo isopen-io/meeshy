@@ -11,6 +11,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { ChatJoin, type ChatJoinDeps } from './chat-join';
 import { invitationPathOf } from './chat-join-ended';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * **LA PAGE DU LIEN DIT QUE L'ACCÈS EST FINI** (#10442) — `/chat/:link?ended=`,

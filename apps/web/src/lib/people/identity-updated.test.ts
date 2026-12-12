@@ -101,4 +101,28 @@ describe("user:identity-updated sur le web (#23311)", () => {
     expect(await applyUserIdentityUpdated(h, { userId: PEER, identityVersion: 'v2' })).toBe(true);
     expect(h.queryClient.getQueryData(['conversations'])).toBe(before);
   });
+
+  test('le NOM affiché suit : le compte prend nom et pseudo servis, la ligne de participant son nom composé', async () => {
+    const h = harness({ served: [{ id: PEER, username: 'talkie_2', displayName: 'Talkie Deux bis', avatar: null, ring: null, identityVersion: 'v2' }] });
+    h.queryClient.setQueryData(['conversations'], row({ userId: PEER, displayName: 'Talkie Deux', firstName: 'Talkie', user: { id: PEER, username: 'talkiedeux', displayName: 'Talkie Deux', firstName: 'Talkie', lastName: 'Deux' } }));
+
+    expect(await applyUserIdentityUpdated(h, { userId: PEER, identityVersion: 'v2' })).toBe(true);
+
+    const [conversation] = h.queryClient.getQueryData<readonly { readonly participants: readonly Record<string, unknown>[] }[]>(['conversations']) ?? [];
+    const participant = conversation?.participants[0];
+    expect(participant?.['displayName']).toBe('Talkie Deux bis');
+    expect(participant?.['firstName']).toBe('Talkie');
+    expect(participant?.['user']).toEqual({ id: PEER, username: 'talkie_2', displayName: 'Talkie Deux bis', firstName: 'Talkie', lastName: 'Deux' });
+  });
+
+  test("un nom d'affichage EFFACÉ : prénom et nom inconnus restent, la ligne de participant garde son nom composé", async () => {
+    const h = harness({ served: [{ id: PEER, username: 'talkiedeux', displayName: null, avatar: null, ring: null, identityVersion: 'v2' }] });
+    h.queryClient.setQueryData(['conversations'], row({ userId: PEER, displayName: 'Talkie Deux', user: { id: PEER, username: 'talkiedeux', displayName: 'TD', firstName: 'Talkie', lastName: 'Deux' } }));
+
+    expect(await applyUserIdentityUpdated(h, { userId: PEER, identityVersion: 'v2' })).toBe(true);
+
+    const [conversation] = h.queryClient.getQueryData<readonly { readonly participants: readonly Record<string, unknown>[] }[]>(['conversations']) ?? [];
+    expect(conversation?.participants[0]?.['displayName']).toBe('Talkie Deux');
+    expect(conversation?.participants[0]?.['user']).toEqual({ id: PEER, username: 'talkiedeux', displayName: null, firstName: 'Talkie', lastName: 'Deux' });
+  });
 });
