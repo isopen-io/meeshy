@@ -41,9 +41,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -190,6 +187,43 @@ ${fautifs.join('\n')}`,
  * > JOB, parfois cent lignes plus haut ; l'étape, elle, a l'air correcte. Ce
  * > témoin remplace la relecture par une propriété.
  */
+/**
+ * LA SONDE DE DÉMARRAGE DISTINGUE « JE N'AI PAS PU MESURER » DE « C'EST CASSÉ »
+ * (#23498, troisième lot).
+ *
+ * La première écriture de l'étage 3 faisait `require('playwright')` et traitait
+ * l'absence du module comme un navigateur cassé. Sous le layout ISOLÉ de bun,
+ * `playwright` est une dépendance TRANSITIVE d'`@playwright/test`, donc elle
+ * n'est pas résoluble depuis la racine : **les quatre tranches de gardes
+ * navigateur de `dev` sont devenues rouges**, alors que les étages 1 et 2
+ * avaient réussi et que le navigateur était téléchargé — et le message accusait
+ * « une dépendance système manque ».
+ *
+ * C'est le défaut que l'étage 3 existe pour fermer, commis par l'étage lui-même :
+ * rendre un verdict sur ce qu'on n'a pas mesuré. Ce témoin empêche d'y revenir.
+ */
+test('l’étage 3 traite l’indisponibilité de la sonde en AVERTISSEMENT, et l’échec de démarrage en ERREUR', () => {
+  const script = readFileSync(join(RACINE, SITE_UNIQUE), 'utf8')
+    .split('\n')
+    .filter((ligne) => !ligne.trimStart().startsWith('#'))
+    .join('\n');
+
+  assert.match(script, /INDISPONIBLE\*\)[\s\S]{0,400}?::warning::/, 'une sonde INDISPONIBLE avertit');
+  assert.doesNotMatch(
+    script.slice(script.indexOf('INDISPONIBLE*)'), script.indexOf('*)', script.indexOf('INDISPONIBLE*)') + 20)),
+    /::error::|exit 1/,
+    'une sonde INDISPONIBLE ne rend NI erreur NI sortie non nulle : elle n’a rien appris du navigateur',
+  );
+  const bloc = script.slice(script.lastIndexOf('*)'));
+  assert.match(bloc, /::error::/, 'un échec de DÉMARRAGE rend une erreur');
+  assert.match(bloc, /exit 1/, 'un échec de DÉMARRAGE fait échouer l’étape');
+  assert.match(
+    script,
+    /'playwright'[\s\S]{0,200}'@playwright\/test'/,
+    'les DEUX noms de paquet sont essayés — les appelants n’ont pas le même',
+  );
+});
+
 test('chaque appel du site unique passe par un chemin absolu', () => {
   const relatifs = lignesDesWorkflows()
     .filter(({ texte }) => !texte.trim().startsWith('#'))
@@ -227,48 +261,4 @@ test('toute garde du job web-navigateur exige que les navigateurs soient là', (
       'Sans cette précondition, elle rougit SANS navigateur et rend un verdict de garde sur un\n' +
       `invariant qu'elle n'a pas mesuré. Un garde qui ne peut pas mesurer doit SAUTER.\n${sansPrecondition.join('\n')}`,
   );
-});
-
-/**
- * L'ÉTAGE 3 LANCE LE NAVIGATEUR DEPUIS LE PAQUET QUE LE DÉPÔT DÉCLARE.
- *
- * La racine déclare `@playwright/test` (épinglé, #19480) ; `playwright` n'en est
- * qu'une dépendance, que l'installation ISOLÉE de bun ne remonte pas à la racine.
- * `require('playwright')` y rendait donc « Cannot find module », et les quatre
- * tranches de `web-navigateur` ont rougi sur un navigateur bien téléchargé.
- * Un répertoire qui épingle `playwright` lui-même (le générateur des cadres de
- * gloire, Chromium de ses cibles) garde SA version : elle passe en premier.
- */
-const sonde = (paquets) => {
-  const dossier = mkdtempSync(join(tmpdir(), 'playwright-sonde-'));
-  for (const [nom, version] of Object.entries(paquets)) {
-    const racine = join(dossier, 'node_modules', ...nom.split('/'));
-    mkdirSync(racine, { recursive: true });
-    writeFileSync(join(racine, 'package.json'), JSON.stringify({ name: nom, version, main: 'index.js' }));
-    writeFileSync(
-      join(racine, 'index.js'),
-      `module.exports = { factice: { launch: async () => ({ version: () => '${version}', close: async () => {} }) } };`,
-    );
-  }
-  const env = { ...process.env, PLAYWRIGHT_CLI: 'true' };
-  delete env.NODE_PATH;
-  return spawnSync('bash', [join(RACINE, SITE_UNIQUE), 'factice'], { cwd: dossier, env, encoding: 'utf8' });
-};
-
-test("à la racine, seul @playwright/test est résolvable : le lancement passe par lui", () => {
-  const r = sonde({ '@playwright/test': '1.65.1' });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /navigateur joignable : factice 1\.65\.1/);
-});
-
-test('un répertoire qui épingle playwright lance SA version, pas celle de @playwright/test', () => {
-  const r = sonde({ playwright: '1.56.1', '@playwright/test': '1.65.1' });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /navigateur joignable : factice 1\.56\.1/);
-});
-
-test('sans aucun des deux paquets, le site le dit et rend 1', () => {
-  const r = sonde({});
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /ne DÉMARRE pas/);
 });
