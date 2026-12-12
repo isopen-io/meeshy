@@ -87,6 +87,29 @@ configuration, ou l'un de ses fichiers d'amorçage. La mutation qui retire
 `jest.setTimeout` de l'amorçage le fait tomber en nommant les deux configurations
 de la passerelle : c'est la preuve que le crédit est rendu là où la décision vit.
 
+### Pourquoi le cliquet ne couvre que vitest et jest
+
+La question se pose, puisque le dépôt lance quatre lanceurs de tests. Elle se
+répond par la forme du défaut, pas par la commodité :
+
+| lanceur | budget par témoin, par défaut | peut-il rendre un FAUX rouge ? |
+|---|---|---|
+| vitest (`packages/shared`) | **5 000 ms** | **oui** — mesuré deux fois |
+| jest (`services/gateway`, `services/agent`) | **5 000 ms** | **oui** |
+| pytest (`services/translator`) | aucun — ni `pytest-timeout` ni réglage | non |
+| XCTest (`apps/ios`) | aucun | non |
+
+**Un lanceur SANS budget par témoin n'appartient pas à cette classe.** Il ne peut
+pas rendre un rouge que personne n'a causé : un témoin bloqué y court jusqu'au
+budget du JOB, et c'est le job qui tombe, en ne nommant aucun témoin. C'est un
+autre défaut — moins trompeur, puisqu'il n'accuse personne — et il a sa propre
+réponse (les budgets d'étape de `ci.yml`, relevés à 20/25 min par #22975 pour
+exactement la même raison : « la marge était celle du runner »).
+
+La classe fermée ici est donc : **un défaut de cadre assez COURT pour qu'une
+contention le franchisse.** Les deux lanceurs qui en ont un sont couverts ; les
+deux autres n'en ont pas.
+
 ### Alternatives écartées
 
 - **Déclarer un quinzième budget sur le seul témoin tombé.** C'est ce que le
