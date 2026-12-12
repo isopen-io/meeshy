@@ -13,8 +13,8 @@ import type { ApiResult } from './http';
  * / `updateMemberRole` / `removeMember` (iOS) et `CommunityMembersScreen`.
  *
  * - `GET communities.byIdMembers?offset=&limit=` — actifs seulement, par ordre
- *   d'arrivée ; 403 pour une communauté privée dont le lecteur n'est pas
- *   membre (`services/gateway/src/routes/communities/members.ts`).
+ *   d'arrivée ; 404 pour une communauté privée dont le lecteur n'est pas
+ *   membre, comme pour une absente (#21978) (`services/gateway/src/routes/communities/members.ts`).
  * - `PATCH …/members/:memberId/role` — `memberId` est l'identifiant de LIGNE.
  * - `DELETE …/members/:memberId` — `memberId` est l'identifiant d'UTILISATEUR.
  *   Les deux adresses ne nomment pas la même chose : c'est la passerelle qui le

@@ -4163,33 +4163,27 @@ socket jusqu'au client.
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
 
-## Cycle 125 — 2026-12-12
+## Cycle 125 — 2026-12-12 (collision : le lot a cédé)
 
-- **Base** : `origin/dev` @ `5b2384cfa`, puis `45ffdf92f` fusionnée dans la branche avant la PR. La PR du cycle 124 (#23551) est fusionnée ; #23502 et #23503 sont fermées.
-- **Branche** : `claude/determined-volta-t31dqs`. **Objectif** : **#23539** (passerelle).
-- **Décision** : la `décision-produit` de l'issue a été prise par défaut, et elle se change en une ligne. Un appelé qui a rejoint un appel **direct** et le termine sans raison avant la réponse SDP produit un **refus** (`rejected`/`rejected`), et plus `missed`. C'est ce qu'Android envoie déjà dans cette fenêtre (#23503). Le choix est consigné en commentaire sur #23539.
-- **Livré** (seulement `services/gateway` ; aucune charge ne change, seule la valeur de `reason` passe de `missed` à `rejected`, valeur que les trois clients connaissent) :
-  - `services/calls/callEndClassification.ts` (nouveau) : fonction pure `classifyCallEnd`, extraite de `CallService.endCall`. `CallService.ts` passe de 2811 à 2768 lignes.
-  - La règle exige un appelé non initiateur, avec une ligne `CallParticipant` active, hors `preJoinDecline`, et `isDirectCall`. Sur un appel de groupe, la fin reste `missed` : les invités qui n'ont jamais rejoint gardent leur notification « appel manqué ».
-  - Les deux transports, socket `call:end` et REST, reçoivent le même classement. `handleMissedCall` ne se déclenche que sur `missed` (`CallEventsHandler.ts:3473`).
-- **Tests** (jest sous node) :
-  - Rouge `939815980` : `Expected: "rejected" / Received: "missed"`.
-  - Vert `b447c49ab`.
-  - Témoin QA `6746cb47f` : handler réel sur service réel, `handleMissedCall` appelé 0 fois, rouge sous la mutation `!== 'ended'`.
-  - Réserve groupe `a68c31f27` : 2 témoins rouges, puis verts.
-  - Suites d'appel : 172/172 suites et 1998/1998 tests. `tsc` rend 0. L'orchestrateur a rejoué les 3 fichiers du lot sur l'arbre fusionné : 16/16.
-- **QA** (`qa-regression`) : **favorable avec réserves**.
-  - Table d'équivalence sur 84 cas : 2 écarts, l'un voulu, l'autre inatteignable (une session sans ligne d'initiateur).
-  - 12 mutations sur la fonction : toutes tuées.
-  - Réserves :
-    - **R1**, la règle s'appliquait aux groupes : corrigée dans le lot (`a68c31f27`).
-    - **R2**, `leaveCall` et `forceEndCall` gardent leur propre classement : **#23556**.
-- **Limite** : un appelé joint dont le client envoie `call:end` sans raison après un échec technique avant la réponse (ICE, chien de garde) est désormais « refusé ». Un client qui veut « manqué » doit envoyer `failed` ou `connectionLost`. iOS `endCall()` en `.connecting` n'envoie aucune raison.
-- **Agents** : 3 (APPEL, QA, relance APPEL). L'intégration a été faite par l'orchestrateur.
+- **Base** : `origin/dev` @ `5b2384cfa`. La PR du cycle 124 (#23551) est fusionnée ; #23502 et #23503 sont fermées.
+- **Objectif** : **#23539**, passerelle. Une fin envoyée par un appelé qui a déjà rejoint, avant la réponse SDP et sans raison, ne doit plus être classée `missed`.
+- **Collision** :
+  - `lot-libre.mjs` rendait LIBRE à 11:20 UTC. Le squelette a été poussé et le lot réservé par commentaire sur l'issue.
+  - Une autre session (`claude/exciting-planck-3sw51f`) a livré la même issue en parallèle : commit `bd8e23504` (12:01), PR #23560 fusionnée à 12:23 (`61f0e6e1c`).
+  - Elle range ce cas en **`ended`** par la loi `services/calls/preAnswerPickup.ts`. La branche de ce cycle le rangeait en `rejected`.
+  - `dev` fait foi : la PR #23557 est **fermée sans fusion**, et la branche est ramenée à `dev`, journal excepté.
+- **Ce que la branche fermée avait établi** (commits `939815980`, `b447c49ab`, `6746cb47f`, `a68c31f27`, consultables dans #23557) :
+  - QA (`qa-regression`) : table d'équivalence sur 84 cas, 12 mutations toutes tuées.
+  - Le témoin de bout en bout « `handleMissedCall` appelé 0 fois », qui monte le vrai `CallEventsHandler` sur le vrai `CallService`.
+  - La borne « appel direct seulement » (réserve QA R1), que #23560 porte aussi par `isDirectCall`.
+- **Suivi ouvert, toujours valable contre la loi de `dev`** : **#23556**. `leaveCall` et `forceEndCall` n'appliquent pas `preAnswerPickup` (« lue par `endCall` et par rien d'autre »).
+- **Leçon de protocole** : un commentaire de réservation sur l'issue n'arrête pas une session qui ne relit pas l'issue. `lot-libre.mjs` ne voit qu'une PR ouverte ou un titre, et la PR de ce cycle n'a été ouverte qu'à 11:55. Il faut ouvrir la PR en **brouillon dès le squelette**, pour que `Closes #n` la rende visible à `lot-libre.mjs`.
+- **CI** : la CI des PR est gelée (`PR_CI_GEL`). Le dispatch `ci.yml` 48971264505 a été annulé à la fermeture de la PR.
+- **Agents** : 3 (APPEL, QA, relance APPEL). Le travail est perdu par collision.
 
 ### Cycle suivant : par où reprendre
 
-0. Lire la CI de la PR du cycle 125 et la fusionner au vert, puis vérifier que #23539 est fermée.
-1. **#23556** (passerelle : `leaveCall` et `forceEndCall` passent par `classifyCallEnd`), puis **#23540** (Android : adieu en bande).
+0. Relire `lot-libre.mjs` **et** ouvrir la PR en brouillon dès le premier commit.
+1. **#23556** (passerelle : `leaveCall` et `forceEndCall` passent par `preAnswerPickup`), puis **#23540** (Android : adieu en bande).
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

@@ -89,6 +89,7 @@ Paramètres et modifications:
 - Authentification requise sur toutes les routes via `fastify.authenticate`
 - Validation stricte des permissions (admin/créateur)
 - Vérification d'accès pour les communautés privées
+- **Une communauté privée n'existe pas pour un étranger (#21978).** Détail, salons, membres, entrée, départ, invitation, gestion des membres, réglages, suppression et rattachement d'un salon rendent à qui n'en est ni membre ACTIF ni créateur EXACTEMENT la réponse d'un identifiant inventé (404 `Community not found`, même corps) — jamais un 403 qui dirait « elle existe, mais pas pour toi ». Site unique : `hiddenFromViewer` (`serialization.ts`). Un membre garde ses refus explicites (403), une communauté publique aussi : son existence n'est pas un secret. Hors périmètre, par nature : `GET /communities/check-identifier/:identifier` dit si un identifiant LISIBLE est pris, comme un nom d'utilisateur, pour que la création puisse le choisir. Témoin : `communities-private-indistinguishable-21978.test.ts`.
 - Validation Zod complète des entrées
 
 ### Codes HTTP
@@ -96,7 +97,7 @@ Tous les codes HTTP sont préservés:
 - `200` - Succès
 - `201` - Création réussie
 - `401` - Non authentifié
-- `403` - Accès refusé
+- `403` - Accès refusé (jamais à un étranger d'une communauté privée : 404, #21978)
 - `404` - Ressource non trouvée
 - `409` - Conflit (identifiant déjà existant)
 - `500` - Erreur serveur
