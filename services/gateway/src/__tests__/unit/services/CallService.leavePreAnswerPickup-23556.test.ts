@@ -186,6 +186,16 @@ describe('`leaveCall` rend le verdict de `endCall` à l’appelé qui a DÉCROCH
   });
 });
 
+describe('une raison EXPLICITE avant la réponse garde sa raison, seul le statut devient `missed` (#23556)', () => {
+  it('`call:end` avec `failed` : statut `missed`, raison `failed` — jamais réécrite en `missed`', async () => {
+    const { prisma, state } = fakePrisma(ringingCall(), 'direct');
+
+    await serviceOver(prisma).endCall(CALL_ID, 'user-callee', 'part-callee', false, 'failed');
+
+    expect(verdictOf(state.session)).toEqual({ status: CallStatus.missed, endReason: CallEndReason.failed, duration: 0 });
+  });
+});
+
 describe('les fins SANS ligne vivante gardent `missed` : rien n’y prouve un décroché (#23556)', () => {
   it('branche idempotente de `leaveCall` : le partant n’a plus de ligne vivante', async () => {
     const { prisma, state } = fakePrisma(ringingCall([CALLER, { ...CALLEE, leftAt: new Date() }]), 'direct');
