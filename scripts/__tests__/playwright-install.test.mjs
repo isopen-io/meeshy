@@ -104,8 +104,8 @@ test('les trois étages du site unique sont dans le bon ordre, et seul le premie
     .split('\n')
     .filter((ligne) => !ligne.trimStart().startsWith('#'))
     .join('\n');
-  const posDeps = script.indexOf('playwright install-deps');
-  const posBinaire = script.indexOf('npx playwright install "$@"');
+  const posDeps = script.indexOf('install-deps "$@"');
+  const posBinaire = script.indexOf('}" install "$@"');
   const posLancement = script.indexOf('.launch(');
   assert.ok(posDeps > 0 && posBinaire > posDeps, 'les dépendances système passent AVANT le binaire');
   assert.ok(posLancement > posBinaire, 'le LANCEMENT est le dernier étage — c’est lui qui tranche');
@@ -118,6 +118,87 @@ test('les trois étages du site unique sont dans le bon ordre, et seul le premie
     script.slice(posBinaire, posBinaire + 200),
     /::error::/,
     'l’échec du téléchargement du binaire est un vrai échec',
+  );
+});
+
+/**
+ * LES WORKFLOWS SE PARSENT (#23498, second lot).
+ *
+ * Ce témoin a l'air superflu — il ne dit rien du produit — et il existe parce
+ * qu'il manquait. En passant les appels en chemin absolu, j'ai écrit
+ *
+ *     run: "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
+ *
+ * qui n'est PAS du YAML valide : un scalaire entre guillemets ne peut pas être
+ * suivi de texte. Les quatre autres témoins de ce fichier sont restés VERTS —
+ * ils comparent des chaînes, et les chaînes étaient justes. **Un workflow qui ne
+ * se parse pas ne fait tourner AUCUN job**, donc ce défaut-là n'aurait pas été
+ * attrapé par la CI : il l'aurait supprimée.
+ *
+ * > **Un témoin qui lit un fichier de configuration par recherche de texte
+ * > atteste de son CONTENU sans rien dire de sa VALIDITÉ.** C'est la même
+ * > famille que la leçon du cycle 257 — un garde écrit sur une forme, pas sur la
+ * > propriété — appliquée au garde lui-même : il vérifiait ce qui est écrit dans
+ * > le workflow en supposant qu'il y ait un workflow.
+ */
+test('chaque workflow du dépôt est du YAML valide', async () => {
+  const { load } = await import('js-yaml').catch(() => ({ load: null }));
+  const fichiers = readdirSync(WORKFLOWS).filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'));
+  assert.ok(fichiers.length > 0, 'aucun workflow trouvé');
+  if (load === null) {
+    // `js-yaml` n'est pas une dépendance de la racine : plutôt que de sauter en
+    // silence — une suite sautée est VERTE (#21126) —, on contrôle au moins que
+    // les lignes `run:` à scalaire quoté ne portent pas de queue, la forme
+    // exacte du défaut mesuré.
+    const fautifs = lignesDesWorkflows()
+      .filter(({ texte }) => /^\s*run:\s*"[^"]*"\s*\S/.test(texte))
+      .map(({ nom, ligne, texte }) => `${nom}:${ligne} ${texte.trim()}`);
+    assert.deepEqual(
+      fautifs,
+      [],
+      `scalaire quoté suivi de texte dans un \`run:\` — ce n'est pas du YAML valide, et un
+` +
+        `workflow qui ne se parse pas ne fait tourner AUCUN job. Employer un scalaire de bloc
+` +
+        `(\`run: |\`).
+${fautifs.join('\n')}`,
+    );
+    return;
+  }
+  for (const nom of fichiers) {
+    assert.doesNotThrow(
+      () => load(readFileSync(join(WORKFLOWS, nom), 'utf8')),
+      `${nom} n'est pas du YAML valide — aucun job de ce fichier ne tournerait.`,
+    );
+  }
+});
+
+/**
+ * LE SITE UNIQUE EST APPELÉ PAR UN CHEMIN ABSOLU (#23498, second lot).
+ *
+ * La première écriture de ce lot appelait `scripts/ci/playwright-install.sh`
+ * en RELATIF. Le job `glory-frames` pose
+ * `defaults.run.working-directory: docs/product/cadres-de-gloire/generateur` :
+ * le chemin y désigne un fichier qui n'existe pas, et l'étape serait morte sur
+ * « No such file or directory ».
+ *
+ * > **Un chemin relatif dans un workflow dépend d'un réglage qui ne se lit pas
+ * > à l'endroit de l'appel.** `defaults.run.working-directory` vit au niveau du
+ * > JOB, parfois cent lignes plus haut ; l'étape, elle, a l'air correcte. Ce
+ * > témoin remplace la relecture par une propriété.
+ */
+test('chaque appel du site unique passe par un chemin absolu', () => {
+  const relatifs = lignesDesWorkflows()
+    .filter(({ texte }) => !texte.trim().startsWith('#'))
+    .filter(({ texte }) => texte.includes(SITE_UNIQUE) && !texte.includes('$GITHUB_WORKSPACE'))
+    .map(({ nom, ligne, texte }) => `${nom}:${ligne} ${texte.trim()}`);
+  assert.deepEqual(
+    relatifs,
+    [],
+    `appel du site unique par un chemin RELATIF (#23498) : préfixer par "$GITHUB_WORKSPACE/".
+` +
+      `Un job qui pose defaults.run.working-directory ferait pointer ce chemin ailleurs.
+${relatifs.join('\n')}`,
   );
 });
 
