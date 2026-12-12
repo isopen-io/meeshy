@@ -177,13 +177,15 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
     public let lines: [StickerCatalogueInstantLine]
     /// Le cadran, si le dessin montre l'heure par des aiguilles (#23606).
     public let clock: StickerCatalogueInstantClock?
+    /// L'afficheur, si le dessin montre l'heure par des segments (#23630).
+    public let display: StickerCatalogueInstantDisplay?
 
     enum CodingKeys: String, CodingKey {
         case source = "src"
-        case lines, clock
+        case lines, clock, display
     }
 
-    /// Les emplacements du dessin, dans l'ordre, le cadran en dernier. Les
+    /// Les emplacements du dessin, dans l'ordre, le cadran ou l'afficheur en dernier. Les
     /// volets d'une même valeur se rejoignent par leur séparateur.
     public var slots: [StickerCatalogueInstantSlot] {
         let written = lines.reduce(into: [StickerCatalogueInstantSlot]()) { slots, line in
@@ -192,8 +194,15 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
             let text = line.part.map { parts.map(\.text).joined(separator: $0.separator) } ?? line.text
             slots.append(StickerCatalogueInstantSlot(slot: slot, datum: line.datum, text: text))
         }
-        guard let clock, !written.contains(where: { $0.slot == clock.slot }) else { return written }
-        return written + [StickerCatalogueInstantSlot(slot: clock.slot, datum: StickerInstantData.heure.rawValue, text: clock.text)]
+        let drawn: [(slot: String, text: String)] = [
+            clock.map { (slot: $0.slot, text: $0.text) },
+            display.map { (slot: $0.slot, text: $0.text) },
+        ].compactMap { $0 }
+        return drawn.reduce(written) { slots, shown in
+            slots.contains { $0.slot == shown.slot }
+                ? slots
+                : slots + [StickerCatalogueInstantSlot(slot: shown.slot, datum: StickerInstantData.heure.rawValue, text: shown.text)]
+        }
     }
 
     /// Un message à réécrire par-dessus le film sans donnée : il porte une ligne, ou il est parti en direct.

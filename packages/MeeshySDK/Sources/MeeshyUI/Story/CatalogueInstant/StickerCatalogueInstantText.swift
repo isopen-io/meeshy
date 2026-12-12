@@ -10,7 +10,8 @@ import MeeshySDK
 /// transformation du dessin. Une valeur plus longue rétrécit, puis se coupe.
 /// Parti EN DIRECT (`live`), l'emplacement de l'heure avance tant que le
 /// sticker est à l'écran, à l'heure du fuseau de l'expéditeur. Sur un cadran
-/// (#23606), ce sont les aiguilles qui tournent jusqu'à l'heure de l'emplacement.
+/// (#23606), ce sont les aiguilles qui tournent jusqu'à l'heure de l'emplacement ;
+/// sur un afficheur (#23630), ses segments qui s'allument.
 public struct StickerCatalogueInstantText: View {
 
     let instant: StickerCatalogueInstant
@@ -40,9 +41,9 @@ public struct StickerCatalogueInstantText: View {
         }
     }
 
-    /// L'heure qui court : dans le cycle du lecteur quand elle s'écrit, sur 24 heures quand des aiguilles la posent.
+    /// L'heure qui court : dans le cycle du lecteur quand elle s'écrit, sur 24 heures quand des aiguilles ou des segments la posent.
     private func liveText(at date: Date, live: StickerLive) -> String {
-        instant.clock == nil
+        instant.clock == nil && instant.display == nil
             ? StickerVivantTick.text(at: date, timeZoneID: live.timeZoneID)
             : StickerVivantTick.dialText(at: date, timeZoneID: live.timeZoneID)
     }
@@ -50,6 +51,7 @@ public struct StickerCatalogueInstantText: View {
     private func canvas(_ shown: [String: String]) -> some View {
         let written = StickerCatalogueInstantInk.lines(of: instant, faces: faces, slots: shown)
         let clock = StickerCatalogueInstantHands.of(instant, slots: shown)
+        let segments = StickerCatalogueInstantSegments.of(instant, slots: shown)
         return Canvas { context, _ in
             let k = side / max(box, 1)
             context.scaleBy(x: k, y: k)
@@ -61,6 +63,9 @@ public struct StickerCatalogueInstantText: View {
             if let clock {
                 for hand in clock.hands { hand.layers.forEach { Self.paint(hand.path, $0, in: context) } }
                 if let cap = clock.cap, let fill = Self.ink(cap.fill) { context.fill(cap.path, with: .color(fill)) }
+            }
+            if let segments {
+                for path in segments.paths { segments.layers.forEach { Self.paint(path, $0, in: context) } }
             }
         }
         .frame(width: side, height: side)

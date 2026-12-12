@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  CATALOGUE_INSTANT_DIGIT_SEGMENTS,
   CATALOGUE_INSTANT_MIN_SCALE,
   CATALOGUE_INSTANT_SLACK,
   STICKER_CATALOGUE_INSTANTS_PATH,
@@ -12,12 +13,14 @@ import {
   catalogueInstantLineText,
   catalogueInstantClockRotations,
   catalogueInstantClockTime,
+  catalogueInstantDisplayLit,
   catalogueInstantDrawn,
   catalogueInstantHandAngle,
   catalogueInstantNumber,
   catalogueInstantSlots,
   type CatalogueInstant,
   type CatalogueInstantClock,
+  type CatalogueInstantDisplay,
   type CatalogueInstantScale,
   type CatalogueInstantLine,
 } from '../types/sticker-catalogue-instants';
@@ -222,6 +225,46 @@ describe('un cadran à aiguilles montre l’heure de son emplacement (#23606)', 
   });
 });
 
+describe('un afficheur à segments allume les chiffres de l’heure de son emplacement (#23630)', () => {
+  const segment = (pd: string | null) => ({ points: [[0, 0], [1, 0], [1, 1], [0, 1]] as const, pd });
+  const display: CatalogueInstantDisplay = {
+    slot: 'ligne.1',
+    text: '23:59',
+    layers: [{ fill: '#c6ff4d', stroke: '#c6ff4d', sw: 1, opacity: 1 }],
+    digits: [0, 1, 2, 3].map(() => ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((_, at) => segment(at % 2 === 0 ? 'aaaaaaaa' : null))),
+  };
+  const segments = (...digits: string[]): readonly (readonly boolean[])[] => digits.map((lit) => ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((role) => lit.includes(role)));
+
+  it('l’afficheur est un emplacement de l’heure, avec l’heure du dessin', () => {
+    expect(catalogueInstantSlots({ src: '00000000', freeze: [], lines: [], display })).toEqual([{ slot: 'ligne.1', datum: 'heure', text: '23:59' }]);
+  });
+
+  it('19:53 allume, chiffre par chiffre, les segments de 1, 9, 5 et 3', () => {
+    expect(catalogueInstantDisplayLit(display, '19:53')).toEqual(segments('bc', 'abcdfg', 'acdfg', 'abcdg'));
+  });
+
+  it('une heure à un chiffre garde son zéro, comme l’heure qui court', () => {
+    expect(catalogueInstantDisplayLit(display, '7h05')).toEqual(segments('abcdef', 'abc', 'abcdef', 'acdfg'));
+  });
+
+  it('sans heure lisible, l’afficheur montre l’heure du dessin', () => {
+    expect(catalogueInstantDisplayLit(display, undefined)).toEqual(segments('abdeg', 'abcdg', 'acdfg', 'abcdfg'));
+    expect(catalogueInstantDisplayLit(display, 'bientôt')).toEqual(segments('abdeg', 'abcdg', 'acdfg', 'abcdfg'));
+  });
+
+  it('les afficheurs publiés ont quatre chiffres de sept segments, et les segments dessinés écrivent l’heure du titre', () => {
+    const published = JSON.parse(readFileSync(join(__dirname, '../../../apps/web/public', STICKER_CATALOGUE_INSTANTS_PATH), 'utf8')) as {
+      items: Record<string, CatalogueInstant>;
+    };
+    const displays = Object.entries(published.items).flatMap(([id, item]) => (item.display === undefined ? [] : [[id, item.display] as const]));
+    expect(displays.map(([id]) => id).sort()).toEqual(['fait-main.heure-segments-4', 'fait-main.heure-segments-5']);
+    displays.forEach(([id, shown]) => {
+      expect(shown.digits.map((digit) => digit.length), id).toEqual([7, 7, 7, 7]);
+      expect(shown.digits.map((digit) => digit.map((s) => s.pd !== null)), id).toEqual(catalogueInstantDisplayLit(shown, undefined));
+    });
+  });
+});
+
 describe('le miroir Swift dit le même index et les mêmes règles', () => {
   const swift = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift'), 'utf8');
 
@@ -251,6 +294,15 @@ describe('le miroir Swift dit le même index et les mêmes règles', () => {
     );
     expect(clock).toContain('case .minute: Double(time.minutes) * 6');
     expect(clock).toContain('case .heure: (Double(time.hours % 12) + Double(time.minutes) / 60) * 30');
+  });
+
+  it('l’afficheur est lu sous les clés que le relevé écrit, et allume ses segments par la même table', () => {
+    const shown = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantDisplay.swift'), 'utf8');
+    expect(swift).toContain('public let display: StickerCatalogueInstantDisplay?');
+    ['public let digits: [[StickerCatalogueInstantSegment]]', 'public let points: [[Double]]', 'public let pd: String?', 'public let layers: [StickerCatalogueInstantLayer]'].forEach((field) =>
+      expect(shown, field).toContain(field),
+    );
+    expect(shown).toContain(`static let digitSegments = [${CATALOGUE_INSTANT_DIGIT_SEGMENTS.map((lit) => `"${lit}"`).join(', ')}]`);
   });
 
   it('chaque champ d’une ligne est lu sous la clé que le relevé écrit', () => {

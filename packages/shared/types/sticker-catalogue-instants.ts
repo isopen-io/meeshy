@@ -92,6 +92,28 @@ export type CatalogueInstantClock = {
   readonly cap: { readonly r: number; readonly fill: string } | null;
 };
 
+/** Un segment d'un chiffre, dans le repère du dessin. `pd` est l'empreinte de son tracé s'il est dessiné, `null` s'il est éteint dans le dessin (le relevé l'a reconstitué). */
+export type CatalogueInstantSegment = {
+  readonly points: readonly (readonly [number, number])[];
+  readonly pd: string | null;
+};
+
+/**
+ * UN AFFICHEUR À SEGMENTS (#23630) : le dessin ne peint que les segments
+ * allumés. Le relevé reconstitue les sept positions de chaque chiffre, dans
+ * l'ordre a b c d e f g (haut, haut droit, bas droit, bas, bas gauche, haut
+ * gauche, milieu). Le film sans donnée retire les segments dessinés ; le
+ * client peint ceux de l'heure de l'emplacement.
+ */
+export type CatalogueInstantDisplay = {
+  readonly slot: string;
+  /** L'heure que le dessin montre (« 23:59 ») : la valeur par défaut de l'emplacement. */
+  readonly text: string;
+  readonly layers: readonly CatalogueInstantLayer[];
+  /** Quatre chiffres (heures puis minutes), de sept segments chacun. */
+  readonly digits: readonly (readonly CatalogueInstantSegment[])[];
+};
+
 export type CatalogueInstant = {
   /** L'empreinte du SVG relevé : un dessin changé depuis le relevé se relève. */
   readonly src: string;
@@ -100,6 +122,8 @@ export type CatalogueInstant = {
   readonly lines: readonly CatalogueInstantLine[];
   /** Le cadran, si le dessin montre l'heure par des aiguilles. Un ancien client l'ignore : sans ligne, le dessin n'est pas un Instant pour lui. */
   readonly clock?: CatalogueInstantClock;
+  /** L'afficheur, si le dessin montre l'heure par des segments. Un ancien client l'ignore, comme le cadran. */
+  readonly display?: CatalogueInstantDisplay;
 };
 
 /**
@@ -146,8 +170,8 @@ export function catalogueInstantSlots(instant: CatalogueInstant): readonly { rea
     const text = line.part === null ? line.text : parts.map((p) => p.text).join(line.part.separator);
     return [...slots, { slot: line.slot, datum: line.datum, text }];
   }, []);
-  const clock = instant.clock;
-  return clock === undefined || written.some((s) => s.slot === clock.slot) ? written : [...written, { slot: clock.slot, datum: 'heure', text: clock.text }];
+  const drawn = [instant.clock, instant.display].flatMap((shown) => (shown === undefined ? [] : [shown]));
+  return drawn.reduce((slots, shown) => (slots.some((s) => s.slot === shown.slot) ? slots : [...slots, { slot: shown.slot, datum: 'heure', text: shown.text }]), written);
 }
 
 /**
@@ -178,6 +202,32 @@ export function catalogueInstantHandAngle(unit: CatalogueInstantHand['unit'], ti
 export function catalogueInstantClockRotations(clock: CatalogueInstantClock, value: string | undefined): readonly number[] {
   const time = value === undefined ? null : catalogueInstantClockTime(value);
   return clock.hands.map((hand) => (time === null ? 0 : catalogueInstantHandAngle(hand.unit, time) - hand.angle));
+}
+
+/** Les segments allumés de chaque chiffre, de 0 à 9 (miroir Swift : `StickerCatalogueInstantDisplay.digitSegments`). */
+export const CATALOGUE_INSTANT_DIGIT_SEGMENTS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'] as const;
+const SEGMENT_ROLES = ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const;
+
+/** Les quatre chiffres d'une heure, son zéro gardé : « 7h05 » s'écrit 0 7 0 5. */
+export function catalogueInstantTimeDigits(time: { readonly hours: number; readonly minutes: number }): readonly number[] {
+  return [Math.floor(time.hours / 10), time.hours % 10, Math.floor(time.minutes / 10), time.minutes % 10];
+}
+
+/**
+ * **Les segments à allumer**, chiffre par chiffre, pour l'heure de
+ * l'emplacement (ou l'heure qui court). Sans heure lisible, l'afficheur
+ * montre l'heure du dessin.
+ *
+ * Miroir Swift : `StickerCatalogueInstantDisplay.lit(for:)`.
+ */
+export function catalogueInstantDisplayLit(display: CatalogueInstantDisplay, value: string | undefined): readonly (readonly boolean[])[] {
+  const time = (value === undefined ? null : catalogueInstantClockTime(value)) ?? catalogueInstantClockTime(display.text);
+  const digits = time === null ? [] : catalogueInstantTimeDigits(time);
+  return display.digits.map((_, at) => {
+    const digit = digits[at];
+    const lit: string = digit === undefined ? '' : CATALOGUE_INSTANT_DIGIT_SEGMENTS[digit] ?? '';
+    return SEGMENT_ROLES.map((role) => lit.includes(role));
+  });
 }
 
 const clipped = (value: string, up: boolean): string => {

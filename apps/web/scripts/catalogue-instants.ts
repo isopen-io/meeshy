@@ -42,6 +42,7 @@ import {
 
 import { pathDigest } from './catalogue-instants/blank';
 import { clockOf, type Disc, type Polygon } from './catalogue-instants/clock';
+import { displayOf } from './catalogue-instants/display';
 import { scalesOf } from './catalogue-instants/scales';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
 import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
@@ -241,6 +242,29 @@ function withClock(
   return { ...written, instant: { ...base, freeze: [...new Set([...base.freeze, ...found.animated])].sort(), clock: found.clock } };
 }
 
+/**
+ * Un dessin d'heure sans ligne ni cadran qui porte l'heure : ses segments
+ * l'allument peut-être. L'afficheur prend l'emplacement suivant (#23630).
+ */
+function withDisplay(
+  entry: StickerCatalogueEntry,
+  svg: string,
+  written: ReturnType<typeof instantOf>,
+  shapes: { readonly polygons: readonly Polygon[]; readonly discs: readonly Disc[] },
+): ReturnType<typeof instantOf> {
+  const slots = written.instant === null ? [] : catalogueInstantSlots(written.instant);
+  if (slots.some((slot) => slot.datum === 'heure') || slots.length >= STICKER_INSTANT_MAX_DATA) return written;
+  const found = displayOf(entry.t, shapes.polygons, shapes.discs, `${STICKER_CATALOGUE_LINE_PREFIX}${slots.length + 1}`, pathDigest);
+  if (found === null) return written;
+  const base = written.instant ?? { src: filmSourceHash(svg), freeze: [], lines: [] };
+  return { ...written, instant: { ...base, freeze: [...new Set([...base.freeze, ...found.animated])].sort(), display: found.display } };
+}
+
+const timed = async (entry: StickerCatalogueEntry, svg: string, written: ReturnType<typeof instantOf>, page: import('@playwright/test').Page): Promise<ReturnType<typeof instantOf>> => {
+  const shapes = await paintedShapes(page);
+  return withDisplay(entry, svg, withClock(entry, svg, written, shapes), shapes);
+};
+
 const browser = await chromium.launch(browserLaunch());
 const page = await browser.newPage();
 const items: Record<string, CatalogueInstant> = {};
@@ -248,7 +272,7 @@ const tally = { drawings: 0, lines: 0, read: 0, instants: 0 };
 for (const entry of entries) {
   const svg = svgOf(entry.id);
   const written = instantOf(entry, svg, await paintedTextPaths(page, svg));
-  const result = entry.d === 'heure' ? withClock(entry, svg, written, await paintedShapes(page)) : written;
+  const result = entry.d === 'heure' ? await timed(entry, svg, written, page) : written;
   tally.drawings += 1;
   tally.lines += result.lines;
   tally.read += result.read;
