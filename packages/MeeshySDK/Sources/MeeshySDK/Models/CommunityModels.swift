@@ -62,6 +62,13 @@ public struct APICommunityMember: Codable, Identifiable, Sendable {
     public var communityRole: MemberRole {
         MemberRole(rawValue: role) ?? .member
     }
+
+    /// La même ligne sous un autre rôle : l'état optimiste d'un changement de rôle (#23565).
+    public func with(role newRole: MemberRole) -> APICommunityMember {
+        var copy = APICommunityMember(id: id, communityId: communityId, userId: userId, role: newRole.rawValue, joinedAt: joinedAt, user: user)
+        copy.status = status
+        return copy
+    }
 }
 
 // MARK: - API Community Count

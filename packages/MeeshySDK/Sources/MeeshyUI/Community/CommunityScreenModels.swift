@@ -153,6 +153,8 @@ public protocol CommunityMembersModeling: ObservableObject {
     /// Les gestes qu'une ligne offre au lecteur (#22354) : jamais un geste que
     /// la passerelle refuserait (rôle « créateur », soi-même, le créateur).
     func memberActions(for member: APICommunityMember) -> CommunityMemberActions
+    /// Ce que la ligne d'un membre dit après un geste raté sur elle (#23565).
+    var memberNotice: CommunityMemberNotice? { get }
 
     /// Les demandes d'entrée en attente (#19877) — vides pour tout lecteur
     /// qui n'est ni administrateur, ni modérateur, ni créateur.
@@ -172,6 +174,27 @@ public enum CommunityJoinRequestNotice: Equatable, Sendable {
     case accepted(name: String)
     case gone
     case failed
+}
+
+/// Un changement de rôle ou un retrait qui n'est pas passé, dit sur la ligne
+/// visée (#23565) : refusé par la passerelle (403, ou 404 d'un changement de
+/// rôle — la ligne, la communauté ou le droit du lecteur sont partis), passerelle
+/// injoignable, ou panne qu'un nouvel essai peut lever. Seule la panne invite à
+/// réessayer.
+public struct CommunityMemberNotice: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case refused
+        case offline
+        case failed
+    }
+
+    public let memberId: String
+    public let kind: Kind
+
+    public init(memberId: String, kind: Kind) {
+        self.memberId = memberId
+        self.kind = kind
+    }
 }
 
 @MainActor
