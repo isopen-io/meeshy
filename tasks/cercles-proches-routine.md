@@ -3323,3 +3323,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   producteur, décision écrite).
 - Prochain lot : #14469 si l'autre session l'a lâchée, sinon #22460 ; le jalon 2 dès que #19682 / #18351 sont
   tranchées.
+
+## 2026-12-12 — réveil de 01 h 13 UTC : on règle depuis la fiche web d'une personne si l'on est prévenu de ses nouveautés (#23368)
+
+- Reprise : #23437 (#18035), #23428 (#23346) et #23375 (#18817) poussées moins d'une heure plus tôt par d'autres
+  réveils, CI en cours : cédées. #19682 / #18351 attendent toujours le porteur. Lot pris : #23368 (`lot-libre.mjs` :
+  LIBRE), scindé : le web ici, Android dans #23464 (preuve par `android.yml` seulement).
+- Lot (web seul, aucun changement serveur) : `decodeReceptionSettings` lit `newsNotify` servi, `null` s'il est absent ;
+  `setNewsNotify` écrit `{ newsNotify }` seul ; `ProfileNewsNotifyRow` suit « Son QR » dans « Sa fiche » (iso iOS
+  #19433), n'existe que servie, partage la lecture et le cache des coupures de réception, optimiste avec retour
+  arrière. Libellés (ceux d'iOS) dans le catalogue paresseux des cercles : le catalogue d'interface ne grossit pas.
+- Témoins : `user-profile-news-notify.test.tsx` (7), `person-settings.test.ts` (+4) ; rouges avant, verts après.
+- Prochain lot : #23464 (Android), sinon #23438 / #23439 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
