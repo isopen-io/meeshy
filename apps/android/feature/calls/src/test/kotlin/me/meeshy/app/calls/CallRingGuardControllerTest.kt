@@ -29,6 +29,7 @@ class CallRingGuardControllerTest {
         override fun dispatch(event: CallEvent) {
             callState = CallStateMachine.reduce(callState, event)
         }
+        override fun endOnWire(reason: String?) = Unit
         override fun endMedia() { mediaEnded += 1 }
         override fun restartMediaIce() = Unit
         override fun publish() = Unit
