@@ -202,6 +202,8 @@ function harness(world: World = {}) {
   const deliveries: CaptureNoticeDelivery[] = [];
   const clockAdvances: unknown[] = [];
   const readCalls: Record<string, unknown>[] = [];
+  /** #23409 — combien de fois l'entrée d'écran est lue, et pour combien de messages. */
+  const entryReads: number[] = [];
   const clock = { now: NOW };
   const control = { failWrites: world.failWrites ?? false };
   const store = new Map<string, number>();
@@ -263,18 +265,29 @@ function harness(world: World = {}) {
       },
     },
     messageStatusEntry: {
-      findFirst: async ({ where }: { where: { messageId: string; participantId: string } }) =>
-        entries.find((e) => e.messageId === where.messageId && e.participantId === where.participantId) ?? null,
+      // #23409 — l'entrée d'écran est relevée en UNE lecture pour la
+      // déclaration : le double doit répondre à la forme groupée, sans quoi la
+      // preuve arrive vide et chaque message est refusé.
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] }; participantId: string } }) => {
+        entryReads.push(where.messageId.in.length);
+        return entries.filter((e) => where.messageId.in.includes(e.messageId) && e.participantId === where.participantId);
+      },
     },
   } as unknown as PrismaClient;
 
+  // #23409 — le point d'injection parle la forme GROUPÉE, comme la production.
+  // Le monde garde sa décision PAR MESSAGE (c'est ce qu'un témoin veut écrire) ;
+  // c'est ici qu'elle devient un ensemble.
   const injected = world.mayRead === 'real'
     ? {}
     : {
         mayRead: (async (_prisma, params) => {
           readCalls.push(params as unknown as Record<string, unknown>);
           const decide = world.mayRead;
-          return typeof decide === 'function' ? decide(params.message.id) : true;
+          const verdicts = await Promise.all(
+            params.messages.map(async (message) => [message.id, typeof decide === 'function' ? await decide(message.id) : true] as const),
+          );
+          return new Set(verdicts.filter(([, allowed]) => allowed).map(([id]) => id));
         }) as ContentCaptureDeps['mayRead'],
       };
 
@@ -330,7 +343,7 @@ function harness(world: World = {}) {
       },
     });
 
-  return { capture, created, updates, deliveries, clockAdvances, readCalls, clock, control, limiter };
+  return { capture, created, updates, deliveries, clockAdvances, readCalls, entryReads, clock, control, limiter };
 }
 
 const noticesOf = (created: Record<string, unknown>[]) => created.map((row) => parseCaptureNotice(row.metadata));
@@ -421,14 +434,53 @@ describe('recordContentCapture — ce qui ne s’annonce pas, sans dire pourquoi
     expect(h.created).toHaveLength(0);
   });
 
-  it('refuse un message dont la lecture lève, et juge les autres', async () => {
+  /**
+   * #23409 — LA PREUVE EST PARTAGÉE, DONC SON ÉCHEC L'EST AUSSI.
+   *
+   * Ce témoin disait « refuse un message dont la lecture lève, et juge les
+   * autres » : la preuve était relevée PAR MESSAGE, donc une levée n'emportait
+   * que son message. Elle est maintenant relevée UNE fois pour la déclaration
+   * (`readerMayReadMessages` + un `findMany`), et une levée refuse tous les
+   * candidats — fail-closed, comme avant, mais sur la portée du relevé.
+   *
+   * **L'ESPÉRANCE est INCHANGÉE, et le premier jet de ce lot l'a écrite fausse**
+   * (« ~150p contre ~200p ») en comptant trois lectures d'un côté et quatre de
+   * l'autre. Le compte juste est le MÊME des deux côtés — même loi, même entrée
+   * d'écran, soit `L+E` ≈ 5 — donc avec `q = (L+E)·p` : forme unitaire, chaque
+   * message tombe indépendamment, espérance **50·q** ; forme groupée, les
+   * cinquante tombent ensemble, espérance **50·q**. Égal par construction. Seule
+   * la VARIANCE augmente, et c'est le mauvais côté ici : cinquante victimes
+   * privées d'un coup au lieu d'une.
+   *
+   * **Et aucun client ne le rattrape** — le premier jet l'affirmait aussi, et
+   * c'est faux : iOS ne se replie sur REST que dans son `catch`
+   * (`ContentCaptureService.swift`), Android `if (!isSuccess && !isFinal)`
+   * (`ContentCaptureReporter.kt`). Le rejeu est prescrit pour un ACK PERDU, pas
+   * pour une déclaration qui a abouti à zéro avis : un succès termine la
+   * tentative.
+   *
+   * D'où le réessai unique de la preuve, dont le témoin vit plus bas (§ « la
+   * preuve groupée et l'échec ») : il ramène l'espérance à 50·q², ce qui rend la
+   * forme groupée strictement meilleure au lieu d'égale avec plus de variance.
+   * Ce témoin-ci garde la PORTÉE du refus, pas l'arbitrage.
+   */
+  it('une preuve qui LÈVE refuse tous les candidats de la déclaration — fail-closed sur la portée du relevé', async () => {
     const h = harness({
       mayRead: (id) => {
         if (id === TIMED) throw new Error('mongo down');
         return true;
       },
     });
-    expect(await h.capture([TIMED, ONCE])).toEqual({ kind: 'recorded', noticedMessageIds: [ONCE] });
+    expect(await h.capture([TIMED, ONCE])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('un candidat NON annonçable ne fait pas lever la preuve des autres — il n’y entre pas', async () => {
+    // `OWN` est écarté sans aucune lecture (c'est le message de l'acteur) : il
+    // n'entre pas dans le relevé, donc il ne peut pas le faire échouer.
+    const h = harness({ mayRead: (id) => id !== OWN });
+    expect(await h.capture([OWN, TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [TIMED] });
+    expect(h.created).toHaveLength(1);
   });
 
   it('ignore un message REMIS mais jamais lu — une remise n’est pas un affichage (A5)', async () => {
@@ -1053,5 +1105,245 @@ describe('un avis écrit puis SCELLÉ paie son jeton (#23406)', () => {
       )
     ).count;
     expect(compte).toBe(1);
+  });
+});
+
+/**
+ * #23409 — UN JETON HORAIRE PRIS POUR UN MESSAGE QUI N'A RIEN ÉCRIT NE DÉPEND
+ * PLUS DU VERDICT DE SES VOISINS.
+ *
+ * Le rendu posé par #23402 est gouverné par la DÉCLARATION entière : un jeton
+ * collecté pour un message précis est jeté dès qu'un voisin a écrit, ou dès que
+ * la boucle s'arrête. Deux symptômes, et le second perd un avis.
+ *
+ * Le premier est une imprécision : en déclaration MIXTE, le jeton du no-op est
+ * collecté puis abandonné.
+ *
+ * Le second est le préjudice que #23402 invoque POUR SE JUSTIFIER, resté
+ * atteignable par le rejeu même que ce lot existe pour absorber : à seau
+ * horaire presque plein, un seul rejeu de deux messages déjà annoncés épingle
+ * le plafond — le premier no-op prend l'avant-dernier jeton, le second est
+ * refusé, la boucle `break`, et rien n'est rendu. **La capture suivante, neuve
+ * et légitime, n'écrit plus aucun avis** : la victime n'apprend pas que son
+ * contenu éphémère a été capturé (#9617).
+ */
+describe('recordContentCapture — le jeton horaire ne dépend pas du verdict des voisins (#23409)', () => {
+  const KEY = captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV });
+  const HOURLY = SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY;
+  const hourlyCount = async (h: { limiter: SocketRateLimiter }) =>
+    (await h.limiter.getRateLimitInfo(KEY, HOURLY)).count;
+
+  it("déclaration MIXTE : le jeton du no-op ne reste pas pris parce qu'un VOISIN a écrit", async () => {
+    const h = harness();
+    expect(await h.capture([TIMED], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED],
+    });
+    expect(await hourlyCount(h)).toBe(1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // `TIMED` est un rejeu pur (il passe par `tallyOnExistingNotice`, qui ne
+    // réécrit rien) ; `AFTER_READ` est neuf et écrit. L'honnête est donc DEUX
+    // jetons horaires : celui du premier avis, celui du second. Le jeton pris
+    // par le no-op de `TIMED` doit être rendu — il n'a rien écrit, et le
+    // verdict de son voisin ne le concerne pas.
+    expect(await h.capture([TIMED, AFTER_READ], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED, AFTER_READ],
+    });
+    expect(h.created).toHaveLength(2);
+    expect(await hourlyCount(h)).toBe(2);
+  });
+
+  it("ÉPINGLAGE : un rejeu à seau presque plein ne ferme pas la capture légitime SUIVANTE", async () => {
+    const h = harness();
+
+    // Deux avis écrits sous le MÊME `captureId` : le rejeu pourra les rejouer
+    // tous les deux en une déclaration.
+    expect(await h.capture([TIMED, AFTER_READ], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED, AFTER_READ],
+    });
+    expect(h.created).toHaveLength(2);
+    expect(await hourlyCount(h)).toBe(2);
+
+    // On amène le seau de l'HEURE à 29 : vingt-neuf avis légitimes dans
+    // l'heure, ce qui est le cas nominal d'un acteur bavard, pas un montage.
+    for (let i = await hourlyCount(h); i < HOURLY.maxRequests - 1; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.limiter.spend(KEY, HOURLY);
+    }
+    expect(await hourlyCount(h)).toBe(HOURLY.maxRequests - 1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // LE REJEU. Il n'écrit rien et ne diffuse rien. Le premier no-op prend le
+    // 30e jeton, le second demande le 31e : refusé. Rien de ce qu'il a pris ne
+    // doit rester pris.
+    await h.capture([TIMED, AFTER_READ], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(2);
+    expect(h.updates).toHaveLength(0);
+    expect(await hourlyCount(h)).toBe(HOURLY.maxRequests - 1);
+
+    // LA CAPTURE SUIVANTE, neuve et légitime. C'est elle que le défaut perd.
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    expect(await h.capture([SECRET], { captureId: 'shot-0000002' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [SECRET],
+    });
+    expect(h.created).toHaveLength(3);
+  });
+});
+
+/**
+ * #23409, LE REMÈDE DE FOND — LA PREUVE NE COÛTE PLUS CE QUE LA DÉCLARATION
+ * DÉCLARE.
+ *
+ * `judge` appelait la forme UNITAIRE `readerMayReadMessage` dans la boucle,
+ * alors que `readerMayReadMessages` existe et que son doc-comment dit exactement
+ * pourquoi : « Cent messages coûtent les mêmes lectures qu'un seul, au lieu de
+ * trois cents ». Avec l'entrée d'écran groupée, une déclaration coûte DEUX
+ * INTERROGATIONS, quel que soit le nombre de messages — là où cinquante
+ * messages en faisaient cent.
+ *
+ * Attention au mot : ce témoin compte les interrogations au point d'injection
+ * (`readCalls`, `entryReads`), PAS les lectures de base. En lectures, la loi
+ * vaut 4 pour un inscrit sans lien, 5 derrière un lien de partage et 2 à 3 pour
+ * un invité anonyme (figées par `messageReadAccess.batch.test.ts`) — donc ~5
+ * pour la déclaration entière, contre ~250 avant. Le premier jet de ce lot
+ * écrivait « deux lectures », ce qui confondait les deux unités.
+ *
+ * C'est ce coût qui faisait de ce chemin le plus cher de la famille des budgets
+ * (~4 800 lectures par minute contre ~240 et ~360 pour ses aînés), donc la
+ * raison d'être de l'arithmétique de rendu construite autour.
+ *
+ * Le témoin porte sur l'INVARIANCE, pas sur un chiffre : un chiffre de lectures
+ * dérive au premier `select` ajouté, l'invariance est la propriété.
+ */
+describe('recordContentCapture — la preuve est relevée UNE fois, quel que soit le nombre de messages (#23409)', () => {
+  const flames = (count: number) =>
+    Array.from({ length: count }, (_, i) => flame(`66${String(i).padStart(22, '0')}`));
+
+  it('cinquante messages déclarés ⇒ UNE interrogation de la loi de lecture, UNE de l’entrée d’écran', async () => {
+    const messages = flames(50);
+    const h = harness({ messages, entries: messages.map((m) => entry(m.id)) });
+
+    await h.capture(messages.map((m) => m.id));
+
+    expect(h.readCalls).toHaveLength(1);
+    expect(h.entryReads).toEqual([50]);
+  });
+
+  /**
+   * Celui-ci NE PEUT PAS TOMBER, et c'est écrit pour qu'on ne le compte pas
+   * comme une garde : à un seul candidat, la forme groupée et la forme unitaire
+   * rendent le même nombre de lectures. C'est la règle du dépôt — « un témoin de
+   * RANG s'écrit sur un rang AUTRE que le premier » — appliquée à un CARDINAL.
+   * Il vaut comme l'autre moitié de l'invariance, pas comme sa preuve ; c'est le
+   * témoin des cinquante qui rougit sous la mutation (mesuré).
+   */
+  it('un seul message déclaré coûte la MÊME chose que cinquante — c’est l’invariance qui est la propriété', async () => {
+    const un = flames(1);
+    const h = harness({ messages: un, entries: un.map((m) => entry(m.id)) });
+
+    await h.capture(un.map((m) => m.id));
+
+    expect(h.readCalls).toHaveLength(1);
+    expect(h.entryReads).toEqual([1]);
+  });
+
+  it('la loi est interrogée pour les CANDIDATS, jamais pour ce qu’un filtre sans lecture a déjà écarté', async () => {
+    const messages = [...flames(3), message({ id: OWN, senderId: ACTOR, effectFlags: EPHEMERAL, ephemeralDuration: 60 }), message({ id: PLAIN })];
+    const h = harness({ messages, entries: messages.map((m) => entry(m.id)) });
+
+    await h.capture(messages.map((m) => m.id));
+
+    // `OWN` (le message de l'acteur) et `PLAIN` (un contenu ordinaire) sont
+    // écartés sans aucune lecture : ils n'entrent pas dans la borne du `in`.
+    expect(h.readCalls).toHaveLength(1);
+    expect((h.readCalls[0] as { messages: readonly { id: string }[] }).messages.map((m) => m.id)).toEqual(
+      flames(3).map((m) => m.id),
+    );
+    expect(h.entryReads).toEqual([3]);
+  });
+});
+
+/**
+ * #23409, APRÈS DEUX PASSAGES D'AUDIT — ce que la preuve GROUPÉE doit à l'échec.
+ *
+ * Trois verdicts se sont succédé, et les deux premiers étaient faux parce
+ * qu'ils s'arrêtaient à la couche d'ENVOI :
+ *
+ * 1. « la perte est MOINDRE en espérance (~150p contre ~200p) » — FAUX. Le
+ *    compte de lectures est le MÊME des deux côtés, donc l'espérance est
+ *    IDENTIQUE : 50·q dans les deux régimes. Seule la variance augmente.
+ * 2. « aucun client ne rattrape, donc j'ajoute un réessai serveur » — FAUX
+ *    aussi, et c'est le second audit qui l'a mesuré. Il est vrai qu'iOS ne se
+ *    replie sur REST que dans son `catch` et Android seulement sur un échec —
+ *    mais `sendContentCapture` n'a qu'UN appelant de production, et c'est une
+ *    FILE dont la règle (`ContentCaptureDispatchOutcome.of`, miroir exact entre
+ *    Swift et Kotlin) rejoue un SUCCÈS dont la liste est incomplète, deux fois
+ *    (`unnoticedRetries`), avec recul exponentiel, en survivant au relancement.
+ *    Son doc-comment nomme le cas : « un message JUGÉ mais non annoncé ».
+ * 3. Donc **pas de réessai serveur** : il était immédiat, sans recul, donc son
+ *    « 50·q² » supposait une indépendance que l'absence de délai rend fausse
+ *    (P(2e | 1er) proche de 1 pour les pannes qui comptent), et il doublait les
+ *    lectures du chemin d'échec pour rien. La file cliente fait mieux.
+ *
+ * Ce que le SERVEUR garantit, et que ces témoins gardent : une tentative, un
+ * refus fail-closed, aucun avis écrit — et un défaut du CODE qui remonte au
+ * lieu de se déguiser en « rien à annoncer ».
+ */
+describe('recordContentCapture — la preuve groupée et l’échec (#23409, après audit)', () => {
+  it('une preuve qui lève est tentée UNE fois : le serveur ne réessaie pas, la file cliente le fait', async () => {
+    const h = harness({
+      mayRead: () => {
+        throw new Error('mongo down');
+      },
+    });
+
+    expect(await h.capture([TIMED, AFTER_READ])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
+    expect(h.created).toHaveLength(0);
+    // `readCalls` compte les TENTATIVES de relevé, une par `readEvidenceOnce`.
+    // Un compteur par MESSAGE ne dirait pas la même chose dès qu'une
+    // déclaration en porte plus d'un — c'est ce que les deux témoins du
+    // réessai retiré confondaient, et ils ne tenaient que parce qu'ils
+    // déclaraient un seul message.
+    expect(h.readCalls).toHaveLength(1);
+  });
+
+  /**
+   * LE TÉMOIN QUI AURAIT ATTRAPÉ LE DÉFAUT DE CE LOT.
+   *
+   * Deux doubles de test restés au contrat unitaire rendaient `readable.has is
+   * not a function` ; le `catch` l'avalait, la preuve sortait vide, et les DEUX
+   * transports rendaient un ack VERT à zéro avis. Quatre témoins de bout en
+   * bout sont tombés — mais seulement parce qu'ils assertaient la LISTE. Rien
+   * n'interdisait à un défaut du langage de se présenter comme « rien à
+   * annoncer », le pire déguisement possible sur ce chemin.
+   */
+  it('un défaut du CODE remonte au lieu de se déguiser en « rien à annoncer »', async () => {
+    const h = harness({
+      mayRead: () => {
+        throw new TypeError('readable.has is not a function');
+      },
+    });
+
+    await expect(h.capture([TIMED])).rejects.toThrow(TypeError);
+    expect(h.created).toHaveLength(0);
+  });
+
+  // Le nom dit `SyntaxError` parce que c'est ce que ce témoin EXERCE : il ne
+  // prouve ni que `ReferenceError` remonte, ni que `RangeError` est absorbé.
+  it('un `SyntaxError` reste absorbé : la garde ne nomme que les défauts du CODE', async () => {
+    // `SyntaxError` est canoniquement celle de `JSON.parse`, donc celle de la
+    // DONNÉE : la nommer inverserait l'intention de la garde.
+    const h = harness({
+      mayRead: () => {
+        throw new SyntaxError('Unexpected token < in JSON at position 0');
+      },
+    });
+
+    expect(await h.capture([TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
+    expect(h.created).toHaveLength(0);
   });
 });
