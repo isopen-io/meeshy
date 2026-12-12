@@ -62,6 +62,19 @@ struct StickerFlatShelfTests {
         #expect(StickerFlatChip.resolved(nil, opening: .normal, among: [.normal, .duo]) == .normal)
     }
 
+    @Test("une puce choisie qui QUITTE l'offre est oubliée : la rendre ne ramène pas la vue dessus (#23326)")
+    func keptForgetsAChipThatLeaves() {
+        #expect(StickerFlatChip.kept(.favorites, before: [.favorites, .recents], after: [.recents]) == nil)
+        #expect(StickerFlatChip.kept(.recents, before: [.favorites, .recents], after: [.recents]) == .recents)
+        #expect(StickerFlatChip.kept(nil, before: [.favorites], after: []) == nil)
+    }
+
+    @Test("une puce choisie pas encore servie reste retenue : Suggérés attend le catalogue (#23097)")
+    func keptHoldsAChipNotYetServed() {
+        #expect(StickerFlatChip.kept(.suggested, before: [.recents], after: [.recents]) == .suggested)
+        #expect(StickerFlatChip.kept(.suggested, before: [.recents], after: [.suggested, .recents]) == .suggested)
+    }
+
     @Test("chaque puce de type montre les éléments de son type")
     func chipKinds() {
         #expect(StickerFlatChip.normal.kind == .normal)
