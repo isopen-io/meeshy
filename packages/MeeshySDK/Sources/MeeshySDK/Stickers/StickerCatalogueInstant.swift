@@ -175,21 +175,25 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
     /// L'empreinte du SVG relevé.
     public let source: String
     public let lines: [StickerCatalogueInstantLine]
+    /// Le cadran, si le dessin montre l'heure par des aiguilles (#23606).
+    public let clock: StickerCatalogueInstantClock?
 
     enum CodingKeys: String, CodingKey {
         case source = "src"
-        case lines
+        case lines, clock
     }
 
-    /// Les emplacements du dessin, dans l'ordre. Les volets d'une même valeur
-    /// se rejoignent par leur séparateur.
+    /// Les emplacements du dessin, dans l'ordre, le cadran en dernier. Les
+    /// volets d'une même valeur se rejoignent par leur séparateur.
     public var slots: [StickerCatalogueInstantSlot] {
-        lines.reduce(into: [StickerCatalogueInstantSlot]()) { slots, line in
+        let written = lines.reduce(into: [StickerCatalogueInstantSlot]()) { slots, line in
             guard let slot = line.slot, !slots.contains(where: { $0.slot == slot }) else { return }
             let parts = lines.filter { $0.slot == slot }
             let text = line.part.map { parts.map(\.text).joined(separator: $0.separator) } ?? line.text
             slots.append(StickerCatalogueInstantSlot(slot: slot, datum: line.datum, text: text))
         }
+        guard let clock, !written.contains(where: { $0.slot == clock.slot }) else { return written }
+        return written + [StickerCatalogueInstantSlot(slot: clock.slot, datum: StickerInstantData.heure.rawValue, text: clock.text)]
     }
 
     /// Un message à réécrire par-dessus le film sans donnée : il porte une ligne, ou il est parti en direct.

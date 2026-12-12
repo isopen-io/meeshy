@@ -9,7 +9,8 @@ import MeeshySDK
 /// mesurée, dans la police, la graisse, l'interlettrage, la peinture et la
 /// transformation du dessin. Une valeur plus longue rétrécit, puis se coupe.
 /// Parti EN DIRECT (`live`), l'emplacement de l'heure avance tant que le
-/// sticker est à l'écran, à l'heure du fuseau de l'expéditeur.
+/// sticker est à l'écran, à l'heure du fuseau de l'expéditeur. Sur un cadran
+/// (#23606), ce sont les aiguilles qui tournent jusqu'à l'heure de l'emplacement.
 public struct StickerCatalogueInstantText: View {
 
     let instant: StickerCatalogueInstant
@@ -32,15 +33,23 @@ public struct StickerCatalogueInstantText: View {
     public var body: some View {
         if let live {
             TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: 60)) { context in
-                canvas(instant.shownSlots(slots, liveText: StickerVivantTick.text(at: context.date, timeZoneID: live.timeZoneID)))
+                canvas(instant.shownSlots(slots, liveText: liveText(at: context.date, live: live)))
             }
         } else {
             canvas(slots)
         }
     }
 
+    /// L'heure qui court : dans le cycle du lecteur quand elle s'écrit, sur 24 heures quand des aiguilles la posent.
+    private func liveText(at date: Date, live: StickerLive) -> String {
+        instant.clock == nil
+            ? StickerVivantTick.text(at: date, timeZoneID: live.timeZoneID)
+            : StickerVivantTick.dialText(at: date, timeZoneID: live.timeZoneID)
+    }
+
     private func canvas(_ shown: [String: String]) -> some View {
         let written = StickerCatalogueInstantInk.lines(of: instant, faces: faces, slots: shown)
+        let clock = StickerCatalogueInstantHands.of(instant, slots: shown)
         return Canvas { context, _ in
             let k = side / max(box, 1)
             context.scaleBy(x: k, y: k)
@@ -48,6 +57,10 @@ public struct StickerCatalogueInstantText: View {
                 var local = context
                 local.concatenate(line.transform)
                 line.layers.forEach { Self.paint(line.path, $0, in: local) }
+            }
+            if let clock {
+                for hand in clock.hands { hand.layers.forEach { Self.paint(hand.path, $0, in: context) } }
+                if let cap = clock.cap, let fill = Self.ink(cap.fill) { context.fill(cap.path, with: .color(fill)) }
             }
         }
         .frame(width: side, height: side)

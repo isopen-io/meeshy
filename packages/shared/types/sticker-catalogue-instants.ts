@@ -64,12 +64,42 @@ export type CatalogueInstantLine = {
 
 export type CatalogueInstantFont = { readonly file: string; readonly weight: number | null };
 
+/** Une aiguille d'un cadran, telle que le dessin la peint : un polygone dans le repère du dessin. */
+export type CatalogueInstantHand = {
+  readonly unit: 'heure' | 'minute';
+  /** L'angle où le dessin la pose, en degrés, dans le sens des aiguilles depuis midi. */
+  readonly angle: number;
+  readonly points: readonly (readonly [number, number])[];
+  readonly layers: readonly CatalogueInstantLayer[];
+  /** L'empreinte de son tracé : ce que le film sans donnée retire. */
+  readonly pd: string;
+};
+
+/**
+ * UN CADRAN À AIGUILLES (#23606) : l'heure n'y est pas écrite, elle y est
+ * DESSINÉE. Le film sans donnée retire les aiguilles ; le client les repeint,
+ * tournées autour du pivot jusqu'à l'heure de l'emplacement, puis le cache du
+ * pivot par-dessus.
+ */
+export type CatalogueInstantClock = {
+  readonly slot: string;
+  /** L'heure que le dessin montre (« 18:42 ») : la valeur par défaut de l'emplacement. */
+  readonly text: string;
+  readonly cx: number;
+  readonly cy: number;
+  readonly hands: readonly CatalogueInstantHand[];
+  /** Le cache du pivot, repeint par-dessus les aiguilles ; `null` sans cache. */
+  readonly cap: { readonly r: number; readonly fill: string } | null;
+};
+
 export type CatalogueInstant = {
   /** L'empreinte du SVG relevé : un dessin changé depuis le relevé se relève. */
   readonly src: string;
   /** Les classes animées qui portent une donnée : figées dans le film, pour que le texte réécrit ne décroche pas de son support. */
   readonly freeze: readonly string[];
   readonly lines: readonly CatalogueInstantLine[];
+  /** Le cadran, si le dessin montre l'heure par des aiguilles. Un ancien client l'ignore : sans ligne, le dessin n'est pas un Instant pour lui. */
+  readonly clock?: CatalogueInstantClock;
 };
 
 /**
@@ -108,14 +138,46 @@ export type CatalogueInstantIndex = {
   readonly scales?: Readonly<Record<string, CatalogueInstantScale>>;
 };
 
-/** Les emplacements d'un dessin, dans l'ordre, chacun avec sa donnée et sa valeur par défaut. */
+/** Les emplacements d'un dessin, dans l'ordre, chacun avec sa donnée et sa valeur par défaut ; le cadran en dernier. */
 export function catalogueInstantSlots(instant: CatalogueInstant): readonly { readonly slot: string; readonly datum: string; readonly text: string }[] {
-  return instant.lines.reduce<readonly { readonly slot: string; readonly datum: string; readonly text: string }[]>((slots, line) => {
+  const written = instant.lines.reduce<readonly { readonly slot: string; readonly datum: string; readonly text: string }[]>((slots, line) => {
     if (line.slot === null || slots.some((s) => s.slot === line.slot)) return slots;
     const parts = instant.lines.filter((l) => l.slot === line.slot);
     const text = line.part === null ? line.text : parts.map((p) => p.text).join(line.part.separator);
     return [...slots, { slot: line.slot, datum: line.datum, text }];
   }, []);
+  const clock = instant.clock;
+  return clock === undefined || written.some((s) => s.slot === clock.slot) ? written : [...written, { slot: clock.slot, datum: 'heure', text: clock.text }];
+}
+
+/**
+ * L'heure qu'une valeur saisie écrit, en heures et minutes : « 19:53 »,
+ * « 7h15 », « 19 h 53 », « 20 h ». `null` pour ce qui n'est pas une heure.
+ */
+export function catalogueInstantClockTime(value: string): { readonly hours: number; readonly minutes: number } | null {
+  const found = /^\s*(\d{1,2})\s*(?:[:h.]\s*(\d{2})?)\s*$/iu.exec(value);
+  if (found === null) return null;
+  const hours = Number(found[1]);
+  const minutes = found[2] === undefined ? 0 : Number(found[2]);
+  return hours < 24 && minutes < 60 ? { hours, minutes } : null;
+}
+
+/** L'angle d'une aiguille à cette heure, en degrés dans le sens des aiguilles depuis midi. */
+export function catalogueInstantHandAngle(unit: CatalogueInstantHand['unit'], time: { readonly hours: number; readonly minutes: number }): number {
+  return unit === 'minute' ? time.minutes * 6 : ((time.hours % 12) + time.minutes / 60) * 30;
+}
+
+/**
+ * **La rotation à donner à chaque aiguille** pour qu'elle montre l'heure de
+ * l'emplacement (ou, pour un Instant parti en direct, l'heure qui court) :
+ * l'angle visé moins celui où le dessin la pose. Sans heure lisible, les
+ * aiguilles restent où le dessin les pose (rotation nulle).
+ *
+ * Miroir Swift : `StickerCatalogueInstantClock.rotations(for:)`.
+ */
+export function catalogueInstantClockRotations(clock: CatalogueInstantClock, value: string | undefined): readonly number[] {
+  const time = value === undefined ? null : catalogueInstantClockTime(value);
+  return clock.hands.map((hand) => (time === null ? 0 : catalogueInstantHandAngle(hand.unit, time) - hand.angle));
 }
 
 const clipped = (value: string, up: boolean): string => {

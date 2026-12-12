@@ -29,8 +29,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 import type { StickerCatalogueEntry } from '@meeshy/shared/types/sticker-catalogue';
+import { STICKER_INSTANT_MAX_DATA } from '@meeshy/shared/types/sticker-instant-tabs';
 import {
   STICKER_CATALOGUE_INSTANTS_VERSION,
+  STICKER_CATALOGUE_LINE_PREFIX,
+  catalogueInstantSlots,
   type CatalogueInstant,
   type CatalogueInstantIndex,
   type CatalogueInstantLayer,
@@ -38,6 +41,7 @@ import {
 } from '@meeshy/shared/types/sticker-catalogue-instants';
 
 import { pathDigest } from './catalogue-instants/blank';
+import { clockOf, type Disc, type Polygon } from './catalogue-instants/clock';
 import { scalesOf } from './catalogue-instants/scales';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
 import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
@@ -123,6 +127,56 @@ async function paintedTextPaths(page: import('@playwright/test').Page, svg: stri
   }, '[ML](-?[\\d.]+) (-?[\\d.]+)L\\1 \\2(?=[LQCZ ])');
 }
 
+/** Les polygones (`M … L … Z`) et les disques du dessin, dans le repère du dessin : de quoi trouver un cadran (#23606). */
+async function paintedShapes(page: import('@playwright/test').Page): Promise<{ readonly polygons: readonly Polygon[]; readonly discs: readonly Disc[] }> {
+  return page.evaluate(() => {
+    const root = document.querySelector('svg') as SVGSVGElement;
+    const toRoot = (root.getScreenCTM() as DOMMatrix).inverse();
+    const hex = (color: string): string | null => {
+      const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(color);
+      if (m === null || m[4] === '0') return null;
+      return `#${[m[1], m[2], m[3]].map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
+    };
+    const ancestry = (element: Element): { animated: string[]; spins: boolean; opacity: number } => {
+      const animated: string[] = [];
+      let spins = false;
+      let opacity = 1;
+      for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        opacity *= Number(style.opacity);
+        if (style.animationName === 'none') continue;
+        animated.push(...Array.from(node.classList));
+        spins ||= /spin|rot|tick|turn/.test(style.animationName);
+      }
+      return { animated, spins, opacity };
+    };
+    const at = (element: SVGGraphicsElement, x: number, y: number): [number, number] => {
+      const ctm = toRoot.multiply(element.getScreenCTM() as DOMMatrix);
+      return [ctm.a * x + ctm.c * y + ctm.e, ctm.b * x + ctm.d * y + ctm.f];
+    };
+    const polygons = Array.from(document.querySelectorAll('svg path'))
+      .filter((path) => /^M\s*-?[\d.]+[ ,]-?[\d.]+(\s*L\s*-?[\d.]+[ ,]-?[\d.]+){2,7}\s*Z$/.test((path.getAttribute('d') ?? '').trim()))
+      .map((path) => {
+        const element = path as SVGPathElement;
+        const style = getComputedStyle(element);
+        const d = element.getAttribute('d') as string;
+        const numbers = (d.match(/-?[\d.]+/g) ?? []).map(Number);
+        const points = numbers.flatMap((n, i) => (i % 2 === 0 ? [at(element, n, numbers[i + 1] as number)] : []));
+        const { animated, spins, opacity } = ancestry(element);
+        const sw = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
+        return { d, points, layer: { fill: style.fill === 'none' ? null : hex(style.fill), stroke: sw > 0 ? hex(style.stroke) : null, sw, opacity }, animated, spins };
+      });
+    const discs = Array.from(document.querySelectorAll('svg circle')).map((circle) => {
+      const element = circle as SVGCircleElement;
+      const [cx, cy] = at(element, element.cx.baseVal.value, element.cy.baseVal.value);
+      const ctm = toRoot.multiply(element.getScreenCTM() as DOMMatrix);
+      const fill = getComputedStyle(element).fill;
+      return { cx, cy, r: element.r.baseVal.value * Math.hypot(ctm.a, ctm.b), fill: fill === 'none' ? null : hex(fill) };
+    });
+    return { polygons, discs };
+  });
+}
+
 type Line = { readonly key: string; readonly reading: Reading; readonly painted: readonly Painted[] };
 
 const layerOf = (painted: Painted): CatalogueInstantLayer => ({ fill: painted.fill, stroke: painted.stroke, sw: round(painted.sw), opacity: round(painted.opacity) });
@@ -169,13 +223,32 @@ function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly 
   };
 }
 
+/**
+ * Un dessin d'heure dont aucune ligne ne porte l'heure : ses aiguilles la
+ * montrent peut-être. Le cadran prend l'emplacement suivant (#23606).
+ */
+function withClock(
+  entry: StickerCatalogueEntry,
+  svg: string,
+  written: ReturnType<typeof instantOf>,
+  shapes: { readonly polygons: readonly Polygon[]; readonly discs: readonly Disc[] },
+): ReturnType<typeof instantOf> {
+  const slots = written.instant === null ? [] : catalogueInstantSlots(written.instant);
+  if (slots.some((slot) => slot.datum === 'heure') || slots.length >= STICKER_INSTANT_MAX_DATA) return written;
+  const found = clockOf(entry.t, shapes.polygons, shapes.discs, `${STICKER_CATALOGUE_LINE_PREFIX}${slots.length + 1}`, pathDigest);
+  if (found === null) return written;
+  const base = written.instant ?? { src: filmSourceHash(svg), freeze: [], lines: [] };
+  return { ...written, instant: { ...base, freeze: [...new Set([...base.freeze, ...found.animated])].sort(), clock: found.clock } };
+}
+
 const browser = await chromium.launch(browserLaunch());
 const page = await browser.newPage();
 const items: Record<string, CatalogueInstant> = {};
 const tally = { drawings: 0, lines: 0, read: 0, instants: 0 };
 for (const entry of entries) {
   const svg = svgOf(entry.id);
-  const result = instantOf(entry, svg, await paintedTextPaths(page, svg));
+  const written = instantOf(entry, svg, await paintedTextPaths(page, svg));
+  const result = entry.d === 'heure' ? withClock(entry, svg, written, await paintedShapes(page)) : written;
   tally.drawings += 1;
   tally.lines += result.lines;
   tally.read += result.read;
