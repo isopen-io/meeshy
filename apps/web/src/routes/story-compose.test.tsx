@@ -24,6 +24,11 @@ import {
   typeText,
   unmountAll,
 } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateInterfaceLanguage();
+isolateSessionStore();
 
 /**
  * `StoryComposeScreen` (#6900) — le critère de fin (Publier inerte sans

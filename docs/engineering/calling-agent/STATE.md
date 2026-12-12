@@ -3997,6 +3997,43 @@ socket jusqu'au client.
 0. Lire la CI de la PR du cycle 119. La fusionner au vert sur sa tête si l'auto-fusion ne l'a pas fait, puis vérifier que #22438 est fermée.
 1. **#23376** (Android, P1, vie privée) : un témoin `CallViewModelLateJoinAckTest.kt`, jumeau de `CallViewModelLateInitiateAckTest.kt`. Le correctif réutilise la génération de #22195. La preuve passe par `android.yml`.
 2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393, #22400.
+
+## Cycle 120 — 2026-12-11
+
+- **Base** : `origin/dev` @ `e8ba92211`, puis `36077dd551` fusionnée dans la branche. `dev` est ROUGE sur des jobs sans lien avec les appels (`Tests · shared`, gardes `socket-event-platform-parity-gate` et `swift-socket-payload-shape-gate` ; `Tests · gateway`, tranches 1 et 2). Ce rouge est suivi en #23383 et #23396.
+- **PR #23394 du cycle 119** (#22438, web) : rouge seulement sur les jobs hérités de `dev` pendant ce cycle (`Tests · web` vert sur sa tête `a38ebbe65`). Fusionnée par le porteur à 21:50 UTC.
+- **Branche** : `claude/determined-volta-opnt41`. Elle porte le lot et ce journal.
+- **Objectif** : **#23376**. Sur Android, raccrocher ou refuser pendant l'attente de l'accusé de `call:join` ne relance plus le micro ni la connexion d'un appel quitté, et n'émet plus `call:end` en course avec `call:join`.
+- **Livré** (seulement `apps/android/feature/calls/` ; aucun événement ni aucune charge ne change) :
+  - `CallJoinFlight.kt` (nouveau) : un vol par décroché, qui porte `callId`, la génération et la fin due. Seule la première raison compte.
+  - `CallViewModel.kt` (998 lignes) :
+    - `hangUp` et `decline` passent par `endOnWire`. Tant que le `call:join` de l'appel attend son accusé, la fin devient une dette au lieu d'être émise.
+    - À l'accusé, si une dette existe, si la génération a changé ou si l'appel n'est plus actif, `settleLateJoin` ne lance ni `startIncoming`, ni l'annonce caméra, ni le mute, ni TURN. La fin due part alors une seule fois, sauf refus codé de la passerelle.
+    - `onCleared` émet les dettes en attente, pour qu'elles ne soient pas perdues.
+- **Tests** (preuve par `android.yml` seulement, sans Gradle dans le conteneur) :
+  - **Premier rouge** : run 48844155623 sur `937279b87` (branche jetable `-red`), « 1627 tests completed, 4 failed », tous dans `CallViewModelLateJoinAckTest`. Le run 48838241249 sur `0bd90279e` ne compte pas : c'était une erreur de compilation.
+  - **Premier vert** : run 48844049078 sur `de97cbe12`.
+  - **Témoins QA** : `6b101b224` (4 tests). Vert sur le lot (48852356446). Sur `dev` nu sans correctif, « 1631 tests completed, 8 failed » (48852538290).
+  - **Réserves** : rouge `48b0ee025`, run 48861647299, « 1634 tests completed, 3 failed », les trois nouveaux témoins. Vert `327f346f1`, run 48861722926 : success à l'attempt 2. L'attempt 1 avait rendu 949 échecs `MavenArtifactFetcher` (Robolectric n'avait pas pu télécharger son jar, panne réseau de la CI), aucun dans les témoins d'appel.
+  - La fusion de `dev` @ `36077dd551` ne change que `CHANGELOG.md`.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 13 mutations jouées à la main : 6 survivaient, et 5 d'entre elles sont tuées par ses témoins. M8 (`sameFlight` toujours vrai) n'a plus d'objet : la liste de vols l'a remplacée.
+  - Trois réserves, corrigées dans le lot :
+    1. la fin due était perdue si le ViewModel était détruit pendant l'attente (régression du lot) ;
+    2. la dette était écrasée par un décroché suivant ;
+    3. une seconde fin locale écrasait la raison `rejected`.
+- **Écart de parité volontaire** : Android émet la fin due sur tout échec sans code (`NO_ACK`, socket absente, accusé illisible), alors que le web ne l'émet que sur `ok` ou `NO_ACK`. Côté passerelle, un `call:end` répété est sans effet (`NOT_A_PARTICIPANT`).
+- **Hors lot** : **#23413**.
+  - Les chiens de garde (`CallWatchdogsController`, `CallReliabilityMonitor`, `CallErrorController`) émettent `call:end` sans passer par la dette.
+  - `decline()` après `accept()` laisse l'automate en Connecting, et `accept()` n'a pas de garde d'état. Avec accept → decline → accept, l'accusé du second décroché peut ouvrir le média d'un appel refusé.
+- **Ménage** : les branches distantes `claude/determined-volta-opnt41-red`, `claude/determined-volta-opnt41-red2`, `qa/23376-temoin-sans-correctif` et `qa/23376-arbre-fusionne` sont à supprimer. Le proxy refuse la suppression (403).
+- **Coût** : 3 sous-agents (APPEL, QA, relance APPEL). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. #23394 est fusionnée. Vérifier que #22438 est fermée. Fusionner la PR de ce cycle (#23418) au vert sur sa tête, en refusionnant `dev` d'abord si elle a avancé. Vérifier que #23376 est fermée.
+1. **#23413** (Android, chiens de garde et double décroché), qui prolonge ce lot.
+2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393 et #22400.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
 
 ## Cycle 121 — 2026-12-11
@@ -4044,3 +4081,53 @@ socket jusqu'au client.
 0. Après la fusion de #23418 : **#23462** (porter `CALL_GONE_CODES`, la condition `rejoined` et les témoins de `c120`). Puis fermer #23433 sans la fusionner.
 1. **#23429** (web), en coordination avec #23443 (même registre `join-flights.ts`).
 2. Le reste suit la liste du cycle 121.
+
+## Cycle 122 — 2026-12-12
+
+- **Base** : `origin/dev` @ `6e4c08260`, puis `0674c3ade` fusionnée dans la branche avant la PR. Aucun des commits de `dev` entre les deux ne touche `apps/android`. `dev-verte` rendait ROUGE au démarrage (run 48906417174 : « Tests · web » sur `LensRow`, et la passerelle tranche 3), sans lien avec les appels.
+- **Branche** : `claude/determined-volta-nvygva`. Elle contient **#23418** (#23376, branche `opnt41`), fusionnée avec `dev` sans conflit, plus le lot de ce cycle. La fusion de cette PR fait aussi passer #23418 à l'état fusionné.
+- **#23443** avait déjà été livrée par une autre session (`7bd6dbfbc`, `1c83da377`), et le journal #23463 est sur `dev`.
+- **Objectif** : **#23462** (Android). Les deux règles de `c120` sont portées sur le code de #23418.
+- **Livré** (seulement `apps/android/feature/calls/` ; aucun événement ni aucune charge ne change) :
+  - `CallJoinFlight.CALL_GONE_CODES` = `CALL_ENDED`, `CALL_NOT_FOUND`, `CALL_NOT_ACTIVE`. Tout autre code d'échec de `call:join` laisse la fin due : `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR`, `NOT_A_PARTICIPANT`, `INTERNAL`, et « Participant not found after joining », levé après `joinCall`. C'est la même règle que sur le web (`REFUS_QUI_PROUVE_LA_FIN`).
+  - `CallViewModel.rejoined(flight)` : un accusé tardif, ou `onCleared`, ne ferme jamais un appel rejoint depuis. Le cas couvre un vol plus récent du même appel encore en attente, et l'appel courant ouvert par une génération plus récente. `CallViewModel.kt` passe à 1002 lignes.
+- **Tests** (preuve par `android.yml` seulement) :
+  - Rouge `c5f4f64cf`, run 48920268013 : `1641 tests completed, 4 failed`, les 4 témoins attendus, compilation verte. Lu par l'orchestrateur.
+  - Vert `97c6dc95a`, run 48922854470 : « Android (assemble + unit tests) » success.
+  - Témoin QA `75d480430`, run 48924847923 : success. Mutante M9 (`generation >` remplacé par `!=` dans `rejoinedBy`) sur la branche jetable `qa/23462-rejoint-plus-recent`, run 48924849804 : `1642 tests completed, 1 failed`.
+- **QA** (`qa-regression`) : **favorable avec réserves**. 9 mutations : 8 tuées par les témoins du lot, M9 tuée par le témoin ajouté. Deux réserves antérieures au lot, que le lot n'aggrave pas, rejoignent **#23413** :
+  - refuser après avoir décroché laisse l'écran sur « Connexion… » (`reduceConnecting` ignore `Reject`), jusqu'au chien de garde ;
+  - `accept()` n'est pas idempotent : un double appui ouvre deux vols.
+- **Ménage** : supprimer à la main la branche `qa/23462-rejoint-plus-recent`, qui porte une mutante (le proxy refuse la suppression). La PR #23433 reste à fermer sans fusion.
+- **Agents** : 2 (APPEL, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de la PR du cycle 122, la fusionner au vert, puis vérifier que #23376 et #23462 sont fermées et que #23418 est marquée fusionnée.
+1. **#23413** (Android) : chiens de garde par la dette, refus après décroché, `accept()` idempotent.
+2. #23429 (web, si elle est encore ouverte), #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393, #22400.
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 123 — 2026-12-12
+
+- **Base** : `origin/dev` @ `e037746d2`, puis `6e76a9754` fusionnée dans la branche (`a81e2b9ae`) avant la QA. La PR du cycle 122 (#23484) est fusionnée ; #23376, #23462 et #23429 sont fermées. La PR #23433 (`c120`) a été fermée sans fusion.
+- **Branche** : `claude/determined-volta-mkxzxd`. **Objectif** : **#23413** (Android).
+- **Livré** (seulement `apps/android/feature/calls/` ; aucun événement ni aucune charge ne change) :
+  - `CallSessionHost.endOnWire(reason)`, sans implémentation par défaut : le chien de garde de connexion, le plafond de reconnexion d'un duo, `CallReliabilityMonitor` (`ConnectingStep.Fail`) et `CallErrorController` (erreur fatale) passent par la dette de `call:join` et par `CallEndReconciler`, plus par un `call:end` brut. Effet en plus : socket coupée, leur fin est rejouée à la reconnexion.
+  - `accept()` ne fait rien hors de `Ringing(isOutgoing = false)` (garde d'`answerCall` sur iOS) : un double décroché n'ouvre qu'un vol.
+  - `decline()` après décroché termine l'écran (`LocalHangUp` si l'appel reste actif après `Reject`). L'automate reste la copie de la table iOS.
+  - `CallViewModel.kt` : 1005 lignes.
+- **Tests** (preuve par `android.yml` seulement) :
+  - Rouge `2a7ac0b05`, run 48937513106 (tentative 2) : `1649 tests completed, 7 failed`, les 7 témoins de `CallViewModelLateJoinWatchdogTest`. Lu par l'orchestrateur.
+  - Vert `0c8b10f62`, run 48937491745 : success.
+  - Témoins QA `5902a613b`, sur l'arbre fusionné avec `dev`, run 48940690383 : success.
+- **QA** (`qa-regression`) : **favorable avec réserves**. 6 mutations : 4 tuées par les témoins du lot, 2 survivantes (garde d'`accept()` trop étroite ou trop large) tuées par les témoins `5902a613b` (vus verts, leur rouge est démontré par lecture seulement). Réserves suivies en **#23502** (la garde de sonnerie sortante émet encore `call:end` hors réconciliateur) et **#23503** (`decline()` après décroché envoie `rejected`, comportement antérieur).
+- **Ménage à faire à la main** : branche `claude/determined-volta-mkxzxd-rouge` (le proxy refuse la suppression).
+- **Agents** : 2 (APPEL, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de la PR du cycle 123, la fusionner au vert, puis vérifier que #23413 est fermée.
+1. **#23503** puis **#23502** (Android, petits, même fichier de témoins `CallViewModelLateJoinWatchdogTest`).
+2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
