@@ -140,7 +140,16 @@ test("aucun paquet nommé : le script refuse plutôt que d'installer le vide", (
 
 /**
  * LE CLIQUET (#23474) — la propriété ne tient que si les ÉTAPES passent par
- * ici. Une boucle `apt-get update && apt-get install` réécrite dans un
+ * ici.
+ *
+ * **IL A UN JUMEAU, ET ILS SE SONT CONTREDITS** (#23490). Celui-ci INTERDIT
+ * qu'un workflow appelle `apt-get` en direct ;
+ * `packages/shared/__tests__/ci/redis-server-installed-where-the-gateway-suite-runs.test.ts`
+ * EXIGE que `redis-server` figure sur la ligne qui l'installe — et il cherchait
+ * cette ligne par le verbe `apt-get … install`. Déplacer la ligne vers le site
+ * unique a donc rendu `Tests · shared` rouge sur une propriété parfaitement
+ * intacte. Le jumeau juge désormais la PROPRIÉTÉ et reconnaît les deux formes.
+ * Toute évolution de la forme d'appel touche les DEUX. Une boucle `apt-get update && apt-get install` réécrite dans un
  * workflow rendrait au prochain 403 d'un dépôt tiers le rouge que ce lot
  * vient de fermer, et rien ne le dirait : le site unique serait toujours là,
  * toujours vert, et sans appelant.
