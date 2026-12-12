@@ -233,3 +233,17 @@ describe('#21978 — miroirs : la garde ne cache rien à qui sait', () => {
     await app.close();
   });
 });
+
+describe('#21978 — la garde ne lit que la ligne du LECTEUR', () => {
+  it('lire les membres : la garde demande la seule ligne active du lecteur, jamais toute la communauté', async () => {
+    const app = await build(STRANGER);
+    const prisma = (app as unknown as { prisma: ReturnType<typeof buildPrisma> }).prisma;
+
+    await app.inject({ method: 'GET', url: `/communities/${PRIVATE}/members` });
+
+    const args = prisma.community.findFirst.mock.calls[0]?.[0] as { select: { members: Row } };
+    expect(args.select.members.where).toEqual({ userId: STRANGER, isActive: true });
+    expect(args.select.members.take).toBe(1);
+    await app.close();
+  });
+});

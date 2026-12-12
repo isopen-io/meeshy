@@ -146,7 +146,8 @@ const community = await fastify.prisma.community.findFirst({
         select: {
           createdBy: true,
           isPrivate: true,
-          members: { where: { isActive: true }, select: { userId: true, role: true } }
+          // #21978 — la seule ligne ACTIVE du lecteur : la garde ne charge jamais toute la communauté.
+          members: { where: activeMembershipOf(userId), select: { userId: true, role: true }, take: 1 }
         }
       });
 
@@ -154,15 +155,13 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
-      const hasAccess = community.createdBy === userId ||
-                       community.members.some(member => member.userId === userId);
-      // #19429 — la source et le pays d'une entrée ne partent qu'à qui anime ou modère la communauté.
-      const seesEntries = isCommunitySteward(community, userId);
-
       // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
-      if (!hasAccess && community.isPrivate) {
+      if (hiddenFromViewer(community, userId)) {
         return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
+
+      // #19429 — la source et le pays d'une entrée ne partent qu'à qui anime ou modère la communauté.
+      const seesEntries = isCommunitySteward(community, userId);
 
       /* istanbul ignore next -- AJV `default: '0'`/`default: '20'` on the querystring schema always fill these before the handler runs */
       const { offset = '0', limit = '20', order = 'asc' } = request.query as { offset?: string; limit?: string; order?: 'asc' | 'desc' };
