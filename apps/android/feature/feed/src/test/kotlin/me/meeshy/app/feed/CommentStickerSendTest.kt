@@ -34,7 +34,8 @@ import org.junit.Test
 /**
  * #22970 — un sticker choisi au composeur d'un commentaire part d'un geste, commentaire à lui seul (web `onSendSticker`,
  * `comment-thread.tsx`) : son image monte comme une pièce de commentaire, puis sa recette `MessageSticker` part avec elle,
- * pour que les autres clients le redessinent. Le brouillon en cours n'est pas emporté.
+ * pour que les autres clients le redessinent. Le texte en cours part AVEC lui, en un seul commentaire (#23512, comme iOS
+ * d8218f7078 et le web #23514) : le champ se vide, et le texte revient si l'envoi échoue.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommentStickerSendTest {
@@ -81,15 +82,37 @@ class CommentStickerSendTest {
         assertThat(vm.state.value.isSubmitting).isFalse()
     }
 
-    @Test fun `le brouillon en cours reste dans le champ, il ne part pas avec le sticker`() = runTest {
+    @Test fun `le texte en cours part avec le sticker, en un seul commentaire, et le champ se vide`() = runTest {
         uploads("s1")
         val vm = viewModel()
-        vm.onDraftChange("en cours")
+        vm.onDraftChange("  Trop bien  ")
 
         vm.sendSticker(png, mee)
 
-        coVerify(exactly = 1) { repository.addComment("p1", "", null, null, any(), any(), listOf("s1"), null, null, mee) }
-        assertThat(vm.state.value.draft).isEqualTo("en cours")
+        coVerify(exactly = 1) { repository.addComment("p1", "Trop bien", null, null, any(), any(), listOf("s1"), null, null, mee) }
+        assertThat(vm.state.value.draft).isEmpty()
+    }
+
+    @Test fun `le texte revient au champ quand l'envoi du sticker echoue`() = runTest {
+        uploads("s1")
+        val vm = viewModel()
+        coEvery { repository.addComment(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            NetworkResult.Failure(ApiError(message = "refus"))
+        vm.onDraftChange("Trop bien")
+
+        vm.sendSticker(png, mee)
+
+        assertThat(vm.state.value.draft).isEqualTo("Trop bien")
+    }
+
+    @Test fun `le texte revient au champ quand l'image du sticker ne monte pas`() = runTest {
+        coEvery { uploader.upload(png) } returns NetworkResult.Failure(ApiError(message = "nope"))
+        val vm = viewModel()
+        vm.onDraftChange("Trop bien")
+
+        vm.sendSticker(png, mee)
+
+        assertThat(vm.state.value.draft).isEqualTo("Trop bien")
     }
 
     @Test fun `vise une reponse, le sticker part sous son parent`() = runTest {

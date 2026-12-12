@@ -23,7 +23,7 @@ import {
 } from './call-decode';
 import { createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
-import { createJoinFlights, type JoinSettings } from './join-flights';
+import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-flights';
 import {
   adoptJoinedSession,
   callStore,
@@ -626,8 +626,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
-  const requestJoin = async (callId: string, settings: JoinSettings): Promise<ReturnType<typeof decodeAck> | null> => {
-    const ticket = joinFlights.begin(callId);
+  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus): Promise<ReturnType<typeof decodeAck> | null> => {
+    const ticket = joinFlights.begin(callId, effetDuRefus);
     const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings }));
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
@@ -642,14 +642,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
-    const ack = await requestJoin(callId, mediaSettings(stream));
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
   /** « Appeler » une conversation dont l'appel est en cours le REJOINT (#9111) — sans force-leave, qui quitterait sa propre ligne. */
   const joinLive = async (callId: string, stream: MediaStream, token: number): Promise<void> => {
-    const ack = await requestJoin(callId, mediaSettings(stream));
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== generation) return;
     update((call) => ({ ...call, callId, phase: { kind: 'connecting' } }));
     if (afterJoinAck(ack)) startHeartbeat(callId);
@@ -793,7 +793,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       return;
     }
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
-    const ack = await requestJoin(callId, mediaSettings(stream));
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
@@ -1150,7 +1150,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
        croise la participation que la passerelle est en train de créer. Ses réglages
        viennent de l'état de l'appel — la reconnexion n'a pas de flux sous la main. */
     void (async () => {
-      const ack = await requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn });
+      const ack = await requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn }, 'laisse-l-appel-vivant');
       /* Vol abandonné : le départ dû est déjà parti, et l'appel courant n'est plus celui-ci. */
       if (ack === null || read()?.callId !== callId) return;
       if (!ack.ok && ack.code === 'CALL_ENDED') finish(mapServerEndReason(ack.endReason ?? 'completed'));
