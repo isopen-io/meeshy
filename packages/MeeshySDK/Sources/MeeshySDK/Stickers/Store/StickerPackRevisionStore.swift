@@ -28,7 +28,7 @@ public protocol StickerPackRevisionStoreProviding: Sendable {
 ///
 /// `Application Support/meeshy-sticker-revisions`, hors sauvegarde : un message cite sa version des années
 /// après sa publication.
-public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
+public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding, StickerPackManifestProviding {
     public static let shared = StickerPackRevisionStore()
 
     /// Au-dessus du pire manifeste valide (13,7 Mo, #23201) : aucun manifeste que le juge admet n'est refusé
@@ -41,6 +41,16 @@ public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
     private struct Remembered {
         let revision: StickerPackRevision
         let weight: Int
+        /// L'empreinte SHA-256 des octets gardés (#23431) : ce qu'un sticker scellé cite.
+        let digest: String
+
+        init(revision: StickerPackRevision, data: Data) {
+            self.revision = revision
+            self.weight = data.count
+            self.digest = StickerAssetStore.digest(data)
+        }
+
+        var manifest: StickerPackManifest { StickerPackManifest(revision: revision, digest: digest) }
     }
 
     private let directory: URL
@@ -52,7 +62,7 @@ public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
     private var memory: [StickerPackRevisionKey: Remembered] = [:]
     private var recency: [StickerPackRevisionKey] = []
     private var memoryWeight = 0
-    private var downloads: [StickerPackRevisionKey: Task<StickerPackRevision, any Error>] = [:]
+    private var downloads: [StickerPackRevisionKey: Task<Remembered, any Error>] = [:]
 
     public init(
         directory: URL = StickerPackRevisionStore.defaultDirectory,
@@ -77,7 +87,23 @@ public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
     }
 
     public func revision(_ key: StickerPackRevisionKey) async throws -> StickerPackRevision {
-        if let kept = storedRevision(key) { return kept }
+        try await entry(key).revision
+    }
+
+    public func storedRevision(_ key: StickerPackRevisionKey) -> StickerPackRevision? {
+        storedEntry(key)?.revision
+    }
+
+    public func storedManifest(_ key: StickerPackRevisionKey) -> StickerPackManifest? {
+        storedEntry(key)?.manifest
+    }
+
+    public func manifest(_ key: StickerPackRevisionKey) async throws -> StickerPackManifest {
+        try await entry(key).manifest
+    }
+
+    private func entry(_ key: StickerPackRevisionKey) async throws -> Remembered {
+        if let kept = storedEntry(key) { return kept }
         if let running = downloads[key] { return try await running.value }
         let download = Task { try await self.download(key) }
         downloads[key] = download
@@ -85,22 +111,24 @@ public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
         return try await download.value
     }
 
-    public func storedRevision(_ key: StickerPackRevisionKey) -> StickerPackRevision? {
+    private func storedEntry(_ key: StickerPackRevisionKey) -> Remembered? {
         if let kept = memory[key] {
             remember(kept, as: key)
-            return kept.revision
+            return kept
         }
         let file = location(of: key)
         if let data = try? Data(contentsOf: file) {
             if let revision = Self.judge(data, as: key) {
-                remember(Remembered(revision: revision, weight: data.count), as: key)
-                return revision
+                let kept = Remembered(revision: revision, data: data)
+                remember(kept, as: key)
+                return kept
             }
             try? FileManager.default.removeItem(at: file)
         }
         guard let data = prefilled?.manifestData(key), let revision = Self.judge(data, as: key) else { return nil }
-        remember(Remembered(revision: revision, weight: data.count), as: key)
-        return revision
+        let kept = Remembered(revision: revision, data: data)
+        remember(kept, as: key)
+        return kept
     }
 
     public func hasRevision(_ key: StickerPackRevisionKey) -> Bool {
@@ -111,7 +139,7 @@ public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
     /// Les versions que la mémoire garde, de la moins récemment lue à la plus récente, et leur poids.
     var resident: (keys: [StickerPackRevisionKey], bytes: Int) { (recency, memoryWeight) }
 
-    private func download(_ key: StickerPackRevisionKey) async throws -> StickerPackRevision {
+    private func download(_ key: StickerPackRevisionKey) async throws -> Remembered {
         let endpoint = StickerPacksEndpoint.bySlugRevisionsByRev(slug: key.slug, rev: String(key.rev))
         guard let url = URL(string: endpoint.absoluteURLString(apiBaseURL: apiBaseURL())) else {
             throw StickerStoreError.unreachable
@@ -122,8 +150,9 @@ public actor StickerPackRevisionStore: StickerPackRevisionStoreProviding {
             throw StickerStoreError.corrupt
         }
         keep(response.body, as: key)
-        remember(Remembered(revision: revision, weight: response.body.count), as: key)
-        return revision
+        let kept = Remembered(revision: revision, data: response.body)
+        remember(kept, as: key)
+        return kept
     }
 
     /// Écrit un manifeste jugé, dans un dossier hors sauvegarde recréé s'il le faut. Un disque qui refuse

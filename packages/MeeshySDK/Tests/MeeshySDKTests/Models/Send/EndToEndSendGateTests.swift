@@ -11,7 +11,8 @@ struct EndToEndSendGateTests {
         relation: MessageRelation = .none,
         attachmentIds: [String]? = nil,
         location: SharedPlace? = nil,
-        sticker: MessageSticker? = nil
+        sticker: MessageSticker? = nil,
+        stickerRevision: String? = nil
     ) -> OutgoingMessage {
         OutgoingMessage(
             conversationId: ConversationID("c1"),
@@ -19,7 +20,8 @@ struct EndToEndSendGateTests {
             relation: relation,
             attachments: OutgoingAttachments(ids: attachmentIds, previews: nil),
             location: location,
-            sticker: sticker
+            sticker: sticker,
+            stickerRevision: stickerRevision
         )
     }
 
@@ -78,6 +80,57 @@ struct EndToEndSendGateTests {
 
     @Test func refusal_sticker_isContentUnsealable() {
         let outgoing = makeOutgoing(sticker: MessageSticker())
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    // MARK: - Le sticker scellé (#23431)
+
+    private static let manifestDigest = String(repeating: "ab", count: 32)
+
+    private func packSticker(emoji: String? = nil) throws -> MessageSticker {
+        let ref = try #require(PackStickerRef(pack: "mee", rev: 3, key: "instant-soleil", alt: "👋", slots: ["ville": "Dakar"]))
+        return MessageSticker(emoji: emoji, ref: .pack(ref))
+    }
+
+    @Test func refusal_packReferenceWithItsManifestDigest_andFallbackText_isSealable() throws {
+        let outgoing = makeOutgoing(content: "👋 Dakar", sticker: try packSticker(), stickerRevision: Self.manifestDigest)
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == nil)
+    }
+
+    @Test func refusal_packReferenceWithoutManifestDigest_isContentUnsealable() throws {
+        let outgoing = makeOutgoing(content: "👋 Dakar", sticker: try packSticker())
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    @Test func refusal_packReferenceWithAMalformedDigest_isContentUnsealable() throws {
+        let outgoing = makeOutgoing(content: "👋", sticker: try packSticker(), stickerRevision: Self.manifestDigest.uppercased())
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    @Test func refusal_sealedStickerWithoutFallbackText_isContentUnsealable() throws {
+        let outgoing = makeOutgoing(content: "  ", sticker: try packSticker(), stickerRevision: Self.manifestDigest)
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    @Test func refusal_packReferenceBesideALegacyEmoji_isContentUnsealable() throws {
+        let outgoing = makeOutgoing(content: "👋", sticker: try packSticker(emoji: "👋"), stickerRevision: Self.manifestDigest)
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    @Test func refusal_emojiReference_isSealable_withoutDigest() {
+        #expect(EndToEndSendGate.refusal(for: makeOutgoing(content: "😀", sticker: .emoji("😀")), isDirect: true, peerUserId: "peer") == nil)
+        let withDigest = makeOutgoing(content: "😀", sticker: .emoji("😀"), stickerRevision: Self.manifestDigest)
+        #expect(EndToEndSendGate.refusal(for: withDigest, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    @Test func refusal_userReference_staysContentUnsealable_untilIssue10789() throws {
+        let ref = try #require(UserStickerRef(id: String(repeating: "b2", count: 16), alt: "🐱"))
+        let outgoing = makeOutgoing(content: "🐱", sticker: .byReference(.user(ref)))
+        #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
+    }
+
+    @Test func refusal_aDigestWithoutSticker_isContentUnsealable() {
+        let outgoing = makeOutgoing(stickerRevision: Self.manifestDigest)
         #expect(EndToEndSendGate.refusal(for: outgoing, isDirect: true, peerUserId: "peer") == .contentUnsealable)
     }
 

@@ -76,6 +76,10 @@ struct EndToEndSendSealer {
     func sealRefusal(for outgoing: OutgoingMessage) -> EndToEndSendRefusal? {
         if servedWithoutEndToEnd { return .servedWithoutEndToEnd }
         if let refusal = EndToEndSendGate.refusal(for: outgoing, isDirect: isDirect, peerUserId: peerUserId) { return refusal }
+        // Second verrou du sticker scellé (#23431) : la loi du contenu chiffré le garderait-elle tel quel ?
+        if let ref = outgoing.sticker?.ref, !E2EEContent.isSealable(ref, revision: outgoing.stickerRevision) {
+            return .contentUnsealable
+        }
         return senderUserId.isEmpty ? .recipientUnsealable : nil
     }
 
@@ -91,10 +95,13 @@ struct EndToEndSendSealer {
 
     /// Ce que libsignal chiffre : le texte, sa langue, le message cité, et la
     /// conversation et l'identifiant client qui lient le chiffré à sa place.
+    /// Un sticker scellé (#23431) y met sa référence et, pour un pack,
+    /// l'empreinte du manifeste cité ; le texte est alors son repli.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
         E2EEContent(
             text: outgoing.text, language: context.language, replyTo: outgoing.relation.replyToId,
-            conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt
+            conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
+            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision
         )
     }
 

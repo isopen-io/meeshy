@@ -12,8 +12,9 @@ final class StickerSendRouteTests: XCTestCase {
         XCTAssertEqual(StickerSendRoute.route(for: sticker, endToEnd: false), .reference(sticker))
     }
 
-    func test_route_emojiWithReference_inEndToEnd_keepsThePicturePath() {
-        XCTAssertEqual(StickerSendRoute.route(for: .emoji("👋"), endToEnd: true), .picture)
+    func test_route_emojiWithReference_inEndToEnd_travelsSealed_neverInClear() throws {
+        let ref = try XCTUnwrap(MessageSticker.emoji("👋").ref)
+        XCTAssertEqual(StickerSendRoute.route(for: .emoji("👋"), endToEnd: true), .sealed(ref))
     }
 
     func test_route_templateDescriptor_keepsThePicturePath() {
@@ -49,8 +50,14 @@ final class StickerSendRouteTests: XCTestCase {
         XCTAssertEqual(StickerSendRoute.route(for: sticker, endToEnd: false), .reference(sticker))
     }
 
-    func test_route_packReference_inEndToEnd_neverTravelsInClear() throws {
-        XCTAssertEqual(StickerSendRoute.route(for: try packSticker(), endToEnd: true), .picture)
+    func test_route_packReference_inEndToEnd_travelsSealed_neverInClear() throws {
+        let sticker = try packSticker()
+        XCTAssertEqual(StickerSendRoute.route(for: sticker, endToEnd: true), .sealed(try XCTUnwrap(sticker.ref)))
+    }
+
+    func test_route_userReference_inEndToEnd_keepsThePicturePath_untilIssue10789() throws {
+        let sticker = MessageSticker.byReference(.user(try XCTUnwrap(UserStickerRef(id: String(repeating: "b2", count: 16), alt: "🐱"))))
+        XCTAssertEqual(StickerSendRoute.route(for: sticker, endToEnd: true), .picture)
     }
 
     func test_route_packReference_withALegacyEmoji_keepsThePicturePath() throws {
