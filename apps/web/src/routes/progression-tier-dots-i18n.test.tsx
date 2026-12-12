@@ -7,6 +7,9 @@ import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { TierDots } from './progression-parts';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LES PASTILLES DE PALIER PARLENT LA LANGUE DU LECTEUR (iter-78w) — le nom

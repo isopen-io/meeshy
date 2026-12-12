@@ -14,6 +14,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { Bubble } from './bubble';
 import { FocalRow } from './focal-row';
 import { ThreadHeader } from './thread-header';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **DANS LE FIL, L'IDENTITÉ D'UN EXPÉDITEUR OUVRE SA STORY OU SON PROFIL**

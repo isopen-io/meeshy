@@ -417,6 +417,16 @@ jobs:
           # n'y ont droit à aucune ligne.
           node scripts/check-test-global-restoration.mjs --self-test
           node scripts/check-test-global-restoration.mjs
+          # Le TROISIÈME volet de la même famille (#23488) : les singletons de
+          # MODULE, que ni le cliquet des prototypes ni celui des globals ne
+          # peut voir. `document.documentElement.lang` vit à profondeur DEUX,
+          # donc sous la racine que le second lit ; `sessionStore` n'est ni un
+          # prototype ni un global. Les deux ont fait rougir `dev` dans la même
+          # nuit (#23475, #23487 puis #23493), et la session est la plus chère
+          # des deux : `appQueryClient` vide TOUT le cache à chaque changement
+          # d'identité, donc une session laissée posée est un état permanent.
+          node scripts/check-test-singleton-restoration.mjs --self-test
+          node scripts/check-test-singleton-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
