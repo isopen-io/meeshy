@@ -200,11 +200,38 @@ export async function handleAgentResponse(deps: AgentResponseBridgeDeps, respons
     // RÉPONSE ENTIÈRE de l'agent, texte compris, et personne ne la
     // redemanderait. On rejoue donc une fois SANS l'illustration : l'agent
     // parle, dégradé, plutôt que de se taire.
-    let result = await deps.messagingService.handleMessage(messageRequest, senderParticipant.id);
-    if ((!result.success || !result.data) && attachmentIds && response.content) {
-      logger.warn(`[Agent] envoi refusé avec illustration — rejeu sans elle, conv=${response.conversationId}`, { reason: result.error });
-      const { attachmentIds: _dropped, ...withoutIllustration } = messageRequest;
-      result = await deps.messagingService.handleMessage(withoutIllustration, senderParticipant.id);
+    //
+    // #22270 — la CITATION est le second champ que l'agent peut se tromper à
+    // produire, et il l'a fait : mesuré en production le 2026-12-06, un
+    // `replyToId` égal à un NOM (« anike yasmine ») faisait lever le
+    // connecteur Mongo, et la réponse entière était perdue. La forme est
+    // désormais refusée proprement en amont (`admitAttachmentReply`), ce qui
+    // change l'exception en refus motivé et ne change rien au fait que
+    // l'agent SE TAISAIT. Même décision, donc, et UN seul mécanisme : valider
+    // la forme ici ne couvrirait que l'identifiant malformé, pendant qu'une
+    // citation supprimée, portée par une autre conversation ou interdite
+    // (avis de capture) perdrait encore la réponse. Le rejeu couvre les
+    // quatre.
+    //
+    // L'ordre est celui du moins coûteux d'abord — perdre l'image avant de
+    // perdre le fil de la conversation — et les pertes se CUMULENT : un rejeu
+    // qui échoue encore n'a pas prouvé que ce qu'il venait de retirer était
+    // innocent. Aucun seau de débit n'est en jeu (le pont appelle le service,
+    // pas le handler socket), et un envoi refusé n'écrit rien : le coût d'un
+    // rejeu est en lectures, borné à deux par réponse.
+    const degradations: ReadonlyArray<{ readonly perdu: string; readonly sans: (request: AgentMessageRequest) => AgentMessageRequest }> = [
+      ...(attachmentIds ? [{ perdu: 'illustration', sans: ({ attachmentIds: _dropped, ...rest }: AgentMessageRequest) => rest }] : []),
+      ...(messageRequest.replyToId ? [{ perdu: 'citation', sans: ({ replyToId: _dropped, ...rest }: AgentMessageRequest) => rest }] : []),
+    ];
+
+    let request = messageRequest;
+    let result = await deps.messagingService.handleMessage(request, senderParticipant.id);
+    for (const { perdu, sans } of degradations) {
+      // Sans texte, la dégradation ne laisserait RIEN à dire : mieux vaut se taire.
+      if ((result.success && result.data) || !response.content) break;
+      logger.warn(`[Agent] envoi refusé — rejeu sans ${perdu}, conv=${response.conversationId}`, { reason: result.error });
+      request = sans(request);
+      result = await deps.messagingService.handleMessage(request, senderParticipant.id);
     }
     if (!result.success || !result.data) {
       logger.error(`[Agent] handleMessage failed — conv=${response.conversationId}`, result.error);
