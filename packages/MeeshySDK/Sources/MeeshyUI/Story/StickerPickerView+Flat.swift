@@ -48,14 +48,14 @@ extension StickerPickerView {
     }
 
     var offeredChips: [StickerFlatChip] {
-        let kinds = Set(shelfItems.map(\.kind))
+        let kinds = Set(shelfItems.compactMap(\.chip.kind))
             .union(thirdPartyPacks.isEmpty ? [] : [.normal])
             .union(StickerFlatChip.families(of: .normal, offered: offeredTabs).isEmpty ? [] : [.normal])
             .union(StickerFlatChip.families(of: .instant, offered: offeredTabs).isEmpty ? [] : [.instant])
             .union(hasComplements ? [.duo] : [])
         return StickerFlatChip.offered(suggested: !(flatHost?.suggested.isEmpty ?? true),
                                        favorites: !drawn(usage.favorites).isEmpty, recents: !drawn(usage.recents).isEmpty,
-                                       kinds: kinds, gif: gifShelf != nil)
+                                       kinds: kinds, vivant: shelfItems.contains { $0.chip == .vivant }, gif: gifShelf != nil)
     }
 
     /// Ce que Favoris et Récents savent dessiner ICI : une puce faite d'entrées qu'aucune case ne rend serait
@@ -126,7 +126,7 @@ extension StickerPickerView {
         case .favorites: usageSections(usage.favorites, vide: .favorites)
         case .recents: usageSections(usage.recents, vide: .recents)
         case .normal: kindContent(.normal, chip: chip)
-        case .instant: instantsPage
+        case .instant, .vivant: instantsPage(chip)
         case .duo:
             complementSection
             kindContent(.duo, chip: chip)
@@ -139,7 +139,7 @@ extension StickerPickerView {
     /// packs de tiers et les constructions de la puce.
     @ViewBuilder
     private func kindContent(_ kind: StickerKind, chip: StickerFlatChip) -> some View {
-        let items = StickerShelfItem.only(kind, in: shelfItems)
+        let items = StickerShelfItem.shown(by: chip, in: shelfItems)
         let categories = moods.categories(of: items)
         let wanted = category.flatMap { categories.contains($0) ? $0 : nil }
         if categories.count >= 2 {

@@ -25,7 +25,7 @@ struct StickerInstantsListingTests {
         #expect(MeeInstantCatalog.all.allSatisfy { $0.slots.count <= StickerInstantOffer.maxData })
     }
 
-    @Test("les Instants de Mee, l'horloge vivante et les familles vivantes sont tous rangés ; un dessin du catalogue non")
+    @Test("les Instants de Mee, les stickers vivants et les familles vivantes se rangent par donnée ; un dessin du catalogue non")
     func everyInstantIsOffered() {
         let catalogue = [Self.entry("a", datum: "batterie"), Self.entry("b", datum: "distance"), Self.entry("c", datum: nil)]
             .map(StickerShelfItem.catalogue)
@@ -33,7 +33,7 @@ struct StickerInstantsListingTests {
         let offers = StickerInstantTabs.offers(Self.meeInstants + vivants + catalogue,
                                                families: [.text, .time, .place, .weather, .love])
         #expect(offers.count == Self.meeInstants.count + StickerVivant.allCases.count + 4)
-        #expect(StickerInstantTabs.offered(offers) == [.heure, .lieu, .meteo, .texte])
+        #expect(StickerInstantTabs.offered(offers) == StickerInstantTab.allCases)
     }
 
     @Test("la page ouvre le premier onglet servi ; ses champs, ses Instants et ses familles sont ceux de l'onglet")
@@ -48,10 +48,11 @@ struct StickerInstantsListingTests {
 
     @Test("l'onglet choisi reste ouvert ; un onglet sans Instant tombe sur le premier")
     func chosenTab() {
-        let horloge = [StickerShelfItem.vivant(.horloge)]
-        #expect(StickerInstantsListing(items: horloge, families: [.text], chosen: .heure).tab == .heure)
-        #expect(StickerInstantsListing(items: horloge, families: [.text], chosen: .lieu).tab == .heure)
-        #expect(StickerInstantsListing(items: horloge, families: [.text], chosen: .heure).fields == [.lieu, .texte])
+        let pile = [StickerShelfItem.vivant(.pile)]
+        #expect(StickerInstantsListing(items: pile, families: [.text], chosen: .niveau).tab == .niveau)
+        #expect(StickerInstantsListing(items: pile, families: [.text], chosen: .lieu).tab == .niveau)
+        #expect(StickerInstantsListing(items: pile, families: [.text], chosen: .niveau).fields == [.batterie, .appareil, .texte])
+        #expect(StickerInstantsListing(items: [.vivant(.horloge)], families: [], chosen: .heure).fields == [.lieu, .texte])
         #expect(StickerInstantsListing(items: [], families: [], chosen: .lieu).tab == nil)
     }
 }

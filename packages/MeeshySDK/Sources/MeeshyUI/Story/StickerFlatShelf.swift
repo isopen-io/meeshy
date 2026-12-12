@@ -5,7 +5,8 @@ import MeeshySDK
 
 /// **Ce que la rangée de puces de la vue Stickers propose.** Une seule rangée,
 /// plus aucune seconde barre d'onglets : les raccourcis de l'auteur (Suggérés,
-/// Favoris, Récents), puis les trois types de sticker, puis GIF.
+/// Favoris, Récents), puis les trois types de sticker, avec les stickers
+/// vivants à côté des Instants (#23432), puis GIF.
 ///
 /// « Suggérés » reste une puce, et non une section en tête de Récents : l'écran
 /// 11 de la barre la montre, et le sticker de la barre ouvre la vue SUR elle,
@@ -17,6 +18,9 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
     case recents
     case normal
     case instant
+    /// Les stickers vivants (#23432) : des Instants par construction, une
+    /// famille à part pour l'auteur, juste à côté des Instants.
+    case vivant
     case duo
     case gif
 
@@ -28,17 +32,17 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
         case .normal: .normal
         case .instant: .instant
         case .duo: .duo
-        case .suggested, .favorites, .recents, .gif: nil
+        case .suggested, .favorites, .recents, .vivant, .gif: nil
         }
     }
 
     /// Les puces servies, dans l'ordre — la règle PURE.
     public static func offered(suggested: Bool, favorites: Bool, recents: Bool,
-                               kinds: Set<StickerKind>, gif: Bool) -> [StickerFlatChip] {
+                               kinds: Set<StickerKind>, vivant: Bool = false, gif: Bool) -> [StickerFlatChip] {
         let served: [StickerFlatChip: Bool] = [
             .suggested: suggested, .favorites: favorites, .recents: recents,
-            .normal: kinds.contains(.normal), .instant: kinds.contains(.instant), .duo: kinds.contains(.duo),
-            .gif: gif,
+            .normal: kinds.contains(.normal), .instant: kinds.contains(.instant), .vivant: vivant,
+            .duo: kinds.contains(.duo), .gif: gif,
         ]
         return allCases.filter { served[$0] == true }
     }
@@ -78,7 +82,7 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
             return offered.filter { $0 == .library } + decorations
         case .instant:
             return livingFamilies.filter(offered.contains)
-        case .suggested, .favorites, .recents, .duo, .gif:
+        case .suggested, .favorites, .recents, .vivant, .duo, .gif:
             return []
         }
     }
@@ -107,6 +111,8 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
             String(localized: "sticker.flat.chip.normal", defaultValue: "Normal", bundle: .module)
         case .instant:
             String(localized: "sticker.flat.chip.instant", defaultValue: "Instant", bundle: .module)
+        case .vivant:
+            String(localized: "sticker.flat.chip.vivant", defaultValue: "Vivant", bundle: .module)
         case .duo:
             String(localized: "sticker.flat.chip.duo", defaultValue: "Duo", bundle: .module)
         case .gif:
@@ -121,6 +127,7 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
         case .recents: "clock.arrow.circlepath"
         case .normal: "face.smiling"
         case .instant: "clock.badge"
+        case .vivant: "dot.radiowaves.left.and.right"
         case .duo: "person.2.fill"
         case .gif: "play.rectangle"
         }

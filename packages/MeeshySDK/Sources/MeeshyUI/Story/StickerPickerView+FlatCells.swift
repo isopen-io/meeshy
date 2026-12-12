@@ -134,9 +134,9 @@ extension StickerPickerView {
         instantValues.meeSlots
     }
 
-    /// La vue des Instants, rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
-    var instantsPage: some View {
-        let page = StickerInstantsListing(items: StickerShelfItem.only(.instant, in: shelfItems), families: StickerFlatChip.families(of: .instant, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
+    /// La vue des Instants, ou celle des stickers vivants (#23432), rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
+    func instantsPage(_ chip: StickerFlatChip) -> some View {
+        let page = StickerInstantsListing(items: StickerShelfItem.shown(by: chip, in: shelfItems), families: StickerFlatChip.families(of: chip, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
         return StickerInstantsPage(page: page, drawsTabRow: flatHost?.instantTab == nil, onTab: { instantTab = $0 }, band: instantFieldsBand(page.fields)) { itemRows(page.items); familySections(page.families) }
     }
 

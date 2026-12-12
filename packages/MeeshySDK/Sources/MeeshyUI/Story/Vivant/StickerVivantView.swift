@@ -4,16 +4,16 @@ import MeeshySDK
 
 // MARK: - Le sticker vivant à l'écran (#23432)
 
-/// **Un sticker vivant** : un sticker Instant dont UNE donnée se met à jour
-/// par événement tant qu'il est à l'écran. La même vue sert la case du
-/// sélecteur, l'image qui part et la bulle qui la reçoit.
+/// **Un sticker vivant à l'écran** : la même vue sert la case du sélecteur,
+/// l'image qui part et la bulle qui la reçoit.
 ///
-/// L'horloge, le premier : l'événement est « une seconde passe ». Il vient de
-/// `TimelineView`, qui ne bat que pour une vue montée : une bulle qui défile
-/// hors de l'écran cesse de battre, et revient à l'heure juste. À chaque
-/// battement, seules les aiguilles se redessinent ; le cadran et ce que
-/// l'auteur a saisi restent tels quels. Avec « Réduire les animations », la
-/// trotteuse disparaît et l'événement devient « une minute passe ».
+/// Un dessin FIGÉ (calendrier, épingle, pile…) est dessiné une fois : aucun
+/// battement. Une donnée VIVANTE (l'heure des horloges) est mise à jour par
+/// l'événement « le temps passe », que `TimelineView` ne délivre qu'à une vue
+/// montée : une bulle qui défile hors de l'écran cesse de battre, et revient à
+/// l'heure juste. Le cadran bat chaque seconde et n'en redessine que les
+/// aiguilles ; les horloges numériques battent à la minute. Avec « Réduire les
+/// animations », plus de trotteuse : tout bat à la minute.
 /// `now` fige l'heure : c'est l'image qui part.
 public struct StickerVivantView: View {
     private let vivant: StickerVivant
@@ -32,26 +32,39 @@ public struct StickerVivantView: View {
 
     public var body: some View {
         ZStack {
-            face
-            if let now {
-                live(at: now)
+            if vivant.live == nil {
+                still.voiced(StickerVivantSpeech.label(vivant, values: values, live: nil))
             } else {
-                TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: tickInterval)) { context in
-                    live(at: context.date)
+                still.accessibilityHidden(true)
+                if let now {
+                    live(at: now)
+                } else {
+                    TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: tickInterval)) { context in
+                        live(at: context.date)
+                    }
                 }
             }
         }
         .frame(width: side, height: side)
     }
 
-    /// L'événement : une seconde, ou une minute quand le mouvement est réduit.
-    private var tickInterval: TimeInterval { reduceMotion ? 60 : 1 }
+    /// L'événement : chaque seconde pour la trotteuse du cadran, chaque minute sinon.
+    private var tickInterval: TimeInterval { vivant == .horloge && !reduceMotion ? 1 : 60 }
 
-    /// Ce qui ne bouge pas : redessiné seulement si ce que l'auteur a saisi change.
+    /// Ce qui ne bouge pas : un dessin figé entier, ou le cadran sans ses aiguilles.
     @ViewBuilder
-    private var face: some View {
+    private var still: some View {
         switch vivant {
-        case .horloge: StickerVivantDialFace(values: values, side: side).equatable().accessibilityHidden(true)
+        case .horloge: StickerVivantDialFace(values: values, side: side).equatable()
+        case .flip, .reveil, .neon: Color.clear
+        case .calendrier: StickerVivantCalendarArt(values: values, side: side)
+        case .billet: StickerVivantTicketArt(values: values, side: side)
+        case .epingle: StickerVivantPinArt(values: values, side: side)
+        case .polaroid: StickerVivantPolaroidArt(values: values, side: side)
+        case .meteo: StickerVivantWeatherArt(values: values, side: side)
+        case .pile: StickerVivantBatteryArt(values: values, side: side)
+        case .route: StickerVivantRoadArt(values: values, side: side)
+        case .bulle: StickerVivantBubbleArt(values: values, side: side)
         }
     }
 
@@ -64,11 +77,23 @@ public struct StickerVivantView: View {
             switch vivant {
             case .horloge:
                 StickerVivantDialHands(hands: StickerVivantClock.hands(reading), seconds: !reduceMotion, side: side)
+            case .flip: StickerVivantFlipArt(values: values, digits: digits, side: side)
+            case .reveil: StickerVivantAlarmArt(values: values, digits: digits, side: side)
+            case .neon: StickerVivantNeonArt(values: values, digits: digits, side: side)
+            case .calendrier, .billet, .epingle, .polaroid, .meteo, .pile, .route, .bulle: Color.clear
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isImage)
-        .accessibilityLabel(StickerVivantSpeech.label(vivant, values: values, live: digits.text))
+        .frame(width: side, height: side)
+        .voiced(StickerVivantSpeech.label(vivant, values: values, live: digits.text))
+    }
+}
+
+private extension View {
+    /// Le sticker est UNE image pour VoiceOver, qui dit ce qu'elle montre.
+    func voiced(_ label: String) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel(label)
     }
 }
 
@@ -82,13 +107,15 @@ enum StickerVivantTick {
     static let twelveHour = StickerVivantDigits.usesTwelveHour()
 }
 
-/// **Ce que VoiceOver dit d'un sticker vivant** : son nom, ce que l'auteur a saisi, et l'heure qu'il montre.
+/// **Ce que VoiceOver dit d'un sticker vivant** : son nom, ce qu'il écrit, et l'heure qu'il montre s'il vit.
 enum StickerVivantSpeech {
-    static func label(_ vivant: StickerVivant, values: StickerVivantValues, live: String) -> String {
+    static func label(_ vivant: StickerVivant, values: StickerVivantValues, live: String?) -> String {
         let written = vivant.written.compactMap { values($0) }
-        let clock = String(format: String(localized: "sticker.vivant.live.a11y", defaultValue: "en direct, il est %@",
-                                          bundle: .module), live)
-        return ([vivant.title] + written + [clock]).joined(separator: ", ")
+        let clock = live.map {
+            String(format: String(localized: "sticker.vivant.live.a11y", defaultValue: "en direct, il est %@",
+                                  bundle: .module), $0)
+        }
+        return ([vivant.title] + written + [clock].compactMap { $0 }).joined(separator: ", ")
     }
 }
 

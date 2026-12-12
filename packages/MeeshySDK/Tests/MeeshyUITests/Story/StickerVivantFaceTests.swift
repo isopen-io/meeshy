@@ -3,7 +3,7 @@ import Testing
 @testable import MeeshySDK
 @testable import MeeshyUI
 
-@Suite("L'horloge vivante dessine sa donnée et lit l'heure tant qu'elle est visible (#23432)")
+@Suite("Un sticker vivant dessine sa donnée — l'heure qui vit, le jour, le niveau, le ciel (#23432)")
 @MainActor
 struct StickerVivantFaceTests {
 
@@ -21,6 +21,47 @@ struct StickerVivantFaceTests {
         #expect(StickerVivantDigits.of(StickerVivantClock.Reading(hour: 7, minute: 5, second: 0), twelveHour: false).text == "07:05")
         #expect(StickerVivantDigits.usesTwelveHour(Self.newYork))
         #expect(!StickerVivantDigits.usesTwelveHour(Self.paris))
+    }
+
+    @Test("un calendrier met le numéro du jour en grand, et garde entière une date sans numéro")
+    func calendarDay() {
+        #expect(StickerVivantCalendarDay.of("11 déc. 2026") == StickerVivantCalendarDay(day: "11", rest: "déc. 2026"))
+        #expect(StickerVivantCalendarDay.of("Dec 11, 2026") == StickerVivantCalendarDay(day: "11", rest: "Dec 2026"))
+        #expect(StickerVivantCalendarDay.of("Samedi") == StickerVivantCalendarDay(day: nil, rest: "Samedi"))
+        #expect(StickerVivantCalendarDay.of("2026") == StickerVivantCalendarDay(day: nil, rest: "2026"))
+    }
+
+    @Test("une pile se remplit au premier nombre de sa valeur, borné à 0…100")
+    func batteryLevel() {
+        #expect(StickerVivantLevel.fraction("82 %") == 0.82)
+        #expect(StickerVivantLevel.fraction("%100") == 1)
+        #expect(StickerVivantLevel.fraction("250 %") == 1)
+        #expect(StickerVivantLevel.fraction("pleine") == nil)
+        #expect(StickerVivantLevel.fraction(nil) == nil)
+    }
+
+    @Test("une météo écrite choisit son ciel dans toutes les langues, et le soleil par défaut")
+    func weatherSky() {
+        #expect(StickerVivantSky.symbol("Pluie fine") == "cloud.rain.fill")
+        #expect(StickerVivantSky.symbol("Light rain") == "cloud.rain.fill")
+        #expect(StickerVivantSky.symbol("Schnee") == "cloud.snow.fill")
+        #expect(StickerVivantSky.symbol("Nuageux") == "cloud.sun.fill")
+        #expect(StickerVivantSky.symbol("Orage") == "cloud.bolt.rain.fill")
+        #expect(StickerVivantSky.symbol("Grand soleil") == "sun.max.fill")
+        #expect(StickerVivantSky.symbol(nil) == "sun.max.fill")
+    }
+
+
+    @Test("un dessin figé montre la saisie d'abord, un exemple pour chaque donnée qui manque, et rien d'autre")
+    func shownStillValues() {
+        let typed: [StickerInstantData: String] = [.lieu: "  Lyon ", .batterie: "12 %"]
+        let calendrier = StickerVivant.calendrier.shown(over: typed, at: Self.instant, locale: Self.paris)
+        #expect(Set(calendrier.keys) == [.date, .heure, .texte])
+        #expect(calendrier[.date]?.contains("2026") == true)
+        #expect(StickerVivant.epingle.shown(over: typed, at: Self.instant, locale: Self.paris)[.lieu] == "Lyon")
+        let pile = StickerVivant.pile.shown(over: typed, at: Self.instant, locale: Self.paris)
+        #expect(pile[.batterie] == "12 %")
+        #expect(pile[.appareil] == nil)
     }
 
     @Test("la case montre la saisie d'abord, un exemple pour chaque donnée saisie qui manque, jamais l'heure vivante")
@@ -53,6 +94,7 @@ struct StickerVivantFaceTests {
         #expect(label.contains("02:42"))
         #expect(StickerVivantSpeech.label(.horloge, values: StickerVivantValues(slots: [:]), live: "02:42")
                 .hasPrefix(StickerVivant.horloge.title + ", "))
+        #expect(!StickerVivantSpeech.label(.meteo, values: StickerVivantValues(slots: [:]), live: nil).contains(","))
     }
 
     @Test("l'heure vivante bat à la minute ronde")

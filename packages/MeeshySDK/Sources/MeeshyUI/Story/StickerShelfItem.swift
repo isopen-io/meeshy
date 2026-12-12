@@ -40,6 +40,23 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     public static func only(_ kind: StickerKind, in items: [StickerShelfItem]) -> [StickerShelfItem] {
         items.filter { $0.kind == kind }
     }
+
+    /// **La puce qui le montre.** Celle de son type, sauf pour un sticker
+    /// vivant : un Instant par construction, mais une famille à part pour
+    /// l'auteur, sous sa propre puce (#23432).
+    public var chip: StickerFlatChip {
+        if case .vivant = self { return .vivant }
+        switch kind {
+        case .normal: return .normal
+        case .instant: return .instant
+        case .duo: return .duo
+        }
+    }
+
+    /// Les seuls éléments qu'une puce montre, dans leur ordre.
+    public static func shown(by chip: StickerFlatChip, in items: [StickerShelfItem]) -> [StickerShelfItem] {
+        items.filter { $0.chip == chip }
+    }
 }
 
 /// **Les humeurs du catalogue, lues pour la vue à plat** : l'humeur de chaque

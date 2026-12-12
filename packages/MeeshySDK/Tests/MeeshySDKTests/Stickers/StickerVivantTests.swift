@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MeeshySDK
 
-@Suite("Un sticker vivant est un Instant dont une donnée se met à jour par événement — miroir de sticker-vivant (#23432)")
+@Suite("Les stickers vivants : des Instants par construction, dont certains font vivre une donnée — miroir de sticker-vivant (#23432)")
 struct StickerVivantTests {
 
     @Test("un sticker Instant porte au plus trois données, la vivante comprise")
@@ -11,8 +11,15 @@ struct StickerVivantTests {
         for vivant in StickerVivant.allCases {
             #expect(vivant.data.count <= StickerInstantOffer.maxData)
             #expect(Set(vivant.data).count == vivant.data.count)
-            #expect(vivant.data.contains(vivant.live))
+            #expect(!vivant.written.isEmpty)
+            if let live = vivant.live { #expect(vivant.data.contains(live)) }
         }
+    }
+
+    @Test("chaque onglet des Instants sert au moins un sticker vivant")
+    func everyTabServed() {
+        let offered = StickerInstantTabs.offered(StickerVivant.allCases.map(\.instantOffer))
+        #expect(offered == StickerInstantTab.allCases)
     }
 
     @Test("un Instant ne demande jamais plus de trois champs à la bande")
@@ -21,13 +28,14 @@ struct StickerVivantTests {
         #expect(offer.fields.count == StickerInstantOffer.maxData)
     }
 
-    @Test("le premier, l'exemple, est l'horloge : l'heure vit, le lieu et un mot se saisissent")
-    func theClock() {
-        #expect(StickerVivant.allCases == [.horloge])
-        #expect(StickerVivant.horloge.tab == .heure)
+    @Test("les quatre horloges font vivre l'heure ; les autres dessins sont figés à l'envoi")
+    func liveAreClocks() {
+        #expect(StickerVivant.allCases.filter { $0.live != nil } == [.horloge, .flip, .reveil, .neon])
         #expect(StickerVivant.horloge.live == .heure)
         #expect(StickerVivant.horloge.written == [.lieu, .texte])
         #expect(StickerVivant.horloge.instantOffer == StickerInstantOffer(tab: .heure, fields: [.lieu, .texte]))
+        #expect(StickerVivant.calendrier.live == nil)
+        #expect(StickerVivant.calendrier.written == [.date, .heure, .texte])
     }
 
     @Test("un templateId « vivant.<id> » désigne son sticker, et rien d'autre n'en désigne")
@@ -46,6 +54,14 @@ struct StickerVivantTests {
                                                 timeZoneID: "Asia/Tokyo")
         #expect(slots == ["lieu": "Tokyo", StickerVivant.timeZoneSlot: "Asia/Tokyo"])
         #expect(StickerVivant.horloge.slots(shown: [.texte: "Tard"], timeZoneID: "  ") == ["texte": "Tard"])
+    }
+
+    @Test("un dessin figé envoie ses données montrées, l'heure comprise, et jamais de fuseau")
+    func stillSendsItsData() {
+        #expect(StickerVivant.calendrier.slots(shown: [.date: "11 déc.", .heure: "18:42"], timeZoneID: "Asia/Tokyo")
+                == ["date": "11 déc.", "heure": "18:42"])
+        #expect(StickerVivant.epingle.slots(shown: [.lieu: " Lyon ", .date: "", .texte: "On y est", .batterie: "80 %"])
+                == ["lieu": "Lyon", "texte": "On y est"])
     }
 
     @Test("une valeur trop longue se coupe à la longueur que le dessin loge")
