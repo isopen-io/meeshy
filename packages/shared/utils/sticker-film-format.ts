@@ -69,6 +69,12 @@ export type StickerFilmBounds = {
   readonly maxJsonBytes: number;
   /** Le nom du seul repère admis, celui qui sépare l'entrée d'une fusion de sa boucle. */
   readonly loopMarker: string;
+  /**
+   * Un groupe peut-il porter un NOM (`nm`) ? Le catalogue nomme les groupes
+   * qu'un client réécrit (`t:<i>` pour le tracé d'un champ d'Instant, #22816) ;
+   * un créateur n'a aucun nom à donner, et son film n'en porte pas.
+   */
+  readonly groupNames?: boolean;
 };
 
 /** Le repère qui sépare l'entrée d'une fusion de sa boucle, au profil du créateur. */
@@ -433,9 +439,11 @@ const group = (value: Rec, path: string, depth: number, bounds: StickerFilmBound
   if (depth > bounds.maxDepth) return refused('too-complex', path, { found: depth, limit: bounds.maxDepth });
   const children = own(value, 'it');
   if (!Array.isArray(children)) return refused('malformed', at(path, 'it'));
+  const name = own(value, 'nm');
   return all([
     ONE_ITEM,
-    strangers(value, ['ty', 'it'], path),
+    strangers(value, bounds.groupNames === true ? ['ty', 'it', 'nm'] : ['ty', 'it'], path),
+    bounds.groupNames === true && name !== undefined && !isName(name) ? refused('malformed', at(path, 'nm')) : NOTHING,
     ...children.map((child, index) => piece(child, `${at(path, 'it')}[${index}]`, depth + 1, bounds)),
   ]);
 };

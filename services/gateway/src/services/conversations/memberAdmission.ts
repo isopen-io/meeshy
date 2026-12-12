@@ -6,6 +6,7 @@ import { announceMembershipAdmission } from '../../routes/conversations/membersh
 import { postJoinSystemMessage } from './joinSystemMessage';
 import { NEW_MEMBER_PERMISSIONS } from '../participantRights';
 import { newMemberRefusal } from './newMemberAdmission';
+import { cutClearTalkieOnEndToEndReturn } from './endToEndReturnTalkieCut';
 import { resolveConversationEntry, REJOIN_PARTICIPANT_STATE, REJOIN_WITHOUT_LINK } from './conversationEntryAdmission';
 import { commitParticipantRejoin } from './rejoinParticipantWrite';
 import { recipientLanguage } from '../../utils/recipient-language';
@@ -234,6 +235,8 @@ export async function admitConversationMember(
   if (check === 'withdrawn') return { userId, outcome: 'not-community-member' };
   if (check === 'unverifiable') return { userId, outcome: 'unavailable' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
+  // #23438 — un tête-à-tête que le serveur ne lit pas, de nouveau à deux : la voix en clair de la paire s'arrête.
+  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation, returningUserId: userId });
 
 
   // L'admission dans la ROOM d'abord — « l'une sert l'arrivant, l'autre parle

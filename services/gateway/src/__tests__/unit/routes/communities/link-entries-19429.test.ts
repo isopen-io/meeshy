@@ -287,11 +287,11 @@ describe('POST /communities/:id/join — la source et le pays de l\'entrée', ()
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
   });
 
-  it('une communauté PRIVÉE reste sur invitation, même si elle valide chaque entrée : 403, aucune demande, personne prévenu', async () => {
+  it('une communauté PRIVÉE reste sur invitation, même si elle valide chaque entrée : 404, aucune demande, personne prévenu', async () => {
     const prisma = makePrisma({ viewerRole: null, requiresJoinApproval: true, isPrivate: true });
     const app = await build(prisma);
     const res = await app.inject({ method: 'POST', url: `/communities/${COMM}/join`, payload: { acceptsPending: true } });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(prisma.communityJoinRequest.create).not.toHaveBeenCalled();
     expect(joinRequested).toEqual([]);
   });

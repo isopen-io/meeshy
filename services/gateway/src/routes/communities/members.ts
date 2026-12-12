@@ -39,7 +39,7 @@ import {
   CommunityRole
 } from './types';
 import { validatePagination } from '../../utils/pagination';
-import { activeMembershipOf } from './serialization';
+import { activeMembershipOf, COMMUNITY_NOT_FOUND, hiddenFromViewer } from './serialization';
 import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
@@ -146,7 +146,8 @@ const community = await fastify.prisma.community.findFirst({
         select: {
           createdBy: true,
           isPrivate: true,
-          members: { where: { isActive: true }, select: { userId: true, role: true } }
+          // #21978 — la seule ligne ACTIVE du lecteur : la garde ne charge jamais toute la communauté.
+          members: { where: activeMembershipOf(userId), select: { userId: true, role: true }, take: 1 }
         }
       });
 
@@ -154,14 +155,13 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
-      const hasAccess = community.createdBy === userId ||
-                       community.members.some(member => member.userId === userId);
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
       // #19429 — la source et le pays d'une entrée ne partent qu'à qui anime ou modère la communauté.
       const seesEntries = isCommunitySteward(community, userId);
-
-      if (!hasAccess && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
-      }
 
       /* istanbul ignore next -- AJV `default: '0'`/`default: '20'` on the querystring schema always fill these before the handler runs */
       const { offset = '0', limit = '20', order = 'asc' } = request.query as { offset?: string; limit?: string; order?: 'asc' | 'desc' };
@@ -314,6 +314,7 @@ const community = await fastify.prisma.community.findFirst({
         where: { id, isActive: true },
         select: {
           createdBy: true,
+          isPrivate: true,
           members: {
             where: { userId, isActive: true },
             select: { role: true }
@@ -323,6 +324,11 @@ const community = await fastify.prisma.community.findFirst({
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       // Verifier que l'utilisateur est admin (ou createur)
@@ -524,6 +530,11 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
       // Verifier que l'utilisateur est admin
       const userMember = community.members[0];
       const isAdmin = userMember && userMember.role === CommunityRole.ADMIN;
@@ -682,6 +693,11 @@ const community = await fastify.prisma.community.findFirst({
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       // Verifier que l'utilisateur est admin
