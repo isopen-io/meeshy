@@ -88,7 +88,10 @@ extension StickerShelfItem {
     nonisolated public var instantOffer: StickerInstantOffer? {
         switch self {
         case .meeInstant(let instant): instant.instantOffer
+        case .vivant(let vivant): vivant.instantOffer
+        case .live(let item): item.instantOffer
         case .catalogue(let entry): entry.instantOffer
+        case .catalogueInstant(let entry, let instant): instant.instantOffer(datum: entry.instantDatum)
         case .mee, .pack, .library: nil
         }
     }
@@ -130,16 +133,6 @@ nonisolated public struct StickerInstantsListing: Equatable, Sendable {
     }
 }
 
-extension StickerInstantPlate {
-    /// La plaque d'un dessin du catalogue, écrite avec les valeurs de la bande ; vide pour un sticker qui
-    /// n'écrit rien. Les valeurs ne se lisent que pour un Instant.
-    @MainActor
-    static func slots(for entry: StickerCatalogueEntry, values: @autoclosure () -> StickerInstantValues) -> [String: String] {
-        guard entry.render != .mee, entry.instantOffer != nil else { return [:] }
-        return slots(writing: entry.instantDatum ?? .texte, values: values(), label: StickerInstantFieldsBand.label)
-    }
-}
-
 /// **La page d'un onglet** : sa rangée d'onglets quand l'hôte n'en dessine pas, la bande de SES champs,
 /// préremplis et modifiables, puis ses Instants, redessinés avec ces valeurs.
 struct StickerInstantsPage<Band: View, Grid: View>: View {
@@ -161,5 +154,14 @@ struct StickerInstantsPage<Band: View, Grid: View>: View {
             band
             grid()
         }
+    }
+}
+
+extension StickerCatalogueInstant {
+    /// Ce qu'attend un dessin du catalogue qui écrit sa donnée : l'onglet de sa
+    /// donnée principale, et les champs de ses emplacements (#23591).
+    nonisolated public func instantOffer(datum: StickerInstantData?) -> StickerInstantOffer {
+        let fields = slots.compactMap { StickerInstantData(rawValue: $0.datum) }
+        return StickerInstantOffer(tab: (datum ?? fields.first ?? .texte).instantTab, fields: fields)
     }
 }

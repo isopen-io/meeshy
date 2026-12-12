@@ -109,19 +109,31 @@ final class ComposerStickerCatalogue: ObservableObject {
     @Published private(set) var source: StickerCatalogueSource?
     private var isReading = false
     private let read: @MainActor () async -> StickerCatalogueSource?
+    private let readInstants: @MainActor () async -> (StickerCatalogueInstantIndex, StickerFilmIndex)?
 
-    init(read: @escaping @MainActor () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() }) {
+    init(read: @escaping @MainActor () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() },
+         readInstants: @escaping @MainActor () async -> (StickerCatalogueInstantIndex, StickerFilmIndex)? = {
+             await StickerCatalogueSource.loadInstants()
+         }) {
         self.read = read
+        self.readInstants = readInstants
     }
 
-    /// Relit le catalogue. Un appel pendant une lecture en cours ne fait rien.
+    /// Relit le catalogue. Un appel pendant une lecture en cours ne fait rien. Le catalogue se sert dès qu'il
+    /// est lu ; ses Instants (#23591) s'y ajoutent ensuite, sans le faire attendre.
     func refresh() async {
         guard !isReading else { return }
         isReading = true
         let fresh = await read()
+        guard let fresh else {
+            isReading = false
+            return
+        }
+        source = fresh.servingInstants(source?.instants ?? [:])
+        let instants = await readInstants()
         isReading = false
-        guard let fresh else { return }
-        source = fresh
+        guard let (index, blankFilms) = instants else { return }
+        source = fresh.servingInstants(index, blankFilms: blankFilms)
     }
 
     /// Une classe de l'app est isolée au MainActor par défaut : sans ceci, sa libération passerait par
