@@ -418380,7 +418380,7 @@
         }
       }
     },
-    "location.ask.hint": {
+    "a11y.location.ask.hint": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
