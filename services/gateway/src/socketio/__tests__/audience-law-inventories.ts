@@ -28,6 +28,13 @@
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
   'services/conversations/endToEndReturnTalkieCut.ts#0':
+    "Paires JUGÉES avant un retour, pas audience à servir (#23572) : la capture d'avant " +
+    "l'écriture lit TOUS les membres du tête-à-tête, actifs ou non, pour donner un verdict " +
+    "d'avant à chaque pair possible. Restreinte aux membres actifs, quatre rentrées croisées " +
+    "(A et B, chacun dans deux fils) laissaient chaque paire sans verdict, et aucune coupure " +
+    "ne partait (audit de #23572, M1). Elle ne sert rien à personne : elle ne décide que " +
+    "de COUPER une voix en clair, et un verdict de trop coupe, il n'ouvre rien.",
+  'services/conversations/endToEndReturnTalkieCut.ts#1':
     "Paire à COUPER, pas audience à servir (#18035, #23438) : rallumer une participation " +
     "dans un tête-à-tête chiffré (restaurer pour soi, lever un bannissement, réadmettre par " +
     "ajout ou par lien) arrête la voix en clair de la paire. La porte du talkie juge la paire sur " +

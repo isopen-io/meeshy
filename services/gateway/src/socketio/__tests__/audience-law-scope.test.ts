@@ -76,7 +76,8 @@ describe('#20091 — le balayage des audiences voit tout `src/`, pas un réperto
     // reclasse l'inventaire ENTIER — il ne fait pas que l'étendre.
     expect(inside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(3);
     expect(outside.length).toBeGreaterThanOrEqual(110);
-    expect(outside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(87);
+    // #23572 : +1, la capture d'avant retour (`endToEndReturnTalkieCut.ts#0`), déclarée large.
+    expect(outside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(88);
   });
 
   /**

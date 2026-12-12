@@ -3462,3 +3462,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   154 suites, 1 983 témoins (MessagingService, messaging, conversations, routes conversations, talkie) et `tsc`
   passerelle : verts.
 - Prochain lot : #23572 ou #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 17 h 13 UTC : deux rentrées simultanées d'une paire dans deux tête-à-tête aveugles coupent sa voix en clair (#23572)
+
+- Reprise : toutes les PR de la routine fusionnées (#23573 la dernière). Lot pris : #23572 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : `pairsSealedBeforeReturn` capture, AVANT l'écriture, les paires déjà chiffrées ; les cinq
+  portes de rentrée la passent à `cutClearTalkieOnEndToEndReturn`. On ne s'abstient que si la paire était chiffrée
+  avant ET l'est encore après ; la capture juge tous les membres du fil (actifs ou non) ; une capture qui échoue vaut
+  « rien n'était chiffré » (la coupure part).
+- Audit adversarial : bloquant au premier jet (B1 : un départ concurrent de l'autre fil faisait taire la coupure, le
+  verdict d'avant faisant foi seul ; M1 : quatre rentrées croisées laissaient chaque paire sans verdict ; M2 : deux
+  portes gardées par le seul cliquet de texte). Tout corrigé dans le lot, chaque correction avec un témoin rouge sous
+  sa mutation.
+- Témoins : `e2ee-direct-return-race-23572.test.ts` (14), `MessagingService.legacyMemberCommunityLaw` (+1).
+  402 suites, 6 363 témoins (conversations, messaging, talkie, participants, restauration, ban, liens, admission,
+  e2ee) et `tsc` passerelle : verts.
+- Prochain lot : #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
