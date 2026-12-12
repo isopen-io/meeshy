@@ -283,12 +283,13 @@ export class PostCommentService {
     if (await this.commentsClosedOn(existing.postId)) throw new Error('COMMENTS_DISABLED');
 
     // Contenu blanc : accepté SEULEMENT pour un commentaire à média (retrait
-    // de légende) — un commentaire texte ne s'édite pas vers du vide (le
-    // retrait passe par DELETE).
+    // de légende) ou à sticker hérité VALIDE (#23325, « sticker + texte » qui
+    // garde son sticker) — un commentaire texte ne s'édite pas vers du vide
+    // (le retrait passe par DELETE).
     // #23142 — le texte d'un commentaire-sticker par référence EST celui du sticker : il ne se réécrit pas,
     // comme celui d'un message sticker.
     if (data.content !== undefined && stickerFromMetadata(existing.metadata)?.ref !== undefined) throw new Error('STICKER_CONTENT_NOT_EDITABLE');
-    if (data.content !== undefined && data.content.trim() === '') {
+    if (data.content !== undefined && data.content.trim() === '' && stickerFromMetadata(existing.metadata) === null) {
       const mediaCount = await this.prisma.postMedia.count({ where: { commentId } });
       if (mediaCount === 0) throw new Error('EMPTY_CONTENT');
     }
@@ -355,7 +356,7 @@ export class PostCommentService {
     if (contentChanged) {
       await reproduceEditedSubjectNotifications(
         this.prisma,
-        { subject: { kind: 'comment', id: commentId }, content: comment.content },
+        { subject: { kind: 'comment', id: commentId }, content: comment.content, sticker: stickerFromMetadata(comment.metadata) },
         getSharedNotificationService()
       ).catch((err: unknown) => {
         log.warn('updateComment: notification reproduction failed', { commentId, err });

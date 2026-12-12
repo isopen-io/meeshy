@@ -16,7 +16,10 @@
 
 import type { NotificationContentDetail } from '@meeshy/shared/types/notification-content-detail';
 import { normalizeNotificationLanguage } from '@meeshy/shared/utils/notification-strings';
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
+
+import { stickerDetailOf } from './content-detail';
 
 import {
   SYNTHESIS_KINDS,
@@ -169,6 +172,23 @@ export function contentSynthesis(lang: string, params: {
     detailLabel(table, params.detail),
     params.detail?.sticker ? '' : attachmentsSynthesis(lang, params.attachments),
   ].filter((part) => part !== '').join(BODY_SEPARATOR);
+}
+
+/**
+ * La synthèse d'un commentaire : son texte, puis « Sticker » quand il en porte
+ * un (#23325) — la même composition, et le même détail, que la bannière d'un
+ * message : le texte d'un sticker par référence ne compte pour aucun mot.
+ */
+export function commentContentSynthesis(
+  lang: string,
+  text: string | null | undefined,
+  sticker?: MessageSticker | null,
+): string {
+  return contentSynthesis(lang, {
+    text,
+    attachments: [],
+    ...(sticker ? { detail: { sticker: stickerDetailOf(sticker) } } : {}),
+  });
 }
 
 /** La nature d'un média de post, telle que `resolvePostMedia` la lit. */

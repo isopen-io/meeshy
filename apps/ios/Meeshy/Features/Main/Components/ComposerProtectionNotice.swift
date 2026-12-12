@@ -36,7 +36,7 @@ struct ComposerProtectionNotice: Hashable {
     }
 
     nonisolated private static func seconds(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+        duration.timeInterval
     }
 
     /// Le détail qu'annonce le passage de `previous` à `next`, ou `nil` quand

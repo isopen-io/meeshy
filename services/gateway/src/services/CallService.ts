@@ -39,6 +39,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { preAnswerEndProvesPickup } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
 import { mayReadCallSession } from './calls/callSessionReadAccess';
@@ -1350,6 +1351,37 @@ export class CallService {
   }
 
   /**
+   * **LA RELECTURE QUI SUIT L'ÉCRITURE NE SERT AUCUN CODE DE PREUVE** (#23458, trouvé par
+   * l'audit adversarial du lot).
+   *
+   * `getCallSession` lève `CALL_NOT_FOUND` quand son `findUnique` rend `null` — ce que
+   * produit une lecture servie par un secondaire en retard sur le jeu de réplicas (le
+   * dépôt le documente comme réel : `CLAUDE.md` § « un verdict de garde a TROIS états »)
+   * ou une suppression concurrente. Appelée d'ICI, elle est APRÈS le `$transaction` qui
+   * vient de committer la ligne `CallParticipant`.
+   *
+   * Servi depuis ce point, `CALL_NOT_FOUND` est donc un MENSONGE pour le client : les
+   * clients le lisent comme « il n'y a plus rien à quitter »
+   * (`packages/shared/types/call-join-refusal.ts` côté web, `CALL_GONE_CODES` de
+   * `CallJoinFlight.kt` côté Android) et renoncent au départ qu'ils doivent — la
+   * participation reste, et aucun des quatre niveaux de `CallCleanupService` ne la retire
+   * sur une session vivante. Pire : une ligne qui ne BAT jamais sort du relevé de
+   * `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session, qui survit
+   * jusqu'au plafond horaire du niveau 2.
+   *
+   * Le message rendu ici n'est le préfixe d'AUCUN code connu : la loi le classe donc
+   * `sans-preuve` et le départ reste dû. La cause, elle, est journalisée.
+   */
+  private async sessionReadBackAfterJoinWrite(callId: string): Promise<CallSessionWithParticipants> {
+    try {
+      return await this.getCallSession(callId);
+    } catch (error) {
+      logger.error('❌ Call session unreadable right after the join write', { callId, error });
+      throw new Error('Call session not readable after joining');
+    }
+  }
+
+  /**
    * TOCTOU close (audit 2026-07-02): the `activeParticipants.length >=
    * CALL_MAX_PARTICIPANTS` check below reads a snapshot fetched before this
    * method's own write, so two callers racing to join the same call (a third
@@ -1523,7 +1555,7 @@ export class CallService {
     // CVE-005: Generate dynamic TURN credentials for this user
     const iceServers = this.turnCredentialService.generateCredentials(userId);
 
-    const callSession = await this.getCallSession(callId);
+    const callSession = await this.sessionReadBackAfterJoinWrite(callId);
     this.activeCallClaim.notifyChanged(callSession.conversationId, callId);
 
     return {
@@ -2210,7 +2242,20 @@ export class CallService {
     const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
       ? CallEndReason.completed
       : resolvedReason;
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed
+    // #23539 — une fin pré-réponse ne vaut « manqué » que si PERSONNE n'avait
+    // décroché. La ligne `CallParticipant` d'un appelé le prouve : aucun
+    // client n'émet `call:join` à la SONNERIE (le web depuis `accept()`, iOS
+    // depuis son décroché). Loi, bornes et raisons :
+    // `services/calls/preAnswerPickup.ts`. Ne vaut que pour la fin SANS
+    // raison — un `rejected` explicite garde le sien, juste en dessous.
+    const preAnswerPickup = wasPreAnswered
+      && effectiveReason === CallEndReason.completed
+      && preAnswerEndProvesPickup({
+        reporterHoldsLiveRow: !!userParticipant,
+        reporterIsInitiator,
+        isDirectCall
+      });
+    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed && !preAnswerPickup
       ? CallEndReason.missed
       : effectiveReason;
     // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
@@ -2219,7 +2264,7 @@ export class CallService {
     // pour un appel que le callee venait de REFUSER — et tombait dans le
     // filtre « manqués » du journal (dont le commentaire suppose, à raison,
     // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered
+    const targetStatus = !wasPreAnswered || preAnswerPickup
       ? CallStatus.ended
       : effectiveReason === CallEndReason.rejected
         ? CallStatus.rejected

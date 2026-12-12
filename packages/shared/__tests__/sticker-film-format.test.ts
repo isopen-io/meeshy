@@ -175,6 +175,15 @@ describe("le format ouvert d'un film de sticker : ce qui exécute ou va chercher
     const tangent: Json = { ...still, p: { a: 1, k: [{ t: 0, s: [0, 0], to: [4, 0], ti: [-4, 0] }, { t: 30, s: [8, 8] }] } };
     expect(reasons(withShapes([group([fill], tangent)]))).toEqual(['unknown-key', 'unknown-key']);
   });
+
+  it("refuse le nom d'un groupe dans le film d'un créateur, l'admet quand les bornes nomment les groupes (#22816)", () => {
+    const named = withShapes([{ ...disc, nm: 't:0' }]);
+    expect(judge(named)).toEqual([{ reason: 'unknown-key', path: 'layers[0].shapes[0].nm' }]);
+    const naming: StickerFilmBounds = { ...CREATOR_STICKER_FILM_BOUNDS, groupNames: true };
+    expect(judge(named, naming)).toEqual([]);
+    expect(judge(withShapes([{ ...disc, nm: 7 }]), naming)).toEqual([{ reason: 'malformed', path: 'layers[0].shapes[0].nm' }]);
+    expect(judge(withShapes([{ ...disc, nm: 'x'.repeat(500) }]), naming)).toEqual([{ reason: 'malformed', path: 'layers[0].shapes[0].nm' }]);
+  });
 });
 
 describe("le format ouvert d'un film de sticker : le cadre, la cadence, la durée, le poids", () => {

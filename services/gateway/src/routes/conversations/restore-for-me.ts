@@ -13,6 +13,7 @@ import { planSalonReturn } from '../../services/conversations/communityMembershi
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
+import { cutClearTalkieOnEndToEndReturn } from '../../services/conversations/endToEndReturnTalkieCut';
 
 const logger = enhancedLogger.child({ module: 'ConversationRestoreForMe' });
 
@@ -60,7 +61,7 @@ export async function restoreConversationForMe(
           deletedForMe: true,
           bannedAt: true,
           language: true,
-          conversation: { select: { isActive: true, communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true } },
+          conversation: { select: { isActive: true, communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true, deletedAt: true } },
         },
       });
 
@@ -160,6 +161,7 @@ export async function restoreConversationForMe(
       // diffusion. Les deux règles et ce que coûtait l'oubli :
       // `utils/rejoin-restored-membership.ts`.
       await rejoinRestoredMembership(fastify, { roomKey: userId, conversationId });
+      await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId });
 
       const restoredPayload: ConversationRestoredEventData = { userId, conversationId };
       broadcastToUser(fastify, userId, SERVER_EVENTS.CONVERSATION_RESTORED, restoredPayload);

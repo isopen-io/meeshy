@@ -19,8 +19,10 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationShareGrant
+import me.meeshy.sdk.model.relation.RelationSubscription
 import me.meeshy.sdk.model.relation.TalkieBlockBody
 import me.meeshy.sdk.model.relation.TogetherBlockBody
 import me.meeshy.sdk.model.relation.BringSent
@@ -93,6 +95,12 @@ interface BringGateway {
      * ou `null` sur un refus : l'appelant rend l'état d'avant.
      */
     suspend fun setShareGranted(userId: String, grant: RelationShareGrant, granted: Boolean): RelationPersonSettings?
+
+    /**
+     * M'abonne (ou me désabonne) à ce que publie cette personne (#23464). Rend les réglages servis après l'écriture, ou
+     * `null` sur un refus : l'appelant rend l'état d'avant.
+     */
+    suspend fun setSubscribed(userId: String, subscription: RelationSubscription, subscribed: Boolean): RelationPersonSettings?
 }
 
 @Singleton
@@ -161,6 +169,18 @@ class BringRepository internal constructor(
             when (grant) {
                 RelationShareGrant.LISTENING_CATEGORY ->
                     relations.setListeningCategoryShared(userId, ListeningCategoryShareBody(granted))
+            }
+        } as? NetworkResult.Success
+        )?.data
+
+    override suspend fun setSubscribed(
+        userId: String,
+        subscription: RelationSubscription,
+        subscribed: Boolean,
+    ): RelationPersonSettings? = (
+        apiCall {
+            when (subscription) {
+                RelationSubscription.NEWS -> relations.setNewsNotify(userId, NewsNotifyBody(subscribed))
             }
         } as? NetworkResult.Success
         )?.data

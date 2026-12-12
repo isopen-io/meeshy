@@ -46,6 +46,10 @@ public struct FeedComment: Identifiable, Sendable {
     /// `[rawURL: token]` — la carte des liens suivis du commentaire, pour son
     /// texte ET la légende de son média (`APIPostComment.trackedLinkMap`, #9075).
     public var trackedLinkMap: [String: String] = [:]
+    /// **Le sticker du commentaire** (#23513) — la forme d'un sticker de
+    /// message, dessiné par l'atome des bulles. `nil` pour un commentaire sans
+    /// sticker, et pour tout blob de cache gravé avant le champ.
+    public var sticker: MessageSticker? = nil
 
     public var displayContent: String { translatedContent ?? content }
 
@@ -112,7 +116,8 @@ public struct FeedComment: Identifiable, Sendable {
             // Une ÉDITION ne change pas ce dont le commentaire PARLE : la
             // citation survit au nouveau texte, comme elle survit en base.
             quotedMedia: quotedMedia,
-            trackedLinkMap: trackedLinkMap
+            trackedLinkMap: trackedLinkMap,
+            sticker: sticker
         )
         edited.authorRing = authorRing
         return edited
@@ -126,7 +131,7 @@ public struct FeedComment: Identifiable, Sendable {
                 translations: [String: PostTranslation]? = nil,
                 currentUserReactions: [String]? = nil, media: [FeedMedia] = [],
                 location: SharedPlace? = nil, quotedMedia: CommentQuotedMedia? = nil,
-                trackedLinkMap: [String: String] = [:]) {
+                trackedLinkMap: [String: String] = [:], sticker: MessageSticker? = nil) {
         self.id = id; self.author = author; self.authorId = authorId; self.authorUsername = authorUsername
         self.authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
         self.authorAvatarURL = authorAvatarURL; self.parentId = parentId
@@ -139,6 +144,7 @@ public struct FeedComment: Identifiable, Sendable {
         self.location = location
         self.quotedMedia = quotedMedia
         self.trackedLinkMap = trackedLinkMap
+        self.sticker = sticker
     }
 }
 
@@ -148,7 +154,7 @@ extension FeedComment: Codable {
     enum CodingKeys: String, CodingKey {
         case id, author, authorId, authorUsername, authorAvatarURL, parentId, content, timestamp, likes, replies
         case effectFlags, originalLanguage, translatedContent, currentUserReactions, media, location
-        case quotedMedia, trackedLinkMap, translations, authorRing
+        case quotedMedia, trackedLinkMap, translations, authorRing, sticker
     }
 
     public init(from decoder: Decoder) throws {
@@ -176,6 +182,7 @@ extension FeedComment: Codable {
         quotedMedia = try c.decodeIfPresent(CommentQuotedMedia.self, forKey: .quotedMedia)
         trackedLinkMap = try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:]
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
+        sticker = (try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker))?.ifWireWorthy
         authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
     }
 
@@ -203,5 +210,6 @@ extension FeedComment: Codable {
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(quotedMedia, forKey: .quotedMedia)
         if !trackedLinkMap.isEmpty { try c.encode(trackedLinkMap, forKey: .trackedLinkMap) }
+        try c.encodeIfPresent(sticker, forKey: .sticker)
     }
 }

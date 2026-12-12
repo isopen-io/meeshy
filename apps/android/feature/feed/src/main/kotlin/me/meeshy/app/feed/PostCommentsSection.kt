@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.meeshy.ui.sticker.MessageStickerArtwork
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -334,6 +335,7 @@ private fun CommentRow(
             }
             CommentBody(commentId = comment.id, effects = comment.effects, isBlurred = comment.isBlurred) {
                 comment.quotedMedia?.let { CommentQuotedMediaBanner(it, accent = MeeshyPalette.Indigo500, modifier = Modifier.padding(bottom = MeeshySpacing.xs)) }
+                comment.sticker?.let { MessageStickerArtwork(it, Modifier.padding(bottom = MeeshySpacing.xs), side = COMMENT_STICKER_SIDE) }
                 if (comment.hasBody) {
                     SelectionContainer {
                         RichMessageText(
@@ -741,3 +743,6 @@ private fun CommentsSkeleton() {
         }
     }
 }
+
+/** Un sticker de commentaire (#23512) : le dessin des bulles, à la mesure d'une ligne de fil. */
+private val COMMENT_STICKER_SIDE = 120.dp

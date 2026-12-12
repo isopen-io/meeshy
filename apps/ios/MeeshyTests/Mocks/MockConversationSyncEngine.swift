@@ -19,6 +19,9 @@ final class MockConversationSyncEngine: ConversationSyncEngineProviding, @unchec
     // MARK: - Stubbing
 
     var fullSyncResult: Bool = true
+    /// Le vrai moteur rend `false` (`CancellationError`) quand la tâche qui l'appelle est annulée (#23313).
+    var fullSyncFailsWhenCancelled = false
+    private(set) var fullSyncSawCancellation = false
     var syncSinceLastCheckpointResult: Bool = true
 
     // MARK: - Call Tracking
@@ -46,6 +49,8 @@ final class MockConversationSyncEngine: ConversationSyncEngineProviding, @unchec
     @discardableResult
     func fullSync() async -> Bool {
         fullSyncCallCount += 1
+        if Task.isCancelled { fullSyncSawCancellation = true }
+        if fullSyncFailsWhenCancelled && Task.isCancelled { return false }
         return fullSyncResult
     }
 

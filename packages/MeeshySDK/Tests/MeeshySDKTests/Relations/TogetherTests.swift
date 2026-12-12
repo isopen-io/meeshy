@@ -242,4 +242,14 @@ struct TogetherTests {
         #expect(SocketEvent.togetherSynced.rawValue == "together:synced")
         #expect(SocketEvent.togetherEnded.rawValue == "together:ended")
     }
+
+    @Test("la galerie n'est demandée que pour ce qui se lit ensemble : `together=true` sur la vidéo et l'audio (#18817)")
+    func directPiecesAsksOnlyWhatPlaysTogether() async {
+        let api = MockAPIClient()
+        _ = await TogetherService(api: api).directPieces(conversationId: Self.conversation)
+        let asked = api.requests.filter { $0.endpoint.contains("/attachments") }
+        #expect(asked.count == 2)
+        #expect(asked.allSatisfy { ($0.queryItems ?? []).contains(URLQueryItem(name: "together", value: "true")) })
+        #expect(Set(asked.compactMap { $0.queryItems?.first { $0.name == "type" }?.value }) == ["video", "audio"])
+    }
 }

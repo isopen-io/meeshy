@@ -269,13 +269,18 @@ describe('CommentComposer — le sticker (#9318)', () => {
     expect(host.querySelector('[data-comment-sticker-open]')).toBeNull();
   });
 
-  test('choisir un sticker le remet à l’hôte, à lui seul : le texte en cours reste au champ', async () => {
+  /* #23514 (demande porteur, contrat #23325) — un commentaire est un sticker
+     seul OU un sticker + texte : le texte en cours part AVEC le sticker, en un
+     geste, et le champ se vide. Jusqu'ici il restait au champ (#9318). */
+  test('choisir un sticker avec un texte au champ : les deux partent ensemble, le champ se vide', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, [stickerDe('a')]);
     globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 })) as unknown as typeof fetch;
     const picked: PickedSticker[] = [];
+    const contents: string[] = [];
     const host = await monter({
-      onSendSticker: async (sticker) => {
+      onSendSticker: async (sticker, content) => {
         picked.push(sticker);
+        contents.push(content);
         return { ok: true };
       },
     });
@@ -295,8 +300,48 @@ describe('CommentComposer — le sticker (#9318)', () => {
     await cliquer(document.querySelector('[data-sticker="a"]'));
     await attendre(() => picked.length > 0);
     expect(picked.map((p) => p.sticker.stickerId)).toEqual(['a']);
+    expect(contents).toEqual(['brouillon']);
     expect(document.querySelector('[data-sticker="a"]')).toBeNull();
-    expect(field?.value).toBe('brouillon');
+    expect(field?.value).toBe('');
+  });
+
+  test('sans texte au champ, le sticker part seul', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, [stickerDe('a')]);
+    globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 })) as unknown as typeof fetch;
+    const contents: string[] = [];
+    const host = await monter({
+      onSendSticker: async (_sticker, content) => {
+        contents.push(content);
+        return { ok: true };
+      },
+    });
+    await cliquer(host.querySelector('[data-comment-sticker-open]'));
+    await attendre(() => document.querySelector('[data-sticker="a"]') !== null);
+    await cliquer(document.querySelector('[data-sticker="a"]'));
+    await attendre(() => contents.length > 0);
+    expect(contents).toEqual(['']);
+  });
+
+  test('un sticker + texte REFUSÉ : le texte revient au champ, le refus se dit', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, [stickerDe('a')]);
+    globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 })) as unknown as typeof fetch;
+    let sent = 0;
+    const host = await monter({
+      onSendSticker: async () => {
+        sent += 1;
+        return { ok: false, message: 'comments.media.upload_failed' };
+      },
+    });
+    const field = host.querySelector<HTMLTextAreaElement>('[data-comment-field]');
+    await taper(field, 'mon mot');
+    await cliquer(host.querySelector('[data-comment-sticker-open]'));
+    await attendre(() => document.querySelector('[data-sticker-tab="mine"]') !== null);
+    await cliquer(document.querySelector('[data-sticker-tab="mine"]'));
+    await attendre(() => document.querySelector('[data-sticker="a"]') !== null);
+    await cliquer(document.querySelector('[data-sticker="a"]'));
+    await attendre(() => sent > 0 && host.querySelector('[data-comment-notice]') !== null);
+    expect(field?.value).toBe('mon mot');
+    expect(host.querySelector('[data-comment-notice]')?.textContent).toBe('La pièce jointe n’a pas pu être envoyée.');
   });
 });
 

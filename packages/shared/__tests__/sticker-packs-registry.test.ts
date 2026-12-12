@@ -26,6 +26,7 @@ import { fitStickerText } from '../types/sticker-pack';
 import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
 import { PUBLICATION_STICKER_FILM_BOUNDS, judgeStickerFilm } from '../utils/sticker-film-format';
 import { judgeStickerWebp } from '../utils/sticker-webp-format';
+import { catalogueInstantZones, type CatalogueInstantRecipe } from '../utils/sticker-catalogue-instants';
 import { restPoseOf } from '../scripts/compose-sticker-pack-covers';
 import {
   COVERS_FILE,
@@ -99,13 +100,21 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
   });
 });
 
-describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 1', () => {
+/** Les packs qui ont quitté leur version 1, et pourquoi : « Instants » porte les zones de ses Instants qui écrivent (#22816). */
+const BUMPED: Readonly<Record<string, number>> = { 'meeshy-instants': 2 };
+
+describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 1 sauf ceux qui ont changé depuis', () => {
   it('chaque entrée se lit sans refus, dans l’ordre du catalogue d’aujourd’hui', () => {
     expect(rejected).toBe(0);
     expect(entries.map((entry) => entry.slug)).toEqual(STICKER_CATALOGUE_PACKS.map((pack) => pack.slug));
     expect(entries.map((entry) => entry.order)).toEqual(STICKER_CATALOGUE_PACKS.map((_, index) => index));
-    expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === 1 && entry.contractSchema === 1)).toBe(true);
-    expect(retained).toEqual({ revisions: [], rejected: 0 });
+    expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
+  });
+
+  it('chaque version quittée est retenue, et rien d’autre (#22816 : « Instants » v1)', () => {
+    expect(retained.rejected).toBe(0);
+    const expected = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
+    expect(retained.revisions.map((revision) => `${revision.slug}@${revision.rev}`).sort()).toEqual(expected.sort());
   });
 
   it('Mee, Meo et Mee & Meo sont embarqués : installés par défaut, jamais retirés', () => {
@@ -286,10 +295,22 @@ describe('chaque actif passe le juge de son format', () => {
 describe('les capacités : zones des Instants de Mee, combinaisons des seuls stickers marqués `u`', () => {
   const meeInstants = sources.core.filter((sticker) => sticker.r === 'mee' && sticker.d !== undefined);
 
-  it('les cent Instants de Mee et de Meo portent leurs zones ; aucun autre item n’en porte', () => {
+  it('les cent Instants de Mee et de Meo, et les Instants du catalogue qui écrivent, portent leurs zones ; aucun autre item n’en porte', () => {
     expect(meeInstants).toHaveLength(100);
+    const writing = sources.core.filter((sticker) => {
+      const recipe = sources.catalogueInstants.get(sticker.id);
+      return recipe !== undefined && catalogueInstantZones(recipe).length > 0;
+    });
+    expect(writing.length).toBeGreaterThanOrEqual(60);
     const zoned = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => item.zones.length > 0).map((item) => `${slug}/${item.key}`));
-    expect(zoned.sort()).toEqual(meeInstants.map((sticker) => `${sticker.f}/${sticker.id.slice(sticker.id.indexOf('.') + 1)}`).sort());
+    expect(zoned.sort()).toEqual([...meeInstants, ...writing].map((sticker) => `${sticker.f}/${sticker.id.slice(sticker.id.indexOf('.') + 1)}`).sort());
+  });
+
+  it('la zone d’un Instant du catalogue est celle que la loi tire de sa recette (#22816)', () => {
+    const item = current.get('meeshy-instants')?.items.find((candidate) => candidate.key === 'meteo-widget');
+    const recipe = sources.catalogueInstants.get('instants.meteo-widget');
+    expect(recipe).toBeDefined();
+    expect(item?.zones).toEqual(catalogueInstantZones(recipe as CatalogueInstantRecipe));
   });
 
   it('chaque zone loge son texte par défaut et le plus long texte admis, sans déborder la toile', () => {
@@ -417,7 +438,7 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
     const before = entries.find((entry) => entry.slug === 'mee') as PackIndexEntry;
     expect(versionOf('mee')).toBe(2);
     expect(versionOf('meo')).toBe(1);
-    expect(regenerated.retained).toEqual({ 'mee@1': before.contract });
+    expect(regenerated.retained).toEqual({ ...sources.retained, 'mee@1': before.contract });
   });
 
   it('régénérée depuis la BASE, une version déjà montée y repart de celle de la base', () => {
@@ -429,10 +450,10 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
   it('un pack qui quitte le catalogue garde sa version publiée : elle entre dans retained, depuis le registre comme depuis la base', () => {
     const departed: StickerRegistryEntry = { slug: 'meeshy-ancien', version: 2, contract: { src: 'aaaaaaaaaaaaaaaa.json', bytes: 10, sha256: 'a'.repeat(64) } };
     const fromRegistry = buildStickerPacks({ ...sources, registry: [...versioned, departed] });
-    expect(fromRegistry.retained).toEqual({ 'meeshy-ancien@2': departed.contract });
+    expect(fromRegistry.retained).toEqual({ ...sources.retained, 'meeshy-ancien@2': departed.contract });
     expect(fromRegistry.registry.map((entry) => entry['slug'])).not.toContain('meeshy-ancien');
     const fromBase = buildStickerPacks({ ...sources, baseline: [...versioned, departed] });
-    expect(fromBase.retained).toEqual({ 'meeshy-ancien@2': departed.contract });
+    expect(fromBase.retained).toEqual({ ...sources.retained, 'meeshy-ancien@2': departed.contract });
   });
 
   it('la version courante passe toujours au-dessus d’une version retenue', () => {

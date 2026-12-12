@@ -777,7 +777,8 @@ extension CreateCommentPayload {
             localMediaPaths: localMediaPaths,
             localMediaMimeTypes: localMediaMimeTypes,
             uploadedMedia: uploadedMedia,
-            mobileTranscription: mobileTranscription
+            mobileTranscription: mobileTranscription,
+            sticker: sticker
         )
     }
 }

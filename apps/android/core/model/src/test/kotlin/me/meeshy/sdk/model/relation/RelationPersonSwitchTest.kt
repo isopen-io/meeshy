@@ -76,4 +76,33 @@ class RelationPersonSwitchTest {
         val close = CirclePersonSetting.offered(RelationLevel.CLOSE)
         assertThat(close.indexOf(CirclePersonSetting.TOGETHER)).isEqualTo(close.indexOf(CirclePersonSetting.TALKIE) + 1)
     }
+
+    @Test
+    fun `ses nouveautes sont lues, et un serveur plus ancien qui ne les sert pas ne les offre pas (#23464)`() {
+        val on = json.decodeFromString<RelationPersonSettings>("""{"userId":"u2","newsNotify":true}""")
+        val off = json.decodeFromString<RelationPersonSettings>("""{"userId":"u2","newsNotify":false}""")
+        val older = json.decodeFromString<RelationPersonSettings>("""{"userId":"u2","bringBlocked":true}""")
+        val news = RelationPersonSwitch.Subscription(RelationSubscription.NEWS)
+
+        assertThat(on.isSubscribed(RelationSubscription.NEWS)).isTrue()
+        assertThat(news.isOn(on)).isTrue()
+        assertThat(news.isOn(off)).isFalse()
+        assertThat(news.isServed(off)).isTrue()
+        assertThat(older.isSubscribed(RelationSubscription.NEWS)).isNull()
+        assertThat(news.isServed(older)).isFalse()
+        assertThat(news.isOn(older)).isFalse()
+    }
+
+    @Test
+    fun `un blocage et un accord sont toujours servis, avec leur defaut`() {
+        val older = RelationPersonSettings("u2")
+
+        assertThat(RelationPersonSwitch.Reception(RelationReceptionSetting.BRING).isServed(older)).isTrue()
+        assertThat(RelationPersonSwitch.Share(RelationShareGrant.LISTENING_CATEGORY).isServed(older)).isTrue()
+    }
+
+    @Test
+    fun `le corps des nouveautes n'ecrit que son propre champ`() {
+        assertThat(json.encodeToString(NewsNotifyBody(false))).isEqualTo("""{"newsNotify":false}""")
+    }
 }
