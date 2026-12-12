@@ -4035,3 +4035,24 @@ socket jusqu'au client.
 1. **#23413** (Android, chiens de garde et double décroché), qui prolonge ce lot.
 2. #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`), #22437, #23393 et #22400.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 121 — 2026-12-11
+
+- **Base** : `origin/dev` @ `fbddcd16e`, puis `c77fd4aca` fusionnée dans la branche avant la QA. La PR du cycle 119 (#23394) était fusionnée, et #22438 fermée.
+- **Branche** : `claude/determined-volta-zhnpyo`, PR **#23444**. Elle porte le lot et ce journal.
+- **Collision** : deux PR d'autres sessions traitent la même issue Android **#23376**, #23418 (`opnt41`, ouverte à 20:39, CI verte) et #23433 (`c120`, ouverte à 22:53). D'après `lot-libre.mjs`, #23418 a la priorité. La routine n'y a pas touché, et le porteur doit en fermer une.
+- **Objectif** : **#22437**. Sur le web, un accusé de `call:join` perdu sans raccroché quitte la participation, une fois.
+- **Livré** : `join-flights.ts` (+5/−1), où une jointure courante en `NO_ACK` devient une dette admise. `engine.ts` reste à 1187 lignes. Décision **D-247** dans `apps/web/decisions.md` : `call:initiate` perdu n'a pas d'identifiant à nommer, et ses filets sont `call:force-leave` et le ramasse-miettes de sonnerie.
+- **Tests** :
+  - Rouge `a544ed191` : 6 échecs sur 42. Vert `1f876bc92`. Témoins QA `d428f36d4`.
+  - L'orchestrateur a rejoué les 3 fichiers du lot : 56 pass, 0 fail.
+  - La QA, sous bun 1.3.14 et sur l'arbre fusionné : `bun test src/lib/calls src/components/call-` donne `3681 pass, 0 fail` (249 fichiers), et `tsc --noEmit` rend 0.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Sur 14 mutations, 3 survivaient (M1, M3, M7) ; elles sont tuées par les témoins `d428f36d4`. La réserve R1 (`call:initiate`) est soldée par D-247. La réserve R2 (jointure oubliée par `clear()`) est suivie en **#23443**.
+- **Agents** : 2 (APPEL, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de #23444 et la fusionner au vert si l'auto-fusion ne l'a pas fait. Vérifier ensuite que #22437 est fermée.
+1. **#23443** (web) : une jointure oubliée par une fin servie, puis admise, quitte la participation. Le registre est dans `join-flights.ts`, et `clear()` doit transformer le vol courant en dette.
+2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`, sans toucher `Views/`), #23393, #22400. Pour #23376, ne rien faire tant qu'une des PR #23418 ou #23433 n'est pas fusionnée.
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
