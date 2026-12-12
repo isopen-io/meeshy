@@ -4,6 +4,9 @@
  * chaque champ et la donnée de la bande qu'il écrit. iOS réécrit les tracés du
  * film nommés `t:<i>` : un champ écrit dont le film ne porte pas le groupe ne
  * changerait jamais, et le sticker resterait figé sans que rien ne le dise.
+ * Le fichier se lit par la loi partagée qui en tire les zones des packs
+ * (`@meeshy/shared/utils/sticker-catalogue-instants`) : une police inconnue,
+ * une couleur illisible ou une boîte de vue absente y lèvent.
  *
  * Le remède d'un rouge : `node familles/nets/outils-dev/entrer-instants.mjs
  * <dépôt>` dans l'atelier, puis `bun scripts/catalogue-films.ts --only instants`.
@@ -12,6 +15,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { parseCatalogueInstants } from '@meeshy/shared/utils/sticker-catalogue-instants';
 
 import { openPackedFilm } from './sticker-lottie/film-format';
 import { readFilmIndex } from './sticker-lottie/film-index';
@@ -25,7 +30,7 @@ const CHAMPS = ['top', 'big', 'small'];
 
 type Field = { readonly t: number; readonly de: readonly string[]; readonly font: string; readonly kind?: string };
 type Recipe = { readonly exemple: Readonly<Record<string, string>>; readonly champs: readonly Field[]; readonly ecrit: Readonly<Record<string, string | null>> };
-type Recipes = { readonly version: number; readonly polices: Readonly<Record<string, string>>; readonly instants: Readonly<Record<string, Recipe>> };
+type Recipes = { readonly version: number; readonly instants: Readonly<Record<string, Recipe>> };
 type Json = { readonly [key: string]: unknown };
 
 const recipes = JSON.parse(readFileSync(join(CATALOGUE, 'instants.json'), 'utf8')) as Recipes;
@@ -62,12 +67,10 @@ describe('les Instants du catalogue qui écrivent la bande (#22816)', () => {
     }
   });
 
-  test('chaque champ écrit est une ligne posée dans une police que le fichier nomme', () => {
+  test('le fichier se lit par la loi partagée des zones, et chaque champ écrit est une ligne, jamais un arc', () => {
+    expect([...parseCatalogueInstants(recipes).keys()]).toEqual(entries.map(([id]) => id));
     for (const [id, recipe] of entries) {
-      for (const field of written(recipe)) {
-        expect({ id, t: field.t, kind: field.kind ?? 'ligne' }).not.toEqual({ id, t: field.t, kind: 'arc' });
-        expect({ id, t: field.t, font: field.font in recipes.polices }).toEqual({ id, t: field.t, font: true });
-      }
+      for (const field of written(recipe)) expect({ id, t: field.t, kind: field.kind ?? 'ligne' }).not.toEqual({ id, t: field.t, kind: 'arc' });
     }
   });
 
