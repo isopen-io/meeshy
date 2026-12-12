@@ -1,3 +1,5 @@
+import { CallEndReason, CallStatus } from '@meeshy/shared/prisma/client';
+
 /**
  * UN APPEL QUE QUELQU'UN A DÉCROCHÉ N'EST MANQUÉ PAR PERSONNE (#23539).
  *
@@ -37,6 +39,13 @@
  * - **La ligne doit être VIVANTE** (`leftAt` nul). Une ligne déjà quittée ne
  *   dit pas que l'émetteur tient l'appel maintenant.
  *
+ * QUI LIT CETTE LOI (#23556) : `endCall` et la branche principale de
+ * `leaveCall`, par `callEndVerdict`. La branche idempotente de `leaveCall`
+ * (le partant n'a plus de ligne vivante) et les deux `forceEndCall`
+ * (`forceEndOrphanedCallSession`, ramasseur de `CallCleanupService`) n'ont ni
+ * rapporteur ni ligne vivante : rien n'y prouve un décroché, ils gardent
+ * `missed`.
+ *
  * Ce que cette loi NE ferme PAS, et qui a sa propre issue : la symétrie —
  * l'initiateur qui annule APRÈS que l'appelé a décroché laisse encore
  * « manqué » à un appelé qui avait pris l'appel.
@@ -56,3 +65,23 @@ export type PreAnswerPickupInput = {
  */
 export const preAnswerEndProvesPickup = (input: PreAnswerPickupInput): boolean =>
   input.isDirectCall && !input.reporterIsInitiator && input.reporterHoldsLiveRow;
+
+export type CallEndVerdict = { readonly status: CallStatus; readonly endReason: CallEndReason };
+
+/**
+ * Statut et raison qu'écrit une fin. `reason` vaut `completed` quand
+ * l'émetteur n'en donne aucune. Avant la réponse, la fin sans raison est
+ * manquée sauf décroché prouvé, et un refus explicite reste `rejected`.
+ */
+export const callEndVerdict = (input: {
+  readonly answered: boolean;
+  readonly reason: CallEndReason;
+  readonly pickup: PreAnswerPickupInput;
+}): CallEndVerdict => {
+  if (input.answered) return { status: CallStatus.ended, endReason: input.reason };
+  if (input.reason === CallEndReason.rejected) return { status: CallStatus.rejected, endReason: input.reason };
+  if (input.reason !== CallEndReason.completed) return { status: CallStatus.missed, endReason: input.reason };
+  return preAnswerEndProvesPickup(input.pickup)
+    ? { status: CallStatus.ended, endReason: CallEndReason.completed }
+    : { status: CallStatus.missed, endReason: CallEndReason.missed };
+};

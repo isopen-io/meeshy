@@ -39,7 +39,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
-import { preAnswerEndProvesPickup } from './calls/preAnswerPickup';
+import { callEndVerdict } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
 import { mayReadCallSession } from './calls/callSessionReadAccess';
@@ -1778,9 +1778,15 @@ export class CallService {
     // 2026-07-03 — keyed on `answeredAt` (stamped once, on the SDP answer),
     // not on a status list: `reconnecting` is reachable pre-answer via a
     // stale client's ring-time watchdog (see endCall's doc comment).
+    // #23556 — même loi que `endCall` pour l'appelé qui a décroché ; toute
+    // autre raison pré-réponse se lit `missed`, comme avant.
     const wasPreAnswered = !call.answeredAt;
-    const targetEndedStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed);
+    const leaveReason = endReasonHint ?? CallEndReason.completed;
+    const { status: targetEndedStatus, endReason: targetEndReason } = callEndVerdict({
+      answered: !wasPreAnswered,
+      reason: wasPreAnswered && leaveReason !== CallEndReason.completed ? CallEndReason.missed : leaveReason,
+      pickup: { reporterHoldsLiveRow: true, reporterIsInitiator: callParticipant.role === ParticipantRole.initiator, isDirectCall }
+    });
 
     // Update in transaction. Version-guarded on the terminal write (see
     // endCall()'s doc comment): a racing terminal writer for this same call
@@ -2242,33 +2248,14 @@ export class CallService {
     const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
       ? CallEndReason.completed
       : resolvedReason;
-    // #23539 — une fin pré-réponse ne vaut « manqué » que si PERSONNE n'avait
-    // décroché. La ligne `CallParticipant` d'un appelé le prouve : aucun
-    // client n'émet `call:join` à la SONNERIE (le web depuis `accept()`, iOS
-    // depuis son décroché). Loi, bornes et raisons :
-    // `services/calls/preAnswerPickup.ts`. Ne vaut que pour la fin SANS
-    // raison — un `rejected` explicite garde le sien, juste en dessous.
-    const preAnswerPickup = wasPreAnswered
-      && effectiveReason === CallEndReason.completed
-      && preAnswerEndProvesPickup({
-        reporterHoldsLiveRow: !!userParticipant,
-        reporterIsInitiator,
-        isDirectCall
-      });
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed && !preAnswerPickup
-      ? CallEndReason.missed
-      : effectiveReason;
-    // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
-    // toutes les plateformes) garde son statut distinct : normalisé `missed`,
-    // il déclenchait handleMissedCall — une notification « appel manqué »
-    // pour un appel que le callee venait de REFUSER — et tombait dans le
-    // filtre « manqués » du journal (dont le commentaire suppose, à raison,
-    // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered || preAnswerPickup
-      ? CallStatus.ended
-      : effectiveReason === CallEndReason.rejected
-        ? CallStatus.rejected
-        : CallStatus.missed;
+    // #23539 — une fin pré-réponse sans raison ne vaut « manqué » que si
+    // PERSONNE n'avait décroché ; un refus EXPLICITE garde `rejected` (pas de
+    // handleMissedCall). Loi : `services/calls/preAnswerPickup.ts`.
+    const { status: targetStatus, endReason } = callEndVerdict({
+      answered: !wasPreAnswered,
+      reason: effectiveReason,
+      pickup: { reporterHoldsLiveRow: !!userParticipant, reporterIsInitiator, isDirectCall }
+    });
 
     // Version-guarded: a plain read-modify-write here raced with any other
     // terminal writer touching this same call (a retried `call:end`, a

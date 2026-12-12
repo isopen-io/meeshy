@@ -39,7 +39,7 @@ jest.mock('@meeshy/shared/types/socketio-events', () => ({
 }));
 
 import { CallService } from '../../../services/CallService';
-import { CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
+import { CallStatus, CallEndReason, ParticipantRole } from '@meeshy/shared/prisma/client';
 
 type MockFn = jest.Mock<any>;
 
@@ -113,7 +113,9 @@ describe('CallService.leaveCall() — never-answered reconnecting call resolves 
     const participantId = 'part-1';
     const userId = 'user-1';
 
-    const callParticipantRow = { id: 'cp-1', callSessionId: callId, participantId, leftAt: null };
+    // L'INITIATEUR quitte : un appelé non-initiateur qui tient une ligne
+    // vivante prouverait un décroché et rendrait `ended` (#23556).
+    const callParticipantRow = { id: 'cp-1', callSessionId: callId, participantId, role: ParticipantRole.initiator, leftAt: null };
     const callRow = {
       id: callId,
       conversationId: 'conv-1',
