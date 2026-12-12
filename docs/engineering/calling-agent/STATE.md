@@ -4249,6 +4249,31 @@ socket jusqu'au client.
 2. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558 et #23569.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
 
-## Cycle 128 — 2026-12-12 (en cours : #23611)
+## Cycle 128 — 2026-12-12 (#23611 livré : Android se tait en conversation de groupe, comme iOS)
 
-- **Base** : `origin/dev` @ `02593b7dd`. **Branche** : `claude/determined-volta-8mlova`. Lot : **#23611** (Android : l'adieu en bande se tait dès que la conversation est connue de groupe, comme iOS).
+- **Base** : `origin/dev` @ `02593b7dd`, puis `dev` fusionnée dans la branche (`c4a097c32`, et de nouveau avant fusion). **Branche** : `claude/determined-volta-8mlova`, PR **#23614**, ouverte en brouillon dès le squelette. `lot-libre.mjs` donnait LIBRE à 20:35 UTC, et aucune collision n'a eu lieu.
+- **Objectif** : **#23611**. Dans une conversation de groupe où l'appel ne réunit encore que deux personnes, Android n'envoie plus l'adieu en bande (`bye`), comme iOS (`CallManager+Hangup.swift:122`).
+- **Livré** :
+  - `GroupCallMesh` retient la réponse de la sonde existante `readNamesOfKnownGroup()` dans `inGroupConversation`, sous trois gardes : appel courant, conversation courante, et sonde précédente annulée. Le démontage la remet à zéro, et `moveToConversation` relance la sonde sur la conversation d'arrivée.
+  - Une propriété est exposée : `isKnownGroupConversation = isGroup || inGroupConversation`.
+  - `sayByeInBand()` la lit. Une seule ligne change dans `CallViewModel.kt`, qui reste à 1 011 lignes.
+  - La sémantique de `isGroup` (preuve par un tiers : routage, chiens de garde, échantillonnage) est **inchangée**. Aligner ces chemins sur iOS est une bascule à part.
+- **Tests** (`android.yml` en dispatch) :
+  - Rouge `64b5460cc`, run 49023239993 : `1674 tests completed, 6 failed`. Les 6 rouges sont tous des témoins #23611, ce que l'orchestrateur a lu dans le journal.
+  - Vert `74343037d`, run 49027052760 : success.
+  - Arbre fusionné avec `dev` plus le témoin QA (`1d1b464fb`), run 49029081117 : success, vérifié.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - 7 mutations : 5 tuées, 1 quasi équivalente (`boundCall`, couverte par la garde de conversation), 1 qui survivait (relecture forcée des noms dans la sonde). Cette dernière a été tuée par `GroupCallMeshKnownGroupMoveTest` : run 49029098885, `1676 tests completed, 1 failed`, sur la branche jetable `qa/cycle128-mutation-probe-reread`, **à supprimer à la main** car le proxy le refuse.
+  - Rétrocompatibilité : la passerelle diffuse `call:participant-left` pour un `call:end` en groupe (`willContinueAsGroupLeave`), donc le fil ne change pas.
+  - Réserves :
+    - **#23632** (R1) : fenêtre avant la réponse de la sonde. Le type de conversation doit être connu dès la sonnerie.
+    - **#23633** (R2) : un appel déplacé d'un groupe vers une conversation directe reste « groupe ».
+- **Agents** : 2 (APPEL Android, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23614 et la fermeture de #23611. Supprimer à la main les branches `qa/cycle128-mutation-probe-reread`, `qa/cycle127-isactive-retire` et `qa/cycle127-adieu-apres-demontage`.
+1. **#23632** (Android : groupe connu dès la sonnerie), **#22400** (Android : session fermée après un départ pendant la numérotation), puis #23633.
+2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
+3. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
+4. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
