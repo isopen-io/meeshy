@@ -36,6 +36,9 @@ public struct OutgoingMessage: Equatable, Sendable {
     public let reusedClientMessageId: MessageID?
     public let location: SharedPlace?
     public let sticker: MessageSticker?
+    /// L'empreinte du manifeste de la version qu'un sticker de pack SCELLÉ cite (#23431) : elle ne voyage que
+    /// dans le contenu chiffré, jamais sur le fil.
+    public let stickerRevision: String?
     public let origin: ContentOrigin?
 
     public init(
@@ -48,6 +51,7 @@ public struct OutgoingMessage: Equatable, Sendable {
         reusedClientMessageId: MessageID? = nil,
         location: SharedPlace? = nil,
         sticker: MessageSticker? = nil,
+        stickerRevision: String? = nil,
         origin: ContentOrigin? = nil
     ) {
         self.conversationId = conversationId
@@ -59,6 +63,7 @@ public struct OutgoingMessage: Equatable, Sendable {
         self.reusedClientMessageId = reusedClientMessageId
         self.location = location
         self.sticker = sticker
+        self.stickerRevision = stickerRevision
         self.origin = origin
     }
 

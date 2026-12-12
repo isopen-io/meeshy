@@ -12,6 +12,8 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     case catalogue(StickerCatalogueEntry)
     case pack(slug: String, item: StickerPackItem)
     case library(StoryStickerLibraryItem)
+    /// Un item d'un pack INSTALLÉ, par sa référence et l'item du manifeste qui la dessine (#23147).
+    case packRef(StickerInstalledShelfItem)
 
     public var id: String {
         switch self {
@@ -20,6 +22,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         case .catalogue(let entry): "cat:\(entry.id)"
         case .pack(let slug, let item): "pack:\(slug)/\(item.key)"
         case .library(let item): "library:\(item.id)"
+        case .packRef(let item): "ref:\(item.id)"
         }
     }
 
@@ -30,6 +33,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         case .catalogue(let entry): entry.stickerKind
         case .pack(_, let item): item.stickerKind
         case .library: .normal
+        case .packRef(let item): item.kind
         }
     }
 
@@ -58,6 +62,7 @@ nonisolated public struct StickerShelfMoods: Sendable {
         case .mee(let sticker): moodByTemplateID[sticker.templateId]
         case .meeInstant(let instant): moodByTemplateID[instant.templateId]
         case .pack, .library: nil
+        case .packRef(let item): item.item.meaning.mood?.rawValue
         }
     }
 

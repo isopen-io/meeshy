@@ -186,6 +186,9 @@ public struct APIPostComment: Decodable, Sendable {
     /// rien à dessiner (règle de `MessageSticker.ifWireWorthy`).
     public var postedSticker: MessageSticker? { sticker?.value }
 
+    /// L'ADRESSE du sticker du commentaire (#23147), quand il en porte une.
+    public var stickerReference: StickerReference? { postedSticker?.ref }
+
     /// `[rawURL: token]`, la forme que lit `MessageTextRenderer`.
     public var trackedLinkMap: [String: String] {
         let hoisted = trackingLinks ?? []

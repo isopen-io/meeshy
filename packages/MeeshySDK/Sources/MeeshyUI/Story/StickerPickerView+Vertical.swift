@@ -20,10 +20,10 @@ extension StickerPickerView {
     @ViewBuilder
     func usageSections(_ entrees: [StickerUsageEntry],
                        vide: StickerFlatChip) -> some View {
-        let entrees = StickerUsageEntry.drawnBySheet(entrees, hasMee: meeStickerPick != nil,
-                                                    hasCatalogue: catalogueShelf != nil)
+        let entrees = StickerUsageEntry.drawnBySheet(revisionShelf?.resolving(entrees, usage) ?? entrees, hasMee: meeStickerPick != nil,
+                                                    hasCatalogue: catalogueShelf != nil, drawsRef: { revisionShelf?.draws($0) ?? false })
         if entrees.isEmpty {
-            emptyState(symbole: vide.symbolName, texte: Self.emptyLabel(for: vide))
+            emptyState(symbole: vide.symbolName, texte: vide.usageEmptyLabel)
         } else {
             let gabarits = entrees.compactMap { StickerPickerView.template(for: $0) }
             let smileys = entrees.filter { $0.kind == .emoji }.map(\.value)
@@ -95,22 +95,10 @@ extension StickerPickerView {
                 return MeeStickerCatalog.sticker(for: entree).map(StickerShelfItem.mee)
             case .catalogue:
                 return catalogueShelf?.entries.first { $0.templateId == entree.value }.map(StickerShelfItem.catalogue)
+            case .ref: return revisionShelf?.shelf.item(identity: entree.value).map(StickerShelfItem.packRef)
             case .emoji, .template, .library:
                 return nil
             }
-        }
-    }
-
-    static func emptyLabel(for onglet: StickerFlatChip) -> String {
-        switch onglet {
-        case .favorites:
-            return String(localized: "sticker.sheet.favorites.empty",
-                          defaultValue: "Appuyez longuement sur une décoration pour l'épingler ici.",
-                          bundle: .module)
-        default:
-            return String(localized: "sticker.sheet.recents.empty",
-                          defaultValue: "Ce que vous posez apparaîtra ici.",
-                          bundle: .module)
         }
     }
 

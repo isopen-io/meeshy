@@ -1,11 +1,21 @@
 import Foundation
+import MeeshySDK
 
 /// Ce que libsignal chiffre : pas le texte nu, une structure versionnée (spec
 /// § 4.2). Tout ce qui part À CÔTÉ du corps et qui dit quelque chose du
 /// contenu — la langue détectée, le message cité — voyage DEDANS, jamais en
 /// champ libre du message (#12526). Les champs que cette version ne connaît pas
-/// encore (mentions, pièces, lieu, sticker) sont ignorés à la lecture : une
-/// version suivante peut les ajouter sans casser celle-ci.
+/// encore (mentions, pièces, lieu) sont ignorés à la lecture : une version
+/// suivante peut les ajouter sans casser celle-ci.
+///
+/// Le sticker (#23431) voyage DEDANS : `sticker` (une référence `pack`, `emoji`
+/// ou `provider`) et, pour un pack, `stickerRevision` — l'empreinte sha256 du
+/// manifeste cité, l'ancre du destinataire contre un serveur qui servirait un
+/// autre manifeste sous le même `(pack, rev)`. Leur lecture est TOLÉRANTE : un
+/// sticker illisible, `user`, d'un genre inconnu ou un pack sans empreinte valide
+/// tombe, et le message se lit par son `text` — d'où le décodage écrit à la main,
+/// le synthétisé rendant le message ENTIER illisible. Contrat :
+/// `packages/shared/types/e2ee-content.ts`, vecteurs `sticker.vectors.json`.
 public struct E2EEContent: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
@@ -27,6 +37,10 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     /// comme venant de mon contact. Absent chez un client plus ancien.
     public let authorUserId: String?
     public let authorDeviceId: UInt32?
+    /// La référence du sticker, scellée : le type extérieur du message ne change pas.
+    public let sticker: StickerReference?
+    /// L'empreinte du manifeste de la version citée, pour un sticker `pack` seulement.
+    public let stickerRevision: String?
 
     public init(
         text: String?,
@@ -36,7 +50,9 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         clientMessageId: String?,
         sentAt: Date,
         authorUserId: String? = nil,
-        authorDeviceId: UInt32? = nil
+        authorDeviceId: UInt32? = nil,
+        sticker: StickerReference? = nil,
+        stickerRevision: String? = nil
     ) {
         self.v = Self.currentVersion
         self.text = text
@@ -47,6 +63,9 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.sentAt = Int64((sentAt.timeIntervalSince1970 * 1000).rounded())
         self.authorUserId = authorUserId
         self.authorDeviceId = authorDeviceId
+        let sealed = Self.sealed(sticker, revision: stickerRevision)
+        self.sticker = sealed.sticker
+        self.stickerRevision = sealed.revision
     }
 
     private init(copying content: E2EEContent, authorUserId: String, authorDeviceId: UInt32) {
@@ -59,6 +78,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.sentAt = content.sentAt
         self.authorUserId = authorUserId
         self.authorDeviceId = authorDeviceId
+        self.sticker = content.sticker
+        self.stickerRevision = content.stickerRevision
     }
 
     /// Le même contenu, signé de son auteur avant d'être chiffré.
@@ -79,8 +100,13 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.conversationId == conversationId
     }
 
-    /// JSON canonique : clés triées, aucun champ absent écrit.
+    /// JSON canonique : clés triées, aucun champ absent écrit. C'est le chemin de l'ENVOI : un sticker scellé y
+    /// exige son `text` de repli, sans quoi un lecteur antérieur, qui ignore `sticker`, n'afficherait qu'une
+    /// bulle vide (#9223).
     public func encoded() throws -> Data {
+        if sticker != nil, (text ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty {
+            throw E2EEContentError.stickerWithoutFallbackText
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(self)
@@ -106,6 +132,79 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     private struct VersionProbe: Decodable {
         let v: Int
     }
+
+    // MARK: - Le sticker scellé (#23431)
+
+    /// Le blanc de `String.prototype.trim` (contrat TS) : les espaces et fins de ligne, plus U+FEFF.
+    static let fallbackBlank = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
+
+    /// L'empreinte d'un manifeste : 64 chiffres hexadécimaux MINUSCULES.
+    public static func isStickerRevision(_ revision: String) -> Bool {
+        revision.utf8.count == 64 && revision.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
+    }
+
+    /// Ce qui voyage scellé : `pack` avec une empreinte valide, `emoji`, `provider` ; jamais `user` (#10789),
+    /// jamais une empreinte hors d'un pack. Ce qui ne l'est pas tombe, la paire entière pour un pack.
+    static func sealed(_ sticker: StickerReference?, revision: String?) -> (sticker: StickerReference?, revision: String?) {
+        switch sticker {
+        case .pack?:
+            guard let revision, isStickerRevision(revision) else { return (nil, nil) }
+            return (sticker, revision)
+        case .emoji?, .provider?:
+            return (sticker, nil)
+        case .user?, nil:
+            return (nil, nil)
+        }
+    }
+
+    /// Le sticker peut-il partir scellé tel qu'il est ? Le scelleur le demande AVANT d'écrire : un sticker que
+    /// la lecture ferait tomber ne part pas en silence sous son seul texte.
+    public static func isSealable(_ sticker: StickerReference, revision: String?) -> Bool {
+        let kept = sealed(sticker, revision: revision)
+        return kept.sticker == sticker && kept.revision == revision
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case v, text, language, replyTo, conversationId, clientMessageId, sentAt, authorUserId, authorDeviceId
+        case sticker, stickerRevision
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        self.v = try fields.decode(Int.self, forKey: .v)
+        self.text = try fields.decodeIfPresent(String.self, forKey: .text)
+        self.language = try fields.decodeIfPresent(String.self, forKey: .language)
+        self.replyTo = try fields.decodeIfPresent(String.self, forKey: .replyTo)
+        self.conversationId = try fields.decodeIfPresent(String.self, forKey: .conversationId)
+        self.clientMessageId = try fields.decodeIfPresent(String.self, forKey: .clientMessageId)
+        self.sentAt = try fields.decode(Int64.self, forKey: .sentAt)
+        self.authorUserId = try fields.decodeIfPresent(String.self, forKey: .authorUserId)
+        self.authorDeviceId = try fields.decodeIfPresent(UInt32.self, forKey: .authorDeviceId)
+        let stickerValue: StickerJSONValue? = try? fields.decodeIfPresent(StickerJSONValue.self, forKey: .sticker)
+        let revisionValue: StickerJSONValue? = try? fields.decodeIfPresent(StickerJSONValue.self, forKey: .stickerRevision)
+        let revision: String? = if case .string(let text)? = revisionValue { text } else { nil }
+        let sealed = Self.sealed(stickerValue.flatMap(StickerReference.read), revision: revision)
+        self.sticker = sealed.sticker
+        self.stickerRevision = sealed.revision
+    }
+
+    /// N'a rien à refuser : c'est aussi l'encodeur du COFFRE des clairs reçus (`E2EEPlaintextRecords`), et un
+    /// contenu qu'un pair a scellé sans texte de repli doit s'y ranger, jamais rester en suspens puis se perdre.
+    /// L'exigence du repli vit dans `encoded()`, le chemin de l'envoi.
+    public func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(v, forKey: .v)
+        try fields.encodeIfPresent(text, forKey: .text)
+        try fields.encodeIfPresent(language, forKey: .language)
+        try fields.encodeIfPresent(replyTo, forKey: .replyTo)
+        try fields.encodeIfPresent(conversationId, forKey: .conversationId)
+        try fields.encodeIfPresent(clientMessageId, forKey: .clientMessageId)
+        try fields.encode(sentAt, forKey: .sentAt)
+        try fields.encodeIfPresent(authorUserId, forKey: .authorUserId)
+        try fields.encodeIfPresent(authorDeviceId, forKey: .authorDeviceId)
+        try fields.encodeIfPresent(sticker, forKey: .sticker)
+        try fields.encodeIfPresent(stickerRevision, forKey: .stickerRevision)
+    }
 }
 
 public enum E2EEContentError: Error, Equatable {
@@ -117,6 +216,8 @@ public enum E2EEContentError: Error, Equatable {
     case misattributed
     /// Le serveur présente ce chiffré sous un autre expéditeur que son auteur.
     case misattributedAuthor
+    /// Un sticker scellé sans `text` de repli : refusé à l'ENVOI seulement, jamais à la réception.
+    case stickerWithoutFallbackText
 }
 
 extension E2EEContentError {

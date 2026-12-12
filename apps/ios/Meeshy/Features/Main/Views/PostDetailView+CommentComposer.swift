@@ -119,8 +119,8 @@ extension PostDetailView {
         }
         // « Éditer » une pièce jointe : la scène du composeur (#9127).
         .commentSceneRetouch(attachments: $commentAttachments)
-        // La caméra (#9736) et le sticker (#14335), comme dans un message.
-        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
+        // La caméra (#9736) et le sticker (#14335), comme dans un message ; une référence part seule (#23147).
+        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor, onReference: { reference in Task { await viewModel.sendStickerComment(reference, originalLanguage: composerLanguage, author: AuthManager.shared.currentUser) } })
     }
 
     // MARK: - Reply targeting

@@ -229,6 +229,10 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
 
     public enum MessageType: String, Codable, CaseIterable, Sendable {
         case text, image, file, audio, video, location, poll
+        /// Un sticker PAR RÉFÉRENCE (#23147) : `sticker.ref` porte son adresse, aucune pièce jointe, et
+        /// `content` le texte que l'expéditeur a composé (`stickerMessageText`) — ce que lit un client qui ne
+        /// sait pas encore dessiner la référence.
+        case sticker
 
         /// Le type SERVI (fil, colonne `messageType`) : casse pliée, un type absent ou inconnu vaut `.text`.
         public static func served(_ raw: String?) -> MessageType {
@@ -415,7 +419,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encode(senderId, forKey: .senderId)
         try c.encode(EndToEndDiskPlaintextLaw.persistableContent(of: self), forKey: .content)
         try c.encode(originalLanguage, forKey: .originalLanguage)
-        try c.encode(messageType, forKey: .messageType)
+        try c.encode(EndToEndDiskPlaintextLaw.persistableMessageType(of: self), forKey: .messageType)
         try c.encode(messageSource, forKey: .messageSource)
         try c.encode(isEdited, forKey: .isEdited)
         try c.encodeIfPresent(editedAt, forKey: .editedAt)
@@ -461,7 +465,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(arrivalsNotice, forKey: .arrivalsNotice)
         try c.encodeIfPresent(encryptionSwitchNotice, forKey: .encryptionSwitchNotice)
         try c.encodeIfPresent(location, forKey: .location)
-        try c.encodeIfPresent(sticker, forKey: .sticker)
+        try c.encodeIfPresent(EndToEndDiskPlaintextLaw.persistableSticker(of: self), forKey: .sticker)
         if !trackedLinkMap.isEmpty {
             try c.encode(trackedLinkMap, forKey: .trackedLinkMap)
         }

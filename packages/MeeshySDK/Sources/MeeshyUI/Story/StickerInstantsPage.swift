@@ -89,7 +89,7 @@ extension StickerShelfItem {
         switch self {
         case .meeInstant(let instant): instant.instantOffer
         case .catalogue(let entry): entry.instantOffer
-        case .mee, .pack, .library: nil
+        case .mee, .pack, .library, .packRef: nil
         }
     }
 }

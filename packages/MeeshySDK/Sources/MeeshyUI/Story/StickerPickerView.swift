@@ -83,6 +83,7 @@ public struct StickerPickerView: View {
     /// ni pack de tiers ni Boutique, les intégrés installés par défaut.
     @Environment(\.stickerPackShelf) var packShelf
     @Environment(\.stickerCatalogueShelf) var catalogueShelf
+    @Environment(\.stickerRevisionShelf) var revisionShelf
     /// Ce que l'endroit où la vue s'ouvre lui dit : sa puce, ses suggérés, son accent.
     @Environment(\.stickerFlatHost) var flatHost
     /// La puce GIF (#22998) : servie seulement quand `/integrations` a donné une clé KLIPY à iOS.

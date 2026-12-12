@@ -29,7 +29,7 @@ final class CommentStickerFieldTests: XCTestCase {
         let api = try decode(comment(sticker: #"{ "emoji": "🔥", "ref": { "kind": "emoji", "key": "1f525" } }"#))
 
         XCTAssertEqual(api.postedSticker?.displayedEmoji, "🔥")
-        XCTAssertEqual(api.postedSticker?.ref, .emoji(key: "1f525"))
+        XCTAssertEqual(api.postedSticker?.ref, EmojiStickerRef(key: "1f525").map(StickerReference.emoji))
     }
 
     func test_decode_unreadableSticker_keepsTheComment() throws {

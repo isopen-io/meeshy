@@ -64,6 +64,7 @@ extension StickerPickerView {
             .stickerFavoriteMenu(.library(libraryItem), usage: usage)
             .accessibilityLabel(String(localized: "story.sticker.library.a11y",
                                        defaultValue: "Autocollant de votre bibliothèque", bundle: .module))
+        case .packRef(let shelfItem): if let revisionShelf { StickerPackRefCell(item: shelfItem, shelf: revisionShelf, usage: usage) }
         }
     }
 
@@ -87,10 +88,14 @@ extension StickerPickerView {
     // MARK: Les constructions
 
     /// Mes stickers, les décorations et les familles vivantes, une section
-    /// chacune, sous la puce qui les porte.
+    /// chacune, sous la puce qui les porte. Le pack des gabarits installé
+    /// remplace les décorations figées (`StickerTemplatesPack`).
+    /// - Parameter includesTemplatesPackSection: `false` en recherche, où ses
+    ///   items répondent déjà un par un : la section entière n'y est pas ajoutée.
     @ViewBuilder
-    func familySections(_ familles: [StickerPaletteTab]) -> some View {
-        ForEach(familles) { onglet in
+    func familySections(_ familles: [StickerPaletteTab], includesTemplatesPackSection: Bool = true) -> some View {
+        let pack = StickerTemplatesPack.replacing(familles, in: revisionShelf)
+        ForEach(StickerTemplatesPack.families(familles, beside: pack)) { onglet in
             Group {
                 if onglet == .place {
                     sectionHeader(symbole: onglet.symbolName, titre: StickerPickerView.tabTitle(onglet)) { placeChips }
@@ -100,6 +105,9 @@ extension StickerPickerView {
             }
             .padding(.top, MeeshySpacing.xl)
             stickerSectionContent(onglet)
+        }
+        if includesTemplatesPackSection, let pack {
+            templatesPackSection(pack)
         }
     }
 

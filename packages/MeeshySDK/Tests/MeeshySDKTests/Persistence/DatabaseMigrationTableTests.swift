@@ -51,6 +51,7 @@ final class DatabaseMigrationTableTests: XCTestCase {
         "messages_served_client_message_id",
         "conversation_contiguity",
         "messages_origin",
+        "messages_e2ee_sticker_sealed_v1",
     ]
 
     static let feedIdentifiers = [

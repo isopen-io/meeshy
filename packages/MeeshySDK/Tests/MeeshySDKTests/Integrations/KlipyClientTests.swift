@@ -69,6 +69,12 @@ struct KlipyClientTests {
         #expect(page.items.map(\.id) == ["ok"])
     }
 
+    @Test("un média dont le slug ne pourrait pas partir en référence n'est pas proposé (#23146)")
+    func unsendableSlugIsNotOffered() throws {
+        let page = try KlipyDecoding.page(Self.page([Self.item("a+b"), Self.item("ok")]), kind: .gifs, requested: 1)
+        #expect(page.items.map(\.id) == ["ok"])
+    }
+
     @Test("les requêtes KLIPY (clé, recherche tapée) ne s'écrivent pas dans le cache disque de l'appareil")
     func transportKeepsNothingOnDisk() {
         let configuration = URLSessionKlipyTransport().session.configuration
@@ -130,6 +136,53 @@ struct KlipyClientTests {
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
         #expect(json["customer_id"] == "c-9")
         #expect(json["q"] == "chat")
+    }
+
+    // MARK: items?slugs= — la résolution d'une référence chez le lecteur (#23146)
+
+    @Test("items demande les slugs groupés, avec le customer_id et le classement de contenu")
+    func itemsRequest() async throws {
+        let wire = Wire(body: Self.page([Self.item("a"), Self.item("b")]))
+        let served = try await client(wire).items(.gifs, slugs: ["a", "b", "a"])
+        #expect(served.map(\.id) == ["a", "b"])
+        let url = try #require(await wire.requests.first?.url)
+        let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(parts.path == "/api/v1/\(Self.key)/gifs/items")
+        let query = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        #expect(query["slugs"] == "a,b")
+        #expect(query["customer_id"] == "c-1")
+        #expect(query["rating"] == KlipyClient.contentRating)
+    }
+
+    @Test("au-delà d'un lot, items découpe en plusieurs requêtes")
+    func itemsAreSplitInBatches() async throws {
+        let wire = Wire(body: Self.page([]))
+        let slugs = (0..<(KlipyClient.itemsBatchSize + 1)).map { "s\($0)" }
+        _ = try await client(wire).items(.stickers, slugs: slugs)
+        #expect(await wire.requests.count == 2)
+    }
+
+    @Test("seul un slug de la grammaire des références est demandé ou signalé (virgule, &, #, %, barre oblique, ..)")
+    func itemsAndShareDropUnsafeSlugs() async throws {
+        let wire = Wire(body: Self.page([]))
+        _ = try await client(wire).items(.gifs, slugs: ["a,b", "../x", "a&b", "a#b", "a%20", ".."])
+        await client(wire).share(.gifs, slug: "..", query: nil)
+        #expect(await wire.requests.isEmpty)
+    }
+
+    @Test("la réponse items se lit aussi quand la liste est directement sous data")
+    func flatItemsDecode() throws {
+        let flat = Data(#"{"result":true,"data":[\#(Self.item("plat"))]}"#.utf8)
+        #expect(try KlipyDecoding.items(flat, kind: .gifs).map(\.id) == ["plat"])
+    }
+
+    @Test("share(slug:) signale l'envoi d'un slug, sans média en main")
+    func shareBySlug() async throws {
+        let wire = Wire()
+        await client(wire).share(.gifs, slug: "chat", query: nil)
+        let request = try #require(await wire.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/api/v1/\(Self.key)/gifs/share/chat")
     }
 
     // MARK: customer_id

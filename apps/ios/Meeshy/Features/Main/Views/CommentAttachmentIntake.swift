@@ -444,9 +444,6 @@ enum CommentStickerPiece {
         if case .packItem(_, let item) = choice {
             return await StickerPackItemImages.load(item)?.data
         }
-        if case .gif(let media) = choice {
-            return await KlipyGifPayload.data(of: media)
-        }
         return still(choice)?.pngData()
     }
 
@@ -467,7 +464,7 @@ enum CommentStickerPiece {
             return MeeStickerCatalog.stillImage(mee) ?? ConversationStickerRendering.emojiImage(mee.emoji)
         case .instant(let instant, let slots):
             return instant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(instant.emoji)
-        case .packItem, .gif:
+        case .packItem, .reference:
             return nil
         case .catalogue(let pick):
             return pick.image

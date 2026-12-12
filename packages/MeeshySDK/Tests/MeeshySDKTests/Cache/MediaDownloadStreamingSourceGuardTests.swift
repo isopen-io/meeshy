@@ -64,8 +64,9 @@ final class MediaDownloadStreamingSourceGuardTests: XCTestCase {
     /// vidéo distante (plage `Range` de 1 Mo). L'extension de partage n'y
     /// rapatrie aucun média : ses deux appels sont des requêtes JSON vers l'API
     /// (destinataires, envoi — #10947). Les GIF de KLIPY (#22998) : la miniature
-    /// `preview` d'une cellule, et le GIF choisi, plafonné par
-    /// `KlipyGifPayload.maxBytes`. Tout nouveau site justifie sa place ici,
+    /// `preview` d'une cellule. Le GIF choisi ne se télécharge plus pour partir :
+    /// il part par sa référence (#23146), et le lecteur le résout par
+    /// `KlipyRefResolver`, en mémoire et plafonné. Tout nouveau site justifie sa place ici,
     /// ou passe par le funnel en flux du cache.
     func test_sharedSessionDataDownloads_areConfinedToBoundedMedia() throws {
         let found = Set(try productionSources().filter { $0.code.contains("URLSession.shared.data(") }.map(\.name))
@@ -73,7 +74,6 @@ final class MediaDownloadStreamingSourceGuardTests: XCTestCase {
             "ConversationAudioCoordinator+NowPlaying.swift",
             "ExtensionShareDirectory.swift",
             "ExtensionShareDispatcher.swift",
-            "KlipyAvailability.swift",
             "MeeshyVideoThumbnail.swift",
             "StickerGifContent.swift",
         ])

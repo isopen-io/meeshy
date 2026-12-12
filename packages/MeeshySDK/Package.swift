@@ -80,6 +80,10 @@ let package = Package(
             ],
             resources: [
                 .process("Resources"),
+                // Le cache pré-rempli des stickers (#23147) : COPIÉ tel quel, car sa forme est un arbre
+                // (`index.json`, `manifests/`, `assets/`) que `.process` aplatirait. Généré par
+                // `scripts/build-ios-sticker-prefill.mjs`, vérifié par son `--check` dans `ios.yml`.
+                .copy("StickerPrefilledCache"),
             ],
             swiftSettings: uiSwiftSettings
         ),

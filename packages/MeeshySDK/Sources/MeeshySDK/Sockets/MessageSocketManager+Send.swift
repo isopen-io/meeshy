@@ -72,34 +72,9 @@ extension MessageSocketManager {
         return payload
     }
 
-    /// Sérialise un `SharedPlace` dans la forme dictionnaire que le gateway
-    /// valide (`parseSharedPlace` — coordonnées obligatoires, textes
-    /// optionnels). Les champs nil sont omis plutôt qu'envoyés en `NSNull`.
-    static func locationSocketPayload(_ place: SharedPlace) -> [String: Any] {
-        var dict: [String: Any] = [
-            "latitude": place.latitude,
-            "longitude": place.longitude
-        ]
-        if let name = place.name { dict["name"] = name }
-        if let address = place.address { dict["address"] = address }
-        if let category = place.category { dict["category"] = category }
-        return dict
-    }
-
-    /// Sérialise un `MessageSticker` dans la forme dictionnaire que le gateway
-    /// range sous `metadata.sticker` (#4823) — les MÊMES clés que le corps
-    /// REST (`SendMessageRequest.sticker`), pour que les deux transports
-    /// produisent un message indiscernable. Les champs nil et les `slots`
-    /// vides sont omis plutôt qu'envoyés en `NSNull` / objet vide.
-    static func stickerSocketPayload(_ sticker: MessageSticker) -> [String: Any] {
-        var dict: [String: Any] = [:]
-        if let templateId = sticker.templateId { dict["templateId"] = templateId }
-        if !sticker.slots.isEmpty { dict["slots"] = sticker.slots }
-        if let animation = sticker.animation { dict["animation"] = animation.rawValue }
-        if let emoji = sticker.emoji { dict["emoji"] = emoji }
-        if let stickerId = sticker.stickerId { dict["stickerId"] = stickerId }
-        return dict
-    }
+    /// Les formes dictionnaire de `location` et de `sticker` : `SocketMessageFields`, les mêmes clés que le REST.
+    static func locationSocketPayload(_ place: SharedPlace) -> [String: Any] { SocketMessageFields.location(place) }
+    static func stickerSocketPayload(_ sticker: MessageSticker) -> [String: Any] { SocketMessageFields.sticker(sticker) }
 
     public func sendWithAttachments(
         conversationId: String,
@@ -191,7 +166,7 @@ extension MessageSocketManager {
         isViewOnce: Bool? = nil,
         maxViewOnceCount: Int? = nil,
         clientMessageId: String,
-        location: SharedPlace? = nil, origin: String? = nil,
+        location: SharedPlace? = nil, origin: String? = nil, sticker: MessageSticker? = nil,
         timeoutSeconds: Double = 10
     ) async -> SendMessageAck? {
         guard let socket else { return nil }
@@ -202,7 +177,9 @@ extension MessageSocketManager {
             "clientMessageId": cid
         ]
         if let originalLanguage { payload["originalLanguage"] = originalLanguage }
-        if let messageType { payload["messageType"] = messageType }
+        // Un sticker PAR SA RÉFÉRENCE (#23147) déclare `sticker` et voyage sous la clé du REST.
+        if let messageType = messageType ?? sticker?.referenceMessageType?.rawValue { payload["messageType"] = messageType }
+        if let sticker { payload["sticker"] = SocketMessageFields.sticker(sticker) }
         if let replyToId { payload["replyToId"] = replyToId }
         if let storyReplyToId { payload["storyReplyToId"] = storyReplyToId }
         if let forwardedFromId { payload["forwardedFromId"] = forwardedFromId }
@@ -233,9 +210,8 @@ extension MessageSocketManager {
     /// transporte pas le chiffrement, on ne réémet pas un payload en clair ;
     /// ces messages restent sur le retry REST de l'outbox.
     ///
-    /// `sticker` (#4823) ne voyage que sur le chemin AVEC pièces jointes : un
-    /// sticker est toujours envoyé avec son PNG rendu, donc jamais par
-    /// `message:send` nu.
+    /// `sticker` (#4823) voyage sur les deux chemins : avec son PNG rendu sur
+    /// `message:send-with-attachments`, seul par sa référence sur `message:send` (#23147).
     public func sendViaSocketFallback(
         conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?,
         originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace? = nil, sticker: MessageSticker? = nil
@@ -254,7 +230,7 @@ extension MessageSocketManager {
             if isEncrypted { return nil }
             return await sendAsync(
                 conversationId: conversationId, content: content, originalLanguage: originalLanguage, replyToId: replyToId,
-                storyReplyToId: storyReplyToId, clientMessageId: clientMessageId, location: location, origin: origin
+                storyReplyToId: storyReplyToId, clientMessageId: clientMessageId, location: location, origin: origin, sticker: sticker
             )
         }
         return await sendWithAttachmentsAsync(

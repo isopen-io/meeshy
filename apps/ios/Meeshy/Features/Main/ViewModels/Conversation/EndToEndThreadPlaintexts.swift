@@ -35,7 +35,8 @@ nonisolated enum EndToEndThreadPlaintexts {
     static func apply(
         _ entries: [String: E2EEPlaintextEntry],
         to messages: inout [MeeshyMessage],
-        conversationId: String
+        conversationId: String,
+        stickers: [SealedStickerClaim: SealedStickerVerdict] = [:]
     ) -> [String: E2EEPlaintextEntry] {
         var known: [String: E2EEPlaintextEntry] = [:]
         for index in messages.indices where awaitsPlaintext(messages[index]) {
@@ -43,7 +44,7 @@ nonisolated enum EndToEndThreadPlaintexts {
             guard let entry = entry(for: message, in: entries) else { continue }
             known[message.id] = entry
             guard case .readable = entry else { continue }
-            guard let readable = adoption(of: entry, by: message, conversationId: conversationId) else {
+            guard let readable = adoption(of: entry, by: message, conversationId: conversationId, stickers: stickers) else {
                 Logger.e2ee.warning("e2ee plaintext refused message=\(message.id, privacy: .public): not in place")
                 continue
             }
@@ -60,26 +61,50 @@ nonisolated enum EndToEndThreadPlaintexts {
     }
 
     /// Le message portant son clair, s'il est à SA place ; `nil` sinon.
-    static func adoption(of entry: E2EEPlaintextEntry, by message: MeeshyMessage, conversationId: String) -> MeeshyMessage? {
+    ///
+    /// Le sticker d'un message chiffré ne vient QUE de son contenu scellé, et seulement PROUVÉ (#23431) : un
+    /// sticker que le serveur aurait posé sur la ligne tombe, et une référence non prouvée (en attente ou
+    /// refusée) laisse le message se lire par son texte de repli.
+    static func adoption(
+        of entry: E2EEPlaintextEntry,
+        by message: MeeshyMessage,
+        conversationId: String,
+        stickers: [SealedStickerClaim: SealedStickerVerdict] = [:]
+    ) -> MeeshyMessage? {
         guard case .readable(let content, let senderUserId) = entry,
               isInPlace(content, senderUserId: senderUserId, for: message, conversationId: conversationId) else { return nil }
         var readable = message
         readable.adoptDecryptedContent(content.text ?? "")
         if let language = content.language, !language.isEmpty { readable.originalLanguage = language }
+        let proven = SealedStickerProofs.claim(of: content).flatMap { stickers[$0]?.provenReference }
+        readable.sticker = proven.map(MessageSticker.byReference)
         return readable
     }
 
-    /// Lit puis pose le clair de tout message scellé du lot.
+    /// Les stickers que portent les clairs de ces messages, par identifiant affiché.
+    static func stickerClaims(of messages: [MeeshyMessage], in entries: [String: E2EEPlaintextEntry]) -> [String: SealedStickerClaim] {
+        messages.filter(awaitsPlaintext).reduce(into: [String: SealedStickerClaim]()) { claims, message in
+            guard case .readable(let content, _)? = entry(for: message, in: entries),
+                  let claim = SealedStickerProofs.claim(of: content) else { return }
+            claims[message.id] = claim
+        }
+    }
+
+    /// Lit puis pose le clair de tout message scellé du lot. Les stickers scellés se jugent entre la lecture et la
+    /// pose (`stickers`) : ce que l'appareil sait déjà prouver se peint avec le clair.
     @discardableResult
     static func resolve(
         _ messages: inout [MeeshyMessage],
         from endToEnd: any EndToEndMessagingProviding,
         conversationId: String,
-        account: String
+        account: String,
+        stickers: SealedStickerProofs? = nil
     ) async -> [String: E2EEPlaintextEntry] {
         let keys = lookupKeys(of: messages)
         guard !keys.isEmpty else { return [:] }
-        return apply(await endToEnd.plaintexts(for: keys, as: account), to: &messages, conversationId: conversationId)
+        let entries = await endToEnd.plaintexts(for: keys, as: account)
+        let verdicts = await stickers?.prove(stickerClaims(of: messages, in: entries)) ?? [:]
+        return apply(entries, to: &messages, conversationId: conversationId, stickers: verdicts)
     }
 
     /// Chaque enveloppe ouverte de CETTE conversation, sur le fil principal.

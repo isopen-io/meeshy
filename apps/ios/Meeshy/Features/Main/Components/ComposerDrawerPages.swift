@@ -21,10 +21,19 @@ struct ComposerDrawerStickerPage: View {
     var servedDestination: StickerSheetDestination {
         let host = destination.onChoice
         let picked = onPicked
-        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine) { choice in
-            picked()
-            host(choice)
+        let byReference = destination.onReference.map { place in
+            { (pick: StickerReferencePick) in
+                picked()
+                place(pick)
+            }
         }
+        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine,
+                                       mayKeepInServerLibrary: destination.mayKeepInServerLibrary,
+                                       onChoice: { choice in
+                                           picked()
+                                           host(choice)
+                                       },
+                                       onReference: byReference)
     }
 
     var body: some View {

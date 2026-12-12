@@ -28,8 +28,18 @@ public struct StickerPrefilledCache: Sendable, Equatable {
     }
 
     /// Le cache que porte ce paquet, s'il en porte un.
-    public static func bundled(in bundle: Bundle = .main) -> StickerPrefilledCache? {
+    public static func bundled(in bundle: Bundle) -> StickerPrefilledCache? {
         bundle.url(forResource: bundleFolder, withExtension: nil).map(StickerPrefilledCache.init(directory:))
+    }
+
+    /// Le cache de l'APPLICATION : son paquet principal d'abord, puis les paquets de ressources qu'il embarque.
+    /// MeeshyUI porte le cache (`Sources/MeeshyUI/StickerPrefilledCache`, #23147) et SwiftPM le range dans son
+    /// propre paquet, à la racine de celui de l'application : le SDK le trouve sans dépendre de MeeshyUI.
+    public static func bundled() -> StickerPrefilledCache? {
+        let embedded = (Bundle.main.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap(Bundle.init(url:))
+        return ([Bundle.main] + embedded).lazy.compactMap { bundled(in: $0) }.first { !$0.revisions.isEmpty }
     }
 
     /// Les octets du manifeste de `key`, s'il est cité et présent : à juger.

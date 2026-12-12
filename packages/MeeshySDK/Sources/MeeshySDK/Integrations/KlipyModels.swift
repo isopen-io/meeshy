@@ -102,6 +102,20 @@ public enum KlipyDecoding {
         return KlipyPage(items: items, page: envelope.data.current_page ?? requested, hasNext: envelope.data.has_next ?? false)
     }
 
+    /// La réponse de `items?slugs=` : la même lecture élément par élément que les pages, que KLIPY range la liste
+    /// sous `data.data` (forme des pages) ou directement sous `data`.
+    public static func items(_ data: Data, kind: KlipyKind) throws -> [KlipyMedia] {
+        if let envelope = try? JSONDecoder().decode(LenientEnvelope.self, from: data) {
+            return envelope.data.data.compactMap { $0.value.flatMap { media(from: $0, kind: kind) } }
+        }
+        guard let flat = try? JSONDecoder().decode(FlatEnvelope.self, from: data) else { throw KlipyError.shape }
+        return flat.data.compactMap { $0.value.flatMap { media(from: $0, kind: kind) } }
+    }
+
+    private struct FlatEnvelope: Decodable {
+        let data: [Lenient<Item>]
+    }
+
     private struct LenientEnvelope: Decodable {
         struct Body: Decodable {
             let data: [Lenient<Item>]
@@ -129,10 +143,11 @@ public enum KlipyDecoding {
         return nil
     }
 
-    /// Le slug s'écrit dans le CHEMIN du signalement d'envoi : une barre oblique en sortirait ;
-    /// la longueur est celle que le relais admet.
+    /// Le slug s'écrit dans le CHEMIN du signalement d'envoi et voyage dans la référence d'un message : seul un
+    /// slug de la grammaire des références (`^[A-Za-z0-9._~-]+$`, 200 au plus, jamais que des points) est servi,
+    /// pour que le panneau ne propose aucun média qui ne pourrait pas partir (#23146).
     static func isServableSlug(_ slug: String) -> Bool {
-        (1...200).contains(slug.count) && !slug.contains("/")
+        StickerRefPattern.isProviderSlug(slug)
     }
 
     /// Seul le CDN de KLIPY, en https, est chargé par l'appareil.

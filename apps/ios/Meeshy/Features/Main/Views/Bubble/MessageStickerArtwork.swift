@@ -65,7 +65,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .fusion, .mee, .meeInstant, .filmed: return CGSize(width: side, height: side)
+        case .reference, .fusion, .mee, .meeInstant, .filmed: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -101,6 +101,12 @@ struct MessageStickerArtwork: View {
     @ViewBuilder
     private var artwork: some View {
         switch source {
+        case .reference(let ref):
+            // LA vue d'un sticker par sa référence (#23147) : cache d'abord, sans indicateur d'attente — le
+            // texte alternatif tient la place. Le mouvement de décoration reste celui du message (`animation`).
+            StickerRefView(ref: ref, prism: sticker.readerPrism, labels: .app)
+                .equatable()
+                .frame(width: side, height: side)
         case .fusion(let templateId, let halves, let ownPicture):
             // Le film du sticker ENTIER ; en l'attendant, les deux moitiés.
             // À l'arrêt, le film reste : une fusion n'a pas d'autre dessin.

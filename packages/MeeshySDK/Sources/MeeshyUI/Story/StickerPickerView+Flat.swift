@@ -15,7 +15,7 @@ extension StickerPickerView {
 
     /// Les packs de tiers installés qui portent un sticker qu'iOS sait poser.
     var thirdPartyPacks: [StickerPack] {
-        guard packShelf != nil else { return [] }
+        guard packShelf != nil, revisionShelf == nil else { return [] }
         return (packShelf?.installed ?? []).filter { BuiltinStickerPack(slug: $0.slug) == nil && !$0.sendableItems.isEmpty }
     }
 
@@ -23,29 +23,21 @@ extension StickerPickerView {
     /// retiré emporte sa distribution ; tant qu'on ne sait pas, les trois sont
     /// installés par défaut.
     var shelfItems: [StickerShelfItem] {
+        let instants: [StickerShelfItem] = meeInstantPick == nil ? [] : MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
+        if let revisionShelf { return revisionShelf.items + instants }
         let installed = packShelf?.installed.map { Set($0.map(\.slug)) }
         let mees: [StickerShelfItem] = meeStickerPick == nil ? [] : MeeStickerCatalog.all
-            .filter { installed?.contains(Self.builtinSlug(of: $0.tab)) ?? true }
+            .filter { installed?.contains(MeeStickerCatalog.packSlug(of: $0.tab)) ?? true }
             .map(StickerShelfItem.mee)
-        let instants: [StickerShelfItem] = meeInstantPick == nil ? [] : MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
-        let catalogue = (catalogueShelf?.entries ?? []).map(StickerShelfItem.catalogue)
-        return mees + instants + catalogue
-    }
-
-    static func builtinSlug(of character: MeeSticker.Character) -> String {
-        switch character {
-        case .mee: BuiltinStickerPack.mee.rawValue
-        case .meo: BuiltinStickerPack.meo.rawValue
-        case .duo: BuiltinStickerPack.meeEtMeo.rawValue
-        }
+        return mees + instants + (catalogueShelf?.entries ?? []).map(StickerShelfItem.catalogue)
     }
 
     var moods: StickerShelfMoods {
-        StickerShelfMoods(catalogue: catalogueShelf?.entries ?? [], order: catalogueShelf?.moodOrder ?? [])
+        StickerShelfMoods(catalogue: catalogueShelf?.entries ?? [], order: revisionShelf?.moodOrder ?? catalogueShelf?.moodOrder ?? [])
     }
 
     func moodTitle(_ mood: String) -> String {
-        catalogueShelf?.moodTitle(mood) ?? mood
+        revisionShelf?.moodTitle(mood) ?? catalogueShelf?.moodTitle(mood) ?? mood
     }
 
     // MARK: Les puces
@@ -68,7 +60,8 @@ extension StickerPickerView {
     /// Ce que Favoris et Récents savent dessiner ICI : une puce faite d'entrées qu'aucune case ne rend serait
     /// une puce blanche, servie et vide (loi 3).
     private func drawn(_ entries: [StickerUsageEntry]) -> [StickerUsageEntry] {
-        StickerUsageEntry.drawnBySheet(entries, hasMee: meeStickerPick != nil, hasCatalogue: catalogueShelf != nil)
+        StickerUsageEntry.drawnBySheet(revisionShelf?.resolving(entries, usage) ?? entries, hasMee: meeStickerPick != nil,
+                                       hasCatalogue: catalogueShelf != nil, drawsRef: { revisionShelf?.draws($0) ?? false })
     }
 
     var displayedChip: StickerFlatChip {
@@ -149,13 +142,15 @@ extension StickerPickerView {
         let items = StickerShelfItem.only(kind, in: shelfItems)
         let categories = moods.categories(of: items)
         let wanted = category.flatMap { categories.contains($0) ? $0 : nil }
+        let families = StickerFlatChip.families(of: chip, offered: offeredTabs)
+        let shelved = wanted == nil ? StickerTemplatesPack.replacing(families, in: revisionShelf) : nil
         if categories.count >= 2 {
             StickerCategoryMenu(categories: categories, current: wanted, accent: accent, title: moodTitle) { category = $0 }
         }
-        moodSections(StickerFlatListing.sections(items, moods: moods, category: wanted))
+        moodSections(StickerFlatListing.sections(StickerTemplatesPack.excluding(items, shelvedIn: shelved), moods: moods, category: wanted))
         if wanted == nil {
             if kind == .normal { packSections }
-            familySections(StickerFlatChip.families(of: chip, offered: offeredTabs))
+            familySections(families)
         }
     }
 
@@ -212,27 +207,20 @@ extension StickerPickerView {
     /// installés, et les familles de construction dont le nom répond.
     @ViewBuilder
     private var searchResults: some View {
-        let hits = catalogueShelf?.search(searchQuery) ?? []
+        let hits = (catalogueShelf?.search(searchQuery) ?? []).union(revisionShelf?.hits(for: searchQuery) ?? [])
         let packItems = thirdPartyPacks.flatMap { pack in pack.sendableItems.map { StickerShelfItem.pack(slug: pack.slug, item: $0) } }
         let found = StickerFlatListing.matching(shelfItems + packItems, query: searchQuery, catalogueHits: hits)
         let families = (StickerFlatChip.families(of: .normal, offered: offeredTabs)
             + StickerFlatChip.families(of: .instant, offered: offeredTabs))
-            .filter { StickerPickerView.family($0, matches: searchQuery) }
+            .filter { $0.matches(searchQuery) }
         if found.isEmpty && families.isEmpty {
             emptyState(symbole: "magnifyingglass",
                        texte: String(localized: "sticker.flat.search.empty",
                                      defaultValue: "Aucun sticker ne répond à cette recherche", bundle: .module))
         } else {
             moodSections(StickerFlatListing.sections(found, moods: moods, category: nil))
-            familySections(families)
+            familySections(families, includesTemplatesPackSection: false)
         }
-    }
-
-    /// Une famille de construction répond-elle à la requête ? Sans casse ni accent.
-    static func family(_ onglet: StickerPaletteTab, matches query: String) -> Bool {
-        let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !wanted.isEmpty else { return true }
-        return tabTitle(onglet).range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 }
 

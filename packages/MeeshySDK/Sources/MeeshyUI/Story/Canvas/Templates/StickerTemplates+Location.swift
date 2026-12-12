@@ -69,7 +69,8 @@ enum LocationStickerTemplates: StickerTemplateFamilyDrawing {
             let cadreTexte = CGRect(x: metrics.horizontalPadding + tailleIcône + metrics.gap,
                                     y: (taille.height - tailleTexte.height) / 2,
                                     width: tailleTexte.width, height: tailleTexte.height)
-            (étiquette as NSString).draw(in: cadreTexte, withAttributes: attributs)
+            StickerTemplateDrawing.draw(étiquette, in: cadreTexte, attributes: attributs,
+                                        alignment: .natural, wrapped: false)
         }
     }
 

@@ -113,9 +113,11 @@ enum CanvasV3RenderRules {
     static func stickerObject(_ object: ObjectV3, at position: (x: Double, y: Double)) -> StorySticker? {
         let postMediaId = object.payload.string("postMediaId") ?? ""
         let templateId = object.payload.string("templateId") ?? ""
+        let ref = StickerReference.ofCanvas(object.payload["ref"])
         guard let emoji = stickerEmoji(object.payload.string("emoji"),
                                        hasImage: !postMediaId.isEmpty,
-                                       templateId: templateId) else { return nil }
+                                       templateId: templateId,
+                                       hasReference: ref != nil) else { return nil }
         return StorySticker(
             id: object.id,
             emoji: emoji,
@@ -133,7 +135,8 @@ enum CanvasV3RenderRules {
             startTime: object.timing?.start,
             duration: object.payload.double("duration"),
             fadeIn: object.payload.double("fadeIn"),
-            fadeOut: object.payload.double("fadeOut"))
+            fadeOut: object.payload.double("fadeOut"),
+            ref: ref)
     }
 
     /// Un sticker image reste rendable même si l'écrivain d'en face n'a posé
@@ -143,13 +146,18 @@ enum CanvasV3RenderRules {
     /// le repli générique si ce binaire ne le connaît pas (#4819, #4741) — `nil` ⇒ l'objet est REJETÉ, et
     /// une décoration jetée pour un repli manquant serait perdue au lieu d'être
     /// dégradée.
-    static func stickerEmoji(_ wire: String?, hasImage: Bool, templateId: String) -> String? {
+    ///
+    /// Un sticker PAR RÉFÉRENCE se rend par elle : sans repli, il garde un
+    /// emoji vide et n'est jamais rejeté (#23147).
+    static func stickerEmoji(_ wire: String?, hasImage: Bool, templateId: String,
+                             hasReference: Bool = false) -> String? {
         if let repli = nonEmpty(wire) { return repli }
         if !templateId.isEmpty {
             return StickerTemplateCatalog.fallbackEmoji(forTemplateID: templateId)
                 ?? StorySticker.imageFallbackEmoji
         }
-        return hasImage ? StorySticker.imageFallbackEmoji : wire
+        if hasImage { return StorySticker.imageFallbackEmoji }
+        return hasReference ? "" : wire
     }
 
     static func locationObject(_ object: ObjectV3, at position: (x: Double, y: Double)) -> StoryLocationObject? {

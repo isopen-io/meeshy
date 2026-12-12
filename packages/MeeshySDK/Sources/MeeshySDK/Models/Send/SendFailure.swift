@@ -15,4 +15,7 @@ public enum SendFailure: Error, Equatable, Sendable {
     /// Le participant n'a pas le droit de joindre ce type de pièce (#16053) :
     /// la bulle reste en échec avec sa raison, rien n'est rejoué.
     case attachmentRightRefused
+    /// La passerelle a refusé un sticker PAR SA RÉFÉRENCE (#23147) : version, item ou sticker de bibliothèque
+    /// qu'elle ne prouve pas. Le même corps serait refusé encore : la bulle est retirée, rien n'est rejoué.
+    case stickerReferenceRefused
 }

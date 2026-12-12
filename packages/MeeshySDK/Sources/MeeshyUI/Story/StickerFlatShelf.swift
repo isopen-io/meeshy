@@ -202,6 +202,7 @@ nonisolated public enum StickerFlatListing {
         case .catalogue(let entry): [entry.title, entry.emoji ?? ""]
         case .pack(_, let item): [item.title, item.emoji]
         case .library: []
+        case .packRef(let item): [item.title, item.ref.alt]
         }
     }
 }
