@@ -40,7 +40,7 @@ public struct StickerCatalogueInstantDisplay: Decodable, Equatable, Sendable {
     public func lit(for value: String?) -> [[Bool]] {
         let time = value.flatMap(StickerCatalogueInstantClock.time(in:)) ?? StickerCatalogueInstantClock.time(in: text)
         let shown = time.map(Self.digits(of:)) ?? []
-        return digits.indices.map { at in
+        return digits.indices.map { at -> [Bool] in
             let segments = at < shown.count ? Self.digitSegments[shown[at]] : ""
             return Self.roles.map { segments.contains($0) }
         }

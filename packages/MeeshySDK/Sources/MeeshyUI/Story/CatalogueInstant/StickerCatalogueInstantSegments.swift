@@ -13,7 +13,7 @@ struct StickerCatalogueInstantSegments {
     static func of(_ instant: StickerCatalogueInstant, slots: [String: String]) -> StickerCatalogueInstantSegments? {
         guard let display = instant.display else { return nil }
         let lit = display.lit(for: slots[display.slot])
-        let paths = zip(display.digits, lit).flatMap { digit, on in
+        let paths: [Path] = zip(display.digits, lit).flatMap { digit, on in
             zip(digit, on).compactMap { segment, isLit -> Path? in
                 let points = segment.points.compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil }
                 guard isLit, points.count >= 3 else { return nil }

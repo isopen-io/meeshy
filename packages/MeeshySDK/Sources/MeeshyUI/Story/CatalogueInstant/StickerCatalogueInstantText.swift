@@ -101,7 +101,7 @@ struct StickerCatalogueInstantInk {
 
     static func lines(of instant: StickerCatalogueInstant, faces: [String: StickerCatalogueInstantFace],
                       slots: [String: String]) -> [StickerCatalogueInstantInk] {
-        instant.lines.compactMap { line in
+        instant.lines.compactMap { line -> StickerCatalogueInstantInk? in
             guard line.slot != nil, let face = faces[line.font],
                   let outline = StickerCatalogueInstantTypesetter.path(line.shown(in: slots), line: line, face: face) else { return nil }
             return StickerCatalogueInstantInk(path: Path(outline), transform: line.transform, layers: line.layers)
@@ -112,7 +112,7 @@ struct StickerCatalogueInstantInk {
 extension StickerCatalogueInstant {
     /// Ce que VoiceOver dit d'un Instant : les valeurs qu'il écrit, dans l'ordre.
     public func spokenValues(_ slots: [String: String]) -> String {
-        self.slots.map { slot in
+        self.slots.map { slot -> String in
             let value = slots[slot.slot]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return value.isEmpty ? slot.text : value
         }

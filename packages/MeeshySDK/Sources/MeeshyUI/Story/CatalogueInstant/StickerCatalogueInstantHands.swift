@@ -31,7 +31,7 @@ struct StickerCatalogueInstantHands {
             path.closeSubpath()
             return Hand(path: path.applying(turn), layers: hand.layers)
         }
-        let cap = clock.cap.map { cap in
+        let cap: (path: Path, fill: String)? = clock.cap.map { cap in
             (path: Path(ellipseIn: CGRect(x: pivot.x - cap.r, y: pivot.y - cap.r, width: cap.r * 2, height: cap.r * 2)), fill: cap.fill)
         }
         return StickerCatalogueInstantHands(hands: hands, cap: cap)

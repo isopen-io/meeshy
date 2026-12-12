@@ -269,13 +269,13 @@ public struct StickerCatalogueInstantIndex: Equatable, Sendable {
         let fonts = head.fonts.compactMapValues { $0.value }.filter { $0.value.fileName != nil }
         self.box = head.box
         self.fonts = fonts
-        let items = head.items.compactMapValues { lossy in
+        let items = head.items.compactMapValues { lossy -> StickerCatalogueInstant? in
             guard let instant = lossy.value, !instant.slots.isEmpty,
                   instant.lines.allSatisfy({ fonts[$0.font] != nil }) else { return nil }
             return instant
         }
         self.items = items
-        self.scales = (head.scales ?? [:]).compactMapValues { lossy in
+        self.scales = (head.scales ?? [:]).compactMapValues { lossy -> StickerCatalogueInstantScale? in
             guard let scale = lossy.value, !scale.steps.isEmpty,
                   scale.steps.allSatisfy({ items[$0.id] != nil }) else { return nil }
             return scale
