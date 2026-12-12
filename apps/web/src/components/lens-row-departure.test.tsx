@@ -9,6 +9,9 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { LensRow } from './lens-row';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * « SUPPRIMER » DANS LE MENU D'UNE LIGNE A UN EFFET (#7285) — il DEMANDE la

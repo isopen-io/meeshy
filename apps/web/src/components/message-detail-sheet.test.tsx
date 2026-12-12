@@ -14,6 +14,9 @@ import type { MessageStarEntry } from '@/lib/view/use-message-star';
 
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
 import { MessageDetailSheet } from './message-detail-sheet';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * « INFOS DU MESSAGE » NE SE MONTE QUE SOUS LA MÊME GARDE QUE L'ACCUSÉ
