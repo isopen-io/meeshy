@@ -166,7 +166,7 @@ const buildService = (scenario: Scenario) => {
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
       findMany: jest.fn(async ({ where }: { where?: { isActive?: boolean; conversationId?: string } } = {}) =>
-        where?.isActive === true && where.conversationId === CONVERSATION_ID
+        where?.isActive !== false && where?.conversationId === CONVERSATION_ID
           ? (scenario.activeMemberUserIds ?? []).map((userId) => ({ userId }))
           : []),
       create: jest.fn(async () => createdParticipant()),
@@ -405,6 +405,19 @@ describe('#23534 — le pont hérité qui fait entrer dans un tête-à-tête que
     await service.handleMessage(request, LEGACY_USER_ID);
 
     expect(mockCutTalkiesOnEndToEnd).not.toHaveBeenCalled();
+  });
+
+  it('#23572 — la paire rentre dans son autre fil aveugle pendant l’entrée : le pont juge la paire AVANT sa création, la coupure part', async () => {
+    const { service, prisma } = buildService({
+      communityId: null, conversation: { type: 'direct', encryptionMode: 'signal' }, activeMemberUserIds: [LEGACY_USER_ID, ALICE],
+    });
+    prisma.conversation.findMany.mockImplementation(async () =>
+      (prisma.participant.create.mock.calls.length > 0 ? [{ id: '507f1f77bcf86cd7994390aa' }] : []) as never);
+
+    await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).toHaveBeenCalledTimes(1);
+    expect(mockCutTalkiesOnEndToEnd).toHaveBeenCalledTimes(1);
   });
 
   it('un tête-à-tête que le serveur lit : rien n’est coupé (contrôle)', async () => {
