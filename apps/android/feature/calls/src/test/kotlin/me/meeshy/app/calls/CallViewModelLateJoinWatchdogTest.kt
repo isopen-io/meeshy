@@ -263,6 +263,33 @@ class CallViewModelLateJoinWatchdogTest {
     }
 
     @Test
+    fun `declining my own outgoing call while it rings ends it as a plain end, never a rejection`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
+        val vm = vm()
+        vm.start(incoming.copy(isOutgoing = true, callId = ""))
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        verify(exactly = 1) { signalManager.emitEndAcked("out-1", null, any()) }
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+    }
+
+    @Test
+    fun `declining a ringing incoming call sends the rejection once, and a second decline sends nothing more`() {
+        val vm = vm()
+        vm.start(incoming)
+
+        vm.decline()
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = "rejected")
+    }
+
+    @Test
     fun `a second accept opens no second join`() {
         val vm = answered()
 
