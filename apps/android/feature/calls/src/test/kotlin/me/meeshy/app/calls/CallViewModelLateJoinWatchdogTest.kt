@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.call.CallCue
 import me.meeshy.sdk.model.call.CallErrorSignal
+import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallSound
@@ -250,5 +252,32 @@ class CallViewModelLateJoinWatchdogTest {
         verify(exactly = 1) {
             coordinator.startIncoming(any(), "in-1", turn, "ada", any(), false, any(), any(), any(), "conv-1")
         }
+    }
+
+    @Test
+    fun `accepting a call already connected opens no second join`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+        vm.onSignal(CallEvent.MediaConnected)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+
+        vm.accept()
+
+        coVerify(exactly = 1) { signalManager.emitJoinAwaitingAck(any()) }
+        assertThat(acks).isEmpty()
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+    }
+
+    @Test
+    fun `accepting my own outgoing call while it rings joins nothing`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } coAnswers { CompletableDeferred<CallInitiateResult>().await() }
+        val vm = vm()
+        vm.start(incoming.copy(isOutgoing = true, callId = "out-1"))
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+
+        vm.accept()
+
+        coVerify(exactly = 0) { signalManager.emitJoinAwaitingAck(any()) }
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
     }
 }
