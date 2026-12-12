@@ -165,6 +165,29 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000, // 1 minute
     keyPrefix: 'socket:call:leave'
   },
+  /**
+   * L'ALLOCATION DES DÉPARTS QUI N'ONT RIEN QUITTÉ (#23404) — elle borne le
+   * RENDU du seau ci-dessus, jamais ce qui est servi.
+   *
+   * `call:force-leave` est le pré-vol de nettoyage de zombie qu'iOS émet avant
+   * CHAQUE appel sortant (`CallOutgoingDial.swift`, dont le commentaire dit
+   * « idempotent, no-op si pas de zombie ») : **le no-op y est le cas NOMINAL**,
+   * et il payait un jeton sur le seau de 20 qui sert aussi à TERMINER l'appel.
+   * `call:leave` sur un participant déjà parti est de la même forme.
+   *
+   * Le chiffre est DÉRIVÉ du besoin, jamais un multiple du seau (#23402, dont
+   * l'allocation est descendue de 18 à 6 pour cette raison) : `CALL_INITIATE`
+   * borne les appels sortants à 5 par minute, donc les pré-vols à 5, et chaque
+   * appel commencé peut rendre un `call:leave` no-op — 5 + 5. Ce que le rendu
+   * dispense de payer est UNE lecture indexée par unité (le `findMany` des
+   * appels actifs d'une conversation, qui en porte zéro ou un), à comparer aux
+   * ~4 800 de #23402 : c'est le bas de la famille.
+   */
+  CALL_LEAVE_NOOP: {
+    maxRequests: 10,
+    windowMs: 60000, // 1 minute — la MÊME fenêtre que le seau qu'elle borne
+    keyPrefix: 'socket:call:leave:noop'
+  },
   MEDIA_TOGGLE: {
     maxRequests: 50,
     windowMs: 60000, // 1 minute
@@ -779,6 +802,29 @@ export function callSignalBudgetId(userId: string, socketId: string): string {
  * — il gèle les trois sites NOMINAUX et rougit si l'un est affaibli en port
  * structurel.
  */
+/**
+ * LE REFUS D'UN SEAU PLEIN, COMPOSÉ À UN SEUL ENDROIT (#23404).
+ *
+ * Extrait de `checkSocketRateLimit` pour que les handlers qui dépensent leur
+ * seau de façon RENDABLE (`spendCallLeaveBudget`) composent le MÊME refus que
+ * les sept appelants de la forme booléenne. Une seconde rédaction du refus
+ * divergerait au premier champ ajouté — et c'est `details.retryAfter`, en
+ * SECONDES, que les clients lisent.
+ */
+export function emitSocketRateLimitRefusal(
+  socket: Socket,
+  resetInMs: number,
+  errorEvent: typeof SERVER_EVENTS.CALL_ERROR = SERVER_EVENTS.CALL_ERROR
+): void {
+  const retryAfterSeconds = Math.max(1, Math.ceil(resetInMs / 1000));
+  const refusal: CallError = {
+    code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
+    message: `Too many requests. Please try again in ${retryAfterSeconds} seconds`,
+    details: { retryAfter: retryAfterSeconds },
+  };
+  socket.emit(errorEvent, refusal);
+}
+
 export async function checkSocketRateLimit(
   socket: Socket,
   userId: string,
@@ -793,15 +839,7 @@ export async function checkSocketRateLimit(
   // pour cette raison ; ce site-là le portait encore pour sept appelants.
   const { allowed, resetInMs } = await rateLimiter.spend(userId, config);
 
-  if (!allowed) {
-    const retryAfterSeconds = Math.max(1, Math.ceil(resetInMs / 1000));
-    const refusal: CallError = {
-      code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
-      message: `Too many requests. Please try again in ${retryAfterSeconds} seconds`,
-      details: { retryAfter: retryAfterSeconds },
-    };
-    socket.emit(errorEvent, refusal);
-  }
+  if (!allowed) emitSocketRateLimitRefusal(socket, resetInMs, errorEvent);
 
   return allowed;
 }

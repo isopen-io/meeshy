@@ -94,7 +94,8 @@ import {
   socketTranscriptionActiveSchema,
   socketRequestIceServersSchema,
 } from '../validation/call-schemas';
-import { getSocketRateLimiter, checkSocketRateLimit, callSignalBudgetId, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
+import { getSocketRateLimiter, checkSocketRateLimit, emitSocketRateLimitRefusal, callSignalBudgetId, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
+import { spendCallLeaveBudget } from './utils/call-leave-budget';
 import { ZmqTranslationClient } from '../services/zmq-translation';
 import type {
   CallInitiateEvent,
@@ -2392,15 +2393,15 @@ export class CallEventsHandler {
           return;
         }
 
-        // CVE-002: Rate limiting check
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.CALL_LEAVE,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
+        /* CVE-002: Rate limiting check — DÉPENSÉ DE FAÇON RENDABLE (#23404) :
+           la branche « participant déjà parti » plus bas se tait SANS ERREUR,
+           sans rien écrire ni diffuser, et son jeton restait consommé sur le
+           seau de 20 que ce verbe PARTAGE avec `call:end`. */
+        const leaveBudget = await spendCallLeaveBudget({ limiter: this.rateLimiter, actorKey: userId });
+        if (!leaveBudget.allowed) {
+          emitSocketRateLimitRefusal(socket, leaveBudget.resetInMs, CALL_EVENTS.ERROR);
+          return;
+        }
 
         // CVE-006: Validate input data
         const validation = validateSocketEvent(socketLeaveCallSchema, data);
@@ -2429,6 +2430,9 @@ export class CallEventsHandler {
 
         if (!participant) {
           logger.warn('⚠️ Socket: User not in call', { userId, callId: data.callId });
+          /* Rien n'a été quitté : le jeton se rend (#23404). Un geste REFUSÉ ou
+             une lecture qui a LEVÉ ne passent pas ici — ils ne se rendent pas. */
+          await leaveBudget.rendre();
           return;
         }
 
@@ -2595,15 +2599,18 @@ export class CallEventsHandler {
         }
         rememberAuth(userId);
 
-        // Audit P1-22 — Rate limit (reuse CALL_LEAVE budget — same intent).
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.CALL_LEAVE,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
+        /* Audit P1-22 — Rate limit (reuse CALL_LEAVE budget — same intent),
+           DÉPENSÉ DE FAÇON RENDABLE (#23404). Ce verbe est le pré-vol de
+           nettoyage de zombie qu'iOS émet avant CHAQUE appel sortant : **son
+           no-op est le cas NOMINAL**, il n'a aucun ack, et son jeton restait
+           consommé sur le seau de 20 qui sert aussi à TERMINER l'appel. Le seau
+           reste PARTAGÉ — « même intention » est juste des gestes qui FONT
+           quelque chose ; le rendu ne dispense que celui qui n'a rien fait. */
+        const forceLeaveBudget = await spendCallLeaveBudget({ limiter: this.rateLimiter, actorKey: userId });
+        if (!forceLeaveBudget.allowed) {
+          emitSocketRateLimitRefusal(socket, forceLeaveBudget.resetInMs, CALL_EVENTS.ERROR);
+          return;
+        }
 
         // Audit P1-22 — Validate conversationId is a valid ObjectId before
         // running an unbounded `findMany` against the conversation_id index.
@@ -2674,6 +2681,13 @@ export class CallEventsHandler {
           }
         });
 
+        /* A-t-on quitté QUOI QUE CE SOIT ? Discriminant du rendu (#23404), et
+           volontairement CONSERVATEUR : il est vrai dès qu'une participation a
+           été trouvée et traitée, même si `leaveCall` a ensuite levé — une
+           tentative d'écriture n'est pas un no-op. Faux seulement quand la
+           boucle n'a rien eu à faire, ce qui est le cas nominal du pré-vol. */
+        let aQuitteQuelqueChose = false;
+
         // Force leave each active call where user is a participant
         for (const call of activeCalls) {
           const participant = call.participants.find(
@@ -2681,6 +2695,7 @@ export class CallEventsHandler {
           );
 
           if (participant && !forceLeaveSparesLiveCall(call, userId)) {
+            aQuitteQuelqueChose = true;
             logger.info('🔄 Force leaving call', {
               callId: call.id,
               userId,
@@ -2798,6 +2813,11 @@ export class CallEventsHandler {
           userId,
           callsProcessed: activeCalls.length
         });
+
+        /* Un nettoyage qui n'a rien nettoyé ne paie pas (#23404). Posé APRÈS la
+           boucle et DANS le `try` : un `catch` plus bas émet `FORCE_LEAVE_ERROR`,
+           et un geste qui ÉCHOUE ne se rend pas (#20795). */
+        if (!aQuitteQuelqueChose) await forceLeaveBudget.rendre();
       } catch (error) {
         logger.error('❌ Socket: Error force leaving calls', error);
         socket.emit(CALL_EVENTS.ERROR, {
