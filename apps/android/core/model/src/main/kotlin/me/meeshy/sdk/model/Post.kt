@@ -177,6 +177,12 @@ data class ApiPostComment(
     val metadata: TrackingLinksMetadata? = null,
     /** Le résumé de réactions `emoji -> compte` du commentaire ; absent d'une vieille passerelle ou d'une vieille ligne. */
     val reactionSummary: Map<String, Int>? = null,
+    /**
+     * Le sticker du commentaire (#23325, #23512) : la forme de celui d'un message, hissée de `metadata.sticker` sur la liste,
+     * les réponses, la création et l'écho `comment:added`. Tolérant : une forme inattendue ou un sticker vide vaut absent.
+     */
+    @Serializable(with = WireWorthyStickerSerializer::class)
+    val sticker: MessageSticker? = null,
 )
 
 /** `[urlBrute: jeton]` d'un commentaire : la carte hissée d'abord, celle de `metadata` sinon. */
