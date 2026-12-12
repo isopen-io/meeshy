@@ -32,6 +32,8 @@ import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.PagedResult
+import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.session.SessionRepository
 import org.junit.After
@@ -93,6 +95,83 @@ class CommunityDetailViewModelTest {
         val row = vm.state.value.channels.single()
         assertThat(row.title).isEqualTo("Général")
         assertThat(row.memberCount).isEqualTo(9)
+    }
+
+    private fun channel(id: String) = ApiConversation(id = id, type = "group", title = "Salon $id")
+
+    private suspend fun memberWithChannels(count: Int): CommunityDetailViewModel {
+        val vm = viewModel()
+        detail.emit(CacheResult.Fresh(community(role = "member"), 0))
+        channels.emit(CacheResult.Fresh((1..count).map { channel("g$it") }, 0))
+        return vm
+    }
+
+    @Test
+    fun `a full first page of channels offers more and the next page appends without duplicates`() = runTest {
+        val vm = memberWithChannels(20)
+        assertThat(vm.state.value.hasMoreChannels).isTrue()
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } returns
+            NetworkResult.Success(PagedResult(listOf(channel("g20"), channel("g21")), Pagination(hasMore = false)))
+
+        vm.loadMoreChannels()
+
+        assertThat(vm.state.value.channels.map { it.id }).hasSize(21)
+        assertThat(vm.state.value.channels.last().id).isEqualTo("g21")
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+        assertThat(vm.state.value.isLoadingMoreChannels).isFalse()
+    }
+
+    @Test
+    fun `a short first page of channels asks for nothing more`() = runTest {
+        val vm = memberWithChannels(3)
+
+        vm.loadMoreChannels()
+
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+        coVerify(exactly = 0) { repository.getConversationsPaged(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a second touch while a page is in flight sends nothing more`() = runTest {
+        val vm = memberWithChannels(20)
+        val gate = CompletableDeferred<NetworkResult<PagedResult<List<ApiConversation>>>>()
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } coAnswers { gate.await() }
+
+        vm.loadMoreChannels()
+        assertThat(vm.state.value.isLoadingMoreChannels).isTrue()
+        vm.loadMoreChannels()
+        gate.complete(NetworkResult.Success(PagedResult(listOf(channel("g21")), Pagination(hasMore = true))))
+
+        coVerify(exactly = 1) { repository.getConversationsPaged("c1", 20, 20) }
+        assertThat(vm.state.value.hasMoreChannels).isTrue()
+    }
+
+    @Test
+    fun `a failed next page keeps the channels and stops asking until the first page is read again`() = runTest {
+        val vm = memberWithChannels(20)
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } returns
+            NetworkResult.Failure(ApiError(code = "NETWORK_ERROR", message = "offline"))
+
+        vm.loadMoreChannels()
+
+        assertThat(vm.state.value.channels).hasSize(20)
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
+
+        channels.emit(CacheResult.Fresh((1..20).map { channel("g$it") }, 0))
+        assertThat(vm.state.value.hasMoreChannels).isTrue()
+    }
+
+    @Test
+    fun `a refreshed first page keeps the pages already read`() = runTest {
+        val vm = memberWithChannels(20)
+        coEvery { repository.getConversationsPaged("c1", 20, 20) } returns
+            NetworkResult.Success(PagedResult(listOf(channel("g21")), Pagination(hasMore = false)))
+        vm.loadMoreChannels()
+
+        channels.emit(CacheResult.Fresh((1..20).map { channel("g$it") }, 0))
+
+        assertThat(vm.state.value.channels.map { it.id }).contains("g21")
+        assertThat(vm.state.value.hasMoreChannels).isFalse()
     }
 
     @Test

@@ -1621,3 +1621,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre : `performChangeMemberRole` (`apps/web/src/lib/api/community-member-actions.ts`) classe 404 avec 403 en `refused`, rend le cache d'avant le geste et relit la liste et la fiche (`rereadTruth`, partagé avec le 404 du retrait) : l'écran rejoint le refus servi par la passerelle.
 - Relevé : les réglages (`performUpdateCommunitySettings`) traitaient déjà 404 en `gone` et la suppression en `deleted` ; l'invitation en `refused` (`community-invite.ts`). Android dit tout échec par un toast neutre (« Action impossible »), sans inviter à réessayer : rien à changer. iOS avale l'échec en silence : suivi #23565.
 - Témoins : `community-member-actions.test.ts` (+3, deux poussés rouges). `bun test` ciblé 82/82, `tsc --noEmit` web vert.
+
+## 2026-12-12 — réveil 19:37 UTC
+
+- Début du run : une PR de la routine ouverte, #23574 (#23565, iOS), qui n'attend plus que le feu vert écrit du porteur (rouges iOS de `dev`, hors communautés) : rien à y faire. `node scripts/ci/lot-libre.mjs 13251` : libre.
+- Lot : #13251, point « channels paginés » (Android seul). Le détail ne lisait que la première page de `GET communities/:id/conversations` (20 par défaut) : une communauté de plus de vingt conversations en cachait le reste, sans rien dire. Le web pagine déjà (`loadCommunityConversations`, `nextOffset`).
+- Mise en œuvre : `CommunityApi.getConversations` porte `offset`/`limit` (défauts 0/20, un appel existant ne change pas), `CommunityRepository.getConversationsPaged` rend la `pagination`. La première page reste cache-first ; `CommunityDetailViewModel.loadMoreChannels` ajoute les suivantes sans doublon (`CommunityPaging.merge`) quand la liste atteint sa fin (pied « channels-more », relancé à chaque page reçue). Un échec garde ce qui est lu et cesse de demander jusqu'à la prochaine lecture de la première page : jamais de boucle hors ligne. Une relecture de la première page garde les pages déjà lues.
+- Témoins : `CommunityDetailViewModelTest` (+5), `CommunityCacheRepositoryTest` (1 ajusté : la première page part avec `offset=0&limit=20`). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- iOS lit aussi la seule première page (`CommunityService.getConversations`) : suivi par une issue.
