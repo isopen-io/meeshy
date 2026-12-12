@@ -32,6 +32,7 @@ import {
 import { TURNCredentialService } from './TURNCredentialService';
 import { ActiveCallClaim, type ActiveCallChangedListener } from './calls/activeCallClaim';
 import { fireAndForget } from './calls/fireAndForget';
+import { notifyMissedCallAfterEndDetached } from './calls/missedCallAfterEnd';
 import { LoneSurvivorGrace } from './calls/loneSurvivorGrace';
 import { isDuoCall } from './calls/answeredCallRoster';
 import { LIVE_MESSAGE_MARK } from './messaging/liveMessage';
@@ -488,7 +489,10 @@ export class CallService {
     // tributaire d'un canal qui n'a rien à voir avec elle. C'est exactement la
     // forme du défaut qu'on corrige — une parité qui manque parce qu'elle vit
     // derrière la garde d'une autre.
-    this.notifyMissedCallIfMissed(callSession.id, callSession.status as CallStatus | undefined);
+    notifyMissedCallAfterEndDetached(
+      { notify: this.missedCallNotifier, label: 'non-socket terminal end' },
+      { callId: callSession.id, status: callSession.status },
+    );
 
     const broadcaster = this.callEndedBroadcaster;
     if (!broadcaster) {
@@ -516,31 +520,6 @@ export class CallService {
    */
   setMissedCallNotifier(callback: (callId: string) => Promise<void> | void): void {
     this.missedCallNotifier = callback;
-  }
-
-  /**
-   * Le statut `missed` est la MÊME garde que celle des gestionnaires socket
-   * (`if (status === 'missed')`), et depuis #23570 il implique une raison
-   * `missed` : la paire est cohérente, donc cette garde et celle de la poussée
-   * d'annulation ne peuvent plus se contredire.
-   *
-   * Aucun risque de double notification : `missedCallNotifiedAt`
-   * (`CallEventsHandler`, TTL 10 min) dédoublonne par `callId`, parce que
-   * `handleMissedCall` est atteignable depuis sept chemins terminaux.
-   *
-   * Fire-and-forget, comme le diffuseur et `finalizeCallSummary` : un
-   * notificateur en panne ne casse jamais la réponse REST. `fireAndForget`
-   * porte le `.catch` qu'une promesse détachée exige (leçon 230).
-   */
-  private notifyMissedCallIfMissed(callId: string, status: CallStatus | undefined): void {
-    if (status !== CallStatus.missed) {
-      return;
-    }
-    const notifier = this.missedCallNotifier;
-    if (!notifier) {
-      return;
-    }
-    fireAndForget(() => notifier(callId), 'missed-call notifier', callId);
   }
 
   /**
