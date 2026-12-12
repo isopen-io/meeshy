@@ -29,6 +29,7 @@ import { bloodLockResponseProperties, sendBloodLocked } from './blood-lock';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodProximityRetractorOf } from '../../services/bloodLocation/bloodProximityRetraction';
 import { settleKnownPositionsAfter } from '../../services/locationAsk/locationAskDeps';
+import { newsNotifyServed } from '../../services/relations/newsNotify';
 
 /**
  * BLOQUER le Bring, le talkie ou les invitations « ensemble » ne s'écrit que pour une personne qui EXISTE et avec qui un lien
@@ -106,15 +107,15 @@ const settingsSchema = {
   type: 'object',
   properties: {
     success: { type: 'boolean' },
-    data: { type: 'object', properties: { userId: { type: 'string' }, bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, ...shareFlags, ...bloodLockResponseProperties } },
+    data: { type: 'object', properties: { userId: { type: 'string' }, bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { type: 'boolean' }, ...shareFlags, ...bloodLockResponseProperties } },
   },
 } as const;
 
 const SETTINGS_SELECT = {
-  bringBlockedAt: true, talkieBlockedAt: true, togetherBlockedAt: true, bloodLocationMutedAt: true, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true,
+  bringBlockedAt: true, talkieBlockedAt: true, togetherBlockedAt: true, bloodLocationMutedAt: true, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, newsNotify: true,
 } as const;
 
-type SettingsRow = { readonly bringBlockedAt: Date | null; readonly talkieBlockedAt: Date | null; readonly togetherBlockedAt: Date | null; readonly bloodLocationMutedAt: Date | null; readonly listeningCategoryShared: boolean | null } & Readonly<Record<(typeof RELATION_RITUAL_SHARES)[number], boolean>>;
+type SettingsRow = { readonly bringBlockedAt: Date | null; readonly talkieBlockedAt: Date | null; readonly togetherBlockedAt: Date | null; readonly bloodLocationMutedAt: Date | null; readonly listeningCategoryShared: boolean | null; readonly newsNotify?: boolean | null } & Readonly<Record<(typeof RELATION_RITUAL_SHARES)[number], boolean>>;
 
 /**
  * Ce que JE règle pour l'autre, tel que la loi l'APPLIQUE (#20361) : son Bring, son talkie et ses
@@ -122,7 +123,7 @@ type SettingsRow = { readonly bringBlockedAt: Date | null; readonly talkieBlocke
  * d'écoute — active dès Proche tant que je ne l'ai pas retirée. Verrouillé au Sang (accord au palier
  * donné), tout est ouvert et `lockedByLevel` le dit : les interrupteurs n'existent plus.
  */
-const servedSettings = (userId: string, row: SettingsRow | null, lock: BloodLockState): RelationPersonSettings => {
+const servedSettings = (userId: string, row: SettingsRow | null, lock: BloodLockState, newsNotify: boolean): RelationPersonSettings => {
   // Une paire bloquée sert ce que sert un lien rompu : aucun défaut de niveau (ré-audit #20361, constat 4).
   const categoryDefault = row?.listeningCategoryShared == null && !lock.blocked && relationLevelIfAtLeast(lock.level, 'CLOSE') !== null;
   return {
@@ -133,6 +134,7 @@ const servedSettings = (userId: string, row: SettingsRow | null, lock: BloodLock
     bloodLocationMuted: !lock.locked && Boolean(row?.bloodLocationMutedAt),
     listeningCategoryShared: lock.locked || row?.listeningCategoryShared === true || categoryDefault,
     ...(Object.fromEntries(RELATION_RITUAL_SHARES.map((share) => [share, (lock.locked && !lock.minorProtected) || row?.[share] === true])) as Record<(typeof RELATION_RITUAL_SHARES)[number], boolean>),
+    newsNotify,
     lockedByLevel: lock.locked,
     bloodBundleAccepted: lock.bloodBundleAccepted && !lock.blocked,
     ritualSharesLocked: lock.locked && !lock.minorProtected,
@@ -141,7 +143,9 @@ const servedSettings = (userId: string, row: SettingsRow | null, lock: BloodLock
 
 const serve = async (prisma: FastifyInstance['prisma'], ownerId: string, userId: string): Promise<RelationPersonSettings> => {
   const [row, lock] = await Promise.all([readSettings(prisma, ownerId, userId), bloodLockStateBetween(prisma, ownerId, userId)]);
-  return servedSettings(userId, row, lock);
+  // #19434 — serai-je prévenu de SES publications ? Mon exception, sinon le défaut par cercle.
+  const newsNotify = await newsNotifyServed(prisma, { readerId: ownerId, authorId: userId, exception: row?.newsNotify });
+  return servedSettings(userId, row, lock, newsNotify);
 };
 
 const readSettings = (prisma: FastifyInstance['prisma'], ownerId: string, otherId: string): Promise<SettingsRow | null> =>
@@ -198,11 +202,11 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, writes.middleware()],
     schema: {
-      description: 'Set what I allow this person: { bringBlocked?, talkieBlocked?, togetherBlocked?, bloodLocationMuted? (stop receiving their continuous Blood location; their consent is untouched), listeningCategoryShared? (granted from Close), listeningTitleShared?, locationShared?, locationHistoryShared?, proximityShared? }. A ritual share can always be withdrawn (false); granting one (true) outside the ritual is accepted only between two team accounts (ANALYST and above), otherwise 400. Unknown settings are refused (400).',
+      description: 'Set what I allow this person: { bringBlocked?, talkieBlocked?, togetherBlocked?, bloodLocationMuted? (stop receiving their continuous Blood location; their consent is untouched), newsNotify? (true: notified of their publications even outside their circle setting; false: never; null: back to their circle setting), listeningCategoryShared? (granted from Close), listeningTitleShared?, locationShared?, locationHistoryShared?, proximityShared? }. A ritual share can always be withdrawn (false); granting one (true) outside the ritual is accepted only between two team accounts (ANALYST and above), otherwise 400. Unknown settings are refused (400).',
       tags: ['relations'],
       summary: 'Update per-person settings',
       params: userIdParams,
-      body: { type: 'object', minProperties: 1, properties: { bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, ...shareFlagsUpdate } },
+      body: { type: 'object', minProperties: 1, properties: { bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { enum: [true, false, null] }, ...shareFlagsUpdate } },
       response: { 200: settingsSchema, ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
@@ -215,7 +219,7 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
 
       const ownerId = request.user!.userId;
       const userId = otherId.toLowerCase();
-      const { bringBlocked, talkieBlocked, togetherBlocked, bloodLocationMuted, listeningCategoryShared, ...requested } = parsed.data;
+      const { bringBlocked, talkieBlocked, togetherBlocked, bloodLocationMuted, listeningCategoryShared, newsNotify, ...requested } = parsed.data;
       const now = new Date();
       const shares = Object.keys(requested) as RelationRitualShare[];
       const granted = shares.filter((share) => requested[share] === true);
@@ -235,7 +239,10 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
       const current = await readSettings(fastify.prisma, ownerId, userId);
       // La catégorie est active dès Proche sans réglage : la retirer ÉCRIT le refus, même sans accord stocké.
       const categoryCut = listeningCategoryShared === false && current?.listeningCategoryShared !== false;
-      const blocking = bringBlocked === true || talkieBlocked === true || togetherBlocked === true || bloodLocationMuted === true;
+      // #19434 — suivre ou taire une personne n'est pas un partage : ni le verrou du Sang ni le rituel ne s'en mêlent,
+      // mais l'exception ne s'écrit que pour une personne liée, comme un blocage.
+      const blocking = bringBlocked === true || talkieBlocked === true || togetherBlocked === true || bloodLocationMuted === true
+        || newsNotify !== undefined;
       const categoryNeedsRow = categoryCut && !current;
       const granting = listeningCategoryShared === true;
       const [linked, close] = await Promise.all([
@@ -265,6 +272,7 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
         ...(talkieBlocked === true && linked ? { talkieBlockedAt: now } : {}),
         ...(togetherBlocked === true && linked ? { togetherBlockedAt: now } : {}),
         ...(bloodLocationMuted === true && linked ? { bloodLocationMutedAt: now } : {}),
+        ...(newsNotify !== undefined && linked ? { newsNotify } : {}),
         ...(minorRevokesBundle ? { bloodBundleAcceptedAt: null, bloodBundleVersion: null } : {}),
       };
 
@@ -292,6 +300,8 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
       if (requested.proximityShared === false) {
         await bloodProximityRetractorOf(fastify.prisma)({ kind: 'at', ownerId, readerId: userId });
       }
+      // #20697 — couper la réception de sa position retire chez moi les alertes « tout près » qui le nomment.
+      if (bloodLocationMuted === true) await bloodProximityRetractorOf(fastify.prisma)({ kind: 'at', ownerId: userId, readerId: ownerId });
       // #13934 — un accord fait remonter l'écoute en cours chez l'autre ; un retrait l'efface chez qui la voyait.
       if ((granting && close) || teamGrant || cutsListening) await refreshNowPlayingAfter(ecoute, { userA: ownerId, userB: userId, before: ecouteAvant });
       if ((blocking && !linked) || (granting && !close)) return sendNotFound(reply, 'Personne introuvable');

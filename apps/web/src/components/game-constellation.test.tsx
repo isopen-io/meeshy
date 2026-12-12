@@ -7,6 +7,9 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { GameConstellationOwn as GameConstellation } from './game-constellation-own';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LA CONSTELLATION (#10053) — une étoile tous les dix fragments d'étoile, un cosmétique de profil par étoile.

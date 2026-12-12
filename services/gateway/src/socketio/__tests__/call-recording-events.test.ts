@@ -7,6 +7,7 @@ import {
   type CallRecordingAuthority,
 } from '../call-recording-events';
 import type { RecordingBroadcast, RecordingOutcome } from '../../services/calls/callRecording';
+import { limiterInstanceDouble } from '../../__tests__/helpers/socket-rate-limiter-double';
 
 const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const REC = '64b7f0c2a1b2c3d4e5f60719';
@@ -47,7 +48,11 @@ const harness = (overrides: { userId?: string; allowed?: boolean; outcome?: Reco
     {
       io: io as never,
       authority: authority as unknown as CallRecordingAuthority,
-      rateLimiter: { checkLimit: async () => overrides.allowed ?? true },
+      /* Le port COMPLET, dérivé du verdict que la suite pilote (#22029) :
+         depuis #23405 ce handler dépense par `spend` et rend par `giveBack`,
+         et un double qui n'énumère que `checkLimit` les rendait `undefined` —
+         le handler répondait alors `INTERNAL_ERROR` sur ses trois verbes. */
+      rateLimiter: limiterInstanceDouble({ allowed: async () => overrides.allowed ?? true }) as never,
       journal,
       schedule: (task) => {
         scheduled.push(task);

@@ -223,7 +223,7 @@ fun CommunitySettingsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.community_settings_privacy_title), fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                                 Text(
-                                    stringResource(if (fields.isPrivate) R.string.community_settings_privacy_by_invitation else R.string.community_settings_privacy_open_to_all),
+                                    stringResource(communityPrivacyLabel(fields.isPrivate)),
                                     fontSize = 13.sp, color = tokens.textSecondary,
                                 )
                             }
@@ -247,17 +247,12 @@ fun CommunitySettingsScreen(
     }
 
     state.additionRefusal?.let { refusal ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissError,
-            text = { Text(communityAdditionRefusalText(refusal)) },
-            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.community_common_ok)) } },
-        )
+        CommunityErrorAlert(message = communityAdditionRefusalText(refusal), onDismiss = viewModel::dismissError)
     }
     state.errorMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissError,
-            text = { Text(message.ifBlank { stringResource(R.string.community_settings_error_default) }) },
-            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.community_common_ok)) } },
+        CommunityErrorAlert(
+            message = message.ifBlank { stringResource(R.string.community_settings_error_default) },
+            onDismiss = viewModel::dismissError,
         )
     }
     if (confirmPrivate) {

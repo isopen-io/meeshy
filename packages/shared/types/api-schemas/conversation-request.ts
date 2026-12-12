@@ -147,7 +147,7 @@ export const sendMessageRequestSchema = {
     },
     messageType: {
       type: 'string',
-      enum: ['text', 'image', 'file', 'audio', 'video', 'location', 'system'],
+      enum: ['text', 'image', 'file', 'audio', 'video', 'location', 'system', 'sticker'],
       default: 'text',
       description: 'Message type'
     },

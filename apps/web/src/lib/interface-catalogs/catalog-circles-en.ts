@@ -57,6 +57,8 @@ const en = {
   'circles.sheet.settings.title': 'Settings for this person',
   'circles.sheet.settings.unavailable': 'These settings arrive with Meeshy’s next step. They are turned off for now.',
   'circles.settings.listening': 'What I’m listening to',
+  'circles.settings.newsNotify': 'Notifications for their new posts',
+  'circles.settings.newsNotify.failed': 'Couldn’t save this setting',
   'circles.settings.talkie': 'Walkie-talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Live location',
@@ -349,6 +351,14 @@ const en = {
   'shareLocation.replacePoint.others.other': '{count} other people',
   'shareLocation.replacePoint.confirm': 'Show my real location',
   'shareLocation.replacePoint.keep': 'Keep the chosen point',
+  'locationAsk.action': 'Where are you?',
+  'locationAsk.action.a11y': 'Ask {name} for their location',
+  'locationAsk.sent': 'Request sent to {name}',
+  'locationAsk.tooSoon': 'Already asked less than 30 minutes ago.',
+  'locationAsk.forbidden': 'Only a friend can ask where you are.',
+  'locationAsk.unavailable': 'Request unavailable right now.',
+  'locationAsk.offline': "Offline: try again when you're back online.",
+  'locationAsk.failed': 'Request not sent, try again.',
 } as const satisfies CirclesCatalog;
 
 export default en;

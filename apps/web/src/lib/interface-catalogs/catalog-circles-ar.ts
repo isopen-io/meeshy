@@ -57,6 +57,8 @@ const ar = {
   'circles.sheet.settings.title': 'إعدادات هذا الشخص',
   'circles.sheet.settings.unavailable': 'تصل هذه الإعدادات مع المرحلة القادمة من Meeshy. وهي معطّلة حاليًا.',
   'circles.settings.listening': 'ما أستمع إليه',
+  'circles.settings.newsNotify': 'إشعارات بجديده',
+  'circles.settings.newsNotify.failed': 'تعذّر حفظ الإعداد',
   'circles.settings.talkie': 'جهاز اللاسلكي',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'الموقع المباشر',
@@ -349,6 +351,14 @@ const ar = {
   'shareLocation.replacePoint.others.other': '{count} أشخاص آخرين',
   'shareLocation.replacePoint.confirm': 'إظهار موقعي الحقيقي',
   'shareLocation.replacePoint.keep': 'الإبقاء على النقطة المختارة',
+  'locationAsk.action': 'أين أنت؟',
+  'locationAsk.action.a11y': 'اطلب موقع {name}',
+  'locationAsk.sent': 'تم إرسال الطلب إلى {name}',
+  'locationAsk.tooSoon': 'طلبت ذلك قبل أقل من 30 دقيقة.',
+  'locationAsk.forbidden': 'يمكن للصديق فقط أن يسأل أين أنت.',
+  'locationAsk.unavailable': 'الطلب غير متاح حاليًا.',
+  'locationAsk.offline': 'غير متصل: أعد المحاولة عند عودة الشبكة.',
+  'locationAsk.failed': 'لم يُرسل الطلب، أعد المحاولة.',
 } as const satisfies CirclesCatalog;
 
 export default ar;

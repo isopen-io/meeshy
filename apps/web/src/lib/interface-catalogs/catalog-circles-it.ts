@@ -57,6 +57,8 @@ const it = {
   'circles.sheet.settings.title': 'Impostazioni per questa persona',
   'circles.sheet.settings.unavailable': 'Queste impostazioni arrivano con la prossima tappa di Meeshy. Per ora sono disattivate.',
   'circles.settings.listening': 'Cosa sto ascoltando',
+  'circles.settings.newsNotify': 'Notifiche delle sue novità',
+  'circles.settings.newsNotify.failed': 'Impossibile salvare l’impostazione',
   'circles.settings.talkie': 'Walkie-talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Posizione in tempo reale',
@@ -349,6 +351,14 @@ const it = {
   'shareLocation.replacePoint.others.other': '{count} altre persone',
   'shareLocation.replacePoint.confirm': 'Mostra la mia posizione reale',
   'shareLocation.replacePoint.keep': 'Mantieni il punto scelto',
+  'locationAsk.action': 'Dove sei?',
+  'locationAsk.action.a11y': 'Chiedi la posizione a {name}',
+  'locationAsk.sent': 'Richiesta inviata a {name}',
+  'locationAsk.tooSoon': 'Già chiesto meno di 30 minuti fa.',
+  'locationAsk.forbidden': 'Solo un amico può chiederti dove sei.',
+  'locationAsk.unavailable': 'Richiesta non disponibile al momento.',
+  'locationAsk.offline': 'Offline: riprova quando torna la rete.',
+  'locationAsk.failed': 'Richiesta non inviata, riprova.',
 } as const satisfies CirclesCatalog;
 
 export default it;

@@ -12,6 +12,9 @@
  *   - `GET    /stickers/:id` remet à un lecteur AUTORISÉ — le propriétaire, le lecteur d'un message qui le
  *     cite, l'audience d'une publication qui le cite — une adresse SIGNÉE, COURTE, liée à lui ; tout autre
  *     appelant reçoit le 404 d'un identifiant inconnu (`UserStickerReader`, G3b) ;
+ *   - `POST   /stickers/legacy-identities` `{ identities }` traduit les identités HÉRITÉES des favoris et des
+ *     récents d'un client en références (`legacyStickerIdentity.ts`, au plus 200 clés) ; la table des
+ *     anciennes identités ne quitte jamais la passerelle ;
  *   - `GET    /stickers/file/:token` sert les octets de cette adresse, en rejouant la loi pour son lecteur,
  *     `Cache-Control: private` borné par l'échéance. Sans jeton de session : une `<img>` n'en envoie pas.
  *
@@ -23,7 +26,7 @@
  * la passerelle, et la résolution précède chaque envoi.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { errorResponseSchema, stickerRefResponseSchema } from '@meeshy/shared/types/api-schemas';
 import {
   STICKER_LIMITS,
   STICKER_SOURCE_KEY_LIMITS,
@@ -39,6 +42,13 @@ import { StickerImageConverterUnavailableError } from '../services/stickers/stic
 import { UserStickerCitations } from '../services/stickers/UserStickerCitations';
 import { UserStickerReader, type StickerFileReader } from '../services/stickers/UserStickerReader';
 import { mayReadUserSticker } from '../services/stickers/userStickerReadAccess';
+import {
+  LEGACY_IDENTITY_BATCH_MAX,
+  translateLegacyIdentityKeys,
+  type LegacyStickerIdentityDeps,
+} from '../services/stickers/legacyStickerIdentity';
+import { communityStickerPackRevisions, layeredStickerPackRevisions } from '../services/stickers/StickerPackRevisions';
+import { startupPackIndex, startupStickerPackRevisions } from '../services/packs/PackIndex';
 import type { StickerReader } from '../services/stickers/stickerFileSignature';
 import { readSigningKeys } from '../services/attachments/readerFileSignature';
 import { isAnonymousUser, type UnifiedAuthContext } from '../middleware/auth';
@@ -73,15 +83,40 @@ export const STICKER_RESOLVE_RATE = { max: 300, timeWindow: '1 minute' } as cons
 /** Une remise d'adresse précède chaque affichage d'un sticker de bibliothèque : une lecture par bulle. */
 export const STICKER_READ_RATE = { max: 600, timeWindow: '1 minute' } as const;
 
+/** La migration UNIQUE des favoris et des récents d'un client : par lots de deux cents clés, jamais une boucle. */
+export const STICKER_LEGACY_IDENTITY_RATE = { max: 30, timeWindow: '1 minute' } as const;
+
 /** Les octets d'une adresse signée, sans compte : bornés par IP, SOUS le plafond global (300), car chaque requête rejoue la loi. */
 export const STICKER_FILE_RATE = { max: 240, timeWindow: '1 minute' } as const;
+
+const refusal = () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 });
 
 const perAccount = (bucket: string, rate: { readonly max: number; readonly timeWindow: string }) => ({
   ...rate,
   hook: 'preHandler' as const,
   skipOnError: false,
   keyGenerator: (request: FastifyRequest) => `stickers:${bucket}:${(request as UnifiedAuthRequest).authContext?.userId ?? `ip:${request.ip}`}`,
-  errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
+  errorResponseBuilder: refusal,
+});
+
+/**
+ * Le seau d'une adresse SIGNÉE, qui n'a pas d'appelant nommé (#23143). Il DÉCLARE ses trois gardes, comme
+ * `perAccount`, parce qu'une config de route qui se tait prend les paramètres GLOBAUX en silence
+ * (`mergeParams` est un `Object.assign`) — et le cliquet `rate-limit-key-route-config-sweep` refuse ce silence.
+ *
+ * - `hook: 'onRequest'` : la clé est l'ADRESSE, donc rien n'attend `authContext` — ce seau compte au plus tôt,
+ *   avant la lecture du jeton. C'est aussi la valeur héritée, donc l'ancienne forme est préservée au geste.
+ * - `skipOnError: true` : fail-OPEN, à l'inverse de `perAccount`, et c'est la décision du site. Ce que ce débit
+ *   borne est un VOLUME d'octets, pas une autorisation : la loi de lecture est rejouée à CHAQUE requête par
+ *   `resolveFileRouteVerdict`, et le plafond global par adresse (300/min) reste posé. Un compteur en panne
+ *   fermerait l'affichage de tous les stickers de toutes les bulles pour n'économiser aucune garde d'accès.
+ */
+const perIp = (bucket: string, rate: { readonly max: number; readonly timeWindow: string }) => ({
+  ...rate,
+  hook: 'onRequest' as const,
+  skipOnError: true,
+  keyGenerator: (request: FastifyRequest) => `stickers:${bucket}:ip:${request.ip}`,
+  errorResponseBuilder: refusal,
 });
 
 /** La plus longue des deux formes d'une clé de source : `genmoji:` et son identifiant. */
@@ -142,7 +177,49 @@ const REGISTERED_USER_REQUIRED = { code: 'REGISTERED_USER_REQUIRED' } as const;
 export type StickersRoutesOptions = {
   readonly library?: StickerLibrary;
   readonly reader?: UserStickerReader;
+  readonly legacyIdentities?: LegacyStickerIdentityDeps;
 };
+
+const legacyIdentitiesBodySchema = {
+  type: 'object',
+  required: ['identities'],
+  properties: {
+    identities: {
+      type: 'array',
+      maxItems: LEGACY_IDENTITY_BATCH_MAX,
+      items: { type: 'string' },
+      description: 'Les clés des favoris et des récents d’un client : `emoji:<glyphe>`, `template:<gabarit>`, `mee:<id>`, `catalogue:cat.<dossier>.<nom>`, `library:<id de ligne>`',
+    },
+  },
+} as const;
+
+const legacyIdentitiesResponseSchema = {
+  type: 'object',
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'object',
+      required: ['refs'],
+      properties: {
+        refs: {
+          type: 'array',
+          description: 'Une référence par clé, dans leur ordre ; null pour une identité qui ne se traduit pas',
+          items: { ...stickerRefResponseSchema, nullable: true },
+        },
+      },
+    },
+  },
+} as const;
+
+/** Les dépendances de production : les versions servies (registre puis base) et la bibliothèque du PROPRIÉTAIRE. */
+const productionLegacyIdentities = (fastify: FastifyInstance, library: StickerLibrary): LegacyStickerIdentityDeps => ({
+  revisions: layeredStickerPackRevisions({
+    shelf: startupPackIndex(),
+    official: startupStickerPackRevisions(),
+    community: communityStickerPackRevisions({ prisma: fastify.prisma }),
+  }),
+  findOwnedStickers: (ownerId, rowIds) => library.ownedByRowIds(ownerId, rowIds),
+});
 
 const grantedResponseSchema = {
   type: 'object',
@@ -190,6 +267,7 @@ export function diskStickerFileReader(basePath: string): StickerFileReader {
 }
 
 type ResolveRequest = FastifyRequest<{ Body: { sourceKey?: unknown } }>;
+type LegacyIdentitiesRequest = FastifyRequest<{ Body: { identities?: unknown } }>;
 type PublicIdRequest = FastifyRequest<{ Params: { id: string } }>;
 
 function sendAdded(reply: FastifyReply, outcome: AddStickerOutcome) {
@@ -233,13 +311,7 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
   fastify.get(
     '/file/:token',
     {
-      config: {
-        rateLimit: {
-          ...STICKER_FILE_RATE,
-          keyGenerator: (request: FastifyRequest) => `stickers:file:ip:${request.ip}`,
-          errorResponseBuilder: () => ({ success: false, error: 'Trop de demandes de stickers. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
-        },
-      },
+      config: { rateLimit: perIp('file', STICKER_FILE_RATE) },
       schema: {
         description:
           'Les octets d’un sticker de bibliothèque par son adresse SIGNÉE (#23143) — le jeton lie le sticker, son lecteur et une ' +
@@ -313,6 +385,49 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
       } catch (error) {
         logError(fastify.log, '[GET /stickers/:id]', error);
         return sendInternalError(reply, 'Error reading sticker');
+      }
+    },
+  );
+
+  let legacyIdentities = options.legacyIdentities;
+
+  fastify.post(
+    '/legacy-identities',
+    {
+      onRequest: [fastify.authenticate],
+      config: { rateLimit: perAccount('legacy-identities', STICKER_LEGACY_IDENTITY_RATE) },
+      schema: {
+        description:
+          'Traduit les identités HÉRITÉES des favoris et des récents d’un client en références de sticker, à la version courante ' +
+          '(#23142) : `mee.*` et `cat.*` par la table de la passerelle, `pack.<slug>.<clé>` par le manifeste courant, un glyphe en ' +
+          'emoji, un sticker de bibliothèque vers son identifiant opaque pour son PROPRIÉTAIRE seulement. Au plus 200 clés ; ' +
+          'une identité inconnue rend null, à sa place. Sert la migration UNIQUE des trois clients.',
+        tags: ['stickers'],
+        summary: 'Translate legacy sticker identities into references',
+        body: legacyIdentitiesBodySchema,
+        response: {
+          200: legacyIdentitiesResponseSchema,
+          400: errorResponseSchema,
+          401: errorResponseSchema,
+          429: errorResponseSchema,
+          500: errorResponseSchema,
+        },
+      },
+    },
+    async (request: LegacyIdentitiesRequest, reply: FastifyReply) => {
+      const keys = request.body?.identities;
+      if (!Array.isArray(keys) || keys.length > LEGACY_IDENTITY_BATCH_MAX) {
+        return sendBadRequest(reply, `At most ${LEGACY_IDENTITY_BATCH_MAX} identities`, { code: 'VALIDATION_ERROR' });
+      }
+      try {
+        legacyIdentities ??= productionLegacyIdentities(fastify, library);
+        const { refs, unknown } = await translateLegacyIdentityKeys(legacyIdentities, { ownerId: stickerOwnerId(request), keys });
+        if (unknown > 0) fastify.log.info({ requested: keys.length, unknown }, 'legacy sticker identities not translated');
+        reply.header('Cache-Control', 'private, no-store');
+        return sendSuccess(reply, { refs });
+      } catch (error) {
+        logError(fastify.log, '[POST /stickers/legacy-identities]', error);
+        return sendInternalError(reply, 'Error translating sticker identities');
       }
     },
   );
