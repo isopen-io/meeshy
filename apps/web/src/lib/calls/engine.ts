@@ -23,6 +23,7 @@ import {
 } from './call-decode';
 import { createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
+import { createJoinFlights, type JoinSettings } from './join-flights';
 import {
   adoptJoinedSession,
   callStore,
@@ -200,8 +201,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   let incomingTimer: unknown = null;
   let generation = 0;
   let screenPicking = false;
-  /** La jointure qui attend l'accusé de `call:join` : un raccroché pendant l'attente lui DOIT son départ (#22196). */
-  let joinInFlight: { readonly callId: string; owed: string | null } | null = null;
+  const joinFlights = createJoinFlights();
 
   const read = (): ActiveCall | null => store.getState().call;
   const write = (call: ActiveCall | null): void => store.setState({ call });
@@ -295,7 +295,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const resetToIdle = (): void => {
-    joinInFlight = null;
+    joinFlights.forget();
     endedTimer = clear(endedTimer);
     stopTimers();
     teardownMedia();
@@ -304,11 +304,32 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant. */
+  /**
+   * Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant.
+   *
+   * **ET LA JOINTURE ENCORE EN VOL GARDE SA DETTE, QUELLE QUE SOIT LA FIN** (#23443).
+   * `clear()` l'oubliait INCONDITIONNELLEMENT : à l'arrivée de son accusé, `settle` la
+   * classait `abandoned` sans dette, aucun `call:end` ne partait, et une participation
+   * admise restait — les autres la voient, et aucun ramasse-miettes du dépôt ne balaie
+   * par PARTICIPANT.
+   *
+   * `abandon` est posé ici SANS exception, et l'audit adversarial du premier jet a montré
+   * pourquoi. Ce jet exemptait `call:ended` et `call:force-leave`, au motif que la
+   * passerelle y a déjà fermé la participation : **c'est faux dès qu'une jointure est en
+   * vol** — on ne ferme pas une ligne qui n'existe pas encore, et la jointure la crée
+   * ensuite. Sur `reason: 'removed'`, un exclu rejoignait la room, était diffusé
+   * `participant-joined` à tous les pairs, et rien ne l'en sortait pour le reste de
+   * l'appel. L'exemption était en prime REDONDANTE : sur un appel réellement terminal,
+   * l'accusé de la jointure est `CALL_ENDED`, que `admitted` refuse déjà.
+   *
+   * Un raccroché local est déjà passé par `leaveServer`, dont la dette (parfois
+   * `call:leave` en groupe) n'est pas écrasée — `abandon` ne rend `true` qu'avec une
+   * jointure COURANTE.
+   */
   const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
-    joinInFlight = null;
+    joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
     if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
@@ -459,11 +480,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
-    if (joinInFlight !== null) {
-      joinInFlight.owed = event;
-      joinInFlight = null;
-      return;
-    }
+    if (joinFlights.abandon(event)) return;
     const callId = read()?.callId ?? null;
     if (callId === null) return;
     void request(event, { callId });
@@ -561,7 +578,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
      d'autorisation, le décroché ou la rejointe : la piste naît coupée, et ce
      qu'on annonce au serveur le dit. */
   const micMuted = (): boolean => read()?.micMuted === true;
-  const mediaSettings = (stream: MediaStream) => ({ audioEnabled: !micMuted(), videoEnabled: stream.getVideoTracks().length > 0 });
+  const mediaSettings = (stream: MediaStream): JoinSettings => ({ audioEnabled: !micMuted(), videoEnabled: stream.getVideoTracks().length > 0 });
 
   /** Le flux d'un appel abandonné pendant l'attente n'est jamais adopté ni son échec rendu : l'appelant le rend (#3575). */
   const acquire = async (video: boolean, facing: Facing): Promise<MediaStream | null> => {
@@ -593,22 +610,29 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   /**
+   * **LE SEUL SITE QUI ÉMET `call:join`** (#23459), et c'est ce qui fait tenir #22196 :
+   * tout chemin de jointure passe par `joinFlights.begin`, donc un raccroché pendant son
+   * accusé devient une DETTE au lieu d'un `call:end` immédiat.
+   *
+   * Il prenait un `MediaStream`, dont il ne lisait que les pistes pour composer
+   * `settings` — et c'est ce détail qui a tenu la rejointe de RECONNEXION dehors :
+   * elle n'a pas de flux sous la main, ses réglages venant de l'état de l'appel. Elle
+   * réémettait donc `call:join` par `request()` en direct, sans vol, sur le seul chemin
+   * qui s'exécute à CHAQUE reconnexion. Un paramètre trop ÉTROIT suffit à exclure un
+   * appelant d'une loi qu'il devait suivre : `settings` passe désormais tel quel, et
+   * chaque appelant dit d'où il le tire.
+   *
    * `call:join` attendu ; `null` quand l'appel a été abandonné pendant l'attente (#22196). Le départ
    * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
-  const requestJoin = async (callId: string, stream: MediaStream): Promise<ReturnType<typeof decodeAck> | null> => {
-    const flight: { readonly callId: string; owed: string | null } = { callId, owed: null };
-    joinInFlight = flight;
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
-    if (joinInFlight === flight) {
-      joinInFlight = null;
-      return ack;
-    }
+  const requestJoin = async (callId: string, settings: JoinSettings): Promise<ReturnType<typeof decodeAck> | null> => {
+    const ticket = joinFlights.begin(callId);
+    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings }));
     const current = read();
-    const rejoined = joinInFlight?.callId === callId || (current?.callId === callId && isCallLive(current));
-    if (flight.owed !== null && !rejoined && (ack.ok || ack.code === 'NO_ACK')) void request(flight.owed, { callId });
-    return null;
+    const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
+    if (settled.depart !== null) void request(settled.depart, { callId });
+    return settled.kind === 'current' ? ack : null;
   };
 
   const joinExisting = async (request_: JoinCallRequest, callId: string): Promise<void> => {
@@ -618,14 +642,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
-    const ack = await requestJoin(callId, stream);
+    const ack = await requestJoin(callId, mediaSettings(stream));
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
   /** « Appeler » une conversation dont l'appel est en cours le REJOINT (#9111) — sans force-leave, qui quitterait sa propre ligne. */
   const joinLive = async (callId: string, stream: MediaStream, token: number): Promise<void> => {
-    const ack = await requestJoin(callId, stream);
+    const ack = await requestJoin(callId, mediaSettings(stream));
     if (ack === null || token !== generation) return;
     update((call) => ({ ...call, callId, phase: { kind: 'connecting' } }));
     if (afterJoinAck(ack)) startHeartbeat(callId);
@@ -769,7 +793,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       return;
     }
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
-    const ack = await requestJoin(callId, stream);
+    const ack = await requestJoin(callId, mediaSettings(stream));
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
@@ -877,7 +901,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       }
       case SERVER_EVENTS.CALL_FORCE_LEAVE: {
         const forced = decodeForceLeave(payload);
-        if (forced !== null && read()?.callId === forced.callId) finish(forced.removed ? 'removed' : 'remote');
+        if (forced === null || read()?.callId !== forced.callId) return;
+        finish(forced.removed ? 'removed' : 'remote');
         return;
       }
       case SERVER_EVENTS.CALL_ERROR: {
@@ -1120,12 +1145,17 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const call = read();
     if (call === null || call.callId === null || !isCallLive(call) || call.phase.kind === 'incoming') return;
     const callId = call.callId;
-    void request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn } }).then((raw) => {
-      const ack = decodeAck(raw);
-      if (read()?.callId !== callId) return;
+    /* Par `requestJoin`, donc par `joinFlights` (#23459) : un raccroché pendant cet
+       accusé devient une dette réglée APRÈS lui, au lieu d'un `call:end` immédiat qui
+       croise la participation que la passerelle est en train de créer. Ses réglages
+       viennent de l'état de l'appel — la reconnexion n'a pas de flux sous la main. */
+    void (async () => {
+      const ack = await requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn });
+      /* Vol abandonné : le départ dû est déjà parti, et l'appel courant n'est plus celui-ci. */
+      if (ack === null || read()?.callId !== callId) return;
       if (!ack.ok && ack.code === 'CALL_ENDED') finish(mapServerEndReason(ack.endReason ?? 'completed'));
       if (ack.ok) session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
-    });
+    })();
   });
 
   return {

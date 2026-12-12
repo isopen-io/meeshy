@@ -466,7 +466,7 @@ export class MessageProcessor {
         senderId: messageData.senderId,
         // Le littéral d'un envoi libsignal n'est pas son contenu : deux messages chiffrés ne se confondent jamais.
         content: relay ? '' : messageData.content,
-        ...(data.attachmentIds ? { attachmentIds: data.attachmentIds } : {})
+        ...(data.attachmentIds ? { attachmentIds: data.attachmentIds } : {}), carriesSticker: data.sticker != null
       },
       ...(data.clientMessageId ? { clientMessageId: data.clientMessageId } : {}),
       corr

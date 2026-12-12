@@ -57,6 +57,8 @@ const en = {
   'circles.sheet.settings.title': 'Settings for this person',
   'circles.sheet.settings.unavailable': 'These settings arrive with Meeshy’s next step. They are turned off for now.',
   'circles.settings.listening': 'What I’m listening to',
+  'circles.settings.newsNotify': 'Notifications for their new posts',
+  'circles.settings.newsNotify.failed': 'Couldn’t save this setting',
   'circles.settings.talkie': 'Walkie-talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Live location',

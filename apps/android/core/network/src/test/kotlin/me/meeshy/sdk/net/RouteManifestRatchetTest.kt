@@ -201,10 +201,12 @@ class RouteManifestRatchetTest {
          * appelées par iOS) ; #23305 les portera (#23299).
          * 190 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
          * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
-         * 189 : moins `POST /relations/:userId/location/ask`, portée par `RelationsApi.askLocation` (#23317 : « Tu es
+         * 191 : plus `POST /stickers/legacy-identities` (une identité de sticker héritée se traduit en référence,
+         * servie par la passerelle avant ses clients) ; #23227 la portera avec la bibliothèque.
+         * 190 : moins `POST /relations/:userId/location/ask`, portée par `RelationsApi.askLocation` (#23317 : « Tu es
          * où ? » sur la fiche d'un ami) ; la réponse et le retrait restent à #23305.
          */
-        const val TO_PORT_CEILING = 189
+        const val TO_PORT_CEILING = 190
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

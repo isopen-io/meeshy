@@ -38,4 +38,18 @@ class CommunityFrenchLabelsTest {
         assertThat(french.getString(R.string.community_report_reason_impersonation)).isEqualTo("Usurpation d'identité")
         assertThat(french.getString(R.string.community_menu_more)).isEqualTo("Plus")
     }
+
+    @Test
+    fun `la feuille d'ajout et la confidentialité parlent comme iOS (22350)`() {
+        assertThat(french.getString(R.string.community_add_channel_title)).isEqualTo("Ajouter une conversation")
+        assertThat(french.getString(communityPrivacyLabel(isPrivate = true))).isEqualTo("Sur invitation")
+        assertThat(french.getString(communityPrivacyLabel(isPrivate = false))).isEqualTo("Ouverte à tous")
+    }
+
+    @Test
+    fun `la confirmation du retrait nomme le membre et dit la conséquence (22351)`() {
+        assertThat(french.getString(R.string.community_members_remove_confirm_title, "Awa")).isEqualTo("Retirer Awa ?")
+        assertThat(french.getString(R.string.community_members_remove_confirm_body, "Awa"))
+            .isEqualTo("Awa ne fera plus partie de la communauté.")
+    }
 }

@@ -54,6 +54,9 @@ describe("un message renvoyé avec une clé NEUVE ne crée plus de seconde ligne
     it('retient un message dont la liste de pièces jointes est VIDE — il n\'en porte aucune', () => {
       expect(isContentWindowDedupEligible({ ...candidate(), attachmentIds: [] })).toBe(true);
     });
+    it("ÉCARTE un sticker — son texte est COMPOSÉ par la passerelle, un texte puis un GIF de même titre ne se confondent pas (#23142)", () => {
+      expect(isContentWindowDedupEligible({ ...candidate({ content: 'Happy cat' }), carriesSticker: true })).toBe(false);
+    });
   });
 
   describe("les emojis partent EN SÉRIE (#7985)", () => {

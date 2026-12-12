@@ -15,6 +15,7 @@ import type { ContentCaptureAck } from '@meeshy/shared/types/content-capture';
 import { handleContentCapture, listenContentCapture, type ContentCaptureHandlerDeps } from '../ContentCaptureHandler';
 import type { SocketUser } from '../../utils/socket-helpers';
 import type { MeeshySocket } from '../../typed-socket';
+import { limiterSpendPortFrom } from '../../../__tests__/helpers/socket-rate-limiter-double';
 
 const CONV = '507f1f77bcf86cd799439011';
 const PARTICIPANT = '507f1f77bcf86cd7994390a1';
@@ -73,11 +74,12 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       },
     },
     messageStatusEntry: {
-      findFirst: async () => ({
-        readAt: NOW,
-        viewedOnceAt: null,
-        ephemeralExpiresAt: null,
-      }),
+      // #23409 — l'entrée d'écran est relevée en UNE lecture pour la
+      // déclaration entière. Un double qui ne porte que `findFirst` rend une
+      // preuve VIDE, donc un ack de SUCCÈS à zéro avis : c'est ce que ce double
+      // a fait pendant la première rédaction du lot.
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] } } }) =>
+        where.messageId.in.map((messageId) => ({ messageId, readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null })),
     },
   } as unknown as PrismaClient;
 
@@ -97,8 +99,15 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       get: async () => null,
       set: async () => undefined,
     },
-    limiter: { checkLimit: async () => overrides.allowed ?? true },
-    mayRead: async () => true,
+    limiter: {
+      checkLimit: async () => overrides.allowed ?? true,
+      // #23402 — la déclaration passe désormais par `spend` : le verdict se
+      // pilote sur les DEUX, sans quoi le témoin de refus deviendrait inerte.
+      ...limiterSpendPortFrom({ allowed: () => overrides.allowed ?? true }),
+    },
+    // #23409 — la forme ENSEMBLISTE : `readerMayReadMessages` rend l'ensemble
+    // des identifiants lisibles, jamais un booléen.
+    mayRead: async (_prisma, { messages }) => new Set(messages.map((message) => message.id)),
     now: () => NOW,
   };
   return { deps, created, broadcasts };

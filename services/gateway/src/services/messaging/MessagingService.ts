@@ -59,6 +59,8 @@ import { isE2eePlaintextRefusal } from './e2eePlaintextAdmission';
 import { isServerAtRestCiphertextRefusal, isServerAtRestUnavailable } from './serverAtRest';
 import { isE2eeRelayRefusal } from '../e2ee/e2ee-relay-errors';
 import { persistableEncryption } from './e2eeRelayPayload';
+import { bodyOnlyFromSource, bringsOwnPieces } from './forwardBody';
+import { admitSendSticker, productionStickerRefAdmissionDeps, recordMessageStickerCitation } from './messageStickerRefSend';
 import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
 import { planSalonReturn } from '../conversations/communityMembershipSync';
 import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
@@ -388,6 +390,16 @@ export class MessagingService {
         }
       }
 
+      // 3.9. Un message `sticker` porte UNE référence prouvée (#23142) — les trois transports convergent ici.
+      const stickerSend = await admitSendSticker(this.prisma, () => productionStickerRefAdmissionDeps(this.prisma), {
+        request, conversationId, participantId: participant.id
+      });
+      if (stickerSend.kind === 'refused') {
+        logger.info('sticker reference refused', { ...corr, conversationId, code: stickerSend.code });
+        return this.createErrorResponse(stickerSend.message, stickerSend.code);
+      }
+      request = stickerSend.request;
+
       // 4. Détection de langue — trust the client's `originalLanguage` when
       //    provided. iOS detects it locally (ConversationViewModel:
       //    detectKeyboardLanguage()) and the web via navigator.language ;
@@ -492,9 +504,9 @@ export class MessagingService {
         senderParticipantId: participant.id,
         forwardedFromConversationId: request.forwardedFromConversationId,
         at: new Date(),
-        bodyOnlyFromSource: this.bodyOnlyFromSource(request),
+        bodyOnlyFromSource: bodyOnlyFromSource(request),
         forwardedAttachmentIds: request.forwardedAttachmentIds,
-        bringsOwnPieces: this.bringsOwnPieces(request)
+        bringsOwnPieces: bringsOwnPieces(request)
       });
       // #9598 — le motif voyage en `code`, stable ; la phrase reste pour les
       // anciens clients.
@@ -534,6 +546,7 @@ export class MessagingService {
         { ...corr, conversationId }
       );
       persisted = true;
+      await recordMessageStickerCitation(this.prisma, stickerSend.citation, message);
 
       const isDuplicate =
         Boolean((message as { isDuplicate?: boolean }).isDuplicate);
@@ -743,26 +756,6 @@ export class MessagingService {
     if (!translations) return true;
     if (typeof translations !== 'object') return true;
     return Object.keys(translations as Record<string, unknown>).length === 0;
-  }
-
-  /**
-   * RÈGLE JUMELLE de l'exemption de `MessageValidator.validateRequest` : les
-   * mêmes trois porteurs de corps (texte, pièces jointes propres, payload
-   * chiffré) — mais lus à l'endroit où l'on peut encore refuser. Le validateur
-   * accepte un envoi qui n'a que `forwardedFromId` ; ce prédicat dit à
-   * `admitMessageForward` que la source est alors le SEUL corps possible, donc
-   * qu'une source muette ne doit rien faire naître.
-   */
-  private bodyOnlyFromSource(request: MessageRequest): boolean {
-    if (!request.forwardedFromId) return false;
-    return !request.content?.trim() && !this.bringsOwnPieces(request);
-  }
-
-  /** #10987 — ce que le client renvoie lui-même d'une source que la passerelle ne recopie pas. */
-  private bringsOwnPieces(request: MessageRequest): boolean {
-    const hasOwnAttachments =
-      (request.attachments?.length ?? 0) > 0 || (request.attachmentIds?.length ?? 0) > 0;
-    return hasOwnAttachments || Boolean(request.encryptedPayload);
   }
 
   /**

@@ -1,5 +1,6 @@
 package me.meeshy.app.community
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,10 +30,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import me.meeshy.feature.community.R
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.hexColor
+
+@StringRes
+internal fun communityPrivacyLabel(isPrivate: Boolean): Int =
+    if (isPrivate) R.string.community_settings_privacy_by_invitation else R.string.community_settings_privacy_open_to_all
 
 /** Le dégradé d'accent d'une communauté — la couleur du fond de sa carte quand elle n'a pas de bannière. */
 internal fun accentBrush(hex: String): Brush {

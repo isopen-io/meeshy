@@ -45,6 +45,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
 | 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
+| 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
+
+## 2026-12-12 — réveil 01:37 UTC
+
+- Début du run : #23355 (#21974) poussée à 01:32 UTC par une session vivante, cédée ; #23341 (#22354) attend le feu vert écrit du porteur (rouges iOS étrangers), non touchée.
+- Lot : #22352, Android seul. L'en-tête de l'invitation offrait la flèche ET « Terminé » (règle « aucune répétition », passe UI #21523). La flèche reste, « Terminé » part : l'écran est empilé (iOS le pousse, `NavBackChrome` lui donne flèche et glissé du bord, et `NavBackChromeTest` l'exige). Le retour système ferme toujours l'écran.
+- `CommunityInviteTopBar` (interne) porte l'en-tête ; `CommunityInviteTopBarTest` (Robolectric + Compose) compte un seul geste et ferme une fois. Le module `:feature:community` reçoit l'outillage de test Compose des autres modules (`compose-robolectric`, `ui-test-junit4`).
+- Écart assumé avec iOS : iOS masque la barre de la pile et ne garde que « Terminé ». Si le porteur préfère « Terminé », il faut aussi déclarer la route `PUSH_CLOSE` dans `NavBackChrome` (sans glissé du bord).
+- Pas de compilateur Android en conteneur : preuve par `android.yml`.
 
 ## 2026-12-06 — réveil 11:37 UTC
 
@@ -1514,3 +1523,44 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 13:01 UTC (reprise automatique)
+
+- Début du run : aucune PR de la routine ouverte (#22467 fusionnée le 2026-12-07). Un run parallèle a déclaré #22346 à 13:03 (PR #23334) : cédé. `node scripts/ci/lot-libre.mjs 22347` : libre.
+- Lot : #22347, Android seul (sous-issue de la matrice #22345). Un échec d'invitation se disait par un toast générique « Action impossible » qui s'efface.
+- Mise en œuvre : `CommunityInviteUiState.notice` (`CommunityInviteNotice` : `Throttled` · `Failed`, miroir de l'enum iOS du même nom) vit dans l'état du VM ; il paraît sous la recherche (`InviteNoticeRow`, `liveRegion = Polite` pour TalkBack, apparition animée), reste pendant qu'on cherche et s'efface à la prochaine invitation réussie, comme iOS. Les effets ne portent plus que l'haptique.
+- Chaînes : `community.invite.failed` adoptée d'iOS (« L’invitation a échoué. Réessayez. », sept langues) ; le plafond reprend `community_invite_throttled`. `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts.
+- Témoins : `CommunityInviteViewModelTest` (+2, 3 enrichis). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+## 2026-12-11 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte (#22467, moitié Android de #22353, fusionnée le 2026-12-07). Le run du 2026-12-09 a été coupé avant d'écrire quoi que ce soit.
+- Lot : #22346, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22346` : libre.
+- Constat : l'onglet Publications du détail d'une communauté disait « Publications indisponibles » pour tout échec de la première page sans copie, y compris sans réseau. iOS distingue les deux (`CommunityPostsViewModel.swift`, phase `.offline`).
+- Mise en œuvre : `CommunityPostsUiState.offline` qualifie `failed` quand la passerelle n'a pas été jointe (`ApiError.code == LoadFailure.NETWORK_CODE`, posé par `ApiCall` sur tout échec de transport). L'onglet montre alors « Hors ligne » et l'icône wifi barrée, avec Réessayer. Un refus de la passerelle garde « Publications indisponibles » ; une copie peinte ne dit toujours rien ; une carte en attente efface l'avis comme elle efface l'échec.
+- Chaîne : clé iOS `community.posts.offline.title` adoptée (`community_posts_offline_title`, sept langues) ; `xcstrings_to_android.py --check` vert, verbosité native verte.
+- Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- Prochain lot recommandé : #22352 (Android, une seule sortie sur l'écran Invitation), puis #21899 (iOS, chiffres localisés des compteurs).
+
+## 2026-12-11 — réveil 13:02 UTC (reprise automatique après l'erreur d'API du 2026-12-10)
+
+- Début du run : aucune PR de la routine ouverte ; aucun journal depuis le 2026-12-06 21:37. #22346 cédée : deux branches (`claude/communautes-22346-hors-ligne`, `claude/communautes-22346-publications-hors-ligne`) y ont poussé leurs témoins rouges à 13:02 UTC. `lot-libre` : #22350 libre, aucune branche ne la porte.
+- Lot : #22350, Android seul (sous-issue de la matrice #22345). La feuille d'ajout adopte la clé iOS `community.addChannel.title` (« Ajouter une conversation », sept langues générées) au lieu de « Ajouter un canal » (android-only). La création dit « Sur invitation » / « Ouverte à tous » comme iOS et les Réglages : `communityPrivacyLabel` (`CommunityCommon.kt`) choisit le libellé pour les deux écrans ; les deux longues phrases android-only quittent les sept langues et le manifeste.
+- Témoin : `CommunityFrenchLabelsTest` (+1). Gardes locales : `xcstrings_to_android.py --check` vert, tests i18n 219/219, `check-verbosity-native.mjs` vert. Preuve de compilation par `android.yml`.
+- Prochain lot recommandé : #22347 (échec d'invitation dit en ligne) ou #22352 (une seule sortie de l'écran Invitation), Android.
+
+## 2026-12-11 — réveil 13:52 UTC
+
+- Début du run : cinq PR de la routine ouvertes (#23334, #23337, #23339, #23341, #23355), toutes créées entre 13:03 et 13:15 UTC et menées par leurs fils, CI en cours : cédées, aucune n'est reprise ici.
+- Lot : #22348, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22348` : libre ; aucune PR ouverte ne touche `CommunityAddChannel*`.
+- Constat : « Ajouter une conversation » ne lisait que le cache local des conversations et simulait la pagination ; sur un cache froid la feuille était vide ou incomplète, alors qu'iOS lit les pages du serveur.
+- Mise en œuvre : `ConversationRepository.listPage(offset, limit)` (miroir de `ConversationService.list` iOS, n'écrit rien au cache). `CommunityAddChannelViewModel` montre le cache à l'instant (spinner seulement sur cache vide), puis la passerelle complète la liste par pages de 20 ; une ligne servie fait foi sur celle du cache (rattachée entre-temps ou plus administrée ⇒ retirée, titre à jour). Une page où le lecteur n'administre rien enchaîne la suivante (au plus 5 par geste) au lieu de laisser le spinner du bas tourner. Serveur injoignable : le cache reste, sans alerte, et la liste cesse de demander.
+- Témoins : `CommunityAddChannelViewModelTest` (+6 : cache froid, cache puis complément, serveur qui fait foi, page suivante au défilement, page sans candidate, serveur injoignable). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-12 — réveil 03:37 UTC
+
+- Début du run : trois PR de la routine ouvertes. #23466 (#22352, Android) est menée en direct (commentaire à 03:12) : cédée. #23341 (#22354) et #23355 (#21974), iOS, n'attendent plus que le feu vert écrit du porteur pour fusionner avec les rouges iOS de `dev` (ios.yml et sdk-tests.yml rouges sur `dev`, hors communautés) : rien à y faire de plus.
+- Lot : #22351, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22351` : libre.
+- Retrait d'un membre : la confirmation disait le nom en titre et « Retirer » en corps. Elle dit désormais « Retirer Awa ? » et la conséquence, « Awa ne fera plus partie de la communauté. » (sept langues, `strings_remove_member_22351.xml`, écrit à la main et classé `android-only` dans `retrait-nomme-22351.json` : iOS retire sans confirmer). L'épure garde la conséquence d'un geste irréversible.
+- Alertes d'erreur : **non titrées, à dessein.** L'épure Android (#18083, directive porteur du 2026-11-11, #17584) a retiré le titre « Erreur » et `EpureCommunityStringsTest` interdit son retour ; le critère « alertes titrées » de l'audit du 2026-12-06 la contredit. L'écart est côté iOS (`CommunityCreateScreen.swift:41`, `CommunitySettingsScreen.swift:58`), suivi par une issue. Les cinq alertes du module passent par un seul composable, `CommunityErrorAlert`.
+- En-tête des Réglages : la flèche de retour reste. `NavBackChrome` déclare `CommunityRoutes.SETTINGS` en flèche avec retour par le bord (`NavBackChromeTest`), c'est la transposition Android du « Annuler » d'iOS : même effet, rien n'est enregistré.
+- Témoin : `CommunityFrenchLabelsTest` (+1). `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts. Preuve de compilation par `android.yml`.

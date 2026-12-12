@@ -1,5 +1,7 @@
 import { partialMatchKey, type QueryClient } from '@tanstack/react-query';
 
+import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
+
 import { LIVE_CACHE_ROOT, writeLive } from './live-cache-journal';
 
 /**
@@ -38,6 +40,21 @@ import { LIVE_CACHE_ROOT, writeLive } from './live-cache-journal';
  *   un nom d'affichage EFFACÉ y reste effacé.
  * Un prénom ou un nom effacé garde la forme de sa case : `''` là où elle
  * tenait une chaîne, `null` ailleurs.
+ *
+ * **Le CONTOUR** (`profileDecor.avatarRing`, #23311) est le TROISIÈME champ que
+ * cette loi écrit, et le seul qui n'arrive par aucun autre canal : la passerelle
+ * n'annonce un contour équipé que par `user:identity-updated` (#23310), jamais
+ * par `user:updated`, dont le delta ne porte que nom et photo. Il suit la
+ * sémantique du portrait — ABSENT n'efface rien, une valeur REMPLACE, `null`
+ * RETIRE — avec une différence qu'il faut dire : **une case absente est
+ * CRÉÉE**, là où le portrait laisse l'absence. Sans cela, le cas même qui a
+ * ouvert #23310 — une personne qui ÉQUIPE un contour qu'elle n'avait pas —
+ * resterait sans effet, la rangée de liste lisant le contour du seul
+ * `servedRingOf(participant)` (`lens-row.tsx`), sans repli sur le cache de
+ * personnes. La création est bornée aux objets qui portent DÉJÀ un champ
+ * d'identité (`username`, `displayName`, `avatar`, `avatarUrl`) : une ligne qui
+ * partage l'identifiant du compte sans décrire une personne n'en reçoit pas.
+ * `banner` d'un décor existant est préservé — l'identité servie ne le porte pas.
  */
 
 export type ProfileName = {
@@ -52,6 +69,8 @@ export type ProfileRepaint = {
   readonly avatar?: string | null;
   readonly banner?: string | null;
   readonly name?: ProfileName;
+  /** Le contour équipé SERVI (#23311) : absent n'efface rien, `null` le retire. */
+  readonly ring?: ServedProfileDecorItem | null;
 };
 
 export type MyPortrait = {
@@ -110,7 +129,27 @@ const portraitServed = (current: unknown, next: string | null | undefined): unkn
   return next ?? (current === undefined ? current : null);
 };
 
+const IDENTITY_FIELDS = ['username', 'displayName', 'avatar', 'avatarUrl'] as const;
+
+/** Un objet qui DÉCRIT une personne, et non une ligne qui partage son identifiant. */
+const describesPerson = (value: Plain): boolean => IDENTITY_FIELDS.some((field) => field in value);
+
+const sameRing = (a: unknown, b: ServedProfileDecorItem | null): boolean => JSON.stringify(a ?? null) === JSON.stringify(b);
+
+/** Le décor d'une case QUI EXISTE : `avatarRing` remplacé, le reste gardé ; l'identité à l'identique ne recrée rien. */
+function decorServed(current: unknown, ring: ServedProfileDecorItem | null): unknown {
+  if (!isPlain(current)) return ring === null ? current : { avatarRing: ring };
+  return sameRing(current['avatarRing'], ring) ? current : { ...current, avatarRing: ring };
+}
+
+/** La case `profileDecor` qu'un objet de personne n'a pas encore, quand un contour arrive. */
+const decorAdded = (value: Plain, designation: Designation | undefined, update: ProfileRepaint): Plain | undefined =>
+  designation === undefined || update.ring === undefined || update.ring === null || 'profileDecor' in value || !describesPerson(value)
+    ? undefined
+    : { profileDecor: { avatarRing: update.ring } };
+
 function servedFor(key: string, current: unknown, designation: Designation | undefined, update: ProfileRepaint): unknown {
+  if (key === 'profileDecor' && designation !== undefined && update.ring !== undefined) return decorServed(current, update.ring);
   if (designation === undefined || !isTextSlot(current)) return repaint(current, update);
   const portrait = PORTRAIT_FIELDS[key];
   if (portrait !== undefined) return portraitServed(current, update[portrait]);
@@ -126,7 +165,9 @@ function repaint(value: unknown, update: ProfileRepaint): unknown {
   if (!isPlain(value)) return value;
   const designation = designationOf(value, update.userId);
   const entries = Object.entries(value).map(([key, current]) => [key, servedFor(key, current, designation, update)] as const);
-  return entries.every(([key, next]) => next === value[key]) ? value : Object.fromEntries(entries);
+  const added = decorAdded(value, designation, update);
+  if (added === undefined && entries.every(([key, next]) => next === value[key])) return value;
+  return { ...Object.fromEntries(entries), ...added };
 }
 
 /**

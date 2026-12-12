@@ -101,7 +101,7 @@ export const CommonSchemas = {
   conversationType: z.enum(['direct', 'group', 'public', 'global', 'broadcast']),
   
   // Type de message (aligned with messageTypeEnum)
-  messageType: z.enum(['text', 'image', 'file', 'audio', 'video', 'location', 'system']),
+  messageType: z.enum(['text', 'image', 'file', 'audio', 'video', 'location', 'system', 'sticker']),
   
   // Contenu de message
   messageContent: z.string().min(1, 'Le message ne peut pas être vide').max(10000, 'Message trop long'),

@@ -496,7 +496,8 @@
     "POST /api/v1/stickers/resolve",
     "DELETE /api/v1/stickers/:id",
     "GET /api/v1/stickers/:id",
-    "GET /api/v1/stickers/file/:token"
+    "GET /api/v1/stickers/file/:token",
+    "POST /api/v1/stickers/legacy-identities"
    ]
   },
   {
