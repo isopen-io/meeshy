@@ -1,9 +1,15 @@
-# Cycle 268 — un appel vivant sans vol en cours ne prouve pas que le lecteur y est (#23393)
+# Cycle 269 — un appel vivant sans vol en cours ne prouve pas que le lecteur y est (#23393)
 
 **Date** : 2026-12-12 · **Branche** : `claude/exciting-planck-nzbg6j` ·
 **`dev` contenue** : `f63fa76165` · **Issue** : #23393 ·
 **Milestone** : « Un appel vidéo tient en qualité et en énergie, passe derrière tout
 pare-feu, et dit sa qualité » · **Instruit par** : les cycles 264 à 267
+
+> **Numéroté 269 et non 268** : une autre session a livré #23478 pendant ce cycle et son
+> journal porte déjà `cycle268`. Un numéro de cycle ne s'ALLOUE pas, donc il collisionne
+> (#5102) — et aucun cliquet ne le garde, puisque les deux fichiers diffèrent par leur
+> suffixe d'issue. Celui qui n'a pas encore atterri cède l'identifiant : le leur était
+> sur `dev` avant le mien.
 
 ## Comment ce cycle a choisi son lot — et pourquoi il est WEB
 
