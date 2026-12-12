@@ -55,6 +55,12 @@ final class StickerSendRouteTests: XCTestCase {
         XCTAssertEqual(StickerSendRoute.route(for: sticker, endToEnd: true), .sealed(try XCTUnwrap(sticker.ref)))
     }
 
+    func test_route_animatedReference_inEndToEnd_keepsThePicturePath_asTheGateWould() throws {
+        let ref = try XCTUnwrap(try packSticker().ref)
+        XCTAssertEqual(StickerSendRoute.route(for: MessageSticker(animation: .pulse, ref: ref), endToEnd: true), .picture,
+                       "le mouvement ne voyage pas dans le contenu scellé : la garde d'envoi le refuserait")
+    }
+
     func test_route_userReference_inEndToEnd_keepsThePicturePath_untilIssue10789() throws {
         let sticker = MessageSticker.byReference(.user(try XCTUnwrap(UserStickerRef(id: String(repeating: "b2", count: 16), alt: "🐱"))))
         XCTAssertEqual(StickerSendRoute.route(for: sticker, endToEnd: true), .picture)

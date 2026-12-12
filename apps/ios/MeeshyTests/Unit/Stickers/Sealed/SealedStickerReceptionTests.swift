@@ -125,6 +125,32 @@ final class SealedStickerReceptionTests: XCTestCase {
         XCTAssertEqual(cell.content, SealedStickerProofs.unavailableNotice(over: "🌞 31° Dakar"))
     }
 
+    /// La bulle OPTIMISTE de mon envoi : la ligne du magasin ne porte que le littéral (loi du disque), le clair est
+    /// au coffre sous l'identifiant client, et le manifeste que j'ai prouvé pour sceller est en cache : la bulle
+    /// dessine la référence dès la première pose, sans attendre le réseau.
+    func test_myOptimisticSealedSticker_isDrawnAtOnce_fromTheVaultAndTheCachedManifest() async throws {
+        let endToEnd = MockEndToEndMessaging()
+        let me = "00000000000000000000cd11"
+        endToEnd.store(.readable(try packContent(), senderUserId: me), for: "cid_1")
+        let manifests = StubStickerManifests(stored: try Fixtures.manifest())
+        let clear = EndToEndThreadClear(stickers: SealedStickerProofs(manifests: manifests, prism: { ["fr"] }))
+        let row = MeeshyMessage(
+            id: "cid_1", clientMessageId: "cid_1", conversationId: conversationId, senderId: me,
+            content: E2EEWire.contentPlaceholder, isEncrypted: true, encryptionMode: "e2ee", senderUserId: me,
+            deliveryStatus: .sending, isMe: true
+        )
+        var messages = [row]
+
+        await clear.resolve(&messages, from: endToEnd, conversationId: conversationId, account: me)
+        var cell = row
+        clear.apply(to: &cell, conversationId: conversationId)
+
+        XCTAssertNotNil(cell.sticker?.ref, "la bulle optimiste dessine la référence prouvée")
+        XCTAssertEqual(manifests.downloadCount, 0)
+        XCTAssertEqual(BubbleContent(message: cell, translations: [], preferredTranslation: nil, currentUserId: me).sticker?.ref, cell.sticker?.ref,
+                       "le modèle de la bulle passe par la référence (BubbleSticker.RenderSource.reference)")
+    }
+
     // MARK: - Ce qui ne change pas
 
     func test_aStickerTheServerPutOnAnEncryptedRow_isNeverDrawn() async throws {

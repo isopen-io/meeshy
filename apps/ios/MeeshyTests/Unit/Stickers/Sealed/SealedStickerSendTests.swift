@@ -98,7 +98,7 @@ final class SealedStickerSendTests: XCTestCase {
         XCTAssertTrue(message.attachments.ids?.isEmpty ?? true, "aucun octet téléversé")
     }
 
-    func test_sealedOutgoing_theOptimisticBubbleDrawsTheReference() async throws {
+    func test_sealedOutgoing_carriesTheProvenReference_forTheOptimisticRow() async throws {
         let sealed = try await sealedPack()
         XCTAssertEqual(outgoing(sealed).sticker?.ref, sealed.claim.ref)
     }

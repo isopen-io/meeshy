@@ -21,12 +21,12 @@ extension ConversationView {
     func sendStickerChoice(_ choice: StickerSheetChoice) {
         guard case .reference(let pick) = choice else { return ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) } }
         ConversationStickerCatalogue.armReply(ofReference: pick.reference, in: &composerState, viewModel: viewModel, authority: menuAuthority)
-        StickerSendRoute.dispatch(pick.reference, route: outgoingReplyRoute, composer: &composerState, viewModel: viewModel) { FeedbackToastManager.shared.showError($0) }
+        StickerSendRoute.dispatch(pick.reference, route: outgoingReplyRoute, composer: $composerState, viewModel: viewModel) { FeedbackToastManager.shared.showError($0) }
     }
 
     func sendPendingSticker(_ pending: PendingSticker) {
         ConversationStickerCatalogue.armReply(of: pending, in: &composerState, viewModel: viewModel, authority: menuAuthority)
-        StickerSendRoute.dispatch(pending, route: outgoingReplyRoute, composer: &composerState, viewModel: viewModel) { sendStickerImage($0.image, sticker: $0.sticker, original: $0.original) }
+        StickerSendRoute.dispatch(pending, route: outgoingReplyRoute, composer: $composerState, viewModel: viewModel) { sendStickerImage($0.image, sticker: $0.sticker, original: $0.original) }
     }
 }
 

@@ -81,9 +81,9 @@ final class ComposerKlipyGifTests: XCTestCase {
         XCTAssertEqual(outgoing.content, "")
     }
 
-    func test_sendRoute_ofAKlipyReference_inAnEncryptedConversation_neverTravelsInClear() throws {
+    func test_sendRoute_ofAKlipyReference_inAnEncryptedConversation_travelsSealed_neverInClear() throws {
         let pick = try XCTUnwrap(KlipyReferencePick.pick(for: Self.media()))
-        XCTAssertEqual(StickerSendRoute.route(for: MessageSticker.byReference(pick.reference), endToEnd: true), .picture)
+        XCTAssertEqual(StickerSendRoute.route(for: MessageSticker.byReference(pick.reference), endToEnd: true), .sealed(pick.reference))
     }
 
     func test_choosingInTheShelf_handsTheReferenceToTheDestination() throws {

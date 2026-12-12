@@ -2,6 +2,7 @@ import XCTest
 import GRDB
 @testable import Meeshy
 import MeeshySDK
+import SwiftUI
 
 /// **Un sticker choisi par sa RÉFÉRENCE part comme un message `sticker`** (#23147, lot I-send).
 ///
@@ -168,31 +169,56 @@ final class ConversationViewModelStickerReferenceTests: XCTestCase {
 
     // MARK: - La porte de la conversation
 
+    /// L'état du composeur tel que la vue le lie à la porte.
+    private final class ComposerBox: @unchecked Sendable {
+        var state = ConversationComposerState()
+        var refusals: [String] = []
+        var binding: Binding<ConversationComposerState> { Binding(get: { self.state }, set: { self.state = $0 }) }
+    }
+
     func test_dispatch_aReference_outsideEndToEnd_sendsIt() async throws {
         let fx = try await makeFixture()
-        var composer = ConversationComposerState()
-        var refusals: [String] = []
+        let box = ComposerBox()
 
-        StickerSendRoute.dispatch(try Self.packRef(), route: Self.route, composer: &composer, viewModel: fx.sut) { refusals.append($0) }
+        StickerSendRoute.dispatch(try Self.packRef(), route: Self.route, composer: box.binding, viewModel: fx.sut) { box.refusals.append($0) }
 
         let sent = await MessageStoreObservationHelper.awaitCondition { fx.messageService.sendCallCount == 1 }
         XCTAssertTrue(sent)
-        XCTAssertTrue(refusals.isEmpty)
+        XCTAssertTrue(box.refusals.isEmpty)
         XCTAssertEqual(fx.messageService.lastSendRequest?.sticker?.ref, try Self.packRef())
     }
 
-    func test_dispatch_aReference_inAnEncryptedConversation_sendsNothing() async throws {
+    /// #23431 : en conversation chiffrée, un pack part SCELLÉ — mais jamais sans le manifeste de sa version sur
+    /// l'appareil : rien ne part, rien en clair, et la réponse armée reste armée.
+    func test_dispatch_aPackReference_inAnEncryptedConversation_withoutItsManifest_sendsNothing_andKeepsTheReply() async throws {
         let ledger = EndToEndRegimeLedger()
         ledger.learnEndToEnd(for: conversationId)
         let fx = try await makeFixture(ledger: ledger)
-        var composer = ConversationComposerState()
-        var refusals: [String] = []
+        let box = ComposerBox()
+        let reply = ReplyReference(messageId: "00000000000000000000ac55", authorName: "Léa", previewText: "Salut")
+        box.state.pendingReplyReference = reply
 
-        StickerSendRoute.dispatch(try Self.packRef(), route: Self.route, composer: &composer, viewModel: fx.sut) { refusals.append($0) }
+        StickerSendRoute.dispatch(try Self.packRef(), route: Self.route, composer: box.binding, viewModel: fx.sut,
+                                  manifests: StubStickerManifests()) { box.refusals.append($0) }
 
-        XCTAssertEqual(refusals, [EndToEndSendRefusal.contentUnsealable.userMessage],
-                       "la phrase que le chemin de l'image dit déjà dans une conversation chiffrée")
+        let refused = await MessageStoreObservationHelper.awaitCondition { !box.refusals.isEmpty }
+        XCTAssertTrue(refused)
+        XCTAssertEqual(box.refusals, [EndToEndSendRefusal.contentUnsealable.userMessage])
         XCTAssertEqual(fx.messageService.sendCallCount, 0, "aucune référence en clair vers une conversation chiffrée")
         XCTAssertTrue(fx.sut.messages.isEmpty)
+        XCTAssertEqual(box.state.pendingReplyReference?.messageId, reply.messageId, "la réponse ne tombe qu'à un scellement réussi")
+    }
+
+    func test_dispatch_aLibraryReference_inAnEncryptedConversation_isRefusedAtOnce() async throws {
+        let ledger = EndToEndRegimeLedger()
+        ledger.learnEndToEnd(for: conversationId)
+        let fx = try await makeFixture(ledger: ledger)
+        let box = ComposerBox()
+        let user = StickerReference.user(try XCTUnwrap(UserStickerRef(id: String(repeating: "b2", count: 16), alt: "🐱")))
+
+        StickerSendRoute.dispatch(user, route: Self.route, composer: box.binding, viewModel: fx.sut) { box.refusals.append($0) }
+
+        XCTAssertEqual(box.refusals, [EndToEndSendRefusal.contentUnsealable.userMessage], "un sticker de bibliothèque attend #10789")
+        XCTAssertEqual(fx.messageService.sendCallCount, 0)
     }
 }
