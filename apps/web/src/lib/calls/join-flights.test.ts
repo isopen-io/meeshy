@@ -13,9 +13,21 @@ const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
 /* La passerelle met un code à TOUTE exception de `call:join` (`parseCallHandlerError`) :
    ceux-ci ne disent RIEN de l'appel, et l'un d'eux est levé APRÈS la création de la
    participation (« Participant not found after joining », `CallEventsHandler`). */
-const REFUS_SANS_PREUVE = ['RATE_LIMIT_EXCEEDED', 'INTERNAL', 'VALIDATION_ERROR', 'Participant not found after joining'] as const;
-/* Ceux-là PROUVENT qu'il n'y a plus rien à quitter, ou qu'aucune ligne n'a été écrite (#23460). */
-const REFUS_QUI_PROUVE = ['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE', 'NOT_A_PARTICIPANT', 'MAX_PARTICIPANTS_REACHED', 'CALL_STATE_CONFLICT'] as const;
+const REFUS_SANS_PREUVE = ['INTERNAL', 'Failed to join call', 'Participant not found after joining'] as const;
+/* Ceux-là PROUVENT qu'il n'y a plus rien à quitter (#23429), qu'aucune ligne n'a été
+   écrite (#23460), ou qu'ils ont été opposés à la PORTE avant tout (#23524). */
+const REFUS_QUI_PROUVE = [
+  'CALL_ENDED',
+  'CALL_NOT_FOUND',
+  'CALL_NOT_ACTIVE',
+  'NOT_A_PARTICIPANT',
+  'MAX_PARTICIPANTS_REACHED',
+  'CALL_STATE_CONFLICT',
+  'NOT_AUTHENTICATED',
+  'PERMISSION_DENIED',
+  'RATE_LIMIT_EXCEEDED',
+  'VALIDATION_ERROR',
+] as const;
 const NO_ACK = { ok: false, code: 'NO_ACK' } as const;
 
 describe('les jointures en vol', () => {
@@ -296,10 +308,6 @@ describe('le départ dû d’une jointure abandonnée, face au refus de la passe
  * l'obligera à s'instruire.
  */
 const CODES_DE_LA_PASSERELLE_SANS_PREUVE = [
-  'NOT_AUTHENTICATED',
-  'PERMISSION_DENIED',
-  'RATE_LIMIT_EXCEEDED',
-  'VALIDATION_ERROR',
   'Participant not found after joining',
   'Failed to join call',
   'NO_ACK',
@@ -315,10 +323,21 @@ describe('élargir le jeu de preuve rouvre le fantôme — le sens dangereux est
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
     });
 
-  test('le jeu de preuve compte EXACTEMENT six codes — en ajouter un se décide, ne se glisse pas', () => {
-    expect(
-      [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')].sort()
-    ).toEqual(['CALL_ENDED', 'CALL_NOT_ACTIVE', 'CALL_NOT_FOUND', 'CALL_STATE_CONFLICT', 'MAX_PARTICIPANTS_REACHED', 'NOT_A_PARTICIPANT']);
+  test('le jeu de preuve compte EXACTEMENT dix codes — en ajouter un se décide, ne se glisse pas', () => {
+    expect([...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')].sort()).toEqual(
+      [
+        'CALL_ENDED',
+        'CALL_NOT_ACTIVE',
+        'CALL_NOT_FOUND',
+        'CALL_STATE_CONFLICT',
+        'MAX_PARTICIPANTS_REACHED',
+        'NOT_AUTHENTICATED',
+        'NOT_A_PARTICIPANT',
+        'PERMISSION_DENIED',
+        'RATE_LIMIT_EXCEEDED',
+        'VALIDATION_ERROR',
+      ].sort(),
+    );
   });
 });
 
@@ -337,7 +356,7 @@ describe('le départ dû d’une jointure COURANTE refusée', () => {
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'current', depart: 'call:end' });
     });
 
-  for (const code of [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne'), ...codesDe('refus-d-entree')])
+  for (const code of [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')])
     test(`« ${code} » prouve qu'aucune ligne n'a été laissée : aucun départ`, () => {
       const flights = createJoinFlights();
       const ticket = flights.begin('call-7', 'ferme-l-appel');
