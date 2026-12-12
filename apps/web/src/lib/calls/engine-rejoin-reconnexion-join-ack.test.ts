@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
@@ -123,5 +125,23 @@ describe('raccroché pendant l’accusé de la rejointe de reconnexion (#23459)'
 
     expect(departs(h.requested.slice(avant))).toHaveLength(0);
     expect(h.call()).toMatchObject({ callId: 'call-7' });
+  });
+});
+
+/**
+ * LE CLIQUET (#23459) — la propriété ne tient que si `requestJoin` reste le SEUL
+ * émetteur de `call:join`. Un second site rouvrirait le fantôme sans qu'aucun témoin
+ * ci-dessus ne tombe : ils jugent la rejointe de reconnexion, pas le chemin que
+ * quelqu'un ajouterait demain. C'est la forme de la leçon 261 — une énumération de
+ * chemins porte la seconde affirmation que personne ne vérifie, « ce sont LES chemins
+ * de jointure » — et ce cliquet est ce qui la vérifie.
+ */
+describe('un seul site émet call:join', () => {
+  test('`engine.ts` ne nomme CLIENT_EVENTS.CALL_JOIN qu’une fois, dans requestJoin', () => {
+    const source = readFileSync(new URL('./engine.ts', import.meta.url), 'utf8');
+    const sites = source.split('\n').filter((ligne: string) => ligne.includes('CLIENT_EVENTS.CALL_JOIN'));
+
+    expect(sites).toHaveLength(1);
+    expect(sites[0]).toContain('await request(CLIENT_EVENTS.CALL_JOIN');
   });
 });
