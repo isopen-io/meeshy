@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CALL_JOIN_NO_ACK,
-  CALL_JOIN_REFUSALS_BY_PROOF,
+  CALL_JOIN_REFUSAL_BY_CODE,
+  type CallJoinRefusalProof,
   classerRefusDeJointure,
   refusPeutAvoirEcrit,
   refusProuveRienAQuitter,
 } from '../../types/call-join-refusal';
+
+/** Les codes d'une classe, DÉRIVÉS de la table — un témoin qui recopie la constante qu'il juge ne juge rien. */
+const codesDe = (proof: CallJoinRefusalProof): ReadonlyArray<string> =>
+  Object.entries(CALL_JOIN_REFUSAL_BY_CODE).filter(([, classe]) => classe === proof).map(([code]) => code);
 
 /**
  * Les codes relevés SUR la passerelle pour `call:join`, dans l'ordre où elle peut les
@@ -57,18 +62,18 @@ describe('ce qu’un refus de call:join prouve (#23458, #23460)', () => {
  */
 describe('les deux questions de join-flights, et leurs défauts opposés', () => {
   it('renoncer à un départ dû exige une preuve : les trois refus d’entrée n’en sont pas une', () => {
-    for (const code of CALL_JOIN_REFUSALS_BY_PROOF['refus-d-entree']) expect(refusProuveRienAQuitter(code)).toBe(false);
+    for (const code of codesDe('refus-d-entree')) expect(refusProuveRienAQuitter(code)).toBe(false);
   });
 
   it('les six refus qui prouvent valent renoncement — et ne contractent aucune dette', () => {
-    for (const code of [...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne']]) {
+    for (const code of [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')]) {
       expect(refusProuveRienAQuitter(code)).toBe(true);
       expect(refusPeutAvoirEcrit(code)).toBe(false);
     }
   });
 
   it('un refus d’entrée ne contracte aucune dette : rien n’a été écrit', () => {
-    for (const code of CALL_JOIN_REFUSALS_BY_PROOF['refus-d-entree']) expect(refusPeutAvoirEcrit(code)).toBe(false);
+    for (const code of codesDe('refus-d-entree')) expect(refusPeutAvoirEcrit(code)).toBe(false);
   });
 
   /**
@@ -76,7 +81,7 @@ describe('les deux questions de join-flights, et leurs défauts opposés', () =>
    * fantôme (#23429), et se décide dans son lot (#23524 pour les quatre refus d'entrée).
    */
   it('le jeu de preuve compte exactement six codes', () => {
-    expect([...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne']].sort()).toEqual([
+    expect([...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')].sort()).toEqual([
       'CALL_ENDED',
       'CALL_NOT_ACTIVE',
       'CALL_NOT_FOUND',
