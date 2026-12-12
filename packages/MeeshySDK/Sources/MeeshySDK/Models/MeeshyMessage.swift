@@ -419,7 +419,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encode(senderId, forKey: .senderId)
         try c.encode(EndToEndDiskPlaintextLaw.persistableContent(of: self), forKey: .content)
         try c.encode(originalLanguage, forKey: .originalLanguage)
-        try c.encode(messageType, forKey: .messageType)
+        try c.encode(EndToEndDiskPlaintextLaw.persistableMessageType(of: self), forKey: .messageType)
         try c.encode(messageSource, forKey: .messageSource)
         try c.encode(isEdited, forKey: .isEdited)
         try c.encodeIfPresent(editedAt, forKey: .editedAt)
@@ -465,7 +465,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(arrivalsNotice, forKey: .arrivalsNotice)
         try c.encodeIfPresent(encryptionSwitchNotice, forKey: .encryptionSwitchNotice)
         try c.encodeIfPresent(location, forKey: .location)
-        try c.encodeIfPresent(sticker, forKey: .sticker)
+        try c.encodeIfPresent(EndToEndDiskPlaintextLaw.persistableSticker(of: self), forKey: .sticker)
         if !trackedLinkMap.isEmpty {
             try c.encode(trackedLinkMap, forKey: .trackedLinkMap)
         }
