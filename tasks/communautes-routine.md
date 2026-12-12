@@ -48,6 +48,10 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
 | 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
 
+## 2026-12-12 — réveil 07:37 UTC
+
+- Début du run : #23494 (#23479) verte sur son dernier head (`ci.yml` 48941059203, Verdict CI success) mais en retard de 35 commits sur `dev`, sans recouvrement. `dev` fusionnée dans la branche (aucun conflit), `community-invite.test.tsx` rejoué sur l'arbre fusionné : 6/6, trois passes. CI redispatchée sur le nouveau head avant fusion. #23355 et #23341 (iOS) attendent toujours le feu vert écrit du porteur.
+
 ## 2026-12-12 — réveil 05:37 UTC
 
 - Début du run : #23482 (#22351, Android) poussée à 05:23 UTC par une session vivante, cédée ; #23355 (#21974) et #23341 (#22354) attendent le feu vert écrit du porteur (rouges iOS étrangers, `ios.yml` et `sdk-tests.yml` de `dev` toujours rouges sur `5796ff46b`), non touchées.
