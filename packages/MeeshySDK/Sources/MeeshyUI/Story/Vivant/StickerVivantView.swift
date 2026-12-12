@@ -115,6 +115,12 @@ enum StickerVivantTick {
         StickerVivantDigits.of(StickerVivantClock.reading(at: date, timeZoneID: timeZoneID), twelveHour: twelveHour,
                                am: Calendar.current.amSymbol, pm: Calendar.current.pmSymbol).text
     }
+
+    /// L'heure en direct pour des AIGUILLES (#23606) : sur 24 heures, quel que soit le cycle du lecteur — un
+    /// cadran ne lit ni AM ni PM, et « 7:53 PM » n'est pas une heure qu'il sait poser.
+    static func dialText(at date: Date, timeZoneID: String?) -> String {
+        StickerVivantDigits.of(StickerVivantClock.reading(at: date, timeZoneID: timeZoneID), twelveHour: false).text
+    }
 }
 
 /// **Ce que VoiceOver dit d'un dessin d'Instant** : son nom, ce qu'il écrit, et l'heure qu'il montre s'il vit.
