@@ -75,6 +75,27 @@ export function openReadableFont(font: ReadableFont): Table {
   return { font, glyphs, unitsPerEm: instance.unitsPerEm, space };
 }
 
+/** Les lettres sans hampe ni jambage : leur haut est la hauteur d'œil, celui de leur capitale la hauteur des capitales. */
+const X_HEIGHT_LETTERS = 'acemnorsuvwxz';
+
+/**
+ * Une police SANS MINUSCULES (Bangers, Luckiest Guy, Bebas Neue) dessine ses minuscules à la hauteur des
+ * capitales, souvent comme des variantes de celles-ci : le relevé ne peut pas les distinguer et lit « LYOn »
+ * ce qui est écrit « LYON ». Elle se reconnaît à sa hauteur d'œil, égale à celle des capitales.
+ */
+export function isCapsOnly(table: Table): boolean {
+  const top = (character: string): number | undefined => {
+    const glyph = table.glyphs.find((candidate) => candidate.character === character);
+    return glyph === undefined ? undefined : Math.max(...glyph.contours.map((contour) => contour.box[3]));
+  };
+  const ratios = [...X_HEIGHT_LETTERS].flatMap((lower) => {
+    const small = top(lower);
+    const capital = top(lower.toUpperCase());
+    return small === undefined || capital === undefined || capital <= 0 ? [] : [small / capital];
+  });
+  return ratios.length > 0 && ratios.filter((ratio) => ratio > 0.9).length >= ratios.length * 0.8;
+}
+
 /** Les contours d'un tracé SVG en coordonnées absolues (`M`, `L`, `Q`, `C`, `Z`, tel que les émet un convertisseur de texte). */
 export function pathContours(d: string): readonly Contour[] {
   return d

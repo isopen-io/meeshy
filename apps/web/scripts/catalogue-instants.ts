@@ -37,7 +37,7 @@ import {
 
 import { pathDigest } from './catalogue-instants/blank';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
-import { isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
+import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
 import { chooseData } from './catalogue-instants/select';
 import { filmSourceHash } from './sticker-lottie/film-index';
 import { browserLaunch } from './sticker-lottie/parity';
@@ -71,6 +71,12 @@ const svgOf = (id: string): string => {
 };
 
 const tables = readableCatalogueFonts().map(openReadableFont);
+/** Les polices sans minuscules : leurs lignes sont en capitales, quoi que le relevé ait cru y lire. */
+const capsOnly = new Set(tables.filter(isCapsOnly).map((table) => table.font.id));
+const read = (d: string): Reading | null => {
+  const reading = readTextPath(d, tables);
+  return reading !== null && capsOnly.has(reading.font) ? { ...reading, text: reading.text.toLocaleUpperCase('fr') } : reading;
+};
 const round = (n: number, digits = 2): number => Number(n.toFixed(digits));
 /** Une ligne d'au moins deux lettres, toutes capitales, est écrite en capitales. */
 const isUpper = (text: string): boolean => (text.match(/\p{L}/gu) ?? []).length >= 2 && text === text.toUpperCase() && text !== text.toLowerCase();
@@ -121,7 +127,7 @@ const layerOf = (painted: Painted): CatalogueInstantLayer => ({ fill: painted.fi
 function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly Painted[]): { readonly instant: CatalogueInstant | null; readonly lines: number; readonly read: number } {
   const shapes = [...new Set(painted.map((p) => p.d))].filter(isTextPath);
   const lines = shapes.flatMap((d, i): readonly Line[] => {
-    const reading = readTextPath(d, tables);
+    const reading = read(d);
     return reading === null ? [] : [{ key: String(i), reading, painted: painted.filter((p) => p.d === d) }];
   });
   const chosen = chooseData(

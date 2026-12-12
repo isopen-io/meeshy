@@ -49,8 +49,8 @@ describe('l’index des Instants du catalogue', () => {
     expect(missing).toEqual([]);
   });
 
-  test('le texte par défaut d’une ligne est dit par le titre du sticker', () => {
-    const fold = (text: string) => text.normalize('NFC').toLocaleLowerCase('fr').replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
+  test('le texte par défaut d’une ligne est dit par le titre du sticker, au blanc et à l’unité près (« 1 % » est « 1% », « 23° » est « 23°C »)', () => {
+    const fold = (text: string) => text.normalize('NFC').toLocaleLowerCase('fr').replace(/[’‘]/g, "'").replace(/\s+/g, '').replace(/°c(?!\p{L})/gu, '°');
     const unsaid = items.flatMap(([id, item]) =>
       catalogueInstantSlots(item)
         .filter((slot) => !fold(byId.get(id)?.t ?? '').includes(fold(slot.text)))

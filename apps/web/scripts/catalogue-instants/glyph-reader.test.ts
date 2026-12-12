@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import { createRequire } from 'node:module';
 
 import { readableCatalogueFonts } from './fonts';
-import { isTextPath, openReadableFont, readTextPath } from './glyph-reader';
+import { isCapsOnly, isTextPath, openReadableFont, readTextPath } from './glyph-reader';
 import { typesetLine } from './rewrite';
 
 type Run = { readonly glyphs: readonly { readonly path: { scale(x: number, y: number): { translate(x: number, y: number): { toSVG(): string } } } }[]; readonly positions: readonly { readonly xAdvance: number }[] };
@@ -91,5 +91,13 @@ describe('le relevé relit un texte vectorisé', () => {
   test('un tracé de texte se reconnaît à son segment nul, un dessin non', () => {
     expect(isTextPath('M94.8 155.1L94.8 155.1Q91.1 155.1 88.2 153.7Z')).toBe(true);
     expect(isTextPath('M25 39Q25 37 27 37L33 37Q35 37 35 39Z')).toBe(false);
+  });
+
+  test('une police sans minuscules propres se reconnaît : Bangers écrit « LYON », jamais « LYOn »', () => {
+    const table = (id: string) => tables.find((t) => t.font.id === id) as (typeof tables)[number];
+    expect(isCapsOnly(table('bangers'))).toBe(true);
+    expect(isCapsOnly(table('luckiest-guy'))).toBe(true);
+    expect(isCapsOnly(table('quicksand-700'))).toBe(false);
+    expect(isCapsOnly(table('caveat-700'))).toBe(false);
   });
 });
