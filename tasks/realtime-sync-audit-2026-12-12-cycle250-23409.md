@@ -1,6 +1,6 @@
-# Cycle 248 — le jeton horaire d'un avis de capture, et la preuve qui coûtait ~250 lectures
+# Cycle 250 — le jeton horaire d'un avis de capture, et la preuve qui coûtait ~250 lectures
 
-*2026-12-12, session planifiée « Agent Sama ». Suite du cycle 247, qui avait clos
+*2026-12-12, session planifiée « Agent Sama ». Numéroté 250 et non 248 : la fusion de `dev` a révélé qu'une autre session avait déjà pris 248 (`…-2026-12-11-cycle248-23314.md`) et 249 (`…-cycle249-23474.md`) pendant que ce cycle tournait. C'est la collision d'ESPACE DE NOMS PARTAGÉ que le dépôt connaît (#5102) : un identifiant qui ne s'alloue pas collisionne, et le remède est de céder le numéro, pas de le disputer. Suite du cycle 247, qui avait clos
 la classe des budgets idempotents (#23404, #23405) et sa famille voisine (#23406).*
 
 ## Ce que le cycle a livré
