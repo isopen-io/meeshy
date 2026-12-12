@@ -36,8 +36,8 @@ import org.junit.Test
 
 /**
  * #23376 — l'appelé décroche puis raccroche (ou refuse) pendant que `call:join` attend son accusé. Le `call:end` dû ne
- * part qu'une fois l'accusé rendu, et seulement si la passerelle n'a pas refusé la jointure (accusé reçu, délai dépassé,
- * socket absente) : jamais en course avec `call:join`, jamais sur un refus codé. L'accusé tardif n'ouvre rien — ni médias, ni TURN,
+ * part qu'une fois l'accusé rendu, sauf refus qui prouve l'appel fini ou absent (#23462 : `CALL_ENDED`, `CALL_NOT_FOUND`,
+ * `CALL_NOT_ACTIVE`) : jamais en course avec `call:join`. L'accusé tardif n'ouvre rien — ni médias, ni TURN,
  * ni annonce caméra, ni micro coupé. Jumeau de [CallViewModelLateInitiateAckTest] (#22195), web #22196.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

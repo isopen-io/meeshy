@@ -580,9 +580,8 @@ class CallViewModel @Inject constructor(
         viewModelScope.launch {
             val result = signalManager.emitJoinAwaitingAck(flight.callId)
             joinFlights = joinFlights - flight
-            val owed = flight.owedEnd
-            if (owed != null || flight.generation != startGeneration || !callState.isActive) {
-                return@launch settleLateJoin(flight.callId, owed, result)
+            if (flight.owedEnd != null || flight.generation != startGeneration || !callState.isActive) {
+                return@launch settleLateJoin(flight, result)
             }
             when (result) {
                 is CallJoinResult.Success -> {
@@ -603,10 +602,15 @@ class CallViewModel @Inject constructor(
         }
     }
 
-    /** iOS « ACK arrived after end » côté appelé : la fin due part une fois, sauf refus de la jointure ; rien ne s'ouvre. */
-    private fun settleLateJoin(joined: String, owed: CallOwedEnd?, result: CallJoinResult) {
-        if (owed != null && CallJoinFlight.endStaysDue(result)) endReconciler.end(joined, owed.reason)
+    /** iOS « ACK arrived after end » côté appelé : rien ne s'ouvre ; la fin due part une fois, sauf appel fini ou rejoint. */
+    private fun settleLateJoin(flight: CallJoinFlight, result: CallJoinResult) {
+        val owed = flight.owedEnd ?: return
+        if (!rejoined(flight) && CallJoinFlight.endStaysDue(result)) endReconciler.end(flight.callId, owed.reason)
     }
+
+    /** Le même appel rejoint depuis (#23462) : un vol plus récent en attente, ou l'appel courant ouvert par lui. */
+    private fun rejoined(flight: CallJoinFlight): Boolean = flight.rejoinedBy(joinFlights) ||
+        (flight.generation != startGeneration && flight.callId == callId && callState.isActive)
 
     /** Une fin locale : différée tant que le `call:join` de cet appel attend son accusé, émise sinon. */
     private fun endOnWire(reason: String? = null) {
@@ -617,7 +621,7 @@ class CallViewModel @Inject constructor(
 
     /** L'écran part avant l'accusé : la fin due part maintenant, en course avec `call:join` plutôt que perdue. */
     private fun settleOwedJoinEnds() {
-        joinFlights.forEach { flight -> flight.owedEnd?.let { endReconciler.end(flight.callId, it.reason) } }
+        joinFlights.filterNot(::rejoined).forEach { flight -> flight.owedEnd?.let { endReconciler.end(flight.callId, it.reason) } }
         joinFlights = emptyList()
     }
 
