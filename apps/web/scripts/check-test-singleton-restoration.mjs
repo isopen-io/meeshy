@@ -61,6 +61,23 @@
 // faux POSITIF coûterait la créance du cliquet entier (#21718), donc le
 // tranchage penche toujours du même côté.
 //
+// LES AUTRES VOIES D'ÉCRITURE ONT ÉTÉ CHERCHÉES, PAS SUPPOSÉES ABSENTES
+//
+// Une énumération de formes porte deux affirmations, et c'est la seconde — « ce
+// sont les formes qui existent » — que personne ne vérifie (leçon 261). Mesuré
+// sur la suite du 2026-12-12, aucune des trois voies de contournement
+// plausibles n'est employée :
+//
+//   · `documentElement.setAttribute('lang' | 'dir', …)` — zéro. Le seul
+//     `setAttribute('dir')` de la suite est posé sur un élément LOCAL
+//     (`call-montage-moods.test.tsx`), qui ne traverse aucun fichier.
+//   · `document.querySelector('html')` — zéro.
+//   · un `setState` DÉSTRUCTURÉ (`const { setState } = unStore`) — zéro.
+//
+// Ce compte se REMESURE, il ne se cite pas : la première de ces voies employée
+// par un lot neuf sort du cliquet en silence, et c'est elle qu'il faudra
+// ajouter.
+//
 // LES SINGLETONS DÉJÀ RENDUS AU PRÉCHARGEMENT SONT EXEMPTS — ET LA TABLE SE VÉRIFIE
 //
 // `bunfig.toml` précharge des modules d'isolation qui rendent certains magasins
