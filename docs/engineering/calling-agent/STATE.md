@@ -4107,3 +4107,8 @@ socket jusqu'au client.
 1. **#23413** (Android) : chiens de garde par la dette, refus après décroché, `accept()` idempotent.
 2. #23429 (web, si elle est encore ouverte), #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393, #22400.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 123 — 2026-12-12 (en cours)
+
+- **Base** : `origin/dev` @ `e037746d2`. La PR du cycle 122 (#23484) est fusionnée ; #23376, #23462 et #23429 sont fermées.
+- **Branche** : `claude/determined-volta-mkxzxd`. **Objectif** : **#23413** (Android) : les fins des chiens de garde passent par la dette de `call:join`, `decline()` en Connecting termine l'écran, et `accept()` est idempotent.
