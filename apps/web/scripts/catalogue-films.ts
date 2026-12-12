@@ -14,8 +14,14 @@
  * causes d'absence. Le témoin `catalogue-films.test.ts` confronte ces
  * empreintes aux fichiers : un dessin changé sans retournage rougit.
  *
+ * `--instants` tourne les films des Instants SANS leur donnée (#23590) : le
+ * dessin de chaque entrée de `instants.json`, privé des lignes que le client
+ * réécrit (`catalogue-instants/blank.ts`), sous `films-instants/`, avec ses
+ * propres index. Les films d'origine ne changent pas : un ancien client les
+ * joue toujours.
+ *
  * Usage : `bun scripts/catalogue-films.ts [--only <dossier>] [--ids a,b]
- * [--from <dossier de SVG>] [--out <dossier>] [--dry] [--list]`
+ * [--from <dossier de SVG>] [--out <dossier>] [--dry] [--list] [--instants]`
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +31,10 @@ import { chromium } from '@playwright/test';
 
 import { FILM_FPS, filmDocument, shootFilm, type Film } from './sticker-lottie/film';
 import { judgePackedFilm, refusalCause } from './sticker-lottie/film-format';
-import { FILMS_FILE, MISSING_FILE, filmSourceHash, mergeFilmIndex, readFilmIndex, serializeFilms, serializeMissing, type FilmVerdict } from './sticker-lottie/film-index';
+import type { CatalogueInstantIndex } from '@meeshy/shared/types/sticker-catalogue-instants';
+
+import { blankSvg } from './catalogue-instants/blank';
+import { CATALOGUE_FILMS, INSTANT_FILMS, filmSourceHash, mergeFilmIndex, readFilmIndex, serializeFilms, serializeMissing, type FilmVerdict } from './sticker-lottie/film-index';
 import { browserLaunch, lottieWebSource, openJudge, openStage, playFilm } from './sticker-lottie/parity';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
@@ -43,17 +52,28 @@ const from = value('--from');
 const out = value('--out');
 const dry = args.includes('--dry');
 const list = args.includes('--list');
+const instants = args.includes('--instants');
+const shelf = instants ? INSTANT_FILMS : CATALOGUE_FILMS;
+const instantIndex = instants ? (JSON.parse(readFileSync(join(CATALOGUE, 'instants.json'), 'utf8')) as CatalogueInstantIndex) : null;
 if (from !== undefined && only === undefined) throw new Error('--from demande --only <nom du dossier>');
 
-type Job = { readonly dir: string; readonly name: string; readonly file: string };
+type Job = { readonly dir: string; readonly name: string; readonly file: string; readonly svg: () => string };
+
+/** Le dessin que le film doit montrer : celui du fichier, ou, pour un Instant, celui-ci sans sa donnée. */
+const sourceOf = (dir: string, name: string, file: string) => (): string => {
+  const svg = readFileSync(file, 'utf8');
+  const instant = instantIndex?.items[`${dir}.${name}`];
+  return instant === undefined ? svg : blankSvg(svg, instant);
+};
 
 const folders = only === undefined ? readdirSync(join(CATALOGUE, 'svg')).sort() : [only];
 const jobs: readonly Job[] = folders.flatMap((dir) => {
   const source = from ?? join(CATALOGUE, 'svg', dir);
   return readdirSync(source)
     .filter((file) => file.endsWith('.svg'))
-    .map((file) => ({ dir, name: file.slice(0, -4), file: join(source, file) }))
+    .map((file) => ({ dir, name: file.slice(0, -4), file: join(source, file), svg: sourceOf(dir, file.slice(0, -4), join(source, file)) }))
     .filter((job) => ids === undefined || ids.includes(job.name))
+    .filter((job) => instantIndex === null || instantIndex.items[`${job.dir}.${job.name}`] !== undefined)
     .sort((a, b) => (a.name < b.name ? -1 : 1));
 });
 
@@ -103,7 +123,7 @@ const artOnly = (animation: unknown): unknown => {
  * manquer ni bouger.
  */
 const judgeOne = async (job: Job, bench: Bench): Promise<FilmVerdict> => {
-  const svg = readFileSync(job.file, 'utf8');
+  const svg = job.svg();
   const base = { dir: job.dir, name: job.name, hash: filmSourceHash(svg) };
   try {
     const film = await shootFilm(bench.stage.page, { id: `${job.dir}.${job.name}`, svg, size: SIZE });
@@ -144,7 +164,7 @@ await browser.close();
 
 if (!dry) {
   for (const verdict of verdicts) {
-    const folder = join(CATALOGUE, 'films', verdict.dir);
+    const folder = join(CATALOGUE, shelf.dir, verdict.dir);
     const path = join(folder, `${verdict.name}.lottie`);
     if (verdict.film === null) rmSync(path, { force: true });
     else {
@@ -152,9 +172,9 @@ if (!dry) {
       writeFileSync(path, verdict.film.bytes);
     }
   }
-  const index = mergeFilmIndex(readFilmIndex(CATALOGUE), verdicts, FILM_FPS);
-  writeFileSync(join(CATALOGUE, FILMS_FILE), serializeFilms(index));
-  writeFileSync(join(CATALOGUE, MISSING_FILE), serializeMissing(index));
+  const index = mergeFilmIndex(readFilmIndex(CATALOGUE, shelf), verdicts, FILM_FPS);
+  writeFileSync(join(CATALOGUE, shelf.films), serializeFilms(index));
+  writeFileSync(join(CATALOGUE, shelf.missing), serializeMissing(index));
 }
 
 const kept = verdicts.filter((verdict) => verdict.film !== null);

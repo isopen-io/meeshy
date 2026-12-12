@@ -58,11 +58,19 @@ export type CatalogueInstantLine = {
   /** La transformation du repère de la ligne vers celui du dessin (`a b c d e f`). */
   readonly m: readonly [number, number, number, number, number, number];
   readonly layers: readonly CatalogueInstantLayer[];
+  /** L'empreinte du tracé qui dessinait la ligne : ce que le film sans donnée retire. */
+  readonly pd: string;
 };
 
 export type CatalogueInstantFont = { readonly file: string; readonly weight: number | null };
 
-export type CatalogueInstant = { readonly lines: readonly CatalogueInstantLine[] };
+export type CatalogueInstant = {
+  /** L'empreinte du SVG relevé : un dessin changé depuis le relevé se relève. */
+  readonly src: string;
+  /** Les classes animées qui portent une donnée : figées dans le film, pour que le texte réécrit ne décroche pas de son support. */
+  readonly freeze: readonly string[];
+  readonly lines: readonly CatalogueInstantLine[];
+};
 
 export type CatalogueInstantIndex = {
   readonly v: number;

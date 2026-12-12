@@ -32,6 +32,12 @@ export type FilmIndex = {
 export const FILMS_FILE = 'films.json';
 export const MISSING_FILE = 'films-sans.json';
 
+/** Où vit un jeu de films : son dossier et ses deux index. */
+export type FilmShelf = { readonly dir: string; readonly films: string; readonly missing: string };
+export const CATALOGUE_FILMS: FilmShelf = { dir: 'films', films: FILMS_FILE, missing: MISSING_FILE };
+/** Les films des Instants SANS leur donnée (#23590) : un jeu à part, les films d'origine restent ceux des anciens clients. */
+export const INSTANT_FILMS: FilmShelf = { dir: 'films-instants', films: 'films-instants.json', missing: 'films-instants-sans.json' };
+
 export type FilmVerdict = {
   readonly dir: string;
   readonly name: string;
@@ -62,7 +68,8 @@ export const parseFilmIndex = (films: string | null, missing: string | null): Fi
 const textOf = (path: string): string | null => (existsSync(path) ? readFileSync(path, 'utf8') : null);
 
 /** L'index d'un dossier de catalogue, lu de ses deux fichiers ; vide s'ils n'existent pas encore. */
-export const readFilmIndex = (catalogue: string): FilmIndex => parseFilmIndex(textOf(join(catalogue, FILMS_FILE)), textOf(join(catalogue, MISSING_FILE)));
+export const readFilmIndex = (catalogue: string, shelf: FilmShelf = CATALOGUE_FILMS): FilmIndex =>
+  parseFilmIndex(textOf(join(catalogue, shelf.films)), textOf(join(catalogue, shelf.missing)));
 
 type Shelf<T> = Readonly<Record<string, Readonly<Record<string, T>>>>;
 

@@ -23,10 +23,13 @@ const line = (over: Partial<CatalogueInstantLine>): CatalogueInstantLine => ({
   ls: 0,
   m: [1, 0, 0, 1, 0, 0],
   layers: [{ fill: '#1c1941', stroke: null, sw: 0, opacity: 1 }],
+  pd: '00000000',
   ...over,
 });
 
 const flip: CatalogueInstant = {
+  src: '00000000',
+  freeze: [],
   lines: [
     line({ slot: 'ligne.1', datum: 'heure', text: '12', part: { separator: ':', index: 0 } }),
     line({ slot: 'ligne.1', datum: 'heure', text: '00', part: { separator: ':', index: 1 } }),

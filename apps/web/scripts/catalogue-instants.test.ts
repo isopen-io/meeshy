@@ -6,7 +6,7 @@
  * Le remède est toujours la même commande : `bun scripts/catalogue-instants.ts`.
  */
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +17,10 @@ import {
   catalogueInstantSlots,
   type CatalogueInstantIndex,
 } from '@meeshy/shared/types/sticker-catalogue-instants';
+
+import { blankSvg } from './catalogue-instants/blank';
+import { judgeOpenedFilm, openPackedFilm } from './sticker-lottie/film-format';
+import { INSTANT_FILMS, filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
 const index = JSON.parse(readFileSync(join(CATALOGUE, 'instants.json'), 'utf8')) as CatalogueInstantIndex;
@@ -57,5 +61,55 @@ describe('l’index des Instants du catalogue', () => {
 
   test('la donnée qui vit (l’heure) est relue sur des dessins qui écrivent une heure', () => {
     expect(items.some(([, item]) => item.lines.some((line) => line.datum === 'heure'))).toBe(true);
+  });
+});
+
+const svgOf = (id: string): string => {
+  const [pack, ...name] = id.split('.');
+  return readFileSync(join(CATALOGUE, 'svg', pack as string, `${name.join('.')}.svg`), 'utf8');
+};
+const films = readFilmIndex(CATALOGUE, INSTANT_FILMS);
+const shelfEntry = <T,>(shelf: Readonly<Record<string, Readonly<Record<string, T>>>>, id: string): T | undefined => {
+  const [pack, ...name] = id.split('.');
+  return shelf[pack as string]?.[name.join('.')];
+};
+
+describe('les films des Instants, sans leur donnée (#23590)', () => {
+  test('chaque Instant a été relevé sur le dessin d’aujourd’hui', () => {
+    const stale = items.filter(([id, item]) => filmSourceHash(svgOf(id)) !== item.src).map(([id]) => id);
+    expect(stale).toEqual([]);
+  });
+
+  test('chaque Instant a son film sans donnée, ou la cause de son absence', () => {
+    const untold = items.filter(([id]) => shelfEntry(films.films, id) === undefined && shelfEntry(films.sans, id) === undefined).map(([id]) => id);
+    expect(untold).toEqual([]);
+  });
+
+  test('chaque film a été tourné sur le dessin sans donnée d’aujourd’hui, et il est intact', () => {
+    const wrong = items.flatMap(([id, item]) => {
+      const entry = shelfEntry(films.films, id);
+      if (entry === undefined) return [];
+      const [pack, ...name] = id.split('.');
+      const file = join(CATALOGUE, INSTANT_FILMS.dir, pack as string, `${name.join('.')}.lottie`);
+      if (!existsSync(file)) return [`${id} : fichier absent`];
+      const packed = new Uint8Array(readFileSync(file));
+      if (entry[0] !== filmSourceHash(blankSvg(svgOf(id), item))) return [`${id} : dessin changé, film à retourner`];
+      if (entry[2] !== filmDigest(packed)) return [`${id} : film altéré`];
+      const [refusal] = judgeOpenedFilm(openPackedFilm(packed), packed.length);
+      return refusal === undefined ? [] : [`${id} : ${refusal.reason}`];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  test('aucun film orphelin', () => {
+    const indexed = new Set(items.map(([id]) => id.replace('.', '/')));
+    const root = join(CATALOGUE, INSTANT_FILMS.dir);
+    const orphans = readdirSync(root).flatMap((pack) =>
+      readdirSync(join(root, pack))
+        .filter((file) => file.endsWith('.lottie'))
+        .map((file) => `${pack}/${file.slice(0, -'.lottie'.length)}`)
+        .filter((key) => !indexed.has(key)),
+    );
+    expect(orphans).toEqual([]);
   });
 });

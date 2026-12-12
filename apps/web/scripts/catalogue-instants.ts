@@ -35,9 +35,11 @@ import {
   type CatalogueInstantLine,
 } from '@meeshy/shared/types/sticker-catalogue-instants';
 
+import { pathDigest } from './catalogue-instants/blank';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
 import { isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
 import { chooseData } from './catalogue-instants/select';
+import { filmSourceHash } from './sticker-lottie/film-index';
 import { browserLaunch } from './sticker-lottie/parity';
 
 const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
@@ -56,6 +58,8 @@ type Painted = {
   readonly stroke: string | null;
   readonly sw: number;
   readonly opacity: number;
+  /** Les classes animées entre le tracé et la racine (le tracé compris). */
+  readonly animated: readonly string[];
 };
 
 const entries = (JSON.parse(readFileSync(join(CATALOGUE, 'core.json'), 'utf8')) as { readonly stickers: readonly StickerCatalogueEntry[] }).stickers.filter(
@@ -93,6 +97,10 @@ async function paintedTextPaths(page: import('@playwright/test').Page, svg: stri
         let opacity = 1;
         for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
         const sw = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
+        const animated: string[] = [];
+        for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) {
+          if (getComputedStyle(node).animationName !== 'none') animated.push(...Array.from(node.classList));
+        }
         return {
           d: element.getAttribute('d') as string,
           m: [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] as [number, number, number, number, number, number],
@@ -100,6 +108,7 @@ async function paintedTextPaths(page: import('@playwright/test').Page, svg: stri
           stroke: sw > 0 ? hex(style.stroke) : null,
           sw,
           opacity: opacity * Number(style.fillOpacity || '1'),
+          animated,
         };
       });
   }, '[ML](-?[\\d.]+) (-?[\\d.]+)L\\1 \\2(?=[LQCZ ])');
@@ -109,7 +118,7 @@ type Line = { readonly key: string; readonly reading: Reading; readonly painted:
 
 const layerOf = (painted: Painted): CatalogueInstantLayer => ({ fill: painted.fill, stroke: painted.stroke, sw: round(painted.sw), opacity: round(painted.opacity) });
 
-function instantOf(entry: StickerCatalogueEntry, painted: readonly Painted[]): { readonly instant: CatalogueInstant | null; readonly lines: number; readonly read: number } {
+function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly Painted[]): { readonly instant: CatalogueInstant | null; readonly lines: number; readonly read: number } {
   const shapes = [...new Set(painted.map((p) => p.d))].filter(isTextPath);
   const lines = shapes.flatMap((d, i): readonly Line[] => {
     const reading = readTextPath(d, tables);
@@ -139,9 +148,16 @@ function instantOf(entry: StickerCatalogueEntry, painted: readonly Painted[]): {
       ls: round(line.reading.letterSpacing),
       m: ink.m.map((n) => round(n, 4)) as unknown as CatalogueInstantLine['m'],
       layers: line.painted.map(layerOf),
+      pd: pathDigest(line.painted[0]?.d ?? ''),
     };
   });
-  return { instant: { lines: indexLines.filter((line) => line.slot !== null) }, lines: shapes.length, read: lines.length };
+  const data = lines.filter((line) => chosen.some((c) => c.key === line.key));
+  const freeze = [...new Set(data.flatMap((line) => line.painted.flatMap((p) => p.animated)))].sort();
+  return {
+    instant: { src: filmSourceHash(svg), freeze, lines: indexLines.filter((line) => line.slot !== null) },
+    lines: shapes.length,
+    read: lines.length,
+  };
 }
 
 const browser = await chromium.launch(browserLaunch());
@@ -149,7 +165,8 @@ const page = await browser.newPage();
 const items: Record<string, CatalogueInstant> = {};
 const tally = { drawings: 0, lines: 0, read: 0, instants: 0 };
 for (const entry of entries) {
-  const result = instantOf(entry, await paintedTextPaths(page, svgOf(entry.id)));
+  const svg = svgOf(entry.id);
+  const result = instantOf(entry, svg, await paintedTextPaths(page, svg));
   tally.drawings += 1;
   tally.lines += result.lines;
   tally.read += result.read;
