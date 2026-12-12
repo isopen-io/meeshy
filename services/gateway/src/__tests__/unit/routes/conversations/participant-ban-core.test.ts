@@ -338,9 +338,14 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
   });
 
   /** Un double de `participant` qui n'en rend que ce que le `select` demande, sur des lignes qu'il ÉVALUE. */
-  const prismaE2ee = (lignes: Ligne[]) => {
+  const prismaE2ee = (lignes: Ligne[], autreChiffreId?: string) => {
     const conversation = { communityId: null, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION };
     const prisma = fabriquerPrisma();
+    const conversationDouble = (prisma as unknown as { conversation?: Record<string, unknown> }).conversation ?? {};
+    (prisma as unknown as { conversation: Record<string, unknown> }).conversation = {
+      ...conversationDouble,
+      findMany: jest.fn<any>(async () => (autreChiffreId ? [{ id: autreChiffreId }] : [])),
+    };
     prisma.participant.findFirst = jest.fn<any>(async ({ where, select }: { where: Ligne; select?: Select }) => {
       const trouvee = lignes.find((candidate) => satisfait(candidate, where));
       return trouvee ? projetee({ ...trouvee, conversation }, select) : null;
@@ -375,6 +380,19 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
 
     expect(verdict.genre).toBe('ok');
     expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: CIBLE_PART_ID }, data: { bannedAt: null } });
+    expect(actifs(lignes)).toEqual([ACTEUR_ID]);
+  });
+
+  it('la paire a ouvert depuis un AUTRE tête-à-tête chiffré : le bannissement est levé, l’appartenance n’est pas rendue (#23439)', async () => {
+    const lignes = [ligne('part-acteur', ACTEUR_ID, null, 'moderator'), ligne(CIBLE_PART_ID, CIBLE_USER_ID, BANNI_APRES)];
+    const prisma = prismaE2ee(lignes, '507f1f77bcf86cd7994390c2');
+    const socket = fabriquerSocket();
+
+    const verdict = await leverBannissementDeParticipant(demande(prisma, socket.passerelle));
+
+    expect(verdict.genre).toBe('ok');
+    expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: CIBLE_PART_ID }, data: { bannedAt: null } });
+    expect(socket.rejointes).toEqual([]);
     expect(actifs(lignes)).toEqual([ACTEUR_ID]);
   });
 

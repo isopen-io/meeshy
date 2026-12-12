@@ -53,7 +53,7 @@ function member(userId: string, leftAt: Date | null): MongoDocument {
   return { id: `p-${userId.slice(-2)}`, conversationId: CONV, userId, isActive: leftAt === null, deletedForMe: leftAt, bannedAt: null, language: 'fr' };
 }
 
-function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; readonly encryptionMode: string | null }) {
+function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; readonly encryptionMode: string | null; readonly otherEndToEndDirectId?: string }) {
   const conversation = {
     id: CONV, isActive: true, communityId: null, type: 'direct',
     encryptionMode: params.encryptionMode, encryptionEnabledAt: params.encryptionMode ? ENABLED : null,
@@ -64,6 +64,8 @@ function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; rea
     if (!row) throw Object.assign(new Error('Record to update not found'), { code: 'P2025' });
     return Object.assign(row, data);
   });
+  const conversationFindMany = jest.fn(async (_args: { where: MongoDocument }) =>
+    params.otherEndToEndDirectId ? [{ id: params.otherEndToEndDirectId }] : []);
   const prisma = {
     participant: {
       findFirst: jest.fn(async ({ where, select }: { where: MongoDocument; select?: Select }) => {
@@ -75,6 +77,7 @@ function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; rea
       update,
     },
     community: { findFirst: jest.fn(async () => null) },
+    conversation: { findMany: conversationFindMany, findUnique: jest.fn(async () => ({ deletedAt: null })) },
   };
   const sent: { code?: number; body?: unknown } = {};
   const reply: Record<string, unknown> = {};
@@ -89,6 +92,7 @@ function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; rea
     run: () => restoreConversationForMe({ fastify: {} as never, prisma: prisma as never }, request as never, reply as never),
     sent,
     update,
+    conversationFindMany,
     activeUserIds: () => params.rows.filter((row) => row.isActive).map((row) => row.userId),
   };
 }
@@ -122,6 +126,33 @@ describe('« restaurer pour moi » dans un tête-à-tête chiffré de bout en bo
     await door.run();
 
     expect(door.sent.code ?? 200).toBe(200);
+    expect(door.activeUserIds()).toEqual([A, B]);
+  });
+
+  it('la paire a déjà un AUTRE tête-à-tête chiffré actif : 409 E2EE_DIRECT_ALREADY_END_TO_END qui le nomme, rien d’écrit (#23439)', async () => {
+    const C2 = '507f1f77bcf86cd7994390c2';
+    const door = restoreBy(B, { rows: [member(A, null), member(B, AFTER_ACTIVATION)], encryptionMode: 'e2ee', otherEndToEndDirectId: C2 });
+
+    await door.run();
+
+    expect(door.sent.code).toBe(409);
+    expect(door.sent.body).toMatchObject({ success: false, code: E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END, existingConversationId: C2 });
+    expect(door.update).not.toHaveBeenCalled();
+    expect(door.activeUserIds()).toEqual([A]);
+    const lookup = JSON.stringify(door.conversationFindMany.mock.calls[0]?.[0]?.where);
+    expect(lookup).toContain(`"id":{"not":"${CONV}"}`);
+    expect(lookup).toContain(`{"participants":{"some":{"userId":"${A}","isActive":true}}}`);
+    expect(lookup).toContain(`{"participants":{"some":{"userId":"${B}","isActive":true}}}`);
+  });
+
+  it('un tête-à-tête de mode INCONNU se juge chiffré : l’ancien tiers ne revient pas (#23439)', async () => {
+    const door = restoreBy(C, { rows: [member(A, null), member(B, null), member(C, BEFORE_ACTIVATION)], encryptionMode: 'signal-v2' });
+
+    await door.run();
+
+    expect(door.sent.code).toBe(409);
+    expect(door.sent.body).toMatchObject({ code: E2EE_ERROR_CODES.DIRECT_STAYS_A_PAIR });
+    expect(door.update).not.toHaveBeenCalled();
     expect(door.activeUserIds()).toEqual([A, B]);
   });
 

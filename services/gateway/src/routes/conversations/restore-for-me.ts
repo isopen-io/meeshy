@@ -99,7 +99,10 @@ export async function restoreConversationForMe(
         returningUserId: userId,
         leftAt: participant.deletedForMe,
       });
-      if (pairRefusal) return sendError(reply, 409, pairRefusal.message, { code: pairRefusal.code });
+      if (pairRefusal) {
+        const details = pairRefusal.existingConversationId ? { existingConversationId: pairRefusal.existingConversationId } : undefined;
+        return sendError(reply, 409, pairRefusal.message, { code: pairRefusal.code, details });
+      }
 
       // La garde est AUSSI dans le `where` : un bannissement tombé entre la
       // lecture ci-dessus et cette écriture ne doit pas être rallumé. La
