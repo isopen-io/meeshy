@@ -23,7 +23,11 @@
  *
  * Le régime est un paramètre REQUIS : une porte ne peut pas oublier de le lire.
  */
-import { E2EE_DIRECT_STAYS_A_PAIR_MESSAGE, E2EE_ERROR_CODES } from '@meeshy/shared/types/e2ee-directory';
+import {
+  E2EE_DIRECT_RETURN_SUPERSEDED_MESSAGE,
+  E2EE_DIRECT_STAYS_A_PAIR_MESSAGE,
+  E2EE_ERROR_CODES,
+} from '@meeshy/shared/types/e2ee-directory';
 import {
   conversationAdmitsNewMembers,
   EXTERNAL_CONVERSATION_ERROR_CODES,
@@ -31,11 +35,23 @@ import {
 } from '@meeshy/shared/types/external-conversation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isEndToEndMode } from '../messaging/e2eePlaintextAdmission';
+import { otherEndToEndDirectOf, pairOfMembers, serverReadsMode } from './directPair';
 
-export type NewMemberRefusalCode = typeof EXTERNAL_CONVERSATION_ERROR_CODES.SINGLE_MEMBER | typeof E2EE_ERROR_CODES.DIRECT_STAYS_A_PAIR;
+export type NewMemberRefusalCode =
+  | typeof EXTERNAL_CONVERSATION_ERROR_CODES.SINGLE_MEMBER
+  | typeof E2EE_ERROR_CODES.DIRECT_STAYS_A_PAIR
+  | typeof E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END;
 
-/** Pourquoi personne n'entre plus : un code stable et la phrase qu'un ancien client affiche (#9223). Servi en 409. */
-export type NewMemberRefusal = { readonly code: NewMemberRefusalCode; readonly message: string };
+/**
+ * Pourquoi personne n'entre plus : un code stable et la phrase qu'un ancien
+ * client affiche (#9223). Servi en 409. `existingConversationId` nomme le
+ * tête-à-tête chiffré qui a pris la place de celui où l'on voulait revenir.
+ */
+export type NewMemberRefusal = {
+  readonly code: NewMemberRefusalCode;
+  readonly message: string;
+  readonly existingConversationId?: string;
+};
 
 export function newMemberRefusal(conversation: {
   readonly type: string | null | undefined;
@@ -52,6 +68,14 @@ const DIRECT_STAYS_A_PAIR: NewMemberRefusal = { code: E2EE_ERROR_CODES.DIRECT_ST
 
 const isEndToEndDirect = (conversation: { readonly type: string | null | undefined; readonly encryptionMode: string | null | undefined }): boolean =>
   conversation.type === 'direct' && isEndToEndMode(conversation.encryptionMode);
+
+/**
+ * « Chiffré » pour les portes de RETOUR (#23439) : un tête-à-tête que le
+ * serveur ne lit pas (`serverReadsMode`), la définition de la porte du talkie et
+ * de sa coupure au retour. Un mode inconnu y est chiffré (fail-closed).
+ */
+const isServerBlindDirect = (conversation: { readonly type: string | null | undefined; readonly encryptionMode: string | null | undefined }): boolean =>
+  conversation.type === 'direct' && !serverReadsMode(conversation.encryptionMode);
 
 export type ReturningConversation = {
   readonly type: string | null | undefined;
@@ -74,7 +98,7 @@ export function returningMemberRefusal(params: {
   readonly memberUserIds: readonly (string | null | undefined)[];
 }): NewMemberRefusal | null {
   const { conversation, returningUserId, leftAt } = params;
-  if (!isEndToEndDirect(conversation)) return null;
+  if (!isServerBlindDirect(conversation)) return null;
   if (!returningUserId || !leftAt) return DIRECT_STAYS_A_PAIR;
   const enabledAt = conversation.encryptionEnabledAt;
   const leftWhilePaired = !enabledAt || leftAt.getTime() >= enabledAt.getTime();
@@ -82,14 +106,25 @@ export function returningMemberRefusal(params: {
   return leftWhilePaired && members.size <= 2 ? null : DIRECT_STAYS_A_PAIR;
 }
 
+const DIRECT_RETURN_SUPERSEDED = (existingConversationId: string): NewMemberRefusal => ({
+  code: E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END,
+  message: E2EE_DIRECT_RETURN_SUPERSEDED_MESSAGE,
+  existingConversationId,
+});
+
 /**
  * `returningMemberRefusal`, avec la lecture qu'elle demande : les membres actifs
- * de la conversation, lus seulement pour un tête-à-tête chiffré de bout en bout.
- * La conversation est une relation REQUISE de `Participant` (Prisma lève si elle
- * manque) ; son absence ne se lit que d'un double partiel, jamais comme e2ee.
+ * de la conversation, lus seulement pour un tête-à-tête que le serveur ne lit
+ * pas. La conversation est une relation REQUISE de `Participant` (Prisma lève si
+ * elle manque) ; son absence ne se lit que d'un double partiel, jamais comme e2ee.
+ *
+ * Puis la règle de la paire (#12966, #23439) : une paire a au plus UN
+ * tête-à-tête chiffré actif. Si celle que le retour reforme en a ouvert un autre
+ * depuis (`otherEndToEndDirectOf`), l'ancien ne revient pas : le refus nomme le
+ * nouveau. Une lecture qui échoue lève — la porte ne rouvre rien sans réponse.
  */
 export async function returningMemberRefusalFor(
-  prisma: Pick<PrismaClient, 'participant'>,
+  prisma: Pick<PrismaClient, 'participant' | 'conversation'>,
   params: {
     readonly conversationId: string;
     readonly conversation: ReturningConversation | null | undefined;
@@ -98,10 +133,16 @@ export async function returningMemberRefusalFor(
   },
 ): Promise<NewMemberRefusal | null> {
   const { conversation } = params;
-  if (!conversation || !isEndToEndDirect(conversation)) return null;
+  if (!conversation || !isServerBlindDirect(conversation)) return null;
   const active = await prisma.participant.findMany({
     where: { conversationId: params.conversationId, isActive: true },
     select: { userId: true },
   });
-  return returningMemberRefusal({ ...params, conversation, memberUserIds: active.map((row) => row.userId) });
+  const memberUserIds = active.map((row) => row.userId);
+  const refusal = returningMemberRefusal({ ...params, conversation, memberUserIds });
+  if (refusal) return refusal;
+  const pair = pairOfMembers([...new Set([...memberUserIds, params.returningUserId])]);
+  if (!pair) return null;
+  const existing = await otherEndToEndDirectOf(prisma, { conversationId: params.conversationId, pair });
+  return existing ? DIRECT_RETURN_SUPERSEDED(existing) : null;
 }
