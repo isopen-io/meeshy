@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.BubbleStickerSpec
+import me.meeshy.sdk.model.carriesStickerReference
 import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
@@ -84,6 +85,8 @@ data class CommentPresentation(
     val effectFlags: Int? = null,
     /** Le sticker du commentaire (#23512), dessiné par la loi des bulles ; son PNG de repli n'est pas dans [media]. */
     val sticker: BubbleStickerSpec? = null,
+    /** Le sticker voyage par sa référence : le menu n'offre pas « Modifier » (`STICKER_CONTENT_NOT_EDITABLE`). */
+    val carriesStickerReference: Boolean = false,
 ) {
     /** Un commentaire flouté se lit sous un voile, en le touchant (iOS `CommentVeilRules`). */
     val isBlurred: Boolean get() = CommentVeilRules.isVeiled(effects, isRevealed = false)
@@ -162,6 +165,7 @@ object CommentProjection {
             media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode)
                 .filterNot { it.id == sticker?.pictureMediaId },
             sticker = sticker?.spec,
+            carriesStickerReference = comment.carriesStickerReference,
             effects = CommentEffects.served(comment.effectFlags),
             place = FeedPostLocationBuilder.build(comment.location),
             quotedMedia = comment.quotedCitation,
