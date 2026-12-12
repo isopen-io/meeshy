@@ -6054,7 +6054,18 @@ describe('CallService - createCallSummaryMessage', () => {
     // `answeredAt`. A ringing call force-ended by the disconnect-cleanup or
     // call:end-failure paths must resolve to `missed` so the callee gets a
     // missed-call notification, exactly like its siblings.
-    it('force-ends a never-answered (ringing) session: status=missed, preserves an explicit non-default endReason', async () => {
+    // #23570 — ce témoin s'appelait « … preserves an explicit non-default
+    // endReason », et son titre disait le défaut : la paire était SCINDÉE.
+    // `missed` / `connectionLost` fait partir ses deux moitiés chacune de son
+    // côté — `handleMissedCall` lit le STATUT et notifie « appel manqué »,
+    // `sendCallCancellationPushes` (`CallEventsHandler` :456) lit la RAISON et
+    // n'éteint PAS la sonnerie fantôme de qui n'a jamais rejoint. L'appelé
+    // recevait sa notification pendant que son téléphone sonnait encore.
+    // Ce que #23559 a posé pour `endCall` et `leaveCall` vaut ici : un manque
+    // est une paire. La direction qui porte le dommage, et la raison pour
+    // laquelle sa CONVERSE n'est pas exigée, sont dans
+    // `CallService.terminalPairInvariant-23570.test.ts`.
+    it('force-ends a never-answered (ringing) session: status=missed, and the pair is not split', async () => {
       mockPrisma.callSession.findUnique.mockResolvedValue({
         startedAt: new Date(Date.now() - 8_000),
         conversationId: 'conv-123',
@@ -6070,7 +6081,7 @@ describe('CallService - createCallSummaryMessage', () => {
       const result = await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost);
 
       expect(result?.status).toBe(CallStatus.missed);
-      expect(result?.endReason).toBe(CallEndReason.connectionLost);
+      expect(result?.endReason).toBe(CallEndReason.missed);
       // Audit Vague 27 — a never-answered call must report duration=0
       // (mirrors endCall()'s `call.answeredAt ? … : 0`), not ring time.
       expect(result?.duration).toBe(0);
@@ -6078,7 +6089,7 @@ describe('CallService - createCallSummaryMessage', () => {
         where: { id: 'call-123', status: { in: expect.any(Array) } },
         data: expect.objectContaining({
           status: CallStatus.missed,
-          endReason: CallEndReason.connectionLost
+          endReason: CallEndReason.missed
         })
       });
     });
