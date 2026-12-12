@@ -100,21 +100,36 @@ export function pairOfMembers(userIds: readonly (string | null | undefined)[]): 
   return userId !== peerId ? { userId: userId!, peerId: peerId! } : null;
 }
 
+const otherDirectOf = async (
+  prisma: Pick<PrismaClient, 'conversation'>,
+  params: { readonly conversationId: string; readonly pair: DirectPair },
+  regime: Readonly<Record<string, unknown>>,
+): Promise<string | null> => {
+  const others = await prisma.conversation.findMany({
+    where: { id: { not: params.conversationId }, AND: [...bothActive(params.pair), regime] },
+    select: { id: true },
+  } as never) as ReadonlyArray<{ readonly id: string }>;
+  return others[0]?.id ?? null;
+};
+
 /**
  * L'AUTRE tête-à-tête de la paire déjà chiffré de bout en bout, ou `null`.
  * « Chiffré » se juge par `END_TO_END_DIRECT_CONVERSATION`, la définition
  * partagée avec la porte du talkie.
  */
-export async function otherEndToEndDirectOf(
+export const otherEndToEndDirectOf = (
   prisma: Pick<PrismaClient, 'conversation'>,
   params: { readonly conversationId: string; readonly pair: DirectPair },
-): Promise<string | null> {
-  const others = await prisma.conversation.findMany({
-    where: { id: { not: params.conversationId }, AND: [...bothActive(params.pair), END_TO_END_DIRECT_CONVERSATION] },
-    select: { id: true },
-  } as never) as ReadonlyArray<{ readonly id: string }>;
-  return others[0]?.id ?? null;
-}
+): Promise<string | null> => otherDirectOf(prisma, params, END_TO_END_DIRECT_CONVERSATION);
+
+/**
+ * L'AUTRE tête-à-tête de la paire que le serveur LIT, non obsolète, ou `null`
+ * (#23563) : la seconde moitié de la règle de la paire — au plus un lisible.
+ */
+export const otherReadableDirectOf = (
+  prisma: Pick<PrismaClient, 'conversation'>,
+  params: { readonly conversationId: string; readonly pair: DirectPair },
+): Promise<string | null> => otherDirectOf(prisma, params, { type: 'direct', AND: [SERVER_READABLE_REGIME_FILTER] });
 
 /** Tous les tête-à-tête actifs de la paire (le chiffré et le lisible, au plus deux), par leur identifiant. */
 export async function directConversationIdsOf(prisma: Pick<PrismaClient, 'conversation'>, pair: DirectPair): Promise<readonly string[]> {

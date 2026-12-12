@@ -24,6 +24,8 @@
  * Le régime est un paramètre REQUIS : une porte ne peut pas oublier de le lire.
  */
 import {
+  DIRECT_PAIR_ERROR_CODES,
+  DIRECT_READABLE_RETURN_SUPERSEDED_MESSAGE,
   E2EE_DIRECT_RETURN_SUPERSEDED_MESSAGE,
   E2EE_DIRECT_STAYS_A_PAIR_MESSAGE,
   E2EE_ERROR_CODES,
@@ -35,12 +37,13 @@ import {
 } from '@meeshy/shared/types/external-conversation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isEndToEndMode } from '../messaging/e2eePlaintextAdmission';
-import { otherEndToEndDirectOf, pairOfMembers, serverReadsMode } from './directPair';
+import { otherEndToEndDirectOf, otherReadableDirectOf, pairOfMembers, serverReadsMode } from './directPair';
 
 export type NewMemberRefusalCode =
   | typeof EXTERNAL_CONVERSATION_ERROR_CODES.SINGLE_MEMBER
   | typeof E2EE_ERROR_CODES.DIRECT_STAYS_A_PAIR
-  | typeof E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END;
+  | typeof E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END
+  | typeof DIRECT_PAIR_ERROR_CODES.READABLE_RETURN_SUPERSEDED;
 
 /**
  * Pourquoi personne n'entre plus : un code stable et la phrase qu'un ancien
@@ -81,6 +84,8 @@ export type ReturningConversation = {
   readonly type: string | null | undefined;
   readonly encryptionMode: string | null | undefined;
   readonly encryptionEnabledAt: Date | null | undefined;
+  /** Obsolète (#14643) : le fil ne compte plus pour la paire (#23563). Absent ⇒ jugé vivant. */
+  readonly deletedAt?: Date | null;
 };
 
 /**
@@ -112,16 +117,26 @@ const DIRECT_RETURN_SUPERSEDED = (existingConversationId: string): NewMemberRefu
   existingConversationId,
 });
 
+const READABLE_RETURN_SUPERSEDED = (existingConversationId: string): NewMemberRefusal => ({
+  code: DIRECT_PAIR_ERROR_CODES.READABLE_RETURN_SUPERSEDED,
+  message: DIRECT_READABLE_RETURN_SUPERSEDED_MESSAGE,
+  existingConversationId,
+});
+
 /**
  * `returningMemberRefusal`, avec la lecture qu'elle demande : les membres actifs
- * de la conversation, lus seulement pour un tête-à-tête que le serveur ne lit
- * pas. La conversation est une relation REQUISE de `Participant` (Prisma lève si
- * elle manque) ; son absence ne se lit que d'un double partiel, jamais comme e2ee.
+ * de la conversation, lus seulement pour un tête-à-tête. La conversation est une
+ * relation REQUISE de `Participant` (Prisma lève si elle manque) ; son absence ne
+ * se lit que d'un double partiel, jamais comme e2ee.
  *
- * Puis la règle de la paire (#12966, #23439) : une paire a au plus UN
- * tête-à-tête chiffré actif. Si celle que le retour reforme en a ouvert un autre
- * depuis (`otherEndToEndDirectOf`), l'ancien ne revient pas : le refus nomme le
- * nouveau. Une lecture qui échoue lève — la porte ne rouvre rien sans réponse.
+ * Puis la règle de la paire (#12966), dans ses DEUX moitiés (#23439, #23563) :
+ * une paire a au plus UN tête-à-tête chiffré actif et au plus UN lisible. Si
+ * celle que le retour reforme en a ouvert un autre du MÊME régime depuis,
+ * l'ancien ne revient pas : le refus nomme le nouveau. « Chiffré » se juge par
+ * `serverReadsMode`, comme partout dans `directPair.ts`. Un fil OBSOLÈTE
+ * (`deletedAt`) ne compte plus pour la paire : il n'est jamais refusé
+ * « remplacé », mais un chiffré obsolète garde sa paire. Une lecture qui échoue
+ * lève — la porte ne rouvre rien sans réponse.
  */
 export async function returningMemberRefusalFor(
   prisma: Pick<PrismaClient, 'participant' | 'conversation'>,
@@ -133,16 +148,23 @@ export async function returningMemberRefusalFor(
   },
 ): Promise<NewMemberRefusal | null> {
   const { conversation } = params;
-  if (!conversation || !isServerBlindDirect(conversation)) return null;
+  if (!conversation || conversation.type !== 'direct') return null;
+  const blind = isServerBlindDirect(conversation);
   const active = await prisma.participant.findMany({
     where: { conversationId: params.conversationId, isActive: true },
     select: { userId: true },
   });
   const memberUserIds = active.map((row) => row.userId);
-  const refusal = returningMemberRefusal({ ...params, conversation, memberUserIds });
+  const refusal = blind ? returningMemberRefusal({ ...params, conversation, memberUserIds }) : null;
   if (refusal) return refusal;
+  if (conversation.deletedAt) return null;
   const pair = pairOfMembers([...new Set([...memberUserIds, params.returningUserId])]);
   if (!pair) return null;
-  const existing = await otherEndToEndDirectOf(prisma, { conversationId: params.conversationId, pair });
-  return existing ? DIRECT_RETURN_SUPERSEDED(existing) : null;
+  const lookup = { conversationId: params.conversationId, pair };
+  if (blind) {
+    const existing = await otherEndToEndDirectOf(prisma, lookup);
+    return existing ? DIRECT_RETURN_SUPERSEDED(existing) : null;
+  }
+  const existing = await otherReadableDirectOf(prisma, lookup);
+  return existing ? READABLE_RETURN_SUPERSEDED(existing) : null;
 }
