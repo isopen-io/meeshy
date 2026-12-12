@@ -1,5 +1,13 @@
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
+/**
+ * LES RÉGLAGES QU'UNE JOINTURE ANNONCE — micro et caméra. Ils vivent ici, à côté du
+ * registre des vols, parce que c'est le type que `requestJoin` exige de TOUT chemin de
+ * jointure : un appelant qui ne peut pas le fournir est un appelant qui contourne la loi
+ * des vols, et c'est exactement ce qui est arrivé à la rejointe de reconnexion (#23459).
+ */
+export type JoinSettings = { readonly audioEnabled: boolean; readonly videoEnabled: boolean };
+
 export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
 export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };
