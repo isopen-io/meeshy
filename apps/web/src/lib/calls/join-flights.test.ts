@@ -488,3 +488,96 @@ describe('la dette survit à la remise à zéro du moteur', () => {
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
 });
+
+/**
+ * **UN APPEL VIVANT SANS VOL EN COURS NE PROUVE PAS QUE LE LECTEUR Y EST** (#23393,
+ * réserve 2 de la QA du lot #22438).
+ *
+ * `settle` renonçait à la dette dès que `liveCallId` nommait l'appel. Mais `liveCallId`
+ * dit que l'appel est vivant LOCALEMENT, pas qu'une jointure a abouti — et la seule
+ * preuve qu'une jointure a abouti est `rejoined`, posé par un accusé POSITIF.
+ *
+ * Les deux cas légitimes étaient déjà couverts sans ce terme :
+ *   - une autre jointure du même appel ENCORE EN VOL fait ATTENDRE la dette
+ *     (`pending.some`) — témoin « une rejointe refusée rend le départ dû » ;
+ *   - une jointure qui a ABOUTI la fait RENONCER (`rejoined`) — témoin « une rejointe
+ *     qui aboutit annule le départ ».
+ *
+ * Reste la fenêtre que ce `describe` garde : l'appel est vivant et sa rejointe **n'a pas
+ * encore commencé** (micro en cours d'acquisition), donc il n'y a ni vol en vol ni
+ * jointure aboutie. La dette y était SOLDÉE sans départ, et si la rejointe était ensuite
+ * refusée, la participation admise par le vol abandonné restait ouverte côté serveur —
+ * et un fantôme qui ne BAT jamais tient la session ouverte jusqu'au plafond horaire
+ * (#23535). Elle ATTEND désormais le verdict de la rejointe.
+ *
+ * L'asymétrie qui rend « attendre » sûr : une dette tenue ne peut PAS raccrocher un appel
+ * vivant — au pire elle n'est jamais payée, ce qui est l'état d'avant ce lot. La renoncer
+ * sur une présomption, si.
+ */
+describe('un appel vivant sans vol en cours ne prouve pas que le lecteur y est (#23393)', () => {
+  test('rejointe pas encore commencée puis REFUSÉE : exactement un départ, après le refus', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7', 'ferme-l-appel');
+    flights.abandon('call:end');
+
+    // L'appel est de nouveau vivant, mais sa rejointe n'a pas commencé : aucun vol.
+    expect(flights.settle(first, JOINED, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
+
+    // Puis elle commence, et la passerelle la refuse.
+    const second = flights.begin('call-7', 'ferme-l-appel');
+    expect(flights.settle(second, REFUSED, 'call-7')).toEqual({ kind: 'current', depart: 'call:end' });
+  });
+
+  test('rejointe pas encore commencée puis ABOUTIE : toujours aucun départ', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7', 'ferme-l-appel');
+    flights.abandon('call:end');
+
+    expect(flights.settle(first, JOINED, 'call-7')).toEqual({ kind: 'abandoned', depart: null });
+
+    const second = flights.begin('call-7', 'ferme-l-appel');
+    expect(flights.settle(second, JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
+  });
+
+  /**
+   * **EXACTEMENT UN `call:end`** — le critère de l'issue. La dette tenue se paie au refus
+   * de la rejointe, et une tentative SUIVANTE refusée de la même façon ne la repaie pas :
+   * elle a été éteinte par son paiement.
+   *
+   * Le troisième vol ne doit rien par lui-même, et c'est la loi du refus qui le dit :
+   * `CALL_ENDED` est classé `rien-a-quitter`
+   * (`@meeshy/shared/types/call-join-refusal`), donc il PROUVE qu'aucune ligne n'a été
+   * écrite. Le premier jet de ce témoin attendait `call:end` une seconde fois — c'était
+   * le témoin qui avait tort, pas le registre.
+   */
+  test('la dette tenue se paie une fois, et une tentative suivante ne la repaie pas', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7', 'ferme-l-appel');
+    flights.abandon('call:end');
+    flights.settle(first, JOINED, 'call-7');
+
+    const second = flights.begin('call-7', 'ferme-l-appel');
+    expect(flights.settle(second, REFUSED, 'call-7')).toEqual({ kind: 'current', depart: 'call:end' });
+
+    const third = flights.begin('call-7', 'ferme-l-appel');
+    expect(flights.settle(third, REFUSED, 'call-7')).toEqual({ kind: 'current', depart: null });
+  });
+
+  /**
+   * LA BORNE QUI PROTÈGE UN APPEL VIVANT : une dette tenue ne doit jamais raccrocher
+   * quelqu'un qui est DANS l'appel. Une jointure aboutie efface la dette pour de bon,
+   * donc un accusé abandonné qui arrive APRÈS ne ressuscite rien.
+   */
+  test('une jointure aboutie éteint la dette tenue pour de bon', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7', 'ferme-l-appel');
+    flights.abandon('call:end');
+    flights.settle(first, JOINED, 'call-7');
+
+    const second = flights.begin('call-7', 'ferme-l-appel');
+    flights.settle(second, JOINED, 'call-7');
+
+    const third = flights.begin('call-7', 'ferme-l-appel');
+    expect(flights.settle(third, REFUSED, 'call-7')).toEqual({ kind: 'current', depart: null });
+  });
+});

@@ -257,6 +257,12 @@ export class LocationHandler {
   private socketToUser: Map<string, string>;
   private normalizeConversationId: (conversationId: string) => Promise<string>;
   private rateLimiter = getSocketRateLimiter();
+  /**
+   * **PAR PROCESSUS — le FILTRE couvre la grappe (#21081), cette CARTE non**
+   * (#21127) : à deux nœuds, `replayLiveLocationsTo` manque les partages des
+   * autres, donc un pair qui ouvre le fil ne voit pas une position vivante.
+   * Omission, pas fuite ; à UN nœud elle EST la vérité. Partage : **#23600**.
+   */
   private sessions = new Map<string, LiveLocationSession>();
   private expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly engagement: Pick<EngagementService, 'recordActivity'> | null;

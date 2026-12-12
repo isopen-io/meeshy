@@ -25,6 +25,24 @@
  * revenant. Les paires entre membres déjà présents l'étaient avant le retour :
  * leur voix, scellée, n'est pas touchée.
  *
+ * DEUX RENTRÉES SIMULTANÉES de la même paire dans deux tête-à-tête aveugles
+ * (#23572) : jugée sur l'état d'APRÈS l'écriture, chaque coupure voyait l'AUTRE
+ * fil déjà rallumé et s'abstenait, alors qu'avant les deux rentrées la paire
+ * parlait en clair. On ne s'abstient donc que si la paire était chiffrée AVANT
+ * l'écriture (capturé par l'appelant, `pairsSealedBeforeReturn`) ET l'est
+ * encore APRÈS : deux captures ne peuvent pas voir chacune l'écriture de
+ * l'autre (chacune précède sa propre écriture), donc une coupure au moins part ;
+ * et un départ concurrent de l'autre fil (la paire, déchiffrée entre la capture
+ * et l'écriture, a pu ouvrir une voix en clair) fait partir la coupure par
+ * l'état d'après (audit de #23572, B1). La capture juge chaque membre du fil,
+ * ACTIF OU NON : quatre rentrées croisées dans deux fils (A et B dans X et Y)
+ * ne laissent ainsi aucune paire sans verdict d'avant (audit, M1). Seul un
+ * membre dont la ligne n'existait pas à la capture se juge sur l'état d'après.
+ * Une capture qui échoue vaut « rien n'était chiffré » : la coupure part — au
+ * pire une voix scellée est coupée une fois et se rouvre. Une voix scellée
+ * ouverte par l'autre fil après la capture peut de même être coupée : la
+ * coupure de cet autre fil pouvait tomber dans la même fenêtre.
+ *
  * `deletedAt` non lu par l'appelant (`undefined`) se relit ici, et seulement pour
  * un tête-à-tête chiffré. Une coupure qui ne s'écrit pas ne défait pas l'entrée :
  * le rejugement prend le relais, et l'échec est journalisé.
@@ -53,16 +71,79 @@ async function isObsolete(
 
 const MEMBER_READ_CAP = 16;
 
-export async function cutClearTalkieOnEndToEndReturn(
+const blindDirect = (conversation: ReturnedConversation | null | undefined): conversation is ReturnedConversation =>
+  !!conversation && conversation.type === 'direct' && !serverReadsMode(conversation.encryptionMode);
+
+/**
+ * Les membres du fil jugés AVANT l'écriture (`'all'` quand la lecture a échoué :
+ * tous jugés, aucun chiffré), et ceux avec qui le revenant avait déjà un autre
+ * tête-à-tête chiffré.
+ */
+export type PairsSealedBeforeReturn = {
+  readonly judgedPeers: ReadonlySet<string> | 'all';
+  readonly sealedPeers: ReadonlySet<string>;
+};
+
+const UNREAD_BEFORE: PairsSealedBeforeReturn = { judgedPeers: 'all', sealedPeers: new Set() };
+
+/**
+ * À appeler AVANT l'écriture qui rallume la participation (#23572). `undefined`
+ * quand rien ne sera coupé (fil lisible, pas un tête-à-tête, pas de revenant).
+ */
+export async function pairsSealedBeforeReturn(
   prisma: Pick<PrismaClient, 'participant' | 'conversation'>,
   params: {
     readonly conversationId: string;
     readonly conversation: ReturnedConversation | null | undefined;
     readonly returningUserId: string | null | undefined;
   },
-): Promise<void> {
+): Promise<PairsSealedBeforeReturn | undefined> {
   const { conversationId, conversation, returningUserId } = params;
-  if (!returningUserId || !conversation || conversation.type !== 'direct' || serverReadsMode(conversation.encryptionMode)) return;
+  if (!returningUserId || !blindDirect(conversation)) return undefined;
+  try {
+    const members = await prisma.participant.findMany({
+      where: { conversationId },
+      select: { userId: true },
+      take: MEMBER_READ_CAP,
+    });
+    const peers = members
+      .map((member) => pairOfMembers([returningUserId, member.userId]))
+      .filter((pair): pair is DirectPair => pair !== null);
+    const sealed = await Promise.all(peers.map(async (pair) => (await otherEndToEndDirectOf(prisma, { conversationId, pair })) ? pair.peerId : null));
+    return {
+      judgedPeers: new Set(peers.map((pair) => pair.peerId)),
+      sealedPeers: new Set(sealed.filter((peerId): peerId is string => peerId !== null)),
+    };
+  } catch (error) {
+    logger.warn('pairs before an end-to-end return were not read; the clear talkie will be cut', {
+      conversationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return UNREAD_BEFORE;
+  }
+}
+
+async function hadSealedDirect(
+  prisma: Pick<PrismaClient, 'conversation'>,
+  params: { readonly conversationId: string; readonly pair: DirectPair; readonly sealedBefore: PairsSealedBeforeReturn | undefined },
+): Promise<boolean> {
+  const { sealedBefore, pair } = params;
+  const judged = sealedBefore !== undefined && (sealedBefore.judgedPeers === 'all' || sealedBefore.judgedPeers.has(pair.peerId));
+  if (judged && !sealedBefore.sealedPeers.has(pair.peerId)) return false;
+  return (await otherEndToEndDirectOf(prisma, params)) !== null;
+}
+
+export async function cutClearTalkieOnEndToEndReturn(
+  prisma: Pick<PrismaClient, 'participant' | 'conversation'>,
+  params: {
+    readonly conversationId: string;
+    readonly conversation: ReturnedConversation | null | undefined;
+    readonly returningUserId: string | null | undefined;
+    readonly sealedBefore?: PairsSealedBeforeReturn;
+  },
+): Promise<void> {
+  const { conversationId, conversation, returningUserId, sealedBefore } = params;
+  if (!returningUserId || !blindDirect(conversation)) return;
   try {
     if (await isObsolete(prisma, { conversationId, conversation })) return;
     const members = await prisma.participant.findMany({
@@ -75,7 +156,7 @@ export async function cutClearTalkieOnEndToEndReturn(
       .map((member) => pairOfMembers([returningUserId, member.userId]))
       .filter((pair): pair is DirectPair => pair !== null);
     for (const pair of pairs) {
-      if (await otherEndToEndDirectOf(prisma, { conversationId, pair })) continue;
+      if (await hadSealedDirect(prisma, { conversationId, pair, sealedBefore })) continue;
       await cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: [pair.userId, pair.peerId] });
     }
   } catch (error) {

@@ -48,6 +48,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
 | 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
 | 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
+| 2026-12-12 | Sonder des identifiants lisibles de communauté est borné par compte (passerelle) | voir réveil du 2026-12-12 17:37 | #23541 | voir réveil du 2026-12-12 17:37 |
+
+## 2026-12-12 — réveil 17:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend le feu vert écrit du porteur (rouges iOS étrangers), non touchée. `lot-libre.mjs 23541` : LIBRE.
+- Lot : #23541, passerelle. Après #21978, une communauté privée se révélait encore par l'identifiant qu'on DEVINE : `check-identifier` dit `available: false`, `POST /communities` rend 409, puis le détail rend 404. La réponse reste (la création en a besoin, comme d'un nom d'utilisateur) ; la SONDE est bornée par compte : 30 vérifications / 10 min (fail-fermé), 10 créations / h (fail-ouvert). Site unique : `communityIdentifierRateLimit` (`routes/communities/identifier-rate-limit.ts`).
+- Clients : seul Android appelle `check-identifier` ; un refus y rend « non vérifié » et la création décide. iOS et le web ne l'appellent pas.
+- Témoins : `identifier-probe-rate-23541.test.ts` (6, deux comptes derrière une même adresse ; un refus ne lit pas la base) ; 3 rouges prouvés avant le code.
+- Restent possibles, au choix du porteur : réserver l'identifiant lisible aux communautés publiques, ou ne répondre qu'au contexte de création.
 
 ## 2026-12-12 — réveil 09:37 UTC
 
