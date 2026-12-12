@@ -39,6 +39,13 @@ import { CallEndReason } from '@meeshy/shared/prisma/client';
  * - **La ligne doit être VIVANTE** (`leftAt` nul). Une ligne déjà quittée ne
  *   dit pas que l'émetteur tient l'appel maintenant.
  *
+ * QUI LIT CETTE LOI (#23556) : `endCall` et la branche principale de
+ * `leaveCall`, par `preAnswerEndOutcome`. Trois fins gardent `missed` faute
+ * de preuve, et c'est délibéré : la branche idempotente de `leaveCall` (le
+ * partant n'a plus de ligne vivante), `forceEndOrphanedCallSession` et le
+ * ramasseur de `CallCleanupService` (ni rapporteur, ni ligne). Témoins :
+ * `CallService.leavePreAnswerPickup-23556.test.ts`.
+ *
  * Ce que cette loi NE ferme PAS, et qui a sa propre issue : la symétrie —
  * l'initiateur qui annule APRÈS que l'appelé a décroché laisse encore
  * « manqué » à un appelé qui avait pris l'appel.
