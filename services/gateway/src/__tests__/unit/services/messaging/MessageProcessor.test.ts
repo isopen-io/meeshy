@@ -1505,14 +1505,21 @@ describe('MessageProcessor — branch gap coverage', () => {
     expect(mockExtractMentionsWithParticipants).toHaveBeenCalled();
   });
 
-  // Line 1143 — getConversationParticipants catch when partFindMany throws
-  it('getConversationParticipants returns empty array when partFindMany throws', async () => {
+  // #23587 — une liste de mentionnables ILLISIBLE n'établit rien : le calcul
+  // s'abstient au lieu d'extraire sur une liste vide. Ce témoin assertait
+  // l'inverse (« appelée avec [] »), et c'est le comportement que #23587 a
+  // RETIRÉ sur mesure : sans participants, `@Alice Dupont` devient `['alice']`,
+  // donc le membre dont le username EST `alice` — une MÉPRISE (ligne `Mention`,
+  // surlignage servi au fil, notification qui perce la sourdine) pour quelqu'un
+  // que l'auteur n'a pas nommé. Le message part quand même ; seules les
+  // mentions s'abstiennent.
+  it('n’extrait AUCUNE mention quand la lecture des mentionnables lève, et laisse partir le message', async () => {
     partFindMany.mockRejectedValue(new Error('db fail'));
-    mockExtractMentionsWithParticipants.mockReturnValue([]);
     const processor = makeProcessor();
+
     await expect(processor.saveMessage({ ...baseData, content: '@alice' })).resolves.toBeDefined();
-    // extractMentionsWithParticipants called with empty participants from catch
-    expect(mockExtractMentionsWithParticipants).toHaveBeenCalledWith(expect.any(String), []);
+
+    expect(mockExtractMentionsWithParticipants).not.toHaveBeenCalled();
   });
 });
 
