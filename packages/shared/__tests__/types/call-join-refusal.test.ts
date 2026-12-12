@@ -18,10 +18,10 @@ const codesDe = (proof: CallJoinRefusalProof): ReadonlyArray<string> =>
  * rendre. La table de l'en-tête de la loi en est la justification, site par site.
  */
 const CLASSES_ATTENDUES = [
-  ['NOT_AUTHENTICATED', 'refus-d-entree'],
-  ['PERMISSION_DENIED', 'refus-d-entree'],
-  ['RATE_LIMIT_EXCEEDED', 'refus-d-entree'],
-  ['VALIDATION_ERROR', 'refus-d-entree'],
+  ['NOT_AUTHENTICATED', 'aucune-ligne'],
+  ['PERMISSION_DENIED', 'aucune-ligne'],
+  ['RATE_LIMIT_EXCEEDED', 'aucune-ligne'],
+  ['VALIDATION_ERROR', 'aucune-ligne'],
   ['NOT_A_PARTICIPANT', 'aucune-ligne'],
   ['CALL_NOT_FOUND', 'rien-a-quitter'],
   ['CALL_ENDED', 'rien-a-quitter'],
@@ -61,33 +61,43 @@ describe('ce qu’un refus de call:join prouve (#23458, #23460)', () => {
  * une que faute de preuve (vol courant). Chacun se trompe du côté sûr.
  */
 describe('les deux questions de join-flights, et leurs défauts opposés', () => {
-  it('renoncer à un départ dû exige une preuve : les trois refus d’entrée n’en sont pas une', () => {
-    for (const code of codesDe('refus-d-entree')) expect(refusProuveRienAQuitter(code)).toBe(false);
+  /**
+   * **LES QUATRE REFUS DE PORTE SONT DES PREUVES DEPUIS #23524.** Le témoin d'avant
+   * affirmait l'inverse — « ils n'en sont pas une » — et c'était vrai de la LOI, pas du
+   * monde : aucun `throw` de la passerelle ne porte trois d'entre eux, et le quatrième
+   * n'a qu'un site, hors du chemin de jointure. La preuve est écrite code par code dans
+   * la table de la loi.
+   */
+  it('les quatre refus de porte valent renoncement : la passerelle ne peut pas les servir après l’écriture', () => {
+    for (const code of ['NOT_AUTHENTICATED', 'PERMISSION_DENIED', 'RATE_LIMIT_EXCEEDED', 'VALIDATION_ERROR'])
+      expect(refusProuveRienAQuitter(code)).toBe(true);
   });
 
-  it('les six refus qui prouvent valent renoncement — et ne contractent aucune dette', () => {
+  it('les sept refus qui prouvent valent renoncement — et ne contractent aucune dette', () => {
     for (const code of [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')]) {
       expect(refusProuveRienAQuitter(code)).toBe(true);
       expect(refusPeutAvoirEcrit(code)).toBe(false);
     }
   });
 
-  it('un refus d’entrée ne contracte aucune dette : rien n’a été écrit', () => {
-    for (const code of codesDe('refus-d-entree')) expect(refusPeutAvoirEcrit(code)).toBe(false);
-  });
+
 
   /**
    * Le jeu de preuve compte EXACTEMENT six codes — en ajouter un rouvre la participation
    * fantôme (#23429), et se décide dans son lot (#23524 pour les quatre refus d'entrée).
    */
-  it('le jeu de preuve compte exactement six codes', () => {
+  it('le jeu de preuve compte exactement sept codes', () => {
     expect([...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')].sort()).toEqual([
       'CALL_ENDED',
       'CALL_NOT_ACTIVE',
       'CALL_NOT_FOUND',
       'CALL_STATE_CONFLICT',
       'MAX_PARTICIPANTS_REACHED',
+      'NOT_AUTHENTICATED',
       'NOT_A_PARTICIPANT',
-    ]);
+      'PERMISSION_DENIED',
+      'RATE_LIMIT_EXCEEDED',
+      'VALIDATION_ERROR',
+    ].sort());
   });
 });
