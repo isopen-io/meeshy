@@ -134,7 +134,9 @@ describe('les stickers dynamiques', () => {
   });
 
   test('un sticker Instant porte au plus trois données (#23432)', () => {
-    instants.forEach((s) => expect(s.slots.length, s.id).toBeLessThanOrEqual(STICKER_INSTANT_MAX_DATA));
+    const over = instants.filter((s) => s.slots.length > STICKER_INSTANT_MAX_DATA);
+
+    expect(over.map((s) => `${s.id} : ${s.slots.length}`)).toEqual([]);
   });
 
   test('chaque dynamique écrit ce qu’on saisit — et sa valeur par défaut tant qu’on ne saisit rien', () => {
