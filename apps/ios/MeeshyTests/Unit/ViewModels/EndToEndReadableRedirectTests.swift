@@ -225,6 +225,54 @@ final class EndToEndReadableRedirectTests: XCTestCase {
         ))
     }
 
+    // MARK: - Le sticker scellé redirigé (#23431)
+
+    private func redirectContext() -> SendAttemptContext {
+        SendAttemptContext(clientMessageId: MessageID("c1"), startedAt: Date(), intent: MessageProtectionIntent(), language: "fr",
+                           reusesExistingRow: false)
+    }
+
+    private func sealedStickerOutgoing(_ ref: StickerReference, fallback: String) -> OutgoingMessage {
+        OutgoingMessage(conversationId: ConversationID(conversationId), content: fallback, relation: .none,
+                        attachments: OutgoingAttachments(ids: nil, previews: nil), sticker: .byReference(ref),
+                        stickerRevision: String(repeating: "5e", count: 32))
+    }
+
+    func test_request_sealedPackSticker_leavesByItsReference_withoutItsFallbackText() throws {
+        let ref = StickerReference.pack(try XCTUnwrap(PackStickerRef(pack: "mee", rev: 3, key: "salut", alt: "👋")))
+
+        let request = try XCTUnwrap(EndToEndReadableRedirect.request(
+            for: sealedStickerOutgoing(ref, fallback: "👋"), context: redirectContext(), wireEffectFlags: nil, clientMessageId: "fresh"
+        ))
+
+        XCTAssertNil(request.content, "le texte de repli doublerait le sticker que la passerelle dessine")
+        XCTAssertEqual(request.sticker?.ref, ref)
+        XCTAssertEqual(request.messageType, MeeshyMessage.MessageType.sticker.rawValue)
+        let wire = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        XCTAssertNil(wire["stickerRevision"], "l'empreinte scellée ne voyage jamais en clair")
+    }
+
+    func test_request_sealedEmojiSticker_leavesByItsReference() throws {
+        let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "😀")))
+
+        let request = try XCTUnwrap(EndToEndReadableRedirect.request(
+            for: sealedStickerOutgoing(emoji, fallback: "😀"), context: redirectContext(), wireEffectFlags: nil, clientMessageId: "fresh"
+        ))
+
+        XCTAssertNil(request.content)
+        XCTAssertEqual(request.sticker?.ref, emoji)
+    }
+
+    func test_request_stickerTheClearPathWouldRefuse_isNotRedirected() throws {
+        let ref = StickerReference.pack(try XCTUnwrap(PackStickerRef(pack: "mee", rev: 3, key: "salut", alt: "👋")))
+        let animated = OutgoingMessage(conversationId: ConversationID(conversationId), content: "👋", relation: .none,
+                                       attachments: OutgoingAttachments(ids: nil, previews: nil),
+                                       sticker: MessageSticker(emoji: "👋", ref: ref))
+
+        XCTAssertNil(EndToEndReadableRedirect.request(for: animated, context: redirectContext(), wireEffectFlags: nil,
+                                                      clientMessageId: "fresh"))
+    }
+
     func test_notice_namesThePeerByFirstName() {
         let notice = EndToEndReadableRedirect.notice(peerName: "Mama Ngono")
         XCTAssertTrue(notice.contains("Mama"))
