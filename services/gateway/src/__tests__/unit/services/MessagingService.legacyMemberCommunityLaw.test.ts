@@ -87,6 +87,13 @@ jest.mock('../../../utils/logger', () => ({
   }
 }));
 
+const mockCutTalkiesOnEndToEnd = jest.fn(async (_deps: unknown, _params: { userIds: ReadonlyArray<string> }) => undefined);
+jest.mock('../../../services/talkie/talkieCut', () => ({
+  ...(jest.requireActual('../../../services/talkie/talkieCut') as object),
+  cutTalkiesOnEndToEnd: (deps: unknown, params: { userIds: ReadonlyArray<string> }) => mockCutTalkiesOnEndToEnd(deps, params),
+  talkieCutDepsOf: () => ({}),
+}));
+
 import { MessagingService } from '../../../services/MessagingService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { resetParticipantLookupCache } from '../../../utils/participant-lookup-cache';
@@ -111,6 +118,10 @@ type Scenario = {
   /** Retiré de la communauté APRÈS le verdict : la relecture d'après écriture ne le trouve plus (#20890). */
   readonly retiredAfterVerdict?: boolean;
   readonly conversation?: { readonly type: string; readonly encryptionMode: string | null };
+  /** Membres actifs relus après la création (la coupure de #23534 lit la paire). */
+  readonly activeMemberUserIds?: readonly string[];
+  /** La paire a déjà un AUTRE tête-à-tête chiffré actif. */
+  readonly otherEndToEndDirectId?: string;
 };
 
 const legacyUser = () => ({
@@ -140,6 +151,7 @@ const buildService = (scenario: Scenario) => {
         encryptionMode: scenario.conversation?.encryptionMode ?? null, communityId: scenario.communityId,
       })),
       findFirst: jest.fn(async () => ({ id: CONVERSATION_ID, identifier: 'salon', type: 'group', communityId: scenario.communityId })),
+      findMany: jest.fn(async () => (scenario.otherEndToEndDirectId ? [{ id: scenario.otherEndToEndDirectId }] : [])),
       update: jest.fn(async () => ({ id: CONVERSATION_ID, lastMessageAt: new Date() })),
     },
     community: { findFirst: communityFindFirst(scenario) },
@@ -153,7 +165,10 @@ const buildService = (scenario: Scenario) => {
     participant: {
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
-      findMany: jest.fn(async () => []),
+      findMany: jest.fn(async ({ where }: { where?: { isActive?: boolean; conversationId?: string } } = {}) =>
+        where?.isActive === true && where.conversationId === CONVERSATION_ID
+          ? (scenario.activeMemberUserIds ?? []).map((userId) => ({ userId }))
+          : []),
       create: jest.fn(async () => createdParticipant()),
       updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),
     },
@@ -348,5 +363,71 @@ describe('MessagingService — le pont hérité suit aussi la loi d’entrée d�
 
     expect(prisma.participant.create).toHaveBeenCalledTimes(1);
     expect(response.success).toBe(true);
+  });
+});
+
+describe('#23534 — le pont hérité qui fait entrer dans un tête-à-tête que le serveur ne lit pas coupe la voix en clair de la paire', () => {
+  const ALICE = '507f1f77bcf86cd799439099';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetParticipantLookupCache();
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ language: 'fr' }) }) as never;
+    mockHandleNewMessage.mockResolvedValue(undefined);
+    mockUpdateOnNewMessage.mockResolvedValue({ messageCount: 1, participantCount: 2 });
+    mockFindExistingTrackingLink.mockResolvedValue(null);
+    mockExtractMentions.mockReturnValue([]);
+    mockResolveUsernames.mockResolvedValue(new Map());
+    mockValidateMentionPermissions.mockResolvedValue({ isValid: true, validUserIds: [], invalidUsernames: [], errors: [] });
+    mockMarkMessagesAsRead.mockResolvedValue(undefined);
+    mockGetUnreadCount.mockResolvedValue(0);
+  });
+
+  it('un tête-à-tête au mode inconnu (aveugle pour la porte du talkie) : la paire revenant × Alice est coupée', async () => {
+    const { service, prisma } = buildService({
+      communityId: null, conversation: { type: 'direct', encryptionMode: 'signal' }, activeMemberUserIds: [LEGACY_USER_ID, ALICE],
+    });
+
+    const response = await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).toHaveBeenCalledTimes(1);
+    expect(response.success).toBe(true);
+    expect(mockCutTalkiesOnEndToEnd).toHaveBeenCalledTimes(1);
+    expect([...mockCutTalkiesOnEndToEnd.mock.calls[0][1].userIds].sort()).toEqual([LEGACY_USER_ID, ALICE].sort());
+  });
+
+  it('la paire avait déjà un autre tête-à-tête chiffré : rien n’est coupé (la voix scellée vit)', async () => {
+    const { service } = buildService({
+      communityId: null, conversation: { type: 'direct', encryptionMode: 'signal' },
+      activeMemberUserIds: [LEGACY_USER_ID, ALICE], otherEndToEndDirectId: '507f1f77bcf86cd7994390aa',
+    });
+
+    await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(mockCutTalkiesOnEndToEnd).not.toHaveBeenCalled();
+  });
+
+  it('un tête-à-tête que le serveur lit : rien n’est coupé (contrôle)', async () => {
+    const { service, prisma } = buildService({
+      communityId: null, conversation: { type: 'direct', encryptionMode: null }, activeMemberUserIds: [LEGACY_USER_ID, ALICE],
+    });
+
+    await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).toHaveBeenCalledTimes(1);
+    expect(mockCutTalkiesOnEndToEnd).not.toHaveBeenCalled();
+  });
+
+  it('une coupure qui ne s’écrit pas ne défait pas l’entrée : le message part', async () => {
+    mockCutTalkiesOnEndToEnd.mockRejectedValueOnce(new Error('redis injoignable'));
+    const { service, prisma } = buildService({
+      communityId: null, conversation: { type: 'direct', encryptionMode: 'signal' }, activeMemberUserIds: [LEGACY_USER_ID, ALICE],
+    });
+
+    const response = await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(mockCutTalkiesOnEndToEnd).toHaveBeenCalledTimes(1);
+    expect(response.success).toBe(true);
+    expect(prisma.message.create).toHaveBeenCalled();
   });
 });

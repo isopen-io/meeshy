@@ -66,6 +66,7 @@ import { planSalonReturn } from '../conversations/communityMembershipSync';
 import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
 import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
+import { cutClearTalkieOnEndToEndReturn } from '../conversations/endToEndReturnTalkieCut';
 import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
 const logger = enhancedLogger.child({ module: 'MessagingService' });
@@ -981,6 +982,8 @@ export class MessagingService {
 
       // #20890 — un retrait commis entre le verdict et cette écriture referme la ligne recréée.
       if (!(await confirmSalonEntry(this.prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date() }))) return null;
+      // #23534 — entrer dans un tête-à-tête que le serveur ne lit pas (mode inconnu, que `newMemberRefusal` laisse passer) rend la paire chiffrée pour la porte du talkie : sa voix en clair s'arrête, comme aux quatre autres portes de rentrée (#23438).
+      await cutClearTalkieOnEndToEndReturn(this.prisma, { conversationId, conversation, returningUserId: user.id });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: recipientLanguage(user, 'fr'), readerUserId: user.id });
       logger.info('Auto-created Participant', { conversationId });
       return participant;
