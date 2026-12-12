@@ -354,3 +354,41 @@ describe('handleAgentResponse — citation refusée (#22270)', () => {
     expect(deps.broadcastNewMessage).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * #23587 — LA NON-MÉPRISE DU PONT EST ACCIDENTELLE, DONC ELLE SE GARDE.
+ *
+ * `conversationParticipantsForMention` rend `[]` quand sa lecture échoue, et
+ * sans participants le parseur passe en mode agnostique : `@Alice Dupont` y
+ * devient `alice`, donc le membre dont le username EST `alice` — un AUTRE que
+ * celui que l'agent nommait (mesuré sur la chaîne réelle, c'est le défaut que
+ * #23587 ferme sur le chemin des messages). Ce pont n'y tombe pas, et pour une
+ * seule raison : il s'arrête sur `participants.length === 0` AVANT d'appeler le
+ * parseur.
+ *
+ * C'est une non-fuite accidentelle, donc un piège armé : la première personne
+ * qui retire cette garde pour « faire marcher les @handle » ouvre la méprise
+ * sans qu'aucun autre témoin ne tombe. Celui-ci l'obligera à voir ce qu'elle
+ * ouvre.
+ */
+describe('handleAgentResponse — mentions et liste illisible (#23587)', () => {
+  it('ne nomme personne quand la liste des mentionnables est illisible', async () => {
+    const deps = makeDeps();
+    deps.prisma.participant.findMany.mockRejectedValue(new Error('ECONNRESET'));
+
+    await handleAgentResponse(deps, makeResponse({ content: 'bonjour @Alice Dupont' }));
+
+    expect(deps.mentionService.extractMentionsWithParticipants).not.toHaveBeenCalled();
+    expect(deps.mentionService.resolveUsernames).not.toHaveBeenCalled();
+    expect(deps.messagingService.handleMessage.mock.calls[0][0]).not.toHaveProperty('mentionedUserIds', expect.anything());
+  });
+
+  it('ne nomme personne non plus quand la conversation n’a aucun membre inscrit', async () => {
+    const deps = makeDeps();
+    deps.prisma.participant.findMany.mockResolvedValue([]);
+
+    await handleAgentResponse(deps, makeResponse({ content: 'bonjour @Alice Dupont' }));
+
+    expect(deps.mentionService.extractMentionsWithParticipants).not.toHaveBeenCalled();
+  });
+});

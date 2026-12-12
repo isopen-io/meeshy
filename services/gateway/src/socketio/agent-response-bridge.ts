@@ -110,6 +110,11 @@ async function conversationParticipantsForMention(
         displayName: p.user.displayName ?? p.user.username,
       }));
   } catch {
+    // Une lecture en échec rend la liste VIDE, et c'est SANS CONSÉQUENCE ici —
+    // mais uniquement grâce à la garde `participants.length === 0` de
+    // `resolveMentionedUserIds`, qui s'arrête AVANT le parseur. Voir la raison
+    // écrite là-bas (#23587) : elle est la seule chose qui sépare ce chemin de
+    // la méprise que le même vide produit sur le chemin des messages.
     return [];
   }
 }
@@ -121,6 +126,14 @@ async function resolveMentionedUserIds(deps: AgentResponseBridgeDeps, response: 
   }
   if (!response.content?.includes('@')) return undefined;
   const participants = await conversationParticipantsForMention(deps.prisma, response.conversationId);
+  // CETTE GARDE N'EST PAS UNE OPTIMISATION (#23587) : elle est ce qui empêche
+  // la MÉPRISE. Sans participants, le parseur passe en mode agnostique et rend
+  // des handles bruts — `@Alice Dupont` devient `alice`, donc le membre dont le
+  // username EST `alice`, un AUTRE que celui que l'agent nommait. Le même vide
+  // couvre « conversation sans membre inscrit » et « lecture en échec », et
+  // aucun des deux ne permet de distinguer un handle du premier mot d'un nom
+  // d'affichage. Ne pas la retirer pour « faire marcher les @handle » : c'est
+  // exactement l'échange que le chemin des messages a perdu.
   if (participants.length === 0) return undefined;
   const usernames = deps.mentionService.extractMentionsWithParticipants(response.content, participants);
   if (usernames.length === 0) return undefined;
