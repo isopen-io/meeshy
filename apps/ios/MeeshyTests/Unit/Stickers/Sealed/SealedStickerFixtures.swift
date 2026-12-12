@@ -45,19 +45,27 @@ nonisolated enum SealedStickerFixtures {
     }
 }
 
-/// Un magasin de manifestes qui ne sert que ce qu'on lui donne, et compte les téléchargements.
+/// Un magasin de manifestes qui ne sert que ce qu'on lui donne, et compte les téléchargements. Sans manifeste
+/// distant, il jette `failure` (le transport muet par défaut) ; le manifeste distant peut arriver plus tard.
 nonisolated final class StubStickerManifests: StickerPackManifestProviding, @unchecked Sendable {
     private let lock = NSLock()
     private let stored: StickerPackManifest?
-    private let remote: StickerPackManifest?
+    private var remote: StickerPackManifest?
+    private let failure: StickerStoreError
     private var downloads = 0
 
-    init(stored: StickerPackManifest? = nil, remote: StickerPackManifest? = nil) {
+    init(stored: StickerPackManifest? = nil, remote: StickerPackManifest? = nil, failure: StickerStoreError = .unreachable) {
         self.stored = stored
         self.remote = remote
+        self.failure = failure
     }
 
     var downloadCount: Int { lock.withLock { downloads } }
+
+    /// Le réseau revient : le manifeste distant se sert désormais.
+    func serve(_ manifest: StickerPackManifest) {
+        lock.withLock { remote = manifest }
+    }
 
     func storedManifest(_ key: StickerPackRevisionKey) async -> StickerPackManifest? {
         stored.flatMap { Self.serves($0, key) }
@@ -65,8 +73,11 @@ nonisolated final class StubStickerManifests: StickerPackManifestProviding, @unc
 
     func manifest(_ key: StickerPackRevisionKey) async throws -> StickerPackManifest {
         if let kept = stored.flatMap({ Self.serves($0, key) }) { return kept }
-        lock.withLock { downloads += 1 }
-        guard let fetched = remote.flatMap({ Self.serves($0, key) }) else { throw StickerStoreError.unreachable }
+        let fetched = lock.withLock { () -> StickerPackManifest? in
+            downloads += 1
+            return remote.flatMap { Self.serves($0, key) }
+        }
+        guard let fetched else { throw failure }
         return fetched
     }
 

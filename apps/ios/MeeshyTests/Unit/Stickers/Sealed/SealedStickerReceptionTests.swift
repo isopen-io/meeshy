@@ -114,8 +114,8 @@ final class SealedStickerReceptionTests: XCTestCase {
         XCTAssertEqual(manifests.downloadCount, 1)
     }
 
-    func test_anUnreachableManifest_fallsBackToTheSealedText_underStickerUnavailable() async throws {
-        let first = await renderedCell(try packContent(), manifests: StubStickerManifests())
+    func test_anUnknownRevision_answeredByTheServer_fallsBackToTheSealedText_underStickerUnavailable() async throws {
+        let first = await renderedCell(try packContent(), manifests: StubStickerManifests(failure: .refused(status: 404)))
         await waitForVerdict(of: first.clear)
 
         var cell = sealedRow()
@@ -123,6 +123,31 @@ final class SealedStickerReceptionTests: XCTestCase {
 
         XCTAssertNil(cell.sticker)
         XCTAssertEqual(cell.content, SealedStickerProofs.unavailableNotice(over: "🌞 31° Dakar"))
+    }
+
+    /// Une panne de TRANSPORT ne juge rien : la bulle garde le texte de repli, sans « indisponible », et le
+    /// manifeste se redemande ; quand le réseau revient, le sticker se prouve et la cellule se repeint.
+    func test_anUnreachableManifest_staysPending_thenIsRetried_andProven() async throws {
+        let manifests = StubStickerManifests()
+        let endToEnd = MockEndToEndMessaging()
+        endToEnd.store(.readable(try packContent(), senderUserId: peer), for: "m1")
+        let clear = EndToEndThreadClear(stickers: SealedStickerProofs(manifests: manifests, prism: { ["fr"] },
+                                                                      retryPause: .milliseconds(20)))
+        var messages = [sealedRow()]
+        await clear.resolve(&messages, from: endToEnd, conversationId: conversationId, account: "me")
+        for _ in 0..<100 where manifests.downloadCount == 0 { try? await Task.sleep(nanoseconds: 5_000_000) }
+
+        var pending = sealedRow()
+        clear.apply(to: &pending, conversationId: conversationId)
+        XCTAssertNil(clear.stickers.verdicts["m1"], "un transport muet ne fige aucun refus")
+        XCTAssertEqual(pending.content, "🌞 31° Dakar", "le texte de repli, jamais « indisponible » pour une panne")
+
+        manifests.serve(try Fixtures.manifest())
+        await waitForVerdict(of: clear)
+        var cell = sealedRow()
+        clear.apply(to: &cell, conversationId: conversationId)
+        XCTAssertNotNil(cell.sticker?.ref)
+        XCTAssertGreaterThanOrEqual(manifests.downloadCount, 2)
     }
 
     /// La bulle OPTIMISTE de mon envoi : la ligne du magasin ne porte que le littéral (loi du disque), le clair est

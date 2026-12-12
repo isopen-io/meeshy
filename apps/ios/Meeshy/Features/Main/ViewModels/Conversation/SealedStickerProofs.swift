@@ -14,8 +14,10 @@ import MeeshySDK
 /// - un manifeste absent se télécharge en arrière-plan ; en attendant, la bulle montre le texte de repli, jamais
 ///   un indicateur d'attente, et jamais la référence non prouvée.
 ///
-/// Un refus (empreinte altérée, item inconnu, pack payant, manifeste injoignable au bout des essais) rend le texte
-/// de repli sous « Sticker indisponible ». Un emoji et un média de fournisseur se prouvent par leur forme.
+/// Un refus (empreinte altérée, item inconnu, pack payant, version inconnue ou manifeste corrompu) rend le texte de
+/// repli sous « Sticker indisponible ». Une panne de TRANSPORT ne juge rien : le verdict reste en attente (le texte de
+/// repli), et le téléchargement se rejoue après une pause ou à la relecture suivante du fil. Un emoji et un média de
+/// fournisseur se prouvent par leur forme.
 /// Une instance par conversation ouverte, tenue par `EndToEndThreadClear`.
 final class SealedStickerProofs {
     /// Le verdict de chaque message du fil dont le contenu porte un sticker : la liste reconfigure la cellule
@@ -25,13 +27,18 @@ final class SealedStickerProofs {
     private(set) var known: [SealedStickerClaim: SealedStickerVerdict] = [:]
     private var claims: [String: SealedStickerClaim] = [:]
     private var fetching: Set<SealedStickerClaim> = []
+    /// Les affirmations dont le manifeste n'a pas répondu : elles attendent la pause avant un nouvel essai.
+    private var resting: Set<SealedStickerClaim> = []
     private let manifests: any StickerPackManifestProviding
     private let prism: @MainActor () -> [String]
+    private let retryPause: Duration
 
     init(manifests: any StickerPackManifestProviding = StickerPackRevisionStore.shared,
-         prism: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }) {
+         prism: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
+         retryPause: Duration = .seconds(60)) {
         self.manifests = manifests
         self.prism = prism
+        self.retryPause = retryPause
     }
 
     // Isolé au MainActor : une deinit isolée tue xctest au démontage hors
@@ -67,30 +74,50 @@ final class SealedStickerProofs {
     }
 
     private func fetchMissing(prism: [String]) {
-        let missing = Set(claims.values).filter { known[$0] == nil && !fetching.contains($0) }
+        let missing = Set(claims.values).filter { known[$0] == nil && !fetching.contains($0) && !resting.contains($0) }
         guard !missing.isEmpty else { return }
         fetching.formUnion(missing)
         let manifests = manifests
         Task { [weak self] in
             for claim in missing {
                 let verdict = await Self.fetchedVerdict(of: claim, manifests: manifests, prism: prism)
-                self?.settle(claim, as: verdict)
+                self?.settle(claim, as: verdict, prism: prism)
             }
         }
     }
 
-    /// Le manifeste téléchargé (trois essais, `StickerPackRetry`) ; injoignable, le sticker tombe.
-    nonisolated private static func fetchedVerdict(of claim: SealedStickerClaim, manifests: any StickerPackManifestProviding,
-                                                   prism: [String]) async -> SealedStickerVerdict {
-        guard case .pack(let pack) = claim.ref, let key = StickerPackRevisionKey(citedBy: pack),
-              let manifest = try? await manifests.manifest(key) else { return .refused }
-        return SealedStickerProof.verdict(of: claim, manifest: manifest, prism: prism)
+    /// Le verdict du manifeste téléchargé (trois essais, `StickerPackRetry`). `nil` : le transport n'a pas répondu,
+    /// rien n'est jugé. Une version inconnue (404) ou des octets corrompus sont une RÉPONSE : le sticker tombe.
+    nonisolated static func fetchedVerdict(of claim: SealedStickerClaim, manifests: any StickerPackManifestProviding,
+                                           prism: [String]) async -> SealedStickerVerdict? {
+        guard case .pack(let pack) = claim.ref, let key = StickerPackRevisionKey(citedBy: pack) else { return .refused }
+        do {
+            return SealedStickerProof.verdict(of: claim, manifest: try await manifests.manifest(key), prism: prism)
+        } catch StickerStoreError.corrupt {
+            return .refused
+        } catch StickerStoreError.refused {
+            return .refused
+        } catch {
+            return nil
+        }
     }
 
-    private func settle(_ claim: SealedStickerClaim, as verdict: SealedStickerVerdict) {
+    private func settle(_ claim: SealedStickerClaim, as verdict: SealedStickerVerdict?, prism: [String]) {
         fetching.remove(claim)
+        guard let verdict else { return rest(claim, prism: prism) }
         known[claim] = verdict
         publish()
+    }
+
+    /// Un manifeste injoignable se redemande après la pause, ou à la relecture suivante qui la suit.
+    private func rest(_ claim: SealedStickerClaim, prism: [String]) {
+        resting.insert(claim)
+        let pause = retryPause
+        Task { [weak self] in
+            try? await Task.sleep(for: pause)
+            self?.resting.remove(claim)
+            self?.fetchMissing(prism: prism)
+        }
     }
 
     private func publish() {
