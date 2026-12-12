@@ -175,12 +175,15 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
         )
     }
 
-    /// La même nature, déclarée chiffrée de bout en bout (#12999).
+    /// La même nature, déclarée chiffrée de bout en bout (#12999). Un sticker
+    /// scellé est un clair (#23431) : la nature n'en garde ni le résumé, ni le
+    /// type `sticker`, que la passerelle ne voit d'ailleurs jamais.
     public var sealedEndToEnd: LastMessageNature {
         LastMessageNature(
-            messageType: messageType, effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
+            messageType: messageType == MeeshyMessage.MessageType.sticker.rawValue ? MeeshyMessage.MessageType.text.rawValue : messageType,
+            effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
             isEncrypted: true, isForwarded: isForwarded, systemEvent: systemEvent,
-            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: sticker
+            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: nil
         )
     }
 
@@ -308,7 +311,9 @@ public extension LastMessageNature {
             isForwarded: message.forwardedFromId != nil,
             callSummary: call,
             attachmentSummary: LastMessageAttachmentSummary(attachments: message.attachments),
-            sticker: message.sticker.map { ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji) }
+            sticker: message.sticker.map {
+                ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji, alt: $0.ref?.emojiAlt)
+            }
         )
     }
 }

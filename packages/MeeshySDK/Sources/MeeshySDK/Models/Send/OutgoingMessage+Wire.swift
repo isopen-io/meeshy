@@ -131,7 +131,9 @@ extension OutgoingMessage {
             && relation.forwardedFromId == nil
     }
 
+    /// Un sticker PAR SA RÉFÉRENCE (#23147) est un message `sticker`, comme la passerelle le servira.
     public var optimisticMessageType: MeeshyMessage.MessageType {
+        if let referenceType = sticker?.referenceMessageType { return referenceType }
         guard let first = attachments.previews?.first else { return .text }
         switch first.type {
         case .image: return .image

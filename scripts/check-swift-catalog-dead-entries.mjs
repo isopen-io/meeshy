@@ -573,15 +573,6 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
-  // La bibliothèque de stickers d'un compte (#23143) : la passerelle résout une source, la téléverse une fois et la
-  // retire par son identifiant opaque avant que le clavier Apple n'en fasse des stickers Meeshy (#23150).
-  'StickersEndpoint.resolve': { issue: 23150, reason: 'POST /stickers/resolve — un Genmoji ou un sticker du clavier déjà rangé rend son identifiant opaque, sans un octet téléversé' },
-  'StickersEndpoint.root': { issue: 23150, reason: 'POST /stickers — le téléversement unique d\'une source, converti en WebP, idempotent sur sa clé' },
-  'StickersEndpoint.byId': { issue: 23150, reason: 'DELETE /stickers/:id — le retrait par l\'identifiant opaque' },
-  // La migration unique des favoris et des récents d'iOS vers les références (#23142, GL) : la feuille iOS la jouera
-  // en se nourrissant des packs installés (I-shelf, #23147). Un favori `library:` d'iOS est un identifiant LOCAL que la
-  // route ne connaît pas : elle n'en traduit que les identifiants de ligne serveur.
-  'StickersEndpoint.legacyIdentities': { issue: 23147, reason: 'POST /stickers/legacy-identities — les favoris et les récents hérités traduits en références, une fois' },
   // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
   'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
   'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },

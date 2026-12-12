@@ -51,19 +51,34 @@ public struct ConversationPreviewAttachment: Sendable, Hashable, Decodable {
 public struct ConversationPreviewSticker: Sendable, Hashable, Codable {
     public let templateId: String?
     public let emoji: String?
+    /// L'emoji que la RÉFÉRENCE du sticker peut montrer dans la ligne (#23147, `StickerReference.emojiAlt`) :
+    /// la règle de la bannière, reprise telle quelle — jamais le texte alternatif d'un sticker de bibliothèque.
+    public let alt: String?
 
-    private enum CodingKeys: String, CodingKey { case templateId, emoji }
+    private enum CodingKeys: String, CodingKey { case templateId, emoji, ref, alt }
 
     /// Tolérant par champ : la PRÉSENCE de l'objet suffit à faire un sticker (`{stickerId}` seul compris).
     public init(from decoder: Decoder) throws {
         let c = try? decoder.container(keyedBy: CodingKeys.self)
         templateId = (try? c?.decodeIfPresent(String.self, forKey: .templateId)) ?? nil
         emoji = (try? c?.decodeIfPresent(String.self, forKey: .emoji)) ?? nil
+        let ref = (try? c?.decodeIfPresent(StickerReference.self, forKey: .ref)) ?? nil
+        let kept = (try? c?.decodeIfPresent(String.self, forKey: .alt)) ?? nil
+        alt = ref?.emojiAlt ?? kept.flatMap(StickerReference.onlyEmoji)
     }
 
-    public init(templateId: String? = nil, emoji: String? = nil) {
+    public init(templateId: String? = nil, emoji: String? = nil, alt: String? = nil) {
         self.templateId = templateId
         self.emoji = emoji
+        self.alt = alt
+    }
+
+    /// Une ligne gardée relit son `alt` sous sa propre clé ; elle ne réécrit pas la référence.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(templateId, forKey: .templateId)
+        try c.encodeIfPresent(emoji, forKey: .emoji)
+        try c.encodeIfPresent(alt, forKey: .alt)
     }
 }
 

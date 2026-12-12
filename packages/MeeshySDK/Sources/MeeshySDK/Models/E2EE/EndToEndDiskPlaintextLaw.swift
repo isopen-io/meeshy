@@ -22,20 +22,41 @@ public enum EndToEndDiskPlaintextLaw {
     /// l'appareil ne se pose que sur un message chiffré : la provenance (et sa
     /// clé du trousseau) ne se lit que pour lui.
     public static func persistableContent(of message: MeeshyMessage) -> String {
-        guard message.isEncrypted, !message.content.isEmpty,
-              message.encryptionMode == E2EEWire.mode || message.isContentDecryptedOnDevice
-        else { return message.content }
+        guard sealsOnDisk(message), !message.content.isEmpty else { return message.content }
         return E2EEWire.contentPlaceholder
     }
 
-    /// La ligne telle qu'elle s'écrit.
+    /// **Le sticker scellé est un clair** (#23431) : sa référence ne vit que dans
+    /// le contenu chiffré, donc au coffre. Le cache du fil n'en garde rien, quel
+    /// que soit son écrivain (bulle optimiste, sticker prouvé posé en mémoire,
+    /// sticker qu'un serveur aurait posé sur la ligne).
+    public static func persistableSticker(of message: MeeshyMessage) -> MessageSticker? {
+        sealsOnDisk(message) ? nil : message.sticker
+    }
+
+    /// Le type qu'un message chiffré garde sur le disque : celui que la
+    /// passerelle sert (`text`), jamais `sticker`, qui dirait ce que le clair est.
+    public static func persistableMessageType(of message: MeeshyMessage) -> MeeshyMessage.MessageType {
+        sealsOnDisk(message) && message.messageType == .sticker ? .text : message.messageType
+    }
+
+    /// La ligne telle qu'elle s'écrit : ni texte, ni sticker, ni type `sticker`
+    /// pour un message chiffré de bout en bout.
     public static func sealed(_ record: MessageRecord) -> MessageRecord {
-        guard sealsContent(isEncrypted: record.isEncrypted, encryptionMode: record.encryptionMode),
-              let content = record.content, !content.isEmpty, content != E2EEWire.contentPlaceholder
-        else { return record }
+        guard sealsContent(isEncrypted: record.isEncrypted, encryptionMode: record.encryptionMode) else { return record }
         var sealed = record
-        sealed.content = E2EEWire.contentPlaceholder
+        if let content = record.content, !content.isEmpty { sealed.content = E2EEWire.contentPlaceholder }
+        sealed.stickerJson = nil
+        if sealed.messageType == MeeshyMessage.MessageType.sticker.rawValue {
+            sealed.messageType = MeeshyMessage.MessageType.text.rawValue
+        }
         return sealed
+    }
+
+    /// Un message chiffré de bout en bout, ou dont le clair a été posé sur cet
+    /// appareil : son clair ne s'écrit que dans le coffre.
+    static func sealsOnDisk(_ message: MeeshyMessage) -> Bool {
+        message.isEncrypted && (message.encryptionMode == E2EEWire.mode || message.isContentDecryptedOnDevice)
     }
 }
 

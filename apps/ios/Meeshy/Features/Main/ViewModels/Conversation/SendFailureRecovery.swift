@@ -29,6 +29,10 @@ protocol SendFailureRecoveryProviding {
 /// repli socket, sinon l'outbox durable.
 struct SendFailureRecovery: SendFailureRecoveryProviding {
     var toast: FeedbackToastSurfacing = FeedbackToastManager.shared
+    /// La ligne de liste qui annonçait la bulle retirée revient au dernier message réel.
+    var withdrawListPreview: @MainActor (_ conversationId: String, _ localId: String) async -> Void = { conversationId, localId in
+        await ConversationSyncEngine.shared.withdrawLocalMessage(conversationId: conversationId, messageId: localId)
+    }
 
     func recover(
         from error: any Error,
@@ -42,6 +46,9 @@ struct SendFailureRecovery: SendFailureRecoveryProviding {
         let tempId = context.clientMessageId.rawValue
         if let refusal = await classifyRefusal(error, tempId: tempId, coordinator: coordinator, hooks: hooks) {
             return .failure(refusal)
+        }
+        if StickerReferenceRefusal.isDefinitive(error, for: outgoing) {
+            return .failure(await withdrawRefusedSticker(outgoing, tempId: tempId, coordinator: coordinator))
         }
         if payload.isEncrypted, EndToEndSendGate.isServerEnvelopeRefusal(error) {
             return .failure(await refuseEndToEnd(.envelopeRefusedByServer, tempId: tempId, coordinator: coordinator))
@@ -66,6 +73,20 @@ struct SendFailureRecovery: SendFailureRecoveryProviding {
         }
         await coordinator.recordFailure(error, localId: tempId)
         return .failure(await coordinator.enqueueForRetry(outgoing, context: context, cause: error))
+    }
+
+    /// Un sticker par sa référence que la passerelle ne prouve pas (#23147) : ni repli socket, ni outbox, qui
+    /// rejoueraient le même refus — la bulle optimiste est RETIRÉE, et l'auteur lit pourquoi.
+    private func withdrawRefusedSticker(
+        _ outgoing: OutgoingMessage,
+        tempId: String,
+        coordinator: any ConversationSendCoordinatorProviding
+    ) async -> SendFailure {
+        Logger.messages.warning("perf:ios.send.fail.stickerReference clientMessageId=\(tempId, privacy: .public)")
+        await coordinator.withdraw(localId: tempId)
+        await withdrawListPreview(outgoing.conversationId.rawValue, tempId)
+        toast.showError(StickerReferenceRefusal.userMessage)
+        return .stickerReferenceRefused
     }
 
     private func refuseEndToEnd(
