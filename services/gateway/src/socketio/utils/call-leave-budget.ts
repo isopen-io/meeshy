@@ -71,52 +71,22 @@
  * - **Un départ RÉEL** — la seule branche qui appelle `rendre` est celle où
  *   rien n'a été quitté.
  *
- * ## Pourquoi ce module et non un cœur partagé
+ * ## La mécanique est PARTAGÉE, l'arbitrage reste ici
  *
- * Le mécanisme « dépenser, puis rendre si rien n'a bougé, borné par une
- * allocation » a QUATRE exemplaires après ce lot (`message-send-budget`,
- * `reaction-budget`, `capture-budget`, celui-ci), qui ne diffèrent que par leur
- * discriminant et leur allocation. L'extraction du cœur est un lot à part, et
- * elle le reste : fondre quatre familles pendant qu'on en ferme une cinquième
- * mêlerait un refactor transverse à un correctif de budget, et chaque famille
- * porte son propre arbitrage de sévérité à relire.
+ * Ce module ne porte plus la mécanique du rendu : elle vit dans
+ * `undoable-socket-budget.ts` (#23405, écrit par la famille qui en aurait fait
+ * la cinquième copie). Ce qui reste ici est ce qui ne se partage pas — le
+ * DISCRIMINANT de cette famille, son allocation, et l'arbitrage de sévérité
+ * ci-dessus, que le prochain lot des appels viendra relire à cet endroit. Les
+ * trois familles aînées (`message-send-budget`, `reaction-budget`,
+ * `capture-budget`) restent à migrer : #23447.
  */
-import {
-  SOCKET_RATE_LIMITS,
-  type RateLimitConfig,
-  type RateLimitSpend,
-} from '../../utils/socket-rate-limiter.js';
+import { SOCKET_RATE_LIMITS, type RateLimitConfig } from '../../utils/socket-rate-limiter.js';
 
-/**
- * La part du limiteur que ce module emploie — un PORT structurel, pas la
- * classe : le module est pur et ses témoins tournent contre le VRAI limiteur,
- * mais rien ici ne doit dépendre de son magasin.
- */
-export type CallLeaveBudgetLimiter = {
-  spend(key: string, config: RateLimitConfig): Promise<RateLimitSpend>;
-  giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
-};
+import { spendUndoable, type UndoableBudget, type UndoableBudgetLimiter } from './undoable-socket-budget.js';
 
-export type UndoableCallLeaveBudget = {
-  /** `false` ⇒ le geste est refusé ; l'appelant compose son refus. */
-  readonly allowed: boolean;
-  /** Ce qu'il reste de la fenêtre, en MILLISECONDES (jamais en secondes). */
-  readonly resetInMs: number;
-  /**
-   * Rend le jeton de CE débit — à appeler quand, et seulement quand, rien n'a
-   * été quitté. Idempotent : un second appel ne rendrait pas le débit d'un
-   * autre geste.
-   */
-  rendre(): Promise<void>;
-};
-
-/** Un débit ne se rend qu'UNE fois (même garde que les trois familles aînées). */
-const once = (give: () => Promise<void>): (() => Promise<void>) => {
-  let given: Promise<void> | null = null;
-  return () => (given ??= give());
-};
-
-const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
+export type CallLeaveBudgetLimiter = UndoableBudgetLimiter;
+export type UndoableCallLeaveBudget = UndoableBudget;
 
 /**
  * Dépense le seau d'un verbe de départ d'appel, et rend de quoi le RENDRE si
@@ -132,27 +102,10 @@ export async function spendCallLeaveBudget(input: {
   readonly budget?: RateLimitConfig;
   readonly noopAllowance?: RateLimitConfig;
 }): Promise<UndoableCallLeaveBudget> {
-  const {
-    limiter,
-    actorKey,
-    budget = SOCKET_RATE_LIMITS.CALL_LEAVE,
-    noopAllowance = SOCKET_RATE_LIMITS.CALL_LEAVE_NOOP,
-  } = input;
-
-  const spent = await limiter.spend(actorKey, budget);
-
-  if (!spent.allowed) {
-    return { allowed: false, resetInMs: spent.resetInMs, rendre: NOTHING_TO_GIVE_BACK };
-  }
-
-  return {
-    allowed: true,
-    resetInMs: spent.resetInMs,
-    rendre: once(async () => {
-      const allowance = await limiter.spend(actorKey, noopAllowance);
-      if (!allowance.allowed) return;
-
-      await limiter.giveBack(actorKey, budget, spent);
-    }),
-  };
+  return spendUndoable({
+    limiter: input.limiter,
+    actorKey: input.actorKey,
+    budget: input.budget ?? SOCKET_RATE_LIMITS.CALL_LEAVE,
+    allowance: input.noopAllowance ?? SOCKET_RATE_LIMITS.CALL_LEAVE_NOOP,
+  });
 }
