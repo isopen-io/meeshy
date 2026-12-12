@@ -279,6 +279,7 @@ const scalars = (text: string): number => [...text].length;
 export function catalogueInstantFlow(value: string, widths: readonly number[]): readonly string[] {
   const words = value.trim().split(/\s+/u).filter((word) => word !== '');
   const count = widths.length;
+  if (count === 0) return [];
   if (words.length <= count) return widths.map((_, i) => words[i] ?? '');
   const fill = (from: number, to: number, at: number): number => scalars(words.slice(from, to).join(' ')) / Math.max(widths[at] ?? 1, 1);
   const best = (from: number, at: number): { readonly worst: number; readonly breaks: readonly number[] } => {

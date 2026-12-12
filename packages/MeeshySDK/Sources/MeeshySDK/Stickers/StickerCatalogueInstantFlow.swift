@@ -30,6 +30,7 @@ public struct StickerCatalogueInstantFlow: Decodable, Equatable, Sendable {
     /// mots que de lignes en met un par ligne, depuis la première.
     static func pieces(of value: String, widths: [Double]) -> [String] {
         let words = value.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !widths.isEmpty else { return [] }
         guard words.count > widths.count else {
             return widths.indices.map { words.indices.contains($0) ? words[$0] : "" }
         }

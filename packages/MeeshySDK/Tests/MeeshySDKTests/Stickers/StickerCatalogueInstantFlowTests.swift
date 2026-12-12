@@ -43,4 +43,10 @@ struct StickerCatalogueInstantFlowTests {
         #expect(lines.map { $0.shown(in: [:]) } == ["Touche pas à", "mon frère"])
         #expect(StickerCatalogueInstantFlow.pieces(of: "Bon courage", widths: [60, 60, 60]) == ["Bon", "courage", ""])
     }
+
+    @Test("une répartition sans ligne n'écrit rien, au lieu de lire une largeur absente")
+    func noLines() {
+        #expect(StickerCatalogueInstantFlow.pieces(of: "On se voit ce soir ?", widths: []) == [])
+        #expect(StickerCatalogueInstantFlow(index: 0, widths: []).piece(of: "On se voit ce soir ?") == "")
+    }
 }
