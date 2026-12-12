@@ -4218,7 +4218,33 @@ socket jusqu'au client.
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
 
-## Cycle 127 — 2026-12-12 (en cours)
+## Cycle 127 — 2026-12-12 (troisième collision ; lot basculé sur #23540)
 
-- **Base** : `origin/dev` @ `a7530cdc1`. La PR du cycle 126 (#23567) est fusionnée et #23556 est fermée.
-- **Objectif** : **#23568** (passerelle) : une fin d'appel par REST classée `missed` envoie la notification d'appel manqué, depuis le même site que le socket, sans doublon.
+- **Base** : `origin/dev` @ `a7530cdc1`, puis `dev` @ `f63fa7616` (`59a3357c0`) et `f60d9c6ab` (`97ded3857`) fusionnées dans la branche. Aucun commit de `dev` ne touche `apps/android`. **Branche** : `claude/determined-volta-s0fqae`, PR **#23581** (brouillon dès le squelette).
+- **Collision sur #23568** :
+  - Le lot visé était #23568, une fin REST `missed` qui doit notifier. `lot-libre.mjs` rendait LIBRE à 17:35.
+  - Une autre session l'a livré et fusionné à 17:39 (`98bab23c6`, PR #23582), avec un pont `CallService.setMissedCallNotifier`.
+  - Notre version, qui unifiait les cinq sites socket dans `services/calls/missedCallAfterEnd.ts` (6 témoins, rouge `802bf4fdf` à 3/6), est cédée et n'a pas été poussée. Elle reste dans un `git stash` local qui disparaît avec le conteneur.
+  - L'écart restant (deux producteurs, condition recopiée sur cinq sites socket, +67 lignes dans `CallService.ts` hors budget) est suivi par **#23583**.
+- **Objectif livré** : **#23540** (Android).
+  - `decline()` en Connected et en Reconnecting envoie l'adieu en bande, comme iOS `endCall()`.
+  - `hangUp()` et `decline()` n'envoient plus l'adieu en groupe mesh (avant, `hangUp()` l'envoyait), ni sur un appel terminé ou en sonnerie entrante.
+  - Le site unique est `CallViewModel.sayByeInBand()`. Les raisons de `call:end` de #23503 sont inchangées. `CallViewModel.kt` passe à 1 011 lignes.
+- **Tests** (`android.yml` en dispatch) :
+  - Rouge `c74cf2ded`, run 49005869617 : `1662 tests completed, 3 failed`, les 3 témoins #23540. L'orchestrateur l'a lu dans le journal du job.
+  - Vert `9aef22a1f`, run 49009867495 : success.
+  - Témoins QA `5160b7bfc`, run 49014452120 : success, vérifié.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Deux mutations survivaient : `isActive` retiré, et l'adieu déplacé après le démontage. Elles ont été exécutées (runs 49014454597 et 49014457361) et tuées par les deux témoins ajoutés.
+  - Rétrocompatibilité : en groupe, la passerelle diffuse `call:participant-left`, donc les pairs iOS, web et Android aboutissent au même état sans le `bye`.
+  - Réserves : R1, `dev` non fusionnée, levée par `97ded3857`. R2, « groupe » se lit par la conversation sur iOS et par la preuve d'un tiers sur Android : **#23611**.
+- **Ménage à faire à la main** (le proxy refuse la suppression) : les branches `qa/cycle127-isactive-retire` et `qa/cycle127-adieu-apres-demontage`, qui portent des mutantes.
+- **Leçon** : trois collisions en trois cycles sur la passerelle d'appel, toutes avec la même session parallèle (`exciting-planck-*`), qui livre en moins de 30 minutes. Sur la passerelle, il faut relire `git log origin/dev` sur les fichiers visés **juste avant de déléguer**, puis préférer les lots Android, web ou iOS, que cette session ne prend pas.
+- **Agents** : 3 (APPEL passerelle, cédé ; APPEL Android ; QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de #23581 et vérifier la fusion, puis la fermeture de #23540.
+1. **#23611** (Android : groupe par la conversation), puis #23393 (web), #22400 (Android) et #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
+2. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558 et #23569.
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
