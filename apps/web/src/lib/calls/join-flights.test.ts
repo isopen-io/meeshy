@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createJoinFlights } from './join-flights';
+import { createJoinFlights, REFUS_QUI_PROUVE_LA_FIN } from './join-flights';
 
 const JOINED = { ok: true } as const;
 const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
@@ -220,5 +220,78 @@ describe('le départ dû d’une jointure abandonnée, face au refus de la passe
     const flights = createJoinFlights();
     const ticket = flights.begin('call-7');
     expect(flights.settle(ticket, { ok: false, code: 'INTERNAL' }, null)).toEqual({ kind: 'current', depart: null });
+  });
+});
+
+/**
+ * **LE SENS DANGEREUX DU JEU DE PREUVE** (audit adversarial de #23429).
+ *
+ * Les témoins ci-dessus nomment quatre codes qui ne prouvent rien et trois qui
+ * prouvent. Aucun ne tombait quand on ÉLARGISSAIT le jeu de preuve — mesuré : y
+ * ajouter `MAX_PARTICIPANTS_REACHED`, `NOT_A_PARTICIPANT` et
+ * `CALL_STATE_CONFLICT`, trois codes que `call:join` rend RÉELLEMENT, laissait
+ * 28 verts et 0 rouge. Le seul garde-fou était une liste littérale recopiée de
+ * la production : un témoin qui recopie la constante qu'il juge.
+ *
+ * Celui-ci garde l'autre sens. Il énumère les codes que la passerelle peut
+ * rendre à `call:join` — relevés sur `CallEventsHandler` et `CallService` — et
+ * exige que CHACUN, hors des trois preuves, doive son départ. Élargir le jeu de
+ * preuve le fait tomber, et c'est le but : l'élargissement rouvre le fantôme, il
+ * ne se fait pas sans instruire le code qu'on déplace.
+ */
+const CODES_DE_LA_PASSERELLE = [
+  'NOT_AUTHENTICATED',
+  'PERMISSION_DENIED',
+  'RATE_LIMIT_EXCEEDED',
+  'VALIDATION_ERROR',
+  'NOT_A_PARTICIPANT',
+  'MAX_PARTICIPANTS_REACHED',
+  'CALL_STATE_CONFLICT',
+  'Participant not found after joining',
+  'NO_ACK',
+  'UNKNOWN',
+] as const;
+
+describe('élargir le jeu de preuve rouvre le fantôme — le sens dangereux est gardé', () => {
+  for (const code of CODES_DE_LA_PASSERELLE)
+    test(`« ${code} » n'est PAS une preuve : le départ dû part`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7');
+      flights.abandon('call:end');
+      expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+    });
+
+  test('le jeu de preuve compte EXACTEMENT trois codes — en ajouter un se décide, ne se glisse pas', () => {
+    expect([...REFUS_QUI_PROUVE_LA_FIN].sort()).toEqual(['CALL_ENDED', 'CALL_NOT_ACTIVE', 'CALL_NOT_FOUND']);
+  });
+});
+
+/**
+ * **`forget()` NE JETTE PAS UNE DETTE DÉJÀ INSCRITE** (audit adversarial).
+ *
+ * Elle ne remet que `current` à `null` ; `dues` et `pending` survivent. C'est ce
+ * qui rend `resetToIdle` sûr — le moteur l'appelle au démarrage de l'appel
+ * SUIVANT, et la dette du précédent doit encore partir à l'arrivée de son accusé
+ * tardif. Aucun témoin ne le disait : une mutation qui faisait aussi vider
+ * `dues` passait au VERT, et #23443 revenait en silence.
+ */
+describe('la dette survit à la remise à zéro du moteur', () => {
+  test('une dette inscrite par abandon part encore après un forget()', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    expect(flights.abandon('call:end')).toBe(true);
+
+    flights.forget();
+
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
+  test('un forget() sur une jointure SANS dette ne lui en crée pas', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+
+    flights.forget();
+
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
 });

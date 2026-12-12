@@ -60,7 +60,20 @@ const SANS_PREUVE: readonly Fin[] = [
   },
 ];
 
-/** Les fins servies qui PROUVENT que la passerelle a déjà fermé la participation. */
+/**
+ * **LES FINS SERVIES QUI SEMBLENT PROUVER LA FERMETURE — ET QUI NE LA PROUVENT PAS**
+ * (audit adversarial du premier jet de ce lot).
+ *
+ * Le premier jet exemptait ces deux-là de la dette, au motif que la passerelle y a déjà
+ * fermé la participation. **C'est faux dès qu'une jointure est en vol** : on ne ferme
+ * pas une ligne qui n'existe pas encore, et c'est la jointure qui la crée ensuite. Sur
+ * `reason: 'removed'`, un exclu rejoignait la room et était diffusé `participant-joined`
+ * à tous les pairs, sans que rien ne l'en sorte pour le reste de l'appel.
+ *
+ * La preuve n'est donc jamais dans l'ÉVÉNEMENT, elle est dans l'ACCUSÉ de cette
+ * jointure : un accusé positif dit « admise, il y a une ligne » ; `CALL_ENDED` dit
+ * « rien à quitter ». Les deux témoins ci-dessous mesurent exactement cela.
+ */
 const AVEC_PREUVE: readonly Fin[] = [
   {
     nom: 'l’appel terminé par la passerelle (call:ended)',
@@ -113,11 +126,22 @@ for (const fin of SANS_PREUVE)
 
 for (const fin of AVEC_PREUVE)
   describe(`fin servie pendant l’accusé de call:join — ${fin.nom}`, () => {
-    test('la passerelle a déjà fermé la participation : aucun départ, même sur un accusé positif', async () => {
+    test('un accusé POSITIF prouve une participation CRÉÉE : elle est quittée, une fois', async () => {
       const { h, ack, running } = await jointureEnVol();
 
       fin.servir(h);
       ack.resolve(JOINED);
+      await running;
+
+      expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: CALL_ID }]]);
+      expect(h.heartbeats()).toBe(0);
+    });
+
+    test('un accusé « CALL_ENDED » prouve qu’il n’y a rien à quitter : aucun départ', async () => {
+      const { h, ack, running } = await jointureEnVol();
+
+      fin.servir(h);
+      ack.resolve({ success: false, error: { code: 'CALL_ENDED', endReason: 'completed' } });
       await running;
 
       expect(departures(h.requested)).toHaveLength(0);
