@@ -212,7 +212,7 @@ class CallViewModel @Inject constructor(
         override val elapsedSeconds: Long get() = this@CallViewModel.elapsedSeconds
         override fun dispatch(event: CallEvent) = this@CallViewModel.dispatch(event)
         override fun endMedia() = releaseMedia()
-        override fun endOnWire(reason: String?) = this@CallViewModel.endOnWire(reason)
+        override fun endOnWire(reason: String?) = this@CallViewModel.emitIfIdentified { signalManager.emitEnd(it, reason) }
         override fun cancelSessionJobs() = this@CallViewModel.cancelSessionJobs()
         override fun restartMediaIce() = coordinator.retryIceRestart()
         override fun publish() = this@CallViewModel.publish()
