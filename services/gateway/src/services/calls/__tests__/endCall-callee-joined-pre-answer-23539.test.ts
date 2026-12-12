@@ -50,7 +50,7 @@ const connectingCall = (): Session => ({
   ]
 });
 
-const fakePrisma = (initial: Session) => {
+const fakePrisma = (initial: Session, conversationType: 'direct' | 'group' = 'direct') => {
   const state = { session: initial };
   const tx = {
     callParticipant: {
@@ -86,7 +86,7 @@ const fakePrisma = (initial: Session) => {
       }))
     },
     conversation: {
-      findUnique: jest.fn(async () => ({ type: 'direct' })),
+      findUnique: jest.fn(async () => ({ type: conversationType })),
       updateMany: jest.fn(async () => ({ count: 1 }))
     },
     $transaction: jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx))
@@ -111,6 +111,22 @@ describe('endCall d’un appelé joint avant la réponse SDP (#23539)', () => {
     const { prisma, state } = fakePrisma(connectingCall());
 
     await serviceOver(prisma).endCall('call-23539', 'user-caller', 'part-caller');
+
+    expect(state.session.status).toBe(CallStatus.missed);
+    expect(state.session.endReason).toBe(CallEndReason.missed);
+  });
+
+  it('garde « manqué » sur un appel de GROUPE quand l’appelé joint raccroche en dernier, l’initiateur déjà parti', async () => {
+    const call = connectingCall();
+    const initiatorLeft: Session = {
+      ...call,
+      participants: call.participants.map((row) =>
+        row.participantId === 'part-caller' ? { ...row, leftAt: new Date(Date.now() - 5_000) } : row
+      )
+    };
+    const { prisma, state } = fakePrisma(initiatorLeft, 'group');
+
+    await serviceOver(prisma).endCall('call-23539', 'user-callee', 'part-callee');
 
     expect(state.session.status).toBe(CallStatus.missed);
     expect(state.session.endReason).toBe(CallEndReason.missed);

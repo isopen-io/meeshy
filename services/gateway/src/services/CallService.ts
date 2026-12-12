@@ -2209,7 +2209,8 @@ export class CallService {
       answeredAt: call.answeredAt,
       reporterParticipantId: participantId,
       participants: call.participants,
-      preJoinDecline: options?.preJoinDecline === true
+      preJoinDecline: options?.preJoinDecline === true,
+      isDirectCall
     });
 
     // Version-guarded: a plain read-modify-write here raced with any other

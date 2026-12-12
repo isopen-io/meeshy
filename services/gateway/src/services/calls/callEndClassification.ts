@@ -13,7 +13,8 @@
  *   déclenchait une notification « appel manqué » pour un appel REFUSÉ.
  * - #23539 : un appelé qui a REJOINT (ligne active, hors `preJoinDecline`) et
  *   raccroche sans raison avant la réponse refuse l'appel — comme Android et
- *   les boutons Refuser.
+ *   les boutons Refuser. Appel DIRECT seulement : en groupe, le dernier qui
+ *   raccroche ne refuse pas pour les invités jamais joints, qui l'ont manqué.
  */
 
 import { CallEndReason, CallStatus, ParticipantRole } from '@meeshy/shared/prisma/client';
@@ -30,6 +31,7 @@ export type CallEndClassificationInput = {
   readonly reporterParticipantId: string;
   readonly participants: ReadonlyArray<CallEndParticipantRow>;
   readonly preJoinDecline: boolean;
+  readonly isDirectCall: boolean;
 };
 
 export type CallEndClassification = {
@@ -43,6 +45,7 @@ const reporterIsInitiator = (input: CallEndClassificationInput): boolean => {
 };
 
 const reporterIsJoinedCallee = (input: CallEndClassificationInput): boolean =>
+  input.isDirectCall &&
   !input.preJoinDecline &&
   !reporterIsInitiator(input) &&
   input.participants.some((p) => p.participantId === input.reporterParticipantId && !p.leftAt);

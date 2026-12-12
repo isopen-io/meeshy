@@ -24,6 +24,7 @@ const classify = (overrides: Overrides) =>
     reporterParticipantId: 'part-callee',
     participants: participants(),
     preJoinDecline: false,
+    isDirectCall: true,
     ...overrides
   });
 
@@ -82,5 +83,15 @@ describe('classifyCallEnd (#23539)', () => {
       row.participantId === 'part-callee' ? { ...row, leftAt: new Date() } : row
     );
     expect(classify({ participants: left })).toEqual({ status: CallStatus.missed, endReason: CallEndReason.missed });
+  });
+
+  it('garde « manqué » sur un appel de GROUPE où l’appelé joint raccroche en dernier sans raison', () => {
+    const initiatorLeft = participants().map((row) =>
+      row.participantId === 'part-caller' ? { ...row, leftAt: new Date() } : row
+    );
+    expect(classify({ isDirectCall: false, participants: initiatorLeft })).toEqual({
+      status: CallStatus.missed,
+      endReason: CallEndReason.missed
+    });
   });
 });
