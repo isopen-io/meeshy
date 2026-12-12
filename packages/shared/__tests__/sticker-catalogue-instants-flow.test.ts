@@ -64,6 +64,11 @@ describe('« Ton texte » se répartit sur les lignes de son contenant, comme le
   it('les espaces en trop ne comptent pas', () => {
     expect(written('  Bonne   nuit  ')).toEqual(['Bonne', 'nuit']);
   });
+
+  it('une répartition sans ligne n’écrit rien, au lieu de chercher sans fin une coupe', () => {
+    expect(catalogueInstantFlow('On se voit ce soir ?', [])).toEqual([]);
+    expect(catalogueInstantLineText(line({ text: 'x', flow: { index: 0, widths: [] } }), { 'ligne.1': 'On se voit ce soir ?' })).toBe('');
+  });
 });
 
 describe('le miroir Swift répartit le texte par la même règle', () => {
