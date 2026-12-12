@@ -138,7 +138,15 @@ cycle 255, et elle ne se mesure pas sur les fichiers touchés mais sur la suite 
 | passe | fichiers | témoins | verdict |
 |---|---|---|---|
 | après les 36 réparations | 3 209 | 40 538 | **40 536 pass, 2 fail** |
-| sur l'arbre final (les 2 corrigés) | — | — | *voir ci-dessous* |
+| sur l'arbre FUSIONNÉ avec `dev` (6e76a975) | — | — | *renseigné au commentaire de livraison* |
+
+La seconde passe a été relancée une fois : `dev` a avancé de sept commits
+(#23368, « Notifications de ses nouveautés » sur la fiche d'une personne) **pendant** la
+première, et ce lot touche `apps/web/src/routes` — là où vivent certains des 36 fichiers
+équipés. Une mesure prise sur un arbre que `dev` a dépassé ne dit rien de l'arbre qui
+fusionnera (§ « Local Test Parity », les deux sens du tableau des artefacts périmés). La
+fusion est sans conflit, et **le cliquet est vert sur l'arbre fusionné** : le fichier de
+témoins neuf de #23368 ne laisse écrit aucun singleton.
 
 **Aucun voisin cassé par les 36 réparations.** Les deux rouges étaient tous les deux à
 moi, et tous les deux instructifs :
