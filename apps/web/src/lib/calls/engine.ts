@@ -295,7 +295,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const resetToIdle = (): void => {
-    joinFlights.clear();
+    joinFlights.forget();
     endedTimer = clear(endedTimer);
     stopTimers();
     teardownMedia();
@@ -304,11 +304,32 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant. */
+  /**
+   * Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant.
+   *
+   * **ET LA JOINTURE ENCORE EN VOL GARDE SA DETTE, QUELLE QUE SOIT LA FIN** (#23443).
+   * `clear()` l'oubliait INCONDITIONNELLEMENT : à l'arrivée de son accusé, `settle` la
+   * classait `abandoned` sans dette, aucun `call:end` ne partait, et une participation
+   * admise restait — les autres la voient, et aucun ramasse-miettes du dépôt ne balaie
+   * par PARTICIPANT.
+   *
+   * `abandon` est posé ici SANS exception, et l'audit adversarial du premier jet a montré
+   * pourquoi. Ce jet exemptait `call:ended` et `call:force-leave`, au motif que la
+   * passerelle y a déjà fermé la participation : **c'est faux dès qu'une jointure est en
+   * vol** — on ne ferme pas une ligne qui n'existe pas encore, et la jointure la crée
+   * ensuite. Sur `reason: 'removed'`, un exclu rejoignait la room, était diffusé
+   * `participant-joined` à tous les pairs, et rien ne l'en sortait pour le reste de
+   * l'appel. L'exemption était en prime REDONDANTE : sur un appel réellement terminal,
+   * l'accusé de la jointure est `CALL_ENDED`, que `admitted` refuse déjà.
+   *
+   * Un raccroché local est déjà passé par `leaveServer`, dont la dette (parfois
+   * `call:leave` en groupe) n'est pas écrasée — `abandon` ne rend `true` qu'avec une
+   * jointure COURANTE.
+   */
   const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
-    joinFlights.clear();
+    joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
     if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
@@ -868,7 +889,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       }
       case SERVER_EVENTS.CALL_FORCE_LEAVE: {
         const forced = decodeForceLeave(payload);
-        if (forced !== null && read()?.callId === forced.callId) finish(forced.removed ? 'removed' : 'remote');
+        if (forced === null || read()?.callId !== forced.callId) return;
+        finish(forced.removed ? 'removed' : 'remote');
         return;
       }
       case SERVER_EVENTS.CALL_ERROR: {
