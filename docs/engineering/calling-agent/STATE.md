@@ -4131,3 +4131,8 @@ socket jusqu'au client.
 1. **#23503** puis **#23502** (Android, petits, même fichier de témoins `CallViewModelLateJoinWatchdogTest`).
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 124 — 2026-12-12
+
+- **Base** : `origin/dev` @ `d8218f707`. La PR du cycle 123 est fusionnée et #23413 est fermée.
+- **Branche** : `claude/determined-volta-d3ifxk`. **Objectif** : **#23503** puis **#23502** (Android, `apps/android/feature/calls/`). Lot en cours.
