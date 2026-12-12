@@ -244,7 +244,7 @@ class CallViewModelLateJoinWatchdogTest {
     fun `an outgoing ring that expires while the socket is down ends the call once the socket returns`() {
         coEvery { signalManager.emitInitiate(any(), any()) } returns CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
         val reconciler = CallEndReconciler(signalManager)
-        val vm = vm(endReconciler = reconciler, ringGuard = CallRingGuardController(signalManager))
+        val vm = vm(endReconciler = reconciler, ringGuard = CallRingGuardController())
         vm.start(CallConfig(peerId = "ada", peerName = "Ada", isVideo = false, isOutgoing = true, conversationId = "conv-1"))
         assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
         every { signalManager.isSocketConnected } returns false

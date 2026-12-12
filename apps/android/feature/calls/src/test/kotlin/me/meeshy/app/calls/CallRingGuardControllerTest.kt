@@ -38,7 +38,7 @@ class CallRingGuardControllerTest {
         override fun publish() = Unit
     }
 
-    private fun armed(host: Host) = CallRingGuardController(signals).also {
+    private fun armed(host: Host) = CallRingGuardController().also {
         it.attach(host)
         it.onTransition(host.callState)
     }
