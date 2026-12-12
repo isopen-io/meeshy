@@ -4248,3 +4248,7 @@ socket jusqu'au client.
 1. **#23611** (Android : groupe par la conversation), puis #23393 (web), #22400 (Android) et #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
 2. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558 et #23569.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 128 — 2026-12-12 (en cours : #23611)
+
+- **Base** : `origin/dev` @ `02593b7dd`. **Branche** : `claude/determined-volta-8mlova`. Lot : **#23611** (Android : l'adieu en bande se tait dès que la conversation est connue de groupe, comme iOS).
