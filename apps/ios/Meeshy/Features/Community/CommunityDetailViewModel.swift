@@ -12,6 +12,12 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         didSet { conversationTitles = communityConversationTitles(conversations, readerId: currentUserId()) }
     }
     @Published private(set) var conversationTitles: [String: String] = [:]
+    /// La passerelle sert les conversations par pages (#23601) : il en reste.
+    @Published private(set) var hasMoreConversations = false
+    @Published private(set) var isLoadingMoreConversations = false
+    /// La page suivante a échoué : rien ne repart seul (aucune boucle hors
+    /// ligne), « Réessayer » la redemande.
+    @Published private(set) var conversationsPageFailed = false
     @Published var isMember = false
     @Published var isCreator = false
     @Published var isAdmin = false
@@ -50,6 +56,11 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     private var liveDecisions: AnyCancellable?
     private let now: @MainActor () -> Date
     private let memberLane = OrderedEventLane()
+    static let conversationsPageSize = 20
+    private var conversationsOffset = 0
+    /// Change à chaque première page ou oubli : une page suivante partie avant
+    /// ne s'ajoute pas à une liste relue depuis.
+    private var conversationsGeneration = 0
 
     /// `communityUpdates` : `community:updated` (#18439) réécrit l'identité
     /// affichée — nom, description, avatar, bannière, confidentialité,
@@ -112,7 +123,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     func applyDisappearance(of disappearedId: String) async {
         guard disappearedId == communityId else { return }
         community = nil
-        conversations = []
+        forgetConversations()
         isCreator = false
         adopt(role: nil)
         joinRequestPending = false
@@ -141,7 +152,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         adopt(role: change.role)
         switch (wasMember, isMember) {
         case (true, false):
-            conversations = []
+            forgetConversations()
             await forgetCachedPosts()
             await myCommunities.remove(communityId)
             await loadServed()
@@ -171,13 +182,64 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
             loadFailure = nil
 
             if isMember {
-                conversations = try await service.getConversations(communityId: communityId)
+                let firstPage = try await service.getConversations(
+                    communityId: communityId, offset: 0, limit: Self.conversationsPageSize
+                )
+                adoptFirstConversationsPage(firstPage)
+            } else {
+                hasMoreConversations = false
             }
             return apiCommunity
         } catch {
             loadFailure = Self.loadFailure(for: error)
             return nil
         }
+    }
+
+    private func adoptFirstConversationsPage(_ page: OffsetPaginatedAPIResponse<[APIConversation]>) {
+        conversationsGeneration += 1
+        conversations = page.data
+        conversationsOffset = page.data.count
+        hasMoreConversations = !page.data.isEmpty && page.pagination?.hasMore == true
+        conversationsPageFailed = false
+    }
+
+    private func forgetConversations() {
+        conversationsGeneration += 1
+        conversations = []
+        conversationsOffset = 0
+        hasMoreConversations = false
+        conversationsPageFailed = false
+    }
+
+    /// La page suivante, demandée en arrivant au bout de la liste (#23601).
+    /// Une page à la fois ; une conversation déjà lue ne se double pas ; une
+    /// page vide clôt la liste.
+    func loadMoreConversations() async {
+        guard isMember, hasMoreConversations, !isLoadingMoreConversations, !conversationsPageFailed else { return }
+        let generation = conversationsGeneration
+        let offset = conversationsOffset
+        isLoadingMoreConversations = true
+        defer { isLoadingMoreConversations = false }
+        do {
+            let page = try await service.getConversations(
+                communityId: communityId, offset: offset, limit: Self.conversationsPageSize
+            )
+            guard generation == conversationsGeneration else { return }
+            let known = Set(conversations.map(\.id))
+            conversations += page.data.filter { !known.contains($0.id) }
+            conversationsOffset = offset + page.data.count
+            hasMoreConversations = !page.data.isEmpty && page.pagination?.hasMore == true
+        } catch {
+            guard generation == conversationsGeneration else { return }
+            conversationsPageFailed = true
+        }
+    }
+
+    func retryMoreConversations() async {
+        guard conversationsPageFailed else { return }
+        conversationsPageFailed = false
+        await loadMoreConversations()
     }
 
     /// #7816 — la cause d'un échec se lit par la loi unique de l'app
