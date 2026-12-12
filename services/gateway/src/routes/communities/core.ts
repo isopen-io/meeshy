@@ -36,6 +36,7 @@ import { communityMemberAnnouncerFrom } from '../../services/community-member-br
 import { newMemberRefusal } from '../../services/conversations/newMemberAdmission';
 import { spendCommunitySalonAdmission } from '../../services/conversations/communitySalonAdmissionBudget';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { COMMUNITY_CREATION_RATE, COMMUNITY_IDENTIFIER_PROBE_RATE, communityIdentifierRateLimit } from './identifier-rate-limit';
 
 const logger = enhancedLogger.child({ module: 'CommunitiesCoreRoutes' });
 
@@ -53,6 +54,7 @@ export async function registerCoreRoutes(
   // Route pour verifier la disponibilite d'un identifiant de communaute
   fastify.get('/communities/check-identifier/:identifier', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: communityIdentifierRateLimit('identifier-probe', COMMUNITY_IDENTIFIER_PROBE_RATE, 'ferme') },
     schema: {
       description: 'Check if a community identifier is available for use. Returns whether the identifier is already taken by another community.',
       tags: ['communities'],
@@ -85,6 +87,10 @@ export async function registerCoreRoutes(
         },
         401: {
           description: 'User not authenticated',
+          ...errorResponseSchema
+        },
+        429: {
+          description: 'Too many identifier checks for this account (RATE_LIMIT_EXCEEDED) — #23541',
           ...errorResponseSchema
         },
         500: {
@@ -336,6 +342,7 @@ export async function registerCoreRoutes(
   // Route pour creer une nouvelle communaute
   fastify.post('/communities', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: communityIdentifierRateLimit('create', COMMUNITY_CREATION_RATE, 'ouvert') },
     schema: {
       description: 'Create a new community. The authenticated user becomes the creator and is automatically added as an admin member. The identifier is auto-generated from the name with a "mshy_" prefix unless a custom identifier is provided.',
       tags: ['communities'],
@@ -360,6 +367,10 @@ export async function registerCoreRoutes(
         },
         409: {
           description: 'Community identifier already exists',
+          ...errorResponseSchema
+        },
+        429: {
+          description: 'Too many community creations for this account (RATE_LIMIT_EXCEEDED) — #23541',
           ...errorResponseSchema
         },
         500: {
