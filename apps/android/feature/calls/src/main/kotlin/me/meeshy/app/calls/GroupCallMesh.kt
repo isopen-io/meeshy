@@ -106,6 +106,8 @@ internal class GroupCallMesh(
 
     val isGroup: Boolean get() = isGroupCall
 
+    val isKnownGroupConversation: Boolean get() = isGroupCall
+
     /** L'appel ouvre sa connexion : le maillage se lie à lui (et oublie le précédent). */
     fun bind(
         scope: CoroutineScope,
