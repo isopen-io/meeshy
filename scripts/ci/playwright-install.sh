@@ -96,15 +96,54 @@ fi
 
 # ÉTAGE 3 — le verdict. Un téléchargement qui rend 0 ne prouve pas qu'un
 # navigateur DÉMARRE ; les gardes ont besoin du second.
+#
+# MAIS UNE SONDE QUI NE PEUT PAS TOURNER N'EST PAS UNE PREUVE D'ÉCHEC.
+#
+# La première écriture de cet étage faisait `require('playwright')` et traitait
+# l'absence du module comme un navigateur cassé. Sous le layout ISOLÉ de bun,
+# `playwright` est une dépendance TRANSITIVE d'`@playwright/test` : il n'est pas
+# résoluble depuis la racine du dépôt. Les quatre tranches de gardes navigateur
+# de `dev` sont devenues rouges pour cette seule raison — alors que les étages 1
+# et 2 avaient réussi et que le navigateur était bien téléchargé —, et le
+# message d'erreur accusait « une dépendance système manque ».
+#
+# > C'est exactement le défaut que cet étage existe pour fermer, commis par
+# > l'étage lui-même : **rendre un verdict sur ce qu'on n'a pas mesuré.** Une
+# > sonde qui ne trouve pas son module n'a rien appris du navigateur ; elle le
+# > DIT et se saute, au lieu de conclure.
+#
+# Deux noms sont essayés, parce que les deux appelants n'ont pas le même
+# paquet : `playwright` (le job à version épinglée l'installe directement) puis
+# `@playwright/test` (dépendance DIRECTE de la racine, qui réexporte `chromium`).
 for navigateur in "$@"; do
-  if ! node -e "
+  sonde=$(node -e "
+const noms = ['playwright', '@playwright/test'];
 const nom = process.argv[1];
-require('playwright')[nom]
+let moteur = null;
+for (const candidat of noms) {
+  try {
+    const mod = require(candidat);
+    if (typeof mod?.[nom]?.launch === 'function') { moteur = mod[nom]; break; }
+  } catch {}
+}
+if (moteur === null) { console.log('INDISPONIBLE'); process.exit(0); }
+moteur
   .launch({ args: ['--no-sandbox'] })
-  .then(async (b) => { const v = b.version(); await b.close(); console.log('navigateur joignable : ' + nom + ' ' + v); })
-  .catch((e) => { console.error(String(e).split('\n')[0]); process.exit(1); });
-" "$navigateur"; then
-    echo "::error::$navigateur est installé mais ne DÉMARRE pas — une dépendance système manque. Les gardes de ce job sauteront plutôt que de rendre un verdict sur un invariant non mesuré (#23498)."
-    exit 1
-  fi
+  .then(async (b) => { const v = b.version(); await b.close(); console.log('OK ' + v); })
+  .catch((e) => { console.log('ECHEC ' + String(e).split('\\n')[0]); });
+" "$navigateur" 2>&1) || sonde="INDISPONIBLE"
+
+  case "$sonde" in
+    OK*)
+      echo "navigateur joignable : $navigateur ${sonde#OK }"
+      ;;
+    INDISPONIBLE*)
+      echo "::warning::impossible de SONDER $navigateur — ni \`playwright\` ni \`@playwright/test\` n'est résoluble depuis $(pwd). Le binaire est installé (étage 2 vert) ; la sonde de démarrage est SAUTÉE plutôt que de rendre un verdict sur ce qu'elle n'a pas mesuré (#23498)."
+      ;;
+    *)
+      echo "::error::$navigateur est installé mais ne DÉMARRE pas : ${sonde#ECHEC }"
+      echo "::error::Les gardes de ce job sauteront plutôt que de rendre un verdict sur un invariant non mesuré (#23498)."
+      exit 1
+      ;;
+  esac
 done
