@@ -41,6 +41,8 @@ jest.mock('../../../../routes/conversations/link-admission-claim', () => ({
   LINK_EXHAUSTED_RACE: { granted: false, status: 409, code: 'LINK_EXHAUSTED', message: 'épuisé' },
 }));
 jest.mock('../../../../services/conversations/joinSystemMessage', () => ({ postJoinSystemMessage: async () => undefined }));
+jest.mock('../../../../routes/conversations/utils/rejoin-restored-membership', () => ({ rejoinRestoredMembership: async () => undefined }));
+jest.mock('../../../../utils/socket-broadcast', () => ({ broadcastToUser: () => undefined }));
 jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
   CerclesAchievements: jest.fn().mockImplementation(() => ({ recordEvent: async () => undefined })),
 }));
@@ -49,6 +51,7 @@ import { leverBannissementDeParticipant } from '../../../../routes/conversations
 import { admitConversationMember } from '../../../../services/conversations/memberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../../../services/conversations/endToEndReturnTalkieCut';
 import { joinAsRegistered } from '../../../../routes/conversations/link-admission-registered';
+import { restoreConversationForMe } from '../../../../routes/conversations/restore-for-me';
 
 const SRC = join(__dirname, '..', '..', '..', '..');
 const FIL_X = '507f1f77bcf86cd799439033';
@@ -172,7 +175,30 @@ describe('#23572 — deux rentrées simultanées de la paire dans deux tête-à-
     await cutClearTalkieOnEndToEndReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB, sealedBefore: avantX });
     await cutClearTalkieOnEndToEndReturn(prisma as never, { conversationId: FIL_Y, conversation: INCONNU, returningUserId: ALICE, sealedBefore: avantY });
 
-    expect(pairesCoupees().length).toBeGreaterThanOrEqual(1);
+    expect(pairesCoupees()).toEqual([PAIRE, PAIRE]);
+  });
+
+  it('(audit, M1) quatre rentrées croisées — Alice et Bob, chacun dans X et dans Y, tous partis avant : chaque fil coupe', async () => {
+    const lignes = [
+      ligne('x-alice', FIL_X, ALICE, false), ligne('x-bob', FIL_X, BOB, false),
+      ligne('y-alice', FIL_Y, ALICE, false), ligne('y-bob', FIL_Y, BOB, false),
+    ];
+    const prisma = monde(lignes);
+    const rentrees = [
+      { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: ALICE, ligne: 'x-alice' },
+      { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB, ligne: 'x-bob' },
+      { conversationId: FIL_Y, conversation: INCONNU, returningUserId: ALICE, ligne: 'y-alice' },
+      { conversationId: FIL_Y, conversation: INCONNU, returningUserId: BOB, ligne: 'y-bob' },
+    ];
+
+    const captures = [];
+    for (const rentree of rentrees) captures.push(await pairsSealedBeforeReturn(prisma as never, rentree));
+    rentrees.forEach((rentree) => rallumer(lignes, rentree.ligne));
+    for (const [index, rentree] of rentrees.entries()) {
+      await cutClearTalkieOnEndToEndReturn(prisma as never, { ...rentree, sealedBefore: captures[index] });
+    }
+
+    expect(pairesCoupees()).toEqual([PAIRE, PAIRE, PAIRE, PAIRE]);
   });
 });
 
@@ -189,6 +215,22 @@ describe('#23572 — la voix scellée d’une paire DÉJÀ chiffrée avant la re
     await cutClearTalkieOnEndToEndReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB, sealedBefore: avant });
 
     expect(cutCalls).toHaveLength(0);
+  });
+
+  it('(audit, B1) la paire était chiffrée par Y à la capture, puis Alice quitte Y avant l’écriture de X : la coupure part', async () => {
+    const lignes = [
+      ligne('x-alice', FIL_X, ALICE, true), ligne('x-bob', FIL_X, BOB, false),
+      ligne('y-alice', FIL_Y, ALICE, true), ligne('y-bob', FIL_Y, BOB, true),
+    ];
+    const prisma = monde(lignes);
+
+    const avant = await pairsSealedBeforeReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB });
+    Object.assign(lignes.find((candidate) => candidate.id === 'y-alice')!, { isActive: false });
+    rallumer(lignes, 'x-bob');
+    await cutClearTalkieOnEndToEndReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB, sealedBefore: avant });
+
+    expect(avant?.sealedPeers.has(ALICE)).toBe(true);
+    expect(pairesCoupees()).toEqual([PAIRE]);
   });
 
   it('un membre que la capture n’a pas jugé (entré entre-temps) se juge sur l’état d’après, comme avant', async () => {
@@ -213,11 +255,21 @@ describe('#23572 — la voix scellée d’une paire DÉJÀ chiffrée avant la re
     expect(prisma.participant.findMany).not.toHaveBeenCalled();
   });
 
-  it('une capture qui échoue rend la main à l’état d’après sans faire échouer la rentrée', async () => {
-    const prisma = monde([ligne('x-alice', FIL_X, ALICE, true), ligne('x-bob', FIL_X, BOB, false)]);
+  it('(audit, m1) une capture qui échoue ne fait pas échouer la rentrée et vaut « rien n’était chiffré » : la coupure part', async () => {
+    const lignes = [
+      ligne('x-alice', FIL_X, ALICE, true), ligne('x-bob', FIL_X, BOB, false),
+      ligne('y-alice', FIL_Y, ALICE, true), ligne('y-bob', FIL_Y, BOB, false),
+    ];
+    const prisma = monde(lignes);
     prisma.participant.findMany.mockRejectedValueOnce(new Error('panne') as never);
 
-    await expect(pairsSealedBeforeReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB })).resolves.toBeUndefined();
+    const avant = await pairsSealedBeforeReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB });
+    rallumer(lignes, 'x-bob');
+    rallumer(lignes, 'y-bob');
+    await cutClearTalkieOnEndToEndReturn(prisma as never, { conversationId: FIL_X, conversation: CHIFFRE, returningUserId: BOB, sealedBefore: avant });
+
+    expect(avant?.judgedPeers).toBe('all');
+    expect(pairesCoupees()).toEqual([PAIRE]);
   });
 });
 
@@ -291,6 +343,37 @@ describe('#23572 — chaque porte capture la paire avant son écriture', () => {
     );
 
     expect(outcome.kind).toBe('joined');
+    expect(pairesCoupees()).toEqual([PAIRE]);
+  });
+
+  it('restaurer pour moi pendant que la paire rentre dans son autre fil : la coupure part', async () => {
+    const lignes = [
+      ligne('p-alice', FIL_X, ALICE, true),
+      ligne('p-bob', FIL_X, BOB, false, { deletedForMe: new Date('2026-11-20T00:00:00.000Z') }),
+      ligne('y-alice', FIL_Y, ALICE, true), ligne('y-bob', FIL_Y, BOB, false),
+    ];
+    const prisma = { ...mondeAvecRentreeConcurrente(lignes, 'y-bob'), community: { findFirst: async () => null } };
+    const conversation = { id: FIL_X, isActive: true, communityId: null, ...CHIFFRE, encryptionEnabledAt: new Date('2026-11-10T00:00:00.000Z') };
+    prisma.participant.findFirst.mockImplementation(async ({ where }: { where: Ligne }) => {
+      const trouvee = lignes.find((candidate) => egalites(candidate, where));
+      return trouvee ? { ...trouvee, conversation } : null;
+    });
+    const sent: { code?: number } = {};
+    const reply: Record<string, unknown> = {};
+    Object.assign(reply, {
+      code: (code: number) => { sent.code = code; return reply; },
+      status: (code: number) => { sent.code = code; return reply; },
+      header: () => reply,
+      send: () => reply,
+    });
+
+    await restoreConversationForMe(
+      { fastify: {} as never, prisma: prisma as never },
+      { params: { conversationId: FIL_X }, authContext: { userId: BOB, isAnonymous: false } } as never,
+      reply as never,
+    );
+
+    expect(sent.code ?? 200).toBe(200);
     expect(pairesCoupees()).toEqual([PAIRE]);
   });
 
