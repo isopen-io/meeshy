@@ -1,8 +1,8 @@
-# Une garde qui ne NOMME pas un champ ne prouve pas qu'elle l'IGNORE
+## Une garde qui ne NOMME pas un champ ne prouve pas qu'elle l'IGNORE (2026-12-12, #23406, #23468)
 
 *2026-12-12, cycle 247, en livrant #23406.*
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 #23406 devait décider si un avis de capture **scellé** (écrit, puis rendu
 invisible parce que la conversation est devenue obsolète, #14643) rend son
@@ -32,7 +32,7 @@ L'état `sealed` n'est atteignable que par la COURSE que #14643 décrit, et pers
 ne peut boucler dessus : chaque passage coûte la destruction irréversible d'une
 conversation, et la suivante est refusée à l'entrée.
 
-## La leçon
+### La leçon
 
 > **Un champ absent d'une clause ne dit rien de ce que la clause laisse passer.**
 > Ce qui décide, c'est l'ensemble des ÉTATS que la base peut porter — et donc
@@ -59,7 +59,7 @@ Le symptôme est le même — *une porte déclarée ouverte qui tient* — et c'
 précisément ce qui le rend coûteux : les deux font partir le lot suivant réparer
 ce qui n'est pas cassé.
 
-## Le coût, et ce qui l'a limité
+### Le coût, et ce qui l'a limité
 
 Le **verdict** était juste, donc le code livré est le bon. Ce qui était faux est
 la **justification**, aux quatre endroits où je l'avais écrite — et une
@@ -75,14 +75,14 @@ lectures », j'ai dû ouvrir l'écrivain. **Instruire un suivi est une relecture
 lot qui l'a produit** — et le moment le moins cher pour le faire est avant que sa
 PR ne fusionne.
 
-## La vraie raison, celle qui tient
+### La vraie raison, celle qui tient
 
 Le jeton reste payé **parce que l'écriture A EU LIEU**. `givenBackOnFailure`
 (#20795) rend un débit dont l'écriture n'a PAS eu lieu ; c'est le seul
 discriminant de la doctrine, et il suffit. Il n'y avait aucune surface d'abus à
 arbitrer — ni dans un sens ni dans l'autre.
 
-## Règle pour la suite
+### Règle pour la suite
 
 Avant d'écrire d'une garde qu'elle « ne lit pas X », donc qu'un état passe :
 
