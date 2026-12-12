@@ -108,6 +108,8 @@ const otherDirectOf = async (
   const others = await prisma.conversation.findMany({
     where: { id: { not: params.conversationId }, AND: [...bothActive(params.pair), regime] },
     select: { id: true },
+    orderBy: { lastMessageAt: 'desc' },
+    take: 1,
   } as never) as ReadonlyArray<{ readonly id: string }>;
   return others[0]?.id ?? null;
 };

@@ -84,8 +84,8 @@ export type ReturningConversation = {
   readonly type: string | null | undefined;
   readonly encryptionMode: string | null | undefined;
   readonly encryptionEnabledAt: Date | null | undefined;
-  /** Obsolète (#14643) : le fil ne compte plus pour la paire (#23563). Absent ⇒ jugé vivant. */
-  readonly deletedAt?: Date | null;
+  /** Obsolète (#14643) : le fil ne compte plus pour la paire (#23563). Requis : une porte ne peut pas oublier de le lire. */
+  readonly deletedAt: Date | null | undefined;
 };
 
 /**

@@ -11,6 +11,7 @@ import { describe, it, expect } from '@jest/globals';
 import { DIRECT_PAIR_ERROR_CODES, E2EE_ERROR_CODES } from '@meeshy/shared/types/e2ee-directory';
 import { returningMemberRefusalFor, type ReturningConversation } from '../newMemberAdmission';
 import { SERVER_BLIND_REGIME_FILTER, SERVER_READABLE_REGIME_FILTER } from '../encryptionRegime';
+import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 
 const A = '64b000000000000000000a01';
 const B = '64b000000000000000000b02';
@@ -127,5 +128,52 @@ describe('#23563 — un fil OBSOLÈTE ne compte plus pour la paire : il n’est 
     const { prisma } = world({ activeMembers: [A], blindOthers: [C2] });
     const refusal = await returningMemberRefusalFor(prisma, returnOfB(blind()));
     expect(refusal).toEqual(expect.objectContaining({ code: E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END, existingConversationId: C2 }));
+  });
+});
+
+/**
+ * Audit M1 — le même jugement devant un monde qui ÉVALUE le `where`
+ * (`matchesMongoWhere` : un champ absent n'est pas un champ à `null`) : seule la
+ * LECTURE décide quels autres fils comptent pour la paire.
+ */
+describe('#23563 — l’autre fil lisible se juge sur les documents, pas sur le texte du where', () => {
+  const participants = (...rows: ReadonlyArray<readonly [string, boolean]>) =>
+    rows.map(([userId, isActive]) => ({ userId, isActive }));
+
+  function evaluatedWorld(conversations: readonly MongoDocument[]) {
+    const prisma = {
+      participant: { findMany: async () => [{ userId: A }] },
+      conversation: {
+        findMany: async ({ where, take }: { where: MongoDocument; take?: number }) =>
+          conversations.filter((row) => matchesMongoWhere(row, where)).slice(0, take ?? Infinity).map((row) => ({ id: row.id })),
+      },
+    };
+    return prisma as never;
+  }
+
+  const c1 = { id: C1, type: 'direct', participants: participants([A, true], [B, false]) };
+  const c2 = (overrides: MongoDocument = {}): MongoDocument => ({
+    id: C2, type: 'direct', participants: participants([A, true], [B, true]), ...overrides,
+  });
+
+  it('un C2 sans `encryptionMode` ni `deletedAt` (champs ABSENTS) est lisible et vivant : refus qui le nomme', async () => {
+    const refusal = await returningMemberRefusalFor(evaluatedWorld([c1, c2()]), returnOfB(readable()));
+    expect(refusal).toEqual(expect.objectContaining({ code: DIRECT_PAIR_ERROR_CODES.READABLE_RETURN_SUPERSEDED, existingConversationId: C2 }));
+  });
+
+  it.each([
+    ['C2 obsolète', c2({ deletedAt: AFTER })],
+    ['C2 chiffré', c2({ encryptionMode: 'e2ee' })],
+    ['C2 de mode inconnu (jugé chiffré)', c2({ encryptionMode: 'signal-v2' })],
+    ['C2 où l’un des deux est parti', c2({ participants: participants([A, true], [B, false]) })],
+    ['C2 d’une autre paire', c2({ participants: participants([A, true], ['64b000000000000000000c03', true]) })],
+    ['C2 est un groupe', c2({ type: 'group' })],
+  ])('%s ne remplace pas C1 : le retour passe', async (_label, other) => {
+    expect(await returningMemberRefusalFor(evaluatedWorld([c1, other]), returnOfB(readable()))).toBeNull();
+  });
+
+  it('C1 lui-même, seul fil de la paire, ne se remplace pas', async () => {
+    const lone = { ...c1, participants: participants([A, true], [B, true]) };
+    expect(await returningMemberRefusalFor(evaluatedWorld([lone]), returnOfB(readable()))).toBeNull();
   });
 });
