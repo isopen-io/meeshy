@@ -26,7 +26,7 @@ import { countOnlineMembers } from '../../services/community-online-count';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { viewerJoinRequestState, viewerJoinRetryAt } from './join-request-state';
 import { scheduleCommunityJoinRequestedFrom } from '../../services/community-join-request-broadcast';
-import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, flattenCommunityCounts } from './serialization';
+import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, COMMUNITY_NOT_FOUND, flattenCommunityCounts, hiddenFromViewer } from './serialization';
 import { hasMinimumMemberRole, MemberRole } from '@meeshy/shared/types/role-types';
 import { CerclesAchievements } from '../../services/achievements/CerclesAchievements';
 import { EngagementService } from '../../services/engagement/EngagementService';
@@ -235,7 +235,7 @@ export async function registerCoreRoutes(
   fastify.get('/communities/:id', {
     onRequest: [fastify.authenticate],
     schema: {
-      description: 'Retrieve a specific community by its unique ID or human-readable identifier. Access is restricted to community members for private communities. Public communities can be viewed by any authenticated user.',
+      description: 'Retrieve a specific community by its unique ID or human-readable identifier. Access is restricted to community members for private communities: a stranger gets the same 404 as an unknown id (#21978). Public communities can be viewed by any authenticated user.',
       tags: ['communities'],
       summary: 'Get a community by ID or identifier',
       params: {
@@ -299,8 +299,9 @@ export async function registerCoreRoutes(
 
       const served = communityForViewer(community, userId);
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
       if (served.currentUserRole === null && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       const onlineMemberCount = await countOnlineMembers({
@@ -564,10 +565,9 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
-      const hasAccess = community.createdBy === userId || community.members.length > 0;
-
-      if (!hasAccess && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       // BORNÉ (#4165). Ni pagination ni `take` : TOUTES les conversations de
@@ -731,6 +731,11 @@ const community = await fastify.prisma.community.findFirst({
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       const isCreator = community.createdBy === userId;
