@@ -20,10 +20,26 @@ import { DEFAULT_INTERFACE_LANGUAGE } from '@/lib/inline-interface-language-boot
  * La valeur rendue est celle du préchargement (`interface-catalog-preload.ts`
  * charge les catalogues pour `DEFAULT_INTERFACE_LANGUAGE`) : rendre une autre
  * langue ferait lire au fichier suivant un catalogue qui n'est pas chargé.
+ *
+ * POURQUOI LE DOM EST LU PAR `globalThis`, ET POURQUOI L'ABSENCE EST UN SUCCÈS
+ *
+ * Un fichier peut DÉSENREGISTRER la fenêtre happy-dom dans son propre
+ * `afterAll` (`releaseHappyDomIfRegistered`) : il n'y a alors plus de `document`
+ * du tout quand celui-ci s'exécute, et un `document.documentElement` nu y lève
+ * `ReferenceError`. Mesuré de première main sur `attachment-blocks.test.tsx`,
+ * dont le rouge a été le seul de la suite entière après ce lot.
+ *
+ * Et une fenêtre absente est précisément le cas où il n'y a RIEN à rendre : la
+ * valeur à laquelle le fichier suivant sera exposé vient de la fenêtre qu'il
+ * enregistrera, pas de celle-ci. L'absence est donc un succès, pas une erreur
+ * avalée — c'est le même raisonnement que le `try` de `presence-isolation.ts`,
+ * et la même cause.
  */
 export const isolateInterfaceLanguage = (): void => {
   afterAll(() => {
-    document.documentElement.lang = DEFAULT_INTERFACE_LANGUAGE;
-    document.documentElement.dir = 'ltr';
+    const racine = globalThis.document?.documentElement;
+    if (!racine) return;
+    racine.lang = DEFAULT_INTERFACE_LANGUAGE;
+    racine.dir = 'ltr';
   });
 };

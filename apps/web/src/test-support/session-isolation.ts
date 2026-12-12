@@ -35,9 +35,21 @@ import { sessionStore } from '@/lib/api/session';
  * moment où ce module s'évalue, le magasin porte déjà ce qu'un fichier
  * précédent y a laissé, donc une capture propagerait la fuite au lieu de la
  * fermer.
+ *
+ * POURQUOI L'ÉCRITURE EST GARDÉE
+ *
+ * `setState` pose l'état d'abord, PUIS notifie ses abonnés — la session est donc
+ * déjà rendue même si un abonné réagit mal. Et ils peuvent : un composant qu'un
+ * fichier a laissé monté, ou un `appQueryClient` dont le vidage touche un React
+ * sans fenêtre, lève au cœur de la notification. La même garde que
+ * `presence-isolation.ts`, pour la même raison mesurée (#21424).
  */
 export const isolateSessionStore = (): void => {
   afterAll(() => {
-    sessionStore.setState({ session: { status: 'anonymous' } });
+    try {
+      sessionStore.setState({ session: { status: 'anonymous' } });
+    } catch {
+      return;
+    }
   });
 };

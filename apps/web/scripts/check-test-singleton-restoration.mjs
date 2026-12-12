@@ -180,17 +180,56 @@ const AFFECTE = new Set(['EqualsToken', 'QuestionQuestionEqualsToken', 'BarBarEq
 const estAffectation = (ts, node) =>
   ts.isBinaryExpression(node) && [...AFFECTE].some((nom) => node.operatorToken.kind === ts.SyntaxKind[nom]);
 
+const PORTEURS_DU_DOCUMENT = new Set(['globalThis', 'window', 'self']);
+
+/** `document`, ou `globalThis.document` / `window.document` / `self.document`. */
+const estDocument = (ts, nodeBrut) => {
+  const node = deplier(ts, nodeBrut);
+  if (!node) return false;
+  if (ts.isIdentifier(node)) return node.text === 'document';
+  if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'document') return false;
+  const porteur = deplier(ts, node.expression);
+  return Boolean(porteur) && ts.isIdentifier(porteur) && PORTEURS_DU_DOCUMENT.has(porteur.text);
+};
+
+/** `<document>.documentElement`, sous toutes ses formes et avec `?.`. */
+const estDocumentElement = (ts, nodeBrut) => {
+  const node = deplier(ts, nodeBrut);
+  return Boolean(node) && ts.isPropertyAccessExpression(node) && node.name.text === 'documentElement' && estDocument(ts, node.expression);
+};
+
+/**
+ * Les noms LOCAUX qui portent `documentElement` — `const racine =
+ * globalThis.document?.documentElement`.
+ *
+ * Sans ce relevé, il suffisait d'un alias pour sortir du cliquet, et ce n'était
+ * pas une hypothèse : le helper `interface-language-isolation.ts` de ce lot
+ * MÊME a dû passer par un alias pour lire le DOM par `globalThis` (une fenêtre
+ * happy-dom désenregistrée fait lever un `document` nu), et le cliquet a
+ * aussitôt déclaré qu'il ne rendait plus rien. Il avait raison de le refuser, et
+ * c'est ce refus qui a montré le trou.
+ */
+export const collectAliasDocumentElement = (ts, ast) => {
+  const alias = new Set();
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && node.initializer && ts.isIdentifier(node.name)) {
+      if (estDocumentElement(ts, node.initializer)) alias.add(node.name.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  return alias;
+};
+
 /** `document.documentElement.lang` → `documentElement.lang`, sinon `null`. */
-const cibleDomProfond = (ts, nodeBrut) => {
+const cibleDomProfond = (ts, nodeBrut, alias = new Set()) => {
   const node = deplier(ts, nodeBrut);
   if (!node || !ts.isPropertyAccessExpression(node)) return null;
   if (!DOM_PROFOND.has(node.name.text)) return null;
   const base = deplier(ts, node.expression);
-  if (!base || !ts.isPropertyAccessExpression(base)) return null;
-  if (base.name.text !== 'documentElement') return null;
-  const racine = deplier(ts, base.expression);
-  if (!racine || !ts.isIdentifier(racine) || racine.text !== 'document') return null;
-  return `documentElement.${node.name.text}`;
+  if (!base) return null;
+  const porte = estDocumentElement(ts, base) || (ts.isIdentifier(base) && alias.has(base.text));
+  return porte ? `documentElement.${node.name.text}` : null;
 };
 
 /** Le nom du magasin de module écrit par cet appel, ou `null`. */
@@ -254,6 +293,7 @@ const dansHookDeSortie = (ts, node) => {
 export const collectSingletonSites = (ts, source, fileName = 'x.test.tsx') => {
   const ast = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const importes = collectImportes(ts, ast);
+  const aliasDom = collectAliasDocumentElement(ts, ast);
   const sites = [];
 
   const noter = (node, cible) => {
@@ -263,7 +303,7 @@ export const collectSingletonSites = (ts, source, fileName = 'x.test.tsx') => {
 
   const visit = (node) => {
     if (estAffectation(ts, node)) {
-      const cible = cibleDomProfond(ts, node.left);
+      const cible = cibleDomProfond(ts, node.left, aliasDom);
       if (cible) noter(node, cible);
     }
     const magasin = cibleMagasin(ts, node, importes);
@@ -515,6 +555,16 @@ const selfTest = (ts) => {
       nom: 'une écriture via une flèche nommée du fichier est vue',
       source: `import { sessionStore } from '@/lib/api/session';\nconst asGuest = () => sessionStore.setState({ session: INVITE });\ntest('x', () => { asGuest(); });`,
       attendu: ['sessionStore'],
+    },
+    {
+      nom: 'un alias de documentElement ne sort pas du cliquet',
+      source: `test('x', () => { const racine = globalThis.document?.documentElement; racine.lang = 'de'; });`,
+      attendu: ['documentElement.lang'],
+    },
+    {
+      nom: 'le même alias, rendu dans un afterAll, ne manque de rien',
+      source: `afterAll(() => { const racine = globalThis.document?.documentElement; racine.lang = 'fr'; });\ntest('x', () => { document.documentElement.lang = 'de'; });`,
+      attendu: [],
     },
     {
       nom: 'un appel à isolateSessionStore rend la session, où qu’il soit dans le fichier',
