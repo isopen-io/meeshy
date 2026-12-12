@@ -54,3 +54,28 @@ constat tiré d'un balayage :
 Les deux premiers lots du cycle, eux, tiennent : leur symptôme avait été mesuré
 sur le consommateur (un avis « remis » avec `recipients: []`, et un jeton
 réellement rendu par un verdict qui n'était pas un rejeu) avant d'être écrit.
+
+### Corollaire, payé une heure plus tard : demander si le dépôt a DÉJÀ l'instrument
+
+Même journée, même réflexe. J'ai voulu relever « quel événement du contrat
+Socket.IO n'a ni émetteur serveur ni consommateur client ? » et j'ai écrit un
+balayage : 226 événements, 16 « sans client », 53 « sans serveur ». **Les deux
+listes étaient fausses** — `call:initiated` y sortait sans émetteur serveur, ce
+que trois lignes de lecture suffisent à démentir — parce que mon discriminant
+ne résolvait ni les cartes de constantes par client, ni les noms sans
+deux-points, ni les constantes locales à un fichier Kotlin.
+
+Le dépôt a **sept** cliquets sur cette question exacte
+(`socket-event-handler-gate`, `…-emitter-gate`, `…-client-emitter-gate`,
+`…-platform-parity-gate`, `socket-seq-lockstep-gate` et leurs voisins), et le
+`CLAUDE.md` de `packages/shared` documente **précisément** les trois angles
+morts dans lesquels je venais de tomber, chacun payé par un lot antérieur :
+
+> « Un nom sans deux-points se cite en POSITION, jamais par la présence du mot
+> […] il troquait un faux NÉGATIF contre un faux POSITIF, et c'est le pire des
+> deux dans un cliquet — vert pour la mauvaise raison. »
+
+Rien n'a été publié, et c'est le seul mérite de l'épisode : la vérification
+d'un seul événement a suffi à jeter le balayage. **Avant d'écrire un
+instrument, chercher celui qui existe** — et le chercher dans le `CLAUDE.md`
+du paquet concerné, pas seulement dans les noms de fichiers de tests.
