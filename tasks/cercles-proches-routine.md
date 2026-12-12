@@ -3378,3 +3378,17 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   arrière. Libellés (ceux d'iOS) dans le catalogue paresseux des cercles : le catalogue d'interface ne grossit pas.
 - Témoins : `user-profile-news-notify.test.tsx` (7), `person-settings.test.ts` (+4) ; rouges avant, verts après.
 - Prochain lot : #23464 (Android), sinon #23438 / #23439 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 11 h 13 UTC : sur Android, on règle depuis la fiche d'une personne si l'on est prévenu de ses nouveautés (#23464)
+
+- Reprise : #23538 (#23438) poussée à 10 h 53 par un autre réveil, CI en cours : cédée. #23375 (#18817) verte, attend
+  la fusion du porteur (refusée au mode automatique le matin). Lot pris : #23464 (`lot-libre.mjs` : LIBRE).
+- Lot (Android seul, aucun changement serveur) : `RelationPersonSettings.newsNotify` (nul s'il est absent),
+  `RelationSubscription.NEWS` et l'interrupteur `RelationPersonSwitch.Subscription`, offert seulement servi
+  (`isServed`) ; `PUT { newsNotify }` seul (`NewsNotifyBody`, `BringGateway.setSubscribed`) ; le ViewModel des
+  interrupteurs par personne porte `isServed` et n'écrit rien tant qu'il est faux ; `ProfileNewsNotifyRow` se pose
+  dans « Sa fiche » entre « Partager » et « Notre cercle » (ordre iOS). Libellé adopté d'iOS
+  (`profile.actions.newsNotify`) par le manifeste.
+- Témoins : `RelationPersonSwitchTest` (+3, vert en `jvm-check` : 11/11), `BringRepositoryTest` (+1),
+  `CircleReceptionBlockViewModelTest` (+5) ; ces deux derniers ne se prouvent que par `android.yml`.
+- Prochain lot : #23439 une fois #23538 fusionnée ; le jalon 2 dès que #19682 / #18351 sont tranchées.

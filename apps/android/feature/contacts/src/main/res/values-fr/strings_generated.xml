@@ -82,4 +82,5 @@
     <string name="phone_prompt_title">Ajoute ton numéro</string>
     <string name="phone_prompt_too_short">Ce numéro est trop court : %1$d chiffres au moins.</string>
     <string name="phone_prompt_verify">Vérifier</string>
+    <string name="profile_actions_news_notify">Notifications de ses nouveautés</string>
 </resources>
