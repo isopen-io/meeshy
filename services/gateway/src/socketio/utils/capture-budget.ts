@@ -143,6 +143,7 @@
  *   (`clusterCounted`, #21946).
  */
 import type { RateLimitConfig, RateLimitSpend } from '../../utils/socket-rate-limiter.js';
+import { spendUndoable } from './undoable-socket-budget.js';
 
 /**
  * La part du limiteur que ce module emploie — un PORT, pas la classe, comme
@@ -172,14 +173,6 @@ export type UndoableCaptureBudget = {
   rendre(): Promise<void>;
 };
 
-/** Un débit ne se rend qu'UNE fois (même garde que `spendReactionBudget`). */
-const once = (give: () => Promise<void>): (() => Promise<void>) => {
-  let given: Promise<void> | null = null;
-  return () => (given ??= give());
-};
-
-const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
-
 /**
  * Dépense le seau d'une déclaration de capture, et rend de quoi le RENDRE si
  * l'avis était déjà écrit.
@@ -197,38 +190,10 @@ export async function spendCaptureDeclarationBudget(input: {
 }): Promise<UndoableCaptureBudget> {
   const { limiter, actorKey, budget, replayAllowance } = input;
 
-  const spent = await limiter.spend(actorKey, budget);
+  const { allowed, rendre } = await spendUndoable({ limiter, actorKey, budget, allowance: replayAllowance });
 
-  if (!spent.allowed) {
-    return { allowed: false, rendre: NOTHING_TO_GIVE_BACK };
-  }
-
-  return {
-    allowed: true,
-    rendre: once(async () => {
-      const allowance = await limiter.spend(actorKey, replayAllowance);
-      if (!allowance.allowed) return;
-      // Un seul rendu ici depuis #23409 : le `Promise.all` qui parallélisait
-      // celui-ci avec les jetons horaires n'a plus de second terme.
-      //
-      // L'ARGUMENT QU'IL PORTAIT RESTE VRAI, ET IL A CHANGÉ DE CAMP. Il disait :
-      // « séquentiels, un rejeu de trente messages faisait trente-deux
-      // allers-retours au magasin partagé, chacun borné à 50 ms — soit jusqu'à
-      // ~1,6 s sur un Redis lent, précisément le régime que l'audit de #21946 a
-      // nommé comme le pire moment pour allonger une requête ». Les rendus
-      // horaires sont maintenant SÉQUENTIELS, dans la boucle de
-      // `contentCaptureNotices.ts`, et une déclaration de cinquante messages y
-      // fait jusqu'à 50 `spend` + 50 `giveBack` — ~5 s dans ce régime, contre
-      // ~2,55 s avant.
-      //
-      // **La séquentialité est PORTEUSE, elle ne se reparallélise pas** : le
-      // rendu d'un message doit précéder le `spend` du suivant, sinon
-      // l'épinglage du plafond horaire — le défaut que #23409 corrige — n'est
-      // pas corrigé. Le coût est donc assumé, et il est payé sur le chemin du
-      // REJEU, que le contrat des clients rend routinier. Si ce régime devait
-      // être resserré, le levier est le nombre de messages par déclaration
-      // (`CONTENT_CAPTURE_MAX_MESSAGES`), pas l'ordre des rendus.
-      await limiter.giveBack(actorKey, budget, spent);
-    }),
-  };
+  // `resetInMs` n'est pas servi : une déclaration refusée compose son refus sans
+  // délai (`ContentCaptureAck` n'en porte pas), et ne pas l'exposer évite qu'un
+  // appelant lise une fenêtre dont ce transport ne dit rien.
+  return { allowed, rendre };
 }
