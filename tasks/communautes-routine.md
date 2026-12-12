@@ -1631,6 +1631,14 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Relevé : les réglages (`performUpdateCommunitySettings`) traitaient déjà 404 en `gone` et la suppression en `deleted` ; l'invitation en `refused` (`community-invite.ts`). Android dit tout échec par un toast neutre (« Action impossible »), sans inviter à réessayer : rien à changer. iOS avale l'échec en silence : suivi #23565.
 - Témoins : `community-member-actions.test.ts` (+3, deux poussés rouges). `bun test` ciblé 82/82, `tsc --noEmit` web vert.
 
+## 2026-12-12 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23566 fusionnée). `node scripts/ci/lot-libre.mjs 23565` : libre.
+- Lot : #23565, iOS. `CommunityMembersViewModel.updateRole` et `removeMember` avalaient toute erreur dans un `log.error` : l'administrateur ne voyait rien.
+- Mise en œuvre : les deux gestes sont OPTIMISTES (la ligne change ou part au geste) et reviennent en arrière sur échec. `CommunityMemberNotice` (MeeshyUI) dit l'échec SUR LA LIGNE visée : 403, et 404 d'un changement de rôle, ⇒ « Seul un administrateur peut gérer les membres. » (sans « réessayez », le 404 relit la liste) ; passerelle injoignable ⇒ « Hors ligne. » ; panne ⇒ « Échec. Réessayez. ». Un 404 au retrait laisse la ligne partie et relit la liste. Miroir de `performChangeMemberRole` / `performRemoveMember` du web (#23542) ; Android le dit par un toast neutre (inchangé).
+- SDK : `APICommunityMember.with(role:)` (l'état optimiste). Chaînes `community.members.gesture.{refused,offline,failed}` (MeeshyUI, sept langues reprises du catalogue web).
+- Témoins : `CommunityMembersViewModelTests` (+11). Gardes locales : house rules, cohésion, inscription des tests, couleurs, `check_localization.py`, verbosité native, `xcstrings_to_android.py --check` verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
+
 ## 2026-12-12 — réveil 19:37 UTC
 
 - Début du run : une PR de la routine ouverte, #23574 (#23565, iOS), qui n'attend plus que le feu vert écrit du porteur (rouges iOS de `dev`, hors communautés) : rien à y faire. `node scripts/ci/lot-libre.mjs 13251` : libre.
