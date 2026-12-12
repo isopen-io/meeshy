@@ -3346,6 +3346,27 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Prochain lot : #14469 si l'autre session l'a lâchée, sinon #22460 ; le jalon 2 dès que #19682 / #18351 sont
   tranchées.
 
+## 2026-12-11 — réveil de 21 h 13 UTC : un blocage arrête toujours un Bring qui sonne, même si sa marque a disparu (#23346)
+
+- Reprise : les trois PR ouvertes de la routine (#23354, #23360, #23375) étaient menées en direct par d'autres
+  réveils (fusions de `dev` à 20 h 56, CI lancée à 20 h 17) : cédées. Lot pris : #23346, LIBRE par `lot-libre.mjs`.
+- Constat : la marque `bring:rang` portait un TTL ; sous `volatile-lru`, une marque évincée taisait l'arrêt d'une
+  sonnerie partie. Et la paire se réclamait (`setnx`) et se relisait (`get`) avec repli sur la mémoire du processus.
+- Lot (passerelle seule) : la PHASE d'un Bring sur une seule clé `bring:phase:<id>` — `attente` avant la
+  réclamation, `sonne` par un passage conditionnel (`advanceStrict`, script Lua), `stoppe` posé par l'arrêt qui lit
+  l'ancienne valeur d'un seul geste (`swapStrict`, `SET … GET`). Seule `attente` lue autorise le silence. Paire
+  réclamée par `setnxStrict` (porté de #23348), relue par `getStrict` ; les arrêts de blocage et de coupure lisent la
+  paire par `getStrict` et lèvent plutôt que de conclure « aucun Bring ». `bring:rang` reste écrite pour les
+  passerelles d'avant (déploiement progressif).
+- Audit adversarial (deux passes) : B1 (arrêt qui lit la paire en mémoire) et B2 (lecture en croix dépendant d'un
+  `del` non strict) corrigés ; contre-audit M1 (scellement avalé) corrigé — deux essais, puis l'arrêt notifie et
+  lève ; m2 (retrait qui efface la phase avant la paire) corrigé. Suivis : #23426 (éviction de la PAIRE), #23427
+  (réponse au blocage qui n'attend pas l'arrêt, paire fantôme).
+- Témoins : `bring-marque-perdue-23346.test.ts` (14), `CacheStore.phase-23346.test.ts` (5),
+  `CacheStore.phase-real-redis-23346.test.ts` (4, `redis-server` réel), `CacheStore.setnxStrict-14469.test.ts` (2).
+  Bring, talkie, CacheStore, relations (64 suites, 875 témoins) et `tsc` passerelle : verts.
+- PR #23428. Prochain lot : #22460, #23426 ou #23427 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
 ## 2026-12-12 — réveil de 01 h 13 UTC : on règle depuis la fiche web d'une personne si l'on est prévenu de ses nouveautés (#23368)
 
 - Reprise : #23437 (#18035), #23428 (#23346) et #23375 (#18817) poussées moins d'une heure plus tôt par d'autres
