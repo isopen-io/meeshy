@@ -74,6 +74,31 @@ describe('changer un rôle', () => {
     expect(rows()).toEqual(before);
   });
 
+  test('un 404 (retiré entre-temps, communauté devenue invisible ou désactivée) se dit comme un refus, jamais « réessayez » (#23542)', async () => {
+    const { deps, gate, rows } = setup();
+    const before = rows();
+    const pending = performChangeMemberRole({ community, member: member('r2', 'u-bob'), role: 'admin', deps });
+    gate.release({ ok: false, status: 404, error: 'Community not found' });
+    expect((await pending).status).toBe('refused');
+    expect(rows()).toEqual(before);
+  });
+
+  test('et la liste comme la fiche sont relues : la vérité servie remplace l’écran figé (#23542)', async () => {
+    const { deps, gate } = setup();
+    const pending = performChangeMemberRole({ community, member: member('r2', 'u-bob'), role: 'admin', deps });
+    gate.release({ ok: false, status: 404, error: 'Community not found' });
+    await pending;
+    expect(deps.queryClient.getQueryState(communityMembersQueryKey('c1'))?.isInvalidated).toBe(true);
+    expect(deps.queryClient.getQueryState(communityQueryKey('mshy_c1'))?.isInvalidated).toBe(true);
+  });
+
+  test('un échec serveur reste « réessayez »', async () => {
+    const { deps, gate } = setup();
+    const pending = performChangeMemberRole({ community, member: member('r2', 'u-bob'), role: 'admin', deps });
+    gate.release({ ok: false, status: 500, error: 'boom' });
+    expect((await pending).status).toBe('error');
+  });
+
   test('hors ligne, rien ne part ni ne change', async () => {
     const { deps, rows } = setup({ online: false });
     const before = rows();

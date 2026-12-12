@@ -1604,3 +1604,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Chaînes : `community.report.menu` et `community.menu.more` (MeeshyUI), `community.report.title` et `community.report.notFound` (app), sept langues reprises d'Android. Les trois clés android-only de #21976 passent `adopted` ; `strings_report_21976.xml` disparaît au profit du généré (`xcstrings_to_android.py --check` vert).
 - Gardes : house rules (fixed-font 262 → 261 verrouillé), cohésion, inscription des tests, couleurs, catalogue Swift 323, localisation, verbosité native (une clé `community.detail.*` comptait comme explication : renommée `community.menu.more`). iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`, Android par `android.yml`.
 - Témoins : SDK `ReportServiceTests` (+2), MeeshyUI `CommunityDetailMenuEntryTests` (4), app `CommunityDetailReportTests` (8).
+
+## 2026-12-12 — réveil 13:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23544, #23355, #23341 fusionnées). `node scripts/ci/lot-libre.mjs 23542` : libre.
+- Lot : #23542, web. Depuis #21978, un étranger d'une communauté privée reçoit 404 au lieu de 403 ; un administrateur retiré pendant que l'écran des membres est ouvert lisait « Échec. Réessayez. » pour un changement de rôle qui ne passera jamais.
+- Mise en œuvre : `performChangeMemberRole` (`apps/web/src/lib/api/community-member-actions.ts`) classe 404 avec 403 en `refused`, rend le cache d'avant le geste et relit la liste et la fiche (`rereadTruth`, partagé avec le 404 du retrait) : l'écran rejoint le refus servi par la passerelle.
+- Relevé : les réglages (`performUpdateCommunitySettings`) traitaient déjà 404 en `gone` et la suppression en `deleted` ; l'invitation en `refused` (`community-invite.ts`). Android dit tout échec par un toast neutre (« Action impossible »), sans inviter à réessayer : rien à changer. iOS avale l'échec en silence : suivi #23565.
+- Témoins : `community-member-actions.test.ts` (+3, deux poussés rouges). `bun test` ciblé 82/82, `tsc --noEmit` web vert.
