@@ -57,6 +57,22 @@ const journalAccess = (userId: string): Prisma.CallSessionWhereInput => ({
  * ligne au moins porte la clé `answeredAt`) où aucune de ses lignes n'est
  * décrochée — une ligne de sonnerie n'y vaut pas participation. Un duo et un
  * appel non suivi gardent la règle d'avant : sa ligne l'exclut. Aucune horloge.
+ *
+ * LA FORME DU DUO SE DEMANDE PAR UNE NÉGATION, JAMAIS PAR `isEmpty` (#22268).
+ * `{ invitedUserIds: { isEmpty: false } }` devient un `$size` sous un `$expr`,
+ * et `$size` exige un tableau : sur les 796 des 1 214 `CallSession` qui n'ont
+ * pas la clé — antérieures au champ, `@default([])` ne posant rien sur les
+ * lignes qui le PRÉCÈDENT — MongoDB REFUSE la lecture entière (`P2010 … The
+ * argument to $size must be an array`), et le lecteur recevait une erreur au
+ * lieu de son journal.
+ *
+ * `NOT: { invitedUserIds: { equals: [] } }` dit la même chose sans jamais
+ * demander de taille : Prisma double toute négation d'une exigence de présence
+ * de la clé (#8309, mesuré contre `mongo:8`), donc une liste ABSENTE n'apparie
+ * pas — c'est-à-dire « aucun invité », exactement ce que la loi en CODE lit
+ * déjà (`isDuoCall` : `(call.invitedUserIds ?? []).length === 0`). Ici
+ * l'exclusion de l'absence est VOULUE ; la lecture positive de la même colonne
+ * reste `has` (`journalAccess`), qui tolère l'absence de son côté.
  */
 const missedByReader = (userId: string): Prisma.CallSessionWhereInput => ({
   initiatorId: { not: userId },
@@ -66,7 +82,7 @@ const missedByReader = (userId: string): Prisma.CallSessionWhereInput => ({
     {
       answeredAt: { not: null },
       participants: { some: { answeredAt: { isSet: true } }, none: { participant: { userId }, answeredAt: { not: null } } },
-      OR: [{ conversation: { type: { not: 'direct' } } }, { invitedUserIds: { isEmpty: false } }]
+      OR: [{ conversation: { type: { not: 'direct' } } }, { NOT: { invitedUserIds: { equals: [] } } }]
     }
   ]
 });
