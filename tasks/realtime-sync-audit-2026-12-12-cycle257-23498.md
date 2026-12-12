@@ -179,6 +179,73 @@ La règle de geste : **un lot qui route N sites d'appel vers un site unique doit
 sites, pas celui qui a motivé le lot.** Leçon :
 `tasks/lessons/2026-12-12-un-temoin-de-texte-sur-un-fichier-de-configuration-atteste-du-contenu-pas-de-la-validite.md`.
 
+## Cycle 257 ter — la sonde de l'étage 3 a cassé les QUATRE tranches, et comment elle a été vérifiée ensuite
+
+Le verdict de `dev` sur `ed1eaa5d` (run 48942904663) rend les **quatre** tranches de gardes
+navigateur ROUGES, alors qu'elles étaient vertes sur la base `6e76a975`. C'était mon étage 3.
+
+**Les étages 1 et 2 avaient RÉUSSI** — le journal du job dit « Chrome Headless Shell
+159.0.8154.6 (playwright chromium-headless-shell v1255) downloaded ». Puis :
+
+```
+Error: Cannot find module 'playwright'
+```
+
+Sous le layout **isolé** de bun, `playwright` est une dépendance **transitive**
+d'`@playwright/test` : elle n'est pas résoluble depuis la racine du dépôt. L'étage 3
+traitait l'absence du MODULE comme un navigateur cassé, et son message accusait « une
+dépendance système manque » — un diagnostic faux sur un navigateur parfaitement installé.
+
+> **C'est exactement le défaut que l'étage 3 existe pour fermer, commis par l'étage
+> lui-même : rendre un verdict sur ce qu'on n'a pas mesuré.** Une sonde qui ne trouve pas
+> son module n'a rien appris du navigateur ; elle le DIT et se saute.
+
+### Pourquoi la vérification locale initiale était creuse
+
+Le conteneur de session a un Playwright **préinstallé globalement** — son environnement
+l'annonce, « require('playwright') works from any directory ». La sonde locale mesurait
+donc ce Playwright-là, jamais celui du dépôt : **verte pour une raison qui n'existe pas en
+CI.**
+
+> **Une sonde dont l'OBJET est la résolution d'un module ne se vérifie pas dans un
+> environnement qui fournit ce module par un autre chemin.** Le vert local n'était pas une
+> preuve faible — c'était une mesure portant sur autre chose que ce qu'elle prétendait
+> mesurer.
+
+### La méthode qui a servi ensuite, et qui vaut d'être reprise
+
+Puisque `dev` ne rendait plus de verdict (trois runs annulés après le correctif), la
+vérification a été **fabriquée localement en reproduisant la résolution de la CI** :
+
+```bash
+mkdir -p sonde/node_modules/@playwright
+ln -s "$(node -e "console.log(require('path').dirname(require.resolve('@playwright/test/package.json')))")"   sonde/node_modules/@playwright/test
+cd sonde && env -u NODE_PATH node -e "…"   # `playwright` absent, `@playwright/test` présent
+```
+
+| sonde, dans cet environnement | résultat |
+|---|---|
+| l'ANCIENNE (celle qui a cassé `dev`) | `Cannot find module 'playwright'` — **le défaut reproduit** |
+| la NOUVELLE, texte identique à celui du script | **résout `@playwright/test`, obtient `chromium`, et TENTE le lancement** |
+
+La nouvelle rend ici `ECHEC … Executable doesn't exist at /opt/pw-browsers/…`, ce qui est
+JUSTE dans ce bac à sable : il n'y a pas de navigateur à la révision attendue. En CI,
+l'étage 2 vient de télécharger la révision **1255** et `@playwright/test@1.65.1` attend
+exactement **1255** (lu dans son `browsers.json`).
+
+**Ce que cette mesure prouve, et ce qu'elle ne prouve pas** : elle prouve que la
+RÉSOLUTION de repli fonctionne là où l'ancienne échouait — le seul défaut constaté. Elle
+ne prouve pas que le LANCEMENT réussit en CI, ce qu'aucun environnement local ne peut
+prouver. Le dire est le minimum : un `env -u NODE_PATH` dans un répertoire temporaire est
+une bonne reproduction d'une résolution, pas d'un runner.
+
+**Et l'étage 3 est désormais une voie d'échec de plus pour ce job.** C'est assumé : son
+unique échec était un défaut d'implémentation, maintenant reproduit et fermé par un
+invariant (le sabotage qui refait de l'indisponibilité une erreur rougit). Changer la
+CONCEPTION à cause d'un défaut d'implémentation serait la mauvaise leçon.
+
+Correctif : `b1382120` (PR #23515).
+
 ## Ce que ce lot ne ferme pas
 
 - **#23491** — les 3 rouges de garde à installation saine. Famille distincte, issue
