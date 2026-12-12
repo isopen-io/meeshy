@@ -181,6 +181,43 @@ describe('les jointures en vol', () => {
     const third = flights.begin('call-7');
     expect(flights.settle(third, REFUSED, null)).toEqual({ kind: 'current', depart: null });
   });
+  test('une jointure courante sans accusé doit son départ : la passerelle a pu l’admettre (#22437)', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    expect(flights.settle(ticket, NO_ACK, 'call-7')).toEqual({ kind: 'current', depart: 'call:end' });
+  });
+
+  test('une jointure courante refusée ou admise ne doit aucun départ', () => {
+    const flights = createJoinFlights();
+    expect(flights.settle(flights.begin('call-7'), REFUSED, 'call-7')).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(flights.begin('call-7'), JOINED, 'call-7')).toEqual({ kind: 'current', depart: null });
+  });
+
+  test('une jointure courante sans accusé attend le dernier accusé du même appel, puis part une fois', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7');
+    flights.abandon('call:end');
+    const second = flights.begin('call-7');
+    expect(flights.settle(second, NO_ACK, 'call-7')).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(first, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
+  test('une jointure courante sans accusé, réglée, ne se redoit pas', () => {
+    const flights = createJoinFlights();
+    flights.settle(flights.begin('call-7'), NO_ACK, 'call-7');
+    expect(flights.settle(flights.begin('call-7'), REFUSED, null)).toEqual({ kind: 'current', depart: null });
+  });
+});
+
+describe('le départ dû d’une jointure courante perdue (#22437)', () => {
+  test('il garde l’événement choisi au raccroché d’une jointure du même appel encore en vol', () => {
+    const flights = createJoinFlights();
+    const abandoned = flights.begin('call-7');
+    flights.abandon('call:leave');
+    const lost = flights.begin('call-7');
+    expect(flights.settle(lost, NO_ACK, null)).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(abandoned, REFUSED, null)).toEqual({ kind: 'abandoned', depart: 'call:leave' });
+  });
 });
 
 /**

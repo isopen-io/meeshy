@@ -1,3 +1,5 @@
+import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
 export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
 export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };
@@ -47,6 +49,12 @@ export type JoinFlights = {
  */
 export const REFUS_QUI_PROUVE_LA_FIN: ReadonlySet<string> = new Set(['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE']);
 
+
+/** Un accusé PERDU — employé par `record` pour la jointure COURANTE, dont la perte
+ *  doit son départ (lot `NO_ACK` de `dev`). Il reste nommé bien que `admitted` ne
+ *  l'interroge plus : `NO_ACK` n'appartient pas au jeu de preuve, donc une perte est
+ *  déjà une admission possible. */
+const lost = (ack: JoinAckOutcome): boolean => !ack.ok && ack.code === 'NO_ACK';
 const admitted = (ack: JoinAckOutcome): boolean => ack.ok || !REFUS_QUI_PROUVE_LA_FIN.has(ack.code);
 
 export const createJoinFlights = (): JoinFlights => {
@@ -100,6 +108,7 @@ export const createJoinFlights = (): JoinFlights => {
 
   const record = (flight: Flight, isCurrent: boolean, ack: JoinAckOutcome): Due | null => {
     const due = dueOf(flight.callId);
+    if (isCurrent && lost(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
     if (due === null) return null;
     return { ...due, admitted: due.admitted || (flight.abandoned && admitted(ack)), rejoined: due.rejoined || (isCurrent && ack.ok) };
   };
