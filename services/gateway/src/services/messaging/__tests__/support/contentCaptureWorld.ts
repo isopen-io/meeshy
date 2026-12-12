@@ -181,6 +181,8 @@ export type World = {
   hiddenForActor?: readonly string[];
   allowDeclarations?: boolean;
   failWrites?: boolean;
+  /** La RÉÉCRITURE d'un avis existant lève — le `catch` de `tallyOnExistingNotice` (#23408). */
+  failUpdates?: boolean;
   /** La police d'écriture de la conversation — que l'avis, fait de service, ne lit pas (#9628). */
   conversation?: Record<string, unknown>;
   failDeliver?: boolean;
@@ -218,7 +220,7 @@ export function harness(world: World = {}) {
   /** #23409 — combien de fois l'entrée d'écran est lue, et pour combien de messages. */
   const entryReads: number[] = [];
   const clock = { now: NOW };
-  const control = { failWrites: world.failWrites ?? false };
+  const control = { failWrites: world.failWrites ?? false, failUpdates: world.failUpdates ?? false };
   const store = new Map<string, number>();
   const values = new Map<string, string>();
   const updates: Record<string, unknown>[] = [];
@@ -270,6 +272,7 @@ export function harness(world: World = {}) {
         return { count: 1 };
       },
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        if (control.failUpdates) throw new Error('update failed');
         const index = created.findIndex((row) => row.id === where.id);
         if (index < 0) throw new Error('not found');
         created[index] = { ...created[index], ...data };

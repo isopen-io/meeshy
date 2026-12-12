@@ -321,6 +321,91 @@ describe('recordContentCapture — le budget d’une déclaration REJOUÉE (#234
 });
 
 /**
+ * #23408 — `already-noticed` RECOUVRAIT CINQ SITUATIONS, DONT TROIS NE SONT PAS
+ * DES REJEUX, et le rendu de #23402 s'appuyait sur le NOM.
+ *
+ * « Ce site rend `already-noticed` » est vérifiable ; « `already-noticed`
+ * signifie rejeu » est faux. Le verdict dit désormais LAQUELLE des cinq il
+ * décrit, et **seul `replayed` ouvre le rendu de la déclaration** — les quatre
+ * autres paient, exactement comme avant #23402 (dégradation monotone).
+ *
+ * Les témoins ci-dessous mesurent le SEAU, jamais le verdict : un type honnête
+ * dont personne ne lit le cas ne corrige rien.
+ */
+describe('recordContentCapture — le verdict dit LAQUELLE de ses cinq situations il décrit (#23408)', () => {
+  const KEY = captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV });
+  const spent = async (h: ReturnType<typeof harness>) =>
+    (await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count;
+
+  /** Un avis écrit, puis le seau de déclaration remis à zéro : la base des quatre témoins. */
+  const noticed = async () => {
+    const h = harness();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    return h;
+  };
+
+  it('`replayed` — le rejeu vrai, et le SEUL qui ouvre le rendu', async () => {
+    const h = await noticed();
+    await h.capture([TIMED], { captureId: 'shot-0000001' });
+    expect(h.updates).toHaveLength(0);
+    expect(await spent(h)).toBe(0);
+  });
+
+  it('`notice-gone` — un avis MORT ne rend pas la déclaration remboursable (fenêtre de 24 h)', async () => {
+    const h = await noticed();
+
+    // La clé « déjà annoncé » vit ~48 h et l'avis 24 h : il existe, pour chaque
+    // message capturé, une fenêtre où l'onceKey SURVIT à l'avis. C'est un état
+    // normal du produit, atteignable sans aucun montage — et ce n'est pas un
+    // rejeu : rien n'est compté sur rien.
+    h.created[0].deletedAt = NOW;
+
+    await h.capture([TIMED], { captureId: 'shot-0000002' });
+    expect(h.updates).toHaveLength(0);
+    expect(await spent(h)).toBe(1);
+  });
+
+  it(`\`count-capped\` — au plafond de ${MAX_CAPTURE_COUNT}, une capture NEUVE n’est pas remboursée`, async () => {
+    const h = await noticed();
+
+    // À `count` = MAX_CAPTURE_COUNT, `isNewCapture` est faux par
+    // COURT-CIRCUIT — la clé du compte n'est même pas consommée — et
+    // `seconds === 0` pour une photo. L'ancien verdict disait « déjà annoncé »
+    // d'une capture genuinement neuve, et la rendait gratuite : un captureId
+    // neuf à chaque fois suffisait.
+    (h.created[0].metadata as { count?: number }).count = MAX_CAPTURE_COUNT;
+
+    await h.capture([TIMED], { captureId: 'shot-0000003' });
+    expect(h.updates).toHaveLength(0);
+    expect(await spent(h)).toBe(1);
+  });
+
+  it('`write-failed` — la réécriture a levé : le jeton HORAIRE se rend, celui de la DÉCLARATION reste payé', async () => {
+    const h = await noticed();
+    const hourlyBefore = (await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY)).count;
+    h.control.failUpdates = true;
+
+    await h.capture([TIMED], { captureId: 'shot-0000004' });
+
+    // Deux doctrines, deux sorts, et les confondre est exactement ce que
+    // #23408 reproche au nom unique : un débit dont l'ÉCRITURE n'a pas eu lieu
+    // se rend (#20795, #23406) ; le rendu de la DÉCLARATION est borné par une
+    // allocation de REJEU, et un échec de base n'est pas un rejeu.
+    expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY)).count).toBe(hourlyBefore);
+    expect(await spent(h)).toBe(1);
+  });
+
+  it('`unidentified` — sans captureId déclarée, rien ne prouve un rejeu : la déclaration paie', async () => {
+    const h = await noticed();
+    await h.capture([TIMED], { captureId: null });
+    expect(h.updates).toHaveLength(0);
+    expect(await spent(h)).toBe(1);
+  });
+});
+
+/**
  * #23406 — UN AVIS QUE LA BASE A REFUSÉ D'ÉCRIRE REND SON JETON HORAIRE.
  *
  * `noticeOne` consomme un jeton de `MESSAGE_CAPTURE_NOTICES_HOURLY` (**30 par
