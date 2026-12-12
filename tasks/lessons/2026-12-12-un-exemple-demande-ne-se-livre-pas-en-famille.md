@@ -1,4 +1,4 @@
-## Un EXEMPLE demandé ne se livre pas en FAMILLE, et un nombre se lit comme une borne avant d'être lu comme un compte (2026-12-12, #23432)
+## 2026-12-12 — Un EXEMPLE demandé ne se livre pas en FAMILLE, et un nombre se lit comme une borne avant d'être lu comme un compte (#23432)
 
 Le porteur demandait des Instants vraiment dessinés et « les premiers stickers
 live », avec l'horloge, en précisant « jusqu'à 3 données ». La livraison
