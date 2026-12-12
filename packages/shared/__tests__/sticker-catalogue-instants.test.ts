@@ -1,0 +1,181 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import {
+  CATALOGUE_INSTANT_MIN_SCALE,
+  CATALOGUE_INSTANT_SLACK,
+  STICKER_CATALOGUE_INSTANTS_PATH,
+  STICKER_CATALOGUE_INSTANTS_VERSION,
+  STICKER_CATALOGUE_LINE_PREFIX,
+  catalogueInstantFittedSize,
+  catalogueInstantLineText,
+  catalogueInstantDrawn,
+  catalogueInstantNumber,
+  catalogueInstantSlots,
+  type CatalogueInstant,
+  type CatalogueInstantScale,
+  type CatalogueInstantLine,
+} from '../types/sticker-catalogue-instants';
+
+const line = (over: Partial<CatalogueInstantLine>): CatalogueInstantLine => ({
+  slot: 'ligne.1',
+  datum: 'texte',
+  text: 'RÉVEIL',
+  part: null,
+  up: false,
+  font: 'quicksand-700',
+  size: 15,
+  x: 120,
+  y: 60,
+  w: 50,
+  ls: 0,
+  m: [1, 0, 0, 1, 0, 0],
+  layers: [{ fill: '#1c1941', stroke: null, sw: 0, opacity: 1 }],
+  pd: '00000000',
+  ...over,
+});
+
+const flip: CatalogueInstant = {
+  src: '00000000',
+  freeze: [],
+  lines: [
+    line({ slot: 'ligne.1', datum: 'heure', text: '12', part: { separator: ':', index: 0 } }),
+    line({ slot: 'ligne.1', datum: 'heure', text: '00', part: { separator: ':', index: 1 } }),
+    line({ slot: null, text: 'FLIP' }),
+  ],
+};
+
+describe('un Instant du catalogue écrit sa donnée dans son style', () => {
+  it('ses emplacements sont ceux de ses lignes, les volets d’une heure n’en font qu’un', () => {
+    expect(catalogueInstantSlots(flip)).toEqual([{ slot: 'ligne.1', datum: 'heure', text: '12:00' }]);
+  });
+
+  it('une ligne écrit la valeur saisie, ou le texte du dessin quand rien n’est saisi', () => {
+    expect(catalogueInstantLineText(line({}), { 'ligne.1': 'DEBOUT' })).toBe('DEBOUT');
+    expect(catalogueInstantLineText(line({}), {})).toBe('RÉVEIL');
+    expect(catalogueInstantLineText(line({}), { 'ligne.1': '   ' })).toBe('RÉVEIL');
+  });
+
+  it('un volet écrit SA partie de la valeur', () => {
+    const [hours, minutes] = flip.lines;
+    expect(catalogueInstantLineText(hours as CatalogueInstantLine, { 'ligne.1': '07:45' })).toBe('07');
+    expect(catalogueInstantLineText(minutes as CatalogueInstantLine, { 'ligne.1': '07:45' })).toBe('45');
+    expect(catalogueInstantLineText(minutes as CatalogueInstantLine, { 'ligne.1': '7' })).toBe('00');
+  });
+
+  it('une ligne écrite en capitales écrit la valeur saisie en capitales', () => {
+    expect(catalogueInstantLineText(line({ text: 'RÉVISIONS', up: true }), { 'ligne.1': 'contrôle de maths' })).toBe('CONTRÔLE DE MATHS');
+  });
+
+  it('une ligne fixe garde son texte', () => {
+    expect(catalogueInstantLineText(flip.lines[2] as CatalogueInstantLine, { 'ligne.1': 'x' })).toBe('FLIP');
+  });
+
+  it('la taille d’origine tient tant que la valeur a la place, puis rétrécit sans passer sous son plancher', () => {
+    const l = line({ size: 60, w: 100 });
+    expect(catalogueInstantFittedSize(l, 110)).toBe(60);
+    expect(catalogueInstantFittedSize(l, 150)).toBeCloseTo(46, 5);
+    expect(catalogueInstantFittedSize(l, 10_000)).toBeCloseTo(60 * CATALOGUE_INSTANT_MIN_SCALE, 5);
+  });
+});
+
+const pile: CatalogueInstantScale = {
+  datum: 'batterie',
+  slot: 'ligne.1',
+  steps: [
+    { id: 'fait-main.batterie-pile-0', value: 1, text: '1%' },
+    { id: 'fait-main.batterie-pile-1', value: 5, text: '5%' },
+    { id: 'fait-main.batterie-pile-3', value: 35, text: '35 %' },
+    { id: 'fait-main.batterie-pile-5', value: 87, text: '87 %' },
+    { id: 'fait-main.batterie-pile-7', value: null, text: 'en charge' },
+  ],
+};
+const thermo: CatalogueInstantScale = {
+  datum: 'temperature',
+  slot: 'ligne.1',
+  steps: [
+    { id: 'fait-main.temperature-thermo-0', value: -5, text: '-5°' },
+    { id: 'fait-main.temperature-thermo-2', value: 12, text: '12°' },
+    { id: 'fait-main.temperature-thermo-5', value: 38, text: '38°' },
+  ],
+};
+const scaled = { scales: { 'fait-main.batterie-pile': pile, 'fait-main.temperature-thermo': thermo } };
+
+describe('la valeur saisie choisit le dessin de son palier (#23608)', () => {
+  it('une pile pleine à qui l’on écrit « 5 % » se dessine presque vide', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-5', { 'ligne.1': '5 %' })).toBe('fait-main.batterie-pile-1');
+  });
+
+  it('le palier est le plus proche, et à égalité le plus bas', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-0', { 'ligne.1': '70%' })).toBe('fait-main.batterie-pile-5');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-0', { 'ligne.1': '20 %' })).toBe('fait-main.batterie-pile-1');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-0', { 'ligne.1': '3%' })).toBe('fait-main.batterie-pile-0');
+  });
+
+  it('un thermomètre suit le signe de la température, avec le moins typographique', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.temperature-thermo-5', { 'ligne.1': '−3°' })).toBe('fait-main.temperature-thermo-0');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.temperature-thermo-0', { 'ligne.1': '40 °C' })).toBe('fait-main.temperature-thermo-5');
+  });
+
+  it('un palier sans nombre se choisit par son texte', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', { 'ligne.1': 'En charge' })).toBe('fait-main.batterie-pile-7');
+  });
+
+  it('sans échelle, sans valeur ou avec une valeur qu’aucun palier ne dit, le dessin choisi reste', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', {})).toBe('fait-main.batterie-pile-3');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', { 'ligne.1': '  ' })).toBe('fait-main.batterie-pile-3');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', { 'ligne.1': 'presque à plat' })).toBe('fait-main.batterie-pile-3');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.combo-fiche-4', { 'ligne.1': '5 %' })).toBe('fait-main.combo-fiche-4');
+    expect(catalogueInstantDrawn({}, 'fait-main.batterie-pile-5', { 'ligne.1': '5 %' })).toBe('fait-main.batterie-pile-5');
+  });
+
+  it('le nombre d’une valeur est celui qu’elle commence par écrire', () => {
+    expect(catalogueInstantNumber('87 %')).toBe(87);
+    expect(catalogueInstantNumber('−2°')).toBe(-2);
+    expect(catalogueInstantNumber('- 4 °C')).toBe(-4);
+    expect(catalogueInstantNumber('12,5 km')).toBe(12.5);
+    expect(catalogueInstantNumber('en charge')).toBeNull();
+  });
+
+  it('chaque échelle publiée a au moins trois paliers dans le même emplacement, tous des dessins de l’index', () => {
+    const published = JSON.parse(readFileSync(join(__dirname, '../../../apps/web/public', STICKER_CATALOGUE_INSTANTS_PATH), 'utf8')) as {
+      items: Record<string, CatalogueInstant>;
+      scales: Record<string, CatalogueInstantScale>;
+    };
+    const scales = Object.entries(published.scales);
+    expect(scales.map(([family]) => family).sort()).toEqual(['fait-main.batterie-pile', 'fait-main.temperature-gros', 'fait-main.temperature-thermo']);
+    const broken = scales.flatMap(([family, scale]) =>
+      scale.steps
+        .filter((step) => !catalogueInstantSlots(published.items[step.id] ?? { src: '', freeze: [], lines: [] }).some((s) => s.slot === scale.slot && s.datum === scale.datum))
+        .map((step) => `${family} ${step.id}`),
+    );
+    expect(broken).toEqual([]);
+  });
+});
+
+describe('le miroir Swift dit le même index et les mêmes règles', () => {
+  const swift = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift'), 'utf8');
+
+  it('le chemin, la version, le préfixe des emplacements, le plancher et la marge', () => {
+    expect(swift).toContain(`public static let path = "${STICKER_CATALOGUE_INSTANTS_PATH}"`);
+    expect(swift).toContain(`public static let supportedVersion = ${STICKER_CATALOGUE_INSTANTS_VERSION}`);
+    expect(swift).toContain(`public static let linePrefix = "${STICKER_CATALOGUE_LINE_PREFIX}"`);
+    expect(swift).toContain(`public static let minScale = ${CATALOGUE_INSTANT_MIN_SCALE}`);
+    expect(swift).toContain(`public static let slack = ${CATALOGUE_INSTANT_SLACK}`);
+  });
+
+  it('l’échelle est lue sous la clé que le relevé écrit, et choisit son palier par la même règle', () => {
+    const scale = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantScale.swift'), 'utf8');
+    expect(swift).toContain('let scales: [String: Lossy<StickerCatalogueInstantScale>]?');
+    expect(swift).toContain('public func drawnTemplateId(_ templateId: String, slots: [String: String]) -> String');
+    ['public let id: String', 'public let value: Double?', 'public let text: String', 'public let datum: String', 'public let slot: String'].forEach((field) =>
+      expect(scale, field).toContain(field),
+    );
+    expect(scale).toContain('abs(candidate - number) < abs(kept - number)');
+  });
+
+  it('chaque champ d’une ligne est lu sous la clé que le relevé écrit', () => {
+    ['up', 'x', 'y', 'w', 'ls', 'm', 'sw', 'src'].forEach((key) => expect(swift, key).toContain(`= "${key}"`));
+  });
+});

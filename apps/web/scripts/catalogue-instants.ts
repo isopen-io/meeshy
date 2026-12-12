@@ -1,0 +1,200 @@
+/**
+ * LE RELEVÉ DES INSTANTS DU CATALOGUE (#23589) — comment chaque dessin qui
+ * porte une donnée ÉCRIT son texte.
+ *
+ * Les dessins du catalogue ont leur texte vectorisé (#22809) : aucun `<text>`,
+ * des contours. Pour chaque dessin à donnée (`d`), ce script :
+ * 1. ouvre le SVG dans Chromium, animations ARRÊTÉES, et relève chaque tracé
+ *    de texte : sa transformation vers le repère du dessin, ses couleurs
+ *    calculées, et les autres tracés de même forme (le halo blanc qui le
+ *    double) ;
+ * 2. relit chaque ligne (`catalogue-instants/glyph-reader.ts`) : texte,
+ *    police, taille, ligne de base, interlettrage ;
+ * 3. désigne les lignes qui portent la donnée — celles que nomme le titre du
+ *    sticker (`catalogue-instants/select.ts`), au plus trois emplacements ;
+ * 4. range en ÉCHELLES les familles qui montrent une même donnée à des
+ *    paliers différents (`catalogue-instants/scales.ts`, #23608) ;
+ * 5. écrit `public/stickers/catalogue/instants-lignes.json`
+ *    (`packages/shared/types/sticker-catalogue-instants.ts`).
+ *
+ * Un dessin entre dans l'index s'il a au moins une donnée relue. Ses lignes
+ * illisibles restent dans son dessin, telles qu'elles sont.
+ *
+ * Usage : `bun scripts/catalogue-instants.ts [--ids <pack.nom>,…] [--report]`
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { chromium } from '@playwright/test';
+
+import type { StickerCatalogueEntry } from '@meeshy/shared/types/sticker-catalogue';
+import {
+  STICKER_CATALOGUE_INSTANTS_VERSION,
+  type CatalogueInstant,
+  type CatalogueInstantIndex,
+  type CatalogueInstantLayer,
+  type CatalogueInstantLine,
+} from '@meeshy/shared/types/sticker-catalogue-instants';
+
+import { pathDigest } from './catalogue-instants/blank';
+import { scalesOf } from './catalogue-instants/scales';
+import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
+import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
+import { chooseData } from './catalogue-instants/select';
+import { filmSourceHash } from './sticker-lottie/film-index';
+import { browserLaunch } from './sticker-lottie/parity';
+
+const CATALOGUE = fileURLToPath(new URL('../public/stickers/catalogue', import.meta.url));
+const INDEX_FILE = join(CATALOGUE, 'instants-lignes.json');
+const BOX = 240;
+
+const args = process.argv.slice(2);
+const value = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const ids = value('--ids')?.split(',');
+const report = args.includes('--report');
+
+type Painted = {
+  readonly d: string;
+  readonly m: readonly [number, number, number, number, number, number];
+  readonly fill: string | null;
+  readonly stroke: string | null;
+  readonly sw: number;
+  readonly opacity: number;
+  /** Les classes animées entre le tracé et la racine (le tracé compris). */
+  readonly animated: readonly string[];
+};
+
+const entries = (JSON.parse(readFileSync(join(CATALOGUE, 'core.json'), 'utf8')) as { readonly stickers: readonly StickerCatalogueEntry[] }).stickers.filter(
+  (entry) => entry.r === 'svg' && entry.d !== undefined && (ids === undefined || ids.includes(entry.id)),
+);
+const svgOf = (id: string): string => {
+  const [pack, ...name] = id.split('.');
+  return readFileSync(join(CATALOGUE, 'svg', pack as string, `${name.join('.')}.svg`), 'utf8');
+};
+
+const tables = readableCatalogueFonts().map(openReadableFont);
+/** Les polices sans minuscules : leurs lignes sont en capitales, quoi que le relevé ait cru y lire. */
+const capsOnly = new Set(tables.filter(isCapsOnly).map((table) => table.font.id));
+const read = (d: string): Reading | null => {
+  const reading = readTextPath(d, tables);
+  return reading !== null && capsOnly.has(reading.font) ? { ...reading, text: reading.text.toLocaleUpperCase('fr') } : reading;
+};
+const round = (n: number, digits = 2): number => Number(n.toFixed(digits));
+/** Une ligne d'au moins deux lettres, toutes capitales, est écrite en capitales. */
+const isUpper = (text: string): boolean => (text.match(/\p{L}/gu) ?? []).length >= 2 && text === text.toUpperCase() && text !== text.toLowerCase();
+
+/** Les tracés de texte du dessin, dans l'ordre du document, tels que Chromium les peint à l'arrêt. */
+async function paintedTextPaths(page: import('@playwright/test').Page, svg: string): Promise<readonly Painted[]> {
+  await page.setContent(`<html><body style="margin:0">${svg}</body></html>`);
+  return page.evaluate((textMark) => {
+    document.getAnimations().forEach((animation) => animation.cancel());
+    const root = document.querySelector('svg') as SVGSVGElement;
+    const toRoot = (root.getScreenCTM() as DOMMatrix).inverse();
+    const hex = (color: string): string | null => {
+      const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(color);
+      if (m === null || m[4] === '0') return null;
+      return `#${[m[1], m[2], m[3]].map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
+    };
+    const mark = new RegExp(textMark);
+    return Array.from(document.querySelectorAll('svg path'))
+      .filter((path) => mark.test(path.getAttribute('d') ?? ''))
+      .map((path) => {
+        const element = path as SVGPathElement;
+        const style = getComputedStyle(element);
+        const ctm = toRoot.multiply(element.getScreenCTM() as DOMMatrix);
+        let opacity = 1;
+        for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+        const sw = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
+        const animated: string[] = [];
+        for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) {
+          if (getComputedStyle(node).animationName !== 'none') animated.push(...Array.from(node.classList));
+        }
+        return {
+          d: element.getAttribute('d') as string,
+          m: [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] as [number, number, number, number, number, number],
+          fill: style.fill === 'none' ? null : hex(style.fill),
+          stroke: sw > 0 ? hex(style.stroke) : null,
+          sw,
+          opacity: opacity * Number(style.fillOpacity || '1'),
+          animated,
+        };
+      });
+  }, '[ML](-?[\\d.]+) (-?[\\d.]+)L\\1 \\2(?=[LQCZ ])');
+}
+
+type Line = { readonly key: string; readonly reading: Reading; readonly painted: readonly Painted[] };
+
+const layerOf = (painted: Painted): CatalogueInstantLayer => ({ fill: painted.fill, stroke: painted.stroke, sw: round(painted.sw), opacity: round(painted.opacity) });
+
+function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly Painted[]): { readonly instant: CatalogueInstant | null; readonly lines: number; readonly read: number } {
+  const shapes = [...new Set(painted.map((p) => p.d))].filter(isTextPath);
+  const lines = shapes.flatMap((d, i): readonly Line[] => {
+    const reading = read(d);
+    return reading === null ? [] : [{ key: String(i), reading, painted: painted.filter((p) => p.d === d) }];
+  });
+  const chosen = chooseData(
+    lines.map((line) => ({ key: line.key, text: line.reading.text, size: line.reading.size })),
+    entry.t,
+    entry.d as string,
+  );
+  if (chosen.length === 0) return { instant: null, lines: shapes.length, read: lines.length };
+  const indexLines = lines.map((line): CatalogueInstantLine => {
+    const choice = chosen.find((c) => c.key === line.key);
+    const ink = line.painted.at(-1) as Painted;
+    const width = line.reading.end - line.reading.start;
+    return {
+      slot: choice?.slot ?? null,
+      datum: choice?.datum ?? 'texte',
+      text: line.reading.text,
+      part: choice?.part === null || choice === undefined ? null : { separator: choice.part.separator, index: choice.part.index },
+      up: isUpper(line.reading.text),
+      font: line.reading.font,
+      size: round(line.reading.size),
+      x: round(line.reading.start + width / 2),
+      y: round(line.reading.baseline),
+      w: round(width),
+      ls: round(line.reading.letterSpacing),
+      m: ink.m.map((n) => round(n, 4)) as unknown as CatalogueInstantLine['m'],
+      layers: line.painted.map(layerOf),
+      pd: pathDigest(line.painted[0]?.d ?? ''),
+    };
+  });
+  const data = lines.filter((line) => chosen.some((c) => c.key === line.key));
+  const freeze = [...new Set(data.flatMap((line) => line.painted.flatMap((p) => p.animated)))].sort();
+  return {
+    instant: { src: filmSourceHash(svg), freeze, lines: indexLines.filter((line) => line.slot !== null) },
+    lines: shapes.length,
+    read: lines.length,
+  };
+}
+
+const browser = await chromium.launch(browserLaunch());
+const page = await browser.newPage();
+const items: Record<string, CatalogueInstant> = {};
+const tally = { drawings: 0, lines: 0, read: 0, instants: 0 };
+for (const entry of entries) {
+  const svg = svgOf(entry.id);
+  const result = instantOf(entry, svg, await paintedTextPaths(page, svg));
+  tally.drawings += 1;
+  tally.lines += result.lines;
+  tally.read += result.read;
+  if (result.instant === null) continue;
+  tally.instants += 1;
+  items[entry.id] = result.instant;
+  if (report) console.log(`${entry.id} | ${entry.t} | ${result.instant.lines.map((l) => `${l.slot}=${l.text} [${l.font} ${l.size}]`).join(' / ')}`);
+}
+await browser.close();
+
+const used = new Set(Object.values(items).flatMap((item) => item.lines.map((line) => line.font)));
+const index: CatalogueInstantIndex = {
+  v: STICKER_CATALOGUE_INSTANTS_VERSION,
+  box: BOX,
+  fonts: Object.fromEntries(CATALOGUE_FONTS.filter((font) => used.has(font.id)).map((font) => [font.id, { file: `fonts/${font.file}`, weight: font.weight }])),
+  items: Object.fromEntries(Object.entries(items).sort(([a], [b]) => (a < b ? -1 : 1))),
+  scales: scalesOf(items),
+};
+if (ids === undefined) writeFileSync(INDEX_FILE, `${JSON.stringify(index)}\n`);
+console.log(
+  `${tally.drawings} dessins à donnée · ${tally.lines} lignes de texte · ${tally.read} relues · ${tally.instants} Instants écrits dans leur style (${used.size} polices)`,
+);

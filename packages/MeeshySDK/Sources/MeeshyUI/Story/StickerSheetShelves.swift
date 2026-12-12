@@ -79,24 +79,72 @@ public struct StickerCatalogueShelf {
     public let moodTitle: (String) -> String
     /// Les identifiants de cases (`StickerShelfItem.id`) que le SENS de la requête appelle, Mee compris (#22958).
     public let search: (String) -> Set<String>
-    /// La case d'une entrée ; les emplacements de sa plaque quand elle est un Instant (#23220).
-    public let cell: (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView
+    /// La case d'une entrée, à la taille de la grille. Un dessin du catalogue ne porte plus de plaque (#23432).
+    public let cell: (StickerCatalogueEntry, CGFloat) -> AnyView
+    /// Les dessins qui ÉCRIVENT leur donnée dans leur style, par `templateId` (#23591) : rangés sous la puce
+    /// Instant, et sous la puce Vivant quand ils écrivent l'heure.
+    public let instants: [String: StickerCatalogueInstant]
+    /// La case d'un tel dessin, avec ce qu'il écrira.
+    public let instantCell: ((StickerCatalogueInstantCell) -> AnyView)?
 
     public init(entries: [StickerCatalogueEntry], moodOrder: [String], completing: [String] = [],
                 moodTitle: @escaping (String) -> String, search: @escaping (String) -> Set<String>,
-                cell: @escaping (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView) {
+                cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView,
+                instants: [String: StickerCatalogueInstant] = [:],
+                instantCell: ((StickerCatalogueInstantCell) -> AnyView)? = nil) {
         self.entries = entries
         self.moodOrder = moodOrder
         self.completing = completing
         self.moodTitle = moodTitle
         self.search = search
         self.cell = cell
+        self.instants = instants
+        self.instantCell = instantCell
+    }
+
+    /// L'élément d'une entrée : un Instant quand l'hôte sait l'écrire, un sticker du catalogue sinon.
+    public func item(_ entry: StickerCatalogueEntry) -> StickerShelfItem {
+        guard instantCell != nil, let instant = instants[entry.templateId] else { return .catalogue(entry) }
+        return .catalogueInstant(entry, instant)
+    }
+
+    /// La case d'un élément du catalogue, à la taille de la grille ; `nil` pour un élément d'une autre source.
+    /// Un dessin qui écrit sa donnée montre ce que l'auteur a SAISI dans la bande, chaque donnée dans le premier
+    /// emplacement qui la porte ; EN DIRECT, l'heure de l'instant, qui part avec le marqueur et le fuseau. Sans
+    /// saisie, le dessin écrit sa propre valeur.
+    public func view(of item: StickerShelfItem, side: CGFloat, typed: [StickerInstantData: String],
+                     now: Date = Date(), timeZone: TimeZone = .current) -> AnyView? {
+        switch item {
+        case .catalogue(let entry):
+            return cell(entry, side)
+        case .catalogueInstant(let entry, let instant):
+            return instantCell?(StickerCatalogueInstantCell(entry: entry, instant: instant, side: side,
+                                                            slots: instant.sentSlots(typed: typed, live: nil), live: nil))
+        case .live(.catalogueInstant(let entry, let instant)):
+            guard let datum = instant.livable else { return nil }
+            let direct = StickerLive(datum: datum, timeZoneID: timeZone.identifier)
+            let shown = typed.merging([datum: StickerVivantTick.text(at: now, timeZoneID: timeZone.identifier)]) { _, fresh in fresh }
+            return instantCell?(StickerCatalogueInstantCell(entry: entry, instant: instant, side: side,
+                                                            slots: instant.sentSlots(typed: shown, live: direct), live: direct))
+        default:
+            return nil
+        }
     }
 
     /// Les stickers qui complètent la moitié qui attend, dans l'ordre de la table.
     public var complements: [StickerCatalogueEntry] {
         completing.compactMap { templateId in entries.first { $0.templateId == templateId } }
     }
+}
+
+/// **Ce qu'une case d'Instant du catalogue écrit** : l'entrée, ce que le relevé a lu, le côté de la case, les
+/// emplacements qui partiront et le direct choisi.
+public struct StickerCatalogueInstantCell {
+    public let entry: StickerCatalogueEntry
+    public let instant: StickerCatalogueInstant
+    public let side: CGFloat
+    public let slots: [String: String]
+    public let live: StickerLive?
 }
 
 public struct StickerCatalogueShelfKey: EnvironmentKey {

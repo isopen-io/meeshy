@@ -65,7 +65,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .fusion, .mee, .meeInstant, .filmed: return CGSize(width: side, height: side)
+        case .fusion, .mee, .meeInstant, .vivant, .filmed: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -120,7 +120,14 @@ struct MessageStickerArtwork: View {
             }
         case .meeInstant(let id):
             if let instant = MeeInstantCatalog.instant(forTemplateID: MeeStickerCatalog.templatePrefix + id) {
-                MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates)
+                // Parti EN DIRECT (#23432), son heure avance tant qu'il est à l'écran ; une surface figée garde celle de l'envoi.
+                MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates,
+                               live: animates ? StickerLive.of(sticker.slots) : nil)
+            }
+        case .vivant(let id):
+            // Parti en direct, l'heure avance ; une surface figée (capture, aperçu) montre celle de l'instant.
+            if let vivant = StickerVivant(rawValue: id) {
+                StickerVivantView(vivant: vivant, slots: sticker.slots, side: side, now: animates ? nil : Date())
             }
         case .template(let id):
             if let templateImage {
@@ -139,6 +146,17 @@ struct MessageStickerArtwork: View {
                     ?? CGSize(width: side, height: side)
                 let size = BubbleSticker.fittedSize(measured, within: templateBox)
                 Color.clear.frame(width: size.width, height: size.height)
+            }
+        case .filmed(let templateId, let picture) where StickerCatalogueInstant.writes(sticker.slots):
+            // Un Instant du catalogue (#23591) : son film sans donnée, et ce que l'auteur a écrit, dans le style
+            // du dessin. L'image jointe, qui porte déjà la valeur, tient la place en attendant.
+            CatalogueInstantArtwork(templateId: templateId, slots: sticker.slots, side: side, animates: animates,
+                                    live: animates ? StickerLive.of(sticker.slots) : nil) {
+                if let picture {
+                    pictureArtwork(picture)
+                } else {
+                    emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
+                }
             }
         case .filmed(let templateId, let picture):
             // Le FILM porte son propre mouvement, comme un Mee : un sticker du
