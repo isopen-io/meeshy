@@ -4016,8 +4016,10 @@ socket jusqu'au client.
 - **Limites** : un refus après décroché laisse l'automate local en `Connecting` jusqu'au `call:ended` de la passerelle (préexistant). Un appel re-sonné pendant l'attente absorbe la fin due du premier tant qu'il est actif (sans perte définitive). `CallViewModel.kt` dépasse 1000 lignes : la prochaine évolution commence par une extraction.
 - **Ménage à faire à la main** (suppression refusée par le proxy, 403) : branches distantes `claude/determined-volta-c120-temoin-rouge`, `claude/determined-volta-c120-rouge-r1r2`, `qa/23376-mut-{m2,m7,m8,m5,m11}`.
 
+- **PR #23433** (tête `9a6585939`) : `android.yml` vert (run 48893124442). `ci.yml` (run 48893127705) : tous les jobs verts sauf « Web · gardes navigateur (Playwright) · tranche 3 », rouge deux fois (attempt 1 puis relance) **avant tout test** : l'installation des navigateurs reçoit `403 Forbidden` de `packages.microsoft.com` (`Installation process exited with code: 100`). Le lot ne touche pas `apps/web`. « Verdict CI » est donc rouge, et la PR **reste ouverte**, non fusionnée.
+
 ### Cycle suivant : par où reprendre
 
-0. Si la PR du cycle 120 n'est pas fusionnée : refusionner `dev`, relancer `android.yml` et fusionner au vert.
+0. **#23433** : refusionner `dev`, redispatcher `ci.yml` et `android.yml`, puis fusionner au vert en épinglant le SHA de tête. Si la tranche 3 Playwright retombe sur le 403 apt de `packages.microsoft.com`, regarder si `dev` est touchée aussi, et ouvrir une issue d'infrastructure CI (le dépôt Microsoft ne devrait pas être nécessaire à l'installation de Chromium).
 1. **#23429** (web, R1), puis **#23377** (iOS, parité de #22196).
 2. **#22437**, **#23393**, #22400, #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
