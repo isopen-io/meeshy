@@ -5,11 +5,15 @@
 **Milestone** : « Un appel vidéo tient en qualité et en énergie, passe derrière tout
 pare-feu, et dit sa qualité » · **Instruit par** : les cycles 264 à 267
 
-> **Numéroté 269 et non 268** : une autre session a livré #23478 pendant ce cycle et son
-> journal porte déjà `cycle268`. Un numéro de cycle ne s'ALLOUE pas, donc il collisionne
-> (#5102) — et aucun cliquet ne le garde, puisque les deux fichiers diffèrent par leur
-> suffixe d'issue. Celui qui n'a pas encore atterri cède l'identifiant : le leur était
-> sur `dev` avant le mien.
+> **Numéroté 269, et 269 collisionne AUSSI.** Une autre session a livré #23478 pendant ce
+> cycle, journal en `cycle268` ; j'ai cédé l'identifiant et pris 269 ; une troisième a
+> livré #23408, journal en `cycle269`. **Renumérote­r est une course qu'on perd** — celui
+> qui cède se place sur le numéro suivant, que le prochain qui cède occupe aussi. Je n'ai
+> pas renuméroté une troisième fois : ce serait le même geste pour le même résultat.
+> Un numéro de cycle ne s'ALLOUE pas, donc il collisionne (#5102), et aucun cliquet ne le
+> garde puisque les fichiers diffèrent par leur suffixe d'issue — lequel, lui, identifie
+> déjà le journal sans ambiguïté. Mesure et séquence complètes en commentaire de
+> **#16871**, qui suit ce défaut depuis un `cycle143` doublé.
 
 ## Comment ce cycle a choisi son lot — et pourquoi il est WEB
 
