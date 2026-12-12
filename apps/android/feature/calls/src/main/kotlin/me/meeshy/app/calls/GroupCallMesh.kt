@@ -155,6 +155,8 @@ internal class GroupCallMesh(
             val isGroupConversation = names.isGroupConversation(conversation)
             if (!isGroupConversation || boundCall != callId || conversation != conversationId) return@launch
             inGroupConversation = true
+            namesJob?.cancel()
+            namesJob = null
             readNames()
         }
     }
