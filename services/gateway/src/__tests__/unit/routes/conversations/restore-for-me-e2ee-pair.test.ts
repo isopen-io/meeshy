@@ -140,9 +140,9 @@ describe('« restaurer pour moi » dans un tête-à-tête chiffré de bout en bo
     expect(door.update).not.toHaveBeenCalled();
     expect(door.activeUserIds()).toEqual([A]);
     const lookup = JSON.stringify(door.conversationFindMany.mock.calls[0]?.[0]?.where);
-    expect(lookup).toContain(A);
-    expect(lookup).toContain(B);
-    expect(lookup).toContain(CONV);
+    expect(lookup).toContain(`"id":{"not":"${CONV}"}`);
+    expect(lookup).toContain(`{"participants":{"some":{"userId":"${A}","isActive":true}}}`);
+    expect(lookup).toContain(`{"participants":{"some":{"userId":"${B}","isActive":true}}}`);
   });
 
   it('un tête-à-tête de mode INCONNU se juge chiffré : l’ancien tiers ne revient pas (#23439)', async () => {

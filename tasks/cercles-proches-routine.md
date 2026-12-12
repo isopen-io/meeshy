@@ -3431,3 +3431,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `RelationPersonSwitchTest` (+3, vert en `jvm-check` : 11/11), `BringRepositoryTest` (+1),
   `CircleReceptionBlockViewModelTest` (+5) ; ces deux derniers ne se prouvent que par `android.yml`.
 - Prochain lot : #23439 une fois #23538 fusionnée ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 13 h 13 UTC : revenir dans un ancien tête-à-tête chiffré ne rend pas deux fils chiffrés à la paire (#23439)
+
+- Reprise : toutes les PR de la routine étaient fusionnées (#23375, #23428, #23437, #23538, #23553). Lot pris : #23439
+  (`lot-libre.mjs` : LIBRE).
+- Décision : REFUSER le retour plutôt que rendre l'ancien fil obsolète (rien ne s'efface, le refus est réversible) :
+  « restaurer pour moi » rend `409 E2EE_DIRECT_ALREADY_END_TO_END` (code déjà connu des anciens clients) avec un message
+  neuf (`E2EE_DIRECT_RETURN_SUPERSEDED_MESSAGE`) et `existingConversationId` ; la levée de bannissement lève le ban sans
+  rendre l'appartenance.
+- La garde de retour juge « chiffré » par `serverReadsMode`, comme la porte du talkie et sa coupure : un mode inconnu y
+  est chiffré. `newMemberRefusal` (ajouts, invitations d'appel) n'est pas élargie dans ce lot : #23563.
+- Audit adversarial : non bloquant. m1 (témoin qui ne regardait pas le `where`) corrigé dans le lot. Course entre
+  vérification et écriture : #23534. Suivis ouverts : #23562 (schéma d'erreur + clients qui ouvrent la conversation
+  nommée), #23563 (autres portes de retour, fil lisible, fil obsolète).
+- Témoins : `restore-for-me-e2ee-pair` (+2), `participant-ban-core` (+1), `newMemberAdmission` (+5) ; rouges avant.
+  729 suites, 9 985 témoins (conversations, participants, restauration, ban, talkie, admission, liens, communautés,
+  e2ee) et `tsc` passerelle : verts.
+- Prochain lot : #23534, puis #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
