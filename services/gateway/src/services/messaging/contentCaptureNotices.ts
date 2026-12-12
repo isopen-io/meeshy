@@ -23,7 +23,7 @@
  * | ce n'est pas le sien — capturer son propre contenu n'annonce rien | `senderId` | ignoré |
  * | ce n'est pas un message système — un avis n'est pas un contenu | `messageType` | ignoré |
  * | la loi de sortie dit `announced` (flamme) ou `blocked` (vue unique), source prouvée | `contentExitLawOfSource` + `captureNoticeOutcomeOf` | ignoré |
- * | l'acteur a le droit de le lire | `readerMayReadMessage`, masquage illisible ⇒ refus | ignoré |
+ * | l'acteur a le droit de le lire | `readerMayReadMessages` (une fois pour la déclaration), masquage illisible ⇒ refus | ignoré |
  * | il l'a VU, récemment | {@link wasOnActorScreen} | ignoré |
  * | jamais annoncé pour (acteur, message, sorte de capture) | {@link captureOnceKey} | compté, rien d'écrit |
  * | au plus {@link MAX_NOTICES_PER_REPORT} avis par déclaration | boucle | le reste ignoré |
@@ -80,15 +80,15 @@ import {
 } from '@meeshy/shared/utils/capture-notice';
 import { contentExitLawOfSource, type ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
-import { spendCaptureDeclarationBudget, type ReclaimableSpend } from '../../socketio/utils/capture-budget';
+import { spendCaptureDeclarationBudget } from '../../socketio/utils/capture-budget';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { SOCKET_RATE_LIMITS, type RateLimitConfig, type RateLimitSpend } from '../../utils/socket-rate-limiter';
-import { postSystemNotice } from '../conversations/conversationNotice';
+import { postSystemNoticeWithOutcome } from '../conversations/conversationNotice';
 import type { HistoryReader } from '../historyFloor';
 import { captureNoticeAudience, captureNoticeExpiresAt, type CaptureNoticeRecipient } from './captureNoticeVisibility';
 import { isConversationClosed } from './conversationWriteAdmission';
-import { readerMayReadMessage, type ReadableMessageRow } from './messageReadAccess';
+import { readerMayReadMessages, type ReadableMessageRow } from './messageReadAccess';
 
 const logger = enhancedLogger.child({ module: 'ContentCaptureNotices' });
 
@@ -121,15 +121,26 @@ export type CaptureDedupStore = {
  * sites : la leçon 261 (une énumération porte DEUX affirmations), commise dans
  * le lot qui l'invoquait.
  *
- * | site de débit | budget | méthode | pourquoi |
+ * | site de débit | budget | portée du rendu | pourquoi |
  * |---|---|---|---|
- * | `recordContentCapture` | `MESSAGE_CAPTURE` | `spend` + `giveBack` | débité AVANT la garde de déduplication, donc à RENDRE sur un rejeu |
- * | `noticeOne` | `…_NOTICES_HOURLY` | `checkLimit` | débité APRÈS le `setnx`, et la branche admise ÉCRIT : rien à rendre |
- * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` | `spend` + `giveBack` | débité AVANT la garde du no-op, par un ordre que #18830 exige : à RENDRE — **mais seulement si la déclaration ENTIÈRE est un rejeu pur** (voir le discriminant) ; en déclaration MIXTE le jeton est collecté puis jeté, et ce reste est #23409 |
+ * | `recordContentCapture` | `MESSAGE_CAPTURE` (6/min) | la DÉCLARATION, sous allocation | débité AVANT la garde de déduplication : à rendre sur un rejeu, et borné parce que c'est lui qui paie les LECTURES |
+ * | `noticeOne` | `…_NOTICES_HOURLY` (30/h) | le MESSAGE, sans allocation | débité APRÈS le `setnx` ; la branche admise écrit, et un échec de base rend son jeton (#23406) |
+ * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` (30/h) | le MESSAGE, sans allocation | débité AVANT la garde du no-op, par un ordre que #18830 exige : rendu SUR PLACE depuis #23409 |
  *
- * Le rendu est GOUVERNÉ PAR UNE SEULE allocation, celle de la déclaration
- * (`ReclaimableSpend`, `capture-budget.ts`) : une seule question décide de tout
- * ce qu'un rejeu a dépensé sans écrire.
+ * **DEUX PORTÉES DE RENDU, ET UNE SEULE ALLOCATION.** Le seau de la DÉCLARATION
+ * est ce qui paie les lectures d'un rejeu, donc son rendu est borné par une
+ * allocation (`MESSAGE_CAPTURE_REPLAY`) : sans elle, un rejeu deviendrait une
+ * lecture de base gratuite et sans plafond. Le seau HORAIRE borne les
+ * ÉCRITURES — un avis écrit, ou un compte réécrit, GARDE son jeton — donc son
+ * rendu n'ouvre aucune lecture et n'a besoin d'aucune allocation : les trente
+ * avis par heure tiennent quoi qu'on rende.
+ *
+ * C'est ce qui a permis de retirer la portée DÉCLARATION du jeton horaire, que
+ * #23402 avait choisie pour qu'UNE question décide de tout. Elle produisait deux
+ * symptômes (#23409), dont un qui perd un avis : en déclaration MIXTE le jeton
+ * du no-op était jeté parce qu'un VOISIN avait écrit, et à seau presque plein un
+ * seul rejeu ÉPINGLAIT le plafond — fermant la capture suivante, neuve et
+ * légitime, donc privant la victime de la seule annonce qu'elle reçoit (#9617).
  *
  * Le port reste STRUCTUREL et NOMMÉ (régime gelé par
  * `__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) : ses
@@ -160,7 +171,7 @@ export type ContentCaptureDeps = {
   readonly limiter: CaptureRateLimiter;
   /** Absent : l'avis reste persisté, servi filtré par les pages et `/sync`. */
   readonly deliver?: CaptureNoticeDeliver;
-  readonly mayRead?: typeof readerMayReadMessage;
+  readonly mayRead?: typeof readerMayReadMessages;
   readonly now?: () => Date;
 };
 
@@ -298,53 +309,230 @@ function announceableNature(message: CapturedMessage): CapturedNature | null {
   return law.capture === captureNoticeOutcomeOf(law.nature) ? law.nature : null;
 }
 
-type ReaderEvidence = { readonly readable: boolean; readonly entry: ScreenEntry | null };
+/**
+ * LES DEUX LECTURES DU JUGEMENT, PRISES UNE FOIS POUR LA DÉCLARATION (#23409).
+ *
+ * Elles étaient par MESSAGE : `readerMayReadMessage` (la participation, le
+ * lien, le plancher, le masquage — trois à quatre lectures) puis un `findFirst`
+ * sur l'entrée d'écran. Une déclaration de cinquante messages
+ * (`CONTENT_CAPTURE_MAX_MESSAGES`) en faisait donc ~250, et c'est ce coût
+ * qui rendait ce chemin le plus cher de la famille des budgets — d'où toute
+ * l'arithmétique de rendu construite autour.
+ *
+ * `readerMayReadMessages` existe pour ça, et son doc-comment le dit : « Cent
+ * messages coûtent les mêmes lectures qu'un seul, au lieu de trois cents ».
+ * C'est la MÊME loi, et un témoin confronte les deux formes ligne à ligne. Avec
+ * l'entrée d'écran groupée en un `findMany`, une déclaration coûte DEUX
+ * interrogations — une de la loi, une de l'entrée d'écran — quel qu'en soit le
+ * nombre de messages. En lectures de BASE cela vaut ~5 : la loi en fait 4 pour
+ * un inscrit sans lien, 5 derrière un lien de partage et 2 à 3 pour un invité
+ * anonyme (figées par `messageReadAccess.batch.test.ts`). « Deux » ou « trois »
+ * lectures seraient faux — c'est le nombre d'INTERROGATIONS qui vaut deux.
+ *
+ * **L'ÉCHEC EST FAIL-CLOSED, ET SA PORTÉE S'ÉLARGIT — il faut le dire.** Une
+ * lecture qui échoue n'autorise rien : elle est journalisée et TOUS les
+ * candidats sont refusés, là où la forme unitaire n'en perdait qu'un.
+ *
+ * L'ESPÉRANCE est INCHANGÉE, et le premier jet de ce lot l'a écrite fausse
+ * (« ~150p contre ~200p ») en comptant trois lectures d'un côté et quatre de
+ * l'autre. Le compte juste est le MÊME des deux côtés — c'est la même loi et la
+ * même entrée d'écran, soit `L+E` ≈ 5 (4 de loi, mesurées par
+ * `messageReadAccess.batch.test.ts`, plus l'entrée ; 5 derrière un lien de
+ * partage, 2 à 3 pour un invité anonyme). Donc, avec `q = (L+E)·p` :
+ *
+ *  - forme unitaire : chaque message tombe indépendamment, espérance **50·q** ;
+ *  - forme groupée : les cinquante tombent ensemble, espérance **50·q**.
+ *
+ * Égal par construction. Ce qui change est la VARIANCE — et **les DEUX clients
+ * la rattrapent, par conception, pour ce cas précis.**
+ *
+ * Il a fallu deux passages d'audit pour l'établir, et les deux premiers verdicts
+ * étaient faux parce qu'ils s'arrêtaient à la couche d'ENVOI. Il est vrai
+ * qu'iOS ne se replie sur REST que dans son `catch` et Android seulement sur un
+ * échec. Mais `sendContentCapture` n'a qu'UN appelant de production
+ * (`OutboxDispatcher+Conversation.swift`), et c'est une FILE dont la règle de
+ * répartition — `ContentCaptureDispatchOutcome.of`, miroir exact entre
+ * `ContentCapture.swift` et `ContentCaptureDispatchOutcome.kt` — rejoue un
+ * SUCCÈS dont la liste est incomplète :
+ *
+ *     case .success(let noticed):
+ *       let missing = Set(declared).subtracting(noticed)
+ *       return missing.isEmpty || attempts >= unnoticedRetries ? .done : .retry
+ *
+ * `unnoticedRetries` vaut 2, et son doc-comment nomme littéralement le cas : « un
+ * message JUGÉ mais non annoncé ». Un ack de succès à liste vide est donc rejoué
+ * deux fois, hors requête, avec recul exponentiel, et la ligne survit au
+ * relancement de l'application.
+ *
+ * **C'est pourquoi il n'y a PAS de réessai côté serveur.** Un premier jet en
+ * avait ajouté un, justifié par « rien ne rattrape » — faux — et chiffré à
+ * `50·q²`, ce qui suppose l'INDÉPENDANCE des deux tentatives. Or il était
+ * immédiat, sans recul : pour les pannes qui comptent (bascule de primaire,
+ * épuisement du pool, requête déterministe), `P(2ᵉ échoue | 1ᵉʳ a échoué) ≈ 1`,
+ * donc l'espérance restait ≈ `50·q` — il rééchantillonnait le même instant de la
+ * même panne. Il coûtait en revanche le doublement des lectures sur le chemin
+ * d'échec, et, cumulé à la file cliente, jusqu'à six relevés et trois jetons de
+ * déclaration sur six par minute pour un seul geste.
+ *
+ * La file cliente fait la même chose en mieux : hors requête, avec recul, et
+ * persistante. **Un mécanisme redondant avec un mécanisme meilleur se retire.**
+ *
+ * **Une erreur de PROGRAMMATION remonte, et c'est désormais vrai.** Le premier
+ * jet l'écrivait en laissant le `catch` tout avaler, `TypeError` compris —
+ * mesuré : deux doubles de test restés au contrat unitaire rendaient
+ * `readable.has is not a function`, donc une preuve vide, donc un ack VERT à
+ * zéro avis sur les DEUX transports. Un défaut de cette famille perdait tous
+ * les avis en silence. Les défauts du langage relèvent donc, et seules les
+ * pannes de lecture sont absorbées.
+ */
+type CaptureEvidence = {
+  readonly readable: ReadonlySet<string>;
+  readonly entries: ReadonlyMap<string, ScreenEntry>;
+};
 
 /**
- * Les deux LECTURES du jugement. Une lecture qui échoue n'autorise rien : elle
- * est journalisée et le message refusé. Rien d'autre n'est rattrapé ici — une
- * erreur de programmation remonte (audit A6).
+ * Un état de module rendu sur une porte de sécurité, donc gelé — mais **le gel
+ * d'un `Set` ou d'une `Map` est COSMÉTIQUE** : `Object.freeze` scelle les
+ * propriétés, pas les emplacements internes, et `Object.freeze(new Set()).add(1)`
+ * réussit (mesuré). Ce qui garde vraiment, ici, c'est le type
+ * `ReadonlySet`/`ReadonlyMap` ; le `freeze` ne rend immuable que l'ENVELOPPE —
+ * on ne peut plus réassigner `.readable` ni `.entries`.
  */
+const NO_EVIDENCE: CaptureEvidence = Object.freeze({
+  readable: Object.freeze(new Set<string>()) as ReadonlySet<string>,
+  entries: Object.freeze(new Map<string, ScreenEntry>()) as ReadonlyMap<string, ScreenEntry>,
+});
+
+/**
+ * Un défaut du CODE n'est pas une panne de lecture : il remonte.
+ *
+ * **DEUX classes, et le choix des deux autres est délibéré** (second audit) :
+ *
+ *  - `SyntaxError` est, en Node, canoniquement levé par `JSON.parse` — donc par
+ *    la DONNÉE, pas par le code. Le nommer INVERSERAIT l'intention.
+ *  - `RangeError` est la classe du débordement de pile. Aucune récursion
+ *    n'existe sous ce chemin aujourd'hui, et le nommer couplerait un refus
+ *    fail-closed à toute récursion accidentelle future dans les cinq modules de
+ *    la loi de lecture.
+ *
+ * **Ce que cette liste SUPPOSE, mesuré :** aucune erreur Prisma n'est un
+ * `TypeError`. Les cinq classes du runtime étendent `Error`
+ * (`PrismaClientInitializationError`, `…KnownRequestError`, `…RustPanicError`,
+ * `…UnknownRequestError`, `…ValidationError`), la source est `provider =
+ * "mongodb"` sur un `DATABASE_URL` direct — donc moteur Rust, pas de `fetch`,
+ * pas de `TypeError: fetch failed` d'undici. Une réponse malformée du moteur
+ * devient `…UnknownRequestError`, donc reste ABSORBÉE.
+ *
+ * **La réserve, écrite parce qu'elle se découvrirait autrement :** le seul
+ * `TypeError` de forme DONNÉE sur ce chemin serait
+ * `message.createdAt.getTime()` si `createdAt` arrivait en chaîne — ce que
+ * Prisma ne fait pas, mais que ce fichier atteint par un `as unknown as
+ * CapturedMessage`, soit une affirmation et non une vérification. Il
+ * deviendrait un 500 là où le dépôt refusait en silence.
+ *
+ * **Et le coût de faire du bruit**, qu'il faut assumer : un défaut DÉTERMINISTE
+ * devient une boucle de la file cliente, et elle vide le seau PLUS VITE qu'il
+ * n'y paraît. `INTERNAL_ERROR` n'est pas dans la liste `isFinal` d'iOS
+ * (`["UNAUTHENTICATED","VALIDATION_ERROR","NOT_A_PARTICIPANT","RATE_LIMITED","CONVERSATION_CLOSED"]`
+ * plus `HTTP_4*`), donc le refus socket traverse le `catch` de
+ * `sendContentCapture` et **appelle le jumeau REST** : chaque essai de file
+ * dépense DEUX jetons `MESSAGE_CAPTURE`, aucun rendu (la levée précède
+ * `budget.rendre`). Le seau de six est donc vidé **dès le deuxième essai**, et
+ * non après le cinquième ; au-delà les appels sont refusés à la garde de budget
+ * — bon marché (deux lectures) mais rejoués, `RATE_LIMITED` étant testé AVANT
+ * `isFinal` sur les deux clients. **Toute capture légitime de cette fenêtre est
+ * refusée.**
+ *
+ * « De cette FENÊTRE », pas « de cette minute » : la fenêtre de
+ * `MESSAGE_CAPTURE` est alignée sur l'ÉPOQUE (#21946) alors que le recul de
+ * `RetryPolicy.messageOutbox` étale la séquence sur ~30 s, donc elle peut
+ * chevaucher deux fenêtres.
+ *
+ * Faire du bruit reste le bon choix — un défaut déguisé en « rien à annoncer »
+ * perd TOUS les avis en silence — mais il coûte l'avis d'une capture sans
+ * rapport, et c'est écrit ici pour que le prochain lot le sache.
+ */
+const isProgrammingError = (error: unknown): boolean =>
+  error instanceof TypeError || error instanceof ReferenceError;
+
 async function readEvidence(
   deps: ContentCaptureDeps,
-  params: { readonly actor: Actor; readonly message: CapturedMessage; readonly now: Date },
-): Promise<ReaderEvidence | null> {
-  const { actor, message, now } = params;
-  const mayRead = deps.mayRead ?? readerMayReadMessage;
+  params: {
+    readonly actor: Actor;
+    readonly conversationId: string;
+    readonly candidates: readonly CapturedMessage[];
+    readonly now: Date;
+  },
+): Promise<CaptureEvidence> {
+  const { candidates } = params;
+  if (candidates.length === 0) return NO_EVIDENCE;
   try {
-    const readable = await mayRead(deps.prisma, { reader: actor.reader, message, now, whenHidingUnreadable: 'refuse' });
-    if (!readable) return { readable: false, entry: null };
-    const entry = (await deps.prisma.messageStatusEntry.findFirst({
-      where: { messageId: message.id, participantId: actor.notice.participantId },
-      select: SCREEN_ENTRY_SELECT,
-    })) as ScreenEntry | null;
-    return { readable: true, entry };
+    return await readEvidenceOnce(deps, params);
   } catch (error) {
-    logger.warn('capture evidence unreadable — message refused', {
-      messageId: message.id,
+    if (isProgrammingError(error)) throw error;
+    logger.warn('capture evidence unreadable — messages refused', {
+      conversationId: params.conversationId,
+      candidates: candidates.length,
       error: error instanceof Error ? error.message : String(error),
     });
-    return null;
+    return NO_EVIDENCE;
   }
 }
 
-async function judge(
+async function readEvidenceOnce(
   deps: ContentCaptureDeps,
-  params: { readonly actor: Actor; readonly message: CapturedMessage; readonly now: Date },
-): Promise<CapturedNature | null> {
-  const { actor, message, now } = params;
+  params: {
+    readonly actor: Actor;
+    readonly conversationId: string;
+    readonly candidates: readonly CapturedMessage[];
+    readonly now: Date;
+  },
+): Promise<CaptureEvidence> {
+  const { actor, conversationId, candidates, now } = params;
+  const mayRead = deps.mayRead ?? readerMayReadMessages;
+  const readable = await mayRead(deps.prisma, {
+    reader: actor.reader,
+    conversationId,
+    messages: candidates,
+    now,
+    whenHidingUnreadable: 'refuse',
+  });
+  const ids = candidates.filter((message) => readable.has(message.id)).map((message) => message.id);
+  if (ids.length === 0) return { readable, entries: new Map() };
+  const rows = (await deps.prisma.messageStatusEntry.findMany({
+    where: { messageId: { in: ids }, participantId: actor.notice.participantId },
+    select: { messageId: true, ...SCREEN_ENTRY_SELECT },
+  })) as readonly (ScreenEntry & { readonly messageId: string })[];
+  return { readable, entries: new Map(rows.map((row) => [row.messageId, row])) };
+}
+
+/** Ce qu'un message peut être annoncé SANS rien lire — le filtre d'avant la preuve. */
+function announceableWithoutReading(
+  params: { readonly actor: Actor; readonly message: CapturedMessage },
+): CapturedNature | null {
+  const { actor, message } = params;
   if (message.senderId === actor.notice.participantId) return null;
   // Un message système n'est pas un contenu : un avis de capture, qui porte une
   // échéance, se lirait sinon comme une flamme — et s'annoncerait capturé.
   if (message.messageType === 'system') return null;
-  const nature = announceableNature(message);
-  if (!nature) return null;
+  return announceableNature(message);
+}
 
-  const evidence = await readEvidence(deps, params);
-  if (!evidence?.readable) return null;
+/** Le jugement, désormais PUR : toute sa preuve a été relevée pour la déclaration. */
+function judge(
+  params: {
+    readonly actor: Actor;
+    readonly message: CapturedMessage;
+    readonly nature: CapturedNature;
+    readonly evidence: CaptureEvidence;
+    readonly now: Date;
+  },
+): CapturedNature | null {
+  const { message, nature, evidence, now } = params;
+  if (!evidence.readable.has(message.id)) return null;
   const seen = wasOnActorScreen({
     nature,
-    entry: evidence.entry,
+    entry: evidence.entries.get(message.id) ?? null,
     messageExpiresAt: message.expiresAt ? new Date(message.expiresAt) : null,
     now,
   });
@@ -424,16 +612,75 @@ async function tallyOnExistingNotice(
     readonly message: CapturedMessage;
     readonly input: ContentCaptureInput;
     readonly now: Date;
-    /** #23402 — où déposer un jeton pris ici et qui n'a rien écrit. */
-    readonly refunds: ReclaimableSpend[];
   },
 ): Promise<'tallied' | 'already-noticed' | 'budget-spent'> {
   const { onceKey, actor, message, input, now } = params;
+  const hourlyKey = captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId });
   // Déclaré HORS du `try` : le `catch` qui suit rend `already-noticed`, et un
   // jeton pris avant la levée doit pouvoir être rendu comme les autres.
   let hourly: RateLimitSpend | null = null;
-  const reclaimHourly = (): void => {
-    if (hourly) params.refunds.push({ config: SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, spent: hourly });
+  /**
+   * **LE JETON HORAIRE SE REND ICI, PAS À LA DÉCLARATION** (#23409).
+   *
+   * #23402 le faisait voyager jusqu'au rendu de la déclaration, pour qu'UNE
+   * question — « ce rejeu a-t-il droit d'être gratuit ? » — décide de tout ce
+   * que la déclaration avait dépensé sans écrire. Deux symptômes mesurés, et le
+   * second perd un avis :
+   *
+   *  - en déclaration MIXTE, le jeton collecté était JETÉ parce qu'un VOISIN
+   *    avait écrit ;
+   *  - à seau horaire presque plein, un seul rejeu ÉPINGLAIT le plafond — le
+   *    premier no-op prenait l'avant-dernier jeton, le second était refusé, la
+   *    boucle `break`, rien n'était rendu, et **la capture suivante, neuve et
+   *    légitime, n'écrivait plus aucun avis**.
+   *
+   * Le rendu sur place n'a besoin d'AUCUNE allocation, et c'est ce qui dissout
+   * l'objection de #23402 (« deux allocations laisseraient l'une ouverte quand
+   * l'autre est fermée ») : il n'y en a toujours qu'une, celle de la
+   * déclaration.
+   *
+   * **Mais pas pour la raison que le premier jet donnait.** Il écrivait « le
+   * seau horaire borne les ÉCRITURES, donc son rendu n'ouvre aucune LECTURE » —
+   * et l'audit adversarial l'a mesuré faux : le seau horaire était aussi, de
+   * fait, ce qui ARRÊTAIT cette boucle, et chaque no-op y coûte une lecture
+   * (`dedup.get` + `message.findUnique`). Rendre le jeton est précisément ce qui
+   * laisse la boucle avancer. Le rendu OUVRE donc des lectures.
+   *
+   * Ce qui tient, et qui est vérifiable : **elles sont BORNÉES, et le plafond ne
+   * bouge pas.** Un rendu ouvre au plus `CONTENT_CAPTURE_MAX_MESSAGES` (50)
+   * lectures par déclaration, et les déclarations sont bornées par
+   * `MESSAGE_CAPTURE` (6/min) plus son allocation `MESSAGE_CAPTURE_REPLAY`
+   * (6/min) — soit **600 `message.findUnique` par minute et par (acteur,
+   * conversation)**. Et c'est le chiffre d'AVANT le lot : sur le chemin dominant
+   * (le rejeu pur), l'ancien canal `extras` rendait déjà tous ces jetons en un
+   * seul `rendre()`, donc le seau n'épinglait pas davantage.
+   *
+   * Ce que le seau horaire borne vraiment, lui, ce sont les ÉCRITURES : un avis
+   * écrit, ou un compte réécrit, GARDE son jeton, donc le plafond de trente
+   * avis par heure tient quoi qu'on rende — et c'est cela qui rend le rendu
+   * sûr, pas l'absence de lectures.
+   */
+  let reclaimed = false;
+  const reclaimHourly = async (): Promise<void> => {
+    // VERROUILLÉ, et il faut dire pourquoi : ce rendu est appelé depuis le `try`
+    // (branche no-op) ET depuis le `catch`. Sans verrou, un `giveBack` qui
+    // rejette dans le `try` ferait rendre une SECONDE fois depuis le `catch` —
+    // un jeton horaire gratuit — et le rejet du second, situé DANS le `catch`,
+    // s'échapperait de cette fonction, dont le contrat dit « ne rejette
+    // jamais » : l'ack deviendrait `INTERNAL_ERROR`. Avec le limiteur de
+    // production c'est inatteignable (`releaseClusterWindow` avale tout), mais
+    // le port est STRUCTUREL, donc un double est libre de rejeter : piège armé,
+    // et `capture-budget.ts` garde exactement ce risque par son `once()`.
+    if (reclaimed || !hourly) return;
+    reclaimed = true;
+    try {
+      await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
+    } catch (error) {
+      logger.warn('hourly capture-notice token not given back', {
+        messageId: message.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   };
   try {
     const noticeId = await deps.dedup.get(noticeIdKey(onceKey));
@@ -455,17 +702,14 @@ async function tallyOnExistingNotice(
     // capture — exactement ce que #18830 a écrit cet ordre pour éviter. On garde
     // donc l'ordre, et on RÉPARE le jeton (`spend`, pas `checkLimit` : un rendu
     // prend le DÉBIT, jamais sa seule fenêtre — #21946).
-    hourly = await deps.limiter.spend(
-      captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
-      SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY,
-    );
+    hourly = await deps.limiter.spend(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
     if (!hourly.allowed) return 'budget-spent';
     const isNewCapture = (current.count ?? 1) < MAX_CAPTURE_COUNT && await deps.dedup.setnx(
       captureSeenKey(onceKey, input.report.captureId, 'count'), '1', CAPTURE_ONCE_TTL_SECONDS,
     );
     const seconds = await claimedSeconds(deps, { onceKey, report: input.report });
     if (!isNewCapture && seconds === 0) {
-      reclaimHourly();
+      await reclaimHourly();
       return 'already-noticed';
     }
 
@@ -491,7 +735,7 @@ async function tallyOnExistingNotice(
     });
     // La réécriture a levé : le jeton est un débit dont l'écriture n'a pas eu
     // lieu, et la doctrine du dépôt le rend (#20795).
-    reclaimHourly();
+    await reclaimHourly();
     return 'already-noticed';
   }
 }
@@ -510,20 +754,20 @@ async function noticeOne(
     readonly nature: CapturedNature;
     readonly input: ContentCaptureInput;
     readonly now: Date;
-    readonly refunds: ReclaimableSpend[];
   },
 ): Promise<NoticeAttempt> {
   const { actor, message, nature, input, now } = params;
   const onceKey = captureOnceKey({ actorParticipantId: actor.notice.participantId, messageId: message.id, kind: input.report.kind });
   if (!(await deps.dedup.setnx(onceKey, '1', CAPTURE_ONCE_TTL_SECONDS))) {
-    return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now, refunds: params.refunds });
+    return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now });
   }
 
-  const withinHourlyBudget = await deps.limiter.checkLimit(
-    captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
-    SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY,
-  );
-  if (!withinHourlyBudget) {
+  /* `spend` plutôt que `checkLimit` : le jeton horaire se REND quand la base
+     refuse d'écrire l'avis (#23406), et un `checkLimit` ne rend pas de débit à
+     créditer. La lecture consomme dans les deux cas — ce n'est pas une sonde. */
+  const hourlyKey = captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId });
+  const hourly = await deps.limiter.spend(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+  if (!hourly.allowed) {
     await deps.dedup.del(onceKey);
     return 'budget-spent';
   }
@@ -540,7 +784,7 @@ async function noticeOne(
     sentAt: new Date(message.createdAt),
     recordedSeconds: boundedSeconds(seconds, message, now),
   });
-  const written = await postSystemNotice(
+  const outcome = await postSystemNoticeWithOutcome(
     { prisma: deps.prisma },
     {
       conversationId: input.conversationId,
@@ -554,12 +798,46 @@ async function noticeOne(
       advanceConversationClock: false,
     },
   );
-  if (written !== null) {
+  if (outcome.kind === 'written') {
+    const written = outcome.message;
     await rememberNoticeId(deps, { onceKey, written });
     await deliverNotice(deps, { written, actor, message, now });
     return 'written';
   }
   await deps.dedup.del(onceKey);
+  /**
+   * **LE JETON HORAIRE SE REND SI, ET SEULEMENT SI, RIEN N'A ÉTÉ ÉCRIT**
+   * (#23406). `postSystemNoticeWithOutcome` distingue les deux façons de ne
+   * rien servir, et elles s'arbitrent à l'opposé :
+   *
+   * - `not-persisted` — `message.create` a LEVÉ. Famille `givenBackOnFailure`
+   *   (#20795) : un débit accepté dont l'écriture n'a pas eu lieu se rend. Le
+   *   rendu est DIRECT, pas par `budget.rendre` : celui-là est borné par
+   *   l'allocation de REJEU, et un échec de base n'est pas un rejeu — mêler
+   *   les deux sémantiques laisserait des rejeux épuiser le rendu des échecs.
+   *   Il n'est borné par RIEN d'autre, et c'est instruit : provoquer ce chemin
+   *   exige que la base refuse d'écrire, ce qu'un client ne décide pas — et si
+   *   elle refuse, les lectures que le rendu dispense portent sur une base
+   *   indisponible, donc il n'y a aucune amplification à y gagner.
+   * - `sealed` — la ligne A ÉTÉ écrite, puis scellée parce que la conversation
+   *   est obsolète (#14643). **Le jeton reste payé parce que l'écriture A EU
+   *   LIEU** : `givenBackOnFailure` rend un débit dont l'écriture n'a PAS eu
+   *   lieu, et c'est le seul discriminant de la doctrine. La ressource a été
+   *   consommée ; la rendre invisible ne la rend pas gratuite.
+   *
+   *   Et il n'y a **aucune surface d'abus à arbitrer**, dans un sens ni dans
+   *   l'autre : cet état n'est atteignable que par la COURSE de #14643 — la
+   *   déclaration admise sur une conversation vivante, obsolétée pendant la
+   *   composition de l'avis. `Conversation.deletedAt` a UN seul écrivain
+   *   (`obsoleteConversation.ts`), qui le pose dans le MÊME `data` que
+   *   `isActive: false` et `closedAt`, si bien que la garde d'entrée
+   *   (`isConversationClosed`) refuse toute déclaration SUIVANTE. Un acteur ne
+   *   peut donc pas boucler : chaque passage lui coûte la destruction
+   *   irréversible d'une conversation, et la suivante est refusée à l'entrée.
+   */
+  if (outcome.kind === 'not-persisted') {
+    await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
+  }
   return 'not-written';
 }
 
@@ -596,23 +874,51 @@ export async function recordContentCapture(
     .map((id) => byId.get(id))
     .filter((row): row is CapturedMessage => row !== undefined);
 
+  // #23409 — LA PREUVE EST RELEVÉE UNE FOIS, pas par message. Les candidats
+  // sont ceux que le filtre SANS LECTURE n'a pas déjà écartés : un message de
+  // l'acteur, un message de service ou un contenu ordinaire ne coûte aucune
+  // lecture, et n'a pas à entrer dans la borne du `in`.
+  const candidates = declared.flatMap((message) => {
+    const nature = announceableWithoutReading({ actor, message });
+    return nature === null ? [] : [{ message, nature }];
+  });
+  const evidence = await readEvidence(deps, {
+    actor,
+    conversationId: input.conversationId,
+    candidates: candidates.map((candidate) => candidate.message),
+    now,
+  });
+
   const noticed: string[] = [];
   const attempts: NoticeAttempt[] = [];
-  const refunds: ReclaimableSpend[] = [];
   let written = 0;
   // #23402 (audit adversarial) — un message JUGÉ puis ÉCARTÉ est du travail
-  // fait : `judge` appelle `readerMayReadMessage` par message, soit quatre
-  // lectures. Il ne pousse aucun `attempt`, donc le discriminant d'en bas ne
-  // pouvait pas le voir.
-  let probed = false;
-  for (const message of declared) {
+  // fait, et il ne pousse aucun `attempt` : le discriminant d'en bas ne pouvait
+  // pas le voir. Depuis #23409 ce travail ne croît PLUS avec le nombre de
+  // sondes — la preuve coûte deux interrogations pour la déclaration entière — mais
+  // le discriminant reste conservateur : rendre un SONDAGE ferait du juge une
+  // lecture gratuite, et c'est une surface d'énumération, pas une question de
+  // coût.
+  //
+  // Et `probed` est posé AVANT la boucle pour ce que le filtre sans lecture a
+  // écarté : un message de l'acteur, de service, ou ordinaire. Le bord que le
+  // premier jet décrivait ici — un tel message placé APRÈS la borne de
+  // `MAX_NOTICES_PER_REPORT`, jamais jugé donc ne posant pas `probed` — est
+  // INERTE, et l'audit l'a montré : `written` ne monte que sur
+  // `'written' | 'tallied'`, donc des rejeux purs le laissent à zéro et la borne
+  // ne se déclenche jamais ; et si elle se déclenche, c'est qu'au moins dix
+  // `attempts` ont écrit, donc `every(=== 'already-noticed')` est faux et aucun
+  // rendu n'a lieu de toute façon. La borne et le rendu sont mutuellement
+  // exclusifs, et `probed` n'alimente rien d'autre que le rendu.
+  let probed = declared.length !== candidates.length;
+  for (const { message, nature: announceable } of candidates) {
     if (written >= MAX_NOTICES_PER_REPORT) break;
-    const nature = await judge(deps, { actor, message, now });
+    const nature = judge({ actor, message, nature: announceable, evidence, now });
     if (!nature) {
       probed = true;
       continue;
     }
-    const attempt = await noticeOne(deps, { actor, message, nature, input, now, refunds });
+    const attempt = await noticeOne(deps, { actor, message, nature, input, now });
     attempts.push(attempt);
     if (attempt === 'budget-spent') break;
     if (attempt === 'written' || attempt === 'tallied') written += 1;
@@ -641,7 +947,7 @@ export async function recordContentCapture(
   // message est sorti de sa fenêtre d'affichage entre-temps ne se rend plus. Il
   // paie, exactement comme avant ce lot — dégradation monotone.
   if (!probed && attempts.length > 0 && attempts.every((attempt) => attempt === 'already-noticed')) {
-    await budget.rendre(refunds);
+    await budget.rendre();
   }
 
   return { kind: 'recorded', noticedMessageIds: noticed };

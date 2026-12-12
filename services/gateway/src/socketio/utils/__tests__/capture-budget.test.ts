@@ -89,34 +89,73 @@ describe('spendCaptureDeclarationBudget — le jeton revient, une fois, et sous 
     expect(await countOf(limiter, BUDGET)).toBe(1);
   });
 
-  it('rend AUSSI les jetons pris plus bas sans rien écrire, sous la MÊME allocation', async () => {
+  /**
+   * #23409 — LE RENDU NE TOUCHE QUE LE SEAU DE LA DÉCLARATION.
+   *
+   * #23402 lui faisait aussi porter les jetons pris plus bas, par un canal
+   * `extras`. Ce canal est retiré : le jeton HORAIRE des avis se rend au
+   * MESSAGE qui n'a rien écrit, sans allocation, parce que ce seau borne les
+   * ÉCRITURES et que son rendu n'ouvre aucune lecture à borner. La portée
+   * déclaration, elle, perdait un avis — à seau horaire presque plein, un rejeu
+   * épinglait le plafond et fermait la capture suivante.
+   *
+   * Ce témoin est donc l'INVERSE de celui qu'il remplace, et c'est voulu : il
+   * dira à qui veut rebrancher un canal d'`extras` que le jeton qu'il y mettrait
+   * a déjà son rendu, ailleurs, sous une autre portée.
+   */
+  /**
+   * CE QUE CE TÉMOIN NE PROUVE PAS, écrit parce que le premier jet affirmait le
+   * contraire. Il disait « il dira à qui veut rebrancher un canal d'`extras`
+   * que ce jeton a déjà son rendu ailleurs » — c'est faux, et l'audit
+   * adversarial l'a montré : `rendre()` est appelé sans argument, donc
+   * rebrancher `rendre(extras?)` à l'identique le laisserait **VERT**. C'était
+   * une tautologie sur un appel d'arité zéro, et elle avait remplacé un témoin
+   * qui, lui, pouvait tomber.
+   *
+   * Il garde donc une chose plus modeste : **l'ARITÉ DÉCLARÉE**. Et le second
+   * audit a mesuré jusqu'où cela porte — une réouverture sur trois :
+   *
+   * | forme de réouverture | `rendre.length` | ce témoin |
+   * |---|---|---|
+   * | `rendre(extras?: readonly …[])` | 1 | **ROUGIT** ✓ |
+   * | `rendre(extras = [])` | 0 | reste vert |
+   * | `rendre(...extras)` | 0 | reste vert |
+   *
+   * Un paramètre par DÉFAUT et un paramètre de RESTE ne comptent pas dans
+   * `Function.length`. Le témoin attrape donc la forme la plus probable, et
+   * c'est écrit ici pour que personne ne le lise comme une garde complète.
+   *
+   * La propriété de FOND — un jeton horaire pris par un no-op est rendu quel
+   * que soit le verdict de ses voisins — est gardée par
+   * `contentCaptureNotices.test.ts` § « déclaration MIXTE » et § « ÉPINGLAGE »,
+   * qui assertent le compte du seau et rougissent sous la mutation (mesuré :
+   * 3 rouges).
+   */
+  it('ne rend QUE le seau de la déclaration, et sa signature n’admet aucun extra', async () => {
     const limiter = makeLimiter();
     const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
 
-    const voisin = await limiter.spend(KEY, VOISIN);
-    const autre = await limiter.spend(KEY, VOISIN);
+    await limiter.spend(KEY, VOISIN);
+    await limiter.spend(KEY, VOISIN);
     expect(await countOf(limiter, VOISIN)).toBe(2);
 
-    await budget.rendre([
-      { config: VOISIN, spent: voisin },
-      { config: VOISIN, spent: autre },
-    ]);
+    // `rendre` est d'arité ZÉRO : le canal d'`extras` de #23402 n'existe plus,
+    // et le type le dit. Le passer ne compile pas.
+    expect(budget.rendre).toHaveLength(0);
+    await budget.rendre();
 
     expect(await countOf(limiter, BUDGET)).toBe(0);
-    expect(await countOf(limiter, VOISIN)).toBe(0);
+    expect(await countOf(limiter, VOISIN)).toBe(2);
   });
 
-  it('l’allocation épuisée ne rend NI le débit NI les extras — une seule question gouverne tout', async () => {
+  it('l’allocation épuisée ne rend pas le débit — une seule question gouverne la déclaration', async () => {
     const limiter = makeLimiter();
     await (await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE })).rendre();
 
     const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
-    const voisin = await limiter.spend(KEY, VOISIN);
-
-    await budget.rendre([{ config: VOISIN, spent: voisin }]);
+    await budget.rendre();
 
     expect(await countOf(limiter, BUDGET)).toBe(1);
-    expect(await countOf(limiter, VOISIN)).toBe(1);
   });
 
   it('le rendu nomme la clé du DÉBIT — jamais le seau de quelqu’un d’autre', async () => {

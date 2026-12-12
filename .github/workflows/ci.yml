@@ -545,6 +545,16 @@ jobs:
       - name: Lockfile alignment guard
         run: node --test scripts/__tests__/check-lockfile-alignment.test.mjs && node scripts/check-lockfile-alignment.mjs --self-test && node scripts/check-lockfile-alignment.mjs
 
+      # #23474 — un dépôt tiers de l'image du runner (ici packages.microsoft.com,
+      # 403) faisait sortir `apt-get update` en 1 et tuait la tranche 3/3 de la
+      # passerelle AVANT son premier témoin : le rafraîchissement des listes
+      # décidait du job, alors que le contrat de l'étape est « les paquets sont
+      # là ». Le site unique rend le verdict à l'`install` ; la garde prouve la
+      # propriété en jouant le script pour de vrai, et son cliquet refuse qu'une
+      # étape réécrive la boucle à côté.
+      - name: Apt install single-site guard
+        run: node --test scripts/__tests__/apt-install.test.mjs
+
       # #20026 — un bun plus récent que BUN_VERSION réécrit bun.lock dans un
       # format que ce bun-ci ne relit pas (lockfileVersion 1 -> 3), sans changer
       # une dépendance. La garde rougit avec la commande qui répare, avant que
@@ -2135,24 +2145,9 @@ jobs:
       - name: Install ffmpeg, jpegtran, avifenc, heif-convert and redis-server (gateway)
         if: ${{ matrix.package.path == 'services/gateway' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         run: |
-          # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
-          # 97 paquets, tranche 1/3 tuée par le délai du job, couverture
-          # fusionnée privée d'un tiers) doit échouer VITE et se retenter, pas
-          # consommer le budget des tests : délai réseau court, reprises, et
-          # chaque tentative bornée.
-          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
-          for i in 1 2 3; do
-            sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server \
-              && break
-            [ "$i" = 3 ] && exit 1
-            echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
-            sleep 10
-            # Un `timeout` qui tue apt pendant l'installation laisse dpkg
-            # INTERROMPU, et toute reprise échoue alors sur « dpkg was
-            # interrupted » (2026-11-19, run 44452585237, deux fois de suite).
-            sudo timeout 240 dpkg --configure -a || true
-          done
+          # Le miroir qui cale, le dpkg interrompu et le dépôt tiers qui refuse
+          # sont tenus par le site unique (#21126, #23474).
+          scripts/ci/apt-install.sh --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server
           ffprobe -version | head -1
           jpegtran -version 2>&1 | head -1
           command -v heif-convert
@@ -2305,24 +2300,9 @@ jobs:
 
       - name: Install ffmpeg, jpegtran, avifenc and heif-convert (gateway)
         run: |
-          # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
-          # 97 paquets, tranche 1/3 tuée par le délai du job, couverture
-          # fusionnée privée d'un tiers) doit échouer VITE et se retenter, pas
-          # consommer le budget des tests : délai réseau court, reprises, et
-          # chaque tentative bornée.
-          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
-          for i in 1 2 3; do
-            sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 \
-              && break
-            [ "$i" = 3 ] && exit 1
-            echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
-            sleep 10
-            # Un `timeout` qui tue apt pendant l'installation laisse dpkg
-            # INTERROMPU, et toute reprise échoue alors sur « dpkg was
-            # interrupted » (2026-11-19, run 44452585237, deux fois de suite).
-            sudo timeout 240 dpkg --configure -a || true
-          done
+          # Le miroir qui cale, le dpkg interrompu et le dépôt tiers qui refuse
+          # sont tenus par le site unique (#21126, #23474).
+          scripts/ci/apt-install.sh --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265
 
       - name: Parity lane self-test
         run: node scripts/ci/voie-parite.mjs --self-test
@@ -2411,10 +2391,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2525,10 +2504,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2651,10 +2629,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 libsox-dev pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 libsox-dev pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2789,10 +2766,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
