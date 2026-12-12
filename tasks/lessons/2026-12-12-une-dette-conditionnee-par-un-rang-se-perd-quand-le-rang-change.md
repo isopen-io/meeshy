@@ -78,3 +78,24 @@ visible — un `call:end` envoyé sur un appel vivant. Les deux que l'audit a tr
 du même genre et plus discrètes : elles ne se voient pas dans le prédicat, elles se voient
 dans ce que les écritures du registre font au rang, et dans ce qu'une fonction appelée
 lève. Trouver une régression soi-même **ne diminue pas** la probabilité qu'il en reste.
+
+
+### Corollaire du cycle 262 (#23537) : un inventaire se garde dans les DEUX sens
+
+La seconde moitié de cette leçon dit qu'un relevé de littéraux ne voit pas ce qu'une
+fonction appelée lève, et que le lot avait fermé le cas CONNU par une liste d'appels
+INTERDITS. Cette liste était une énumération, donc elle portait la seconde affirmation que
+personne ne vérifie. Le cliquet exige désormais que **tout** appel de code du dépôt fait
+après l'écriture soit DÉCLARÉ, avec son verdict et sa raison.
+
+Et c'est la règle posée par PRUDENCE qui a payé : « aucune déclaration ne survit à l'appel
+qu'elle décrit » a rougi sur `socket.join`, **DÉCLARÉ et INVISIBLE** au relevé, qui ne
+connaissait que `this.x(` et les identifiants importés — alors que cet appel traverse
+l'adaptateur Socket.IO et peut lever.
+
+> **« Tout appel est déclaré » attrape l'élargissement ; « aucune déclaration ne survit à
+> son appel » attrape le rétrécissement — et seule la seconde révèle que le relevé ne voit
+> pas une des formes qu'il prétend juger.** Une déclaration périmée est pire qu'une absente :
+> elle rend le cliquet vert pour un appel que le code ne fait plus. Tout inventaire qui
+> n'est pas gardé dans les deux sens finit par décrire un autre programme que celui qu'on
+> exécute.
