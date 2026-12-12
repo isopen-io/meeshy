@@ -6,6 +6,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -311,6 +312,26 @@ class CallViewModelLateJoinWatchdogTest {
         connected().hangUp()
 
         verify(exactly = 1) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 a decline after a hang-up says no second goodbye - the call is already over`() {
+        connected().apply { hangUp() }.decline()
+
+        verify(exactly = 1) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 the in-band goodbye leaves before the teardown closes the channel, on a decline and on a hang-up`() {
+        connected().decline()
+        connected().hangUp()
+
+        verifyOrder {
+            coordinator.sendHangupBye(any())
+            coordinator.end()
+            coordinator.sendHangupBye(any())
+            coordinator.end()
+        }
     }
 
     @Test
