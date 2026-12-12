@@ -20,6 +20,11 @@ public protocol CommunityDetailModeling: ObservableObject {
     var community: MeeshyCommunity? { get }
     var conversations: [APIConversation] { get }
     var conversationTitles: [String: String] { get }
+    /// La passerelle sert les conversations par pages (#23601) : il en reste.
+    var hasMoreConversations: Bool { get }
+    var isLoadingMoreConversations: Bool { get }
+    /// La page suivante a échoué : rien ne repart seul, « Réessayer » la redemande.
+    var conversationsPageFailed: Bool { get }
     var isMember: Bool { get }
     var isCreator: Bool { get }
     var isAdmin: Bool { get }
@@ -38,6 +43,8 @@ public protocol CommunityDetailModeling: ObservableObject {
     var mayReport: Bool { get }
 
     func load() async
+    func loadMoreConversations() async
+    func retryMoreConversations() async
     func joinCommunity() async
     func leaveCommunity() async
 }
