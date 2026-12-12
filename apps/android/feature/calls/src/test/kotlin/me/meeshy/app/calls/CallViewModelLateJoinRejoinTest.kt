@@ -233,6 +233,28 @@ class CallViewModelLateJoinRejoinTest {
     }
 
     @Test
+    fun `an older abandoned join still waiting never swallows the end owed by the newer join of the same call`() {
+        val vm = vm()
+        vm.start(incoming("in-1"))
+        vm.accept()
+        vm.onSignal(me.meeshy.sdk.model.call.CallEvent.RemoteHangUp)
+        vm.dismiss()
+        vm.start(incoming("in-1"))
+        vm.accept()
+        vm.hangUp()
+
+        acks.removeLast().complete(joined())
+
+        verify(exactly = 1) { signalManager.emitEndAcked("in-1", null, any()) }
+
+        acks.removeFirst().complete(joined())
+
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        mediaNeverOpened()
+    }
+
+    @Test
     fun `a screen torn down while the same call is joined again owes nothing for the abandoned join`() {
         val vm = vm()
         vm.start(incoming("in-1"))
