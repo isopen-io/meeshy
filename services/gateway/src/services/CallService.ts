@@ -52,6 +52,7 @@ import { prismaCallCaptureJournal, toTranscriptCaptures } from './calls/callCapt
 import type { CallTranscriptCapture } from '@meeshy/shared/types/call-capture';
 import { persistCallStats as persistCallStatsOn, type CallStatsReport } from './calls/callStatsPersistence';
 import { CALL_SUMMARY_FACTS_SELECT, callSummaryFacts } from './calls/callSummaryFacts';
+import { classifyCallEnd } from './calls/callEndClassification';
 
 // Mirror of `CALL_TERMINAL_STATUSES` (@meeshy/shared/types/video-call),
 // typed on the Prisma enum — keep both lists in sync.
@@ -2201,60 +2202,15 @@ export class CallService {
       ? Math.floor((endedAt.getTime() - call.answeredAt.getTime()) / 1000)
       : 0;
 
-    // Audit C3/C4 (2026-07-02 prod audit) — mirror leaveCall()'s pre-answer
-    // handling: a call ended before it was ever answered must resolve to
-    // `missed`, never `completed`. Without this, `call:end` fired before the
-    // callee answered persisted status='ended'/duration=0/reason='completed'
-    // — a phantom "completed" call in history that never triggered a
-    // missed-call notification for the other party. An explicit non-default
-    // reason (rejected/failed/...) is preserved as endReason; only the status
-    // is normalized to `missed` so history/Recents filters stay consistent
-    // with leaveCall().
-    // 2026-07-03 (prod call 6a47689d) — the criterion is `answeredAt`, NOT a
-    // status list: a pre-answer client watchdog dragged the session
-    // ringing→reconnecting during the ring, and the old
-    // initiated|ringing|connecting check classified that never-answered call
-    // as completed. `answeredAt` is stamped exactly once, on the SDP answer
-    // (updateCallStatus → active) — it is the authoritative "was ever
-    // answered" signal across every status the session may pass through.
+    // Classement (statut, raison) : `calls/callEndClassification.ts` (#23539).
     const wasPreAnswered = !call.answeredAt;
-    const resolvedReason = this.resolveEndReason(reason);
-    // Security (calling-stack audit 2026-08-15): `reason` is raw, schema-gated
-    // client input — nothing upstream verifies the reporter is actually the
-    // callee. `endCall()` already lets ANY active participant end a P2P call
-    // (spec C4), so without this guard the INITIATOR could send `call:end`
-    // with `reason: 'rejected'` on their own outgoing call and have the
-    // server persist `CallStatus.rejected` — mislabeling a self-cancellation
-    // as "the callee declined" in both parties' call history/analytics.
-    // Only a reporter who is NOT the initiator (the callee, in a 2-party
-    // call) can make `rejected` stick; an initiator's `rejected` is treated
-    // like the unset/default reason below.
-    // NOTE: `participantId` here (and `call.initiatorId`) both live in the
-    // `CallParticipant.participantId` → `Participant.id` space, NOT
-    // `User.id` — `CallSession.initiatorId` is a `User.id` FK, a different
-    // collection entirely, so it cannot be compared to `participantId`
-    // directly. The initiator's OWN `CallParticipant` row (tagged at
-    // creation with `role: ParticipantRole.initiator`, see `initiateCall`
-    // above) is the only apples-to-apples identity to compare against.
-    const initiatorParticipant = call.participants.find(p => p.role === ParticipantRole.initiator);
-    const reporterIsInitiator = !!initiatorParticipant && participantId === initiatorParticipant.participantId;
-    const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
-      ? CallEndReason.completed
-      : resolvedReason;
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : effectiveReason;
-    // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
-    // toutes les plateformes) garde son statut distinct : normalisé `missed`,
-    // il déclenchait handleMissedCall — une notification « appel manqué »
-    // pour un appel que le callee venait de REFUSER — et tombait dans le
-    // filtre « manqués » du journal (dont le commentaire suppose, à raison,
-    // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered
-      ? CallStatus.ended
-      : effectiveReason === CallEndReason.rejected
-        ? CallStatus.rejected
-        : CallStatus.missed;
+    const { status: targetStatus, endReason } = classifyCallEnd({
+      resolvedReason: this.resolveEndReason(reason),
+      answeredAt: call.answeredAt,
+      reporterParticipantId: participantId,
+      participants: call.participants,
+      preJoinDecline: options?.preJoinDecline === true
+    });
 
     // Version-guarded: a plain read-modify-write here raced with any other
     // terminal writer touching this same call (a retried `call:end`, a
