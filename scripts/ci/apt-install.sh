@@ -33,14 +33,26 @@
 # pas les tiers : on cesse de leur laisser le verdict.
 #
 # Usage :
-#   scripts/ci/apt-install.sh <paquet> [<paquet>...]
+#   scripts/ci/apt-install.sh [--option-apt...] <paquet> [<paquet>...]
 #
-# Le script n'installe RIEN d'autre que les paquets nommés
-# (`--no-install-recommends`) et ne vérifie aucun binaire : la preuve que le
-# binaire attendu est joignable reste chez l'appelant, qui est le seul à savoir
-# quelle commande il attend de quel paquet.
+# Les arguments de tête qui commencent par `-` passent tels quels à
+# `apt-get install` : les étapes passerelle y mettent
+# `--no-install-recommends`, les étapes traducteur non, exactement comme
+# avant ce lot. **Le script ne CHOISIT pas ce jeu d'options** — un défaut
+# `--no-install-recommends` imposé à tous aurait changé en silence ce que les
+# quatre étapes traducteur installent, au prétexte de corriger un dépôt tiers.
+#
+# Le script ne vérifie aucun binaire : la preuve que le binaire attendu est
+# joignable reste chez l'appelant, qui est le seul à savoir quelle commande il
+# attend de quel paquet.
 
 set -uo pipefail
+
+APT_FLAGS=()
+while [ "$#" -gt 0 ] && [ "${1#-}" != "$1" ]; do
+  APT_FLAGS+=("$1")
+  shift
+done
 
 if [ "$#" -eq 0 ]; then
   echo "::error::apt-install.sh attend au moins un nom de paquet." >&2
@@ -73,7 +85,7 @@ repair_dpkg() {
 
 for attempt in 1 2 3; do
   refresh_lists
-  if sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends "$@"; then
+  if sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y "${APT_FLAGS[@]}" "$@"; then
     exit 0
   fi
   if [ "$attempt" = 3 ]; then
