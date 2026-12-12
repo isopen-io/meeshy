@@ -53,10 +53,29 @@
 # énumération de tiers porte la seconde affirmation que personne ne vérifie
 # (leçon 261). On ne liste pas les tiers ; on cesse de leur laisser le verdict.
 #
-# Usage :
-#   scripts/ci/playwright-install.sh <navigateur> [<navigateur>...]
-
+# APPEL — toujours par un chemin ABSOLU, et le CLI est configurable
+#
+#   "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" <navigateur>...
+#
+# Le chemin absolu n'est pas une coquetterie : le job `glory-frames` pose
+# `defaults.run.working-directory: docs/product/cadres-de-gloire/generateur`,
+# donc un `scripts/ci/…` relatif y désigne un fichier qui n'existe pas. La
+# première écriture de ce lot l'a fait, et c'est le cliquet qui le garde
+# désormais.
+#
+# `PLAYWRIGHT_CLI` (défaut `npx playwright`) existe pour la même raison : ce
+# job installe DÉLIBÉRÉMENT `playwright@1.56.1` dans son répertoire de travail,
+# parce que cette version livre le Chromium 141.0.7390.37 qui a produit ses
+# cibles versionnées. `npx` y résoudrait une autre version, et la comparaison
+# pixel ne vaut qu'à Chromium identique. **Une version épinglée pour une raison
+# de MESURE ne se remplace pas par une résolution « équivalente ».**
+#
 set -uo pipefail
+
+# Le CLI Playwright à employer. Un appelant qui a épinglé sa version la nomme ;
+# les autres prennent celle du dépôt.
+PLAYWRIGHT_CLI=${PLAYWRIGHT_CLI:-npx playwright}
+read -r -a CLI <<< "$PLAYWRIGHT_CLI"
 
 if [ "$#" -eq 0 ]; then
   echo "::error::playwright-install.sh attend au moins un nom de navigateur (ex. chromium)."
@@ -65,12 +84,12 @@ fi
 
 # ÉTAGE 1 — les dépendances système. Le seul qui touche apt, donc le seul dont
 # le code de sortie est dit sans être propagé.
-if ! npx playwright install-deps "$@"; then
+if ! "${CLI[@]}" install-deps "$@"; then
   echo "::warning::playwright install-deps a refusé (dépôt tiers de l'image du runner). Les bibliothèques de l'image suffisent en général ; c'est le LANCEMENT du navigateur qui tranche (#23498)."
 fi
 
 # ÉTAGE 2 — le binaire. Aucun apt sur ce chemin : son échec est un vrai échec.
-if ! npx playwright install "$@"; then
+if ! "${CLI[@]}" install "$@"; then
   echo "::error::playwright install a échoué pour : $*"
   exit 1
 fi

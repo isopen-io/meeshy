@@ -898,7 +898,8 @@ jobs:
       # navigateur démarre. Même forme qu'#23474 pour la passerelle.
       - name: Install Playwright browsers
         id: navigateurs
-        run: scripts/ci/playwright-install.sh chromium
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       # CHAQUE GATE RAPPORTE SON VERDICT, PAS SEULEMENT LE PREMIER (#6137).
       # GitHub arrête un travail à la première étape rouge : les dix gates
@@ -1891,7 +1892,7 @@ jobs:
       - name: Playwright épinglé (Chromium) et sharp
         run: |
           npm install --prefix . --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1 sharp@0.35.5
-          scripts/ci/playwright-install.sh chromium
+          PLAYWRIGHT_CLI=./node_modules/.bin/playwright "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       # Les témoins du générateur : le plan des cibles sans navigateur
       # (lib/cible-plan.test.mjs), la cohérence de ce que ce job épingle —
@@ -2904,7 +2905,8 @@ jobs:
       # restait à réparer, c'est qu'un changement de navigateur arrive par une
       # PR de dépendance RELUE, jamais par surprise un mardi soir.
       - name: Install Playwright browsers
-        run: scripts/ci/playwright-install.sh chromium
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       - name: Run Voice E2E Benchmark Tests
         env:
