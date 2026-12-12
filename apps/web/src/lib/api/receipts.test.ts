@@ -20,6 +20,9 @@ import { unreadBoundaryOf } from '@/lib/view/unread-boundary';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { sessionStore } from './session';
 import type { Conversation, Message } from './types';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * `readReceiptOfflineQueue` (#7367, W3) est un singleton de MODULE (même
