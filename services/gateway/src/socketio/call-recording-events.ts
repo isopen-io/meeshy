@@ -37,12 +37,17 @@ export type CallRecordingEventDeps = {
   readonly authority: CallRecordingAuthority;
   readonly journal: CallRecordingJournal;
   /**
-   * `spend` et `giveBack` en plus de `checkLimit` depuis #23405 : un geste sans
-   * effet rend son jeton, ce qu'un `checkLimit` seul ne permet pas d'écrire. Le
-   * port reste STRUCTUREL — les suites de cette famille pilotent le refus, ce
-   * que la classe nominale interdirait (#22161).
+   * `spend` et `giveBack` DEPUIS #23405, et `checkLimit` n'y est plus : un geste
+   * sans effet rend son jeton, ce qu'un `checkLimit` seul ne permet pas
+   * d'écrire, et ce module n'appelle plus `checkLimit` du tout. Un port déclare
+   * ce qu'il EMPLOIE — une méthode morte dans un port est ce que le lot suivant
+   * recopie.
+   *
+   * Le port reste STRUCTUREL : les suites de cette famille pilotent le refus,
+   * ce que la classe nominale interdirait (#22161, § « les deux régimes
+   * coexistent par décision »).
    */
-  readonly rateLimiter: Pick<SocketRateLimiter, 'checkLimit' | 'spend' | 'giveBack'>;
+  readonly rateLimiter: Pick<SocketRateLimiter, 'spend' | 'giveBack'>;
   readonly schedule?: (task: () => void, delayMs: number) => void;
 };
 
