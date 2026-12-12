@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createJoinFlights, REFUS_QUI_PROUVE_LA_FIN } from './join-flights';
+import { CALL_JOIN_REFUSALS_BY_PROOF } from '@meeshy/shared/types/call-join-refusal';
+
+import { createJoinFlights } from './join-flights';
 
 const JOINED = { ok: true } as const;
 const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
@@ -8,8 +10,8 @@ const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
    ceux-ci ne disent RIEN de l'appel, et l'un d'eux est levé APRÈS la création de la
    participation (« Participant not found after joining », `CallEventsHandler`). */
 const REFUS_SANS_PREUVE = ['RATE_LIMIT_EXCEEDED', 'INTERNAL', 'VALIDATION_ERROR', 'Participant not found after joining'] as const;
-/* Ceux-là PROUVENT qu'il n'y a plus rien à quitter. */
-const REFUS_QUI_PROUVE = ['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE'] as const;
+/* Ceux-là PROUVENT qu'il n'y a plus rien à quitter, ou qu'aucune ligne n'a été écrite (#23460). */
+const REFUS_QUI_PROUVE = ['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE', 'NOT_A_PARTICIPANT', 'MAX_PARTICIPANTS_REACHED', 'CALL_STATE_CONFLICT'] as const;
 const NO_ACK = { ok: false, code: 'NO_ACK' } as const;
 
 describe('les jointures en vol', () => {
@@ -253,44 +255,55 @@ describe('le départ dû d’une jointure abandonnée, face au refus de la passe
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: null });
     });
 
-  test('un refus sans preuve sur une jointure JAMAIS abandonnée ne doit aucun départ — rien n’a été quitté', () => {
+  /**
+   * **CE TÉMOIN GELAIT LE DÉFAUT DE #23458, ET IL A CHANGÉ DE VERDICT.** Il affirmait
+   * « rien n'a été quitté » d'un refus que RIEN ne prouve pré-écriture : « INTERNAL »
+   * n'est pas un code de la passerelle, c'est la forme que prend toute levée attrapée
+   * par son `catch` — y compris celles du bloc POST-écriture. Un vol courant refusé
+   * ainsi doit donc son départ ; le cas où il ne doit rien est celui d'une preuve, et il
+   * est gardé par le `describe` « le départ dû d'une jointure COURANTE refusée ».
+   */
+  test('un refus sans preuve sur une jointure JAMAIS abandonnée doit son départ — la ligne a peut-être été écrite', () => {
     const flights = createJoinFlights();
     const ticket = flights.begin('call-7');
-    expect(flights.settle(ticket, { ok: false, code: 'INTERNAL' }, null)).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(ticket, { ok: false, code: 'INTERNAL' }, null)).toEqual({ kind: 'current', depart: 'call:end' });
   });
 });
 
 /**
  * **LE SENS DANGEREUX DU JEU DE PREUVE** (audit adversarial de #23429).
  *
- * Les témoins ci-dessus nomment quatre codes qui ne prouvent rien et trois qui
- * prouvent. Aucun ne tombait quand on ÉLARGISSAIT le jeu de preuve — mesuré : y
- * ajouter `MAX_PARTICIPANTS_REACHED`, `NOT_A_PARTICIPANT` et
- * `CALL_STATE_CONFLICT`, trois codes que `call:join` rend RÉELLEMENT, laissait
- * 28 verts et 0 rouge. Le seul garde-fou était une liste littérale recopiée de
- * la production : un témoin qui recopie la constante qu'il juge.
+ * Les témoins ci-dessus nomment des codes qui ne prouvent rien et d'autres qui prouvent.
+ * Aucun ne tombait quand on ÉLARGISSAIT le jeu de preuve — mesuré : y ajouter
+ * `MAX_PARTICIPANTS_REACHED`, `NOT_A_PARTICIPANT` et `CALL_STATE_CONFLICT` laissait 28
+ * verts et 0 rouge. Le seul garde-fou était une liste littérale recopiée de la
+ * production : un témoin qui recopie la constante qu'il juge.
  *
- * Celui-ci garde l'autre sens. Il énumère les codes que la passerelle peut
- * rendre à `call:join` — relevés sur `CallEventsHandler` et `CallService` — et
- * exige que CHACUN, hors des trois preuves, doive son départ. Élargir le jeu de
- * preuve le fait tomber, et c'est le but : l'élargissement rouvre le fantôme, il
- * ne se fait pas sans instruire le code qu'on déplace.
+ * Celui-ci garde l'autre sens. Il énumère les codes que la passerelle peut rendre à
+ * `call:join` HORS du jeu de preuve — relevés sur `CallEventsHandler` et `CallService` —
+ * et exige que CHACUN doive son départ. Élargir le jeu le fait tomber, et c'est le but :
+ * l'élargissement rouvre le fantôme, il ne se fait pas sans instruire le code qu'on
+ * déplace.
+ *
+ * **Les trois codes que #23460 a instruits y étaient, et ils en sont sortis** : leur
+ * preuve est écrite site par site dans `packages/shared/types/call-join-refusal.ts`, et
+ * ils ont rejoint la table du haut. Les quatre refus de PORTE restent ici bien qu'ils
+ * prouvent aussi l'absence de ligne — leur entrée est #23524, et ce témoin est ce qui
+ * l'obligera à s'instruire.
  */
-const CODES_DE_LA_PASSERELLE = [
+const CODES_DE_LA_PASSERELLE_SANS_PREUVE = [
   'NOT_AUTHENTICATED',
   'PERMISSION_DENIED',
   'RATE_LIMIT_EXCEEDED',
   'VALIDATION_ERROR',
-  'NOT_A_PARTICIPANT',
-  'MAX_PARTICIPANTS_REACHED',
-  'CALL_STATE_CONFLICT',
   'Participant not found after joining',
+  'Failed to join call',
   'NO_ACK',
   'UNKNOWN',
 ] as const;
 
 describe('élargir le jeu de preuve rouvre le fantôme — le sens dangereux est gardé', () => {
-  for (const code of CODES_DE_LA_PASSERELLE)
+  for (const code of CODES_DE_LA_PASSERELLE_SANS_PREUVE)
     test(`« ${code} » n'est PAS une preuve : le départ dû part`, () => {
       const flights = createJoinFlights();
       const ticket = flights.begin('call-7');
@@ -298,8 +311,57 @@ describe('élargir le jeu de preuve rouvre le fantôme — le sens dangereux est
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
     });
 
-  test('le jeu de preuve compte EXACTEMENT trois codes — en ajouter un se décide, ne se glisse pas', () => {
-    expect([...REFUS_QUI_PROUVE_LA_FIN].sort()).toEqual(['CALL_ENDED', 'CALL_NOT_ACTIVE', 'CALL_NOT_FOUND']);
+  test('le jeu de preuve compte EXACTEMENT six codes — en ajouter un se décide, ne se glisse pas', () => {
+    expect(
+      [...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne']].sort()
+    ).toEqual(['CALL_ENDED', 'CALL_NOT_ACTIVE', 'CALL_NOT_FOUND', 'CALL_STATE_CONFLICT', 'MAX_PARTICIPANTS_REACHED', 'NOT_A_PARTICIPANT']);
+  });
+});
+
+/**
+ * **UNE JOINTURE JAMAIS ABANDONNÉE DOIT SON DÉPART SI LE REFUS N'A RIEN PROUVÉ**
+ * (#23458). Le défaut de cette question est l'INVERSE de celui d'au-dessus, et c'est ce
+ * qui le rend sûr : un refus post-écriture n'a pas de code à lui, donc une loi qui
+ * n'énumérerait que des codes connus laisserait passer exactement la famille qui crée
+ * des fantômes.
+ */
+describe('le départ dû d’une jointure COURANTE refusée', () => {
+  for (const code of ['Participant not found after joining', 'Failed to join call', 'adapter timeout', 'NO_ACK'] as const)
+    test(`« ${code} » n'a rien prouvé : la ligne peut-être écrite est quittée`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7');
+      expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'current', depart: 'call:end' });
+    });
+
+  for (const code of [...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne'], ...CALL_JOIN_REFUSALS_BY_PROOF['refus-d-entree']])
+    test(`« ${code} » prouve qu'aucune ligne n'a été laissée : aucun départ`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7');
+      expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'current', depart: null });
+    });
+
+  test('un accusé POSITIF ne doit évidemment rien', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'current', depart: null });
+  });
+
+  test('une autre jointure du même appel est encore en vol : le départ attend le DERNIER accusé', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7');
+    flights.abandon('call:end');
+    const second = flights.begin('call-7');
+    expect(flights.settle(second, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'current', depart: null });
+    expect(flights.settle(first, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+  });
+
+  test('la dette d’un refus courant reprend l’événement de celle qu’un abandon avait inscrite', () => {
+    const flights = createJoinFlights();
+    const first = flights.begin('call-7');
+    flights.abandon('call:leave');
+    flights.settle(first, JOINED, null);
+    const second = flights.begin('call-7');
+    expect(flights.settle(second, { ok: false, code: 'Participant not found after joining' }, null)).toEqual({ kind: 'current', depart: 'call:end' });
   });
 });
 

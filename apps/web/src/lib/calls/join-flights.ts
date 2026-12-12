@@ -1,3 +1,4 @@
+import { refusPeutAvoirEcrit, refusProuveRienAQuitter } from '@meeshy/shared/types/call-join-refusal';
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 /**
@@ -24,46 +25,39 @@ export type JoinFlights = {
 };
 
 /**
- * **LES SEULS REFUS QUI PROUVENT QU'IL N'Y A PLUS RIEN À QUITTER** (#23429).
+ * **LA LOI DU REFUS VIT DANS `@meeshy/shared`** (#23458, #23460) —
+ * `types/call-join-refusal.ts`, qui porte la table des codes, le site de la passerelle
+ * qui rend chacun, et la preuve de ce que chacun établit. Elle y est allée pour deux
+ * raisons : la passerelle CONFRONTE sa propre source à cette classification
+ * (`__tests__/security/call-join-refusal-classes.test.ts`), et le portage iOS / Android
+ * de la règle (#23461) a besoin d'UNE autorité à refléter, pas d'une constante de web.
  *
- * La passerelle met un code à TOUTE exception de `call:join`
- * (`parseCallHandlerError`, `services/gateway/src/socketio/utils/call-error-parsing.ts`).
- * Relevés SUR la passerelle, les codes qu'elle peut rendre à ce verbe sont
- * `NOT_AUTHENTICATED`, `PERMISSION_DENIED`, `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR`,
- * `NOT_A_PARTICIPANT`, `MAX_PARTICIPANTS_REACHED`, `CALL_STATE_CONFLICT`,
- * `CALL_NOT_FOUND`, `CALL_ENDED`, tout message recoupé au premier deux-points — et
- * **« Participant not found after joining », levé APRÈS que `joinCall` a créé la
- * participation ET rejoint la room**. Un code n'est donc pas une preuve d'absence.
+ * Ce qu'il faut savoir ici, parce que c'est la forme du registre :
  *
- * D'où le SENS de `admitted` : on renonce au départ dû sur PREUVE, jamais sur la seule
- * présence d'un échec. L'asymétrie qui le décide : un départ de trop est absorbé par
- * l'idempotence de `call:end` quand l'appel est déjà terminal, et sur un appel VIVANT il
- * fait ce que le lecteur local vient de demander — il raccroche ; un départ qui MANQUE
- * laisse une participation que les autres voient, et qu'aucun ramasse-miettes du dépôt
- * ne retire (les quatre niveaux de `CallCleanupService` terminent une SESSION, aucun ne
+ * - **la question d'un vol ABANDONNÉ est « puis-je renoncer à la dette inscrite ? »** —
+ *   défaut NON, et seule une preuve (`refusProuveRienAQuitter`) y renonce ; élargir ce
+ *   jeu rouvre la participation fantôme, et se décide code par code (#23429, #23524) ;
+ * - **la question d'un vol COURANT est « ai-je laissé une ligne derrière moi ? »** —
+ *   défaut OUI, parce qu'un refus POST-écriture n'a pas de code à lui : la passerelle
+ *   l'attrape et son code est le premier segment du MESSAGE de l'erreur. `NO_ACK` est
+ *   un `sans-preuve` comme un autre, ce qui retire le cas particulier que `lost()`
+ *   portait.
+ *
+ * L'asymétrie qui décide des deux défauts : un départ de trop est absorbé par
+ * l'idempotence de `call:end` quand l'appel est terminal, et sur un appel VIVANT il fait
+ * ce que le lecteur local vient de demander — il raccroche ; un départ qui MANQUE laisse
+ * une participation que les autres voient, et qu'aucun ramasse-miettes du dépôt ne
+ * retire (les quatre niveaux de `CallCleanupService` terminent une SESSION, aucun ne
  * balaie par PARTICIPANT).
- *
- * `CALL_NOT_ACTIVE` y figure sans être atteignable par `call:join` aujourd'hui — ses
- * producteurs sont l'aperçu, la modération, le cadre vivant, l'enregistrement et
- * l'invitation. Il dit « cet appel n'est plus actif », et le classer ici est la lecture
- * sûre du jour où un chemin de jointure l'emploie.
- *
- * **Trois codes PROUVENT en réalité qu'aucune ligne n'a été créée** —
- * `NOT_A_PARTICIPANT`, `MAX_PARTICIPANTS_REACHED` et `CALL_STATE_CONFLICT`, tous levés
- * avant la transaction d'écriture ou après son annulation. Les classer ici épargnerait
- * un `call:end` inutile et un jeton du seau PARTAGÉ des départs. Ce lot ne les y met
- * PAS : élargir le jeu de preuve est la direction DANGEREUSE — un code mal classé
- * rouvre le fantôme — et cela s'instruit dans son propre lot. Suivi : #23460.
  */
-export const REFUS_QUI_PROUVE_LA_FIN: ReadonlySet<string> = new Set(['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE']);
 
+/** La passerelle a pu ADMETTRE un vol abandonné : accusé positif, ou refus qui n'a pas
+ *  prouvé qu'il n'y avait plus rien à quitter. */
+const admitted = (ack: JoinAckOutcome): boolean => ack.ok || !refusProuveRienAQuitter(ack.code);
 
-/** Un accusé PERDU — employé par `record` pour la jointure COURANTE, dont la perte
- *  doit son départ (lot `NO_ACK` de `dev`). Il reste nommé bien que `admitted` ne
- *  l'interroge plus : `NO_ACK` n'appartient pas au jeu de preuve, donc une perte est
- *  déjà une admission possible. */
-const lost = (ack: JoinAckOutcome): boolean => !ack.ok && ack.code === 'NO_ACK';
-const admitted = (ack: JoinAckOutcome): boolean => ack.ok || !REFUS_QUI_PROUVE_LA_FIN.has(ack.code);
+/** Un vol COURANT a pu laisser une ligne derrière lui — accusé perdu compris, `NO_ACK`
+ *  étant un `sans-preuve` comme un autre. */
+const peutAvoirLaisseUneLigne = (ack: JoinAckOutcome): boolean => !ack.ok && refusPeutAvoirEcrit(ack.code);
 
 export const createJoinFlights = (): JoinFlights => {
   let next = 0;
@@ -116,7 +110,7 @@ export const createJoinFlights = (): JoinFlights => {
 
   const record = (flight: Flight, isCurrent: boolean, ack: JoinAckOutcome): Due | null => {
     const due = dueOf(flight.callId);
-    if (isCurrent && lost(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
+    if (isCurrent && peutAvoirLaisseUneLigne(ack)) return { callId: flight.callId, owed: due?.owed ?? CLIENT_EVENTS.CALL_END, admitted: true, rejoined: false };
     if (due === null) return null;
     return { ...due, admitted: due.admitted || (flight.abandoned && admitted(ack)), rejoined: due.rejoined || (isCurrent && ack.ok) };
   };
