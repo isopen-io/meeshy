@@ -6,6 +6,11 @@
  * `fonts/NOTICE.md`) : le client qui écrit une donnée dans un dessin l'écrit
  * dans SA police.
  *
+ * Quand un dessin a été écrit dans une police qu'aucune fonderie libre ne sert,
+ * sa ligne de donnée a été RÉÉCRITE dans la police libre la plus semblable
+ * (#23596, `catalogue-instants/rewrite.ts`) : la liste ne porte que des polices
+ * servies.
+ *
  * Une police variable sert à une graisse précise : `weight` la règle par l'axe
  * `wght`. Une police statique a `weight: null`.
  */
@@ -36,6 +41,22 @@ export const CATALOGUE_FONTS: readonly CatalogueFont[] = [
   { id: 'share-tech-mono', file: 'share-tech-mono.ttf', weight: null },
   { id: 'orbitron-800', file: 'orbitron.ttf', weight: 800 },
   { id: 'courier-prime-700', file: 'courier-prime-700.ttf', weight: null },
+  { id: 'caveat-brush', file: 'caveat-brush.ttf', weight: null },
+  { id: 'covered-by-your-grace', file: 'covered-by-your-grace.ttf', weight: null },
+  { id: 'knewave', file: 'knewave.ttf', weight: null },
+  { id: 'rye', file: 'rye.ttf', weight: null },
+  { id: 'special-elite', file: 'special-elite.ttf', weight: null },
+  { id: 'rock-salt', file: 'rock-salt.ttf', weight: null },
+  { id: 'gochi-hand', file: 'gochi-hand.ttf', weight: null },
+  { id: 'allura', file: 'allura.ttf', weight: null },
+  { id: 'tilt-neon', file: 'tilt-neon.ttf', weight: null },
+  { id: 'finger-paint', file: 'finger-paint.ttf', weight: null },
+  { id: 'londrina-sketch', file: 'londrina-sketch.ttf', weight: null },
+  { id: 'cabin-sketch-700', file: 'cabin-sketch-700.ttf', weight: null },
+  { id: 'pinyon-script', file: 'pinyon-script.ttf', weight: null },
+  { id: 'neonderthaw', file: 'neonderthaw.ttf', weight: null },
+  { id: 'rubik-wet-paint', file: 'rubik-wet-paint.ttf', weight: null },
+  { id: 'space-mono-700', file: 'space-mono-700.ttf', weight: null },
 ];
 
 export const readableCatalogueFonts = (): readonly ReadableFont[] =>

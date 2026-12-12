@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 import { readableCatalogueFonts } from './fonts';
 import { isTextPath, openReadableFont, readTextPath } from './glyph-reader';
+import { typesetLine } from './rewrite';
 
 type Run = { readonly glyphs: readonly { readonly path: { scale(x: number, y: number): { translate(x: number, y: number): { toSVG(): string } } } }[]; readonly positions: readonly { readonly xAdvance: number }[] };
 type Font = { readonly unitsPerEm: number; getVariation(s: Record<string, number>): Font; layout(text: string): Run };
@@ -65,6 +66,22 @@ describe('le relevé relit un texte vectorisé', () => {
 
   test('les mots gardent leurs espaces', () => {
     expect(readTextPath(vectorize({ font: 'baloo2-800', text: 'Dans 5 min', size: 26, x: 40, y: 120 }), tables)?.text).toBe('Dans 5 min');
+  });
+
+  test('un « n » de Caveat n’est pas un « z » : leurs boîtes coïncident, leurs points non', () => {
+    const caveat = fonts.find((f) => f.id === 'caveat-700') as (typeof fonts)[number];
+    expect(readTextPath(typesetLine(caveat, 'bonjour', [60, 100, 180, 130]).d, tables)?.text).toBe('bonjour');
+  });
+
+  test('les guillemets et flèches d’un trajet se relisent : « Paris › Lyon »', () => {
+    expect(readTextPath(vectorize({ font: 'baloo2-800', text: 'Paris › Lyon', size: 24, x: 30, y: 120 }), tables)?.text).toBe('Paris › Lyon');
+  });
+
+  test('un glyphe dont le convertisseur a retiré un point aligné se relit encore', () => {
+    const quicksand = fonts.find((f) => f.id === 'quicksand-700') as (typeof fonts)[number];
+    const segments = typesetLine(quicksand, 'DÉCEMBRE', [40, 100, 216, 130]).d.split(/(?=[MLQCZ])/);
+    const lighter = [...segments.slice(0, 3), ...segments.slice(4)].join('');
+    expect(readTextPath(lighter, tables)?.text).toBe('DÉCEMBRE');
   });
 
   test('une forme qui n’est pas un texte ne se relit pas', () => {

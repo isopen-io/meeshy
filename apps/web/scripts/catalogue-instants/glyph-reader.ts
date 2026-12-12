@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 
 export type Point = readonly [number, number];
 export type Box = readonly [number, number, number, number];
-export type Contour = { readonly points: number; readonly box: Box; readonly centre: Point };
+export type Contour = { readonly points: number; readonly box: Box; readonly centre: Point; readonly outline: readonly Point[] };
 
 type FontkitPath = { readonly commands: readonly { readonly command: string; readonly args: readonly number[] }[] };
 type FontkitGlyph = { readonly id: number; readonly path: FontkitPath; readonly advanceWidth: number };
@@ -31,7 +31,8 @@ const fontkit = createRequire(import.meta.url)('fontkit') as { openSync(path: st
 const CHARACTERS = [
   ...new Set(
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?.,:;-–—+%°/\'’‘"“”«»()&@#*€$×=<>…~_·•|[]{}' +
-      'ÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸàâäçéèêëîïôöùûüÿœŒæÆñÑáíóúÁÍÓÚ¡¿ßãõÃÕ',
+      'ÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸàâäçéèêëîïôöùûüÿœŒæÆñÑáíóúÁÍÓÚ¡¿ßãõÃÕ' +
+      '›‹→←↑↓',
   ),
 ];
 
@@ -48,6 +49,7 @@ const contourOf = (points: readonly Point[]): Contour => {
     points: points.length,
     box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
     centre: [xs.reduce((sum, x) => sum + x, 0) / points.length, ys.reduce((sum, y) => sum + y, 0) / points.length],
+    outline: points,
   };
 };
 
@@ -105,13 +107,31 @@ export type Reading = {
 
 type Fit = { readonly error: number; readonly origin: number };
 
+/**
+ * Le convertisseur simplifie parfois un contour : il en RETIRE des points alignés (l'accent d'un « É » en
+ * Quicksand en perd deux). Il n'en ajoute jamais plus d'un : l'écart toléré n'est donc large que dans ce
+ * sens, et borné à un point sur huit du contour.
+ */
+const POINT_SLACK = (points: number): number => Math.max(1, Math.floor(points / 4));
+
+/**
+ * Simplifié, un contour ne garde que des points du glyphe : chacun doit en retrouver un, à l'échelle et à
+ * l'origine relues. La boîte et le nombre de points ne distinguent pas toujours deux lettres (« n » et « z »
+ * en Caveat ont la même boîte, à un point près sur cent) ; le tracé, si.
+ */
+const traces = (found: Contour, expected: Contour, origin: number, baseline: number, scale: number, reach: number): boolean =>
+  found.outline.every(([x, y]) =>
+    expected.outline.some(([gx, gy]) => Math.abs(origin + gx * scale - x) <= reach && Math.abs(baseline - gy * scale - y) <= reach),
+  );
+
 function fitAt(contours: readonly Contour[], at: number, glyph: Glyph, scale: number, baseline: number): Fit | null {
   if (at + glyph.contours.length > contours.length) return null;
   const tolerance = Math.max(0.25, scale * 30);
   return glyph.contours.reduce<Fit | null>((fit, expected, k) => {
     if (fit === null) return null;
     const found = contours[at + k] as Contour;
-    if (Math.abs(expected.points - 1 - found.points) > 1) return null;
+    const missing = expected.points - 1 - found.points;
+    if (missing < -1 || missing > POINT_SLACK(expected.points)) return null;
     const width = (expected.box[2] - expected.box[0]) * scale;
     const height = (expected.box[3] - expected.box[1]) * scale;
     const foundWidth = found.box[2] - found.box[0];
@@ -124,6 +144,7 @@ function fitAt(contours: readonly Contour[], at: number, glyph: Glyph, scale: nu
     const centreX = origin + expected.centre[0] * scale;
     const centreY = baseline - expected.centre[1] * scale;
     if (Math.abs(centreX - found.centre[0]) > tolerance * 2.5 || Math.abs(centreY - found.centre[1]) > tolerance * 2.5) return null;
+    if (!traces(found, expected, origin, baseline, scale, tolerance * 2)) return null;
     const error = Math.abs(width - foundWidth) + Math.abs(height - foundHeight) + Math.abs(top - found.box[1]) + Math.abs(expected.points - 1 - found.points) * scale * 5;
     return { error: fit.error + error, origin: k === 0 ? origin : fit.origin };
   }, { error: 0, origin: 0 });
