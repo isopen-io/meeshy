@@ -4081,3 +4081,29 @@ socket jusqu'au client.
 0. Après la fusion de #23418 : **#23462** (porter `CALL_GONE_CODES`, la condition `rejoined` et les témoins de `c120`). Puis fermer #23433 sans la fusionner.
 1. **#23429** (web), en coordination avec #23443 (même registre `join-flights.ts`).
 2. Le reste suit la liste du cycle 121.
+
+## Cycle 122 — 2026-12-12
+
+- **Base** : `origin/dev` @ `6e4c08260`, puis `0674c3ade` fusionnée dans la branche avant la PR. Aucun des commits de `dev` entre les deux ne touche `apps/android`. `dev-verte` rendait ROUGE au démarrage (run 48906417174 : « Tests · web » sur `LensRow`, et la passerelle tranche 3), sans lien avec les appels.
+- **Branche** : `claude/determined-volta-nvygva`. Elle contient **#23418** (#23376, branche `opnt41`), fusionnée avec `dev` sans conflit, plus le lot de ce cycle. La fusion de cette PR fait aussi passer #23418 à l'état fusionné.
+- **#23443** avait déjà été livrée par une autre session (`7bd6dbfbc`, `1c83da377`), et le journal #23463 est sur `dev`.
+- **Objectif** : **#23462** (Android). Les deux règles de `c120` sont portées sur le code de #23418.
+- **Livré** (seulement `apps/android/feature/calls/` ; aucun événement ni aucune charge ne change) :
+  - `CallJoinFlight.CALL_GONE_CODES` = `CALL_ENDED`, `CALL_NOT_FOUND`, `CALL_NOT_ACTIVE`. Tout autre code d'échec de `call:join` laisse la fin due : `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR`, `NOT_A_PARTICIPANT`, `INTERNAL`, et « Participant not found after joining », levé après `joinCall`. C'est la même règle que sur le web (`REFUS_QUI_PROUVE_LA_FIN`).
+  - `CallViewModel.rejoined(flight)` : un accusé tardif, ou `onCleared`, ne ferme jamais un appel rejoint depuis. Le cas couvre un vol plus récent du même appel encore en attente, et l'appel courant ouvert par une génération plus récente. `CallViewModel.kt` passe à 1002 lignes.
+- **Tests** (preuve par `android.yml` seulement) :
+  - Rouge `c5f4f64cf`, run 48920268013 : `1641 tests completed, 4 failed`, les 4 témoins attendus, compilation verte. Lu par l'orchestrateur.
+  - Vert `97c6dc95a`, run 48922854470 : « Android (assemble + unit tests) » success.
+  - Témoin QA `75d480430`, run 48924847923 : success. Mutante M9 (`generation >` remplacé par `!=` dans `rejoinedBy`) sur la branche jetable `qa/23462-rejoint-plus-recent`, run 48924849804 : `1642 tests completed, 1 failed`.
+- **QA** (`qa-regression`) : **favorable avec réserves**. 9 mutations : 8 tuées par les témoins du lot, M9 tuée par le témoin ajouté. Deux réserves antérieures au lot, que le lot n'aggrave pas, rejoignent **#23413** :
+  - refuser après avoir décroché laisse l'écran sur « Connexion… » (`reduceConnecting` ignore `Reject`), jusqu'au chien de garde ;
+  - `accept()` n'est pas idempotent : un double appui ouvre deux vols.
+- **Ménage** : supprimer à la main la branche `qa/23462-rejoint-plus-recent`, qui porte une mutante (le proxy refuse la suppression). La PR #23433 reste à fermer sans fusion.
+- **Agents** : 2 (APPEL, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de la PR du cycle 122, la fusionner au vert, puis vérifier que #23376 et #23462 sont fermées et que #23418 est marquée fusionnée.
+1. **#23413** (Android) : chiens de garde par la dette, refus après décroché, `accept()` idempotent.
+2. #23429 (web, si elle est encore ouverte), #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393, #22400.
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
