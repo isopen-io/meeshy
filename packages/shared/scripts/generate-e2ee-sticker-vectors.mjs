@@ -159,6 +159,13 @@ const readings = [
     expected: expectedOf({ sticker: PACK_PLAIN, stickerRevision: REVISION }),
   },
   {
+    name: 'sticker-without-fallback-text-is-read',
+    description:
+      'Un pair qui scelle un sticker SANS texte de repli enfreint l’envoi, pas la lecture : le message se lit et se range, sticker gardé — jamais en suspens puis perdu. L’encodeur, lui, le refuse.',
+    json: `{${HEAD},"sentAt":${T},"sticker":${EMOJI_JSON},"v":1}`,
+    expected: { ...base, sticker: EMOJI },
+  },
+  {
     name: 'revision-without-sticker-is-dropped',
     description: 'Une empreinte seule n’ancre rien.',
     json: plaintextOf(`,"stickerRevision":"${REVISION}"`),

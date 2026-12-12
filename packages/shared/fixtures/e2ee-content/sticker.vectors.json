@@ -408,6 +408,30 @@
       }
     },
     {
+      "name": "sticker-without-fallback-text-is-read",
+      "description": "Un pair qui scelle un sticker SANS texte de repli enfreint l’envoi, pas la lecture : le message se lit et se range, sticker gardé — jamais en suspens puis perdu. L’encodeur, lui, le refuse.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXIiOnsia2V5IjoiMWY2MDAiLCJraW5kIjoiZW1vamkifSwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"sticker\":{\"key\":\"1f600\",\"kind\":\"emoji\"},\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "sticker": {
+          "kind": "emoji",
+          "key": "1f600"
+        }
+      }
+    },
+    {
       "name": "revision-without-sticker-is-dropped",
       "description": "Une empreinte seule n’ancre rien.",
       "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInN0aWNrZXJSZXZpc2lvbiI6IjlmODZkMDgxODg0YzdkNjU5YTJmZWFhMGM1NWFkMDE1YTNiZjRmMWIyYjBiODIyY2QxNWQ2YzE1YjBmMDBhMDgiLCJ0ZXh0IjoieCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgIA==",
