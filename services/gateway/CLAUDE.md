@@ -1509,6 +1509,45 @@ Et la garde était GRATUITE : les trois éventails relisent la MÊME ligne dans 
 MÊME fenêtre — deux colonnes de plus sur une lecture existante. **Avant de
 conclure qu'une garde coûterait une requête, regarder ce que le site lit déjà.**
 
+## Une loi peut être complète par un invariant qu'elle ne NOMME pas (#23469)
+
+`isConversationClosed` (`services/messaging/conversationWriteAdmission.ts`) est
+la loi d'admission en écriture d'une conversation. Elle rend
+`isActive === false || closedAt != null` et **ne cite nulle part `deletedAt`** —
+et pourtant elle refuse bien toute conversation OBSOLÈTE (#14643), parce
+qu'aucune ligne ne porte `deletedAt` sans porter aussi les deux autres.
+
+Elle est donc complète par un invariant d'**ÉCRITURE**, et cet invariant a
+**deux moitiés** dans deux fichiers :
+
+| moitié | le geste qui la casserait | qui la tient |
+|---|---|---|
+| écriture | poser `deletedAt` sans `isActive: false` ni `closedAt` | `services/conversations/obsoleteConversation.ts` — **unique** écrivain de `deletedAt`, qui pose les trois dans le MÊME `data` |
+| réouverture | remettre `isActive` vrai ou `closedAt` à `null` sur une ligne qui porte DÉJÀ `deletedAt` | `routes/admin/conversation-settings-sovereign.ts` — `409 CONVERSATION_OBSOLETE`, dont ce site est l'unique producteur |
+
+Le jour où l'une cède, la porte s'ouvre pour **tous** les appelants de la loi à
+la fois : l'admission d'écriture de chaque transport de message, et la garde
+d'entrée des déclarations de capture (#23402, #23406) — dont le `select` ne lit,
+précisément, que `isActive` et `closedAt`.
+
+Cliquet : `__tests__/security/conversation-obsolescence-invariant-sweep.test.ts`
+(13 sites, 9 fichiers ; **aucune dette** — l'inventaire déclare un RÔLE par
+site, pas un report). Les quatre sites dont le `data` n'est pas un littéral y
+portent leur résolution ÉCRITE : le balayage juge le site d'APPEL, jamais la
+fonction appelée, donc un composeur partagé qui gagnerait une colonne ailleurs
+ne le ferait pas tomber.
+
+> **Comment on arrive à croire une telle loi incomplète.** Le `select` dit
+> littéralement `{ isActive: true, closedAt: true }` : la lecture est exacte, et
+> la conclusion « donc un `deletedAt` passe » est fausse. Le dépôt portait déjà
+> la question en AVAL — « qui AUTORISE ce que cette clause rend ? » (§ audience
+> de diffusion) — il lui manquait la question en **AMONT** : **« qui ÉCRIT ce
+> champ, et avec quoi ? »**. Les deux produisent le même symptôme, une porte
+> déclarée ouverte qui tient, donc un lot envoyé réparer ce qui n'est pas cassé.
+> C'est ce qui est arrivé à #23468, ouverte puis fermée comme non fondée le même
+> jour, et c'était la justification — fausse — du verdict de #23406. Détail :
+> `tasks/lessons/2026-12-12-une-garde-qui-ne-nomme-pas-un-champ-ne-prouve-pas-qu-elle-l-ignore.md`.
+
 ## Un nom de champ annonce l'unité de sa DESTINATION, jamais celle de sa SOURCE
 
 `MessageAttachment.duration` est en MILLISECONDES — `schema.prisma` le dit
