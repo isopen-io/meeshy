@@ -7,7 +7,7 @@ import { invalidateParticipantLookup } from '../../utils/participant-lookup-cach
 import { enhancedLogger } from '../../utils/logger-enhanced.js'
 import { liftBanOnly, resolveBanWrite, resolveUnbanWrite } from '../../services/conversations/conversationBanState'
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission'
-import { cutClearTalkieOnEndToEndReturn } from '../../services/conversations/endToEndReturnTalkieCut'
+import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut'
 import { applyCommunityAdmission, loadSalonCommunity, planSalonEntry } from '../../services/conversations/communityMembershipSync'
 import { confirmSalonEntry, writeSalonAdmission } from '../../services/conversations/salonEntryConfirmation'
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast'
@@ -408,6 +408,10 @@ export async function leverBannissementDeParticipant(
   const spend = community && entersCommunity && budget ? await budget(currentUserId, communityAdmission) : null
   const throttled = spend !== null && !spend.verdict.allowed
   const unban = communityAdmission.kind === 'refused' || throttled ? liftBanOnly() : proposedUnban
+  // #23572 — la paire se juge sur l'état d'AVANT l'écriture.
+  const sealedBefore = unban.membershipRestored
+    ? await pairsSealedBeforeReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation, returningUserId: targetParticipant.userId })
+    : undefined
   await givenBackOnFailure(throttled ? null : spend, prisma.participant.update({
     where: { id: targetParticipant.id },
     data: unban.data,
@@ -437,7 +441,7 @@ export async function leverBannissementDeParticipant(
   if (served.membershipRestored) {
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })
     // #23438 — la paire redevient chiffrée pour la porte du talkie : sa voix en clair s'arrête.
-    await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation, returningUserId: targetParticipant.userId })
+    await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation, returningUserId: targetParticipant.userId, sealedBefore })
   }
 
   const manager = socketIO?.getManager()
