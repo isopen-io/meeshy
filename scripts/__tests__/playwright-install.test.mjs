@@ -41,6 +41,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -224,4 +227,48 @@ test('toute garde du job web-navigateur exige que les navigateurs soient là', (
       'Sans cette précondition, elle rougit SANS navigateur et rend un verdict de garde sur un\n' +
       `invariant qu'elle n'a pas mesuré. Un garde qui ne peut pas mesurer doit SAUTER.\n${sansPrecondition.join('\n')}`,
   );
+});
+
+/**
+ * L'ÉTAGE 3 LANCE LE NAVIGATEUR DEPUIS LE PAQUET QUE LE DÉPÔT DÉCLARE.
+ *
+ * La racine déclare `@playwright/test` (épinglé, #19480) ; `playwright` n'en est
+ * qu'une dépendance, que l'installation ISOLÉE de bun ne remonte pas à la racine.
+ * `require('playwright')` y rendait donc « Cannot find module », et les quatre
+ * tranches de `web-navigateur` ont rougi sur un navigateur bien téléchargé.
+ * Un répertoire qui épingle `playwright` lui-même (le générateur des cadres de
+ * gloire, Chromium de ses cibles) garde SA version : elle passe en premier.
+ */
+const sonde = (paquets) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'playwright-sonde-'));
+  for (const [nom, version] of Object.entries(paquets)) {
+    const racine = join(dossier, 'node_modules', ...nom.split('/'));
+    mkdirSync(racine, { recursive: true });
+    writeFileSync(join(racine, 'package.json'), JSON.stringify({ name: nom, version, main: 'index.js' }));
+    writeFileSync(
+      join(racine, 'index.js'),
+      `module.exports = { factice: { launch: async () => ({ version: () => '${version}', close: async () => {} }) } };`,
+    );
+  }
+  const env = { ...process.env, PLAYWRIGHT_CLI: 'true' };
+  delete env.NODE_PATH;
+  return spawnSync('bash', [join(RACINE, SITE_UNIQUE), 'factice'], { cwd: dossier, env, encoding: 'utf8' });
+};
+
+test("à la racine, seul @playwright/test est résolvable : le lancement passe par lui", () => {
+  const r = sonde({ '@playwright/test': '1.65.1' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /navigateur joignable : factice 1\.65\.1/);
+});
+
+test('un répertoire qui épingle playwright lance SA version, pas celle de @playwright/test', () => {
+  const r = sonde({ playwright: '1.56.1', '@playwright/test': '1.65.1' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /navigateur joignable : factice 1\.56\.1/);
+});
+
+test('sans aucun des deux paquets, le site le dit et rend 1', () => {
+  const r = sonde({});
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /ne DÉMARRE pas/);
 });

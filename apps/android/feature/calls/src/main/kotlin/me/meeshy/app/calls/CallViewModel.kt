@@ -212,6 +212,7 @@ class CallViewModel @Inject constructor(
         override val elapsedSeconds: Long get() = this@CallViewModel.elapsedSeconds
         override fun dispatch(event: CallEvent) = this@CallViewModel.dispatch(event)
         override fun endMedia() = releaseMedia()
+        override fun endOnWire(reason: String?) = this@CallViewModel.endOnWire(reason)
         override fun cancelSessionJobs() = this@CallViewModel.cancelSessionJobs()
         override fun restartMediaIce() = coordinator.retryIceRestart()
         override fun publish() = this@CallViewModel.publish()
@@ -565,8 +566,9 @@ class CallViewModel @Inject constructor(
         accept()
     }
 
-    /** Local user accepts an incoming call — answer the FSM, join the room, open the media. */
+    /** Local user accepts an incoming call — answer the FSM, join the room, open the media. Once: a second tap is inert. */
     fun accept() {
+        if (callState != CallState.Ringing(isOutgoing = false)) return
         dispatch(CallEvent.LocalAnswer)
         selfPreview.handedOff()
         if (callId.isBlank()) return
@@ -632,10 +634,11 @@ class CallViewModel @Inject constructor(
         if (muted && !media.isMuted) toggleMute()
     }
 
-    /** Local user declines an incoming call — reject the FSM and end it on the wire. */
+    /** Local user declines an incoming call — reject the FSM and end it on the wire; once answered, the screen ends too. */
     fun decline() {
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
+        if (callState.isActive) dispatch(CallEvent.LocalHangUp)
         // reason=rejected: else the server resolves this pre-answer end as missed.
         endOnWire(reason = END_REASON_REJECTED)
         releaseMedia()

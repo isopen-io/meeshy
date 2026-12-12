@@ -96,11 +96,22 @@ fi
 
 # ÉTAGE 3 — le verdict. Un téléchargement qui rend 0 ne prouve pas qu'un
 # navigateur DÉMARRE ; les gardes ont besoin du second.
+#
+# Le paquet se résout depuis le répertoire courant : `playwright` d'abord (un
+# répertoire qui l'épingle garde SA version), puis `@playwright/test`, seul
+# paquet que la racine DÉCLARE — l'installation isolée de bun n'y remonte pas
+# sa dépendance `playwright` (#23505).
 for navigateur in "$@"; do
   if ! node -e "
 const nom = process.argv[1];
-require('playwright')[nom]
-  .launch({ args: ['--no-sandbox'] })
+const charger = () => {
+  for (const paquet of ['playwright', '@playwright/test']) {
+    try { return require(paquet); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+  }
+  throw new Error('ni playwright ni @playwright/test ne se résolvent depuis ' + process.cwd());
+};
+Promise.resolve()
+  .then(() => charger()[nom].launch({ args: ['--no-sandbox'] }))
   .then(async (b) => { const v = b.version(); await b.close(); console.log('navigateur joignable : ' + nom + ' ' + v); })
   .catch((e) => { console.error(String(e).split('\n')[0]); process.exit(1); });
 " "$navigateur"; then
