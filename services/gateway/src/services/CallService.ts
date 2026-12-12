@@ -39,7 +39,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
-import { preAnswerEndProvesPickup } from './calls/preAnswerPickup';
+import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
 import { mayReadCallSession } from './calls/callSessionReadAccess';
@@ -1653,6 +1653,17 @@ export class CallService {
       const idemDuration = idemPreAnswered
         ? 0
         : Math.max(0, Math.floor((idemNow.getTime() - existing.answeredAt!.getTime()) / 1000));
+      // #23559 — même loi que la branche principale et que `endCall`, dont
+      // cette branche jetait aussi la raison annoncée. La preuve de décroché
+      // est FAUSSE ici par la tautologie miroir : on n'atteint cette branche
+      // que parce que l'émetteur n'a AUCUNE ligne vivante. Elle est passée
+      // explicitement plutôt que supposée — le jour où cette branche gagne une
+      // relecture de ligne, la loi reste celle qui décide.
+      const idemOutcome_ = preAnswerEndOutcome({
+        wasPreAnswered: idemPreAnswered,
+        effectiveReason: leaveEffectiveReason(endReasonHint),
+        pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: idemIsDirect }
+      });
       // Version-guarded (see endCall()'s doc comment): a racing terminal
       // writer (call:end, force-end) could resolve this same call between
       // the `existing` read above and this write; scope to `existing.version`
@@ -1667,8 +1678,8 @@ export class CallService {
         const lock = await tx.callSession.updateMany({
           where: { id: callId, version: existing.version },
           data: {
-            status: idemPreAnswered ? CallStatus.missed : CallStatus.ended,
-            endReason: idemPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed),
+            status: idemOutcome_.isMissed ? CallStatus.missed : CallStatus.ended,
+            endReason: idemOutcome_.endReason,
             endedAt: idemNow,
             duration: idemDuration,
             // Mirror endCall(): record WHO ended the call in the metadata
@@ -1779,8 +1790,27 @@ export class CallService {
     // not on a status list: `reconnecting` is reachable pre-answer via a
     // stale client's ring-time watchdog (see endCall's doc comment).
     const wasPreAnswered = !call.answeredAt;
-    const targetEndedStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed);
+    // #23559 — la MÊME loi que `endCall`, qui vivait ici en moins : la raison
+    // annoncée était JETÉE dès que l'appel n'avait pas reçu sa réponse SDP
+    // (`wasPreAnswered ? missed : (hint ?? completed)`), et la preuve de
+    // décroché de #23539 n'était pas interrogée du tout. Site unique de la
+    // décision : `services/calls/preAnswerEndOutcome`.
+    const preAnswerLeave = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: leaveEffectiveReason(endReasonHint),
+      pickup: {
+        // TAUTOLOGIE assumée, et c'est ce qui rend la loi juste ici : on
+        // n'atteint cette branche QUE si le `findFirst` du haut a rendu la
+        // ligne VIVANTE de l'émetteur. Un appelé qui n'a jamais décroché n'a
+        // aucune ligne, donc il part par la branche idempotente, où la preuve
+        // est fausse — par la même tautologie, dans l'autre sens.
+        reporterHoldsLiveRow: true,
+        reporterIsInitiator: reporterIsCallInitiator({ participants: call.participants, participantId }),
+        isDirectCall
+      }
+    });
+    const targetEndedStatus = preAnswerLeave.isMissed ? CallStatus.missed : CallStatus.ended;
+    const targetEndReason = preAnswerLeave.endReason;
 
     // Update in transaction. Version-guarded on the terminal write (see
     // endCall()'s doc comment): a racing terminal writer for this same call
@@ -2230,41 +2260,40 @@ export class CallService {
     // Only a reporter who is NOT the initiator (the callee, in a 2-party
     // call) can make `rejected` stick; an initiator's `rejected` is treated
     // like the unset/default reason below.
-    // NOTE: `participantId` here (and `call.initiatorId`) both live in the
-    // `CallParticipant.participantId` → `Participant.id` space, NOT
-    // `User.id` — `CallSession.initiatorId` is a `User.id` FK, a different
-    // collection entirely, so it cannot be compared to `participantId`
-    // directly. The initiator's OWN `CallParticipant` row (tagged at
-    // creation with `role: ParticipantRole.initiator`, see `initiateCall`
-    // above) is the only apples-to-apples identity to compare against.
-    const initiatorParticipant = call.participants.find(p => p.role === ParticipantRole.initiator);
-    const reporterIsInitiator = !!initiatorParticipant && participantId === initiatorParticipant.participantId;
+    // #23559 — la dérivation est un site UNIQUE, partagé avec `leaveCall` :
+    // `reporterIsCallInitiator` (`services/calls/preAnswerPickup.ts`), dont le
+    // doc-comment porte l'espace d'identité et le sens de son fail-open.
+    const reporterIsInitiator = reporterIsCallInitiator({ participants: call.participants, participantId });
     const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
       ? CallEndReason.completed
       : resolvedReason;
-    // #23539 — une fin pré-réponse ne vaut « manqué » que si PERSONNE n'avait
-    // décroché. La ligne `CallParticipant` d'un appelé le prouve : aucun
-    // client n'émet `call:join` à la SONNERIE (le web depuis `accept()`, iOS
-    // depuis son décroché). Loi, bornes et raisons :
-    // `services/calls/preAnswerPickup.ts`. Ne vaut que pour la fin SANS
-    // raison — un `rejected` explicite garde le sien, juste en dessous.
-    const preAnswerPickup = wasPreAnswered
-      && effectiveReason === CallEndReason.completed
-      && preAnswerEndProvesPickup({
+    // #23539 / #23559 — une fin pré-réponse ne vaut « manqué » que si PERSONNE
+    // n'avait décroché, et la raison ANNONCÉE traverse. Loi, bornes et raisons :
+    // `services/calls/preAnswerEndOutcome` — site UNIQUE, partagé avec
+    // `leaveCall`, qui portait la même règle en moins.
+    //
+    // #23559 a élargi la preuve de décroché à la fin pré-réponse QUI PORTE UNE
+    // RAISON : elle était gatée sur `effectiveReason === completed`, si bien
+    // qu'un lien perdu APRÈS le décroché et avant la réponse SDP était rangé
+    // `missed` — « Appel audio manqué » pour un appel que l'appelé avait pris,
+    // alors que la raison `connectionLost` dit déjà « interrompu ».
+    const preAnswerOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason,
+      pickup: {
         reporterHoldsLiveRow: !!userParticipant,
         reporterIsInitiator,
         isDirectCall
-      });
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed && !preAnswerPickup
-      ? CallEndReason.missed
-      : effectiveReason;
+      }
+    });
+    const endReason = preAnswerOutcome.endReason;
     // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
     // toutes les plateformes) garde son statut distinct : normalisé `missed`,
     // il déclenchait handleMissedCall — une notification « appel manqué »
     // pour un appel que le callee venait de REFUSER — et tombait dans le
     // filtre « manqués » du journal (dont le commentaire suppose, à raison,
     // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered || preAnswerPickup
+    const targetStatus = !preAnswerOutcome.isMissed
       ? CallStatus.ended
       : effectiveReason === CallEndReason.rejected
         ? CallStatus.rejected
