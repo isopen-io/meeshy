@@ -46,6 +46,7 @@ import { departedMemberParticipantWhere, participantKeyWhere } from './departed-
 import { registerCallControlEvents } from './call-controls';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
+import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
 import { prismaCallCaptureJournal, type CallCaptureJournal } from '../services/calls/callCaptureJournal';
 import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets } from './call-ring';
@@ -756,15 +757,10 @@ export class CallEventsHandler {
       // until its own client-side timeout (see resolveCallEndedRooms).
       await this.broadcastCallEnded(io, leftSession.id, leftSession.conversationId, dcEndedEvent);
       await this.postCallSummary(leftSession.id);
-      if (dcStatus === 'missed') {
-        /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-        this.handleMissedCall(leftSession.id).catch((err) => {
-          logger.error('❌ handleMissedCall failed after disconnect-grace leave', {
-            callId: leftSession.id,
-            err
-          });
-        });
-      }
+      notifyMissedCallAfterEndDetached(
+        { notify: (id) => this.handleMissedCall(id), label: 'disconnect-grace leave' },
+        { callId: leftSession.id, status: dcStatus },
+      );
 
       // Room-membership leak fix — mirrors the same fix on call:end/
       // call:leave/call:force-leave: this only evicted THIS socket via
@@ -1093,15 +1089,10 @@ export class CallEventsHandler {
             dcForceEndedEvent
           );
           await this.postCallSummary(participation.callSessionId);
-          if (forceEnded.status === CallStatus.missed) {
-            /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-            this.handleMissedCall(participation.callSessionId).catch((err) => {
-              logger.error('❌ handleMissedCall failed after force-cleanup on disconnect error', {
-                callId: participation.callSessionId,
-                err
-              });
-            });
-          }
+          notifyMissedCallAfterEndDetached(
+            { notify: (id) => this.handleMissedCall(id), label: 'force-cleanup on disconnect error' },
+            { callId: participation.callSessionId, status: forceEnded.status },
+          );
 
           // Room-membership leak fix — same reasoning as the happy path
           // above: this force-cleanup branch also terminates the call
@@ -1309,16 +1300,15 @@ export class CallEventsHandler {
         logger.error('❌ postCallSummary failed after force-end orphaned call', { callId, err });
       });
 
-      if (forceEnded.status === CallStatus.missed) {
-        // Mirror the sibling call:end/call:leave paths (see their doc
-        // comments): a call force-ended before it was ever answered must
-        // still notify the other party it was missed, not just resolve the
-        // DB row — otherwise the callee never sees a missed-call banner/badge.
-        /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-        await this.handleMissedCall(callId).catch((err) => {
-          logger.error('❌ handleMissedCall failed after force-end orphaned call', { callId, err });
-        });
-      }
+      // Mirror the sibling call:end/call:leave paths (see their doc comments):
+      // a call force-ended before it was ever answered must still notify the
+      // other party it was missed, not just resolve the DB row — otherwise the
+      // callee never sees a missed-call banner/badge. La garde de statut et le
+      // `.catch` vivent dans `notifyMissedCallAfterEnd` (#23583).
+      await notifyMissedCallAfterEnd(
+        { notify: (id) => this.handleMissedCall(id), label: 'force-end orphaned call' },
+        { callId, status: forceEnded.status },
+      );
 
       // Room-membership leak fix — mirrors the identical fix on the
       // call:end/call:leave/call:force-leave happy paths: this recovery path
@@ -2517,16 +2507,14 @@ export class CallEventsHandler {
           // "… manqué" / "Appel refusé"). Idempotent across terminal paths.
           await this.postCallSummary(callSession.id);
 
-          if (finalStatus === 'missed') {
-            // Reuse the same missed-call notification path as the ringing
-            // timeout so the UX is identical (push notification + in-app
-            // banner) regardless of whether the call was cancelled by the
-            // initiator or timed out server-side.
-            /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-            this.handleMissedCall(callSession.id).catch((err) => {
-              logger.error('❌ handleMissedCall failed after leave', { callId: data.callId, err });
-            });
-          }
+          // Reuse the same missed-call notification path as the ringing
+          // timeout so the UX is identical (push notification + in-app banner)
+          // regardless of whether the call was cancelled by the initiator or
+          // timed out server-side.
+          notifyMissedCallAfterEndDetached(
+            { notify: (id) => this.handleMissedCall(id), label: 'leave' },
+            { callId: callSession.id, status: finalStatus },
+          );
 
           // Room-membership leak fix — mirrors call:end (line ~2789): the
           // leave above only evicted the LEAVING user's own socket. Every
@@ -2771,12 +2759,10 @@ export class CallEventsHandler {
                 // P3 — post the call-summary system message (idempotent).
                 await this.postCallSummary(callSession.id);
 
-                if (forceLeaveStatus === 'missed') {
-                  /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-                  this.handleMissedCall(callSession.id).catch((err) => {
-                    logger.error('❌ handleMissedCall failed after force-leave', { callId: call.id, err });
-                  });
-                }
+                notifyMissedCallAfterEndDetached(
+                  { notify: (id) => this.handleMissedCall(id), label: 'force-leave' },
+                  { callId: callSession.id, status: forceLeaveStatus },
+                );
 
                 // Room-membership leak fix — mirrors the same fix in
                 // call:leave above: this only evicted the FORCING user's own
@@ -3470,12 +3456,10 @@ export class CallEventsHandler {
         // trigger the same missed-call notification path (push + in-app banner) so
         // the OTHER party is notified, regardless of whether the call was ended via
         // call:leave or call:end.
-        if ((callSession.status as string) === 'missed') {
-          /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-          this.handleMissedCall(callSession.id).catch((err) => {
-            logger.error('❌ handleMissedCall failed after end', { callId: data.callId, err });
-          });
-        }
+        notifyMissedCallAfterEndDetached(
+          { notify: (id) => this.handleMissedCall(id), label: 'end' },
+          { callId: callSession.id, status: callSession.status },
+        );
 
         // Cleanup: remove all sockets from call room
         const socketsInCallRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
