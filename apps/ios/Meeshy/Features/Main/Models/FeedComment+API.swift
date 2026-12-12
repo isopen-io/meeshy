@@ -28,9 +28,9 @@ nonisolated extension FeedComment {
             media: (c.media ?? []).map { $0.toFeedMedia() },
             location: c.location,
             quotedMedia: c.quotedCitation,
-            trackedLinkMap: c.trackedLinkMap
+            trackedLinkMap: c.trackedLinkMap,
+            sticker: c.postedSticker
         )
         self.authorRing = c.author.avatarRing
-        self.stickerRef = c.stickerReference
     }
 }

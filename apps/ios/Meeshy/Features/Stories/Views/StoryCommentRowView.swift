@@ -102,12 +102,12 @@ struct StoryCommentRowView: View, Equatable {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                     if isEditing {
                         editor
-                    } else {
+                    } else if CommentStickerSlot<EmptyView>.showsText(comment.displayContent, of: comment) {
                         contentText
                     }
-                    // Média unique du commentaire (image/vidéo/audio) — inline + plein
+                    // Le sticker (#23513), puis le média unique du commentaire — inline + plein
                     // écran, identique aux autres surfaces de commentaires.
-                    if let media = comment.media.first {
+                    CommentStickerSlot(comment: comment, firstMediaOnly: true) { media in
                         CommentMediaView(
                             media: media,
                             accentColor: comment.authorColor,
@@ -123,7 +123,7 @@ struct StoryCommentRowView: View, Equatable {
                         .padding(.top, MeeshySpacing.xxs)
                     }
                 }
-                .modifier(CommentStickerModifier(ref: comment.stickerRef, prism: readerLanguages)).commentBody(effects: comment.effects)
+                .commentBody(effects: comment.effects)
                 // Lieu attaché au commentaire — sticker cliquable, même surface
                 // plein écran que les autres rows de commentaires.
                 if let place = comment.location {

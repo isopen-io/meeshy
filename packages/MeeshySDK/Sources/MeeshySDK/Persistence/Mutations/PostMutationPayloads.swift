@@ -446,9 +446,10 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
     /// courant. `nil` pour une ligne gravée avant le champ — qui, faute
     /// d'auteur lisible, ne se rejoue JAMAIS (fail-closed).
     public let authorId: String?
-    /// **Le sticker du commentaire, PAR SA RÉFÉRENCE** (#23147, G4b) : seul, sans pièce ni lieu ni citation —
-    /// la passerelle le prouve (`admitCommentSticker`) et compose le texte. `nil` pour tout autre commentaire,
-    /// et pour toute ligne gravée avant le champ (décodage tolérant).
+    /// **Le sticker du commentaire** (#23513, contrat #23325) — la forme d'un
+    /// sticker de message. Une référence voyage seule ; un descripteur hérité
+    /// voyage avec son image, portée par `localMediaPaths`. Tolérant au
+    /// décodage, comme ses voisins : une ligne gravée avant lui se relit sans.
     public let sticker: MessageSticker?
 
     public init(

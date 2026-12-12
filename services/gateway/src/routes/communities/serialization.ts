@@ -190,3 +190,24 @@ export function joinLinkStateFor(pausedAt: unknown, currentUserRole: string | nu
 export function viewerCommunityRole({ isCreator, activeRole }: { readonly isCreator: boolean; readonly activeRole: string | null }): string | null {
   return activeRole ?? (isCreator ? 'admin' : null);
 }
+
+/** Le refus unique d'une communauté qui n'existe pas POUR CE LECTEUR (#21978) : le même mot qu'un identifiant inventé. */
+export const COMMUNITY_NOT_FOUND = 'Community not found';
+
+/**
+ * Une communauté PRIVÉE n'existe pas pour qui n'en est ni membre actif ni créateur (#21978).
+ *
+ * Toute route qui lui répondait 403 (« elle existe, mais pas pour toi ») là où
+ * un identifiant inventé rend 404 servait un ORACLE d'existence : essayer un
+ * identifiant suffisait à savoir qu'une communauté privée vivait derrière.
+ * `members` est la ligne ACTIVE du lecteur (`activeMembershipOf`) : un ancien
+ * membre est un étranger.
+ * Une communauté publique n'est jamais cachée : son existence n'est pas un
+ * secret, et ses refus explicites restent.
+ */
+export function hiddenFromViewer(
+  community: { readonly isPrivate: boolean; readonly createdBy: string; readonly members: readonly unknown[] },
+  viewerId: string,
+): boolean {
+  return community.isPrivate && community.createdBy !== viewerId && community.members.length === 0;
+}

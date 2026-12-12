@@ -394,3 +394,22 @@ describe('reproduceEditedSubjectNotifications', () => {
     });
   });
 });
+
+describe('#23325 — un commentaire « sticker + texte » dont on retire le texte', () => {
+  it('la bannière passe de « texte · Sticker » à « Sticker », au lieu de rester sur l’ancienne synthèse', async () => {
+    seed([
+      {
+        id: '607f1f77bcf86cd799439031',
+        content: 'Petit message texte · Sticker',
+        metadata: { action: 'view_post', commentPreview: 'Petit message texte · Sticker' },
+      },
+    ]);
+    await reproduceEditedSubjectNotifications(
+      prisma,
+      { subject: { kind: 'comment', id: COMMENT_ID }, content: '', sticker: { emoji: '🔥' } },
+      announcer,
+    );
+    expect(updatedData().content).toBe('Sticker');
+    expect(updatedData().metadata.commentPreview).toBe('Sticker');
+  });
+});

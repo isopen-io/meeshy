@@ -140028,53 +140028,6 @@
         }
       }
     },
-    "conversation.send.stickerReferenceRefused": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لم يعد هذا الملصق متاحًا: لم يتم إرساله."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieser Sticker ist nicht mehr verfügbar: Er wurde nicht gesendet."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This sticker is no longer available: it wasn’t sent."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este sticker ya no está disponible: no se ha enviado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce sticker n’est plus disponible : il n’est pas parti."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Questo sticker non è più disponibile: non è stato inviato."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta figurinha não está mais disponível: ela não foi enviada."
-          }
-        }
-      }
-    },
     "conversation.send.e2ee.sessionUnavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -417205,54 +417158,6 @@
         }
       }
     },
-    "sticker.ref.unavailable": {
-      "comment": "Repli d'un sticker par référence que l'appareil ne peut pas dessiner (#23147) : passé par l'app à StickerRefView, sous son emoji et son titre.",
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ملصق غير متاح"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sticker nicht verfügbar"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sticker unavailable"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sticker no disponible"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sticker indisponible"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sticker non disponibile"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Figurinha indisponível"
-          }
-        }
-      }
-    },
     "sticker.catalogue.duo.sign": {
       "extractionState": "manual",
       "localizations": {
@@ -418475,6 +418380,53 @@
         }
       }
     },
+    "a11y.location.ask.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجيب %@ بنعم أو لا؛ وحدها «نعم» ترسل إليك موقعه"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ antwortet mit Ja oder Nein; nur ein Ja schickt dir den Standort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ answers Yes or No; only a Yes sends you their location"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ responde Sí o No; solo un Sí te envía su ubicación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ répond Oui ou Non ; seul un Oui t'envoie sa position"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ risponde Sì o No; solo un Sì ti invia la sua posizione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ responde Sim ou Não; só um Sim envia a localização para você"
+          }
+        }
+      }
+    },
     "location.ask.sheet.title": {
       "extractionState": "manual",
       "localizations": {
@@ -419505,6 +419457,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escrever…"
+          }
+        }
+      }
+    },
+    "circles.ours.where": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أين يوجد %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wo %@ gerade ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where %@ is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dónde está %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Où se trouve %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dove si trova %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onde %@ está"
+          }
+        }
+      }
+    },
+    "conversation.send.stickerReferenceRefused": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يعد هذا الملصق متاحًا: لم يتم إرساله."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Sticker ist nicht mehr verfügbar: Er wurde nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sticker is no longer available: it wasn’t sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este sticker ya no está disponible: no se ha enviado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce sticker n’est plus disponible : il n’est pas parti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo sticker non è più disponibile: non è stato inviato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta figurinha não está mais disponível: ela não foi enviada."
+          }
+        }
+      }
+    },
+    "sticker.ref.unavailable": {
+      "comment": "Repli d'un sticker par référence que l'appareil ne peut pas dessiner (#23147) : passé par l'app à StickerRefView, sous son emoji et son titre.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملصق غير متاح"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker nicht verfügbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker unavailable"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker no disponible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker indisponible"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker non disponibile"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figurinha indisponível"
           }
         }
       }

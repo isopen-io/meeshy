@@ -2,7 +2,6 @@ package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -31,6 +30,8 @@ class CallReliabilityMonitorTest {
             events += event
             callState = CallStateMachine.reduce(callState, event)
         }
+        val wireEnds = mutableListOf<String?>()
+        override fun endOnWire(reason: String?) { wireEnds += reason }
         override fun endMedia() { mediaEnded += 1 }
         override fun restartMediaIce() = Unit
         override fun publish() = Unit
@@ -67,7 +68,6 @@ class CallReliabilityMonitorTest {
     ): CallReliabilityMonitor {
         val monitor = CallReliabilityMonitor(
             clock = clock,
-            signals = signals,
             trigger = CallReconnectionTrigger(signals),
             intervalMs = 2_000,
         )
@@ -141,7 +141,7 @@ class CallReliabilityMonitorTest {
 
         assertThat(media.restarts).isEqualTo(1)
         assertThat(host.callState).isInstanceOf(CallState.Ended::class.java)
-        verify(exactly = 1) { signals.emitEnd("call-1") }
+        assertThat(host.wireEnds).containsExactly(null)
         assertThat(host.mediaEnded).isEqualTo(1)
     }
 
@@ -212,7 +212,7 @@ class CallReliabilityMonitorTest {
         assertThat(host.callState).isEqualTo(CallState.Connecting)
         assertThat(media.restarts).isEqualTo(0)
         assertThat(host.mediaEnded).isEqualTo(0)
-        verify(exactly = 0) { signals.emitEnd(any()) }
+        assertThat(host.wireEnds).isEmpty()
     }
 
     @Test
@@ -233,7 +233,7 @@ class CallReliabilityMonitorTest {
         runCurrent()
 
         assertThat(host.callState).isInstanceOf(CallState.Ended::class.java)
-        verify(exactly = 1) { signals.emitEnd("call-1") }
+        assertThat(host.wireEnds).containsExactly(null)
     }
 
     @Test

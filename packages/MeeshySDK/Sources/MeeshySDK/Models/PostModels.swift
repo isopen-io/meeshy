@@ -178,12 +178,16 @@ public struct APIPostComment: Decodable, Sendable {
     /// lues, la hissée d'abord.
     public var trackingLinks: [TrackedLink]? = nil
     var metadata: TrackingLinksMetadata? = nil
-    /// Le sticker du commentaire, hissé par la passerelle depuis `metadata.sticker` (#9080, #23142) — lu sans
-    /// jamais faire tomber le commentaire (`ServedCommentSticker`).
-    var sticker: ServedCommentSticker? = nil
+    /// Le sticker servi (#23325), lu sans jamais faire tomber le commentaire.
+    var sticker: CommentStickerField? = nil
+
+    /// **Le sticker du commentaire** (#23513) — la forme d'un sticker de
+    /// message. `nil` sans sticker, et pour un sticker illisible ou qui n'a
+    /// rien à dessiner (règle de `MessageSticker.ifWireWorthy`).
+    public var postedSticker: MessageSticker? { sticker?.value }
 
     /// L'ADRESSE du sticker du commentaire (#23147), quand il en porte une.
-    public var stickerReference: StickerReference? { sticker?.value?.ref }
+    public var stickerReference: StickerReference? { postedSticker?.ref }
 
     /// `[rawURL: token]`, la forme que lit `MessageTextRenderer`.
     public var trackedLinkMap: [String: String] {
@@ -209,13 +213,14 @@ public struct APIPostComment: Decodable, Sendable {
     }
 }
 
-/// Le sticker hissé d'un commentaire, lu par le décodage TOLÉRANT de `MessageSticker` : un sticker illisible
-/// vaut absent, et le commentaire reste.
-struct ServedCommentSticker: Decodable, Sendable {
+/// Le champ `sticker` d'un commentaire, décodé sans lever : un sticker publié
+/// par une version plus récente, ou mal formé, vaut absent — le commentaire
+/// reste.
+struct CommentStickerField: Decodable, Sendable {
     let value: MessageSticker?
 
     init(from decoder: Decoder) throws {
-        value = try? MessageSticker(from: decoder)
+        value = (try? MessageSticker(from: decoder))?.ifWireWorthy
     }
 }
 
@@ -709,9 +714,9 @@ extension APIPost {
                         media: (c.media ?? []).map { $0.toFeedMedia() },
                         location: c.location,
                         quotedMedia: c.quotedCitation,
-                        trackedLinkMap: c.trackedLinkMap)
+                        trackedLinkMap: c.trackedLinkMap,
+                        sticker: c.postedSticker)
             comment.authorRing = c.author.avatarRing
-            comment.stickerRef = c.stickerReference
             return comment
         }
     }

@@ -621,8 +621,8 @@ struct StoryViewerView: View {
             dismissComposer: { dismissComposer() },
             goToPrevious: { goToPrevious() },
             goToNext: { goToNext() },
-            sendComment: { text, effectFlags, parentId, pendingMedia, location in
-                sendComment(text: text, effectFlags: effectFlags, parentId: parentId, pendingMedia: pendingMedia, location: location)
+            sendComment: { text, effectFlags, parentId, pendingMedia, location, sticker in
+                sendComment(text: text, effectFlags: effectFlags, parentId: parentId, pendingMedia: pendingMedia, location: location, sticker: sticker)
             },
             makeStoryCommentRow: { comment, readerLanguages in
                 makeStoryCommentRow(comment, readerLanguages: readerLanguages)

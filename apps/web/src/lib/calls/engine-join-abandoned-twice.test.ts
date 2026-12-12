@@ -23,6 +23,8 @@ const ackQueue = (count: number) => {
 const JOINED = { success: true, data: { callSession: { participants: [{ userId: PEER, participantId: 'p-peer', username: 'amina', displayName: 'Amina' }] }, iceServers: [] } };
 const REFUSED = { success: false, error: { code: 'CALL_ENDED', message: 'ended' } };
 const RATE_LIMITED = { success: false, error: { code: 'RATE_LIMIT_EXCEEDED', message: 'x' } };
+/** Un refus qui ne prouve RIEN : levé APRÈS que `joinCall` a créé la participation. */
+const SANS_PREUVE = { success: false, error: { code: 'Participant not found after joining', message: 'x' } };
 
 const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END || event === CLIENT_EVENTS.CALL_LEAVE);
 
@@ -138,7 +140,56 @@ describe('deux jointures abandonnées du même appel (#22438)', () => {
     expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
   });
 
-  test('deux jointures abandonnées toutes deux refusées : aucun départ', async () => {
+  /**
+   * **DEUX REFUS NE VALENT PAS DEUX PREUVES** (#23429) — ce témoin attendait « aucun
+   * départ » pour un `RATE_LIMIT_EXCEEDED` suivi d'un `CALL_ENDED`, parce que tout code
+   * comptait alors comme un refus. Or la passerelle met un code à TOUTE exception de
+   * `call:join`, dont une levée APRÈS la création de la participation : seule la preuve
+   * que l'appel est fini (`CALL_ENDED`, `CALL_NOT_FOUND`, `CALL_NOT_ACTIVE`) permet de
+   * renoncer au départ dû.
+   */
+  test('deux jointures abandonnées, toutes deux refusées AVEC preuve : aucun départ', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+
+    acks.pending[0]?.resolve(REFUSED);
+    acks.pending[1]?.resolve(REFUSED);
+    await Promise.all([first.joined, second.joined]);
+
+    expect(departures(h.requested)).toHaveLength(0);
+  });
+
+  /**
+   * **CE TÉMOIN A CHANGÉ DE CODE, PAS DE PROPRIÉTÉ** (#23524). Il employait
+   * `RATE_LIMIT_EXCEEDED` comme tenant-lieu de « refus sans preuve », et c'est ce qui
+   * tenait les quatre refus de PORTE hors du jeu de preuve pendant un lot entier. Or la
+   * passerelle les oppose AVANT d'avoir lu l'appel, et aucun `throw` du dépôt ne porte
+   * trois d'entre eux (le quatrième n'a qu'un site, dans `endCall`) : ils ne peuvent
+   * atteindre aucun `catch`, donc jamais être servis après l'écriture.
+   *
+   * La propriété gardée ici — **un départ dû part UNE fois, au dernier accusé** — est
+   * inchangée, et s'écrit avec un code qui ne prouve vraiment rien.
+   */
+  test('deux jointures abandonnées dont UN refus sans preuve : le départ dû part une fois, au dernier accusé', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+
+    acks.pending[0]?.resolve(SANS_PREUVE);
+    await first.joined;
+    expect(departures(h.requested)).toHaveLength(0);
+
+    acks.pending[1]?.resolve(REFUSED);
+    await second.joined;
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
+  });
+
+  test('deux jointures abandonnées dont un refus de PORTE : aucun départ — il prouve l’absence de ligne', async () => {
     const acks = ackQueue(2);
     const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
     const first = await abandonOnce(h);
@@ -146,8 +197,9 @@ describe('deux jointures abandonnées du même appel (#22438)', () => {
     const second = await abandonOnce(h);
 
     acks.pending[0]?.resolve(RATE_LIMITED);
+    await first.joined;
     acks.pending[1]?.resolve(REFUSED);
-    await Promise.all([first.joined, second.joined]);
+    await second.joined;
 
     expect(departures(h.requested)).toHaveLength(0);
   });

@@ -56,7 +56,8 @@ nonisolated struct CreateCommentBody: Encodable {
     /// porte aucun : la clé ne part pas, comme avant le champ.
     var attachmentIds: [String]? = nil
     var mobileTranscription: MobileTranscriptionPayload? = nil
-    /// Le sticker du commentaire, PAR SA RÉFÉRENCE (#23147, G4b) : absent, la clé ne part pas.
+    /// Le sticker du commentaire (#23513) — sa référence seule, ou son
+    /// descripteur hérité à côté de son image (`attachmentIds`).
     var sticker: MessageSticker? = nil
 
     enum CodingKeys: String, CodingKey {

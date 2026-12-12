@@ -141,8 +141,10 @@ export function bloodLocationWorld(seed: BloodLocationWorldSeed = {}) {
       return found ? Object.assign(found, args.data) : null;
     },
   });
+  const notifications = notificationRawStore(seed.notifications ?? []);
   const prisma = {
     ...base.prisma,
+    notification: notifications.prisma.notification,
     user: users,
     relationFeatureSetting: {
       ...settings,
@@ -153,7 +155,6 @@ export function bloodLocationWorld(seed: BloodLocationWorldSeed = {}) {
     bloodLocationConsultation: consultations,
   };
   const emissions: Emission[] = [];
-  const notifications = notificationRawStore(seed.notifications ?? []);
   const cooldowns = new Map<string, number>();
   const counters = new Map<string, { value: number; until: number }>();
   let now = T0;

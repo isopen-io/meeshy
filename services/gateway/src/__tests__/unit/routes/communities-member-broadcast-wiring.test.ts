@@ -127,9 +127,9 @@ describe("l'effectif d'une communauté se diffuse depuis chaque geste (#18766)",
 });
 
 describe("un geste refusé ou sans effet n'annonce rien", () => {
-  it('rejoindre une communauté privée (403)', async () => {
+  it('rejoindre une communauté privée (404)', async () => {
     const r = await inject({ callerRole: null, isPrivate: true }, 'POST', `/communities/${COMM}/join`);
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(404);
     expect(r.announced).toEqual([]);
   });
 

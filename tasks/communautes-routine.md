@@ -45,6 +45,37 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
 | 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
+| 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
+| 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
+| 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
+
+## 2026-12-12 — réveil 09:37 UTC
+
+- Début du run : #23355 (#21974) et #23341 (#22354), iOS, attendent toujours le feu vert écrit du porteur (rouges iOS étrangers) ; aucune autre PR de la routine ouverte. `lot-libre.mjs 21978` : LIBRE.
+- Lot : #21978, passerelle. Une communauté PRIVÉE rendait 403 à qui n'en est ni membre actif ni créateur, et un identifiant inventé 404 : oracle d'existence. `hiddenFromViewer` (`routes/communities/serialization.ts`) est le site unique ; treize portes rendent désormais le même 404 `Community not found`, même corps : détail, salons, membres, rejoindre, quitter, inviter, ajouter un membre, changer un rôle, retirer un membre, régler, supprimer, rattacher un salon, et créer un salon (`POST /conversations` avec `communityId`, trouvée par la revue adversariale). Un ancien membre est un étranger. Un membre garde ses refus explicites (403), une communauté publique aussi.
+- La garde de `GET /communities/:id/members` ne lit plus que la ligne active du lecteur (`take: 1`) : elle chargeait tous les membres actifs.
+- Clients relevés, aucun changement : web, iOS et Android rendent 403 et 404 par le même refus.
+- Témoins : `communities-private-indistinguishable-21978.test.ts` (40, compare statut ET corps), `community-conversation-former-member.test.ts` (+3) ; rouges prouvés avant le code. Vingt témoins qui figeaient l'ancien 403 passent à 404.
+- Suivis : #23541 (oracle par identifiant lisible, `check-identifier` et 409 de création, décision), #23542 (le web classe un 404 de réglage en « réessayez »).
+
+## 2026-12-12 — réveil 07:37 UTC
+
+- Début du run : #23494 (#23479) verte sur son dernier head (`ci.yml` 48941059203, Verdict CI success) mais en retard de 35 commits sur `dev`, sans recouvrement. `dev` fusionnée dans la branche (aucun conflit), `community-invite.test.tsx` rejoué sur l'arbre fusionné : 6/6, trois passes. CI redispatchée sur le nouveau head avant fusion. #23355 et #23341 (iOS) attendent toujours le feu vert écrit du porteur.
+
+## 2026-12-12 — réveil 05:37 UTC
+
+- Début du run : #23482 (#22351, Android) poussée à 05:23 UTC par une session vivante, cédée ; #23355 (#21974) et #23341 (#22354) attendent le feu vert écrit du porteur (rouges iOS étrangers, `ios.yml` et `sdk-tests.yml` de `dev` toujours rouges sur `5796ff46b`), non touchées.
+- Lot : #23479, web seul, témoin. Les deux témoins de `community-invite.test.tsx` qui lisent le bilan de `performInviteMembers(...).then(onDone)` l'attendaient par un seul `settle()` et tombaient dans la suite complète de la CI. Ils attendent désormais le fait par `settleUntil` (#22835), et le montage attend que les amis soient proposés.
+- Rouge prouvé : 3 ms injectées en tête de `performInviteMembers` font tomber l'ancien témoin (`done` vide) ; le nouveau attend le bilan. Vert : 6/6, trois passes.
+- `dev` était rouge à l'ouverture sur un autre témoin web (`starred-messages.test.tsx`, « CACHE D'ABORD »), étranger aux communautés.
+
+## 2026-12-12 — réveil 01:37 UTC
+
+- Début du run : #23355 (#21974) poussée à 01:32 UTC par une session vivante, cédée ; #23341 (#22354) attend le feu vert écrit du porteur (rouges iOS étrangers), non touchée.
+- Lot : #22352, Android seul. L'en-tête de l'invitation offrait la flèche ET « Terminé » (règle « aucune répétition », passe UI #21523). La flèche reste, « Terminé » part : l'écran est empilé (iOS le pousse, `NavBackChrome` lui donne flèche et glissé du bord, et `NavBackChromeTest` l'exige). Le retour système ferme toujours l'écran.
+- `CommunityInviteTopBar` (interne) porte l'en-tête ; `CommunityInviteTopBarTest` (Robolectric + Compose) compte un seul geste et ferme une fois. Le module `:feature:community` reçoit l'outillage de test Compose des autres modules (`compose-robolectric`, `ui-test-junit4`).
+- Écart assumé avec iOS : iOS masque la barre de la pile et ne garde que « Terminé ». Si le porteur préfère « Terminé », il faut aussi déclarer la route `PUSH_CLOSE` dans `NavBackChrome` (sans glissé du bord).
+- Pas de compilateur Android en conteneur : preuve par `android.yml`.
 
 ## 2026-12-06 — réveil 11:37 UTC
 
@@ -1546,3 +1577,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : « Ajouter une conversation » ne lisait que le cache local des conversations et simulait la pagination ; sur un cache froid la feuille était vide ou incomplète, alors qu'iOS lit les pages du serveur.
 - Mise en œuvre : `ConversationRepository.listPage(offset, limit)` (miroir de `ConversationService.list` iOS, n'écrit rien au cache). `CommunityAddChannelViewModel` montre le cache à l'instant (spinner seulement sur cache vide), puis la passerelle complète la liste par pages de 20 ; une ligne servie fait foi sur celle du cache (rattachée entre-temps ou plus administrée ⇒ retirée, titre à jour). Une page où le lecteur n'administre rien enchaîne la suivante (au plus 5 par geste) au lieu de laisser le spinner du bas tourner. Serveur injoignable : le cache reste, sans alerte, et la liste cesse de demander.
 - Témoins : `CommunityAddChannelViewModelTest` (+6 : cache froid, cache puis complément, serveur qui fait foi, page suivante au défilement, page sans candidate, serveur injoignable). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-12 — réveil 03:37 UTC
+
+- Début du run : trois PR de la routine ouvertes. #23466 (#22352, Android) est menée en direct (commentaire à 03:12) : cédée. #23341 (#22354) et #23355 (#21974), iOS, n'attendent plus que le feu vert écrit du porteur pour fusionner avec les rouges iOS de `dev` (ios.yml et sdk-tests.yml rouges sur `dev`, hors communautés) : rien à y faire de plus.
+- Lot : #22351, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22351` : libre.
+- Retrait d'un membre : la confirmation disait le nom en titre et « Retirer » en corps. Elle dit désormais « Retirer Awa ? » et la conséquence, « Awa ne fera plus partie de la communauté. » (sept langues, `strings_remove_member_22351.xml`, écrit à la main et classé `android-only` dans `retrait-nomme-22351.json` : iOS retire sans confirmer). L'épure garde la conséquence d'un geste irréversible.
+- Alertes d'erreur : **non titrées, à dessein.** L'épure Android (#18083, directive porteur du 2026-11-11, #17584) a retiré le titre « Erreur » et `EpureCommunityStringsTest` interdit son retour ; le critère « alertes titrées » de l'audit du 2026-12-06 la contredit. L'écart est côté iOS (`CommunityCreateScreen.swift:41`, `CommunitySettingsScreen.swift:58`), suivi par une issue. Les cinq alertes du module passent par un seul composable, `CommunityErrorAlert`.
+- En-tête des Réglages : la flèche de retour reste. `NavBackChrome` déclare `CommunityRoutes.SETTINGS` en flèche avec retour par le bord (`NavBackChromeTest`), c'est la transposition Android du « Annuler » d'iOS : même effet, rien n'est enregistré.
+- Témoin : `CommunityFrenchLabelsTest` (+1). `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts. Preuve de compilation par `android.yml`.

@@ -1,10 +1,11 @@
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import {
   RECIPIENT_LANG_SELECT,
   recipientLanguage,
   type RecipientLanguagePrefs,
 } from '../../utils/recipient-language';
-import { languageOfTextSynthesis, textSynthesis } from '../notifications/content-synthesis';
+import { commentContentSynthesis, languageOfTextSynthesis } from '../notifications/content-synthesis';
 import type {
   ReproducedNotification,
   ReproducedNotificationAnnouncer,
@@ -170,7 +171,12 @@ async function rowRecipientLanguages(
 
 export async function reproduceEditedSubjectNotifications(
   prisma: EditedSubjectNotificationPrisma,
-  edited: { readonly subject: EditedSubject; readonly content: string | null },
+  edited: {
+    readonly subject: EditedSubject;
+    readonly content: string | null;
+    /** #23325 — le sticker que le commentaire GARDE : sa synthèse le dit encore. */
+    readonly sticker?: MessageSticker | null;
+  },
   announcer: ReproducedNotificationAnnouncer | undefined
 ): Promise<number> {
   if (!edited.subject.id) return 0;
@@ -222,7 +228,7 @@ export async function reproduceEditedSubjectNotifications(
       // décrivait le texte édité. On ne devine pas : la ligne est laissée
       // intacte plutôt que réécrite au jugé.
       if (previousPreview === '') continue;
-      const nextPreview = textSynthesis(rowLanguage(previousPreview, langs.get(userId)), edited.content);
+      const nextPreview = commentContentSynthesis(rowLanguage(previousPreview, langs.get(userId)), edited.content, edited.sticker);
       if (nextPreview === '' || previousPreview === nextPreview) continue;
 
       metadata[previewKey] = nextPreview;

@@ -58,7 +58,8 @@ struct ProfileRelationPillView: View {
 // MARK: - « Notre cercle » (planche `Autre-Cercle`)
 
 /// Le lien vu des deux côtés (planche `Autre-Cercle`) : l'orbite des six cercles (K33) dans le halo de la personne, moi
-/// au centre et elle sur le cercle commun ; « Vous êtes Proches depuis… » ; les deux accords en crans, chacun à la
+/// au centre et elle sur le cercle commun ; « Vous êtes Proches depuis… » ; où elle se trouve et comment elle se
+/// déplace, quand c'est servi (#23520) ; les deux accords en crans, chacun à la
 /// couleur de qui l'accorde ; ce que le commun ouvre ; ce que le cran suivant ajouterait, en pointillé, sans aucune
 /// donnée derrière ; ce qui manque. En bas, monter et descendre d'un cran — les mêmes gestes que la fiche, optimistes et
 /// confirmés. Les couleurs sont celles des PERSONNES (leur accent de profil), jamais une couleur par cercle.
@@ -70,6 +71,7 @@ struct OurCircleSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmedLowering: ProfileCircleLowering?
     @State private var them: MeeshyUser?
+    @StateObject private var whereFeed = PersonWhereFeed()
     private var theme: ThemeManager { ThemeManager.shared }
     private var me: MeeshyUser? { AuthManager.shared.currentUser }
     private var myFace: OurCircleFace { OurCircleFace.of(me, userId: me?.id) }
@@ -93,6 +95,9 @@ struct OurCircleSheet: View {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
                     orbit(summary)
                     headline(summary)
+                    OurCircleWhereSection(feed: whereFeed, userId: viewModel.userId, displayName: displayName,
+                                          avatarURL: theirFace.avatarURL)
+                        .meeshyCascade(rank: 2)
                     OurCircleGrantBars(summary: summary, theirName: displayName, myName: myName,
                                        theirAccentHex: accentHex, myAccentHex: myAccentHex, theirFace: theirFace,
                                        myFace: myFace, theirTint: theirTint(summary), myTint: myTint(summary))
@@ -114,6 +119,7 @@ struct OurCircleSheet: View {
             if unlinked { dismiss() }
         }
         .task(id: viewModel.userId) { await loadThem() }
+        .task(id: viewModel.userId) { await whereFeed.follow(viewModel.userId) }
     }
 
     /// La photo et le contour de la personne, relus du profil que sa fiche a mis en cache.
