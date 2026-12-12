@@ -81,3 +81,47 @@ témoin le garde : *un défaut du langage remonte au lieu de se déguiser en « 
    pas — et sur ce dépôt, il n'ouvre aucun test.
 3. Devant un `catch` qui rend une valeur VIDE légitime, demander : *un bug
    ressemblerait-il à ce vide ?* Si oui, faire remonter les défauts du langage.
+
+### Addendum du même jour — la même erreur, un cran plus haut, et commise trois fois
+
+Le lot a ensuite affirmé, pour justifier un élargissement de la portée de
+l'échec : **« aucun client ne rattrape »**. J'avais deux faits exacts sous les
+yeux, vérifiés à la source :
+
+- `ContentCaptureService.swift` ne se replie sur REST que dans son `catch` ;
+- `ContentCaptureReporter.kt` ne le fait que `if (!isSuccess && !isFinal)`.
+
+La conclusion est fausse. `sendContentCapture` n'a **qu'un appelant de
+production** — `OutboxDispatcher+Conversation.swift` — et c'est une FILE dont la
+règle de répartition rejoue un **succès dont la liste est incomplète** :
+
+```swift
+case .success(let noticed):
+  let missing = Set(declared).subtracting(noticed)
+  return missing.isEmpty || attempts >= unnoticedRetries ? .done : .retry
+```
+
+`unnoticedRetries` vaut 2, le miroir Kotlin est identique, et le doc-comment
+nomme littéralement le cas : *« un message JUGÉ mais non annoncé »*. Le
+rattrapage existait donc, et il était **mieux formé** que le réessai serveur que
+j'ai ajouté pour compenser son absence supposée : hors requête, avec recul
+exponentiel, persistant au relancement. Le réessai a été retiré.
+
+**Ce qui rend cet addendum utile, c'est le compte : trois fois.** Le premier
+audit adversarial a établi le fait en lisant les deux mêmes fichiers et s'est
+arrêté là. Je l'ai *reproduit* — en rouvrant les deux mêmes fichiers, et en me
+félicitant de l'avoir vérifié. Seul un second passage, à qui on avait demandé de
+vérifier les corrections, a ouvert l'appelant.
+
+> **Reproduire la vérification de quelqu'un d'autre n'est pas la vérifier : c'est
+> la refaire.** Confirmer un fait au site qu'on vous désigne laisse intacte la
+> seule question qui compte — *qui appelle ce site, et que fait-il du résultat ?*
+> Le dépôt porte déjà cette règle sous deux noms (« compter les appelants du
+> helper », « suivre la donnée jusqu'au PIXEL »), et elle vaut autant pour un
+> constat d'audit que pour un correctif.
+
+C'est la même forme que le corps de cette leçon — un périmètre choisi par ce
+qu'on a sous les yeux au lieu de par ce que la question exige — appliquée non à
+des répertoires mais à des **couches**. Et le signe avant-coureur était présent
+les trois fois : la conclusion portait sur « le client », quand la mesure portait
+sur *une fonction du client*.

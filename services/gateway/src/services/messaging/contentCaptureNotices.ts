@@ -343,20 +343,39 @@ function announceableNature(message: CapturedMessage): CapturedNature | null {
  *  - forme unitaire : chaque message tombe indépendamment, espérance **50·q** ;
  *  - forme groupée : les cinquante tombent ensemble, espérance **50·q**.
  *
- * Égal par construction. Ce qui change est la VARIANCE, et sur ce chemin c'est
- * le mauvais côté : perdre cinquante avis d'un coup prive cinquante victimes à
- * la fois de la seule chose qui leur apprend que leur contenu a été capturé
- * (#9617). **Et aucun client ne le rattrape** — le premier jet l'affirmait, et
- * c'est faux : iOS ne se replie sur REST que dans son `catch`
- * (`ContentCaptureService.swift`) et Android `if (!isSuccess && !isFinal)`
- * (`ContentCaptureReporter.kt`). Une preuve qui lève rend un ack de SUCCÈS à
- * liste vide, donc personne ne réessaie.
+ * Égal par construction. Ce qui change est la VARIANCE — et **les DEUX clients
+ * la rattrapent, par conception, pour ce cas précis.**
  *
- * **D'où UN réessai, ici.** Il coûte `L+E` lectures sur le seul chemin d'échec
- * et ramène l'espérance à **50·q²** — strictement MIEUX que la forme unitaire,
- * au lieu d'égal avec plus de variance. Un seul : au-delà, on allonge une
- * requête pendant que la base souffre, ce que l'audit de #21946 nomme comme le
- * pire moment pour le faire.
+ * Il a fallu deux passages d'audit pour l'établir, et les deux premiers verdicts
+ * étaient faux parce qu'ils s'arrêtaient à la couche d'ENVOI. Il est vrai
+ * qu'iOS ne se replie sur REST que dans son `catch` et Android seulement sur un
+ * échec. Mais `sendContentCapture` n'a qu'UN appelant de production
+ * (`OutboxDispatcher+Conversation.swift`), et c'est une FILE dont la règle de
+ * répartition — `ContentCaptureDispatchOutcome.of`, miroir exact entre
+ * `ContentCapture.swift` et `ContentCaptureDispatchOutcome.kt` — rejoue un
+ * SUCCÈS dont la liste est incomplète :
+ *
+ *     case .success(let noticed):
+ *       let missing = Set(declared).subtracting(noticed)
+ *       return missing.isEmpty || attempts >= unnoticedRetries ? .done : .retry
+ *
+ * `unnoticedRetries` vaut 2, et son doc-comment nomme littéralement le cas : « un
+ * message JUGÉ mais non annoncé ». Un ack de succès à liste vide est donc rejoué
+ * deux fois, hors requête, avec recul exponentiel, et la ligne survit au
+ * relancement de l'application.
+ *
+ * **C'est pourquoi il n'y a PAS de réessai côté serveur.** Un premier jet en
+ * avait ajouté un, justifié par « rien ne rattrape » — faux — et chiffré à
+ * `50·q²`, ce qui suppose l'INDÉPENDANCE des deux tentatives. Or il était
+ * immédiat, sans recul : pour les pannes qui comptent (bascule de primaire,
+ * épuisement du pool, requête déterministe), `P(2ᵉ échoue | 1ᵉʳ a échoué) ≈ 1`,
+ * donc l'espérance restait ≈ `50·q` — il rééchantillonnait le même instant de la
+ * même panne. Il coûtait en revanche le doublement des lectures sur le chemin
+ * d'échec, et, cumulé à la file cliente, jusqu'à six relevés et trois jetons de
+ * déclaration sur six par minute pour un seul geste.
+ *
+ * La file cliente fait la même chose en mieux : hors requête, avec recul, et
+ * persistante. **Un mécanisme redondant avec un mécanisme meilleur se retire.**
  *
  * **Une erreur de PROGRAMMATION remonte, et c'est désormais vrai.** Le premier
  * jet l'écrivait en laissant le `catch` tout avaler, `TypeError` compris —
@@ -371,15 +390,59 @@ type CaptureEvidence = {
   readonly entries: ReadonlyMap<string, ScreenEntry>;
 };
 
-/** Gelé : un état de module rendu sur une porte de sécurité ne se mute pas. */
+/**
+ * Un état de module rendu sur une porte de sécurité, donc gelé — mais **le gel
+ * d'un `Set` ou d'une `Map` est COSMÉTIQUE** : `Object.freeze` scelle les
+ * propriétés, pas les emplacements internes, et `Object.freeze(new Set()).add(1)`
+ * réussit (mesuré). Ce qui garde vraiment, ici, c'est le type
+ * `ReadonlySet`/`ReadonlyMap` ; le `freeze` ne rend immuable que l'ENVELOPPE —
+ * on ne peut plus réassigner `.readable` ni `.entries`.
+ */
 const NO_EVIDENCE: CaptureEvidence = Object.freeze({
   readable: Object.freeze(new Set<string>()) as ReadonlySet<string>,
   entries: Object.freeze(new Map<string, ScreenEntry>()) as ReadonlyMap<string, ScreenEntry>,
 });
 
-/** Un défaut du langage n'est pas une panne de lecture : il remonte. */
+/**
+ * Un défaut du CODE n'est pas une panne de lecture : il remonte.
+ *
+ * **DEUX classes, et le choix des deux autres est délibéré** (second audit) :
+ *
+ *  - `SyntaxError` est, en Node, canoniquement levé par `JSON.parse` — donc par
+ *    la DONNÉE, pas par le code. Le nommer INVERSERAIT l'intention.
+ *  - `RangeError` est la classe du débordement de pile. Aucune récursion
+ *    n'existe sous ce chemin aujourd'hui, et le nommer coupleriat un refus
+ *    fail-closed à toute récursion accidentelle future dans les cinq modules de
+ *    la loi de lecture.
+ *
+ * **Ce que cette liste SUPPOSE, mesuré :** aucune erreur Prisma n'est un
+ * `TypeError`. Les cinq classes du runtime étendent `Error`
+ * (`PrismaClientInitializationError`, `…KnownRequestError`, `…RustPanicError`,
+ * `…UnknownRequestError`, `…ValidationError`), la source est `provider =
+ * "mongodb"` sur un `DATABASE_URL` direct — donc moteur Rust, pas de `fetch`,
+ * pas de `TypeError: fetch failed` d'undici. Une réponse malformée du moteur
+ * devient `…UnknownRequestError`, donc reste ABSORBÉE.
+ *
+ * **La réserve, écrite parce qu'elle se découvrirait autrement :** le seul
+ * `TypeError` de forme DONNÉE sur ce chemin serait
+ * `message.createdAt.getTime()` si `createdAt` arrivait en chaîne — ce que
+ * Prisma ne fait pas, mais que ce fichier atteint par un `as unknown as
+ * CapturedMessage`, soit une affirmation et non une vérification. Il
+ * deviendrait un 500 là où le dépôt refusait en silence.
+ *
+ * **Et le coût de faire du bruit**, qu'il faut assumer : un défaut DÉTERMINISTE
+ * devient une boucle de la file cliente. `INTERNAL_ERROR` n'est pas `isFinal`
+ * côté iOS, et la branche d'échec de `ContentCaptureDispatchOutcome` rend
+ * `.retry` SANS le plafond `unnoticedRetries` — seul `RetryPolicy.messageOutbox`
+ * la borne (5 essais). Cinq des six jetons de déclaration de la minute sont donc
+ * brûlés sans rendu (la levée précède `budget.rendre`), et la sixième
+ * déclaration LÉGITIME de cette minute est refusée. Faire du bruit reste le bon
+ * choix — un défaut déguisé en « rien à annoncer » perd TOUS les avis en
+ * silence — mais il coûte l'avis d'une capture sans rapport, et c'est écrit ici
+ * pour que le prochain lot le sache.
+ */
 const isProgrammingError = (error: unknown): boolean =>
-  error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError;
+  error instanceof TypeError || error instanceof ReferenceError;
 
 async function readEvidence(
   deps: ContentCaptureDeps,
@@ -394,22 +457,14 @@ async function readEvidence(
   if (candidates.length === 0) return NO_EVIDENCE;
   try {
     return await readEvidenceOnce(deps, params);
-  } catch (first) {
-    if (isProgrammingError(first)) throw first;
-    // UN réessai, et un seul : il ramène l'espérance de perte de 50·q à 50·q²,
-    // et au-delà on allongerait la requête pendant que la base souffre.
-    try {
-      return await readEvidenceOnce(deps, params);
-    } catch (second) {
-      if (isProgrammingError(second)) throw second;
-      logger.warn('capture evidence unreadable twice — messages refused', {
-        conversationId: params.conversationId,
-        candidates: candidates.length,
-        first: first instanceof Error ? first.message : String(first),
-        second: second instanceof Error ? second.message : String(second),
-      });
-      return NO_EVIDENCE;
-    }
+  } catch (error) {
+    if (isProgrammingError(error)) throw error;
+    logger.warn('capture evidence unreadable — messages refused', {
+      conversationId: params.conversationId,
+      candidates: candidates.length,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return NO_EVIDENCE;
   }
 }
 

@@ -141,21 +141,34 @@ clients PRESCRIT ». **Les deux sont faux, et vérifiables en une lecture :**
   côtés (même loi, même entrée d'écran), donc `50·q` dans les deux régimes. Seule
   la VARIANCE augmente — et sur ce chemin c'est le mauvais côté : cinquante
   victimes privées d'un coup au lieu d'une.
-- **aucun client ne rattrape** : iOS ne se replie sur REST que dans son `catch`
-  (`ContentCaptureService.swift`), Android `if (!isSuccess && !isFinal)`
-  (`ContentCaptureReporter.kt`). Le rejeu est prescrit pour un ACK PERDU, pas
-  pour une déclaration aboutie à zéro avis — un succès termine la tentative.
+- **« aucun client ne rattrape » est faux AUSSI**, et il a fallu un SECOND
+  passage d'audit pour le voir — le premier, et moi après lui, s'étaient arrêtés
+  à la couche d'ENVOI. Il est vrai qu'iOS ne se replie sur REST que dans son
+  `catch` et Android seulement sur un échec. Mais `sendContentCapture` n'a qu'UN
+  appelant de production (`OutboxDispatcher+Conversation.swift`), et c'est une
+  FILE dont la règle — `ContentCaptureDispatchOutcome.of`, miroir exact entre
+  Swift et Kotlin — rejoue un **SUCCÈS dont la liste est incomplète**, deux fois
+  (`unnoticedRetries = 2`), avec recul exponentiel, en survivant au relancement.
+  Son doc-comment nomme littéralement le cas : « un message JUGÉ mais non
+  annoncé ».
 
-**D'où un réessai unique de la preuve**, ajouté après l'audit : il coûte `L+E`
-lectures sur le seul chemin d'échec, ramène l'espérance à **50·q²**, et rend donc
-la forme groupée strictement meilleure que l'unitaire au lieu d'égale avec plus
-de variance.
+**Donc PAS de réessai serveur.** Un réessai avait été ajouté après le premier
+audit, justifié par « rien ne rattrape » et chiffré `50·q²`. Les deux moitiés
+tombent : le rattrapage existe et il est mieux formé (hors requête, persistant,
+avec recul), et `50·q²` suppose l'INDÉPENDANCE des deux tentatives — or le
+réessai était immédiat, sans recul, donc pour les pannes qui comptent (bascule de
+primaire, épuisement du pool, requête déterministe) `P(2ᵉ | 1ᵉʳ) ≈ 1` et
+l'espérance restait ≈ `50·q`. Il rééchantillonnait le même instant de la même
+panne, en doublant les lectures du chemin d'échec. **Un mécanisme redondant avec
+un mécanisme meilleur se retire.**
 
-**Un bord de `probed`.** Un message non annonçable placé APRÈS la borne de
-`MAX_NOTICES_PER_REPORT` n'était jamais jugé, donc ne posait pas `probed` ; il le
-pose maintenant. Le bord exige dix rejeux purs plus un tel message au-delà de la
-dixième place, le sens est CONSERVATEUR (un jeton de déclaration gardé sur six
-par minute), et la dégradation reste monotone.
+**Un bord de `probed`, et il est INERTE** — c'est l'audit qui l'a établi, après
+que le premier jet l'ait décrit comme atteignable. `written` ne monte que sur
+`'written' | 'tallied'`, donc des rejeux purs le laissent à zéro et la borne de
+`MAX_NOTICES_PER_REPORT` ne se déclenche jamais ; et si elle se déclenche, c'est
+qu'au moins dix `attempts` ont écrit, donc `every(=== 'already-noticed')` est
+faux et aucun rendu n'a lieu de toute façon. La borne et le rendu sont
+mutuellement exclusifs, et `probed` n'alimente rien d'autre que le rendu.
 
 **Et le discriminant `probed` reste.** Le batching retire la raison de COÛT, pas
 la raison de FOND : rendre un SONDAGE ferait du juge une lecture gratuite, et

@@ -112,9 +112,18 @@ describe('spendCaptureDeclarationBudget — le jeton revient, une fois, et sous 
    * une tautologie sur un appel d'arité zéro, et elle avait remplacé un témoin
    * qui, lui, pouvait tomber.
    *
-   * Il garde donc une chose plus modeste, mais réelle : **l'ARITÉ**. `rendre`
-   * ne prend aucun argument, et le type l'interdit — un lot qui rouvrirait le
-   * canal devra changer la signature, ce que ce témoin compile contre.
+   * Il garde donc une chose plus modeste : **l'ARITÉ DÉCLARÉE**. Et le second
+   * audit a mesuré jusqu'où cela porte — une réouverture sur trois :
+   *
+   * | forme de réouverture | `rendre.length` | ce témoin |
+   * |---|---|---|
+   * | `rendre(extras?: readonly …[])` | 1 | **ROUGIT** ✓ |
+   * | `rendre(extras = [])` | 0 | reste vert |
+   * | `rendre(...extras)` | 0 | reste vert |
+   *
+   * Un paramètre par DÉFAUT et un paramètre de RESTE ne comptent pas dans
+   * `Function.length`. Le témoin attrape donc la forme la plus probable, et
+   * c'est écrit ici pour que personne ne le lise comme une garde complète.
    *
    * La propriété de FOND — un jeton horaire pris par un no-op est rendu quel
    * que soit le verdict de ses voisins — est gardée par

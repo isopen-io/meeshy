@@ -1268,50 +1268,47 @@ describe('recordContentCapture — la preuve est relevée UNE fois, quel que soi
 });
 
 /**
- * #23409, APRÈS AUDIT ADVERSARIAL — ce que la preuve GROUPÉE doit à l'échec.
+ * #23409, APRÈS DEUX PASSAGES D'AUDIT — ce que la preuve GROUPÉE doit à l'échec.
  *
- * L'audit a mesuré deux affirmations fausses du premier jet, et les deux
- * portaient sur l'échec, pas sur le cas nominal :
+ * Trois verdicts se sont succédé, et les deux premiers étaient faux parce
+ * qu'ils s'arrêtaient à la couche d'ENVOI :
  *
  * 1. « la perte est MOINDRE en espérance (~150p contre ~200p) » — FAUX. Le
- *    compte de lectures est le MÊME des deux côtés (même loi, même entrée
- *    d'écran), donc l'espérance est IDENTIQUE : 50·q dans les deux régimes.
- *    Seule la variance augmente, et c'est le mauvais côté ici.
- * 2. « les deux régimes se rattrapent par le rejeu que le contrat des clients
- *    PRESCRIT » — FAUX. iOS ne se replie sur REST que dans son `catch`, Android
- *    `if (!isSuccess && !isFinal)` : un ack de SUCCÈS à liste vide termine la
- *    tentative, et personne ne réessaie.
+ *    compte de lectures est le MÊME des deux côtés, donc l'espérance est
+ *    IDENTIQUE : 50·q dans les deux régimes. Seule la variance augmente.
+ * 2. « aucun client ne rattrape, donc j'ajoute un réessai serveur » — FAUX
+ *    aussi, et c'est le second audit qui l'a mesuré. Il est vrai qu'iOS ne se
+ *    replie sur REST que dans son `catch` et Android seulement sur un échec —
+ *    mais `sendContentCapture` n'a qu'UN appelant de production, et c'est une
+ *    FILE dont la règle (`ContentCaptureDispatchOutcome.of`, miroir exact entre
+ *    Swift et Kotlin) rejoue un SUCCÈS dont la liste est incomplète, deux fois
+ *    (`unnoticedRetries`), avec recul exponentiel, en survivant au relancement.
+ *    Son doc-comment nomme le cas : « un message JUGÉ mais non annoncé ».
+ * 3. Donc **pas de réessai serveur** : il était immédiat, sans recul, donc son
+ *    « 50·q² » supposait une indépendance que l'absence de délai rend fausse
+ *    (P(2e | 1er) proche de 1 pour les pannes qui comptent), et il doublait les
+ *    lectures du chemin d'échec pour rien. La file cliente fait mieux.
  *
- * D'où les deux garanties ci-dessous, qui remplacent les deux affirmations.
+ * Ce que le SERVEUR garantit, et que ces témoins gardent : une tentative, un
+ * refus fail-closed, aucun avis écrit — et un défaut du CODE qui remonte au
+ * lieu de se déguiser en « rien à annoncer ».
  */
 describe('recordContentCapture — la preuve groupée et l’échec (#23409, après audit)', () => {
-  it('une preuve qui lève UNE fois puis réussit écrit son avis : le réessai ramène 50·q à 50·q²', async () => {
-    let appels = 0;
+  it('une preuve qui lève est tentée UNE fois : le serveur ne réessaie pas, la file cliente le fait', async () => {
     const h = harness({
       mayRead: () => {
-        appels += 1;
-        if (appels === 1) throw new Error('mongo blip');
-        return true;
-      },
-    });
-
-    expect(await h.capture([TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [TIMED] });
-    expect(h.created).toHaveLength(1);
-    expect(appels).toBe(2);
-  });
-
-  it('une preuve qui lève DEUX fois refuse, et ne réessaie pas une troisième', async () => {
-    let appels = 0;
-    const h = harness({
-      mayRead: () => {
-        appels += 1;
         throw new Error('mongo down');
       },
     });
 
-    expect(await h.capture([TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
+    expect(await h.capture([TIMED, AFTER_READ])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
     expect(h.created).toHaveLength(0);
-    expect(appels).toBe(2);
+    // `readCalls` compte les TENTATIVES de relevé, une par `readEvidenceOnce`.
+    // Un compteur par MESSAGE ne dirait pas la même chose dès qu'une
+    // déclaration en porte plus d'un — c'est ce que les deux témoins du
+    // réessai retiré confondaient, et ils ne tenaient que parce qu'ils
+    // déclaraient un seul message.
+    expect(h.readCalls).toHaveLength(1);
   });
 
   /**
@@ -1322,9 +1319,9 @@ describe('recordContentCapture — la preuve groupée et l’échec (#23409, apr
    * transports rendaient un ack VERT à zéro avis. Quatre témoins de bout en
    * bout sont tombés — mais seulement parce qu'ils assertaient la LISTE. Rien
    * n'interdisait à un défaut du langage de se présenter comme « rien à
-   * annoncer », ce qui est le pire déguisement possible sur ce chemin.
+   * annoncer », le pire déguisement possible sur ce chemin.
    */
-  it('un défaut du LANGAGE remonte au lieu de se déguiser en « rien à annoncer »', async () => {
+  it('un défaut du CODE remonte au lieu de se déguiser en « rien à annoncer »', async () => {
     const h = harness({
       mayRead: () => {
         throw new TypeError('readable.has is not a function');
@@ -1332,6 +1329,19 @@ describe('recordContentCapture — la preuve groupée et l’échec (#23409, apr
     });
 
     await expect(h.capture([TIMED])).rejects.toThrow(TypeError);
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('une erreur de DONNÉE reste absorbée : seuls `TypeError` et `ReferenceError` remontent', async () => {
+    // `SyntaxError` est canoniquement celle de `JSON.parse`, donc celle de la
+    // DONNÉE : la nommer inverserait l'intention de la garde.
+    const h = harness({
+      mayRead: () => {
+        throw new SyntaxError('Unexpected token < in JSON at position 0');
+      },
+    });
+
+    expect(await h.capture([TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
     expect(h.created).toHaveLength(0);
   });
 });
