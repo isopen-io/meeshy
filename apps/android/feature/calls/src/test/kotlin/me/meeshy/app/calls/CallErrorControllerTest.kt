@@ -56,7 +56,8 @@ class CallErrorControllerTest {
     fun `a fatal error ends the call and tells the gateway`() {
         controller.handle(host, CallErrorSignal("BUSY", "c1", "Line busy"))
         assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("Line busy"))
-        verify(exactly = 1) { signals.emitEnd("c1") }
+        verify(exactly = 1) { host.endOnWire(null) }
+        verify(exactly = 0) { signals.emitEnd(any(), any()) }
         verify(exactly = 1) { host.endMedia() }
     }
 
