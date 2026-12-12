@@ -257,16 +257,26 @@ règle » : c'est « Android a la règle d'il y a deux jours ». La dette est co
 > parité d'une issue, **chercher le miroir** : `grep -rln` sur le nom du mécanisme coûte
 > une commande, et c'est ce qui a trouvé `CallJoinFlight.kt`.
 
-## Preuve
+## Preuve (arbre fusionné avec dev `cd758624`)
 
 | gate | résultat |
 |---|---|
-| `bun test src/lib/calls/engine-join-refus-apres-ecriture.test.ts` (AVANT le correctif) | **10 pass, 5 fail** — les trois codes post-écriture, le « un départ chacun » et le « après l'accusé » |
-| `bun test src/lib/calls/` (APRÈS) | **2 732 pass, 0 fail** (179 fichiers) — dont les quatorze témoins de `engine-join-abandoned-twice`, verts et sans changement de compte |
+| `bun test src/lib/calls/engine-join-refus-apres-ecriture.test.ts` AVANT le correctif | **10 pass, 5 fail** — les trois codes post-écriture, le « un départ chacun », le « après l'accusé » |
+| les trois témoins de l'audit AVANT leur correctif | **ROUGES** — le vol supplanté, le vol oublié, la réauthentification pendant l'accusé |
+| `bun test src/lib/calls/` | **2 742 pass, 0 fail** (179 fichiers) — dont les quatorze témoins de `engine-join-abandoned-twice`, verts et sans changement de compte |
+| suite complète `apps/web` | **40 618 pass, 0 fail** (3 213 fichiers) |
+| `bun run build` web | vert |
 | `vitest run __tests__/types/` (shared) | **680 pass, 0 fail** (27 fichiers) |
-| `jest src/__tests__/security/call-join-refusal-classes.test.ts` | **4 pass** — et ROUGE sous chacune de ses trois mutations |
+| cliquet de source passerelle | **6 règles, 6 pass** — et ROUGE sous chacune des SIX mutations jouées |
+| suites d'appel de la passerelle (`--testPathPatterns call`) | **204 suites / 2 308 témoins verts** |
+| voie de parité passerelle (129 fichiers) | **126 suites vertes** ; les 3 rouges sont la famille documentée des binaires absents du conteneur (`heif-convert`, `jpegtran`, `avifenc`) |
 | `tsc --noEmit` web et passerelle | aucune erreur |
-| voie de parité passerelle (129 fichiers) | voir le commentaire de clôture |
+
+**Le compte de `src/lib/calls/` a été écrit trois fois dans ce journal avant d'être juste**
+(2 732, puis 2 736, puis 2 742), et chaque écart était une mesure faite sur un arbre
+différent du précédent — la mienne avant la fusion, celle de l'audit avec ses sondes
+posées, la dernière sur l'arbre fusionné. **Un compte est une affirmation, et sa PORTÉE en
+est une aussi** : celui-ci porte le SHA de `dev` qu'il contient.
 
 ## Ce que ce lot ne ferme pas
 
