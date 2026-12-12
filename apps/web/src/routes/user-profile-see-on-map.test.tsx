@@ -6,7 +6,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
+import type { SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
+import { loadMotionCatalog } from '@/lib/i18n-motion-catalog';
+import { receiveMotionState } from '@/lib/motion/motion-states';
 import { sharedLocationsStore } from '@/lib/shared-locations/shared-locations-live';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -24,7 +27,7 @@ const VIEWER = 'u-lecteur';
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/u/kwame-mensah' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await loadCirclesCatalog('fr');
+  await Promise.all([loadCirclesCatalog('fr'), loadMotionCatalog('fr')]);
 });
 
 afterAll(async () => {
@@ -49,15 +52,30 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-const sharing = (userId: string, expiresInMs = 42 * 60_000) => ({
+const sharing = (userId: string, expiresInMs = 42 * 60_000, extra: { readonly motion?: 'walking' | 'running' | 'cycling' | 'automotive' | 'stationary'; readonly updatedAt?: string } = {}) => ({
   userId,
   latitude: 38.711,
   longitude: -9.131,
-  precision: 'neighborhood' as const,
+  precision: 'neighborhood' as SharedLocationPrecision,
   radiusMeters: 800,
   updatedAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+  ...extra,
 });
+
+const KWAME = 'u-rich-kwame';
+
+/** Le mode d'un Sang arrive comme le direct le pose, fiche ouverte (l'ouverture de session vide les caches du compte). */
+const bloodMotion = async (mode: 'walking' | 'stationary' | 'automotive', minutesAgo: number) => {
+  act(() =>
+    receiveMotionState(
+    appQueryClient,
+    { userId: KWAME, mode, since: new Date(Date.now() - minutesAgo * 60_000).toISOString(), expiresAt: new Date(Date.now() + 20 * 60_000).toISOString() },
+      Date.now(),
+    ),
+  );
+  await settle();
+};
 
 /**
  * Les positions arrivent APRÈS l'ouverture de session (le magasin appartient au compte ouvert et se vide à chaque
@@ -112,5 +130,55 @@ describe('« Voir sur la carte » suit ce que la personne partage', () => {
   test('le partage d’une AUTRE personne ne se montre pas ici', async () => {
     const el = await mountActions([sharing('u-ada')]);
     expect(el.querySelector('[data-see-on-map]')).toBeNull();
+  });
+});
+
+/**
+ * **LA MINI-CARTE DE « NOTRE CERCLE » DIT COMMENT LA PERSONNE SE DÉPLACE** (#23521, iso #23520) — sur le web, « Voir
+ * notre cercle » ouvre la face Actions, et la carte de sa position y est déjà : elle dit maintenant le mode de
+ * déplacement SERVI (celui des Sangs, avec sa durée, sinon celui que le partage exact porte, frais), le visuel comme
+ * le lecteur d'écran. Rien n'est servi : la mini-carte seule. Aucune position : aucune section, mode servi ou non.
+ */
+describe('la mini-carte dit comment la personne se déplace, seulement si c’est servi', () => {
+  test('le partage exact porte « à pied », frais : la carte le dit, à l’œil et à l’oreille', async () => {
+    const el = await mountActions([{ ...sharing(KWAME, 42 * 60_000, { motion: 'walking' }), precision: 'exact' as SharedLocationPrecision, radiusMeters: 0 }]);
+    const hero = el.querySelector('[data-see-on-map] [data-profile-where-hero]');
+    expect(hero?.querySelector('[data-profile-where-motion]')?.textContent).toBe('À pied');
+    expect(hero?.getAttribute('aria-label')).toMatch(/^Voir Kwame[^,]* sur la carte, À pied, Dernière position/);
+  });
+
+  test('le mode d’un Sang, servi à part, dit aussi depuis quand', async () => {
+    const el = await mountActions([sharing(KWAME)]);
+    await bloodMotion('stationary', 12);
+    const motion = el.querySelector('[data-see-on-map] [data-profile-where-motion]');
+    expect(motion?.getAttribute('data-profile-where-motion')).toBe('stationary');
+    expect(motion?.textContent).toBe('Immobile depuis 12 min');
+    expect(el.querySelector('[data-see-on-map] [data-profile-where-hero]')?.getAttribute('aria-label')).toContain(', Immobile depuis 12 min, ');
+  });
+
+  test('le mode d’un Sang passe avant celui du partage', async () => {
+    const el = await mountActions([{ ...sharing(KWAME, 42 * 60_000, { motion: 'walking' }), precision: 'exact' as SharedLocationPrecision, radiusMeters: 0 }]);
+    await bloodMotion('automotive', 3);
+    expect(el.querySelector('[data-see-on-map] [data-profile-where-motion]')?.textContent).toBe('En voiture depuis 3 min');
+  });
+
+  test('aucun mode servi : la mini-carte seule, sans ligne vide', async () => {
+    const el = await mountActions([sharing(KWAME)]);
+    expect(el.querySelector('[data-see-on-map] [data-profile-where-hero]')).not.toBeNull();
+    expect(el.querySelector('[data-profile-where-motion]')).toBeNull();
+    expect(el.querySelector('[data-see-on-map] [data-profile-where-hero]')?.getAttribute('aria-label')).toMatch(/^Voir Kwame[^,]* sur la carte, Dernière position/);
+  });
+
+  test('un mode de partage vieux de plus de cinq minutes ne se dit plus', async () => {
+    const stale = new Date(Date.now() - 6 * 60_000).toISOString();
+    const el = await mountActions([{ ...sharing(KWAME, 42 * 60_000, { motion: 'cycling', updatedAt: stale }), precision: 'exact' as SharedLocationPrecision, radiusMeters: 0 }]);
+    expect(el.querySelector('[data-profile-where-motion]')).toBeNull();
+  });
+
+  test('un mode servi sans position : aucune section, jamais une carte vide', async () => {
+    const el = await mountActions();
+    await bloodMotion('walking', 4);
+    expect(el.querySelector('[data-see-on-map]')).toBeNull();
+    expect(el.querySelector('[data-profile-where-motion]')).toBeNull();
   });
 });

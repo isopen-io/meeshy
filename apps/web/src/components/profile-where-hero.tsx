@@ -2,7 +2,9 @@ import { memo, type ReactNode } from 'react';
 
 import type { SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 
+import { MotionGlyph } from '@/components/motion-glyph';
 import { metersToPixels, tilesCovering, TILE_SIZE, type GeoPoint, type MapView } from '@/lib/map/slippy';
+import type { WhereMotion } from '@/lib/shared-locations/where-motion';
 
 /**
  * **LE BLOC HÉROS DE CARTE D'UNE FICHE** (#20242, iso `ProfileWhereHero.swift`) — la carte pleine largeur centrée sur
@@ -12,6 +14,9 @@ import { metersToPixels, tilesCovering, TILE_SIZE, type GeoPoint, type MapView }
  * Le fond est fait des tuiles de la carte (`shared-locations-map-view.tsx`), dessinées pour une largeur fixe et
  * centrées : la position reste au milieu quelle que soit la largeur de la fiche, sans mesure ni écouteur. Le cercle
  * dit le flou de la précision accordée ; `pin` (l'avatar de la personne) se pose au centre.
+ *
+ * `motion` (#23521) : comment la personne se déplace, quand c'est servi — une ligne de plus sur le voile, le dessin
+ * muet, le mot dit ; l'hôte le met aussi dans `label`. Absent : la ligne n'existe pas.
  */
 
 export const PROFILE_WHERE_HERO_HEIGHT = 200;
@@ -29,6 +34,7 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   title,
   caption,
   detail,
+  motion,
   label,
   attribution,
   pin,
@@ -42,6 +48,7 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
   readonly caption: string;
   /** La précision accordée et le temps qui reste ; absente sur ma propre fiche. */
   readonly detail?: string;
+  readonly motion?: WhereMotion | null;
   /** Ce que le lecteur d'écran entend : l'action et la légende. */
   readonly label: string;
   readonly attribution: string;
@@ -100,6 +107,12 @@ export const ProfileWhereHero = memo(function ProfileWhereHero({
         style={{ background: 'linear-gradient(to top, var(--color-scrim-strong), transparent)', color: 'var(--color-ios-on-brand)' }}
       >
         <span className="truncate text-body font-semibold">{title}</span>
+        {motion == null ? null : (
+          <span data-profile-where-motion={motion.served} className="flex min-w-0 items-center gap-1 text-caption font-semibold">
+            <MotionGlyph mode={motion.glyph} size={14} />
+            <span className="truncate">{motion.text}</span>
+          </span>
+        )}
         <span className="truncate text-caption">{caption}</span>
         {detail === undefined ? null : <span className="truncate text-caption opacity-90">{detail}</span>}
       </span>
