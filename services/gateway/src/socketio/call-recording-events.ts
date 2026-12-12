@@ -11,7 +11,8 @@ import {
   socketCallRecordingRequestSchema,
   socketCallRecordingStopSchema,
 } from '../validation/call-recording-schemas';
-import { SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
+import { type SocketRateLimiter } from '../utils/socket-rate-limiter';
+import { spendCallRecordingBudget } from './utils/call-recording-budget';
 import { logger } from '../utils/logger';
 import { guardedTimeout } from '../utils/guarded-timer';
 import type { CallCaptureJournal } from '../services/calls/callCaptureJournal';
@@ -35,7 +36,13 @@ export type CallRecordingEventDeps = {
   readonly io: MeeshyIOServer;
   readonly authority: CallRecordingAuthority;
   readonly journal: CallRecordingJournal;
-  readonly rateLimiter: Pick<SocketRateLimiter, 'checkLimit'>;
+  /**
+   * `spend` et `giveBack` en plus de `checkLimit` depuis #23405 : un geste sans
+   * effet rend son jeton, ce qu'un `checkLimit` seul ne permet pas d'écrire. Le
+   * port reste STRUCTUREL — les suites de cette famille pilotent le refus, ce
+   * que la classe nominale interdirait (#22161).
+   */
+  readonly rateLimiter: Pick<SocketRateLimiter, 'checkLimit' | 'spend' | 'giveBack'>;
   readonly schedule?: (task: () => void, delayMs: number) => void;
 };
 
@@ -101,12 +108,16 @@ export function registerCallRecordingEvents(
     try {
       const userId = getUserId(socket.id);
       if (!userId) return reply({ success: false, code: 'NOT_AUTHENTICATED' });
-      const allowed = await deps.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.CALL_RECORDING);
-      if (!allowed) return reply({ success: false, code: 'RATE_LIMITED' });
+      /* Débité de façon RENDABLE (#23405) : deux branches admises de ces trois
+         verbes n'écrivent rien et ne diffusent rien, et leur jeton restait
+         consommé. L'autorité DÉCLARE l'inertie ; ce site l'applique. */
+      const budget = await spendCallRecordingBudget({ limiter: deps.rateLimiter, actorKey: userId });
+      if (!budget.allowed) return reply({ success: false, code: 'RATE_LIMITED' });
       const parsed = schema.safeParse(raw);
       if (!parsed.success) return reply({ success: false, code: 'VALIDATION_ERROR' });
       const outcome = await run(userId, parsed.data);
       broadcastRecording(deps.io, deps.journal, outcome.broadcasts);
+      if (outcome.sansEffet === true) await budget.rendre();
       reply(outcome.ack);
     } catch (error) {
       logger.error('call-recording: handler failed', { error });

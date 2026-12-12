@@ -227,6 +227,29 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000,
     keyPrefix: 'socket:call:recording'
   },
+  /**
+   * L'ALLOCATION DES GESTES D'ENREGISTREMENT SANS EFFET (#23405) — elle borne
+   * le RENDU du seau ci-dessus, jamais ce qui est servi.
+   *
+   * `_NOOP` et non `_REPLAY`, et la nuance est celle de #23404 : **aucun rejeu
+   * automatique n'existe côté client** — le SDK iOS traite l'échéance comme un
+   * refus et ne réémet pas (`MessageSocketManager+CallRecording.swift`). La
+   * population est le double-appui d'interface et un second appareil qui fait
+   * écho, pas un rejeu prescrit. Sévérité : piège armé, pas panne mesurée.
+   *
+   * Le chiffre est DÉRIVÉ, non arrondi : la fenêtre de consentement vaut 30 s
+   * (`CALL_RECORDING_CONSENT_TIMEOUT_MS`), donc au plus DEUX fils de
+   * consentement aboutissent dans la minute de ce seau, et un participant n'y
+   * émet que deux gestes duplicables par fil — son consentement et son arrêt.
+   * Deux fils × deux gestes = **4 doublons par minute**, ce qui couvre la
+   * population entière du défaut : un utilisateur qui dépasse quatre
+   * double-appuis par minute n'est plus le cas nominal.
+   */
+  CALL_RECORDING_NOOP: {
+    maxRequests: 4,
+    windowMs: 60000, // la MÊME fenêtre que le seau qu'elle borne
+    keyPrefix: 'socket:call:recording:noop'
+  },
   /** #8433 — inviter quelqu'un dans un appel en cours fait sonner un tiers : rare par nature. */
   CALL_INVITE: {
     maxRequests: 10,
