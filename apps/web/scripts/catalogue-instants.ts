@@ -46,6 +46,7 @@ import { displayOf } from './catalogue-instants/display';
 import { scalesOf } from './catalogue-instants/scales';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
 import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
+import { formsOf } from './catalogue-instants/form';
 import { chooseData } from './catalogue-instants/select';
 import { filmSourceHash } from './sticker-lottie/film-index';
 import { browserLaunch } from './sticker-lottie/parity';
@@ -188,12 +189,18 @@ function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly 
     const reading = read(d);
     return reading === null ? [] : [{ key: String(i), reading, painted: painted.filter((p) => p.d === d) }];
   });
-  const chosen = chooseData(
+  const written = chooseData(
     lines.map((line) => ({ key: line.key, text: line.reading.text, size: line.reading.size })),
     entry.t,
     entry.d as string,
   );
+  const forms = written.length === 0 && entry.d === 'heure' ? formsOf(entry.t, lines.map((line) => ({ key: line.key, text: line.reading.text }))) : [];
+  const chosen = forms.length > 0 ? forms.map((shaped) => ({ key: shaped.key, slot: 'ligne.1', datum: 'heure', part: null })) : written;
   if (chosen.length === 0) return { instant: null, lines: shapes.length, read: lines.length };
+  const formOf = (key: string): Pick<CatalogueInstantLine, 'form'> => {
+    const shaped = forms.find((f) => f.key === key);
+    return shaped === undefined ? {} : { form: shaped.form };
+  };
   const indexLines = lines.map((line): CatalogueInstantLine => {
     const choice = chosen.find((c) => c.key === line.key);
     const ink = line.painted.at(-1) as Painted;
@@ -213,6 +220,7 @@ function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly 
       m: ink.m.map((n) => round(n, 4)) as unknown as CatalogueInstantLine['m'],
       layers: line.painted.map(layerOf),
       pd: pathDigest(line.painted[0]?.d ?? ''),
+      ...formOf(line.key),
     };
   });
   const data = lines.filter((line) => chosen.some((c) => c.key === line.key));

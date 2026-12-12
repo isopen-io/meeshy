@@ -70,9 +70,11 @@ public struct StickerCatalogueInstantLine: Decodable, Equatable, Sendable {
     /// La transformation du repère de la ligne vers celui du dessin (`a b c d e f`).
     public let matrix: [Double]
     public let layers: [StickerCatalogueInstantLayer]
+    /// La forme de l'heure que la ligne écrit, si ce ne sont pas des chiffres nus (#23607).
+    public let form: StickerCatalogueInstantForm?
 
     enum CodingKeys: String, CodingKey {
-        case slot, datum, text, part, font, size, layers
+        case slot, datum, text, part, font, size, layers, form
         case upper = "up"
         case centreX = "x"
         case baseline = "y"
@@ -100,12 +102,17 @@ public struct StickerCatalogueInstantLine: Decodable, Equatable, Sendable {
         }
         self.matrix = matrix
         self.layers = try row.decode([StickerCatalogueInstantLayer].self, forKey: .layers)
+        self.form = try row.decodeIfPresent(StickerCatalogueInstantForm.self, forKey: .form)
     }
 
     /// Ce que la ligne écrit : la valeur de son emplacement (ou sa partie),
     /// sinon le texte du dessin. Miroir de `catalogueInstantLineText()`.
     public func shown(in slots: [String: String]) -> String {
         guard let slot, let value = slots[slot], !value.trimmed.isEmpty else { return text }
+        if let form {
+            guard let shaped = form.text(for: value) else { return text }
+            return upper ? shaped.uppercased() : shaped
+        }
         guard let part else { return Self.clipped(value, upper: upper) }
         let pieces = value.trimmed.components(separatedBy: part.separator)
         return pieces.count > part.index ? Self.clipped(pieces[part.index], upper: upper) : text
@@ -191,7 +198,7 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
         let written = lines.reduce(into: [StickerCatalogueInstantSlot]()) { slots, line in
             guard let slot = line.slot, !slots.contains(where: { $0.slot == slot }) else { return }
             let parts = lines.filter { $0.slot == slot }
-            let text = line.part.map { parts.map(\.text).joined(separator: $0.separator) } ?? line.text
+            let text = line.form?.value ?? line.part.map { parts.map(\.text).joined(separator: $0.separator) } ?? line.text
             slots.append(StickerCatalogueInstantSlot(slot: slot, datum: line.datum, text: text))
         }
         let drawn: [(slot: String, text: String)] = [

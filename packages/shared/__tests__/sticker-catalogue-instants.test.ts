@@ -14,6 +14,7 @@ import {
   catalogueInstantClockRotations,
   catalogueInstantClockTime,
   catalogueInstantDisplayLit,
+  catalogueInstantTimeTokens,
   catalogueInstantDrawn,
   catalogueInstantHandAngle,
   catalogueInstantNumber,
@@ -275,6 +276,53 @@ describe('un afficheur à segments allume les chiffres de l’heure de son empla
   });
 });
 
+describe('une heure s’écrit dans la FORME de son dessin : en toutes lettres, ou dans une phrase (#23607)', () => {
+  const words = (time: string) => {
+    const tokens = catalogueInstantTimeTokens(catalogueInstantClockTime(time) as { hours: number; minutes: number });
+    return `${tokens.Heure} ${tokens.heures} ${tokens.minutes}`.replace(/\s+/g, ' ').trim();
+  };
+
+  it('les heures des dessins se disent comme le dessin les dit', () => {
+    expect(words('18:45')).toBe('Dix-neuf heures moins le quart');
+    expect(words('07:15')).toBe('Sept heures et quart');
+    expect(words('00:00')).toBe('Minuit pile');
+  });
+
+  it('19:53 se dit « Dix-neuf heures cinquante-trois », comme sur la planche', () => {
+    expect(words('19:53')).toBe('Dix-neuf heures cinquante-trois');
+  });
+
+  it('une heure et ses minutes au féminin, midi et demi, minuit moins le quart', () => {
+    expect(words('01:21')).toBe('Une heure vingt et une');
+    expect(words('21:30')).toBe('Vingt et une heures et demie');
+    expect(words('12:30')).toBe('Midi et demi');
+    expect(words('23:45')).toBe('Minuit moins le quart');
+    expect(words('09:05')).toBe('Neuf heures cinq');
+  });
+
+  const postit = (template: string, text: string) => line({ slot: 'ligne.1', datum: 'heure', text, form: { template, value: '16:30' } });
+
+  it('une ligne en forme écrit la valeur saisie dans son gabarit, et le dessin sans valeur', () => {
+    expect(catalogueInstantLineText(postit('Il est {h}', 'Il est 16'), { 'ligne.1': '19:53' })).toBe('Il est 19');
+    expect(catalogueInstantLineText(postit('h{mm}!', 'h30!'), { 'ligne.1': '7h05' })).toBe('h05!');
+    expect(catalogueInstantLineText(postit('Déjà {hh}', 'Déjà 02'), { 'ligne.1': '7:05 PM' })).toBe('Déjà 19');
+    expect(catalogueInstantLineText(postit('Déjà {hh}', 'Déjà 02'), { 'ligne.1': '2:13' })).toBe('Déjà 02');
+    expect(catalogueInstantLineText(postit('Il est {h}', 'Il est 16'), {})).toBe('Il est 16');
+    expect(catalogueInstantLineText(postit('Il est {h}', 'Il est 16'), { 'ligne.1': 'bientôt' })).toBe('Il est 16');
+  });
+
+  it('les lignes en forme d’une heure ne font qu’un emplacement, dont la valeur est l’heure du dessin', () => {
+    const instant: CatalogueInstant = { src: '00000000', freeze: [], lines: [postit('Il est {h}', 'Il est 16'), postit('h{mm}!', 'h30!')] };
+    expect(catalogueInstantSlots(instant)).toEqual([{ slot: 'ligne.1', datum: 'heure', text: '16:30' }]);
+  });
+
+  it('un mot d’heure absent laisse une ligne sans blanc de trop', () => {
+    const minuit = line({ slot: 'ligne.1', datum: 'heure', text: 'Minuit', form: { template: '{Heure} {heures}', value: '00:00' } });
+    expect(catalogueInstantLineText(minuit, { 'ligne.1': '00:10' })).toBe('Minuit');
+    expect(catalogueInstantLineText(minuit, { 'ligne.1': '07:10' })).toBe('Sept heures');
+  });
+});
+
 describe('le miroir Swift dit le même index et les mêmes règles', () => {
   const swift = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift'), 'utf8');
 
@@ -314,6 +362,12 @@ describe('le miroir Swift dit le même index et les mêmes règles', () => {
       expect(shown, field).toContain(field),
     );
     expect(shown).toContain(`static let digitSegments = [${CATALOGUE_INSTANT_DIGIT_SEGMENTS.map((lit) => `"${lit}"`).join(', ')}]`);
+  });
+
+  it('la forme d’une ligne est lue sous la clé que le relevé écrit, et se dit avec les mêmes mots', () => {
+    const form = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantForm.swift'), 'utf8');
+    expect(swift).toContain('public let form: StickerCatalogueInstantForm?');
+    ['public let template: String', 'public let value: String', '"moins le quart"', '"et quart"', '"pile"', '"minuit"', '"midi"', '"cinquante"'].forEach((field) => expect(form, field).toContain(field));
   });
 
   it('chaque champ d’une ligne est lu sous la clé que le relevé écrit', () => {

@@ -36,6 +36,16 @@ export type CatalogueInstantLayer = {
 
 export type CatalogueInstantPart = { readonly separator: string; readonly index: number };
 
+/**
+ * LA FORME D'UNE LIGNE QUI ÉCRIT UNE HEURE autrement qu'en chiffres nus
+ * (#23607) : « Dix-neuf / heures / moins le quart », « Il est 16 / h30! ».
+ * Le gabarit dit où vont les morceaux de l'heure — `{h}` (16), `{hh}` (02),
+ * `{mm}` (30), `{heure}` / `{Heure}` (dix-neuf), `{heures}` (heure, heures,
+ * ou rien après midi et minuit), `{minutes}` / `{Minutes}` (et quart,
+ * cinquante-trois, pile) — et `value` est l'heure du dessin.
+ */
+export type CatalogueInstantForm = { readonly template: string; readonly value: string };
+
 export type CatalogueInstantLine = {
   /** L'emplacement que la ligne écrit ; `null` pour une ligne fixe (restée dans le dessin). */
   readonly slot: string | null;
@@ -60,6 +70,8 @@ export type CatalogueInstantLine = {
   readonly layers: readonly CatalogueInstantLayer[];
   /** L'empreinte du tracé qui dessinait la ligne : ce que le film sans donnée retire. */
   readonly pd: string;
+  /** La forme de l'heure qu'elle écrit, si ce ne sont pas des chiffres nus. Un ancien client l'ignore et écrit la valeur saisie. */
+  readonly form?: CatalogueInstantForm;
 };
 
 export type CatalogueInstantFont = { readonly file: string; readonly weight: number | null };
@@ -167,7 +179,7 @@ export function catalogueInstantSlots(instant: CatalogueInstant): readonly { rea
   const written = instant.lines.reduce<readonly { readonly slot: string; readonly datum: string; readonly text: string }[]>((slots, line) => {
     if (line.slot === null || slots.some((s) => s.slot === line.slot)) return slots;
     const parts = instant.lines.filter((l) => l.slot === line.slot);
-    const text = line.part === null ? line.text : parts.map((p) => p.text).join(line.part.separator);
+    const text = line.form?.value ?? (line.part === null ? line.text : parts.map((p) => p.text).join(line.part.separator));
     return [...slots, { slot: line.slot, datum: line.datum, text }];
   }, []);
   const drawn = [instant.clock, instant.display].flatMap((shown) => (shown === undefined ? [] : [shown]));
@@ -241,11 +253,60 @@ const clipped = (value: string, up: boolean): string => {
   return [...trimmed].length <= STICKER_VIVANT_MAX_LENGTH ? trimmed : `${[...trimmed].slice(0, STICKER_VIVANT_MAX_LENGTH - 1).join('').trimEnd()}…`;
 };
 
-/** Ce qu'une ligne écrit : la valeur de son emplacement (ou sa partie), sinon le texte du dessin. */
+const UNITS_FR = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize', 'dix-sept', 'dix-huit', 'dix-neuf'];
+const TENS_FR = ['', '', 'vingt', 'trente', 'quarante', 'cinquante'];
+
+/** Un nombre de 0 à 59 en toutes lettres, au féminin (« une heure », « vingt et une »). */
+const numberFr = (n: number): string => {
+  const masculine = n < 20 ? (UNITS_FR[n] as string) : n % 10 === 0 ? (TENS_FR[n / 10] as string) : `${TENS_FR[Math.floor(n / 10)]}${n % 10 === 1 ? ' et un' : `-${UNITS_FR[n % 10]}`}`;
+  return masculine.replace(/(^|[ -])un$/u, '$1une');
+};
+const capitalized = (word: string): string => (word === '' ? word : `${word[0]?.toUpperCase()}${word.slice(1)}`);
+
+/**
+ * **Les morceaux d'une heure**, tels qu'un gabarit de ligne les place : en
+ * chiffres (`h`, `hh`, `mm`) et en toutes lettres, en français, la langue des
+ * dessins qui l'écrivent ainsi. Les quarts et la demie se disent, l'heure
+ * pile aussi ; « moins le quart » passe à l'heure suivante.
+ *
+ * Miroir Swift : `StickerCatalogueInstantForm.tokens(for:)`.
+ */
+export function catalogueInstantTimeTokens(time: { readonly hours: number; readonly minutes: number }): Readonly<Record<string, string>> {
+  const spoken = time.minutes === 45 ? (time.hours + 1) % 24 : time.hours;
+  const noon = spoken === 0 || spoken === 12;
+  const heure = spoken === 0 ? 'minuit' : spoken === 12 ? 'midi' : numberFr(spoken);
+  const heures = noon ? '' : spoken === 1 ? 'heure' : 'heures';
+  const minutes =
+    time.minutes === 0 ? 'pile' : time.minutes === 15 ? 'et quart' : time.minutes === 30 ? (noon ? 'et demi' : 'et demie') : time.minutes === 45 ? 'moins le quart' : numberFr(time.minutes);
+  return {
+    h: String(time.hours),
+    hh: String(time.hours).padStart(2, '0'),
+    mm: String(time.minutes).padStart(2, '0'),
+    heure,
+    Heure: capitalized(heure),
+    heures,
+    minutes,
+    Minutes: capitalized(minutes),
+  };
+}
+
+/** Ce qu'une ligne en forme écrit pour cette valeur ; `null` si la valeur n'est pas une heure. */
+const formText = (form: CatalogueInstantForm, value: string): string | null => {
+  const time = catalogueInstantClockTime(value);
+  if (time === null) return null;
+  const tokens = catalogueInstantTimeTokens(time);
+  return form.template.replace(/\{(\w+)\}/gu, (whole, name: string) => tokens[name] ?? whole).replace(/\s+/gu, ' ').trim();
+};
+
+/** Ce qu'une ligne écrit : la valeur de son emplacement (ou sa partie, ou sa forme), sinon le texte du dessin. */
 export function catalogueInstantLineText(line: CatalogueInstantLine, slots: Readonly<Record<string, string>>): string {
   if (line.slot === null) return line.text;
   const value = slots[line.slot];
   if (value === undefined || value.trim() === '') return line.text;
+  if (line.form !== undefined) {
+    const shaped = formText(line.form, value);
+    return shaped === null ? line.text : line.up ? shaped.toUpperCase() : shaped;
+  }
   if (line.part === null) return clipped(value, line.up);
   const pieces = value.trim().split(line.part.separator);
   return pieces.length > line.part.index ? clipped(pieces[line.part.index] as string, line.up) : line.text;
