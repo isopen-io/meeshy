@@ -105,26 +105,29 @@ extension FeedComment {
     static func optimistic(
         id: String, by author: MeeshyUser?, content: String, parentId: String?,
         effectFlags: Int?, originalLanguage: String?, media: [FeedMedia] = [],
-        location: SharedPlace? = nil, quoted: CommentQuotedMedia? = nil, fallbackName: String = ""
+        location: SharedPlace? = nil, quoted: CommentQuotedMedia? = nil, fallbackName: String = "",
+        sticker: MessageSticker? = nil
     ) -> FeedComment {
         FeedComment(
             id: id, author: author?.displayName ?? author?.username ?? fallbackName,
             authorId: author?.id ?? "", authorUsername: author?.username, authorAvatarURL: author?.avatar,
             content: content, timestamp: Date(), likes: 0, replies: 0, parentId: parentId,
             effectFlags: effectFlags ?? 0, originalLanguage: originalLanguage, media: media,
-            location: location, quotedMedia: quoted)
+            location: location, quotedMedia: quoted, sticker: sticker)
     }
 
     /// The row the gateway served for a comment just published. The citation
     /// is the SERVED one: the server may keep only the anchor of a media that
     /// vanished between the choice and the send.
-    init(sent api: APIPostComment, parentId: String?, effectFlags: Int?, quoted: CommentQuotedMedia?) {
+    init(sent api: APIPostComment, parentId: String?, effectFlags: Int?, quoted: CommentQuotedMedia?,
+         sticker: MessageSticker? = nil) {
         self.init(
             id: api.id, author: api.author.name, authorId: api.author.id,
             authorUsername: api.author.username, authorAvatarURL: api.author.avatar,
             content: api.content, timestamp: api.createdAt, likes: 0, replies: 0, parentId: parentId,
             effectFlags: api.effectFlags ?? effectFlags ?? 0, originalLanguage: api.originalLanguage,
-            media: (api.media ?? []).map { $0.toFeedMedia() }, quotedMedia: api.quotedCitation ?? quoted)
+            media: (api.media ?? []).map { $0.toFeedMedia() }, quotedMedia: api.quotedCitation ?? quoted,
+            sticker: api.postedSticker ?? sticker)
     }
 }
 
@@ -186,7 +189,8 @@ extension CommentThreadViewModel {
             CommentMediaUploader.discardLocalFiles(media)
             CommentSendTrace.log(served == nil ? "direct : confirmé sans description (rejeu dédoublonné)" : "direct : créé")
             if let served, entity == target {
-                reconcileSent(FeedComment(sent: served, parentId: parentId, effectFlags: payload.effectFlags, quoted: quoted),
+                reconcileSent(FeedComment(sent: served, parentId: parentId, effectFlags: payload.effectFlags,
+                                          quoted: quoted, sticker: payload.sticker),
                               replacing: payload.clientMutationId)
             }
             return .delivered

@@ -117,13 +117,9 @@ extension StickerPickerView {
         .safeAreaInset(edge: .top, spacing: 0) {
             StickerFlatFloatingSearch(query: $searchQuery, isGif: displayedChip == .gif)
         }
-        // Et sans filtre : celui d'une puce ne restreint pas en silence la suivante, que la puce soit
-        // touchée ici ou dans la rangée du panneau.
+        // Sans filtre (celui d'une puce ne restreint pas la suivante) ; une puce qui quitte l'offre s'oublie (#23326).
         .adaptiveOnChange(of: displayedChip) { _, _ in category = nil }
-        // Une puce qui quitte l'offre s'oublie : épingler un favori ne ramène pas la vue sur Favoris (#23326).
-        .adaptiveOnChange(of: offeredChips) { before, after in
-            chosenChip = StickerFlatChip.kept(chosenChip, before: before, after: after)
-        }
+        .adaptiveOnChange(of: offeredChips) { chosenChip = StickerFlatChip.kept(chosenChip, before: $0, after: $1) }
     }
 
     var isSearching: Bool {

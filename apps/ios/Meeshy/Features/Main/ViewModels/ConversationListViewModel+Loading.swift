@@ -340,24 +340,13 @@ extension ConversationListViewModel {
 
     // MARK: - Pull to Refresh
 
-    /// Reset cursor + hasMore and refetch from the top. The view should
-    /// route the SwiftUI `.refreshable` action here so that pulling
-    /// down both clears the pagination cursor (otherwise the next
-    /// `loadMore` would page from the old tail) and triggers the
-    /// usual cache-first reload.
+    /// Reset cursor + hasMore and refetch from the top: the view routes `.refreshable` here so that pulling down
+    /// clears the pagination cursor (else the next `loadMore` pages from the old tail) and reloads cache-first.
     ///
-    /// Pull-to-refresh invalide AUSSI les caches transverses utilisés
-    /// par la home : préférences utilisateur/conversation, catégories
-    /// et tags personnalisés, profils (mood, last seen) et assets
-    /// visuels (avatars + bannières) — mais SEULEMENT une fois le fetch
-    /// réussi. Fetch-then-replace : une tentative de pull offline/échouée
-    /// ne doit jamais vider un cache qu'elle ne peut pas repeupler
-    /// (Offline Graceful Degradation). Sur succès, la listing est
-    /// repeuplée par `forceRefresh()` lui-même ; les autres stores se
-    /// rehydratent paresseusement à la prochaine lecture, cache-first.
-    /// `.refreshable` ANNULE sa tâche dès que la liste se redessine pendant le geste (#23313) : le /sync complet
-    /// partait en `CancellationError` et rien n'était rechargé. Le rafraîchissement court donc dans une tâche
-    /// NON STRUCTURÉE, qui n'hérite pas de l'annulation de la vue ; l'indicateur attend toujours sa fin.
+    /// Invalide AUSSI les caches transverses de la home (préférences, catégories et tags, profils, avatars et
+    /// bannières) — SEULEMENT une fois le fetch réussi : un pull hors ligne ne vide jamais un cache qu'il ne peut
+    /// repeupler. `.refreshable` ANNULE sa tâche dès que la liste se redessine pendant le geste (#23313) : le
+    /// /sync part donc dans une tâche NON STRUCTURÉE, sans l'annulation de la vue ; l'indicateur attend sa fin.
     func pullToRefresh() async {
         await Task { await self.refreshFromPull() }.value
     }
