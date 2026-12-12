@@ -634,9 +634,9 @@ class CallViewModel @Inject constructor(
         if (muted && !media.isMuted) toggleMute()
     }
 
-    /** Local user declines an incoming call — only a ringing one is rejected (iOS `rejectCall`); once answered, a hang-up. */
+    /** Local user declines a call — `rejected` until it connects (else the gateway files it missed), a plain end after. */
     fun decline() {
-        val rejecting = callState == CallState.Ringing(isOutgoing = false)
+        val rejecting = callState == CallState.Ringing(isOutgoing = false) || callState == CallState.Connecting
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
         if (callState.isActive) dispatch(CallEvent.LocalHangUp)
