@@ -268,6 +268,12 @@ export class CallService {
     | ((callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void> | void)
     | null = null;
 
+  // #23568 — même pont, autre canal : les écrivains terminaux non-socket n'ont
+  // pas d'`io`, donc la notification « appel manqué » passe par ce rappel.
+  // Câblé dans server.ts à CallEventsHandler.createMissedCallNotifications,
+  // jumeau de CallCleanupService.setMissedCallNotificationCallback.
+  private missedCallNotifier: ((callId: string) => Promise<void> | void) | null = null;
+
   // Wired in server.ts to CallEventsHandler.invalidateSignalSession. Bridges
   // this service's own GC sweeps (which write `CallParticipant.leftAt`) into
   // that handler's documented invariant: every path writing `leftAt` must
@@ -446,6 +452,22 @@ export class CallService {
    * Auto-gardé sur le statut terminal : no-op pour un leave de groupe qui
    * continue (endedAt null, statut actif). Fire-and-forget — un broadcaster
    * qui échoue ne casse jamais la réponse REST (parité finalizeCallSummary).
+   *
+   * #23568 — CETTE FONCTION EST LE POINT DE PARITÉ DU TRANSPORT NON-SOCKET, et
+   * pas seulement une diffusion. Elle a EXACTEMENT quatre appelants, tous
+   * non-socket : les deux routes REST (`DELETE /calls/:id` et
+   * `.../participants/:pid`) et les deux chemins de grâce du dernier survivant.
+   * Elle porte donc aussi la notification « appel manqué », que `handleMissedCall`
+   * ne servait qu'aux gestionnaires Socket.IO — mesuré :
+   * `grep -rln handleMissedCall services/gateway/src/routes` ne rendait rien, donc
+   * une fin d'appel par REST écrivant `missed` ne prévenait PERSONNE.
+   *
+   * **Le défaut venait d'une ÉNUMÉRATION incomplète, et il se lit dans le code** :
+   * la route REST de fin mirroite quatre comportements du handler socket, chacun
+   * sous un commentaire « Parité socket call:end », et manquait le cinquième. La
+   * liste avait été bâtie en énumérant ce que fait le handler. **Toute parité
+   * socket ajoutée plus tard se pose ICI**, pas dans une route : une règle qu'il
+   * faut retaper à chaque site est une règle qu'un site finira par ne pas avoir.
    */
   broadcastCallEndedIfTerminal(
     callSession: { id: string; conversationId?: string; status?: CallStatus | string; endedAt?: Date | null; duration?: number | null; endReason?: CallEndReason | string | null } | null | undefined,
@@ -461,6 +483,13 @@ export class CallService {
       return;
     }
 
+    // #23568 — les DEUX canaux sont INDÉPENDANTS, et ce n'est pas cosmétique :
+    // le retour anticipé sur un diffuseur absent rendrait la notification
+    // tributaire d'un canal qui n'a rien à voir avec elle. C'est exactement la
+    // forme du défaut qu'on corrige — une parité qui manque parce qu'elle vit
+    // derrière la garde d'une autre.
+    this.notifyMissedCallIfMissed(callSession.id, callSession.status as CallStatus | undefined);
+
     const broadcaster = this.callEndedBroadcaster;
     if (!broadcaster) {
       return;
@@ -474,6 +503,44 @@ export class CallService {
     };
 
     fireAndForget(() => broadcaster(callSession.id, callSession.conversationId, endedEvent), 'call-ended broadcaster', callSession.id);
+  }
+
+  /**
+   * Enregistre le producteur de la notification « appel manqué » pour les
+   * écrivains terminaux NON-SOCKET (#23568). Câblé dans `server.ts` à
+   * `CallEventsHandler.createMissedCallNotifications`, exactement comme
+   * `CallCleanupService.setMissedCallNotificationCallback` — et pour la même
+   * raison qu'elle : on appelle `createMissedCallNotifications` et NON
+   * `handleMissedCall`, l'écriture terminale `missed` ayant déjà eu lieu, donc
+   * rejouer `markCallAsMissed` y serait redondant.
+   */
+  setMissedCallNotifier(callback: (callId: string) => Promise<void> | void): void {
+    this.missedCallNotifier = callback;
+  }
+
+  /**
+   * Le statut `missed` est la MÊME garde que celle des gestionnaires socket
+   * (`if (status === 'missed')`), et depuis #23570 il implique une raison
+   * `missed` : la paire est cohérente, donc cette garde et celle de la poussée
+   * d'annulation ne peuvent plus se contredire.
+   *
+   * Aucun risque de double notification : `missedCallNotifiedAt`
+   * (`CallEventsHandler`, TTL 10 min) dédoublonne par `callId`, parce que
+   * `handleMissedCall` est atteignable depuis sept chemins terminaux.
+   *
+   * Fire-and-forget, comme le diffuseur et `finalizeCallSummary` : un
+   * notificateur en panne ne casse jamais la réponse REST. `fireAndForget`
+   * porte le `.catch` qu'une promesse détachée exige (leçon 230).
+   */
+  private notifyMissedCallIfMissed(callId: string, status: CallStatus | undefined): void {
+    if (status !== CallStatus.missed) {
+      return;
+    }
+    const notifier = this.missedCallNotifier;
+    if (!notifier) {
+      return;
+    }
+    fireAndForget(() => notifier(callId), 'missed-call notifier', callId);
   }
 
   /**
