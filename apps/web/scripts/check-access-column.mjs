@@ -44,6 +44,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
 
+import { attendColonnePosee, installeMesureColonne, mesureColonne } from './lib/access-column.mjs';
+import { FACT_CEILING_MS } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -186,84 +188,6 @@ const constate = (vrai, quoi) => {
   if (!vrai) failures.push(quoi);
 };
 
-/** La colonne, dans la page — voir le doc-comment de tête. */
-const mesureColonne = (page) =>
-  page.evaluate(() => {
-    const coque = document.querySelector('a.skip-link')?.parentElement ?? null;
-    const aire = (el) => {
-      const r = el.getBoundingClientRect();
-      return r.width * r.height;
-    };
-    const ecran =
-      coque === null
-        ? null
-        : [...coque.children].filter((el) => !el.matches('a.skip-link, .floating-menus')).sort((a, b) => aire(b) - aire(a))[0] ?? null;
-    if (ecran === null) return null;
-
-    const perceptibles = [ecran, ...ecran.querySelectorAll('*')].filter((el) => {
-      if (el.closest('[aria-hidden="true"]') !== null) return false;
-      const r = el.getBoundingClientRect();
-      if (r.width <= 1 || r.height <= 1) return false;
-      const style = getComputedStyle(el);
-      if (style.visibility === 'hidden' || style.display === 'none') return false;
-      const porteTexte = [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '');
-      return porteTexte || el.matches('input, textarea, select, button, a');
-    });
-    if (perceptibles.length === 0) return { perceptibles: 0 };
-
-    const lignee = (el) => {
-      const chaine = [];
-      for (let n = el; n !== null; n = n.parentElement) chaine.unshift(n);
-      return chaine;
-    };
-    const commun = perceptibles.slice(1).reduce((acc, el) => {
-      const autre = lignee(el);
-      let i = 0;
-      while (i < acc.length && i < autre.length && acc[i] === autre[i]) i += 1;
-      return acc.slice(0, i);
-    }, lignee(perceptibles[0]));
-    const colonne = commun[commun.length - 1];
-    const r = colonne.getBoundingClientRect();
-    /* Un fond peint distingue l'action principale d'un lien de texte ; un
-       empilement vertical écarte les puces posées en rangée (l'indicatif du
-       téléphone de l'inscription), qui n'ont pas à prendre toute la largeur. */
-    const peinte = (style) => style.backgroundImage !== 'none' || !['rgba(0, 0, 0, 0)', 'transparent'].includes(style.backgroundColor);
-    const empileVerticalement = (parent) => {
-      const s = getComputedStyle(parent);
-      if (s.display === 'block') return true;
-      if (s.display.endsWith('flex')) return s.flexDirection.startsWith('column');
-      if (s.display.endsWith('grid')) return s.gridTemplateColumns.trim().split(/\s+/).length === 1;
-      return false;
-    };
-    const actions = perceptibles
-      .filter(
-        (el) =>
-          el.matches('button, a') &&
-          el.getBoundingClientRect().height >= 44 &&
-          peinte(getComputedStyle(el)) &&
-          el.parentElement !== null &&
-          empileVerticalement(el.parentElement),
-      )
-      .map((el) => {
-        const s = getComputedStyle(el.parentElement);
-        return {
-          libelle: (el.textContent ?? '').trim().slice(0, 40),
-          largeur: el.getBoundingClientRect().width,
-          conteneur: el.parentElement.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
-          debordLibelle: el.scrollWidth - el.clientWidth,
-        };
-      });
-    return {
-      perceptibles: perceptibles.length,
-      gauche: r.left,
-      droite: innerWidth - r.right,
-      largeur: r.width,
-      debord: document.documentElement.scrollWidth - innerWidth,
-      actions,
-      element: `${colonne.tagName.toLowerCase()}.${[...colonne.classList].slice(0, 6).join('.')}`,
-    };
-  });
-
 const cors = (request) => ({
   'access-control-allow-origin': request.headers().origin ?? '*',
   'access-control-allow-credentials': 'true',
@@ -301,6 +225,7 @@ const ouvre = async (etat, viewport, scheme) => {
   };
 
   await page.goto(`${BASE}${etat.chemin}`, { waitUntil: 'load' });
+  await installeMesureColonne(page);
   const pret = await page.waitForSelector(etat.pret, { timeout: 8_000 }).then(() => true, () => false);
   if (!pret) return { page, ferme, atteint: false, erreurs };
   if (etat.geste !== undefined) await etat.geste(page);
@@ -311,9 +236,11 @@ const ouvre = async (etat, viewport, scheme) => {
         ? await page.waitForSelector(etat.disparait, { state: 'detached', timeout: 8_000 }).then(() => true, () => false)
         : true;
   /* Les barreaux de l'inscription et les états qui paraissent s'ANIMENT
-     (ressort de `RungReveal`) : la géométrie se lit une fois posée. */
-  await page.waitForTimeout(400);
-  return { page, ferme, atteint, erreurs };
+     (ressort de `RungReveal`) : la géométrie se lit une fois POSÉE — du
+     contenu perceptible, deux sondages de suite à la même place — jamais
+     après un délai au jugé (#22786). */
+  const posee = atteint ? await attendColonnePosee(page) : false;
+  return { page, ferme, atteint, posee, erreurs };
 };
 
 const slug = (nom) =>
@@ -340,9 +267,16 @@ for (const viewport of [ORDINATEUR, TABLETTE, TELEPHONE]) {
   for (const etat of ETATS) {
     for (const scheme of schemes) {
       const tag = `${etat.nom} @ ${gabarit}`;
-      const { page, ferme, atteint, erreurs } = await ouvre(etat, viewport, scheme);
+      const { page, ferme, atteint, posee, erreurs } = await ouvre(etat, viewport, scheme);
       if (!atteint) {
         if (scheme === 'light') constate(false, `${tag} : l'état n'est pas atteint (${etat.fin ?? etat.disparait ?? etat.pret}) — le témoin ne mesure rien`);
+        await ferme();
+        continue;
+      }
+      if (!posee) {
+        /* Le fait ATTENDU n'est pas arrivé : le dire, plutôt que de mesurer un
+           instant et d'accuser la géométrie de ce que la machine n'a pas fini. */
+        if (scheme === 'light') constate(false, `${tag} : le contenu de l'état n'est jamais posé (aucune géométrie stable en ${FACT_CEILING_MS / 1000} s)`);
         await ferme();
         continue;
       }
