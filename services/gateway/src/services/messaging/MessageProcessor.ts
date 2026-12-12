@@ -7,7 +7,7 @@ import * as path from 'path';
 import { composeMessageEffectFlags, ephemeralSendFields } from './ephemeralSendFields';
 import { copiedAttachmentFields } from './copiedAttachmentFields';
 import { originField, resolveMessageOrigin } from './messageOrigin';
-import { settleVoicemailAttachments } from './voicemailAdmission';
+import { neutralizeVoicemailCandidates, settleVoicemailAttachments } from './voicemailAdmission';
 import { resolveUploaderStamp } from '../attachments/uploaderIdentity';
 import { exitProtectedCopy } from './copyExitProtection';
 import type { ForwardImposition } from './forwardAdmission';
@@ -716,13 +716,16 @@ export class MessageProcessor {
     //    vivait sous un `catch` qui journalise, donc une bulle VIDE partait
     //    annoncée « envoyée », et le rejeu la confirmait en dédup (#19956).
     if (data.attachmentIds && data.attachmentIds.length > 0) {
+      // #21241 — neutralisées AVANT la liaison, promues après le jugement : la
+      // raison entière est chez `neutralizeVoicemailCandidates`.
+      const voicemailCandidates = await neutralizeVoicemailCandidates(this.prisma, { attachmentIds: data.attachmentIds });
       try {
         await this.attachmentService.associateAttachmentsToMessage(data.attachmentIds, message.id, message);
       } catch (error) {
         await discardMessageAfterLinkFailure(this.prisma, { messageId: message.id });
         throw error;
       }
-      await settleVoicemailAttachments(this.prisma, { messageId: message.id, conversationId: message.conversationId, senderParticipantId: message.senderId, now: new Date() })
+      await settleVoicemailAttachments(this.prisma, { messageId: message.id, conversationId: message.conversationId, senderParticipantId: message.senderId, now: new Date(), candidates: voicemailCandidates })
         .catch(err => logger.error('[MessageProcessor] voicemail settlement failed', err));
       // #13100 — scellés AVANT le départ de l'audio et avant `message:new`.
       // Son échec ne descend PAS avec eux et n'emporte pas l'audio, qui n'a
