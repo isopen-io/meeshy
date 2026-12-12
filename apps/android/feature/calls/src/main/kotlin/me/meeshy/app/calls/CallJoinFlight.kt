@@ -22,7 +22,7 @@ internal class CallJoinFlight(val callId: String, val generation: Int) {
 
     /** Le même appel est rejoint depuis par un décroché encore en vol : sa fin, s'il en doit une, est la sienne (#23462). */
     fun rejoinedBy(pending: List<CallJoinFlight>): Boolean =
-        pending.any { it.callId == callId && it.generation > generation }
+        pending.any { it.callId == callId && it.generation != generation }
 
     companion object {
         /**
