@@ -26,10 +26,10 @@ final class SealedStickerProofs {
     private var claims: [String: SealedStickerClaim] = [:]
     private var fetching: Set<SealedStickerClaim> = []
     private let manifests: any StickerPackManifestProviding
-    private let prism: () -> [String]
+    private let prism: @MainActor () -> [String]
 
     init(manifests: any StickerPackManifestProviding = StickerPackRevisionStore.shared,
-         prism: @escaping () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }) {
+         prism: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }) {
         self.manifests = manifests
         self.prism = prism
     }
