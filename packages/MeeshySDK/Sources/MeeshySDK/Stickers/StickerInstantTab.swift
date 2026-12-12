@@ -62,12 +62,17 @@ extension StickerInstantData {
 /// **Ce qu'un Instant attend** : l'onglet qui le range et les champs qu'il
 /// écrit, dans l'ordre de la bande.
 public struct StickerInstantOffer: Equatable, Sendable {
+    /// **Le plafond d'un sticker Instant** : au plus trois données (#23432),
+    /// qu'il soit un Mee, un Meo ou un sticker vivant. Miroir de `STICKER_INSTANT_MAX_DATA`.
+    public static let maxData = 3
+
     public let tab: StickerInstantTab
     public let fields: [StickerInstantData]
 
+    /// Les champs se rangent dans l'ordre de la bande, et un Instant n'en demande jamais plus que `maxData`.
     public init(tab: StickerInstantTab, fields: [StickerInstantData]) {
         self.tab = tab
-        self.fields = StickerInstantData.fields.filter(Set(fields.map(\.field)).contains)
+        self.fields = Array(StickerInstantData.fields.filter(Set(fields.map(\.field)).contains).prefix(Self.maxData))
     }
 
     /// Un Instant qui écrit une seule donnée, et son compagnon quand il en a.
@@ -101,7 +106,7 @@ public enum StickerInstantTabs {
 
 /// **La plaque des messages envoyés avant #23432** : `haut` nommait la donnée,
 /// `grand` la portait, `petit` son compagnon, sous un dessin du catalogue figé
-/// sur sa propre valeur. Plus rien ne l'écrit — les Instants vivants dessinent
+/// sur sa propre valeur. Plus rien ne l'écrit — les stickers vivants dessinent
 /// leur donnée (`StickerVivant`) —, mais un message déjà reçu la porte encore
 /// dans `MessageSticker.slots`, et sa bulle la montre toujours.
 public enum StickerInstantPlate {

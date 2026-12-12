@@ -10,8 +10,8 @@ import MeeshyUI
 /// ce binaire embarque ; un Mee publié par un web plus récent, que le binaire
 /// ne connaît pas, retombe sur le PNG comme tout gabarit inconnu.
 ///
-/// **Un Instant vivant reçu se redessine** (#23432) : la bulle le peint avec ce
-/// qu'il écrit, et une horloge y bat, au lieu du PNG figé de l'expéditeur.
+/// **Un sticker vivant reçu se redessine** (#23432) : la bulle peint l'horloge
+/// avec ce que l'auteur a saisi, et l'heure y bat, au lieu du PNG figé de l'expéditeur.
 @MainActor
 final class MeeStickerBubbleTests: XCTestCase {
 
@@ -68,7 +68,7 @@ final class MeeStickerBubbleTests: XCTestCase {
         XCTAssertEqual(MessageStickerFavorite.entry(for: sticker.messageSticker), .mee(sticker))
     }
 
-    // MARK: Les Instants vivants (#23432)
+    // MARK: Les stickers vivants (#23432)
 
     func test_renderSource_knownVivant_redrawsIt() {
         for vivant in StickerVivant.allCases {
@@ -89,9 +89,9 @@ final class MeeStickerBubbleTests: XCTestCase {
     }
 
     func test_sentVivant_carriesItsTemplateAndWhatItWrites() throws {
-        let slots = StickerVivant.meteo.slots(shown: [.meteo: "Pluie", .temperature: "12°", .lieu: "Brest"])
-        let pending = try XCTUnwrap(ConversationStickerPayload.vivant(.meteo, slots: slots))
-        XCTAssertEqual(pending.sticker?.templateId, "vivant.meteo")
-        XCTAssertEqual(pending.sticker?.slots, ["meteo": "Pluie", "temperature": "12°", "lieu": "Brest"])
+        let slots = StickerVivant.horloge.slots(shown: [.lieu: "Brest", .texte: "Debout"], timeZoneID: "Europe/Paris")
+        let pending = try XCTUnwrap(ConversationStickerPayload.vivant(.horloge, slots: slots))
+        XCTAssertEqual(pending.sticker?.templateId, "vivant.horloge")
+        XCTAssertEqual(pending.sticker?.slots, ["lieu": "Brest", "texte": "Debout", StickerVivant.timeZoneSlot: "Europe/Paris"])
     }
 }

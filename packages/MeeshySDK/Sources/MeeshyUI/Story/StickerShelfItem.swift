@@ -5,7 +5,7 @@ import MeeshySDK
 
 /// **Un élément affichable de la vue Stickers**, quelle que soit sa source :
 /// Mee, Meo et Mee & Meo, les Instants de Mee, le catalogue Meeshy, un pack
-/// tiers installé, Mes stickers, et les Instants vivants qui écrivent leur
+/// tiers installé, Mes stickers, et les stickers vivants qui écrivent leur
 /// donnée dans leur dessin (#23432). Chacun a UN type — la puce qui le montre.
 nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     case mee(MeeSticker)

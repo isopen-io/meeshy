@@ -2,35 +2,35 @@ import Foundation
 import Testing
 @testable import MeeshySDK
 
-@Suite("Les Instants vivants écrivent leur donnée dans leur dessin — miroir de sticker-vivant (#23432)")
+@Suite("Un sticker vivant est un Instant dont une donnée se met à jour par événement — miroir de sticker-vivant (#23432)")
 struct StickerVivantTests {
 
-    @Test("chaque Instant porte au plus trois données, l'heure lue en direct comprise")
+    @Test("un sticker Instant porte au plus trois données, la vivante comprise")
     func atMostThreeData() {
+        #expect(StickerInstantOffer.maxData == 3)
         for vivant in StickerVivant.allCases {
-            #expect(vivant.data.count + (vivant.isLive ? 1 : 0) <= StickerVivant.maxData)
-            #expect(!vivant.data.isEmpty)
+            #expect(vivant.data.count <= StickerInstantOffer.maxData)
             #expect(Set(vivant.data).count == vivant.data.count)
+            #expect(vivant.data.contains(vivant.live))
         }
     }
 
-    @Test("chaque onglet des Instants sert au moins un Instant vivant")
-    func everyTabServed() {
-        let offered = StickerInstantTabs.offered(StickerVivant.allCases.map(\.instantOffer))
-        #expect(offered == StickerInstantTab.allCases)
+    @Test("un Instant ne demande jamais plus de trois champs à la bande")
+    func offerIsCapped() {
+        let offer = StickerInstantOffer(tab: .texte, fields: [.heure, .date, .lieu, .texte])
+        #expect(offer.fields.count == StickerInstantOffer.maxData)
     }
 
-    @Test("les premiers stickers live sont des horloges, et une horloge ne reçoit pas son heure")
-    func liveAreClocks() {
-        let live = StickerVivant.allCases.filter(\.isLive)
-        #expect(live == [.horloge, .flip, .reveil, .neon])
-        for vivant in live {
-            #expect(vivant.tab == .heure)
-            #expect(!vivant.data.contains(.heure))
-        }
+    @Test("le premier, l'exemple, est l'horloge : l'heure vit, le lieu et un mot se saisissent")
+    func theClock() {
+        #expect(StickerVivant.allCases == [.horloge])
+        #expect(StickerVivant.horloge.tab == .heure)
+        #expect(StickerVivant.horloge.live == .heure)
+        #expect(StickerVivant.horloge.written == [.lieu, .texte])
+        #expect(StickerVivant.horloge.instantOffer == StickerInstantOffer(tab: .heure, fields: [.lieu, .texte]))
     }
 
-    @Test("un templateId « vivant.<id> » désigne son Instant, et rien d'autre n'en désigne")
+    @Test("un templateId « vivant.<id> » désigne son sticker, et rien d'autre n'en désigne")
     func templateIdRoundTrip() {
         for vivant in StickerVivant.allCases {
             #expect(StickerVivant.of(templateId: vivant.templateId) == vivant)
@@ -40,33 +40,28 @@ struct StickerVivantTests {
         #expect(StickerVivant.of(templateId: nil) == nil)
     }
 
-    @Test("ce qui part : les données montrées de l'Instant, sans les autres, sans les vides")
+    @Test("ce qui part : les données saisies et le fuseau ; jamais l'heure, que le lecteur lit")
     func sentSlots() {
-        let slots = StickerVivant.epingle.slots(shown: [.lieu: " Lyon ", .date: "", .texte: "On y est", .batterie: "80 %"])
-        #expect(slots == ["lieu": "Lyon", "texte": "On y est"])
-    }
-
-    @Test("une horloge en direct emporte le fuseau de l'expéditeur ; un Instant figé, jamais")
-    func liveCarriesTimeZone() {
-        #expect(StickerVivant.horloge.slots(shown: [.lieu: "Tokyo"], timeZoneID: "Asia/Tokyo")
-                == ["lieu": "Tokyo", StickerVivant.timeZoneSlot: "Asia/Tokyo"])
-        #expect(StickerVivant.calendrier.slots(shown: [.date: "11 déc."], timeZoneID: "Asia/Tokyo") == ["date": "11 déc."])
-        #expect(StickerVivant.neon.slots(shown: [.texte: "Tard"], timeZoneID: "  ") == ["texte": "Tard"])
+        let slots = StickerVivant.horloge.slots(shown: [.heure: "18:42", .lieu: " Tokyo ", .texte: "", .meteo: "Pluie"],
+                                                timeZoneID: "Asia/Tokyo")
+        #expect(slots == ["lieu": "Tokyo", StickerVivant.timeZoneSlot: "Asia/Tokyo"])
+        #expect(StickerVivant.horloge.slots(shown: [.texte: "Tard"], timeZoneID: "  ") == ["texte": "Tard"])
     }
 
     @Test("une valeur trop longue se coupe à la longueur que le dessin loge")
     func longValueClipped() {
-        let shown = StickerVivant.bulle.slots(shown: [.texte: String(repeating: "x", count: StickerVivant.maxLength + 10)])["texte"] ?? ""
+        let long = String(repeating: "x", count: StickerVivant.maxLength + 10)
+        let shown = StickerVivant.horloge.slots(shown: [.texte: long])["texte"] ?? ""
         #expect(shown.count == StickerVivant.maxLength)
         #expect(shown.hasSuffix("…"))
     }
 
-    @Test("le sticker de message désigne l'Instant et porte son repli")
+    @Test("le sticker de message désigne l'horloge et porte son repli")
     func messageSticker() {
-        let sticker = StickerVivant.pile.messageSticker(slots: ["batterie": "82 %"])
-        #expect(sticker.templateId == "vivant.pile")
-        #expect(sticker.slots == ["batterie": "82 %"])
-        #expect(sticker.emoji == "🔋")
+        let sticker = StickerVivant.horloge.messageSticker(slots: ["lieu": "Paris"])
+        #expect(sticker.templateId == "vivant.horloge")
+        #expect(sticker.slots == ["lieu": "Paris"])
+        #expect(sticker.emoji == "🕰️")
     }
 
     @Test("l'horloge lit l'heure du fuseau donné")

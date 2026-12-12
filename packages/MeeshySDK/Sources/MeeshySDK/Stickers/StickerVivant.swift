@@ -1,103 +1,79 @@
 import Foundation
 
-// MARK: - Les Instants vivants (#23432)
+// MARK: - Les stickers vivants (#23432)
 //
-// Miroir de `STICKER_VIVANTS`, `stickerVivantOf`, `stickerVivantSlots`,
-// `stickerVivantClock` et `stickerVivantHands`
+// Miroir de `STICKER_VIVANTS`, `stickerVivantOf`, `stickerVivantWritten`,
+// `stickerVivantSlots`, `stickerVivantClock` et `stickerVivantHands`
 // (`packages/shared/types/sticker-vivant.ts`), gardé par
 // `packages/shared/__tests__/sticker-vivant.test.ts`.
 
-/// **Un Instant vivant** : un sticker DESSINÉ par le client, dont la donnée
-/// fait partie du dessin — l'heure tient les aiguilles, le lieu est écrit sur
-/// l'épingle, la batterie remplit la pile. Il remplace la plaque que #23220
-/// collait sous un dessin du catalogue figé sur sa propre valeur.
+/// **Un sticker vivant EST un sticker Instant** : il écrit ses données dans son
+/// dessin, au plus `StickerInstantOffer.maxData`. Ce qui le rend vivant : UNE
+/// de ses données se met à jour par ÉVÉNEMENT tant que le sticker est à
+/// l'écran, au lieu de rester figée sur la valeur de l'envoi.
 ///
-/// Il porte au plus TROIS données. Une horloge en direct en compte une,
-/// l'heure, qu'elle ne reçoit pas : elle la LIT, au fuseau de l'expéditeur,
-/// tant qu'elle est à l'écran.
+/// Le premier, l'exemple, est l'HORLOGE : l'heure est sa donnée vivante, que
+/// l'événement « une seconde passe » met à jour, au fuseau de l'expéditeur.
+/// La donnée vivante ne voyage pas : le lecteur la LIT.
 public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendable {
     case horloge
-    case flip
-    case reveil
-    case neon
-    case calendrier
-    case billet
-    case epingle
-    case polaroid
-    case meteo
-    case pile
-    case route
-    case bulle
 
     public static let prefix = "vivant."
-    /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'une horloge en direct.
+    /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'une heure vivante.
     public static let timeZoneSlot = "fuseau"
-    /// Le plafond de données, l'heure lue en direct comprise.
-    public static let maxData = 3
     /// La plus longue valeur qu'un emplacement accepte ; au-delà, le dessin coupe.
     public static let maxLength = 40
 
     struct Spec: Sendable {
         let tab: StickerInstantTab
         let data: [StickerInstantData]
-        let live: Bool
+        let live: StickerInstantData
         let emoji: String
     }
 
-    private static let specs: [StickerVivant: Spec] = [
-        .horloge: Spec(tab: .heure, data: [.lieu, .texte], live: true, emoji: "🕰️"),
-        .flip: Spec(tab: .heure, data: [.lieu, .texte], live: true, emoji: "⏰"),
-        .reveil: Spec(tab: .heure, data: [.texte, .lieu], live: true, emoji: "⏰"),
-        .neon: Spec(tab: .heure, data: [.texte], live: true, emoji: "🌃"),
-        .calendrier: Spec(tab: .date, data: [.date, .heure, .texte], live: false, emoji: "📅"),
-        .billet: Spec(tab: .date, data: [.texte, .date, .heure], live: false, emoji: "🎟️"),
-        .epingle: Spec(tab: .lieu, data: [.lieu, .date, .texte], live: false, emoji: "📍"),
-        .polaroid: Spec(tab: .lieu, data: [.lieu, .texte, .date], live: false, emoji: "📸"),
-        .meteo: Spec(tab: .meteo, data: [.meteo, .temperature, .lieu], live: false, emoji: "🌤️"),
-        .pile: Spec(tab: .niveau, data: [.batterie, .appareil, .texte], live: false, emoji: "🔋"),
-        .route: Spec(tab: .distance, data: [.distance, .lieu, .texte], live: false, emoji: "🛣️"),
-        .bulle: Spec(tab: .texte, data: [.texte, .heure, .lieu], live: false, emoji: "💬"),
-    ]
-
     private var spec: Spec {
-        Self.specs[self] ?? Spec(tab: .texte, data: [.texte], live: false, emoji: "💬")
+        switch self {
+        case .horloge: Spec(tab: .heure, data: [.heure, .lieu, .texte], live: .heure, emoji: "🕰️")
+        }
     }
 
     public var id: String { rawValue }
     public var tab: StickerInstantTab { spec.tab }
-    /// Les données SAISIES, dans l'ordre du dessin : la première est la plus grande.
+    /// TOUTES ses données, dans l'ordre du dessin, la vivante comprise.
     public var data: [StickerInstantData] { spec.data }
-    /// Une horloge en direct : l'heure se lit tant que le sticker est visible.
-    public var isLive: Bool { spec.live }
-    /// Le repli d'un lecteur qui ne dessine pas cet Instant.
+    /// La donnée qu'un événement met à jour tant que le sticker est visible.
+    public var live: StickerInstantData { spec.live }
+    /// Les données que l'auteur SAISIT : toutes, sauf la vivante, qu'aucune saisie ne fige.
+    public var written: [StickerInstantData] { data.filter { $0 != live } }
+    /// Le repli d'un lecteur qui ne dessine pas ce sticker.
     public var emoji: String { spec.emoji }
     public var templateId: String { Self.prefix + rawValue }
 
-    /// Ce que la vue des Instants range : l'onglet de l'Instant, et les champs que sa bande montre.
+    /// Ce que la vue des Instants range : l'onglet, et les champs que la bande montre — jamais la donnée vivante.
     public var instantOffer: StickerInstantOffer {
-        StickerInstantOffer(tab: tab, fields: data)
+        StickerInstantOffer(tab: tab, fields: written)
     }
 
-    /// L'Instant vivant qu'un `templateId` reçu désigne ; `nil` pour tout autre sticker.
+    /// Le sticker vivant qu'un `templateId` reçu désigne ; `nil` pour tout autre sticker.
     public static func of(templateId: String?) -> StickerVivant? {
         guard let templateId, templateId.hasPrefix(prefix) else { return nil }
         return StickerVivant(rawValue: String(templateId.dropFirst(prefix.count)))
     }
 
-    /// **Ce qui PART au fil** : la valeur MONTRÉE de chaque donnée de l'Instant,
-    /// coupée à `maxLength`, et le fuseau de l'expéditeur pour une horloge en
-    /// direct. Une donnée vide ne part pas ; une donnée que l'Instant n'écrit pas non plus.
+    /// **Ce qui PART au fil** : la valeur MONTRÉE de chaque donnée saisie, coupée
+    /// à `maxLength`, et, pour une heure vivante, le fuseau de l'expéditeur. Une
+    /// donnée vide ne part pas ; la donnée vivante non plus.
     public func slots(shown: [StickerInstantData: String], timeZoneID: String? = nil) -> [String: String] {
-        let written: [(String, String)] = data.compactMap { datum in
+        let typed: [(String, String)] = written.compactMap { datum in
             let value = Self.clipped(shown[datum] ?? "")
             return value.isEmpty ? nil : (datum.rawValue, value)
         }
         let zone = timeZoneID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let live: [(String, String)] = isLive && !zone.isEmpty ? [(Self.timeZoneSlot, zone)] : []
-        return Dictionary(written + live, uniquingKeysWith: { first, _ in first })
+        let context: [(String, String)] = live == .heure && !zone.isEmpty ? [(Self.timeZoneSlot, zone)] : []
+        return Dictionary(typed + context, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Un sticker de message qui désigne cet Instant et porte ce qu'il écrit.
+    /// Un sticker de message qui désigne ce sticker et porte ce qu'il écrit.
     public func messageSticker(slots: [String: String]) -> MessageSticker {
         MessageSticker(templateId: templateId, slots: slots, emoji: emoji)
     }
@@ -116,10 +92,10 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
     }
 }
 
-// MARK: - L'horloge en direct
+// MARK: - L'heure vivante
 
-/// **L'heure qu'une horloge en direct montre** — une fonction PURE de
-/// l'instant et du fuseau : aucune ne lit l'horloge, la vue la lui passe.
+/// **L'heure qu'une horloge vivante montre** — une fonction PURE de l'instant
+/// et du fuseau : aucune ne lit l'horloge, l'événement la lui passe.
 public enum StickerVivantClock {
 
     public struct Reading: Equatable, Sendable {

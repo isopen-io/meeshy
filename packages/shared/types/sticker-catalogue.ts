@@ -246,7 +246,7 @@ export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage):
  * (`r: 'mee'`) dans l'emplacement que la donnée remplit. Un dessin du catalogue
  * (`r: 'svg'`) qui déclare une donnée reste normal : sa valeur est figée dans
  * son dessin, et une plaque collée dessous ne la rend pas vivante (#23432) —
- * les Instants vivants (`sticker-vivant.ts`) dessinent leur donnée. Un Mee
+ * les stickers vivants (`sticker-vivant.ts`) dessinent leur donnée. Un Mee
  * dont la donnée n'a pas d'emplacement reste normal.
  */
 export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;

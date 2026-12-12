@@ -1,7 +1,7 @@
 import SwiftUI
 import MeeshySDK
 
-// MARK: - Une case d'Instant vivant dans le sélecteur (#23432)
+// MARK: - Une case de sticker vivant dans le sélecteur (#23432)
 
 /// **Le dessin écrit ce que la bande des Instants porte**, et ce qui part est
 /// ce que la case montre : la saisie, ce que l'appareil sait, et une valeur

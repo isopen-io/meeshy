@@ -1,9 +1,9 @@
 import SwiftUI
 import MeeshySDK
 
-// MARK: - L'encre des Instants vivants (#23432)
+// MARK: - L'encre des stickers vivants (#23432)
 
-/// **La lettre et les couleurs d'un Instant vivant.** La donnée fait partie du
+/// **La lettre et les couleurs d'un sticker vivant.** La donnée fait partie du
 /// DESSIN : sa taille suit celle du sticker, jamais Dynamic Type — l'image qui
 /// part l'incruste à la même échelle que la case et la bulle.
 enum StickerVivantInk {
@@ -76,39 +76,5 @@ struct StickerVivantDigits: Equatable {
 
     var text: String {
         [hours + ":" + minutes, period].compactMap { $0 }.joined(separator: " ")
-    }
-}
-
-/// **La date d'un calendrier** : le numéro du jour en grand, le reste en petit.
-/// « 11 déc. 2026 » rend « 11 » et « déc. 2026 » ; une date sans numéro reste entière.
-struct StickerVivantCalendarDay: Equatable {
-    let day: String?
-    let rest: String
-
-    static func of(_ date: String) -> StickerVivantCalendarDay {
-        let words = date.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let index = words.firstIndex(where: { Self.dayNumber($0) != nil }),
-              let day = Self.dayNumber(words[index]) else {
-            return StickerVivantCalendarDay(day: nil, rest: date)
-        }
-        let rest = words.enumerated().filter { $0.offset != index }.map(\.element).joined(separator: " ")
-        return StickerVivantCalendarDay(day: day, rest: rest.trimmingCharacters(in: CharacterSet(charactersIn: ", ")))
-    }
-
-    private static func dayNumber(_ word: String) -> String? {
-        let digits = word.trimmingCharacters(in: CharacterSet.decimalDigits.inverted)
-        guard !digits.isEmpty, digits.count <= 2, digits.allSatisfy(\.isNumber),
-              let value = Int(digits), (1...31).contains(value) else { return nil }
-        return digits
-    }
-}
-
-/// **Le niveau d'une pile** : le premier nombre de la valeur, borné à 0…100.
-enum StickerVivantLevel {
-    static func fraction(_ text: String?) -> Double? {
-        guard let text else { return nil }
-        let digits = text.drop(while: { !$0.isNumber }).prefix(while: \.isNumber)
-        guard let value = Int(digits) else { return nil }
-        return Double(min(max(value, 0), 100)) / 100
     }
 }

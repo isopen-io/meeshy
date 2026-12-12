@@ -75,7 +75,7 @@ struct BubbleSticker: View, Equatable {
         case mee(id: String)
         /// Un Instant (#9069) : son film, et le texte saisi redessiné dessus.
         case meeInstant(id: String)
-        /// Un Instant vivant (#23432) : redessiné avec ce qu'il écrit ; une
+        /// Un sticker vivant (#23432) : redessiné avec ce qu'il écrit ; une
         /// horloge y bat à l'heure de l'expéditeur tant qu'elle est à l'écran.
         case vivant(id: String)
         case template(id: String)

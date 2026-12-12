@@ -84,7 +84,7 @@ enum ConversationStickerPayload {
         return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots))
     }
 
-    /// Un Instant vivant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — une horloge y bat à l'heure
+    /// Un sticker vivant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — une horloge y bat à l'heure
     /// de l'auteur —, et le dessin tel qu'il est à l'envoi pour les lecteurs qui ne le redessinent pas encore.
     static func vivant(_ vivant: StickerVivant, slots: [String: String]) -> PendingSticker? {
         guard let image = vivant.stillImage(slots: slots) else { return Self.emoji(vivant.emoji) }

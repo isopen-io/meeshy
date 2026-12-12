@@ -82,7 +82,7 @@ extension StickerCatalogueEntry {
 
     /// `writesInstantData` : un Mee ou un Meo écrit sa donnée dans un emplacement
     /// de son dessin. Un dessin du catalogue qui en déclare une reste normal :
-    /// sa valeur est figée dans le dessin, et ce sont les Instants vivants
+    /// sa valeur est figée dans le dessin, et ce sont les stickers vivants
     /// (`StickerVivant`) qui dessinent la leur (#23432).
     public var writesInstantData: Bool {
         guard let instantData else { return false }

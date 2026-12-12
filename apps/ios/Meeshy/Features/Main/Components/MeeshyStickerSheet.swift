@@ -14,7 +14,7 @@ enum StickerSheetChoice {
     case locationTemplate(SharedPlace, StickerTemplate)
     case mee(MeeSticker)
     case instant(MeeInstant, slots: [MeeSlot: String])
-    /// Un Instant vivant (#23432), et ce qu'il écrit — le fuseau de l'auteur compris pour une horloge.
+    /// Un sticker vivant (#23432), et ce qu'il écrit — le fuseau de l'auteur compris pour une horloge.
     case vivant(StickerVivant, slots: [String: String])
     case packItem(StickerPack, StickerPackItem)
     /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
