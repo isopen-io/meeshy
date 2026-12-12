@@ -56,26 +56,13 @@ struct StickerInstantTabTests {
         #expect(StickerInstantTabs.fields(of: .lieu, among: offers).isEmpty)
     }
 
-    @Test("un Instant du catalogue attend sa donnée et son compagnon ; un dessin sans donnée n'attend rien")
+    @Test("un dessin du catalogue n'attend rien, même s'il déclare une donnée (#23432) ; un Mee vivant attend la sienne")
     func catalogueOffer() {
-        #expect(Self.entry(datum: "batterie").instantOffer == StickerInstantOffer(tab: .niveau, fields: [.batterie, .appareil]))
-        #expect(Self.entry(datum: "evenement").instantOffer == StickerInstantOffer(tab: .texte, fields: [.texte]))
+        #expect(Self.entry(datum: "batterie").instantOffer == nil)
+        #expect(Self.entry(datum: "evenement").instantOffer == nil)
         #expect(Self.entry(datum: nil).instantOffer == nil)
         #expect(Self.entry(pack: "mee", datum: "date", render: .mee).instantOffer == nil)
-    }
-
-    @Test("la plaque nomme la donnée en haut, la porte en grand, et son compagnon en petit")
-    func plateSlots() {
-        let values = StickerInstantValues([.heure: "10:30", .date: "mer. 10 déc."])
-        let slots = StickerInstantPlate.slots(writing: .heure, values: values) { $0.rawValue.uppercased() }
-        #expect(slots == ["instant.haut": "HEURE", "instant.grand": "10:30", "instant.petit": "mer. 10 déc."])
-    }
-
-    @Test("un message se porte seul ; sans valeur, pas de plaque")
-    func plateWithoutValue() {
-        let typed = StickerInstantValues([.texte: "On arrive"])
-        #expect(StickerInstantPlate.slots(writing: .evenement, values: typed) { $0.rawValue } == ["instant.grand": "On arrive"])
-        #expect(StickerInstantPlate.slots(writing: .heure, values: StickerInstantValues([.date: "mer."])) { $0.rawValue }.isEmpty)
+        #expect(Self.entry(pack: "mee", datum: "heure", render: .mee).instantOffer == StickerInstantOffer(writing: .heure))
     }
 
     @Test("un sticker reçu ne garde que les emplacements de la plaque, non vides")

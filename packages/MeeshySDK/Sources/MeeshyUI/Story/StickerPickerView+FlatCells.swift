@@ -42,11 +42,17 @@ extension StickerPickerView {
         case .mee(let sticker):
             meeCell(sticker)
         case .meeInstant(let instant):
-            if let meeInstantPick {
-                instantCell(instant, typed: meeInstantTypedSlots, pick: meeInstantPick)
-            }
-        case .catalogue(let entry):
-            catalogueShelf?.cell(entry, StickerInstantPlate.slots(for: entry, values: instantValues), grid.cellSide)
+            MeeInstantCell(instant: instant, typed: meeInstantTypedSlots, side: grid.cellSide, pixelCap: grid.stillPixelCap, live: false)
+        case .vivant(let vivant):
+            StickerVivantCell(vivant: vivant, values: instantValues.filled, side: grid.cellSide, live: false)
+        case .live(.meeInstant(let instant)):
+            MeeInstantCell(instant: instant, typed: meeInstantTypedSlots, side: grid.cellSide, pixelCap: grid.stillPixelCap, live: true)
+        case .live(.vivant(let vivant)):
+            StickerVivantCell(vivant: vivant, values: instantValues.filled, side: grid.cellSide, live: true)
+        case .catalogue, .catalogueInstant, .live(.catalogueInstant):
+            catalogueShelf?.view(of: item, side: grid.cellSide, typed: instantTyped.filled)
+        case .live:
+            EmptyView()
         case .pack(let slug, let packItem):
             if let shelf = packShelf, let pack = shelf.installed?.first(where: { $0.slug == slug }) {
                 StickerPackCell(pack: pack, item: packItem, side: grid.cellSide,
@@ -132,9 +138,9 @@ extension StickerPickerView {
         instantValues.meeSlots
     }
 
-    /// La vue des Instants, rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
-    var instantsPage: some View {
-        let page = StickerInstantsListing(items: StickerShelfItem.only(.instant, in: shelfItems), families: StickerFlatChip.families(of: .instant, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
+    /// La vue des Instants, ou celle des Instants en direct (#23432), rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
+    func instantsPage(_ chip: StickerFlatChip) -> some View {
+        let page = StickerInstantsListing(items: StickerShelfItem.shown(by: chip, in: shelfItems), families: StickerFlatChip.families(of: chip, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
         return StickerInstantsPage(page: page, drawsTabRow: flatHost?.instantTab == nil, onTab: { instantTab = $0 }, band: instantFieldsBand(page.fields)) { itemRows(page.items); familySections(page.families) }
     }
 
