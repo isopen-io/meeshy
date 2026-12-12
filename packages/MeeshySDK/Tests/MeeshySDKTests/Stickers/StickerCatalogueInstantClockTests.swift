@@ -35,6 +35,17 @@ struct StickerCatalogueInstantClockTests {
         #expect(StickerCatalogueInstantClock.time(in: "bientôt") == nil)
     }
 
+    @Test("une heure écrite en 12 heures, comme la pré-remplit une locale américaine, se lit sur 24 heures (#23637)")
+    func twelveHourTimesAreRead() {
+        #expect(StickerCatalogueInstantClock.time(in: "7:53\u{202F}PM") == .init(hours: 19, minutes: 53))
+        #expect(StickerCatalogueInstantClock.time(in: "7:53 pm") == .init(hours: 19, minutes: 53))
+        #expect(StickerCatalogueInstantClock.time(in: "7:53 p.m.") == .init(hours: 19, minutes: 53))
+        #expect(StickerCatalogueInstantClock.time(in: "12:05 AM") == .init(hours: 0, minutes: 5))
+        #expect(StickerCatalogueInstantClock.time(in: "12:30 PM") == .init(hours: 12, minutes: 30))
+        #expect(StickerCatalogueInstantClock.time(in: "13:00 PM") == nil)
+        #expect(StickerCatalogueInstantClock.time(in: "0:30 AM") == nil)
+    }
+
     @Test("à 19:53, chaque aiguille tourne de l'écart entre l'heure visée et l'angle où le dessin la pose")
     func handsTurnToTheTime() throws {
         let clock = try #require(try Self.instant().clock)

@@ -194,6 +194,16 @@ describe('un cadran à aiguilles montre l’heure de son emplacement (#23606)', 
     expect(catalogueInstantClockTime('bientôt')).toBeNull();
   });
 
+  it('une heure écrite en 12 heures, comme la pré-remplit une locale américaine, se lit sur 24 heures (#23637)', () => {
+    expect(catalogueInstantClockTime('7:53\u202FPM')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('7:53 pm')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('7:53 p.m.')).toEqual({ hours: 19, minutes: 53 });
+    expect(catalogueInstantClockTime('12:05 AM')).toEqual({ hours: 0, minutes: 5 });
+    expect(catalogueInstantClockTime('12:30 PM')).toEqual({ hours: 12, minutes: 30 });
+    expect(catalogueInstantClockTime('13:00 PM')).toBeNull();
+    expect(catalogueInstantClockTime('0:30 AM')).toBeNull();
+  });
+
   it('à 19:53, l’aiguille des heures est presque sur 8, celle des minutes sur 53', () => {
     expect(catalogueInstantHandAngle('heure', { hours: 19, minutes: 53 })).toBeCloseTo(236.5);
     expect(catalogueInstantHandAngle('minute', { hours: 19, minutes: 53 })).toBe(318);
@@ -294,6 +304,7 @@ describe('le miroir Swift dit le même index et les mêmes règles', () => {
     );
     expect(clock).toContain('case .minute: Double(time.minutes) * 6');
     expect(clock).toContain('case .heure: (Double(time.hours % 12) + Double(time.minutes) / 60) * 30');
+    expect(clock).toContain('static func meridiem(in tail: Substring) -> (isPM: Bool, rest: Substring)?');
   });
 
   it('l’afficheur est lu sous les clés que le relevé écrit, et allume ses segments par la même table', () => {
