@@ -355,7 +355,14 @@ extension ConversationListViewModel {
     /// (Offline Graceful Degradation). Sur succès, la listing est
     /// repeuplée par `forceRefresh()` lui-même ; les autres stores se
     /// rehydratent paresseusement à la prochaine lecture, cache-first.
+    /// `.refreshable` ANNULE sa tâche dès que la liste se redessine pendant le geste (#23313) : le /sync complet
+    /// partait en `CancellationError` et rien n'était rechargé. Le rafraîchissement court donc dans une tâche
+    /// NON STRUCTURÉE, qui n'hérite pas de l'annulation de la vue ; l'indicateur attend toujours sa fin.
     func pullToRefresh() async {
+        await Task { await self.refreshFromPull() }.value
+    }
+
+    private func refreshFromPull() async {
         NotificationCenter.default.post(name: .playerBannerRecallRequested, object: nil) // le bandeau revient (#17366)
         // Cancel any in-flight persist BEFORE we reset the cursor. Otherwise an orphaned `loadMore` save scheduled
         // moments before the pull could re-write the old blob on disk after the fetch below replaces it.

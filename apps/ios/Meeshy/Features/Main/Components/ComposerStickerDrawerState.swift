@@ -58,6 +58,13 @@ struct ComposerStickerDrawerState {
                                    chooseInstantTab: chooseInstantTab, choose: choose)
     }
 
+    /// La puce choisie qui vient de QUITTER l'offre s'oublie (#23326) : le panneau reste sur la puce où il est
+    /// retombé, et épingler un favori ne le ramène plus sur Favoris. Une puce pas encore servie est gardée.
+    func forgetsChoice(leaving previous: [StickerFlatChip]) {
+        guard chosen != nil, StickerFlatChip.kept(chosen, before: previous, after: chips) == nil else { return }
+        choose(nil)
+    }
+
     /// Le sticker mis en valeur dans « Suggérés » : celui que la barre montre, en tête de la section (#23097).
     var highlighted: String? {
         pick.map { StickerShelfItem.mee($0.sticker).id }

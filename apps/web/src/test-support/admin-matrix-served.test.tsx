@@ -6,6 +6,9 @@ import { sessionStore } from '@/lib/api/session';
 
 import { adminIdentityFixture } from './admin-assertions';
 import { setupAdminKitTests } from './admin-harness';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 const { mount, mounter } = setupAdminKitTests();
 const BIGBOSS = adminIdentityFixture({ role: 'BIGBOSS' });

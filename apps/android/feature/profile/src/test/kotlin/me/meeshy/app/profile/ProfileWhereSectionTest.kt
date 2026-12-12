@@ -2,14 +2,20 @@ package me.meeshy.app.profile
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import me.meeshy.sdk.model.relation.LocationAskOutcome
 import me.meeshy.sdk.model.relation.SharedLocationPointReplacement
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationRoster
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
+import me.meeshy.sdk.relation.LocationAskGateway
+import me.meeshy.sdk.relation.SharedLocationKnownPeople
 import me.meeshy.sdk.relation.SharedLocationShareProblem
 import me.meeshy.sdk.relation.SharedLocationSharing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -49,13 +55,13 @@ class ProfileWhereSectionTest {
         override suspend fun stopSharing(userId: String): SharedLocationShareProblem? = null
     }
 
-    private fun viewModel(sharing: Boolean): ProfileShareLocationViewModel {
+    private fun viewModel(sharing: Boolean, asking: LocationAskGateway = LocationAskGateway.NONE): ProfileShareLocationViewModel {
         val roster = if (sharing) {
             SharedLocationRoster.EMPTY.adding(person, SharedLocationPrecision.CITY, SharedLocationShareDuration.ONE_HOUR, System.currentTimeMillis())
         } else {
             SharedLocationRoster.EMPTY
         }
-        return ProfileShareLocationViewModel(FakeSharing(roster))
+        return ProfileShareLocationViewModel(FakeSharing(roster), SharedLocationKnownPeople.NONE, asking)
     }
 
     @Test
@@ -81,6 +87,49 @@ class ProfileWhereSectionTest {
         compose.setContent { MeeshyTheme { ProfileWhereSection(userId = person, displayName = "Léo", offered = true, viewModel = vm) } }
         compose.onNodeWithText(heading).assertIsDisplayed()
         compose.onNodeWithTag(PROFILE_SHARE_LOCATION_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `below Ami Where are you is absent, even while a share stays stoppable (#23317)`() {
+        val vm = viewModel(sharing = true)
+        compose.setContent { MeeshyTheme { ProfileWhereSection(userId = person, displayName = "Léo", offered = false, viewModel = vm) } }
+        compose.onNodeWithTag(PROFILE_SHARE_LOCATION_STOP_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PROFILE_LOCATION_ASK_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Where are you?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `from Ami Where are you sits beside Share my location, and stays during a share (#23317)`() {
+        val idle = viewModel(sharing = false)
+        compose.setContent { MeeshyTheme { ProfileWhereSection(userId = person, displayName = "Léo", offered = true, viewModel = idle) } }
+        compose.onNodeWithTag(PROFILE_SHARE_LOCATION_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PROFILE_LOCATION_ASK_TAG).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Ask Léo where they are").assertIsDisplayed()
+    }
+
+    @Test
+    fun `during a share from Ami, Stop and Where are you are both there (#23317)`() {
+        val sharing = viewModel(sharing = true)
+        compose.setContent { MeeshyTheme { ProfileWhereSection(userId = person, displayName = "Léo", offered = true, viewModel = sharing) } }
+        compose.onNodeWithTag(PROFILE_SHARE_LOCATION_STOP_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PROFILE_LOCATION_ASK_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `asking says Request sent at once, then the 30-minute refusal beside the button (#23317)`() {
+        val answer = CompletableDeferred<LocationAskOutcome>()
+        val vm = viewModel(sharing = false, asking = LocationAskGateway { answer.await() })
+        compose.setContent { MeeshyTheme { ProfileWhereSection(userId = person, displayName = "Léo", offered = true, viewModel = vm) } }
+
+        compose.onNodeWithTag(PROFILE_LOCATION_ASK_TAG).performClick()
+        compose.onNodeWithText("Request sent").assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        answer.complete(LocationAskOutcome.TOO_SOON)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("Already asked less than 30 minutes ago").assertIsDisplayed()
+        compose.onNodeWithText("Request sent").assertDoesNotExist()
     }
 
     @Test

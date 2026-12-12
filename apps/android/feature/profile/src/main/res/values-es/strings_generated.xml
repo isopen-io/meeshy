@@ -2,6 +2,13 @@
 <resources>
     <string name="common_close">Cerrar</string>
     <string name="common_retry">Reintentar</string>
+    <string name="location_ask_action">¿Dónde estás?</string>
+    <string name="location_ask_failed">Solicitud no enviada, inténtalo de nuevo</string>
+    <string name="location_ask_forbidden">Solo un amigo puede pedirlo</string>
+    <string name="location_ask_offline">Sin conexión: vuelve a intentarlo cuando vuelva la red</string>
+    <string name="location_ask_requested">Solicitud enviada</string>
+    <string name="location_ask_too_soon">Ya lo pediste hace menos de 30 minutos</string>
+    <string name="location_ask_unavailable">Solicitud no disponible por ahora</string>
     <string name="profile_action_accept_connection">Aceptar conexión</string>
     <string name="profile_action_block_user">Bloquear este usuario</string>
     <string name="profile_action_call_audio">Llamada de voz</string>

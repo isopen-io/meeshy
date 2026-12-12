@@ -34,6 +34,7 @@ class CallTurnCredentialsControllerTest {
         override var callState: CallState = CallState.Connected
         override val elapsedSeconds: Long = 0
         override fun dispatch(event: CallEvent) = Unit
+        override fun endOnWire(reason: String?) = Unit
         override fun endMedia() = Unit
         override fun restartMediaIce() = Unit
         override fun publish() = Unit

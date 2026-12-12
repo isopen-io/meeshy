@@ -12,6 +12,8 @@ import me.meeshy.sdk.model.relation.RelationLinkWire
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
+import me.meeshy.sdk.model.relation.LocationAskAck
+import me.meeshy.sdk.model.relation.LocationAskBody
 import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
 import me.meeshy.sdk.model.relation.SharedLocationRequestAck
 import me.meeshy.sdk.model.relation.SharedLocationRequestBody
@@ -100,6 +102,16 @@ interface RelationsApi {
         @Path("userId") userId: String,
         @Body body: SharedLocationRequestBody,
     ): ApiResponse<SharedLocationRequestAck>
+
+    /**
+     * « Tu es où ? » (#23175, #23317) : demande sa position à [userId], dès Ami, une fois par paire toutes les 30 minutes
+     * (`SHARED_LOCATION_REQUEST_TOO_SOON`). Seul son « Oui » renvoie la sienne.
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_LOCATION_ASK)
+    suspend fun askLocation(
+        @Path("userId") userId: String,
+        @Body body: LocationAskBody,
+    ): ApiResponse<LocationAskAck>
 
     /** Les niveaux, leurs libellés des sept langues et leurs icônes. */
     @GET(ApiRoutesRelations.CONFIG)
