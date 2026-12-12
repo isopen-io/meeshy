@@ -218,10 +218,9 @@ struct CommentRowView: View, Equatable {
                 // flouté le couvre en entier, et un effet persistant (lueur,
                 // arc-en-ciel) épouse ce qu'on lit, pas la rangée d'actions.
                 VStack(alignment: .leading, spacing: isReply ? 4 : 6) {
-                    // `MessageTextRenderer` (et non `Text`) pour que `@mention` /
-                    // `#hashtag` soient teintés comme partout ailleurs.
-                    // `usesRelativeFont` conserve le scaling Dynamic Type du
-                    // `MeeshyFont.relative(contentFont)` d'origine.
+                    if CommentStickerSlot<EmptyView>.showsText(effectiveCommentContent, of: comment) {
+                    // `MessageTextRenderer` teinte `@mention` / `#hashtag` ; `usesRelativeFont`
+                    // garde le Dynamic Type. Un commentaire-sticker sans texte n'a pas de ligne.
                     MessageTextRenderer.render(
                         effectiveCommentContent,
                         fontSize: contentFont,
@@ -236,6 +235,7 @@ struct CommentRowView: View, Equatable {
                         .fixedSize(horizontal: false, vertical: true)
                         .animation(.easeInOut(duration: 0.2), value: showOriginal)
                         .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
+                    }
 
                     // Média unique du commentaire (image/vidéo/audio) — inline + plein
                     // écran « comme dans une conversation ». Le commentaire ne porte
@@ -251,7 +251,7 @@ struct CommentRowView: View, Equatable {
 
                     // Un commentaire porte jusqu'à `MAX_POST_MEDIA` pièces
                     // (#9736) : toutes se rendent, plus la seule première.
-                    ForEach(comment.media) { media in
+                    CommentStickerSlot(comment: comment) { media in
                         CommentMediaView(
                             media: media,
                             accentColor: accentColor,

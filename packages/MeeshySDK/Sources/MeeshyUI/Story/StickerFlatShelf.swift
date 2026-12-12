@@ -62,6 +62,16 @@ nonisolated public enum StickerFlatChip: String, CaseIterable, Hashable, Identif
         return chosen
     }
 
+    /// **Le choix qui survit à un changement d'offre** (#23326). Une puce qui QUITTE l'offre (servie avant,
+    /// absente après) est oubliée : la vue est retombée sur l'ouverture, et c'est là que l'auteur est. Sans
+    /// cet oubli, retirer le dernier favori puis en épingler un depuis Récents ramenait la vue sur Favoris,
+    /// sous le doigt. Une puce pas encore servie reste retenue : Suggérés attend le catalogue (#23097).
+    public static func kept(_ chosen: StickerFlatChip?, before: [StickerFlatChip],
+                            after: [StickerFlatChip]) -> StickerFlatChip? {
+        guard let chosen, before.contains(chosen), !after.contains(chosen) else { return chosen }
+        return nil
+    }
+
     // MARK: Les constructions
 
     /// Les familles qui portent une donnée VIVANTE : ses mots, son lieu,

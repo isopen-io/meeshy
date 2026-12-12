@@ -132,7 +132,7 @@ class CallWatchdogsController @Inject constructor(
         host.dispatch(CallEvent.ReconnectFailed)
         val next = host.callState
         if (next is CallState.Ended) {
-            if (host.callId.isNotBlank()) emitCeilingTeardown(host)
+            emitCeilingTeardown(host)
             host.endMedia()
         } else {
             restartAfterBackoff(host, next)
@@ -142,8 +142,8 @@ class CallWatchdogsController @Inject constructor(
     /** Plafond atteint : un groupe qui continue sans moi se quitte (`call:leave`), un duo se termine (`call:end`). */
     private fun emitCeilingTeardown(host: CallSessionHost) {
         when (GroupReconnectCeiling.teardownSignal(host.isGroupCall)) {
-            CallTeardownSignal.Leave -> signals.emitLeave(host.callId)
-            CallTeardownSignal.End -> signals.emitEnd(host.callId)
+            CallTeardownSignal.Leave -> if (host.callId.isNotBlank()) signals.emitLeave(host.callId)
+            CallTeardownSignal.End -> host.endOnWire()
         }
     }
 
@@ -187,7 +187,7 @@ class CallWatchdogsController @Inject constructor(
         connectingWatchdogJob = host.scope.launch {
             connectingWatchdog.countdown().collect {
                 host.dispatch(CallEvent.ConnectionFailed(CONNECT_TIMED_OUT))
-                if (host.callId.isNotBlank()) signals.emitEnd(host.callId)
+                host.endOnWire()
                 host.endMedia()
             }
         }

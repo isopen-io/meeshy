@@ -149,10 +149,12 @@ struct ComposerStickerShelfServing<Content: View>: View {
 
     var body: some View {
         let servesShelf = state != nil
-        content(state?.serving(catalogue.source))
+        let served = state?.serving(catalogue.source)
+        content(served)
             .task(id: servesShelf) {
                 guard servesShelf else { return }
                 await catalogue.refresh()
             }
+            .adaptiveOnChange(of: served?.chips ?? []) { before, _ in served?.forgetsChoice(leaving: before) }
     }
 }

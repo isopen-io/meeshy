@@ -278,13 +278,15 @@ final class StoryCommentSession: ObservableObject {
             id: cmid, by: author, content: draft.text, parentId: draft.parentId,
             effectFlags: draft.effectFlags, originalLanguage: language, media: draft.media.map(\.optimistic),
             location: draft.location,
-            fallbackName: String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main)))
+            fallbackName: String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main),
+            sticker: draft.sticker))
         return CreateCommentPayload(
             clientMutationId: cmid, postId: draft.storyId,
             parentCommentId: draft.parentId, content: draft.text,
             originalLanguage: language, authorId: author?.id ?? "",
             location: draft.location, effectFlags: draft.effectFlags,
-            mobileTranscription: draft.media.first?.mobileTranscription
+            mobileTranscription: draft.media.first?.mobileTranscription,
+            sticker: draft.sticker
         )
     }
 
@@ -397,4 +399,6 @@ struct StoryCommentDraft {
     let media: [PendingCommentMedia]
     let location: SharedPlace?
     let language: String
+    /// Le sticker du commentaire (#23513), décidé par `CommentStickerWire`.
+    var sticker: MessageSticker? = nil
 }

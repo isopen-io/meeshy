@@ -46,6 +46,18 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
 | 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
 | 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
+| 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
+
+## 2026-12-12 — réveil 07:37 UTC
+
+- Début du run : #23494 (#23479) verte sur son dernier head (`ci.yml` 48941059203, Verdict CI success) mais en retard de 35 commits sur `dev`, sans recouvrement. `dev` fusionnée dans la branche (aucun conflit), `community-invite.test.tsx` rejoué sur l'arbre fusionné : 6/6, trois passes. CI redispatchée sur le nouveau head avant fusion. #23355 et #23341 (iOS) attendent toujours le feu vert écrit du porteur.
+
+## 2026-12-12 — réveil 05:37 UTC
+
+- Début du run : #23482 (#22351, Android) poussée à 05:23 UTC par une session vivante, cédée ; #23355 (#21974) et #23341 (#22354) attendent le feu vert écrit du porteur (rouges iOS étrangers, `ios.yml` et `sdk-tests.yml` de `dev` toujours rouges sur `5796ff46b`), non touchées.
+- Lot : #23479, web seul, témoin. Les deux témoins de `community-invite.test.tsx` qui lisent le bilan de `performInviteMembers(...).then(onDone)` l'attendaient par un seul `settle()` et tombaient dans la suite complète de la CI. Ils attendent désormais le fait par `settleUntil` (#22835), et le montage attend que les amis soient proposés.
+- Rouge prouvé : 3 ms injectées en tête de `performInviteMembers` font tomber l'ancien témoin (`done` vide) ; le nouveau attend le bilan. Vert : 6/6, trois passes.
+- `dev` était rouge à l'ouverture sur un autre témoin web (`starred-messages.test.tsx`, « CACHE D'ABORD »), étranger aux communautés.
 
 ## 2026-12-12 — réveil 01:37 UTC
 

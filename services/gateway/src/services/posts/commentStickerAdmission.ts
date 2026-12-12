@@ -10,7 +10,8 @@
  *   l'identifiant lu en base (`PostCommentService.addComment`), et son audience est celle de la publication
  *   (`mayReadUserSticker`).
  *
- * Le descripteur hérité et la référence d'emoji ne passent pas ici : `parseMessageSticker` en reste la loi.
+ * Le descripteur hérité ne passe pas ici, ni la référence d'emoji une fois seule : `parseMessageSticker` en
+ * reste la loi.
  */
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
@@ -57,8 +58,11 @@ export async function admitCommentSticker(
   input: CommentStickerAdmissionInput,
 ): Promise<CommentStickerAdmission> {
   const refKind = stickerReferenceKind(input.sticker);
-  if (refKind === null || refKind === 'emoji') return { kind: 'unchanged' };
+  if (refKind === null) return { kind: 'unchanged' };
+  // #23325 — la référence d'EMOJI aussi est tout le sticker : à côté d'une pièce, d'un lieu ou d'un média
+  // cité, l'ancien lecteur verrait autre chose que le nouveau. Même refus que pour un message.
   if (input.carriesOtherContent) return refused(STICKER_REF_REFUSALS.malformed);
+  if (refKind === 'emoji') return { kind: 'unchanged' };
 
   const admission = await admitStickerRef(deps(), {
     sticker: input.sticker,

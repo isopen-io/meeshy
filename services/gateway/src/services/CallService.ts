@@ -1350,6 +1350,37 @@ export class CallService {
   }
 
   /**
+   * **LA RELECTURE QUI SUIT L'ÉCRITURE NE SERT AUCUN CODE DE PREUVE** (#23458, trouvé par
+   * l'audit adversarial du lot).
+   *
+   * `getCallSession` lève `CALL_NOT_FOUND` quand son `findUnique` rend `null` — ce que
+   * produit une lecture servie par un secondaire en retard sur le jeu de réplicas (le
+   * dépôt le documente comme réel : `CLAUDE.md` § « un verdict de garde a TROIS états »)
+   * ou une suppression concurrente. Appelée d'ICI, elle est APRÈS le `$transaction` qui
+   * vient de committer la ligne `CallParticipant`.
+   *
+   * Servi depuis ce point, `CALL_NOT_FOUND` est donc un MENSONGE pour le client : les
+   * clients le lisent comme « il n'y a plus rien à quitter »
+   * (`packages/shared/types/call-join-refusal.ts` côté web, `CALL_GONE_CODES` de
+   * `CallJoinFlight.kt` côté Android) et renoncent au départ qu'ils doivent — la
+   * participation reste, et aucun des quatre niveaux de `CallCleanupService` ne la retire
+   * sur une session vivante. Pire : une ligne qui ne BAT jamais sort du relevé de
+   * `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session, qui survit
+   * jusqu'au plafond horaire du niveau 2.
+   *
+   * Le message rendu ici n'est le préfixe d'AUCUN code connu : la loi le classe donc
+   * `sans-preuve` et le départ reste dû. La cause, elle, est journalisée.
+   */
+  private async sessionReadBackAfterJoinWrite(callId: string): Promise<CallSessionWithParticipants> {
+    try {
+      return await this.getCallSession(callId);
+    } catch (error) {
+      logger.error('❌ Call session unreadable right after the join write', { callId, error });
+      throw new Error('Call session not readable after joining');
+    }
+  }
+
+  /**
    * TOCTOU close (audit 2026-07-02): the `activeParticipants.length >=
    * CALL_MAX_PARTICIPANTS` check below reads a snapshot fetched before this
    * method's own write, so two callers racing to join the same call (a third
@@ -1523,7 +1554,7 @@ export class CallService {
     // CVE-005: Generate dynamic TURN credentials for this user
     const iceServers = this.turnCredentialService.generateCredentials(userId);
 
-    const callSession = await this.getCallSession(callId);
+    const callSession = await this.sessionReadBackAfterJoinWrite(callId);
     this.activeCallClaim.notifyChanged(callSession.conversationId, callId);
 
     return {
