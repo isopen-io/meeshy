@@ -26,10 +26,13 @@ class CallRingGuardControllerTest {
         override val selfId = "me"
         override val elapsedSeconds = 0L
         var mediaEnded = 0
+        val endsOnWire = mutableListOf<String?>()
         override fun dispatch(event: CallEvent) {
             callState = CallStateMachine.reduce(callState, event)
         }
-        override fun endOnWire(reason: String?) = Unit
+        override fun endOnWire(reason: String?) {
+            endsOnWire += reason
+        }
         override fun endMedia() { mediaEnded += 1 }
         override fun restartMediaIce() = Unit
         override fun publish() = Unit
@@ -54,7 +57,8 @@ class CallRingGuardControllerTest {
         runCurrent()
         assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
         assertThat(host.mediaEnded).isEqualTo(1)
-        verify { signals.emitEnd("call-1") }
+        assertThat(host.endsOnWire).containsExactly(null)
+        verify(exactly = 0) { signals.emitEnd(any(), any()) }
     }
 
     @Test
@@ -70,6 +74,7 @@ class CallRingGuardControllerTest {
         advanceTimeBy(1)
         runCurrent()
         assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
+        assertThat(host.endsOnWire).isEmpty()
         verify(exactly = 0) { signals.emitEnd(any(), any()) }
     }
 
@@ -100,7 +105,7 @@ class CallRingGuardControllerTest {
         runCurrent()
 
         assertThat(host.callState).isEqualTo(CallState.Connecting)
-        verify(exactly = 0) { signals.emitEnd(any(), any()) }
+        assertThat(host.endsOnWire).isEmpty()
     }
 
     @Test

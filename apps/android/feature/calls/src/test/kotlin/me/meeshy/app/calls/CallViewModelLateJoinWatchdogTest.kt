@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.call.CallCue
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallInitiateAck
 import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallQualitySample
@@ -98,7 +99,10 @@ class CallViewModelLateJoinWatchdogTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm() = CallViewModel(
+    private fun vm(
+        endReconciler: CallEndReconciler = CallEndReconciler(signalManager),
+        ringGuard: CallRingGuarding = CallRingGuarding.Inert,
+    ) = CallViewModel(
         signalManager, coordinator, sessionRepository,
         object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
         tones,
@@ -128,8 +132,9 @@ class CallViewModelLateJoinWatchdogTest {
         recordingCallPreview(),
         silentTurnCredentials(signalManager),
         testGroupTitleWording,
-        CallEndReconciler(signalManager),
+        endReconciler,
         CallTeardownController(emptySet()),
+        ringGuard = ringGuard,
     )
 
     private val joined = CallJoinResult.Success(turn)
@@ -210,7 +215,7 @@ class CallViewModelLateJoinWatchdogTest {
     }
 
     @Test
-    fun `declining after answering ends the screen and owes the rejection once after the ACK`() {
+    fun `declining after answering ends the screen and owes one plain end after the ACK, never a rejection`() {
         val vm = answered()
 
         vm.decline()
@@ -220,8 +225,41 @@ class CallViewModelLateJoinWatchdogTest {
 
         acks.removeFirst().complete(joined)
 
-        endSentOnce(reason = "rejected")
+        endSentOnce(reason = null)
         nothingOpened()
+    }
+
+    @Test
+    fun `a late decline once the call is joined ends it at once as a hang-up, not a rejection`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = null)
+    }
+
+    @Test
+    fun `an outgoing ring that expires while the socket is down ends the call once the socket returns`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
+        val reconciler = CallEndReconciler(signalManager)
+        val vm = vm(endReconciler = reconciler, ringGuard = CallRingGuardController(signalManager))
+        vm.start(CallConfig(peerId = "ada", peerName = "Ada", isVideo = false, isOutgoing = true, conversationId = "conv-1"))
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        every { signalManager.isSocketConnected } returns false
+
+        dispatcher.scheduler.advanceTimeBy(45_000)
+        dispatcher.scheduler.runCurrent()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(reconciler.pending.map { it.callId }).containsExactly("out-1")
+
+        every { signalManager.isSocketConnected } returns true
+        reconciler.onSocketConnected()
+
+        verify(exactly = 1) { signalManager.emitEndAcked("out-1", null, any()) }
+        assertThat(reconciler.pending).isEmpty()
     }
 
     @Test

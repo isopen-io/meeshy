@@ -179,12 +179,12 @@ class CallViewModelLateJoinAckTest {
     }
 
     @Test
-    fun `a join ACK that lands after the decline ends the call once as rejected and opens nothing`() {
+    fun `a join ACK that lands after a decline once answered ends the call once as a hang-up and opens nothing`() {
         answeredThenLeft { it.decline() }
 
         acks.removeFirst().complete(joined)
 
-        endSentOnce(reason = "rejected")
+        endSentOnce(reason = null)
         nothingOpened()
     }
 
@@ -199,12 +199,12 @@ class CallViewModelLateJoinAckTest {
     }
 
     @Test
-    fun `a join that never left an offline socket after the decline still owes the rejection once`() {
+    fun `a join that never left an offline socket after a decline once answered still owes the end once`() {
         answeredThenLeft { it.decline() }
 
         acks.removeFirst().complete(CallJoinResult.Failure("socket not connected"))
 
-        endSentOnce(reason = "rejected")
+        endSentOnce(reason = null)
         nothingOpened()
     }
 
@@ -336,7 +336,7 @@ class CallViewModelLateJoinAckTest {
     }
 
     @Test
-    fun `a hang-up after a decline during the join keeps the rejection as the owed reason`() {
+    fun `a hang-up after a decline once answered owes one plain end, never a rejection`() {
         answeredThenLeft { vm ->
             vm.decline()
             vm.hangUp()
@@ -344,7 +344,7 @@ class CallViewModelLateJoinAckTest {
 
         acks.removeFirst().complete(joined)
 
-        endSentOnce(reason = "rejected")
+        endSentOnce(reason = null)
         nothingOpened()
     }
 
