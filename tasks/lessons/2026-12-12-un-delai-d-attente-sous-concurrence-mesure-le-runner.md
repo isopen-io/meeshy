@@ -1,8 +1,8 @@
-# Un délai d'attente, sous concurrence, mesure le RUNNER et non le code
+## Un délai d'attente, sous concurrence, mesure le RUNNER et non le code (cycle 275, #23616)
 
 **Date** : 2026-12-12 · **Issue** : #23616 · **Cycle** : 275
 
-## Le fait
+### Le fait
 
 `Tests · shared` a dépassé les 5 000 ms **deux fois** sur `dev` sans qu'une ligne
 de `packages/shared` ait changé (runs 48856868778 et 49020610657) :
@@ -16,7 +16,7 @@ FAIL __tests__/sticker-ref.vectors.test.ts
 Les deux fois, 13 587 témoins sur 13 588 étaient verts. **Le rouge nomme un
 témoin de sticker ; il n'y a aucun défaut de sticker.**
 
-## La mesure
+### La mesure
 
 Sur 4 cœurs, le même jour : un témoin de `packages/shared` à **185 ms isolé**
 (`sticker-catalogue.test.ts`) rend **2 164 ms** quand la suite tourne — facteur
@@ -24,7 +24,7 @@ Sur 4 cœurs, le même jour : un témoin de `packages/shared` à **185 ms isolé
 prennent que 1,1× et 1,2×. **Il dépend de ce qui tourne en même temps**, donc il
 se tire au sort à chaque run, et un runner plus étroit tire plus haut.
 
-## La leçon
+### La leçon
 
 **Un délai d'attente en temps de MONTRE, sous concurrence, n'est pas un détecteur
 de défaut : c'est une mesure de la charge du runner.** Trois propriétés le rendent
@@ -38,7 +38,7 @@ cher à lire :
 3. **Il se resserre tout seul.** Chaque fichier de test ajouté au dépôt réduit la
    marge de tous les autres, sans que rien ne bouge dans le témoin qui tombera.
 
-## Ce qui l'a laissé revenir quatre cycles
+### Ce qui l'a laissé revenir quatre cycles
 
 La classe était **déjà nommée** dans le dépôt, à un autre site : le commentaire de
 `packages/shared/__tests__/vectors/behaviour-matrix.test.ts:467` la décrit mot
@@ -59,7 +59,7 @@ site et l'autre sur la classe.
 > sites corrigés porte une seconde affirmation — « ce sont LES sites » — que
 > personne ne vérifie.
 
-## La règle pour la prochaine fois
+### La règle pour la prochaine fois
 
 - **Un rouge « timed out » se confronte d'abord à la DURÉE ISOLÉE du témoin, pas
   à son contenu.** Si le témoin isolé est largement vert, le défaut est dans le
@@ -75,7 +75,7 @@ site et l'autre sur la classe.
 - **Ne pas resserrer une preuve pour verdir un runner.** Le balayage tombé coûte
   1 114 112 appels parce qu'il prouve une propriété « sur tout l'Unicode ».
 
-## Deux détails de forme, payés pendant le lot
+### Deux détails de forme, payés pendant le lot
 
 **1. « Ce témoin déclare-t-il un budget ? » ne se lit pas au `grep`.** Mon premier
 relevé a répondu **faux dans les deux sens** : il manquait `60_000` (séparateur

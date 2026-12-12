@@ -1,8 +1,8 @@
-# Un budget de témoin se CHOISIT, il ne s'hérite jamais (#23616)
+## 2026-12-12 : Un budget de témoin se CHOISIT, il ne s'hérite jamais — chaque projet de test déclare le sien, un cliquet refuse qu'il le réhérite (#23616)
 
 **Date** : 2026-12-12 · **Issue** : #23616 · **Statut** : appliqué
 
-## Contexte
+### Contexte
 
 `Tests · shared` a dépassé les 5 000 ms **deux fois** sur `dev` sans qu'une ligne
 de `packages/shared` ait changé (runs 48856868778 et 49020610657), la seconde
@@ -21,7 +21,7 @@ défaut de sticker : le rouge nommait le témoin le plus LENT, pas une cause.
 couraient sous le **défaut de vitest** — une valeur mesurée contre aucune suite
 de ce dépôt.
 
-## La mesure qui tranche
+### La mesure qui tranche
 
 **Un délai d'attente en temps de MONTRE, sous concurrence, mesure la CHARGE DU
 RUNNER et non le code.** Mesuré sur 4 cœurs le 2026-12-12 :
@@ -37,7 +37,7 @@ même temps. C'est pourquoi la suite reste VERTE en local (541/541) pendant que 
 CI tombe : le facteur se tire au sort à chaque run, et un runner plus étroit tire
 plus haut.
 
-## Décision
+### Décision
 
 **Chaque projet de test du dépôt DÉCLARE le budget de ses témoins, et un cliquet
 refuse qu'un projet le réhérite** (`packages/shared/__tests__/ci/witness-budget-chosen-gate.test.ts`).
@@ -58,7 +58,7 @@ le plus lent (439 ms), et la valeur que l'autre projet jest a choisie.
 Les quatorze témoins qui déclarent déjà le leur (30 s à 120 s) gardent le leur :
 le réglage ne porte que sur les **9 508** qui ne demandent rien.
 
-## Pourquoi un cliquet, et non un quinzième budget déclaré
+### Pourquoi un cliquet, et non un quinzième budget déclaré
 
 La classe était connue du dépôt depuis le **cycle 61 bis** : le commentaire de
 `__tests__/vectors/behaviour-matrix.test.ts:467` la décrit mot pour mot
@@ -77,7 +77,7 @@ nette qu'un site soldé ne ferme rien.
 > sites ») que personne ne vérifie. Un commentaire, lui, explique le site où il
 > vit ; il n'a aucun moyen d'atteindre les 9 508 autres.
 
-## Le site de la DÉCISION n'est pas forcément le fichier de configuration
+### Le site de la DÉCISION n'est pas forcément le fichier de configuration
 
 La passerelle CHOISIT son budget depuis toujours, mais **pas dans sa
 configuration** : `jest.setup.js` appelle `jest.setTimeout(10000)`, et
@@ -87,7 +87,7 @@ configuration, ou l'un de ses fichiers d'amorçage. La mutation qui retire
 `jest.setTimeout` de l'amorçage le fait tomber en nommant les deux configurations
 de la passerelle : c'est la preuve que le crédit est rendu là où la décision vit.
 
-## Alternatives écartées
+### Alternatives écartées
 
 - **Déclarer un quinzième budget sur le seul témoin tombé.** C'est ce que le
   dépôt a fait quatorze fois ; la classe est restée ouverte quatre cycles.
@@ -100,7 +100,7 @@ de la passerelle : c'est la preuve que le crédit est rendu là où la décision
   validation.
 - **Toucher `hookTimeout`.** Aucune mesure ne le met en cause.
 
-## Conséquences
+### Conséquences
 
 - Un blocage réel tombe toujours — 30 s plus tard, et une fois.
 - Le coût de la suite ne change pas : **64,4 s** sur l'arbre fusionné.
