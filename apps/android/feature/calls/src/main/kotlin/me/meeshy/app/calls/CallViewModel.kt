@@ -653,10 +653,10 @@ class CallViewModel @Inject constructor(
         releaseMedia()
     }
 
-    /** iOS `endCall()` : le bye in-band AVANT Ended (le démontage ferme le canal) ; jamais en sonnerie entrante ni en groupe (#23540). */
+    /** iOS `endCall()` : le bye in-band AVANT Ended ; jamais en sonnerie entrante (#23540) ni dans une conversation de groupe (#23611). */
     private fun sayByeInBand() {
         val channelMayBeOpen = callState.isActive && callState != CallState.Ringing(isOutgoing = false)
-        if (channelMayBeOpen && !coordinator.isGroupCall) coordinator.sendHangupBye()
+        if (channelMayBeOpen && !coordinator.isGroupCall && !coordinator.isKnownGroupConversation) coordinator.sendHangupBye()
     }
 
     /** Feed a signalling event directly (peer joined, answer, stall, remote end…). */
