@@ -9,7 +9,7 @@ import {
 import { commitParticipantRejoin } from '../../services/conversations/rejoinParticipantWrite';
 import { SALON_ENTRY_UNVERIFIABLE, type SalonEntryCheck } from '../../services/conversations/salonEntryConfirmation';
 import { postJoinSystemMessage } from '../../services/conversations/joinSystemMessage';
-import { cutClearTalkieOnEndToEndReturn } from '../../services/conversations/endToEndReturnTalkieCut';
+import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut';
 import { resolveEntryRights } from '../../services/participantRights';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { claimLinkUse, LINK_EXHAUSTED_RACE, releaseLinkUse } from './link-admission-claim';
@@ -87,6 +87,8 @@ export async function joinAsRegistered(
   // tombé dans la fenêtre, ligne disparue, démenti de la communauté) ou une
   // panne (profil illisible, création ou adhésion qui lève) la rend, sans
   // quoi un lien à `maxUses` s'épuisait en refus que personne n'a consommés.
+  // #23572 — la paire se juge sur l'état d'AVANT l'écriture.
+  const sealedBefore = await pairsSealedBeforeReturn(prisma, { conversationId: shareLink.conversationId, conversation: shareLink.conversation, returningUserId: userId });
   const written = await writeClaimedEntry(prisma, shareLink, userId, entry, confirmEntry)
     .catch((error: unknown) => releaseLinkUse(prisma, shareLink.id).then((): never => { throw error; }));
   if (written.kind === 'refused') {
@@ -96,7 +98,7 @@ export async function joinAsRegistered(
   const { participant } = written;
   announceConversationLanguageChange({ kind: 'arrival', conversationId: shareLink.conversationId, language: written.language, readerUserId: userId });
   // #23438 — un tête-à-tête que le serveur ne lit pas, de nouveau à deux : la voix en clair de la paire s'arrête.
-  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: shareLink.conversationId, conversation: shareLink.conversation, returningUserId: userId });
+  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: shareLink.conversationId, conversation: shareLink.conversation, returningUserId: userId, sealedBefore });
 
   // #18384 — la room D'ABORD. Fail-OPEN : un adaptateur en panne ne doit pas
   // retenir une arrivée déjà PERSISTÉE ; l'arrivant retrouvera le message au

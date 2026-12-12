@@ -637,6 +637,7 @@ class CallViewModel @Inject constructor(
     /** Local user declines a call — `rejected` until it connects (else the gateway files it missed), a plain end after. */
     fun decline() {
         val rejecting = callState == CallState.Ringing(isOutgoing = false) || callState == CallState.Connecting
+        sayByeInBand()
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
         if (callState.isActive) dispatch(CallEvent.LocalHangUp)
@@ -646,11 +647,16 @@ class CallViewModel @Inject constructor(
 
     /** Local user hangs up an active call — end the FSM and the call on the wire. */
     fun hangUp() {
-        // Le bye in-band part AVANT la bascule en Ended : l'arête déclenche le démontage, qui ferme le canal.
-        coordinator.sendHangupBye()
+        sayByeInBand()
         dispatch(CallEvent.LocalHangUp)
         endOnWire()
         releaseMedia()
+    }
+
+    /** iOS `endCall()` : le bye in-band AVANT Ended (le démontage ferme le canal) ; jamais en sonnerie entrante ni en groupe (#23540). */
+    private fun sayByeInBand() {
+        val channelMayBeOpen = callState.isActive && callState != CallState.Ringing(isOutgoing = false)
+        if (channelMayBeOpen && !coordinator.isGroupCall) coordinator.sendHangupBye()
     }
 
     /** Feed a signalling event directly (peer joined, answer, stall, remote end…). */
