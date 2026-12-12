@@ -96,7 +96,7 @@ export async function joinAsRegistered(
   const { participant } = written;
   announceConversationLanguageChange({ kind: 'arrival', conversationId: shareLink.conversationId, language: written.language, readerUserId: userId });
   // #23438 — un tête-à-tête que le serveur ne lit pas, de nouveau à deux : la voix en clair de la paire s'arrête.
-  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: shareLink.conversationId, conversation: shareLink.conversation });
+  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: shareLink.conversationId, conversation: shareLink.conversation, returningUserId: userId });
 
   // #18384 — la room D'ABORD. Fail-OPEN : un adaptateur en panne ne doit pas
   // retenir une arrivée déjà PERSISTÉE ; l'arrivant retrouvera le message au

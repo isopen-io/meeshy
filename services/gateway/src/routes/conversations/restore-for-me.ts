@@ -161,7 +161,7 @@ export async function restoreConversationForMe(
       // diffusion. Les deux règles et ce que coûtait l'oubli :
       // `utils/rejoin-restored-membership.ts`.
       await rejoinRestoredMembership(fastify, { roomKey: userId, conversationId });
-      await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation: participant.conversation });
+      await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId });
 
       const restoredPayload: ConversationRestoredEventData = { userId, conversationId };
       broadcastToUser(fastify, userId, SERVER_EVENTS.CONVERSATION_RESTORED, restoredPayload);

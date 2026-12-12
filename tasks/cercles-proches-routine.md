@@ -3361,3 +3361,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 ## 2026-12-12 — réveil de 09 h 13 UTC : lever un bannissement ou réadmettre dans un tête-à-tête chiffré coupe la voix en clair (#23438)
 
 - Reprise : #23375 (#18817) et #23428 (#23346) vertes, en attente de la fusion du porteur. Lot pris : #23438 (`lot-libre.mjs` : LIBRE).
+- Constat : trois écrivains rallumaient une participation dans un tête-à-tête que le serveur ne lit pas sans couper la
+  voix en clair de la paire : la levée de bannissement, la réadmission par ajout, la réadmission par lien (#18035
+  n'avait fait couper que `restore-for-me`).
+- Lot (passerelle seule) : la coupure sort de `restore-for-me` vers `services/conversations/endToEndReturnTalkieCut.ts`,
+  appelée par les quatre portes avec celui qui revient. Elle coupe chaque paire (revenant, autre membre actif inscrit)
+  que le retour rend chiffrée, sauf celles qui avaient déjà un autre tête-à-tête chiffré ; relit `deletedAt` quand
+  l'appelant ne l'a pas lu. Cliquet : chaque fichier du balayage des réactivations l'appelle (le rejeu de fermeture de
+  salon est exempté par écrit). Clé `DELIBERATELY_WIDE` déplacée avec la lecture.
+- Audit adversarial : non bloquant. M1 corrigé dans le lot (un direct à trois membres actifs, mode inconnu, ne coupait
+  rien : la porte ne compte pas les membres), témoin du chemin du lien ajouté (m1), motif de l'exemption du salon
+  réécrit. Suivi : #23534 (`ensureParticipantFromMember` crée sans couper ; course de deux rentrées, liée à #23439).
+- Témoins : `e2ee-direct-return-talkie-cut-23438.test.ts` (14), rouges avant (3 portes + cliquet), le témoin du lien
+  rougit sous la mutation qui retire l'appel. Gates : 1 036 suites, 13 682 témoins (conversations, socketio, talkie,
+  bannissement, liens, admission, participants, sécurité, Bring, relations) et `tsc` passerelle : verts.
+- Prochain lot : #23439 (un seul fil chiffré par paire, une seule définition de « chiffré » dans la garde de retour),
+  puis #23534, #23464 ; le jalon 2 dès que #19682 / #18351 sont tranchées.

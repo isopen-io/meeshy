@@ -437,7 +437,7 @@ export async function leverBannissementDeParticipant(
   if (served.membershipRestored) {
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })
     // #23438 — la paire redevient chiffrée pour la porte du talkie : sa voix en clair s'arrête.
-    await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation })
+    await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation, returningUserId: targetParticipant.userId })
   }
 
   const manager = socketIO?.getManager()

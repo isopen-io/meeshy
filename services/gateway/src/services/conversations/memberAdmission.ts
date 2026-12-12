@@ -236,7 +236,7 @@ export async function admitConversationMember(
   if (check === 'unverifiable') return { userId, outcome: 'unavailable' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
   // #23438 — un tête-à-tête que le serveur ne lit pas, de nouveau à deux : la voix en clair de la paire s'arrête.
-  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation });
+  await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation, returningUserId: userId });
 
 
   // L'admission dans la ROOM d'abord — « l'une sert l'arrivant, l'autre parle
