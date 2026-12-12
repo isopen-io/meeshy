@@ -113,6 +113,16 @@
  * « déjà vu », donc ne perde ni la capture ni sa durée. Descendre le débit
  * échangerait un défaut de budget contre une perte de donnée.
  *
+ * **Ce jeton ne voyage plus jusqu'ici depuis #23409.** Il se rend au MESSAGE qui
+ * n'a rien écrit, sans allocation, et le canal `extras` de `rendre` a disparu
+ * avec lui. La portée déclaration produisait deux symptômes — un jeton jeté
+ * parce qu'un VOISIN avait écrit, et un rejeu qui ÉPINGLAIT le plafond horaire,
+ * fermant la capture suivante, neuve et légitime. Ce qui dissout l'objection
+ * d'alors (« deux allocations laisseraient l'une ouverte quand l'autre est
+ * fermée ») : il n'y en a toujours qu'UNE, celle de la déclaration, parce que le
+ * seau horaire borne les ÉCRITURES — un avis écrit GARDE son jeton — et que son
+ * rendu n'ouvre donc aucune lecture à borner.
+ *
  * ## Une famille VOISINE, et ce n'est pas celle-ci
  *
  * `noticeOne` consomme son jeton horaire puis, si `postSystemNotice` rend `null`,
@@ -144,37 +154,28 @@ export type CaptureBudgetLimiter = {
   giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
 };
 
-/**
- * Un débit pris PLUS BAS dans la même déclaration, et qui n'a rien écrit non
- * plus — le jeton horaire de `tallyOnExistingNotice` (#23402, second constat).
- *
- * Il voyage jusqu'ici au lieu d'être rendu sur place parce que **l'allocation
- * de rejeu gouverne la DÉCLARATION, pas chacun de ses jetons** : une seule
- * question (« ce rejeu a-t-il droit d'être gratuit ? ») décide de tout ce que
- * la déclaration a dépensé sans écrire. Deux allocations indépendantes
- * laisseraient l'une ouverte quand l'autre est fermée, pour un même geste.
- */
-export type ReclaimableSpend = {
-  readonly config: RateLimitConfig;
-  readonly spent: RateLimitSpend;
-};
-
 export type UndoableCaptureBudget = {
   /** `false` ⇒ la déclaration est refusée ; l'appelant compose SON refus. */
   readonly allowed: boolean;
   /**
-   * Rend le jeton de CE débit, plus ceux que la déclaration a pris plus bas
-   * sans rien écrire — à appeler quand, et seulement quand, elle n'a produit
-   * que des `already-noticed`. Idempotent : un second appel ne rendrait pas le
-   * débit d'une autre déclaration.
+   * Rend le jeton de CE débit — à appeler quand, et seulement quand, la
+   * déclaration n'a produit que des `already-noticed`. Idempotent : un second
+   * appel ne rendrait pas le débit d'une autre déclaration.
+   *
+   * **Ce rendu ne porte que le seau de la DÉCLARATION.** #23402 lui faisait
+   * aussi porter les jetons pris plus bas (le seau HORAIRE des avis), par un
+   * canal `extras` retiré en #23409 : ce jeton-là se rend sur place, au message
+   * qui n'a rien écrit, et sans allocation. La raison vit chez lui
+   * (`contentCaptureNotices.ts`, `reclaimHourly`) — en deux mots, le seau
+   * horaire borne les ÉCRITURES, donc son rendu n'ouvre aucune lecture.
    */
-  rendre(extras?: readonly ReclaimableSpend[]): Promise<void>;
+  rendre(): Promise<void>;
 };
 
 /** Un débit ne se rend qu'UNE fois (même garde que `spendReactionBudget`). */
-const once = (give: (extras?: readonly ReclaimableSpend[]) => Promise<void>): ((extras?: readonly ReclaimableSpend[]) => Promise<void>) => {
+const once = (give: () => Promise<void>): (() => Promise<void>) => {
   let given: Promise<void> | null = null;
-  return (extras) => (given ??= give(extras));
+  return () => (given ??= give());
 };
 
 const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
@@ -204,19 +205,30 @@ export async function spendCaptureDeclarationBudget(input: {
 
   return {
     allowed: true,
-    rendre: once(async (extras) => {
+    rendre: once(async () => {
       const allowance = await limiter.spend(actorKey, replayAllowance);
       if (!allowance.allowed) return;
-
-      // Les rendus sont INDÉPENDANTS, donc parallèles : séquentiels, un rejeu
-      // de trente messages faisait trente-deux allers-retours au magasin
-      // partagé, chacun borné à 50 ms — soit jusqu'à ~1,6 s sur un Redis lent,
-      // précisément le régime que l'audit de #21946 a mesuré et nommé comme le
-      // pire moment pour allonger une requête.
-      await Promise.all([
-        limiter.giveBack(actorKey, budget, spent),
-        ...(extras ?? []).map((extra) => limiter.giveBack(actorKey, extra.config, extra.spent)),
-      ]);
+      // Un seul rendu ici depuis #23409 : le `Promise.all` qui parallélisait
+      // celui-ci avec les jetons horaires n'a plus de second terme.
+      //
+      // L'ARGUMENT QU'IL PORTAIT RESTE VRAI, ET IL A CHANGÉ DE CAMP. Il disait :
+      // « séquentiels, un rejeu de trente messages faisait trente-deux
+      // allers-retours au magasin partagé, chacun borné à 50 ms — soit jusqu'à
+      // ~1,6 s sur un Redis lent, précisément le régime que l'audit de #21946 a
+      // nommé comme le pire moment pour allonger une requête ». Les rendus
+      // horaires sont maintenant SÉQUENTIELS, dans la boucle de
+      // `contentCaptureNotices.ts`, et une déclaration de cinquante messages y
+      // fait jusqu'à 50 `spend` + 50 `giveBack` — ~5 s dans ce régime, contre
+      // ~2,55 s avant.
+      //
+      // **La séquentialité est PORTEUSE, elle ne se reparallélise pas** : le
+      // rendu d'un message doit précéder le `spend` du suivant, sinon
+      // l'épinglage du plafond horaire — le défaut que #23409 corrige — n'est
+      // pas corrigé. Le coût est donc assumé, et il est payé sur le chemin du
+      // REJEU, que le contrat des clients rend routinier. Si ce régime devait
+      // être resserré, le levier est le nombre de messages par déclaration
+      // (`CONTENT_CAPTURE_MAX_MESSAGES`), pas l'ordre des rendus.
+      await limiter.giveBack(actorKey, budget, spent);
     }),
   };
 }
