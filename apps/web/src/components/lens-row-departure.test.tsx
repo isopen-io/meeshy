@@ -13,6 +13,23 @@ import { LensRow } from './lens-row';
  * « SUPPRIMER » DANS LE MENU D'UNE LIGNE A UN EFFET (#7285) — il DEMANDE la
  * suppression de CETTE conversation, que l'hôte de la coquille confirme ; il
  * ne part jamais vers les actions de drapeaux (épingler, archiver…).
+ *
+ * CE TÉMOIN ÉPINGLE SA LANGUE (#23475). Il cherche son entrée par son libellé
+ * FRANÇAIS, et ce libellé est rendu par
+ * `translate(currentInterfaceLanguage(), 'rowActions.delete')` —
+ * `currentInterfaceLanguage()` lisant `document.documentElement.lang`. Le DOM
+ * global happy-dom est un singleton de PROCESSUS (`ensureHappyDomRegistered`
+ * ne réenregistre pas ce qu'un voisin a déjà enregistré) et une vingtaine de
+ * fichiers du web y posent `lang = 'en' | 'de' | 'ar' | 'es'` : le dernier à
+ * l'avoir posé décidait de la langue de ce témoin. Mesuré sur `dev`
+ * (run 48906417174, 40 470 verts, 1 rouge) et reproduit à l'identique en
+ * chargeant le catalogue `en` et en posant `lang = 'en'` — le `find` ne
+ * trouvait rien, et `undefined?.dataset` se lisait comme un composant qui
+ * aurait oublié son `data-destructive`.
+ *
+ * La langue se pose donc dans le CORPS, juste avant le rendu : un `beforeAll`
+ * ne suffit pas, le travail asynchrone d'un fichier voisin pouvant atterrir
+ * après lui. `CLAUDE.md` racine, § « Avant de proposer une PR », point 3.
  */
 
 const conversation = {
@@ -28,6 +45,10 @@ const conversation = {
   updatedAt: new Date('2026-01-01'),
   unreadCount: 0,
 } as unknown as Conversation;
+
+/** La langue d'interface que ce fichier SERT, posée là où rien ne peut plus la
+ *  changer entre la pose et la lecture. */
+const LANGUE = 'fr';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let container: HTMLDivElement;
@@ -52,6 +73,7 @@ afterEach(() => {
 describe('LensRow — « Supprimer » demande la suppression de la ligne', () => {
   test('le menu offre « Supprimer » et son choix pose la demande, sans action de drapeau', () => {
     const flagActions: string[] = [];
+    document.documentElement.lang = LANGUE;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -71,7 +93,18 @@ describe('LensRow — « Supprimer » demande la suppression de la ligne', () =>
     });
 
     act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click());
-    const remove = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent === 'Supprimer');
+
+    /* Le menu est un PORTAIL vers `document.body` : la requête se borne au
+       panneau que CE bouton vient d'ouvrir — `document.body` entier porte
+       aussi ce que les fichiers voisins y ont laissé, et un `menuitem`
+       rémanent rendrait le même rouge sous une autre cause. */
+    const panels = [...document.body.querySelectorAll<HTMLElement>('[role="menu"]')];
+    expect(panels.length).toBe(1);
+    const labels = [...panels[0]!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    /* Jugé AVANT le `data-destructive` : sans cette ligne, une entrée absente
+       et une entrée non destructive rendent le même `undefined`. */
+    expect(labels.map((b) => b.textContent)).toContain('Supprimer');
+    const remove = labels.find((b) => b.textContent === 'Supprimer');
     expect(remove?.dataset.destructive).toBe('true');
     act(() => remove?.click());
 

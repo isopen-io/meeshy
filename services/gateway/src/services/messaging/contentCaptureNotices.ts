@@ -84,7 +84,7 @@ import { spendCaptureDeclarationBudget, type ReclaimableSpend } from '../../sock
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { SOCKET_RATE_LIMITS, type RateLimitConfig, type RateLimitSpend } from '../../utils/socket-rate-limiter';
-import { postSystemNotice } from '../conversations/conversationNotice';
+import { postSystemNoticeWithOutcome } from '../conversations/conversationNotice';
 import type { HistoryReader } from '../historyFloor';
 import { captureNoticeAudience, captureNoticeExpiresAt, type CaptureNoticeRecipient } from './captureNoticeVisibility';
 import { isConversationClosed } from './conversationWriteAdmission';
@@ -519,11 +519,12 @@ async function noticeOne(
     return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now, refunds: params.refunds });
   }
 
-  const withinHourlyBudget = await deps.limiter.checkLimit(
-    captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
-    SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY,
-  );
-  if (!withinHourlyBudget) {
+  /* `spend` plutôt que `checkLimit` : le jeton horaire se REND quand la base
+     refuse d'écrire l'avis (#23406), et un `checkLimit` ne rend pas de débit à
+     créditer. La lecture consomme dans les deux cas — ce n'est pas une sonde. */
+  const hourlyKey = captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId });
+  const hourly = await deps.limiter.spend(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+  if (!hourly.allowed) {
     await deps.dedup.del(onceKey);
     return 'budget-spent';
   }
@@ -540,7 +541,7 @@ async function noticeOne(
     sentAt: new Date(message.createdAt),
     recordedSeconds: boundedSeconds(seconds, message, now),
   });
-  const written = await postSystemNotice(
+  const outcome = await postSystemNoticeWithOutcome(
     { prisma: deps.prisma },
     {
       conversationId: input.conversationId,
@@ -554,12 +555,46 @@ async function noticeOne(
       advanceConversationClock: false,
     },
   );
-  if (written !== null) {
+  if (outcome.kind === 'written') {
+    const written = outcome.message;
     await rememberNoticeId(deps, { onceKey, written });
     await deliverNotice(deps, { written, actor, message, now });
     return 'written';
   }
   await deps.dedup.del(onceKey);
+  /**
+   * **LE JETON HORAIRE SE REND SI, ET SEULEMENT SI, RIEN N'A ÉTÉ ÉCRIT**
+   * (#23406). `postSystemNoticeWithOutcome` distingue les deux façons de ne
+   * rien servir, et elles s'arbitrent à l'opposé :
+   *
+   * - `not-persisted` — `message.create` a LEVÉ. Famille `givenBackOnFailure`
+   *   (#20795) : un débit accepté dont l'écriture n'a pas eu lieu se rend. Le
+   *   rendu est DIRECT, pas par `budget.rendre` : celui-là est borné par
+   *   l'allocation de REJEU, et un échec de base n'est pas un rejeu — mêler
+   *   les deux sémantiques laisserait des rejeux épuiser le rendu des échecs.
+   *   Il n'est borné par RIEN d'autre, et c'est instruit : provoquer ce chemin
+   *   exige que la base refuse d'écrire, ce qu'un client ne décide pas — et si
+   *   elle refuse, les lectures que le rendu dispense portent sur une base
+   *   indisponible, donc il n'y a aucune amplification à y gagner.
+   * - `sealed` — la ligne A ÉTÉ écrite, puis scellée parce que la conversation
+   *   est obsolète (#14643). **Le jeton reste payé parce que l'écriture A EU
+   *   LIEU** : `givenBackOnFailure` rend un débit dont l'écriture n'a PAS eu
+   *   lieu, et c'est le seul discriminant de la doctrine. La ressource a été
+   *   consommée ; la rendre invisible ne la rend pas gratuite.
+   *
+   *   Et il n'y a **aucune surface d'abus à arbitrer**, dans un sens ni dans
+   *   l'autre : cet état n'est atteignable que par la COURSE de #14643 — la
+   *   déclaration admise sur une conversation vivante, obsolétée pendant la
+   *   composition de l'avis. `Conversation.deletedAt` a UN seul écrivain
+   *   (`obsoleteConversation.ts`), qui le pose dans le MÊME `data` que
+   *   `isActive: false` et `closedAt`, si bien que la garde d'entrée
+   *   (`isConversationClosed`) refuse toute déclaration SUIVANTE. Un acteur ne
+   *   peut donc pas boucler : chaque passage lui coûte la destruction
+   *   irréversible d'une conversation, et la suivante est refusée à l'entrée.
+   */
+  if (outcome.kind === 'not-persisted') {
+    await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
+  }
   return 'not-written';
 }
 

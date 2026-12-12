@@ -119,7 +119,42 @@ function messageCreatedAt(message: unknown): Date {
  * chaque étape est gardée séparément, et une panne se solde par un `null` ou
  * une ligne de log, jamais par un geste refusé.
  */
+/**
+ * **CE QUE « RIEN N'EST SERVI » VEUT DIRE — DEUX CAS, PAS UN** (#23406).
+ *
+ * `postSystemNotice` rendait `null` pour deux situations que son appelant ne
+ * pouvait pas distinguer, et qui ne s'arbitrent pas pareil :
+ *
+ * | issue | ce qui s'est passé |
+ * |---|---|
+ * | `written` | la ligne existe et part |
+ * | `not-persisted` | `message.create` a LEVÉ — **rien n'a été écrit** |
+ * | `sealed` | la ligne A ÉTÉ écrite, puis scellée parce que la conversation est obsolète (#14643) |
+ *
+ * Le troisième n'est pas une panne : c'est une décision produit appliquée à un
+ * avis parfaitement écrit. Un appelant qui rend un jeton de débit « parce que
+ * rien n'a été écrit » rendrait donc aussi celui d'un geste qui a écrit, et
+ * ouvrirait une lecture gratuite à qui peut atteindre cet état — c'est le
+ * constat de #23406, et la raison de ce type SOMME plutôt que d'un `null`
+ * partagé. **L'unité qui SAIT déclare ; l'appelant décide.**
+ */
+export type SystemNoticeOutcome =
+  | { readonly kind: 'written'; readonly message: unknown }
+  | { readonly kind: 'not-persisted' }
+  | { readonly kind: 'sealed' };
+
+/**
+ * La projection historique : le message, ou `null` pour l'une ou l'autre des
+ * deux façons de ne rien servir. Ses appelants ne demandent rien de plus — un
+ * lot qui a besoin de la DISTINCTION appelle `postSystemNoticeWithOutcome`,
+ * sans réécrire les autres.
+ */
 export async function postSystemNotice(deps: SystemNoticeDeps, input: SystemNoticeInput): Promise<unknown | null> {
+  const outcome = await postSystemNoticeWithOutcome(deps, input);
+  return outcome.kind === 'written' ? outcome.message : null;
+}
+
+export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input: SystemNoticeInput): Promise<SystemNoticeOutcome> {
   let message: unknown;
   try {
     message = await deps.prisma.message.create({
@@ -141,12 +176,12 @@ export async function postSystemNotice(deps: SystemNoticeDeps, input: SystemNoti
       kind: input.metadata.kind,
       error: error instanceof Error ? error.message : String(error),
     });
-    return null;
+    return { kind: 'not-persisted' };
   }
 
-  if (await sealedByObsolescence(deps, message, input.conversationId)) return null;
+  if (await sealedByObsolescence(deps, message, input.conversationId)) return { kind: 'sealed' };
 
-  if (input.advanceConversationClock === false) return deliver(deps, message, input.conversationId);
+  if (input.advanceConversationClock === false) return servedOutcome(await deliver(deps, message, input.conversationId));
 
   try {
     await deps.prisma.conversation.update({
@@ -160,8 +195,20 @@ export async function postSystemNotice(deps: SystemNoticeDeps, input: SystemNoti
     });
   }
 
-  return deliver(deps, message, input.conversationId);
+  return servedOutcome(await deliver(deps, message, input.conversationId));
 }
+
+/**
+ * `deliver` rend le message, ou `null` quand la DIFFUSION n'a pas abouti — et
+ * ce `null`-là n'est ni l'un ni l'autre des deux cas ci-dessus : la ligne
+ * existe. Elle est donc classée `sealed` plutôt que `not-persisted`, parce que
+ * le seul arbitrage qui dépend de la distinction est « rien n'a été écrit », et
+ * qu'il serait FAUX ici. (Mesuré : `deliver` ne rend `null` qu'avec une ligne
+ * dont l'identifiant est illisible — un cas qui n'arrive pas sur un `create`
+ * réussi, et dont la lecture sûre est « ne rien rendre ».)
+ */
+const servedOutcome = (message: unknown): SystemNoticeOutcome =>
+  message === null || message === undefined ? { kind: 'sealed' } : { kind: 'written', message };
 
 function messageId(message: unknown): string | null {
   if (typeof message !== 'object' || message === null || !('id' in message)) return null;
