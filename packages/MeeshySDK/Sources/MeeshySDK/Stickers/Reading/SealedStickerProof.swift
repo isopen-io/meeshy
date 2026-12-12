@@ -36,7 +36,7 @@ public struct SealedSticker: Hashable, Sendable {
     }
 }
 
-/// **La preuve d'un sticker scellé (décision #23141 § 6, amendée le 2026-12-11, #23431).** Dans une conversation
+/// **La preuve d'un sticker scellé (décision #23141 § 6 amendée, #23431).** Dans une conversation
 /// chiffrée, la passerelle ne voit pas la référence et ne peut donc pas la prouver : le DESTINATAIRE la prouve,
 /// contre le manifeste de la version citée, et contre l'empreinte que l'expéditeur a scellée avec elle — l'ancre
 /// contre un serveur compromis qui servirait un autre manifeste sous la même paire `(pack, rev)`.

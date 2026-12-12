@@ -76,7 +76,6 @@ struct EndToEndSendSealer {
     func sealRefusal(for outgoing: OutgoingMessage) -> EndToEndSendRefusal? {
         if servedWithoutEndToEnd { return .servedWithoutEndToEnd }
         if let refusal = EndToEndSendGate.refusal(for: outgoing, isDirect: isDirect, peerUserId: peerUserId) { return refusal }
-        // Second verrou du sticker scellé (#23431) : la loi du contenu chiffré le garderait-elle tel quel ?
         if let ref = outgoing.sticker?.ref, !E2EEContent.isSealable(ref, revision: outgoing.stickerRevision) {
             return .contentUnsealable
         }

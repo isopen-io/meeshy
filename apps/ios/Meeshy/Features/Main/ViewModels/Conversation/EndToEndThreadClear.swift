@@ -78,10 +78,10 @@ final class EndToEndThreadClear {
     /// clair recevable dit POURQUOI (IOS-04, #18947) — en attente, en attente
     /// d'approbation, à mettre à jour, illisible, écrite avant cet appareil —,
     /// jamais le texte que le serveur y a écrit (audit #12916) ni le littéral
-    /// `[Encrypted]` qui confondait tout ; rien ne change pour un message en clair.
+    /// `[Encrypted]` qui confondait tout ; rien ne change pour un message en clair. Le sticker d'une telle
+    /// ligne ne vient que de son contenu scellé, PROUVÉ (#23431) : celui que le serveur y aurait posé tombe.
     func apply(to message: inout MeeshyMessage, conversationId: String) {
         guard EndToEndThreadPlaintexts.awaitsPlaintext(message) else { return }
-        // Le sticker d'un message chiffré ne vient que de son contenu scellé, prouvé (#23431).
         message.sticker = nil
         switch adopted[message.id] {
         case .beforeThisDevice?:
