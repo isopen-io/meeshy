@@ -29,8 +29,12 @@ final class EndToEndThreadClear {
     @Published private(set) var adopted: [String: EndToEndThreadEntry] = [:]
     /// Le verdict de la couche appareil des messages hybrides (#14369), lu au même coffre.
     let hybrid = HybridThreadIntegrity()
+    /// La preuve des stickers scellés (#23431), jugés contre le manifeste de leur version.
+    let stickers: SealedStickerProofs
 
-    init() {}
+    init(stickers: SealedStickerProofs = SealedStickerProofs()) {
+        self.stickers = stickers
+    }
 
     // Isolé au MainActor : une deinit isolée tue xctest au démontage hors
     // d'une tâche (iOS 18.4+/26, Swift #85663).
@@ -40,7 +44,8 @@ final class EndToEndThreadClear {
     /// Lit puis pose le clair de tout message scellé du lot, et le retient.
     func resolve(_ messages: inout [MeeshyMessage], from endToEnd: any EndToEndMessagingProviding, conversationId: String, account: String) async {
         await hybrid.resolve(messages, from: endToEnd, conversationId: conversationId, account: account)
-        let found = await EndToEndThreadPlaintexts.resolve(&messages, from: endToEnd, conversationId: conversationId, account: account)
+        let found = await EndToEndThreadPlaintexts.resolve(&messages, from: endToEnd, conversationId: conversationId, account: account,
+                                                           stickers: stickers)
         let older = await predating(messages, found: found, from: endToEnd, account: account)
         let known = found.mapValues(EndToEndThreadEntry.vault).merging(older) { vault, _ in vault }
         guard known.contains(where: { adopted[$0.key] != $0.value }) else { return }
@@ -76,15 +81,19 @@ final class EndToEndThreadClear {
     /// `[Encrypted]` qui confondait tout ; rien ne change pour un message en clair.
     func apply(to message: inout MeeshyMessage, conversationId: String) {
         guard EndToEndThreadPlaintexts.awaitsPlaintext(message) else { return }
+        // Le sticker d'un message chiffré ne vient que de son contenu scellé, prouvé (#23431).
+        message.sticker = nil
         switch adopted[message.id] {
         case .beforeThisDevice?:
             message.content = EndToEndWithheldNotice.beforeThisDevice.text
         case .vault(let entry)?:
-            guard let readable = EndToEndThreadPlaintexts.adoption(of: entry, by: message, conversationId: conversationId) else {
+            guard let readable = EndToEndThreadPlaintexts.adoption(of: entry, by: message, conversationId: conversationId,
+                                                                    stickers: stickers.known) else {
                 message.content = EndToEndWithheldNotice.of(message, entry: entry).text
                 return
             }
             message = readable
+            stickers.annotate(&message, entry: entry)
         case nil:
             message.content = EndToEndWithheldNotice.of(message, entry: nil).text
         }
