@@ -48,6 +48,21 @@ import { LensRow } from './lens-row';
  * Le témoin DÉCLARE son lecteur par `viewerId` ; le composant ne l'écoute pas
  * pour ces deux verdicts. **La matrice servie à un témoin est un FAIT du
  * témoin** (leçon du cycle 247) : elle se pose, elle ne s'hérite pas.
+ *
+ * ET ELLE SE REND (#23493). Le premier jet posait la session dans le CORPS du
+ * témoin et ne restaurait RIEN : le magasin restait authentifié sur `u-moi`
+ * pour **tous les fichiers suivants du processus**. Or `appQueryClient`
+ * S'ABONNE à `sessionStore` et vide TOUT le cache à chaque changement
+ * d'identité (`lib/api/query-client.ts`, `client.clear()`) — mesuré :
+ * `starred-messages.test.tsx` (« CACHE D'ABORD ») ensemençait son cache puis
+ * rendait un squelette, et il était VERT sur les deux runs précédents.
+ * L'écriture vit donc au BORD du fichier et se rend dans `afterAll`.
+ *
+ * **CE QUE CE TÉMOIN NE FERME PAS** : les deux transitions d'identité qu'il
+ * provoque (pose et restitution) vident le cache partagé. Un fichier qui
+ * ensemence `appQueryClient` et CHEVAUCHE celui-ci reste exposé — le
+ * chevauchement existe (#21431). Fermer la classe demande un cliquet, pas un
+ * épinglage de plus : c'est #23488.
  */
 
 const conversation = {
@@ -82,14 +97,20 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 let container: HTMLDivElement;
 let root: Root;
 
+/** L'état du magasin AVANT ce fichier, pour le rendre tel qu'il a été trouvé. */
+let sessionAvant: ReturnType<typeof sessionStore.getState>['session'];
+
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/chats' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  sessionAvant = sessionStore.getState().session;
+  sessionStore.setState({ session: LECTEUR } as Parameters<typeof sessionStore.setState>[0]);
 });
 afterAll(async () => {
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
+  sessionStore.setState({ session: sessionAvant } as Parameters<typeof sessionStore.setState>[0]);
   await releaseHappyDomIfRegistered();
 });
 afterEach(() => {
@@ -102,7 +123,6 @@ describe('LensRow — « Supprimer » demande la suppression de la ligne', () =>
   test('le menu offre « Supprimer » et son choix pose la demande, sans action de drapeau', () => {
     const flagActions: string[] = [];
     document.documentElement.lang = LANGUE;
-    sessionStore.setState({ session: LECTEUR } as Parameters<typeof sessionStore.setState>[0]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
