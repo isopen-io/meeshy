@@ -1,7 +1,7 @@
 # Cycle 249 — `dev` était rouge sur deux causes, et aucune n'était dans le produit (#23474, #23475)
 
 **Date** : 2026-12-12 · **Branche** : `claude/exciting-planck-vlzxx9` · **PR** : #23476 ·
-**`dev` contenue** : `6e4c08260` · **Issues** : #23474, #23475 (livrées), #23477 (ouverte) ·
+**`dev` contenue** : `4c214fa71` · **Issues** : #23474, #23475 (livrées), #23477 (ouverte) ·
 **Milestone** : #282 · **Instruit par** : cycle 247 (deux témoins instables rendaient `dev`
 rouge), cycle 248 (une loi interrogée après le geste qui la détruit), leçon 261
 (l'énumération et sa seconde affirmation), #21126 (la boucle de reprise d'apt), #21431
