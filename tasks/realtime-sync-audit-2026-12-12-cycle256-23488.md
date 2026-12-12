@@ -138,7 +138,7 @@ cycle 255, et elle ne se mesure pas sur les fichiers touchés mais sur la suite 
 | passe | fichiers | témoins | verdict |
 |---|---|---|---|
 | après les 36 réparations | 3 209 | 40 538 | **40 536 pass, 2 fail** |
-| sur l'arbre FUSIONNÉ avec `dev` (6e76a975) | — | — | *renseigné au commentaire de livraison* |
+| sur l'arbre FUSIONNÉ avec `dev` (6e76a975) | **3 210** | **40 548** | **40 548 pass, 0 fail** (618 s) |
 
 La seconde passe a été relancée une fois : `dev` a avancé de sept commits
 (#23368, « Notifications de ses nouveautés » sur la fiche d'une personne) **pendant** la
@@ -147,6 +147,35 @@ première, et ce lot touche `apps/web/src/routes` — là où vivent certains de
 fusionnera (§ « Local Test Parity », les deux sens du tableau des artefacts périmés). La
 fusion est sans conflit, et **le cliquet est vert sur l'arbre fusionné** : le fichier de
 témoins neuf de #23368 ne laisse écrit aucun singleton.
+
+`dev` a avancé une TROISIÈME fois pendant cette seconde passe, vers `0780e98f`
+(#22351, retrait nommé d'un membre de communauté). **Ce lot est Android seul** — mesuré :
+il ne touche que `apps/android/**` et `tasks/`, et aucun témoin du web ne lit un fichier
+d'`apps/android` (le seul des cinq fichiers du web qui NOMME ce chemin le fait dans un
+doc-comment). La passe de 40 548 témoins reste donc représentative, et seuls les gardes
+rapides ont été rejoués sur l'arbre final : le cliquet (vert, 19 invariants),
+`check-android-manifest.mjs` — celui que le lot de `dev` pouvait périmer — et la parité
+CI/composite. **Dire sur quoi un chiffre a été mesuré fait partie du chiffre**
+(§ cliquet des schémas de réponse) : courir après une branche qui avance toutes les
+quelques minutes est impossible, alors que nommer ce que la dernière fusion ne pouvait pas
+invalider est vérifiable.
+
+## Ce que ce cycle a trouvé EN PLUS, sans le chercher
+
+Le premier verdict COMPLET rendu sur `dev` depuis 90 minutes (run 48937323880, sha
+`e616a94b`) est rouge pour une cause **extérieure au dépôt**, et son compte est pire que
+son rouge : `npx playwright install --with-deps chromium` lance `apt-get update`, que le
+403 de `packages.microsoft.com` fait sortir non nul, donc Chromium n'est **jamais**
+téléchargé. Sur les **75** gardes navigateur de la tranche : 16 rouges, 59 sautées,
+**0 invariant mesuré**.
+
+L'hypothèse d'une version de Playwright désaccordée a été TESTÉE et écartée —
+`@playwright/test` épinglé à `1.65.1` (#19480), `npx playwright --version` résout bien le
+paquet local, et `playwright-core@1.65.1/browsers.json` attend précisément la révision
+`1255` que la trace réclame. Rien n'est désaccordé ; c'est l'étape apt qui tombe. La même
+classe avait tué `gateway · tranche 3/3` au cycle 255 (« mort à l'étape apt, 0 témoin
+joué »), donc ce n'est pas propre à ce job. Issue **#23498**, avec la mesure, les deux
+formes de correctif et l'interdit de conclure sur une fréquence de deux runs.
 
 **Aucun voisin cassé par les 36 réparations.** Les deux rouges étaient tous les deux à
 moi, et tous les deux instructifs :
