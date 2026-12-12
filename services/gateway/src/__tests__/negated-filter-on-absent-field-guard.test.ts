@@ -13,9 +13,13 @@
  * Deux règles, lues dans le source (commentaires retirés) et dans le schéma :
  *
  * 1. Une LISTE lue sous `NOT` (`has`, `hasSome`, `hasEvery`, `equals`,
- *    `isEmpty`) naît vide : chaque déclaration du champ porte `@default([])`.
- *    `isSet` n'existe pas sur une liste scalaire — le défaut, et la migration
- *    qui le pose sur l'existant, sont le seul remède typé.
+ *    `isEmpty`) porte `@default([])`, **ou** figure dans `LISTES_JUSTIFIEES`
+ *    avec sa raison. `isSet` n'existe pas sur une liste scalaire — le défaut,
+ *    et la migration qui le pose sur l'existant, sont le seul remède typé.
+ *    ⚠️ `@default([])` ne prouve que les lignes NEUVES : il ne pose rien sur
+ *    celles qui précèdent le champ (796 des 1 214 `CallSession` sans
+ *    `invitedUserIds`, #22268). Cette absolution est donc une prémisse mesurée
+ *    fausse, et sa réforme est **#23627**.
  * 2. Un scalaire OPTIONNEL lu sous `NOT` dit l'absence à part, dans le même
  *    fichier : `{ champ: { isSet: false } }`. Sinon le site figure ci-dessous,
  *    avec sa raison.
@@ -49,6 +53,25 @@ const SITES_JUSTIFIES: Readonly<Record<string, string>> = {
     'PostEngagement.sessionId est requis (@unique) ; seul E2EERevokedIdentity.sessionId (#13013) est optionnel.',
   'services/posts/viewerEngagement.ts#parentId':
     "Écarter l'absence est VOULU : on compte les RÉPONSES, qui portent un parentId présent ET non nul — `isSet: true` le dit dans le même filtre.",
+};
+
+/**
+ * LES NÉGATIONS DE LISTE DONT L'EXCLUSION DE L'ABSENCE EST **VOULUE** (#23626).
+ *
+ * La règle 1 ci-dessus absout une négation de liste dès que le champ porte
+ * `@default([])`. Cette absolution est une PRÉMISSE, et la production l'a
+ * mesurée fausse : `@default([])` pose la liste vide sur les lignes NEUVES, et
+ * rien sur celles qui PRÉCÈDENT le champ — 796 des 1 214 `CallSession` n'ont
+ * pas `invitedUserIds` malgré son défaut (#22268). La réforme de cette règle
+ * est **#23627** ; cet inventaire est la moitié qu'un site peut tenir
+ * aujourd'hui : dire sa raison plutôt que l'emprunter au schéma.
+ *
+ * Un site n'y entre que si l'exclusion de l'absence est le verdict JUSTE, et
+ * la raison doit le dire en nommant ce que l'absence signifie.
+ */
+const LISTES_JUSTIFIEES: Readonly<Record<string, string>> = {
+  'services/game/SignupActiveDays.ts#signupActiveDays':
+    "La purge vide les jours d'activité des comptes de plus de quatorze semaines : une liste ABSENTE est « rien de gardé » (le schéma l'écrit — « compte inscrit avant la mesure »), donc rien à vider, et l'écarter est le verdict juste. La forme positive `isEmpty: false` est INTERDITE ici — elle devient un `$size` que MongoDB refuse sur la population même que ce filtre vise, et le nettoyage journalier levait chaque nuit (#23626, jumelle de #22268).",
 };
 
 type Declaration = { readonly kind: 'list' | 'optional' | 'required'; readonly attributes: string };
@@ -90,6 +113,7 @@ describe('aucune négation n’écarte en silence un document sans le champ (#83
           (declarations.get(field) ?? []).some((d) => d.kind === 'list' && !d.attributes.includes('@default([])'))
         )
         .map((field) => `${file}#${field}`)
+        .filter((site) => !(site in LISTES_JUSTIFIEES))
     );
     expect(offenders).toEqual([]);
   });
@@ -104,6 +128,15 @@ describe('aucune négation n’écarte en silence un document sans le champ (#83
         .filter((site) => !(site in SITES_JUSTIFIES))
     );
     expect([...new Set(offenders)]).toEqual([]);
+  });
+
+  it('chaque liste justifiée existe encore — une entrée sans site est une dette soldée à retirer', () => {
+    const live = new Set(
+      productionSources().flatMap(({ file, source }) =>
+        [...source.matchAll(LIST_NEGATION)].map((match) => `${file}#${match[1]}`)
+      )
+    );
+    expect(Object.keys(LISTES_JUSTIFIEES).filter((site) => !live.has(site))).toEqual([]);
   });
 
   it('chaque site justifié existe encore — une entrée sans site est une dette soldée à retirer', () => {
