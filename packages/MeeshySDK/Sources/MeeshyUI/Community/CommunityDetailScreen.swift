@@ -13,6 +13,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     public var onOpenMembers: ((String) -> Void)? = nil
     public var onInvite: ((String) -> Void)? = nil
     public var onDismiss: (() -> Void)? = nil
+    /// « Signaler la communauté » (#21974) : l'hôte présente la feuille des motifs.
+    public var onReport: (() -> Void)? = nil
 
     private let settingsSheet: (MeeshyCommunity, CommunitySettingsActions) -> Settings
     private let addChannelSheet: (@escaping () -> Void) -> AddChannel
@@ -34,6 +36,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 onOpenMembers: ((String) -> Void)? = nil,
                 onInvite: ((String) -> Void)? = nil,
                 onDismiss: (() -> Void)? = nil,
+                onReport: (() -> Void)? = nil,
                 @ViewBuilder settingsSheet: @escaping (MeeshyCommunity, CommunitySettingsActions) -> Settings,
                 @ViewBuilder addChannelSheet: @escaping (@escaping () -> Void) -> AddChannel,
                 @ViewBuilder postsTab: @escaping () -> PostsTab) {
@@ -43,6 +46,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         self.onOpenMembers = onOpenMembers
         self.onInvite = onInvite
         self.onDismiss = onDismiss
+        self.onReport = onReport
         self.settingsSheet = settingsSheet
         self.addChannelSheet = addChannelSheet
         self.postsTab = postsTab
@@ -195,22 +199,10 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
 
             Spacer()
 
-            if viewModel.isAdmin {
+            if !menuEntries.isEmpty {
                 Menu {
-                    if viewModel.isCreator {
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Label(String(localized: "community.detail.menu.settings", defaultValue: "Réglages", bundle: .module), systemImage: "gearshape.fill")
-                        }
-                    }
-
-                    if !viewModel.isCreator {
-                        Button(role: .destructive) {
-                            showLeaveConfirm = true
-                        } label: {
-                            Label(String(localized: "community.detail.menu.leave", defaultValue: "Quitter", bundle: .module), systemImage: "rectangle.portrait.and.arrow.right")
-                        }
+                    ForEach(menuEntries, id: \.self) { entry in
+                        menuButton(entry)
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -221,24 +213,46 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                         .clipShape(Circle())
                         .meeshyTapTarget()
                 }
-            } else {
-                Button {
-                    HapticFeedback.light()
-                    // Reagir a la communaute
-                } label: {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                        .background(Color.black.opacity(0.35))
-                        .clipShape(Circle())
-                        .meeshyTapTarget()
-                }
-                .accessibilityLabel(String(localized: "community.react.a11y", bundle: .module))
+                .accessibilityLabel(String(localized: "community.menu.more", defaultValue: "Plus", bundle: .module))
             }
         }
         .padding(.horizontal, MeeshySpacing.lg - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
         .padding(.top, MeeshySpacing.xs - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
+    }
+
+    /// Ce que le menu « … » offre à ce lecteur (#21974) : Réglages au créateur,
+    /// Quitter à un membre qui ne l'a pas créée, Signaler à tout lecteur sauf le créateur.
+    private var menuEntries: [CommunityDetailMenuEntry] {
+        CommunityDetailMenuEntry.entries(
+            isCreator: viewModel.isCreator,
+            isMember: viewModel.isMember,
+            mayReport: viewModel.mayReport && onReport != nil
+        )
+    }
+
+    @ViewBuilder
+    private func menuButton(_ entry: CommunityDetailMenuEntry) -> some View {
+        switch entry {
+        case .settings:
+            Button {
+                showSettings = true
+            } label: {
+                Label(String(localized: "community.detail.menu.settings", defaultValue: "Réglages", bundle: .module), systemImage: "gearshape.fill")
+            }
+        case .leave:
+            Button(role: .destructive) {
+                showLeaveConfirm = true
+            } label: {
+                Label(String(localized: "community.detail.menu.leave", defaultValue: "Quitter", bundle: .module), systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        case .report:
+            Button(role: .destructive) {
+                HapticFeedback.light()
+                onReport?()
+            } label: {
+                Label(String(localized: "community.report.menu", defaultValue: "Signaler la communauté", bundle: .module), systemImage: "flag")
+            }
+        }
     }
 
     // MARK: - Header (bannière + avatar + infos)

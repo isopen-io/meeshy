@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="community_report_menu">Report community</string>
-    <string name="community_report_title">Why are you reporting this community?</string>
-    <string name="community_report_not_found">This community can no longer be found.</string>
-</resources>

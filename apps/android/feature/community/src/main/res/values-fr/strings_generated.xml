@@ -62,7 +62,9 @@
     <string name="community_privacy_private">Privée</string>
     <string name="community_privacy_public">Publique</string>
     <string name="community_report_error">Impossible d\'envoyer le signalement</string>
+    <string name="community_report_menu">Signaler la communauté</string>
     <string name="community_report_nav_title">Signaler</string>
+    <string name="community_report_not_found">Cette communauté est introuvable.</string>
     <string name="community_report_reason_harassment">Harcèlement</string>
     <string name="community_report_reason_impersonation">Usurpation d\'identité</string>
     <string name="community_report_reason_inappropriate">Contenu inapproprié</string>
@@ -70,6 +72,7 @@
     <string name="community_report_reason_spam">Spam</string>
     <string name="community_report_send">Envoyer</string>
     <string name="community_report_success">Signalement envoyé</string>
+    <string name="community_report_title">Pourquoi signalez-vous cette communauté ?</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Créateur</string>
     <string name="community_role_moderator">Modérateur</string>

@@ -34,14 +34,31 @@ public protocol CommunityDetailModeling: ObservableObject {
     /// Le lecteur arrive par le lien de la communauté et un intendant l'a mis
     /// en pause (#20332) : l'écran le dit avant le geste.
     var linkArrivalPaused: Bool { get }
+    /// « Signaler la communauté » s'offre à ce lecteur (#21974).
+    var mayReport: Bool { get }
 
     func load() async
     func joinCommunity() async
     func leaveCommunity() async
 }
 
+/// Les entrées du menu « … » du détail d'une communauté (#21974), dans leur ordre.
+public nonisolated enum CommunityDetailMenuEntry: Hashable, Sendable {
+    case settings
+    case leave
+    case report
+
+    public nonisolated static func entries(isCreator: Bool, isMember: Bool, mayReport: Bool) -> [CommunityDetailMenuEntry] {
+        let settings: [CommunityDetailMenuEntry] = isCreator ? [.settings] : []
+        let leave: [CommunityDetailMenuEntry] = isMember && !isCreator ? [.leave] : []
+        let report: [CommunityDetailMenuEntry] = mayReport && !isCreator ? [.report] : []
+        return settings + leave + report
+    }
+}
+
 extension CommunityDetailModeling {
     public var linkArrivalPaused: Bool { false }
+    public var mayReport: Bool { false }
 }
 
 @MainActor

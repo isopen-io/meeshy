@@ -31,12 +31,16 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     /// Un intendant a mis en pause les arrivées par le lien (#19661) — servi
     /// par le détail, ou appris d'un refus `COMMUNITY_LINK_PAUSED`.
     @Published private(set) var joinLinkPaused = false
+    /// Un signalement part (#21974) : un second toucher ne double rien.
+    @Published private(set) var isReporting = false
 
     let communityId: String
     /// Le lecteur est arrivé par l'adresse partagée (`?via=link`, #20332) :
     /// rejoindre compte l'entrée comme venue du lien.
     let arrivesThroughLink: Bool
     private let service: CommunityServiceProviding
+    /// Le signalement (#21974), remis par l'hôte : sans lui, rien ne s'offre.
+    private let reports: ReportServiceProviding?
     private let currentUserId: @MainActor () -> String
     private let postsCache: @MainActor () async -> CommunityPostsCache?
     private let myCommunities: MyCommunitiesWrites
@@ -60,6 +64,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         communityId: String,
         arrivesThroughLink: Bool = false,
         service: CommunityServiceProviding = CommunityService.shared,
+        reports: ReportServiceProviding? = nil,
         currentUserId: @escaping @MainActor () -> String = { AuthManager.shared.currentUser?.id ?? "" },
         postsCache: @escaping @MainActor () async -> CommunityPostsCache? = { nil },
         communityUpdates: AnyPublisher<CommunityUpdatedEvent, Never> = CommunityUpdateChannel.live,
@@ -72,6 +77,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         self.communityId = communityId
         self.arrivesThroughLink = arrivesThroughLink
         self.service = service
+        self.reports = reports
         self.currentUserId = currentUserId
         self.postsCache = postsCache
         self.myCommunities = myCommunities
@@ -266,6 +272,26 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         }
     }
 
+    /// Signaler la communauté (#21974) : tout lecteur sauf son créateur, la règle
+    /// de la passerelle (#21973). Sans fiche lue, rien ne s'offre.
+    var mayReport: Bool {
+        reports != nil && community != nil && !isCreator
+    }
+
+    /// Le motif et le mot partent tels quels ; un 404 se lit « introuvable »
+    /// sans dire pourquoi, tout autre échec rend la main pour renvoyer.
+    func report(type: String, reason: String?) async -> CommunityReportOutcome {
+        guard mayReport, !isReporting, let reports else { return .ignored }
+        isReporting = true
+        defer { isReporting = false }
+        do {
+            try await reports.reportCommunity(communityId: communityId, reportType: type, reason: reason)
+            return .sent
+        } catch {
+            return ContentFetchFailure.classify(error) == .notFound ? .unreachable : .failed
+        }
+    }
+
     /// #19311 — « mes communautés » est celle du compte qui a fait le geste :
     /// un compte changé pendant l'aller-retour ne reçoit pas la communauté de
     /// l'autre (le magasin partagé est celui du compte CONNECTÉ à l'écriture).
@@ -280,4 +306,14 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     private func forgetCachedPosts() async {
         await postsCache()?.invalidate(for: CommunityPostsViewModel.cacheKey(communityId: communityId))
     }
+}
+
+/// Ce qu'un signalement de communauté a donné (#21974).
+nonisolated enum CommunityReportOutcome: Equatable, Sendable {
+    case sent
+    /// La passerelle ne la trouve pas pour ce lecteur (404) : on ne dit pas pourquoi.
+    case unreachable
+    case failed
+    /// Rien n'est parti : le créateur, ou un envoi déjà en cours.
+    case ignored
 }
