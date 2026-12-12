@@ -81,6 +81,7 @@ internal fun rememberCommentMenuEntries(
         deletable = true,
         removable = host?.onRequestRemove != null,
         commentsClosed = host?.commentsClosed == true,
+        carriesStickerReference = comment.carriesStickerReference,
     ).filter { it != CommentMenuAction.REPORT || host?.onRequestReport != null }
     val labels = CommentMenuLabels(
         copy = stringResource(R.string.post_comments_copy_text),

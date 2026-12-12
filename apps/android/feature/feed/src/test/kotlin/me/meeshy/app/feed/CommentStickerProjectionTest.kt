@@ -52,4 +52,12 @@ class CommentStickerProjectionTest {
         assertThat(row.sticker).isNull()
         assertThat(row.media.map { it.id }).containsExactly("m1", "m2").inOrder()
     }
+
+    @Test
+    fun `une ligne dit si son sticker voyage par reference, ce que le menu lit pour retirer Modifier`() {
+        val byRef = ApiPostComment(id = "c1", content = "", sticker = MessageSticker(emoji = "🔥", ref = kotlinx.serialization.json.buildJsonObject { put("kind", kotlinx.serialization.json.JsonPrimitive("emoji")) }))
+
+        assertThat(build(byRef).carriesStickerReference).isTrue()
+        assertThat(build(ApiPostComment(id = "c2", content = "", sticker = MessageSticker(emoji = "🔥"))).carriesStickerReference).isFalse()
+    }
 }
