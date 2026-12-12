@@ -11,7 +11,7 @@ describe('une heure écrite en toutes lettres ou dans une phrase se relit en gab
   test('les mots du dessin deviennent les jetons de l’heure du titre', () => {
     expect(templates('Heure · mots · 18:45', 'Dix-neuf', 'heures', 'moins le quart')).toEqual(['{Heure}', '{heures}', '{minutes}']);
     expect(templates('Heure · mots · 07:15', 'Sept heures', 'et quart')).toEqual(['{Heure} {heures}', '{minutes}']);
-    expect(templates('Heure · mots · 00:00', 'Minuit', 'pile')).toEqual(['{Heure}', '{minutes}']);
+    expect(templates('Heure · mots · 00:00', 'Minuit', 'pile')).toEqual(['{Heure} {heures}', '{minutes}']);
   });
 
   test('une phrase garde ses mots ; ses chiffres deviennent l’heure et les minutes', () => {
@@ -32,6 +32,13 @@ describe('une heure écrite en toutes lettres ou dans une phrase se relit en gab
       catalogueInstantLineText({ slot: 'ligne.1', up: false, part: null, text: '', form: choice?.form } as unknown as CatalogueInstantLine, { 'ligne.1': '21:30' }),
     );
     expect(written).toEqual(['Vingt et une heures', 'et demie']);
+  });
+
+  test('une heure en lettres dessinée sans « heures » le reçoit : « Minuit » saisi à 19:53 dit « Dix-neuf heures »', () => {
+    const [heure] = formsOf('Heure · mots · 00:00', lines('Minuit', 'pile'));
+    const write = (value: string) =>
+      catalogueInstantLineText({ slot: 'ligne.1', up: false, part: null, text: '', form: heure?.form } as unknown as CatalogueInstantLine, { 'ligne.1': value });
+    expect([write('19:53'), write('01:21'), write('12:00')]).toEqual(['Dix-neuf heures', 'Une heure', 'Midi']);
   });
 
   test('les chiffres d’un cadran ne sont pas une forme : il manque les minutes', () => {

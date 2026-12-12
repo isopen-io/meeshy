@@ -49,6 +49,14 @@ function templateOf(text: string, tokens: Readonly<Record<string, string>>): { r
   );
 }
 
+/**
+ * « Minuit » n'a pas de mot « heures » à côté de lui ; « Dix-neuf » en a
+ * besoin. Une heure en lettres dessinée sans ce mot le reçoit donc à sa
+ * suite : il s'efface à midi et à minuit, et s'écrit partout ailleurs.
+ */
+const withHeures = <T extends { readonly template: string; readonly names: readonly string[] }>(shape: T): T =>
+  shape.names.includes('heure') ? { ...shape, template: shape.template.replace(/\{(Heure|heure)\}/u, '{$1} {heures}'), names: [...shape.names, 'heures'] } : shape;
+
 /** Les lignes d'un dessin d'heure qui écrivent l'heure de son titre dans une forme ; vide sinon. */
 export function formsOf(title: string, lines: readonly FormLine[]): readonly FormChoice[] {
   const written = TIME_IN_TITLE.exec(title)?.[1];
@@ -56,7 +64,8 @@ export function formsOf(title: string, lines: readonly FormLine[]): readonly For
   if (written === undefined || time === null) return [];
   const value = `${String(time.hours).padStart(2, '0')}:${String(time.minutes).padStart(2, '0')}`;
   const tokens = catalogueInstantTimeTokens(time);
-  const shaped = lines.map((line) => ({ line, ...templateOf(line.text, tokens) })).filter((shape) => shape.names.length > 0);
+  const found = lines.map((line) => ({ line, ...templateOf(line.text, tokens) })).filter((shape) => shape.names.length > 0);
+  const shaped = found.some((shape) => shape.names.includes('heures')) ? found : found.map(withHeures);
   const names = shaped.flatMap((shape) => shape.names);
   const says = (wanted: readonly string[]): boolean => wanted.some((name) => names.includes(name));
   const replays = shaped.every((shape) =>
