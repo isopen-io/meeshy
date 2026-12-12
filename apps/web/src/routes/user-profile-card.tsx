@@ -14,6 +14,7 @@ import { copyPlainText } from '@/lib/view/copy-text';
 import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { preloadable } from '@/lib/view/preloadable';
 import type { LinksCodeSheet } from '@/routes/links-code-sheet';
+import { ProfileNewsNotifyRow, type ProfileNewsNotifyProps } from '@/routes/user-profile-news-notify';
 
 const CODE_SHEET = preloadable<ComponentProps<typeof LinksCodeSheet>>(() => import('@/routes/links-code-sheet').then((module) => ({ default: module.LinksCodeSheet })));
 
@@ -68,6 +69,7 @@ export function ProfileCardSection({
   onCopied,
   own = false,
   prepareCode = prepareCodeSheet,
+  newsNotify,
 }: {
   readonly language: InterfaceLanguage;
   readonly username: string;
@@ -76,6 +78,8 @@ export function ProfileCardSection({
   readonly onCopied: (message: string, tone: 'neutral' | 'error') => void;
   readonly own?: boolean;
   readonly prepareCode?: (language: InterfaceLanguage) => Promise<unknown>;
+  /** « Notifications de ses nouveautés » (#23368) : sur la fiche d'un autre, connecté, après « Son QR » comme iOS. */
+  readonly newsNotify?: Pick<ProfileNewsNotifyProps, 'userId' | 'deps'> | undefined;
 }) {
   const [showsCode, setShowsCode] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -126,6 +130,9 @@ export function ProfileCardSection({
       <MeeshySectionHeader title={translate(language, wording.card)} level={2} />
       <MeeshyGlass tone="theme" className="grid overflow-hidden rounded-card">
         {rows.map(rowOf)}
+        {own || newsNotify === undefined ? null : (
+          <ProfileNewsNotifyRow language={language} userId={newsNotify.userId} showsDivider onNotice={(message) => onCopied(message, 'error')} {...(newsNotify.deps === undefined ? {} : { deps: newsNotify.deps })} />
+        )}
       </MeeshyGlass>
       {showsCode ? <CODE_SHEET.Component language={language} url={url} onClose={() => setShowsCode(false)} /> : null}
     </section>

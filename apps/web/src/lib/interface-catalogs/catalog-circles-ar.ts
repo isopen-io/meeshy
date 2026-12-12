@@ -57,6 +57,8 @@ const ar = {
   'circles.sheet.settings.title': 'إعدادات هذا الشخص',
   'circles.sheet.settings.unavailable': 'تصل هذه الإعدادات مع المرحلة القادمة من Meeshy. وهي معطّلة حاليًا.',
   'circles.settings.listening': 'ما أستمع إليه',
+  'circles.settings.newsNotify': 'إشعارات بجديده',
+  'circles.settings.newsNotify.failed': 'تعذّر حفظ الإعداد',
   'circles.settings.talkie': 'جهاز اللاسلكي',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'الموقع المباشر',

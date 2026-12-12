@@ -59,6 +59,8 @@ const fr = {
   'circles.sheet.settings.title': 'Réglages pour cette personne',
   'circles.sheet.settings.unavailable': 'Ces réglages arrivent avec la prochaine étape de Meeshy. Ils sont désactivés pour l’instant.',
   'circles.settings.listening': 'Ce que j’écoute',
+  'circles.settings.newsNotify': 'Notifications de ses nouveautés',
+  'circles.settings.newsNotify.failed': 'Le réglage n’a pas pu être enregistré',
   'circles.settings.talkie': 'Talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Position en direct',
