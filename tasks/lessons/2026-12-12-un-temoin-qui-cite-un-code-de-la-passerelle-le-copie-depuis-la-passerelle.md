@@ -61,3 +61,25 @@ clore la vérification.
 > CHAQUE mutation qu'il prétend attraper.** Un garde de forme ne garde que les formes
 > qu'il connaît (cycle 256, #23474) ; le seul instrument qui dit lesquelles sont
 > couvertes est une mutation par forme.
+
+
+### Corollaire mesuré trois lots plus tard (#23524) : un tenant-lieu finit par DÉFINIR la classe qu'il illustre
+
+Deux témoins employaient `RATE_LIMIT_EXCEEDED` comme **exemple** de « refus sans preuve ».
+Ce code n'en est pas un : la passerelle l'oppose à la PORTE, et **aucun `throw` du dépôt ne
+le porte** — il ne peut donc atteindre aucun `catch`, seule voie par laquelle un code
+serait servi après l'écriture. Il prouve l'absence de ligne.
+
+Mais tant que deux témoins l'affirmaient « sans preuve », le faire entrer dans le jeu de
+preuve les faisait tomber — et un lot entier a cité cette chute comme une raison de ne pas
+l'instruire. **L'exemple avait cessé d'illustrer la classe pour la définir.**
+
+> Devant un témoin qui gèle un comportement, demander : *ce code est-il là parce qu'une
+> décision l'a choisi, ou parce qu'il était à portée de main quand on a écrit le témoin ?*
+> La réponse ne se lit pas dans le témoin ; elle se mesure chez l'émetteur — ici, en
+> comptant les `throw` qui portent le code (zéro pour trois d'entre eux).
+
+Et le correctif n'est pas de supprimer le témoin : c'est de lui rendre un code qui porte
+VRAIMENT sa classe, puis de lui donner un jumeau qui atteste le comportement neuf. La
+propriété gardée (*un départ dû part une fois, au dernier accusé*) ne doit pas perdre son
+témoin au passage.

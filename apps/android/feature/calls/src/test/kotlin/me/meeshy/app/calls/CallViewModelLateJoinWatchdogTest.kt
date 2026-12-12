@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.call.CallCue
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallInitiateAck
 import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallQualitySample
@@ -98,7 +99,10 @@ class CallViewModelLateJoinWatchdogTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm() = CallViewModel(
+    private fun vm(
+        endReconciler: CallEndReconciler = CallEndReconciler(signalManager),
+        ringGuard: CallRingGuarding = CallRingGuarding.Inert,
+    ) = CallViewModel(
         signalManager, coordinator, sessionRepository,
         object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
         tones,
@@ -128,8 +132,9 @@ class CallViewModelLateJoinWatchdogTest {
         recordingCallPreview(),
         silentTurnCredentials(signalManager),
         testGroupTitleWording,
-        CallEndReconciler(signalManager),
+        endReconciler,
         CallTeardownController(emptySet()),
+        ringGuard = ringGuard,
     )
 
     private val joined = CallJoinResult.Success(turn)
@@ -210,7 +215,7 @@ class CallViewModelLateJoinWatchdogTest {
     }
 
     @Test
-    fun `declining after answering ends the screen and owes the rejection once after the ACK`() {
+    fun `before the call connects a refusal stays a refusal - declining after answering owes the rejection once after the ACK`() {
         val vm = answered()
 
         vm.decline()
@@ -222,6 +227,94 @@ class CallViewModelLateJoinWatchdogTest {
 
         endSentOnce(reason = "rejected")
         nothingOpened()
+    }
+
+    @Test
+    fun `before the call connects a refusal stays a refusal - a decline once joined but still connecting ends it at once as rejected`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = "rejected")
+    }
+
+    @Test
+    fun `a late decline on a connected call ends it at once as a plain end, never a rejection`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+        vm.onSignal(CallEvent.MediaConnected)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = null)
+    }
+
+    @Test
+    fun `a late decline on a reconnecting call ends it at once as a plain end, never a rejection`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+        vm.onSignal(CallEvent.MediaConnected)
+        vm.onSignal(CallEvent.ConnectionStalled)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.RECONNECTING)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = null)
+    }
+
+    @Test
+    fun `an outgoing ring that expires while the socket is down ends the call once the socket returns`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
+        val reconciler = CallEndReconciler(signalManager)
+        val vm = vm(endReconciler = reconciler, ringGuard = CallRingGuardController())
+        vm.start(CallConfig(peerId = "ada", peerName = "Ada", isVideo = false, isOutgoing = true, conversationId = "conv-1"))
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        every { signalManager.isSocketConnected } returns false
+
+        dispatcher.scheduler.advanceTimeBy(45_000)
+        dispatcher.scheduler.runCurrent()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(reconciler.pending.map { it.callId }).containsExactly("out-1")
+
+        every { signalManager.isSocketConnected } returns true
+        reconciler.onSocketConnected()
+
+        verify(exactly = 1) { signalManager.emitEndAcked("out-1", null, any()) }
+        assertThat(reconciler.pending).isEmpty()
+    }
+
+    @Test
+    fun `declining my own outgoing call while it rings ends it as a plain end, never a rejection`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
+        val vm = vm()
+        vm.start(incoming.copy(isOutgoing = true, callId = ""))
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        verify(exactly = 1) { signalManager.emitEndAcked("out-1", null, any()) }
+        verify(exactly = 1) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+    }
+
+    @Test
+    fun `declining a ringing incoming call sends the rejection once, and a second decline sends nothing more`() {
+        val vm = vm()
+        vm.start(incoming)
+
+        vm.decline()
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = "rejected")
     }
 
     @Test

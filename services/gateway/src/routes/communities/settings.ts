@@ -16,7 +16,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendForbidden, sendConflict, sendInternalError } from '../../utils/response.js';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { identityImagesAreCallers, IDENTITY_IMAGE_NOT_OWNED } from '../../services/attachments/identityImageOwnership';
-import { COMMUNITY_ACTIVE_COUNTS, flattenCommunityCounts } from './serialization';
+import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, COMMUNITY_NOT_FOUND, flattenCommunityCounts, hiddenFromViewer } from './serialization';
 import { admitSalonOccupantsUnderBudget, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
 import { spendCommunityEntrantsSparingSaturated } from '../../services/conversations/communitySalonAdmissionBudget';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
@@ -105,11 +105,23 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
       const community = await fastify.prisma.community.findFirst({
         where: { id, isActive: true },
-        select: { createdBy: true, identifier: true, isPrivate: true, avatar: true, banner: true }
+        select: {
+          createdBy: true,
+          identifier: true,
+          isPrivate: true,
+          avatar: true,
+          banner: true,
+          members: { where: activeMembershipOf(userId), select: { role: true }, take: 1 }
+        }
       });
 
       if (!community) {
-        return sendNotFound(reply, 'Community not found');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       if (community.createdBy !== userId) {
@@ -267,11 +279,20 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // pour son créateur (#8876) : la supprimer effacerait ce que l'équipe a retenu.
       const community = await fastify.prisma.community.findFirst({
         where: { id, isActive: true },
-        select: { createdBy: true }
+        select: {
+          createdBy: true,
+          isPrivate: true,
+          members: { where: activeMembershipOf(userId), select: { role: true }, take: 1 }
+        }
       });
 
       if (!community) {
-        return sendNotFound(reply, 'Community not found');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       if (community.createdBy !== userId) {
