@@ -6,6 +6,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -119,6 +120,20 @@ class CommentStickerSendTest {
         coVerify(exactly = 0) { repository.addComment(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         assertThat(vm.state.value.notice).isEqualTo(CommentNotice.MEDIA_FAILED)
         assertThat(vm.state.value.isSubmitting).isFalse()
+    }
+
+    @Test fun `la ligne en attente dessine le sticker avant la reponse du serveur`() = runTest {
+        uploads("s1")
+        val answer = CompletableDeferred<NetworkResult<ApiPostComment>>()
+        val vm = viewModel()
+        coEvery { repository.addComment(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers { answer.await() }
+
+        vm.sendSticker(png, mee)
+
+        val pending = vm.state.value.comments.single()
+        assertThat(pending.isPending).isTrue()
+        assertThat(pending.sticker?.sticker).isEqualTo(mee)
+        answer.complete(NetworkResult.Success(ApiPostComment(id = "real", content = "", sticker = mee)))
     }
 
     @Test fun `un commentaire ecrit part toujours sans sticker`() = runTest {

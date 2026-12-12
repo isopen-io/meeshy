@@ -15,6 +15,8 @@ import me.meeshy.sdk.model.MessageEffects
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiPostComment
+import me.meeshy.sdk.model.BubbleStickerSpec
+import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
 import me.meeshy.ui.component.bubble.LanguageChip
@@ -80,6 +82,8 @@ data class CommentPresentation(
     val quotedMedia: CommentQuotedMedia? = null,
     /** Les drapeaux BRUTS servis : la protection (éphémère, vue unique) n'est pas dans [effects], restreint aux bits d'un commentaire. */
     val effectFlags: Int? = null,
+    /** Le sticker du commentaire (#23512), dessiné par la loi des bulles ; son PNG de repli n'est pas dans [media]. */
+    val sticker: BubbleStickerSpec? = null,
 ) {
     /** Un commentaire flouté se lit sous un voile, en le touchant (iOS `CommentVeilRules`). */
     val isBlurred: Boolean get() = CommentVeilRules.isVeiled(effects, isRevealed = false)
@@ -127,6 +131,7 @@ object CommentProjection {
         val isTranslated = comment.isTranslated(preferences)
         val activeCode = resolveActiveCode(comment, preferences, activeLanguageCode)
         val activeIsOriginal = activeCode == null || activeCode == originalCode
+        val sticker = comment.stickerPart { resolveFeedMediaUrl(it, mediaBaseUrl) }
         return CommentPresentation(
             id = comment.id,
             authorId = comment.author?.id?.takeIf { it.isNotBlank() },
@@ -154,7 +159,9 @@ object CommentProjection {
             isPending = isPending,
             isOwn = currentUserId != null && comment.author?.id == currentUserId,
             depth = depth,
-            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode),
+            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode)
+                .filterNot { it.id == sticker?.pictureMediaId },
+            sticker = sticker?.spec,
             effects = CommentEffects.served(comment.effectFlags),
             place = FeedPostLocationBuilder.build(comment.location),
             quotedMedia = comment.quotedCitation,
