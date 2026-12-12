@@ -3357,3 +3357,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   arrière. Libellés (ceux d'iOS) dans le catalogue paresseux des cercles : le catalogue d'interface ne grossit pas.
 - Témoins : `user-profile-news-notify.test.tsx` (7), `person-settings.test.ts` (+4) ; rouges avant, verts après.
 - Prochain lot : #23464 (Android), sinon #23438 / #23439 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 09 h 13 UTC : lever un bannissement ou réadmettre dans un tête-à-tête chiffré coupe la voix en clair (#23438)
+
+- Reprise : #23375 (#18817) et #23428 (#23346) vertes, en attente de la fusion du porteur. Lot pris : #23438 (`lot-libre.mjs` : LIBRE).
