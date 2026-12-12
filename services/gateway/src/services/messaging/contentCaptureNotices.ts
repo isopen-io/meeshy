@@ -89,6 +89,8 @@ import type { HistoryReader } from '../historyFloor';
 import { captureNoticeAudience, captureNoticeExpiresAt, type CaptureNoticeRecipient } from './captureNoticeVisibility';
 import { isConversationClosed } from './conversationWriteAdmission';
 import { readerMayReadMessages, type ReadableMessageRow } from './messageReadAccess';
+import { alreadyNoticed, isPureReplay, type NoticeAttempt } from './noticeAttempt';
+import { isProgrammingError } from './programmingError';
 
 const logger = enhancedLogger.child({ module: 'ContentCaptureNotices' });
 
@@ -402,59 +404,6 @@ const NO_EVIDENCE: CaptureEvidence = Object.freeze({
   readable: Object.freeze(new Set<string>()) as ReadonlySet<string>,
   entries: Object.freeze(new Map<string, ScreenEntry>()) as ReadonlyMap<string, ScreenEntry>,
 });
-
-/**
- * Un défaut du CODE n'est pas une panne de lecture : il remonte.
- *
- * **DEUX classes, et le choix des deux autres est délibéré** (second audit) :
- *
- *  - `SyntaxError` est, en Node, canoniquement levé par `JSON.parse` — donc par
- *    la DONNÉE, pas par le code. Le nommer INVERSERAIT l'intention.
- *  - `RangeError` est la classe du débordement de pile. Aucune récursion
- *    n'existe sous ce chemin aujourd'hui, et le nommer couplerait un refus
- *    fail-closed à toute récursion accidentelle future dans les cinq modules de
- *    la loi de lecture.
- *
- * **Ce que cette liste SUPPOSE, mesuré :** aucune erreur Prisma n'est un
- * `TypeError`. Les cinq classes du runtime étendent `Error`
- * (`PrismaClientInitializationError`, `…KnownRequestError`, `…RustPanicError`,
- * `…UnknownRequestError`, `…ValidationError`), la source est `provider =
- * "mongodb"` sur un `DATABASE_URL` direct — donc moteur Rust, pas de `fetch`,
- * pas de `TypeError: fetch failed` d'undici. Une réponse malformée du moteur
- * devient `…UnknownRequestError`, donc reste ABSORBÉE.
- *
- * **La réserve, écrite parce qu'elle se découvrirait autrement :** le seul
- * `TypeError` de forme DONNÉE sur ce chemin serait
- * `message.createdAt.getTime()` si `createdAt` arrivait en chaîne — ce que
- * Prisma ne fait pas, mais que ce fichier atteint par un `as unknown as
- * CapturedMessage`, soit une affirmation et non une vérification. Il
- * deviendrait un 500 là où le dépôt refusait en silence.
- *
- * **Et le coût de faire du bruit**, qu'il faut assumer : un défaut DÉTERMINISTE
- * devient une boucle de la file cliente, et elle vide le seau PLUS VITE qu'il
- * n'y paraît. `INTERNAL_ERROR` n'est pas dans la liste `isFinal` d'iOS
- * (`["UNAUTHENTICATED","VALIDATION_ERROR","NOT_A_PARTICIPANT","RATE_LIMITED","CONVERSATION_CLOSED"]`
- * plus `HTTP_4*`), donc le refus socket traverse le `catch` de
- * `sendContentCapture` et **appelle le jumeau REST** : chaque essai de file
- * dépense DEUX jetons `MESSAGE_CAPTURE`, aucun rendu (la levée précède
- * `budget.rendre`). Le seau de six est donc vidé **dès le deuxième essai**, et
- * non après le cinquième ; au-delà les appels sont refusés à la garde de budget
- * — bon marché (deux lectures) mais rejoués, `RATE_LIMITED` étant testé AVANT
- * `isFinal` sur les deux clients. **Toute capture légitime de cette fenêtre est
- * refusée.**
- *
- * « De cette FENÊTRE », pas « de cette minute » : la fenêtre de
- * `MESSAGE_CAPTURE` est alignée sur l'ÉPOQUE (#21946) alors que le recul de
- * `RetryPolicy.messageOutbox` étale la séquence sur ~30 s, donc elle peut
- * chevaucher deux fenêtres.
- *
- * Faire du bruit reste le bon choix — un défaut déguisé en « rien à annoncer »
- * perd TOUS les avis en silence — mais il coûte l'avis d'une capture sans
- * rapport, et c'est écrit ici pour que le prochain lot le sache.
- */
-const isProgrammingError = (error: unknown): boolean =>
-  error instanceof TypeError || error instanceof ReferenceError;
-
 async function readEvidence(
   deps: ContentCaptureDeps,
   params: {
@@ -539,8 +488,6 @@ function judge(
   return seen ? nature : null;
 }
 
-type NoticeAttempt = 'written' | 'tallied' | 'already-noticed' | 'budget-spent' | 'not-written';
-
 /**
  * Porte l'avis à son audience. Ne rejette jamais : l'avis est écrit, et une
  * remise manquée se rattrape par la page et `/sync`, filtrées pareil.
@@ -552,12 +499,21 @@ async function deliverNotice(
   const { written, actor, message, now } = params;
   if (!deps.deliver) return;
   try {
-    const recipients = await captureNoticeAudience(deps.prisma, {
+    const audience = await captureNoticeAudience(deps.prisma, {
       conversationId: message.conversationId,
       noticeSenderId: actor.notice.participantId,
       captured: { id: message.id, createdAt: new Date(message.createdAt), deletedAt: message.deletedAt, senderId: message.senderId },
       now,
     });
+    // #23478 — l'audience se DIT amputée, et on le journalise ICI plutôt que de
+    // laisser une remise restreinte ressembler à une remise complète.
+    if (!audience.complete) {
+      logger.warn('capture notice delivered to the interested parties only — audience unreadable', {
+        messageId: message.id,
+        reached: audience.recipients.length,
+      });
+    }
+    const recipients = audience.recipients;
     await deps.deliver({
       message: written,
       conversationId: message.conversationId,
@@ -613,7 +569,7 @@ async function tallyOnExistingNotice(
     readonly input: ContentCaptureInput;
     readonly now: Date;
   },
-): Promise<'tallied' | 'already-noticed' | 'budget-spent'> {
+): Promise<NoticeAttempt> {
   const { onceKey, actor, message, input, now } = params;
   const hourlyKey = captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId });
   // Déclaré HORS du `try` : le `catch` qui suit rend `already-noticed`, et un
@@ -684,13 +640,15 @@ async function tallyOnExistingNotice(
   };
   try {
     const noticeId = await deps.dedup.get(noticeIdKey(onceKey));
-    if (!noticeId || !input.report.captureId) return 'already-noticed';
+    if (!noticeId || !input.report.captureId) return alreadyNoticed('unidentified');
     const row = (await deps.prisma.message.findUnique({
       where: { id: noticeId },
       select: { id: true, conversationId: true, deletedAt: true, metadata: true },
     })) as { id: string; conversationId: string; deletedAt: Date | null; metadata: unknown } | null;
     const current = row && !row.deletedAt && row.conversationId === input.conversationId ? parseCaptureNotice(row.metadata) : null;
-    if (!current || current.capturedMessageId !== message.id || current.actor.participantId !== actor.notice.participantId) return 'already-noticed';
+    if (!current || current.capturedMessageId !== message.id || current.actor.participantId !== actor.notice.participantId) {
+      return alreadyNoticed('notice-gone');
+    }
 
     // La réécriture compte dans le budget horaire des avis, AVANT de consommer
     // les clés « déjà vu » : un refus ne perd ni la capture ni sa durée, et
@@ -703,14 +661,18 @@ async function tallyOnExistingNotice(
     // donc l'ordre, et on RÉPARE le jeton (`spend`, pas `checkLimit` : un rendu
     // prend le DÉBIT, jamais sa seule fenêtre — #21946).
     hourly = await deps.limiter.spend(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
-    if (!hourly.allowed) return 'budget-spent';
-    const isNewCapture = (current.count ?? 1) < MAX_CAPTURE_COUNT && await deps.dedup.setnx(
+    if (!hourly.allowed) return { kind: 'budget-spent' };
+    // Le COURT-CIRCUIT est gardé tel quel — au plafond, la clé du compte n'est
+    // pas consommée — mais le plafond se nomme désormais, au lieu de se perdre
+    // dans le `false` qu'il partage avec « cette capture a déjà été comptée ».
+    const capped = (current.count ?? 1) >= MAX_CAPTURE_COUNT;
+    const isNewCapture = !capped && await deps.dedup.setnx(
       captureSeenKey(onceKey, input.report.captureId, 'count'), '1', CAPTURE_ONCE_TTL_SECONDS,
     );
     const seconds = await claimedSeconds(deps, { onceKey, report: input.report });
     if (!isNewCapture && seconds === 0) {
       await reclaimHourly();
-      return 'already-noticed';
+      return alreadyNoticed(capped ? 'count-capped' : 'replayed');
     }
 
     const next = captureNoticeMetadata({
@@ -727,7 +689,7 @@ async function tallyOnExistingNotice(
       data: { content: captureNoticeFallbackText(next), metadata: next },
     } as never);
     await deliverNotice(deps, { written, actor, message, now });
-    return 'tallied';
+    return { kind: 'tallied' };
   } catch (error) {
     logger.warn('capture notice not tallied', {
       messageId: message.id,
@@ -736,7 +698,7 @@ async function tallyOnExistingNotice(
     // La réécriture a levé : le jeton est un débit dont l'écriture n'a pas eu
     // lieu, et la doctrine du dépôt le rend (#20795).
     await reclaimHourly();
-    return 'already-noticed';
+    return alreadyNoticed('write-failed');
   }
 }
 
@@ -769,7 +731,7 @@ async function noticeOne(
   const hourly = await deps.limiter.spend(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
   if (!hourly.allowed) {
     await deps.dedup.del(onceKey);
-    return 'budget-spent';
+    return { kind: 'budget-spent' };
   }
 
   const seconds = await claimedSeconds(deps, { onceKey, report: input.report });
@@ -802,7 +764,7 @@ async function noticeOne(
     const written = outcome.message;
     await rememberNoticeId(deps, { onceKey, written });
     await deliverNotice(deps, { written, actor, message, now });
-    return 'written';
+    return { kind: 'written' };
   }
   await deps.dedup.del(onceKey);
   /**
@@ -838,7 +800,7 @@ async function noticeOne(
   if (outcome.kind === 'not-persisted') {
     await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
   }
-  return 'not-written';
+  return { kind: 'not-written' };
 }
 
 export async function recordContentCapture(
@@ -907,7 +869,7 @@ export async function recordContentCapture(
   // INERTE, et l'audit l'a montré : `written` ne monte que sur
   // `'written' | 'tallied'`, donc des rejeux purs le laissent à zéro et la borne
   // ne se déclenche jamais ; et si elle se déclenche, c'est qu'au moins dix
-  // `attempts` ont écrit, donc `every(=== 'already-noticed')` est faux et aucun
+  // `attempts` ont écrit, donc `every(isPureReplay)` est faux et aucun
   // rendu n'a lieu de toute façon. La borne et le rendu sont mutuellement
   // exclusifs, et `probed` n'alimente rien d'autre que le rendu.
   let probed = declared.length !== candidates.length;
@@ -920,14 +882,17 @@ export async function recordContentCapture(
     }
     const attempt = await noticeOne(deps, { actor, message, nature, input, now });
     attempts.push(attempt);
-    if (attempt === 'budget-spent') break;
-    if (attempt === 'written' || attempt === 'tallied') written += 1;
-    if (attempt !== 'not-written') noticed.push(message.id);
+    if (attempt.kind === 'budget-spent') break;
+    if (attempt.kind === 'written' || attempt.kind === 'tallied') written += 1;
+    if (attempt.kind !== 'not-written') noticed.push(message.id);
   }
 
   // LE DISCRIMINANT DU RENDU, et il a DEUX moitiés (#23402).
   //
-  // 1. la déclaration n'a produit QUE des `already-noticed`, et au moins un ;
+  // 1. la déclaration n'a produit QUE des rejeux PURS (`already-noticed` dont
+  //    la raison est `replayed`), et au moins un — la qualification est de
+  //    #23408, qui a mesuré que quatre des cinq situations du nom unique n'en
+  //    sont pas, dont deux atteignables sans montage ;
   // 2. **aucun message n'a été jugé puis écarté** — sans quoi une déclaration
   //    MIXTE (un message déjà annoncé, plus quarante-neuf sondes jamais lues)
   //    serait rendue, et les quarante-neuf `judge` qu'elle a payés deviendraient
@@ -946,7 +911,7 @@ export async function recordContentCapture(
   // Le prix de cette seconde moitié est assumé : un rejeu LÉGITIME dont un
   // message est sorti de sa fenêtre d'affichage entre-temps ne se rend plus. Il
   // paie, exactement comme avant ce lot — dégradation monotone.
-  if (!probed && attempts.length > 0 && attempts.every((attempt) => attempt === 'already-noticed')) {
+  if (!probed && attempts.length > 0 && attempts.every(isPureReplay)) {
     await budget.rendre();
   }
 

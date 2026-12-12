@@ -4187,3 +4187,64 @@ socket jusqu'au client.
 1. **#23556** (passerelle : `leaveCall` et `forceEndCall` passent par `preAnswerPickup`), puis **#23540** (Android : adieu en bande).
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 126 — 2026-12-12 (deuxième collision : le lot s'est réduit à ce que `dev` ne portait pas)
+
+- **Base** : `origin/dev` @ `84815e32a`, puis `dev` @ `3fd280019` et suivants, fusionnée dans la branche. **Branche** : `claude/determined-volta-yw3479`, PR #23567, ouverte en brouillon dès le squelette, comme le cycle 125 le demandait.
+- **Objectif** : **#23556** : `leaveCall` applique la loi du décroché comme `endCall`, et `forceEndCall` est instruit.
+- **Collision** :
+  - Le relevé était libre à 14:30 UTC, le squelette a été poussé et la PR brouillon ouverte.
+  - Une autre session a fusionné **#23559** à 15:13 (`3fd280019`). `preAnswerEndOutcome` y décide la fin pré-réponse pour les deux verbes, avec une loi plus large : la preuve de décroché vaut aussi pour une fin qui porte une raison, et « un manque est une PAIRE ».
+  - Elle ne référençait pas #23556, donc `lot-libre.mjs` ne pouvait pas la voir.
+  - `dev` fait foi : son implémentation est gardée telle quelle, et le correctif de cette branche (`bdb50f08b`, `callEndVerdict`) est abandonné à la fusion.
+- **Livré par la PR, sur la loi de `dev`** :
+  - Doc-comment « QUI LIT CETTE LOI » de `preAnswerPickup.ts` : la branche idempotente de `leaveCall`, `forceEndOrphanedCallSession` et le ramasseur de `CallCleanupService` gardent `missed`, faute de ligne vivante ou de rapporteur. C'est le second critère de #23556.
+  - Témoins (`CallService.leavePreAnswerPickup-23556.test.ts`) : parité `call:leave` / `call:end`, initiateur, groupe, branche idempotente, force-end orphelin.
+  - Témoin de bout en bout sur le vrai `CallEventsHandler` (`CallEventsHandler-leave-preAnswerPickup-23556.test.ts`, QA) : `call:leave` d'un appelé qui a décroché, puis `handleMissedCall` appelé 0 fois ; avec un contrôle positif pour l'initiateur.
+  - Deux témoins de la branche contredisaient la loi de `dev` : `connectionLost` après décroché, et la paire `failed`. Ils ont été retirés : c'est `dev` qui tranche, et #23559 a ses propres témoins.
+- **Tests** :
+  - Rouge du correctif abandonné, lu par l'orchestrateur : 3 rouges sur 8.
+  - Arbre fusionné : `--testPathPatterns='[Cc]all'` donne **208 suites / 2 340 témoins verts** ; `tsc --noEmit` donne 0.
+- **QA** (`qa-regression`, sur le correctif abandonné) : favorable avec réserves, 12 mutations, 11 tuées et 1 tuée par un témoin ajouté. Réserves :
+  - **R1** (l'exclusion d'un appelé suit le rôle de la ligne qui PART) et **R2** (`reporterHoldsLiveRow` en dur) : commentées sur **#23558** (symétrie), qui reçoit le milestone et le label `appels`.
+  - **#23568** est ouverte : une fin REST classée `missed` n'appelle pas `handleMissedCall`.
+- **Leçon de protocole** : une PR brouillon avec `Closes #n` n'arrête qu'une session qui cherche CE numéro. Une issue voisine (#23559) peut livrer la même ligne de code. Avant d'écrire, il faut relire aussi `git log origin/dev` sur les fichiers visés, et le refaire juste avant la QA.
+- **Agents** : 2 (APPEL, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de #23567 et la fusionner au vert. Vérifier ensuite que #23556 est fermée.
+1. **#23558** (symétrie, avec R1/R2), **#23568** (REST et appel manqué), **#23540** (Android : adieu en bande). Vérifier d'abord #23569 et #23570, ouverts par #23559 sur le même terrain.
+2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 127 — 2026-12-12 (troisième collision ; lot basculé sur #23540)
+
+- **Base** : `origin/dev` @ `a7530cdc1`, puis `dev` @ `f63fa7616` (`59a3357c0`) et `f60d9c6ab` (`97ded3857`) fusionnées dans la branche. Aucun commit de `dev` ne touche `apps/android`. **Branche** : `claude/determined-volta-s0fqae`, PR **#23581** (brouillon dès le squelette).
+- **Collision sur #23568** :
+  - Le lot visé était #23568, une fin REST `missed` qui doit notifier. `lot-libre.mjs` rendait LIBRE à 17:35.
+  - Une autre session l'a livré et fusionné à 17:39 (`98bab23c6`, PR #23582), avec un pont `CallService.setMissedCallNotifier`.
+  - Notre version, qui unifiait les cinq sites socket dans `services/calls/missedCallAfterEnd.ts` (6 témoins, rouge `802bf4fdf` à 3/6), est cédée et n'a pas été poussée. Elle reste dans un `git stash` local qui disparaît avec le conteneur.
+  - L'écart restant (deux producteurs, condition recopiée sur cinq sites socket, +67 lignes dans `CallService.ts` hors budget) est suivi par **#23583**.
+- **Objectif livré** : **#23540** (Android).
+  - `decline()` en Connected et en Reconnecting envoie l'adieu en bande, comme iOS `endCall()`.
+  - `hangUp()` et `decline()` n'envoient plus l'adieu en groupe mesh (avant, `hangUp()` l'envoyait), ni sur un appel terminé ou en sonnerie entrante.
+  - Le site unique est `CallViewModel.sayByeInBand()`. Les raisons de `call:end` de #23503 sont inchangées. `CallViewModel.kt` passe à 1 011 lignes.
+- **Tests** (`android.yml` en dispatch) :
+  - Rouge `c74cf2ded`, run 49005869617 : `1662 tests completed, 3 failed`, les 3 témoins #23540. L'orchestrateur l'a lu dans le journal du job.
+  - Vert `9aef22a1f`, run 49009867495 : success.
+  - Témoins QA `5160b7bfc`, run 49014452120 : success, vérifié.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Deux mutations survivaient : `isActive` retiré, et l'adieu déplacé après le démontage. Elles ont été exécutées (runs 49014454597 et 49014457361) et tuées par les deux témoins ajoutés.
+  - Rétrocompatibilité : en groupe, la passerelle diffuse `call:participant-left`, donc les pairs iOS, web et Android aboutissent au même état sans le `bye`.
+  - Réserves : R1, `dev` non fusionnée, levée par `97ded3857`. R2, « groupe » se lit par la conversation sur iOS et par la preuve d'un tiers sur Android : **#23611**.
+- **Ménage à faire à la main** (le proxy refuse la suppression) : les branches `qa/cycle127-isactive-retire` et `qa/cycle127-adieu-apres-demontage`, qui portent des mutantes.
+- **Leçon** : trois collisions en trois cycles sur la passerelle d'appel, toutes avec la même session parallèle (`exciting-planck-*`), qui livre en moins de 30 minutes. Sur la passerelle, il faut relire `git log origin/dev` sur les fichiers visés **juste avant de déléguer**, puis préférer les lots Android, web ou iOS, que cette session ne prend pas.
+- **Agents** : 3 (APPEL passerelle, cédé ; APPEL Android ; QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de #23581 et vérifier la fusion, puis la fermeture de #23540.
+1. **#23611** (Android : groupe par la conversation), puis #23393 (web), #22400 (Android) et #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
+2. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558 et #23569.
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

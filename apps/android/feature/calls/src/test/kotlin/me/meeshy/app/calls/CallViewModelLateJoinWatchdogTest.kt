@@ -6,6 +6,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -266,6 +267,71 @@ class CallViewModelLateJoinWatchdogTest {
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
         endSentOnce(reason = null)
+    }
+
+    private fun connected(): CallViewModel = answered().also { vm ->
+        acks.removeFirst().complete(joined)
+        vm.onSignal(CallEvent.MediaConnected)
+    }
+
+    @Test
+    fun `#23540 a late decline on a connected call says goodbye in band, like iOS endCall`() {
+        connected().decline()
+
+        verify(exactly = 1) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 a late decline on a reconnecting call says goodbye in band`() {
+        val vm = connected()
+        vm.onSignal(CallEvent.ConnectionStalled)
+
+        vm.decline()
+
+        verify(exactly = 1) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 declining a ringing incoming call sends no in-band goodbye - there is no data channel yet`() {
+        vm().apply { start(incoming) }.decline()
+
+        verify(exactly = 0) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 neither a decline nor a hang-up says goodbye in band in a group mesh call, like iOS`() {
+        every { coordinator.isGroupCall } returns true
+        connected().decline()
+        connected().hangUp()
+
+        verify(exactly = 0) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 hanging up a connected duo call still says goodbye in band once`() {
+        connected().hangUp()
+
+        verify(exactly = 1) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 a decline after a hang-up says no second goodbye - the call is already over`() {
+        connected().apply { hangUp() }.decline()
+
+        verify(exactly = 1) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23540 the in-band goodbye leaves before the teardown closes the channel, on a decline and on a hang-up`() {
+        connected().decline()
+        connected().hangUp()
+
+        verifyOrder {
+            coordinator.sendHangupBye(any())
+            coordinator.end()
+            coordinator.sendHangupBye(any())
+            coordinator.end()
+        }
     }
 
     @Test

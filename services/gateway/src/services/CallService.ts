@@ -32,6 +32,7 @@ import {
 import { TURNCredentialService } from './TURNCredentialService';
 import { ActiveCallClaim, type ActiveCallChangedListener } from './calls/activeCallClaim';
 import { fireAndForget } from './calls/fireAndForget';
+import { notifyMissedCallAfterEndDetached } from './calls/missedCallAfterEnd';
 import { LoneSurvivorGrace } from './calls/loneSurvivorGrace';
 import { isDuoCall } from './calls/answeredCallRoster';
 import { LIVE_MESSAGE_MARK } from './messaging/liveMessage';
@@ -268,6 +269,12 @@ export class CallService {
     | ((callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void> | void)
     | null = null;
 
+  // #23568 — même pont, autre canal : les écrivains terminaux non-socket n'ont
+  // pas d'`io`, donc la notification « appel manqué » passe par ce rappel.
+  // Câblé dans server.ts à CallEventsHandler.createMissedCallNotifications,
+  // jumeau de CallCleanupService.setMissedCallNotificationCallback.
+  private missedCallNotifier: ((callId: string) => Promise<void> | void) | null = null;
+
   // Wired in server.ts to CallEventsHandler.invalidateSignalSession. Bridges
   // this service's own GC sweeps (which write `CallParticipant.leftAt`) into
   // that handler's documented invariant: every path writing `leftAt` must
@@ -446,6 +453,22 @@ export class CallService {
    * Auto-gardé sur le statut terminal : no-op pour un leave de groupe qui
    * continue (endedAt null, statut actif). Fire-and-forget — un broadcaster
    * qui échoue ne casse jamais la réponse REST (parité finalizeCallSummary).
+   *
+   * #23568 — CETTE FONCTION EST LE POINT DE PARITÉ DU TRANSPORT NON-SOCKET, et
+   * pas seulement une diffusion. Elle a EXACTEMENT quatre appelants, tous
+   * non-socket : les deux routes REST (`DELETE /calls/:id` et
+   * `.../participants/:pid`) et les deux chemins de grâce du dernier survivant.
+   * Elle porte donc aussi la notification « appel manqué », que `handleMissedCall`
+   * ne servait qu'aux gestionnaires Socket.IO — mesuré :
+   * `grep -rln handleMissedCall services/gateway/src/routes` ne rendait rien, donc
+   * une fin d'appel par REST écrivant `missed` ne prévenait PERSONNE.
+   *
+   * **Le défaut venait d'une ÉNUMÉRATION incomplète, et il se lit dans le code** :
+   * la route REST de fin mirroite quatre comportements du handler socket, chacun
+   * sous un commentaire « Parité socket call:end », et manquait le cinquième. La
+   * liste avait été bâtie en énumérant ce que fait le handler. **Toute parité
+   * socket ajoutée plus tard se pose ICI**, pas dans une route : une règle qu'il
+   * faut retaper à chaque site est une règle qu'un site finira par ne pas avoir.
    */
   broadcastCallEndedIfTerminal(
     callSession: { id: string; conversationId?: string; status?: CallStatus | string; endedAt?: Date | null; duration?: number | null; endReason?: CallEndReason | string | null } | null | undefined,
@@ -461,6 +484,16 @@ export class CallService {
       return;
     }
 
+    // #23568 — les DEUX canaux sont INDÉPENDANTS, et ce n'est pas cosmétique :
+    // le retour anticipé sur un diffuseur absent rendrait la notification
+    // tributaire d'un canal qui n'a rien à voir avec elle. C'est exactement la
+    // forme du défaut qu'on corrige — une parité qui manque parce qu'elle vit
+    // derrière la garde d'une autre.
+    notifyMissedCallAfterEndDetached(
+      { notify: this.missedCallNotifier, label: 'non-socket terminal end' },
+      { callId: callSession.id, status: callSession.status },
+    );
+
     const broadcaster = this.callEndedBroadcaster;
     if (!broadcaster) {
       return;
@@ -474,6 +507,19 @@ export class CallService {
     };
 
     fireAndForget(() => broadcaster(callSession.id, callSession.conversationId, endedEvent), 'call-ended broadcaster', callSession.id);
+  }
+
+  /**
+   * Enregistre le producteur de la notification « appel manqué » pour les
+   * écrivains terminaux NON-SOCKET (#23568). Câblé dans `server.ts` à
+   * `CallEventsHandler.createMissedCallNotifications`, exactement comme
+   * `CallCleanupService.setMissedCallNotificationCallback` — et pour la même
+   * raison qu'elle : on appelle `createMissedCallNotifications` et NON
+   * `handleMissedCall`, l'écriture terminale `missed` ayant déjà eu lieu, donc
+   * rejouer `markCallAsMissed` y serait redondant.
+   */
+  setMissedCallNotifier(callback: (callId: string) => Promise<void> | void): void {
+    this.missedCallNotifier = callback;
   }
 
   /**
@@ -702,10 +748,32 @@ export class CallService {
     // preserved; only the generic default `completed` is normalized to
     // `missed`, same rule as endCall().
     const wasPreAnswered = !session.answeredAt;
-    const targetStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered && endReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : endReason;
+    // #23570 — LE TROISIÈME ÉCRIVAIN TERMINAL TIENT LA PAIRE, LUI AUSSI. #23559
+    // a posé « un manque est une PAIRE » sur `endCall` et `leaveCall` et laissé
+    // ce site de côté : il gardait `wasPreAnswered && endReason === completed`,
+    // donc pré-réponse avec une raison ANNONCÉE il gravait `missed` /
+    // `connectionLost` — la paire SCINDÉE, dont les deux moitiés partent chacune
+    // de son côté : `handleMissedCall` lit le STATUT et notifie « appel
+    // manqué », `sendCallCancellationPushes` lit la RAISON et n'éteint PAS la
+    // sonnerie fantôme. L'appelé recevait donc sa notification pendant que son
+    // téléphone continuait de sonner. Ce n'était pas hypothétique :
+    // `CallEventsHandler` appelle ce site avec `connectionLost` CODÉ EN DUR sur
+    // le chemin de récupération d'erreur de déconnexion.
+    //
+    // Pas de preuve de décroché à interroger ici : ce site force la fin d'une
+    // session ORPHELINE, donc il n'a aucun émetteur dont la ligne prouverait
+    // quoi que ce soit. Seule la règle de la paire s'applique.
+    const forcedOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: endReason,
+      pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: false }
+    });
+    const targetStatus = !forcedOutcome.isMissed
+      ? CallStatus.ended
+      : endReason === CallEndReason.rejected
+        ? CallStatus.rejected
+        : CallStatus.missed;
+    const targetEndReason = forcedOutcome.endReason;
     // Audit Vague 27 — anchor duration on answeredAt (talk time), exactly
     // like endCall()'s `call.answeredAt ? … : 0`. This was the one terminal
     // writer still anchoring on startedAt unconditionally (ring+talk time),

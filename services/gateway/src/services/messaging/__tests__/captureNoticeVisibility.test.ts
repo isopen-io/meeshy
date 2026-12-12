@@ -197,6 +197,9 @@ type MessageRow = {
 
 type ParticipantRow = {
   id: string;
+  conversationId: string;
+  isActive: boolean;
+  bannedAt: Date | null;
   userId: string | null;
   role: string;
   joinedAt: Date;
@@ -233,6 +236,9 @@ const JOIN_ROW = msg({ id: JOIN, senderId: READER, createdAt: NOTICE_AT, message
 
 const participant = (id: string, overrides: Partial<ParticipantRow> = {}): ParticipantRow => ({
   id,
+  conversationId: CONV,
+  isActive: true,
+  bannedAt: null,
   userId: `u-${id}`,
   role: 'member',
   joinedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -256,6 +262,12 @@ type World = {
   /** `floor` : la lecture des droits d'historique des liens ; `expiry` : celle de leur échéance. */
   failLinks?: 'floor' | 'expiry';
   failAnnouncement?: boolean;
+  /**
+   * `audience` : la lecture de TOUTE l'audience tombe ; `fallback` : celle des
+   * deux intéressés ; `both` : les deux ; `code` : un défaut du CODE sous la
+   * première, la forme qui vit aujourd'hui dans les doubles de test (#23478).
+   */
+  failParticipants?: 'audience' | 'fallback' | 'both' | 'code';
   conversations?: { id: string; isAnnouncementChannel: boolean | null }[];
 };
 
@@ -279,7 +291,16 @@ function fakePrisma(world: World = {}) {
       },
     },
     participant: {
-      findMany: async () => participants,
+      // #23478 — le double HONORE la clause, comme l'annonce l'en-tête de ce
+      // fichier : sans cela, le repli de l'audience pourrait nommer un banni
+      // sans qu'un seul témoin tombe.
+      findMany: async ({ where }: { where: Record<string, unknown> }) => {
+        const narrow = 'id' in where;
+        if (world.failParticipants === 'code' && !narrow) throw new TypeError('prisma.participant.findMany is not a function');
+        if (!narrow && (world.failParticipants === 'audience' || world.failParticipants === 'both')) throw new Error('mongo down');
+        if (narrow && (world.failParticipants === 'fallback' || world.failParticipants === 'both')) throw new Error('mongo down');
+        return participants.filter((row) => matchesMongoWhere(row as unknown as Record<string, unknown>, where));
+      },
     },
     conversation: {
       findUnique: async () => {
@@ -367,7 +388,7 @@ describe('uncountedCaptureNotices — ce que le compteur écarte, par participan
 
 describe('captureNoticeAudience — à qui la diffusion porte l’avis (#9629 b)', () => {
   const capturedRow = captured();
-  const ids = (rows: readonly { id: string }[]) => rows.map((r) => r.id).sort();
+  const ids = (audience: { readonly recipients: readonly { id: string }[] }) => audience.recipients.map((r) => r.id).sort();
 
   it('porte l’avis aux lecteurs du message capturé, à celui qui capture et à l’auteur', async () => {
     const prisma = fakePrisma({
@@ -380,7 +401,7 @@ describe('captureNoticeAudience — à qui la diffusion porte l’avis (#9629 b)
     });
     const audience = await captureNoticeAudience(prisma, { conversationId: CONV, noticeSenderId: CAPTURER, captured: capturedRow, now: NOW });
     expect(ids(audience)).toEqual([CAPTURER, AUTHOR, READER].sort());
-    expect(audience.find((r) => r.id === READER)).toEqual({ id: READER, userId: `u-${READER}`, joinedAt: new Date('2026-01-01T00:00:00.000Z') });
+    expect(audience.recipients.find((r) => r.id === READER)).toEqual({ id: READER, userId: `u-${READER}`, joinedAt: new Date('2026-01-01T00:00:00.000Z') });
   });
 
   it('exclut qui a vidé son historique ou retiré le message de sa vue', async () => {
@@ -426,12 +447,64 @@ describe('captureNoticeAudience — à qui la diffusion porte l’avis (#9629 b)
   });
 });
 
+describe('une audience illisible ne se fait pas passer pour une audience VIDE (#23478)', () => {
+  const capturedRow = captured();
+  const call = (world: World) =>
+    captureNoticeAudience(fakePrisma(world), { conversationId: CONV, noticeSenderId: CAPTURER, captured: capturedRow, now: NOW });
+  const ids = (audience: { readonly recipients: readonly { id: string }[] }) => audience.recipients.map((r) => r.id).sort();
+
+  it('l’audience résolue se DIT complète — la base des témoins suivants', async () => {
+    const audience = await call({});
+    expect(audience.complete).toBe(true);
+    expect(ids(audience)).toEqual([CAPTURER, AUTHOR, READER].sort());
+  });
+
+  it('une lecture d’audience tombée sert les deux intéressés, et le DIT au lieu de rendre []', async () => {
+    const audience = await call({ failParticipants: 'audience' });
+
+    // Le verdict, d'abord : sans lui, `recipients` amputé serait indiscernable
+    // d'une audience vide parfaitement plausible.
+    expect(audience.complete).toBe(false);
+    expect(ids(audience)).toEqual([CAPTURER, AUTHOR].sort());
+
+    // Et la VICTIME est servie avec sa room personnelle et son plancher de
+    // non-lu : c'est elle que cet avis existe pour prévenir (#9617).
+    expect(audience.recipients.find((r) => r.id === AUTHOR)).toEqual({
+      id: AUTHOR,
+      userId: `u-${AUTHOR}`,
+      joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+  });
+
+  it('le repli ne nomme que des participations VIVANTES — un intéressé banni ou parti n’est pas servi', async () => {
+    const banned = await call({
+      failParticipants: 'audience',
+      participants: [participant(CAPTURER), participant(AUTHOR, { bannedAt: NOW })],
+    });
+    expect(ids(banned)).toEqual([CAPTURER]);
+
+    const left = await call({
+      failParticipants: 'audience',
+      participants: [participant(CAPTURER), participant(AUTHOR, { isActive: false })],
+    });
+    expect(ids(left)).toEqual([CAPTURER]);
+  });
+
+  it('un défaut du CODE REMONTE — il ne se déguise pas en « personne à prévenir »', async () => {
+    await expect(call({ failParticipants: 'code' })).rejects.toThrow(TypeError);
+  });
+
+  it('une panne du repli lui-même REMONTE plutôt que de rendre une audience vide', async () => {
+    await expect(call({ failParticipants: 'both' })).rejects.toThrow('mongo down');
+  });
+});
+
 describe('échec fermé — chaque lecture qui ne conclut pas retire ceux dont elle décidait (audit #9629)', () => {
   const capturedRow = captured();
   const guestWithLink = participant(GUEST, { userId: null, user: null, shareLinkId: 'l-open', joinedAt: new Date('2026-01-01T00:00:00Z') });
   const links = [{ id: 'l-open', allowViewHistory: true, expiresAt: null }];
   const audienceOf = async (world: World) =>
-    (await captureNoticeAudience(fakePrisma(world), { conversationId: CONV, noticeSenderId: CAPTURER, captured: capturedRow, now: NOW }))
+    (await captureNoticeAudience(fakePrisma(world), { conversationId: CONV, noticeSenderId: CAPTURER, captured: capturedRow, now: NOW })).recipients
       .map((r) => r.id)
       .sort();
 

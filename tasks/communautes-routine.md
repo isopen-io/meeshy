@@ -48,6 +48,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
 | 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
 | 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
+| 2026-12-12 | Sonder des identifiants lisibles de communauté est borné par compte (passerelle) | voir réveil du 2026-12-12 17:37 | #23541 | voir réveil du 2026-12-12 17:37 |
+
+## 2026-12-12 — réveil 17:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend le feu vert écrit du porteur (rouges iOS étrangers), non touchée. `lot-libre.mjs 23541` : LIBRE.
+- Lot : #23541, passerelle. Après #21978, une communauté privée se révélait encore par l'identifiant qu'on DEVINE : `check-identifier` dit `available: false`, `POST /communities` rend 409, puis le détail rend 404. La réponse reste (la création en a besoin, comme d'un nom d'utilisateur) ; la SONDE est bornée par compte : 30 vérifications / 10 min (fail-fermé), 10 créations / h (fail-ouvert). Site unique : `communityIdentifierRateLimit` (`routes/communities/identifier-rate-limit.ts`).
+- Clients : seul Android appelle `check-identifier` ; un refus y rend « non vérifié » et la création décide. iOS et le web ne l'appellent pas.
+- Témoins : `identifier-probe-rate-23541.test.ts` (6, deux comptes derrière une même adresse ; un refus ne lit pas la base) ; 3 rouges prouvés avant le code.
+- Restent possibles, au choix du porteur : réserver l'identifiant lisible aux communautés publiques, ou ne répondre qu'au contexte de création.
 
 ## 2026-12-12 — réveil 09:37 UTC
 
@@ -1620,3 +1629,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre : les deux gestes sont OPTIMISTES (la ligne change ou part au geste) et reviennent en arrière sur échec. `CommunityMemberNotice` (MeeshyUI) dit l'échec SUR LA LIGNE visée : 403, et 404 d'un changement de rôle, ⇒ « Seul un administrateur peut gérer les membres. » (sans « réessayez », le 404 relit la liste) ; passerelle injoignable ⇒ « Hors ligne. » ; panne ⇒ « Échec. Réessayez. ». Un 404 au retrait laisse la ligne partie et relit la liste. Miroir de `performChangeMemberRole` / `performRemoveMember` du web (#23542) ; Android le dit par un toast neutre (inchangé).
 - SDK : `APICommunityMember.with(role:)` (l'état optimiste). Chaînes `community.members.gesture.{refused,offline,failed}` (MeeshyUI, sept langues reprises du catalogue web).
 - Témoins : `CommunityMembersViewModelTests` (+11). Gardes locales : house rules, cohésion, inscription des tests, couleurs, `check_localization.py`, verbosité native, `xcstrings_to_android.py --check` verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
+
+## 2026-12-12 — réveil 19:37 UTC
+
+- Début du run : une PR de la routine ouverte, #23574 (#23565, iOS), qui n'attend plus que le feu vert écrit du porteur (rouges iOS de `dev`, hors communautés) : rien à y faire. `node scripts/ci/lot-libre.mjs 13251` : libre.
+- Lot : #13251, point « channels paginés » (Android seul). Le détail ne lisait que la première page de `GET communities/:id/conversations` (20 par défaut) : une communauté de plus de vingt conversations en cachait le reste, sans rien dire. Le web pagine déjà (`loadCommunityConversations`, `nextOffset`).
+- Mise en œuvre : `CommunityApi.getConversations` porte `offset`/`limit` (défauts 0/20, un appel existant ne change pas), `CommunityRepository.getConversationsPaged` rend la `pagination`. La première page reste cache-first ; `CommunityDetailViewModel.loadMoreChannels` ajoute les suivantes sans doublon (`CommunityPaging.merge`) quand la liste atteint sa fin (pied « channels-more », relancé à chaque page reçue). Un échec garde ce qui est lu et cesse de demander jusqu'à la prochaine lecture de la première page : jamais de boucle hors ligne. Une relecture de la première page garde les pages déjà lues.
+- Témoins : `CommunityDetailViewModelTest` (+5), `CommunityCacheRepositoryTest` (1 ajusté : la première page part avec `offset=0&limit=20`). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- iOS lit aussi la seule première page (`CommunityService.getConversations`) : suivi par une issue.

@@ -13,7 +13,7 @@ import { planSalonReturn } from '../../services/conversations/communityMembershi
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
-import { cutClearTalkieOnEndToEndReturn } from '../../services/conversations/endToEndReturnTalkieCut';
+import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut';
 
 const logger = enhancedLogger.child({ module: 'ConversationRestoreForMe' });
 
@@ -109,6 +109,8 @@ export async function restoreConversationForMe(
       // ligne ne s'apparie plus, Prisma lève P2025, et la route refuse.
       // #10443 — P2025 dit seulement « plus d'appariement » : bannie, OU
       // disparue. La route relit la ligne pour rendre la vraie cause.
+      // #23572 — la paire se juge sur l'état d'AVANT l'écriture.
+      const sealedBefore = await pairsSealedBeforeReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId });
       try {
         await prisma.participant.update({
           where: { id: participant.id, ...unsetOrNull('bannedAt') },
@@ -164,7 +166,7 @@ export async function restoreConversationForMe(
       // diffusion. Les deux règles et ce que coûtait l'oubli :
       // `utils/rejoin-restored-membership.ts`.
       await rejoinRestoredMembership(fastify, { roomKey: userId, conversationId });
-      await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId });
+      await cutClearTalkieOnEndToEndReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId, sealedBefore });
 
       const restoredPayload: ConversationRestoredEventData = { userId, conversationId };
       broadcastToUser(fastify, userId, SERVER_EVENTS.CONVERSATION_RESTORED, restoredPayload);
