@@ -90,6 +90,7 @@ import {
   withQuotedMessages,
 } from './ephemeralReaderDeadlines';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
+import { cursorRawWindow, keepOnlyWindowRows } from './cursorRawWindow';
 import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
   isServableThroughQuotes,
@@ -547,6 +548,9 @@ export function registerMessagesListRoute(
       // projection : la page sert du clair, la base ne garde que le chiffré.
       const messages = await revealAtRestRows(rawMessages as unknown as RawMessageRow[], lazyKeyring(() => getEncryptionService(prisma)));
 
+      // #22315 — la lecture BRUTE, avant les retraits. Doctrine : `cursorRawWindow.ts`.
+      const rawWindow = cursorRawWindow(messages, limit);
+
       // #4177 — travail mort retiré (`currentUserReactions` revient au #7936,
       // DÉCLARÉ cette fois — plus bas) : ce bloc calculait `currentUserReactions`
       // (message-level, via `reaction.findMany`) ET `currentUserConsumption`
@@ -838,15 +842,11 @@ export function registerMessagesListRoute(
       // back means the probe row exists and there IS more; trim it away.
       const isProbedRead = Boolean(before) || afterMode || searchMode;
       let cursorHasMore: boolean;
-      if (isProbedRead && messages.length > limit) {
-        cursorHasMore = true;
-        // Trim BOTH arrays: `messages` feeds the cursor meta below, but the
-        // client receives `mappedMessages` (built before this block) — only
-        // trimming `messages` shipped limit+1 rows to the client.
-        messages.splice(limit);
-        mappedMessages.splice(limit);
-      } else if (isProbedRead) {
-        cursorHasMore = false;
+      if (isProbedRead) {
+        // #22315 — la MESURE sur la lecture brute, et ce qui se SERT est la
+        // fenêtre demandée, jamais la sonde.
+        cursorHasMore = rawWindow.rawRowCount > limit;
+        keepOnlyWindowRows(rawWindow, messages, mappedMessages);
       } else if (isAroundMode) {
         // `around` construit sa fenêtre par `id: { in: … }` et saute le COUNT :
         // ni la sonde ni le total ne sont disponibles ici. Comportement
@@ -884,10 +884,11 @@ export function registerMessagesListRoute(
       // which the client already holds — there is no `before` continuation to
       // publish, and claiming one was the lie.
       const lastMessageId = messages.length > 0 ? String(messages[messages.length - 1].id) : null;
+      // #22315 — une page VIDÉE dit quand même par où continuer.
       const cursorPaginationMeta = {
         limit,
         hasMore: cursorHasMore,
-        nextCursor: afterMode ? null : lastMessageId
+        nextCursor: afterMode ? null : (isProbedRead ? rawWindow.windowLastId : lastMessageId)
       };
 
       // Format optimisé: data directement = Message[], meta pour userLanguage
