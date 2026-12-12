@@ -116,6 +116,31 @@ describe('raccroché pendant l’accusé de la rejointe de reconnexion (#23459)'
     expect(departs(h.requested.slice(avant))).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
   });
 
+  /**
+   * **UN REFUS DE LA REJOINTE DE RECONNEXION NE RACCROCHE PAS L'APPEL** (#23458).
+   *
+   * C'est le seul chemin de jointure dont un refus LAISSE l'appel vivant : le rappel de
+   * `listenCallEvents` ne traite que `CALL_ENDED` et ignore tout autre code, par
+   * décision — la personne EST dans l'appel, le média passe en P2P, et un accroc de
+   * réauthentification ne doit pas y mettre fin.
+   *
+   * La dette qu'une jointure courante contracte faute de preuve (#23458) y serait donc
+   * **pire que le défaut qu'elle corrige** : elle enverrait `call:end` pour un appel en
+   * cours. D'où la déclaration que chaque appelant de `requestJoin` doit faire — ce
+   * qu'un refus fait de l'appel LOCAL —, et ce témoin est ce qui l'oblige.
+   */
+  test('un refus SANS PREUVE n’émet aucun départ et laisse l’appel vivant : la personne y est encore', async () => {
+    const accuse = deferred<unknown>();
+    const { h, avant } = await reconnecte(accuse.promise);
+
+    accuse.resolve({ success: false, error: { code: 'Participant not found after joining', message: 'x' } });
+    await flush();
+
+    expect(departs(h.requested.slice(avant))).toHaveLength(0);
+    expect(h.call()).toMatchObject({ callId: 'call-7' });
+    expect(h.call()?.phase.kind).not.toBe('ended');
+  });
+
   test('sans raccroché, la rejointe de reconnexion n’émet aucun départ (non-régression)', async () => {
     const accuse = deferred<unknown>();
     const { h, avant } = await reconnecte(accuse.promise);
