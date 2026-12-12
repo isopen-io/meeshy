@@ -7,6 +7,10 @@ import MeeshyUI
 /// sous-titre dit l'état du partage (« Ma position — non partagée », puis « Léo voit ta position (…) jusqu'à HH:MM ») et,
 /// tant que ça dure, « Arrêter » (K40 danger) se pose en fin de rangée. La ligne ne paraît que dès Ami
 /// (`ProfileCircleViewModel.offersSharedLocation`) ; la passerelle rejuge la loi à chaque envoi.
+///
+/// À côté, « Tu es où ? » (#23315) demande sa position à l'ami par le centre du menu de l'aperçu
+/// (`LocationAskGestures`) ; l'issue — partie, déjà demandée il y a moins de 30 minutes, hors ligne — se dit en note
+/// à côté du bouton. Le geste n'existe que dès Ami, la même loi que ce menu : hors du cercle, il est absent.
 struct ProfileShareLocationRow: View {
     @ObservedObject private var center: SharedLocationSharingCenter
     let userId: String
@@ -16,6 +20,8 @@ struct ProfileShareLocationRow: View {
     /// L'accent de la fiche ; sans lui, la couleur du cercle commun.
     let tint: Color?
     @State private var choosing = false
+    @State private var asking = false
+    @State private var askNote: LocationAskNote?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(userId: String, displayName: String, circle: RelationLevel? = nil, tint: Color? = nil,
@@ -30,8 +36,12 @@ struct ProfileShareLocationRow: View {
     var body: some View {
         let line = ProfileShareLocationLine.resolve(name: displayName, entry: center.entry(for: userId))
         MeeshyGroupCard {
-            arrangement(line)
-                .padding(.vertical, MeeshySpacing.xs)
+            VStack(alignment: .leading, spacing: 0) {
+                arrangement(line)
+                    .padding(.vertical, MeeshySpacing.xs)
+                askLine
+            }
+            .meeshyMotion(.morph, value: askNote)
         }
         .sheet(isPresented: $choosing) {
             ShareMyLocationSheet(recipients: [ShareMyLocationRecipient(userId: userId, name: displayName, circle: circle)],
@@ -77,6 +87,50 @@ struct ProfileShareLocationRow: View {
             .accessibilityLabel(ShareLocationWording.stopAccessibility(name: displayName))
             .accessibilityIdentifier("sharedLocation.stop")
         }
+    }
+
+    /// « Tu es où ? » et, à côté, ce que la demande a donné ; en très grande police, la note passe sous le bouton.
+    @ViewBuilder
+    private var askLine: some View {
+        if Self.offersAsk(circle: circle) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.sm))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: MeeshySpacing.md))
+            layout {
+                askButton
+                if let askNote {
+                    MeeshyNote(askNote.text, kind: askNote.isSent ? .ok : .warn,
+                               lead: .systemImage(askNote.isSent ? "checkmark.circle" : "exclamationmark.circle"),
+                               tint: askNote.isSent ? accent : nil, announces: true)
+                        .meeshyPopTransition(anchor: .leading)
+                        .accessibilityIdentifier("location.ask.profile.note")
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.bottom, MeeshySpacing.md)
+        }
+    }
+
+    private var askButton: some View {
+        MeeshyButton(LocationAskWording.action, systemImage: "location.magnifyingglass", kind: .tinted, size: .s44,
+                     tint: accent, isPending: asking, action: {
+                         HapticFeedback.medium()
+                         Task { await ask() }
+                     })
+            .accessibilityHint(LocationAskWording.hint(name: displayName))
+            .accessibilityIdentifier("location.ask.profile")
+    }
+
+    /// « Tu es où ? » s'offre dès Ami, la loi du menu de l'aperçu (`location.temporary`, #23175) ; sinon il est absent.
+    static func offersAsk(circle: RelationLevel?) -> Bool {
+        FriendPreviewActions.offered(.whereAreYou, gestures: [.whereAreYou], sharesPosition: false, circle: circle)
+    }
+
+    private func ask() async {
+        guard !asking else { return }
+        asking = true
+        askNote = await LocationAskGestures.askedNote(userId)
+        asking = false
     }
 
     private var accent: Color { Self.accent(tint: tint, circle: circle) }
