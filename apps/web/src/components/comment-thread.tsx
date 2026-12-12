@@ -330,15 +330,16 @@ export function CommentThread({
   );
 
   /**
-   * LE STICKER, UN COMMENTAIRE À LUI SEUL (#9318, la forme de #9080) — son
-   * image monte en `PostMedia` (contexte `comment`), puis le descripteur et
-   * l'image partent ensemble ; `commentStickerOf` relira l'image au premier rang.
+   * LE STICKER, SEUL OU AVEC SON TEXTE (#9318, la forme de #9080 ; #23514) —
+   * son image monte en `PostMedia` (contexte `comment`), puis le descripteur,
+   * l'image et le texte du champ partent ensemble ; `commentStickerOf` relira
+   * l'image au premier rang.
    */
   const onSendSticker = useCallback(
-    async ({ file, sticker }: PickedSticker): Promise<CommentComposerResult> => {
+    async ({ file, sticker }: PickedSticker, content: string): Promise<CommentComposerResult> => {
       const picture = await uploadMedia(file);
       if (!picture.ok) return { ok: false, message: 'comments.media.upload_failed' };
-      return deliver({ content: '', media: [], sticker: { sticker, picture: picture.data } });
+      return deliver({ content, media: [], sticker: { sticker, picture: picture.data } });
     },
     [uploadMedia, deliver],
   );
