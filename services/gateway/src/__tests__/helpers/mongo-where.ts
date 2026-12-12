@@ -158,8 +158,30 @@ function matchesFieldFilter(row: MongoDocument, key: string, filter: MongoDocume
       return has(row, key) && Array.isArray(row[key]) && (row[key] as unknown[]).some((v) => sameValue(v, operand));
     }
     if (operator === 'isEmpty') {
-      // Liste scalaire ABSENTE : ni vide ni pleine — elle n'apparie aucune des deux formes.
-      return has(row, key) && Array.isArray(row[key]) && ((row[key] as unknown[]).length === 0) === operand;
+      // Liste scalaire ABSENTE : MongoDB REFUSE LA REQUÊTE, il n'apparie pas
+      // « ni vide ni pleine ». Prisma traduit `isEmpty` en `$size` sous un
+      // `$expr`, et `$size` exige un tableau — d'où, MESURÉ en production sur
+      // le journal des appels (#22268) :
+      //
+      //   P2010 … PlanExecutor error during aggregation ::
+      //   The argument to $size must be an array, but was of type: null
+      //
+      // avec 796 des 1 214 `CallSession` privées de la clé `invitedUserIds`,
+      // antérieures au champ : `@default([])` ne pose rien sur les lignes qui
+      // le PRÉCÈDENT, et le lecteur recevait une erreur au lieu de son journal.
+      //
+      // Ce double rendait `false` en silence, donc un filtre qui JETTE passait
+      // au vert — c'est par là que le défaut a atteint les utilisateurs. Il
+      // JETTE désormais, comme la base : l'erreur porte sur la LECTURE entière,
+      // jamais sur la seule ligne, exactement comme `$expr` fait échouer le
+      // `$match`. Pour poser la question sans jeter : `NOT: { champ: { equals:
+      // [] } }`, dont la négation exige la clé présente (§ `matchesNot`).
+      if (!has(row, key) || !Array.isArray(row[key])) {
+        throw new Error(
+          `double Mongo: « ${key}.isEmpty » interrogé sur une liste ABSENTE — MongoDB refuse la requête (P2010, $size exige un tableau, #22268)`
+        );
+      }
+      return ((row[key] as unknown[]).length === 0) === operand;
     }
     if (operator === 'some') {
       // Relation 1-n embarquée : une relation sans document n'en a aucun qui apparie.
@@ -188,6 +210,15 @@ const compareStrings: Record<'gt' | 'lt' | 'gte' | 'lte', (a: string, b: string)
 
 function sameValue(left: unknown, right: unknown): boolean {
   if (left instanceof Date && right instanceof Date) return left.getTime() === right.getTime();
+  // `equals` sur une LISTE scalaire : MongoDB compare élément par élément et
+  // DANS L'ORDRE (`$eq` sur un tableau est une égalité exacte, pas une
+  // inclusion). Deux tableaux étaient comparés par RÉFÉRENCE, donc le double
+  // rendait `false` jusque pour `[]` contre `equals: []` : une réponse fausse
+  // en silence, qui est pire qu'un refus — un `NOT: { champ: { equals: [] } }`
+  // y aurait classé « non vide » la liste vide (#22268).
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => sameValue(item, right[index]));
+  }
   return left === right;
 }
 
