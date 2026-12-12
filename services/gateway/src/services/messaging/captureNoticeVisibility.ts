@@ -54,6 +54,7 @@ import {
 } from '../personalHistoryFilter';
 import { shareLinkHasExpired } from '../shareLinkReadGate';
 import { readableByReader } from './messageStars/starredMessageVerdict';
+import { isProgrammingError } from './programmingError';
 
 const logger = enhancedLogger.child({ module: 'CaptureNoticeVisibility' });
 
@@ -533,39 +534,100 @@ async function expiredLinkIds(prisma: PrismaClient, participants: readonly Audie
   }
 }
 
+/** La participation VIVANTE d'une conversation — la borne de l'audience ET de son repli. */
+const liveParticipation = (conversationId: string) => ({ conversationId, isActive: true, ...unsetOrNull('bannedAt') });
+
+/**
+ * L'audience d'un avis, et ce que sa lecture a PROUVÉ.
+ *
+ * `complete: false` ⇒ la lecture de l'audience est tombée, et ce qui est rendu
+ * est RESTREINT aux deux intéressés que la loi ne retire jamais.
+ *
+ * **Pourquoi ce n'est pas un tableau nu (#23478).** Un `[]` rendu par un `catch`
+ * est INDISCERNABLE d'une audience vide parfaitement plausible : l'avis est
+ * alors écrit et remis à PERSONNE, et la victime n'apprend rien — le préjudice
+ * exact que cet avis existe pour éviter (#9617, #23402). Sur un chemin qui
+ * ANNONCE quelque chose à une victime, le résultat vide est le pire déguisement
+ * qu'une panne puisse prendre, et trois témoins VERTS l'ont attesté « remis »
+ * pendant toute la vie du défaut.
+ */
+export type CaptureNoticeAudience = {
+  readonly complete: boolean;
+  readonly recipients: readonly CaptureNoticeRecipient[];
+};
+
+/**
+ * Les deux intéressés — celui qui capture et l'auteur de ce qui est capturé —
+ * que {@link captureNoticeServedTo} sert TOUJOURS, avant tout filtre. Aucune
+ * décision d'accès n'est donc sautée en les servant sans le reste du relevé.
+ *
+ * Lecture BORNÉE à deux identifiants, sur la MÊME loi de participation vivante
+ * que l'audience : le repli ne nomme ni un banni ni un parti. Elle peut
+ * aboutir là où la lecture de toute l'audience tombe — elle est strictement
+ * plus étroite, sans jointure de plancher.
+ *
+ * PROPAGE. Un repli qui rendrait `[]` sur sa propre panne réinstallerait le
+ * déguisement qu'il existe pour défaire ; l'appelant, lui, distingue une levée
+ * d'une remise (`deliverNotice` journalise « written but not delivered »).
+ */
+async function interestedParties(
+  prisma: PrismaClient,
+  params: { readonly conversationId: string; readonly noticeSenderId: string; readonly capturedSenderId: string },
+): Promise<CaptureNoticeRecipient[]> {
+  const ids = [...new Set([params.noticeSenderId, params.capturedSenderId])];
+  const rows = (await prisma.participant.findMany({
+    where: { ...liveParticipation(params.conversationId), id: { in: ids } },
+    select: { id: true, userId: true, joinedAt: true },
+  })) as unknown as readonly CaptureNoticeRecipient[];
+  return rows.map((row) => ({ id: row.id, userId: row.userId, joinedAt: row.joinedAt }));
+}
+
 /**
  * À qui la diffusion porte un avis : les participants actifs non bannis qui
  * lisent le message capturé, plus celui qui capture et l'auteur. Chaque lecture
- * qui échoue retire ceux dont elle décidait — jamais les deux intéressés.
+ * qui échoue retire ceux dont elle décidait — jamais les deux intéressés, et
+ * cela vaut désormais de la PREMIÈRE lecture, qui les retirait tous (#23478).
+ *
+ * Un défaut du CODE remonte ({@link isProgrammingError}) : c'est la forme qui
+ * vivait dans les doubles de test, où `participant.findMany` n'existait pas.
  */
 export async function captureNoticeAudience(
   prisma: PrismaClient,
   params: { readonly conversationId: string; readonly noticeSenderId: string; readonly captured: CapturedMessage; readonly now: Date },
-): Promise<CaptureNoticeRecipient[]> {
+): Promise<CaptureNoticeAudience> {
   const { conversationId, noticeSenderId, captured, now } = params;
   let participants: AudienceParticipant[];
   try {
     participants = (await prisma.participant.findMany({
-      where: { conversationId, isActive: true, ...unsetOrNull('bannedAt') },
+      where: liveParticipation(conversationId),
       select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     })) as unknown as AudienceParticipant[];
   } catch (error) {
-    logger.warn('capture notice audience unreadable — nobody is reached live', {
+    if (isProgrammingError(error)) throw error;
+    logger.warn('capture notice audience unreadable — served to the two interested parties only', {
       conversationId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return [];
+    return {
+      complete: false,
+      recipients: await interestedParties(prisma, { conversationId, noticeSenderId, capturedSenderId: captured.senderId }),
+    };
   }
 
   const [{ floors, unreadable }, expired, hidingByUser, announcement] = await Promise.all([
     loadHistoryFloorsForOrFail(prisma, participants),
     expiredLinkIds(prisma, participants, now),
     readPersonalHistoryHidingByUser(prisma, { userIds: participants.map((p) => p.userId), conversationId }).catch(() => null),
+    // #23478 — un drapeau d'annonce illisible se juge « canal d'annonces » :
+    // c'est le sens FERMÉ pour cette audience, puisqu'il réserve l'avis aux
+    // modérateurs, et les deux intéressés sont servis AVANT ce filtre
+    // (`captureNoticeServedTo`). L'autre sens servirait l'avis à toute la salle
+    // d'un canal qui ne doit pas le voir.
     isAnnouncementChannel(prisma, conversationId).catch(() => true),
   ]);
 
   const notice: CaptureNotice = { id: '', conversationId, senderId: noticeSenderId, capturedMessageId: captured.id };
-  return participants
+  const recipients = participants
     .filter((participant, index) => {
       if (participant.id === noticeSenderId || participant.id === captured.senderId) return true;
       if (unreadable.has(index)) return false;
@@ -580,4 +642,5 @@ export async function captureNoticeAudience(
       });
     })
     .map((participant) => ({ id: participant.id, userId: participant.userId, joinedAt: participant.joinedAt }));
+  return { complete: true, recipients };
 }
