@@ -154,6 +154,108 @@ describe('raccroché pendant l’accusé de la rejointe de reconnexion (#23459)'
 });
 
 /**
+ * **UNE RÉAUTHENTIFICATION PENDANT L'ACCUSÉ D'UNE JOINTURE ÉTABLIT L'APPEL** (#23535).
+ *
+ * Le rappel de `listenCallEvents` part à CHAQUE `SERVER_EVENTS.AUTHENTICATED` — une
+ * socket qui se réauthentifie sur place (rafraîchissement de jeton) autant qu'une socket
+ * NEUVE après une coupure —, et sa garde (`isCallLive`, donc `phase !== 'ended'`) passe
+ * en phase `connecting`. Il peut donc s'exécuter PENDANT que `joinExisting`, `joinLive`
+ * ou `accept` attendent leur accusé, et son vol SUPPLANTE le leur.
+ *
+ * Or son code est écrit pour un appel DÉJÀ établi : sur un accusé positif il ne
+ * rafraîchissait que les serveurs ICE. Et `requestJoin` rend `null` pour un vol
+ * supplanté, donc l'appelant d'origine sortait sans `afterJoinAck`. Résultat mesuré :
+ * **ni session adoptée, ni membres décodés, ni battement démarré**, alors que les DEUX
+ * jointures ont RÉUSSI côté serveur — l'appel restait en `connecting` pour toujours.
+ *
+ * Et le coût ne s'arrête pas à l'écran : une ligne `CallParticipant` qui ne BAT jamais
+ * sort du relevé de `getStaleHeartbeats`, donc le niveau 4 de `CallCleanupService` ne
+ * peut plus juger la session — il exige autant de participants périmés que de
+ * participants — et elle survit jusqu'au plafond horaire du niveau 2.
+ *
+ * La rejointe de reconnexion fait donc ce qu'une jointure fait : elle ADOPTE. C'est juste
+ * dans les deux cas qu'elle couvre — la socket intacte, dont les deux accusés arrivent,
+ * et la socket neuve, dont le premier accusé est perdu et dont la rejointe est alors la
+ * SEULE à aboutir.
+ */
+/** Une file d'accusés servis dans l'ordre des `await` — la jointure d'origine prend le
+ *  premier, la rejointe de reconnexion le second. */
+const file = (nombre: number) => {
+  const attentes = Array.from({ length: nombre }, () => deferred<unknown>());
+  const reste = [...attentes];
+  return {
+    thenable: { then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => void reste.shift()?.promise.then(resolve, reject) },
+    attentes,
+  };
+};
+
+/** Un appel dont la jointure est EN VOL, puis la réauthentification qui ouvre son propre vol. */
+const reauthentifiePendantLAccuse = async (nombre: number) => {
+  const accuses = file(nombre);
+  const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: accuses.thenable }, acquireMedia: media().acquireMedia });
+  const premiere = h.engine.join({ ...DIRECT, media: 'video', callId: 'call-7' });
+  await flush();
+  expect(h.heartbeats()).toBe(0);
+  h.binding.authenticated();
+  await flush();
+  expect(jointures(h.requested)).toHaveLength(2);
+  return { h, premiere, accuses };
+};
+
+describe('une réauthentification pendant l’accusé d’une jointure (#23535)', () => {
+  test('les deux accusés positifs : la session est adoptée et UN battement démarre', async () => {
+    const { h, premiere, accuses } = await reauthentifiePendantLAccuse(2);
+
+    accuses.attentes[1]?.resolve(JOINED);
+    await flush();
+    accuses.attentes[0]?.resolve(JOINED);
+    await premiere;
+    await flush();
+
+    expect(h.heartbeats()).toBe(1);
+    expect(h.call()).toMatchObject({ callId: 'call-7' });
+    expect(h.call()?.phase.kind).not.toBe('ended');
+    expect(departs(h.requested)).toHaveLength(0);
+  });
+
+  test('l’accusé de la jointure d’origine est PERDU : la rejointe établit l’appel à elle seule', async () => {
+    const { h, premiere, accuses } = await reauthentifiePendantLAccuse(2);
+
+    accuses.attentes[1]?.resolve(JOINED);
+    await flush();
+    expect(h.heartbeats()).toBe(1);
+
+    accuses.attentes[0]?.resolve(null);
+    await premiere;
+    await flush();
+
+    expect(h.heartbeats()).toBe(1);
+    expect(departs(h.requested)).toHaveLength(0);
+    expect(h.call()?.phase.kind).not.toBe('ended');
+  });
+
+  test('sur un appel DÉJÀ établi, une réauthentification ne double pas le battement', async () => {
+    const accuses = file(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: accuses.thenable }, acquireMedia: media().acquireMedia });
+    const premiere = h.engine.join({ ...DIRECT, media: 'video', callId: 'call-7' });
+    await flush();
+    accuses.attentes[0]?.resolve(JOINED);
+    await premiere;
+    await flush();
+    expect(h.heartbeats()).toBe(1);
+
+    h.binding.authenticated();
+    await flush();
+    accuses.attentes[1]?.resolve(JOINED);
+    await flush();
+
+    expect(h.heartbeats()).toBe(1);
+    expect(departs(h.requested)).toHaveLength(0);
+    expect(h.call()?.phase.kind).not.toBe('ended');
+  });
+});
+
+/**
  * LE CLIQUET (#23459) — la propriété ne tient que si `requestJoin` reste le SEUL
  * émetteur de `call:join`. Un second site rouvrirait le fantôme sans qu'aucun témoin
  * ci-dessus ne tombe : ils jugent la rejointe de reconnexion, pas le chemin que

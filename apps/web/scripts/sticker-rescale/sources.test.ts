@@ -41,6 +41,15 @@ describe('les films hérités du catalogue, lus dans son index', () => {
     expect(() => catalogueFilms({ root: CATALOGUE, shelves: { 'animes/en': { a: ['00000000', 0, '0000000000000000'] } } })).toThrow('animes/en');
   });
 
+  test('un Instant qui écrit reçoit, dans chacune de ses variantes, les pièces que ses zones écrivent (#22816) ; les autres n’en ont aucune', () => {
+    const films = catalogueFilms({ root: CATALOGUE, shelves, erase: { 'moqueurs.abandonne': ['t:0', 't:2'] } });
+    expect(films.map((film) => film.erase ?? null)).toEqual([null, null, ['t:0', 't:2'], ['t:0', 't:2']]);
+  });
+
+  test('une liste de pièces qui ne nomme aucun film du catalogue est une erreur, jamais un Instant oublié', () => {
+    expect(() => catalogueFilms({ root: CATALOGUE, shelves, erase: { 'instants.fantome': ['t:0'] } })).toThrow('instants.fantome');
+  });
+
   test('un nom ou un dossier hors de la forme d’une identité est refusé', () => {
     expect(() => catalogueFilms({ root: CATALOGUE, shelves: { animes: { 'Bisou.Rouge': ['00000000', 0, '0000000000000000'] } } })).toThrow('Bisou.Rouge');
     expect(() => catalogueFilms({ root: CATALOGUE, shelves: { 'animes/en/x': { a: ['00000000', 0, '0000000000000000'] } } })).toThrow('animes/en/x');

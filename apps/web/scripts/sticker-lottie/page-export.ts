@@ -370,11 +370,22 @@ export function exportSticker(o: ExportOptions): ExportResult {
     return [...path, ...(trim === null ? [] : [trim]), ...(strokeFirst ? paints : [...paints].reverse())];
   };
 
+  /**
+   * Le nom d'une pièce qu'un client réécrit : le tracé d'un champ d'Instant
+   * (`data-t`, #22816) et une pièce graduée (`data-f`). Les autres n'en ont pas.
+   */
+  const nameOf = (el: Element): { readonly nm?: string } => {
+    const text = el.getAttribute('data-t');
+    if (text !== null) return { nm: `t:${text}` };
+    const gauge = el.getAttribute('data-f');
+    return gauge === null ? {} : { nm: `f:${gauge}` };
+  };
+
   const build = (el: SVGGraphicsElement, mode: Mode): Item | null => {
     const isGroup = el.tagName.toLowerCase() === 'g';
     if (!isGroup && mode === 'cut' && ownOpacity(el) < (o.dieCut?.minCutOpacity ?? 0)) return null;
     const items = isGroup ? children(el, mode) : shapeItems(el, mode);
-    return { ty: 'gr', it: [...items, transform(el, mode)] };
+    return { ty: 'gr', ...nameOf(el), it: [...items, transform(el, mode)] };
   };
   const children = (el: Element, mode: Mode): readonly Item[] =>
     Array.from(el.children)

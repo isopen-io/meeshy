@@ -119,6 +119,56 @@ export type RefusDeJointure = {
   readonly apresEcriture: ReadonlyArray<RefusReleve>;
   /** Les appels de `APPELS_INTERDITS_APRES_ECRITURE` trouvés APRÈS l'écriture. */
   readonly appelsInterdits: ReadonlyArray<{ readonly appel: string; readonly ligne: number }>;
+  /**
+   * **LES APPELS DE CODE DU DÉPÔT FAITS APRÈS L'ÉCRITURE** (#23537) — ce qu'une
+   * fonction appelée lève est invisible à tout relevé de littéraux, et c'est par là que
+   * `CALL_NOT_FOUND` est devenu atteignable post-écriture. La liste d'appels interdits
+   * ne fermait que le cas CONNU : c'est une énumération, donc elle porte la seconde
+   * affirmation que personne ne vérifie (leçon 261). Ici le relevé ne juge RIEN — il
+   * rend les appels, et le cliquet exige que chacun soit DÉCLARÉ.
+   *
+   * Reconnus comme « du dépôt » : un appel de méthode (`this.x.y(`) et un identifiant
+   * IMPORTÉ par le fichier. Un appel de méthode sur une valeur locale (`rows.find(`,
+   * `map.has(`) n'en est pas — il n'exécute aucun code du dépôt.
+   */
+  readonly appelsDeDomaine: ReadonlyArray<{ readonly appel: string; readonly ligne: number }>;
+};
+
+/** Les identifiants que le fichier IMPORTE — la frontière entre son code et le langage. */
+const identifiantsImportes = (source: string): ReadonlySet<string> => {
+  const noms = new Set<string>();
+  for (const match of source.matchAll(/^import\s+(?:type\s+)?(?:\{([^}]*)\}|([A-Za-z_][\w]*))/gm)) {
+    for (const brut of (match[1] ?? match[2] ?? '').split(','))
+      {
+        const nom = brut.trim().split(/\s+as\s+/).pop()?.trim() ?? '';
+        if (nom) noms.add(nom);
+      }
+  }
+  return noms;
+};
+
+const appelsDeDomaineDans = (
+  tranche: string,
+  decalage: number,
+  source: string,
+  importes: ReadonlySet<string>
+): ReadonlyArray<{ readonly appel: string; readonly ligne: number }> => {
+  const trouves = new Map<string, number>();
+  /** `this.x.y(`, et les deux RÉCEPTEURS d'infrastructure nommés — `socket` et `io` —
+   *  dont les appels traversent l'adaptateur Socket.IO et peuvent donc lever. Ils ne sont
+   *  ni du `this` ni un import, et c'est le témoin « aucune déclaration ne survit à
+   *  l'appel qu'elle décrit » qui a trouvé l'oubli : `socket.join` était DÉCLARÉ et
+   *  INVISIBLE. */
+  for (const match of tranche.matchAll(/\b(this|socket|io)((?:\.[A-Za-z_][\w]*)+)\(/g)) {
+    const appel = `${match[1] ?? ''}${match[2] ?? ''}`;
+    if (!trouves.has(appel)) trouves.set(appel, ligneDe(source, decalage + (match.index ?? 0)));
+  }
+  for (const match of tranche.matchAll(/(?<![.\w])([A-Za-z_][\w]*)\(/g)) {
+    const appel = match[1] ?? '';
+    if (!importes.has(appel) || trouves.has(appel)) continue;
+    trouves.set(appel, ligneDe(source, decalage + (match.index ?? 0)));
+  }
+  return [...trouves].map(([appel, ligne]) => ({ appel, ligne })).sort((a, b) => a.appel.localeCompare(b.appel));
 };
 
 const appelsInterditsDans = (tranche: string, decalage: number, source: string): ReadonlyArray<{ readonly appel: string; readonly ligne: number }> =>
@@ -148,6 +198,7 @@ export const refusDuGestionnaireDeJointure = (fichier: string): RefusDeJointure 
     avantEcriture: relever(handler.slice(0, ecriture), decalage, source),
     apresEcriture: relever(handler.slice(ecriture, succes), decalage + ecriture, source),
     appelsInterdits: appelsInterditsDans(handler.slice(ecriture, succes), decalage + ecriture, source),
+    appelsDeDomaine: appelsDeDomaineDans(handler.slice(ecriture, succes), decalage + ecriture, source, identifiantsImportes(source)),
   };
 };
 
@@ -165,5 +216,6 @@ export const refusDeJoinCallAttempt = (fichier: string): RefusDeJointure => {
     avantEcriture: relever(methode.slice(0, ecriture), decalage, source),
     apresEcriture: relever(methode.slice(ecriture), decalage + ecriture, source),
     appelsInterdits: appelsInterditsDans(methode.slice(ecriture), decalage + ecriture, source),
+    appelsDeDomaine: appelsDeDomaineDans(methode.slice(ecriture), decalage + ecriture, source, identifiantsImportes(source)),
   };
 };

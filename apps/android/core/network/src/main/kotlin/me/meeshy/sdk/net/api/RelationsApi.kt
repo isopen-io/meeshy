@@ -3,6 +3,7 @@ package me.meeshy.sdk.net.api
 import kotlinx.serialization.Serializable
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.TalkieBlockBody
 import me.meeshy.sdk.model.relation.TogetherBlockBody
@@ -143,6 +144,10 @@ interface RelationsApi {
         @Path("userId") userId: String,
         @Body body: ListeningCategoryShareBody,
     ): ApiResponse<RelationPersonSettings>
+
+    /** Être prévenu (ou non) des nouveautés de cette personne, hors du cran de son cercle (#23464) ; elle n'en est pas prévenue. */
+    @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)
+    suspend fun setNewsNotify(@Path("userId") userId: String, @Body body: NewsNotifyBody): ApiResponse<RelationPersonSettings>
 
     /** Le rituel du Sang : `start` ouvre ou rejoint, `hold` se rejoue tant qu'on tient l'écran, `confirm` scelle. */
     @POST(ApiRoutesRelations.BY_USER_ID_RITUAL)

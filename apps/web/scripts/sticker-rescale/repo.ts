@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { catalogueInstantErasedGroups, parseCatalogueInstants } from '@meeshy/shared/utils/sticker-catalogue-instants';
+
 import { readFilmIndex } from '../sticker-lottie/film-index';
 import { convertLegacyFilm, type FilmConversion } from './convert';
 import type { LegacyFilmToolchain } from './legacy-index';
@@ -22,8 +24,17 @@ export const MEE_ROOT = join(REPO, 'packages/MeeshySDK/Sources/MeeshyUI/Resource
 /** Le magasin adressé par contenu de la passerelle. */
 export const PACK_STORE = join(REPO, 'services/gateway/assets/packs');
 
-/** Les films du catalogue, d'après son index. */
-export const catalogueLegacyFilms = (): readonly LegacyFilm[] => catalogueFilms({ root: CATALOGUE_ROOT, shelves: readFilmIndex(CATALOGUE_ROOT).films });
+/** Les pièces que les zones de chaque Instant du catalogue écrivent, d'après ses recettes (`instants.json`, #22816). */
+export const catalogueInstantPieces = (): Readonly<Record<string, readonly string[]>> =>
+  Object.fromEntries(
+    [...parseCatalogueInstants(JSON.parse(readFileSync(join(CATALOGUE_ROOT, 'instants.json'), 'utf8')) as unknown).entries()]
+      .map(([id, recipe]) => [id, catalogueInstantErasedGroups(recipe)] as const)
+      .filter(([, pieces]) => pieces.length > 0),
+  );
+
+/** Les films du catalogue, d'après son index ; un Instant qui écrit perd les pièces que ses zones écrivent. */
+export const catalogueLegacyFilms = (): readonly LegacyFilm[] =>
+  catalogueFilms({ root: CATALOGUE_ROOT, shelves: readFilmIndex(CATALOGUE_ROOT).films, erase: catalogueInstantPieces() });
 
 /** Les films de Mee, d'après leur dossier. */
 export const meeLegacyFilms = (): readonly LegacyFilm[] => meeFilms({ root: MEE_ROOT, files: readdirSync(MEE_ROOT) });

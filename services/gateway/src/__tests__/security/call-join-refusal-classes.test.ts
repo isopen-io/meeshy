@@ -68,6 +68,49 @@ const PREUVES_ADMISES_APRES_ECRITURE: Readonly<Record<string, ReadonlyArray<stri
   'services/CallService.ts': ['CALL_STATE_CONFLICT'],
 };
 
+/**
+ * **CE QU'UNE FONCTION APPELÉE LÈVE EST INVISIBLE À UN RELEVÉ DE LITTÉRAUX** (#23537), et
+ * c'est par là que `CALL_NOT_FOUND` — un code du jeu de PREUVE — est devenu atteignable
+ * après l'écriture, via la relecture `getCallSession`.
+ *
+ * La liste d'appels INTERDITS ne fermait que le cas connu. C'est une énumération, donc
+ * elle porte la seconde affirmation que personne ne vérifie — « ce sont LES appels
+ * dangereux » (leçon 261). L'inventaire ci-dessous l'inverse : le relevé rend TOUS les
+ * appels de code du dépôt faits après l'écriture, et chacun doit être DÉCLARÉ. Un appel
+ * neuf non déclaré est un ROUGE, et c'est le but — il force à lire ce qu'il lève, dans
+ * le lot qui l'ajoute.
+ *
+ * Les quatre verdicts, et ce qu'ils engagent :
+ *
+ * | verdict | ce qu'il affirme |
+ * |---|---|
+ * | `aucune-levee` | ce code ne peut pas lever — mesuré sur sa source |
+ * | `levee-non-classee` | il peut lever, et aucun code classé ne peut en sortir |
+ * | `preuve-admise` | il peut lever un code du jeu de preuve, et c'est JUSTE ici |
+ * | `frontiere` | c'est l'écriture elle-même, la borne de la tranche |
+ */
+const APPELS_POST_ECRITURE_DECLARES: Readonly<Record<string, { readonly verdict: string; readonly raison: string }>> = {
+  'this.callService.joinCall': { verdict: 'frontiere', raison: "l'écriture elle-même : la borne qui définit la tranche" },
+  'this.cancelDisconnectGrace': { verdict: 'aucune-levee', raison: 'lit une Map, annule un minuteur, journalise — aucune levée possible' },
+  'socket.join': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
+  evictStaleSameUserSockets: { verdict: 'levee-non-classee', raison: 'aucun `throw` dans `socketio/call-room-eviction.ts` (mesuré) ; un échec de `fetchSockets` porte un message d\'adaptateur' },
+  resolveParticipantAvatar: { verdict: 'aucune-levee', raison: 'projection pure du participant vers son avatar' },
+  'this.isTransientWriteConflict': { verdict: 'aucune-levee', raison: 'prédicat pur sur le code Prisma `P2034`' },
+  'this.joinCallAttempt': {
+    verdict: 'preuve-admise',
+    raison: "la RÉCURSION de la seconde tentative : elle peut lever `CALL_STATE_CONFLICT`, et c'est juste — la tentative en conflit a jeté depuis sa transaction, donc aucune ligne ne subsiste",
+  },
+  'this.turnCredentialService.generateCredentials': {
+    verdict: 'levee-non-classee',
+    raison: "les deux `throw` de `TURNCredentialService` sont dans son CONSTRUCTEUR (validation du secret au démarrage) et portent un message `[SECURITY] …` ; la génération elle-même est un HMAC",
+  },
+  'this.sessionReadBackAfterJoinWrite': {
+    verdict: 'levee-non-classee',
+    raison: "son objet MÊME est de convertir toute levée de `getCallSession` en un message qui n'est le préfixe d'aucun code connu (#23458)",
+  },
+  'this.activeCallClaim.notifyChanged': { verdict: 'aucune-levee', raison: 'son corps entier est dans un `try/catch` qui journalise et avale (mesuré)' },
+};
+
 const tranchesApres = () =>
   [
     ['socketio/CallEventsHandler.ts', refusDuGestionnaireDeJointure(GESTIONNAIRE).apresEcriture],
@@ -148,6 +191,65 @@ describe('les refus de call:join, confrontés à la loi qui les classe (#23458, 
       ...refusDuGestionnaireDeJointure(GESTIONNAIRE).appelsInterdits,
       ...refusDeJoinCallAttempt(SERVICE).appelsInterdits,
     ]).toEqual([]);
+  });
+
+  /**
+   * LA RÈGLE QUI REMPLACE L'ÉNUMÉRATION PAR UNE DÉCLARATION (#23537). Le relevé rend
+   * TOUS les appels de code du dépôt faits après l'écriture ; un appel non déclaré est
+   * un rouge, et c'est ce qui force à lire ce qu'il lève dans le lot qui l'ajoute.
+   */
+  it('le relevé VOIT les appels de domaine des deux tranches — sinon la règle ne dirait rien', () => {
+    const handler = refusDuGestionnaireDeJointure(GESTIONNAIRE).appelsDeDomaine.map((site) => site.appel);
+    const service = refusDeJoinCallAttempt(SERVICE).appelsDeDomaine.map((site) => site.appel);
+
+    expect(handler).toContain('this.callService.joinCall');
+    expect(handler).toContain('evictStaleSameUserSockets');
+    expect(service).toContain('this.sessionReadBackAfterJoinWrite');
+    expect(service.length + handler.length).toBeGreaterThan(5);
+  });
+
+  it('il ne compte PAS un appel de méthode sur une valeur locale — ce n’est pas du code du dépôt', () => {
+    const tous = [
+      ...refusDuGestionnaireDeJointure(GESTIONNAIRE).appelsDeDomaine,
+      ...refusDeJoinCallAttempt(SERVICE).appelsDeDomaine,
+    ].map((site) => site.appel);
+
+    for (const bruit of ['find', 'has', 'then', 'info', 'warn', 'create', 'updateMany', 'findFirst'])
+      expect(tous).not.toContain(bruit);
+  });
+
+  it('TOUT appel de domaine de la tranche post-écriture est DÉCLARÉ, avec son verdict et sa raison', () => {
+    const nonDeclares = [
+      ...refusDuGestionnaireDeJointure(GESTIONNAIRE).appelsDeDomaine,
+      ...refusDeJoinCallAttempt(SERVICE).appelsDeDomaine,
+    ].filter((site) => APPELS_POST_ECRITURE_DECLARES[site.appel] === undefined);
+
+    expect(nonDeclares).toEqual([]);
+  });
+
+  it('chaque déclaration porte un verdict connu et une raison non vide', () => {
+    const fautives = Object.entries(APPELS_POST_ECRITURE_DECLARES).filter(
+      ([, { verdict, raison }]) => !['aucune-levee', 'levee-non-classee', 'preuve-admise', 'frontiere'].includes(verdict) || raison.trim().length < 20
+    );
+
+    expect(fautives).toEqual([]);
+  });
+
+  /**
+   * **UNE DÉCLARATION PÉRIMÉE EST PIRE QU'UNE DÉCLARATION ABSENTE** : elle rend le
+   * cliquet vert pour un appel que le code ne fait plus, donc elle masque le rétrécissement
+   * de la tranche autant que son élargissement. L'inventaire ne porte donc QUE des appels
+   * réellement présents.
+   */
+  it('aucune déclaration ne survit à l’appel qu’elle décrit', () => {
+    const presents = new Set(
+      [
+        ...refusDuGestionnaireDeJointure(GESTIONNAIRE).appelsDeDomaine,
+        ...refusDeJoinCallAttempt(SERVICE).appelsDeDomaine,
+      ].map((site) => site.appel)
+    );
+
+    expect(Object.keys(APPELS_POST_ECRITURE_DECLARES).filter((appel) => !presents.has(appel))).toEqual([]);
   });
 
   /**

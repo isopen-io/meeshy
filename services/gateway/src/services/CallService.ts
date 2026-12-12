@@ -39,6 +39,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { preAnswerEndProvesPickup } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
 import { mayReadCallSession } from './calls/callSessionReadAccess';
@@ -2241,7 +2242,20 @@ export class CallService {
     const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
       ? CallEndReason.completed
       : resolvedReason;
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed
+    // #23539 — une fin pré-réponse ne vaut « manqué » que si PERSONNE n'avait
+    // décroché. La ligne `CallParticipant` d'un appelé le prouve : aucun
+    // client n'émet `call:join` à la SONNERIE (le web depuis `accept()`, iOS
+    // depuis son décroché). Loi, bornes et raisons :
+    // `services/calls/preAnswerPickup.ts`. Ne vaut que pour la fin SANS
+    // raison — un `rejected` explicite garde le sien, juste en dessous.
+    const preAnswerPickup = wasPreAnswered
+      && effectiveReason === CallEndReason.completed
+      && preAnswerEndProvesPickup({
+        reporterHoldsLiveRow: !!userParticipant,
+        reporterIsInitiator,
+        isDirectCall
+      });
+    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed && !preAnswerPickup
       ? CallEndReason.missed
       : effectiveReason;
     // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
@@ -2250,7 +2264,7 @@ export class CallService {
     // pour un appel que le callee venait de REFUSER — et tombait dans le
     // filtre « manqués » du journal (dont le commentaire suppose, à raison,
     // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered
+    const targetStatus = !wasPreAnswered || preAnswerPickup
       ? CallStatus.ended
       : effectiveReason === CallEndReason.rejected
         ? CallStatus.rejected

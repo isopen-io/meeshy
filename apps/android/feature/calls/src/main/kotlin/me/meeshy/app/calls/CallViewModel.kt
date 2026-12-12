@@ -634,13 +634,13 @@ class CallViewModel @Inject constructor(
         if (muted && !media.isMuted) toggleMute()
     }
 
-    /** Local user declines an incoming call — reject the FSM and end it on the wire; once answered, the screen ends too. */
+    /** Local user declines a call — `rejected` until it connects (else the gateway files it missed), a plain end after. */
     fun decline() {
+        val rejecting = callState == CallState.Ringing(isOutgoing = false) || callState == CallState.Connecting
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
         if (callState.isActive) dispatch(CallEvent.LocalHangUp)
-        // reason=rejected: else the server resolves this pre-answer end as missed.
-        endOnWire(reason = END_REASON_REJECTED)
+        endOnWire(reason = END_REASON_REJECTED.takeIf { rejecting })
         releaseMedia()
     }
 

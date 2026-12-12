@@ -402,7 +402,7 @@
     "slug": "meeshy-instants",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 7,
     "installedByDefault": true,
     "removable": true,
@@ -415,13 +415,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "d6cd284abea01b84.json",
-      "bytes": 380022,
-      "sha256": "d6cd284abea01b8428943bc8e25493d18b7c5774f23f57af7d0bcab9db2bb116"
+      "src": "57516736fcd8f2e1.json",
+      "bytes": 395642,
+      "sha256": "57516736fcd8f2e1e1261b7f4d209eeecb5e0becd45cda93b615e804346c5a30"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 14016374,
+      "story": 13909210,
       "square": null
     },
     "names": {

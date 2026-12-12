@@ -1,5 +1,3 @@
-import { CALL_ERROR_CODES } from './call-error-codes.js';
-
 /**
  * **CE QU'UN REFUS DE `call:join` PROUVE — ET CE QU'IL NE PROUVE PAS** (#23458, #23460).
  *
@@ -11,93 +9,90 @@ import { CALL_ERROR_CODES } from './call-error-codes.js';
  * `CallParticipant` à quitter — c'est ce que cette loi répond.
  *
  * Relevé SUR la passerelle (`CallEventsHandler` § `CALL_EVENTS.JOIN`, puis
- * `CallService.joinCallAttempt`), dans l'ordre d'exécution :
+ * `CallService.joinCallAttempt`), dans l'ordre d'exécution : les quatre refus de PORTE
+ * (avant toute lecture de l'appel) · `NOT_A_PARTICIPANT` (`resolveJoinParticipantId`,
+ * puis les deux gardes d'appartenance) · `CALL_NOT_FOUND` / `CALL_ENDED` (appel
+ * introuvable ou terminal) · `MAX_PARTICIPANTS_REACHED` (plafond lu AVANT la
+ * transaction) · `CALL_STATE_CONFLICT` (transaction ANNULÉE deux fois) · puis, APRÈS
+ * l'écriture, « Participant not found after joining » et toute levée du bloc
+ * post-écriture, dont le code est un MESSAGE.
  *
- * | moment | refus | classe |
- * |---|---|---|
- * | à la PORTE, avant toute lecture de l'appel | `NOT_AUTHENTICATED`, `PERMISSION_DENIED` (anonyme), `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR` | `refus-d-entree` |
- * | `resolveJoinParticipantId`, puis les deux gardes d'appartenance de `joinCallAttempt` | `NOT_A_PARTICIPANT` | `aucune-ligne` |
- * | l'appel est introuvable ou terminal | `CALL_NOT_FOUND`, `CALL_ENDED` | `rien-a-quitter` |
- * | le plafond, lu AVANT la transaction | `MAX_PARTICIPANTS_REACHED` | `aucune-ligne` |
- * | la transaction ANNULÉE deux fois (`version` concurrente, ou `P2034`) | `CALL_STATE_CONFLICT` | `aucune-ligne` |
- * | **APRÈS** `tx.callParticipant.create` et `socket.join` | « Participant not found after joining », et toute levée du bloc post-écriture (adaptateur, `fetchSockets`), dont le code est un MESSAGE | `sans-preuve` |
- *
- * `CALL_NOT_ACTIVE` figure dans `rien-a-quitter` sans qu'aucun chemin de jointure ne le
- * rende aujourd'hui : il dit « cet appel n'est plus actif », et le classer là est la
- * lecture sûre du jour où une jointure l'emploie.
+ * `CALL_NOT_ACTIVE` y figure sans être atteignable par `call:join` aujourd'hui : il dit
+ * « cet appel n'est plus actif », et le classer est la lecture sûre du jour où une
+ * jointure l'emploie.
  *
  * **Le défaut est `sans-preuve`, et c'est la moitié qui compte.** Les refus
- * post-écriture de `call:join` n'ont pas de code à eux : la passerelle les attrape et
- * leur code est le premier segment de leur MESSAGE. Une loi qui ne ferait payer que des
- * codes ÉNUMÉRÉS laisserait donc passer exactement la famille qui crée des fantômes.
+ * post-écriture de `call:join` n'ont pas de code à eux, donc une loi qui ne ferait payer
+ * que des codes ÉNUMÉRÉS laisserait passer exactement la famille qui crée des fantômes.
+ *
+ * **Les codes sont écrits en LITTÉRAL, pas tirés de `CALL_ERROR_CODES`**, pour deux
+ * raisons. La première est mesurée : importer cette carte ici la fait entrer dans le
+ * chunk `call_engine` du web, qui n'en avait aucune autre raison — **+1,23 Ko, et le
+ * plafond de 16 Ko dépassé** (dev rouge le 2026-12-12). La seconde est qu'un identifiant
+ * partagé n'était pas la garde qu'on croyait : ce qui lie cette table à la passerelle est
+ * le cliquet qui lit la SOURCE de la passerelle
+ * (`services/gateway/src/__tests__/security/call-join-refusal-classes.test.ts`), et il
+ * rougit sur un code mal orthographié comme sur un code neuf — ce qu'une constante ne
+ * sait pas faire.
  */
 export type CallJoinRefusalProof =
   /** La passerelle a PROUVÉ qu'il n'y a plus rien à quitter : l'appel est fini, ou n'existe pas. */
   | 'rien-a-quitter'
   /** Elle a PROUVÉ qu'aucune ligne `CallParticipant` n'a été écrite — refus avant la transaction, ou transaction annulée. */
   | 'aucune-ligne'
-  /** Refusé à la PORTE, avant toute lecture de l'appel : authentification, anonymat, débit, schéma. */
-  | 'refus-d-entree'
   /** Rien n'est prouvé — le refus peut SUIVRE l'écriture de la participation. */
   | 'sans-preuve';
 
 /** `NO_ACK` — l'accusé PERDU. Il ne vient pas de la passerelle : il n'a, par construction, rien prouvé. */
 export const CALL_JOIN_NO_ACK = 'NO_ACK' as const;
 
-const RIEN_A_QUITTER: ReadonlySet<string> = new Set<string>([
-  CALL_ERROR_CODES.CALL_ENDED,
-  CALL_ERROR_CODES.CALL_NOT_FOUND,
-  'CALL_NOT_ACTIVE',
-]);
-
 /**
- * **LES TROIS REFUS QUI PROUVENT QU'AUCUNE LIGNE N'A ÉTÉ ÉCRITE** (#23460), chacun avec
- * sa preuve relevée sur `CallService` :
+ * **LA TABLE, ET LA PREUVE DE CHAQUE LIGNE.**
  *
- * - `NOT_A_PARTICIPANT` — les trois sites sont en amont de la transaction, et le plus
- *   précoce est dans le gestionnaire lui-même (`resolveJoinParticipantId`) ;
- * - `MAX_PARTICIPANTS_REACHED` — le plafond est lu sur l'instantané chargé en tête de
- *   tentative, APRÈS la branche `existingParticipant` (donc jamais sur une
- *   RÉACTIVATION : un utilisateur déjà en ligne sort par `rejoined: true` avant d'y
- *   arriver) et AVANT `$transaction` ;
+ * - `NOT_A_PARTICIPANT` — ses trois sites sont en amont de la transaction, et le plus
+ *   précoce est dans le gestionnaire lui-même.
+ * - `MAX_PARTICIPANTS_REACHED` — le plafond est lu sur l'instantané de tête de tentative,
+ *   APRÈS la branche `existingParticipant` (donc jamais sur une RÉACTIVATION) et AVANT
+ *   `$transaction`.
  * - `CALL_STATE_CONFLICT` — levé seulement à la SECONDE tentative, et une tentative en
  *   conflit a jeté dans sa transaction (`lock.count === 0`) ou rendu `P2034` : les deux
  *   annulent le `tx.callParticipant.create` qui les précède.
+ *
+ * **LES QUATRE REFUS DE PORTE ONT REJOINT `aucune-ligne` (#23524)**, et voici la preuve
+ * que #23458 n'avait pas faite, code par code — car ils sont tous opposés AVANT que
+ * `joinCall` soit appelé, donc aucune réactivation ne peut les précéder :
+ *
+ * - `NOT_AUTHENTICATED`, `RATE_LIMIT_EXCEEDED`, `VALIDATION_ERROR` — **aucun `throw` de
+ *   la passerelle ne les porte** (mesuré sur `services/gateway/src`). Ils n'existent que
+ *   comme codes d'ACCUSÉ, posés littéralement à la porte d'un gestionnaire : ils ne
+ *   peuvent donc atteindre aucun `catch`, et le `catch` est la seule voie par laquelle un
+ *   code pourrait être servi APRÈS l'écriture.
+ * - `PERMISSION_DENIED` — **un seul `throw` dans tout le dépôt**, dans
+ *   `CallService.endCall` (« Anonymous users cannot end calls »), que ni le gestionnaire
+ *   `call:join` ni `joinCallAttempt` n'appellent (mesuré).
+ *
+ * Ce que leur classe à part coûtait : un vol ABANDONNÉ leur payait un `call:end` inutile,
+ * un `call:error NOT_A_PARTICIPANT` en retour, et un jeton NON REMBOURSABLE sur le seau
+ * `CALL_LEAVE` que `call:end` partage avec le vrai raccroché — le cas de
+ * `RATE_LIMIT_EXCEEDED` étant le plus mauvais des quatre : le client dépensait un jeton
+ * du seau voisin au moment précis où la passerelle venait de lui dire qu'il en dépense
+ * trop.
  */
-const AUCUNE_LIGNE: ReadonlySet<string> = new Set<string>([
-  CALL_ERROR_CODES.NOT_A_PARTICIPANT,
-  CALL_ERROR_CODES.MAX_PARTICIPANTS_REACHED,
-  CALL_ERROR_CODES.CALL_STATE_CONFLICT,
-]);
-
-/**
- * Les quatre refus que la passerelle oppose AVANT de lire quoi que ce soit de l'appel.
- * Ils prouvent eux aussi qu'aucune ligne n'existe — et ils ont pourtant leur classe à
- * eux, parce que les deux questions de `join-flights` n'ont pas le même défaut : voir
- * `refusPeutAvoirEcrit` et `refusProuveRienAQuitter`.
- */
-const REFUS_D_ENTREE: ReadonlySet<string> = new Set<string>([
-  CALL_ERROR_CODES.NOT_AUTHENTICATED,
-  CALL_ERROR_CODES.PERMISSION_DENIED,
-  CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
-  CALL_ERROR_CODES.VALIDATION_ERROR,
-]);
-
-/** Les trois ensembles ÉNUMÉRÉS, pour les gardes qui doivent les confronter à la passerelle. */
-export const CALL_JOIN_REFUSALS_BY_PROOF: {
-  readonly [K in Exclude<CallJoinRefusalProof, 'sans-preuve'>]: ReadonlySet<string>;
-} = {
-  'rien-a-quitter': RIEN_A_QUITTER,
-  'aucune-ligne': AUCUNE_LIGNE,
-  'refus-d-entree': REFUS_D_ENTREE,
+export const CALL_JOIN_REFUSAL_BY_CODE: Readonly<Record<string, CallJoinRefusalProof>> = {
+  CALL_ENDED: 'rien-a-quitter',
+  CALL_NOT_FOUND: 'rien-a-quitter',
+  CALL_NOT_ACTIVE: 'rien-a-quitter',
+  NOT_A_PARTICIPANT: 'aucune-ligne',
+  MAX_PARTICIPANTS_REACHED: 'aucune-ligne',
+  CALL_STATE_CONFLICT: 'aucune-ligne',
+  NOT_AUTHENTICATED: 'aucune-ligne',
+  PERMISSION_DENIED: 'aucune-ligne',
+  RATE_LIMIT_EXCEEDED: 'aucune-ligne',
+  VALIDATION_ERROR: 'aucune-ligne',
 };
 
-export const classerRefusDeJointure = (code: string): CallJoinRefusalProof => {
-  if (RIEN_A_QUITTER.has(code)) return 'rien-a-quitter';
-  if (AUCUNE_LIGNE.has(code)) return 'aucune-ligne';
-  if (REFUS_D_ENTREE.has(code)) return 'refus-d-entree';
-  return 'sans-preuve';
-};
+export const classerRefusDeJointure = (code: string): CallJoinRefusalProof =>
+  CALL_JOIN_REFUSAL_BY_CODE[code] ?? 'sans-preuve';
 
 /**
  * **RENONCER À UN DÉPART DÉJÀ DÛ EXIGE UNE PREUVE** — la question d'un vol ABANDONNÉ,
@@ -105,14 +100,11 @@ export const classerRefusDeJointure = (code: string): CallJoinRefusalProof => {
  *
  * Élargir cet ensemble est la direction DANGEREUSE (#23429) : un code mal classé rouvre
  * une participation fantôme, qu'aucun des quatre niveaux de `CallCleanupService` ne
- * balaie (ils terminent une SESSION, aucun ne balaie par PARTICIPANT), et le symptôme
- * est muet — et la formulation exacte est PIRE que l'absolu : une ligne qui ne BAT jamais
- * sort du relevé de `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session
- * (il exige autant de participants périmés que de participants), qui survit jusqu'au
- * plafond horaire du niveau 2. **Un fantôme tient la session ouverte** (#23535). Les
- * `refus-d-entree` n'y sont donc PAS, bien qu'ils prouvent l'absence de
- * ligne : le départ de trop qu'ils coûtent est absorbé par l'idempotence de `call:end`,
- * et les faire entrer se décide code par code, dans son lot. Suivi : #23524.
+ * balaie tant que la session vit — et une ligne qui ne BAT jamais sort du relevé de
+ * `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session, qui survit
+ * jusqu'au plafond horaire du niveau 2 (#23535). **Les quatre refus de PORTE y sont
+ * entrés par #23524**, chacun avec sa preuve écrite dans la table ci-dessus — code par
+ * code, comme la doctrine l'exige, et non en bloc parce qu'ils se ressemblent.
  */
 export const refusProuveRienAQuitter = (code: string): boolean => {
   const proof = classerRefusDeJointure(code);

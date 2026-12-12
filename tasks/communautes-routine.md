@@ -47,6 +47,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
 | 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
 | 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
+| 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
+
+## 2026-12-12 — réveil 09:37 UTC
+
+- Début du run : #23355 (#21974) et #23341 (#22354), iOS, attendent toujours le feu vert écrit du porteur (rouges iOS étrangers) ; aucune autre PR de la routine ouverte. `lot-libre.mjs 21978` : LIBRE.
+- Lot : #21978, passerelle. Une communauté PRIVÉE rendait 403 à qui n'en est ni membre actif ni créateur, et un identifiant inventé 404 : oracle d'existence. `hiddenFromViewer` (`routes/communities/serialization.ts`) est le site unique ; treize portes rendent désormais le même 404 `Community not found`, même corps : détail, salons, membres, rejoindre, quitter, inviter, ajouter un membre, changer un rôle, retirer un membre, régler, supprimer, rattacher un salon, et créer un salon (`POST /conversations` avec `communityId`, trouvée par la revue adversariale). Un ancien membre est un étranger. Un membre garde ses refus explicites (403), une communauté publique aussi.
+- La garde de `GET /communities/:id/members` ne lit plus que la ligne active du lecteur (`take: 1`) : elle chargeait tous les membres actifs.
+- Clients relevés, aucun changement : web, iOS et Android rendent 403 et 404 par le même refus.
+- Témoins : `communities-private-indistinguishable-21978.test.ts` (40, compare statut ET corps), `community-conversation-former-member.test.ts` (+3) ; rouges prouvés avant le code. Vingt témoins qui figeaient l'ancien 403 passent à 404.
+- Suivis : #23541 (oracle par identifiant lisible, `check-identifier` et 409 de création, décision), #23542 (le web classe un 404 de réglage en « réessayez »).
 
 ## 2026-12-12 — réveil 07:37 UTC
 

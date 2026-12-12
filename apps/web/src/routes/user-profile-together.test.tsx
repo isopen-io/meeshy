@@ -87,7 +87,7 @@ describe('togetherPieces', () => {
   });
 });
 
-function harness(ack: unknown) {
+function harness(ack: unknown, gate: unknown = null) {
   const emitted: Array<{ readonly event: string; readonly payload: unknown }> = [];
   const socket: SocketClient = {
     connected: true,
@@ -110,6 +110,7 @@ function harness(ack: unknown) {
       requested.push(path);
       if (path.includes('/attachments?type=video')) return { ok: true, data: { attachments: [piece('film', 'video/mp4')] } };
       if (path.includes('/attachments?type=audio')) return { ok: true, data: { attachments: [] } };
+      if (path === `/api/v1/relations/${PROCHE}`) return { ok: true, data: gate };
       return { ok: true, data: appQueryClient.getQueryData(RELATION_LINKS_QUERY_KEY) ?? [] };
     }) as unknown as HttpTransport['request'],
   } as HttpTransport;
@@ -158,7 +159,7 @@ describe('ProfileTogetherRow', () => {
     const node = await mount(row);
     await settle();
     await settle();
-    expect(requested).toContain(`/api/v1/conversations/${CONV}/attachments?type=video&limit=6`);
+    expect(requested).toContain(`/api/v1/conversations/${CONV}/attachments?type=video&limit=6&together=true`);
     await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
     const film = node.querySelector<HTMLButtonElement>('[data-together-piece="film"]');
     expect(film?.getAttribute('aria-label')).toBe('Inviter Ada à lire film-nom ensemble');
@@ -167,6 +168,25 @@ describe('ProfileTogetherRow', () => {
     expect(emitted[0]).toEqual({ event: TOGETHER_CLIENT_EVENTS.TOGETHER_INVITE, payload: { toUserId: PROCHE, conversationId: CONV, attachmentId: 'film' } });
     expect(notices).toEqual([{ message: 'Invitation envoyée à Ada.', failed: false }]);
     expect(store.getState().outgoing?.toUserId).toBe(PROCHE);
+  });
+
+  test('entre deux comptes de l’équipe sans lien, la porte du lien ouvre l’offre comme le serveur l’accepte (#18817)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, []);
+    seedDirect();
+    const node = await mount(harness({ success: true }, { effectiveLevel: 'PUBLIC', accessLevel: 'BLOOD' }).row);
+    await settle();
+    await settle();
+    await settle();
+    expect(node.querySelector('[data-together-row]')).not.toBeNull();
+  });
+
+  test('un Ami dont la porte du lien ne sert pas Proche ne lit rien ensemble', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('FRIEND')]);
+    seedDirect();
+    const node = await mount(harness({ success: true }, { effectiveLevel: 'FRIEND', accessLevel: 'FRIEND' }).row);
+    await settle();
+    await settle();
+    expect(node.querySelector('[data-together-row]')).toBeNull();
   });
 
   test('un second toucher pendant l’accusé n’envoie pas une seconde invitation, et la pièce dit qu’elle attend', async () => {

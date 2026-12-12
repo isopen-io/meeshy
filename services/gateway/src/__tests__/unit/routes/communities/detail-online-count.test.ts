@@ -111,7 +111,7 @@ describe('GET /communities/:id — « N en ligne » (#18014)', () => {
 
   it('un étranger à une communauté privée est refusé AVANT tout comptage', async () => {
     const { response, count } = await detailAs(STRANGER, { isPrivate: true });
-    expect(response.statusCode).toBe(403);
+    expect(response.statusCode).toBe(404);
     expect(count).not.toHaveBeenCalled();
   });
 

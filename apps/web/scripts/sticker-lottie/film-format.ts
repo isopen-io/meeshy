@@ -8,7 +8,9 @@
  *
  * Les bornes du catalogue ne diffèrent de celles d'un créateur que par le
  * cadre (les dessins d'avant le cadre de 240, et ceux qu'on a agrandis pour
- * que rien ne soit coupé) et par le poids, que Meeshy s'accorde plus large.
+ * que rien ne soit coupé), par le poids, que Meeshy s'accorde plus large, et
+ * par les NOMS de groupe : le tracé d'un champ d'Instant s'y nomme `t:<i>`
+ * pour que le client le réécrive avec la valeur du moment (#22816).
  */
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -25,6 +27,7 @@ export const CATALOGUE_FILM_BOUNDS: StickerFilmBounds = {
   maxSide: 300,
   maxPackedBytes: 96 * 1024,
   maxJsonBytes: 1024 * 1024,
+  groupNames: true,
 };
 
 /** Un `.lottie` ouvert : son film lu, et le poids de son JSON. */
