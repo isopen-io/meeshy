@@ -68,10 +68,59 @@ export type BannissementServi = {
   readonly closedShareLinkId: string | null
 }
 
+/**
+ * #23621 — pourquoi le bannissement est levé SANS rendre l'appartenance. Le
+ * modérateur le lit au lieu de croire la personne réintégrée : `code` stable,
+ * `message` lisible, et `existingConversationId` quand la paire a ouvert un
+ * autre tête-à-tête depuis.
+ */
+export type AppartenanceRetenue = {
+  readonly code: string
+  readonly message: string
+  readonly existingConversationId?: string
+}
+
 export type LeveeServie = {
   readonly participantId: string
   readonly userId: string | null
+  /** #23621 — l'appartenance a-t-elle été rendue ? Le même champ que l'événement `participant-unbanned`. */
+  readonly membershipRestored: boolean
+  /** Présent seulement quand une règle (conversation close, paire) a retenu l'appartenance. */
+  readonly membershipWithheld?: AppartenanceRetenue
 }
+
+/** #23621 — une conversation close ou obsolète ne rend d'appartenance à personne (la levée n'est pas une réouverture). */
+/**
+ * #23621 — ce que la levée sert EN PLUS de l'identité de la cible. Déclaré ici,
+ * à côté de `LeveeServie`, et répandu dans les DEUX schémas de réponse (alias
+ * `…/unban` et route fusionnée) : `fast-json-stringify` supprime en silence ce
+ * qu'un schéma ne déclare pas.
+ */
+export const leveeServieResponseProperties = {
+  membershipRestored: { type: 'boolean', description: 'Whether membership was given back along with the lifted ban' },
+  membershipWithheld: {
+    type: 'object',
+    description: 'Why membership was NOT given back (closed conversation, pair rule); absent when nothing withheld it',
+    properties: {
+      code: { type: 'string' },
+      message: { type: 'string' },
+      existingConversationId: { type: 'string', description: 'The conversation the pair opened since, to open instead' },
+    },
+  },
+} as const
+
+export const CONVERSATION_CLOSED_WITHHELD: AppartenanceRetenue = {
+  code: 'CONVERSATION_CLOSED',
+  message: 'The ban is lifted, but this conversation is closed: membership cannot be given back.',
+}
+
+const conversationEstClose = (conversation: { readonly isActive: boolean; readonly deletedAt: Date | null } | null | undefined): boolean =>
+  !!conversation && (conversation.isActive === false || !!conversation.deletedAt)
+
+const retenue = (refus: AppartenanceRetenue): AppartenanceRetenue =>
+  refus.existingConversationId
+    ? { code: refus.code, message: refus.message, existingConversationId: refus.existingConversationId }
+    : { code: refus.code, message: refus.message }
 
 export async function bannirParticipant(
   demande: DemandeDeBannissement,
@@ -295,7 +344,7 @@ export async function leverBannissementDeParticipant(
 
   const currentParticipant = await prisma.participant.findFirst({
     where: { conversationId: id, userId: currentUserId, isActive: true },
-    select: { id: true, role: true, conversation: { select: { communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true, deletedAt: true } } },
+    select: { id: true, role: true, conversation: { select: { communityId: true, type: true, isActive: true, encryptionMode: true, encryptionEnabledAt: true, deletedAt: true } } },
   })
 
   if (!currentParticipant) {
@@ -381,8 +430,14 @@ export async function leverBannissementDeParticipant(
   // dans un tête-à-tête chiffré de bout en bout, seul un membre de sa paire y
   // revient (`returningMemberRefusalFor`). Refusé, le bannissement est levé quand
   // même, l'appartenance n'est pas rendue — l'issue du refus d'une communauté.
+  // #23621 — une conversation close ou obsolète ne rouvre pas par une levée de
+  // bannissement : seule une action d'administration distincte la rouvre
+  // (même règle que `restore-for-me`). Et ce qui retient l'appartenance se DIT.
   const unbanWrite = resolveUnbanWrite(targetParticipant)
-  const pairRefusal = unbanWrite.membershipRestored
+  const closedRefusal = unbanWrite.membershipRestored && conversationEstClose(currentParticipant.conversation)
+    ? CONVERSATION_CLOSED_WITHHELD
+    : null
+  const pairRefusal = unbanWrite.membershipRestored && !closedRefusal
     ? await returningMemberRefusalFor(prisma, {
         conversationId: id,
         conversation: currentParticipant.conversation,
@@ -390,7 +445,8 @@ export async function leverBannissementDeParticipant(
         leftAt: targetParticipant.leftAt,
       })
     : null
-  const proposedUnban = pairRefusal ? liftBanOnly() : unbanWrite
+  const withheld = closedRefusal ?? pairRefusal
+  const proposedUnban = withheld ? liftBanOnly() : unbanWrite
   const community = proposedUnban.membershipRestored
     ? await loadSalonCommunity(prisma, { communityId: currentParticipant.conversation?.communityId, actorId: currentUserId })
     : null
@@ -516,5 +572,9 @@ export async function leverBannissementDeParticipant(
     })
   }
 
-  return accorder(identifyTarget(targetParticipant))
+  return accorder({
+    ...identifyTarget(targetParticipant),
+    membershipRestored: served.membershipRestored,
+    ...(withheld ? { membershipWithheld: retenue(withheld) } : {}),
+  })
 }

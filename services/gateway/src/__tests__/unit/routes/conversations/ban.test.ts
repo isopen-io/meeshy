@@ -339,6 +339,34 @@ describe('PATCH unban — success', () => {
   });
 });
 
+describe('PATCH unban — the reason membership is withheld is served (#23621)', () => {
+  it('a closed conversation: 200, membershipRestored false, the cause and no room re-join', async () => {
+    const bannedAt = new Date('2026-08-01T00:00:00.000Z');
+    const prisma = makeUnbanPrisma();
+    prisma.participant.findFirst = jest.fn<any>()
+      .mockResolvedValueOnce({ id: 'part-curr', role: 'admin', conversation: { communityId: null, type: 'group', isActive: false, deletedAt: null, encryptionMode: null, encryptionEnabledAt: null } })
+      .mockResolvedValueOnce({ id: 'part-tgt', userId: TARGET_ID, bannedAt, leftAt: bannedAt });
+    const app = await buildApp({ prisma });
+    const res = await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({
+      participantId: 'part-tgt',
+      userId: TARGET_ID,
+      membershipRestored: false,
+      membershipWithheld: { code: 'CONVERSATION_CLOSED', message: expect.any(String) },
+    });
+    expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: 'part-tgt' }, data: { bannedAt: null } });
+    await app.close();
+  });
+
+  it('an open conversation: membershipRestored true and no cause', async () => {
+    const app = await buildApp({ prisma: makeUnbanPrisma() });
+    const res = await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
+    expect(res.json().data).toEqual({ participantId: 'part-tgt', userId: TARGET_ID, membershipRestored: true });
+    await app.close();
+  });
+});
+
 describe('PATCH unban — restores live room membership', () => {
   it('re-joins the unbanned user connected sockets to the conversation room', async () => {
     const socket = makeSocketRecorder();
