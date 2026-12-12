@@ -150,6 +150,9 @@ public protocol CommunityMembersModeling: ObservableObject {
     func loadMore() async
     func updateRole(memberId: String, role: MemberRole) async
     func removeMember(userId: String) async
+    /// Les gestes qu'une ligne offre au lecteur (#22354) : jamais un geste que
+    /// la passerelle refuserait (rôle « créateur », soi-même, le créateur).
+    func memberActions(for member: APICommunityMember) -> CommunityMemberActions
 
     /// Les demandes d'entrée en attente (#19877) — vides pour tout lecteur
     /// qui n'est ni administrateur, ni modérateur, ni créateur.
