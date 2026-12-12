@@ -655,7 +655,7 @@ class CallViewModel @Inject constructor(
 
     /** iOS `endCall()` : le bye in-band AVANT Ended (le démontage ferme le canal) ; jamais en sonnerie entrante ni en groupe (#23540). */
     private fun sayByeInBand() {
-        val channelMayBeOpen = callState.isActive && callState != CallState.Ringing(isOutgoing = false)
+        val channelMayBeOpen = callState != CallState.Ringing(isOutgoing = false)
         if (channelMayBeOpen && !coordinator.isGroupCall) coordinator.sendHangupBye()
     }
 
