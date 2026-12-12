@@ -1113,6 +1113,23 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
           (_callId, event) =>
             callEventsHandler.broadcastParticipantLeftForRest(cleanupManager.getIO(), event)
         );
+        // #23568 — jumeau EXACT de la ligne `setMissedCallNotificationCallback`
+        // de CallCleanupService, plus bas, et pour la même raison : les
+        // écrivains terminaux non-socket n'avaient aucun pont vers la
+        // notification « appel manqué ». Mesuré :
+        // `grep -rln handleMissedCall services/gateway/src/routes` ne rendait
+        // RIEN, donc une fin d'appel par REST écrivant `missed` ne prévenait
+        // personne — le téléphone de l'appelé cessait de sonner (la poussée
+        // d'annulation, elle, passait déjà par `broadcastCallEndedForTerminatedCall`)
+        // sans qu'il apprenne jamais qu'on l'avait appelé.
+        // `createMissedCallNotifications` et NON `handleMissedCall` : l'écriture
+        // terminale `missed` a déjà eu lieu, donc rejouer `markCallAsMissed`
+        // serait redondant. La dédup par `callId` de `missedCallNotifiedAt`
+        // (TTL 10 min) interdit la double notification quand le client émet
+        // aussi l'événement socket.
+        cleanupManager.getCallService().setMissedCallNotifier(
+          (callId) => callEventsHandler.createMissedCallNotifications(callId)
+        );
         // Bug fix (2026-08-01) — initiateCall's own GC sweeps (phantom stale
         // participations, zombie active call) write `CallParticipant.leftAt`
         // exactly like every path above, but had no bridge to
