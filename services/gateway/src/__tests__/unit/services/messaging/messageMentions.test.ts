@@ -305,9 +305,22 @@ describe('resolveMessageMentions — chemin nominal', () => {
 });
 
 describe('resolveMessageMentions — dégradations', () => {
-  // Perdre les mentions par nom d'affichage vaut mieux que perdre le message :
-  // le parseur reste appelé, avec la seule liste vide.
-  it('dégrade vers une liste de participants vide quand leur lecture échoue', async () => {
+  // CE TÉMOIN DISAIT L'INVERSE JUSQU'À #23587, et il gelait un défaut.
+  //
+  // Il attestait « dégrade vers une liste de participants vide quand leur
+  // lecture échoue » : le parseur appelé avec `[]`, et `u-alice` validé. La
+  // raison écrite sur le site était « perdre les mentions par nom d'affichage
+  // vaut mieux que perdre le message » — mais le code ne perdait pas, il se
+  // TROMPAIT DE PERSONNE. Mesuré sur la chaîne réelle : sans participants,
+  // `@Alice Dupont` devient `['alice']`, donc le membre dont le username EST
+  // `alice`, qui reçoit la ligne `Mention`, le surlignage servi à tout le fil
+  // et la notification qui perce la sourdine. Et à l'ÉDITION, le même vide
+  // faisait de TOUS les mentionnés des partants : leurs lignes étaient
+  // SUPPRIMÉES.
+  //
+  // Une lecture illisible n'établit donc plus rien (`reconciled: false`), et
+  // l'appelant garde ce que la base porte.
+  it('n’établit rien, et n’appelle pas le parseur, quand la lecture des mentionnables échoue', async () => {
     const prisma = makePrisma({
       participant: {
         findMany: jest.fn<any>().mockRejectedValue(new Error('mongo down')),
@@ -321,8 +334,11 @@ describe('resolveMessageMentions — dégradations', () => {
       prisma, mentionService, message: MESSAGE, content: 'salut @alice', onError,
     });
 
-    expect(mentionService.extractMentionsWithParticipants).toHaveBeenCalledWith('salut @alice', []);
-    expect(result.validatedUserIds).toEqual(['u-alice']);
+    expect(mentionService.extractMentionsWithParticipants).not.toHaveBeenCalled();
+    expect(result.validatedUserIds).toEqual([]);
+    expect(result.reconciled).toBe(false);
+    expect(mentionService.createMentions).not.toHaveBeenCalled();
+    expect(prisma.message.update).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalled();
   });
 
