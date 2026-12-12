@@ -48,6 +48,10 @@
 
 set -uo pipefail
 
+# Les annotations `::error::`/`::warning::` partent sur STDOUT : c'est le flux
+# où GitHub lit les commandes de workflow. Le code de sortie, lui, suffit à
+# rendre l'étape rouge.
+
 APT_FLAGS=()
 while [ "$#" -gt 0 ] && [ "${1#-}" != "$1" ]; do
   APT_FLAGS+=("$1")
@@ -55,7 +59,7 @@ while [ "$#" -gt 0 ] && [ "${1#-}" != "$1" ]; do
 done
 
 if [ "$#" -eq 0 ]; then
-  echo "::error::apt-install.sh attend au moins un nom de paquet." >&2
+  echo "::error::apt-install.sh attend au moins un nom de paquet."
   exit 2
 fi
 
@@ -85,11 +89,11 @@ repair_dpkg() {
 
 for attempt in 1 2 3; do
   refresh_lists
-  if sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y "${APT_FLAGS[@]}" "$@"; then
+  if sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y ${APT_FLAGS[@]+"${APT_FLAGS[@]}"} "$@"; then
     exit 0
   fi
   if [ "$attempt" = 3 ]; then
-    echo "::error::apt-get install a échoué après 3 tentatives pour : $*" >&2
+    echo "::error::apt-get install a échoué après 3 tentatives pour : $*"
     exit 1
   fi
   echo "apt : tentative $attempt en échec, nouvelle tentative dans 10 s"

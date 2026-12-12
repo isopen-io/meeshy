@@ -85,13 +85,13 @@ test("un apt-get update qui refuse ne décide pas du sort de l'étape", () => {
 
 test("un apt-get install qui échoue est le verdict, après trois tentatives", () => {
   const bac = sandbox({ installFailuresBeforeSuccess: 99 });
-  const { status, stderr } = bac.run('ffmpeg');
+  const { status, stdout } = bac.run('ffmpeg');
   const lignes = bac.lignes();
 
   assert.equal(status, 1);
   assert.equal(appels(lignes, 'install').length, 3, 'trois tentatives, pas plus');
   assert.equal(lignes.filter((l) => l.startsWith('dpkg ')).length, 2, 'un dpkg interrompu est réparé entre deux tentatives (#21126)');
-  assert.match(stderr, /::error::/);
+  assert.match(stdout, /::error::/, 'les annotations partent sur stdout, le flux où GitHub lit les commandes de workflow');
 });
 
 test("un install qui ne réussit qu'à la deuxième tentative rend quand même l'étape verte", () => {
@@ -131,10 +131,10 @@ test("une étape traducteur n'hérite d'aucune option qu'elle n'a pas demandée"
 
 test("aucun paquet nommé : le script refuse plutôt que d'installer le vide", () => {
   const bac = sandbox();
-  const { status, stderr } = bac.run('--no-install-recommends');
+  const { status, stdout } = bac.run('--no-install-recommends');
 
   assert.equal(status, 2);
-  assert.match(stderr, /au moins un nom de paquet/);
+  assert.match(stdout, /au moins un nom de paquet/);
   assert.deepEqual(bac.lignes(), [], 'rien n’est tenté');
 });
 
