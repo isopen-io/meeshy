@@ -7,6 +7,7 @@ import { invalidateParticipantLookup } from '../../utils/participant-lookup-cach
 import { enhancedLogger } from '../../utils/logger-enhanced.js'
 import { liftBanOnly, resolveBanWrite, resolveUnbanWrite } from '../../services/conversations/conversationBanState'
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission'
+import { cutClearTalkieOnEndToEndReturn } from '../../services/conversations/endToEndReturnTalkieCut'
 import { applyCommunityAdmission, loadSalonCommunity, planSalonEntry } from '../../services/conversations/communityMembershipSync'
 import { confirmSalonEntry, writeSalonAdmission } from '../../services/conversations/salonEntryConfirmation'
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast'
@@ -294,7 +295,7 @@ export async function leverBannissementDeParticipant(
 
   const currentParticipant = await prisma.participant.findFirst({
     where: { conversationId: id, userId: currentUserId, isActive: true },
-    select: { id: true, role: true, conversation: { select: { communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true } } },
+    select: { id: true, role: true, conversation: { select: { communityId: true, type: true, encryptionMode: true, encryptionEnabledAt: true, deletedAt: true } } },
   })
 
   if (!currentParticipant) {
@@ -435,6 +436,8 @@ export async function leverBannissementDeParticipant(
   invalidateParticipantLookup(targetParticipant.id, id)
   if (served.membershipRestored) {
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })
+    // #23438 — la paire redevient chiffrée pour la porte du talkie : sa voix en clair s'arrête.
+    await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation })
   }
 
   const manager = socketIO?.getManager()
