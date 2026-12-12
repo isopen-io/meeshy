@@ -1,6 +1,5 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { settleVoicemailAttachments } from '../voicemailAdmission';
-import { MESSAGE_ATTACHMENT_ORDER } from '../../attachments/attachmentOrder';
 
 const CALL_ID = '65a1b2c3d4e5f60718293a4b';
 const ENDED_AT = new Date('2026-12-01T10:00:00.000Z');
@@ -49,6 +48,14 @@ const fakePrisma = (world: World) => {
   };
 };
 
+/**
+ * Les candidates sont désormais REMISES au jugement, plus relues par lui
+ * (#21241) : `neutralizeVoicemailCandidates` les a lues et ramenées au défaut
+ * sûr AVANT la liaison. `world.pieces` les décrit comme avant ; c'est leur
+ * chemin d'arrivée qui change.
+ */
+const candidatesOf = (world: World) => world.pieces ?? [{ id: 'att-1', voicemailCallId: CALL_ID }];
+
 const settle = (world: World) => {
   const fake = fakePrisma(world);
   return settleVoicemailAttachments(fake.prisma as never, {
@@ -56,6 +63,7 @@ const settle = (world: World) => {
     conversationId: 'conv-1',
     senderParticipantId: 'part-1',
     now: NOW,
+    candidates: candidatesOf(world),
   }).then((verdict) => ({ verdict, ...fake }));
 };
 
@@ -63,7 +71,14 @@ describe('liaison d’une messagerie à son message (#21180)', () => {
   it('rattache la messagerie de l’appelant à l’appel manqué, et réserve l’appel', async () => {
     const { verdict, updateMany, claim } = await settle({});
     expect(verdict).toEqual({ admittedCallId: CALL_ID, demoted: [] });
-    expect(updateMany).not.toHaveBeenCalled();
+    // LA PROMOTION (#21241) : c'est la seule écriture qui rende une pièce
+    // lisible comme messagerie, et elle vient APRÈS le jugement. Ce témoin
+    // attestait l'inverse — « aucune écriture » — parce que la pièce arrivait
+    // déjà promue par la liaison, ce qui est précisément la fenêtre fermée.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'att-1', messageId: 'msg-1' },
+      data: { audioKind: 'voicemail', voicemailCallId: CALL_ID },
+    });
     expect(claim).toHaveBeenCalledWith({
       where: { id: CALL_ID, OR: [{ voicemailMessageId: null }, { voicemailMessageId: { isSet: false } }] },
       data: { voicemailMessageId: 'msg-1' },
@@ -71,9 +86,10 @@ describe('liaison d’une messagerie à son message (#21180)', () => {
   });
 
   it('ne lit rien de plus quand le message ne porte aucune messagerie', async () => {
-    const { verdict, prisma } = await settle({ pieces: [] });
+    const { verdict, prisma, updateMany } = await settle({ pieces: [] });
     expect(verdict).toEqual({ admittedCallId: null, demoted: [] });
     expect(prisma.callSession.findUnique).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -87,10 +103,10 @@ describe('liaison d’une messagerie à son message (#21180)', () => {
   ])('fait un vocal ordinaire de la messagerie pour %s, sans refuser l’envoi', async (_label, world) => {
     const { verdict, updateMany } = await settle(world as World);
     expect(verdict).toEqual({ admittedCallId: null, demoted: ['att-1'] });
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['att-1'] }, messageId: 'msg-1' },
-      data: { audioKind: 'voice', voicemailCallId: null },
-    });
+    // AUCUNE écriture : la pièce est au défaut sûr depuis la neutralisation
+    // d'avant-liaison, donc « rétrograder » est un no-op par CONSTRUCTION
+    // (#21241). `demoted` nomme ce qui RESTE un vocal ordinaire.
+    expect(updateMany).not.toHaveBeenCalled();
   });
 
   it('fait un vocal ordinaire de la messagerie quand l’appel ne peut pas être relu', async () => {
@@ -98,32 +114,41 @@ describe('liaison d’une messagerie à son message (#21180)', () => {
     fake.prisma.callSession.findUnique.mockRejectedValueOnce(new Error('mongo down') as never);
     const verdict = await settleVoicemailAttachments(fake.prisma as never, {
       messageId: 'msg-1', conversationId: 'conv-1', senderParticipantId: 'part-1', now: NOW,
+      candidates: [{ id: 'att-1', voicemailCallId: CALL_ID }],
     });
     expect(verdict).toEqual({ admittedCallId: null, demoted: ['att-1'] });
     expect(fake.claim).not.toHaveBeenCalled();
+    expect(fake.updateMany).not.toHaveBeenCalled();
   });
 
-  it('rétrograde toute messagerie du message quand la liaison elle-même échoue', async () => {
+  // CE TÉMOIN DISAIT « rétrograde toute messagerie du message quand la liaison
+  // elle-même échoue » (#21241). Il n'y a plus rien à rétrograder : la seule
+  // écriture qui rende une pièce lisible comme messagerie est la PROMOTION, et
+  // elle est la dernière instruction du chemin admis. Un échec laisse donc tout
+  // au défaut sûr, là où l'ancienne forme devait réparer ce qu'elle avait déjà
+  // publié — et son `catch` de repli pouvait échouer à son tour, laissant la
+  // pièce promue à tort.
+  it('ne promeut rien quand la promotion échoue — la pièce reste un vocal, et l’appel reste réservé', async () => {
     const fake = fakePrisma({});
-    fake.prisma.messageAttachment.findMany.mockRejectedValueOnce(new Error('mongo down') as never);
+    fake.updateMany.mockRejectedValueOnce(new Error('mongo down') as never);
     const verdict = await settleVoicemailAttachments(fake.prisma as never, {
       messageId: 'msg-1', conversationId: 'conv-1', senderParticipantId: 'part-1', now: NOW,
+      candidates: [{ id: 'att-1', voicemailCallId: CALL_ID }],
     });
     expect(verdict).toEqual({ admittedCallId: null, demoted: [] });
-    expect(fake.updateMany).toHaveBeenCalledWith({
-      where: { messageId: 'msg-1', audioKind: 'voicemail' },
-      data: { audioKind: 'voice', voicemailCallId: null },
-    });
-    expect(fake.claim).not.toHaveBeenCalled();
+    // L'appel RESTE réservé à CE message : un rejeu du même `messageId` repasse
+    // par la branche `replayed` et promeut.
+    expect(fake.claim).toHaveBeenCalled();
   });
 
-  it('ne lève jamais, même quand la rétrogradation de repli échoue aussi', async () => {
+  it('ne lève jamais, quelle que soit l’écriture qui tombe', async () => {
     const fake = fakePrisma({});
-    fake.prisma.messageAttachment.findMany.mockRejectedValueOnce(new Error('mongo down') as never);
-    fake.updateMany.mockRejectedValueOnce(new Error('mongo down') as never);
+    fake.updateMany.mockRejectedValue(new Error('mongo down') as never);
+    fake.claim.mockRejectedValue(new Error('mongo down') as never);
     await expect(settleVoicemailAttachments(fake.prisma as never, {
       messageId: 'msg-1', conversationId: 'conv-1', senderParticipantId: 'part-1', now: NOW,
-    })).resolves.toEqual({ admittedCallId: null, demoted: [] });
+      candidates: [{ id: 'att-1', voicemailCallId: CALL_ID }],
+    })).resolves.toEqual({ admittedCallId: null, demoted: ['att-1'] });
   });
 
   it('n’admet qu’une messagerie par message, la première', async () => {
@@ -133,25 +158,33 @@ describe('liaison d’une messagerie à son message (#21180)', () => {
     expect(verdict).toEqual({ admittedCallId: CALL_ID, demoted: ['att-2', 'att-3'] });
   });
 
-  it('garde la messagerie quand la liaison du MÊME message est rejouée', async () => {
+  it('garde la messagerie quand la liaison du MÊME message est rejouée, et la (re)promeut', async () => {
     const { verdict, updateMany, claim } = await settle({ call: missedCall({ voicemailMessageId: 'msg-1' }), claimed: 0 });
     expect(verdict).toEqual({ admittedCallId: CALL_ID, demoted: [] });
-    expect(updateMany).not.toHaveBeenCalled();
+    // La promotion sur le rejeu n'est pas un gaspillage : c'est elle qui répare
+    // une promotion perdue au premier passage (#21241).
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'att-1', messageId: 'msg-1' },
+      data: { audioKind: 'voicemail', voicemailCallId: CALL_ID },
+    });
     expect(claim).not.toHaveBeenCalled();
   });
 
-  it('élit la messagerie dans l’ordre du composeur', async () => {
-    const { prisma } = await settle({});
-    expect(prisma.messageAttachment.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: MESSAGE_ATTACHMENT_ORDER }));
+  // L'ORDRE est désormais celui dans lequel les candidates ARRIVENT, et c'est
+  // `neutralizeVoicemailCandidates` qui le fixe par `MESSAGE_ATTACHMENT_ORDER`
+  // (témoin chez elle, `voicemailNeutralBeforeLink-21241.test.ts`). Ici, le
+  // jugement élit la PREMIÈRE de la liste qu'on lui remet.
+  it('élit la PREMIÈRE candidate qu’on lui remet, et laisse les autres en vocal', async () => {
+    const { verdict } = await settle({
+      pieces: [{ id: 'att-9', voicemailCallId: CALL_ID }, { id: 'att-1', voicemailCallId: CALL_ID }],
+    });
+    expect(verdict).toEqual({ admittedCallId: CALL_ID, demoted: ['att-1'] });
   });
 
-  it('rétrograde la messagerie quand un envoi concurrent a déjà réservé l’appel', async () => {
+  it('laisse la messagerie en vocal quand un envoi concurrent a déjà réservé l’appel', async () => {
     const { verdict, updateMany } = await settle({ claimed: 0 });
     expect(verdict).toEqual({ admittedCallId: null, demoted: ['att-1'] });
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['att-1'] }, messageId: 'msg-1' },
-      data: { audioKind: 'voice', voicemailCallId: null },
-    });
+    expect(updateMany).not.toHaveBeenCalled();
   });
 });
 
