@@ -347,4 +347,35 @@ class CallViewModelLateJoinAckTest {
         endSentOnce(reason = "rejected")
         nothingOpened()
     }
+
+    @Test
+    fun `a refusal proving the call over or gone after leaving owes no end`() {
+        listOf("CALL_ENDED", "CALL_NOT_FOUND", "CALL_NOT_ACTIVE").forEach { code ->
+            answeredThenLeft { it.hangUp() }
+            acks.removeFirst().complete(CallJoinResult.Failure("refused", code = code))
+        }
+
+        noEndSent()
+        nothingOpened()
+    }
+
+    @Test
+    fun `any other coded failure after leaving may have left the call alive, so that call is ended once`() {
+        val codes = listOf(
+            "RATE_LIMIT_EXCEEDED", "INTERNAL", "VALIDATION_ERROR", "NOT_A_PARTICIPANT", "Participant not found after joining",
+        )
+        codes.forEachIndexed { index, code ->
+            val vm = vm()
+            vm.start(incoming.copy(callId = "in-r$index"))
+            vm.accept()
+            vm.hangUp()
+
+            acks.removeFirst().complete(CallJoinResult.Failure("refused", code = code))
+
+            verify(exactly = 1) { signalManager.emitEndAcked("in-r$index", null, any()) }
+        }
+        verify(exactly = codes.size) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        nothingOpened()
+    }
 }
