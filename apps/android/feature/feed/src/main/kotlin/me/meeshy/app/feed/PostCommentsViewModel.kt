@@ -637,7 +637,7 @@ class PostCommentsViewModel @Inject constructor(
     private fun deliver(content: String, attachmentIds: List<String>?, pill: ComposerLanguageState, extras: CommentExtras) {
         composer.value?.let { target -> return sendReply(target.parentId, content, attachmentIds, pill, extras) }
         val tempId = "pending-${pendingSeq++}"
-        thread.update { it.optimistic(optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(effectFlags = extras.effectFlags, location = extras.place)) }
+        thread.update { it.optimistic(optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(effectFlags = extras.effectFlags, location = extras.place, sticker = extras.sticker)) }
         status.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
             try {
@@ -929,7 +929,7 @@ class PostCommentsViewModel @Inject constructor(
 
     private fun sendReply(parentId: String, content: String, attachmentIds: List<String>?, pill: ComposerLanguageState, extras: CommentExtras) {
         val tempId = "pending-${pendingSeq++}"
-        val row = optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(parentId = parentId, effectFlags = extras.effectFlags, location = extras.place)
+        val row = optimisticCommentRow(tempId, content, sessionRepository.currentUser.value).copy(parentId = parentId, effectFlags = extras.effectFlags, location = extras.place, sticker = extras.sticker)
         replies.update { it.optimisticReply(parentId, row) }
         thread.update { it.bumpReplyCount(parentId, 1) }
         composer.value = null

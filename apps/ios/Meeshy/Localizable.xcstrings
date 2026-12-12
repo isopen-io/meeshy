@@ -418380,6 +418380,53 @@
         }
       }
     },
+    "location.ask.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجيب %@ بنعم أو لا؛ وحدها «نعم» ترسل إليك موقعه"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ antwortet mit Ja oder Nein; nur ein Ja schickt dir den Standort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ answers Yes or No; only a Yes sends you their location"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ responde Sí o No; solo un Sí te envía su ubicación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ répond Oui ou Non ; seul un Oui t'envoie sa position"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ risponde Sì o No; solo un Sì ti invia la sua posizione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ responde Sim ou Não; só um Sim envia a localização para você"
+          }
+        }
+      }
+    },
     "location.ask.sheet.title": {
       "extractionState": "manual",
       "localizations": {
