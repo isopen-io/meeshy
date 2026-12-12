@@ -114,7 +114,7 @@ final class SealedStickerProofs {
         resting.insert(claim)
         let pause = retryPause
         Task { [weak self] in
-            try? await Task.sleep(for: pause)
+            do { try await Task.sleep(for: pause) } catch { return }
             self?.resting.remove(claim)
             self?.fetchMissing(prism: prism)
         }

@@ -310,4 +310,21 @@ final class EndToEndDiskPlaintextLawTests: XCTestCase {
         XCTAssertEqual(rows[0]["messageType"] as String?, "text")
         XCTAssertNotNil(rows[1]["stickerJson"] as String?, "une ligne en clair garde son sticker")
     }
+
+    func test_theUpsert_comparesEndToEndRowsAsWritten_soASealedStickerDoesNotRewriteTheRowOnEverySync() throws {
+        var stored = MessageRecordFactory.make(localId: "srv_u1", content: E2EEWire.contentPlaceholder)
+        stored.isEncrypted = true
+        stored.encryptionMode = E2EEWire.mode
+        var served = stored
+        served.content = "☀️ 31° \(Self.stickerSecret)"
+        served.messageType = MeeshyMessage.MessageType.sticker.rawValue
+        served.stickerJson = String(decoding: try JSONEncoder().encode(try sealedSticker()), as: UTF8.self)
+
+        XCTAssertTrue(upsertMutatedFieldsEqual(stored, served), "rien de ce qui s'écrirait ne change")
+
+        let clear = MessageRecordFactory.make(localId: "srv_u2", content: "")
+        var clearServed = clear
+        clearServed.stickerJson = served.stickerJson
+        XCTAssertFalse(upsertMutatedFieldsEqual(clear, clearServed), "une ligne en clair qui gagne un sticker s'écrit")
+    }
 }
