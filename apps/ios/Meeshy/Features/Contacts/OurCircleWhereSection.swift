@@ -19,13 +19,13 @@ struct OurCircleWhereSection: View {
         if let first = feed.content(now: Date()) {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 MeeshySectionHeader(title: OurCircleWhereCopy.title(name: displayName), size: .sheet)
+                    .accessibilityIdentifier("circles.ours.where")
                 TimelineView(.periodic(from: .now, by: 15)) { context in
                     let shown = feed.content(now: context.date) ?? first
                     PersonWhereMiniMap(content: shown, displayName: displayName, avatarURL: avatarURL,
                                        place: place(of: shown.spot), now: context.date, onTap: { opensMap = true })
                 }
             }
-            .accessibilityIdentifier("circles.ours.where")
             .task(id: first.spot) { await name(first.spot) }
             .fullScreenCover(isPresented: $opensMap) {
                 UnifiedMapPersonDoor(userId: userId, displayName: displayName)
