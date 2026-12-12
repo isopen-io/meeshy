@@ -208,6 +208,26 @@ export async function spendCaptureDeclarationBudget(input: {
     rendre: once(async () => {
       const allowance = await limiter.spend(actorKey, replayAllowance);
       if (!allowance.allowed) return;
+      // Un seul rendu ici depuis #23409 : le `Promise.all` qui parallélisait
+      // celui-ci avec les jetons horaires n'a plus de second terme.
+      //
+      // L'ARGUMENT QU'IL PORTAIT RESTE VRAI, ET IL A CHANGÉ DE CAMP. Il disait :
+      // « séquentiels, un rejeu de trente messages faisait trente-deux
+      // allers-retours au magasin partagé, chacun borné à 50 ms — soit jusqu'à
+      // ~1,6 s sur un Redis lent, précisément le régime que l'audit de #21946 a
+      // nommé comme le pire moment pour allonger une requête ». Les rendus
+      // horaires sont maintenant SÉQUENTIELS, dans la boucle de
+      // `contentCaptureNotices.ts`, et une déclaration de cinquante messages y
+      // fait jusqu'à 50 `spend` + 50 `giveBack` — ~5 s dans ce régime, contre
+      // ~2,55 s avant.
+      //
+      // **La séquentialité est PORTEUSE, elle ne se reparallélise pas** : le
+      // rendu d'un message doit précéder le `spend` du suivant, sinon
+      // l'épinglage du plafond horaire — le défaut que #23409 corrige — n'est
+      // pas corrigé. Le coût est donc assumé, et il est payé sur le chemin du
+      // REJEU, que le contrat des clients rend routinier. Si ce régime devait
+      // être resserré, le levier est le nombre de messages par déclaration
+      // (`CONTENT_CAPTURE_MAX_MESSAGES`), pas l'ordre des rendus.
       await limiter.giveBack(actorKey, budget, spent);
     }),
   };

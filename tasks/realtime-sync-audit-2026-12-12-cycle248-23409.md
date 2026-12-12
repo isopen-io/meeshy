@@ -1,4 +1,4 @@
-# Cycle 248 — le jeton horaire d'un avis de capture, et la preuve qui coûtait deux cents lectures
+# Cycle 248 — le jeton horaire d'un avis de capture, et la preuve qui coûtait ~250 lectures
 
 *2026-12-12, session planifiée « Agent Sama ». Suite du cycle 247, qui avait clos
 la classe des budgets idempotents (#23404, #23405) et sa famille voisine (#23406).*
@@ -106,33 +106,50 @@ est la lecture, et c'est l'autre seau qui la borne.
 
 ### Le remède de fond : la preuve ne coûte plus ce que la déclaration déclare
 
-`judge` appelait la forme UNITAIRE `readerMayReadMessage` dans sa boucle (~4
-lectures) plus un `findFirst` sur l'entrée d'écran. Cinquante messages
-(`CONTENT_CAPTURE_MAX_MESSAGES`) en faisaient **deux cents** — et c'est ce coût
-qui faisait de ce chemin le plus cher de la famille (~4 800 lectures/minute
-contre ~240 et ~360 pour ses aînés), donc la raison d'être de toute
-l'arithmétique de rendu.
+`judge` appelait la forme UNITAIRE `readerMayReadMessage` dans sa boucle plus un
+`findFirst` sur l'entrée d'écran. Cinquante messages
+(`CONTENT_CAPTURE_MAX_MESSAGES`) en faisaient **~250 lectures de base** — et
+c'est ce coût qui faisait de ce chemin le plus cher de la famille, donc la raison
+d'être de toute l'arithmétique de rendu.
 
 `readerMayReadMessages` existe pour ça, avec un témoin d'équivalence ligne à
-ligne. Avec l'entrée d'écran groupée, une déclaration coûte **deux lectures de
-preuve, quel qu'en soit le nombre de messages**. `judge` devient PUR, et un
-filtre `announceableWithoutReading` écarte sans lecture le message de l'acteur,
-le message de service et le contenu ordinaire — donc sans les faire entrer dans
-la borne du `in`.
+ligne. Avec l'entrée d'écran groupée, une déclaration coûte **DEUX
+interrogations, quel qu'en soit le nombre de messages** — soit ~5 lectures de
+base. `judge` devient PUR, et un filtre `announceableWithoutReading` écarte sans
+lecture le message de l'acteur, le message de service et le contenu ordinaire —
+donc sans les faire entrer dans la borne du `in`.
 
-Le témoin porte sur l'INVARIANCE, pas sur un chiffre : un chiffre de lectures
-dérive au premier `select` ajouté.
+**Attention au compte, le premier jet s'est trompé deux fois dessus.** La loi
+vaut **4** lectures pour un inscrit sans lien, **5** derrière un lien de partage
+et 2 à 3 pour un invité anonyme — figées par `messageReadAccess.batch.test.ts`.
+« Deux » et « trois » lectures sont faux ; deux est le nombre
+d'INTERROGATIONS. Les témoins portent donc sur l'INVARIANCE, jamais sur un
+chiffre.
 
 ### Ce que le lot assume, écrit parce qu'il le change
 
-**La portée de l'ÉCHEC.** Une levée refusait un message ; elle refuse maintenant
-tous les candidats — fail-closed, sur la portée du relevé. Ce n'est pas un
-élargissement arbitraire : la loi lue est la même pour tous. Et la perte est
-MOINDRE en espérance — un message était perdu dès qu'une de ses quatre lectures
-levait (~200p messages pour cinquante), la déclaration l'est dès qu'une des trois
-lève (~150p) — plus grande en variance. Les deux régimes se rattrapent par le
-rejeu que le contrat des deux clients PRESCRIT au même `captureId`, et depuis
-#23402 ce rejeu ne coûte rien.
+**La portée de l'ÉCHEC**, et c'est ici que l'audit adversarial a cassé deux
+affirmations du premier jet. Une levée refusait un message ; elle refuse
+maintenant tous les candidats — fail-closed, sur la portée du relevé.
+
+Le jet d'origine écrivait « la perte est MOINDRE en espérance (~150p contre
+~200p) » et « les deux régimes se rattrapent par le rejeu que le contrat des
+clients PRESCRIT ». **Les deux sont faux, et vérifiables en une lecture :**
+
+- l'espérance est **IDENTIQUE**. Le ~150/~200 venait d'avoir compté trois
+  lectures d'un côté et quatre de l'autre ; le compte juste est le MÊME des deux
+  côtés (même loi, même entrée d'écran), donc `50·q` dans les deux régimes. Seule
+  la VARIANCE augmente — et sur ce chemin c'est le mauvais côté : cinquante
+  victimes privées d'un coup au lieu d'une.
+- **aucun client ne rattrape** : iOS ne se replie sur REST que dans son `catch`
+  (`ContentCaptureService.swift`), Android `if (!isSuccess && !isFinal)`
+  (`ContentCaptureReporter.kt`). Le rejeu est prescrit pour un ACK PERDU, pas
+  pour une déclaration aboutie à zéro avis — un succès termine la tentative.
+
+**D'où un réessai unique de la preuve**, ajouté après l'audit : il coûte `L+E`
+lectures sur le seul chemin d'échec, ramène l'espérance à **50·q²**, et rend donc
+la forme groupée strictement meilleure que l'unitaire au lieu d'égale avec plus
+de variance.
 
 **Un bord de `probed`.** Un message non annonçable placé APRÈS la borne de
 `MAX_NOTICES_PER_REPORT` n'était jamais jugé, donc ne posait pas `probed` ; il le
@@ -145,6 +162,38 @@ la raison de FOND : rendre un SONDAGE ferait du juge une lecture gratuite, et
 c'est une surface d'énumération sur ce qui est éphémère et sur ce qui a été lu —
 indépendante du nombre de lectures qu'elle consomme.
 
+### 4. Un périmètre de preuve par RÉPERTOIRE ne couvre pas un changement de CONTRAT
+
+Le lot #23409 change deux choses que seuls des DOUBLES de test portent : le type
+de `ContentCaptureDeps['mayRead']` (forme unitaire → ensembliste) et la méthode
+Prisma employée pour l'entrée d'écran (`findFirst` → `findMany`). J'ai prouvé le
+lot sur six PÉRIMÈTRES — `src/services/messaging`, `src/socketio/utils`,
+`unit/services/messaging`, `services/conversations`, `routes/conversations`,
+`__tests__/security` — soit 140 suites et 2 745 témoins verts.
+
+**Les deux suites qui portent ces doubles ne sont dans aucun des six.** Elles
+vivent dans `src/socketio/handlers/__tests__/` et `src/__tests__/unit/routes/`,
+et ce sont les SEULES qui prouvent que la chaîne entière écrit un avis sur
+chacun des deux transports. L'audit adversarial les a lancées : **4 rouges**, et
+les deux transports rendaient un ack de SUCCÈS à zéro avis.
+
+> **Le périmètre d'un lot qui change un CONTRAT se relève sur le contrat, pas
+> sur les répertoires qu'on a édités.** Ici la commande juste est
+> `grep -rl "ContentCapture\|messages-capture" --include=*.test.ts src` — onze
+> fichiers, dont les deux manquants.
+
+Et `tsc` ne pouvait rien dire : `tsconfig.json` exclut `src/**/__tests__/**`, et
+le cliquet #6160 **muselle `TS2322`/`TS2345`** — exactement les codes qu'un
+`async () => true` rendu contre `Promise<ReadonlySet<string>>` produirait. Le
+dépôt écrit déjà cette règle (« avant d'écrire *`tsc` le prouve* d'un fichier de
+test, vérifier que le `tsconfig` invoqué le LIT ») et le lot a quand même mis
+« `tsc --noEmit` | 0 » dans sa table de preuve.
+
+**Le déguisement était le vrai danger.** Un `TypeError` dans la preuve était
+avalé par le `catch` de `readEvidence`, donc le défaut ne se présentait pas comme
+une erreur mais comme « rien à annoncer » — un ack vert et un 200. Le lot fait
+désormais REMONTER les erreurs de programmation, et un témoin le garde.
+
 ## Note d'exploitation — la cadence de fusion ÉVINCE les verdicts
 
 Mesuré pendant ce cycle, et c'est #21661 vu de l'intérieur : **les cinq fusions
@@ -155,6 +204,16 @@ PR, elles, ne tournent pas du tout : `pull_request` est gelé au niveau du dép�
 donc le seul verdict possible est celui d'une poussée sur `dev`.
 
 Conséquence tirée en cours de cycle : **cesser de fusionner et laisser un run
-aller au bout.** Le workflow Docker, lui, a bien rendu ses verdicts — les images
-web et passerelle des trois premiers lots sont construites et déployées en
-staging.
+aller au bout.** Mesuré aussitôt : ça ne suffit pas — le run retenu a été évincé
+par la fusion de #23420 depuis une AUTRE branche. L'éviction est une propriété du
+DÉPÔT, pas d'une session.
+
+Et le filet censé rattraper cela ne se déclenche presque jamais : `cron:
+'15 */2 * * *'` prédit ~28 déclenchements entre le 2026-12-10 et le
+2026-12-12T02:30 ; **mesuré 3**. Sur les runs `CI`/`push`/`dev` que l'API rend
+(23), **16 sont annulés** contre 3 succès et 2 échecs. Avec la CI de PR gelée au
+niveau du dépôt, **aucun des trois canaux de verdict ne rend un verdict fiable**
+— relevé, chiffré et suivi par **#23473**.
+
+Le workflow Docker, lui, a bien rendu ses verdicts : les images web et passerelle
+des trois premiers lots sont construites et déployées en staging.

@@ -103,7 +103,26 @@ describe('spendCaptureDeclarationBudget — le jeton revient, une fois, et sous 
    * dira à qui veut rebrancher un canal d'`extras` que le jeton qu'il y mettrait
    * a déjà son rendu, ailleurs, sous une autre portée.
    */
-  it('ne rend QUE le seau de la déclaration : un seau voisin n’est pas de son ressort', async () => {
+  /**
+   * CE QUE CE TÉMOIN NE PROUVE PAS, écrit parce que le premier jet affirmait le
+   * contraire. Il disait « il dira à qui veut rebrancher un canal d'`extras`
+   * que ce jeton a déjà son rendu ailleurs » — c'est faux, et l'audit
+   * adversarial l'a montré : `rendre()` est appelé sans argument, donc
+   * rebrancher `rendre(extras?)` à l'identique le laisserait **VERT**. C'était
+   * une tautologie sur un appel d'arité zéro, et elle avait remplacé un témoin
+   * qui, lui, pouvait tomber.
+   *
+   * Il garde donc une chose plus modeste, mais réelle : **l'ARITÉ**. `rendre`
+   * ne prend aucun argument, et le type l'interdit — un lot qui rouvrirait le
+   * canal devra changer la signature, ce que ce témoin compile contre.
+   *
+   * La propriété de FOND — un jeton horaire pris par un no-op est rendu quel
+   * que soit le verdict de ses voisins — est gardée par
+   * `contentCaptureNotices.test.ts` § « déclaration MIXTE » et § « ÉPINGLAGE »,
+   * qui assertent le compte du seau et rougissent sous la mutation (mesuré :
+   * 3 rouges).
+   */
+  it('ne rend QUE le seau de la déclaration, et sa signature n’admet aucun extra', async () => {
     const limiter = makeLimiter();
     const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
 
@@ -111,6 +130,9 @@ describe('spendCaptureDeclarationBudget — le jeton revient, une fois, et sous 
     await limiter.spend(KEY, VOISIN);
     expect(await countOf(limiter, VOISIN)).toBe(2);
 
+    // `rendre` est d'arité ZÉRO : le canal d'`extras` de #23402 n'existe plus,
+    // et le type le dit. Le passer ne compile pas.
+    expect(budget.rendre).toHaveLength(0);
     await budget.rendre();
 
     expect(await countOf(limiter, BUDGET)).toBe(0);

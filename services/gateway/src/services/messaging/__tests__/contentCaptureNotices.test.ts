@@ -443,16 +443,26 @@ describe('recordContentCapture — ce qui ne s’annonce pas, sans dire pourquoi
    * (`readerMayReadMessages` + un `findMany`), et une levée refuse tous les
    * candidats — fail-closed, comme avant, mais sur la portée du relevé.
    *
-   * **C'est une perte moindre, et elle se chiffre.** La loi lue est la même pour
-   * tous : un message était perdu dès qu'une de SES quatre lectures levait, soit
-   * ~4p par message et ~200p pour cinquante ; la déclaration entière est perdue
-   * dès qu'une des TROIS lectures lève, soit ~3p, donc ~150p messages. Moins en
-   * espérance, plus en variance.
+   * **L'ESPÉRANCE est INCHANGÉE, et le premier jet de ce lot l'a écrite fausse**
+   * (« ~150p contre ~200p ») en comptant trois lectures d'un côté et quatre de
+   * l'autre. Le compte juste est le MÊME des deux côtés — même loi, même entrée
+   * d'écran, soit `L+E` ≈ 5 — donc avec `q = (L+E)·p` : forme unitaire, chaque
+   * message tombe indépendamment, espérance **50·q** ; forme groupée, les
+   * cinquante tombent ensemble, espérance **50·q**. Égal par construction. Seule
+   * la VARIANCE augmente, et c'est le mauvais côté ici : cinquante victimes
+   * privées d'un coup au lieu d'une.
    *
-   * **Et les deux régimes se rattrapent par le même mécanisme** : le contrat des
-   * deux clients PRESCRIT le rejeu au même `captureId` (`ContentCaptureService`
-   * iOS, `ContentCaptureReporter` Android). Un avis non écrit n'a pas d'`onceKey`
-   * consommée, donc le rejeu l'écrit — et depuis #23402 ce rejeu ne coûte rien.
+   * **Et aucun client ne le rattrape** — le premier jet l'affirmait aussi, et
+   * c'est faux : iOS ne se replie sur REST que dans son `catch`
+   * (`ContentCaptureService.swift`), Android `if (!isSuccess && !isFinal)`
+   * (`ContentCaptureReporter.kt`). Le rejeu est prescrit pour un ACK PERDU, pas
+   * pour une déclaration qui a abouti à zéro avis : un succès termine la
+   * tentative.
+   *
+   * D'où le réessai unique de la preuve, dont le témoin vit plus bas (§ « la
+   * preuve groupée et l'échec ») : il ramène l'espérance à 50·q², ce qui rend la
+   * forme groupée strictement meilleure au lieu d'égale avec plus de variance.
+   * Ce témoin-ci garde la PORTÉE du refus, pas l'arbitrage.
    */
   it('une preuve qui LÈVE refuse tous les candidats de la déclaration — fail-closed sur la portée du relevé', async () => {
     const h = harness({
@@ -1192,8 +1202,15 @@ describe('recordContentCapture — le jeton horaire ne dépend pas du verdict de
  * alors que `readerMayReadMessages` existe et que son doc-comment dit exactement
  * pourquoi : « Cent messages coûtent les mêmes lectures qu'un seul, au lieu de
  * trois cents ». Avec l'entrée d'écran groupée, une déclaration coûte DEUX
- * lectures de preuve, quel que soit le nombre de messages — là où cinquante
- * messages en faisaient deux cents.
+ * INTERROGATIONS, quel que soit le nombre de messages — là où cinquante
+ * messages en faisaient cent.
+ *
+ * Attention au mot : ce témoin compte les interrogations au point d'injection
+ * (`readCalls`, `entryReads`), PAS les lectures de base. En lectures, la loi
+ * vaut 4 pour un inscrit sans lien, 5 derrière un lien de partage et 2 à 3 pour
+ * un invité anonyme (figées par `messageReadAccess.batch.test.ts`) — donc ~5
+ * pour la déclaration entière, contre ~250 avant. Le premier jet de ce lot
+ * écrivait « deux lectures », ce qui confondait les deux unités.
  *
  * C'est ce coût qui faisait de ce chemin le plus cher de la famille des budgets
  * (~4 800 lectures par minute contre ~240 et ~360 pour ses aînés), donc la
@@ -1247,5 +1264,74 @@ describe('recordContentCapture — la preuve est relevée UNE fois, quel que soi
       flames(3).map((m) => m.id),
     );
     expect(h.entryReads).toEqual([3]);
+  });
+});
+
+/**
+ * #23409, APRÈS AUDIT ADVERSARIAL — ce que la preuve GROUPÉE doit à l'échec.
+ *
+ * L'audit a mesuré deux affirmations fausses du premier jet, et les deux
+ * portaient sur l'échec, pas sur le cas nominal :
+ *
+ * 1. « la perte est MOINDRE en espérance (~150p contre ~200p) » — FAUX. Le
+ *    compte de lectures est le MÊME des deux côtés (même loi, même entrée
+ *    d'écran), donc l'espérance est IDENTIQUE : 50·q dans les deux régimes.
+ *    Seule la variance augmente, et c'est le mauvais côté ici.
+ * 2. « les deux régimes se rattrapent par le rejeu que le contrat des clients
+ *    PRESCRIT » — FAUX. iOS ne se replie sur REST que dans son `catch`, Android
+ *    `if (!isSuccess && !isFinal)` : un ack de SUCCÈS à liste vide termine la
+ *    tentative, et personne ne réessaie.
+ *
+ * D'où les deux garanties ci-dessous, qui remplacent les deux affirmations.
+ */
+describe('recordContentCapture — la preuve groupée et l’échec (#23409, après audit)', () => {
+  it('une preuve qui lève UNE fois puis réussit écrit son avis : le réessai ramène 50·q à 50·q²', async () => {
+    let appels = 0;
+    const h = harness({
+      mayRead: () => {
+        appels += 1;
+        if (appels === 1) throw new Error('mongo blip');
+        return true;
+      },
+    });
+
+    expect(await h.capture([TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [TIMED] });
+    expect(h.created).toHaveLength(1);
+    expect(appels).toBe(2);
+  });
+
+  it('une preuve qui lève DEUX fois refuse, et ne réessaie pas une troisième', async () => {
+    let appels = 0;
+    const h = harness({
+      mayRead: () => {
+        appels += 1;
+        throw new Error('mongo down');
+      },
+    });
+
+    expect(await h.capture([TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
+    expect(h.created).toHaveLength(0);
+    expect(appels).toBe(2);
+  });
+
+  /**
+   * LE TÉMOIN QUI AURAIT ATTRAPÉ LE DÉFAUT DE CE LOT.
+   *
+   * Deux doubles de test restés au contrat unitaire rendaient `readable.has is
+   * not a function` ; le `catch` l'avalait, la preuve sortait vide, et les DEUX
+   * transports rendaient un ack VERT à zéro avis. Quatre témoins de bout en
+   * bout sont tombés — mais seulement parce qu'ils assertaient la LISTE. Rien
+   * n'interdisait à un défaut du langage de se présenter comme « rien à
+   * annoncer », ce qui est le pire déguisement possible sur ce chemin.
+   */
+  it('un défaut du LANGAGE remonte au lieu de se déguiser en « rien à annoncer »', async () => {
+    const h = harness({
+      mayRead: () => {
+        throw new TypeError('readable.has is not a function');
+      },
+    });
+
+    await expect(h.capture([TIMED])).rejects.toThrow(TypeError);
+    expect(h.created).toHaveLength(0);
   });
 });

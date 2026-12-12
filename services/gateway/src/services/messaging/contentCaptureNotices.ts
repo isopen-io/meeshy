@@ -315,28 +315,71 @@ function announceableNature(message: CapturedMessage): CapturedNature | null {
  * Elles étaient par MESSAGE : `readerMayReadMessage` (la participation, le
  * lien, le plancher, le masquage — trois à quatre lectures) puis un `findFirst`
  * sur l'entrée d'écran. Une déclaration de cinquante messages
- * (`CONTENT_CAPTURE_MAX_MESSAGES`) en faisait donc deux cents, et c'est ce coût
+ * (`CONTENT_CAPTURE_MAX_MESSAGES`) en faisait donc ~250, et c'est ce coût
  * qui rendait ce chemin le plus cher de la famille des budgets — d'où toute
  * l'arithmétique de rendu construite autour.
  *
  * `readerMayReadMessages` existe pour ça, et son doc-comment le dit : « Cent
  * messages coûtent les mêmes lectures qu'un seul, au lieu de trois cents ».
  * C'est la MÊME loi, et un témoin confronte les deux formes ligne à ligne. Avec
- * l'entrée d'écran groupée en un `findMany`, une déclaration coûte TROIS
- * lectures, quel qu'en soit le nombre de messages.
+ * l'entrée d'écran groupée en un `findMany`, une déclaration coûte DEUX
+ * interrogations — une de la loi, une de l'entrée d'écran — quel qu'en soit le
+ * nombre de messages. En lectures de BASE cela vaut ~5 : la loi en fait 4 pour
+ * un inscrit sans lien, 5 derrière un lien de partage et 2 à 3 pour un invité
+ * anonyme (figées par `messageReadAccess.batch.test.ts`). « Deux » ou « trois »
+ * lectures seraient faux — c'est le nombre d'INTERROGATIONS qui vaut deux.
  *
- * **L'ÉCHEC RESTE FAIL-CLOSED, ET SA PORTÉE NE CHANGE PAS.** Une lecture qui
- * échoue n'autorise rien : elle est journalisée et TOUS les candidats sont
- * refusés. Ce n'est pas un élargissement du refus — la loi lue est la même pour
- * tous, donc la forme unitaire levait pour chaque message l'un après l'autre et
- * refusait déjà tout. Une erreur de programmation remonte (audit A6).
+ * **L'ÉCHEC EST FAIL-CLOSED, ET SA PORTÉE S'ÉLARGIT — il faut le dire.** Une
+ * lecture qui échoue n'autorise rien : elle est journalisée et TOUS les
+ * candidats sont refusés, là où la forme unitaire n'en perdait qu'un.
+ *
+ * L'ESPÉRANCE est INCHANGÉE, et le premier jet de ce lot l'a écrite fausse
+ * (« ~150p contre ~200p ») en comptant trois lectures d'un côté et quatre de
+ * l'autre. Le compte juste est le MÊME des deux côtés — c'est la même loi et la
+ * même entrée d'écran, soit `L+E` ≈ 5 (4 de loi, mesurées par
+ * `messageReadAccess.batch.test.ts`, plus l'entrée ; 5 derrière un lien de
+ * partage, 2 à 3 pour un invité anonyme). Donc, avec `q = (L+E)·p` :
+ *
+ *  - forme unitaire : chaque message tombe indépendamment, espérance **50·q** ;
+ *  - forme groupée : les cinquante tombent ensemble, espérance **50·q**.
+ *
+ * Égal par construction. Ce qui change est la VARIANCE, et sur ce chemin c'est
+ * le mauvais côté : perdre cinquante avis d'un coup prive cinquante victimes à
+ * la fois de la seule chose qui leur apprend que leur contenu a été capturé
+ * (#9617). **Et aucun client ne le rattrape** — le premier jet l'affirmait, et
+ * c'est faux : iOS ne se replie sur REST que dans son `catch`
+ * (`ContentCaptureService.swift`) et Android `if (!isSuccess && !isFinal)`
+ * (`ContentCaptureReporter.kt`). Une preuve qui lève rend un ack de SUCCÈS à
+ * liste vide, donc personne ne réessaie.
+ *
+ * **D'où UN réessai, ici.** Il coûte `L+E` lectures sur le seul chemin d'échec
+ * et ramène l'espérance à **50·q²** — strictement MIEUX que la forme unitaire,
+ * au lieu d'égal avec plus de variance. Un seul : au-delà, on allonge une
+ * requête pendant que la base souffre, ce que l'audit de #21946 nomme comme le
+ * pire moment pour le faire.
+ *
+ * **Une erreur de PROGRAMMATION remonte, et c'est désormais vrai.** Le premier
+ * jet l'écrivait en laissant le `catch` tout avaler, `TypeError` compris —
+ * mesuré : deux doubles de test restés au contrat unitaire rendaient
+ * `readable.has is not a function`, donc une preuve vide, donc un ack VERT à
+ * zéro avis sur les DEUX transports. Un défaut de cette famille perdait tous
+ * les avis en silence. Les défauts du langage relèvent donc, et seules les
+ * pannes de lecture sont absorbées.
  */
 type CaptureEvidence = {
   readonly readable: ReadonlySet<string>;
   readonly entries: ReadonlyMap<string, ScreenEntry>;
 };
 
-const NO_EVIDENCE: CaptureEvidence = { readable: new Set(), entries: new Map() };
+/** Gelé : un état de module rendu sur une porte de sécurité ne se mute pas. */
+const NO_EVIDENCE: CaptureEvidence = Object.freeze({
+  readable: Object.freeze(new Set<string>()) as ReadonlySet<string>,
+  entries: Object.freeze(new Map<string, ScreenEntry>()) as ReadonlyMap<string, ScreenEntry>,
+});
+
+/** Un défaut du langage n'est pas une panne de lecture : il remonte. */
+const isProgrammingError = (error: unknown): boolean =>
+  error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError;
 
 async function readEvidence(
   deps: ContentCaptureDeps,
@@ -347,32 +390,54 @@ async function readEvidence(
     readonly now: Date;
   },
 ): Promise<CaptureEvidence> {
-  const { actor, conversationId, candidates, now } = params;
+  const { candidates } = params;
   if (candidates.length === 0) return NO_EVIDENCE;
-  const mayRead = deps.mayRead ?? readerMayReadMessages;
   try {
-    const readable = await mayRead(deps.prisma, {
-      reader: actor.reader,
-      conversationId,
-      messages: candidates,
-      now,
-      whenHidingUnreadable: 'refuse',
-    });
-    const ids = candidates.filter((message) => readable.has(message.id)).map((message) => message.id);
-    if (ids.length === 0) return { readable, entries: new Map() };
-    const rows = (await deps.prisma.messageStatusEntry.findMany({
-      where: { messageId: { in: ids }, participantId: actor.notice.participantId },
-      select: { messageId: true, ...SCREEN_ENTRY_SELECT },
-    })) as readonly (ScreenEntry & { readonly messageId: string })[];
-    return { readable, entries: new Map(rows.map((row) => [row.messageId, row])) };
-  } catch (error) {
-    logger.warn('capture evidence unreadable — messages refused', {
-      conversationId,
-      candidates: candidates.length,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return NO_EVIDENCE;
+    return await readEvidenceOnce(deps, params);
+  } catch (first) {
+    if (isProgrammingError(first)) throw first;
+    // UN réessai, et un seul : il ramène l'espérance de perte de 50·q à 50·q²,
+    // et au-delà on allongerait la requête pendant que la base souffre.
+    try {
+      return await readEvidenceOnce(deps, params);
+    } catch (second) {
+      if (isProgrammingError(second)) throw second;
+      logger.warn('capture evidence unreadable twice — messages refused', {
+        conversationId: params.conversationId,
+        candidates: candidates.length,
+        first: first instanceof Error ? first.message : String(first),
+        second: second instanceof Error ? second.message : String(second),
+      });
+      return NO_EVIDENCE;
+    }
   }
+}
+
+async function readEvidenceOnce(
+  deps: ContentCaptureDeps,
+  params: {
+    readonly actor: Actor;
+    readonly conversationId: string;
+    readonly candidates: readonly CapturedMessage[];
+    readonly now: Date;
+  },
+): Promise<CaptureEvidence> {
+  const { actor, conversationId, candidates, now } = params;
+  const mayRead = deps.mayRead ?? readerMayReadMessages;
+  const readable = await mayRead(deps.prisma, {
+    reader: actor.reader,
+    conversationId,
+    messages: candidates,
+    now,
+    whenHidingUnreadable: 'refuse',
+  });
+  const ids = candidates.filter((message) => readable.has(message.id)).map((message) => message.id);
+  if (ids.length === 0) return { readable, entries: new Map() };
+  const rows = (await deps.prisma.messageStatusEntry.findMany({
+    where: { messageId: { in: ids }, participantId: actor.notice.participantId },
+    select: { messageId: true, ...SCREEN_ENTRY_SELECT },
+  })) as readonly (ScreenEntry & { readonly messageId: string })[];
+  return { readable, entries: new Map(rows.map((row) => [row.messageId, row])) };
 }
 
 /** Ce qu'un message peut être annoncé SANS rien lire — le filtre d'avant la preuve. */
@@ -506,14 +571,50 @@ async function tallyOnExistingNotice(
    * Le rendu sur place n'a besoin d'AUCUNE allocation, et c'est ce qui dissout
    * l'objection de #23402 (« deux allocations laisseraient l'une ouverte quand
    * l'autre est fermée ») : il n'y en a toujours qu'une, celle de la
-   * déclaration. **Le seau horaire borne les ÉCRITURES, pas les lectures** — un
-   * avis écrit, ou un compte réécrit, GARDE son jeton, donc le plafond de
-   * trente avis par heure tient quoi qu'on rende. Ce qu'un rejeu pourrait
-   * rendre gratuit est la LECTURE, et c'est le seau de la déclaration qui la
-   * borne, avec son allocation inchangée.
+   * déclaration.
+   *
+   * **Mais pas pour la raison que le premier jet donnait.** Il écrivait « le
+   * seau horaire borne les ÉCRITURES, donc son rendu n'ouvre aucune LECTURE » —
+   * et l'audit adversarial l'a mesuré faux : le seau horaire était aussi, de
+   * fait, ce qui ARRÊTAIT cette boucle, et chaque no-op y coûte une lecture
+   * (`dedup.get` + `message.findUnique`). Rendre le jeton est précisément ce qui
+   * laisse la boucle avancer. Le rendu OUVRE donc des lectures.
+   *
+   * Ce qui tient, et qui est vérifiable : **elles sont BORNÉES, et le plafond ne
+   * bouge pas.** Un rendu ouvre au plus `CONTENT_CAPTURE_MAX_MESSAGES` (50)
+   * lectures par déclaration, et les déclarations sont bornées par
+   * `MESSAGE_CAPTURE` (6/min) plus son allocation `MESSAGE_CAPTURE_REPLAY`
+   * (6/min) — soit **600 `message.findUnique` par minute et par (acteur,
+   * conversation)**. Et c'est le chiffre d'AVANT le lot : sur le chemin dominant
+   * (le rejeu pur), l'ancien canal `extras` rendait déjà tous ces jetons en un
+   * seul `rendre()`, donc le seau n'épinglait pas davantage.
+   *
+   * Ce que le seau horaire borne vraiment, lui, ce sont les ÉCRITURES : un avis
+   * écrit, ou un compte réécrit, GARDE son jeton, donc le plafond de trente
+   * avis par heure tient quoi qu'on rende — et c'est cela qui rend le rendu
+   * sûr, pas l'absence de lectures.
    */
+  let reclaimed = false;
   const reclaimHourly = async (): Promise<void> => {
-    if (hourly) await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
+    // VERROUILLÉ, et il faut dire pourquoi : ce rendu est appelé depuis le `try`
+    // (branche no-op) ET depuis le `catch`. Sans verrou, un `giveBack` qui
+    // rejette dans le `try` ferait rendre une SECONDE fois depuis le `catch` —
+    // un jeton horaire gratuit — et le rejet du second, situé DANS le `catch`,
+    // s'échapperait de cette fonction, dont le contrat dit « ne rejette
+    // jamais » : l'ack deviendrait `INTERNAL_ERROR`. Avec le limiteur de
+    // production c'est inatteignable (`releaseClusterWindow` avale tout), mais
+    // le port est STRUCTUREL, donc un double est libre de rejeter : piège armé,
+    // et `capture-budget.ts` garde exactement ce risque par son `once()`.
+    if (reclaimed || !hourly) return;
+    reclaimed = true;
+    try {
+      await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
+    } catch (error) {
+      logger.warn('hourly capture-notice token not given back', {
+        messageId: message.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   };
   try {
     const noticeId = await deps.dedup.get(noticeIdKey(onceKey));
@@ -728,20 +829,21 @@ export async function recordContentCapture(
   // #23402 (audit adversarial) — un message JUGÉ puis ÉCARTÉ est du travail
   // fait, et il ne pousse aucun `attempt` : le discriminant d'en bas ne pouvait
   // pas le voir. Depuis #23409 ce travail ne croît PLUS avec le nombre de
-  // sondes — la preuve coûte trois lectures pour la déclaration entière — mais
+  // sondes — la preuve coûte deux interrogations pour la déclaration entière — mais
   // le discriminant reste conservateur : rendre un SONDAGE ferait du juge une
   // lecture gratuite, et c'est une surface d'énumération, pas une question de
   // coût.
   //
   // Et `probed` est posé AVANT la boucle pour ce que le filtre sans lecture a
-  // écarté : un message de l'acteur, de service, ou ordinaire. C'est la même
-  // valeur qu'avant le lot, à UN bord près — un tel message placé APRÈS la borne
-  // de `MAX_NOTICES_PER_REPORT` n'était jamais jugé, donc ne posait pas `probed`.
-  // Il le pose maintenant, donc la déclaration ne se rend plus. Le bord n'est
-  // atteignable qu'avec dix rejeux purs plus un message non annonçable au-delà
-  // de la dixième place, le lot va dans le sens CONSERVATEUR (un jeton de
-  // déclaration gardé sur six par minute), et la dégradation reste monotone vers
-  // l'avant-#23402.
+  // écarté : un message de l'acteur, de service, ou ordinaire. Le bord que le
+  // premier jet décrivait ici — un tel message placé APRÈS la borne de
+  // `MAX_NOTICES_PER_REPORT`, jamais jugé donc ne posant pas `probed` — est
+  // INERTE, et l'audit l'a montré : `written` ne monte que sur
+  // `'written' | 'tallied'`, donc des rejeux purs le laissent à zéro et la borne
+  // ne se déclenche jamais ; et si elle se déclenche, c'est qu'au moins dix
+  // `attempts` ont écrit, donc `every(=== 'already-noticed')` est faux et aucun
+  // rendu n'a lieu de toute façon. La borne et le rendu sont mutuellement
+  // exclusifs, et `probed` n'alimente rien d'autre que le rendu.
   let probed = declared.length !== candidates.length;
   for (const { message, nature: announceable } of candidates) {
     if (written >= MAX_NOTICES_PER_REPORT) break;
