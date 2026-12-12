@@ -50,6 +50,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
 | 2026-12-12 | Sonder des identifiants lisibles de communauté est borné par compte (passerelle) | voir réveil du 2026-12-12 17:37 | #23541 | voir réveil du 2026-12-12 17:37 |
 | 2026-12-12 | Le détail d'une communauté montre toutes ses conversations, page après page (iOS) | voir réveil du 2026-12-12 21:37 | #23601 | voir réveil du 2026-12-12 21:37 |
+| 2026-12-12 | Les alertes d'échec des communautés montrent leur message et OK, sans titre « Erreur » (iOS) | voir réveil du 2026-12-12 23:37 | #23483 | voir réveil du 2026-12-12 23:37 |
+
+## 2026-12-12 — réveil 23:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend toujours le feu vert écrit du porteur, non touchée. `lot-libre.mjs 23483` : LIBRE.
+- Lot : #23483, iOS seul — le miroir de l'épure Android #18083. `CommunityCreateScreen` et `CommunitySettingsScreen` (MeeshyUI) ne posent plus de titre « Erreur » : le message devient l'unique ligne de l'alerte, avec OK. `community.create.error.title` et `community.settings.error.title`, sans lecteur, quittent le catalogue dans les sept langues.
+- Témoin : `CommunityFailureAlertEpureTests` (MeeshyUITests, 3) — aucune source des communautés ne lit les deux clés, le catalogue ne les porte plus, les messages et OK restent traduits en sept langues. Le premier commit pousse le témoin seul (rouge).
+- iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` et `ios.yml`. Gardes de texte iOS : house rules 42/42, localisation, couleur d'accent, entrées mortes du catalogue Swift (323, inchangé) conformes.
+- Prochain lot recommandé : backlog 3 (demandes d'adhésion notifiées, modération communautaire), ou #21899 (compteurs iOS dans les chiffres de la langue).
 
 ## 2026-12-12 — réveil 21:37 UTC
 
