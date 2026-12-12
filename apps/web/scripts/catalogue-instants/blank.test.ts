@@ -22,6 +22,18 @@ describe('le dessin sans sa donnée', () => {
     expect(blank).toContain('<rect width="10" height="10"/>');
   });
 
+  test('il retire aussi les aiguilles d’un cadran, que le client repeint à l’heure (#23606)', () => {
+    const blank = blankSvg(svg, { freeze: [], lines: [], clock: { hands: [{ pd: pathDigest(KEEP) }] } });
+    expect(blank).not.toContain(KEEP);
+    expect(blank).toContain(INK);
+  });
+
+  test('il retire les segments allumés d’un afficheur, et ignore les positions éteintes reconstituées (#23630)', () => {
+    const blank = blankSvg(svg, { freeze: [], lines: [], display: { digits: [[{ pd: pathDigest(KEEP) }, { pd: null }]] } });
+    expect(blank).not.toContain(KEEP);
+    expect(blank).toContain(INK);
+  });
+
   test('il fige les supports animés de la donnée, sans toucher aux autres animations', () => {
     const blank = blankSvg(svg, { freeze: ['kd-card'], lines: [{ pd: pathDigest(INK) }] });
     expect(blank).toContain('<style>.kd-card{animation:none!important}</style></svg>');

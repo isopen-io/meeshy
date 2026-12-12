@@ -9,7 +9,9 @@ import MeeshySDK
 /// mesurée, dans la police, la graisse, l'interlettrage, la peinture et la
 /// transformation du dessin. Une valeur plus longue rétrécit, puis se coupe.
 /// Parti EN DIRECT (`live`), l'emplacement de l'heure avance tant que le
-/// sticker est à l'écran, à l'heure du fuseau de l'expéditeur.
+/// sticker est à l'écran, à l'heure du fuseau de l'expéditeur. Sur un cadran
+/// (#23606), ce sont les aiguilles qui tournent jusqu'à l'heure de l'emplacement ;
+/// sur un afficheur (#23630), ses segments qui s'allument.
 public struct StickerCatalogueInstantText: View {
 
     let instant: StickerCatalogueInstant
@@ -32,15 +34,24 @@ public struct StickerCatalogueInstantText: View {
     public var body: some View {
         if let live {
             TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: 60)) { context in
-                canvas(instant.shownSlots(slots, liveText: StickerVivantTick.text(at: context.date, timeZoneID: live.timeZoneID)))
+                canvas(instant.shownSlots(slots, liveText: liveText(at: context.date, live: live)))
             }
         } else {
             canvas(slots)
         }
     }
 
+    /// L'heure qui court : dans le cycle du lecteur quand elle s'écrit, sur 24 heures quand des aiguilles ou des segments la posent.
+    private func liveText(at date: Date, live: StickerLive) -> String {
+        instant.clock == nil && instant.display == nil
+            ? StickerVivantTick.text(at: date, timeZoneID: live.timeZoneID)
+            : StickerVivantTick.dialText(at: date, timeZoneID: live.timeZoneID)
+    }
+
     private func canvas(_ shown: [String: String]) -> some View {
         let written = StickerCatalogueInstantInk.lines(of: instant, faces: faces, slots: shown)
+        let clock = StickerCatalogueInstantHands.of(instant, slots: shown)
+        let segments = StickerCatalogueInstantSegments.of(instant, slots: shown)
         return Canvas { context, _ in
             let k = side / max(box, 1)
             context.scaleBy(x: k, y: k)
@@ -48,6 +59,13 @@ public struct StickerCatalogueInstantText: View {
                 var local = context
                 local.concatenate(line.transform)
                 line.layers.forEach { Self.paint(line.path, $0, in: local) }
+            }
+            if let clock {
+                for hand in clock.hands { hand.layers.forEach { Self.paint(hand.path, $0, in: context) } }
+                if let cap = clock.cap, let fill = Self.ink(cap.fill) { context.fill(cap.path, with: .color(fill)) }
+            }
+            if let segments {
+                for path in segments.paths { segments.layers.forEach { Self.paint(path, $0, in: context) } }
             }
         }
         .frame(width: side, height: side)
@@ -83,7 +101,7 @@ struct StickerCatalogueInstantInk {
 
     static func lines(of instant: StickerCatalogueInstant, faces: [String: StickerCatalogueInstantFace],
                       slots: [String: String]) -> [StickerCatalogueInstantInk] {
-        instant.lines.compactMap { line in
+        instant.lines.compactMap { line -> StickerCatalogueInstantInk? in
             guard line.slot != nil, let face = faces[line.font],
                   let outline = StickerCatalogueInstantTypesetter.path(line.shown(in: slots), line: line, face: face) else { return nil }
             return StickerCatalogueInstantInk(path: Path(outline), transform: line.transform, layers: line.layers)
@@ -94,7 +112,7 @@ struct StickerCatalogueInstantInk {
 extension StickerCatalogueInstant {
     /// Ce que VoiceOver dit d'un Instant : les valeurs qu'il écrit, dans l'ordre.
     public func spokenValues(_ slots: [String: String]) -> String {
-        self.slots.map { slot in
+        self.slots.map { slot -> String in
             let value = slots[slot.slot]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return value.isEmpty ? slot.text : value
         }

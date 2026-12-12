@@ -36,6 +36,7 @@
  * le motif éprouvé du même rangement.
  */
 
+import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
 import { refusesContentGesture } from './captureNoticeVisibility';
 
 /** La NATURE du média cité — le seul fait, avec l'ancre, qui a le droit d'être figé. */
@@ -191,6 +192,19 @@ export async function admitAttachmentReply(
   // #6601 — la borne de CONVERSATION, lue avant toute autre chose : elle
   // s'applique à CHAQUE citation, pas seulement à celles qui nomment une pièce.
   if (replyToId.length > 0) {
+    // #22270 — LA FORME AVANT LA LECTURE. Un identifiant qui n'est pas un
+    // ObjectId fait LEVER le connecteur MongoDB (`Malformed ObjectID … "anike
+    // yasmine"`, mesuré deux fois en production le 2026-12-06), et l'envoi
+    // finissait en « Erreur interne lors de l'envoi du message » au lieu d'un
+    // refus motivé — la réponse de l'agent, qui avait produit un NOM comme
+    // `replyToId`, était perdue. Même motif qu'une citation introuvable : la
+    // garde ne dit pas si l'identifiant EXISTE, elle dit que rien n'a pu être
+    // confirmé. La JUMELLE le faisait déjà (`admitStoryReply`, #7882, qui se
+    // décrit comme « la jumelle exacte de #6601 ») — la garde manquait à la
+    // loi, pas à la copie.
+    if (!isValidMongoId(replyToId)) {
+      return { ok: false, reason: 'La lecture n’a pas confirmé le message cité' };
+    }
     const cited = await prisma.message.findUnique({
       where: { id: replyToId },
       select: { id: true, conversationId: true, deletedAt: true, messageType: true, metadata: true },
@@ -222,6 +236,14 @@ export async function admitAttachmentReply(
 
   if (replyToId.length === 0) {
     return { ok: false, reason: 'Citer une pièce jointe exige de citer le message qui la porte' };
+  }
+
+  // #22270 — la même garde, sur le second identifiant de la même fonction : il
+  // était nu lui aussi, quarante lignes sous le premier. Le motif est MOT POUR
+  // MOT celui de la pièce introuvable, douze lignes plus bas : une forme
+  // illisible et une pièce absente ne se distinguent pas pour l'appelant.
+  if (!isValidMongoId(attachmentId)) {
+    return { ok: false, reason: 'La pièce jointe citée n’appartient pas au message cité' };
   }
 
   const piece = await prisma.messageAttachment.findUnique({
