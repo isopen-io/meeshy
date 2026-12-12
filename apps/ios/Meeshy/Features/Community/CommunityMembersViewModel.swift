@@ -18,6 +18,7 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
     @Published private(set) var hasMoreJoinRequests = false
     @Published private(set) var decidingJoinRequestId: String?
     @Published private(set) var joinRequestNotice: CommunityJoinRequestNotice?
+    @Published private(set) var memberNotice: CommunityMemberNotice?
 
     let communityId: String
     var canInvite: Bool { isMember }
@@ -125,16 +126,23 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
         if !append { await loadStewardship() }
     }
 
+    /// OPTIMISTE (#23565) : la ligne prend le rôle au geste. Un refus (403, ou
+    /// 404 : la ligne, la communauté ou le droit du lecteur sont partis — #21978)
+    /// rend la liste d'avant et le dit sur la ligne, un 404 relisant la liste ;
+    /// hors ligne ou panne, la liste d'avant revient de même.
     func updateRole(memberId: String, role: MemberRole) async {
+        let snapshot = members
+        memberNotice = nil
+        setMembers(members.map { $0.id == memberId ? $0.with(role: role) : $0 })
         do {
-            _ = try await service.updateMemberRole(
-                communityId: communityId,
-                memberId: memberId,
-                role: role
-            )
+            _ = try await service.updateMemberRole(communityId: communityId, memberId: memberId, role: role)
             await refresh()
         } catch {
+            setMembers(snapshot)
+            let kind = Self.noticeKind(of: error)
+            memberNotice = CommunityMemberNotice(memberId: memberId, kind: kind)
             log.error("[CommunityMembersVM] Error updating role: \(error)")
+            if Self.isGone(error) { await refresh() }
         }
     }
 
@@ -149,11 +157,23 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
         )
     }
 
+    /// OPTIMISTE (#23565) : la ligne part au geste. Un 404 décrit en général
+    /// l'état visé (déjà retiré ailleurs) mais dit aussi « communauté partie » :
+    /// la ligne reste partie et la liste se relit. Tout autre échec rend la
+    /// liste d'avant et le dit sur la ligne.
     func removeMember(userId: String) async {
+        let snapshot = members
+        memberNotice = nil
+        setMembers(members.filter { $0.userId != userId })
         do {
             try await service.removeMember(communityId: communityId, userId: userId)
-            setMembers(members.filter { $0.userId != userId })
+        } catch let error where Self.isGone(error) {
+            await refresh()
         } catch {
+            setMembers(snapshot)
+            if let target = snapshot.first(where: { $0.userId == userId }) {
+                memberNotice = CommunityMemberNotice(memberId: target.id, kind: Self.noticeKind(of: error))
+            }
             log.error("[CommunityMembersVM] Error removing member: \(error)")
         }
     }
@@ -222,8 +242,17 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
         }
     }
 
+    private static func noticeKind(of error: Error) -> CommunityMemberNotice.Kind {
+        switch MeeshyError.from(error) {
+        case .forbidden, .server(404, _): return .refused
+        case .network: return .offline
+        default: return .failed
+        }
+    }
+
     private static func isGone(_ error: Error) -> Bool {
         if case .server(404, _) = MeeshyError.from(error) { return true }
         return false
     }
 }
+
