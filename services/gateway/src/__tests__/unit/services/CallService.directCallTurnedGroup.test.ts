@@ -14,17 +14,6 @@ jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_EVENTS: { ENDED: 'call:ended' },
-  CALL_ERROR_CODES: {
-    CALL_NOT_FOUND: 'CALL_NOT_FOUND',
-    NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT',
-    PERMISSION_DENIED: 'PERMISSION_DENIED',
-  },
-  ACTIVE_STATUSES: ['initiated', 'ringing', 'connecting', 'active', 'reconnecting'],
-  TERMINAL_STATUSES: ['ended', 'missed', 'rejected', 'failed'],
-  CALL_HISTORY_WINDOW_MS: 3 * 30 * 24 * 60 * 60 * 1000,
-}));
 
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
   ROOMS: { call: (id: string) => `call:${id}`, conversation: (id: string) => `conversation:${id}` },
