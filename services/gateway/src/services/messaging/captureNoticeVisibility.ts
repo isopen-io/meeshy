@@ -534,9 +534,6 @@ async function expiredLinkIds(prisma: PrismaClient, participants: readonly Audie
   }
 }
 
-/** La participation VIVANTE d'une conversation — la borne de l'audience ET de son repli. */
-const liveParticipation = (conversationId: string) => ({ conversationId, isActive: true, ...unsetOrNull('bannedAt') });
-
 /**
  * L'audience d'un avis, et ce que sa lecture a PROUVÉ.
  *
@@ -566,6 +563,15 @@ export type CaptureNoticeAudience = {
  * aboutir là où la lecture de toute l'audience tombe — elle est strictement
  * plus étroite, sans jointure de plancher.
  *
+ * **La loi s'ÉPELLE ici, elle ne s'appelle pas.** Un premier jet la portait dans
+ * un helper partagé (`liveParticipation(conversationId)`), ce qui est la bonne
+ * forme pour un lecteur humain et la MAUVAISE pour l'instrument : les balayages
+ * du dépôt lisent le LITTÉRAL d'un `where`, et un appel de fonction les rend
+ * aveugles — `caller-keyed-door-sweep` a publié ce fichier `source-ambigue`
+ * (deux candidates illisibles qui ne peuvent plus s'accorder sur la loi) et
+ * `dev` est passée au rouge. Épeler deux fois coûte une ligne ; une clause
+ * illisible coûte le témoin de la loi qu'elle porte.
+ *
  * PROPAGE. Un repli qui rendrait `[]` sur sa propre panne réinstallerait le
  * déguisement qu'il existe pour défaire ; l'appelant, lui, distingue une levée
  * d'une remise (`deliverNotice` journalise « written but not delivered »).
@@ -576,7 +582,7 @@ async function interestedParties(
 ): Promise<CaptureNoticeRecipient[]> {
   const ids = [...new Set([params.noticeSenderId, params.capturedSenderId])];
   const rows = (await prisma.participant.findMany({
-    where: { ...liveParticipation(params.conversationId), id: { in: ids } },
+    where: { conversationId: params.conversationId, isActive: true, ...unsetOrNull('bannedAt'), id: { in: ids } },
     select: { id: true, userId: true, joinedAt: true },
   })) as unknown as readonly CaptureNoticeRecipient[];
   return rows.map((row) => ({ id: row.id, userId: row.userId, joinedAt: row.joinedAt }));
@@ -599,7 +605,7 @@ export async function captureNoticeAudience(
   let participants: AudienceParticipant[];
   try {
     participants = (await prisma.participant.findMany({
-      where: liveParticipation(conversationId),
+      where: { conversationId, isActive: true, ...unsetOrNull('bannedAt') },
       select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     })) as unknown as AudienceParticipant[];
   } catch (error) {
