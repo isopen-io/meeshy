@@ -74,11 +74,12 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       },
     },
     messageStatusEntry: {
-      findFirst: async () => ({
-        readAt: NOW,
-        viewedOnceAt: null,
-        ephemeralExpiresAt: null,
-      }),
+      // #23409 — l'entrée d'écran est relevée en UNE lecture pour la
+      // déclaration entière. Un double qui ne porte que `findFirst` rend une
+      // preuve VIDE, donc un ack de SUCCÈS à zéro avis : c'est ce que ce double
+      // a fait pendant la première rédaction du lot.
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] } } }) =>
+        where.messageId.in.map((messageId) => ({ messageId, readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null })),
     },
   } as unknown as PrismaClient;
 
@@ -104,7 +105,9 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       // pilote sur les DEUX, sans quoi le témoin de refus deviendrait inerte.
       ...limiterSpendPortFrom({ allowed: () => overrides.allowed ?? true }),
     },
-    mayRead: async () => true,
+    // #23409 — la forme ENSEMBLISTE : `readerMayReadMessages` rend l'ensemble
+    // des identifiants lisibles, jamais un booléen.
+    mayRead: async (_prisma, { messages }) => new Set(messages.map((message) => message.id)),
     now: () => NOW,
   };
   return { deps, created, broadcasts };
