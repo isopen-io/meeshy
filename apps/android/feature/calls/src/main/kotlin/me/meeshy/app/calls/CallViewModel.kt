@@ -636,7 +636,7 @@ class CallViewModel @Inject constructor(
 
     /** Local user declines an incoming call — only a ringing one is rejected (iOS `rejectCall`); once answered, a hang-up. */
     fun decline() {
-        val rejecting = callState == CallState.Ringing(isOutgoing = false)
+        val rejecting = true
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
         if (callState.isActive) dispatch(CallEvent.LocalHangUp)
