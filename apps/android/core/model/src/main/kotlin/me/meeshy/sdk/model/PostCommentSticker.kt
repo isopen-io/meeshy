@@ -19,5 +19,9 @@ fun ApiPostComment.stickerPart(resolveUrl: (String) -> String = { it }): Comment
     return CommentStickerPart(spec, image?.id?.takeIf { spec.picture != null })
 }
 
+/** Le sticker voyage par sa RÉFÉRENCE : la passerelle refuse d'en modifier le texte (`STICKER_CONTENT_NOT_EDITABLE`). */
+val ApiPostComment.carriesStickerReference: Boolean
+    get() = sticker?.ref != null
+
 private val ApiPostMedia.isStickerPicture: Boolean
     get() = mimeType?.startsWith("image/") ?: true
