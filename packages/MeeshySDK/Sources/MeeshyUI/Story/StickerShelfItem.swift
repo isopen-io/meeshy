@@ -15,6 +15,9 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     /// EN DIRECT (#23432). Se construit par `offeredLive`, jamais à la main.
     indirect case live(StickerShelfItem)
     case catalogue(StickerCatalogueEntry)
+    /// Un dessin du catalogue qui ÉCRIT sa donnée dans son style (#23591) : son
+    /// film sans donnée, et ce que le relevé a lu de ses lignes.
+    case catalogueInstant(StickerCatalogueEntry, StickerCatalogueInstant)
     case pack(slug: String, item: StickerPackItem)
     case library(StoryStickerLibraryItem)
 
@@ -24,7 +27,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         case .meeInstant(let instant): "instant:\(instant.id)"
         case .vivant(let vivant): "vivant:\(vivant.id)"
         case .live(let item): "live:\(item.id)"
-        case .catalogue(let entry): "cat:\(entry.id)"
+        case .catalogue(let entry), .catalogueInstant(let entry, _): "cat:\(entry.id)"
         case .pack(let slug, let item): "pack:\(slug)/\(item.key)"
         case .library(let item): "library:\(item.id)"
         }
@@ -33,7 +36,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     public var kind: StickerKind {
         switch self {
         case .mee: .normal
-        case .meeInstant, .vivant, .live: .instant
+        case .meeInstant, .vivant, .live, .catalogueInstant: .instant
         case .catalogue(let entry): entry.stickerKind
         case .pack(_, let item): item.stickerKind
         case .library: .normal
@@ -64,6 +67,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         switch self {
         case .vivant(let vivant): vivant.livable == nil ? nil : .live(self)
         case .meeInstant(let instant): instant.livable == nil ? nil : .live(self)
+        case .catalogueInstant(_, let instant): instant.livable == nil ? nil : .live(self)
         case .mee, .live, .catalogue, .pack, .library: nil
         }
     }
@@ -89,7 +93,7 @@ nonisolated public struct StickerShelfMoods: Sendable {
 
     public func mood(of item: StickerShelfItem) -> String? {
         switch item {
-        case .catalogue(let entry): entry.mood
+        case .catalogue(let entry), .catalogueInstant(let entry, _): entry.mood
         case .mee(let sticker): moodByTemplateID[sticker.templateId]
         case .meeInstant(let instant): moodByTemplateID[instant.templateId]
         case .live(let offered): mood(of: offered)

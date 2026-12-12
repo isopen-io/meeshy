@@ -198,7 +198,7 @@ nonisolated public enum StickerFlatListing {
         case .meeInstant(let instant): [instant.title]
         case .vivant(let vivant): [vivant.rawValue, vivant.emoji]
         case .live(let offered): words(of: offered)
-        case .catalogue(let entry): [entry.title, entry.emoji ?? ""]
+        case .catalogue(let entry), .catalogueInstant(let entry, _): [entry.title, entry.emoji ?? ""]
         case .pack(_, let item): [item.title, item.emoji]
         case .library: []
         }

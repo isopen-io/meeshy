@@ -147,6 +147,17 @@ struct MessageStickerArtwork: View {
                 let size = BubbleSticker.fittedSize(measured, within: templateBox)
                 Color.clear.frame(width: size.width, height: size.height)
             }
+        case .filmed(let templateId, let picture) where StickerCatalogueInstant.writes(sticker.slots):
+            // Un Instant du catalogue (#23591) : son film sans donnée, et ce que l'auteur a écrit, dans le style
+            // du dessin. L'image jointe, qui porte déjà la valeur, tient la place en attendant.
+            CatalogueInstantArtwork(templateId: templateId, slots: sticker.slots, side: side, animates: animates,
+                                    live: animates ? StickerLive.of(sticker.slots) : nil) {
+                if let picture {
+                    pictureArtwork(picture)
+                } else {
+                    emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
+                }
+            }
         case .filmed(let templateId, let picture):
             // Le FILM porte son propre mouvement, comme un Mee : un sticker du
             // catalogue ou d'un pack n'a aucune `StickerAnimation` au fil.

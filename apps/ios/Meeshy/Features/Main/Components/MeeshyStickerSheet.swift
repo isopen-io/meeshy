@@ -127,6 +127,8 @@ struct MeeshyStickerSheet: View {
             .stickerCatalogueShelfProvided(catalogue.source.map { source in
                 StickerCatalogueShelf.serving(source, completing: invitation?.templateIds ?? []) { entry, side in
                     erased(.catalogueCell(entry, title: source.title(of: entry), side: side))
+                } instantCell: { cell in
+                    erased(.catalogueInstantCell(cell, title: source.title(of: cell.entry)))
                 }
             })
             .stickerGifShelfProvided(klipy.client.map { client in
@@ -198,6 +200,7 @@ struct MeeshyStickerSheet: View {
     private enum HostPage {
         case shop
         case catalogueCell(StickerCatalogueEntry, title: String, side: CGFloat)
+        case catalogueInstantCell(StickerCatalogueInstantCell, title: String)
     }
 
     /// La vue reçoit ces pièces par l'environnement, qui ne porte aucun type générique : elles s'effacent ICI,
@@ -213,6 +216,8 @@ struct MeeshyStickerSheet: View {
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine)
         case .catalogueCell(let entry, let title, let side):
             StickerCatalogueCell(entry: entry, title: title, side: side) { destination.onChoice(.catalogue($0)) }
+        case .catalogueInstantCell(let cell, let title):
+            StickerCatalogueInstantShelfCell(cell: cell, title: title) { destination.onChoice(.catalogue($0)) }
         }
     }
 }

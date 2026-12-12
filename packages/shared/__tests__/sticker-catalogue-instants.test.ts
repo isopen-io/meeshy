@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
   CATALOGUE_INSTANT_MIN_SCALE,
+  CATALOGUE_INSTANT_SLACK,
+  STICKER_CATALOGUE_INSTANTS_PATH,
+  STICKER_CATALOGUE_INSTANTS_VERSION,
+  STICKER_CATALOGUE_LINE_PREFIX,
   catalogueInstantFittedSize,
   catalogueInstantLineText,
   catalogueInstantSlots,
@@ -68,5 +74,21 @@ describe('un Instant du catalogue écrit sa donnée dans son style', () => {
     expect(catalogueInstantFittedSize(l, 110)).toBe(60);
     expect(catalogueInstantFittedSize(l, 150)).toBeCloseTo(46, 5);
     expect(catalogueInstantFittedSize(l, 10_000)).toBeCloseTo(60 * CATALOGUE_INSTANT_MIN_SCALE, 5);
+  });
+});
+
+describe('le miroir Swift dit le même index et les mêmes règles', () => {
+  const swift = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift'), 'utf8');
+
+  it('le chemin, la version, le préfixe des emplacements, le plancher et la marge', () => {
+    expect(swift).toContain(`public static let path = "${STICKER_CATALOGUE_INSTANTS_PATH}"`);
+    expect(swift).toContain(`public static let supportedVersion = ${STICKER_CATALOGUE_INSTANTS_VERSION}`);
+    expect(swift).toContain(`public static let linePrefix = "${STICKER_CATALOGUE_LINE_PREFIX}"`);
+    expect(swift).toContain(`public static let minScale = ${CATALOGUE_INSTANT_MIN_SCALE}`);
+    expect(swift).toContain(`public static let slack = ${CATALOGUE_INSTANT_SLACK}`);
+  });
+
+  it('chaque champ d’une ligne est lu sous la clé que le relevé écrit', () => {
+    ['up', 'x', 'y', 'w', 'ls', 'm', 'sw', 'src'].forEach((key) => expect(swift, key).toContain(`= "${key}"`));
   });
 });

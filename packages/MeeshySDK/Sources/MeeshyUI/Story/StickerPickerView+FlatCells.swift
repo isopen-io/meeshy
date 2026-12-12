@@ -49,10 +49,10 @@ extension StickerPickerView {
             MeeInstantCell(instant: instant, typed: meeInstantTypedSlots, side: grid.cellSide, pixelCap: grid.stillPixelCap, live: true)
         case .live(.vivant(let vivant)):
             StickerVivantCell(vivant: vivant, values: instantValues.filled, side: grid.cellSide, live: true)
+        case .catalogue, .catalogueInstant, .live(.catalogueInstant):
+            catalogueShelf?.view(of: item, side: grid.cellSide, typed: instantTyped.filled)
         case .live:
             EmptyView()
-        case .catalogue(let entry):
-            catalogueShelf?.cell(entry, grid.cellSide)
         case .pack(let slug, let packItem):
             if let shelf = packShelf, let pack = shelf.installed?.first(where: { $0.slug == slug }) {
                 StickerPackCell(pack: pack, item: packItem, side: grid.cellSide,

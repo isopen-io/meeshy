@@ -29,8 +29,8 @@ extension StickerPickerView {
             .map(StickerShelfItem.mee)
         let vivants: [StickerShelfItem] = stickerVivantPick == nil ? [] : StickerVivant.allCases.map(StickerShelfItem.vivant)
         let instants: [StickerShelfItem] = meeInstantPick == nil ? [] : MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
-        let catalogue = (catalogueShelf?.entries ?? []).map(StickerShelfItem.catalogue)
-        return mees + vivants + instants + (vivants + instants).compactMap(\.offeredLive) + catalogue
+        let catalogue = (catalogueShelf?.entries ?? []).compactMap { catalogueShelf?.item($0) }
+        return mees + vivants + instants + (vivants + instants + catalogue).compactMap(\.offeredLive) + catalogue
     }
 
     var moods: StickerShelfMoods {

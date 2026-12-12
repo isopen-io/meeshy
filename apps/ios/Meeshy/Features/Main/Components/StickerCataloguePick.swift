@@ -12,11 +12,15 @@ import MeeshyUI
 struct StickerCataloguePick {
     let entry: StickerCatalogueEntry
     let image: UIImage
+    /// Ce qu'un Instant du catalogue écrit (#23591) : `ligne.N`, et le marqueur du direct s'il part en direct.
+    /// Vide pour un sticker qui n'écrit rien.
+    var slots: [String: String] = [:]
 
     /// Le descripteur qui voyage : le même que celui du web (`catalogueMessageSticker`). Un lecteur qui connaît
-    /// le catalogue rejoue le film ; les autres voient l'image jointe.
+    /// le catalogue rejoue le film, et réécrit la donnée d'un Instant ; les autres voient l'image jointe, qui la
+    /// porte déjà.
     var messageSticker: MessageSticker {
-        MessageSticker(templateId: entry.templateId, slots: [:], emoji: entry.emoji)
+        MessageSticker(templateId: entry.templateId, slots: slots, emoji: entry.emoji)
     }
 }
 
