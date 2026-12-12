@@ -3280,6 +3280,10 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Laissé à #23374 (iso iOS, avec #18816) : retirer l'état vide de la fiche et lancer depuis le média.
 - Témoins : passerelle `conversation-attachments-together.test.ts` (6) ; web `user-profile-together.test.tsx` (11) ;
   SDK `TogetherTests.directPiecesAsksOnlyWhatPlaysTogether`.
+- 2026-12-12, réveil de 07 h 13 UTC : PR #23375 reprise (inactive depuis 04 h 40). `dev` fusionnée sans conflit
+  (tête 73a62c255) : le budget de `contentCaptureNotices.test.ts` et la langue laissée par un voisin, deux rouges venus
+  d'autres lots, y sont corrigés. Gates sur l'arbre fusionné : passerelle `together|attachments` 148/152 suites (les 4
+  rouges sont les binaires HEIC/AVIF/`jpegtran` absents du conteneur), `tsc` passerelle et web, web `together` 11/11.
 
 ## 2026-12-11 — réveil de 17 h 13 UTC : un Bring qui sonne pendant un déploiement s'arrête toujours (#23414)
 
