@@ -66,7 +66,7 @@ function participantRow(member: Member) {
   };
 }
 
-function makeWorld(opts: { conversationType: 'direct' | 'group'; members: ReadonlyArray<Member> }) {
+function makeWorld(opts: { conversationType: 'direct' | 'group'; members: ReadonlyArray<Member>; answeredAt?: Date | null }) {
   const terminal = { status: null as string | null };
   const session = () => ({
     id: CALL_ID,
@@ -75,7 +75,7 @@ function makeWorld(opts: { conversationType: 'direct' | 'group'; members: Readon
     mode: 'audio',
     status: terminal.status ?? 'active',
     version: 3,
-    answeredAt: new Date(Date.now() - 30_000),
+    answeredAt: opts.answeredAt === undefined ? new Date(Date.now() - 30_000) : opts.answeredAt,
     startedAt: new Date(Date.now() - 40_000),
     endedAt: terminal.status ? new Date() : null,
     endReason: terminal.status ? 'completed' : null,
@@ -168,5 +168,16 @@ describe('call:end — session and conversation are read once per hang-up (#9088
     expect(world.terminalWrite).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ended' }) }));
     expect(world.prisma.conversation.findUnique).not.toHaveBeenCalled();
     expect(sessionLoads(world)).toBe(2);
+  });
+
+  it('1:1 : l’appelé joint qui raccroche avant la réponse SDP refuse l’appel, sans « appel manqué » (#23539)', async () => {
+    const world = makeWorld({ conversationType: 'direct', answeredAt: null, members: [{ userId: INITIATOR, role: 'initiator' }, { userId: MEMBER, role: 'participant' }] });
+    const missed = jest.spyOn(CallEventsHandler.prototype, 'handleMissedCall').mockResolvedValue(undefined);
+    const { ack } = await hangUp(world, MEMBER);
+    const missedCalls = missed.mock.calls.length;
+    missed.mockRestore();
+    expect(ack).toHaveBeenCalledWith({ success: true });
+    expect(world.terminalWrite).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'rejected', endReason: 'rejected' }) }));
+    expect(missedCalls).toBe(0);
   });
 });
