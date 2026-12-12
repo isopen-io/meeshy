@@ -176,9 +176,29 @@ export const createJoinFlights = (): JoinFlights => {
       withDue(due);
       return { kind, depart: null };
     }
+    // #23393 — UN APPEL VIVANT SANS VOL EN COURS NE PROUVE PAS QUE LE LECTEUR Y EST.
+    // `liveCallId` dit que l'appel est vivant LOCALEMENT ; la seule preuve qu'une
+    // jointure a ABOUTI est `rejoined`, posé par un accusé positif. Ce terme-ci
+    // RENONÇAIT à la dette sur la présomption, et la fenêtre où la présomption est
+    // fausse est atteignable : l'appel est vivant, sa rejointe n'a pas encore commencé
+    // (micro en cours d'acquisition), donc ni vol en vol ni jointure aboutie — puis
+    // elle est refusée, et la participation admise par le vol abandonné reste ouverte.
+    // Un fantôme qui ne BAT jamais tient la session ouverte jusqu'au plafond horaire
+    // (voir l'en-tête, #23535).
+    //
+    // Les deux cas légitimes n'ont jamais eu besoin de ce terme : une autre jointure du
+    // même appel ENCORE EN VOL fait attendre la dette (`pending.some`, juste au-dessus),
+    // et une jointure ABOUTIE la fait renoncer (`rejoined`).
+    //
+    // L'asymétrie qui rend « attendre » sûr, et c'est elle qui décide : une dette TENUE
+    // ne peut pas raccrocher un appel vivant — au pire elle n'est jamais payée, ce qui
+    // est l'état d'avant ce lot. Y renoncer sur une présomption, si.
+    if (due.admitted && !due.rejoined && !isCurrent && liveCallId === due.callId) {
+      withDue(due);
+      return { kind, depart: null };
+    }
     dues = dues.filter((other) => other.callId !== due.callId);
-    const rejoined = due.rejoined || (!isCurrent && liveCallId === due.callId);
-    return { kind, depart: due.admitted && !rejoined ? due.owed : null };
+    return { kind, depart: due.admitted && !due.rejoined ? due.owed : null };
   };
 
   return { begin, abandon, forget, settle };
