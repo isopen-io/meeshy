@@ -474,7 +474,6 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         self.postId = postId
         self.parentCommentId = parentCommentId
         self.content = content
-        self.sticker = sticker
         self.originalLanguage = originalLanguage
         self.location = location
         self.effectFlags = effectFlags
@@ -484,6 +483,7 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         self.uploadedMedia = uploadedMedia
         self.mobileTranscription = mobileTranscription
         self.authorId = authorId
+        self.sticker = sticker
     }
 
     public init(from decoder: Decoder) throws {
@@ -501,7 +501,7 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         localMediaMimeTypes = try c.decodeIfPresent([String].self, forKey: .localMediaMimeTypes)
         uploadedMedia = try c.decodeIfPresent([UploadedCommentMedia].self, forKey: .uploadedMedia)
         mobileTranscription = try c.decodeIfPresent(MobileTranscriptionPayload.self, forKey: .mobileTranscription)
-        sticker = try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker)
+        sticker = (try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker))?.ifWireWorthy
     }
 }
 

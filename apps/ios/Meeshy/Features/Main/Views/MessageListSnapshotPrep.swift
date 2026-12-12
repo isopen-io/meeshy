@@ -70,7 +70,8 @@ struct MessageListSnapshotPrep: Equatable {
             records: [MessageRecord],
             calendar: Calendar = .current,
             combinations: StickerCombinationTable = .empty,
-            openings: StickerHalfOpenings = .closed
+            openings: StickerHalfOpenings = .closed,
+            revisions: [StickerPackRevision] = []
         ) {
             count = records.count
             firstLocalId = records.first?.localId
@@ -83,17 +84,19 @@ struct MessageListSnapshotPrep: Equatable {
             }
             orderHash = hasher.finalize()
             calendarIdentity = "\(calendar.identifier)|\(calendar.timeZone.identifier)"
-            pairingHash = Self.pairingHash(of: records, combinations: combinations, openings: openings)
+            pairingHash = Self.pairingHash(of: records, combinations: combinations, openings: openings, revisions: revisions)
         }
 
         private static func pairingHash(
             of records: [MessageRecord],
             combinations: StickerCombinationTable,
-            openings: StickerHalfOpenings
+            openings: StickerHalfOpenings,
+            revisions: [StickerPackRevision]
         ) -> Int {
-            guard !combinations.combinations.isEmpty else { return 0 }
+            guard !combinations.combinations.isEmpty || !revisions.isEmpty else { return 0 }
             var hasher = Hasher()
             hasher.combine(combinations.combinations)
+            hasher.combine(revisions.map { "\($0.pack)@\($0.rev)" })
             hasher.combine(openings.viewerId)
             for record in records where record.stickerJson != nil {
                 hasher.combine(record.localId)
@@ -150,9 +153,11 @@ struct MessageListSnapshotPrep: Equatable {
         records: [MessageRecord],
         calendar: Calendar,
         combinations: StickerCombinationTable = .empty,
-        openings: StickerHalfOpenings = .closed
+        openings: StickerHalfOpenings = .closed,
+        revisions: [StickerPackRevision] = []
     ) {
-        let placement = StickerFusionPlacement.place(records, combinations: combinations, openings: openings)
+        let placement = StickerFusionPlacement.place(records, combinations: combinations, openings: openings,
+                                                     revisions: revisions)
         let displayed = VoicemailPlacement.underTheirCall(placement.displayed)
         self.init(
             reversedRecords: Array(displayed.reversed()),
@@ -160,7 +165,8 @@ struct MessageListSnapshotPrep: Equatable {
                 records: records,
                 calendar: calendar,
                 combinations: combinations,
-                openings: openings
+                openings: openings,
+                revisions: revisions
             ),
             calendar: calendar,
             fusions: placement.fusions,

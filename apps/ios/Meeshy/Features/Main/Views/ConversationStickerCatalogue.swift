@@ -61,10 +61,38 @@ enum ConversationStickerCatalogue {
         viewModel: ConversationViewModel,
         authority: ConversationMenuAuthority
     ) {
+        armReply(completing: pending.sticker, in: &composerState, viewModel: viewModel, authority: authority)
+    }
+
+    /// Un complément choisi PAR SA RÉFÉRENCE (#23147) se lit par l'identité qu'il porte dans la table des
+    /// combinaisons d'hier : `pack.<slug>.<clé>` pour un item de pack (`completedTemplateId`). Un item des packs
+    /// Meeshy (`mee.`, `cat.`) ne se traduit que par la table de la passerelle, hors du geste : il n'arme rien.
+    static func armReply(
+        ofReference reference: StickerReference,
+        in composerState: inout ConversationComposerState,
+        viewModel: ConversationViewModel,
+        authority: ConversationMenuAuthority
+    ) {
+        guard let templateId = completedTemplateId(of: reference) else { return }
+        armReply(completing: MessageSticker(templateId: templateId), in: &composerState, viewModel: viewModel, authority: authority)
+    }
+
+    /// L'identité d'hier qu'une référence de pack porte dans la table des combinaisons, ou `nil`.
+    nonisolated static func completedTemplateId(of reference: StickerReference) -> String? {
+        guard case .pack(let item) = reference else { return nil }
+        return StickerPackTemplateID.make(slug: item.pack, key: item.key)
+    }
+
+    private static func armReply(
+        completing sticker: MessageSticker?,
+        in composerState: inout ConversationComposerState,
+        viewModel: ConversationViewModel,
+        authority: ConversationMenuAuthority
+    ) {
         let hasPendingReply = composerState.pendingReplyReference != nil
-        guard !hasPendingReply, pending.sticker?.templateId != nil else { return }
+        guard !hasPendingReply, sticker?.templateId != nil else { return }
         guard let half = StickerComplementReply.target(
-            completing: StickerComplementReply.completedMessage(by: pending.sticker, invitation: invitation(in: viewModel)),
+            completing: StickerComplementReply.completedMessage(by: sticker, invitation: invitation(in: viewModel)),
             hasPendingReply: hasPendingReply,
             among: viewModel.messages
         ), MessageRowOffer.of(half, authority: authority).canReply else { return }

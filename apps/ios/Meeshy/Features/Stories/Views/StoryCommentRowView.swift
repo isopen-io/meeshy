@@ -54,6 +54,8 @@ struct StoryCommentRowView: View, Equatable {
         lhs.comment.media.first?.id == rhs.comment.media.first?.id &&
         lhs.comment.media.first?.transcription?.text == rhs.comment.media.first?.transcription?.text &&
         lhs.comment.media.first?.translatedAudios.count == rhs.comment.media.first?.translatedAudios.count &&
+        lhs.comment.stickerRef == rhs.comment.stickerRef &&
+        lhs.readerLanguages == rhs.readerLanguages &&
         // #8709 — le menu « … » : l'éligibilité à l'édition et l'arbre
         // qu'« Imager » emporte font partie de ce que la ligne montre.
         (lhs.onCommitEdit == nil) == (rhs.onCommitEdit == nil) &&

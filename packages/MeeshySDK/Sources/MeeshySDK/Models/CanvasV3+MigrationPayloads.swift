@@ -63,8 +63,11 @@ extension CanvasV3 {
     static func stickerPayload(_ sticker: StorySticker,
                                        anchorPoint: String?) -> [String: CanvasJSONValue] {
         // `wireEmoji`, jamais `emoji` : un sticker image parti sans repli
-        // disparaît chez un lecteur qui ne rend que l'emoji.
-        var payload: [String: CanvasJSONValue] = ["emoji": .string(sticker.wireEmoji)]
+        // disparaît chez un lecteur qui ne rend que l'emoji. Un sticker de pack
+        // ou de bibliothèque par référence OMET la clé (`canvasEmoji`) : la
+        // passerelle y projette l'`alt` du manifeste (#23147).
+        var payload: [String: CanvasJSONValue] = [:]
+        if let emoji = sticker.canvasEmoji { payload["emoji"] = .string(emoji) }
         // **Le GABARIT voyage, pas seulement son repli.**
         //
         // `wireEmoji` ci-dessus rend, pour un sticker à gabarit, l'emoji de
@@ -103,6 +106,8 @@ extension CanvasV3 {
         if let fadeIn = sticker.fadeIn { payload["fadeIn"] = .number(fadeIn) }
         if let fadeOut = sticker.fadeOut { payload["fadeOut"] = .number(fadeOut) }
         if let duration = sticker.duration { payload["duration"] = .number(duration) }
+        // La RÉFÉRENCE voyage avec l'objet (#23147) ; absente, la charge reste octet pour octet celle d'avant.
+        if let ref = sticker.ref?.canvasValue { payload["ref"] = ref }
         return payload
     }
 

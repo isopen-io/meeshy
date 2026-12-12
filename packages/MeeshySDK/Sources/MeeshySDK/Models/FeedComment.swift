@@ -51,6 +51,13 @@ public struct FeedComment: Identifiable, Sendable {
     /// sticker, et pour tout blob de cache gravé avant le champ.
     public var sticker: MessageSticker? = nil
 
+    /// **L'ADRESSE du sticker du commentaire** (#23147) — lue dans `sticker`, jamais gardée à part : poser une
+    /// référence pose le sticker qui part par elle seule (`MessageSticker.byReference`).
+    public var stickerRef: StickerReference? {
+        get { sticker?.ref }
+        set { sticker = newValue.map(MessageSticker.byReference) }
+    }
+
     public var displayContent: String { translatedContent ?? content }
 
     /// Redescend le Prisme pour `preferredLanguages` depuis `translations` —

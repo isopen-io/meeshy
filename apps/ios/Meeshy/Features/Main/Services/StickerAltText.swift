@@ -26,6 +26,11 @@ nonisolated enum StickerAltText {
     /// présent mais muet, ce qui est pire que l'absence, laquelle le laisse
     /// retomber sur ses propres heuristiques.
     static func describe(_ sticker: MessageSticker) -> String? {
+        // Un sticker par référence ne retombe jamais sur un `emoji` hérité écrit en mots : la passerelle y projette
+        // l'alt d'un sticker de bibliothèque (≤ 16 caractères), texte d'un utilisateur. Seul un emoji passe.
+        if let ref = sticker.ref {
+            return describe(ref) ?? onlyEmoji(sticker.emoji)
+        }
         if let mee = MeeStickerCatalog.sticker(forTemplateID: sticker.templateId) {
             return mee.title
         }
@@ -33,6 +38,29 @@ nonisolated enum StickerAltText {
         if !valeurs.isEmpty { return valeurs.joined(separator: " ") }
         let emoji = (sticker.emoji ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return emoji.isEmpty ? nil : emoji
+    }
+
+    /// **Un sticker par sa RÉFÉRENCE** (#23147) : les textes de ses zones, dans l'ordre de leurs clés, sinon
+    /// l'emoji que la référence peut montrer hors de sa vue (`StickerReference.emojiAlt`, la règle de la
+    /// bannière). Le texte alternatif d'un sticker de bibliothèque reste dans sa vue : `nil`.
+    static func describe(_ ref: StickerReference) -> String? {
+        let slots = referenceSlots(ref)
+        return slots.isEmpty ? ref.emojiAlt : slots.joined(separator: " ")
+    }
+
+    /// Le texte s'il n'est qu'un emoji (la clé d'un emoji le lit), sans ses blancs de bord.
+    private static func onlyEmoji(_ text: String?) -> String? {
+        let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return EmojiStickerRef.key(forGlyph: trimmed) == nil ? nil : trimmed
+    }
+
+    /// Les textes non vides des zones d'un item de pack, dans l'ordre STABLE de leurs clés.
+    private static func referenceSlots(_ ref: StickerReference) -> [String] {
+        guard case .pack(let pack) = ref else { return [] }
+        return pack.slots.keys.sorted().compactMap { key in
+            let value = (pack.slots[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : value
+        }
     }
 
     /// Les valeurs des emplacements, DANS L'ORDRE OÙ L'IMAGE LES MONTRE.

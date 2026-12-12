@@ -71,6 +71,27 @@ final class StickerPackRevisionStoreTests: XCTestCase {
         XCTAssertEqual(StickerStoreStubProtocol.hits(Stub.manifestURL(host, key)), 1)
     }
 
+    // MARK: - L'empreinte d'un manifeste (#23431)
+
+    func test_manifest_carriesTheDigestOfItsBytes_downloadedThenKept() async throws {
+        let host = Stub.host()
+        let directory = try makeDirectory()
+        let key = Stub.key("mee", 4)
+        let bytes = Stub.manifest("mee", rev: 4)
+        StickerStoreStubProtocol.enqueue([Stub.manifestReply(bytes)], for: Stub.manifestURL(host, key))
+        let store = makeStore(host: host, directory: directory)
+
+        let unknown = await store.storedManifest(key)
+        let downloaded = try await store.manifest(key)
+        let reopened = await makeStore(host: host, directory: directory).storedManifest(key)
+
+        XCTAssertNil(unknown, "aucun réseau pour un manifeste qui n'est pas sur l'appareil")
+        XCTAssertEqual(downloaded.digest, Stub.sha256(bytes))
+        XCTAssertEqual(downloaded.revision.rev, 4)
+        XCTAssertEqual(reopened?.digest, Stub.sha256(bytes), "l'empreinte se relit depuis le disque, sans réseau")
+        XCTAssertEqual(StickerStoreStubProtocol.hits(Stub.manifestURL(host, key)), 1)
+    }
+
     // MARK: - Ce qui ne se garde jamais
 
     func test_revision_refusedByTheJudge_isNeverKept() async throws {
