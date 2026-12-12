@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { STICKER_INSTANT_MAX_DATA } from '@meeshy/shared/types/sticker-instant-tabs';
+
 import { MEE_STICKERS, findMeeSticker, meeSlotsFor, meeStickerOfTemplate, meeStickersOfPack, meeStickersOfTab, meeTemplateId } from './catalog';
 import { PRIMS, motionSignature, tellsAnAction } from './motion';
 import { renderMeeSticker } from './render';
@@ -129,6 +131,10 @@ describe('les stickers dynamiques', () => {
     const count = (section: MeeSticker['section']) => instants.filter((s) => s.section === section).length;
     expect(count('meteo') + count('moment') + count('lieu') + count('message')).toBe(100);
     expect(Math.min(count('meteo'), count('moment'), count('lieu'), count('message'))).toBeGreaterThanOrEqual(20);
+  });
+
+  test('un sticker Instant porte au plus trois données (#23432)', () => {
+    instants.forEach((s) => expect(s.slots.length, s.id).toBeLessThanOrEqual(STICKER_INSTANT_MAX_DATA));
   });
 
   test('chaque dynamique écrit ce qu’on saisit — et sa valeur par défaut tant qu’on ne saisit rien', () => {

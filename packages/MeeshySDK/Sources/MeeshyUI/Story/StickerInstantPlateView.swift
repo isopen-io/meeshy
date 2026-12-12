@@ -1,13 +1,13 @@
 import SwiftUI
-import UIKit
 import MeeshySDK
 
-// MARK: - La plaque d'un Instant du catalogue (#22816, #23220)
+// MARK: - La plaque des messages reçus avant #23432 (#22816, #23220)
 
-/// **La plaque qu'un dessin du catalogue porte** : la donnée nommée en haut,
-/// sa valeur en grand, son compagnon en petit, sur une étiquette blanche posée
-/// au bas du dessin. Elle se dessine à la taille de la case : la même vue sert
-/// la grille, l'image qui part et la bulle qui la reçoit. Sans valeur, rien.
+/// **La plaque qu'un message déjà reçu porte** : la donnée nommée en haut, sa
+/// valeur en grand, son compagnon en petit, sur une étiquette blanche posée au
+/// bas du dessin. Plus aucun sélecteur ne l'écrit — un Instant dessine sa
+/// donnée (`StickerVivantView`) —, mais la bulle d'un message qui la porte la
+/// montre encore. Sans valeur, rien.
 public struct StickerInstantPlateView: View {
     private let top: String?
     private let value: String?
@@ -52,20 +52,5 @@ public struct StickerInstantPlateView: View {
             .foregroundStyle(MeeshyColors.indigo950.opacity(opacity))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-    }
-}
-
-/// **L'image qui part** porte sa plaque : un lecteur qui ne connaît pas les emplacements voit ce que l'auteur a écrit.
-public enum StickerInstantPlateImage {
-    @MainActor
-    public static func plated(_ image: UIImage, slots: [String: String]) -> UIImage {
-        guard !StickerInstantPlate.of(slots).isEmpty else { return image }
-        let side = max(image.size.width, image.size.height)
-        let renderer = ImageRenderer(content: ZStack {
-            Image(uiImage: image).resizable().scaledToFit()
-            StickerInstantPlateView(slots: slots, side: side)
-        }.frame(width: side, height: side))
-        renderer.scale = image.scale
-        return renderer.uiImage ?? image
     }
 }

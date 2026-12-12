@@ -12,6 +12,13 @@ import type { StickerInstantData } from './sticker-catalogue';
 export const STICKER_INSTANT_TABS = ['heure', 'date', 'lieu', 'distance', 'meteo', 'niveau', 'texte'] as const;
 export type StickerInstantTab = (typeof STICKER_INSTANT_TABS)[number];
 
+/**
+ * LE PLAFOND D'UN STICKER INSTANT : il porte au plus TROIS données (#23432),
+ * qu'il soit un Mee, un Meo ou un sticker vivant, et la donnée qu'un événement
+ * met à jour compte parmi les trois. Miroir Swift : `StickerInstantOffer.maxData`.
+ */
+export const STICKER_INSTANT_MAX_DATA = 3;
+
 /** Les champs de la bande, dans l'ordre où elle les présente : ce que l'auteur saisit ou que l'appareil lit. */
 export const STICKER_INSTANT_FIELDS = [
   'heure', 'date', 'duree', 'saison', 'meteo', 'temperature', 'lieu', 'distance', 'pas',

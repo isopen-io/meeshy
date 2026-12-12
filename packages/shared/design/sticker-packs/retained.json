@@ -1,4 +1,9 @@
 {
+  "meeshy-fait-main@1": {
+    "src": "4d19f261c8a73258.json",
+    "bytes": 757864,
+    "sha256": "4d19f261c8a732581f5cb4ef761386aacba7cafb80e0b8fe328372070b4bb12b"
+  },
   "meeshy-instants@1": {
     "src": "d6cd284abea01b84.json",
     "bytes": 380022,

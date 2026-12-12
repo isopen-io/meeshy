@@ -345,7 +345,7 @@
     "slug": "meeshy-fait-main",
     "domain": "sticker",
     "origin": "official",
-    "version": 1,
+    "version": 2,
     "order": 6,
     "installedByDefault": true,
     "removable": true,
@@ -358,13 +358,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "4d19f261c8a73258.json",
-      "bytes": 757864,
-      "sha256": "4d19f261c8a732581f5cb4ef761386aacba7cafb80e0b8fe328372070b4bb12b"
+      "src": "367d7c61c83aa2a2.json",
+      "bytes": 757862,
+      "sha256": "367d7c61c83aa2a2faed2d9dde8da6d0645079d21dfd732437a5b32fc746c61e"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 66000591,
+      "story": 66256191,
       "square": null
     },
     "names": {
