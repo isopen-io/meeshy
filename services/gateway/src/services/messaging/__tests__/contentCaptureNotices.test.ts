@@ -202,6 +202,8 @@ function harness(world: World = {}) {
   const deliveries: CaptureNoticeDelivery[] = [];
   const clockAdvances: unknown[] = [];
   const readCalls: Record<string, unknown>[] = [];
+  /** #23409 — combien de fois l'entrée d'écran est lue, et pour combien de messages. */
+  const entryReads: number[] = [];
   const clock = { now: NOW };
   const control = { failWrites: world.failWrites ?? false };
   const store = new Map<string, number>();
@@ -263,18 +265,29 @@ function harness(world: World = {}) {
       },
     },
     messageStatusEntry: {
-      findFirst: async ({ where }: { where: { messageId: string; participantId: string } }) =>
-        entries.find((e) => e.messageId === where.messageId && e.participantId === where.participantId) ?? null,
+      // #23409 — l'entrée d'écran est relevée en UNE lecture pour la
+      // déclaration : le double doit répondre à la forme groupée, sans quoi la
+      // preuve arrive vide et chaque message est refusé.
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] }; participantId: string } }) => {
+        entryReads.push(where.messageId.in.length);
+        return entries.filter((e) => where.messageId.in.includes(e.messageId) && e.participantId === where.participantId);
+      },
     },
   } as unknown as PrismaClient;
 
+  // #23409 — le point d'injection parle la forme GROUPÉE, comme la production.
+  // Le monde garde sa décision PAR MESSAGE (c'est ce qu'un témoin veut écrire) ;
+  // c'est ici qu'elle devient un ensemble.
   const injected = world.mayRead === 'real'
     ? {}
     : {
         mayRead: (async (_prisma, params) => {
           readCalls.push(params as unknown as Record<string, unknown>);
           const decide = world.mayRead;
-          return typeof decide === 'function' ? decide(params.message.id) : true;
+          const verdicts = await Promise.all(
+            params.messages.map(async (message) => [message.id, typeof decide === 'function' ? await decide(message.id) : true] as const),
+          );
+          return new Set(verdicts.filter(([, allowed]) => allowed).map(([id]) => id));
         }) as ContentCaptureDeps['mayRead'],
       };
 
@@ -330,7 +343,7 @@ function harness(world: World = {}) {
       },
     });
 
-  return { capture, created, updates, deliveries, clockAdvances, readCalls, clock, control, limiter };
+  return { capture, created, updates, deliveries, clockAdvances, readCalls, entryReads, clock, control, limiter };
 }
 
 const noticesOf = (created: Record<string, unknown>[]) => created.map((row) => parseCaptureNotice(row.metadata));
@@ -421,14 +434,43 @@ describe('recordContentCapture — ce qui ne s’annonce pas, sans dire pourquoi
     expect(h.created).toHaveLength(0);
   });
 
-  it('refuse un message dont la lecture lève, et juge les autres', async () => {
+  /**
+   * #23409 — LA PREUVE EST PARTAGÉE, DONC SON ÉCHEC L'EST AUSSI.
+   *
+   * Ce témoin disait « refuse un message dont la lecture lève, et juge les
+   * autres » : la preuve était relevée PAR MESSAGE, donc une levée n'emportait
+   * que son message. Elle est maintenant relevée UNE fois pour la déclaration
+   * (`readerMayReadMessages` + un `findMany`), et une levée refuse tous les
+   * candidats — fail-closed, comme avant, mais sur la portée du relevé.
+   *
+   * **C'est une perte moindre, et elle se chiffre.** La loi lue est la même pour
+   * tous : un message était perdu dès qu'une de SES quatre lectures levait, soit
+   * ~4p par message et ~200p pour cinquante ; la déclaration entière est perdue
+   * dès qu'une des TROIS lectures lève, soit ~3p, donc ~150p messages. Moins en
+   * espérance, plus en variance.
+   *
+   * **Et les deux régimes se rattrapent par le même mécanisme** : le contrat des
+   * deux clients PRESCRIT le rejeu au même `captureId` (`ContentCaptureService`
+   * iOS, `ContentCaptureReporter` Android). Un avis non écrit n'a pas d'`onceKey`
+   * consommée, donc le rejeu l'écrit — et depuis #23402 ce rejeu ne coûte rien.
+   */
+  it('une preuve qui LÈVE refuse tous les candidats de la déclaration — fail-closed sur la portée du relevé', async () => {
     const h = harness({
       mayRead: (id) => {
         if (id === TIMED) throw new Error('mongo down');
         return true;
       },
     });
-    expect(await h.capture([TIMED, ONCE])).toEqual({ kind: 'recorded', noticedMessageIds: [ONCE] });
+    expect(await h.capture([TIMED, ONCE])).toEqual({ kind: 'recorded', noticedMessageIds: [] });
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('un candidat NON annonçable ne fait pas lever la preuve des autres — il n’y entre pas', async () => {
+    // `OWN` est écarté sans aucune lecture (c'est le message de l'acteur) : il
+    // n'entre pas dans le relevé, donc il ne peut pas le faire échouer.
+    const h = harness({ mayRead: (id) => id !== OWN });
+    expect(await h.capture([OWN, TIMED])).toEqual({ kind: 'recorded', noticedMessageIds: [TIMED] });
+    expect(h.created).toHaveLength(1);
   });
 
   it('ignore un message REMIS mais jamais lu — une remise n’est pas un affichage (A5)', async () => {
@@ -1053,5 +1095,157 @@ describe('un avis écrit puis SCELLÉ paie son jeton (#23406)', () => {
       )
     ).count;
     expect(compte).toBe(1);
+  });
+});
+
+/**
+ * #23409 — UN JETON HORAIRE PRIS POUR UN MESSAGE QUI N'A RIEN ÉCRIT NE DÉPEND
+ * PLUS DU VERDICT DE SES VOISINS.
+ *
+ * Le rendu posé par #23402 est gouverné par la DÉCLARATION entière : un jeton
+ * collecté pour un message précis est jeté dès qu'un voisin a écrit, ou dès que
+ * la boucle s'arrête. Deux symptômes, et le second perd un avis.
+ *
+ * Le premier est une imprécision : en déclaration MIXTE, le jeton du no-op est
+ * collecté puis abandonné.
+ *
+ * Le second est le préjudice que #23402 invoque POUR SE JUSTIFIER, resté
+ * atteignable par le rejeu même que ce lot existe pour absorber : à seau
+ * horaire presque plein, un seul rejeu de deux messages déjà annoncés épingle
+ * le plafond — le premier no-op prend l'avant-dernier jeton, le second est
+ * refusé, la boucle `break`, et rien n'est rendu. **La capture suivante, neuve
+ * et légitime, n'écrit plus aucun avis** : la victime n'apprend pas que son
+ * contenu éphémère a été capturé (#9617).
+ */
+describe('recordContentCapture — le jeton horaire ne dépend pas du verdict des voisins (#23409)', () => {
+  const KEY = captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV });
+  const HOURLY = SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY;
+  const hourlyCount = async (h: { limiter: SocketRateLimiter }) =>
+    (await h.limiter.getRateLimitInfo(KEY, HOURLY)).count;
+
+  it("déclaration MIXTE : le jeton du no-op ne reste pas pris parce qu'un VOISIN a écrit", async () => {
+    const h = harness();
+    expect(await h.capture([TIMED], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED],
+    });
+    expect(await hourlyCount(h)).toBe(1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // `TIMED` est un rejeu pur (il passe par `tallyOnExistingNotice`, qui ne
+    // réécrit rien) ; `AFTER_READ` est neuf et écrit. L'honnête est donc DEUX
+    // jetons horaires : celui du premier avis, celui du second. Le jeton pris
+    // par le no-op de `TIMED` doit être rendu — il n'a rien écrit, et le
+    // verdict de son voisin ne le concerne pas.
+    expect(await h.capture([TIMED, AFTER_READ], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED, AFTER_READ],
+    });
+    expect(h.created).toHaveLength(2);
+    expect(await hourlyCount(h)).toBe(2);
+  });
+
+  it("ÉPINGLAGE : un rejeu à seau presque plein ne ferme pas la capture légitime SUIVANTE", async () => {
+    const h = harness();
+
+    // Deux avis écrits sous le MÊME `captureId` : le rejeu pourra les rejouer
+    // tous les deux en une déclaration.
+    expect(await h.capture([TIMED, AFTER_READ], { captureId: 'shot-0000001' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [TIMED, AFTER_READ],
+    });
+    expect(h.created).toHaveLength(2);
+    expect(await hourlyCount(h)).toBe(2);
+
+    // On amène le seau de l'HEURE à 29 : vingt-neuf avis légitimes dans
+    // l'heure, ce qui est le cas nominal d'un acteur bavard, pas un montage.
+    for (let i = await hourlyCount(h); i < HOURLY.maxRequests - 1; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.limiter.spend(KEY, HOURLY);
+    }
+    expect(await hourlyCount(h)).toBe(HOURLY.maxRequests - 1);
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+
+    // LE REJEU. Il n'écrit rien et ne diffuse rien. Le premier no-op prend le
+    // 30e jeton, le second demande le 31e : refusé. Rien de ce qu'il a pris ne
+    // doit rester pris.
+    await h.capture([TIMED, AFTER_READ], { captureId: 'shot-0000001' });
+    expect(h.created).toHaveLength(2);
+    expect(h.updates).toHaveLength(0);
+    expect(await hourlyCount(h)).toBe(HOURLY.maxRequests - 1);
+
+    // LA CAPTURE SUIVANTE, neuve et légitime. C'est elle que le défaut perd.
+    await h.limiter.reset(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    expect(await h.capture([SECRET], { captureId: 'shot-0000002' })).toEqual({
+      kind: 'recorded',
+      noticedMessageIds: [SECRET],
+    });
+    expect(h.created).toHaveLength(3);
+  });
+});
+
+/**
+ * #23409, LE REMÈDE DE FOND — LA PREUVE NE COÛTE PLUS CE QUE LA DÉCLARATION
+ * DÉCLARE.
+ *
+ * `judge` appelait la forme UNITAIRE `readerMayReadMessage` dans la boucle,
+ * alors que `readerMayReadMessages` existe et que son doc-comment dit exactement
+ * pourquoi : « Cent messages coûtent les mêmes lectures qu'un seul, au lieu de
+ * trois cents ». Avec l'entrée d'écran groupée, une déclaration coûte DEUX
+ * lectures de preuve, quel que soit le nombre de messages — là où cinquante
+ * messages en faisaient deux cents.
+ *
+ * C'est ce coût qui faisait de ce chemin le plus cher de la famille des budgets
+ * (~4 800 lectures par minute contre ~240 et ~360 pour ses aînés), donc la
+ * raison d'être de l'arithmétique de rendu construite autour.
+ *
+ * Le témoin porte sur l'INVARIANCE, pas sur un chiffre : un chiffre de lectures
+ * dérive au premier `select` ajouté, l'invariance est la propriété.
+ */
+describe('recordContentCapture — la preuve est relevée UNE fois, quel que soit le nombre de messages (#23409)', () => {
+  const flames = (count: number) =>
+    Array.from({ length: count }, (_, i) => flame(`66${String(i).padStart(22, '0')}`));
+
+  it('cinquante messages déclarés ⇒ UNE interrogation de la loi de lecture, UNE de l’entrée d’écran', async () => {
+    const messages = flames(50);
+    const h = harness({ messages, entries: messages.map((m) => entry(m.id)) });
+
+    await h.capture(messages.map((m) => m.id));
+
+    expect(h.readCalls).toHaveLength(1);
+    expect(h.entryReads).toEqual([50]);
+  });
+
+  /**
+   * Celui-ci NE PEUT PAS TOMBER, et c'est écrit pour qu'on ne le compte pas
+   * comme une garde : à un seul candidat, la forme groupée et la forme unitaire
+   * rendent le même nombre de lectures. C'est la règle du dépôt — « un témoin de
+   * RANG s'écrit sur un rang AUTRE que le premier » — appliquée à un CARDINAL.
+   * Il vaut comme l'autre moitié de l'invariance, pas comme sa preuve ; c'est le
+   * témoin des cinquante qui rougit sous la mutation (mesuré).
+   */
+  it('un seul message déclaré coûte la MÊME chose que cinquante — c’est l’invariance qui est la propriété', async () => {
+    const un = flames(1);
+    const h = harness({ messages: un, entries: un.map((m) => entry(m.id)) });
+
+    await h.capture(un.map((m) => m.id));
+
+    expect(h.readCalls).toHaveLength(1);
+    expect(h.entryReads).toEqual([1]);
+  });
+
+  it('la loi est interrogée pour les CANDIDATS, jamais pour ce qu’un filtre sans lecture a déjà écarté', async () => {
+    const messages = [...flames(3), message({ id: OWN, senderId: ACTOR, effectFlags: EPHEMERAL, ephemeralDuration: 60 }), message({ id: PLAIN })];
+    const h = harness({ messages, entries: messages.map((m) => entry(m.id)) });
+
+    await h.capture(messages.map((m) => m.id));
+
+    // `OWN` (le message de l'acteur) et `PLAIN` (un contenu ordinaire) sont
+    // écartés sans aucune lecture : ils n'entrent pas dans la borne du `in`.
+    expect(h.readCalls).toHaveLength(1);
+    expect((h.readCalls[0] as { messages: readonly { id: string }[] }).messages.map((m) => m.id)).toEqual(
+      flames(3).map((m) => m.id),
+    );
+    expect(h.entryReads).toEqual([3]);
   });
 });

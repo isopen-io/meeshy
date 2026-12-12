@@ -89,34 +89,42 @@ describe('spendCaptureDeclarationBudget — le jeton revient, une fois, et sous 
     expect(await countOf(limiter, BUDGET)).toBe(1);
   });
 
-  it('rend AUSSI les jetons pris plus bas sans rien écrire, sous la MÊME allocation', async () => {
+  /**
+   * #23409 — LE RENDU NE TOUCHE QUE LE SEAU DE LA DÉCLARATION.
+   *
+   * #23402 lui faisait aussi porter les jetons pris plus bas, par un canal
+   * `extras`. Ce canal est retiré : le jeton HORAIRE des avis se rend au
+   * MESSAGE qui n'a rien écrit, sans allocation, parce que ce seau borne les
+   * ÉCRITURES et que son rendu n'ouvre aucune lecture à borner. La portée
+   * déclaration, elle, perdait un avis — à seau horaire presque plein, un rejeu
+   * épinglait le plafond et fermait la capture suivante.
+   *
+   * Ce témoin est donc l'INVERSE de celui qu'il remplace, et c'est voulu : il
+   * dira à qui veut rebrancher un canal d'`extras` que le jeton qu'il y mettrait
+   * a déjà son rendu, ailleurs, sous une autre portée.
+   */
+  it('ne rend QUE le seau de la déclaration : un seau voisin n’est pas de son ressort', async () => {
     const limiter = makeLimiter();
     const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
 
-    const voisin = await limiter.spend(KEY, VOISIN);
-    const autre = await limiter.spend(KEY, VOISIN);
+    await limiter.spend(KEY, VOISIN);
+    await limiter.spend(KEY, VOISIN);
     expect(await countOf(limiter, VOISIN)).toBe(2);
 
-    await budget.rendre([
-      { config: VOISIN, spent: voisin },
-      { config: VOISIN, spent: autre },
-    ]);
+    await budget.rendre();
 
     expect(await countOf(limiter, BUDGET)).toBe(0);
-    expect(await countOf(limiter, VOISIN)).toBe(0);
+    expect(await countOf(limiter, VOISIN)).toBe(2);
   });
 
-  it('l’allocation épuisée ne rend NI le débit NI les extras — une seule question gouverne tout', async () => {
+  it('l’allocation épuisée ne rend pas le débit — une seule question gouverne la déclaration', async () => {
     const limiter = makeLimiter();
     await (await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE })).rendre();
 
     const budget = await spendCaptureDeclarationBudget({ limiter, actorKey: KEY, budget: BUDGET, replayAllowance: ALLOWANCE });
-    const voisin = await limiter.spend(KEY, VOISIN);
-
-    await budget.rendre([{ config: VOISIN, spent: voisin }]);
+    await budget.rendre();
 
     expect(await countOf(limiter, BUDGET)).toBe(1);
-    expect(await countOf(limiter, VOISIN)).toBe(1);
   });
 
   it('le rendu nomme la clé du DÉBIT — jamais le seau de quelqu’un d’autre', async () => {

@@ -23,7 +23,7 @@
  * | ce n'est pas le sien — capturer son propre contenu n'annonce rien | `senderId` | ignoré |
  * | ce n'est pas un message système — un avis n'est pas un contenu | `messageType` | ignoré |
  * | la loi de sortie dit `announced` (flamme) ou `blocked` (vue unique), source prouvée | `contentExitLawOfSource` + `captureNoticeOutcomeOf` | ignoré |
- * | l'acteur a le droit de le lire | `readerMayReadMessage`, masquage illisible ⇒ refus | ignoré |
+ * | l'acteur a le droit de le lire | `readerMayReadMessages` (une fois pour la déclaration), masquage illisible ⇒ refus | ignoré |
  * | il l'a VU, récemment | {@link wasOnActorScreen} | ignoré |
  * | jamais annoncé pour (acteur, message, sorte de capture) | {@link captureOnceKey} | compté, rien d'écrit |
  * | au plus {@link MAX_NOTICES_PER_REPORT} avis par déclaration | boucle | le reste ignoré |
@@ -80,7 +80,7 @@ import {
 } from '@meeshy/shared/utils/capture-notice';
 import { contentExitLawOfSource, type ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
-import { spendCaptureDeclarationBudget, type ReclaimableSpend } from '../../socketio/utils/capture-budget';
+import { spendCaptureDeclarationBudget } from '../../socketio/utils/capture-budget';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { SOCKET_RATE_LIMITS, type RateLimitConfig, type RateLimitSpend } from '../../utils/socket-rate-limiter';
@@ -88,7 +88,7 @@ import { postSystemNoticeWithOutcome } from '../conversations/conversationNotice
 import type { HistoryReader } from '../historyFloor';
 import { captureNoticeAudience, captureNoticeExpiresAt, type CaptureNoticeRecipient } from './captureNoticeVisibility';
 import { isConversationClosed } from './conversationWriteAdmission';
-import { readerMayReadMessage, type ReadableMessageRow } from './messageReadAccess';
+import { readerMayReadMessages, type ReadableMessageRow } from './messageReadAccess';
 
 const logger = enhancedLogger.child({ module: 'ContentCaptureNotices' });
 
@@ -121,15 +121,26 @@ export type CaptureDedupStore = {
  * sites : la leçon 261 (une énumération porte DEUX affirmations), commise dans
  * le lot qui l'invoquait.
  *
- * | site de débit | budget | méthode | pourquoi |
+ * | site de débit | budget | portée du rendu | pourquoi |
  * |---|---|---|---|
- * | `recordContentCapture` | `MESSAGE_CAPTURE` | `spend` + `giveBack` | débité AVANT la garde de déduplication, donc à RENDRE sur un rejeu |
- * | `noticeOne` | `…_NOTICES_HOURLY` | `checkLimit` | débité APRÈS le `setnx`, et la branche admise ÉCRIT : rien à rendre |
- * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` | `spend` + `giveBack` | débité AVANT la garde du no-op, par un ordre que #18830 exige : à RENDRE — **mais seulement si la déclaration ENTIÈRE est un rejeu pur** (voir le discriminant) ; en déclaration MIXTE le jeton est collecté puis jeté, et ce reste est #23409 |
+ * | `recordContentCapture` | `MESSAGE_CAPTURE` (6/min) | la DÉCLARATION, sous allocation | débité AVANT la garde de déduplication : à rendre sur un rejeu, et borné parce que c'est lui qui paie les LECTURES |
+ * | `noticeOne` | `…_NOTICES_HOURLY` (30/h) | le MESSAGE, sans allocation | débité APRÈS le `setnx` ; la branche admise écrit, et un échec de base rend son jeton (#23406) |
+ * | `tallyOnExistingNotice` | `…_NOTICES_HOURLY` (30/h) | le MESSAGE, sans allocation | débité AVANT la garde du no-op, par un ordre que #18830 exige : rendu SUR PLACE depuis #23409 |
  *
- * Le rendu est GOUVERNÉ PAR UNE SEULE allocation, celle de la déclaration
- * (`ReclaimableSpend`, `capture-budget.ts`) : une seule question décide de tout
- * ce qu'un rejeu a dépensé sans écrire.
+ * **DEUX PORTÉES DE RENDU, ET UNE SEULE ALLOCATION.** Le seau de la DÉCLARATION
+ * est ce qui paie les lectures d'un rejeu, donc son rendu est borné par une
+ * allocation (`MESSAGE_CAPTURE_REPLAY`) : sans elle, un rejeu deviendrait une
+ * lecture de base gratuite et sans plafond. Le seau HORAIRE borne les
+ * ÉCRITURES — un avis écrit, ou un compte réécrit, GARDE son jeton — donc son
+ * rendu n'ouvre aucune lecture et n'a besoin d'aucune allocation : les trente
+ * avis par heure tiennent quoi qu'on rende.
+ *
+ * C'est ce qui a permis de retirer la portée DÉCLARATION du jeton horaire, que
+ * #23402 avait choisie pour qu'UNE question décide de tout. Elle produisait deux
+ * symptômes (#23409), dont un qui perd un avis : en déclaration MIXTE le jeton
+ * du no-op était jeté parce qu'un VOISIN avait écrit, et à seau presque plein un
+ * seul rejeu ÉPINGLAIT le plafond — fermant la capture suivante, neuve et
+ * légitime, donc privant la victime de la seule annonce qu'elle reçoit (#9617).
  *
  * Le port reste STRUCTUREL et NOMMÉ (régime gelé par
  * `__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) : ses
@@ -160,7 +171,7 @@ export type ContentCaptureDeps = {
   readonly limiter: CaptureRateLimiter;
   /** Absent : l'avis reste persisté, servi filtré par les pages et `/sync`. */
   readonly deliver?: CaptureNoticeDeliver;
-  readonly mayRead?: typeof readerMayReadMessage;
+  readonly mayRead?: typeof readerMayReadMessages;
   readonly now?: () => Date;
 };
 
@@ -298,53 +309,99 @@ function announceableNature(message: CapturedMessage): CapturedNature | null {
   return law.capture === captureNoticeOutcomeOf(law.nature) ? law.nature : null;
 }
 
-type ReaderEvidence = { readonly readable: boolean; readonly entry: ScreenEntry | null };
-
 /**
- * Les deux LECTURES du jugement. Une lecture qui échoue n'autorise rien : elle
- * est journalisée et le message refusé. Rien d'autre n'est rattrapé ici — une
- * erreur de programmation remonte (audit A6).
+ * LES DEUX LECTURES DU JUGEMENT, PRISES UNE FOIS POUR LA DÉCLARATION (#23409).
+ *
+ * Elles étaient par MESSAGE : `readerMayReadMessage` (la participation, le
+ * lien, le plancher, le masquage — trois à quatre lectures) puis un `findFirst`
+ * sur l'entrée d'écran. Une déclaration de cinquante messages
+ * (`CONTENT_CAPTURE_MAX_MESSAGES`) en faisait donc deux cents, et c'est ce coût
+ * qui rendait ce chemin le plus cher de la famille des budgets — d'où toute
+ * l'arithmétique de rendu construite autour.
+ *
+ * `readerMayReadMessages` existe pour ça, et son doc-comment le dit : « Cent
+ * messages coûtent les mêmes lectures qu'un seul, au lieu de trois cents ».
+ * C'est la MÊME loi, et un témoin confronte les deux formes ligne à ligne. Avec
+ * l'entrée d'écran groupée en un `findMany`, une déclaration coûte TROIS
+ * lectures, quel qu'en soit le nombre de messages.
+ *
+ * **L'ÉCHEC RESTE FAIL-CLOSED, ET SA PORTÉE NE CHANGE PAS.** Une lecture qui
+ * échoue n'autorise rien : elle est journalisée et TOUS les candidats sont
+ * refusés. Ce n'est pas un élargissement du refus — la loi lue est la même pour
+ * tous, donc la forme unitaire levait pour chaque message l'un après l'autre et
+ * refusait déjà tout. Une erreur de programmation remonte (audit A6).
  */
+type CaptureEvidence = {
+  readonly readable: ReadonlySet<string>;
+  readonly entries: ReadonlyMap<string, ScreenEntry>;
+};
+
+const NO_EVIDENCE: CaptureEvidence = { readable: new Set(), entries: new Map() };
+
 async function readEvidence(
   deps: ContentCaptureDeps,
-  params: { readonly actor: Actor; readonly message: CapturedMessage; readonly now: Date },
-): Promise<ReaderEvidence | null> {
-  const { actor, message, now } = params;
-  const mayRead = deps.mayRead ?? readerMayReadMessage;
+  params: {
+    readonly actor: Actor;
+    readonly conversationId: string;
+    readonly candidates: readonly CapturedMessage[];
+    readonly now: Date;
+  },
+): Promise<CaptureEvidence> {
+  const { actor, conversationId, candidates, now } = params;
+  if (candidates.length === 0) return NO_EVIDENCE;
+  const mayRead = deps.mayRead ?? readerMayReadMessages;
   try {
-    const readable = await mayRead(deps.prisma, { reader: actor.reader, message, now, whenHidingUnreadable: 'refuse' });
-    if (!readable) return { readable: false, entry: null };
-    const entry = (await deps.prisma.messageStatusEntry.findFirst({
-      where: { messageId: message.id, participantId: actor.notice.participantId },
-      select: SCREEN_ENTRY_SELECT,
-    })) as ScreenEntry | null;
-    return { readable: true, entry };
+    const readable = await mayRead(deps.prisma, {
+      reader: actor.reader,
+      conversationId,
+      messages: candidates,
+      now,
+      whenHidingUnreadable: 'refuse',
+    });
+    const ids = candidates.filter((message) => readable.has(message.id)).map((message) => message.id);
+    if (ids.length === 0) return { readable, entries: new Map() };
+    const rows = (await deps.prisma.messageStatusEntry.findMany({
+      where: { messageId: { in: ids }, participantId: actor.notice.participantId },
+      select: { messageId: true, ...SCREEN_ENTRY_SELECT },
+    })) as readonly (ScreenEntry & { readonly messageId: string })[];
+    return { readable, entries: new Map(rows.map((row) => [row.messageId, row])) };
   } catch (error) {
-    logger.warn('capture evidence unreadable — message refused', {
-      messageId: message.id,
+    logger.warn('capture evidence unreadable — messages refused', {
+      conversationId,
+      candidates: candidates.length,
       error: error instanceof Error ? error.message : String(error),
     });
-    return null;
+    return NO_EVIDENCE;
   }
 }
 
-async function judge(
-  deps: ContentCaptureDeps,
-  params: { readonly actor: Actor; readonly message: CapturedMessage; readonly now: Date },
-): Promise<CapturedNature | null> {
-  const { actor, message, now } = params;
+/** Ce qu'un message peut être annoncé SANS rien lire — le filtre d'avant la preuve. */
+function announceableWithoutReading(
+  params: { readonly actor: Actor; readonly message: CapturedMessage },
+): CapturedNature | null {
+  const { actor, message } = params;
   if (message.senderId === actor.notice.participantId) return null;
   // Un message système n'est pas un contenu : un avis de capture, qui porte une
   // échéance, se lirait sinon comme une flamme — et s'annoncerait capturé.
   if (message.messageType === 'system') return null;
-  const nature = announceableNature(message);
-  if (!nature) return null;
+  return announceableNature(message);
+}
 
-  const evidence = await readEvidence(deps, params);
-  if (!evidence?.readable) return null;
+/** Le jugement, désormais PUR : toute sa preuve a été relevée pour la déclaration. */
+function judge(
+  params: {
+    readonly actor: Actor;
+    readonly message: CapturedMessage;
+    readonly nature: CapturedNature;
+    readonly evidence: CaptureEvidence;
+    readonly now: Date;
+  },
+): CapturedNature | null {
+  const { message, nature, evidence, now } = params;
+  if (!evidence.readable.has(message.id)) return null;
   const seen = wasOnActorScreen({
     nature,
-    entry: evidence.entry,
+    entry: evidence.entries.get(message.id) ?? null,
     messageExpiresAt: message.expiresAt ? new Date(message.expiresAt) : null,
     now,
   });
@@ -424,16 +481,39 @@ async function tallyOnExistingNotice(
     readonly message: CapturedMessage;
     readonly input: ContentCaptureInput;
     readonly now: Date;
-    /** #23402 — où déposer un jeton pris ici et qui n'a rien écrit. */
-    readonly refunds: ReclaimableSpend[];
   },
 ): Promise<'tallied' | 'already-noticed' | 'budget-spent'> {
   const { onceKey, actor, message, input, now } = params;
+  const hourlyKey = captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId });
   // Déclaré HORS du `try` : le `catch` qui suit rend `already-noticed`, et un
   // jeton pris avant la levée doit pouvoir être rendu comme les autres.
   let hourly: RateLimitSpend | null = null;
-  const reclaimHourly = (): void => {
-    if (hourly) params.refunds.push({ config: SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, spent: hourly });
+  /**
+   * **LE JETON HORAIRE SE REND ICI, PAS À LA DÉCLARATION** (#23409).
+   *
+   * #23402 le faisait voyager jusqu'au rendu de la déclaration, pour qu'UNE
+   * question — « ce rejeu a-t-il droit d'être gratuit ? » — décide de tout ce
+   * que la déclaration avait dépensé sans écrire. Deux symptômes mesurés, et le
+   * second perd un avis :
+   *
+   *  - en déclaration MIXTE, le jeton collecté était JETÉ parce qu'un VOISIN
+   *    avait écrit ;
+   *  - à seau horaire presque plein, un seul rejeu ÉPINGLAIT le plafond — le
+   *    premier no-op prenait l'avant-dernier jeton, le second était refusé, la
+   *    boucle `break`, rien n'était rendu, et **la capture suivante, neuve et
+   *    légitime, n'écrivait plus aucun avis**.
+   *
+   * Le rendu sur place n'a besoin d'AUCUNE allocation, et c'est ce qui dissout
+   * l'objection de #23402 (« deux allocations laisseraient l'une ouverte quand
+   * l'autre est fermée ») : il n'y en a toujours qu'une, celle de la
+   * déclaration. **Le seau horaire borne les ÉCRITURES, pas les lectures** — un
+   * avis écrit, ou un compte réécrit, GARDE son jeton, donc le plafond de
+   * trente avis par heure tient quoi qu'on rende. Ce qu'un rejeu pourrait
+   * rendre gratuit est la LECTURE, et c'est le seau de la déclaration qui la
+   * borne, avec son allocation inchangée.
+   */
+  const reclaimHourly = async (): Promise<void> => {
+    if (hourly) await deps.limiter.giveBack(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY, hourly);
   };
   try {
     const noticeId = await deps.dedup.get(noticeIdKey(onceKey));
@@ -455,17 +535,14 @@ async function tallyOnExistingNotice(
     // capture — exactement ce que #18830 a écrit cet ordre pour éviter. On garde
     // donc l'ordre, et on RÉPARE le jeton (`spend`, pas `checkLimit` : un rendu
     // prend le DÉBIT, jamais sa seule fenêtre — #21946).
-    hourly = await deps.limiter.spend(
-      captureRateLimitKey({ actorParticipantId: actor.notice.participantId, conversationId: input.conversationId }),
-      SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY,
-    );
+    hourly = await deps.limiter.spend(hourlyKey, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
     if (!hourly.allowed) return 'budget-spent';
     const isNewCapture = (current.count ?? 1) < MAX_CAPTURE_COUNT && await deps.dedup.setnx(
       captureSeenKey(onceKey, input.report.captureId, 'count'), '1', CAPTURE_ONCE_TTL_SECONDS,
     );
     const seconds = await claimedSeconds(deps, { onceKey, report: input.report });
     if (!isNewCapture && seconds === 0) {
-      reclaimHourly();
+      await reclaimHourly();
       return 'already-noticed';
     }
 
@@ -491,7 +568,7 @@ async function tallyOnExistingNotice(
     });
     // La réécriture a levé : le jeton est un débit dont l'écriture n'a pas eu
     // lieu, et la doctrine du dépôt le rend (#20795).
-    reclaimHourly();
+    await reclaimHourly();
     return 'already-noticed';
   }
 }
@@ -510,13 +587,12 @@ async function noticeOne(
     readonly nature: CapturedNature;
     readonly input: ContentCaptureInput;
     readonly now: Date;
-    readonly refunds: ReclaimableSpend[];
   },
 ): Promise<NoticeAttempt> {
   const { actor, message, nature, input, now } = params;
   const onceKey = captureOnceKey({ actorParticipantId: actor.notice.participantId, messageId: message.id, kind: input.report.kind });
   if (!(await deps.dedup.setnx(onceKey, '1', CAPTURE_ONCE_TTL_SECONDS))) {
-    return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now, refunds: params.refunds });
+    return tallyOnExistingNotice(deps, { onceKey, actor, message, input, now });
   }
 
   /* `spend` plutôt que `checkLimit` : le jeton horaire se REND quand la base
@@ -631,23 +707,50 @@ export async function recordContentCapture(
     .map((id) => byId.get(id))
     .filter((row): row is CapturedMessage => row !== undefined);
 
+  // #23409 — LA PREUVE EST RELEVÉE UNE FOIS, pas par message. Les candidats
+  // sont ceux que le filtre SANS LECTURE n'a pas déjà écartés : un message de
+  // l'acteur, un message de service ou un contenu ordinaire ne coûte aucune
+  // lecture, et n'a pas à entrer dans la borne du `in`.
+  const candidates = declared.flatMap((message) => {
+    const nature = announceableWithoutReading({ actor, message });
+    return nature === null ? [] : [{ message, nature }];
+  });
+  const evidence = await readEvidence(deps, {
+    actor,
+    conversationId: input.conversationId,
+    candidates: candidates.map((candidate) => candidate.message),
+    now,
+  });
+
   const noticed: string[] = [];
   const attempts: NoticeAttempt[] = [];
-  const refunds: ReclaimableSpend[] = [];
   let written = 0;
   // #23402 (audit adversarial) — un message JUGÉ puis ÉCARTÉ est du travail
-  // fait : `judge` appelle `readerMayReadMessage` par message, soit quatre
-  // lectures. Il ne pousse aucun `attempt`, donc le discriminant d'en bas ne
-  // pouvait pas le voir.
-  let probed = false;
-  for (const message of declared) {
+  // fait, et il ne pousse aucun `attempt` : le discriminant d'en bas ne pouvait
+  // pas le voir. Depuis #23409 ce travail ne croît PLUS avec le nombre de
+  // sondes — la preuve coûte trois lectures pour la déclaration entière — mais
+  // le discriminant reste conservateur : rendre un SONDAGE ferait du juge une
+  // lecture gratuite, et c'est une surface d'énumération, pas une question de
+  // coût.
+  //
+  // Et `probed` est posé AVANT la boucle pour ce que le filtre sans lecture a
+  // écarté : un message de l'acteur, de service, ou ordinaire. C'est la même
+  // valeur qu'avant le lot, à UN bord près — un tel message placé APRÈS la borne
+  // de `MAX_NOTICES_PER_REPORT` n'était jamais jugé, donc ne posait pas `probed`.
+  // Il le pose maintenant, donc la déclaration ne se rend plus. Le bord n'est
+  // atteignable qu'avec dix rejeux purs plus un message non annonçable au-delà
+  // de la dixième place, le lot va dans le sens CONSERVATEUR (un jeton de
+  // déclaration gardé sur six par minute), et la dégradation reste monotone vers
+  // l'avant-#23402.
+  let probed = declared.length !== candidates.length;
+  for (const { message, nature: announceable } of candidates) {
     if (written >= MAX_NOTICES_PER_REPORT) break;
-    const nature = await judge(deps, { actor, message, now });
+    const nature = judge({ actor, message, nature: announceable, evidence, now });
     if (!nature) {
       probed = true;
       continue;
     }
-    const attempt = await noticeOne(deps, { actor, message, nature, input, now, refunds });
+    const attempt = await noticeOne(deps, { actor, message, nature, input, now });
     attempts.push(attempt);
     if (attempt === 'budget-spent') break;
     if (attempt === 'written' || attempt === 'tallied') written += 1;
@@ -676,7 +779,7 @@ export async function recordContentCapture(
   // message est sorti de sa fenêtre d'affichage entre-temps ne se rend plus. Il
   // paie, exactement comme avant ce lot — dégradation monotone.
   if (!probed && attempts.length > 0 && attempts.every((attempt) => attempt === 'already-noticed')) {
-    await budget.rendre(refunds);
+    await budget.rendre();
   }
 
   return { kind: 'recorded', noticedMessageIds: noticed };
