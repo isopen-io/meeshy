@@ -138,7 +138,29 @@ describe('deux jointures abandonnées du même appel (#22438)', () => {
     expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
   });
 
-  test('deux jointures abandonnées toutes deux refusées : aucun départ', async () => {
+  /**
+   * **DEUX REFUS NE VALENT PAS DEUX PREUVES** (#23429) — ce témoin attendait « aucun
+   * départ » pour un `RATE_LIMIT_EXCEEDED` suivi d'un `CALL_ENDED`, parce que tout code
+   * comptait alors comme un refus. Or la passerelle met un code à TOUTE exception de
+   * `call:join`, dont une levée APRÈS la création de la participation : seule la preuve
+   * que l'appel est fini (`CALL_ENDED`, `CALL_NOT_FOUND`, `CALL_NOT_ACTIVE`) permet de
+   * renoncer au départ dû.
+   */
+  test('deux jointures abandonnées, toutes deux refusées AVEC preuve : aucun départ', async () => {
+    const acks = ackQueue(2);
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
+    const first = await abandonOnce(h);
+    h.engine.dismiss();
+    const second = await abandonOnce(h);
+
+    acks.pending[0]?.resolve(REFUSED);
+    acks.pending[1]?.resolve(REFUSED);
+    await Promise.all([first.joined, second.joined]);
+
+    expect(departures(h.requested)).toHaveLength(0);
+  });
+
+  test('deux jointures abandonnées dont UN refus sans preuve : le départ dû part une fois, au dernier accusé', async () => {
     const acks = ackQueue(2);
     const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: acks.thenable } });
     const first = await abandonOnce(h);
@@ -146,10 +168,12 @@ describe('deux jointures abandonnées du même appel (#22438)', () => {
     const second = await abandonOnce(h);
 
     acks.pending[0]?.resolve(RATE_LIMITED);
-    acks.pending[1]?.resolve(REFUSED);
-    await Promise.all([first.joined, second.joined]);
-
+    await first.joined;
     expect(departures(h.requested)).toHaveLength(0);
+
+    acks.pending[1]?.resolve(REFUSED);
+    await second.joined;
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
   });
 
   test('une jointure abandonnée admise puis une rejointe qui aboutit : aucun départ, même après l’accusé tardif', async () => {

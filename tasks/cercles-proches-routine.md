@@ -3301,3 +3301,59 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   tête-à-tête chiffré coupe le talkie en clair) ou #22460.
 - PR #23360 : CI verte en `workflow_dispatch` (run 48867272641, tête c0c12cfbb) après la correction sur `dev` des
   rouges venus d'autres lots (#23385) ; `dev` fusionnée dans la branche, fusion dans `dev` le 2026-12-11 vers 22 h UTC.
+
+## 2026-12-11 — réveil de 23 h 13 UTC : restaurer pour soi un tête-à-tête chiffré coupe le talkie en clair (#18035)
+
+- Reprise : #23360 fusionnée ; trois PR de la routine (#23354, #23375, #23428) poussées dans l'heure par d'autres
+  réveils, CI en cours : cédées. Lot pris : #18035, LIBRE par `lot-libre.mjs`.
+- Constat : `restore-for-me` rallumait `isActive` sans couper. La porte du talkie juge la paire par ses tête-à-tête
+  chiffrés actifs des deux côtés : restaurer le fil `e2ee` refaisait passer la paire en bout en bout pendant qu'une
+  voix en clair continuait jusqu'au rejugement.
+- Lot (passerelle seule) : la restauration d'un `direct` que le serveur ne lit pas (`serverReadsMode`, même liste que
+  la porte), non obsolète et dont les deux côtés sont actifs, appelle `cutTalkiesOnEndToEnd` comme l'activation et la
+  création (#14490). Une coupure qui ne s'écrit pas ne défait pas la restauration. La lecture de la paire est rangée
+  `DELIBERATELY_WIDE` (liste qui fait taire, même paire que la porte).
+- Question produit de l'issue : supprimer pour soi un fil `e2ee` rouvre le talkie en clair entre les deux tant que
+  la ligne est inactive. C'est la règle actuelle de la porte (paire « active des deux côtés ») ; ce lot ne la change
+  pas, il ferme la fenêtre au retour.
+- Témoins : `restore-for-me-e2ee-talkie-cut-18035.test.ts` (7), rouge (3) avant le correctif. Gates : socketio,
+  conversations, talkie, suppressions/restaurations (186 suites, 2 397 témoins), `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #23428 fusionnée.
+- Audit adversarial : M1 corrigé dans le lot (la paire avait déjà un autre direct chiffré actif : pas de coupure,
+  sinon une voix scellée légitime tombait), témoins de casse et de mode inconnu ajoutés. Suivis : #23438 (levée de
+  bannissement et réadmissions ne coupent pas), #23439 (deux directs chiffrés actifs après restauration ; deux
+  définitions de « chiffré » dans la garde de retour).
+
+## 2026-12-11 — réveil de 13 h 02 UTC : le fantôme et la coupure de réception effacent les alertes de proximité (#20697)
+
+- Reprise : aucune PR de la routine ouverte ; le run du 2026-12-08 a été coupé avant d'écrire quoi que ce soit.
+  #14469 (Bring) était le prochain lot, mais une autre session venait d'en pousser le témoin rouge sur
+  `claude/cercles-bring-arret-sonne` : cédé (« celui qui n'a rien écrit cède »). #19478 constatée déjà livrée par
+  #19454 puis remplacée par #20361 (à fermer). Lot pris : #20697, libre.
+- Lot (passerelle seule, aucun client à changer : le retrait voyage par `notification:deleted` et la révocation push
+  existants) : nouvelle portée `named` (toute alerte qui NOMME X, sa propre cloche gardée) ; le fantôme global la
+  joue dans `writeLocationGhost`, AVANT l'écriture (une panne lève, le rejeu solde) ; le fantôme ciblé et la coupure
+  de réception par le lecteur (`bloodLocationMuted`) jouent `at` ; la fin d'un accord d'équipe hors rituel
+  (`withdrawSharesTheLinkDoesNotOpen`) aussi, avant d'éteindre la colonne.
+- Audit adversarial : aucun bloquant ; majeur corrigé (une alerte jugée juste avant le geste et insérée pendant
+  l'écriture survivait) par un second retrait APRÈS l'écriture, témoin de course ajouté.
+- Témoins : `bloodProximityRetraction.paths-20697.test.ts` (8), deux dans `relation-team-consent-revocation-16814`,
+  deux dans `relation-person-settings`. 6 rouges avant, verts après.
+- Gates : 281 suites, 3 378 témoins (position Sang, position partagée, relations, Bring, admin, `me`) et `tsc`
+  passerelle : verts ; dette `any` inchangée.
+- Suite ouverte : #23353 (re-confirmation de rituel, échéance de la bannière, helper unique, témoin du vrai
+  producteur, décision écrite).
+- Prochain lot : #14469 si l'autre session l'a lâchée, sinon #22460 ; le jalon 2 dès que #19682 / #18351 sont
+  tranchées.
+
+## 2026-12-12 — réveil de 01 h 13 UTC : on règle depuis la fiche web d'une personne si l'on est prévenu de ses nouveautés (#23368)
+
+- Reprise : #23437 (#18035), #23428 (#23346) et #23375 (#18817) poussées moins d'une heure plus tôt par d'autres
+  réveils, CI en cours : cédées. #19682 / #18351 attendent toujours le porteur. Lot pris : #23368 (`lot-libre.mjs` :
+  LIBRE), scindé : le web ici, Android dans #23464 (preuve par `android.yml` seulement).
+- Lot (web seul, aucun changement serveur) : `decodeReceptionSettings` lit `newsNotify` servi, `null` s'il est absent ;
+  `setNewsNotify` écrit `{ newsNotify }` seul ; `ProfileNewsNotifyRow` suit « Son QR » dans « Sa fiche » (iso iOS
+  #19433), n'existe que servie, partage la lecture et le cache des coupures de réception, optimiste avec retour
+  arrière. Libellés (ceux d'iOS) dans le catalogue paresseux des cercles : le catalogue d'interface ne grossit pas.
+- Témoins : `user-profile-news-notify.test.tsx` (7), `person-settings.test.ts` (+4) ; rouges avant, verts après.
+- Prochain lot : #23464 (Android), sinon #23438 / #23439 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
