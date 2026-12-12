@@ -198,8 +198,17 @@ describe('un départ pré-réponse émis par un appelé qui a DÉCROCHÉ (#23559
   });
 });
 
-describe('une raison annoncée survit même quand PERSONNE n’a décroché (#23559)', () => {
-  it('garde `connectionLost` sous un statut `missed` à l’annulation de l’initiateur', async () => {
+describe('un manque est une PAIRE, et elle ne se scinde pas (#23559)', () => {
+  /**
+   * `missed` TIENT à l'annulation de l'initiateur : c'est lui qui porte
+   * l'« appel manqué » de l'appelé, qui n'a jamais su qu'on l'appelait. Et la
+   * RAISON dit `missed` avec lui — les lecteurs d'aval lisent cette paire par
+   * des moitiés différentes, et `sendCallCancellationPushes`
+   * (`CallEventsHandler` :456) lit la RAISON pour éteindre la sonnerie
+   * fantôme. Garder `connectionLost` ici rendrait l'appel à moitié manqué :
+   * bulle « manqué », notification partie, et sonnerie fantôme qui continue.
+   */
+  it('grave `missed` / `missed` à l’annulation de l’initiateur, quelle que soit la raison annoncée', async () => {
     const { prisma, state } = fakePrisma(ringingCall(), 'direct');
 
     await serviceOver(prisma).leaveCall({
@@ -209,10 +218,8 @@ describe('une raison annoncée survit même quand PERSONNE n’a décroché (#23
       endReasonHint: CallEndReason.connectionLost
     });
 
-    // `missed` TIENT : c'est lui qui porte l'« appel manqué » de l'appelé, qui
-    // n'a jamais su que quelqu'un l'appelait. Seule la raison est préservée.
     expect(state.session.status).toBe(CallStatus.missed);
-    expect(state.session.endReason).toBe(CallEndReason.connectionLost);
+    expect(state.session.endReason).toBe(CallEndReason.missed);
     expect(summaryOf(state.session)?.outcome).toBe('missed');
   });
 
@@ -277,5 +284,40 @@ describe('le cas nominal et la borne de structure (#23559)', () => {
         expect(diffusables).toContain(state.session.status as string);
       }
     }
+  });
+});
+
+describe('la loi partagée vaut aussi pour `endCall`, dont elle élargit la preuve (#23559)', () => {
+  /**
+   * #23539 gatait la preuve de décroché sur `effectiveReason === completed`,
+   * si bien qu'une raison annoncée l'ANNULAIT : un lien perdu après le
+   * décroché et avant la réponse SDP repartait en « manqué ». La loi partagée
+   * n'interroge plus la raison pour décider du décroché — seulement pour
+   * décider de ce qu'elle grave.
+   */
+  it('dit « interrompu » pour un lien perdu après le décroché, via `call:end` aussi', async () => {
+    const { prisma, state } = fakePrisma(ringingCall(), 'direct');
+
+    await serviceOver(prisma).endCall('call-23559', 'user-callee', 'part-callee', false, 'connectionLost');
+
+    expect(state.session.status).toBe(CallStatus.ended);
+    expect(state.session.endReason).toBe(CallEndReason.connectionLost);
+    expect(summaryOf(state.session)?.content).toBe('Appel audio interrompu');
+  });
+
+  /**
+   * L'ASYMÉTRIE de #23539 tient dans les deux sens : le client déclare un
+   * refus, le serveur ne l'infère jamais — et la preuve de décroché ne peut
+   * pas ANNULER un refus que le client vient d'énoncer. Sans cette borne, un
+   * appelé qui a rejoint puis refuse verrait son refus rendu « Appel audio ».
+   */
+  it('ne laisse pas la preuve de décroché annuler un refus DÉCLARÉ', async () => {
+    const { prisma, state } = fakePrisma(ringingCall(), 'direct');
+
+    await serviceOver(prisma).endCall('call-23559', 'user-callee', 'part-callee', false, 'rejected');
+
+    expect(state.session.status).toBe(CallStatus.rejected);
+    expect(state.session.endReason).toBe(CallEndReason.rejected);
+    expect(summaryOf(state.session)?.outcome).toBe('rejected');
   });
 });
