@@ -120,6 +120,10 @@ extension StickerPickerView {
         // Et sans filtre : celui d'une puce ne restreint pas en silence la suivante, que la puce soit
         // touchée ici ou dans la rangée du panneau.
         .adaptiveOnChange(of: displayedChip) { _, _ in category = nil }
+        // Une puce qui quitte l'offre s'oublie : épingler un favori ne ramène pas la vue sur Favoris (#23326).
+        .adaptiveOnChange(of: offeredChips) { before, after in
+            chosenChip = StickerFlatChip.kept(chosenChip, before: before, after: after)
+        }
     }
 
     var isSearching: Bool {
