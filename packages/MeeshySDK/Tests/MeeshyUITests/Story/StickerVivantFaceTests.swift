@@ -64,45 +64,63 @@ struct StickerVivantFaceTests {
         #expect(pile[.appareil] == nil)
     }
 
-    @Test("la case montre la saisie d'abord, un exemple pour chaque donnée saisie qui manque, jamais l'heure vivante")
+    @Test("la case montre la saisie d'abord, et un exemple pour chaque donnée qui manque, l'heure comprise")
     func shownValues() {
         let shown = StickerVivant.horloge.shown(over: [.lieu: "  Lyon ", .heure: "10:30", .batterie: "12 %"])
         #expect(shown[.lieu] == "Lyon")
         #expect(shown[.texte] == StickerVivant.horloge.sampleText)
-        #expect(shown[.heure] == nil)
-        #expect(Set(shown.keys) == [.lieu, .texte])
-        #expect(StickerVivant.horloge.shown(over: [:])[.lieu]?.isEmpty == false)
+        #expect(shown[.heure] == "10:30")
+        #expect(Set(shown.keys) == [.heure, .lieu, .texte])
+        #expect(StickerVivant.horloge.shown(over: [:])[.heure]?.isEmpty == false)
     }
 
-    @Test("une horloge envoyée ne fige pas l'heure : elle porte le fuseau, et le lecteur lit l'heure qu'il est")
-    func clockSendsItsZoneNotItsTime() {
+    @Test("une horloge envoyée EN DIRECT porte le fuseau de l'auteur, et le lecteur lit l'heure qu'il est chez lui")
+    func liveClockSendsItsZone() throws {
         let vivant = StickerVivant.horloge
-        let slots = vivant.slots(shown: vivant.shown(over: [.lieu: "Tokyo"]), timeZoneID: "Asia/Tokyo")
-        #expect(slots[StickerInstantData.heure.rawValue] == nil)
-        #expect(slots[StickerVivant.timeZoneSlot] == "Asia/Tokyo")
-        #expect(StickerVivantClock.reading(at: Self.instant, timeZoneID: slots[StickerVivant.timeZoneSlot])
+        let slots = vivant.slots(shown: vivant.shown(over: [.lieu: "Tokyo"]), live: true, timeZoneID: "Asia/Tokyo")
+        let live = try #require(StickerLive.of(slots))
+        #expect(live == StickerLive(datum: .heure, timeZoneID: "Asia/Tokyo"))
+        #expect(slots[StickerInstantData.heure.rawValue]?.isEmpty == false)
+        #expect(StickerVivantClock.reading(at: Self.instant, timeZoneID: live.timeZoneID)
                 == StickerVivantClock.Reading(hour: 2, minute: 42, second: 30))
+        #expect(StickerLive.of(vivant.slots(shown: vivant.shown(over: [:]))) == nil)
     }
 
-    @Test("VoiceOver dit le nom, ce que l'auteur a saisi, et l'heure que l'horloge montre")
+    @Test("l'heure en direct d'un Instant de Mee s'écrit comme celle des dessins")
+    func liveTextMatchesDigits() {
+        let text = StickerVivantTick.text(at: Self.instant, timeZoneID: "Asia/Tokyo")
+        #expect(text.contains("42"))
+    }
+
+    @Test("en direct, l'heure écrite cède la place à celle qu'il est ; le reste des données ne bouge pas")
+    func liveReplacesTheHour() {
+        let values = StickerVivantValues(slots: ["heure": "10:30", "texte": "RDV"])
+        let shown = values.replacing(.heure, with: "18:42")
+        #expect(shown(.heure) == "18:42")
+        #expect(shown(.texte) == "RDV")
+    }
+
+    @Test("VoiceOver dit le nom, ce que l'auteur a saisi, et l'heure que l'horloge montre en direct, une seule fois")
     func speech() {
-        let values = StickerVivantValues(slots: ["lieu": "Tokyo", "texte": "Bonne nuit"])
+        let values = StickerVivantValues(slots: ["heure": "02:42", "lieu": "Tokyo", "texte": "Bonne nuit"])
         let label = StickerVivantSpeech.label(.horloge, values: values, live: "02:42")
         #expect(label.hasPrefix(StickerVivant.horloge.title))
         #expect(label.contains("Tokyo"))
         #expect(label.contains("Bonne nuit"))
         #expect(label.contains("02:42"))
+        #expect(label.components(separatedBy: "02:42").count == 2)
+        #expect(StickerVivantSpeech.label(.horloge, values: values, live: nil).contains("02:42"))
         #expect(StickerVivantSpeech.label(.horloge, values: StickerVivantValues(slots: [:]), live: "02:42")
                 .hasPrefix(StickerVivant.horloge.title + ", "))
         #expect(!StickerVivantSpeech.label(.meteo, values: StickerVivantValues(slots: [:]), live: nil).contains(","))
     }
 
-    @Test("l'heure vivante bat à la minute ronde")
+    @Test("l'heure en direct bat à la minute ronde")
     func minuteStart() {
         #expect(StickerVivantTick.minuteStart(of: Self.instant) == Date(timeIntervalSince1970: 1_797_010_920))
     }
 
-    @Test("chaque sticker vivant a un nom et un mot par défaut")
+    @Test("chaque dessin d'Instant a un nom et un mot par défaut")
     func everyVivantIsNamed() {
         #expect(StickerVivant.allCases.allSatisfy { !$0.title.isEmpty && !$0.sampleText.isEmpty })
     }

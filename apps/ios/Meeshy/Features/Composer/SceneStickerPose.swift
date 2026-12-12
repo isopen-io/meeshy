@@ -86,7 +86,7 @@ enum SceneStickerPose {
             return viewModel.addLocation(place: lieu, styleId: gabarit.id).id
         case .mee(let mee):
             return poseMee(mee, on: viewModel)
-        case .instant(let instant, let slots):
+        case .instant(let instant, let slots, _):
             guard let image = instant.stillImage(slots: slots) else {
                 return viewModel.addSticker(emoji: instant.emoji, scale: StorySticker.posedScale)?.id
             }

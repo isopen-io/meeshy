@@ -13,8 +13,9 @@ enum StickerSheetChoice {
     case template(StickerTemplate, slots: [String: String])
     case locationTemplate(SharedPlace, StickerTemplate)
     case mee(MeeSticker)
-    case instant(MeeInstant, slots: [MeeSlot: String])
-    /// Un sticker vivant (#23432), et ce qu'il écrit — le fuseau de l'auteur compris pour une horloge.
+    /// Un Instant de Mee, ce qu'il écrit et, sous la puce Vivant, le direct qu'il emporte (#23432).
+    case instant(MeeInstant, slots: [MeeSlot: String], live: StickerLive?)
+    /// Un dessin d'Instant (#23432), et ce qu'il écrit — en direct, le marqueur et le fuseau de l'auteur.
     case vivant(StickerVivant, slots: [String: String])
     case packItem(StickerPack, StickerPackItem)
     /// Un sticker du catalogue Meeshy (#22810), avec l'image de repos de son film.
@@ -112,7 +113,7 @@ struct MeeshyStickerSheet: View {
             .stickerNearbyPlacesProvided()
             .stickerSheetDieCut(destination.diesCut)
             .meeStickersProvided { choose(.mee($0)) }
-            .meeInstantsProvided { choose(.instant($0, slots: $1)) }
+            .meeInstantsProvided { choose(.instant($0, slots: $1, live: $2)) }
             .stickerVivantsProvided { choose(.vivant($0, slots: $1)) }
             // Le complément d'une moitié de créateur attend dans SON pack (#22861) : la feuille s'y ouvre.
             .stickerPackShelfProvided(StickerPackShelf(

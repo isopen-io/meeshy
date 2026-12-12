@@ -5,12 +5,15 @@ import MeeshySDK
 
 /// **Un élément affichable de la vue Stickers**, quelle que soit sa source :
 /// Mee, Meo et Mee & Meo, les Instants de Mee, le catalogue Meeshy, un pack
-/// tiers installé, Mes stickers, et les stickers vivants qui écrivent leur
+/// tiers installé, Mes stickers, et les dessins d'Instants qui écrivent leur
 /// donnée dans leur dessin (#23432). Chacun a UN type — la puce qui le montre.
 nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     case mee(MeeSticker)
     case meeInstant(MeeInstant)
     case vivant(StickerVivant)
+    /// Un Instant qui PEUT vivre, offert sous la puce Vivant : touché, il part
+    /// EN DIRECT (#23432). Se construit par `offeredLive`, jamais à la main.
+    indirect case live(StickerShelfItem)
     case catalogue(StickerCatalogueEntry)
     case pack(slug: String, item: StickerPackItem)
     case library(StoryStickerLibraryItem)
@@ -20,6 +23,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         case .mee(let sticker): "mee:\(sticker.id)"
         case .meeInstant(let instant): "instant:\(instant.id)"
         case .vivant(let vivant): "vivant:\(vivant.id)"
+        case .live(let item): "live:\(item.id)"
         case .catalogue(let entry): "cat:\(entry.id)"
         case .pack(let slug, let item): "pack:\(slug)/\(item.key)"
         case .library(let item): "library:\(item.id)"
@@ -29,7 +33,7 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
     public var kind: StickerKind {
         switch self {
         case .mee: .normal
-        case .meeInstant, .vivant: .instant
+        case .meeInstant, .vivant, .live: .instant
         case .catalogue(let entry): entry.stickerKind
         case .pack(_, let item): item.stickerKind
         case .library: .normal
@@ -41,15 +45,26 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         items.filter { $0.kind == kind }
     }
 
-    /// **La puce qui le montre.** Celle de son type, sauf pour un sticker
-    /// vivant : un Instant par construction, mais une famille à part pour
-    /// l'auteur, sous sa propre puce (#23432).
+    /// **La puce qui le montre.** Celle de son type, sauf pour un Instant
+    /// offert EN DIRECT : la puce Vivant (#23432).
     public var chip: StickerFlatChip {
-        if case .vivant = self { return .vivant }
+        if case .live = self { return .vivant }
         switch kind {
         case .normal: return .normal
         case .instant: return .instant
         case .duo: return .duo
+        }
+    }
+
+    /// **La version EN DIRECT de cet élément**, s'il porte une donnée qui peut
+    /// vivre — un dessin ou un Instant de Mee qui écrit l'heure ; `nil` sinon.
+    /// Le direct est un choix de l'expéditeur : l'élément reste offert figé
+    /// sous sa propre puce.
+    public var offeredLive: StickerShelfItem? {
+        switch self {
+        case .vivant(let vivant): vivant.livable == nil ? nil : .live(self)
+        case .meeInstant(let instant): instant.livable == nil ? nil : .live(self)
+        case .mee, .live, .catalogue, .pack, .library: nil
         }
     }
 
@@ -77,6 +92,7 @@ nonisolated public struct StickerShelfMoods: Sendable {
         case .catalogue(let entry): entry.mood
         case .mee(let sticker): moodByTemplateID[sticker.templateId]
         case .meeInstant(let instant): moodByTemplateID[instant.templateId]
+        case .live(let offered): mood(of: offered)
         case .vivant, .pack, .library: nil
         }
     }

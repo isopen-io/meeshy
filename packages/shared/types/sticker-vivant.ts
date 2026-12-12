@@ -1,26 +1,39 @@
 import type { StickerInstantField, StickerInstantTab } from './sticker-instant-tabs';
 
 /**
- * LES STICKERS VIVANTS (#23432). Techniquement, un sticker vivant EST un sticker
- * Instant : il écrit ses données dans son DESSIN, au plus
- * `STICKER_INSTANT_MAX_DATA`. Pour l'auteur, c'est une FAMILLE à côté des
- * Instants (sa propre puce, « Vivant ») : des dessins faits pour leur donnée —
- * l'heure tient les aiguilles, le lieu est écrit sur l'épingle, la batterie
- * remplit la pile —, là où un Instant de Mee pose sa donnée sur un film.
+ * LES DESSINS D'INSTANTS, ET LE DIRECT (#23432).
  *
- * Ce qui fait VIVRE certains d'entre eux : une donnée (`live`) mise à jour par
- * ÉVÉNEMENT tant que le sticker est à l'écran. Aujourd'hui, l'heure des quatre
- * horloges, que l'événement « le temps passe » met à jour, au fuseau de
- * l'expéditeur. Les autres données sont saisies et voyagent dans
- * `MessageSticker.slots`, sous le nom de leur donnée. La donnée vivante ne
- * voyage pas : le lecteur la LIT ; seul part ce qu'il faut pour la lire (le fuseau).
+ * Un dessin d'Instant écrit ses données dans son DESSIN, au plus
+ * `STICKER_INSTANT_MAX_DATA` : l'heure tient les aiguilles, le lieu est écrit
+ * sur l'épingle, la batterie remplit la pile — là où un Instant de Mee pose sa
+ * donnée sur un film.
  *
- * Miroir Swift : `StickerVivant` (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/StickerVivant.swift`),
+ * LE DIRECT EST UN CHOIX DE L'EXPÉDITEUR, À L'ENVOI, POUR TOUT INSTANT. Un
+ * Instant qui porte une donnée qu'un ÉVÉNEMENT peut mettre à jour
+ * (`STICKER_LIVE_DATA` : aujourd'hui l'heure, que l'événement « le temps passe »
+ * fait avancer) part soit FIGÉ — la valeur saisie —, soit EN DIRECT : il ajoute
+ * alors `vivant` (le nom de la donnée qui vit) et `fuseau` (celui de
+ * l'expéditeur) à ses emplacements, et le lecteur RAFRAÎCHIT la donnée tant
+ * que le sticker est à l'écran. La valeur saisie part dans les deux cas : c'est
+ * ce que montre un lecteur qui ne sait pas encore faire vivre.
+ *
+ * Chaque famille range la donnée sous son propre nom d'emplacement — `heure`
+ * pour un dessin, `time` pour un Instant de Mee — ; le marqueur, lui, nomme
+ * toujours la DONNÉE (`heure`), le même pour toutes.
+ *
+ * Miroir Swift : `StickerVivant` et `StickerLive`
+ * (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/StickerVivant.swift`),
  * gardé par `packages/shared/__tests__/sticker-vivant.test.ts`.
  */
 export const STICKER_VIVANT_PREFIX = 'vivant.';
 
-/** L'emplacement qui porte le fuseau IANA de l'expéditeur d'une heure vivante. */
+/** L'emplacement qui dit qu'un Instant est parti EN DIRECT, et quelle donnée vit. */
+export const STICKER_LIVE_SLOT = 'vivant';
+
+/** Les données qu'un événement sait mettre à jour chez le lecteur. */
+export const STICKER_LIVE_DATA: readonly StickerInstantField[] = ['heure'];
+
+/** L'emplacement qui porte le fuseau IANA de l'expéditeur d'une heure en direct. */
 export const STICKER_VIVANT_TIME_ZONE_SLOT = 'fuseau';
 
 /** La plus longue valeur qu'un emplacement accepte ; au-delà, le dessin coupe. */
@@ -29,19 +42,17 @@ export const STICKER_VIVANT_MAX_LENGTH = 40;
 export type StickerVivant = {
   readonly id: string;
   readonly tab: StickerInstantTab;
-  /** TOUTES ses données, dans l'ordre du dessin, la vivante comprise : au plus `STICKER_INSTANT_MAX_DATA`. */
+  /** Ses données, dans l'ordre du dessin : au plus `STICKER_INSTANT_MAX_DATA`. */
   readonly data: readonly StickerInstantField[];
-  /** La donnée qu'un événement met à jour tant que le sticker est visible ; absente, le dessin est figé à l'envoi. */
-  readonly live?: StickerInstantField;
   /** Le repli d'un lecteur qui ne dessine pas ce sticker. */
   readonly emoji: string;
 };
 
 export const STICKER_VIVANTS: readonly StickerVivant[] = [
-  { id: 'horloge', tab: 'heure', data: ['heure', 'lieu', 'texte'], live: 'heure', emoji: '🕰️' },
-  { id: 'flip', tab: 'heure', data: ['heure', 'lieu', 'texte'], live: 'heure', emoji: '⏰' },
-  { id: 'reveil', tab: 'heure', data: ['heure', 'texte', 'lieu'], live: 'heure', emoji: '⏰' },
-  { id: 'neon', tab: 'heure', data: ['heure', 'texte'], live: 'heure', emoji: '🌃' },
+  { id: 'horloge', tab: 'heure', data: ['heure', 'lieu', 'texte'], emoji: '🕰️' },
+  { id: 'flip', tab: 'heure', data: ['heure', 'lieu', 'texte'], emoji: '⏰' },
+  { id: 'reveil', tab: 'heure', data: ['heure', 'texte', 'lieu'], emoji: '⏰' },
+  { id: 'neon', tab: 'heure', data: ['heure', 'texte'], emoji: '🌃' },
   { id: 'calendrier', tab: 'date', data: ['date', 'heure', 'texte'], emoji: '📅' },
   { id: 'billet', tab: 'date', data: ['texte', 'date', 'heure'], emoji: '🎟️' },
   { id: 'epingle', tab: 'lieu', data: ['lieu', 'date', 'texte'], emoji: '📍' },
@@ -56,15 +67,42 @@ const BY_ID: ReadonlyMap<string, StickerVivant> = new Map(STICKER_VIVANTS.map((v
 
 export const stickerVivantTemplateId = (vivant: Pick<StickerVivant, 'id'>): string => `${STICKER_VIVANT_PREFIX}${vivant.id}`;
 
-/** Le sticker vivant qu'un `templateId` reçu désigne ; `undefined` pour tout autre sticker. */
+/** Le dessin qu'un `templateId` reçu désigne ; `undefined` pour tout autre sticker. */
 export function stickerVivantOf(templateId: string | null | undefined): StickerVivant | undefined {
   if (templateId === null || templateId === undefined || !templateId.startsWith(STICKER_VIVANT_PREFIX)) return undefined;
   return BY_ID.get(templateId.slice(STICKER_VIVANT_PREFIX.length));
 }
 
-/** Les données que l'auteur SAISIT : toutes, sauf la vivante, qu'aucune saisie ne fige. */
-export const stickerVivantWritten = (vivant: StickerVivant): readonly StickerInstantField[] =>
-  vivant.data.filter((datum) => datum !== vivant.live);
+/** La donnée de ce dessin qui PEUT vivre ; `undefined` : il part toujours figé. */
+export const stickerVivantLivable = (vivant: StickerVivant): StickerInstantField | undefined =>
+  vivant.data.find((datum) => STICKER_LIVE_DATA.includes(datum));
+
+export type StickerLive = {
+  /** La donnée que le lecteur rafraîchit. */
+  readonly datum: StickerInstantField;
+  /** Le fuseau de l'expéditeur ; absent, le lecteur lit le sien. */
+  readonly timeZone?: string;
+};
+
+/**
+ * Ce qu'un Instant envoyé EN DIRECT ajoute à ses emplacements : le marqueur et,
+ * pour l'heure, le fuseau de l'expéditeur. Rien pour une donnée qui ne vit pas.
+ */
+export function stickerLiveSlots(datum: StickerInstantField, timeZone?: string): Readonly<Record<string, string>> {
+  if (!STICKER_LIVE_DATA.includes(datum)) return {};
+  const zone = timeZone?.trim() ?? '';
+  return datum === 'heure' && zone !== ''
+    ? { [STICKER_LIVE_SLOT]: datum, [STICKER_VIVANT_TIME_ZONE_SLOT]: zone }
+    : { [STICKER_LIVE_SLOT]: datum };
+}
+
+/** Le direct qu'un sticker reçu porte ; `null` : il est figé, ou sa donnée vivante est inconnue de ce lecteur. */
+export function stickerLiveOf(slots: Readonly<Partial<Record<string, string>>> | undefined): StickerLive | null {
+  const datum = STICKER_LIVE_DATA.find((candidate) => candidate === slots?.[STICKER_LIVE_SLOT]?.trim());
+  if (datum === undefined) return null;
+  const zone = slots?.[STICKER_VIVANT_TIME_ZONE_SLOT]?.trim() ?? '';
+  return zone === '' ? { datum } : { datum, timeZone: zone };
+}
 
 const clipped = (value: string): string => {
   const trimmed = value.trim();
@@ -72,23 +110,23 @@ const clipped = (value: string): string => {
 };
 
 /**
- * Ce qui PART au fil : la valeur MONTRÉE de chaque donnée saisie, coupée à
- * `STICKER_VIVANT_MAX_LENGTH`, et, pour une heure vivante, le fuseau de
- * l'expéditeur. Une donnée vide ne part pas ; la donnée vivante non plus.
+ * Ce qui PART au fil : la valeur MONTRÉE de chaque donnée, coupée à
+ * `STICKER_VIVANT_MAX_LENGTH` — l'heure comprise, que garde un lecteur qui ne
+ * fait pas vivre —, et, si l'expéditeur l'envoie EN DIRECT et que le dessin a
+ * une donnée qui vit, le marqueur et le fuseau. Une donnée vide ne part pas.
  */
 export function stickerVivantSlots(
   vivant: StickerVivant,
   shown: Readonly<Partial<Record<string, string>>>,
-  timeZone?: string,
+  live?: { readonly timeZone?: string },
 ): Readonly<Record<string, string>> {
-  const data = stickerVivantWritten(vivant).flatMap((datum) => {
+  const data = vivant.data.flatMap((datum) => {
     const value = clipped(shown[datum] ?? '');
     return value === '' ? [] : [[datum, value] as const];
   });
-  const zone = vivant.live === 'heure' && timeZone !== undefined && timeZone.trim() !== ''
-    ? [[STICKER_VIVANT_TIME_ZONE_SLOT, timeZone.trim()] as const]
-    : [];
-  return Object.fromEntries([...data, ...zone]);
+  const livable = stickerVivantLivable(vivant);
+  const direct = live !== undefined && livable !== undefined ? stickerLiveSlots(livable, live.timeZone) : {};
+  return { ...Object.fromEntries(data), ...direct };
 }
 
 export type StickerVivantClockReading = { readonly hour: number; readonly minute: number; readonly second: number };
@@ -103,7 +141,7 @@ const isTimeZone = (zone: string): boolean => {
 };
 
 /**
- * L'heure qu'une horloge vivante montre à l'instant `at` : celle du fuseau de
+ * L'heure qu'une horloge en direct montre à l'instant `at` : celle du fuseau de
  * l'expéditeur quand il est connu et valide, celle du lecteur sinon.
  */
 export function stickerVivantClock(at: Date, timeZone?: string): StickerVivantClockReading {

@@ -16,23 +16,40 @@ public struct MeeInstantView: View {
     let side: CGFloat
     let animates: Bool
     let pixelCap: Int
+    let live: StickerLive?
 
+    /// `live` : l'Instant est parti EN DIRECT (#23432) — son heure avance, à
+    /// celle du fuseau de l'expéditeur, tant qu'il est à l'écran.
     public init(instant: MeeInstant, slots: [MeeSlot: String], side: CGFloat,
-                animates: Bool = true, pixelCap: Int = 360) {
+                animates: Bool = true, pixelCap: Int = 360, live: StickerLive? = nil) {
         self.instant = instant
         self.slots = slots
         self.side = side
         self.animates = animates
         self.pixelCap = pixelCap
+        self.live = live
     }
 
     public var body: some View {
         ZStack {
             MeeStickerFilmView(filmID: instant.id, animated: instant.animated, side: side,
                                animates: animates, pixelCap: pixelCap)
-            MeeInstantOverlay(instant: instant, slots: slots, side: side)
+            if let liveSlot {
+                TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: 60)) { context in
+                    MeeInstantOverlay(instant: instant, slots: slots.merging(
+                        [liveSlot: StickerVivantTick.text(at: context.date, timeZoneID: live?.timeZoneID)]) { _, now in now },
+                        side: side)
+                }
+            } else {
+                MeeInstantOverlay(instant: instant, slots: slots, side: side)
+            }
         }
         .frame(width: side, height: side)
+    }
+
+    /// L'emplacement que le direct réécrit — l'heure —, s'il est parti en direct et qu'il l'écrit.
+    private var liveSlot: MeeSlot? {
+        live.flatMap { $0.datum == instant.livable ? $0.datum.meeSlot : nil }
     }
 }
 
@@ -132,19 +149,21 @@ private extension Color {
 
 /// **Les Instants n'apparaissent dans « Personnalisés » que si un hôte sait
 /// les envoyer** (loi 4) — la conversation, comme pour Mee & Meo.
+/// L'hôte reçoit l'Instant, ses emplacements saisis et, s'il part EN DIRECT
+/// (puce Vivant, #23432), le direct à porter au fil (`MeeInstant.messageSticker(slots:live:)`).
 public struct MeeInstantPickKey: EnvironmentKey {
-    public static let defaultValue: ((MeeInstant, [MeeSlot: String]) -> Void)? = nil
+    public static let defaultValue: ((MeeInstant, [MeeSlot: String], StickerLive?) -> Void)? = nil
 }
 
 extension EnvironmentValues {
-    public var meeInstantPick: ((MeeInstant, [MeeSlot: String]) -> Void)? {
+    public var meeInstantPick: ((MeeInstant, [MeeSlot: String], StickerLive?) -> Void)? {
         get { self[MeeInstantPickKey.self] }
         set { self[MeeInstantPickKey.self] = newValue }
     }
 }
 
 extension View {
-    public func meeInstantsProvided(onPick: @escaping (MeeInstant, [MeeSlot: String]) -> Void) -> some View {
+    public func meeInstantsProvided(onPick: @escaping (MeeInstant, [MeeSlot: String], StickerLive?) -> Void) -> some View {
         environment(\.meeInstantPick, onPick)
     }
 }

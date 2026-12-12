@@ -458,7 +458,7 @@ enum CommentStickerPiece {
                 ?? ConversationStickerRendering.emojiImage(gabarit.fallbackEmoji)
         case .mee(let mee):
             return MeeStickerCatalog.stillImage(mee) ?? ConversationStickerRendering.emojiImage(mee.emoji)
-        case .instant(let instant, let slots):
+        case .instant(let instant, let slots, _):
             return instant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(instant.emoji)
         case .vivant(let vivant, let slots):
             return vivant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(vivant.emoji)

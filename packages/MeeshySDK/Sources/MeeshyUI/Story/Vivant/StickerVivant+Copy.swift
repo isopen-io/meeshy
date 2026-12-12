@@ -1,7 +1,7 @@
 import Foundation
 import MeeshySDK
 
-// MARK: - Les mots des stickers vivants (#23432)
+// MARK: - Les mots des dessins d'Instants (#23432)
 
 extension StickerVivant {
 
@@ -44,10 +44,11 @@ extension StickerVivant {
     /// **Ce que la case montre, et donc ce qui part** : pour chaque donnée
     /// saisie, la saisie et ce que l'appareil sait d'abord, une valeur d'exemple
     /// pour ce qui manque — le lecteur reçoit exactement le dessin que l'auteur a
-    /// touché. La donnée vivante n'y est pas : l'événement la donne.
+    /// touché. L'heure y est aussi : en direct, c'est le repli d'un lecteur qui
+    /// ne sait pas encore la faire vivre.
     public func shown(over values: [StickerInstantData: String], at now: Date = Date(),
                       locale: Locale = .current) -> [StickerInstantData: String] {
-        Dictionary(uniqueKeysWithValues: written.compactMap { datum in
+        Dictionary(uniqueKeysWithValues: data.compactMap { datum in
             let typed = values[datum]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let value = typed.isEmpty ? sample(datum, at: now, locale: locale) : typed
             return value.map { (datum, $0) }

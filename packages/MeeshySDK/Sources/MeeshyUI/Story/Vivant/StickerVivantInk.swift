@@ -50,6 +50,11 @@ struct StickerVivantValues: Equatable {
     func callAsFunction(_ datum: StickerInstantData) -> String? {
         StickerVivant.value(datum, in: slots)
     }
+
+    /// Les mêmes données, celle-ci réécrite : l'heure d'un dessin en direct.
+    func replacing(_ datum: StickerInstantData, with value: String) -> StickerVivantValues {
+        StickerVivantValues(slots: slots.merging([datum.rawValue: value]) { _, new in new })
+    }
 }
 
 /// **L'heure qu'un cadran numérique affiche**, dans le cycle du lecteur :

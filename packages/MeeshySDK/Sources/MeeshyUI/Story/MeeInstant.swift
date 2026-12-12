@@ -115,10 +115,19 @@ nonisolated public struct MeeInstant: Hashable, Identifiable, Sendable {
         sentSlots(typed)[slot] ?? defaults[slot]
     }
 
-    public func messageSticker(slots typed: [MeeSlot: String]) -> MessageSticker {
-        MessageSticker(templateId: templateId,
-                       slots: Dictionary(uniqueKeysWithValues: sentSlots(typed).map { ($0.key.rawValue, $0.value) }),
-                       emoji: emoji)
+    /// La donnée de cet Instant qui PEUT vivre — l'heure d'un Instant qui
+    /// l'écrit (#23432) ; `nil` : il part toujours figé.
+    public var livable: StickerInstantData? {
+        StickerLive.data.first { datum in datum.meeSlot.map { slot in slots.contains(slot) } ?? false }
+    }
+
+    /// Le sticker de message. EN DIRECT (`live`, choisi par l'expéditeur), il
+    /// porte en plus le marqueur et le fuseau, que le lecteur lit pour faire
+    /// avancer l'heure ; la valeur saisie part toujours, en repli.
+    public func messageSticker(slots typed: [MeeSlot: String], live: StickerLive? = nil) -> MessageSticker {
+        let sent = Dictionary(uniqueKeysWithValues: sentSlots(typed).map { ($0.key.rawValue, $0.value) })
+        let direct = live.flatMap { $0.datum == livable ? StickerLive.slots($0.datum, timeZoneID: $0.timeZoneID) : nil } ?? [:]
+        return MessageSticker(templateId: templateId, slots: sent.merging(direct) { _, marker in marker }, emoji: emoji)
     }
 }
 

@@ -25,7 +25,7 @@ struct StickerInstantsListingTests {
         #expect(MeeInstantCatalog.all.allSatisfy { $0.slots.count <= StickerInstantOffer.maxData })
     }
 
-    @Test("les Instants de Mee, les stickers vivants et les familles vivantes se rangent par donnée ; un dessin du catalogue non")
+    @Test("les Instants de Mee, les dessins d'Instants et les familles vivantes se rangent par donnée ; un dessin du catalogue non")
     func everyInstantIsOffered() {
         let catalogue = [Self.entry("a", datum: "batterie"), Self.entry("b", datum: "distance"), Self.entry("c", datum: nil)]
             .map(StickerShelfItem.catalogue)
@@ -52,7 +52,7 @@ struct StickerInstantsListingTests {
         #expect(StickerInstantsListing(items: pile, families: [.text], chosen: .niveau).tab == .niveau)
         #expect(StickerInstantsListing(items: pile, families: [.text], chosen: .lieu).tab == .niveau)
         #expect(StickerInstantsListing(items: pile, families: [.text], chosen: .niveau).fields == [.batterie, .appareil, .texte])
-        #expect(StickerInstantsListing(items: [.vivant(.horloge)], families: [], chosen: .heure).fields == [.lieu, .texte])
+        #expect(StickerInstantsListing(items: [.vivant(.horloge)], families: [], chosen: .heure).fields == [.heure, .lieu, .texte])
         #expect(StickerInstantsListing(items: [], families: [], chosen: .lieu).tab == nil)
     }
 }

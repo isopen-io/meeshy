@@ -120,10 +120,12 @@ struct MessageStickerArtwork: View {
             }
         case .meeInstant(let id):
             if let instant = MeeInstantCatalog.instant(forTemplateID: MeeStickerCatalog.templatePrefix + id) {
-                MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates)
+                // Parti EN DIRECT (#23432), son heure avance tant qu'il est à l'écran ; une surface figée garde celle de l'envoi.
+                MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates,
+                               live: animates ? StickerLive.of(sticker.slots) : nil)
             }
         case .vivant(let id):
-            // Une surface figée (capture, aperçu) montre l'heure de l'instant ; ailleurs l'horloge bat.
+            // Parti en direct, l'heure avance ; une surface figée (capture, aperçu) montre celle de l'instant.
             if let vivant = StickerVivant(rawValue: id) {
                 StickerVivantView(vivant: vivant, slots: sticker.slots, side: side, now: animates ? nil : Date())
             }

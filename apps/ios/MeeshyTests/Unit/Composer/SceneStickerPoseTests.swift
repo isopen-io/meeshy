@@ -84,7 +84,7 @@ final class SceneStickerPoseTests: XCTestCase {
     func test_anInstant_posesItsImageWithTheTypedText() throws {
         let vm = StoryComposerViewModel()
         let instant = try XCTUnwrap(MeeInstantCatalog.all.first)
-        let id = try XCTUnwrap(SceneStickerPose.pose(.instant(instant, slots: [.message: "Coucou"]), on: vm))
+        let id = try XCTUnwrap(SceneStickerPose.pose(.instant(instant, slots: [.message: "Coucou"], live: nil), on: vm))
         XCTAssertNotNil(vm.loadedImages[id])
         XCTAssertEqual(stickers(vm).first { $0.id == id }?.provider, SceneStickerPose.meeProvider)
     }

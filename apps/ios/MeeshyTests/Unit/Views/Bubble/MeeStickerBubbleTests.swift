@@ -68,7 +68,7 @@ final class MeeStickerBubbleTests: XCTestCase {
         XCTAssertEqual(MessageStickerFavorite.entry(for: sticker.messageSticker), .mee(sticker))
     }
 
-    // MARK: Les stickers vivants (#23432)
+    // MARK: Les dessins d'Instants, et le direct (#23432)
 
     func test_renderSource_knownVivant_redrawsIt() {
         for vivant in StickerVivant.allCases {
@@ -79,7 +79,7 @@ final class MeeStickerBubbleTests: XCTestCase {
 
     func test_renderSource_liveClockWithItsTimeZone_stillRedrawsIt() {
         let sticker = makeSticker(templateId: StickerVivant.horloge.templateId,
-                                  slots: ["lieu": "Paris", StickerVivant.timeZoneSlot: "Europe/Paris"])
+                                  slots: ["lieu": "Paris", StickerLive.slot: "heure", StickerLive.timeZoneSlot: "Europe/Paris"])
         XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in true }, .vivant(id: "horloge"))
     }
 
@@ -89,9 +89,30 @@ final class MeeStickerBubbleTests: XCTestCase {
     }
 
     func test_sentVivant_carriesItsTemplateAndWhatItWrites() throws {
-        let slots = StickerVivant.horloge.slots(shown: [.lieu: "Brest", .texte: "Debout"], timeZoneID: "Europe/Paris")
+        let slots = StickerVivant.horloge.slots(shown: [.heure: "07:00", .lieu: "Brest", .texte: "Debout"],
+                                                live: true, timeZoneID: "Europe/Paris")
         let pending = try XCTUnwrap(ConversationStickerPayload.vivant(.horloge, slots: slots))
         XCTAssertEqual(pending.sticker?.templateId, "vivant.horloge")
-        XCTAssertEqual(pending.sticker?.slots, ["lieu": "Brest", "texte": "Debout", StickerVivant.timeZoneSlot: "Europe/Paris"])
+        XCTAssertEqual(pending.sticker?.slots, ["heure": "07:00", "lieu": "Brest", "texte": "Debout",
+                                                StickerLive.slot: "heure", StickerLive.timeZoneSlot: "Europe/Paris"])
+    }
+
+    func test_meeInstantSticker_live_carriesTheMarkerAndTheTypedHour() throws {
+        let moment = try XCTUnwrap(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
+        let live = StickerLive(datum: .heure, timeZoneID: "Asia/Tokyo")
+        let sticker = moment.messageSticker(slots: [.time: "18:42"], live: live)
+        XCTAssertEqual(sticker.slots[MeeSlot.time.rawValue], "18:42")
+        XCTAssertEqual(sticker.slots[StickerLive.slot], "heure")
+        XCTAssertEqual(sticker.slots[StickerLive.timeZoneSlot], "Asia/Tokyo")
+        XCTAssertEqual(StickerLive.of(sticker.slots), live)
+        XCTAssertEqual(MeeSlot.slots(of: sticker.slots), [.time: "18:42"], "un lecteur qui ne connaît pas le direct garde l'heure saisie")
+    }
+
+    func test_meeInstantSticker_still_carriesNoMarker() throws {
+        let moment = try XCTUnwrap(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
+        XCTAssertNil(moment.messageSticker(slots: [.time: "18:42"]).slots[StickerLive.slot])
+        let message = try XCTUnwrap(MeeInstantCatalog.all.first { !$0.slots.contains(.time) })
+        XCTAssertNil(message.messageSticker(slots: [:], live: StickerLive(datum: .heure)).slots[StickerLive.slot],
+                     "un Instant qui n'écrit pas l'heure ne peut pas partir en direct")
     }
 }

@@ -1,20 +1,22 @@
 import SwiftUI
 import MeeshySDK
 
-// MARK: - Une case de sticker vivant dans le sélecteur (#23432)
+// MARK: - Une case de dessin d'Instant dans le sélecteur (#23432)
 
 /// **Le dessin écrit ce que la bande des Instants porte**, et ce qui part est
 /// ce que la case montre : la saisie, ce que l'appareil sait, et une valeur
-/// d'exemple pour le reste. Une horloge part avec le fuseau de l'auteur : chez
-/// le lecteur, elle donne l'heure qu'il est chez l'auteur.
+/// d'exemple pour le reste. Sous la puce Vivant (`live`), la même case part EN
+/// DIRECT, avec le fuseau de l'auteur : chez le lecteur, l'heure avance, celle
+/// qu'il est chez l'auteur.
 struct StickerVivantCell: View {
     let vivant: StickerVivant
     let values: [StickerInstantData: String]
     let side: CGFloat
+    let live: Bool
     @Environment(\.stickerVivantPick) private var pick
 
     var body: some View {
-        let slots = vivant.slots(shown: vivant.shown(over: values),
+        let slots = vivant.slots(shown: vivant.shown(over: values), live: live,
                                  timeZoneID: TimeZone.current.identifier)
         Button {
             HapticFeedback.medium()
@@ -24,6 +26,6 @@ struct StickerVivantCell: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(StickerAccessibilityID.vivant(vivant.id))
+        .accessibilityIdentifier(StickerAccessibilityID.vivant(live ? "live.\(vivant.id)" : vivant.id))
     }
 }

@@ -1,21 +1,18 @@
 import Foundation
 
-// MARK: - Les stickers vivants (#23432)
+// MARK: - Les dessins d'Instants (#23432)
 //
-// Miroir de `STICKER_VIVANTS`, `stickerVivantOf`, `stickerVivantWritten`,
-// `stickerVivantSlots`, `stickerVivantClock` et `stickerVivantHands`
-// (`packages/shared/types/sticker-vivant.ts`), gardé par
+// Miroir de `STICKER_VIVANTS`, `stickerVivantOf`, `stickerVivantLivable`,
+// `stickerVivantSlots`, `stickerLiveSlots`, `stickerLiveOf`, `stickerVivantClock`
+// et `stickerVivantHands` (`packages/shared/types/sticker-vivant.ts`), gardé par
 // `packages/shared/__tests__/sticker-vivant.test.ts`.
 
-/// **Un sticker vivant** : techniquement un sticker Instant — il écrit ses
-/// données dans son DESSIN, au plus `StickerInstantOffer.maxData` —, mais pour
-/// l'auteur une FAMILLE à côté des Instants, sous sa propre puce. Des dessins
-/// faits pour leur donnée : l'heure tient les aiguilles, le lieu est écrit sur
-/// l'épingle, la batterie remplit la pile.
+/// **Un dessin d'Instant** : il écrit ses données dans son DESSIN, au plus
+/// `StickerInstantOffer.maxData` — l'heure tient les aiguilles, le lieu est
+/// écrit sur l'épingle, la batterie remplit la pile.
 ///
-/// Ce qui en fait VIVRE certains : une donnée (`live`) mise à jour par
-/// ÉVÉNEMENT tant que le sticker est à l'écran — l'heure des quatre horloges,
-/// au fuseau de l'expéditeur. La donnée vivante ne voyage pas : le lecteur la LIT.
+/// Un dessin qui porte l'heure PEUT vivre (`livable`) : c'est l'EXPÉDITEUR qui
+/// décide, à l'envoi, s'il part figé ou en direct (`StickerLive`).
 public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendable {
     case horloge
     case flip
@@ -31,72 +28,68 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
     case bulle
 
     public static let prefix = "vivant."
-    /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'une heure vivante.
-    public static let timeZoneSlot = "fuseau"
     /// La plus longue valeur qu'un emplacement accepte ; au-delà, le dessin coupe.
     public static let maxLength = 40
 
     struct Spec: Sendable {
         let tab: StickerInstantTab
         let data: [StickerInstantData]
-        let live: StickerInstantData?
         let emoji: String
     }
 
     private var spec: Spec {
         switch self {
-        case .horloge: Spec(tab: .heure, data: [.heure, .lieu, .texte], live: .heure, emoji: "🕰️")
-        case .flip: Spec(tab: .heure, data: [.heure, .lieu, .texte], live: .heure, emoji: "⏰")
-        case .reveil: Spec(tab: .heure, data: [.heure, .texte, .lieu], live: .heure, emoji: "⏰")
-        case .neon: Spec(tab: .heure, data: [.heure, .texte], live: .heure, emoji: "🌃")
-        case .calendrier: Spec(tab: .date, data: [.date, .heure, .texte], live: nil, emoji: "📅")
-        case .billet: Spec(tab: .date, data: [.texte, .date, .heure], live: nil, emoji: "🎟️")
-        case .epingle: Spec(tab: .lieu, data: [.lieu, .date, .texte], live: nil, emoji: "📍")
-        case .polaroid: Spec(tab: .lieu, data: [.lieu, .texte, .date], live: nil, emoji: "📸")
-        case .meteo: Spec(tab: .meteo, data: [.meteo, .temperature, .lieu], live: nil, emoji: "🌤️")
-        case .pile: Spec(tab: .niveau, data: [.batterie, .appareil, .texte], live: nil, emoji: "🔋")
-        case .route: Spec(tab: .distance, data: [.distance, .lieu, .texte], live: nil, emoji: "🛣️")
-        case .bulle: Spec(tab: .texte, data: [.texte, .heure, .lieu], live: nil, emoji: "💬")
+        case .horloge: Spec(tab: .heure, data: [.heure, .lieu, .texte], emoji: "🕰️")
+        case .flip: Spec(tab: .heure, data: [.heure, .lieu, .texte], emoji: "⏰")
+        case .reveil: Spec(tab: .heure, data: [.heure, .texte, .lieu], emoji: "⏰")
+        case .neon: Spec(tab: .heure, data: [.heure, .texte], emoji: "🌃")
+        case .calendrier: Spec(tab: .date, data: [.date, .heure, .texte], emoji: "📅")
+        case .billet: Spec(tab: .date, data: [.texte, .date, .heure], emoji: "🎟️")
+        case .epingle: Spec(tab: .lieu, data: [.lieu, .date, .texte], emoji: "📍")
+        case .polaroid: Spec(tab: .lieu, data: [.lieu, .texte, .date], emoji: "📸")
+        case .meteo: Spec(tab: .meteo, data: [.meteo, .temperature, .lieu], emoji: "🌤️")
+        case .pile: Spec(tab: .niveau, data: [.batterie, .appareil, .texte], emoji: "🔋")
+        case .route: Spec(tab: .distance, data: [.distance, .lieu, .texte], emoji: "🛣️")
+        case .bulle: Spec(tab: .texte, data: [.texte, .heure, .lieu], emoji: "💬")
         }
     }
 
     public var id: String { rawValue }
     public var tab: StickerInstantTab { spec.tab }
-    /// TOUTES ses données, dans l'ordre du dessin, la vivante comprise.
+    /// Ses données, dans l'ordre du dessin.
     public var data: [StickerInstantData] { spec.data }
-    /// La donnée qu'un événement met à jour tant que le sticker est visible ; `nil` : le dessin est figé à l'envoi.
-    public var live: StickerInstantData? { spec.live }
-    /// Les données que l'auteur SAISIT : toutes, sauf la vivante, qu'aucune saisie ne fige.
-    public var written: [StickerInstantData] { data.filter { $0 != live } }
+    /// La donnée de ce dessin qui PEUT vivre ; `nil` : il part toujours figé.
+    public var livable: StickerInstantData? { data.first { StickerLive.data.contains($0) } }
     /// Le repli d'un lecteur qui ne dessine pas ce sticker.
     public var emoji: String { spec.emoji }
     public var templateId: String { Self.prefix + rawValue }
 
-    /// Ce que la vue des Instants range : l'onglet, et les champs que la bande montre — jamais la donnée vivante.
+    /// Ce que la vue des Instants range : l'onglet, et les champs que la bande montre.
     public var instantOffer: StickerInstantOffer {
-        StickerInstantOffer(tab: tab, fields: written)
+        StickerInstantOffer(tab: tab, fields: data)
     }
 
-    /// Le sticker vivant qu'un `templateId` reçu désigne ; `nil` pour tout autre sticker.
+    /// Le dessin qu'un `templateId` reçu désigne ; `nil` pour tout autre sticker.
     public static func of(templateId: String?) -> StickerVivant? {
         guard let templateId, templateId.hasPrefix(prefix) else { return nil }
         return StickerVivant(rawValue: String(templateId.dropFirst(prefix.count)))
     }
 
-    /// **Ce qui PART au fil** : la valeur MONTRÉE de chaque donnée saisie, coupée
-    /// à `maxLength`, et, pour une heure vivante, le fuseau de l'expéditeur. Une
-    /// donnée vide ne part pas ; la donnée vivante non plus.
-    public func slots(shown: [StickerInstantData: String], timeZoneID: String? = nil) -> [String: String] {
-        let typed: [(String, String)] = written.compactMap { datum in
+    /// **Ce qui PART au fil** : la valeur MONTRÉE de chaque donnée, coupée à
+    /// `maxLength` — l'heure comprise, que garde un lecteur qui ne fait pas
+    /// vivre —, et, si l'expéditeur l'envoie EN DIRECT (`live`) et que le dessin
+    /// a une donnée qui vit, le marqueur et le fuseau. Une donnée vide ne part pas.
+    public func slots(shown: [StickerInstantData: String], live: Bool = false,
+                      timeZoneID: String? = nil) -> [String: String] {
+        let typed: [(String, String)] = data.compactMap { datum in
             let value = Self.clipped(shown[datum] ?? "")
             return value.isEmpty ? nil : (datum.rawValue, value)
         }
-        let zone = timeZoneID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let context: [(String, String)] = live == .heure && !zone.isEmpty ? [(Self.timeZoneSlot, zone)] : []
-        return Dictionary(typed + context, uniquingKeysWith: { first, _ in first })
+        let direct = live ? livable.map { StickerLive.slots($0, timeZoneID: timeZoneID) } ?? [:] : [:]
+        return Dictionary(typed, uniquingKeysWith: { first, _ in first }).merging(direct) { _, live in live }
     }
 
-    /// Un sticker de message qui désigne ce sticker et porte ce qu'il écrit.
+    /// Un sticker de message qui désigne ce dessin et porte ce qu'il écrit.
     public func messageSticker(slots: [String: String]) -> MessageSticker {
         MessageSticker(templateId: templateId, slots: slots, emoji: emoji)
     }
@@ -115,9 +108,52 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
     }
 }
 
-// MARK: - L'heure vivante
+// MARK: - Le direct : un choix de l'expéditeur, pour tout Instant
 
-/// **L'heure qu'une horloge vivante montre** — une fonction PURE de l'instant
+/// **Un Instant parti EN DIRECT** — dessin ou Instant de Mee. L'expéditeur le
+/// décide à l'envoi ; ses emplacements portent alors `vivant` (la DONNÉE qui
+/// vit, le même nom pour toutes les familles) et `fuseau`, et le lecteur
+/// rafraîchit la donnée tant que le sticker est à l'écran. La valeur saisie
+/// part aussi : c'est ce que garde un lecteur qui ne sait pas faire vivre.
+public struct StickerLive: Equatable, Sendable {
+    /// L'emplacement qui dit qu'un Instant est parti en direct, et quelle donnée vit.
+    public static let slot = "vivant"
+    /// Les données qu'un événement sait mettre à jour chez le lecteur.
+    public static let data: [StickerInstantData] = [.heure]
+    /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'une heure en direct.
+    public static let timeZoneSlot = "fuseau"
+
+    /// La donnée que le lecteur rafraîchit.
+    public let datum: StickerInstantData
+    /// Le fuseau de l'expéditeur ; `nil`, le lecteur lit le sien.
+    public let timeZoneID: String?
+
+    public init(datum: StickerInstantData, timeZoneID: String? = nil) {
+        self.datum = datum
+        self.timeZoneID = timeZoneID
+    }
+
+    /// Ce qu'un Instant envoyé en direct ajoute à ses emplacements ; rien pour une donnée qui ne vit pas.
+    public static func slots(_ datum: StickerInstantData, timeZoneID: String?) -> [String: String] {
+        guard data.contains(datum) else { return [:] }
+        let zone = timeZoneID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return datum == .heure && !zone.isEmpty
+            ? [slot: datum.rawValue, timeZoneSlot: zone]
+            : [slot: datum.rawValue]
+    }
+
+    /// Le direct qu'un sticker reçu porte ; `nil` : il est figé, ou sa donnée vivante est inconnue de ce lecteur.
+    public static func of(_ slots: [String: String]) -> StickerLive? {
+        let marker = slots[slot]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let datum = data.first(where: { $0.rawValue == marker }) else { return nil }
+        let zone = slots[timeZoneSlot]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return StickerLive(datum: datum, timeZoneID: zone.isEmpty ? nil : zone)
+    }
+}
+
+// MARK: - L'heure en direct
+
+/// **L'heure qu'une horloge montre** — une fonction PURE de l'instant
 /// et du fuseau : aucune ne lit l'horloge, l'événement la lui passe.
 public enum StickerVivantClock {
 
@@ -150,6 +186,23 @@ public enum StickerVivantClock {
         calendar.timeZone = timeZone(timeZoneID) ?? .current
         let parts = calendar.dateComponents([.hour, .minute, .second], from: instant)
         return Reading(hour: (parts.hour ?? 0) % 24, minute: parts.minute ?? 0, second: parts.second ?? 0)
+    }
+
+    /// **L'heure qu'une saisie écrit** — « 18:42 », « 18h42 », « 6:42 PM », en
+    /// chiffres de n'importe quelle écriture — pour un cadran FIGÉ ; `nil` si
+    /// elle n'en écrit pas. `pm` (le symbole de l'après-midi du lecteur) fait
+    /// passer une heure du matin à l'après-midi ; `am` ramène 12 à minuit.
+    public static func reading(parsing text: String, am: String = "AM", pm: String = "PM") -> Reading? {
+        let groups = text.split(whereSeparator: { $0.wholeNumberValue == nil })
+            .map { group in group.prefix(3).reduce(0) { value, digit in value * 10 + (digit.wholeNumberValue ?? 0) } }
+        guard let hour = groups.first, (0...23).contains(hour) else { return nil }
+        let minute = groups.count > 1 ? groups[1] : 0
+        guard (0...59).contains(minute) else { return nil }
+        let lowered = text.lowercased()
+        let marks = { (symbols: [String]) in symbols.contains { !$0.isEmpty && lowered.contains($0.lowercased()) } }
+        let afternoon = marks([pm, "pm"]) && hour < 12
+        let midnight = !afternoon && marks([am, "am"]) && hour == 12
+        return Reading(hour: afternoon ? hour + 12 : midnight ? 0 : hour, minute: minute, second: 0)
     }
 
     /// L'aiguille des heures avance avec les minutes, celle des minutes avec les secondes.

@@ -89,6 +89,7 @@ extension StickerShelfItem {
         switch self {
         case .meeInstant(let instant): instant.instantOffer
         case .vivant(let vivant): vivant.instantOffer
+        case .live(let item): item.instantOffer
         case .catalogue(let entry): entry.instantOffer
         case .mee, .pack, .library: nil
         }

@@ -23,7 +23,7 @@ enum ConversationStickerPayload {
         case .locationTemplate(let lieu, let gabarit):
             return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return Self.mee(mee)
-        case .instant(let instant, let slots): return Self.instant(instant, slots: slots)
+        case .instant(let instant, let slots, let live): return Self.instant(instant, slots: slots, live: live)
         case .vivant(let vivant, let slots): return Self.vivant(vivant, slots: slots)
         case .packItem(let pack, let item):
             guard let loaded = await StickerPackItemImages.load(item) else {
@@ -78,14 +78,15 @@ enum ConversationStickerPayload {
         return PendingSticker(image: image, sticker: mee.messageSticker)
     }
 
-    /// Un Instant (#9069) : la première image du film avec le texte saisi.
-    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String]) -> PendingSticker? {
+    /// Un Instant (#9069) : la première image du film avec le texte saisi. En direct (#23432), le sticker emporte
+    /// en plus le marqueur et le fuseau de l'auteur : chez le lecteur, son heure avance.
+    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String], live: StickerLive? = nil) -> PendingSticker? {
         guard let image = instant.stillImage(slots: slots) else { return Self.emoji(instant.emoji) }
-        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots))
+        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots, live: live))
     }
 
-    /// Un sticker vivant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — une horloge y bat à l'heure
-    /// de l'auteur —, et le dessin tel qu'il est à l'envoi pour les lecteurs qui ne le redessinent pas encore.
+    /// Un dessin d'Instant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — envoyé en direct, son heure
+    /// y avance à celle de l'auteur —, et le dessin tel qu'il est à l'envoi pour les lecteurs qui ne le redessinent pas encore.
     static func vivant(_ vivant: StickerVivant, slots: [String: String]) -> PendingSticker? {
         guard let image = vivant.stillImage(slots: slots) else { return Self.emoji(vivant.emoji) }
         return PendingSticker(image: image, sticker: vivant.messageSticker(slots: slots))

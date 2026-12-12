@@ -42,11 +42,15 @@ extension StickerPickerView {
         case .mee(let sticker):
             meeCell(sticker)
         case .meeInstant(let instant):
-            if let meeInstantPick {
-                instantCell(instant, typed: meeInstantTypedSlots, pick: meeInstantPick)
-            }
+            MeeInstantCell(instant: instant, typed: meeInstantTypedSlots, side: grid.cellSide, pixelCap: grid.stillPixelCap, live: false)
         case .vivant(let vivant):
-            StickerVivantCell(vivant: vivant, values: instantValues.filled, side: grid.cellSide)
+            StickerVivantCell(vivant: vivant, values: instantValues.filled, side: grid.cellSide, live: false)
+        case .live(.meeInstant(let instant)):
+            MeeInstantCell(instant: instant, typed: meeInstantTypedSlots, side: grid.cellSide, pixelCap: grid.stillPixelCap, live: true)
+        case .live(.vivant(let vivant)):
+            StickerVivantCell(vivant: vivant, values: instantValues.filled, side: grid.cellSide, live: true)
+        case .live:
+            EmptyView()
         case .catalogue(let entry):
             catalogueShelf?.cell(entry, grid.cellSide)
         case .pack(let slug, let packItem):
@@ -134,7 +138,7 @@ extension StickerPickerView {
         instantValues.meeSlots
     }
 
-    /// La vue des Instants, ou celle des stickers vivants (#23432), rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
+    /// La vue des Instants, ou celle des Instants en direct (#23432), rangée par donnée (#23220) : l'onglet vient de la rangée du panneau, ou de la sienne.
     func instantsPage(_ chip: StickerFlatChip) -> some View {
         let page = StickerInstantsListing(items: StickerShelfItem.shown(by: chip, in: shelfItems), families: StickerFlatChip.families(of: chip, offered: offeredTabs), chosen: flatHost?.instantTab ?? instantTab)
         return StickerInstantsPage(page: page, drawsTabRow: flatHost?.instantTab == nil, onTab: { instantTab = $0 }, band: instantFieldsBand(page.fields)) { itemRows(page.items); familySections(page.families) }
