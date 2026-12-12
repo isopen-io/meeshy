@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -154,6 +155,7 @@ fun CommunityDetailScreen(
                 onLeave = { confirmLeave = true },
                 onAddChannel = { showAddChannel = true },
                 onReport = { showReport = true },
+                onLoadMoreChannels = viewModel::loadMoreChannels,
                 snackbar = snackbar,
             )
             state.showError -> state.failure?.let { failure ->
@@ -220,6 +222,7 @@ private fun LoadedDetail(
     onLeave: () -> Unit,
     onAddChannel: () -> Unit,
     onReport: () -> Unit,
+    onLoadMoreChannels: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
     val accentHex = state.headerAccentHex ?: DynamicColorGenerator.colorForName(community.name)
@@ -242,7 +245,7 @@ private fun LoadedDetail(
         }
         item(key = "tabs", contentType = "tabs") { TabPicker(state.tab, onTab) }
         when (state.tab) {
-            CommunityDetailTab.CHANNELS -> channelsSection(state, access, onAddChannel, navigation.onOpenChannel)
+            CommunityDetailTab.CHANNELS -> channelsSection(state, access, onAddChannel, navigation.onOpenChannel, onLoadMoreChannels)
             CommunityDetailTab.FEED -> if (posts != null) posts() else item(key = "feed", contentType = "feed") {
                 MeeshyEmptyState(
                     icon = MeeshyIcons.PhotoLibrary,
@@ -625,6 +628,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelsSection(
     access: CommunityAccess,
     onAddChannel: () -> Unit,
     onOpenChannel: (String) -> Unit,
+    onLoadMoreChannels: () -> Unit,
 ) {
     if (state.channels.isEmpty()) {
         item(key = "channels-empty", contentType = "empty") {
@@ -642,6 +646,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelsSection(
     }
     items(state.channels, key = { "channel-${it.id}" }, contentType = { "channel" }) { channel ->
         ChannelRow(channel, onClick = { onOpenChannel(channel.id) }, modifier = Modifier.animateItem())
+    }
+    if (state.hasMoreChannels) {
+        item(key = "channels-more", contentType = "more") {
+            LaunchedEffect(state.channels.size) { onLoadMoreChannels() }
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MeeshyTheme.tokens.textSecondary)
+            }
+        }
     }
 }
 
