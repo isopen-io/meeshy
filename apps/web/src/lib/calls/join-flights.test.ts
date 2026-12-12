@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CALL_JOIN_REFUSALS_BY_PROOF } from '@meeshy/shared/types/call-join-refusal';
+import { CALL_JOIN_REFUSAL_BY_CODE, type CallJoinRefusalProof } from '@meeshy/shared/types/call-join-refusal';
 
 import { createJoinFlights } from './join-flights';
+
+/** Les codes d'une classe, DÉRIVÉS de la table partagée — jamais recopiés ici. */
+const codesDe = (proof: CallJoinRefusalProof): ReadonlyArray<string> =>
+  Object.entries(CALL_JOIN_REFUSAL_BY_CODE).filter(([, classe]) => classe === proof).map(([code]) => code);
 
 const JOINED = { ok: true } as const;
 const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
@@ -313,7 +317,7 @@ describe('élargir le jeu de preuve rouvre le fantôme — le sens dangereux est
 
   test('le jeu de preuve compte EXACTEMENT six codes — en ajouter un se décide, ne se glisse pas', () => {
     expect(
-      [...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne']].sort()
+      [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne')].sort()
     ).toEqual(['CALL_ENDED', 'CALL_NOT_ACTIVE', 'CALL_NOT_FOUND', 'CALL_STATE_CONFLICT', 'MAX_PARTICIPANTS_REACHED', 'NOT_A_PARTICIPANT']);
   });
 });
@@ -333,7 +337,7 @@ describe('le départ dû d’une jointure COURANTE refusée', () => {
       expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'current', depart: 'call:end' });
     });
 
-  for (const code of [...CALL_JOIN_REFUSALS_BY_PROOF['rien-a-quitter'], ...CALL_JOIN_REFUSALS_BY_PROOF['aucune-ligne'], ...CALL_JOIN_REFUSALS_BY_PROOF['refus-d-entree']])
+  for (const code of [...codesDe('rien-a-quitter'), ...codesDe('aucune-ligne'), ...codesDe('refus-d-entree')])
     test(`« ${code} » prouve qu'aucune ligne n'a été laissée : aucun départ`, () => {
       const flights = createJoinFlights();
       const ticket = flights.begin('call-7', 'ferme-l-appel');
