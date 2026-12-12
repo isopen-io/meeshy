@@ -131,6 +131,8 @@ vert par omission d'un côté.
 
 ## Ce que la suite a dit
 
+**Suivi ouvert : #23497** (les 47 fuites restantes).
+
 À COMPLÉTER — la mesure qui compte n'est pas celle du cliquet mais celle de ses 36
 réparations : rendre un singleton RETIRE une valeur à un voisin qui en dépendait. C'est la
 leçon du cycle 255, et elle se mesure sur la suite entière, pas sur les fichiers touchés.

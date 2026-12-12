@@ -448,7 +448,11 @@ const REMEDE = [
  * LE CLIQUET. Les manquements encore tolérés, par fichier, mesurés sur la tête
  * de `dev` du 2026-12-12 : **47 dans 41 fichiers**, après que les trois cibles de `ZERO_ABSOLU`
  * (`sessionStore`, `documentElement.lang`, `documentElement.dir`) ont été portées
- * à zéro par les 36 fichiers que ce lot a équipés d'un helper d'isolation. Cette table ne fait que DÉCROÎTRE —
+ * à zéro par les 36 fichiers que ce lot a équipés d'un helper d'isolation. Le
+ * solde de cette table est **#23497** — quatre de ces magasins portent de
+ * l'état de messagerie temps réel (`typingStore`, `outboxStore`,
+ * `conversationStore`, `reactionStore`), la famille même dont la fuite a coûté
+ * 1 367 rouges en cascade pour `presenceStore` (#21424). Cette table ne fait que DÉCROÎTRE —
  * un fichier qui en répare descend son nombre ou quitte la liste, et le cliquet
  * refuse les deux sens de l'écart, pour que la réparation d'un fichier ne puisse
  * jamais couvrir le manquement neuf d'un autre.
