@@ -1,3 +1,4 @@
+import { relationLevelIfAtLeast } from '@meeshy/shared/types/relation';
 import { useQuery } from '@tanstack/react-query';
 import { memo, useRef, useState } from 'react';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
@@ -8,7 +9,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { PersonSummary } from '@/lib/api/friend-requests';
-import { relationLinksQueryOptions, type RelationDeps } from '@/lib/api/relations';
+import { relationLinksQueryOptions, relationRaiseGateQueryOptions, type RelationDeps } from '@/lib/api/relations';
 import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
 import { translateCircles, type CirclesCatalogKey } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -26,7 +27,9 @@ import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-
  * choisit une vidéo ou un audio de NOTRE conversation directe, un toucher invite.
  *
  * - **Présent dès Proche** : le niveau vient du MÊME cache que la ligne du cercle
- *   (`GET /relations`). Sous Proche, rien. Le serveur rejuge à chaque invitation ;
+ *   (`GET /relations`), complété par la porte du lien (`GET /relations/:userId`,
+ *   `accessLevel`) : entre deux comptes de l'équipe, Sang sans lien (#16623, #18817),
+ *   comme le serveur l'accepte. Sous Proche, rien. Le serveur rejuge à chaque invitation ;
  *   un `TOGETHER_NOT_ALLOWED` se dit d'une phrase neutre, jamais par sa raison.
  * - **Les médias** sont ceux de la galerie de la conversation, servie par la passerelle
  *   au seul membre, les plus récents d'abord.
@@ -34,7 +37,6 @@ import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS, INK, INK_2 } from './user-profile-
  *   envoyer un, jamais une liste vide.
  */
 
-const LEVELS_WITH_TOGETHER: ReadonlySet<string> = new Set(['CLOSE', 'BLOOD']);
 const SHOWN = 6;
 
 const OUTCOME_NOTICE = {
@@ -170,7 +172,7 @@ async function loadDirectPieces(deps: ConversationsDeps, conversationId: string)
   const listed = async (type: 'video' | 'audio'): Promise<readonly ListedAttachment[]> => {
     const result = await deps.transport.request<{ readonly attachments?: readonly unknown[] }>({
       method: 'GET',
-      path: `${conversationsEndpoints.byConversationIdAttachments(conversationId)}?type=${type}&limit=${SHOWN}`,
+      path: `${conversationsEndpoints.byConversationIdAttachments(conversationId)}?type=${type}&limit=${SHOWN}&together=true`,
     });
     return result.ok ? (result.data?.attachments ?? []).filter(isListed) : [];
   };
@@ -210,8 +212,9 @@ export function ProfileTogetherRow({
 }) {
   const ready = useCirclesCatalog(language);
   const links = useQuery(relationLinksQueryOptions(relationDeps), appQueryClient);
-  const level = links.data?.find((candidate) => candidate.userId === person.id)?.effectiveLevel ?? null;
-  const allowed = level !== null && LEVELS_WITH_TOGETHER.has(level);
+  const linked = relationLevelIfAtLeast(links.data?.find((candidate) => candidate.userId === person.id)?.effectiveLevel, 'CLOSE') !== null;
+  const gate = useQuery({ ...relationRaiseGateQueryOptions(relationDeps, person.id), enabled: links.isSuccess && !linked }, appQueryClient);
+  const allowed = linked || relationLevelIfAtLeast(gate.data?.accessLevel, 'CLOSE') !== null;
   const conversationId = allowed ? cachedDirectWith(appQueryClient, person.id) : undefined;
   const { pieces, loading } = useDirectPieces(deps, conversationId);
   const client = useTogetherClient({ watch, store, listen: false });

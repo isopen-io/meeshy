@@ -3266,6 +3266,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `tsc-never-loaded-tests-ratchet` rend 78 pour 76, identique sur `dev` (b6f24344a) : rouge étranger.
 - Prochain lot : #23368, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
 
+## 2026-12-11 — réveil de 13 h 04 UTC : « Regarder ensemble » entre comptes de l'équipe, et seuls les médias qui se lisent ensemble sont proposés (#18817)
+
+- Reprise : le run du 2026-12-08 a été coupé par une erreur d'API avant d'écrire quoi que ce soit. Cinq PR de la
+  routine étaient ouvertes depuis moins d'une heure par d'autres réveils (#23348 et #23350 portent toutes deux #14469,
+  #23354, #23360, #23371) : chacune est menée par sa session, aucune reprise. Lot pris : #18817 (`lot-libre.mjs` : LIBRE).
+- Passerelle : `GET /conversations/:id/attachments?together=true` applique en base la loi de `togetherGate` (pièce ou
+  message à vue unique, message éphémère) par `togetherPlayableAttachmentWhere`, posé au niveau de la pièce par
+  l'option `attachmentFilter` de `getConversationAttachments` (les invariants du porteur restent intouchables). Sans le
+  paramètre, rien ne change ; un ancien serveur l'ignore et la porte d'invitation refuse comme avant.
+- Web : la ligne lit `accessLevel` (`GET /relations/:userId`) quand le lien n'est pas Proche — deux comptes de l'équipe
+  se voient proposer l'écoute comme la passerelle l'accepte. Web et SDK iOS demandent `?together=true`.
+- Laissé à #23374 (iso iOS, avec #18816) : retirer l'état vide de la fiche et lancer depuis le média.
+- Témoins : passerelle `conversation-attachments-together.test.ts` (6) ; web `user-profile-together.test.tsx` (11) ;
+  SDK `TogetherTests.directPiecesAsksOnlyWhatPlaysTogether`.
+- 2026-12-12, réveil de 07 h 13 UTC : PR #23375 reprise (inactive depuis 04 h 40). `dev` fusionnée sans conflit
+  (tête 73a62c255) : le budget de `contentCaptureNotices.test.ts` et la langue laissée par un voisin, deux rouges venus
+  d'autres lots, y sont corrigés. Gates sur l'arbre fusionné : passerelle `together|attachments` 148/152 suites (les 4
+  rouges sont les binaires HEIC/AVIF/`jpegtran` absents du conteneur), `tsc` passerelle et web, web `together` 11/11.
+
 ## 2026-12-11 — réveil de 17 h 13 UTC : un Bring qui sonne pendant un déploiement s'arrête toujours (#23414)
 
 - Reprise : la PR #23348 (#14469) a été retravaillée pour solder ses relectures (phase disputée par un nouveau

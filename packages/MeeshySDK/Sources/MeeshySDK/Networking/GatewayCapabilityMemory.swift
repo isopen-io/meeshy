@@ -8,8 +8,8 @@ public enum GatewayCapability: String, CaseIterable, Codable, Sendable {
     case kernel
 
     private static let prefixes: [(prefix: String, capability: GatewayCapability)] = [
-        ("/api/v1/me/media-library", .mediaLibrary),
-        ("/api/v1/me/kernel", .kernel),
+        (MeEndpoint.mediaLibrary.path, .mediaLibrary),
+        (MeEndpoint.kernel.path, .kernel),
     ]
 
     public static func of(path: String) -> GatewayCapability? {
