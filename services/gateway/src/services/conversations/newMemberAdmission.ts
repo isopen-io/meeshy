@@ -84,7 +84,14 @@ export type ReturningConversation = {
   readonly type: string | null | undefined;
   readonly encryptionMode: string | null | undefined;
   readonly encryptionEnabledAt: Date | null | undefined;
-  /** Obsolète (#14643) : le fil ne compte plus pour la paire (#23563). Requis : une porte ne peut pas oublier de le lire. */
+};
+
+/**
+ * Ce qu'une porte de retour lit de la conversation : le régime, plus son
+ * obsolescence (#14643) — un fil obsolète ne compte plus pour la paire (#23563).
+ * Requis : une porte ne peut pas oublier de le lire.
+ */
+export type ReturningConversationRow = ReturningConversation & {
   readonly deletedAt: Date | null | undefined;
 };
 
@@ -142,7 +149,7 @@ export async function returningMemberRefusalFor(
   prisma: Pick<PrismaClient, 'participant' | 'conversation'>,
   params: {
     readonly conversationId: string;
-    readonly conversation: ReturningConversation | null | undefined;
+    readonly conversation: ReturningConversationRow | null | undefined;
     readonly returningUserId: string | null | undefined;
     readonly leftAt: Date | null | undefined;
   },

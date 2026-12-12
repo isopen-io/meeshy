@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { DIRECT_PAIR_ERROR_CODES, E2EE_ERROR_CODES } from '@meeshy/shared/types/e2ee-directory';
-import { returningMemberRefusalFor, type ReturningConversation } from '../newMemberAdmission';
+import { returningMemberRefusalFor, type ReturningConversationRow } from '../newMemberAdmission';
 import { SERVER_BLIND_REGIME_FILTER, SERVER_READABLE_REGIME_FILTER } from '../encryptionRegime';
 import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 
@@ -47,14 +47,14 @@ function world(params: {
   return { prisma: prisma as never, conversationWheres };
 }
 
-const readable = (overrides: Partial<ReturningConversation> = {}): ReturningConversation => ({
+const readable = (overrides: Partial<ReturningConversationRow> = {}): ReturningConversationRow => ({
   type: 'direct', encryptionMode: null, encryptionEnabledAt: null, deletedAt: null, ...overrides,
 });
-const blind = (overrides: Partial<ReturningConversation> = {}): ReturningConversation => ({
+const blind = (overrides: Partial<ReturningConversationRow> = {}): ReturningConversationRow => ({
   type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ENABLED, deletedAt: null, ...overrides,
 });
 
-const returnOfB = (conversation: ReturningConversation) => ({ conversationId: C1, conversation, returningUserId: B, leftAt: AFTER });
+const returnOfB = (conversation: ReturningConversationRow) => ({ conversationId: C1, conversation, returningUserId: B, leftAt: AFTER });
 
 describe('#23563 — revenir dans un tête-à-tête LISIBLE garde la règle « une paire, un fil lisible »', () => {
   it.each([[null], ['server'], ['hybrid']])(
