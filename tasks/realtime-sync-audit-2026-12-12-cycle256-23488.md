@@ -129,10 +129,54 @@ Le méta-garde mérite une mention : il a attrapé, en pleine course, le fait qu
 ci.yml ne lance un garde absent du composite ». Un garde non inscrit des deux côtés est
 vert par omission d'un côté.
 
-## Ce que la suite a dit
+## Ce que la suite a dit — la seule mesure qui comptait
 
-**Suivi ouvert : #23497** (les 47 fuites restantes).
+La mesure qui compte n'est pas celle du cliquet : c'est celle de ses **36 réparations**.
+**Rendre un singleton RETIRE une valeur à un voisin qui en dépendait**, c'est la leçon du
+cycle 255, et elle ne se mesure pas sur les fichiers touchés mais sur la suite ENTIÈRE.
 
-À COMPLÉTER — la mesure qui compte n'est pas celle du cliquet mais celle de ses 36
-réparations : rendre un singleton RETIRE une valeur à un voisin qui en dépendait. C'est la
-leçon du cycle 255, et elle se mesure sur la suite entière, pas sur les fichiers touchés.
+| passe | fichiers | témoins | verdict |
+|---|---|---|---|
+| après les 36 réparations | 3 209 | 40 538 | **40 536 pass, 2 fail** |
+| sur l'arbre final (les 2 corrigés) | — | — | *voir ci-dessous* |
+
+**Aucun voisin cassé par les 36 réparations.** Les deux rouges étaient tous les deux à
+moi, et tous les deux instructifs :
+
+1. `src/gate-ci-parity.test.ts` — « aucune étape de `ci.yml` ne lance un garde absent du
+   composite ». Le cliquet était inscrit dans `ci.yml` mais pas encore dans
+   `bun run gate`. **Un garde non inscrit des deux côtés est vert par omission d'un côté**,
+   et le dépôt a un méta-garde pour exactement ça.
+2. `attachment-blocks.test.tsx` — le helper du lot lui-même. Le fichier DÉSENREGISTRE la
+   fenêtre happy-dom dans son propre `afterAll`, donc un `document.documentElement` nu y
+   lève `ReferenceError`. Une fenêtre absente est précisément le cas où il n'y a rien à
+   rendre : l'absence est un succès, pas une erreur avalée. Et c'est la lecture sûre
+   (`globalThis.document?.documentElement`) qui a fait rougir le cliquet **contre son
+   propre helper** — en montrant qu'un alias local suffisait à sortir de sa portée.
+
+> Les deux rouges de cette suite viennent du lot, aucun des 3 209 fichiers de la suite ne
+> dépendait d'un singleton que les 36 réparations lui ont retiré. **C'était le risque
+> principal du lot, et il ne s'est pas réalisé** — mais il ne pouvait être écarté que par
+> cette mesure, jamais par le raisonnement.
+
+**Suivi ouvert : #23497** — les 47 fuites restantes, dont quatre magasins de messagerie
+temps réel (`typingStore`, `outboxStore`, `conversationStore`, `reactionStore`), la
+famille même dont la fuite a coûté 1 367 rouges en cascade pour `presenceStore` (#21424).
+
+## Le verdict de CI, et ce qu'il ne dit pas
+
+**`dev` n'a pas de verdict frais, et la PR ne peut pas en avoir.** Mesuré pendant ce
+cycle, et c'est #23473 remesuré :
+
+- les **dix** check runs de la PR #23496 sont `completed/skipped` — la CI de PR est gelée
+  par une variable de dépôt, donc **aucune condition observable** ne peut satisfaire la
+  règle de #9226 (« toute PR vers `dev` fusionne dès la CI verte ») ;
+- le dernier verdict rendu sur `dev` date de `e037746d`, à **16 commits** de sa tête, et
+  son unique rouge (`Tests · web`, `starred-messages`) est celui que le cycle 255 a
+  corrigé et fusionné dans cette même tête.
+
+La preuve de ce lot est donc locale, et c'est la même suite que celle du job `Tests · web`
+— mais c'est une preuve plus faible qu'un verdict, et il faut le dire plutôt que de
+l'habiller : **un vert local que la CI contredit est un artefact périmé** (§ « Local Test
+Parity » du `CLAUDE.md`), raison pour laquelle `packages/shared` a été reconstruit et le
+client Prisma régénéré AVANT chaque passe citée ici.
