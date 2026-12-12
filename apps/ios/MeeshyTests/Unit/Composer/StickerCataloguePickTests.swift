@@ -52,6 +52,13 @@ final class StickerCataloguePickTests: XCTestCase {
         XCTAssertNil(sticker.stickerId, "un sticker du catalogue n'est pas un sticker de « Mes stickers »")
     }
 
+    func test_messageSticker_anInstantOfTheCatalogue_carriesWhatItWrites() {
+        let slots = ["ligne.2": "On y va", StickerLive.slot: "heure"]
+        let sticker = StickerCataloguePick(entry: Self.calinB, image: Self.image(), slots: slots).messageSticker
+
+        XCTAssertEqual(sticker.slots, slots, "le lecteur réécrit la donnée dans le style du dessin")
+    }
+
     func test_messageSticker_withoutAnEmoji_carriesTheTemplateAlone() {
         let sticker = Self.pick(Self.tkt).messageSticker
 

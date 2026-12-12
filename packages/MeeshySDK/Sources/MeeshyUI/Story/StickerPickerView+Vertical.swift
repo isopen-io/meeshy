@@ -94,7 +94,7 @@ extension StickerPickerView {
             case .mee:
                 return MeeStickerCatalog.sticker(for: entree).map(StickerShelfItem.mee)
             case .catalogue:
-                return catalogueShelf?.entries.first { $0.templateId == entree.value }.map(StickerShelfItem.catalogue)
+                return catalogueShelf.flatMap { shelf in shelf.entries.first { $0.templateId == entree.value }.map(shelf.item) }
             case .emoji, .template, .library:
                 return nil
             }

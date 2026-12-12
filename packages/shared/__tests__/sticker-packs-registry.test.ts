@@ -100,8 +100,12 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
   });
 });
 
-/** Les packs qui ont quitté leur version 1, et pourquoi : « Instants » porte les zones de ses Instants qui écrivent (#22816). */
-const BUMPED: Readonly<Record<string, number>> = { 'meeshy-instants': 2 };
+/**
+ * Les packs qui ont quitté leur version 1, et pourquoi : « Instants » porte les zones de ses Instants qui
+ * écrivent (#22816) ; « Fait main » récrit, dans une police servie, les lignes de donnée de 30 dessins que le
+ * relevé ne relisait pas (#23596).
+ */
+const BUMPED: Readonly<Record<string, number>> = { 'meeshy-instants': 2, 'meeshy-fait-main': 2 };
 
 describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 1 sauf ceux qui ont changé depuis', () => {
   it('chaque entrée se lit sans refus, dans l’ordre du catalogue d’aujourd’hui', () => {
@@ -111,7 +115,7 @@ describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 
     expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
   });
 
-  it('chaque version quittée est retenue, et rien d’autre (#22816 : « Instants » v1)', () => {
+  it('chaque version quittée est retenue, et rien d’autre (#22816 : « Instants » v1 ; #23596 : « Fait main » v1)', () => {
     expect(retained.rejected).toBe(0);
     const expected = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
     expect(retained.revisions.map((revision) => `${revision.slug}@${revision.rev}`).sort()).toEqual(expected.sort());

@@ -27,6 +27,18 @@ struct StickerFlatShelfTests {
         #expect(chips == [.suggested, .favorites, .recents, .normal, .instant, .duo, .gif])
     }
 
+    @Test("la puce Vivant se range juste après Instant, et n'existe que si un sticker vivant est servi (#23432)")
+    func vivantChipBesideInstant() {
+        let served = StickerFlatChip.offered(suggested: false, favorites: false, recents: false,
+                                             kinds: [.normal, .instant, .duo], vivant: true, gif: true)
+        #expect(served == [.normal, .instant, .vivant, .duo, .gif])
+        let absent = StickerFlatChip.offered(suggested: false, favorites: false, recents: false,
+                                             kinds: [.normal, .instant], gif: false)
+        #expect(!absent.contains(.vivant))
+        #expect(StickerFlatChip.vivant.kind == nil)
+        #expect(StickerFlatChip.families(of: .vivant, offered: StickerFlatChip.livingFamilies).isEmpty)
+    }
+
     @Test("une puce sans contenu n'apparaît pas — GIF compris tant que rien ne la sert")
     func emptyChipsAreAbsent() {
         let chips = StickerFlatChip.offered(suggested: false, favorites: false, recents: true,

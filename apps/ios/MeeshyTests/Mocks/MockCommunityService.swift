@@ -205,6 +205,17 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
         return try conversationsResult.get()
     }
 
+    /// Les pages servies par décalage (#23601). Sans page pour un décalage,
+    /// `conversationsResult` tient lieu de page unique, sans suite.
+    var conversationPages: [Int: Result<OffsetPaginatedAPIResponse<[APIConversation]>, Error>] = [:]
+    private(set) var conversationPageOffsets: [Int] = []
+    func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
+        getConversationsCallCount += 1
+        conversationPageOffsets.append(offset)
+        if let page = conversationPages[offset] { return try page.get() }
+        return CommunityStubs.page(try conversationsResult.get())
+    }
+
     func addConversation(communityId: String, conversationId: String) async throws -> APIConversation {
         addConversationCallCount += 1
         throw addConversationError

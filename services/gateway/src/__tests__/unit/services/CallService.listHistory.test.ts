@@ -44,14 +44,6 @@ jest.mock('@meeshy/shared/utils/call-summary', () => ({
   callSummaryClientMessageId: jest.fn().mockReturnValue('summary-msg-id'),
 }));
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_ERROR_CODES: {
-    NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT',
-    CALL_NOT_FOUND: 'CALL_NOT_FOUND',
-    CALL_ALREADY_ACTIVE: 'CALL_ALREADY_ACTIVE',
-    PERMISSION_DENIED: 'PERMISSION_DENIED',
-  },
-}));
 
 import { CallService } from '../../../services/CallService';
 import { CallStatus } from '@meeshy/shared/prisma/client';

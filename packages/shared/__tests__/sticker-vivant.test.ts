@@ -1,0 +1,150 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { STICKER_INSTANT_FIELDS, STICKER_INSTANT_MAX_DATA, STICKER_INSTANT_TABS } from '../types/sticker-instant-tabs';
+import {
+  STICKER_LIVE_DATA,
+  STICKER_LIVE_SLOT,
+  STICKER_VIVANT_MAX_LENGTH,
+  STICKER_VIVANT_TIME_ZONE_SLOT,
+  STICKER_VIVANTS,
+  stickerLiveOf,
+  stickerLiveSlots,
+  stickerVivantClock,
+  stickerVivantHands,
+  stickerVivantLivable,
+  stickerVivantOf,
+  stickerVivantSlots,
+  stickerVivantTemplateId,
+} from '../types/sticker-vivant';
+
+const vivant = (id: string) => {
+  const found = STICKER_VIVANTS.find((candidate) => candidate.id === id);
+  if (found === undefined) throw new Error(`sticker vivant inconnu : ${id}`);
+  return found;
+};
+const horloge = () => vivant('horloge');
+
+describe('les dessins d’Instants (#23432)', () => {
+  it('un sticker Instant porte au plus trois données', () => {
+    expect(STICKER_INSTANT_MAX_DATA).toBe(3);
+  });
+
+  it('chaque dessin porte au plus trois données, toutes distinctes et connues', () => {
+    STICKER_VIVANTS.forEach((v) => {
+      expect(v.data.length, v.id).toBeLessThanOrEqual(STICKER_INSTANT_MAX_DATA);
+      expect(new Set(v.data).size, v.id).toBe(v.data.length);
+      v.data.forEach((datum) => expect(STICKER_INSTANT_FIELDS, v.id).toContain(datum));
+    });
+  });
+
+  it('chaque onglet des Instants sert au moins un sticker vivant', () => {
+    STICKER_INSTANT_TABS.forEach((tab) => expect(STICKER_VIVANTS.some((v) => v.tab === tab), tab).toBe(true));
+  });
+
+  it('un dessin PEUT vivre s’il porte l’heure ; les autres partent toujours figés', () => {
+    const livable = STICKER_VIVANTS.filter((v) => stickerVivantLivable(v) !== undefined).map((v) => v.id);
+    expect(livable).toEqual(['horloge', 'flip', 'reveil', 'neon', 'calendrier', 'billet', 'bulle']);
+    expect(stickerVivantLivable(vivant('meteo'))).toBeUndefined();
+  });
+
+  it('un templateId « vivant.<id> » désigne son dessin, et rien d’autre n’en désigne', () => {
+    STICKER_VIVANTS.forEach((v) => expect(stickerVivantOf(stickerVivantTemplateId(v))).toBe(v));
+    expect(stickerVivantOf('vivant.inconnu')).toBeUndefined();
+    expect(stickerVivantOf('mee.instant-soleil')).toBeUndefined();
+    expect(stickerVivantOf(undefined)).toBeUndefined();
+    expect(stickerVivantOf(null)).toBeUndefined();
+  });
+
+  it('FIGÉ, un dessin envoie ses données montrées, l’heure comprise, sans marqueur ni fuseau', () => {
+    expect(stickerVivantSlots(horloge(), { heure: '18:42', lieu: ' Tokyo ', texte: '', meteo: 'Pluie' })).toEqual({ heure: '18:42', lieu: 'Tokyo' });
+    expect(stickerVivantSlots(vivant('epingle'), { lieu: ' Lyon ', date: '', texte: 'On y est', batterie: '80 %' })).toEqual({ lieu: 'Lyon', texte: 'On y est' });
+  });
+
+  it('EN DIRECT, c’est l’expéditeur qui le décide : le marqueur et son fuseau s’ajoutent, l’heure saisie part en repli', () => {
+    expect(stickerVivantSlots(vivant('calendrier'), { date: '11 déc.', heure: '18:42' }, { timeZone: 'Asia/Tokyo' })).toEqual({
+      date: '11 déc.', heure: '18:42', [STICKER_LIVE_SLOT]: 'heure', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Asia/Tokyo',
+    });
+    expect(stickerVivantSlots(horloge(), { texte: 'Tard' }, { timeZone: '  ' })).toEqual({ texte: 'Tard', [STICKER_LIVE_SLOT]: 'heure' });
+  });
+
+  it('un dessin qui ne peut pas vivre part figé, même envoyé en direct', () => {
+    expect(stickerVivantSlots(vivant('meteo'), { meteo: 'Pluie' }, { timeZone: 'Asia/Tokyo' })).toEqual({ meteo: 'Pluie' });
+  });
+
+  it('une valeur trop longue se coupe à la longueur que le dessin loge', () => {
+    const shown = stickerVivantSlots(horloge(), { texte: 'x'.repeat(STICKER_VIVANT_MAX_LENGTH + 10) }).texte ?? '';
+    expect(shown.length).toBe(STICKER_VIVANT_MAX_LENGTH);
+    expect(shown.endsWith('…')).toBe(true);
+  });
+});
+
+describe('le direct est un choix de l’expéditeur, pour tout Instant', () => {
+  it('seule l’heure vit aujourd’hui', () => {
+    expect(STICKER_LIVE_DATA).toEqual(['heure']);
+  });
+
+  it('le marqueur nomme la donnée, et le fuseau suit l’heure', () => {
+    expect(stickerLiveSlots('heure', ' Europe/Paris ')).toEqual({ [STICKER_LIVE_SLOT]: 'heure', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Europe/Paris' });
+    expect(stickerLiveSlots('heure')).toEqual({ [STICKER_LIVE_SLOT]: 'heure' });
+    expect(stickerLiveSlots('lieu', 'Europe/Paris')).toEqual({});
+  });
+
+  it('le lecteur lit le direct dans les emplacements reçus, quelle que soit la famille', () => {
+    expect(stickerLiveOf({ time: '18:42', message: 'Hey', vivant: 'heure', fuseau: 'Asia/Tokyo' })).toEqual({ datum: 'heure', timeZone: 'Asia/Tokyo' });
+    expect(stickerLiveOf({ vivant: 'heure' })).toEqual({ datum: 'heure' });
+  });
+
+  it('sans marqueur, ou avec une donnée que ce lecteur ne sait pas faire vivre, le sticker est figé', () => {
+    expect(stickerLiveOf({ heure: '18:42', fuseau: 'Asia/Tokyo' })).toBeNull();
+    expect(stickerLiveOf({ vivant: 'meteo' })).toBeNull();
+    expect(stickerLiveOf(undefined)).toBeNull();
+  });
+});
+
+describe('l’horloge en direct lit l’heure du fuseau de l’expéditeur', () => {
+  const at = new Date('2026-12-11T17:42:30Z');
+
+  it('au fuseau donné', () => {
+    expect(stickerVivantClock(at, 'Europe/Paris')).toEqual({ hour: 18, minute: 42, second: 30 });
+    expect(stickerVivantClock(at, 'Asia/Tokyo')).toEqual({ hour: 2, minute: 42, second: 30 });
+  });
+
+  it('un fuseau invalide ou absent rend l’heure du lecteur, sans lever', () => {
+    expect(() => stickerVivantClock(at, 'Mars/Olympus')).not.toThrow();
+    expect(stickerVivantClock(at, 'Mars/Olympus')).toEqual(stickerVivantClock(at));
+  });
+
+  it('l’aiguille des heures avance avec les minutes, celle des minutes avec les secondes', () => {
+    expect(stickerVivantHands({ hour: 18, minute: 30, second: 0 })).toEqual({ hour: 195, minute: 180, second: 0 });
+    expect(stickerVivantHands({ hour: 0, minute: 0, second: 30 })).toEqual({ hour: 0.25, minute: 3, second: 180 });
+  });
+});
+
+describe('le miroir Swift dit les mêmes stickers vivants et le même plafond', () => {
+  const read = (path: string) => readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers', path), 'utf8');
+  const swift = read('StickerVivant.swift');
+
+  it('le plafond de données d’un Instant', () => {
+    expect(read('StickerInstantTab.swift')).toContain(`public static let maxData = ${STICKER_INSTANT_MAX_DATA}`);
+  });
+
+  it('le préfixe, le marqueur du direct, ses données, l’emplacement du fuseau et la longueur', () => {
+    expect(swift).toContain('public static let prefix = "vivant."');
+    expect(swift).toContain(`public static let slot = "${STICKER_LIVE_SLOT}"`);
+    expect(swift).toContain(`public static let data: [StickerInstantData] = [${STICKER_LIVE_DATA.map((d) => `.${d}`).join(', ')}]`);
+    expect(swift).toContain(`public static let timeZoneSlot = "${STICKER_VIVANT_TIME_ZONE_SLOT}"`);
+    expect(swift).toContain(`public static let maxLength = ${STICKER_VIVANT_MAX_LENGTH}`);
+  });
+
+  it('chaque dessin, avec son onglet, ses données et son repli, dans le même ordre', () => {
+    const body = swift.slice(0, swift.indexOf('public struct StickerLive'));
+    const declared = [...body.matchAll(/^\s*case (\w+)$/gm)].map((match) => match[1]);
+    expect(declared).toEqual(STICKER_VIVANTS.map((v) => v.id));
+    STICKER_VIVANTS.forEach((v) => {
+      const line = `.${v.id}: Spec(tab: .${v.tab}, data: [${v.data.map((d) => `.${d}`).join(', ')}], emoji: "${v.emoji}")`;
+      expect(swift, v.id).toContain(line);
+    });
+  });
+});

@@ -49,6 +49,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
 | 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
 | 2026-12-12 | Sonder des identifiants lisibles de communauté est borné par compte (passerelle) | voir réveil du 2026-12-12 17:37 | #23541 | voir réveil du 2026-12-12 17:37 |
+| 2026-12-12 | Le détail d'une communauté montre toutes ses conversations, page après page (iOS) | voir réveil du 2026-12-12 21:37 | #23601 | voir réveil du 2026-12-12 21:37 |
+
+## 2026-12-12 — réveil 21:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend toujours le feu vert écrit du porteur, non touchée. `lot-libre.mjs 23601` : LIBRE.
+- Lot : #23601, iOS seul — le miroir de la pagination Android de #13251. `CommunityService.getConversations(communityId:offset:limit:)` (SDK) envoie `offset`/`limit` et rend la page avec `pagination.hasMore` ; l'appel sans pagination reste (partage, `ShareRecipientDirectory`).
+- `CommunityDetailViewModel` lit la première page (20), puis `loadMoreConversations()` au bout de la liste : une page à la fois, sans doublon, une page vide clôt, une page partie avant une relecture ne s'ajoute pas (génération). Un échec ne relance rien seul (`conversationsPageFailed`) : le pied de liste dit « Réessayer » (`common.retry`, aucune chaîne nouvelle).
+- Le détail n'avait pas de cache de ses conversations avant ce lot ; il n'en a toujours pas (suivi à ouvrir si la mesure le demande).
+- Témoins : `CommunityServiceTests` (+2), `CommunityDetailConversationsPagingTests` (8, nouveau fichier inscrit au pbxproj). iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml`. Gardes de texte iOS : house rules 42/42, inscription des tests, couleur d'accent conformes.
 
 ## 2026-12-12 — réveil 17:37 UTC
 

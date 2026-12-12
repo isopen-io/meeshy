@@ -584,10 +584,36 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                             Divider().padding(.leading, 60)
                         }
                     }
+                    if viewModel.hasMoreConversations {
+                        nextConversationsFooter
+                    }
                 }
             }
         }
         .padding(.top, MeeshySpacing.sm)
+    }
+
+    /// #23601 — le bout de la liste demande la page suivante ; un échec se dit
+    /// par « Réessayer », sans relance automatique.
+    @ViewBuilder
+    private var nextConversationsFooter: some View {
+        if viewModel.conversationsPageFailed {
+            Button {
+                Task { await viewModel.retryMoreConversations() }
+            } label: {
+                Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module))
+                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+                    .foregroundStyle(MeeshyColors.brandPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .task(id: viewModel.conversations.count) {
+                    await viewModel.loadMoreConversations()
+                }
+        }
     }
 
     private func conversationRow(_ conversation: APIConversation) -> some View {

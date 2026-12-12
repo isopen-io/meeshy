@@ -27,6 +27,9 @@ nonisolated struct StickerCatalogueSource: Sendable {
     /// Les Mee que le catalogue range ET que ce binaire redessine, par identifiant d'entrée (#22958). La page ne
     /// les parcourt pas ; sa recherche les trouve.
     let mee: [String: MeeSticker]
+    /// Les stickers offerts qui ÉCRIVENT leur donnée dans leur style, par `templateId` (#23591) : ceux que le
+    /// relevé a lus ET dont le film sans donnée est publié. Vide tant que leurs index n'ont pas répondu.
+    private(set) var instants: [String: StickerCatalogueInstant] = [:]
 
     init(index: StickerSearchIndex, films: StickerFilmIndex, language: String,
          mee: (String) -> MeeSticker? = { MeeStickerCatalog.sticker(forTemplateID: $0) }) {
@@ -60,6 +63,38 @@ nonisolated struct StickerCatalogueSource: Sendable {
         async let filmIndex = films.filmIndex()
         guard let index = await index, let filmIndex = await filmIndex else { return nil }
         return StickerCatalogueSource(index: index, films: filmIndex, language: language)
+    }
+
+    /// Le même catalogue, qui sait quels de ses dessins écrivent leur donnée. Un dessin sans film sans donnée
+    /// reste un sticker du catalogue : son film d'origine porte déjà sa valeur.
+    func servingInstants(_ index: StickerCatalogueInstantIndex, blankFilms: StickerFilmIndex) -> StickerCatalogueSource {
+        var served = self
+        served.instants = offered.reduce(into: [:]) { found, entry in
+            guard let instant = index.instant(forTemplateId: entry.templateId),
+                  blankFilms.hasFilm(templateId: entry.templateId) else { return }
+            found[entry.templateId] = instant
+        }
+        return served
+    }
+
+    /// Le même catalogue, avec les Instants déjà connus : une relecture garde ce qu'elle a déjà servi.
+    func servingInstants(_ known: [String: StickerCatalogueInstant]) -> StickerCatalogueSource {
+        var served = self
+        let templateIds = Set(offered.map(\.templateId))
+        served.instants = known.filter { templateIds.contains($0.key) }
+        return served
+    }
+
+    /// Lit l'index des Instants et celui de leurs films sans donnée, la copie de l'appareil d'abord ; `nil`
+    /// tant que l'un des deux n'a jamais répondu.
+    static func loadInstants(
+        instants: any StickerCatalogueInstantProviding = StickerCatalogueInstantStore.shared,
+        blankFilms: any StickerFilmIndexProviding = StickerFilmStore.instants
+    ) async -> (StickerCatalogueInstantIndex, StickerFilmIndex)? {
+        async let index = instants.instantIndex()
+        async let films = blankFilms.filmIndex()
+        guard let index = await index, let films = await films else { return nil }
+        return (index, films)
     }
 
     func title(of entry: StickerCatalogueEntry) -> String {

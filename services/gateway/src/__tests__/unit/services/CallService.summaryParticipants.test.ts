@@ -7,9 +7,6 @@
  */
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_ERROR_CODES: { CALL_NOT_FOUND: 'CALL_NOT_FOUND', NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT' }
-}));
 
 jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }

@@ -308,6 +308,26 @@ class CallViewModelLateJoinWatchdogTest {
     }
 
     @Test
+    fun `#23611 a two-person call in a group conversation says no goodbye in band, on a hang-up or a decline, like iOS`() {
+        every { coordinator.isGroupCall } returns false
+        every { coordinator.isKnownGroupConversation } returns true
+        connected().hangUp()
+        connected().decline()
+
+        verify(exactly = 0) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23611 a two-person call in a direct conversation still says goodbye in band, on a hang-up and on a decline`() {
+        every { coordinator.isGroupCall } returns false
+        every { coordinator.isKnownGroupConversation } returns false
+        connected().hangUp()
+        connected().decline()
+
+        verify(exactly = 2) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
     fun `#23540 hanging up a connected duo call still says goodbye in band once`() {
         connected().hangUp()
 

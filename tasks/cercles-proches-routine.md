@@ -3478,3 +3478,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   402 suites, 6 363 témoins (conversations, messaging, talkie, participants, restauration, ban, liens, admission,
   e2ee) et `tsc` passerelle : verts.
 - Prochain lot : #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 21 h 13 UTC : revenir dans un tête-à-tête garde les deux moitiés de la règle de la paire (#23563)
+
+- Reprise : toutes les PR de la routine fusionnées (#23580 la dernière). Lot pris : #23563 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : `returningMemberRefusalFor` garde aussi « une paire, un fil LISIBLE » : revenir dans un
+  ancien lisible quand la paire en a ouvert un autre rend `409 DIRECT_READABLE_RETURN_SUPERSEDED` +
+  `existingConversationId` (code neuf, message lisible pour les anciens clients) ; un fil OBSOLÈTE n'est plus refusé
+  « remplacé » (un chiffré obsolète garde sa paire). `otherReadableDirectOf`, jumelle de `otherEndToEndDirectOf` sur
+  un helper commun borné (`take 1`, le plus récent) ; `ReturningConversation.deletedAt` requis.
+- Hors lot : élargir `newMemberRefusal` (portes d'ENTRÉE) à `serverReadsMode` exige une mesure en staging → #23620.
+- Audit adversarial : non bloquant. M1 (témoins sur le texte du `where`) corrigé : monde évalué par
+  `matchesMongoWhere`, rouge sous l'inversion de `NOT_OBSOLETE` et sous un `some` sans `isActive`. Suivis : #23621
+  (levée de ban refusée muette, appartenance rendue dans un fil clos), #23622 (décision porteur : l'historique d'un
+  fil remplacé), commentaire sur #23562 (clients qui ouvrent la conversation nommée).
+- Témoins : `direct-return-readable-pair-23563.test.ts` (20 ; 5 rouges avant). 2 072/2 073 suites passerelle (seul
+  rouge : HEIC, binaire absent du conteneur), `tsc` passerelle, shared 540/540 : verts.
+- Prochain lot : #23620 si la mesure de staging est faisable, sinon #23621 ; le jalon 2 dès que #19682 / #18351
+  sont tranchées.
