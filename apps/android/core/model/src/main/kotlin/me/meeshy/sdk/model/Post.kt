@@ -181,7 +181,7 @@ data class ApiPostComment(
      * Le sticker du commentaire (#23325, #23512) : la forme de celui d'un message, hissée de `metadata.sticker` sur la liste,
      * les réponses, la création et l'écho `comment:added`. Tolérant : une forme inattendue ou un sticker vide vaut absent.
      */
-    @Serializable(with = WireWorthyStickerSerializer::class)
+    @Serializable(with = CommentStickerSerializer::class)
     val sticker: MessageSticker? = null,
 )
 
