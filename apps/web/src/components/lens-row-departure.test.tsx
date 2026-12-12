@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { Conversation } from '@/lib/api/types';
+import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { departureStore } from '@/lib/conversation-departure';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -30,6 +31,13 @@ import { LensRow } from './lens-row';
  * La langue se pose donc dans le CORPS, juste avant le rendu : un `beforeAll`
  * ne suffit pas, le travail asynchrone d'un fichier voisin pouvant atterrir
  * après lui. `CLAUDE.md` racine, § « Avant de proposer une PR », point 3.
+ *
+ * ET IL ÉPINGLE SA SESSION, pour la même raison. « Supprimer » n'est offert
+ * qu'à qui parle en COMPTE : `sessionStore` est lui aussi un singleton de
+ * processus, et un voisin qui y laisse une session d'INVITÉ retire l'entrée du
+ * menu. Mesuré sur la CI de la PR #23437 (run 48924134619) une fois la langue
+ * épinglée : `[ "Épingler", "Silence", "Non lu", "Mode de lecture", "Archiver" ]`,
+ * reproduit à l'identique en posant une session d'invité avant le rendu.
  */
 
 const conversation = {
@@ -50,6 +58,16 @@ const conversation = {
  *  changer entre la pose et la lecture. */
 const LANGUE = 'fr';
 
+/** Le lecteur que ce fichier SERT : un membre inscrit, posé dans le corps comme la langue. */
+const MEMBRE = {
+  status: 'authenticated',
+  token: 'jwt',
+  sessionToken: 's',
+  expiresAt: Number.MAX_SAFE_INTEGER,
+  user: { id: 'u-moi', username: 'moi', displayName: 'Moi' },
+} as unknown as AuthenticatedSession;
+const sessionDeDepart = sessionStore.getState().session;
+
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let container: HTMLDivElement;
 let root: Root;
@@ -68,12 +86,14 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   departureStore.setState({ request: null, failure: null });
+  sessionStore.setState({ session: sessionDeDepart });
 });
 
 describe('LensRow — « Supprimer » demande la suppression de la ligne', () => {
   test('le menu offre « Supprimer » et son choix pose la demande, sans action de drapeau', () => {
     const flagActions: string[] = [];
     document.documentElement.lang = LANGUE;
+    sessionStore.setState({ session: MEMBRE });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
