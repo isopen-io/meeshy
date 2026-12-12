@@ -48,6 +48,7 @@ import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fo
 import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
 import { formsOf } from './catalogue-instants/form';
 import { chooseData } from './catalogue-instants/select';
+import { flowsOf, isTextContainer } from './catalogue-instants/texts';
 import { filmSourceHash } from './sticker-lottie/film-index';
 import { browserLaunch } from './sticker-lottie/parity';
 
@@ -72,7 +73,7 @@ type Painted = {
 };
 
 const entries = (JSON.parse(readFileSync(join(CATALOGUE, 'core.json'), 'utf8')) as { readonly stickers: readonly StickerCatalogueEntry[] }).stickers.filter(
-  (entry) => entry.r === 'svg' && entry.d !== undefined && (ids === undefined || ids.includes(entry.id)),
+  (entry) => entry.r === 'svg' && (entry.d !== undefined || isTextContainer(entry.id)) && (ids === undefined || ids.includes(entry.id)),
 );
 const svgOf = (id: string): string => {
   const [pack, ...name] = id.split('.');
@@ -103,12 +104,20 @@ async function paintedTextPaths(page: import('@playwright/test').Page, svg: stri
       return `#${[m[1], m[2], m[3]].map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
     };
     const mark = new RegExp(textMark);
-    return Array.from(document.querySelectorAll('svg path'))
-      .filter((path) => mark.test(path.getAttribute('d') ?? ''))
-      .map((path) => {
-        const element = path as SVGPathElement;
+    const drawn = (node: Element): { readonly element: SVGGraphicsElement; readonly shape: SVGPathElement; readonly ctm: DOMMatrix } | null => {
+      if (node.closest('defs') !== null) return null;
+      if (node instanceof SVGPathElement) return { element: node, shape: node, ctm: toRoot.multiply(node.getScreenCTM() as DOMMatrix) };
+      const use = node as SVGUseElement;
+      const target = document.getElementById((use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').replace(/^#/, ''));
+      if (!(target instanceof SVGPathElement)) return null;
+      const ctm = DOMMatrix.fromMatrix(toRoot.multiply(use.getScreenCTM() as DOMMatrix)).translate(use.x.baseVal.value, use.y.baseVal.value);
+      return { element: use, shape: target, ctm };
+    };
+    return Array.from(document.querySelectorAll('svg path, svg use'))
+      .map(drawn)
+      .filter((found): found is NonNullable<typeof found> => found !== null && mark.test(found.shape.getAttribute('d') ?? ''))
+      .map(({ element, shape, ctm }) => {
         const style = getComputedStyle(element);
-        const ctm = toRoot.multiply(element.getScreenCTM() as DOMMatrix);
         let opacity = 1;
         for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
         const sw = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
@@ -117,7 +126,7 @@ async function paintedTextPaths(page: import('@playwright/test').Page, svg: stri
           if (getComputedStyle(node).animationName !== 'none') animated.push(...Array.from(node.classList));
         }
         return {
-          d: element.getAttribute('d') as string,
+          d: shape.getAttribute('d') as string,
           m: [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] as [number, number, number, number, number, number],
           fill: style.fill === 'none' ? null : hex(style.fill),
           stroke: sw > 0 ? hex(style.stroke) : null,
@@ -189,7 +198,8 @@ function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly 
     const reading = read(d);
     return reading === null ? [] : [{ key: String(i), reading, painted: painted.filter((p) => p.d === d) }];
   });
-  const written = chooseData(
+  const flows = isTextContainer(entry.id) && lines.length === shapes.length ? flowsOf(lines.map((line) => ({ key: line.key, width: line.reading.end - line.reading.start }))) : [];
+  const written = flows.length > 0 ? flows.map((flowed) => ({ key: flowed.key, slot: 'ligne.1', datum: 'texte', part: null })) : chooseData(
     lines.map((line) => ({ key: line.key, text: line.reading.text, size: line.reading.size })),
     entry.t,
     entry.d as string,
@@ -200,6 +210,10 @@ function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly 
   const formOf = (key: string): Pick<CatalogueInstantLine, 'form'> => {
     const shaped = forms.find((f) => f.key === key);
     return shaped === undefined ? {} : { form: shaped.form };
+  };
+  const flowOf = (key: string): Pick<CatalogueInstantLine, 'flow'> => {
+    const flowed = flows.find((f) => f.key === key);
+    return flowed === undefined ? {} : { flow: flowed.flow };
   };
   const indexLines = lines.map((line): CatalogueInstantLine => {
     const choice = chosen.find((c) => c.key === line.key);
@@ -221,6 +235,7 @@ function instantOf(entry: StickerCatalogueEntry, svg: string, painted: readonly 
       layers: line.painted.map(layerOf),
       pd: pathDigest(line.painted[0]?.d ?? ''),
       ...formOf(line.key),
+      ...flowOf(line.key),
     };
   });
   const data = lines.filter((line) => chosen.some((c) => c.key === line.key));

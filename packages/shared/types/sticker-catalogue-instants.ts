@@ -37,6 +37,15 @@ export type CatalogueInstantLayer = {
 export type CatalogueInstantPart = { readonly separator: string; readonly index: number };
 
 /**
+ * LA PART D'UN TEXTE RÉPARTI SUR PLUSIEURS LIGNES (#23609) : « Touche pas à /
+ * mon frère ». La ligne écrit la part `index` du texte saisi, coupé entre deux
+ * mots sur autant de lignes que `widths` en compte — leurs largeurs, dans
+ * l'ordre du dessin. Chaque ligne porte les largeurs de toutes : elle se
+ * réécrit seule.
+ */
+export type CatalogueInstantFlow = { readonly index: number; readonly widths: readonly number[] };
+
+/**
  * LA FORME D'UNE LIGNE QUI ÉCRIT UNE HEURE autrement qu'en chiffres nus
  * (#23607) : « Dix-neuf / heures / moins le quart », « Il est 16 / h30! ».
  * Le gabarit dit où vont les morceaux de l'heure — `{h}` (16), `{hh}` (02),
@@ -72,6 +81,8 @@ export type CatalogueInstantLine = {
   readonly pd: string;
   /** La forme de l'heure qu'elle écrit, si ce ne sont pas des chiffres nus. Un ancien client l'ignore et écrit la valeur saisie. */
   readonly form?: CatalogueInstantForm;
+  /** Sa part du texte réparti, si le texte saisi court sur plusieurs lignes. Un ancien client l'ignore et écrit la valeur entière. */
+  readonly flow?: CatalogueInstantFlow;
 };
 
 export type CatalogueInstantFont = { readonly file: string; readonly weight: number | null };
@@ -179,7 +190,9 @@ export function catalogueInstantSlots(instant: CatalogueInstant): readonly { rea
   const written = instant.lines.reduce<readonly { readonly slot: string; readonly datum: string; readonly text: string }[]>((slots, line) => {
     if (line.slot === null || slots.some((s) => s.slot === line.slot)) return slots;
     const parts = instant.lines.filter((l) => l.slot === line.slot);
-    const text = line.form?.value ?? (line.part === null ? line.text : parts.map((p) => p.text).join(line.part.separator));
+    const text =
+      line.form?.value ??
+      (line.flow !== undefined ? parts.map((p) => p.text).join(' ') : line.part === null ? line.text : parts.map((p) => p.text).join(line.part.separator));
     return [...slots, { slot: line.slot, datum: line.datum, text }];
   }, []);
   const drawn = [instant.clock, instant.display].flatMap((shown) => (shown === undefined ? [] : [shown]));
@@ -253,6 +266,38 @@ const clipped = (value: string, up: boolean): string => {
   return [...trimmed].length <= STICKER_VIVANT_MAX_LENGTH ? trimmed : `${[...trimmed].slice(0, STICKER_VIVANT_MAX_LENGTH - 1).join('').trimEnd()}…`;
 };
 
+const scalars = (text: string): number => [...text].length;
+
+/**
+ * **Un texte coupé entre deux mots sur des lignes de ces largeurs** (#23609) :
+ * la coupe retenue est celle dont la ligne la plus pleine, rapportée à sa
+ * largeur, l'est le moins ; à égalité, la première trouvée. Un texte de moins
+ * de mots que de lignes en met un par ligne, depuis la première.
+ *
+ * Miroir Swift : `StickerCatalogueInstantFlow.pieces(of:widths:)`.
+ */
+export function catalogueInstantFlow(value: string, widths: readonly number[]): readonly string[] {
+  const words = value.trim().split(/\s+/u).filter((word) => word !== '');
+  const count = widths.length;
+  if (count === 0) return [];
+  if (words.length <= count) return widths.map((_, i) => words[i] ?? '');
+  const fill = (from: number, to: number, at: number): number => scalars(words.slice(from, to).join(' ')) / Math.max(widths[at] ?? 1, 1);
+  const best = (from: number, at: number): { readonly worst: number; readonly breaks: readonly number[] } => {
+    if (at === count - 1) return { worst: fill(from, words.length, at), breaks: [] };
+    const ends = Array.from({ length: words.length - from - (count - at - 1) }, (_, k) => from + k + 1);
+    return ends.reduce<{ readonly worst: number; readonly breaks: readonly number[] }>(
+      (kept, end) => {
+        const rest = best(end, at + 1);
+        const worst = Math.max(fill(from, end, at), rest.worst);
+        return worst < kept.worst ? { worst, breaks: [end, ...rest.breaks] } : kept;
+      },
+      { worst: Number.POSITIVE_INFINITY, breaks: [] },
+    );
+  };
+  const cuts = [0, ...best(0, 0).breaks, words.length];
+  return widths.map((_, i) => words.slice(cuts[i], cuts[i + 1]).join(' '));
+}
+
 const UNITS_FR = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize', 'dix-sept', 'dix-huit', 'dix-neuf'];
 const TENS_FR = ['', '', 'vingt', 'trente', 'quarante', 'cinquante'];
 
@@ -303,6 +348,7 @@ export function catalogueInstantLineText(line: CatalogueInstantLine, slots: Read
   if (line.slot === null) return line.text;
   const value = slots[line.slot];
   if (value === undefined || value.trim() === '') return line.text;
+  if (line.flow !== undefined) return clipped(catalogueInstantFlow(value, line.flow.widths)[line.flow.index] ?? '', line.up);
   if (line.form !== undefined) {
     const shaped = formText(line.form, value);
     return shaped === null ? line.text : line.up ? shaped.toUpperCase() : shaped;

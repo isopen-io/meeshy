@@ -22,7 +22,7 @@ import { spendCommunityEntrantsSparingSaturated } from '../../services/conversat
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
-import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom } from '../../services/community-deleted-broadcast';
+import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom, servedCommunityDeletedAudience } from '../../services/community-deleted-broadcast';
 
 const logger = enhancedLogger.child({ module: 'CommunitySettingsRoutes' });
 
@@ -300,7 +300,16 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       }
 
       // #19590 — l'audience se lit AVANT : la transaction efface les appartenances.
-      const audience = await readCommunityDeletedAudience(fastify.prisma, id);
+      // #23643 — et quand la lecture ÉCHOUE, elle le dit : un `[]` se confondait
+      // avec celui d'une communauté déjà inactive, et la diffusion n'atteignait
+      // alors PERSONNE. La suppression n'est pas refusée pour autant (l'annonce
+      // est une commodité de vivacité, la lecture suivante d'un membre est
+      // autoritative) ; on sert le créateur, le seul destinataire qu'on nomme
+      // sans lecture, et ses autres appareils cessent de garder le fantôme.
+      const audience = servedCommunityDeletedAudience(
+        await readCommunityDeletedAudience(fastify.prisma, id),
+        community.createdBy,
+      );
 
       await fastify.prisma.$transaction([
         fastify.prisma.conversation.updateMany({ where: { communityId: id }, data: { communityId: null } }),

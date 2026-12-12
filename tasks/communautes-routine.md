@@ -49,6 +49,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
 | 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
 | 2026-12-12 | Sonder des identifiants lisibles de communauté est borné par compte (passerelle) | voir réveil du 2026-12-12 17:37 | #23541 | voir réveil du 2026-12-12 17:37 |
+| 2026-12-12 | Le détail d'une communauté montre toutes ses conversations, page après page (iOS) | voir réveil du 2026-12-12 21:37 | #23601 | voir réveil du 2026-12-12 21:37 |
+
+## 2026-12-12 — réveil 21:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend toujours le feu vert écrit du porteur, non touchée. `lot-libre.mjs 23601` : LIBRE.
+- Lot : #23601, iOS seul — le miroir de la pagination Android de #13251. `CommunityService.getConversations(communityId:offset:limit:)` (SDK) envoie `offset`/`limit` et rend la page avec `pagination.hasMore` ; l'appel sans pagination reste (partage, `ShareRecipientDirectory`).
+- `CommunityDetailViewModel` lit la première page (20), puis `loadMoreConversations()` au bout de la liste : une page à la fois, sans doublon, une page vide clôt, une page partie avant une relecture ne s'ajoute pas (génération). Un échec ne relance rien seul (`conversationsPageFailed`) : le pied de liste dit « Réessayer » (`common.retry`, aucune chaîne nouvelle).
+- Le détail n'avait pas de cache de ses conversations avant ce lot ; il n'en a toujours pas (suivi à ouvrir si la mesure le demande).
+- Témoins : `CommunityServiceTests` (+2), `CommunityDetailConversationsPagingTests` (8, nouveau fichier inscrit au pbxproj). iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml`. Gardes de texte iOS : house rules 42/42, inscription des tests, couleur d'accent conformes.
 
 ## 2026-12-12 — réveil 17:37 UTC
 
@@ -1621,6 +1630,14 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre : `performChangeMemberRole` (`apps/web/src/lib/api/community-member-actions.ts`) classe 404 avec 403 en `refused`, rend le cache d'avant le geste et relit la liste et la fiche (`rereadTruth`, partagé avec le 404 du retrait) : l'écran rejoint le refus servi par la passerelle.
 - Relevé : les réglages (`performUpdateCommunitySettings`) traitaient déjà 404 en `gone` et la suppression en `deleted` ; l'invitation en `refused` (`community-invite.ts`). Android dit tout échec par un toast neutre (« Action impossible »), sans inviter à réessayer : rien à changer. iOS avale l'échec en silence : suivi #23565.
 - Témoins : `community-member-actions.test.ts` (+3, deux poussés rouges). `bun test` ciblé 82/82, `tsc --noEmit` web vert.
+
+## 2026-12-12 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23566 fusionnée). `node scripts/ci/lot-libre.mjs 23565` : libre.
+- Lot : #23565, iOS. `CommunityMembersViewModel.updateRole` et `removeMember` avalaient toute erreur dans un `log.error` : l'administrateur ne voyait rien.
+- Mise en œuvre : les deux gestes sont OPTIMISTES (la ligne change ou part au geste) et reviennent en arrière sur échec. `CommunityMemberNotice` (MeeshyUI) dit l'échec SUR LA LIGNE visée : 403, et 404 d'un changement de rôle, ⇒ « Seul un administrateur peut gérer les membres. » (sans « réessayez », le 404 relit la liste) ; passerelle injoignable ⇒ « Hors ligne. » ; panne ⇒ « Échec. Réessayez. ». Un 404 au retrait laisse la ligne partie et relit la liste. Miroir de `performChangeMemberRole` / `performRemoveMember` du web (#23542) ; Android le dit par un toast neutre (inchangé).
+- SDK : `APICommunityMember.with(role:)` (l'état optimiste). Chaînes `community.members.gesture.{refused,offline,failed}` (MeeshyUI, sept langues reprises du catalogue web).
+- Témoins : `CommunityMembersViewModelTests` (+11). Gardes locales : house rules, cohésion, inscription des tests, couleurs, `check_localization.py`, verbosité native, `xcstrings_to_android.py --check` verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
 
 ## 2026-12-12 — réveil 19:37 UTC
 
