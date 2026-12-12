@@ -89,6 +89,7 @@ import type { HistoryReader } from '../historyFloor';
 import { captureNoticeAudience, captureNoticeExpiresAt, type CaptureNoticeRecipient } from './captureNoticeVisibility';
 import { isConversationClosed } from './conversationWriteAdmission';
 import { readerMayReadMessages, type ReadableMessageRow } from './messageReadAccess';
+import { isProgrammingError } from './programmingError';
 
 const logger = enhancedLogger.child({ module: 'ContentCaptureNotices' });
 
@@ -402,59 +403,6 @@ const NO_EVIDENCE: CaptureEvidence = Object.freeze({
   readable: Object.freeze(new Set<string>()) as ReadonlySet<string>,
   entries: Object.freeze(new Map<string, ScreenEntry>()) as ReadonlyMap<string, ScreenEntry>,
 });
-
-/**
- * Un défaut du CODE n'est pas une panne de lecture : il remonte.
- *
- * **DEUX classes, et le choix des deux autres est délibéré** (second audit) :
- *
- *  - `SyntaxError` est, en Node, canoniquement levé par `JSON.parse` — donc par
- *    la DONNÉE, pas par le code. Le nommer INVERSERAIT l'intention.
- *  - `RangeError` est la classe du débordement de pile. Aucune récursion
- *    n'existe sous ce chemin aujourd'hui, et le nommer couplerait un refus
- *    fail-closed à toute récursion accidentelle future dans les cinq modules de
- *    la loi de lecture.
- *
- * **Ce que cette liste SUPPOSE, mesuré :** aucune erreur Prisma n'est un
- * `TypeError`. Les cinq classes du runtime étendent `Error`
- * (`PrismaClientInitializationError`, `…KnownRequestError`, `…RustPanicError`,
- * `…UnknownRequestError`, `…ValidationError`), la source est `provider =
- * "mongodb"` sur un `DATABASE_URL` direct — donc moteur Rust, pas de `fetch`,
- * pas de `TypeError: fetch failed` d'undici. Une réponse malformée du moteur
- * devient `…UnknownRequestError`, donc reste ABSORBÉE.
- *
- * **La réserve, écrite parce qu'elle se découvrirait autrement :** le seul
- * `TypeError` de forme DONNÉE sur ce chemin serait
- * `message.createdAt.getTime()` si `createdAt` arrivait en chaîne — ce que
- * Prisma ne fait pas, mais que ce fichier atteint par un `as unknown as
- * CapturedMessage`, soit une affirmation et non une vérification. Il
- * deviendrait un 500 là où le dépôt refusait en silence.
- *
- * **Et le coût de faire du bruit**, qu'il faut assumer : un défaut DÉTERMINISTE
- * devient une boucle de la file cliente, et elle vide le seau PLUS VITE qu'il
- * n'y paraît. `INTERNAL_ERROR` n'est pas dans la liste `isFinal` d'iOS
- * (`["UNAUTHENTICATED","VALIDATION_ERROR","NOT_A_PARTICIPANT","RATE_LIMITED","CONVERSATION_CLOSED"]`
- * plus `HTTP_4*`), donc le refus socket traverse le `catch` de
- * `sendContentCapture` et **appelle le jumeau REST** : chaque essai de file
- * dépense DEUX jetons `MESSAGE_CAPTURE`, aucun rendu (la levée précède
- * `budget.rendre`). Le seau de six est donc vidé **dès le deuxième essai**, et
- * non après le cinquième ; au-delà les appels sont refusés à la garde de budget
- * — bon marché (deux lectures) mais rejoués, `RATE_LIMITED` étant testé AVANT
- * `isFinal` sur les deux clients. **Toute capture légitime de cette fenêtre est
- * refusée.**
- *
- * « De cette FENÊTRE », pas « de cette minute » : la fenêtre de
- * `MESSAGE_CAPTURE` est alignée sur l'ÉPOQUE (#21946) alors que le recul de
- * `RetryPolicy.messageOutbox` étale la séquence sur ~30 s, donc elle peut
- * chevaucher deux fenêtres.
- *
- * Faire du bruit reste le bon choix — un défaut déguisé en « rien à annoncer »
- * perd TOUS les avis en silence — mais il coûte l'avis d'une capture sans
- * rapport, et c'est écrit ici pour que le prochain lot le sache.
- */
-const isProgrammingError = (error: unknown): boolean =>
-  error instanceof TypeError || error instanceof ReferenceError;
-
 async function readEvidence(
   deps: ContentCaptureDeps,
   params: {
@@ -552,12 +500,21 @@ async function deliverNotice(
   const { written, actor, message, now } = params;
   if (!deps.deliver) return;
   try {
-    const recipients = await captureNoticeAudience(deps.prisma, {
+    const audience = await captureNoticeAudience(deps.prisma, {
       conversationId: message.conversationId,
       noticeSenderId: actor.notice.participantId,
       captured: { id: message.id, createdAt: new Date(message.createdAt), deletedAt: message.deletedAt, senderId: message.senderId },
       now,
     });
+    // #23478 — l'audience se DIT amputée, et on le journalise ICI plutôt que de
+    // laisser une remise restreinte ressembler à une remise complète.
+    if (!audience.complete) {
+      logger.warn('capture notice delivered to the interested parties only — audience unreadable', {
+        messageId: message.id,
+        reached: audience.recipients.length,
+      });
+    }
+    const recipients = audience.recipients;
     await deps.deliver({
       message: written,
       conversationId: message.conversationId,
