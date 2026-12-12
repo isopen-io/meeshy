@@ -150,13 +150,33 @@ for (const fin of AVEC_PREUVE)
   });
 
 describe('un raccroché pendant l’accusé de call:join, face à un refus sans preuve (#23429)', () => {
-  test('« RATE_LIMIT_EXCEEDED » après le raccroché émet UN départ : la jointure a pu être admise', async () => {
+  /**
+   * **CE TÉMOIN A CHANGÉ DE CODE, PAS DE PROPRIÉTÉ** (#23524). Il employait
+   * `RATE_LIMIT_EXCEEDED` comme tenant-lieu de « refus sans preuve » — ce qu'il n'est
+   * pas : la passerelle l'oppose à la PORTE, avant d'avoir lu quoi que ce soit de
+   * l'appel, et aucun `throw` du dépôt ne le porte, donc il ne peut atteindre aucun
+   * `catch`. Il PROUVE l'absence de ligne depuis #23524. La propriété gardée ici — un
+   * refus qui ne prouve rien doit son départ — est inchangée, et s'écrit désormais avec
+   * un code qui ne prouve VRAIMENT rien : « Participant not found after joining » est
+   * levé APRÈS que la participation a été créée.
+   */
+  test('« Participant not found after joining » après le raccroché émet UN départ : la jointure a pu être admise', async () => {
+    const { h, ack, running } = await jointureEnVol();
+
+    h.engine.hangup();
+    ack.resolve({ success: false, error: { code: 'Participant not found after joining' } });
+    await running;
+
+    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: CALL_ID }]]);
+  });
+
+  test('« RATE_LIMIT_EXCEEDED » après le raccroché n’émet AUCUN départ : il est opposé à la porte', async () => {
     const { h, ack, running } = await jointureEnVol();
 
     h.engine.hangup();
     ack.resolve({ success: false, error: { code: 'RATE_LIMIT_EXCEEDED' } });
     await running;
 
-    expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: CALL_ID }]]);
+    expect(departures(h.requested)).toHaveLength(0);
   });
 });
