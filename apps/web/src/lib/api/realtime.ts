@@ -7,6 +7,8 @@ import { conversationStore } from '@/lib/conversation-store';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { createSocketIOClient } from '@/lib/net/socket-io-factory';
 import { bridgeBannerRevocations } from '@/lib/notifications/banner-revocation';
+import { repaintKnownIdentity } from '@/lib/people/identity-updated';
+import { bindInterlocutorRevalidationLazily } from '@/lib/people/interlocutor-revalidation-binding';
 import { navigate } from '@/lib/router';
 import { href } from '@/routes/route-table';
 import { outboxStore } from '@/lib/send/outbox-store';
@@ -151,6 +153,13 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   /* `profile:updated` (#18924) : mes langues, mon nom, ma photo et ma bannière changés sur un autre appareil, sans relire `GET /me`. */
   const unprofile = bindOwnProfileLiveLazily({ socket: next.socket, queryClient: appQueryClient });
   /* `community:updated` (#18435) et `community:member-*` (#18766) : un renommage, une entrée, un départ ou un rôle se voient chez chaque membre. */
+  /* Les interlocuteurs des directes relus à chaque (ré)authentification (#23311) : un nom, une photo ou un contour changés hors ligne repeignent la liste, au plus 300, au plus toutes les 5 min. */
+  const uninterlocutors = bindInterlocutorRevalidationLazily({
+    socket: next.socket,
+    queryClient: appQueryClient,
+    viewerId: currentViewerId,
+    repaint: (entry) => repaintKnownIdentity(appQueryClient, entry),
+  });
   const uncommunity = bindCommunityLiveLazily({ socket: next.socket, queryClient: appQueryClient, viewerId: currentViewerId });
   /* La présence vivante (#10571) : `user:status`, `presence:snapshot` et la frappe tiennent chaque pastille à jour. */
   const unpresence = bindPresenceLive({ socket: next.socket, store: presenceStore, viewerId: currentViewerId });
@@ -174,6 +183,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unpreferences();
     next.socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
     unprofile();
+    uninterlocutors();
     uncommunity();
     unpresence();
     unqueuedSends();
