@@ -1505,20 +1505,16 @@ describe('MessageProcessor — branch gap coverage', () => {
     expect(mockExtractMentionsWithParticipants).toHaveBeenCalled();
   });
 
-  // #23587 — une liste de mentionnables ILLISIBLE n'établit rien : le calcul
-  // s'abstient au lieu d'extraire sur une liste vide. Ce témoin assertait
-  // l'inverse (« appelée avec [] »), et c'est le comportement que #23587 a
-  // RETIRÉ sur mesure : sans participants, `@Alice Dupont` devient `['alice']`,
-  // donc le membre dont le username EST `alice` — une MÉPRISE (ligne `Mention`,
-  // surlignage servi au fil, notification qui perce la sourdine) pour quelqu'un
-  // que l'auteur n'a pas nommé. Le message part quand même ; seules les
-  // mentions s'abstiennent.
-  it('n’extrait AUCUNE mention quand la lecture des mentionnables lève, et laisse partir le message', async () => {
+  // CE TÉMOIN ATTESTAIT LE LAUNDERING, et #23587 l'a fermé. Il exigeait
+  // `extractMentionsWithParticipants(contenu, [])` quand la lecture des
+  // mentionnables TOMBE — c'est-à-dire l'extraction en mode AGNOSTIQUE, celle
+  // qui, sur `@Alice Dupont`, nomme le membre dont le username est `alice`. Une
+  // lecture illisible n'établit plus rien : on n'extrait pas, on s'abstient, et
+  // l'envoi réussit quand même.
+  it('n’extrait aucune mention quand la lecture des mentionnables tombe, et l’envoi réussit', async () => {
     partFindMany.mockRejectedValue(new Error('db fail'));
     const processor = makeProcessor();
-
     await expect(processor.saveMessage({ ...baseData, content: '@alice' })).resolves.toBeDefined();
-
     expect(mockExtractMentionsWithParticipants).not.toHaveBeenCalled();
   });
 });
