@@ -26,7 +26,7 @@ nonisolated enum LocationAskWording {
     }
     /// VoiceOver, sur la fiche d'un ami : ce que le geste déclenche chez lui.
     static func hint(name: String) -> String {
-        String(format: String(localized: "location.ask.hint",
+        String(format: String(localized: "a11y.location.ask.hint",
                               defaultValue: "%@ répond Oui ou Non ; seul un Oui t'envoie sa position", bundle: .main), name)
     }
     static func title(name: String) -> String {
