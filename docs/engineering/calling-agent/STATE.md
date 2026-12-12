@@ -4162,3 +4162,34 @@ socket jusqu'au client.
 1. **#23539** (passerelle : une fin d'un appelé déjà joint, avant la réponse SDP, n'est plus « manquée »). Elle comporte une `décision-produit` entre `rejected` et `ended`. Ensuite **#23540** (Android, adieu en bande).
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 125 — 2026-12-12
+
+- **Base** : `origin/dev` @ `5b2384cfa`, puis `45ffdf92f` fusionnée dans la branche avant la PR. La PR du cycle 124 (#23551) est fusionnée ; #23502 et #23503 sont fermées.
+- **Branche** : `claude/determined-volta-t31dqs`. **Objectif** : **#23539** (passerelle).
+- **Décision** : la `décision-produit` de l'issue a été prise par défaut, et elle se change en une ligne. Un appelé qui a rejoint un appel **direct** et le termine sans raison avant la réponse SDP produit un **refus** (`rejected`/`rejected`), et plus `missed`. C'est ce qu'Android envoie déjà dans cette fenêtre (#23503). Le choix est consigné en commentaire sur #23539.
+- **Livré** (seulement `services/gateway` ; aucune charge ne change, seule la valeur de `reason` passe de `missed` à `rejected`, valeur que les trois clients connaissent) :
+  - `services/calls/callEndClassification.ts` (nouveau) : fonction pure `classifyCallEnd`, extraite de `CallService.endCall`. `CallService.ts` passe de 2811 à 2768 lignes.
+  - La règle exige un appelé non initiateur, avec une ligne `CallParticipant` active, hors `preJoinDecline`, et `isDirectCall`. Sur un appel de groupe, la fin reste `missed` : les invités qui n'ont jamais rejoint gardent leur notification « appel manqué ».
+  - Les deux transports, socket `call:end` et REST, reçoivent le même classement. `handleMissedCall` ne se déclenche que sur `missed` (`CallEventsHandler.ts:3473`).
+- **Tests** (jest sous node) :
+  - Rouge `939815980` : `Expected: "rejected" / Received: "missed"`.
+  - Vert `b447c49ab`.
+  - Témoin QA `6746cb47f` : handler réel sur service réel, `handleMissedCall` appelé 0 fois, rouge sous la mutation `!== 'ended'`.
+  - Réserve groupe `a68c31f27` : 2 témoins rouges, puis verts.
+  - Suites d'appel : 172/172 suites et 1998/1998 tests. `tsc` rend 0. L'orchestrateur a rejoué les 3 fichiers du lot sur l'arbre fusionné : 16/16.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Table d'équivalence sur 84 cas : 2 écarts, l'un voulu, l'autre inatteignable (une session sans ligne d'initiateur).
+  - 12 mutations sur la fonction : toutes tuées.
+  - Réserves :
+    - **R1**, la règle s'appliquait aux groupes : corrigée dans le lot (`a68c31f27`).
+    - **R2**, `leaveCall` et `forceEndCall` gardent leur propre classement : **#23556**.
+- **Limite** : un appelé joint dont le client envoie `call:end` sans raison après un échec technique avant la réponse (ICE, chien de garde) est désormais « refusé ». Un client qui veut « manqué » doit envoyer `failed` ou `connectionLost`. iOS `endCall()` en `.connecting` n'envoie aucune raison.
+- **Agents** : 3 (APPEL, QA, relance APPEL). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI de la PR du cycle 125 et la fusionner au vert, puis vérifier que #23539 est fermée.
+1. **#23556** (passerelle : `leaveCall` et `forceEndCall` passent par `classifyCallEnd`), puis **#23540** (Android : adieu en bande).
+2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
