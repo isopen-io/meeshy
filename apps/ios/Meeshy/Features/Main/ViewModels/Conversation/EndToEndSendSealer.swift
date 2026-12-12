@@ -131,6 +131,16 @@ struct EndToEndSendSealer {
         return true
     }
 
+    /// Ce que « Réessayer » renvoie : dans une conversation chiffrée, le clair du
+    /// COFFRE rangé sous l'identifiant client (texte, sticker scellé et empreinte
+    /// de son manifeste, #23431) ; sinon, ou sans clair rangé, la ligne.
+    func replay(of failed: Message) async -> OutgoingMessage {
+        guard requiresSeal,
+              case .readable(let sealed, _)? = await endToEnd.plaintexts(for: [failed.id], as: senderUserId)[failed.id]
+        else { return FailedMessageReplay.outgoing(of: failed, conversationId: conversationId) }
+        return FailedMessageReplay.outgoing(of: failed, conversationId: conversationId, sealed: sealed)
+    }
+
     /// Scelle pour chaque appareil, remet par `emit`, et range le clair de MON
     /// message sur cet appareil — sous son identifiant client d'abord (l'écho
     /// du serveur peut précéder la réponse), sous son identifiant serveur ensuite.

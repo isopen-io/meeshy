@@ -13,10 +13,10 @@ final class SealedStickerSendTests: XCTestCase {
     private let conversationId = "00000000000000000000cd01"
     private let peer = "00000000000000000000cd77"
 
-    private func sealer() -> EndToEndSendSealer {
+    private func sealer(endToEnd: MockEndToEndMessaging = MockEndToEndMessaging(), modes: [String?] = [E2EEWire.mode]) -> EndToEndSendSealer {
         EndToEndSendSealer(
-            conversationId: conversationId, encryptionModes: [E2EEWire.mode], isDirect: true,
-            peerUserId: peer, senderUserId: "00000000000000000000cd11", endToEnd: MockEndToEndMessaging()
+            conversationId: conversationId, encryptionModes: modes, isDirect: true,
+            peerUserId: peer, senderUserId: "00000000000000000000cd11", endToEnd: endToEnd
         )
     }
 
@@ -130,6 +130,41 @@ final class SealedStickerSendTests: XCTestCase {
             attachments: OutgoingAttachments(ids: nil, previews: nil), sticker: .byReference(user)
         )
         XCTAssertEqual(sealer().sealRefusal(for: message), .contentUnsealable)
+    }
+
+    // MARK: - Réessayer
+
+    private func failedRow(content: String) -> Message {
+        Message(id: "cid_sticker", clientMessageId: "cid_sticker", conversationId: conversationId, senderId: "00000000000000000000cd11",
+                content: content, originalLanguage: "fr", isEncrypted: true, encryptionMode: E2EEWire.mode,
+                deliveryStatus: .failed, isMe: true)
+    }
+
+    func test_replay_ofAFailedSealedSticker_resealsItFromTheVault_neverFromTheAnnotatedRow() async throws {
+        let sealed = try await sealedPack()
+        let endToEnd = MockEndToEndMessaging()
+        let sut = sealer(endToEnd: endToEnd)
+        let kept = await sut.keep(outgoing(sealed), context: context())
+        XCTAssertTrue(kept)
+        let annotated = failedRow(content: SealedStickerProofs.unavailableNotice(over: sealed.fallbackText))
+
+        let replay = await sut.replay(of: annotated)
+
+        XCTAssertEqual(replay.content, "☀️ 31° Dakar", "le texte du coffre, jamais la mention « indisponible »")
+        XCTAssertEqual(replay.sticker?.ref, sealed.claim.ref)
+        XCTAssertEqual(replay.stickerRevision, Fixtures.digest)
+        XCTAssertEqual(replay.reusedClientMessageId?.rawValue, "cid_sticker")
+        XCTAssertNil(sut.sealRefusal(for: replay), "il repart scellé")
+    }
+
+    func test_replay_outsideEndToEnd_readsTheRow_withoutTheVault() async {
+        let endToEnd = MockEndToEndMessaging()
+
+        let replay = await sealer(endToEnd: endToEnd, modes: [nil]).replay(of: failedRow(content: "Salut"))
+
+        XCTAssertEqual(replay.content, "Salut")
+        XCTAssertNil(replay.sticker)
+        XCTAssertEqual(endToEnd.plaintextsCallCount, 0)
     }
 
     func test_aPlainTextMessage_stillSealsWithoutSticker() {
