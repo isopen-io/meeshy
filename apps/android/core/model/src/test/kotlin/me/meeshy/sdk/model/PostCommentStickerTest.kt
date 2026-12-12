@@ -20,7 +20,8 @@ class PostCommentStickerTest {
             """{"id":"c1","content":"Trop bien","sticker":{"emoji":"🔥","ref":{"kind":"emoji","key":"1f525"}}}""",
         )
 
-        assertThat(comment.sticker).isEqualTo(MessageSticker(emoji = "🔥"))
+        assertThat(comment.sticker?.emoji).isEqualTo("🔥")
+        assertThat(comment.carriesStickerReference).isTrue()
         val part = comment.stickerPart()!!
         assertThat(part.spec.source).isEqualTo(StickerRenderSource.Emoji("🔥"))
         assertThat(part.pictureMediaId).isNull()
@@ -63,6 +64,28 @@ class PostCommentStickerTest {
     fun `sans sticker, ou un sticker que rien ne peint, la ligne reste un commentaire ordinaire`() {
         assertThat(decode("""{"id":"c1","content":"hi"}""").stickerPart()).isNull()
         assertThat(decode("""{"id":"c1","content":"Sticker","sticker":{"ref":{"kind":"pack","pack":"mee","rev":1,"key":"coucou","alt":"👋"}}}""").stickerPart()).isNull()
+    }
+
+    @Test
+    fun `une reference de pack seule reste connue du commentaire, et se re-encode telle quelle`() {
+        val comment = decode("""{"id":"c1","content":"Sticker","sticker":{"ref":{"kind":"pack","pack":"mee","rev":1,"key":"coucou","alt":"👋"}}}""")
+
+        assertThat(comment.carriesStickerReference).isTrue()
+        val again = decode(json.encodeToString(ApiPostComment.serializer(), comment))
+        assertThat(again.sticker).isEqualTo(comment.sticker)
+    }
+
+    @Test
+    fun `un sticker herite ne porte aucune reference`() {
+        assertThat(decode("""{"id":"c1","sticker":{"emoji":"🔥"}}""").carriesStickerReference).isFalse()
+        assertThat(decode("""{"id":"c1","content":"hi"}""").carriesStickerReference).isFalse()
+    }
+
+    @Test
+    fun `la reference ne voyage pas sur le sticker d'un message, dont la loi reste inchangee`() {
+        val sticker = json.decodeFromString(MessageSticker.serializer(), """{"emoji":"🔥","ref":{"kind":"emoji","key":"1f525"}}""")
+
+        assertThat(sticker).isEqualTo(MessageSticker(emoji = "🔥"))
     }
 
     @Test

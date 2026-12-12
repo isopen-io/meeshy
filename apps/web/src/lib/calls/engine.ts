@@ -23,7 +23,7 @@ import {
 } from './call-decode';
 import { createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
-import { createJoinFlights, type JoinSettings } from './join-flights';
+import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-flights';
 import {
   adoptJoinedSession,
   callStore,
@@ -79,6 +79,8 @@ import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-l
 export const OUTGOING_RING_TIMEOUT_MS = 45_000;
 export const INCOMING_RING_SAFETY_MS = 70_000;
 export const ACK_TIMEOUT_MS = 10_000;
+/** Au plus huit dettes de départ retenues : une anomalie de réseau, pas une file de travail (#23536). */
+const DEPARTS_DUS_MAX = 8;
 
 /** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
 export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
@@ -626,12 +628,56 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
-  const requestJoin = async (callId: string, settings: JoinSettings): Promise<ReturnType<typeof decodeAck> | null> => {
-    const ticket = joinFlights.begin(callId);
+  /**
+   * **UN DÉPART DÛ N'EST PAYÉ QUE LORSQU'UNE RÉPONSE ARRIVE** (#23536).
+   *
+   * `settle` retire la dette de son registre AVANT l'émission, et `request` avale tout —
+   * transport absent, rejet, délai : il rend `null` dans les trois cas. Un `call:end`
+   * perdu était donc définitif. Et le cas où il se perd est celui qui a produit la
+   * dette : une socket tombée rend `NO_ACK`, donc une dette, donc un départ émis sur la
+   * socket qui vient de tomber — le fantôme restait ouvert pour la raison même qui
+   * l'avait créé, et de l'espèce la plus chère (une participation qui n'a jamais battu
+   * sort du relevé de `getStaleHeartbeats`, #23535).
+   *
+   * **N'importe quelle réponse paie la dette**, y compris un refus : `call:end` sur un
+   * appel qu'on ne tient plus rend `NOT_A_PARTICIPANT`, ce qui PROUVE qu'il n'y a plus
+   * rien à quitter. Seul le SILENCE la laisse — même asymétrie que le jeu de preuve des
+   * refus de jointure : une réponse est une preuve, un silence n'en est pas une.
+   *
+   * La carte est BORNÉE (une entrée par appel, les plus anciennes évincées) : une dette
+   * non payée est une anomalie de réseau, pas une file de travail, et la retenir sans
+   * borne échangerait un fantôme contre une fuite de mémoire.
+   */
+  const departsDus = new Map<string, string>();
+  const departsEnVol = new Set<string>();
+
+  const payerLeDepart = async (callId: string, event: string): Promise<void> => {
+    departsDus.set(callId, event);
+    while (departsDus.size > DEPARTS_DUS_MAX) {
+      const plusAncien = departsDus.keys().next().value;
+      if (plusAncien === undefined) break;
+      departsDus.delete(plusAncien);
+    }
+    if (departsEnVol.has(callId)) return;
+    departsEnVol.add(callId);
+    try {
+      if ((await request(event, { callId })) !== null) departsDus.delete(callId);
+    } finally {
+      departsEnVol.delete(callId);
+    }
+  };
+
+  /** Les dettes restées impayées repartent à chaque authentification de la socket. */
+  const rejouerLesDepartsDus = (): void => {
+    for (const [callId, event] of [...departsDus]) void payerLeDepart(callId, event);
+  };
+
+  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus): Promise<ReturnType<typeof decodeAck> | null> => {
+    const ticket = joinFlights.begin(callId, effetDuRefus);
     const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings }));
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
-    if (settled.depart !== null) void request(settled.depart, { callId });
+    if (settled.depart !== null) void payerLeDepart(callId, settled.depart);
     return settled.kind === 'current' ? ack : null;
   };
 
@@ -642,14 +688,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
-    const ack = await requestJoin(callId, mediaSettings(stream));
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
   /** « Appeler » une conversation dont l'appel est en cours le REJOINT (#9111) — sans force-leave, qui quitterait sa propre ligne. */
   const joinLive = async (callId: string, stream: MediaStream, token: number): Promise<void> => {
-    const ack = await requestJoin(callId, mediaSettings(stream));
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== generation) return;
     update((call) => ({ ...call, callId, phase: { kind: 'connecting' } }));
     if (afterJoinAck(ack)) startHeartbeat(callId);
@@ -793,7 +839,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       return;
     }
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
-    const ack = await requestJoin(callId, mediaSettings(stream));
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
@@ -1142,6 +1188,9 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const unlisten = listenCallEvents(handle, () => {
+    /* AVANT la garde d'appel vivant : une dette impayée concerne un appel qu'on a
+       QUITTÉ, donc il n'y a plus d'appel courant pour la porter (#23536). */
+    rejouerLesDepartsDus();
     const call = read();
     if (call === null || call.callId === null || !isCallLive(call) || call.phase.kind === 'incoming') return;
     const callId = call.callId;
@@ -1150,11 +1199,26 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
        croise la participation que la passerelle est en train de créer. Ses réglages
        viennent de l'état de l'appel — la reconnexion n'a pas de flux sous la main. */
     void (async () => {
-      const ack = await requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn });
+      const ack = await requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn }, 'laisse-l-appel-vivant');
       /* Vol abandonné : le départ dû est déjà parti, et l'appel courant n'est plus celui-ci. */
       if (ack === null || read()?.callId !== callId) return;
       if (!ack.ok && ack.code === 'CALL_ENDED') finish(mapServerEndReason(ack.endReason ?? 'completed'));
-      if (ack.ok) session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
+      /* **CETTE REJOINTE PEUT ÊTRE LA SEULE JOINTURE QUI ABOUTIT** (#23535), donc elle
+         ADOPTE au lieu de ne rafraîchir que les serveurs ICE. Sa garde passe en phase
+         `connecting` : elle s'exécute pendant que `joinExisting`, `joinLive` ou `accept`
+         attendent leur accusé, et son vol SUPPLANTE le leur — après quoi `requestJoin`
+         rend `null` à l'appelant d'origine, qui sort sans `afterJoinAck`. Sans adoption
+         ici, l'appel restait en `connecting` POUR TOUJOURS, sans membres et sans
+         battement, alors que les deux jointures avaient réussi côté serveur ; et une
+         ligne qui ne BAT jamais sort du relevé de `getStaleHeartbeats`, donc le niveau 4
+         de `CallCleanupService` ne peut plus juger la session, qui survit jusqu'au
+         plafond horaire du niveau 2.
+
+         Sur un appel DÉJÀ établi, l'adoption est sans effet de bord : `startHeartbeat`
+         est idempotent, `adoptJoinedSession` ne touche pas la phase, et `remember` FUSIONNE
+         (un membre connu garde son `link`). Relire le trombinoscope à la reconnexion est
+         d'ailleurs ce qu'on veut : il a pu changer pendant la coupure. */
+      if (ack.ok && afterJoinAck(ack)) startHeartbeat(callId);
     })();
   });
 

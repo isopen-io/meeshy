@@ -29,7 +29,16 @@ const ackQueue = (count: number) => {
 
 const JOINED = { success: true, data: { callSession: { participants: [] }, iceServers: [] } };
 const CALL_ENDED = { success: false, error: { code: 'CALL_ENDED', endReason: 'completed' } };
-const NOT_PARTICIPANT = { success: false, error: { code: 'NOT_PARTICIPANT', message: 'x' } };
+/**
+ * **LE CODE EST CELUI DE LA PASSERELLE, PAS SA PARAPHRASE** (#23458). Ce témoin
+ * employait `NOT_PARTICIPANT`, que la passerelle ne rend JAMAIS — son code est
+ * `NOT_A_PARTICIPANT` (`CALL_ERROR_CODES`, `packages/shared/types/call-error-codes.ts`).
+ * Sous la loi de #23458, dont le défaut est « ce refus n'a rien prouvé, donc la ligne
+ * peut-être écrite se quitte », la faute de frappe RETOURNE le verdict : un code inconnu
+ * doit son départ, un `NOT_A_PARTICIPANT` n'en doit aucun. Le témoin affirmait donc une
+ * propriété de la passerelle avec un code qu'elle ne produit pas, et il était vert.
+ */
+const NOT_A_PARTICIPANT = { success: false, error: { code: 'NOT_A_PARTICIPANT', message: 'x' } };
 const RINGING = { callId: 'call-9', conversationId: 'c-1', mode: 'p2p', type: 'audio', initiator: { userId: PEER, username: 'amina', displayName: 'Amina', avatar: null }, participants: [] };
 
 const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END || event === CLIENT_EVENTS.CALL_LEAVE);
@@ -84,16 +93,16 @@ for (const path of PATHS) describe(`accusé de call:join perdu sans raccroché �
     expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_HEARTBEAT);
   });
 
-  test('un refus (NOT_PARTICIPANT) n’émet aucun départ', async () => {
+  test('un refus (NOT_A_PARTICIPANT) n’émet aucun départ', async () => {
     const ack = deferred<unknown>();
     const { h, run } = path.setup(ack.promise);
     const running = run();
     await flush();
-    ack.resolve(NOT_PARTICIPANT);
+    ack.resolve(NOT_A_PARTICIPANT);
     await running;
 
     expect(departures(h.requested)).toHaveLength(0);
-    expect(h.call()?.phase ?? null).toMatchObject({ kind: 'ended', reason: 'failed', detail: 'NOT_PARTICIPANT' });
+    expect(h.call()?.phase ?? null).toMatchObject({ kind: 'ended', reason: 'failed', detail: 'NOT_A_PARTICIPANT' });
   });
 
   test('un refus CALL_ENDED n’émet aucun départ', async () => {
@@ -168,7 +177,7 @@ describe('accusé perdu d’une rejointe, une jointure abandonnée du même appe
     await second;
     expect(departures(h.requested)).toHaveLength(0);
 
-    acks.pending[0]?.resolve(NOT_PARTICIPANT);
+    acks.pending[0]?.resolve(NOT_A_PARTICIPANT);
     await first;
     expect(departures(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-7' }]]);
   });
