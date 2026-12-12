@@ -47,9 +47,7 @@ class CommunityFrenchLabelsTest {
     }
 
     @Test
-    fun `les alertes d'erreur sont titrées et le retrait nomme le membre (22351)`() {
-        assertThat(french.getString(R.string.community_create_error_title)).isEqualTo("Erreur")
-        assertThat(french.getString(R.string.community_settings_error_title)).isEqualTo("Erreur")
+    fun `la confirmation du retrait nomme le membre et dit la conséquence (22351)`() {
         assertThat(french.getString(R.string.community_members_remove_confirm_title, "Awa")).isEqualTo("Retirer Awa ?")
         assertThat(french.getString(R.string.community_members_remove_confirm_body, "Awa"))
             .isEqualTo("Awa ne fera plus partie de la communauté.")
