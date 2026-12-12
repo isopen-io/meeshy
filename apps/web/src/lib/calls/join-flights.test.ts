@@ -4,6 +4,12 @@ import { createJoinFlights } from './join-flights';
 
 const JOINED = { ok: true } as const;
 const REFUSED = { ok: false, code: 'CALL_ENDED' } as const;
+/* La passerelle met un code à TOUTE exception de `call:join` (`parseCallHandlerError`) :
+   ceux-ci ne disent RIEN de l'appel, et l'un d'eux est levé APRÈS la création de la
+   participation (« Participant not found after joining », `CallEventsHandler`). */
+const REFUS_SANS_PREUVE = ['RATE_LIMIT_EXCEEDED', 'INTERNAL', 'VALIDATION_ERROR', 'Participant not found after joining'] as const;
+/* Ceux-là PROUVENT qu'il n'y a plus rien à quitter. */
+const REFUS_QUI_PROUVE = ['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE'] as const;
 const NO_ACK = { ok: false, code: 'NO_ACK' } as const;
 
 describe('les jointures en vol', () => {
@@ -60,10 +66,10 @@ describe('les jointures en vol', () => {
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
 
-  test('une fin du moteur oublie la jointure en vol sans lui devoir de départ', () => {
+  test('une fin PROUVÉE oublie la jointure en vol sans lui devoir de départ', () => {
     const flights = createJoinFlights();
     const ticket = flights.begin('call-7');
-    flights.clear();
+    flights.forget();
     expect(flights.abandon('call:end')).toBe(false);
     expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
@@ -154,12 +160,12 @@ describe('les jointures en vol', () => {
     expect(flights.settle(third, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 
-  test('une jointure oubliée par la fin du moteur ne compte pas comme admise', () => {
+  test('une jointure oubliée par une fin prouvée ne compte pas comme admise', () => {
     const flights = createJoinFlights();
     const first = flights.begin('call-7');
     flights.abandon('call:end');
     const second = flights.begin('call-7');
-    flights.clear();
+    flights.forget();
     flights.settle(first, REFUSED, null);
     expect(flights.settle(second, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
   });
@@ -174,5 +180,45 @@ describe('les jointures en vol', () => {
     flights.settle(second, JOINED, null);
     const third = flights.begin('call-7');
     expect(flights.settle(third, REFUSED, null)).toEqual({ kind: 'current', depart: null });
+  });
+});
+
+/**
+ * **UNE JOINTURE EN VOL DOIT SON DÉPART, SAUF PREUVE QUE L'APPEL EST FINI** (#23429).
+ *
+ * `admitted` ne reconnaissait que deux issues comme « la passerelle a pu admettre la
+ * jointure » : un accusé positif, et l'absence d'accusé. Or la passerelle met un code à
+ * TOUTE exception de `call:join` (`parseCallHandlerError`,
+ * `services/gateway/src/socketio/utils/call-error-parsing.ts`) — `RATE_LIMIT_EXCEEDED`,
+ * `INTERNAL`, `VALIDATION_ERROR`, et « Participant not found after joining », levé APRÈS
+ * que `joinCall` a créé la participation. Raccroché pendant l'attente, puis l'un de ces
+ * refus : aucun `call:end` ne partait. L'appelant sonnait jusqu'au délai, le journal
+ * disait « manqué », et une participation fantôme restait jusqu'au balayage des
+ * battements (~120 s).
+ *
+ * Le défaut n'est donc pas une liste trop courte : c'est le SENS du défaut. On renonce au
+ * départ dû seulement quand la passerelle a PROUVÉ qu'il n'y a plus rien à quitter.
+ */
+describe('le départ dû d’une jointure abandonnée, face au refus de la passerelle', () => {
+  for (const code of REFUS_SANS_PREUVE)
+    test(`« ${code} » ne prouve rien de l’appel : le départ dû part`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7');
+      flights.abandon('call:end');
+      expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
+    });
+
+  for (const code of REFUS_QUI_PROUVE)
+    test(`« ${code} » prouve qu’il n’y a plus rien à quitter : aucun départ`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7');
+      flights.abandon('call:end');
+      expect(flights.settle(ticket, { ok: false, code }, null)).toEqual({ kind: 'abandoned', depart: null });
+    });
+
+  test('un refus sans preuve sur une jointure JAMAIS abandonnée ne doit aucun départ — rien n’a été quitté', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7');
+    expect(flights.settle(ticket, { ok: false, code: 'INTERNAL' }, null)).toEqual({ kind: 'current', depart: null });
   });
 });

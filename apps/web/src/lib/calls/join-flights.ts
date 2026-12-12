@@ -9,11 +9,28 @@ type Due = { readonly callId: string; readonly owed: string; readonly admitted: 
 export type JoinFlights = {
   readonly begin: (callId: string) => number;
   readonly abandon: (event: string) => boolean;
-  readonly clear: () => void;
+  readonly forget: () => void;
   readonly settle: (ticket: number, ack: JoinAckOutcome, liveCallId: string | null) => JoinSettlement;
 };
 
-const admitted = (ack: JoinAckOutcome): boolean => ack.ok || ack.code === 'NO_ACK';
+/**
+ * **LES SEULS REFUS QUI PROUVENT QU'IL N'Y A PLUS RIEN À QUITTER** (#23429).
+ *
+ * La passerelle met un code à TOUTE exception de `call:join`
+ * (`parseCallHandlerError`, `services/gateway/src/socketio/utils/call-error-parsing.ts`) :
+ * `RATE_LIMIT_EXCEEDED`, `INTERNAL`, `VALIDATION_ERROR`, et « Participant not found
+ * after joining » — ce dernier levé APRÈS que `joinCall` a créé la participation. Un
+ * code n'est donc pas une preuve d'absence : seuls ces trois-là disent que l'appel
+ * n'existe plus ou n'est plus actif.
+ *
+ * D'où le SENS de `admitted` : on renonce au départ dû sur PREUVE, jamais sur la seule
+ * présence d'un échec. Un départ de trop ne retire que soi d'un appel qu'on a quitté ;
+ * un départ qui manque laisse un fantôme jusqu'au balayage des battements (~120 s), et
+ * l'appelant sonne jusqu'au délai.
+ */
+const REFUS_QUI_PROUVE_LA_FIN: ReadonlySet<string> = new Set(['CALL_ENDED', 'CALL_NOT_FOUND', 'CALL_NOT_ACTIVE']);
+
+const admitted = (ack: JoinAckOutcome): boolean => ack.ok || !REFUS_QUI_PROUVE_LA_FIN.has(ack.code);
 
 export const createJoinFlights = (): JoinFlights => {
   let next = 0;
@@ -42,7 +59,14 @@ export const createJoinFlights = (): JoinFlights => {
     return true;
   };
 
-  const clear = (): void => {
+  /**
+   * **OUBLIER LA JOINTURE EN VOL SANS LUI DEVOIR DE DÉPART** — pour la seule fin dont la
+   * passerelle a PROUVÉ qu'elle a déjà fermé la participation (`call:ended`,
+   * `call:force-leave`), et pour la remise à zéro du moteur. Toute autre fin passe par
+   * `abandon`, qui garde la dette : c'est le défaut de #23443, où `finish` oubliait
+   * INCONDITIONNELLEMENT.
+   */
+  const forget = (): void => {
     current = null;
   };
 
@@ -69,5 +93,5 @@ export const createJoinFlights = (): JoinFlights => {
     return { kind, depart: due.admitted && !rejoined ? due.owed : null };
   };
 
-  return { begin, abandon, clear, settle };
+  return { begin, abandon, forget, settle };
 };

@@ -295,7 +295,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const resetToIdle = (): void => {
-    joinFlights.clear();
+    joinFlights.forget();
     endedTimer = clear(endedTimer);
     stopTimers();
     teardownMedia();
@@ -304,11 +304,24 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant. */
+  /**
+   * Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant.
+   *
+   * **ET LA JOINTURE ENCORE EN VOL GARDE SA DETTE** (#23443). `clear()` l'oubliait
+   * INCONDITIONNELLEMENT : à l'arrivée de son accusé, `settle` la classait `abandoned`
+   * sans dette, aucun `call:end` ne partait, et une participation admise restait
+   * jusqu'au ramasse-miettes du battement (~120 s) — les autres voyaient un fantôme.
+   * `abandon` est posé ici comme défaut SÛR : la fin due part une fois, après l'accusé,
+   * si la passerelle a pu admettre la jointure. Les deux fins dont la passerelle a
+   * PROUVÉ qu'elle a déjà fermé la participation (`call:ended`, `call:force-leave`)
+   * appellent `joinFlights.forget()` avant d'arriver ici ; un raccroché local est déjà
+   * passé par `leaveServer`, dont la dette (parfois `call:leave`) n'est pas écrasée —
+   * `abandon` ne rend `true` qu'avec une jointure COURANTE.
+   */
   const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
-    joinFlights.clear();
+    joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
     if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
@@ -852,6 +865,9 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
           return;
         }
         const reason = ended.endedBy === deps.viewerId() ? 'local' : mapServerEndReason(ended.reason);
+        /* La passerelle a terminé l'appel : elle a déjà fermé la participation, donc une
+           jointure encore en vol ne doit AUCUN départ (#23443). */
+        joinFlights.forget();
         finish(reason, null, ended.durationSec > 0 ? ended.durationSec : null);
         return;
       }
@@ -868,7 +884,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       }
       case SERVER_EVENTS.CALL_FORCE_LEAVE: {
         const forced = decodeForceLeave(payload);
-        if (forced !== null && read()?.callId === forced.callId) finish(forced.removed ? 'removed' : 'remote');
+        if (forced === null || read()?.callId !== forced.callId) return;
+        /* La passerelle nous a sortis de l'appel : rien à quitter (#23443). */
+        joinFlights.forget();
+        finish(forced.removed ? 'removed' : 'remote');
         return;
       }
       case SERVER_EVENTS.CALL_ERROR: {
