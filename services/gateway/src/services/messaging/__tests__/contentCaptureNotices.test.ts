@@ -1332,7 +1332,9 @@ describe('recordContentCapture — la preuve groupée et l’échec (#23409, apr
     expect(h.created).toHaveLength(0);
   });
 
-  it('une erreur de DONNÉE reste absorbée : seuls `TypeError` et `ReferenceError` remontent', async () => {
+  // Le nom dit `SyntaxError` parce que c'est ce que ce témoin EXERCE : il ne
+  // prouve ni que `ReferenceError` remonte, ni que `RangeError` est absorbé.
+  it('un `SyntaxError` reste absorbé : la garde ne nomme que les défauts du CODE', async () => {
     // `SyntaxError` est canoniquement celle de `JSON.parse`, donc celle de la
     // DONNÉE : la nommer inverserait l'intention de la garde.
     const h = harness({
