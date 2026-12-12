@@ -243,6 +243,17 @@ function harness(world: World = {}) {
         return row;
       },
       findUnique: async ({ where }: { where: { id: string } }) => created.find((row) => row.id === where.id) ?? null,
+      /* Le SCEAU d'obsolescence passe par là (`sealMessageIfConversationObsoleted`,
+         #14643). Sans cette méthode, son `try` avalait un `updateMany is not a
+         function` et le monde répondait « pas scellé » à tout coup : le chemin
+         `sealed` de #23406 n'était pas simulable. */
+      updateMany: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const index = created.findIndex((row) => row.id === where.id);
+        if (index < 0) return { count: 0 };
+        created[index] = { ...created[index], ...data };
+        updates.push(created[index]);
+        return { count: 1 };
+      },
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const index = created.findIndex((row) => row.id === where.id);
         if (index < 0) throw new Error('not found');
@@ -918,5 +929,129 @@ describe('recordContentCapture — le budget d’une déclaration REJOUÉE (#234
     // AU-DELÀ : le rejeu paie, exactement comme avant ce lot.
     await h.capture([TIMED], { captureId: 'shot-0000001' });
     expect((await h.limiter.getRateLimitInfo(KEY, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE)).count).toBe(1);
+  });
+});
+
+/**
+ * #23406 — UN AVIS QUE LA BASE A REFUSÉ D'ÉCRIRE REND SON JETON HORAIRE.
+ *
+ * `noticeOne` consomme un jeton de `MESSAGE_CAPTURE_NOTICES_HOURLY` (**30 par
+ * HEURE**, par acteur et par conversation) PUIS écrit l'avis. Quand l'écriture
+ * échoue, la clé « déjà annoncé » est libérée et le jeton restait consommé.
+ *
+ * Ce n'est pas la classe de #21945 / #22036 / #23402 (« un geste idempotent ne
+ * paie pas ») : le geste n'a rien d'idempotent. C'est la famille
+ * `givenBackOnFailure` (#20795) — *un débit accepté dont l'écriture n'a PAS eu
+ * lieu se rend* — et l'allocation de REJEU n'y a aucun sens, d'où un rendu
+ * DIRECT plutôt que par `budget.rendre`.
+ *
+ * **Et la gravité se lit sur la SÉRIE, pas sur le coup.** Une écriture n'échoue
+ * pas une fois : elle échoue en série (base indisponible, réplique en retard),
+ * et le budget étant horaire, une rafale d'échecs fermait la fenêtre d'une
+ * HEURE ENTIÈRE pour un acteur dont aucun avis n'a été écrit. Une panne de base
+ * se transformait en perte d'annonce de confidentialité qui SURVIT à la panne.
+ */
+describe('un avis que la base a refusé d’écrire rend son jeton horaire (#23406)', () => {
+  const hourlyKey = () => captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV });
+  const hourlyCount = async (h: ReturnType<typeof harness>) =>
+    (await h.limiter.getRateLimitInfo(hourlyKey(), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY)).count;
+
+  it('UNE écriture qui lève ne consomme pas la fenêtre horaire', async () => {
+    const h = harness({ messages: [flame(TIMED)], entries: [entry(TIMED)], failWrites: true });
+
+    await h.capture([TIMED]);
+
+    expect(h.created).toHaveLength(0);
+    expect(await hourlyCount(h)).toBe(0);
+  });
+
+  it('une SÉRIE d’échecs ne ferme pas la fenêtre : l’avis suivant, lui, s’écrit', async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `507f1f77bcf86cd7994${String(390 + i).padStart(5, '0')}`);
+    const h = harness({
+      messages: ids.map((id) => flame(id)),
+      entries: ids.map((id) => entry(id)),
+      failWrites: true,
+    });
+
+    for (let i = 0; i < 35; i += 1) {
+      h.limiter.reset(hourlyKey(), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+      // eslint-disable-next-line no-await-in-loop
+      await h.capture([ids[i] as string], { captureId: `shot-fail-${String(i).padStart(3, '0')}` });
+    }
+    expect(h.created).toHaveLength(0);
+
+    h.control.failWrites = false;
+    h.limiter.reset(hourlyKey(), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    await h.capture([ids[35] as string], { captureId: 'shot-ok-000' });
+
+    expect(h.created).toHaveLength(1);
+  });
+
+  it('un avis ÉCRIT paie son jeton — le rendu n’est pas automatique', async () => {
+    const h = harness({ messages: [flame(TIMED)], entries: [entry(TIMED)] });
+
+    await h.capture([TIMED]);
+
+    expect(h.created).toHaveLength(1);
+    expect(await hourlyCount(h)).toBe(1);
+  });
+
+  it('un REFUS du budget horaire ne rend rien (#20795) — sonder un seau plein resterait gratuit', async () => {
+    const h = harness({ messages: [flame(TIMED)], entries: [entry(TIMED)] });
+    const plafond = SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY.maxRequests;
+    for (let i = 0; i < plafond; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.limiter.spend(hourlyKey(), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+    }
+
+    await h.capture([TIMED]);
+
+    expect(h.created).toHaveLength(0);
+    expect(await hourlyCount(h)).toBeGreaterThanOrEqual(plafond);
+  });
+});
+
+/**
+ * #23406, l'autre moitié — UN AVIS ÉCRIT PUIS SCELLÉ NE REND PAS SON JETON.
+ *
+ * `postSystemNotice` rend `null` pour deux situations, et c'est tout le sujet du
+ * lot : la seconde est un avis **parfaitement écrit**, scellé parce que la
+ * conversation est obsolète (#14643). Le geste a écrit ; il paie.
+ *
+ * L'arbitrage se décide sur CELA SEUL, et pas sur une surface d'abus : cet état
+ * n'est atteignable que par la COURSE de #14643 (déclaration admise sur une
+ * conversation vivante, obsolétée pendant la composition). `Conversation.deletedAt`
+ * a un SEUL écrivain, qui le pose dans le même `data` qu'`isActive: false` et
+ * `closedAt` — donc la garde d'entrée refuse la déclaration suivante, et personne
+ * ne peut boucler sur ce chemin.
+ *
+ * La première rédaction de ce lot affirmait l'inverse (« atteignable à volonté,
+ * la garde ne lit pas `deletedAt` »). Mesuré FAUX le jour même : la garde lit
+ * `isActive`/`closedAt`, que l'obsolescence pose. Le verdict ne change pas, sa
+ * raison change — et c'est le genre de justification qui coûte plus cher que
+ * son absence, parce qu'elle envoie le lot suivant chercher une fuite qui
+ * n'existe pas.
+ */
+describe('un avis écrit puis SCELLÉ paie son jeton (#23406)', () => {
+  it('conversation obsolète : la ligne est écrite, scellée, et le jeton horaire reste consommé', async () => {
+    const h = harness({
+      messages: [flame(TIMED)],
+      entries: [entry(TIMED)],
+      conversation: { deletedAt: new Date('2026-10-01T00:00:00Z') },
+    });
+
+    await h.capture([TIMED]);
+
+    /* La ligne a bien été CRÉÉE — c'est ce qui distingue ce cas du précédent. */
+    expect(h.created).toHaveLength(1);
+    expect(h.created[0]).toMatchObject({ deletedAt: new Date('2026-10-01T00:00:00Z') });
+    expect(h.deliveries).toHaveLength(0);
+    const compte = (
+      await h.limiter.getRateLimitInfo(
+        captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }),
+        SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY,
+      )
+    ).count;
+    expect(compte).toBe(1);
   });
 });

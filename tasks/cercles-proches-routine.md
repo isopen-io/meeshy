@@ -3316,3 +3316,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   tête-à-tête chiffré coupe le talkie en clair) ou #22460.
 - PR #23360 : CI verte en `workflow_dispatch` (run 48867272641, tête c0c12cfbb) après la correction sur `dev` des
   rouges venus d'autres lots (#23385) ; `dev` fusionnée dans la branche, fusion dans `dev` le 2026-12-11 vers 22 h UTC.
+
+## 2026-12-11 — réveil de 13 h 02 UTC : le fantôme et la coupure de réception effacent les alertes de proximité (#20697)
+
+- Reprise : aucune PR de la routine ouverte ; le run du 2026-12-08 a été coupé avant d'écrire quoi que ce soit.
+  #14469 (Bring) était le prochain lot, mais une autre session venait d'en pousser le témoin rouge sur
+  `claude/cercles-bring-arret-sonne` : cédé (« celui qui n'a rien écrit cède »). #19478 constatée déjà livrée par
+  #19454 puis remplacée par #20361 (à fermer). Lot pris : #20697, libre.
+- Lot (passerelle seule, aucun client à changer : le retrait voyage par `notification:deleted` et la révocation push
+  existants) : nouvelle portée `named` (toute alerte qui NOMME X, sa propre cloche gardée) ; le fantôme global la
+  joue dans `writeLocationGhost`, AVANT l'écriture (une panne lève, le rejeu solde) ; le fantôme ciblé et la coupure
+  de réception par le lecteur (`bloodLocationMuted`) jouent `at` ; la fin d'un accord d'équipe hors rituel
+  (`withdrawSharesTheLinkDoesNotOpen`) aussi, avant d'éteindre la colonne.
+- Audit adversarial : aucun bloquant ; majeur corrigé (une alerte jugée juste avant le geste et insérée pendant
+  l'écriture survivait) par un second retrait APRÈS l'écriture, témoin de course ajouté.
+- Témoins : `bloodProximityRetraction.paths-20697.test.ts` (8), deux dans `relation-team-consent-revocation-16814`,
+  deux dans `relation-person-settings`. 6 rouges avant, verts après.
+- Gates : 281 suites, 3 378 témoins (position Sang, position partagée, relations, Bring, admin, `me`) et `tsc`
+  passerelle : verts ; dette `any` inchangée.
+- Suite ouverte : #23353 (re-confirmation de rituel, échéance de la bannière, helper unique, témoin du vrai
+  producteur, décision écrite).
+- Prochain lot : #14469 si l'autre session l'a lâchée, sinon #22460 ; le jalon 2 dès que #19682 / #18351 sont
+  tranchées.
