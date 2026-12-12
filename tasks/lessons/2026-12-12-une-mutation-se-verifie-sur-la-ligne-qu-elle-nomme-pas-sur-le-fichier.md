@@ -1,8 +1,8 @@
-# Une mutation se vérifie sur la LIGNE qu'elle nomme, pas sur le fichier
+## Une mutation se vérifie sur la LIGNE qu'elle nomme, pas sur le fichier (2026-12-12, #23469)
 
 *2026-12-12, cycle 247, en posant le cliquet de #23469.*
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le cliquet garde l'invariant « sur `Conversation`, `deletedAt` ne s'écrit jamais
 sans `isActive: false` ni `closedAt` ». Trois mutations devaient le faire
@@ -32,7 +32,7 @@ mutation prétendait prouver.
 
 Ciblée sur la bonne ligne, elle rend **2 rouges**.
 
-## La leçon
+### La leçon
 
 > **Une mutation est une affirmation à deux termes** — *« j'ai changé X »* et
 > *« X est ce que la garde regarde »*. Un `grep` du texte muté ne prouve que le
@@ -48,7 +48,7 @@ déjà de deux façons :
 Ici c'est la **mutation** qui est sautée, pas la suite — et elle est sautée en
 silence, en ayant l'air d'avoir eu lieu.
 
-## Pourquoi un fichier voisin, et pas un fichier au hasard
+### Pourquoi un fichier voisin, et pas un fichier au hasard
 
 Ce n'est pas de la malchance. On choisit la cible d'une mutation **par
 ressemblance** avec ce qu'on veut casser, donc on tombe presque toujours près
@@ -58,7 +58,7 @@ cette paire-là, § RÈGLE 1 de `conversationWriteAdmission.ts`), `message.delet
 à côté de `conversation.deletedAt`. **Plus la mutation est bien choisie, plus
 son voisin est proche.**
 
-## Règle pour la suite
+### Règle pour la suite
 
 Après chaque mutation, avant de lire le verdict :
 
