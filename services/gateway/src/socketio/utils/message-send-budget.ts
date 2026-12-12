@@ -63,6 +63,7 @@ import {
   type RateLimitSpend,
 } from '../../utils/socket-rate-limiter.js';
 import type { MessageRateLimitScope } from './message-ack-shaping.js';
+import { spendUndoableChain } from './undoable-socket-budget.js';
 
 /**
  * La part du limiteur que ce module emploie — un PORT, pas la classe : le
@@ -91,19 +92,6 @@ export type UndoableMessageSendBudget = {
   rendre(): Promise<void>;
 };
 
-/** Un débit ne se rend qu'UNE fois (même garde que `communitySalonAdmissionBudget`). */
-const once = (give: () => Promise<void>): (() => Promise<void>) => {
-  let given: Promise<void> | null = null;
-  return () => (given ??= give());
-};
-
-const NOTHING_TO_GIVE_BACK = async (): Promise<void> => undefined;
-
-const refused = (scope: MessageRateLimitScope, resetInMs: number): UndoableMessageSendBudget => ({
-  refusal: { scope, resetInMs },
-  rendre: NOTHING_TO_GIVE_BACK,
-});
-
 /**
  * La clé du seau par conversation. Elle était composée en ligne dans les deux
  * transports, sous deux noms de variable (`convRateLimitKey`,
@@ -127,30 +115,34 @@ export async function spendMessageSendBudget(input: {
 }): Promise<UndoableMessageSendBudget> {
   const { limiter, actorKey, conversationId } = input;
 
-  const account = await limiter.spend(actorKey, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-  if (!account.allowed) return refused('account', account.resetInMs);
-
-  const conversationKey = messageSendConversationKey(actorKey, conversationId);
-  const conversation = await limiter.spend(
-    conversationKey,
-    SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION
-  );
-  if (!conversation.allowed) return refused('conversation', conversation.resetInMs);
-
-  return {
-    refusal: null,
-    rendre: once(async () => {
-      const replay = await limiter.spend(actorKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_REPLAY);
-      if (!replay.allowed) return;
-
-      await limiter.giveBack(actorKey, SOCKET_RATE_LIMITS.MESSAGE_SEND, account);
-      await limiter.giveBack(
-        conversationKey,
-        SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION,
-        conversation
-      );
-    }),
+  const account = { key: actorKey, budget: SOCKET_RATE_LIMITS.MESSAGE_SEND };
+  const conversation = {
+    key: messageSendConversationKey(actorKey, conversationId),
+    budget: SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION,
   };
+
+  /*
+   * LA SEULE FAMILLE À DEUX DÉBITS, et c'est elle qui a généralisé le cœur
+   * (#23447). Deux propriétés de ce module sont désormais portées par la
+   * STRUCTURE plutôt que par ce fichier :
+   *
+   *  - l'ORDRE — compte puis conversation — est celui de la chaîne ;
+   *  - le jeton de COMPTE d'un envoi que le seau de CONVERSATION refuse NE SE
+   *    REND PAS : la chaîne s'arrête au premier refus et ne rend rien de ce
+   *    qui précède (§ « ce que ce module ne rend PAS », premier point).
+   */
+  const chain = await spendUndoableChain({
+    limiter,
+    debits: [account, conversation],
+    allowance: { key: actorKey, budget: SOCKET_RATE_LIMITS.MESSAGE_SEND_REPLAY },
+  });
+
+  if (chain.refusal) {
+    const scope: MessageRateLimitScope = chain.refusal.debit === account ? 'account' : 'conversation';
+    return { refusal: { scope, resetInMs: chain.refusal.resetInMs }, rendre: chain.rendre };
+  }
+
+  return { refusal: null, rendre: chain.rendre };
 }
 
 /**
