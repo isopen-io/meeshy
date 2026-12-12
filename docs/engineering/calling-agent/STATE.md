@@ -4056,3 +4056,28 @@ socket jusqu'au client.
 1. **#23443** (web) : une jointure oubliée par une fin servie, puis admise, quitte la participation. Le registre est dans `join-flights.ts`, et `clear()` doit transformer le vol courant en dette.
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`, sans toucher `Views/`), #23393, #22400. Pour #23376, ne rien faire tant qu'une des PR #23418 ou #23433 n'est pas fusionnée.
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 120 — 2026-12-11 (session `qj42ht`, en parallèle du cycle 121)
+
+- **Base** : `origin/dev` @ `36077dd55`. `dev-verte` rendait ROUGE au démarrage (run 48821228902, gardes `rate-limit-key-route-config-sweep`, `tsc-never-loaded-tests-ratchet`, `socket-event-platform-parity-gate` et `swift-socket-payload-shape-gate`). Ces rouges sont hors périmètre des appels et étaient déjà réparés sur la tête : je les ai rejoués en local et ils sont verts.
+- **#23394** (#22438, web) : `dev` @ `36077dd55` a été fusionnée dans la branche (tête `b6506126b`).
+  - Rejoué en local : 3656 pass, 0 fail, et `tsc` rend 0.
+  - Run `ci.yml` 48871280216 : 26 jobs sur 26 verts.
+  - Fusionnée par le porteur (`3783e91d9`). L'auto-merge est refusé par le dépôt (HTTP 422).
+- **#23376 (Android) : collision.** La PR #23433 (`claude/determined-volta-c120`) a été écrite en même temps que #23418 (`opnt41`, déclarée à 20:39). `lot-libre.mjs` rendait LIBRE au relevé de ce cycle, mais la déclaration de #23418 tombait dans la même minute.
+  - #23433 **cède** et passe en brouillon. Ses deux branches ajoutent le même fichier de témoins.
+  - Ce que #23433 a établi, et que #23418 ne couvre pas, est suivi en **#23462** :
+    - refus codé quelconque : seuls `CALL_ENDED`, `CALL_NOT_FOUND` et `CALL_NOT_ACTIVE` dispensent de la fin due ;
+    - un accusé tardif ne ferme jamais un appel rejoint depuis.
+  - Le correctif et les témoins sont prêts sur `c120` : `1e8151814` et `73f553b33`. Runs `android.yml` : rouge 48886337315 (2 échecs), vert 48886390748.
+  - La QA indépendante a joué 16 mutations ; les survivantes sont tuées par `CallViewModelLateJoinRejoinTest`.
+- **Suivis ouverts** : **#23429** (web, même règle de codes trop large), **#23462** (Android, après #23418).
+- **CI** : « Playwright · tranche 3 » est tombé deux fois sur `403 Forbidden` de `packages.microsoft.com` à l'installation des navigateurs, avant tout test (run 48893127705). C'est à surveiller : si la panne revient sur `dev`, c'est une issue d'infrastructure CI.
+- **Ménage à faire à la main** : la suppression est refusée par le proxy (403). Branches distantes concernées : `claude/determined-volta-c120-temoin-rouge`, `claude/determined-volta-c120-rouge-r1r2`, `qa/23376-mut-{m2,m7,m8,m5,m11}`.
+- **Leçon de protocole** : deux sessions de cette routine ont tourné en même temps (cycles 120 et 121). Rejouer `lot-libre.mjs` **juste avant le premier commit** du lot, pas seulement au relevé.
+
+### Cycle suivant : par où reprendre
+
+0. Après la fusion de #23418 : **#23462** (porter `CALL_GONE_CODES`, la condition `rejoined` et les témoins de `c120`). Puis fermer #23433 sans la fusionner.
+1. **#23429** (web), en coordination avec #23443 (même registre `join-flights.ts`).
+2. Le reste suit la liste du cycle 121.
