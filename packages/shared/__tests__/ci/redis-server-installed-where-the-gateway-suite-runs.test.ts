@@ -23,6 +23,13 @@
 // Placement : la suite `shared` tourne sur chaque PR (`ci.yml`, matrice
 // `test`), comme pour `ios-pr-compile-gate.test.ts` — même famille, même
 // raison.
+//
+// #23490 — CE GARDE A UN JUMEAU, ET IL FAUT LE SAVOIR AVANT DE TOUCHER À LA
+// LIGNE APT. `scripts/__tests__/apt-install.test.mjs` INTERDIT qu'un workflow
+// appelle `apt-get` en direct (site unique `scripts/ci/apt-install.sh`, #23474) ;
+// celui-ci EXIGE que `redis-server` figure sur la ligne qui l'installe. Les deux
+// se sont contredits pendant un run, parce que celui-ci jugeait la FORME du
+// verbe. Il juge désormais la PROPRIÉTÉ, et reconnaît les deux formes.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -63,9 +70,23 @@ describe('#21126 — le job qui lance la suite passerelle installe redis-server'
     expect(TEST_JOB).toContain('--shard=');
   });
 
-  it('installe `redis-server` par apt, dans l’étape conditionnée sur la passerelle', () => {
+  /**
+   * LA PROPRIÉTÉ, PAS LA FORME (#23490). Ce garde a cherché `apt-get … install`
+   * jusqu'au 2026-12-12, et #23474 a cassé le rouge en déplaçant la ligne vers le
+   * site unique `scripts/ci/apt-install.sh` — la propriété intacte,
+   * `redis-server` toujours installé dans la même étape, et le garde à `0`.
+   *
+   * **Une refactorisation qui PRÉSERVE une propriété mais CHANGE sa forme casse
+   * tout garde qui assertait la forme.** Et le cliquet de #23474 ne pouvait pas
+   * l'attraper : il INTERDIT qu'un workflow appelle `apt-get` en direct, donc les
+   * deux gardes se contredisaient — l'un exigeait la forme que l'autre refusait.
+   *
+   * Les deux formes sont donc reconnues, et c'est `redis-server` sur la ligne
+   * d'installation qui est jugé, jamais le verbe qui l'installe.
+   */
+  it('installe `redis-server`, dans l’étape conditionnée sur la passerelle', () => {
     const installs = TEST_JOB.split('\n').filter(
-      (line) => line.includes('apt-get') && line.includes('install'),
+      (line) => (line.includes('apt-get') && line.includes('install')) || line.includes('scripts/ci/apt-install.sh'),
     );
     expect(installs.length).toBeGreaterThan(0);
     expect(installs.some((line) => /(^|\s)redis-server(\s|\\|$)/.test(line))).toBe(true);
