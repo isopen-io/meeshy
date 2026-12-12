@@ -1154,7 +1154,22 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       /* Vol abandonné : le départ dû est déjà parti, et l'appel courant n'est plus celui-ci. */
       if (ack === null || read()?.callId !== callId) return;
       if (!ack.ok && ack.code === 'CALL_ENDED') finish(mapServerEndReason(ack.endReason ?? 'completed'));
-      if (ack.ok) session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
+      /* **CETTE REJOINTE PEUT ÊTRE LA SEULE JOINTURE QUI ABOUTIT** (#23535), donc elle
+         ADOPTE au lieu de ne rafraîchir que les serveurs ICE. Sa garde passe en phase
+         `connecting` : elle s'exécute pendant que `joinExisting`, `joinLive` ou `accept`
+         attendent leur accusé, et son vol SUPPLANTE le leur — après quoi `requestJoin`
+         rend `null` à l'appelant d'origine, qui sort sans `afterJoinAck`. Sans adoption
+         ici, l'appel restait en `connecting` POUR TOUJOURS, sans membres et sans
+         battement, alors que les deux jointures avaient réussi côté serveur ; et une
+         ligne qui ne BAT jamais sort du relevé de `getStaleHeartbeats`, donc le niveau 4
+         de `CallCleanupService` ne peut plus juger la session, qui survit jusqu'au
+         plafond horaire du niveau 2.
+
+         Sur un appel DÉJÀ établi, l'adoption est sans effet de bord : `startHeartbeat`
+         est idempotent, `adoptJoinedSession` ne touche pas la phase, et `remember` FUSIONNE
+         (un membre connu garde son `link`). Relire le trombinoscope à la reconnexion est
+         d'ailleurs ce qu'on veut : il a pu changer pendant la coupure. */
+      if (ack.ok && afterJoinAck(ack)) startHeartbeat(callId);
     })();
   });
 
