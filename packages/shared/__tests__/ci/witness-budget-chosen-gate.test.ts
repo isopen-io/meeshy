@@ -14,40 +14,42 @@ import { describe, expect, it } from 'vitest';
  * rien. Cette valeur n'a été mesurée contre aucune suite de ce dépôt : c'est le
  * défaut d'un cadre, pas une décision.
  *
- * Le 2026-12-12 à 20:27 UTC, elle a rendu ROUGE la tête de `dev`
- * (run 49020610657, `Tests · shared`) sur ce témoin :
+ * **Un délai d'attente en temps de MONTRE, sous concurrence, mesure la CHARGE DU
+ * RUNNER et non le code.** Mesuré sur 4 cœurs le 2026-12-12 : un témoin de
+ * `packages/shared` à **185 ms isolé** (`sticker-catalogue.test.ts`) rend
+ * **2 164 ms** quand la suite tourne — facteur **11,7x**. La CI lance les 541
+ * fichiers sur un runner plus étroit encore, et `Tests · shared` a dépassé les
+ * 5 s **deux fois** sur `dev` sans qu'une ligne de `packages/shared` ait changé
+ * (runs 48856868778 et 49020610657) :
  *
- *     __tests__/sticker-ref.vectors.test.ts
- *       > un point de code seul fait une clé si et seulement s'il est un emoji,
- *         sur tout l'Unicode
+ *     FAIL __tests__/sticker-ref.vectors.test.ts
+ *       > un point de code seul fait une clé … sur tout l'Unicode
  *       TestTimeoutError: Test timed out in 5000ms.
  *
- * **Il n'y avait aucun défaut de sticker.** Le même témoin passe en 1 462 ms sur
- * un conteneur au repos, et la suite entière y rend 540/540 fichiers et
- * 13 588/13 588 témoins verts. Il a dépassé parce que la CI met ses 540
- * fichiers en concurrence sur le CPU d'un runner : facteur de contention mesuré
- * **≥ 5 000 / 1 462 = 3,42×**.
+ * > Ce rouge a trois propriétés qui le rendent cher à lire. **Il ne rougit
+ * > jamais seul** — le témoin isolé est vert, donc la première reproduction
+ * > innocente le lot. **Son message désigne le témoin le plus LENT, pas la
+ * > cause** — le nom du fichier devient une fausse piste, d'autant plus
+ * > crédible qu'il est précis. **Et il se resserre tout seul** : chaque fichier
+ * > de test ajouté au dépôt réduit la marge de tous les autres, sans que rien ne
+ * > bouge dans le témoin qui tombera.
  *
- * > **Un délai d'attente en temps de MONTRE, sous concurrence, mesure la CHARGE
- * > DU RUNNER et non le code.** Il ne rougit jamais seul, seulement en suite, et
- * > son message — « Test timed out » — désigne le témoin le plus lent au lieu du
- * > défaut, qui n'existe pas. Le dépôt paie deux fois : le cycle perdu, et la
- * > lecture qui part chercher une régression de sticker.
- *
- * ## Pourquoi un cliquet, et pas un treizième budget déclaré
+ * ## Pourquoi un cliquet, et pas un quinzième budget déclaré
  *
  * La classe est connue du dépôt depuis le cycle 61 bis — le commentaire de
  * `__tests__/vectors/behaviour-matrix.test.ts` la décrit mot pour mot, et dit
  * même qu'elle est « une bombe à retardement pour tout lot un peu large », le
  * budget se resserrant à chaque fichier de test ajouté. Elle a été soldée SITE
- * PAR SITE : treize témoins de `packages/shared` déclarent aujourd'hui le leur
- * (30 s à 120 s). Relevé à l'ouverture de #23616, **deux témoins non déclarés
- * sont plus LENTS que celui qui est tombé** (2 164 ms et 2 134 ms) : au facteur
- * mesuré, le rouge suivant était déjà chargé.
+ * PAR SITE, et la quatorzième fois est tombée le jour même de ce lot (#23416,
+ * sur le témoin ci-dessus) : relevé par AST sur l'arbre fusionné, **14 blocs sur
+ * 9 522 déclarent un budget**, et le témoin non déclaré le plus lent coûte
+ * encore **1 391 ms en suite** (`ci/socket-event-emitter-gate.test.ts`).
  *
- * Solder un site ne ferme pas la classe — c'est la leçon 261 du dépôt appliquée
- * à un budget : une énumération tenue à la main porte une seconde affirmation
- * (« ce sont LES sites ») que personne ne vérifie.
+ * Solder un site ne ferme pas la classe — c'est la **leçon 261** du dépôt
+ * appliquée à un budget : une énumération tenue à la main porte une seconde
+ * affirmation (« ce sont LES sites ») que personne ne vérifie. Un commentaire,
+ * lui, explique le site où il vit ; il n'a aucun moyen d'atteindre les 9 508
+ * autres.
  *
  * ## Le site de la DÉCISION n'est pas forcément le fichier de configuration
  *
@@ -61,9 +63,10 @@ import { describe, expect, it } from 'vitest';
  *
  * Le balayage ne parcourt pas le dépôt : il regarde la racine et les
  * répertoires de projet (`apps/*`, `services/*`, `packages/*`), où vit par
- * construction la configuration d'un lanceur de tests. Un cliquet qui parcourt
- * tout le dépôt en synchrone est précisément le témoin coûteux que ce lot
- * existe pour nommer — celui-ci ne doit pas devenir son propre sujet.
+ * construction la configuration d'un lanceur de tests. **Un cliquet qui
+ * parcourt tout le dépôt en synchrone est précisément le témoin coûteux que ce
+ * lot existe pour nommer** — celui-ci ne doit pas devenir son propre sujet. Il
+ * coûte 5 ms.
  */
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');

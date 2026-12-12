@@ -5,28 +5,28 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     // Budget CHOISI d'un témoin, et non hérité (#23616). Le défaut de vitest
-    // est 5 000 ms — une valeur mesurée contre aucune suite de ce dépôt. Le
-    // 2026-12-12 à 20:27 UTC elle a rendu ROUGE la tête de `dev` (run
-    // 49020610657) sur le balayage Unicode de `sticker-ref.vectors.test.ts`,
-    // qui passe en 1 462 ms sur un conteneur au repos : la CI met les 540
-    // fichiers de cette suite en concurrence sur le CPU d'un runner, et le
-    // facteur de contention mesuré ce jour-là vaut >= 5 000 / 1 462 = 3,42x.
+    // est 5 000 ms — une valeur mesurée contre aucune suite de ce dépôt.
     //
-    // Un delai d'attente en temps de MONTRE, sous concurrence, mesure la
-    // CHARGE DU RUNNER et non le code : il ne rougit jamais seul, seulement en
-    // suite, et son message designe le temoin le plus lent au lieu d'un defaut
-    // qui n'existe pas.
+    // Un délai d'attente en temps de MONTRE, sous concurrence, mesure la
+    // CHARGE DU RUNNER et non le code. Mesuré ici, le 2026-12-12, sur 4 cœurs :
+    // un témoin à 185 ms isolé (`sticker-catalogue.test.ts`) rend 2 164 ms
+    // quand la suite tourne, soit un facteur de 11,7x. La CI lance les 541
+    // fichiers de cette suite sur un runner plus étroit encore, et le job
+    // `Tests · shared` a dépassé les 5 s DEUX fois sur `dev` sans qu'une ligne
+    // de `packages/shared` ait changé (runs 48856868778 et 49020610657 — 13 587
+    // témoins verts sur 13 588, le rouge nommant à chaque fois le témoin le
+    // plus lent au lieu d'un défaut, qui n'existait pas).
     //
-    // 30 s = 13,9x le temoin NON declare le plus lent de la suite (2 164 ms,
-    // `sticker-catalogue.test.ts`) — le meme ordre de grandeur de marge que le
-    // raisonnement deja ratifie pour `behaviour-matrix.test.ts` (60 s pour
-    // 4,2 s), et la valeur que le depot emploie deja pour un budget genereux
-    // (`services/gateway/jest.config.status-tests.json`, et cinq des treize
-    // temoins qui declarent le leur). Elle ne masque pas un blocage : un
-    // temoin bloque tombe toujours, 30 s plus tard.
+    // 30 s = 21,6x le témoin NON déclaré le plus lent de la suite (1 391 ms en
+    // suite, 1 232 ms isolé : `__tests__/ci/socket-event-emitter-gate.test.ts`)
+    // — le même ordre de grandeur de marge que le raisonnement déjà ratifié
+    // pour `behaviour-matrix.test.ts` (60 s pour 4,2 s), et la valeur que le
+    // dépôt emploie déjà pour un budget généreux
+    // (`services/gateway/jest.config.status-tests.json`). Elle ne masque pas un
+    // blocage : un témoin bloqué tombe toujours, 30 s plus tard.
     //
-    // Treize temoins declarent deja leur propre budget (30 s a 120 s) : ils
-    // gardent le leur, ce reglage ne porte que sur ceux qui ne demandent rien.
+    // Quatorze témoins déclarent déjà le leur (30 s à 120 s) : ils gardent le
+    // leur, ce réglage ne porte que sur les 9 508 qui ne demandent rien.
     testTimeout: 30_000,
     include: ['**/__tests__/**/*.test.ts', '**/*.test.ts'],
     exclude: ['node_modules', 'dist'],
