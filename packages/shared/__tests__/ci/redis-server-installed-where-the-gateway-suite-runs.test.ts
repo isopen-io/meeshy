@@ -64,8 +64,10 @@ describe('#21126 — le job qui lance la suite passerelle installe redis-server'
   });
 
   it('installe `redis-server` par apt, dans l’étape conditionnée sur la passerelle', () => {
+    /* `scripts/ci/apt-install.sh` (#23476) est le passage obligé de l'installation :
+       il porte lui-même `apt-get install`, et ne rend la main qu'une fois lui passé. */
     const installs = TEST_JOB.split('\n').filter(
-      (line) => line.includes('apt-get') && line.includes('install'),
+      (line) => (line.includes('apt-get') && line.includes('install')) || line.includes('scripts/ci/apt-install.sh'),
     );
     expect(installs.length).toBeGreaterThan(0);
     expect(installs.some((line) => /(^|\s)redis-server(\s|\\|$)/.test(line))).toBe(true);
