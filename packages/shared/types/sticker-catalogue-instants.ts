@@ -72,12 +72,40 @@ export type CatalogueInstant = {
   readonly lines: readonly CatalogueInstantLine[];
 };
 
+/**
+ * Un palier d'une échelle : le dessin, et la valeur qu'il montre. Un palier
+ * sans nombre (« en charge ») se choisit par son texte.
+ */
+export type CatalogueInstantStep = {
+  readonly id: string;
+  readonly value: number | null;
+  readonly text: string;
+};
+
+/**
+ * UNE ÉCHELLE (#23608) : une famille de dessins qui montrent la même donnée à
+ * des paliers différents — la pile se vide et rougit, le thermomètre monte et
+ * passe du bleu au rouge. La valeur saisie choisit le dessin de son palier ;
+ * le texte s'écrit ensuite par-dessus, dans le style de ce dessin.
+ *
+ * Tous les paliers écrivent la donnée dans le MÊME emplacement : la valeur
+ * reçue sous `slot` vaut pour chacun.
+ */
+export type CatalogueInstantScale = {
+  readonly datum: string;
+  readonly slot: string;
+  /** Dans l'ordre des valeurs, les paliers sans nombre à la fin. */
+  readonly steps: readonly CatalogueInstantStep[];
+};
+
 export type CatalogueInstantIndex = {
   readonly v: number;
   /** Le côté du dessin : 240 pour tous les dessins du catalogue. */
   readonly box: number;
   readonly fonts: Readonly<Record<string, CatalogueInstantFont>>;
   readonly items: Readonly<Record<string, CatalogueInstant>>;
+  /** Les échelles, par famille (`fait-main.batterie-pile`). Absent d'un index d'avant #23608. */
+  readonly scales?: Readonly<Record<string, CatalogueInstantScale>>;
 };
 
 /** Les emplacements d'un dessin, dans l'ordre, chacun avec sa donnée et sa valeur par défaut. */
@@ -119,4 +147,39 @@ export function catalogueInstantFittedSize(line: Pick<CatalogueInstantLine, 'siz
   const room = Math.max(line.w, 1) * CATALOGUE_INSTANT_SLACK;
   if (natural <= room) return line.size;
   return line.size * Math.max(CATALOGUE_INSTANT_MIN_SCALE, room / natural);
+}
+
+/** Le nombre qu'une valeur saisie commence par écrire (« -5° », « −2 °C », « 87 % », « 12,5 km ») ; `null` sans nombre. */
+export function catalogueInstantNumber(value: string): number | null {
+  const found = /^\s*([-−]?)\s*(\d+(?:[.,]\d+)?)/u.exec(value);
+  if (found === null) return null;
+  const magnitude = Number((found[2] as string).replace(',', '.'));
+  return found[1] === '' ? magnitude : -magnitude;
+}
+
+const folded = (text: string): string => text.normalize('NFC').toLocaleLowerCase('fr').replace(/\s+/gu, ' ').trim();
+
+/**
+ * **Le dessin qui montre cette valeur** (#23608) : dans l'échelle de `id`, le
+ * palier dont la valeur est la plus proche de celle saisie (à égalité, le plus
+ * bas), ou celui dont le texte est celui saisi (« en charge »). Sans échelle,
+ * sans valeur, ou avec une valeur qu'aucun palier ne dit, le dessin choisi.
+ *
+ * C'est le LECTEUR qui l'applique, au rendu : le message porte le dessin choisi
+ * et la valeur, et un ancien client montre l'image jointe, rendue de même.
+ *
+ * Miroir Swift : `StickerCatalogueInstantIndex.drawnTemplateId(_:slots:)`.
+ */
+export function catalogueInstantDrawn(index: Pick<CatalogueInstantIndex, 'scales'>, id: string, slots: Readonly<Record<string, string>>): string {
+  const scale = Object.values(index.scales ?? {}).find((s) => s.steps.some((step) => step.id === id));
+  const value = scale === undefined ? undefined : slots[scale.slot];
+  if (scale === undefined || value === undefined || value.trim() === '') return id;
+  const number = catalogueInstantNumber(value);
+  if (number === null) return scale.steps.find((step) => folded(step.text) === folded(value))?.id ?? id;
+  const nearest = scale.steps.reduce<CatalogueInstantStep | null>((best, step) => {
+    if (step.value === null) return best;
+    if (best === null || best.value === null) return step;
+    return Math.abs(step.value - number) < Math.abs(best.value - number) ? step : best;
+  }, null);
+  return nearest?.id ?? id;
 }

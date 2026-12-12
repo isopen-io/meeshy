@@ -3,8 +3,10 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Ce qu'un Instant du catalogue demande pour s'écrire** (#23591) : ce que le relevé a lu de ses lignes, le côté
-/// de son dessin, les polices de ses lignes, et son film SANS donnée.
+/// de son dessin, les polices de ses lignes, et son film SANS donnée. `templateId` est le dessin JOUÉ : dans une
+/// échelle (#23608), celui du palier de la valeur, qui n'est pas forcément celui que l'auteur a choisi.
 struct CatalogueInstantPieces {
+    let templateId: String
     let instant: StickerCatalogueInstant
     let box: CGFloat
     let faces: [String: StickerCatalogueInstantFace]
@@ -35,7 +37,7 @@ final class CatalogueInstantLoader {
         guard let index, let instant = index.instant(forTemplateId: templateId),
               let film = recall.film(for: Self.key(templateId)),
               let faces = knownFaces(of: instant) else { return nil }
-        return CatalogueInstantPieces(instant: instant, box: CGFloat(index.box), faces: faces, film: film)
+        return CatalogueInstantPieces(templateId: templateId, instant: instant, box: CGFloat(index.box), faces: faces, film: film)
     }
 
     /// L'index des Instants, tel que le magasin le sert.
@@ -48,7 +50,13 @@ final class CatalogueInstantLoader {
         guard let index = await store.instantIndex(), let instant = index.instant(forTemplateId: templateId) else { return nil }
         guard let faces = await loadFaces(of: instant, fonts: index.fonts),
               let film = await film(templateId: templateId) else { return nil }
-        return CatalogueInstantPieces(instant: instant, box: CGFloat(index.box), faces: faces, film: film)
+        return CatalogueInstantPieces(templateId: templateId, instant: instant, box: CGFloat(index.box), faces: faces, film: film)
+    }
+
+    /// **Le dessin à jouer pour ces valeurs** (#23608) : dans une échelle, le palier de la valeur reçue — la pile
+    /// qu'on dit à 5 % se dessine presque vide et rouge. Sans index, le dessin choisi.
+    func drawn(templateId: String, slots: [String: String]) async -> String {
+        await store.instantIndex()?.drawnTemplateId(templateId, slots: slots) ?? templateId
     }
 
     private func film(templateId: String) async -> CatalogueStickerFilm? {
@@ -114,6 +122,12 @@ struct CatalogueInstantArtwork<Still: View>: View {
         self.still = still
     }
 
+    /// Le rendu se refait quand le dessin OU les valeurs changent : une valeur peut changer de palier.
+    private struct Request: Hashable {
+        let templateId: String
+        let slots: [String: String]
+    }
+
     private var plays: Bool {
         CatalogueStickerFilmRule.plays(animates: animates, systemReduceMotion: systemReduceMotion,
                                        userForcedReduceMotion: userForcedReduceMotion)
@@ -123,6 +137,7 @@ struct CatalogueInstantArtwork<Still: View>: View {
         ZStack {
             if let pieces {
                 StickerFilmPlayer(film: pieces.film.source, loopFrom: pieces.film.loopFrom, isPlaying: plays)
+                    .id(pieces.templateId)
                 StickerCatalogueInstantText(instant: pieces.instant, faces: pieces.faces, slots: slots,
                                             box: pieces.box, side: side, live: plays ? live : nil)
             } else {
@@ -130,14 +145,16 @@ struct CatalogueInstantArtwork<Still: View>: View {
             }
         }
         .frame(width: side, height: side)
-        .task(id: templateId) {
-            guard pieces == nil else { return }
-            if let known = loader.remembered(templateId: templateId, index: await loader.index()) {
+        .task(id: Request(templateId: templateId, slots: slots)) {
+            let index = await loader.index()
+            let drawn = index?.drawnTemplateId(templateId, slots: slots) ?? templateId
+            guard pieces?.templateId != drawn else { return }
+            if let known = loader.remembered(templateId: drawn, index: index) {
                 pieces = known
                 return
             }
             guard await cancellableSleep(for: .milliseconds(CatalogueStickerFilmRule.mountDelayMilliseconds)),
-                  let loaded = await loader.pieces(templateId: templateId), !Task.isCancelled else { return }
+                  let loaded = await loader.pieces(templateId: drawn), !Task.isCancelled else { return }
             pieces = loaded
         }
     }
@@ -152,7 +169,7 @@ struct CatalogueInstantStills {
     var loader: CatalogueInstantLoader = .shared
 
     func image(templateId: String, slots: [String: String]) async -> UIImage? {
-        guard let pieces = await loader.pieces(templateId: templateId),
+        guard let pieces = await loader.pieces(templateId: await loader.drawn(templateId: templateId, slots: slots)),
               let rest = LottieFilm.restStill(pieces.film.source, loopFrom: pieces.film.loopFrom,
                                                pixelSize: Self.sentPixelSide) else { return nil }
         let side = CGFloat(Self.sentPixelSide)

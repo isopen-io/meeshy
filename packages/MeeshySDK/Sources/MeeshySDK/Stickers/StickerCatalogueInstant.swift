@@ -247,6 +247,8 @@ public struct StickerCatalogueInstantIndex: Equatable, Sendable {
     public let box: Double
     public let fonts: [String: StickerCatalogueInstantFont]
     private let items: [String: StickerCatalogueInstant]
+    /// Les échelles, par famille (`fait-main.batterie-pile`) ; vide pour un index d'avant #23608.
+    public let scales: [String: StickerCatalogueInstantScale]
 
     public init?(data: Data) {
         guard let head = try? JSONDecoder().decode(Head.self, from: data),
@@ -254,11 +256,31 @@ public struct StickerCatalogueInstantIndex: Equatable, Sendable {
         let fonts = head.fonts.compactMapValues { $0.value }.filter { $0.value.fileName != nil }
         self.box = head.box
         self.fonts = fonts
-        self.items = head.items.compactMapValues { lossy in
+        let items = head.items.compactMapValues { lossy in
             guard let instant = lossy.value, !instant.slots.isEmpty,
                   instant.lines.allSatisfy({ fonts[$0.font] != nil }) else { return nil }
             return instant
         }
+        self.items = items
+        self.scales = (head.scales ?? [:]).compactMapValues { lossy in
+            guard let scale = lossy.value, !scale.steps.isEmpty,
+                  scale.steps.allSatisfy({ items[$0.id] != nil }) else { return nil }
+            return scale
+        }
+    }
+
+    /// **Le dessin qui montre cette valeur** (#23608) : dans l'échelle du sticker,
+    /// le palier de la valeur reçue ; sans échelle, sans valeur, ou avec une
+    /// valeur qu'aucun palier ne dit, le sticker lui-même. C'est le LECTEUR qui
+    /// l'applique, au rendu. Miroir de `catalogueInstantDrawn()`.
+    public func drawnTemplateId(_ templateId: String, slots: [String: String]) -> String {
+        guard let template = StickerCatalogueTemplate(templateId: templateId) else { return templateId }
+        let key = "\(template.directory).\(template.name)"
+        guard let scale = scales.values.first(where: { $0.steps.contains { $0.id == key } }),
+              let value = slots[scale.slot], !value.trimmed.isEmpty,
+              let step = scale.step(for: value),
+              let drawn = StickerCatalogueTemplate(templateId: StickerCatalogueTemplate.prefix + step.id) else { return templateId }
+        return drawn.templateId
     }
 
     /// L'Instant de ce sticker du catalogue, ou `nil` s'il n'écrit rien.
@@ -277,6 +299,7 @@ public struct StickerCatalogueInstantIndex: Equatable, Sendable {
         let box: Double
         let fonts: [String: Lossy<StickerCatalogueInstantFont>]
         let items: [String: Lossy<StickerCatalogueInstant>]
+        let scales: [String: Lossy<StickerCatalogueInstantScale>]?
     }
 
     private struct Lossy<Value: Decodable>: Decodable {

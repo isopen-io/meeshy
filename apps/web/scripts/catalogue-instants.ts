@@ -12,7 +12,9 @@
  *    police, taille, ligne de base, interlettrage ;
  * 3. désigne les lignes qui portent la donnée — celles que nomme le titre du
  *    sticker (`catalogue-instants/select.ts`), au plus trois emplacements ;
- * 4. écrit `public/stickers/catalogue/instants-lignes.json`
+ * 4. range en ÉCHELLES les familles qui montrent une même donnée à des
+ *    paliers différents (`catalogue-instants/scales.ts`, #23608) ;
+ * 5. écrit `public/stickers/catalogue/instants-lignes.json`
  *    (`packages/shared/types/sticker-catalogue-instants.ts`).
  *
  * Un dessin entre dans l'index s'il a au moins une donnée relue. Ses lignes
@@ -36,6 +38,7 @@ import {
 } from '@meeshy/shared/types/sticker-catalogue-instants';
 
 import { pathDigest } from './catalogue-instants/blank';
+import { scalesOf } from './catalogue-instants/scales';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
 import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
 import { chooseData } from './catalogue-instants/select';
@@ -189,6 +192,7 @@ const index: CatalogueInstantIndex = {
   box: BOX,
   fonts: Object.fromEntries(CATALOGUE_FONTS.filter((font) => used.has(font.id)).map((font) => [font.id, { file: `fonts/${font.file}`, weight: font.weight }])),
   items: Object.fromEntries(Object.entries(items).sort(([a], [b]) => (a < b ? -1 : 1))),
+  scales: scalesOf(items),
 };
 if (ids === undefined) writeFileSync(INDEX_FILE, `${JSON.stringify(index)}\n`);
 console.log(

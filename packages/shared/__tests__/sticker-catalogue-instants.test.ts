@@ -10,8 +10,11 @@ import {
   STICKER_CATALOGUE_LINE_PREFIX,
   catalogueInstantFittedSize,
   catalogueInstantLineText,
+  catalogueInstantDrawn,
+  catalogueInstantNumber,
   catalogueInstantSlots,
   type CatalogueInstant,
+  type CatalogueInstantScale,
   type CatalogueInstantLine,
 } from '../types/sticker-catalogue-instants';
 
@@ -77,6 +80,80 @@ describe('un Instant du catalogue écrit sa donnée dans son style', () => {
   });
 });
 
+const pile: CatalogueInstantScale = {
+  datum: 'batterie',
+  slot: 'ligne.1',
+  steps: [
+    { id: 'fait-main.batterie-pile-0', value: 1, text: '1%' },
+    { id: 'fait-main.batterie-pile-1', value: 5, text: '5%' },
+    { id: 'fait-main.batterie-pile-3', value: 35, text: '35 %' },
+    { id: 'fait-main.batterie-pile-5', value: 87, text: '87 %' },
+    { id: 'fait-main.batterie-pile-7', value: null, text: 'en charge' },
+  ],
+};
+const thermo: CatalogueInstantScale = {
+  datum: 'temperature',
+  slot: 'ligne.1',
+  steps: [
+    { id: 'fait-main.temperature-thermo-0', value: -5, text: '-5°' },
+    { id: 'fait-main.temperature-thermo-2', value: 12, text: '12°' },
+    { id: 'fait-main.temperature-thermo-5', value: 38, text: '38°' },
+  ],
+};
+const scaled = { scales: { 'fait-main.batterie-pile': pile, 'fait-main.temperature-thermo': thermo } };
+
+describe('la valeur saisie choisit le dessin de son palier (#23608)', () => {
+  it('une pile pleine à qui l’on écrit « 5 % » se dessine presque vide', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-5', { 'ligne.1': '5 %' })).toBe('fait-main.batterie-pile-1');
+  });
+
+  it('le palier est le plus proche, et à égalité le plus bas', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-0', { 'ligne.1': '70%' })).toBe('fait-main.batterie-pile-5');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-0', { 'ligne.1': '20 %' })).toBe('fait-main.batterie-pile-1');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-0', { 'ligne.1': '3%' })).toBe('fait-main.batterie-pile-0');
+  });
+
+  it('un thermomètre suit le signe de la température, avec le moins typographique', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.temperature-thermo-5', { 'ligne.1': '−3°' })).toBe('fait-main.temperature-thermo-0');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.temperature-thermo-0', { 'ligne.1': '40 °C' })).toBe('fait-main.temperature-thermo-5');
+  });
+
+  it('un palier sans nombre se choisit par son texte', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', { 'ligne.1': 'En charge' })).toBe('fait-main.batterie-pile-7');
+  });
+
+  it('sans échelle, sans valeur ou avec une valeur qu’aucun palier ne dit, le dessin choisi reste', () => {
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', {})).toBe('fait-main.batterie-pile-3');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', { 'ligne.1': '  ' })).toBe('fait-main.batterie-pile-3');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.batterie-pile-3', { 'ligne.1': 'presque à plat' })).toBe('fait-main.batterie-pile-3');
+    expect(catalogueInstantDrawn(scaled, 'fait-main.combo-fiche-4', { 'ligne.1': '5 %' })).toBe('fait-main.combo-fiche-4');
+    expect(catalogueInstantDrawn({}, 'fait-main.batterie-pile-5', { 'ligne.1': '5 %' })).toBe('fait-main.batterie-pile-5');
+  });
+
+  it('le nombre d’une valeur est celui qu’elle commence par écrire', () => {
+    expect(catalogueInstantNumber('87 %')).toBe(87);
+    expect(catalogueInstantNumber('−2°')).toBe(-2);
+    expect(catalogueInstantNumber('- 4 °C')).toBe(-4);
+    expect(catalogueInstantNumber('12,5 km')).toBe(12.5);
+    expect(catalogueInstantNumber('en charge')).toBeNull();
+  });
+
+  it('chaque échelle publiée a au moins trois paliers dans le même emplacement, tous des dessins de l’index', () => {
+    const published = JSON.parse(readFileSync(join(__dirname, '../../../apps/web/public', STICKER_CATALOGUE_INSTANTS_PATH), 'utf8')) as {
+      items: Record<string, CatalogueInstant>;
+      scales: Record<string, CatalogueInstantScale>;
+    };
+    const scales = Object.entries(published.scales);
+    expect(scales.map(([family]) => family).sort()).toEqual(['fait-main.batterie-pile', 'fait-main.temperature-gros', 'fait-main.temperature-thermo']);
+    const broken = scales.flatMap(([family, scale]) =>
+      scale.steps
+        .filter((step) => !catalogueInstantSlots(published.items[step.id] ?? { src: '', freeze: [], lines: [] }).some((s) => s.slot === scale.slot && s.datum === scale.datum))
+        .map((step) => `${family} ${step.id}`),
+    );
+    expect(broken).toEqual([]);
+  });
+});
+
 describe('le miroir Swift dit le même index et les mêmes règles', () => {
   const swift = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift'), 'utf8');
 
@@ -86,6 +163,16 @@ describe('le miroir Swift dit le même index et les mêmes règles', () => {
     expect(swift).toContain(`public static let linePrefix = "${STICKER_CATALOGUE_LINE_PREFIX}"`);
     expect(swift).toContain(`public static let minScale = ${CATALOGUE_INSTANT_MIN_SCALE}`);
     expect(swift).toContain(`public static let slack = ${CATALOGUE_INSTANT_SLACK}`);
+  });
+
+  it('l’échelle est lue sous la clé que le relevé écrit, et choisit son palier par la même règle', () => {
+    const scale = readFileSync(join(__dirname, '../../MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstantScale.swift'), 'utf8');
+    expect(swift).toContain('let scales: [String: Lossy<StickerCatalogueInstantScale>]?');
+    expect(swift).toContain('public func drawnTemplateId(_ templateId: String, slots: [String: String]) -> String');
+    ['public let id: String', 'public let value: Double?', 'public let text: String', 'public let datum: String', 'public let slot: String'].forEach((field) =>
+      expect(scale, field).toContain(field),
+    );
+    expect(scale).toContain('abs(candidate - number) < abs(kept - number)');
   });
 
   it('chaque champ d’une ligne est lu sous la clé que le relevé écrit', () => {
