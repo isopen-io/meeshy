@@ -6054,16 +6054,7 @@ describe('CallService - createCallSummaryMessage', () => {
     // `answeredAt`. A ringing call force-ended by the disconnect-cleanup or
     // call:end-failure paths must resolve to `missed` so the callee gets a
     // missed-call notification, exactly like its siblings.
-    // #23570 — ce témoin s'appelait « … preserves an explicit non-default
-    // endReason », et son titre disait le défaut : la paire était SCINDÉE.
-    // `missed` / `connectionLost` fait partir ses deux moitiés chacune de son
-    // côté — `handleMissedCall` lit le STATUT et notifie « appel manqué »,
-    // `sendCallCancellationPushes` (`CallEventsHandler` :456) lit la RAISON et
-    // n'éteint PAS la sonnerie fantôme de qui n'a jamais rejoint. L'appelé
-    // recevait sa notification pendant que son téléphone sonnait encore.
-    // Ce que #23559 a posé pour `endCall` et `leaveCall` vaut ici : un manque
-    // est une paire. La direction qui porte le dommage, et la raison pour
-    // laquelle sa CONVERSE n'est pas exigée, sont dans
+    // #23570 — la paire ne se scinde plus. Motif, direction et converse :
     // `CallService.terminalPairInvariant-23570.test.ts`.
     it('force-ends a never-answered (ringing) session: status=missed, and the pair is not split', async () => {
       mockPrisma.callSession.findUnique.mockResolvedValue({
