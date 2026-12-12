@@ -4187,3 +4187,7 @@ socket jusqu'au client.
 1. **#23556** (passerelle : `leaveCall` et `forceEndCall` passent par `preAnswerPickup`), puis **#23540** (Android : adieu en bande).
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 126 — 2026-12-12 (en cours)
+
+- **Base** : `origin/dev` @ `84815e32a`. **Branche** : `claude/determined-volta-yw3479`. **Objectif** : **#23556** (passerelle : `leaveCall` applique `preAnswerPickup` comme `endCall` ; `forceEndCall` instruit).
