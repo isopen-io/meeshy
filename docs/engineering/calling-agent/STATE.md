@@ -4162,3 +4162,28 @@ socket jusqu'au client.
 1. **#23539** (passerelle : une fin d'un appelé déjà joint, avant la réponse SDP, n'est plus « manquée »). Elle comporte une `décision-produit` entre `rejected` et `ended`. Ensuite **#23540** (Android, adieu en bande).
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 125 — 2026-12-12 (collision : le lot a cédé)
+
+- **Base** : `origin/dev` @ `5b2384cfa`. La PR du cycle 124 (#23551) est fusionnée ; #23502 et #23503 sont fermées.
+- **Objectif** : **#23539**, passerelle. Une fin envoyée par un appelé qui a déjà rejoint, avant la réponse SDP et sans raison, ne doit plus être classée `missed`.
+- **Collision** :
+  - `lot-libre.mjs` rendait LIBRE à 11:20 UTC. Le squelette a été poussé et le lot réservé par commentaire sur l'issue.
+  - Une autre session (`claude/exciting-planck-3sw51f`) a livré la même issue en parallèle : commit `bd8e23504` (12:01), PR #23560 fusionnée à 12:23 (`61f0e6e1c`).
+  - Elle range ce cas en **`ended`** par la loi `services/calls/preAnswerPickup.ts`. La branche de ce cycle le rangeait en `rejected`.
+  - `dev` fait foi : la PR #23557 est **fermée sans fusion**, et la branche est ramenée à `dev`, journal excepté.
+- **Ce que la branche fermée avait établi** (commits `939815980`, `b447c49ab`, `6746cb47f`, `a68c31f27`, consultables dans #23557) :
+  - QA (`qa-regression`) : table d'équivalence sur 84 cas, 12 mutations toutes tuées.
+  - Le témoin de bout en bout « `handleMissedCall` appelé 0 fois », qui monte le vrai `CallEventsHandler` sur le vrai `CallService`.
+  - La borne « appel direct seulement » (réserve QA R1), que #23560 porte aussi par `isDirectCall`.
+- **Suivi ouvert, toujours valable contre la loi de `dev`** : **#23556**. `leaveCall` et `forceEndCall` n'appliquent pas `preAnswerPickup` (« lue par `endCall` et par rien d'autre »).
+- **Leçon de protocole** : un commentaire de réservation sur l'issue n'arrête pas une session qui ne relit pas l'issue. `lot-libre.mjs` ne voit qu'une PR ouverte ou un titre, et la PR de ce cycle n'a été ouverte qu'à 11:55. Il faut ouvrir la PR en **brouillon dès le squelette**, pour que `Closes #n` la rende visible à `lot-libre.mjs`.
+- **CI** : la CI des PR est gelée (`PR_CI_GEL`). Le dispatch `ci.yml` 48971264505 a été annulé à la fermeture de la PR.
+- **Agents** : 3 (APPEL, QA, relance APPEL). Le travail est perdu par collision.
+
+### Cycle suivant : par où reprendre
+
+0. Relire `lot-libre.mjs` **et** ouvrir la PR en brouillon dès le premier commit.
+1. **#23556** (passerelle : `leaveCall` et `forceEndCall` passent par `preAnswerPickup`), puis **#23540** (Android : adieu en bande).
+2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
+3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
