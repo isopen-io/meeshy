@@ -4217,3 +4217,8 @@ socket jusqu'au client.
 1. **#23558** (symétrie, avec R1/R2), **#23568** (REST et appel manqué), **#23540** (Android : adieu en bande). Vérifier d'abord #23569 et #23570, ouverts par #23559 sur le même terrain.
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`), #23393 (web), #22400 (Android).
 3. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 127 — 2026-12-12 (en cours)
+
+- **Base** : `origin/dev` @ `a7530cdc1`. La PR du cycle 126 (#23567) est fusionnée et #23556 est fermée.
+- **Objectif** : **#23568** (passerelle) : une fin d'appel par REST classée `missed` envoie la notification d'appel manqué, depuis le même site que le socket, sans doublon.
