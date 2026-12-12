@@ -215,7 +215,7 @@ class CallViewModelLateJoinWatchdogTest {
     }
 
     @Test
-    fun `declining after answering ends the screen and owes one plain end after the ACK, never a rejection`() {
+    fun `before the call connects a refusal stays a refusal - declining after answering owes the rejection once after the ACK`() {
         val vm = answered()
 
         vm.decline()
@@ -225,14 +225,42 @@ class CallViewModelLateJoinWatchdogTest {
 
         acks.removeFirst().complete(joined)
 
-        endSentOnce(reason = null)
+        endSentOnce(reason = "rejected")
         nothingOpened()
     }
 
     @Test
-    fun `a late decline once the call is joined ends it at once as a hang-up, not a rejection`() {
+    fun `before the call connects a refusal stays a refusal - a decline once joined but still connecting ends it at once as rejected`() {
         val vm = answered()
         acks.removeFirst().complete(joined)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = "rejected")
+    }
+
+    @Test
+    fun `a late decline on a connected call ends it at once as a plain end, never a rejection`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+        vm.onSignal(CallEvent.MediaConnected)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+
+        vm.decline()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        endSentOnce(reason = null)
+    }
+
+    @Test
+    fun `a late decline on a reconnecting call ends it at once as a plain end, never a rejection`() {
+        val vm = answered()
+        acks.removeFirst().complete(joined)
+        vm.onSignal(CallEvent.MediaConnected)
+        vm.onSignal(CallEvent.ConnectionStalled)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.RECONNECTING)
 
         vm.decline()
 
