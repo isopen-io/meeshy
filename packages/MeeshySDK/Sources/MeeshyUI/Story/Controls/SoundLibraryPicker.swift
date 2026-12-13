@@ -2,7 +2,51 @@ import SwiftUI
 import Combine
 import MeeshySDK
 
-/// Sélecteur de son de la bibliothèque, présenté depuis le composer de story.
+/// Sélecteur de son de la bibliothèque, en FEUILLE : la bibliothèque
+/// (`SoundLibraryBrowser`) dans sa navigation, avec un titre et « Annuler ».
+///
+/// La bibliothèque elle-même ne vit plus ici (#23057) : la feuille de création
+/// d'un son la pose SUR SA PAGE, sous « Créer un son », au lieu d'ouvrir cette
+/// seconde feuille par-dessus. Ce contenant reste pour l'hôte qui n'a pas de
+/// page où la poser ; les deux montent la MÊME vue, donc ils ne peuvent pas
+/// diverger.
+@MainActor
+public struct SoundLibraryPicker: View {
+    public enum Tab: Hashable { case mine, trending }
+
+    private let service: SoundLibraryServiceProviding
+    private let onPick: (APISound) -> Void
+    private let onCancel: () -> Void
+
+    public init(service: SoundLibraryServiceProviding = SoundLibraryService.shared,
+                onPick: @escaping (APISound) -> Void,
+                onCancel: @escaping () -> Void) {
+        self.service = service
+        self.onPick = onPick
+        self.onCancel = onCancel
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ScrollView(.vertical, showsIndicators: false) {
+                SoundLibraryBrowser(service: service, onPick: onPick)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.top, MeeshySpacing.sm)
+            }
+            .navigationTitle(String(localized: "story.sound.library.title",
+                                    defaultValue: "Choisir un son", bundle: .module))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(String(localized: "story.composer.cancel",
+                                  defaultValue: "Annuler", bundle: .module), action: onCancel)
+                }
+            }
+        }
+    }
+}
+
+/// **La bibliothèque de sons, posée DANS la page qui l'accueille** (#23057).
 ///
 /// Deux vues, deux routes distinctes :
 /// - **Mes sons** — les sons dont l'appelant est l'auteur. Il peut les nommer ;
@@ -13,12 +57,27 @@ import MeeshySDK
 /// (titre **ou** pseudo) ; côté « Mes sons » elle filtre localement — une
 /// bibliothèque personnelle tient dans quelques pages, inutile d'ajouter un
 /// balayage serveur pour ça.
+///
+/// ## Pourquoi pas une `List`
+///
+/// La vue se pose dans le DÉFILEMENT de son hôte (la page « Créer un son »),
+/// et une `List` dans un `ScrollView` n'a pas de hauteur à elle. Les lignes
+/// sont donc une pile paresseuse ; le retrait d'un son passe par l'appui long
+/// (`contextMenu`, que VoiceOver expose en actions), le balayage étant un geste
+/// de `List`.
+///
+/// ## L'en-tête
+///
+/// Sans accessoire, la vue n'a pas d'en-tête : son contenant la nomme déjà
+/// (la feuille `SoundLibraryPicker` par son titre). Posée sur une page, elle
+/// se nomme « Bibliothèque » et range à droite ce que l'hôte lui confie —
+/// « Parcourir… » pour la page du son, qui reste ainsi joignable quelle que
+/// soit la longueur de la liste.
 @MainActor
-public struct SoundLibraryPicker: View {
-    public enum Tab: Hashable { case mine, trending }
-
+public struct SoundLibraryBrowser<HeadingAccessory: View>: View {
     private let onPick: (APISound) -> Void
-    private let onCancel: () -> Void
+    private let showsHeading: Bool
+    private let headingAccessory: HeadingAccessory
 
     @StateObject private var model: SoundLibraryPickerModel
     @Environment(\.colorScheme) private var colorScheme
@@ -33,32 +92,32 @@ public struct SoundLibraryPicker: View {
 
     public init(service: SoundLibraryServiceProviding = SoundLibraryService.shared,
                 onPick: @escaping (APISound) -> Void,
-                onCancel: @escaping () -> Void) {
+                @ViewBuilder headingAccessory: () -> HeadingAccessory) {
+        self.init(service: service, showsHeading: true, onPick: onPick,
+                  headingAccessory: headingAccessory())
+    }
+
+    fileprivate init(service: SoundLibraryServiceProviding,
+                     showsHeading: Bool,
+                     onPick: @escaping (APISound) -> Void,
+                     headingAccessory: HeadingAccessory) {
         self.onPick = onPick
-        self.onCancel = onCancel
+        self.showsHeading = showsHeading
+        self.headingAccessory = headingAccessory
         _model = StateObject(wrappedValue: SoundLibraryPickerModel(service: service))
     }
 
     public var body: some View {
-        NavigationStack {
-            VStack(spacing: MeeshySpacing.md) {
+        withEditDialogs(
+            VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                if showsHeading { heading }
                 picker
                 searchField
                 content
             }
-            .padding(.top, MeeshySpacing.sm)
-            .navigationTitle(String(localized: "story.sound.library.title",
-                                    defaultValue: "Choisir un son", bundle: .module))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(String(localized: "story.composer.cancel",
-                                  defaultValue: "Annuler", bundle: .module), action: onCancel)
-                }
-            }
-        }
+        )
         .task { await model.loadIfNeeded() }
-        // Sans ça, fermer la feuille pendant un aperçu laissait le son tourner
+        // Sans ça, quitter la page pendant un aperçu laissait le son tourner
         // par-dessus le composer.
         .onDisappear { model.stopPreview() }
         .sheet(item: $detailSound, onDismiss: {
@@ -70,9 +129,8 @@ public struct SoundLibraryPicker: View {
             SoundDetailView(
                 sound: sound,
                 onUse: {
-                    // Choisir depuis la page du son doit fermer LES DEUX
-                    // feuilles : rester sur la page après avoir choisi laisserait
-                    // croire que rien ne s'est passé.
+                    // Choisir depuis la page du son referme la page : y rester
+                    // après avoir choisi laisserait croire que rien ne s'est passé.
                     detailSound = nil
                     onPick($0)
                 },
@@ -85,51 +143,6 @@ public struct SoundLibraryPicker: View {
                 } : nil
             )
         }
-        .alert(String(localized: "story.sound.library.renameTitle",
-                      defaultValue: "Nommer ce son", bundle: .module),
-               isPresented: Binding(get: { model.renaming != nil },
-                                    set: { if !$0 { model.renaming = nil } })) {
-            TextField(String(localized: "story.sound.library.renamePlaceholder",
-                             defaultValue: "Titre", bundle: .module),
-                      text: $renameDraft)
-            Button(String(localized: "story.sound.library.renameConfirm",
-                          defaultValue: "Enregistrer", bundle: .module)) {
-                if let sound = model.renaming {
-                    Task { await model.commitRename(sound, title: renameDraft) }
-                }
-            }
-            Button(String(localized: "story.composer.cancel",
-                          defaultValue: "Annuler", bundle: .module), role: .cancel) {
-                model.renaming = nil
-            }
-        } message: {
-            // Le titre est PUBLIC et porte le crédit : le dire évite le
-            // surnom privé qu'on ne voulait pas publier.
-            Text(String(localized: "story.sound.library.renameHint",
-                        defaultValue: "Ce titre sera visible par tous ceux qui découvrent ce son. Laissez vide pour revenir au libellé par défaut.",
-                        bundle: .module))
-        }
-        // #9848 — confirmation du retrait. Le message dit combien de
-        // publications le jouent encore : elles continueront de le jouer.
-        .confirmationDialog(
-            String(localized: "story.sound.library.removeTitle",
-                   defaultValue: "Retirer ce son de votre bibliothèque ?", bundle: .module),
-            isPresented: Binding(get: { model.removing != nil },
-                                 set: { if !$0 { model.removing = nil } }),
-            titleVisibility: .visible,
-            presenting: model.removing
-        ) { sound in
-            Button(String(localized: "story.sound.library.removeConfirm",
-                          defaultValue: "Retirer", bundle: .module), role: .destructive) {
-                Task { await model.confirmRemove(sound) }
-            }
-            Button(String(localized: "story.composer.cancel",
-                          defaultValue: "Annuler", bundle: .module), role: .cancel) {
-                model.removing = nil
-            }
-        } message: { sound in
-            Text(SoundLibraryPickerModel.removalMessage(for: sound))
-        }
         .onReceive(model.$renaming.compactMap { $0 }) { sound in
             // Pré-remplir avec le titre courant : renommer, c'est corriger, pas
             // repartir de zéro.
@@ -137,15 +150,76 @@ public struct SoundLibraryPicker: View {
         }
     }
 
+    /// Le renommage et la confirmation du retrait, hors du corps pour qu'il
+    /// tienne sur un écran.
+    private func withEditDialogs<Content: View>(_ content: Content) -> some View {
+        content
+            .alert(String(localized: "story.sound.library.renameTitle",
+                          defaultValue: "Nommer ce son", bundle: .module),
+                   isPresented: Binding(get: { model.renaming != nil },
+                                        set: { if !$0 { model.renaming = nil } })) {
+                TextField(String(localized: "story.sound.library.renamePlaceholder",
+                                 defaultValue: "Titre", bundle: .module),
+                          text: $renameDraft)
+                Button(String(localized: "story.sound.library.renameConfirm",
+                              defaultValue: "Enregistrer", bundle: .module)) {
+                    if let sound = model.renaming {
+                        Task { await model.commitRename(sound, title: renameDraft) }
+                    }
+                }
+                Button(String(localized: "story.composer.cancel",
+                              defaultValue: "Annuler", bundle: .module), role: .cancel) {
+                    model.renaming = nil
+                }
+            } message: {
+                // Le titre est PUBLIC et porte le crédit : le dire évite le
+                // surnom privé qu'on ne voulait pas publier.
+                Text(String(localized: "story.sound.library.renameHint",
+                            defaultValue: "Ce titre sera visible par tous ceux qui découvrent ce son. Laissez vide pour revenir au libellé par défaut.",
+                            bundle: .module))
+            }
+            // #9848 — confirmation du retrait. Le message dit combien de
+            // publications le jouent encore : elles continueront de le jouer.
+            .confirmationDialog(
+                String(localized: "story.sound.library.removeTitle",
+                       defaultValue: "Retirer ce son de votre bibliothèque ?", bundle: .module),
+                isPresented: Binding(get: { model.removing != nil },
+                                     set: { if !$0 { model.removing = nil } }),
+                titleVisibility: .visible,
+                presenting: model.removing
+            ) { sound in
+                Button(String(localized: "story.sound.library.removeConfirm",
+                              defaultValue: "Retirer", bundle: .module), role: .destructive) {
+                    Task { await model.confirmRemove(sound) }
+                }
+                Button(String(localized: "story.composer.cancel",
+                              defaultValue: "Annuler", bundle: .module), role: .cancel) {
+                    model.removing = nil
+                }
+            } message: { sound in
+                Text(SoundLibraryPickerModel.removalMessage(for: sound))
+            }
+    }
+
+    private var heading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
+            Text(String(localized: "story.voiceRecorder.fromLibrary",
+                        defaultValue: "Bibliothèque", bundle: .module))
+                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: MeeshySpacing.sm)
+            headingAccessory
+        }
+    }
+
     private var picker: some View {
         Picker("", selection: $model.tab) {
             Text(String(localized: "story.sound.library.mine",
-                        defaultValue: "Mes sons", bundle: .module)).tag(Tab.mine)
+                        defaultValue: "Mes sons", bundle: .module)).tag(SoundLibraryPicker.Tab.mine)
             Text(String(localized: "story.sound.library.trending",
-                        defaultValue: "Tendances", bundle: .module)).tag(Tab.trending)
+                        defaultValue: "Tendances", bundle: .module)).tag(SoundLibraryPicker.Tab.trending)
         }
         .pickerStyle(.segmented)
-        .padding(.horizontal, MeeshySpacing.lg)
     }
 
     private var searchField: some View {
@@ -171,7 +245,6 @@ public struct SoundLibraryPicker: View {
             RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
                 .fill(colorScheme == .dark ? Color.white.opacity(MeeshyOpacity.subtle) : Color.black.opacity(MeeshyOpacity.faint))
         )
-        .padding(.horizontal, MeeshySpacing.lg)
     }
 
     @ViewBuilder
@@ -182,64 +255,49 @@ public struct SoundLibraryPicker: View {
                   systemImage: "exclamationmark.triangle.fill")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                 .foregroundStyle(MeeshyColors.error)
-                .padding(.horizontal, MeeshySpacing.lg)
         }
         if model.isLoading && model.sounds.isEmpty {
-            Spacer(); ProgressView(); Spacer()
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, MeeshySpacing.xxl)
         } else if model.sounds.isEmpty {
-            Spacer()
             emptyState
-            Spacer()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, MeeshySpacing.xxl)
         } else {
-            List {
-                ForEach(model.sounds) { sound in
-                    SoundLibraryRow(
-                        sound: sound,
-                        isPlaying: model.previewingId == sound.id,
-                        isPreparing: model.preparingId == sound.id,
-                        canRename: model.tab == .mine,
-                        onTogglePreview: { model.togglePreview(sound) },
-                        onRename: { model.beginRename(sound) },
-                        onPick: { model.stopPreview(); onPick(sound) },
-                        // Toucher le libellé ouvre la page du son. Le bouton
-                        // « Utiliser » reste distinct : découvrir et choisir
-                        // sont deux intentions, les confondre ferait publier
-                        // par erreur en voulant regarder.
-                        onOpenDetail: { model.stopPreview(); detailSound = sound }
-                    )
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    // #9848 — retirer un de SES sons : balayage ou appui long (que
-                    // VoiceOver expose en actions). Les deux mènent à la même confirmation.
-                    // Sans `role: .destructive` : ce rôle fait animer la sortie
-                    // de la ligne AVANT la confirmation, puis la ramène si
-                    // l'utilisateur annule.
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        if model.canRemove {
-                            Button { model.beginRemove(sound) } label: {
-                                Label(removeLabel, systemImage: "trash")
-                            }
-                            .tint(MeeshyColors.error)
-                        }
-                    }
-                    .contextMenu {
-                        if model.canRemove {
-                            Button(role: .destructive) { model.beginRemove(sound) } label: {
-                                Label(removeLabel, systemImage: "trash")
-                            }
-                        }
-                    }
-                }
+            LazyVStack(spacing: MeeshySpacing.smPlus) {
+                ForEach(model.sounds) { sound in row(sound) }
                 if model.canLoadMore {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
                         .task { await model.loadMore() }
                 }
             }
-            .listStyle(.plain)
+        }
+    }
+
+    private func row(_ sound: APISound) -> some View {
+        SoundLibraryRow(
+            sound: sound,
+            isPlaying: model.previewingId == sound.id,
+            isPreparing: model.preparingId == sound.id,
+            canRename: model.tab == .mine,
+            onTogglePreview: { model.togglePreview(sound) },
+            onRename: { model.beginRename(sound) },
+            onPick: { model.stopPreview(); onPick(sound) },
+            // Toucher le libellé ouvre la page du son. Le bouton « Utiliser »
+            // reste distinct : découvrir et choisir sont deux intentions, les
+            // confondre ferait publier par erreur en voulant regarder.
+            onOpenDetail: { model.stopPreview(); detailSound = sound }
+        )
+        // #9848 — retirer un de SES sons : appui long, que VoiceOver expose en
+        // actions. Il mène à la confirmation, jamais au retrait direct.
+        .contextMenu {
+            if model.canRemove {
+                Button(role: .destructive) { model.beginRemove(sound) } label: {
+                    Label(removeLabel, systemImage: "trash")
+                }
+            }
         }
     }
 
@@ -259,6 +317,15 @@ public struct SoundLibraryPicker: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxxl)
         }
+    }
+}
+
+extension SoundLibraryBrowser where HeadingAccessory == EmptyView {
+    /// La bibliothèque SANS en-tête — son contenant la nomme déjà.
+    public init(service: SoundLibraryServiceProviding = SoundLibraryService.shared,
+                onPick: @escaping (APISound) -> Void) {
+        self.init(service: service, showsHeading: false, onPick: onPick,
+                  headingAccessory: EmptyView())
     }
 }
 

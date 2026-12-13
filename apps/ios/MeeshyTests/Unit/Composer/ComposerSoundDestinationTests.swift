@@ -224,18 +224,54 @@ final class ComposerSoundDestinationWiringGuardTests: XCTestCase {
         XCTAssertTrue(code.contains("appearance:.dark"), "le compositeur ne force pas le sombre sur sa feuille Son")
     }
 
-    func test_laBibliothequeDeSons_ouverteDepuisLaFeuille_prendLeMemeSchema() throws {
+    // MARK: - Une seule page de sons (#23057)
+
+    private func pageDuSon() throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Main/Views/AudioPostComposerView.swift")
-        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
             .components(separatedBy: .whitespacesAndNewlines).joined()
-        let feuille = try XCTUnwrap(code.range(of: ".sheet(isPresented:$showSoundLibrary)"),
-                                    "la bibliothèque de sons n'est plus présentée par la feuille")
-        let suite = String(code[feuille.upperBound...].prefix(400))
-        XCTAssertTrue(suite.contains(".preferredColorScheme(appearance)"),
-                      "la bibliothèque hérite d'un texte sombre sur un fond de présentation clair : elle doit prendre le schéma imposé")
+    }
+
+    /// **La bibliothèque vit SUR la page du son, plus dans une seconde feuille
+    /// par-dessus.** Elle hérite donc du schéma imposé par l'hôte comme le reste
+    /// de la page, sans `.preferredColorScheme` à recopier sur une présentation.
+    func test_laBibliothequeDeSons_estSurLaPage_jamaisDansUneSecondeFeuille() throws {
+        let code = try pageDuSon()
+        XCTAssertTrue(code.contains("SoundLibraryBrowser("),
+                      "la page du son ne monte plus la bibliothèque")
+        XCTAssertFalse(code.contains("SoundLibraryPicker("),
+                       "la bibliothèque s'ouvre encore en seconde feuille")
+        XCTAssertFalse(code.contains("showSoundLibrary"),
+                       "un état de présentation de la bibliothèque survit à la page unique")
+        XCTAssertFalse(code.contains("AudioRecorderSourceChips("),
+                       "les puces « Fichiers » et « Bibliothèque » ouvraient deux autres surfaces")
+    }
+
+    /// **« Créer un son » EN TÊTE, puis la bibliothèque.** L'ordre de la page
+    /// est celui de la prospection : la capture d'abord, l'emprunt ensuite.
+    func test_laPageDuSon_ouvreSurLaCapture_puisLaBibliotheque() throws {
+        let code = try pageDuSon()
+        let capture = try XCTUnwrap(code.range(of: "AudioRecorderSheet("), "la capture a quitté la page")
+        let bibliotheque = try XCTUnwrap(code.range(of: "ifphase==.idle{soundLibrary}"),
+                                         "la bibliothèque n'est plus montée au repos")
+        XCTAssertLessThan(capture.lowerBound, bibliotheque.lowerBound,
+                          "la bibliothèque passe avant « Créer un son »")
+    }
+
+    /// **Les fichiers restent derrière « Parcourir… »**, et ce bouton ouvre
+    /// l'importateur de la page — jamais une autre feuille.
+    func test_lesFichiers_sontDerriereParcourir_quiOuvreLImportateur() throws {
+        let code = try pageDuSon()
+        let porte = try XCTUnwrap(code.range(of: "privatevarsoundLibrary:someView{"),
+                                  "la bibliothèque de la page n'est plus déclarée")
+        let corps = String(code[porte.upperBound...].prefix(500))
+        XCTAssertTrue(corps.contains("\"composer.files.browse\""), "« Parcourir… » a quitté l'en-tête")
+        XCTAssertTrue(corps.contains("showAudioImporter=true"),
+                      "« Parcourir… » n'ouvre pas l'importateur de la page")
+        XCTAssertTrue(code.contains(".fileImporter(isPresented:$showAudioImporter"))
     }
 
     private static func luminance(of image: CGImage, atX fx: CGFloat, y fy: CGFloat) -> CGFloat? {

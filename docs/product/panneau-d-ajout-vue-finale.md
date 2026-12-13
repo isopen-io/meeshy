@@ -78,7 +78,7 @@ Les écrans N0 à N16 (Kernel), E1 à E5 et W1 (alertes) et D (destinations) de 
 
 - **Barre de saisie, loi 4** (« onglets balayables Récents · Stickers · Emoji · Plus ») : elle est remplacée par les neuf onglets ci-dessus. Les lois 1, 2, 3, 5, 6, 7 et 8 tiennent.
 - **La feuille modale « Sources »** (`apps/ios/Meeshy/Features/Kernel/SourcesSheet.swift`, #22001) : son contenu migre dans l'onglet Meeshy, puis elle se retire dans un lot dédié, une fois la matrice complète.
-- **Les portes Média, Son et Sticker du rail de la scène** : elles ouvrent le panneau en feuille sur l'onglet voulu. « Créer un son » reste en tête de l'onglet audio.
+- **Les portes Média, Son et Sticker du rail de la scène** : elles ouvrent le panneau en feuille sur l'onglet voulu. « Créer un son » reste en tête de l'onglet audio. Le son se choisit sur UNE page (#23057) : « Créer un son », puis la bibliothèque, puis les fichiers derrière « Parcourir… » ; la feuille de bibliothèque séparée disparaît. Livré sur iOS le 2026-12-13 : la page du son (`AudioPostComposerView`) monte la bibliothèque sous la capture (`SoundLibraryBrowser`, la vue que la feuille `SoundLibraryPicker` monte aussi), et « Parcourir… » vit dans son en-tête pour rester joignable quelle que soit la longueur de la liste. Android et web suivent.
 
 ## Ce que le code iOS donne déjà (relevé sur `dev` le 2026-12-06)
 
