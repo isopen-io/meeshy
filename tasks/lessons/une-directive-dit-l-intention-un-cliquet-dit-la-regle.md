@@ -120,12 +120,21 @@ Deux détails qui rendent le cas instructif plutôt qu'anecdotique :
 > que **son nom ne contient aucun mot du domaine d'un lot**, et c'est une
 > propriété qu'on peut balayer :
 >
+> C'est ce balayage — et non une liste — qui a trouvé le second rouge, avant la
+> CI, sous la forme d'un `npx jest --testPathPatterns` écrit à la main.
+>
+> **Et il est devenu une COMMANDE le jour même** (#23775, #23778), parce qu'une
+> prescription en prose se joue une fois sur deux et que c'est précisément la
+> faute que cette leçon raconte :
+>
 > ```bash
-> cd services/gateway && npx jest --silent -w 2 >   --testPathPatterns "src/__tests__/[a-z-]*(sweep|guard|ratchet|budget|parity|contract)"
+> node scripts/ci/gates-transverses.mjs gateway   # zones : gateway · shared · web
 > ```
 >
-> 40 suites, ~3 minutes. C'est ce balayage — et non une liste — qui a trouvé le
-> second rouge, avant la CI.
+> Elle ne reconnaît plus les cliquets à leur NOM mais à ce qu'ils INVENTORIENT,
+> suit les imports d'un cran, déclare ce qu'aucun signal de contenu ne peut voir,
+> et rend **3 — verdict PARTIEL** quand l'environnement manque des binaires que la
+> CI installe, au lieu d'un rouge permanent qui apprendrait à l'ignorer.
 
 ### Ce que le remède ne devait PAS être
 

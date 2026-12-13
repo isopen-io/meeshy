@@ -255,6 +255,86 @@ final class CommunityDetailViewModelTests: XCTestCase {
         XCTAssertEqual(cached, ["c1", "c2"], "un départ refusé ne retire rien")
     }
 
+    // #22354, #18290 N1 — un départ qui n'est pas passé ne ferme pas l'écran
+    // et se dit ; un 404 dit que l'état voulu est déjà atteint.
+
+    func test_leaveCommunity_success_returnsLeftWithoutFailure() async {
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: MockCommunityService())
+
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .left)
+        XCTAssertNil(viewModel.leaveFailure)
+        XCTAssertFalse(viewModel.isLeaving)
+    }
+
+    func test_leaveCommunity_offline_returnsOfflineAndSaysIt() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .offline)
+        XCTAssertEqual(viewModel.leaveFailure, .offline)
+        XCTAssertFalse(viewModel.isLeaving)
+    }
+
+    func test_leaveCommunity_serverFailure_returnsFailedAndSaysIt() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 500, message: "boom"))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(viewModel.leaveFailure, .failed)
+    }
+
+    func test_leaveCommunity_notFound_isAlreadyLeftAndForgetsTheCommunity() async throws {
+        let store = try await seedMyCommunities(["c1", "c2"])
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 404, message: "You are not a member of this community"))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+
+        let outcome = await viewModel.leaveCommunity()
+
+        let cached = await store.load(for: "list").snapshot()?.map(\.id)
+        await store.invalidate(for: "list")
+        XCTAssertEqual(outcome, .left)
+        XCTAssertNil(viewModel.leaveFailure)
+        XCTAssertEqual(cached, ["c2"])
+    }
+
+    func test_leaveCommunity_retryAfterFailure_clearsTheFailure() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+        await viewModel.leaveCommunity()
+
+        service.voidResult = .success(())
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .left)
+        XCTAssertNil(viewModel.leaveFailure)
+    }
+
+    func test_detailScreen_offersConversationCreationOnlyToAnAdmin() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityDetailScreen.swift"),
+            encoding: .utf8
+        ))
+
+        XCTAssertTrue(
+            source.contains(#"actionLabel: viewModel.isAdmin ? String(localized: "community.detail.channels.empty.action""#),
+            "l'état vide n'offre « Créer une conversation » qu'à qui peut l'ajouter, comme la tuile « Channel »"
+        )
+        XCTAssertTrue(source.contains("onAction: viewModel.isAdmin ? { showAddChannel = true } : nil"))
+    }
+
     func test_joinCommunity_success_addsItToTheCachedCommunityList() async throws {
         let store = try await seedMyCommunities(["c2"])
         let service = MockCommunityService()
