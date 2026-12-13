@@ -33,6 +33,9 @@ public final class ConversationSettingsViewModel: ObservableObject {
     @Published public var isLoadingMembers = false
     @Published public var memberSearchText: String = ""
     @Published public var totalMemberCount: Int = 0
+    /// #23697 — les bannis servis par la passerelle : `participants` ne porte
+    /// que les lignes vivantes, un bannissement ferme la ligne.
+    @Published public private(set) var bannedParticipants: [BannedParticipant] = []
 
     /// La conversation telle qu'elle est entrée dans cet écran. Le `PUT` ne rend
     /// que les métadonnées du conteneur — ni rang du lecteur, ni effectif, ni
@@ -257,6 +260,7 @@ public final class ConversationSettingsViewModel: ObservableObject {
             )
             postToast(message: String(localized: "conversation.settings.toast.memberBanned", defaultValue: "Membre banni", bundle: .module), isSuccess: true)
             await loadMembers()
+            await loadBannedParticipants()
         } catch {
             errorMessage = error.localizedDescription
             showError = true
@@ -275,10 +279,53 @@ public final class ConversationSettingsViewModel: ObservableObject {
             )
             announceUnban(outcome)
             await loadMembers()
+            await loadBannedParticipants()
         } catch {
             errorMessage = error.localizedDescription
             showError = true
         }
+    }
+
+    /// Même plancher que la levée : un simple membre n'a rien à apprendre de
+    /// l'existence d'un bannissement, et la passerelle le refuserait.
+    public var canListBans: Bool { currentUserRole.hasMinimumRole(.moderator) }
+
+    /// À l'ouverture de l'écran : les deux lectures partent ensemble.
+    public func loadMembersAndBans() async {
+        async let members: Void = loadMembers()
+        async let banned: Void = loadBannedParticipants()
+        _ = await (members, banned)
+    }
+
+    /// Une lecture refusée ou en panne garde la liste affichée : la section
+    /// est secondaire, elle ne lève pas d'alerte à l'ouverture de l'écran.
+    public func loadBannedParticipants() async {
+        guard canListBans else { return }
+        guard let served = try? await conversationService.listBannedParticipants(conversationId: conversationId) else { return }
+        bannedParticipants = served
+    }
+
+    /// Optimiste : la personne quitte la liste avant la réponse, et y revient
+    /// à sa place sur un refus ou une panne. La levée vise la ligne de
+    /// participant, seule identité d'un visiteur venu par un lien.
+    public func liftBan(_ banned: BannedParticipant) async {
+        guard banned.canLift, let index = bannedParticipants.firstIndex(where: { $0.id == banned.id }) else { return }
+        bannedParticipants.remove(at: index)
+        do {
+            let outcome = try await conversationService.unbanParticipant(conversationId: conversationId, key: banned.liftKey)
+            announceUnban(outcome)
+            await loadMembers()
+            await loadBannedParticipants()
+        } catch {
+            restoreBanned(banned, at: index)
+            errorMessage = error.localizedDescription
+            showError = true
+        }
+    }
+
+    private func restoreBanned(_ banned: BannedParticipant, at index: Int) {
+        guard !bannedParticipants.contains(where: { $0.id == banned.id }) else { return }
+        bannedParticipants.insert(banned, at: min(index, bannedParticipants.count))
     }
 
     /// « Bannissement levé » ne se dit seul que si la personne revient : sinon

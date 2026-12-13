@@ -290,17 +290,21 @@ jobs:
       # à sa version abaissée de 1 ⇒ sortie 1, et seulement 1 : une preuve
       # incomplète sort 0, un plantage 2 — ni l'un ni l'autre ne passe pour une
       # preuve). La base se lit par `git show`, d'où le fetch : le checkout de
-      # ce job est à profondeur 1. Le témoin
+      # ce job est à profondeur 1 — `scripts/ci/ratchet-baseline.sh` ne va
+      # chercher que ce qui manque. Le témoin
       # `__tests__/ci/glory-frame-ratchet-baseline.test.ts` garde cette forme.
       - name: Versions des packs de cadres de gloire (cliquet #10278)
         env:
           BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.before }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_BRANCH"
+          # La base est un SHA sur une POUSSÉE, la branche cible VIVANTE sur une
+          # PR — site unique, et chaque moitié y porte sa raison (#23753).
+          BASELINE="$(scripts/ci/ratchet-baseline.sh)"
           cd packages/shared
-          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "origin/$BASE_BRANCH"
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "$BASELINE"
           status=0
-          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "origin/$BASE_BRANCH" --mutate lower-version || status=$?
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "$BASELINE" --mutate lower-version || status=$?
           if [ "$status" -ne 1 ]; then
             echo "::error::le cliquet des versions ne rougit pas sous mutation (version abaissée de 1) : sortie $status, attendu 1 (preuve tenue)"
             exit 1
@@ -320,12 +324,15 @@ jobs:
       - name: Versions des packs de stickers officiels (cliquet #23144)
         env:
           BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.before }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_BRANCH"
+          # La base est un SHA sur une POUSSÉE, la branche cible VIVANTE sur une
+          # PR — site unique, et chaque moitié y porte sa raison (#23753).
+          BASELINE="$(scripts/ci/ratchet-baseline.sh)"
           cd packages/shared
-          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "origin/$BASE_BRANCH"
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "$BASELINE"
           status=0
-          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "origin/$BASE_BRANCH" --mutate lower-version || status=$?
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "$BASELINE" --mutate lower-version || status=$?
           if [ "$status" -ne 1 ]; then
             echo "::error::le cliquet des versions de stickers ne rougit pas sous mutation (version abaissée de 1) : sortie $status, attendu 1 (preuve tenue)"
             exit 1

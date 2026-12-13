@@ -225,9 +225,14 @@ describe('ci.yml — le cliquet des packs de stickers se confronte à la branche
     expect(step).not.toMatch(/origin\/dev\b/);
   });
 
-  it('la base récupérée est celle que le cliquet confronte, dans ses deux commandes', () => {
-    expect(step).toMatch(/git fetch[^\n]*origin "\$\{?BASE_BRANCH\}?"/);
-    expect(step.match(/--baseline "origin\/\$\{?BASE_BRANCH\}?"/g) ?? []).toHaveLength(2);
+  it('sur une POUSSÉE, la base est le SHA d’AVANT la poussée, jamais la branche relue (#23753)', () => {
+    expect(step).toMatch(/BASE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/);
+  });
+
+  it('le choix de la base vient du site UNIQUE, et c’est lui que les deux commandes confrontent', () => {
+    expect(step).toMatch(/BASELINE="\$\(scripts\/ci\/ratchet-baseline\.sh\)"/);
+    expect(step.match(/--baseline "\$\{?BASELINE\}?"/g) ?? []).toHaveLength(2);
+    expect(step).not.toMatch(/--baseline "origin\//);
   });
 
   it('sous mutation, seule la sortie 1 (la preuve tient) passe', () => {
