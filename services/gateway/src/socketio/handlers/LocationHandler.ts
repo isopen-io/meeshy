@@ -716,7 +716,28 @@ export class LocationHandler {
       closeSilently: (conversationId, userId) => this._closeSession(sessionKey(conversationId, userId)),
       expireMember: (conversationId, userId) => this._expireMemberLocally(conversationId, userId),
       expireConversation: (conversationId) => this._expireConversationLocally(conversationId),
+      cutPairLocally: (userA, userB) => this._cutPairLocally({ userA, userB }),
     };
+  }
+
+  /**
+   * LA COUPURE, SUR CE NŒUD ET SANS RELAIS (#23722).
+   *
+   * `blockCut.cutPair` mute tout ce qui compte — les deux mémoires du pas et le
+   * `blockRelated` de chaque session de la paire — AVANT son premier `await`,
+   * puis attend les retraits d'épingle. Détacher sa promesse laisse donc courir
+   * les mutations sous le verrou `applyingOrder` et sort la DIFFUSION de sa
+   * portée, ce que le contrat de `cutPairLocally` exige : le verrou garde « un
+   * ordre n'engendre pas un ordre », et une queue qui ne relaie rien n'a pas à
+   * être gardée — l'y garder supprimerait un relais légitime parti pendant ce
+   * temps.
+   *
+   * Le `.catch` n'est pas facultatif : une promesse DÉTACHÉE sans lui termine le
+   * processus sous Node 22 (leçon 230, cliquet `detached-promise-catch-sweep`).
+   */
+  private _cutPairLocally(pair: { readonly userA: string; readonly userB: string }): void {
+    void this.blockCut.cutPair(pair).catch((error: unknown) =>
+      logger.error('live location block cut failed on order', { error }));
   }
 
   /** L'ordre part aux AUTRES nœuds, sans attendre personne : le recours d'un ordre perdu est le terme. */
@@ -725,8 +746,23 @@ export class LocationHandler {
       logger.debug('live location stop order not relayed', { error }));
   }
 
-  /** Un blocage entre deux comptes coupe leurs partages en cours (#16794) : `LiveLocationBlockCut.cutPair`. */
+  /**
+   * UN BLOCAGE ENTRE DEUX COMPTES COUPE LEURS PARTAGES EN COURS (#16794), SUR
+   * TOUS LES NŒUDS (#23722).
+   *
+   * L'ordre part AVANT l'effet local, et c'est le seul endroit de cette famille
+   * où l'ordre compte : la fenêtre que ce lot ferme est une fenêtre de
+   * CONFIDENTIALITÉ — jusqu'à 120 positions GPS successives vers un compte qui
+   * vient de bloquer le partageur — donc chaque milliseconde d'attente est
+   * servie en points. L'effet local n'a aucune dépendance sur le relais, et
+   * réciproquement.
+   *
+   * `relayLiveLocationStop` ne lève pas et n'attend personne ; un nœud
+   * injoignable à cet instant retombe sur le pas d'une minute, c'est-à-dire sur
+   * le comportement d'avant ce lot.
+   */
   cutPair(pair: { readonly userA: string; readonly userB: string }): Promise<void> {
+    this._relayStopOrder({ kind: 'block-cut', userA: pair.userA, userB: pair.userB });
     return this.blockCut.cutPair(pair);
   }
 
