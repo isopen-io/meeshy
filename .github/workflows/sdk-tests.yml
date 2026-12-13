@@ -37,7 +37,6 @@ on:
       - 'packages/shared/design/packs/presence-vectors.json'
       - 'packages/shared/types/frame-usage.ts'
       - 'packages/shared/fixtures/capture-save/capture-save.vectors.json'
-      - 'packages/shared/fixtures/sticker-revision-adapters/sticker-revision-adapters.vectors.json'
       - 'packages/shared/utils/capture/capture-save.ts'
       # Le délai d'adoption d'une preuve par lien (#10518) : ProvenAdoptionWindowTests
       # LIT ce contrat — un changement qui ne toucherait que lui doit rejouer le miroir Swift.
@@ -149,7 +148,6 @@ on:
       - 'packages/shared/design/packs/presence-vectors.json'
       - 'packages/shared/types/frame-usage.ts'
       - 'packages/shared/fixtures/capture-save/capture-save.vectors.json'
-      - 'packages/shared/fixtures/sticker-revision-adapters/sticker-revision-adapters.vectors.json'
       - 'packages/shared/utils/capture/capture-save.ts'
       - 'packages/shared/utils/proven-session-adoption.ts'
       - 'packages/shared/fixtures/action-policy/**'
