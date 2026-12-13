@@ -175,11 +175,13 @@ internal class GroupCallMesh(
     /**
      * L'appel est rattaché au groupe des présents (`call:conversation-changed`, #19650) : ses noms et son titre se
      * relisent là, une fois ; avant que le groupe se prouve, la lecture qui viendra la prend. La conversation où il
-     * arrive est sondée à son tour (#23611). Un autre appel ne déplace rien.
+     * arrive est sondée à son tour (#23611), et c'est elle qui fait foi : ce que l'ancienne disait du groupe tombe
+     * avec le mouvement (#23633), la preuve par un tiers restant. Un autre appel ne déplace rien.
      */
     fun moveToConversation(callId: String, conversationId: String) {
         if (scope == null || callId != this.callId || conversationId.isBlank() || conversationId == this.conversationId) return
         this.conversationId = conversationId
+        inGroupConversation = false
         namesJob?.let { reading ->
             reading.cancel()
             namesJob = null
