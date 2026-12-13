@@ -127,7 +127,8 @@ public protocol ConversationServiceProviding: Sendable {
     ) async throws -> APIConversation
     func leave(conversationId: String) async throws
     func banParticipant(conversationId: String, key: String) async throws
-    func unbanParticipant(conversationId: String, key: String) async throws
+    @discardableResult
+    func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome
 }
 
 public final class ConversationService: ConversationServiceProviding, Sendable {
@@ -512,11 +513,15 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
     /// c'est une décision séparée, qui se prend sur l'écran des liens.
     ///
     /// `key` : `User.id` OU `Participant.id` — voir `removeParticipant`.
-    public func unbanParticipant(conversationId: String, key: String) async throws {
-        let _: APIResponse<DiscardedResponseBody> = try await api.request(
+    /// Rend ce que la passerelle dit de l'appartenance (#23697) : rendue, ou
+    /// retenue avec sa cause.
+    @discardableResult
+    public func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome {
+        let response: APIResponse<ParticipantUnbanOutcome> = try await api.request(
             ConversationsEndpoint.byIdParticipantsByUserIdUnban(id: conversationId, userId: key),
             method: "PATCH"
         )
+        return response.data
     }
 
     /// Récupère les conversations en commun avec un utilisateur spécifique

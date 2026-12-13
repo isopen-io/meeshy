@@ -99711,6 +99711,617 @@
           }
         }
       }
+    },
+    "conversation.settings.unban.withheld.communityAdmissionFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن فشل الانضمام إلى المجتمع: لن يعود الشخص. أعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber der Beitritt zur Community ist fehlgeschlagen: Die Person kehrt nicht zurück. Versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but joining the community failed: the person does not come back. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero la entrada en la comunidad ha fallado: la persona no vuelve. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais l'entrée dans la communauté a échoué : la personne n'y revient pas. Réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma l'ingresso nella community non è riuscito: la persona non rientra. Riprova."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas a entrada na comunidade falhou: a pessoa não volta. Tente novamente."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.communityBudget": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن أُضيف عدد كبير من الأشخاص إلى المجتمع مؤخرًا: لن يعود الشخص بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber zuletzt wurden zu viele Personen zur Community hinzugefügt: Die Person kehrt noch nicht zurück."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but too many people were added to the community recently: the person does not come back yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero se han añadido demasiadas personas a la comunidad recientemente: la persona aún no vuelve."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais trop d'ajouts ont été faits récemment dans la communauté : la personne n'y revient pas encore."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma di recente sono state aggiunte troppe persone alla community: la persona non rientra ancora."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas muitas pessoas foram adicionadas à comunidade recentemente: a pessoa ainda não volta."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.communityInviteForbidden": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن مشرفي هذا المجتمع الخاص ومديريه وحدهم يمكنهم إعادة أحد إليه."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber nur Admins und Moderatoren dieser privaten Community können jemanden zurückholen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but only admins and moderators of this private community can bring someone back into it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero solo los administradores y moderadores de esta comunidad privada pueden hacer volver a alguien."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais seuls les admins et modérateurs de cette communauté privée peuvent y faire revenir quelqu'un."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma solo gli admin e i moderatori di questa community privata possono farvi rientrare qualcuno."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas só admins e moderadores desta comunidade privada podem trazer alguém de volta."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.communityNotAddable": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن هذا الشخص لم يعد بإمكانه الانضمام إلى مجتمع هذه المحادثة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber diese Person kann der Community dieser Unterhaltung nicht mehr beitreten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but this person can no longer join the community this conversation belongs to."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero esta persona ya no puede unirse a la comunidad de esta conversación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais cette personne ne peut plus rejoindre la communauté de cette conversation."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma questa persona non può più unirsi alla community di questa conversazione."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas esta pessoa não pode mais entrar na comunidade desta conversa."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.communityUnverifiable": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن تعذّر التحقق من العضوية في المجتمع: لن يعود الشخص. أعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber die Community-Mitgliedschaft konnte nicht geprüft werden: Die Person kehrt nicht zurück. Versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but community membership could not be checked: the person does not come back. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero no se pudo comprobar la pertenencia a la comunidad: la persona no vuelve. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais l'appartenance à la communauté n'a pas pu être vérifiée : la personne n'y revient pas. Réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma non è stato possibile verificare l'appartenenza alla community: la persona non rientra. Riprova."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas não foi possível verificar a participação na comunidade: a pessoa não volta. Tente novamente."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.communityWithdrawn": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن الشخص أُزيل من المجتمع في الأثناء."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber die Person wurde inzwischen aus der Community entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but the person was removed from the community in the meantime."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero mientras tanto la persona fue retirada de la comunidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais la personne a été retirée de la communauté entre-temps."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma nel frattempo la persona è stata rimossa dalla community."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas a pessoa foi retirada da comunidade nesse meio-tempo."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.conversationClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن هذه المحادثة مغلقة: لن يعود الشخص إليها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber diese Unterhaltung ist geschlossen: Die Person kehrt nicht zurück."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but this conversation is closed: the person does not come back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero esta conversación está cerrada: la persona no vuelve."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais cette conversation est close : la personne n'y revient pas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma questa conversazione è chiusa: la persona non rientra."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas esta conversa está encerrada: a pessoa não volta."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.conversationUnverifiable": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن تعذّر التحقق من المحادثة: لن يعود الشخص إليها. أعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber die Unterhaltung konnte nicht geprüft werden: Die Person kehrt nicht zurück. Versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but the conversation could not be checked: the person does not come back. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero no se pudo comprobar la conversación: la persona no vuelve. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais la conversation n'a pas pu être vérifiée : la personne n'y revient pas. Réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma non è stato possibile verificare la conversazione: la persona non rientra. Riprova."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas não foi possível verificar a conversa: a pessoa não volta. Tente novamente."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.openConversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح المحادثة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterhaltung öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open conversation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir la conversación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir la conversation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri la conversazione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir a conversa"
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.pairFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن هذه المحادثة تبقى بين شخصين: لن يعود الشخص إليها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber diese Unterhaltung bleibt zu zweit: Die Person kehrt nicht zurück."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but this conversation stays between two people: the person does not come back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero esta conversación sigue siendo entre dos: la persona no vuelve."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais cette conversation reste à deux : la personne n'y revient pas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma questa conversazione resta a due: la persona non rientra."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas esta conversa continua só entre duas pessoas: a pessoa não volta."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.pairSuperseded": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر، لكن لديك محادثة أحدث مع هذا الشخص: افتحها بدلًا من هذه."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre ist aufgehoben, aber du hast eine neuere Unterhaltung mit dieser Person: Öffne diese."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ban is lifted, but you have a newer conversation with this person: open that one instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El veto se ha retirado, pero tienes una conversación más reciente con esta persona: abre esa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le bannissement est levé, mais vous avez une conversation plus récente avec cette personne : c'est elle qu'il faut ouvrir."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'espulsione è revocata, ma hai una conversazione più recente con questa persona: apri quella."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O banimento foi removido, mas você tem uma conversa mais recente com esta pessoa: abra essa."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.retryAfter": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أعد المحاولة بعد %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuche es in %@ erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a intentarlo en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayez dans %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova tra %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tente novamente em %@."
+          }
+        }
+      }
+    },
+    "conversation.settings.unban.withheld.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفع الحظر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sperre aufgehoben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ban lifted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veto retirado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bannissement levé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espulsione revocata"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banimento removido"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

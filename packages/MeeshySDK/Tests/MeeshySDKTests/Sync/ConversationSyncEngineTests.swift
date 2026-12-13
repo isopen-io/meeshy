@@ -1750,7 +1750,7 @@ final class MockConversationService: ConversationServiceProviding, @unchecked Se
     func update(conversationId: String, title: String?, description: String?, avatar: String?, banner: String?, defaultWriteRole: String?, isAnnouncementChannel: Bool?, slowModeSeconds: Int?, autoTranslateEnabled: Bool?) async throws -> APIConversation { fatalError("Not used in tests") }
     func leave(conversationId: String) async throws {}
     func banParticipant(conversationId: String, key: String) async throws {}
-    func unbanParticipant(conversationId: String, key: String) async throws {}
+    func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome { ParticipantUnbanOutcome() }
 }
 
 // MARK: - Mock MessageService
@@ -1867,7 +1867,7 @@ private final class GapMockConversationService: ConversationServiceProviding, @u
     func update(conversationId: String, title: String?, description: String?, avatar: String?, banner: String?, defaultWriteRole: String?, isAnnouncementChannel: Bool?, slowModeSeconds: Int?, autoTranslateEnabled: Bool?) async throws -> APIConversation { fatalError("Not used in tests") }
     func leave(conversationId: String) async throws {}
     func banParticipant(conversationId: String, key: String) async throws {}
-    func unbanParticipant(conversationId: String, key: String) async throws {}
+    func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome { ParticipantUnbanOutcome() }
 }
 
 // MARK: - Read receipt on the cache: only the described message moves (#7433)
