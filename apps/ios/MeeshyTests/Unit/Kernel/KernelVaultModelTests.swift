@@ -380,6 +380,7 @@ final class KernelVaultModelTests: XCTestCase {
         let failed = await first.value
         XCTAssertFalse(failed)
 
+        model.scenePhaseChanged(.active)
         let reopened = await model.unlock(code: "code-du-kernel-1")
         XCTAssertEqual(reopened, .opened)
         let resumed = await model.add(incoming)

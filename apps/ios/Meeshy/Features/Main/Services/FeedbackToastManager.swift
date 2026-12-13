@@ -40,8 +40,7 @@ final class FeedbackToastManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// Q1 — purge tout toast pending + son tap handler. Plus large que
-    /// `dismiss()` qui ne touche pas `onTapAction`.
+    /// Q1 — purge tout toast pending + son tap handler.
     func clearAll() {
         dismissTask?.cancel()
         currentToast = nil
@@ -92,9 +91,11 @@ final class FeedbackToastManager: ObservableObject {
         present(toast, tapAction: tapAction)
     }
 
+    /// Le toast parti emporte son geste : une fermeture capturée (des médias en clair, #23671) ne lui survit pas.
     func dismiss() {
         dismissTask?.cancel()
         currentToast = nil
+        onTapAction = nil
     }
 
     /// Single funnel for surfacing a toast: cancels any pending dismiss, stores

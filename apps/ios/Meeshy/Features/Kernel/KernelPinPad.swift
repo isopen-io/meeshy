@@ -24,8 +24,10 @@ struct KernelPinPad: View {
     @State private var entry = KernelPinEntry()
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
-    /// Le battement du dernier point (#23671) : rempli et grossi avant que le code parte.
-    @State private var lastDotBeat = false
+    /// Le battement du dernier point (#23671) : rempli et grossi avant que le code parte. Sa tâche s'annule si le
+    /// pavé disparaît ou si l'app quitte l'avant-plan : un code ne part jamais d'un pavé qu'on a quitté.
+    @State private var lastDotBeat: Task<Void, Never>?
+    @Environment(\.scenePhase) private var scenePhase
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
     /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
@@ -39,7 +41,7 @@ struct KernelPinPad: View {
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
-    private var holdsSubmittedCode: Bool { lastDotBeat || isWorking }
+    private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
 
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
@@ -47,6 +49,10 @@ struct KernelPinPad: View {
             pinContent.frame(maxWidth: .infinity)
         }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
+        .onDisappear(perform: cancelLastDotBeat)
+        .adaptiveOnChange(of: scenePhase) { _, phase in
+            if KernelPinPadLook.cancelsLastDotBeat(phase) { cancelLastDotBeat() }
+        }
     }
 
     private var pinContent: some View {
@@ -173,17 +179,24 @@ struct KernelPinPad: View {
     /// s'effaçait avant d'avoir été vu. Remettre le battement et soumettre dans le même tour : l'hôte qui
     /// travaille prend le relais sans qu'une image montre les points vides.
     private func submitAfterTheLastDot(_ code: String) {
-        lastDotBeat = true
-        Task { @MainActor in
+        lastDotBeat?.cancel()
+        lastDotBeat = Task { @MainActor in
             do {
                 try await Task.sleep(for: KernelPinPadLook.lastDotBeat)
             } catch {
-                lastDotBeat = false
                 return
             }
+            lastDotBeat = nil
             onSubmit(code)
-            lastDotBeat = false
         }
+    }
+
+    /// Le pavé quitté pendant le battement : le code tenu s'oublie, rien ne part.
+    private func cancelLastDotBeat() {
+        guard let beat = lastDotBeat else { return }
+        beat.cancel()
+        lastDotBeat = nil
+        entry.clear()
     }
 
     private func submit() {
@@ -214,6 +227,9 @@ nonisolated enum KernelPinPadLook {
     static func dotScale(filled: Bool) -> CGFloat { filled ? filledDotScale : 1 }
 
     /// Les points ondulent pendant la vérification, jamais sous « Réduire les animations ».
+    /// Tout ce qui n'est pas l'avant-plan coupe le battement : verrouillage, accueil, centre de contrôle.
+    static func cancelsLastDotBeat(_ phase: ScenePhase) -> Bool { phase != .active }
+
     static func waves(isWorking: Bool, reduceMotion: Bool) -> Bool { isWorking && !reduceMotion }
 
     /// Le facteur de l'onde d'un point plein à l'instant `time` (secondes) : entre 1 et 1 + amplitude, chaque

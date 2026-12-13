@@ -190,9 +190,17 @@ struct KernelKeepSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
-    init(batch: KernelKeepBatch) {
+    /// Monté par UIKit (« Réessayer ») : la feuille se ferme par son présentateur, pas par l'environnement.
+    private let onClose: (() -> Void)?
+
+    init(batch: KernelKeepBatch, onClose: (() -> Void)? = nil) {
         items = batch.items
+        self.onClose = onClose
     }
+
+    /// La garde en arrière-plan tient-elle ENCORE ce modèle ? Seulement alors ses clés lui appartiennent :
+    /// la garde finie, la fermeture et l'arrière-plan sortent de nouveau du Kernel.
+    private var keptInBackground: Bool { KernelBackgroundKeep.shared.holds(model) }
 
     private var stage: KernelKeepStage {
         KernelKeepStage.resolve(isOpen: model.isOpen, settingUp: model.setupInProgress,
@@ -207,10 +215,10 @@ struct KernelKeepSheet: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 switch stage {
                 case .vault:
-                    KernelRootView(model: model, onLeave: { dismiss() })
+                    KernelRootView(model: model, onLeave: { close() })
                         .environment(\.kernelUnlockIsForKeeping, true)
                 case .categoryCode(let category):
-                    KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { dismiss() })
+                    KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
                 case .keep:
                     Spacer(minLength: 0)
                 }
@@ -225,18 +233,18 @@ struct KernelKeepSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() }
+                    Button(String(localized: "kernel.close", defaultValue: "Fermer")) { close() }
                 }
             }
         }
         .adaptiveOnChange(of: scenePhase) { _, phase in
-            guard !handedOff else { return }
+            guard !keptInBackground else { return }
             model.scenePhaseChanged(phase)
         }
         .task(id: stage) { handOffWhenOpen() }
         .modifier(KernelPrivacyShield())
         .onDisappear {
-            guard !handedOff else { return }
+            guard !keptInBackground else { return }
             model.leave()
         }
     }
@@ -271,7 +279,11 @@ struct KernelKeepSheet: View {
         handedOff = true
         HapticFeedback.light()
         KernelBackgroundKeep.shared.keep(items, from: 0, with: model)
-        dismiss()
+        close()
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 }
 

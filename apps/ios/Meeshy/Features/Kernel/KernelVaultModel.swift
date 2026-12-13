@@ -86,6 +86,9 @@ final class KernelVaultModel: ObservableObject {
     @Published var creationUnconfirmed = false
     /// Les Récents préchargés à l'ouverture (#23671), EN MÉMOIRE : l'accueil les prend une fois, la sortie les efface.
     var warmRecents: [KernelEntry]?
+    /// L'app est passée en arrière-plan et n'est pas revenue (#23671) : aucune ouverture ni création ne part.
+    /// Un code soumis après coup (le battement du dernier point) ne consomme pas d'essai et n'ouvre rien.
+    private(set) var isAway = false
 
     let service: any KernelServiceProviding
     let opaque: (any KernelOpaqueClient)?
@@ -176,7 +179,7 @@ final class KernelVaultModel: ObservableObject {
     // MARK: - Création (N1)
 
     func create(code: String) async -> KernelCreateOutcome {
-        guard let opaque else { return .failed }
+        guard let opaque, !isAway else { return .failed }
         isWorking = true
         defer { isWorking = false }
         let startedAt = epoch
@@ -257,6 +260,7 @@ final class KernelVaultModel: ObservableObject {
     /// pendant ce temps, et l'accueil paraît rempli au lieu de les charger sous les yeux.
     func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
+        guard !isAway else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
         defer { isWorking = false }
         let target = category?.rawValue ?? "VAULT"
@@ -268,7 +272,7 @@ final class KernelVaultModel: ObservableObject {
                 return await outcome(of: await service.unlockAbort(loginId: started.loginId))
             }
             let grant = try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: category == nil ? nil : sessionToken)
-            guard epoch == startedAt else {
+            guard epoch == startedAt, !isAway else {
                 await revoke(grant.sessionToken).value
                 await refresh()
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
@@ -397,7 +401,10 @@ final class KernelVaultModel: ObservableObject {
     /// le bouclier de confidentialité floute.
     @discardableResult
     func scenePhaseChanged(_ newPhase: ScenePhase) -> Task<Void, Never>? {
-        guard newPhase == .background, sessionToken != nil || masterKey != nil || isWorking else { return nil }
+        if newPhase == .active { isAway = false }
+        guard newPhase == .background else { return nil }
+        isAway = true
+        guard sessionToken != nil || masterKey != nil || isWorking else { return nil }
         let revocation = leave()
         let refresh = Task { await revocation.value; await self.refresh() }
         return refresh
@@ -432,6 +439,16 @@ final class KernelVaultModel: ObservableObject {
     }
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
+
+    /// Moindre privilège (#23671) : une garde sans écran ne tient que les clés des dossiers qu'elle remplit.
+    /// La clé maîtresse et les autres dossiers s'effacent ; la session reste, l'envoi en a besoin.
+    func narrowKeys(to categories: Set<KernelCategory>) {
+        masterKey = nil
+        categoryKeys = categoryKeys.filter { categories.contains($0.key) }
+        openedCategories.formIntersection(categories)
+        entries = entries.filter { categories.contains($0.key) }
+        warmRecents = nil
+    }
 
     /// Les Récents préchargés, une fois : un second appel ne rend rien.
     func takeWarmRecents() -> [KernelEntry]? {

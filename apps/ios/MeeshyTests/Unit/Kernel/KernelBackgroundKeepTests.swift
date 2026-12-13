@@ -1,8 +1,10 @@
+import Combine
 import CryptoKit
 import XCTest
 @testable import Meeshy
 import MeeshySDK
 import MeeshyUI
+import SwiftUI
 import UIKit
 
 /// **« Ajouter au Kernel » garde en arrière-plan** (#23671) : la feuille G6 se ferme dès que le Kernel est ouvert,
@@ -74,6 +76,98 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertEqual(announcer.keptToasts.map(\.message), [KernelKeepCopy.kept(count: 2)])
     }
 
+    /// Moindre privilège : sans écran, la garde ne tient que les clés des dossiers qu'elle remplit.
+    func test_keep_holdsOnlyTheKeysOfTheFoldersItFills() async throws {
+        let (model, service) = try await openedModel()
+        let (keeper, _, _) = makeKeeper()
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+
+        XCTAssertNil(model.masterKeyIfOpen, "la clé maîtresse ne sert pas à garder : elle s'efface à la remise")
+        XCTAssertTrue(model.isReadable(.image))
+        XCTAssertFalse(model.isReadable(.video), "un dossier que la garde ne remplit pas se referme")
+        XCTAssertTrue(keeper.holds(model))
+        await service.release(.uploadPart)
+        await keeping.value
+        XCTAssertFalse(keeper.holds(model), "la garde finie, la feuille retrouve ses sorties")
+    }
+
+    func test_keep_twiceOnTheSameModel_runsOnce() async throws {
+        let (model, service) = try await openedModel()
+        let (keeper, announcer, _) = makeKeeper()
+        await service.hold(.uploadPart)
+
+        let first = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        let second = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.release(.uploadPart)
+        await first.value
+        await second.value
+
+        let created = await service.created
+        XCTAssertEqual(created.count, 1)
+        XCTAssertEqual(announcer.keptToasts.count, 1)
+    }
+
+    /// Un autre compte prend la main : la garde du précédent sort du Kernel, ne dit rien et ne propose rien.
+    func test_keep_accountSwitches_leavesSilently_andNeverOffersTheMediaToTheNextAccount() async throws {
+        let (model, service) = try await openedModel()
+        let accounts = PassthroughSubject<String?, Never>()
+        let (keeper, announcer, retried) = makeKeeper(accounts: accounts)
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        accounts.send("compte-b")
+        XCTAssertFalse(model.isReadable(.image), "les clés du compte sortant s'effacent sur-le-champ")
+        await service.release(.uploadPart)
+        await keeping.value
+
+        XCTAssertTrue(announcer.keptToasts.isEmpty)
+        XCTAssertTrue(announcer.stops.isEmpty, "aucun « Réessayer » ne remet ses médias au compte suivant")
+        XCTAssertTrue(retried.batches.isEmpty)
+        XCTAssertFalse(keeper.isKeeping)
+    }
+
+    /// La déconnexion attend la garde AVANT d'effacer le jeton : la session du Kernel est révoquée sous son compte.
+    func test_keep_signOut_revokesTheKernelSessionBeforeTheTokenIsGone() async throws {
+        let (model, service) = try await openedModel()
+        let (keeper, announcer, _) = makeKeeper()
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        await keeper.endBeforeSignOut()
+
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"], "révoquée avant la fin du crochet, pendant que le jeton vit")
+        XCTAssertFalse(model.isReadable(.image))
+        await service.release(.uploadPart)
+        await keeping.value
+        XCTAssertTrue(announcer.keptToasts.isEmpty)
+        XCTAssertTrue(announcer.stops.isEmpty)
+    }
+
+    /// Un autre appareil verrouille le Kernel : la garde perd ses clés comme l'écran du Kernel, et le dit.
+    func test_keep_kernelLockedElsewhere_forgetsTheKeys_andSaysTheKeepStopped() async throws {
+        let (model, service) = try await openedModel()
+        let center = NotificationCenter()
+        let (keeper, announcer, _) = makeKeeper(center: center)
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        center.post(name: .kernelStateChanged, object: nil)
+        XCTAssertFalse(model.isReadable(.image))
+        await service.release(.uploadPart)
+        await keeping.value
+
+        XCTAssertTrue(announcer.keptToasts.isEmpty)
+        XCTAssertEqual(announcer.stops.count, 1)
+    }
+
     /// La garde part une fois : le Kernel ouvert et tout lisible, jamais avant, jamais deux fois.
     func test_handsOff_onlyOnceTheKernelIsOpenAndReadable_andOnlyOnce() {
         XCTAssertTrue(KernelKeepStage.handsOff(.keep, alreadyHandedOff: false))
@@ -88,6 +182,62 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertTrue(sheet.contains("KernelBackgroundKeep.shared.keep(items, from: 0, with: model)"))
         XCTAssertFalse(sheet.contains("kernel.keep.confirm"))
         XCTAssertFalse(sheet.contains("kernel.add.save"))
+        XCTAssertTrue(sheet.contains("KernelBackgroundKeep.shared.holds(model)"),
+                      "la feuille ne laisse ses clés que tant que la garde tient ce modèle")
+        XCTAssertFalse(sheet.contains("guard !handedOff"))
+    }
+
+    // MARK: - Le battement du dernier point ne rouvre rien hors de l'avant-plan
+
+    /// L'app part pendant les 220 ms du dernier point : le code soumis après coup n'ouvre rien.
+    func test_unlock_afterTheAppLeftTheForeground_neverOpensTheKernel() async throws {
+        let (model, _, _) = try unopenedModel()
+
+        model.scenePhaseChanged(.background)
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+
+        XCTAssertNotEqual(outcome, .opened)
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+    }
+
+    func test_unlock_backInTheForeground_opensAgain() async throws {
+        let (model, _, _) = try unopenedModel()
+        model.scenePhaseChanged(.background)
+        model.scenePhaseChanged(.inactive)
+        model.scenePhaseChanged(.active)
+
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+
+        XCTAssertEqual(outcome, .opened)
+    }
+
+    func test_create_afterTheAppLeftTheForeground_createsNothing() async throws {
+        let (model, _, _) = try unopenedModel()
+        model.scenePhaseChanged(.background)
+
+        let outcome = await model.create(code: "code-du-kernel-1")
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertFalse(model.isOpen)
+    }
+
+    func test_lastDotBeat_isCutByEverythingButTheForeground() {
+        XCTAssertTrue(KernelPinPadLook.cancelsLastDotBeat(.background))
+        XCTAssertTrue(KernelPinPadLook.cancelsLastDotBeat(.inactive))
+        XCTAssertFalse(KernelPinPadLook.cancelsLastDotBeat(.active))
+    }
+
+    /// Le toast fermé emporte son geste : la fermeture « Réessayer » (des médias en clair) ne lui survit pas.
+    func test_dismissedToast_dropsItsTapAction() {
+        let toasts = FeedbackToastManager.shared
+        toasts.showError(KernelKeepCopy.stoppedToast("Refusé"), tapAction: {})
+        XCTAssertNotNil(toasts.onTapAction)
+
+        toasts.dismiss()
+
+        XCTAssertNil(toasts.onTapAction)
+        XCTAssertNil(toasts.currentToast)
     }
 
     func test_stoppedToast_isAnErrorThatOffersToRetry() {
@@ -159,11 +309,14 @@ final class KernelBackgroundKeepTests: XCTestCase {
         var batches: [[KernelIncoming]] = []
     }
 
-    private func makeKeeper(center: NotificationCenter = NotificationCenter())
+    private func makeKeeper(center: NotificationCenter = NotificationCenter(),
+                            accounts: PassthroughSubject<String?, Never> = PassthroughSubject())
         -> (KernelBackgroundKeep, RecordingAnnouncer, RetryRecorder) {
         let announcer = RecordingAnnouncer()
         let retried = RetryRecorder()
-        let keeper = KernelBackgroundKeep(announcer: announcer, retry: { retried.batches.append($0) }, center: center)
+        let keeper = KernelBackgroundKeep(announcer: announcer, retry: { retried.batches.append($0) }, center: center,
+                                          owner: { "compte-a" }, accounts: accounts.eraseToAnyPublisher(),
+                                          sessionEnding: nil)
         return (keeper, announcer, retried)
     }
 
