@@ -40,18 +40,35 @@ final class StickerLibraryUploaderTests: XCTestCase {
         XCTAssertEqual(readCount, 0, "une source connue ne lit même pas ses octets")
     }
 
+    /// Le second collage arrive PENDANT que le premier résout : il rejoint son vol. La doublure tient la
+    /// résolution ouverte jusqu'à ce que le second l'ait rejoint — le chevauchement est garanti, pas tiré au sort
+    /// par l'ordonnanceur (deux `async let` peuvent aussi s'exécuter l'un après l'autre, run iOS SDK 49127902832).
     func test_reference_concurrentPastesOfOneSource_resolveAndUploadOnce() async throws {
         let (sut, api) = makeSUT()
         let image = png
         let key = genmoji()
-        async let first = sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image })
-        async let second = sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image })
-        let (a, b) = try await (first, second)
+        await api.holdResolves()
+        let first = Task { try await sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image }) }
+        let opened = await Self.eventually { await api.resolveCallCount == 1 }
+        XCTAssertTrue(opened, "le premier collage ouvre le vol")
+        let second = Task { try await sut.reference(for: key, alt: "A", origin: .paste, account: .testA, image: { image }) }
+        let joined = await Self.eventually { await sut.joinedFlights == 1 }
+        XCTAssertTrue(joined, "le second collage rejoint le vol ouvert")
+        await api.releaseResolves()
+        let (a, b) = try await (first.value, second.value)
         let uploads = await api.uploads
         let resolves = await api.resolveCallCount
         XCTAssertEqual(a.id, b.id)
         XCTAssertEqual(uploads.count, 1)
         XCTAssertEqual(resolves, 1)
+    }
+
+    private static func eventually(_ condition: () async -> Bool) async -> Bool {
+        for _ in 0..<2_000 {
+            if await condition() { return true }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        return await condition()
     }
 
     func test_reference_uploadsTheGivenBytesUnderTheSourceKey() async throws {
