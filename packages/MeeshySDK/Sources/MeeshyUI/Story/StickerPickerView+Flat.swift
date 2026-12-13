@@ -23,15 +23,17 @@ extension StickerPickerView {
     /// retiré emporte sa distribution ; tant qu'on ne sait pas, les trois sont
     /// installés par défaut.
     var shelfItems: [StickerShelfItem] {
-        let vivants: [StickerShelfItem] = stickerVivantPick == nil ? [] : StickerVivant.allCases.map(StickerShelfItem.vivant)
-        let instants: [StickerShelfItem] = meeInstantPick == nil ? [] : MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
-        if let revisionShelf { return revisionShelf.items + vivants + instants + (vivants + instants).compactMap(\.offeredLive) }
+        let vivants: [StickerVivant] = stickerVivantPick == nil ? [] : StickerVivant.allCases
+        let instants: [MeeInstant] = meeInstantPick == nil ? [] : MeeInstantCatalog.all
+        if let revisionShelf {
+            return revisionShelf.items + StickerShelfItem.assembled(vivants: vivants, meeInstants: instants, catalogue: [])
+        }
         let installed = packShelf?.installed.map { Set($0.map(\.slug)) }
         let mees: [StickerShelfItem] = meeStickerPick == nil ? [] : MeeStickerCatalog.all
             .filter { installed?.contains(MeeStickerCatalog.packSlug(of: $0.tab)) ?? true }
             .map(StickerShelfItem.mee)
         let catalogue = (catalogueShelf?.entries ?? []).compactMap { catalogueShelf?.item($0) }
-        return mees + vivants + instants + (vivants + instants + catalogue).compactMap(\.offeredLive) + catalogue
+        return mees + StickerShelfItem.assembled(vivants: vivants, meeInstants: instants, catalogue: catalogue)
     }
 
     var moods: StickerShelfMoods {
