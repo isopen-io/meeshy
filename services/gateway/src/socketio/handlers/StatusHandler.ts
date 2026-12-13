@@ -29,8 +29,17 @@ import { scanActiveParticipants } from '../conversationAudienceRooms';
 import {
   conversationRoomOccupantKeys,
   OCCUPANT_READ_DEADLINE_MS,
-  type ConversationRoomIO,
 } from '../conversationRoomOccupants';
+import {
+  anotherDeviceIsTyping,
+  noteTypingCleared,
+  noteTypingIn,
+  noteTypingStopped,
+  TYPING_PEER_READ_DEADLINE_MS,
+  type TypingCarrier,
+  type TypingDeviceIO,
+  type TypingPeerDevices,
+} from '../typingDeviceRegistry';
 
 import { guardedInterval } from '../../utils/guarded-timer.js';
 import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
@@ -142,8 +151,14 @@ export interface StatusHandlerDependencies {
    * la loi des cercles, elle la rendrait inapplicable (aucun occupant énuméré
    * ⇒ `'unproven'` ⇒ toute frappe tue). Le compilateur oblige donc le site de
    * montage à la câbler.
+   *
+   * #23598 — le type est `TypingDeviceIO`, un SUR-ENSEMBLE de
+   * `ConversationRoomIO` : la même porte sert les deux lectures de ce
+   * gestionnaire (les occupants d'une conversation, et le `socket.data` des
+   * autres appareils d'un compte). Un `&` des deux ports aurait fait de `in()`
+   * une surcharge ; un sur-ensemble garde UNE porte.
    */
-  io: ConversationRoomIO;
+  io: TypingDeviceIO;
   prisma: PrismaClient;
   statusService: StatusService;
   privacyPreferencesService: PrivacyPreferencesService;
@@ -170,7 +185,7 @@ const MEMBERSHIP_DENIAL_MESSAGE: Record<MembershipDenialReason, string> = {
 };
 
 export class StatusHandler {
-  private io: ConversationRoomIO;
+  private io: TypingDeviceIO;
   private prisma: PrismaClient;
   private statusService: StatusService;
   private privacyPreferencesService: PrivacyPreferencesService;
@@ -183,24 +198,36 @@ export class StatusHandler {
   });
   private typingThrottleMap = new Map<string, number>();
   /**
-   * **LE REGISTRE DE LA FRAPPE EST PAR PROCESSUS — et le FILTRE ne l'est pas**
-   * (#21127, constat C8 de l'audit de #21081).
+   * **CETTE CARTE EST PAR PROCESSUS, ET LA QUESTION QU'ELLE SERVAIT NE L'EST
+   * PLUS** (#23598, qui solde le constat C8 de l'audit de #21081).
    *
-   * L'en-tête de `TypingAudienceVerdict` dit que l'exclusion porte désormais
-   * des ROOMS PERSONNELLES, donc qu'elle couvre **la grappe entière**. C'est
-   * juste du FILTRE. Cette carte, et la `userSockets` qu'elle accompagne,
+   * L'en-tête de `TypingAudienceVerdict` dit que l'exclusion porte des ROOMS
+   * PERSONNELLES, donc qu'elle couvre **la grappe entière**. C'est juste du
+   * FILTRE, et cette phrase se relisait trop facilement comme « ce handler est
+   * correct en grappe ». Cette carte, et la `userSockets` qu'elle accompagne,
    * restent des `Map` d'INSTANCE.
    *
-   * **Conséquence à deux nœuds ou plus** : la SUPPRESSION MULTI-APPAREIL — les
-   * deux `anotherIsTyping`, qui taisent un `typing:stop` tant qu'un AUTRE
-   * socket du même compte écrit encore — ne voit que les sockets de CE
-   * processus. Un second appareil connecté à un autre nœud est invisible, donc
-   * un `typing:stop` rétracte une pastille « écrit… » que cet appareil doit
-   * encore faire afficher. **UX, pas confidentialité** : on en dit moins, pas
-   * plus, et les trois clients périment la pastille seuls (15 s).
+   * **La CONSÉQUENCE, elle, est fermée.** La
+   * SUPPRESSION MULTI-APPAREIL — les deux `anotherIsTyping`, qui taisent un
+   * `typing:stop` tant qu'un AUTRE socket du même compte écrit encore — ne
+   * voyait que les sockets de CE processus : un second appareil connecté à un
+   * autre nœud était invisible, donc un `typing:stop` rétractait une pastille
+   * « écrit… » que cet appareil devait encore faire afficher. La question se
+   * pose désormais à la GRAPPE (`_anotherDeviceIsTyping`), par le registre
+   * jumeau que `_trackTyping` écrit dans `socket.data`
+   * (`typingDeviceRegistry.ts`).
    *
-   * À UN nœud ce registre EST la vérité, ce que le dépôt déploie aujourd'hui.
-   * Le jour où #9232 monte la seconde passerelle : **#23598**.
+   * **Et la carte n'est pas devenue inutile — elle est ce que la panne ne
+   * retire pas.** Elle garde ses trois rôles d'origine (l'autorisation, la
+   * charge et l'identité de la rétraction, cf. `retractTypingIn`), plus un
+   * quatrième : elle répond « oui, un appareil local frappe » sans aucune E/S,
+   * donc Redis indisponible ne dégrade jamais le cas mono-nœud — la seule
+   * topologie que le dépôt déploie aujourd'hui.
+   *
+   * **UX, pas confidentialité** : la dégradation en dit moins, pas plus, et les
+   * trois clients périment la pastille seuls (15 s). C'est ce qui autorise
+   * `unproven` ⇒ rétracter, à l'inverse du fail-CLOSED de
+   * `_typingAudienceVerdict`.
    *
    * > « Un invariant annoncé plus fort qu'il n'est vaut moins que pas
    * > d'invariant » (#16800).
@@ -282,9 +309,29 @@ export class StatusHandler {
        */
       exceptRooms?: string[]
     ) => void,
-    otherSocketIds?: ReadonlySet<string>
+    otherSocketIds?: ReadonlySet<string>,
+    /**
+     * #23598 — la socket qui PART, quand l'appelant la tient.
+     *
+     * Elle sert à vider son registre de frappe AVANT la boucle, et cela ferme
+     * un cas que la lecture de grappe ouvrirait sinon : pendant
+     * `disconnecting`, la socket est encore dans ses rooms et son sac porte
+     * encore sa frappe. **Deux appareils du même compte qui partent en même
+     * temps se verraient donc frapper l'un l'autre, et se tairaient tous les
+     * deux** — une pastille fantôme bornée à 15 s, mais un symptôme NEUF que ce
+     * lot aurait introduit. S'exclure soi-même de la lecture (`exceptSocketId`)
+     * ne suffit pas : c'est le pair qui nous lit.
+     *
+     * Facultative parce qu'elle ne garde rien de plus que ce cas-là : sans
+     * elle, le comportement est celui d'avant ce lot, jamais pire.
+     */
+    departing?: TypingCarrier
   ): Promise<void> {
     const typers = this.activeTypers.get(socketId);
+    if (departing) noteTypingCleared(departing);
+    // Partagée par toutes les conversations de ce départ : une seule lecture de
+    // grappe, quel que soit le nombre de pastilles à rétracter (#23598).
+    const peerCache = new Map<string, Promise<TypingPeerDevices>>();
     try {
       if (typers && typers.length > 0) {
         for (const { conversationId, userId, username, displayName } of typers) {
@@ -294,12 +341,17 @@ export class StatusHandler {
           // must still receive their typing:stop, and cleanup below must always
           // run. Mirrors the try/catch in handleTypingStart / handleTypingStop.
           try {
-            if (otherSocketIds && otherSocketIds.size > 0) {
-              const anotherIsTyping = [...otherSocketIds].some(sid =>
-                (this.activeTypers.get(sid) ?? []).some(t => t.conversationId === conversationId)
-              );
-              if (anotherIsTyping) continue;
-            }
+            // #23598 — la question porte sur la GRAPPE. `otherSocketIds` reste
+            // le savoir LOCAL (il est passé par l'appelant, qui tient
+            // `userSockets`), et il décide seul quand il répond « oui ».
+            const anotherIsTyping = await this._anotherDeviceIsTyping({
+              userId,
+              conversationId,
+              exceptSocketId: socketId,
+              localSocketIds: otherSocketIds,
+              peerCache,
+            });
+            if (anotherIsTyping) continue;
             const room = ROOMS.conversation(conversationId);
             const typingEvent: TypingEvent = { userId, username, displayName, conversationId, isTyping: false };
             const verdict = await this._typingAudienceVerdict(userId, conversationId);
@@ -330,10 +382,53 @@ export class StatusHandler {
     }
   }
 
-  private _trackTyping(socketId: string, conversationId: string, userId: string, username: string, displayName: string): void {
-    const existing = this.activeTypers.get(socketId) ?? [];
+  private _trackTyping(socket: TypingCarrier, conversationId: string, userId: string, username: string, displayName: string): void {
+    const existing = this.activeTypers.get(socket.id) ?? [];
     const filtered = existing.filter(t => t.conversationId !== conversationId);
-    this.activeTypers.set(socketId, [...filtered, { conversationId, userId, username, displayName }]);
+    this.activeTypers.set(socket.id, [...filtered, { conversationId, userId, username, displayName }]);
+    // #23598 — le MÊME site écrit les deux exemplaires, et c'est ce qui rend
+    // leur divergence structurellement impossible. La carte est l'index de CE
+    // processus (elle porte aussi l'identité et la charge de la rétraction) ;
+    // le sac de la socket est ce que les AUTRES nœuds peuvent lire.
+    noteTypingIn(socket, conversationId);
+  }
+
+  /**
+   * « Un AUTRE appareil de ce compte frappe-t-il encore dans cette
+   * conversation ? » — posée à la GRAPPE depuis #23598.
+   *
+   * La COMPOSITION du verdict — quel savoir décide, dans quel ordre, et ce que
+   * devient une lecture qui n'a rien prouvé — vit dans
+   * `typingDeviceRegistry.ts`, auprès du mécanisme qu'elle compose. Ce qui
+   * reste ici est ce qui ne peut pas en sortir : la carte d'instance, qui porte
+   * aussi l'identité et la charge de la rétraction (cf. `retractTypingIn`), et
+   * dont le module ne veut que le PRÉDICAT.
+   */
+  private async _anotherDeviceIsTyping(input: {
+    readonly userId: string;
+    readonly conversationId: string;
+    readonly exceptSocketId: string;
+    /** Les sockets de ce compte connues de CE processus. */
+    readonly localSocketIds: ReadonlySet<string> | undefined;
+    /** Partagée par les conversations d'un même départ : UNE lecture de grappe. */
+    readonly peerCache?: Map<string, Promise<TypingPeerDevices>>;
+  }): Promise<boolean> {
+    const { userId, conversationId } = input;
+    return anotherDeviceIsTyping({
+      io: this.io,
+      personalRoomKey: userId,
+      conversationId,
+      exceptSocketId: input.exceptSocketId,
+      localSocketIds: input.localSocketIds,
+      localIsTyping: (socketId, id) => (this.activeTypers.get(socketId) ?? []).some(t => t.conversationId === id),
+      peerCache: input.peerCache,
+      onError: (error) => logger.error('frappe multi-appareil — lecture des autres appareils TOMBÉE', { error, userId, conversationId }),
+      // L'échéance est le SEUL signal d'une indisponibilité de Redis sur ce
+      // chemin : la lecture ne rejette pas, elle PEND (constat C1 de #21081).
+      onDeadline: () => logger.warn('frappe multi-appareil — lecture des autres appareils ÉCHUE sur échéance : la rétraction part comme avant #23598', {
+        userId, conversationId, deadlineMs: TYPING_PEER_READ_DEADLINE_MS,
+      }),
+    });
   }
 
   /**
@@ -513,12 +608,17 @@ export class StatusHandler {
     return new Set(viewerIds.filter((id) => verdicts.get(id)?.allowed !== true));
   }
 
-  private _untrackTyping(socketId: string, conversationId: string): void {
-    const existing = this.activeTypers.get(socketId);
+  private _untrackTyping(socket: TypingCarrier, conversationId: string): void {
+    // Le sac de la socket se vide INCONDITIONNELLEMENT, même sans entrée dans
+    // la carte : les deux exemplaires s'écrivent ensemble (`_trackTyping`),
+    // mais c'est celui que les autres nœuds LISENT, donc une entrée qui lui
+    // survivrait ferait taire la rétraction d'un pair pour toujours.
+    noteTypingStopped(socket, conversationId);
+    const existing = this.activeTypers.get(socket.id);
     if (!existing) return;
     const filtered = existing.filter(t => t.conversationId !== conversationId);
-    if (filtered.length === 0) this.activeTypers.delete(socketId);
-    else this.activeTypers.set(socketId, filtered);
+    if (filtered.length === 0) this.activeTypers.delete(socket.id);
+    else this.activeTypers.set(socket.id, filtered);
   }
 
   /**
@@ -648,7 +748,7 @@ export class StatusHandler {
       // device dropping cleared the indicator while the user was still typing.
       // `_trackTyping` is idempotent per (socket, conversation), so running it
       // on every start — throttled or not — is safe.
-      this._trackTyping(socket.id, normalizedId, userId, identity.username, identity.displayName);
+      this._trackTyping(socket, normalizedId, userId, identity.username, identity.displayName);
 
       const typingEvent: TypingEvent = {
         userId: userId,
@@ -774,7 +874,7 @@ export class StatusHandler {
     // MUST shed its tracking entry and throttle window even if the retraction
     // below is suppressed (another device still typing) — otherwise the leak
     // this guard fixes would reappear on that path.
-    this._untrackTyping(socket.id, normalizedId);
+    this._untrackTyping(socket, normalizedId);
     // A retraction ends the typing burst — whether the client asked for it or
     // left the conversation — so drop the throttle window for this
     // (user, conversation): the next typing:start is a NEW burst and must not
@@ -801,10 +901,19 @@ export class StatusHandler {
     // re-broadcast) has its "still typing" state wrongly cleared. Checked
     // AFTER this socket is untracked above — it inspects OTHER sockets only
     // (`sid !== socket.id`), so untracking self does not affect the result.
-    const anotherIsTyping = [...(this.userSockets.get(userId) ?? [])].some(
-      sid => sid !== socket.id &&
-        (this.activeTypers.get(sid) ?? []).some(t => t.conversationId === normalizedId)
-    );
+    //
+    // #23598 — et « ANOTHER socket » veut dire « de toute la GRAPPE ». Ce qui
+    // précède restait vrai et ne couvrait que `userSockets`, une carte de
+    // PROCESSUS : un second appareil connecté à une autre passerelle n'y a
+    // aucune entrée, donc ce `stop` rétractait la pastille qu'il doit encore
+    // faire afficher. Pas de `peerCache` ici : une seule conversation, donc une
+    // seule lecture par construction.
+    const anotherIsTyping = await this._anotherDeviceIsTyping({
+      userId,
+      conversationId: normalizedId,
+      exceptSocketId: socket.id,
+      localSocketIds: this.userSockets.get(userId),
+    });
     if (!anotherIsTyping) {
       const room = ROOMS.conversation(normalizedId);
       const verdict = await this._typingAudienceVerdict(userId, normalizedId);
