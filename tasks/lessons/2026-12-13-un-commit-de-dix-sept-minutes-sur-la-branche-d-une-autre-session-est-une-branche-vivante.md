@@ -32,6 +32,29 @@ La seconde interroge le **CONTENU**, c'est-à-dire les branches vivantes qui
 > joué **la plus courte**. **Une liste de formes se lit comme une alternative ;
 > c'en était une conjonction.**
 
+**Vérifié, et non supposé** : `releve-branches-vivantes.mjs --chemins` rend, pour
+chaque branche dont le dernier commit a moins de N heures, les fichiers qu'elle
+ajoute à la base et leur **intersection** avec les chemins donnés. La branche
+concurrente avait un commit de dix-sept minutes sur exactement ces chemins : elle
+qualifiait.
+
+**Et la raison que `lot-libre.mjs` donne lui-même de partir de l'issue ne
+s'appliquait pas à mon cas.** Son en-tête l'écrit :
+
+> « À cet instant on connaît son numéro d'issue ; on ne connaît pas encore ses
+> chemins. Demander `--chemins` revient à deviner le terrain pour pouvoir
+> demander qui l'occupe. »
+
+C'est juste en général, et **faux ici** : le corps de #23781 **nommait ses trois
+fichiers**, un par moitié, avant la première ligne de code. Je n'avais rien à
+deviner.
+
+> **La raison pour laquelle un outil a un réglage par défaut n'est pas une raison
+> de le garder.** Une issue bien instruite nomme ses chemins ; devant celle-là, la
+> forme coûteuse devient gratuite, et c'est précisément celle qui voit ce que
+> l'autre ne peut pas voir. La question à se poser est donc : *de ce que cet
+> outil me demande, qu'ai-je déjà sous la main ?*
+
 ### Et j'avais la preuve en main, sans la lire pour ce qu'elle était
 
 Je n'ai pas manqué un signal faible. J'ai lancé `git log origin/dev..<sha>` et
