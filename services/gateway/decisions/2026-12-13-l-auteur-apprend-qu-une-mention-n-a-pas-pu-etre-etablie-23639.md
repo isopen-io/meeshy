@@ -60,10 +60,51 @@ Deux helpers, sur le patron de `bridgeComputed` / `bridgeNotComputed`
 connaissance de cause**, et un émetteur futur qui ne sait rien des mentions ne
 peut pas détruire par omission.
 
-### Ce qui reste à écrire
+### Ce qui a été écrit — #23639 puis #23781
 
-- les deux helpers et leur site unique ;
-- les accusés d'ENVOI et d'ÉDITION, REST et socket ;
-- le web : l'auteur l'apprend ;
-- les témoins de contrat, partant de la charge RÉELLE et traversant la
-  (dé)sérialisation des deux côtés.
+La liste ci-dessous était le reste à écrire au moment de la décision. **#23639 a
+livré la première ligne et a été FERMÉE par la fusion de sa PR avant les
+commits qui lui donnaient un effet** : sur `dev`, le vocabulaire a existé seul
+pendant un cycle — le mot existait et personne ne le prononçait, soit exactement
+le défaut du cycle 122 (« un correctif dont la valeur n'atteint aucun lecteur
+n'a corrigé personne »), reproduit par la mécanique de fusion et non par un
+oubli de conception. **#23781 a livré le reste**, moins le chemin d'ENVOI.
+
+| ce qui restait | état | où |
+|---|---|---|
+| les deux helpers et leur site unique | **livré** (#23639) | `services/messaging/mentionsResolutionField.ts` |
+| l'accusé d'ÉDITION **socket** | **livré** (#23781) | `socketio/handlers/MessageHandler.ts` |
+| l'accusé d'ÉDITION **REST** | **livré** (#23781) | `routes/messages-writes.ts` |
+| le **web** : l'auteur l'apprend | **livré** (#23781) | `apps/web/src/lib/api/edit-message.ts`, `.../view/use-message-edit.ts` |
+| les accusés d'**ENVOI** | ouvert | `processMentionsInDB` rend `string[]` et jette `reconciled` |
+| **iOS** et **Android** | ouverts | le champ étant additif, leur silence reste le comportement d'aujourd'hui |
+
+### Ce que la livraison a appris, et qui n'était pas dans la décision
+
+**L'accusé REST traverse par une ABSENCE de déclaration.**
+`PUT /messages/:messageId` ne déclare aucun `response:`, donc rien n'autorise ce
+champ — rien ne le supprime non plus. Sa garde ne pouvait donc pas être un
+témoin de valeur : elle vit au niveau de la DÉCLARATION de route (`onRoute`).
+
+Et la raison de cette garde a dû être réécrite, parce que la première était
+fausse : « aucun témoin de valeur ne tomberait » est MESURÉ FAUX — sous un
+schéma MUET, les deux tombent. Ce que le témoin de porte achète se mesure par
+la mutation qui les DISTINGUE : sous un schéma **OUVERT**
+(`additionalProperties: true`), le champ PASSE, les témoins de valeur restent
+VERTS, et seul celui-ci rougit. C'est donc un AUTRE filet, délibérément
+sur-approximant — il rougit sur tout schéma qui ne nomme pas le marqueur, y
+compris celui qui le laisserait passer —, et sa valeur est d'être le fil de
+déclenchement du « piège armé » du cycle 84 : ce qui tient tient par une
+omission, et la première personne qui donne un schéma à cette route doit
+DÉCIDER de ce champ au lieu de l'emporter sans le voir.
+
+**Le `=== true` se garde sur les formes qui ne SONT PAS ce `true`.** Un témoin
+posé sur le seul cas `true` ne peut pas distinguer « le marqueur est lu quand il
+faut » de « n'importe quelle valeur sous ce nom le déclenche ». C'est la leçon
+261 appliquée à la valeur d'un champ plutôt qu'à une liste de sites, et le
+jumeau du « témoin de RANG qui s'écrit sur un rang AUTRE que le premier ».
+
+**Les sept langues sont tenues par le COMPILATEUR**, pas par un témoin :
+`satisfies MessagePiecesCatalog` fait d'une clé absente d'une langue une erreur
+de compilation. Il n'y a donc pas de témoin de parité de catalogue à écrire — en
+écrire un doublerait `tsc` sans rien garder de plus.
