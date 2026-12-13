@@ -50,6 +50,20 @@ const BACKFILLS = [
   //     un `Int` NON optionnel, donc sans `isSet`).
   { collection: "GameSeason", field: "claimedSteps", value: [] },
   { collection: "Report", field: "priority", value: 0 },
+  // Ajoutés par #23691 : `messageProtectionWhereExclusion` compare les TROIS
+  // booléens de protection POSITIVEMENT (`isViewOnce: false, isBlurred: false,
+  // isEncrypted: false`), et une comparaison positive n'apparie pas plus une clé
+  // absente qu'une négation. Le site porte pourtant l'idiome `isSet: false` pour
+  // `expiresAt`, un `DateTime?` : l'auteur savait, et les booléens ne peuvent pas
+  // l'avoir (`Boolean @default(false)` NON optionnel ⇒ pas d'`isSet`). Un média
+  // ordinaire écrit avant la colonne était donc introuvable dans « En commun »
+  // (Fichiers et Liens), dans la recherche de pièces jointes et dans le
+  // rattrapage d'historique à l'arrivée. `isViewOnce` était déjà couvert ; ses
+  // deux voisins ne l'étaient pas, sur aucune des deux collections.
+  { collection: "Message", field: "isBlurred", value: false },
+  { collection: "Message", field: "isEncrypted", value: false },
+  { collection: "MessageAttachment", field: "isBlurred", value: false },
+  { collection: "MessageAttachment", field: "isEncrypted", value: false },
 ];
 
 let failures = 0;
