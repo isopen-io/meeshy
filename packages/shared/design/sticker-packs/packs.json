@@ -399,59 +399,743 @@
     }
   },
   {
-    "slug": "meeshy-instants",
+    "slug": "meeshy-instants-heure",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 1,
     "order": 7,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
     "contractSchema": 1,
     "cover": {
-      "src": "e6c0d738e2194d48.webp",
-      "bytes": 11140,
-      "sha256": "e6c0d738e2194d487a3d7216f162d8c50b4d81c757d0a28909752ebea130cb3c"
+      "src": "677bc960e9b5ca78.webp",
+      "bytes": 11152,
+      "sha256": "677bc960e9b5ca781d7c65a0a367d56830be0f11ef546814d279d374c3727381"
     },
     "preview": null,
     "contract": {
-      "src": "57516736fcd8f2e1.json",
-      "bytes": 395642,
-      "sha256": "57516736fcd8f2e1e1261b7f4d209eeecb5e0becd45cda93b615e804346c5a30"
+      "src": "4ddfcc85f9accb9c.json",
+      "bytes": 32657,
+      "sha256": "4ddfcc85f9accb9c7270ea6af7f33cfc0d4121d24a5870ed5746a9e4ef079fc5"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 13909210,
+      "story": 228405,
       "square": null
     },
     "names": {
       "fr": {
-        "name": "Instants",
-        "description": "L'heure, le lieu, la météo, la batterie… des Instants nets, zoomables jusqu'à la scène."
+        "name": "Instants · L'heure",
+        "description": "L'heure qu'il est, chez toi et ailleurs, les minuteurs, les comptes à rebours et le temps qui passe."
       },
       "en": {
-        "name": "Instants",
-        "description": "The time, the place, the weather, the battery… crisp Instants, zoomable all the way up to the scene."
+        "name": "Instants · Time",
+        "description": "The time here and elsewhere, timers, countdowns and the time going by."
       },
       "es": {
-        "name": "Instantes",
-        "description": "La hora, el lugar, el tiempo, la batería… Instantes nítidos, ampliables hasta la escena."
+        "name": "Instantes · La hora",
+        "description": "La hora aquí y en otros lugares, temporizadores, cuentas atrás y el tiempo que pasa."
       },
       "pt": {
-        "name": "Instantes",
-        "description": "A hora, o lugar, o clima, a bateria… Instantes nítidos, ampliáveis até a cena."
+        "name": "Instantes · As horas",
+        "description": "As horas aqui e noutros lugares, temporizadores, contagens decrescentes e o tempo que passa."
       },
       "de": {
-        "name": "Augenblicke",
-        "description": "Uhrzeit, Ort, Wetter, Akku … gestochen scharfe Augenblicke, bis zur Szene zoombar."
+        "name": "Augenblicke · Die Uhrzeit",
+        "description": "Die Uhrzeit hier und anderswo, Timer, Countdowns und die Zeit, die vergeht."
       },
       "it": {
-        "name": "Istanti",
-        "description": "L'ora, il luogo, il meteo, la batteria… Istanti nitidi, ingrandibili fino alla scena."
+        "name": "Istanti · L'ora",
+        "description": "L'ora qui e altrove, timer, conti alla rovescia e il tempo che passa."
       },
       "ar": {
-        "name": "لحظات",
-        "description": "الوقت والمكان والطقس والبطارية… لحظات واضحة يمكن تكبيرها حتى المشهد."
+        "name": "لحظات · الساعة",
+        "description": "الوقت هنا وفي أماكن أخرى، المؤقتات، العدّ التنازلي والوقت الذي يمضي."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-jours",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 8,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "2b2f8eda61e655dd.webp",
+      "bytes": 7500,
+      "sha256": "2b2f8eda61e655dd849065a4b8b5f3028d46eeb24172696538d83896fd16c65d"
+    },
+    "preview": null,
+    "contract": {
+      "src": "45ea52174b949424.json",
+      "bytes": 30007,
+      "sha256": "45ea52174b9494242d3b54b72fcda093b42e34aec6df36b97e379fa376214d96"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2753504,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Les jours",
+        "description": "La date, le jour de la semaine, le soleil, la lune et la saison."
+      },
+      "en": {
+        "name": "Instants · Days",
+        "description": "The date, the day of the week, the sun, the moon and the season."
+      },
+      "es": {
+        "name": "Instantes · Los días",
+        "description": "La fecha, el día de la semana, el sol, la luna y la estación."
+      },
+      "pt": {
+        "name": "Instantes · Os dias",
+        "description": "A data, o dia da semana, o sol, a lua e a estação."
+      },
+      "de": {
+        "name": "Augenblicke · Die Tage",
+        "description": "Das Datum, der Wochentag, die Sonne, der Mond und die Jahreszeit."
+      },
+      "it": {
+        "name": "Istanti · I giorni",
+        "description": "La data, il giorno della settimana, il sole, la luna e la stagione."
+      },
+      "ar": {
+        "name": "لحظات · الأيام",
+        "description": "التاريخ، يوم الأسبوع، الشمس، القمر والفصل."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-meteo",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 9,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "4aa2d10933b74803.webp",
+      "bytes": 7350,
+      "sha256": "4aa2d10933b748034a3d5550bf1da617361234487666076329e00cefaab8ebd6"
+    },
+    "preview": null,
+    "contract": {
+      "src": "39e9f1c8494c93af.json",
+      "bytes": 35981,
+      "sha256": "39e9f1c8494c93afdffd894bb3a43b99e8a0c7d770e316259b8a855273988392"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2214265,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · La météo",
+        "description": "Le temps qu'il fait, le ressenti, les indices, la pluie annoncée et la marée."
+      },
+      "en": {
+        "name": "Instants · Weather",
+        "description": "The weather, how it feels, the indices, the rain on its way and the tide."
+      },
+      "es": {
+        "name": "Instantes · El tiempo",
+        "description": "El tiempo que hace, la sensación térmica, los índices, la lluvia prevista y la marea."
+      },
+      "pt": {
+        "name": "Instantes · O tempo",
+        "description": "O tempo que faz, a sensação térmica, os índices, a chuva prevista e a maré."
+      },
+      "de": {
+        "name": "Augenblicke · Das Wetter",
+        "description": "Das Wetter, die gefühlte Temperatur, die Indizes, der angesagte Regen und die Gezeiten."
+      },
+      "it": {
+        "name": "Istanti · Il meteo",
+        "description": "Il tempo che fa, la temperatura percepita, gli indici, la pioggia in arrivo e la marea."
+      },
+      "ar": {
+        "name": "لحظات · الطقس",
+        "description": "حالة الطقس، الحرارة المحسوسة، المؤشرات، المطر المتوقع والمدّ."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-route",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 10,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "cc4a3c91f8c79774.webp",
+      "bytes": 8344,
+      "sha256": "cc4a3c91f8c79774d0bdc3808f2903e2ec9b7849feab94b2bec98ee2e166e544"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c451f41a41214c03.json",
+      "bytes": 33403,
+      "sha256": "c451f41a41214c0327d528d29968907dcb6e477c4b17614e4ac42102aac96866"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 2495785,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · En route",
+        "description": "J'arrive, le trajet, le lieu, la distance et la façon d'y aller."
+      },
+      "en": {
+        "name": "Instants · On the way",
+        "description": "On my way, the route, the place, the distance and how to get there."
+      },
+      "es": {
+        "name": "Instantes · En camino",
+        "description": "Ya llego, el trayecto, el lugar, la distancia y cómo ir."
+      },
+      "pt": {
+        "name": "Instantes · A caminho",
+        "description": "Estou a chegar, o trajeto, o lugar, a distância e como lá chegar."
+      },
+      "de": {
+        "name": "Augenblicke · Unterwegs",
+        "description": "Ich komme, die Strecke, der Ort, die Entfernung und wie man hinkommt."
+      },
+      "it": {
+        "name": "Istanti · In viaggio",
+        "description": "Sto arrivando, il percorso, il luogo, la distanza e come arrivarci."
+      },
+      "ar": {
+        "name": "لحظات · في الطريق",
+        "description": "أنا قادم، المسار، المكان، المسافة ووسيلة الوصول."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-voyage",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 11,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "cc7493b77a93ebe7.webp",
+      "bytes": 7670,
+      "sha256": "cc7493b77a93ebe7ab51be2d570f35df6dfbedadff499f24dff8876519d99e2f"
+    },
+    "preview": null,
+    "contract": {
+      "src": "9447d952388448f6.json",
+      "bytes": 31637,
+      "sha256": "9447d952388448f6688bfe3a409f4e99d3ab2c23e7b42009db761efaf3d4478a"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1301336,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Voyage",
+        "description": "Métro, train, avion, l'altitude et le pays où l'on arrive."
+      },
+      "en": {
+        "name": "Instants · Travel",
+        "description": "Metro, train, plane, the altitude and the country you land in."
+      },
+      "es": {
+        "name": "Instantes · Viaje",
+        "description": "Metro, tren, avión, la altitud y el país al que llegas."
+      },
+      "pt": {
+        "name": "Instantes · Viagem",
+        "description": "Metro, comboio, avião, a altitude e o país onde se chega."
+      },
+      "de": {
+        "name": "Augenblicke · Reise",
+        "description": "U-Bahn, Zug, Flugzeug, die Höhe und das Land, in dem man ankommt."
+      },
+      "it": {
+        "name": "Istanti · Viaggio",
+        "description": "Metro, treno, aereo, l'altitudine e il paese dove si arriva."
+      },
+      "ar": {
+        "name": "لحظات · سفر",
+        "description": "المترو، القطار، الطائرة، الارتفاع والبلد الذي نصل إليه."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-sport",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 12,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "a00abea1c30b802e.webp",
+      "bytes": 10678,
+      "sha256": "a00abea1c30b802ea494c40c5ce7d21f83a0e9865509469917d5e3dad4551f68"
+    },
+    "preview": null,
+    "contract": {
+      "src": "ef47df05b34dc660.json",
+      "bytes": 30146,
+      "sha256": "ef47df05b34dc660418d00b2571a5c92902ae08e6bc67bca8ca660008ed672de"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 576603,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · En mouvement",
+        "description": "Les pas, le sport, le cœur, la vitesse et la série de jours."
+      },
+      "en": {
+        "name": "Instants · On the move",
+        "description": "Steps, workouts, heart rate, speed and your streak."
+      },
+      "es": {
+        "name": "Instantes · En movimiento",
+        "description": "Los pasos, el deporte, el corazón, la velocidad y la racha de días."
+      },
+      "pt": {
+        "name": "Instantes · Em movimento",
+        "description": "Os passos, o desporto, o coração, a velocidade e a série de dias."
+      },
+      "de": {
+        "name": "Augenblicke · In Bewegung",
+        "description": "Schritte, Sport, Herzschlag, Tempo und die Serie der Tage."
+      },
+      "it": {
+        "name": "Istanti · In movimento",
+        "description": "I passi, lo sport, il cuore, la velocità e la serie di giorni."
+      },
+      "ar": {
+        "name": "لحظات · في حركة",
+        "description": "الخطوات، الرياضة، نبض القلب، السرعة وسلسلة الأيام."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-routines",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 13,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "9473a775bb98ad90.webp",
+      "bytes": 7296,
+      "sha256": "9473a775bb98ad90359bf7f205a327efb6ccaf7283bdf0e68aefc2f04f3da272"
+    },
+    "preview": null,
+    "contract": {
+      "src": "c553d6706b8cd846.json",
+      "bytes": 31665,
+      "sha256": "c553d6706b8cd846ffe1fed06739219a391d0d094bd14661fce96ebee540ae48"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 705551,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Mes routines",
+        "description": "Le sommeil, le café et l'eau, l'énergie, le pomodoro et le minuteur de cuisine."
+      },
+      "en": {
+        "name": "Instants · My routines",
+        "description": "Sleep, coffee and water, energy, pomodoro and the kitchen timer."
+      },
+      "es": {
+        "name": "Instantes · Mis rutinas",
+        "description": "El sueño, el café y el agua, la energía, el pomodoro y el temporizador de cocina."
+      },
+      "pt": {
+        "name": "Instantes · As minhas rotinas",
+        "description": "O sono, o café e a água, a energia, o pomodoro e o temporizador da cozinha."
+      },
+      "de": {
+        "name": "Augenblicke · Meine Routinen",
+        "description": "Schlaf, Kaffee und Wasser, Energie, Pomodoro und der Küchentimer."
+      },
+      "it": {
+        "name": "Istanti · Le mie routine",
+        "description": "Il sonno, il caffè e l'acqua, l'energia, il pomodoro e il timer da cucina."
+      },
+      "ar": {
+        "name": "لحظات · عاداتي",
+        "description": "النوم، القهوة والماء، الطاقة، تقنية بومودورو ومؤقت المطبخ."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-mobile",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 14,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "bbfc98af7cda2434.webp",
+      "bytes": 8910,
+      "sha256": "bbfc98af7cda2434aad7a1cdcfd061e051cd0fd22d580e44d0cbf989f99e53f2"
+    },
+    "preview": null,
+    "contract": {
+      "src": "a231593165888123.json",
+      "bytes": 34349,
+      "sha256": "a231593165888123e44735275dc96b771131c9a4a89f8aa8e8fac735572f122a"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 272147,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Mon téléphone",
+        "description": "La batterie, le réseau, le mode ne pas déranger, le temps d'écran et les appels."
+      },
+      "en": {
+        "name": "Instants · My phone",
+        "description": "Battery, signal, do not disturb, screen time and calls."
+      },
+      "es": {
+        "name": "Instantes · Mi teléfono",
+        "description": "La batería, la cobertura, el modo no molestar, el tiempo de pantalla y las llamadas."
+      },
+      "pt": {
+        "name": "Instantes · O meu telemóvel",
+        "description": "A bateria, a rede, o modo não incomodar, o tempo de ecrã e as chamadas."
+      },
+      "de": {
+        "name": "Augenblicke · Mein Handy",
+        "description": "Akku, Empfang, Nicht stören, Bildschirmzeit und Anrufe."
+      },
+      "it": {
+        "name": "Istanti · Il mio telefono",
+        "description": "La batteria, la rete, il non disturbare, il tempo di utilizzo e le chiamate."
+      },
+      "ar": {
+        "name": "لحظات · هاتفي",
+        "description": "البطارية، الشبكة، وضع عدم الإزعاج، وقت الشاشة والمكالمات."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-ecrans",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 15,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "addb120923f3c176.webp",
+      "bytes": 9494,
+      "sha256": "addb120923f3c1762ec351e61f8adf0d219ce013eaba3e509fa9929b9581fa6e"
+    },
+    "preview": null,
+    "contract": {
+      "src": "85e87124afb6ab12.json",
+      "bytes": 29983,
+      "sha256": "85e87124afb6ab129c86579bcfac4954fe66160c970ae9c1de16bfa77e16b3ef"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 590509,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Musique et écrans",
+        "description": "Ce que tu écoutes, le concert de ce soir, l'épisode en cours, ta lecture et ta partie."
+      },
+      "en": {
+        "name": "Instants · Music and screens",
+        "description": "What you're listening to, tonight's concert, the episode you're on, your book and your game."
+      },
+      "es": {
+        "name": "Instantes · Música y pantallas",
+        "description": "Lo que escuchas, el concierto de esta noche, el episodio en curso, tu lectura y tu partida."
+      },
+      "pt": {
+        "name": "Instantes · Música e ecrãs",
+        "description": "O que estás a ouvir, o concerto desta noite, o episódio em curso, a tua leitura e o teu jogo."
+      },
+      "de": {
+        "name": "Augenblicke · Musik und Bildschirme",
+        "description": "Was du hörst, das Konzert heute Abend, die laufende Folge, dein Buch und dein Spiel."
+      },
+      "it": {
+        "name": "Istanti · Musica e schermi",
+        "description": "Cosa stai ascoltando, il concerto di stasera, l'episodio in corso, la tua lettura e la tua partita."
+      },
+      "ar": {
+        "name": "لحظات · موسيقى وشاشات",
+        "description": "ما تستمع إليه، حفل الليلة، الحلقة الحالية، قراءتك ولعبتك."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-lien",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 16,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "52716b894fc81544.webp",
+      "bytes": 9638,
+      "sha256": "52716b894fc81544ff572730a2ad475ba41aca2aeb6b929d6fb942eb85326910"
+    },
+    "preview": null,
+    "contract": {
+      "src": "db38a05b2c08c286.json",
+      "bytes": 29823,
+      "sha256": "db38a05b2c08c2864a0d950281a1d42d3dce2c7b3d565510e2fcb02560a41375"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 506806,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Entre nous",
+        "description": "Les langues qu'on se traduit, l'amitié, la flamme, la dispo et le temps de réponse."
+      },
+      "en": {
+        "name": "Instants · Between us",
+        "description": "The languages we translate, friendship, the streak, availability and reply time."
+      },
+      "es": {
+        "name": "Instantes · Entre nosotros",
+        "description": "Los idiomas que nos traducimos, la amistad, la racha, la disponibilidad y el tiempo de respuesta."
+      },
+      "pt": {
+        "name": "Instantes · Entre nós",
+        "description": "As línguas que traduzimos, a amizade, a sequência, a disponibilidade e o tempo de resposta."
+      },
+      "de": {
+        "name": "Augenblicke · Unter uns",
+        "description": "Die Sprachen, die wir übersetzen, Freundschaft, die Flamme, Verfügbarkeit und Antwortzeit."
+      },
+      "it": {
+        "name": "Istanti · Tra noi",
+        "description": "Le lingue che ci traduciamo, l'amicizia, la fiamma, la disponibilità e il tempo di risposta."
+      },
+      "ar": {
+        "name": "لحظات · بيننا",
+        "description": "اللغات التي نترجمها، الصداقة، الشعلة، التوفّر ووقت الرد."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-pratique",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 17,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "56d850b0126894f9.webp",
+      "bytes": 7124,
+      "sha256": "56d850b0126894f9933d395e84fa765113168ceed3191dbaad61cb602b82618b"
+    },
+    "preview": null,
+    "contract": {
+      "src": "af395be22876c04e.json",
+      "bytes": 29523,
+      "sha256": "af395be22876c04e235c2d7aaa44cd83fbd0cb0ab02fbe8bf0d31519f805da00"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 608369,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Au quotidien",
+        "description": "L'addition, le colis, la liste, la note et le prochain rendez-vous."
+      },
+      "en": {
+        "name": "Instants · Everyday",
+        "description": "The bill, the parcel, the list, the grade and the next appointment."
+      },
+      "es": {
+        "name": "Instantes · El día a día",
+        "description": "La cuenta, el paquete, la lista, la nota y la próxima cita."
+      },
+      "pt": {
+        "name": "Instantes · O dia a dia",
+        "description": "A conta, a encomenda, a lista, a nota e o próximo encontro."
+      },
+      "de": {
+        "name": "Augenblicke · Alltag",
+        "description": "Die Rechnung, das Paket, die Liste, die Note und der nächste Termin."
+      },
+      "it": {
+        "name": "Istanti · Ogni giorno",
+        "description": "Il conto, il pacco, la lista, il voto e il prossimo appuntamento."
+      },
+      "ar": {
+        "name": "لحظات · الحياة اليومية",
+        "description": "الحساب، الطرد، القائمة، العلامة والموعد القادم."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-fetes",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 18,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "e9f4b72404e16f4c.webp",
+      "bytes": 12276,
+      "sha256": "e9f4b72404e16f4c375aa33f467dd6ba06c19935aab3201bda110c131ae10b16"
+    },
+    "preview": null,
+    "contract": {
+      "src": "4ab6cd0e482fe54e.json",
+      "bytes": 32248,
+      "sha256": "4ab6cd0e482fe54e8a740ea6b0310d1b2bc53cfa52aa1d65eb06fcbc8d2cb53a"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 1133548,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Les grands jours",
+        "description": "Anniversaires, naissances, mariages, fêtes de l'année et réussites."
+      },
+      "en": {
+        "name": "Instants · Big days",
+        "description": "Birthdays, births, weddings, holidays and achievements."
+      },
+      "es": {
+        "name": "Instantes · Los grandes días",
+        "description": "Cumpleaños, nacimientos, bodas, fiestas del año y logros."
+      },
+      "pt": {
+        "name": "Instantes · Os grandes dias",
+        "description": "Aniversários, nascimentos, casamentos, festas do ano e conquistas."
+      },
+      "de": {
+        "name": "Augenblicke · Große Tage",
+        "description": "Geburtstage, Geburten, Hochzeiten, Feiertage und Erfolge."
+      },
+      "it": {
+        "name": "Istanti · I grandi giorni",
+        "description": "Compleanni, nascite, matrimoni, feste dell'anno e traguardi."
+      },
+      "ar": {
+        "name": "لحظات · الأيام الكبيرة",
+        "description": "أعياد الميلاد، المواليد، الأعراس، أعياد السنة والنجاحات."
+      }
+    }
+  },
+  {
+    "slug": "meeshy-instants-jeux",
+    "domain": "sticker",
+    "origin": "official",
+    "version": 1,
+    "order": 19,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "dd648cac6399b316.webp",
+      "bytes": 5158,
+      "sha256": "dd648cac6399b316213699e2c3b78d460d41daad6f56ddf0bfde565c63094401"
+    },
+    "preview": null,
+    "contract": {
+      "src": "693feb78b07a2a40.json",
+      "bytes": 29166,
+      "sha256": "693feb78b07a2a40a3f889fabce12f02a2cb6296a45e5a558abe61a16a57b423"
+    },
+    "strings": {},
+    "downloadBytes": {
+      "story": 638778,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Instants · Jeux et sondages",
+        "description": "Le sondage, le hasard, les jauges d'humeur, l'horoscope et le score du match."
+      },
+      "en": {
+        "name": "Instants · Games and polls",
+        "description": "Polls, chance, mood gauges, horoscopes and the match score."
+      },
+      "es": {
+        "name": "Instantes · Juegos y encuestas",
+        "description": "La encuesta, el azar, los medidores de humor, el horóscopo y el marcador del partido."
+      },
+      "pt": {
+        "name": "Instantes · Jogos e sondagens",
+        "description": "A sondagem, o acaso, os medidores de humor, o horóscopo e o resultado do jogo."
+      },
+      "de": {
+        "name": "Augenblicke · Spiele und Umfragen",
+        "description": "Die Umfrage, der Zufall, die Stimmungsbalken, das Horoskop und der Spielstand."
+      },
+      "it": {
+        "name": "Istanti · Giochi e sondaggi",
+        "description": "Il sondaggio, il caso, gli indicatori d'umore, l'oroscopo e il punteggio della partita."
+      },
+      "ar": {
+        "name": "لحظات · ألعاب واستطلاعات",
+        "description": "الاستطلاع، الحظ، مقاييس المزاج، الأبراج ونتيجة المباراة."
       }
     }
   },
@@ -460,7 +1144,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 8,
+    "order": 20,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -517,7 +1201,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 9,
+    "order": 21,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -574,7 +1258,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 10,
+    "order": 22,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -631,7 +1315,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 11,
+    "order": 23,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -688,7 +1372,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 12,
+    "order": 24,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -745,7 +1429,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 13,
+    "order": 25,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -802,7 +1486,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 14,
+    "order": 26,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -859,7 +1543,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 15,
+    "order": 27,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -916,7 +1600,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 16,
+    "order": 28,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -973,7 +1657,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 17,
+    "order": 29,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -1030,7 +1714,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 18,
+    "order": 30,
     "installedByDefault": false,
     "removable": true,
     "hidden": false,
@@ -1087,7 +1771,7 @@
     "domain": "sticker",
     "origin": "official",
     "version": 1,
-    "order": 19,
+    "order": 31,
     "installedByDefault": false,
     "removable": true,
     "hidden": true,

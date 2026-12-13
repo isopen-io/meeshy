@@ -140,6 +140,23 @@ struct StickerCatalogueInstantTests {
         #expect(instant.shownSlots(sent, liveText: nil)["ligne.1"] == "18:42")
     }
 
+    @Test("parti en direct, chaque donnée de l'horloge que le dessin écrit se réécrit dans son emplacement (#23810)")
+    func liveClockDataAreRewritten() throws {
+        let items = """
+        {"a.saison":{"src":"0","freeze":[],"lines":[\(Self.line(slot: "ligne.1", datum: "saison", text: "HIVER")),\
+        \(Self.line(slot: "ligne.2", datum: "date", text: "21 DÉC.")),\(Self.line(slot: "ligne.3", datum: "texte", text: "BRR"))]}}
+        """
+        let instant = try #require(Self.index(items: items)?.instant(forTemplateId: "cat.a.saison"))
+        #expect(instant.livable == .date)
+        #expect(instant.refreshed == [.saison, .date])
+        let sent = instant.sentSlots(typed: [.date: "13 déc."], live: StickerLive(datum: .date, timeZoneID: "Australia/Sydney"))
+        #expect(sent == ["ligne.2": "13 déc.", StickerLive.slot: "date", StickerLive.timeZoneSlot: "Australia/Sydney"])
+        let shown = instant.shownSlots(sent, liveTexts: [.saison: "Été", .date: "14 déc.", .lieu: "Ici"])
+        #expect(shown["ligne.1"] == "Été")
+        #expect(shown["ligne.2"] == "14 déc.")
+        #expect(shown["ligne.3"] == nil)
+    }
+
     @Test("une version inconnue retire tout l'index")
     func unknownVersionIsRefused() {
         #expect(Self.index(items: Self.flipItems, version: 2) == nil)

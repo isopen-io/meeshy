@@ -52,6 +52,17 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | Le détail d'une communauté montre toutes ses conversations, page après page (iOS) | voir réveil du 2026-12-12 21:37 | #23601 | voir réveil du 2026-12-12 21:37 |
 | 2026-12-12 | Les alertes d'échec des communautés montrent leur message et OK, sans titre « Erreur » (iOS) | voir réveil du 2026-12-12 23:37 | #23483 | voir réveil du 2026-12-12 23:37 |
 | 2026-12-13 | Les compteurs du détail d'une communauté s'écrivent dans les chiffres de la langue (iOS) | voir réveil du 2026-12-13 01:37 | #21899 | voir réveil du 2026-12-13 01:37 |
+| 2026-12-13 | Une image de communauté, de groupe ou de profil téléversée pour un compte n'est jamais posée par un autre (web) | voir réveil du 2026-12-13 11:37 | #19492 | voir réveil du 2026-12-13 11:37 |
+
+## 2026-12-13 — réveil 11:37 UTC
+
+- Début du run : #23725 (#22349, iOS) attend le feu vert écrit du porteur (rouges iOS hérités de `dev`), non touchée. `lot-libre.mjs 19492` : LIBRE.
+- Lot : #19492, web seul. Recompresser une image est un `await` sans réseau : si l'appareil passait d'Ada à Bob pendant ce temps, le téléversement puis la pose partaient sous le jeton de Bob. `boundToIdentity` (`lib/api/identity-bound.ts`) lie une opération au compte qui la lance : sous un autre compte, rien ne part (`IDENTITY_CHANGED`, lu comme une annulation silencieuse), même si le compte d'origine revient. `HttpTransport` expose son `identity`, la garde de l'e-mail la transmet.
+- Liés : image d'une communauté (`performCommunityImageUpload`), photo de profil (`performImageUpdate`), image d'un membre posée par l'administration (`performAdminImageUpload`), photo d'un groupe (`performGroupPhotoUpdate`, extraite du composant).
+- La prémisse de l'issue (« `boundToIdentity` existe déjà ») était fausse : la PR #19352 n'a jamais été fusionnée. Ce lot crée la liaison ; les chemins d'envoi de messages et TUS restent à lier (suivi).
+- Témoins : `identity-bound.test.ts` (12, dont 9 rouges sans la liaison), `deps.test.ts` (+1, le transport de l'application dit qui parle). Suite web complète 40 741/40 741, `tsc` et build verts.
+- Revue adversariale : non bloquante. Le brouillon de réglages d'une communauté gardé sous Bob n'est pas exploitable (réglages réservés au créateur, des deux côtés du fil).
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703), ou #21900 (iOS).
 
 ## 2026-12-13 — réveil 01:37 UTC
 
@@ -1671,3 +1682,21 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Lot : #22349, iOS. La passerelle (`POST /communities/:id/invite`, `membership.ts`) n'accepte dans une communauté privée que les invitations d'un admin ou d'un modérateur ; iOS offrait « Inviter » à tout membre (détail et écran des membres), donc un 403 au geste. Android (`CommunityAccess.canInvite`) et le web (`canInviteOf`) suivaient déjà la règle ; la fiche d'un lien de communauté iOS aussi (`CommunityLinkInvitation.canInvite`).
 - Mise en œuvre : `CommunityInviteRule.mayInvite(role:isPrivate:)` (MeeshySDK). Le détail l'expose par `CommunityDetailModeling.canInvite` (rôle servi, rien avant la lecture) ; l'écran des membres lit la confidentialité dans le détail qu'il relit déjà pour les demandes d'entrée, et vaut privée tant qu'elle manque.
 - Témoins : SDK `CommunityInviteRuleTests` (4, poussés rouges), app `CommunityDetailViewModelTests` (+2), `CommunityMembersViewModelTests` (+4). Gardes locales : house rules, cohésion, inscription des tests, couleurs verts. Preuve par `ios.yml` / `sdk-tests.yml`.
+
+## 2026-12-13 — réveil 13:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23725 et #23742 fusionnées). `node scripts/ci/lot-libre.mjs 18290 --chemins CommunityCreateScreen.swift CommunityListScreen.swift` : libre, aucune branche vivante n'écrit ces chemins.
+- Écarté : #21900 (la tuile « Conversation » masquée au chargement vit sur `claude/ios-ui-feed`, branche morte ; sur `dev` le bouton « Channel » dépend du rôle servi, pas des conversations), #19811, #20854, #21897 (décisions produit), #21107/#21108/#21110 (staging requis).
+- Lot : #18290, points « Nouvelle communauté » (N3, M4, M5, M1) et « liste » (M1, M5). iOS seul (MeeshyUI).
+- Mise en œuvre : le retour de la création appelle `onDismiss` OU `dismiss()` (il appelait les deux : double dépilement possible). Les ressorts littéraux passent aux jetons `MeeshyAnimation`, par `meeshyAnimation` / `meeshyWithAnimation(reduceMotion:)`. Sablier, résultats et bouton d'effacement de la recherche apparaissent en fondu. La liste suit `CommunityListPhase` (chargement / vide / grille, cache d'abord) par un fondu ; sous « réduire les animations », la carte touchée ne rétrécit ni ne pivote.
+- Gardes : house rules (motion-literal-spring 326 → 317, motion-raw-animation 223 → 217, verrouillés), cohésion, inscription des tests, couleurs verts. Témoin : `CommunityListPhaseTests` (4, poussés rouges). iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` / `ios.yml`.
+- Reste de #18290 : détail (transitions, boutons ronds du kit), feuille d'ajout de channel (erreur et retrait animé), pile imbriquée de l'invitation (N5), bouton retour de la création en `MeeshyGlassButton` (N6).
+
+## 2026-12-13 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23757 fusionnée par le porteur à 17:25). `node scripts/ci/lot-libre.mjs 22354` : libre.
+- Lot : #22354 (point « Créer » de l'état vide) et #18290 (N1 majeur « Quitter ferme l'écran même si le départ échoue »), iOS seul. L'erreur d'ajout de conversation, autre point de #22354, est déjà affichée sur `dev` (`CommunityInviteNoticeRow` dans `CommunityAddChannelScreen`).
+- Mise en œuvre : `CommunityLeaveOutcome` (MeeshyUI : `left` · `ignored` · `offline` · `failed`). `CommunityDetailViewModel.leaveCommunity()` le rend, garde le double toucher (`isLeaving`) et pose `leaveFailure` ; un 404 (communauté ou adhésion déjà parties) vaut `left` et oublie la communauté comme un départ servi. Le détail ne se ferme que sur `left` ; sinon « Hors ligne. » ou « Échec. Réessayez. » sous le bouton « Quitter », désactivé pendant le vol (chaînes existantes `community.members.gesture.*`, aucune nouvelle clé). L'état vide des conversations n'offre « Créer une conversation » qu'à l'admin, comme la tuile « Channel ».
+- Miroirs : le web quitte de façon optimiste avec retour arrière (`community-actions.ts`), les Réglages iOS ne se fermaient déjà que sur succès.
+- Témoins : `CommunityDetailViewModelTests` (+6, poussés rouges). Gardes locales : house rules, cohésion, inscription des tests, couleurs, localisation, verbosité native verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
+- Reste de #18290 : Rejoindre touché deux fois (N4), transitions du détail (M1), boutons ronds du kit (N6), ajout de channel (retrait animé), invitation (N5), retour de la création (N6).

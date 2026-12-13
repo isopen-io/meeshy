@@ -77,6 +77,8 @@ function recordingTarget() {
     closeSilently: (...args) => applied.push({ effect: 'closeSilently', args }),
     expireMember: (...args) => applied.push({ effect: 'expireMember', args }),
     expireConversation: (...args) => applied.push({ effect: 'expireConversation', args }),
+    // #23722 — la QUATRIÈME forme, enregistrée comme les trois autres.
+    cutPairLocally: (...args) => applied.push({ effect: 'cutPairLocally', args }),
   };
   return { target, applied };
 }

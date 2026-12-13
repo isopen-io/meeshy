@@ -26,7 +26,7 @@ import { z } from 'zod';
  * | `handleLiveLocationStop` | **COUVERT** — ordre `stopped` |
  * | `endSessionsForClosedConversation` | **COUVERT** — ordre `expire-conversation` |
  * | `endSessionsForDepartedMember` | **COUVERT** — ordre `expire-member` |
- * | `LiveLocationBlockCut.cutPair` | **HORS SUJET ICI, suivi par #23722** : ce qu'elle écrit est un FILTRE (`blockRelated`) et non une fin de vie, et ce filtre ne voyage PAS par décision de #23600 — un ordre de coupure serait une QUATRIÈME forme, qui nomme une PAIRE DE COMPTES et dont chaque nœud dérive l'effet, plus ses deux mémoires de pas. À instruire avec le canal en main, pas dans le lot qui le pose |
+ * | `LiveLocationBlockCut.cutPair` | **COUVERT depuis #23722** — ordre `block-cut`, la QUATRIÈME forme. Elle ne ferme aucune session : ce qu'elle écrit est un FILTRE (`blockRelated`), elle nomme une PAIRE DE COMPTES sans conversation, et chaque nœud en dérive l'effet sur ses propres sessions et ses deux mémoires de pas. Elle ne porte aucune liste de blocage (#23600) |
  *
  * **La première est une OMISSION dont #23600 a élargi le rayon** : la
  * rétractation part bien à la room (l'adaptateur la fait traverser), donc les
@@ -134,7 +134,53 @@ export const LIVE_LOCATION_STOP_RELAY = 'location:live-stop-order';
 export type LiveLocationStopOrder =
   | { readonly kind: 'stopped'; readonly conversationId: string; readonly userId: string }
   | { readonly kind: 'expire-member'; readonly conversationId: string; readonly userId: string }
-  | { readonly kind: 'expire-conversation'; readonly conversationId: string };
+  | { readonly kind: 'expire-conversation'; readonly conversationId: string }
+  | { readonly kind: 'block-cut'; readonly userA: string; readonly userB: string };
+
+/**
+ * ─── LA QUATRIÈME FORME : UNE COUPURE DE BLOCAGE (#23722) ───────────────────
+ *
+ * Elle ne ressemble à aucune des trois autres, et les quatre différences sont
+ * la raison d'être de ce bloc.
+ *
+ * **1. Elle ne nomme pas un partage, elle nomme une PAIRE DE COMPTES**, sans
+ * conversation. Un blocage est à l'échelle du dépôt (`getBlockRelatedUserIds`
+ * n'a « aucune notion de conversation »), donc chaque nœud dérive l'effet sur
+ * TOUTES ses sessions de la paire, dans les deux sens.
+ *
+ * **2. Elle ne ferme aucune session.** Ce qu'elle écrit est un FILTRE
+ * D'ANNONCE — `blockRelated` — et le partage continue pour les autres membres
+ * du fil. C'est pourquoi #23711 l'a statuée hors de son périmètre : « ce
+ * qu'elle écrit n'est pas une fin de vie ».
+ *
+ * **3. Elle ne porte AUCUNE liste de blocage**, et c'est une contrainte, pas une
+ * économie. #23600 a tranché que `blockRelated` ne voyage pas dans le registre
+ * miroité — « le transporter mettrait sur le fil de la grappe la liste des
+ * comptes qu'un utilisateur a bloqués ou qui l'ont bloqué, pour rien ». L'ordre
+ * ne transporte donc que les deux identifiants **que la route connaît déjà**, et
+ * chaque nœud en dérive ce qui le concerne. Un témoin l'assert sur les CLÉS de
+ * la charge, pas seulement sur sa valeur.
+ *
+ * **4. C'est le premier effet dont la queue est ASYNCHRONE**, et le verrou
+ * `applyingOrder` ci-dessous a été écrit en NOMMANT ce lot. Sa précondition —
+ * « les trois effets sont synchrones » — ne tient plus telle quelle, et la
+ * réponse n'est pas d'élargir le verrou : c'est que l'effet se scinde. Tout ce
+ * que la coupure MUTE (les deux mémoires du pas, `blockRelated` de chaque
+ * session) est synchrone et court sous le verrou ; ce qui reste — le retrait de
+ * l'épingle chez le pair — est une DIFFUSION qui ne relaie rien, donc le verrou
+ * n'a pas à la couvrir. `cutPairLocally` rend `void` pour cette raison : la
+ * queue est détachée **avec son `.catch`** chez l'hôte (leçon 230, cliquet
+ * `detached-promise-catch-sweep`).
+ *
+ * ─── CE QU'UN ANCIEN NŒUD EN FAIT, PENDANT UN DÉPLOIEMENT PROGRESSIF ────────
+ *
+ * Il ne connaît pas `block-cut`, donc `safeParse` échoue et l'ordre est JETÉ —
+ * le chemin que ce module réserve déjà à un ordre malformé. Son comportement
+ * est alors exactement celui d'avant ce lot : le filtre se ferme à son
+ * rafraîchissement, une minute plus tard. **La dégradation est MONOTONE**, et
+ * c'est ce qui permet d'ajouter la forme sans changer le NOM du canal — un
+ * renommage rendrait, lui, les deux versions sourdes l'une à l'autre (#9223).
+ */
 
 /**
  * Les deux identifiants sont des chaînes OPAQUES et bornées, jamais un
@@ -173,6 +219,8 @@ const stopOrderSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), conversationId: identifier, userId: identifier }),
   z.object({ kind: z.literal('expire-member'), conversationId: identifier, userId: identifier }),
   z.object({ kind: z.literal('expire-conversation'), conversationId: identifier }),
+  // Pas de `conversationId` : un blocage n'en a pas (cf. la quatrième forme).
+  z.object({ kind: z.literal('block-cut'), userA: identifier, userB: identifier }),
 ]);
 
 /**
@@ -190,6 +238,18 @@ export type LiveLocationStopTarget = {
   readonly expireMember: (conversationId: string, userId: string) => void;
   /** Idem, sur chaque partage du fil (`expire-conversation`). */
   readonly expireConversation: (conversationId: string) => void;
+  /**
+   * Le FILTRE de la paire est posé sur les sessions de ce nœud, et l'épingle
+   * retirée chez le pair (`block-cut`). Aucune session n'est fermée.
+   *
+   * Rend `void` et non `Promise<void>` **par contrat** : ce qu'elle MUTE doit
+   * courir sous le verrou `applyingOrder`, donc synchroniquement, et sa queue de
+   * diffusion est détachée par l'hôte. Rendre une promesse ici inviterait
+   * `applyLiveLocationStopOrder` à l'attendre, ce qui étendrait le verrou à une
+   * queue qui ne relaie rien — et supprimerait en silence un relais légitime
+   * parti pendant ce temps (cf. le doc d'`applyingOrder`).
+   */
+  readonly cutPairLocally: (userA: string, userB: string) => void;
 };
 
 /**
@@ -281,15 +341,20 @@ export function applyLiveLocationStopOrder(target: LiveLocationStopTarget, paylo
   const order = parsed.data;
   // SAVE/RESTORE et non `= false` : sous imbrication, un `finally` INTERNE qui
   // remet `false` libérerait le verrou pendant que l'application EXTERNE court
-  // encore. Inatteignable aujourd'hui (les trois effets sont synchrones et
-  // aucun ne relaie), et le candidat qui l'atteindra est NOMMÉ — #23722, dont
-  // l'ordre de coupure « dont chaque nœud dérive l'effet » est précisément un
-  // effet qui voudra relayer.
+  // encore.
+  //
+  // **Le candidat nommé est ARRIVÉ, et il n'a pas atteint l'imbrication**
+  // (#23722). La coupure de blocage est bien « un effet dont chaque nœud dérive
+  // l'effet », mais elle ne relaie RIEN : elle MUTE sous ce verrou, puis détache
+  // une diffusion. Le save/restore reste donc le bon choix sans avoir encore été
+  // exercé par une imbrication — et la précondition « les quatre effets sont
+  // synchrones » TIENT, parce que `cutPairLocally` rend `void` par contrat.
   const wasApplying = applyingOrder;
   applyingOrder = true;
   try {
     if (order.kind === 'stopped') return target.closeSilently(order.conversationId, order.userId);
     if (order.kind === 'expire-member') return target.expireMember(order.conversationId, order.userId);
+    if (order.kind === 'block-cut') return target.cutPairLocally(order.userA, order.userB);
     return target.expireConversation(order.conversationId);
   } finally {
     applyingOrder = wasApplying;

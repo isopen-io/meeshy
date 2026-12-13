@@ -123,8 +123,8 @@ public struct StickerCatalogueShelf {
 
     /// La case d'un élément du catalogue, à la taille de la grille ; `nil` pour un élément d'une autre source.
     /// Un dessin qui écrit sa donnée montre ce que l'auteur a SAISI dans la bande, chaque donnée dans le premier
-    /// emplacement qui la porte ; EN DIRECT, l'heure de l'instant, qui part avec le marqueur et le fuseau. Sans
-    /// saisie, le dessin écrit sa propre valeur.
+    /// emplacement qui la porte ; EN DIRECT, l'horloge de l'instant (heure, date, saison, #23810), qui part avec le
+    /// marqueur et le fuseau. Sans saisie, le dessin écrit sa propre valeur.
     public func view(of item: StickerShelfItem, side: CGFloat, typed: [StickerInstantData: String],
                      now: Date = Date(), timeZone: TimeZone = .current) -> AnyView? {
         switch item {
@@ -136,7 +136,8 @@ public struct StickerCatalogueShelf {
         case .live(.catalogueInstant(let entry, let instant)):
             guard let datum = instant.livable else { return nil }
             let direct = StickerLive(datum: datum, timeZoneID: timeZone.identifier)
-            let shown = typed.merging([datum: StickerVivantTick.text(at: now, timeZoneID: timeZone.identifier)]) { _, fresh in fresh }
+            let clock = StickerVivantTick.texts(instant.refreshed, at: now, timeZoneID: timeZone.identifier)
+            let shown = typed.merging(clock) { _, fresh in fresh }
             return instantCell?(StickerCatalogueInstantCell(entry: entry, instant: instant, side: side,
                                                             slots: instant.sentSlots(typed: shown, live: direct), live: direct))
         default:

@@ -499,6 +499,83 @@ vert à neuf commits de la tête ne dit rien des neuf. Un `schedule` de `ci.yml`
 rend un verdict complet toutes les deux heures hors du groupe des poussées —
 décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
 
+**ET « QUELS CLIQUETS TRANSVERSES MON DIFF PEUT-IL CASSER ? » SE LIT PAR UNE
+COMMANDE, jamais par une liste** (#23775) :
+
+```bash
+node scripts/ci/gates-transverses.mjs --liste gateway   # zones : gateway · shared · web
+node scripts/ci/gates-transverses.mjs gateway           # les JOUE : 0 vert · 1 rouge · 2 lecture impossible · 3 verdict PARTIEL
+node scripts/ci/gates-transverses.mjs --self-test       # la dérivation, prouvée sur un inventaire mesuré, zone par zone
+```
+
+La raison d'être est double, et MESURÉE le 2026-12-13 : deux lots du même run ont
+rendu `dev` ROUGE sur un cliquet que leurs gates ne contenaient pas —
+`gateway-file-size-budget` (#4426, un fichier passé de 999 à 1 005 lignes) et
+`tsc-never-loaded-tests-ratchet` (#6160, quatre `TS2741` sur des doubles d'un
+port élargi). Le second est le plus instructif : **`tsconfig.json` EXCLUT les
+tests**, donc le `tsc --noEmit` joué à chaque lot ne lisait AUCUN des fichiers
+fautifs.
+
+> **Un cliquet transverse ne se reconnaît pas à son SUJET, donc un choix de
+> gates « par domaine » ne l'atteint jamais** — aucun de leurs noms ne contient
+> un mot du domaine d'un lot. Et le premier remède écrit après la première
+> régression (« jouer les trois cliquets de budget ») était lui-même une LISTE
+> CHOISIE À LA MAIN, donc du même genre que l'erreur qu'il corrigeait : c'est un
+> balayage, pas une liste, qui a trouvé la seconde avant la CI.
+
+La liste se DÉRIVE du contenu, comme celle de `voie-parite.mjs` : un cliquet
+transverse est un test qui **INVENTORIE** (parcours d'arborescence,
+`git ls-files`, lancement d'un compilateur) au lieu d'exercer une unité, et la
+dérivation suit les imports d'un cran parce qu'« une loi portée par un helper
+devient illisible au balayage qui la garde ». Complémentaire de `voie-parite.mjs`
+et non son double : celle-ci relève les tests qui lisent HORS de leur zone,
+celui-ci ceux qui INVENTORIENT la leur — et c'est par là que les deux
+régressions sont passées.
+
+**Et un verdict TOUJOURS rouge n'apprend pas à regarder, il apprend à ignorer.**
+Sept des 225 cliquets dépendent de binaires que la CI installe et qu'un conteneur
+de session n'a pas (`heif-convert`, `avifenc`, `jpegtran` — famille `ExifStrip`,
+`avif-variants`, `stickerAssetGate`), si bien qu'un verdict rendu sans le dire
+serait rouge en permanence hors CI. La commande SONDE donc les binaires et rend
+**3, verdict PARTIEL**, en renvoyant à la famille documentée : *ce qui n'y figure
+pas est à vous*. La dépendance n'est pas dérivable du contenu — mesuré, des trois
+suites qui tombent une seule nomme son binaire — et la sonde ne prétend PAS dire
+laquelle est tombée pour cette raison ; elle dit que l'environnement est
+incomplet. C'est le symétrique du reproche fait à une suite sautée (#21126) : le
+discriminant est l'ENVIRONNEMENT, et il se dit.
+
+**Sa limite est écrite et gardée** : un inventaire n'est pas toujours un
+inventaire de FICHIERS (`route-manifest-ratchet` inventorie la table des routes
+du serveur ASSEMBLÉ), donc une courte liste DÉCLARE ce qu'aucun signal de contenu
+ne peut voir, chaque entrée avec sa raison — et l'auto-test refuse une entrée
+qui n'existe plus comme une entrée devenue dérivable.
+
+**TROIS ZONES depuis #23778**, chacune avec son lanceur (`jest`, `vitest run`,
+`bun test`) et son inventaire mesuré, le code de sortie restant le contrat :
+
+| zone | cliquets | sur | part |
+|---|---|---|---|
+| `gateway` | 225 (224 dérivés + 1 déclaré) | 3 546 | 6,3 % |
+| `shared` | 45 | 506 | 8,9 % |
+| `web` | 72 | 3 228 | 2,2 % |
+
+La dérivation est la MÊME dans les trois, mesuré plutôt que supposé ; les signaux
+propres à bun et vite (`Bun.file`, `import.meta.glob`, `new Glob(`) ont été
+ajoutés et rendent UN cliquet de plus au web, aucun ailleurs — et ce cliquet est
+dans l'inventaire, sans quoi l'ajout serait une décoration.
+
+> **ET IL Y A DEUX FAMILLES DE CLIQUET TRANSVERSE, dont le dépôt a déjà
+> l'instrument de l'autre.** Un cliquet l'est parce qu'il INVENTORIE sa zone —
+> c'est celui-ci — ou parce qu'il LIT HORS d'elle, et c'est `voie-parite.mjs`
+> (#12558), qui le fait mieux : sa regex nomme les racines hors zone, zone par
+> zone. Trois cliquets manifestement transverses échappent donc à cette
+> commande-ci et pas à l'autre (`redis-server-installed-where-the-gateway-suite-runs`,
+> `ios-catalog-parity`, `brand-assets`). Les deux ne se subsument pas, et les
+> composer doublerait la voie de parité, qui est déjà le PREMIER job de la CI :
+> la commande NOMME l'autre en finissant. **Et pour `shared`, la seconde famille
+> n'a AUCUN instrument** — `voie-parite.mjs` ne connaît que `web` et `gateway`,
+> ce que la commande dit plutôt que de renvoyer vers une zone qu'elle ignore.
+
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et
 `node-pre-gyp` rend `Could not parse s3 bucket name from virtual host url` — l'install

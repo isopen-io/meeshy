@@ -36,6 +36,7 @@ const en = {
   'message.edit.field': 'Edit the message',
   'message.edit.submit': 'Save the edit',
   'message.edit.done': 'Message edited',
+  'message.edit.mentions-unresolved': 'Message edited — mention not verified',
   'message.edit.failed': 'The message could not be edited',
   'message.delete.action': 'Delete',
   'message.delete.title': 'Delete this message?',

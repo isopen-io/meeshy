@@ -1,6 +1,7 @@
 /**
- * Les packs de stickers de l'éditeur Meeshy (#23144, lot C2b) : Mee, Meo, Mee & Meo et les dix-sept
- * dossiers du catalogue, publiés en versions immuables par `generate:sticker-packs`.
+ * Les packs de stickers de l'éditeur Meeshy (#23144, lot C2b) : Mee, Meo, Mee & Meo et les vingt-neuf
+ * packs des dossiers du catalogue (les Instants en treize, #23748), publiés en versions immuables par
+ * `generate:sticker-packs`.
  *
  *   packages/shared/design/sticker-packs/packs.json     la version courante de chaque pack
  *   packages/shared/design/sticker-packs/retained.json  ses versions quittées, toujours servies
@@ -101,13 +102,23 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
 });
 
 /**
- * Les packs qui ont quitté leur version 1, et pourquoi : « Instants » porte les zones de ses Instants qui
- * écrivent (#22816) ; « Fait main » récrit, dans une police servie, les lignes de donnée de 30 dessins que le
- * relevé ne relisait pas (#23596).
+ * Les packs qui ont quitté leur version 1, et pourquoi : « Fait main » récrit, dans une police servie, les lignes
+ * de donnée de 30 dessins que le relevé ne relisait pas (#23596).
  */
-const BUMPED: Readonly<Record<string, number>> = { 'meeshy-instants': 2, 'meeshy-fait-main': 2 };
+const BUMPED: Readonly<Record<string, number>> = { 'meeshy-fait-main': 2 };
 
-describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 1 sauf ceux qui ont changé depuis', () => {
+/**
+ * Les packs qui ont QUITTÉ le registre, et la dernière version qu'ils ont publiée : « Instants » (v1, puis v2 qui
+ * portait les zones de ses Instants qui écrivent, #22816) s'est rangé en treize packs de trente (#23748). Ses
+ * versions restent retenues : la passerelle les sert encore aux messages qui les citent.
+ */
+const DEPARTED: Readonly<Record<string, number>> = { 'meeshy-instants': 2 };
+
+const INSTANT_PACKS = ['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map(
+  (theme) => `meeshy-instants-${theme}`,
+);
+
+describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en version 1 sauf ceux qui ont changé depuis', () => {
   it('chaque entrée se lit sans refus, dans l’ordre du catalogue d’aujourd’hui', () => {
     expect(rejected).toBe(0);
     expect(entries.map((entry) => entry.slug)).toEqual(STICKER_CATALOGUE_PACKS.map((pack) => pack.slug));
@@ -115,9 +126,11 @@ describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 
     expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
   });
 
-  it('chaque version quittée est retenue, et rien d’autre (#22816 : « Instants » v1 ; #23596 : « Fait main » v1)', () => {
+  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2)', () => {
     expect(retained.rejected).toBe(0);
-    const expected = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
+    const left = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
+    const departed = Object.entries(DEPARTED).flatMap(([slug, version]) => Array.from({ length: version }, (_, index) => `${slug}@${index + 1}`));
+    const expected = [...left, ...departed];
     expect(retained.revisions.map((revision) => `${revision.slug}@${revision.rev}`).sort()).toEqual(expected.sort());
   });
 
@@ -128,7 +141,7 @@ describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 
 
   it('les dossiers du catalogue ne s’installent qu’au geste de l’utilisateur (#23735) : retirables ; l’archive est masquée de la boutique', () => {
     const official = entries.filter((entry) => entry.origin === 'official');
-    expect(official).toHaveLength(17);
+    expect(official).toHaveLength(29);
     const stageOf = (slug: string) => STICKER_CATALOGUE_PACKS.find((pack) => pack.slug === slug)?.stage;
     for (const entry of official) {
       expect({ slug: entry.slug, installedByDefault: entry.installedByDefault, removable: entry.removable, hidden: entry.hidden }).toEqual({
@@ -181,7 +194,19 @@ describe('chaque manifeste passe le lecteur que rejouent les clients', () => {
       'meeshy-moqueurs': 478,
       'meeshy-moqueurs-dessins': 45,
       'meeshy-fait-main': 985,
-      'meeshy-instants': 390,
+      'meeshy-instants-heure': 30,
+      'meeshy-instants-jours': 30,
+      'meeshy-instants-meteo': 30,
+      'meeshy-instants-route': 30,
+      'meeshy-instants-voyage': 30,
+      'meeshy-instants-sport': 30,
+      'meeshy-instants-routines': 30,
+      'meeshy-instants-mobile': 30,
+      'meeshy-instants-ecrans': 30,
+      'meeshy-instants-lien': 30,
+      'meeshy-instants-pratique': 30,
+      'meeshy-instants-fetes': 30,
+      'meeshy-instants-jeux': 30,
       'meeshy-monde-reel': 402,
       'mee-meo-nouveau-trait': 83,
       'meeshy-calendrier': 41,
@@ -296,6 +321,49 @@ describe('chaque actif passe le juge de son format', () => {
   );
 });
 
+describe('les 390 Instants se rangent en treize packs de trente, sans rien perdre de leur capacité (#23748)', () => {
+  const instants = sources.core.filter((sticker) => sticker.id.startsWith('instants.'));
+  const themeOf = (sticker: StickerCatalogueEntry): string => sticker.id.slice('instants.'.length).split('-')[0] ?? '';
+  const departedManifest = (): StickerPackRevision => {
+    const ref = retained.revisions.find((revision) => revision.slug === 'meeshy-instants' && revision.rev === 2);
+    if (ref === undefined) throw new Error('meeshy-instants@2 n’est pas retenu');
+    return manifestOf(ref.manifest);
+  };
+
+  it('chaque Instant du dossier « instants » est dans l’un des treize packs, chacun de trente items', () => {
+    expect(instants).toHaveLength(390);
+    expect([...new Set(instants.map((sticker) => sticker.f))].sort()).toEqual([...INSTANT_PACKS].sort());
+    expect(INSTANT_PACKS.map((slug) => itemsOf(slug).length)).toEqual(INSTANT_PACKS.map(() => 30));
+  });
+
+  it('un thème ne se coupe jamais entre deux packs : ses six variantes voyagent ensemble', () => {
+    const packsOfTheme = instants.reduce((byTheme, sticker) => byTheme.set(themeOf(sticker), new Set([...(byTheme.get(themeOf(sticker)) ?? []), sticker.f])), new Map<string, Set<string>>());
+    expect([...packsOfTheme].filter(([, packs]) => packs.size !== 1).map(([theme]) => theme)).toEqual([]);
+    expect(packsOfTheme.size).toBe(65);
+  });
+
+  it('chaque item garde à l’identique la clé, les variantes, le sens et les zones qu’il avait dans « Instants » v2', () => {
+    const before = new Map(departedManifest().items.map((item) => [item.key, item] as const));
+    const after = INSTANT_PACKS.flatMap((slug) => itemsOf(slug));
+    expect(after.map((item) => item.key).sort()).toEqual([...before.keys()].sort());
+    const changed = after.filter((item) => JSON.stringify(item) !== JSON.stringify(before.get(item.key))).map((item) => item.key);
+    expect(changed).toEqual([]);
+  });
+
+  it('chaque ancienne identité d’un Instant mène à son nouveau pack, sous la même clé, et sa recette d’Instant tient toujours', () => {
+    const table = (readJson(LEGACY_IDENTITIES_FILE) as { readonly identities: Readonly<Record<string, { readonly pack: string; readonly key: string }>> }).identities;
+    for (const sticker of instants) {
+      const key = sticker.id.slice('instants.'.length);
+      expect({ identity: legacyIdentityOf(sticker), target: table[legacyIdentityOf(sticker)] }).toEqual({ identity: `cat.${sticker.id}`, target: { pack: sticker.f, key } });
+    }
+    const writing = instants.filter((sticker) => {
+      const recipe = sources.catalogueInstants.get(sticker.id);
+      return recipe !== undefined && catalogueInstantZones(recipe).length > 0;
+    });
+    expect(writing.length).toBeGreaterThanOrEqual(60);
+  });
+});
+
 describe('les capacités : zones des Instants de Mee, combinaisons des seuls stickers marqués `u`', () => {
   const meeInstants = sources.core.filter((sticker) => sticker.r === 'mee' && sticker.d !== undefined);
 
@@ -311,7 +379,7 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
   });
 
   it('la zone d’un Instant du catalogue est celle que la loi tire de sa recette (#22816)', () => {
-    const item = current.get('meeshy-instants')?.items.find((candidate) => candidate.key === 'meteo-widget');
+    const item = current.get('meeshy-instants-meteo')?.items.find((candidate) => candidate.key === 'meteo-widget');
     const recipe = sources.catalogueInstants.get('instants.meteo-widget');
     expect(recipe).toBeDefined();
     expect(item?.zones).toEqual(catalogueInstantZones(recipe as CatalogueInstantRecipe));

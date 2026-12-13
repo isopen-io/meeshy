@@ -4407,6 +4407,109 @@ socket jusqu'au client.
 4. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
 5. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
 
-## Cycle 132 — 2026-12-13 (#23708 : un rappel depuis le journal Android sait que sa conversation est de groupe) — en cours
+## Cycle 132 — 2026-12-13 (#23708 : le rappel depuis le journal Android porte le type de groupe — livré, mais dormant)
 
-- **Base** : `origin/dev` @ `a43274fde`. **Branche** : `claude/determined-volta-tauvk1`. `lot-libre.mjs 23708` LIBRE à 11:40 UTC, PR brouillon ouverte dans la foulée (leçon du cycle 130).
+- **Base** : `origin/dev` @ `a43274fde`. **Branche** : `claude/determined-volta-tauvk1`. **PR** : #23732, fusionnée dans `77daa96034` à 12:24 UTC.
+- `lot-libre.mjs 23708` rendait LIBRE à 11:35 UTC. La PR brouillon a été ouverte aussitôt, conformément à la leçon du cycle 130, et aucune collision n'a eu lieu.
+- **Livré** : `CallRoute.redial` passe `isGroupConversation = GroupCallEvidence.fromConversationType(record.conversationType)`. Un rappel 1:1 (`direct`, `dm`, type vide) garde exactement la route d'avant.
+- **Tests** (`android.yml` en dispatch) :
+  - **rouge** sur `007ac0217`, run 49104664815 : `1459 tests completed, 2 failed, 1 skipped`, deux témoins #23708 en échec par assertion ;
+  - un commit intermédiaire, `8cdc439de`, ne compilait pas : la fonction est dans `GroupCallEvidence`, pas dans `GroupSignalRouting` ;
+  - **vert** sur `47267dea1`, run 49107171775 : success.
+  - L'orchestrateur a vérifié les deux runs dans les logs.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - **Réserve majeure** : la branche groupe est INATTEIGNABLE. Le journal n'offre « Rappeler » que si la ligne porte un `peer`, et la passerelle ne pose `peer` que pour `direct` (`callHistoryList.ts:314`). iOS fait de même. Vérifié par l'orchestrateur.
+  - Suites : **#23745** (rejoindre depuis le fil un appel de groupe en cours, le vrai manque atteignable : `ChatDestination.kt:88` appelle `CallRoute.incoming` sans le type) et **#23746** (`décision-produit` : faut-il offrir le rappel de groupe depuis le journal ?).
+- **Écart de procédure** :
+  - La PR a été marquée prête puis fusionnée par l'automatisation de `dev` AVANT le verdict QA. Elle a été remise en brouillon une fois, puis repassée prête par l'agent APPEL pour obtenir la CI de PR, qui est sautée tant que la PR est en brouillon.
+  - La branche ne contenait pas la tête de `dev` au moment de la fusion (#18654). Aucun effet sur les chemins touchés (0 ligne de diff). Le run `android.yml` sur `77daa96034` (49109163967) était encore en file à la clôture.
+- **Leçons** :
+  1. Une prémisse d'issue (« le rappel du journal ») se vérifie aussi par ATTEIGNABILITÉ : chercher la garde d'interface et ce que le serveur sert avant de coder.
+  2. Avec l'auto-fusion de `dev`, la QA doit passer AVANT que la PR quitte l'état brouillon. La CI se prouve par le dispatch d'`android.yml`, qui tourne aussi en brouillon.
+- **Agents** : 2 (APPEL Android, QA). L'intégration a été faite par l'automatisation de `dev`.
+
+### Cycle suivant : par où reprendre
+
+0. Lire le verdict du run 49109163967 (`android.yml` sur `77daa96034`).
+1. **#23745** (rejoindre un appel de groupe depuis le fil). Lancer `lot-libre.mjs`, ouvrir la PR brouillon, et ne la passer prête qu'après la QA.
+2. #23709 (le titre du groupe à la sonnerie), puis #23710 (`android.yml` en `--continue`).
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+4. Passerelle, après relecture de `git log origin/dev` : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur. Ensuite : #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 133 — 2026-12-13 (#23745 : rejoindre depuis le fil Android un appel de groupe le déclare groupe)
+
+- **Base** : `origin/dev` @ `3643e4b79`. **Branche** : `claude/determined-volta-n1oh62`. `lot-libre.mjs 23745` rendait LIBRE à 14:40 UTC.
+- Vérifié en ouverture : le run `android.yml` 49109163967 sur `77daa96034` (PR #23732) est vert.
+- **PR** : #23761 (brouillon ouvert à la réservation, passée prête après la QA). `dev` contenue : `856393f47`.
+- **Livré** :
+  - `ChatRejoinRequest.of(callEntry, session, peerName)` délègue à `ChatCallRequest.of`, la règle unique du fil (#23632, `callee == Conversation`), la même qu'iOS (`ConversationHeaderCallButton.swift:42`, puis `markGroupConversation` à la ligne 142).
+  - `CallRoute.rejoinFromChat` appelle `incoming(autoAnswer = true, isGroupConversation)`. Un rejoint 1:1 rend exactement la route d'avant (témoin en `isEqualTo`).
+  - La signature de `ChatScreen.onRejoinCall` devient `(ChatRejoinRequest) -> Unit`. Elle n'a qu'un site, `ChatDestination`. `ChatNavigationActions` est inchangé.
+- **Tests** (`android.yml` en dispatch) :
+  - **rouge** `43ac1424d`, run 49122499157 : `1461 tests completed, 1 failed, 1 skipped` (`:app`), par assertion (`expected to contain: &group=true`). Le rouge de `ChatRejoinRequestTest` (`:feature:chat`) est déduit du squelette et n'a pas été observé : Gradle s'arrête au premier module rouge (#23710).
+  - **vert** `d8500a764`, run 49124853310 : success, vérifié par l'orchestrateur.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Atteignabilité vérifiée : la pastille « Rejoindre » s'affiche dans un groupe ou un public. Les témoins tuent l'oubli du drapeau dans la route et dans la requête. Le critère de l'issue citait `GroupCallEvidence` ; le lot lit `HeaderCallEntry.callee`, qui donne le même verdict sur les seuls types porteurs d'une entrée (`dm` et les types inconnus n'ont pas de pastille).
+- **Issues ouvertes** : **#23769** (aucun témoin ne tient le câblage de `callEntry` dans `ChatScreen`, ni pour le rejoint ni pour le lancement), **#23770** (la liste Android n'offre jamais « Rejoindre », code mort).
+- **Écart iOS restant** : iOS tient aussi pour groupe un duo élargi par invitation (`othersStillIn > 1`, #19238) ; Android retombe sur la sonde dans ce cas.
+- **Agents** : 2 (APPEL Android, QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23761 et la fermeture de #23745.
+1. #23709 (le titre du groupe à la sonnerie), puis #23769 et #23770.
+2. #23710 (`android.yml` en `--continue`) : deux cycles de suite ont perdu l'observation d'un rouge multi-module.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+4. Passerelle, après relecture de `git log origin/dev` : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur. Ensuite : #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 134 — 2026-12-13 (#23709 : la sonnerie Android d'un groupe dit le nom du groupe)
+
+- **Base** : `origin/dev` @ `684f462e2`, avec `24f2a8297d` fusionnée avant la PR (aucun de ses 17 commits ne touche `apps/android`). **Branche** : `claude/determined-volta-wkqgxq`. `lot-libre.mjs 23709` rendait LIBRE à 17:40 UTC.
+- Vérifié en ouverture : #23761 est fusionnée (15:51 UTC) et #23745 est fermée.
+- **Livré** :
+  - `CallInitiatedPayload.conversationTitle` (optionnel) est lu. `WaitingCall.groupTitle` ne le garde que pour un groupe déclaré (`GroupCallEvidence.declaredGroupConversation`), sans espaces autour et non vide.
+  - `CallRoute.incoming(groupTitle=)` ajoute `&groupTitle=` pour un groupe titré seulement. L'argument de navigation est nullable, et `reopen()` ainsi que le remplacement par l'appel en attente le gardent.
+  - `CallPresenter.groupNameOf` l'expose en `CallUiState.groupName`. L'écran entrant (audio et vidéo) affiche qui appelle, puis le groupe sur une seconde ligne, et TalkBack annonce « type, Alice, Design Team ». Le lot n'ajoute aucune chaîne.
+  - Comme iOS (`IncomingCallView.swift:44-46`), le titre de la sonnerie reste le nom de qui appelle. iOS consigne le titre du groupe par `markGroupConversation(title:)` (`GroupCallMeshCoordinator.swift:198-205`).
+- **Tests** (`android.yml` en dispatch) :
+  - **rouge** `b3420911e2`, run 49142084150 : `:app:testDebugUnitTest` 1466 tests, 3 échecs, tous dans `CallRouteGroupTitleTest` (`expected: Design & Co / Team, but was: null`). Les rouges de `WaitingCallGroupTitleTest` (`:core:model`) et de `IncomingCallGroupNameTest` (`:feature:calls`) sont déduits et n'ont pas été observés, parce que Gradle s'arrête au premier module rouge (#23710, troisième cycle). Le run avait aussi un rouge instable sans rapport, `sdk-ui MeeshyVideoViewerComposeTest`.
+  - **vert** `95f0bc87c8`, run 49145222193 : success, vérifié par l'orchestrateur.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Aucun titre n'apparaît sur un appel en tête-à-tête (trois filtres indépendants, chacun tenu par un témoin). Une passerelle ancienne donne une route identique à l'octet près. Le chemin `invitedBy` ne montre le titre qu'à une personne déjà admise dans le groupe.
+- **Issues ouvertes** : **#23798** (le push d'appel ne porte pas `conversationTitle`, donc la sonnerie réveillée par FCM ne dit pas le groupe ; il faut la passerelle puis Android), **#23799** (double `Uri.decode` dans `CallRoute.config(Bundle)` : défaut hérité, que ce lot étend au titre), **#23800** (aucun témoin Compose ne garde la ligne du groupe ni l'annonce).
+- **Écarts restants** : la bannière d'appel en attente et le nom Telecom gardent le seul nom de qui appelle, comme iOS à la sonnerie. Le titre de la sonnerie n'alimente pas encore le « titre connu du groupe » de l'en-tête quand le principal part (iOS le fait par `markGroupConversation`).
+- **Agents** : 2 (APPEL Android, QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 134 et la fermeture de #23709.
+1. #23798 : passerelle (champ additif dans `call-incoming-push.ts`) puis Android.
+2. #23710 (`android.yml` en `--continue`) : trois cycles de suite ont perdu l'observation d'un rouge multi-module. C'est désormais le levier le plus rentable.
+3. #23799, #23800, #23769, #23770.
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur.
+
+## Cycle 135 — 2026-12-13 (#23798 : la sonnerie Android réveillée par le push dit le nom du groupe)
+
+- **Base** : `origin/dev` @ `c242ee4d1`. **Branche** : `claude/determined-volta-mgxpe3`. `lot-libre.mjs 23798` rendait LIBRE à 20:35 UTC.
+- Vérifié en ouverture : #23801 (cycle 134) fusionnée à 19:36 UTC, #23709 fermée.
+- **PR** : #23829 (brouillon à la réservation, passée prête après la QA). `dev` contenue : `22505552b`.
+- **Livré** :
+  - Passerelle : `buildIncomingCallPushes` ajoute la clé ADDITIVE `conversationTitle` au `data` des pushes Apple et FCM, pour un groupe déclaré (`conversationType` ≠ `direct`) seulement. Le titre est trimé, coupé à 80 points de code suivis de « … », et la clé est omise s'il est vide. `ringConversationFields(event)` le lit sur l'événement `call:initiated` lui-même, sur les deux portes (`call:initiate` et `call:invite-participant`). `CallEventsHandler.ts` perd une ligne (4074 → 4073).
+  - Android : `IncomingCallPush.groupTitle` passe par la loi unique `GroupCallEvidence.declaredGroupTitle`, extraite de `WaitingCall`. Le titre suit l'extra `groupTitle` sur l'intent plein écran et sur l'intent « Répondre », il est signé par `LaunchIntentProof` (domaine `group-title`, seulement s'il est présent, donc les preuves sans titre restent valides) et retiré par `InboundIntentGate` d'un intent non prouvé. `launchExtras` le transmet à `LaunchRouter`, puis à `CallRoute.incoming(groupTitle=)`.
+- **Tests** :
+  - Passerelle : rouge observé `3 failed, 15 passed`, puis `2 failed, 10 passed` pour la borne ; vert `11 suites, 333 tests`. Sur l'arbre fusionné, la QA mesure `19 suites, 401 tests`, `tsc` 0, les cliquets de taille et `tsc-never-loaded` verts, et 13 mutations, toutes tuées.
+  - Android : rouge run 49160852442 (`:core:model` rouge à la compilation, `:app` `1480 tests completed, 8 failed`), les deux modules observés. Vert run 49163825285 sur `1a051e1c0`, vérifié par l'orchestrateur.
+  - Taille mesurée par la QA, dans le pire cas FCM : 2 520 octets pour une limite de 4 096.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Les réserves sont devenues les issues **#23842** (la notification CallStyle ne nomme pas encore le groupe) et **#23843** (le push coupe le titre à 80 caractères, la socket le sert entier). La troisième, le double décodage, est rattachée à #23799 par un commentaire.
+- **Écart restant** : iOS (PushKit) et le service worker web ne lisent pas encore la clé `conversationTitle` du push d'appel.
+- **Agents** : 3 (APPEL passerelle, relancé une fois pour la borne ; APPEL Android ; QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23829 et la fermeture de #23798.
+1. #23842 (la notification nomme le groupe), puis #23799 (double décodage, qui touche maintenant aussi le titre venu du push).
+2. #23710 (`android.yml` en `--continue`).
+3. #23843, #23800, #23769, #23770.
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec la lecture de `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur.

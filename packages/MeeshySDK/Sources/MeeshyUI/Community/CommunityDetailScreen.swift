@@ -25,7 +25,6 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     @State private var showLeaveConfirm = false
     @State private var showAddChannel = false
     @State private var showSettings = false
-    @State private var isLeaving = false
     @State private var localColor: String? = nil
     @State private var localEmoji: String? = nil
     @State private var selectedTab: Int = 0 // 0: conversations, 1: publications
@@ -65,9 +64,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .module), role: .cancel) {}
             Button(String(localized: "community.detail.leave.button", defaultValue: "Quitter", bundle: .module), role: .destructive) {
                 Task {
-                    isLeaving = true
-                    await viewModel.leaveCommunity()
-                    isLeaving = false
+                    guard await viewModel.leaveCommunity() == .left else { return }
                     dismissHost()
                 }
             }
@@ -455,6 +452,16 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                     .background(MeeshyColors.error.opacity(0.1))
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
                 }
+                .disabled(viewModel.isLeaving)
+
+                if let failure = viewModel.leaveFailure.flatMap(CommunityLeaveCopy.failureText) {
+                    Text(failure)
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .regular, design: .rounded))
+                        .foregroundStyle(MeeshyColors.error)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("community.leave.failure")
+                }
             }
         }
         .padding(.horizontal, MeeshySpacing.lg)
@@ -568,8 +575,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 EmptyStateView(
                     icon: "bubble.left.and.bubble.right",
                     title: String(localized: "community.detail.channels.empty.title", defaultValue: "Aucune conversation pour l’instant", bundle: .module),
-                    actionLabel: String(localized: "community.detail.channels.empty.action", defaultValue: "Créer une conversation", bundle: .module),
-                    onAction: { showAddChannel = true }
+                    actionLabel: viewModel.isAdmin ? String(localized: "community.detail.channels.empty.action", defaultValue: "Créer une conversation", bundle: .module) : nil,
+                    onAction: viewModel.isAdmin ? { showAddChannel = true } : nil
                 )
                 .frame(height: 200)
             } else {

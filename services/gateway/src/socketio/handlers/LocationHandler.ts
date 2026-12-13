@@ -389,6 +389,19 @@ export class LocationHandler {
         startedAt: now,
       };
 
+      // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `_openSession` ferme déjà
+      // l'entrée précédente, et son commentaire dit pourquoi — « sinon l'ancien
+      // terme retirerait le NOUVEAU partage » — mais il ne ferme QUE la carte de
+      // ce nœud. L'ordre `stopped` ferme la même paire `(fil, compte)` partout,
+      // minuterie comprise, et il le fait EN SILENCE : c'est exactement la forme
+      // qu'un démarrage doit émettre, parce que le `started` diffusé juste en
+      // dessous écrase déjà l'épingle chez les clients — un `stopped` diffusé
+      // arriverait APRÈS lui et retirerait celle qu'on vient de poser.
+      //
+      // Au VERBE et non dans `_openSession` : un relais posé dans un EFFET est
+      // ce que `liveLocationStopRelay.ts` interdit, et ce qui boucle.
+      this._relayStopOrder({ kind: 'stopped', conversationId: normalizedId, userId: context.userId });
+
       this._openSession({
         conversationId: normalizedId,
         userId: context.userId,
@@ -716,7 +729,28 @@ export class LocationHandler {
       closeSilently: (conversationId, userId) => this._closeSession(sessionKey(conversationId, userId)),
       expireMember: (conversationId, userId) => this._expireMemberLocally(conversationId, userId),
       expireConversation: (conversationId) => this._expireConversationLocally(conversationId),
+      cutPairLocally: (userA, userB) => this._cutPairLocally({ userA, userB }),
     };
+  }
+
+  /**
+   * LA COUPURE, SUR CE NŒUD ET SANS RELAIS (#23722).
+   *
+   * `blockCut.cutPair` mute tout ce qui compte — les deux mémoires du pas et le
+   * `blockRelated` de chaque session de la paire — AVANT son premier `await`,
+   * puis attend les retraits d'épingle. Détacher sa promesse laisse donc courir
+   * les mutations sous le verrou `applyingOrder` et sort la DIFFUSION de sa
+   * portée, ce que le contrat de `cutPairLocally` exige : le verrou garde « un
+   * ordre n'engendre pas un ordre », et une queue qui ne relaie rien n'a pas à
+   * être gardée — l'y garder supprimerait un relais légitime parti pendant ce
+   * temps.
+   *
+   * Le `.catch` n'est pas facultatif : une promesse DÉTACHÉE sans lui termine le
+   * processus sous Node 22 (leçon 230, cliquet `detached-promise-catch-sweep`).
+   */
+  private _cutPairLocally(pair: { readonly userA: string; readonly userB: string }): void {
+    void this.blockCut.cutPair(pair).catch((error: unknown) =>
+      logger.error('live location block cut failed on order', { error }));
   }
 
   /** L'ordre part aux AUTRES nœuds, sans attendre personne : le recours d'un ordre perdu est le terme. */
@@ -725,8 +759,23 @@ export class LocationHandler {
       logger.debug('live location stop order not relayed', { error }));
   }
 
-  /** Un blocage entre deux comptes coupe leurs partages en cours (#16794) : `LiveLocationBlockCut.cutPair`. */
+  /**
+   * UN BLOCAGE ENTRE DEUX COMPTES COUPE LEURS PARTAGES EN COURS (#16794), SUR
+   * TOUS LES NŒUDS (#23722).
+   *
+   * L'ordre part AVANT l'effet local, et c'est le seul endroit de cette famille
+   * où l'ordre compte : la fenêtre que ce lot ferme est une fenêtre de
+   * CONFIDENTIALITÉ — jusqu'à 120 positions GPS successives vers un compte qui
+   * vient de bloquer le partageur — donc chaque milliseconde d'attente est
+   * servie en points. L'effet local n'a aucune dépendance sur le relais, et
+   * réciproquement.
+   *
+   * `relayLiveLocationStop` ne lève pas et n'attend personne ; un nœud
+   * injoignable à cet instant retombe sur le pas d'une minute, c'est-à-dire sur
+   * le comportement d'avant ce lot.
+   */
   cutPair(pair: { readonly userA: string; readonly userB: string }): Promise<void> {
+    this._relayStopOrder({ kind: 'block-cut', userA: pair.userA, userB: pair.userB });
     return this.blockCut.cutPair(pair);
   }
 
