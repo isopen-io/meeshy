@@ -352,9 +352,12 @@ function coverOf(pack: MeeshyStickerPack, sources: StickerPackSources): PackAsse
   return cover.cover;
 }
 
-/** Ce que la boutique et la feuille lisent d'un pack, selon sa livraison et son étape. */
+/**
+ * Ce que la boutique et la feuille lisent d'un pack, selon sa livraison et son étape. Seuls les embarqués sont
+ * installés d'office : un pack officiel ne se télécharge qu'au geste de l'utilisateur (directive du 2026-12-13, #23735).
+ */
 const placementOf = (pack: MeeshyStickerPack) => ({
-  installedByDefault: true,
+  installedByDefault: pack.origin === 'builtin',
   removable: pack.origin !== 'builtin',
   hidden: pack.stage === 'archive',
 });

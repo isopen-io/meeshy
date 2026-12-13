@@ -1,6 +1,7 @@
 import Foundation
 import MeeshySDK
 import MeeshyUI
+import UIKit
 
 // MARK: - Les pièces de la zone d'attachement et leur brouillon durable
 //
@@ -30,6 +31,7 @@ extension ConversationComposerState {
         pendingMediaFiles[attachmentId] = copy.tempURL
         pendingAttachments.append(attachment)
         if copy.isKernelExit { kernelPieceIds.insert(attachmentId) }
+        if let thumbnail = copy.thumbnail.flatMap(UIImage.init(data:)) { pendingThumbnails[attachmentId] = thumbnail }
         if let key = copy.sourceKey {
             sourcePieceLinks = RecentMediaAttachmentLink.linking(key, to: attachmentId, in: sourcePieceLinks,
                                                                  liveAttachmentIds: liveAttachmentIds)

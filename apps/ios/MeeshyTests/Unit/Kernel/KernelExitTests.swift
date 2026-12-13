@@ -1,9 +1,10 @@
 import XCTest
+import UIKit
 @testable import Meeshy
 
 /// #22449 — un élément qui quitte le Kernel n'est écrit qu'UNE fois, comme la
-/// pièce jointe qui part ; rien ne passe par `tmp/sources/`, et l'avertissement
-/// S7 dit si la conversation est chiffrée de bout en bout.
+/// pièce jointe qui part ; rien ne passe par `tmp/sources/`. Depuis #23822, il
+/// part sans confirmation et emporte sa vignette jusqu'à la zone d'envoi.
 @MainActor
 final class KernelExitTests: XCTestCase {
 
@@ -31,6 +32,95 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(sourcesEntries(), before)
     }
 
+    /// #23823 — la vignette déchiffrée du manifeste voyage avec la copie : la zone d'envoi montre l'image.
+    func test_kernelExit_carriesItsThumbnail_andItsArrival() throws {
+        let thumbnail = Data([0xFF, 0xD8, 0xFF])
+        let item = KernelPickedItem(data: Data("secret".utf8), name: "photo.jpg", mimeType: "image/jpeg",
+                                    thumbnail: thumbnail, arrivalId: "arrivee-1")
+
+        let report = ComposerFileImporter.importKernelExits([item])
+        report.copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
+
+        let copy = try XCTUnwrap(report.copies.first)
+        XCTAssertEqual(copy.thumbnail, thumbnail)
+        XCTAssertEqual(FileImportRequest(urls: [], kernelExits: [item]).kernelArrivalIds, ["arrivee-1"])
+    }
+
+    /// #23823 — la pièce paraît dans la zone DÈS le choix, avec son image, et son pourcentage avance.
+    func test_receive_started_showsTheTileWithItsImage_thenItsProgress() {
+        var state = ConversationComposerState()
+
+        state.receive(.started(KernelPickStart(id: "k1", name: "photo.jpg", mimeType: "image/jpeg", thumbnail: Self.jpeg())))
+        state.receive(.progressed(id: "k1", fraction: 0.4))
+
+        let prep = state.preparingAttachments.first
+        XCTAssertEqual(state.preparingAttachments.map(\.id), ["k1"])
+        XCTAssertEqual(prep?.kind, .image)
+        XCTAssertNotNil(prep?.thumbnail, "la tuile de la zone n'a pas son image")
+        XCTAssertEqual(prep?.progress, 0.4)
+    }
+
+    /// La pièce livrée part à l'import, sa tuile reste jusqu'à ce que la copie la remplace : aucun clignement.
+    func test_receive_delivered_queuesTheImport_andKeepsTheTileUntilItsCopyLands() throws {
+        var state = ConversationComposerState()
+        state.receive(.started(KernelPickStart(id: "k1", name: "a.pdf", mimeType: "application/pdf", thumbnail: nil)))
+
+        state.receive(.delivered(id: "k1", KernelPickedItem(data: Data("x".utf8), name: "a.pdf", mimeType: "application/pdf")))
+
+        let request = state.pendingFileImports.first
+        XCTAssertEqual(request?.kernelArrivalIds, ["k1"])
+        XCTAssertEqual(state.preparingAttachments.map(\.id), ["k1"])
+
+        state.settleKernelArrivals(of: try XCTUnwrap(request))
+        XCTAssertTrue(state.preparingAttachments.isEmpty)
+    }
+
+    /// Retirée de la zone (✕) pendant que sa copie s'écrit : la copie n'est plus attendue.
+    func test_awaitsKernelArrivals_tileWithdrawnDuringTheCopy_isNoLongerAwaited() throws {
+        var state = ConversationComposerState()
+        state.receive(.started(KernelPickStart(id: "k1", name: "a.pdf", mimeType: "application/pdf", thumbnail: nil)))
+        state.receive(.delivered(id: "k1", KernelPickedItem(data: Data("x".utf8), name: "a.pdf", mimeType: "application/pdf")))
+        let request = try XCTUnwrap(state.pendingFileImports.first)
+        XCTAssertTrue(state.awaitsKernelArrivals(of: request))
+
+        _ = state.detach(["k1"])
+
+        XCTAssertFalse(state.awaitsKernelArrivals(of: request))
+        XCTAssertTrue(state.awaitsKernelArrivals(of: FileImportRequest(urls: [])), "un import ordinaire est toujours attendu")
+    }
+
+    /// Retirée de la zone pendant sa lecture (✕), ou en échec : la pièce n'arrive pas.
+    func test_receive_cancelledOrFailed_nothingArrives() {
+        var state = ConversationComposerState()
+        state.receive(.started(KernelPickStart(id: "k1", name: "a.pdf", mimeType: "application/pdf", thumbnail: nil)))
+        state.receive(.started(KernelPickStart(id: "k2", name: "b.pdf", mimeType: "application/pdf", thumbnail: nil)))
+        _ = state.detach(["k1"])
+
+        state.receive(.delivered(id: "k1", KernelPickedItem(data: Data("x".utf8), name: "a.pdf", mimeType: "application/pdf")))
+        state.receive(.failed(id: "k2"))
+
+        XCTAssertTrue(state.pendingFileImports.isEmpty)
+        XCTAssertTrue(state.preparingAttachments.isEmpty)
+    }
+
+    /// La copie admise dans la zone garde l'image du Kernel : la tuile ne retombe pas sur une icône.
+    func test_appendFilePiece_kernelCopyWithAThumbnail_keepsItsImage() throws {
+        var state = ConversationComposerState()
+        let copy = ImportedFileCopy(tempURL: URL(fileURLWithPath: "/tmp/k.jpg"), fileName: "k.jpg", mimeType: "image/jpeg",
+                                    fileSize: 3, isKernelExit: true, thumbnail: Self.jpeg())
+
+        let id = state.appendFilePiece(copy)
+
+        XCTAssertNotNil(state.pendingThumbnails[id])
+    }
+
+    private static func jpeg() -> Data? {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }.jpegData(compressionQuality: 0.8)
+    }
+
     func test_kernelExit_beyondItsCeiling_isRefusedByName_andNotWritten() {
         let item = KernelPickedItem(data: Data(count: 1), name: "lourd.pdf", mimeType: "application/pdf")
 
@@ -45,7 +135,7 @@ final class KernelExitTests: XCTestCase {
 
     private final class HostRecord {
         var files: [[URL]] = []
-        var kernelItems: [KernelPickedItem] = []
+        var kernelEvents: [KernelPickEvent] = []
     }
 
     func test_spaceDelivery_handsFilesOnly_andNothingEmpty() {
@@ -58,28 +148,19 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(record.files.map { $0.map(\.lastPathComponent) }, [["a.pdf"]])
     }
 
-    /// L'attendu est lu dans le CATALOGUE de la langue courante : une clé
-    /// retirée ou renommée fait tomber le témoin, le `defaultValue` du code ne le sauve pas.
-    func test_exitNotice_saysTheServerCanRead_theOnlyCaseTheSourcesDoorOpensFor() {
-        let absent = "§absent§"
-        let catalogued = Bundle.main.localizedString(forKey: "kernel.leave.body.server", value: absent, table: nil)
-
-        XCTAssertNotEqual(catalogued, absent, "la clé de l'avertissement S7 manque au catalogue")
-        XCTAssertEqual(KernelExitNotice().body, catalogued)
-    }
-
     /// Le mode que l'onglet My Kernel remet à `KernelRootView` : choisir un élément le
     /// remet EN MÉMOIRE à l'hôte, jamais comme fichier.
     func test_myKernelMode_picksInMemory_andNeverAsAFile() throws {
         let record = HostRecord()
-        guard case .pick(_, let pick) = MyKernelPage.mode(onKernelPick: { record.kernelItems.append($0) }) else {
+        guard case .pick(let pick) = MyKernelPage.mode(onKernelPick: { record.kernelEvents.append($0) }) else {
             return XCTFail("l'onglet My Kernel n'est pas en mode choix")
         }
 
-        pick(KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf"))
+        pick(.delivered(id: "a", KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf")))
 
-        XCTAssertEqual(record.kernelItems.map(\.name), ["contrat.pdf"])
-        XCTAssertEqual(record.kernelItems.first?.data, Data("secret".utf8))
+        guard case .delivered(_, let item) = record.kernelEvents.first else { return XCTFail("rien n'est arrivé à l'hôte") }
+        XCTAssertEqual(item.name, "contrat.pdf")
+        XCTAssertEqual(item.data, Data("secret".utf8))
         XCTAssertTrue(record.files.isEmpty, "un élément du Kernel est arrivé à l'hôte comme fichier")
     }
 
