@@ -52,8 +52,15 @@ final class InstalledStickerShelfStoreTests: XCTestCase {
         StickerPackRevisionKey(slug: revision.pack, rev: revision.rev)!
     }
 
+    @MainActor
+    private final class SignedInUser {
+        var id: String?
+        init(id: String?) { self.id = id }
+        nonisolated deinit {}
+    }
+
     private func makeSUT(sync: MockStickerInstalledRevisionsSync, manifests: MockStickerPackRevisionStore,
-                         user: @escaping () -> String?, changes: AnyPublisher<String?, Never>) -> InstalledStickerShelfStore {
+                         user: @escaping @MainActor () -> String?, changes: AnyPublisher<String?, Never>) -> InstalledStickerShelfStore {
         InstalledStickerShelfStore(installed: sync, manifests: manifests, lexicons: { [] }, language: { "fr" },
                                    usage: StickerUsageStore(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!,
                                                             accountChanges: Just<String?>(nil).eraseToAnyPublisher()),
@@ -95,13 +102,13 @@ final class InstalledStickerShelfStoreTests: XCTestCase {
         sync.report = StickerInstalledRevisionsReport(revisions: [key(chats)], changed: true, unavailable: [])
         let manifests = MockStickerPackRevisionStore()
         manifests.remote = [key(chats): chats]
-        var user = "a"
+        let user = SignedInUser(id: "a")
         let changes = CurrentValueSubject<String?, Never>("a")
-        let sut = makeSUT(sync: sync, manifests: manifests, user: { user }, changes: changes.eraseToAnyPublisher())
+        let sut = makeSUT(sync: sync, manifests: manifests, user: { user.id }, changes: changes.eraseToAnyPublisher())
         await sut.refresh()
         XCTAssertEqual(sut.shelf?.packs.map(\.slug), ["chats-mignons"])
 
-        user = "b"
+        user.id = "b"
         changes.send("b")
         XCTAssertNil(sut.shelf, "l'étagère de A ne se sert pas à B")
 
