@@ -247,6 +247,53 @@ describe('GET /notifications — hideReadTypes', () => {
     expect(blank.data).toHaveLength(5);
   });
 
+  /**
+   * UNE NOTIFICATION D'AVANT LA COLONNE `isRead` QUITTE LA CLOCHE (#23685).
+   *
+   * `NOT: { isRead: true, type: { in: … } }` exige TOUS les champs que la clause
+   * nomme — `isRead` ET `type` — et une négation n'apparie jamais un document
+   * dont la clé est ABSENTE (#8309). Une ligne écrite avant la colonne est donc
+   * retirée, qu'elle ait été lue ou non ; et le compte non lu ne la rattrape
+   * pas (`isRead: false` est une égalité positive, qui rate aussi la clé).
+   *
+   * Ce n'est pas un onglet de niche : `'all'` n'est pas une famille pour
+   * `categoryQuery` (web), donc **l'onglet par défaut envoie `hideReadTypes` à
+   * chaque ouverture**.
+   *
+   * Aucune forme typée ne nomme l'absence (`isRead` est un `Boolean` NON
+   * optionnel, donc sans `isSet`). Le remède est la REPRISE des lignes, que la
+   * migration 022 porte depuis l'origine et qui ne pouvait pas s'exécuter
+   * (#23683). Ces deux témoins figent les deux mondes : sans la clé, la ligne
+   * est perdue ; la clé posée, elle revient. Le jour où la reprise tourne, le
+   * premier RINGE.
+   */
+  it('une notification SANS la clé `isRead` est retirée — même non lue (#23685)', async () => {
+    const { fastify, pr, reply } = setup();
+    const ancienne = makeNotification({ id: 'ancienne', type: 'new_message', expiresAt: null, createdAt: at(5) });
+    expect('isRead' in ancienne).toBe(false);
+    serve(pr, [...inbox(), ancienne]);
+
+    const result: any = await getRoute(fastify, 'GET', '/notifications').handler(
+      makeRequest({ query: { limit: 10, hideReadTypes: 'new_message,message_reaction,post_comment' } }),
+      reply
+    );
+
+    expect(result.data.map((n: any) => n.id)).toEqual(['m-unread', 'f-read']);
+  });
+
+  it('la même, clé POSÉE à false, est servie — la reprise est bien le remède (#23683)', async () => {
+    const { fastify, pr, reply } = setup();
+    const reprise = makeNotification({ id: 'ancienne', type: 'new_message', isRead: false, expiresAt: null, createdAt: at(5) });
+    serve(pr, [...inbox(), reprise]);
+
+    const result: any = await getRoute(fastify, 'GET', '/notifications').handler(
+      makeRequest({ query: { limit: 10, hideReadTypes: 'new_message,message_reaction,post_comment' } }),
+      reply
+    );
+
+    expect(result.data.map((n: any) => n.id)).toEqual(['m-unread', 'f-read', 'ancienne']);
+  });
+
   it('déclare hideReadTypes dans le querystring — sinon Fastify le retire de la requête', () => {
     const { fastify } = setup();
 
