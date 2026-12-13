@@ -26,8 +26,7 @@ jest.mock('../../../utils/socket-rate-limiter.js', () => {
 });
 
 const mockValidateMessageLength: any = jest.fn(() => ({ isValid: true, error: undefined }));
-jest.mock('../../../config/message-limits', () => ({
-  ...(jest.requireActual('../../../config/message-limits') as object),
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
 }));
 

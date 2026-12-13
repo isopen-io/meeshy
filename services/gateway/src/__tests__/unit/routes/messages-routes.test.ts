@@ -178,8 +178,7 @@ jest.mock('../../../services/ConversationStatsService', () => ({
 }));
 jest.mock('../../../middleware/rate-limiter', () => ({
 }));
-jest.mock('../../../config/message-limits', () => ({
-  ...(jest.requireActual('../../../config/message-limits') as object),
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 10000, MAX_MENTIONS: 50 },
 }));
 jest.mock('@meeshy/shared/types/api-schemas', () => ({

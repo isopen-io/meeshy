@@ -197,8 +197,11 @@ describe('aucun double partiel neuf d’un module de constantes pures (#22130)',
       "jest.mock('@meeshy/shared/types/video-call', () => ({ CALL_EVENTS: { ENDED: 'call:ended' } }));",
       '',
       "jest.mock('../../../utils/socket-rate-limiter', () => {",
-      "  const { limiterModuleDouble } = jest.requireActual('../helpers/socket-rate-limiter-double');",
-      "  return limiterModuleDouble({ actual: jest.requireActual('../../../utils/socket-rate-limiter') });",
+      // Les chemins sont ceux que CE fichier résoudrait : le garde #6519
+      // relève tout `requireActual` et vérifie que sa cible se charge DEPUIS le
+      // fichier qui la déclare, littéral de démonstration compris.
+      "  const { limiterModuleDouble } = jest.requireActual('./helpers/socket-rate-limiter-double');",
+      "  return limiterModuleDouble({ actual: jest.requireActual('../utils/socket-rate-limiter') });",
       '});',
     ].join('\n');
 

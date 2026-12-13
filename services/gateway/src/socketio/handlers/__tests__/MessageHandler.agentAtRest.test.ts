@@ -40,8 +40,7 @@ jest.mock('../../../middleware/validation', () => ({
   validateSocketEvent: (_schema: unknown, data: unknown) => ({ success: true, data }),
 }));
 
-jest.mock('../../../config/message-limits', () => ({
-  ...(jest.requireActual('../../../config/message-limits') as object),
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: () => ({ isValid: true }),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
