@@ -1,7 +1,10 @@
 import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { LocationLiveStoppedEventData } from '@meeshy/shared/types/socketio-events';
 import { BoundedTtlCache } from '../../utils/bounded-cache';
+import { getBlockRelatedUserIds } from '../../utils/blocking';
+import { refusesMinorInConversation } from '../../services/messaging/globalMinorGate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
@@ -68,6 +71,7 @@ type CutSession = {
 
 type LiveLocationBlockCutDeps<S extends CutSession> = {
   readonly io: SocketIOServer;
+  readonly prisma: PrismaClient;
   readonly sessions: Map<string, S>;
   /**
    * LA PORTE D'ÉCRITURE du registre du handler (#23600), reçue en dépendance
@@ -87,12 +91,19 @@ type LiveLocationBlockCutDeps<S extends CutSession> = {
 };
 
 /**
- * La coupure d'un partage de position par un blocage, et les deux mémoires
- * d'un pas qu'elle tient à jour. Extraite de `LocationHandler` (budget de
- * taille), qui en garde les verbes de socket et la vie des sessions.
+ * Le BLOCAGE d'un partage de position : la coupure, les deux mémoires du pas
+ * qu'elle tient à jour, et les DEUX LECTURES qui les alimentent. Extraite de
+ * `LocationHandler` (budget de taille), qui en garde les verbes de socket et la
+ * vie des sessions.
+ *
+ * Les deux lectures ont rejoint cette unité avec #23711, et elles n'y sont pas
+ * pour faire de la place : `blockRelatedOf` ne faisait rien d'autre que
+ * d'appeler `withRecentCuts`, et `unknownSessionVerdict` écrivait DIRECTEMENT
+ * dans `unknownSessionVerdicts` depuis le handler. Les deux mémoires de ce pas
+ * étaient donc publiques pour un seul lecteur, qui vivait ailleurs.
  */
 export class LiveLocationBlockCut<S extends CutSession> {
-  readonly unknownSessionVerdicts: BoundedTtlCache<string, UnknownSessionVerdict>;
+  private readonly unknownSessionVerdicts: BoundedTtlCache<string, UnknownSessionVerdict>;
   /**
    * Les pairs coupés par `cutPair` depuis moins d'un pas (#16794), par compte.
    * Une lecture de blocage PARTIE avant l'écriture du blocage et rendue après la
@@ -172,6 +183,59 @@ export class LiveLocationBlockCut<S extends CutSession> {
     retractions
       .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
       .forEach(result => logger.error('live location pin not retracted after block', { error: result.reason }));
+  }
+
+  /**
+   * L'ensemble bidirectionnel du blocage pour ce partageur, ou `null` quand la
+   * lecture N'A RIEN PROUVÉ (#16745) — trois états, jamais deux (cycle 127).
+   *
+   * Un `Set` vide se lirait « personne à exclure » : confondre les deux ferait
+   * d'une bascule de réplique une autorisation de diffusion. L'arbitrage du
+   * `unknown` se décide par ce qui est en jeu, et une coordonnée GPS vivante
+   * est un secret — chaque appelant qui RÉVÈLE se tait donc plutôt que
+   * d'élargir son audience.
+   *
+   * Un participant ANONYME n'a pas de ligne `User` : il ne peut ni bloquer ni
+   * être bloqué, et l'ensemble vide est alors une PREUVE, pas une ignorance.
+   */
+  async blockRelatedOf(context: { readonly userId: string; readonly isAnonymous: boolean }): Promise<ReadonlySet<string> | null> {
+    if (context.isAnonymous) return new Set();
+    try {
+      const related = await getBlockRelatedUserIds(this.deps.prisma, context.userId);
+      return this.withRecentCuts(context.userId, related);
+    } catch (error: unknown) {
+      logger.error('live location block lookup failed', { error, userId: context.userId });
+      return null;
+    }
+  }
+
+  /**
+   * La règle 5 et l'ensemble de blocage d'une session INCONNUE, lus au plus une
+   * fois par minute et par (fil, partageur) (#16791). Sans ce mémo, le chemin
+   * payait les deux lectures à CHAQUE point — ~240 requêtes par minute et par
+   * partageur au plafond de `LOCATION_LIVE_UPDATE`, pendant jusqu'à huit heures
+   * après chaque redémarrage. La session n'est PAS reconstruite (cf. l'en-tête
+   * de `LocationHandler`).
+   *
+   * `null` = la lecture de blocage n'a rien prouvé : le point se tait, et rien
+   * n'est retenu, donc le point suivant relit (fail-closed, comme avant).
+   */
+  async unknownSessionVerdict(
+    key: string,
+    conversationId: string,
+    context: { readonly userId: string; readonly isAnonymous: boolean },
+    now: Date,
+  ): Promise<UnknownSessionVerdict | null> {
+    const retained = this.unknownSessionVerdicts.get(key);
+    if (retained !== undefined) return retained;
+    const refused = await refusesMinorInConversation(this.deps.prisma, {
+      conversationId,
+      userId: context.isAnonymous ? null : context.userId,
+      now,
+    });
+    const verdict = refused ? 'refused' : await this.blockRelatedOf(context);
+    if (verdict !== null) this.unknownSessionVerdicts.set(key, verdict);
+    return verdict;
   }
 
   private async _retractPinFrom(session: Pick<CutSession, 'conversationId' | 'userId'>, peerId: string): Promise<void> {

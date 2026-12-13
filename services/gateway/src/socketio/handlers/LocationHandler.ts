@@ -161,10 +161,24 @@
  * pourquoi la garde ne pouvait pas attendre : « elle s'armerait par une
  * opération d'INFRASTRUCTURE, sans qu'un témoin rougisse ».
  *
- * Elle se compose de ROOMS PERSONNELLES (`_personalRoomsOf`), que chaque nœud
- * résout CHEZ LUI, **et ce handler ne reçoit plus `userSockets` du tout** : la
- * carte n'avait d'autre usage, donc la retirer rend la régression
+ * Elle se compose de ROOMS PERSONNELLES (`liveLocationPersonalRooms`), que
+ * chaque nœud résout CHEZ LUI, **et ce handler ne reçoit plus `userSockets` du
+ * tout** : la carte n'avait d'autre usage, donc la retirer rend la régression
  * structurellement impossible plutôt qu'interdite.
+ *
+ * ─── ET LES FINS DE VIE TRAVERSENT LA GRAPPE DEPUIS #23711 ──────────────────
+ *
+ * #23600 a miroité le registre en LECTURE ; l'ÉCRITURE restait par nœud, si
+ * bien que les fins de vie qui n'arrivent PAS par la socket du partageur ne
+ * touchaient que la carte du nœud qui reçoit le verbe. Un canal
+ * (`socketio/liveLocationStopRelay.ts`, `serverSideEmit`) porte désormais
+ * l'ordre à l'hôte, en trois formes — l'arrêt explicite ferme EN SILENCE, la
+ * clôture et la sortie DIFFUSENT.
+ *
+ * **Les CINQ écrivains de ce registre y sont statués un par un**, dont les deux
+ * qui restent dehors avec leur raison : `handleSocketDisconnecting` (le socket
+ * mort EST local) et `cutPair` (un FILTRE, pas une fin de vie — #23722). Ce qui
+ * reste par nœud du côté du DÉPART est #23721.
  */
 
 import type { MeeshySocket as Socket } from '../typed-socket';
@@ -186,7 +200,7 @@ import {
   GLOBAL_ADULTS_ONLY_CODE,
   MINOR_GLOBAL_REFUSAL_MESSAGE,
 } from '../../services/messaging/conversationWriteAdmission';
-import { refusesMinorInConversation, refusesMinorInConversationOfType } from '../../services/messaging/globalMinorGate';
+import { refusesMinorInConversationOfType } from '../../services/messaging/globalMinorGate';
 import { GLOBAL_CONVERSATION_TYPE } from '@meeshy/shared/utils/global-minor-restriction';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import {
@@ -194,14 +208,23 @@ import {
   SocketLocationLiveUpdateSchema,
   SocketLocationLiveStopSchema,
 } from '../../validation/socket-event-schemas.js';
-import { getBlockRelatedUserIds } from '../../utils/blocking';
-import { BLOCK_SET_REFRESH_MS, LiveLocationBlockCut, sessionKey, type UnknownSessionVerdict } from './liveLocationBlockCut';
+import { BLOCK_SET_REFRESH_MS, LiveLocationBlockCut, sessionKey } from './liveLocationBlockCut';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { guardedTimeout } from '../../utils/guarded-timer.js';
 import { registerProcessLiveLocationCutter, unregisterProcessLiveLocationCutter } from '../../services/liveLocation/liveLocationCut';
 import { toWireSession, writeLiveLocationSessions } from '../liveLocationDeviceRegistry';
+import {
+  liveLocationInterServerOf,
+  listenLiveLocationStopOrders,
+  relayLiveLocationStop,
+  type LiveLocationInterServer,
+  type LiveLocationStopOrder,
+  type LiveLocationStopTarget,
+} from '../liveLocationStopRelay';
+import { hasSocketIOClusterAdapter } from '../redis-adapter';
+import { liveLocationAudienceFrom } from './liveLocationAudience';
 import { LiveLocationReplay } from './liveLocationReplay';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
@@ -219,6 +242,14 @@ export interface LocationHandlerDependencies {
   engagement?: Pick<EngagementService, 'recordActivity'> | null;
   /** Injectable pour les tests ; l'horloge murale en production. */
   now?: () => Date;
+  /**
+   * LE CANAL ENTRE NŒUDS par lequel un arrêt atteint le registre qui héberge le
+   * partage (#23711). `undefined` ⇒ détecté sur `io`, et MUET tant qu'aucun
+   * adaptateur de grappe n'est posé (`hasSocketIOClusterAdapter` ; la SURFACE
+   * ne suffit pas à le dire, cf. `liveLocationStopRelay.ts`). `null` ⇒ aucun
+   * canal, donc exactement le comportement d'avant ce lot.
+   */
+  interServer?: LiveLocationInterServer | null;
 }
 
 /** Un partage en cours, tel que le serveur le connaît. */
@@ -298,6 +329,8 @@ export class LocationHandler {
   private readonly now: () => Date;
   private readonly blockCut: LiveLocationBlockCut<LiveLocationSession>;
   private readonly replay: LiveLocationReplay<LiveLocationSession>;
+  private readonly interServer: LiveLocationInterServer | null;
+  private readonly stopOrdersOff: () => void;
 
   constructor(deps: LocationHandlerDependencies) {
     this.io = deps.io;
@@ -307,17 +340,27 @@ export class LocationHandler {
     this.normalizeConversationId = deps.normalizeConversationId;
     this.engagement = deps.engagement === undefined ? new EngagementService(deps.prisma) : deps.engagement;
     this.now = deps.now ?? (() => new Date());
-    this.blockCut = new LiveLocationBlockCut({ io: this.io, sessions: this.sessions, setSession: (key, session) => this._setSession(key, session), now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
+    this.blockCut = new LiveLocationBlockCut({ io: this.io, prisma: this.prisma, sessions: this.sessions, setSession: (key, session) => this._setSession(key, session), now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
     this.replay = new LiveLocationReplay({
       io: this.io,
       socketToUser: this.socketToUser,
       connectedUsers: this.connectedUsers,
       sessions: this.sessions,
       now: this.now,
-      blockRelatedOf: context => this._blockRelatedOf(context),
+      blockRelatedOf: context => this.blockCut.blockRelatedOf(context),
     });
     // La route de blocage coupe les partages de CE processus (#16794) : le registre se déclare lui-même.
     registerProcessLiveLocationCutter(this);
+    // Et les trois fins de vie qui n'arrivent pas par la socket du partageur
+    // traversent la grappe (#23711) : l'écoute n'applique que des effets LOCAUX.
+    this.interServer = deps.interServer === undefined
+      ? liveLocationInterServerOf(this.io, hasSocketIOClusterAdapter)
+      : deps.interServer;
+    this.stopOrdersOff = listenLiveLocationStopOrders(
+      this.interServer,
+      this._stopTarget(),
+      error => logger.error('live location stop order failed', { error }),
+    );
   }
 
   async handleLiveLocationStart(
@@ -384,7 +427,7 @@ export class LocationHandler {
       // sans audience PROUVÉE. Le refus se présente comme les quatre autres de
       // ce verbe : l'appareil n'allume pas son GPS pour un partage que le
       // serveur n'a pas ouvert.
-      const blockRelated = await this._blockRelatedOf(context);
+      const blockRelated = await this.blockCut.blockRelatedOf(context);
       if (blockRelated === null) {
         this._sendError(callback, 'Unable to resolve sharing audience');
         return;
@@ -432,7 +475,7 @@ export class LocationHandler {
       // durable — `replayLiveLocationsTo` l'apprend à chaque pair qui ouvre le
       // fil — donc l'échec de l'annonce se journalise, il ne se rétracte pas.
       try {
-        this._fromSocketExcept(socket, ROOMS.conversation(normalizedId), blockRelated)
+        liveLocationAudienceFrom(socket, ROOMS.conversation(normalizedId), blockRelated)
           .emit(SERVER_EVENTS.LOCATION_LIVE_STARTED, eventData);
       } catch (broadcastError: unknown) {
         logger.error('location:live-started broadcast failed after ACK', {
@@ -478,7 +521,7 @@ export class LocationHandler {
       // vérification avant d'être relayée : sans elle, `live-update` seul
       // posait une épingle dans Global sans jamais rencontrer la garde. Son
       // verdict, avec celui du blocage, est retenu une minute (#16791).
-      const unknownVerdict = session ? undefined : await this._unknownSessionVerdict(key, normalizedId, context, now);
+      const unknownVerdict = session ? undefined : await this.blockCut.unknownSessionVerdict(key, normalizedId, context, now);
       if (unknownVerdict === 'refused' || unknownVerdict === null) return;
       // Passé le terme, la position n'est plus relayée. Sans cette borne le
       // retrait diffusé à l'expiration serait défait par la mise à jour
@@ -501,7 +544,7 @@ export class LocationHandler {
       let hidden: ReadonlySet<string>;
       if (session) {
         const dueForRefresh = now.getTime() - session.blockRelatedAt >= BLOCK_SET_REFRESH_MS;
-        const refreshed = dueForRefresh ? await this._blockRelatedOf(context) : undefined;
+        const refreshed = dueForRefresh ? await this.blockCut.blockRelatedOf(context) : undefined;
         // Relue APRÈS l'`await` : une coupure de blocage (`cutPair`, #16794)
         // tombée pendant la lecture ne doit pas être écrasée par l'ensemble d'avant.
         const current = this.sessions.get(key) ?? session;
@@ -520,7 +563,7 @@ export class LocationHandler {
       } else {
         // Session INCONNUE (redémarrage, ou client qui n'a jamais démarré) :
         // elle passe la même porte que le départ, pas un chemin plus large —
-        // `_unknownSessionVerdict` a déjà tu le point si rien n'était prouvé.
+        // `blockCut.unknownSessionVerdict` a déjà tu le point si rien n'était prouvé.
         if (unknownVerdict === undefined) return;
         hidden = unknownVerdict;
       }
@@ -539,7 +582,7 @@ export class LocationHandler {
 
       // Aux autres participants uniquement — le partageur est la source des
       // updates, un self-echo n'aurait aucune valeur (cf. handleLiveLocationStart).
-      this._fromSocketExcept(socket, ROOMS.conversation(normalizedId), hidden)
+      liveLocationAudienceFrom(socket, ROOMS.conversation(normalizedId), hidden)
         .emit(SERVER_EVENTS.LOCATION_LIVE_UPDATED, eventData);
     } catch (error: unknown) {
       logger.error('Error handling location:live-update', error);
@@ -569,6 +612,12 @@ export class LocationHandler {
       if (!participantId) return;
 
       this._closeSession(sessionKey(normalizedId, context.userId));
+      // L'ARRÊT ATTEINT LE NŒUD QUI HÉBERGE LE PARTAGE (#23711) : la carte de
+      // CE nœud peut n'en rien savoir — un second appareil du même compte est
+      // servi par n'importe quelle instance. La rétractation ci-dessous part à
+      // la room, donc elle traverse déjà la grappe ; ce que l'ordre ferme est
+      // l'entrée RÉSIDUELLE que le rattrapage rejouerait depuis #23600.
+      this._relayStopOrder({ kind: 'stopped', conversationId: normalizedId, userId: context.userId });
 
       const eventData: LocationLiveStoppedEventData = {
         conversationId: normalizedId,
@@ -649,6 +698,17 @@ export class LocationHandler {
    * minuterie, et la clôture n'a pas à l'annoncer deux fois.
    */
   endSessionsForClosedConversation(conversationId: string): void {
+    this._expireConversationLocally(conversationId);
+    // **PIRE QUE L'ARRÊT EXPLICITE, à deux nœuds** (#23711) : la boucle
+    // ci-dessus ne parcourt que la carte LOCALE, donc pour un partage hébergé
+    // ailleurs il ne part AUCUNE rétractation — l'épingle reste sur une
+    // position réelle, dans un fil que les clients viennent de retirer de leur
+    // cache, jusqu'à huit heures. L'hôte diffuse donc, lui.
+    this._relayStopOrder({ kind: 'expire-conversation', conversationId });
+  }
+
+  /** L'effet LOCAL de la clôture — ce qu'un ordre REÇU applique, sans relayer. */
+  private _expireConversationLocally(conversationId: string): void {
     const now = this.now();
     for (const [key, session] of [...this.sessions]) {
       if (session.conversationId !== conversationId) continue;
@@ -683,10 +743,39 @@ export class LocationHandler {
    * par lequel son propre appareil apprend qu'il doit couper le GPS.
    */
   endSessionsForDepartedMember(conversationId: string, userId: string): void {
+    this._expireMemberLocally(conversationId, userId);
+    // Même mesure que la clôture, obtenue par le chemin inverse (#23711) : sans
+    // l'ordre, le partage d'un membre hébergé par un autre nœud reste affiché
+    // au groupe qui vient de l'exclure, et son appareil garde le GPS allumé.
+    this._relayStopOrder({ kind: 'expire-member', conversationId, userId });
+  }
+
+  /** L'effet LOCAL de la sortie — ce qu'un ordre reçu applique, sans relayer. */
+  private _expireMemberLocally(conversationId: string, userId: string): void {
     const key = sessionKey(conversationId, userId);
     const session = this.sessions.get(key);
     if (!session) return;
     this._expireSessionNow(key, session, this.now());
+  }
+
+  /**
+   * CE QUE CE NŒUD OFFRE À UN ORDRE VENU D'AILLEURS — les trois effets locaux,
+   * et rien qui relaie (#23711). Les trois sont des NO-OP chez un nœud qui
+   * n'héberge pas la session visée, et c'est STRUCTUREL : il n'y a pas de garde
+   * « suis-je l'hôte ? » à poser, et c'est heureux — un ordre est DIFFUSÉ.
+   */
+  private _stopTarget(): LiveLocationStopTarget {
+    return {
+      closeSilently: (conversationId, userId) => this._closeSession(sessionKey(conversationId, userId)),
+      expireMember: (conversationId, userId) => this._expireMemberLocally(conversationId, userId),
+      expireConversation: (conversationId) => this._expireConversationLocally(conversationId),
+    };
+  }
+
+  /** L'ordre part aux AUTRES nœuds, sans attendre personne : le recours d'un ordre perdu est le terme. */
+  private _relayStopOrder(order: LiveLocationStopOrder): void {
+    relayLiveLocationStop(this.interServer, order, error =>
+      logger.debug('live location stop order not relayed', { error }));
   }
 
   /** Un blocage entre deux comptes coupe leurs partages en cours (#16794) : `LiveLocationBlockCut.cutPair`. */
@@ -729,6 +818,9 @@ export class LocationHandler {
     // survivent au handler.
     for (const key of [...this.sessions.keys()]) this._deleteSession(key);
     unregisterProcessLiveLocationCutter(this);
+    // L'écoute se retire aussi : un handler jeté qui appliquerait encore des
+    // ordres écrirait dans le registre du témoin suivant.
+    this.stopOrdersOff();
   }
 
   private _openSession(session: LiveLocationSession): void {
@@ -827,95 +919,6 @@ export class LocationHandler {
       SERVER_EVENTS.LOCATION_LIVE_STOPPED,
       eventData
     );
-  }
-
-  /**
-   * L'ensemble bidirectionnel du blocage pour ce partageur, ou `null` quand la
-   * lecture N'A RIEN PROUVÉ (#16745) — trois états, jamais deux (cycle 127).
-   *
-   * Un `Set` vide se lirait « personne à exclure » : confondre les deux ferait
-   * d'une bascule de réplique une autorisation de diffusion. L'arbitrage du
-   * `unknown` se décide par ce qui est en jeu, et une coordonnée GPS vivante
-   * est un secret — chaque appelant qui RÉVÈLE se tait donc plutôt que
-   * d'élargir son audience.
-   *
-   * Un participant ANONYME n'a pas de ligne `User` : il ne peut ni bloquer ni
-   * être bloqué, et l'ensemble vide est alors une PREUVE, pas une ignorance.
-   */
-  private async _blockRelatedOf(
-    context: { userId: string; isAnonymous: boolean }
-  ): Promise<ReadonlySet<string> | null> {
-    if (context.isAnonymous) return new Set();
-    try {
-      const related = await getBlockRelatedUserIds(this.prisma, context.userId);
-      return this.blockCut.withRecentCuts(context.userId, related);
-    } catch (error: unknown) {
-      logger.error('live location block lookup failed', { error, userId: context.userId });
-      return null;
-    }
-  }
-
-  /**
-   * La règle 5 et l'ensemble de blocage d'une session INCONNUE, lus au plus une
-   * fois par minute et par (fil, partageur) (#16791). Sans ce mémo, le chemin
-   * payait les deux lectures à CHAQUE point — ~240 requêtes par minute et par
-   * partageur au plafond de `LOCATION_LIVE_UPDATE`, pendant jusqu'à huit heures
-   * après chaque redémarrage. La session n'est PAS reconstruite (cf. l'en-tête).
-   *
-   * `null` = la lecture de blocage n'a rien prouvé : le point se tait, et rien
-   * n'est retenu, donc le point suivant relit (fail-closed, comme avant).
-   */
-  private async _unknownSessionVerdict(
-    key: string,
-    conversationId: string,
-    context: { userId: string; isAnonymous: boolean },
-    now: Date
-  ): Promise<UnknownSessionVerdict | null> {
-    const retained = this.blockCut.unknownSessionVerdicts.get(key);
-    if (retained !== undefined) return retained;
-    const refused = await refusesMinorInConversation(this.prisma, {
-      conversationId,
-      userId: context.isAnonymous ? null : context.userId,
-      now,
-    });
-    const verdict = refused ? 'refused' : await this._blockRelatedOf(context);
-    if (verdict !== null) this.blockCut.unknownSessionVerdicts.set(key, verdict);
-    return verdict;
-  }
-
-  /**
-   * Les ROOMS PERSONNELLES des comptes à exclure — O(|bloqués|), comme chez les
-   * jumeaux. **#21081 — c'était leurs `socket.id` (voir l'en-tête).**
-   *
-   * La substitution ne change RIEN à un nœud unique : le doc-comment de
-   * `getBlockRelatedUserIds` dit déjà qu'« un id de cet ensemble qui ne possède
-   * aucune socket n'apporte rien », et c'est aussi vrai d'une room vide. Ce qui
-   * change est que chaque nœud résout la room CHEZ LUI.
-   */
-  private _personalRoomsOf(userIds: ReadonlySet<string>): string[] {
-    if (userIds.size === 0) return [];
-    return [...userIds].map(id => ROOMS.user(id));
-  }
-
-  /**
-   * Le salon MOINS les pairs bloqués, depuis le socket du partageur — qui
-   * s'exclut déjà lui-même.
-   *
-   * L'UNIQUE composeur d'exclusion du fichier, et il n'a que deux appelants :
-   * `started` et `updated`, les deux ANNONCES. Il n'existe pas de jumeau côté
-   * serveur (`this.io.to(...)`) parce qu'aucune rétractation ne se filtre, et
-   * que les rétractations sont les seules émissions que ce handler fait depuis
-   * le serveur plutôt que depuis le socket du partageur.
-   *
-   * La forme conditionnelle est celle du voisin (`StatusHandler._typingAudienceVerdict`
-   * et ses deux sites d'émission) et elle n'est pas cosmétique : sans blocage —
-   * le cas de la quasi-totalité des partages — la chaîne d'émission est
-   * EXACTEMENT celle d'avant ce lot, donc aucune diffusion nominale ne change
-   * de forme.
-   */
-  private _fromSocketExcept(socket: Socket, room: string, hidden: ReadonlySet<string>) {
-    const excluded = this._personalRoomsOf(hidden);
-    return excluded.length > 0 ? socket.to(room).except(excluded) : socket.to(room);
   }
 
   /**

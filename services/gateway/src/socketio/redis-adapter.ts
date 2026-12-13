@@ -15,6 +15,25 @@ import { enhancedLogger } from '../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'SocketIORedisAdapter' });
 
+/**
+ * LES SERVEURS DONT L'ADAPTATEUR DE GRAPPE EST POSÉ (#23711).
+ *
+ * Un vrai `Server` porte TOUJOURS `serverSideEmit` : sans adaptateur de
+ * grappe, `InMemoryAdapter` s'y contente d'un `console.warn('this adapter does
+ * not support the serverSideEmit() functionality')` (mesuré sur
+ * `socket.io-adapter@2.5.9`). La surface ne dit donc pas si un canal ENTRE
+ * NŒUDS existe, et une détection par la surface ferait écrire cet
+ * avertissement sur le déploiement d'aujourd'hui, qui est mono-nœud.
+ *
+ * Le fait est déclaré ici parce que c'est le seul site qui le connaisse — un
+ * `WeakSet` et non un drapeau de processus : deux serveurs coexistent dans un
+ * même processus dès qu'un témoin monte deux nœuds.
+ */
+const clusterAdapterServers = new WeakSet<object>();
+
+/** Ce serveur partage-t-il ses diffusions avec d'autres instances ? */
+export const hasSocketIOClusterAdapter = (io: object): boolean => clusterAdapterServers.has(io);
+
 export type SocketIORedisAdapterHandle = {
   /** True once both pub/sub connections have completed their handshake. */
   isConnected(): boolean;
@@ -78,11 +97,16 @@ export function attachSocketIORedisAdapter(
   subClient.on('error', (err) => logger.error('Socket.IO Redis adapter sub client error', { err }));
 
   io.adapter(createAdapter(withObservedCommands(pubClient, 'pub'), withObservedCommands(subClient, 'sub')));
+  clusterAdapterServers.add(io);
   logger.info('Socket.IO Redis adapter attached — broadcasts now fan out across gateway instances sharing this Redis');
 
   return {
     isConnected: () => connectedCount >= 2,
     async close() {
+      // Le fait se retire AVEC la connexion : un canal entre nœuds posé sur un
+      // adaptateur fermé n'atteindrait plus personne, et le dire encore
+      // ferait relayer dans le vide.
+      clusterAdapterServers.delete(io);
       pubClient.off('ready', onReady);
       subClient.off('ready', onReady);
       // `disconnect()` (not `quit()`): the adapter's subscriber connection

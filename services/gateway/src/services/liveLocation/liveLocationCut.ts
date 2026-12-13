@@ -15,9 +15,25 @@
  *
  * À la deuxième instance, un partage porté par un AUTRE nœud que celui qui reçoit
  * le blocage retombe sur l'invariant de #16745 : son exclusion n'arrive qu'au
- * rafraîchissement d'une minute, et son épingle reste figée chez le pair jusqu'à
- * l'arrêt. Le canal partagé (sur le patron de `talkie:cut:<de>:<vers>`) est la
- * forme qui survit à la montée en charge ; il est suivi par #16800.
+ * rafraîchissement d'une minute — soit jusqu'à 120 positions successives, cf.
+ * `BLOCK_SET_REFRESH_MS` — et son épingle reste figée chez le pair jusqu'à
+ * l'arrêt. **C'est #23722**, et le canal qu'il emprunte EXISTE désormais :
+ * `socketio/liveLocationStopRelay.ts` (#23711), posé pour les trois fins de vie
+ * qui n'arrivent pas par la socket du partageur. #23711 statue cette coupure
+ * hors de son périmètre, et dit pourquoi : ce qu'elle écrit n'est pas une fin de
+ * vie mais un FILTRE, et la liste de blocage ne voyage pas (#23600).
+ *
+ * **Le pointeur précédent était PÉRIMÉ, et dans le sens qui trompe** : il
+ * envoyait le lecteur chez #16800 chercher « le canal partagé, sur le patron de
+ * `talkie:cut:<de>:<vers>` ». #16800 est fermée (PR #21112) et n'a pas livré de
+ * canal : des deux formes qu'elle proposait, elle a tranché pour l'exclusion par
+ * IDENTITÉ — une room par compte — explicitement parce que c'est « la seule qui
+ * soit réellement sans état ». Le patron existe bien dans le dépôt, mais c'est
+ * `services/talkie/talkieCut.ts`, et pas cette issue.
+ *
+ * > Une référence croisée vers une issue est une affirmation sur son CONTENU,
+ * > pas seulement sur son numéro. Celle-ci était juste le jour où elle a été
+ * > écrite, et l'issue a tranché autre chose — le pointeur a survécu à son sujet.
  */
 
 export type LiveLocationCutter = {
