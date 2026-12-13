@@ -3574,3 +3574,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   disjoints du lot), puis iOS, SDK et CI relancés sur la tête fusionnée.
 - Reste sur #23697 : geste de levée et liste des bannis sur Android, lecture de la liste servie sur iOS,
   rattrapage passerelle d'une fermeture qui lève.
+
+## 2026-12-13 — réveil de 13 h 13 UTC : une levée dont la fermeture lève dans un fil clos se rattrape (#23697, passerelle)
+
+- Reprise : toutes les PR de la routine fusionnées (#23726 la dernière). Lot pris : #23697, rattrapage passerelle
+  (m1 de l'audit de #23654) — `lot-libre.mjs` : LIBRE.
+- Lot (passerelle seule) : quand la fermeture d'après relecture lève, la ligne s'inscrit au registre existant des
+  fermetures manquées (`salonWithdrawalBacklog`, #20950) sous une seconde garde, `conversation-closed`, rejouée par le
+  balayage horaire. Pas de registre jumeau. Entrées d'avant (sans garde) relues comme des entrées de salon ; garde
+  inconnue illisible et journalisée ; invité de lien désigné par sa ligne (`userId ?? participantId`).
+- Audit adversarial : rien de bloquant. M1 corrigé avec témoin rouge avant : le rejeu exige la MÊME clôture
+  (`closedAt` vu par la levée), sans quoi une réouverture puis une refermeture fermait une ligne revenue
+  légitimement, antidatée. m2 (entrées illisibles muettes) corrigé par un journal. m3 (deux gardes sur une même
+  ligne s'écrasent) → #23755.
+- Témoins : `unban-closed-conversation-catch-up` (11, 7 rouges avant le lot, 1 rouge avant le correctif d'audit).
+  175 suites / 1 763 témoins ciblés et `tsc` passerelle : verts.
+- Reste sur #23697 : Android (geste de levée + liste des bannis), iOS (lire `GET …/participants/banned`).

@@ -19,16 +19,41 @@ const logger = enhancedLogger.child({ module: 'SalonWithdrawalBacklog' });
  * communauté et son créateur (pour relire l'appartenance), l'état d'avant et
  * l'empreinte de la porte démentie. Aucun nom, aucun e-mail, aucune présence.
  */
-export type MissedSalonWithdrawal = {
+type MissedWithdrawalCommon = {
   readonly participantId: string;
   readonly conversationId: string;
-  readonly userId: string;
-  readonly communityId: string;
-  readonly createdBy: string;
   readonly now: Date;
   readonly withdrawTo?: Partial<ConversationEntryDeparture>;
   readonly wrote?: Readonly<Record<string, unknown>>;
 };
+
+/** La garde d'un salon de communauté (#20950) : la forme d'avant #23697, écrite sans clé `guard`. */
+type SalonGuarded = MissedWithdrawalCommon & {
+  readonly guard?: typeof COMMUNITY_SALON_GUARD;
+  readonly userId: string;
+  readonly communityId: string;
+  readonly createdBy: string;
+};
+
+/**
+ * #23697 — la garde d'une levée de bannissement dans un fil CLOS : la ligne
+ * rendue par la levée devait se refermer, la fermeture a levé. Le rejeu relit
+ * la conversation, et ne referme que si elle est TOUJOURS close. `userId` est
+ * nul pour un participant anonyme (aucune room de compte à prévenir).
+ */
+type ClosedConversationGuarded = MissedWithdrawalCommon & {
+  readonly guard: typeof CONVERSATION_CLOSED_GUARD;
+  readonly userId: string | null;
+  /** La clôture que la levée a vue ; absente si la conversation était introuvable ou illisible. */
+  readonly closure?: { readonly closedAt: Date | null };
+  readonly communityId?: undefined;
+  readonly createdBy?: undefined;
+};
+
+export const CONVERSATION_CLOSED_GUARD = 'conversation-closed';
+export const COMMUNITY_SALON_GUARD = 'community-salon';
+
+export type MissedSalonWithdrawal = SalonGuarded | ClosedConversationGuarded;
 
 /** Ce que le registre relit : l'entrée, et sa forme EXACTE pour la solder sans effacer une réinscription. */
 export type PendingSalonWithdrawal = MissedSalonWithdrawal & { readonly raw: string };
@@ -104,12 +129,17 @@ export function serializeMissedSalonWithdrawal(missed: MissedSalonWithdrawal): s
   const withdrawTo = missed.withdrawTo
     ? Object.fromEntries(Object.entries(missed.withdrawTo).filter(([key]) => !NOT_RECORDED.has(key)))
     : undefined;
+  const guard = missed.guard === CONVERSATION_CLOSED_GUARD
+    ? {
+      guard: missed.guard,
+      userId: missed.userId,
+      ...(missed.closure ? { closure: { closedAt: missed.closure.closedAt?.toISOString() ?? null } } : {}),
+    }
+    : { userId: missed.userId, communityId: missed.communityId, createdBy: missed.createdBy };
   return JSON.stringify({
     participantId: missed.participantId,
     conversationId: missed.conversationId,
-    userId: missed.userId,
-    communityId: missed.communityId,
-    createdBy: missed.createdBy,
+    ...guard,
     now: missed.now.toISOString(),
     ...(withdrawTo ? { withdrawTo } : {}),
     ...(wrote ? { wrote } : {}),
@@ -134,23 +164,42 @@ function reviveWithdrawTo(raw: unknown): Partial<ConversationEntryDeparture> | u
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
+/** `undefined` : aucune clôture inscrite ; `null` : une clôture illisible (l'entrée l'est alors aussi). */
+function reviveClosure(raw: unknown): { closedAt: Date | null } | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const closedAt = reviveDate((raw as Record<string, unknown>).closedAt);
+  return closedAt === undefined ? null : { closedAt };
+}
+
 export function parseMissedSalonWithdrawal(raw: string): MissedSalonWithdrawal | null {
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
     const now = reviveDate(value.now);
-    const ids = [value.participantId, value.conversationId, value.userId, value.communityId, value.createdBy];
-    if (!now || !ids.every(isId)) return null;
+    if (!now || !isId(value.participantId) || !isId(value.conversationId)) return null;
     const withdrawTo = reviveWithdrawTo(value.withdrawTo);
     const wrote = value.wrote && typeof value.wrote === 'object' ? (value.wrote as Record<string, unknown>) : undefined;
-    return {
-      participantId: value.participantId as string,
-      conversationId: value.conversationId as string,
-      userId: value.userId as string,
-      communityId: value.communityId as string,
-      createdBy: value.createdBy as string,
+    const common = {
+      participantId: value.participantId,
+      conversationId: value.conversationId,
       now,
       ...(withdrawTo ? { withdrawTo } : {}),
       ...(wrote ? { wrote } : {}),
+    };
+    if (value.guard === CONVERSATION_CLOSED_GUARD) {
+      if (value.userId !== null && !isId(value.userId)) return null;
+      const closure = reviveClosure(value.closure);
+      if (closure === null) return null;
+      return { guard: CONVERSATION_CLOSED_GUARD, userId: value.userId as string | null, ...(closure ? { closure } : {}), ...common };
+    }
+    // Une garde inconnue est illisible : un rejeu ne referme rien sur une règle qu'il ne sait pas relire.
+    if (value.guard !== undefined && value.guard !== COMMUNITY_SALON_GUARD) return null;
+    if (![value.userId, value.communityId, value.createdBy].every(isId)) return null;
+    return {
+      userId: value.userId as string,
+      communityId: value.communityId as string,
+      createdBy: value.createdBy as string,
+      ...common,
     };
   } catch {
     return null;
@@ -242,6 +291,9 @@ export function createSalonWithdrawalBacklog(resolveRedis: () => BacklogRedis | 
       const oldest = now.getTime() - SALON_WITHDRAWAL_RETENTION_SECONDS * 1000;
       const entries = [...new Map<string, string>([...Object.entries(stored), ...memory.entries()]).values()]
         .map((raw) => ({ raw, missed: parseMissedSalonWithdrawal(raw) }));
+      const unreadable = entries.filter(({ missed }) => missed === null).length;
+      // Une garde inconnue (passerelle plus ancienne ou plus récente) n'est ni rejouée ni soldée : elle se DIT.
+      if (unreadable > 0) logger.error('missed withdrawal entries unreadable by this gateway, left for a gateway that reads them', { count: unreadable });
       const expired = entries.filter(({ missed }) => missed !== null && missed.now.getTime() < oldest);
       for (const { missed } of expired) {
         logger.error('missed salon withdrawal abandoned after the retention window, never closed', {
