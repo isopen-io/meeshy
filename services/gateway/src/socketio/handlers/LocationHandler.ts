@@ -389,6 +389,19 @@ export class LocationHandler {
         startedAt: now,
       };
 
+      // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `_openSession` ferme déjà
+      // l'entrée précédente, et son commentaire dit pourquoi — « sinon l'ancien
+      // terme retirerait le NOUVEAU partage » — mais il ne ferme QUE la carte de
+      // ce nœud. L'ordre `stopped` ferme la même paire `(fil, compte)` partout,
+      // minuterie comprise, et il le fait EN SILENCE : c'est exactement la forme
+      // qu'un démarrage doit émettre, parce que le `started` diffusé juste en
+      // dessous écrase déjà l'épingle chez les clients — un `stopped` diffusé
+      // arriverait APRÈS lui et retirerait celle qu'on vient de poser.
+      //
+      // Au VERBE et non dans `_openSession` : un relais posé dans un EFFET est
+      // ce que `liveLocationStopRelay.ts` interdit, et ce qui boucle.
+      this._relayStopOrder({ kind: 'stopped', conversationId: normalizedId, userId: context.userId });
+
       this._openSession({
         conversationId: normalizedId,
         userId: context.userId,
