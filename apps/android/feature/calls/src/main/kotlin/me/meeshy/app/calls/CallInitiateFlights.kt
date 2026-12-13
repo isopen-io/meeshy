@@ -10,7 +10,8 @@ import me.meeshy.sdk.model.call.CallInitiateResult
  * Les `call:initiate` en attente de leur accusé (#22400). Chaque vol part dans la portée du [reconciler], qui survit à
  * l'écran : un accusé arrivé après la fin du ViewModel est encore lu, et l'appel qu'il a ouvert côté serveur se ferme
  * par le même chemin que toute fin ([CallEndReconciler.end], idempotent). Un vol reste en attente tant que l'écran n'a
- * pas lu son accusé : une annulation de l'attente ne le retire pas.
+ * pas lu son accusé : une annulation de l'attente ne le retire pas. Tout se passe sur le thread principal (l'écran et la
+ * portée du [reconciler] y tournent) : la liste n'a pas de verrou.
  */
 internal class CallInitiateFlights(private val reconciler: CallEndReconciler) {
     private var pending: List<Deferred<CallInitiateResult>> = emptyList()

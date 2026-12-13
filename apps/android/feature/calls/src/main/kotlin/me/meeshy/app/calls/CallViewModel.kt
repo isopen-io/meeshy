@@ -529,7 +529,8 @@ class CallViewModel @Inject constructor(
         dispatch(CallEvent.StartOutgoing)
         val generation = startGeneration
         viewModelScope.launch {
-            val result = initiateFlights.await { signalManager.emitInitiate(config.conversationId, config.isVideo) }
+            val signals = signalManager
+            val result = initiateFlights.await { signals.emitInitiate(config.conversationId, config.isVideo) }
             if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
             when (result) {
                 is CallInitiateResult.Success -> {
