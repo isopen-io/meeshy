@@ -6220,3 +6220,17 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** Une jointure oubliée par une fin servie (`finish` → `clear()`) puis admise n'est pas quittée : #23443.
 
 **Preuve.** Témoins `engine-join-no-ack.test.ts`, `engine-join-no-ack-after-rejoin.test.ts` et `join-flights.test.ts`. Sans le correctif, 6 rouges. 14 mutations, toutes tuées.
+
+## D-248 — La porte « Ajouter » du studio monte le panneau de la barre de saisie ; ce qu'on y choisit se pose, rien ne s'écrase (2026-12-13, #23033, chantier #22411 ; relit #8681)
+
+**Le contexte.** Retour du porteur du 2026-12-08 : ce qu'on ajoute dans le studio ne s'affiche pas comme dans la zone de saisie. La prospection « Ajouter sans naviguer », validée par le porteur le 2026-12-13, retire du studio web les portes qui ouvrent chacune le sélecteur du système et y monte le panneau de la barre, comme iOS (#22454). Le relevé du jour : un fond, un calque et un son, chacun derrière sa porte de fichier, et la caméra seulement à l'appui long de la porte du fond (#10306).
+
+**La décision.**
+- **Une porte « Ajouter » en tête du couloir gauche** (`StudioAddDoor`, `routes/story-compose-rail.tsx`) ouvre `ComposerAttachmentPanel` lui-même, sans copie, dans une carte de verre posée à la place de la rangée du socle (`routes/story-compose-add.tsx`). Hors retouche, elle REMPLACE les portes du fond et du calque. La retouche d'une image garde ses deux portes : elle ne travaille qu'une image.
+- **Le panneau ne sert que ce qui a un effet sur une scène** : Photos, Caméra, Fichier. Position et Emoji deviennent des rappels optionnels du panneau (absents ⇒ pas de tuile), et le studio ne les passe pas ; Contact, Sondage, Sticker et GIF restent absents (Sticker et Emoji avec l'objet sticker du studio, #9081).
+- **Ce qu'on choisit se pose, rien ne s'écrase** (`lib/stories/studio-add.ts`, `studioAddPlan`) : sur une scène vide, les médias vont à l'import (#8533) ; une scène qui a déjà un fond reçoit le premier média en calque ; une scène pleine ouvre des scènes neuves ; un son devient le son de la scène ; ce qu'aucune porte ne prend est refusé et compté. La caméra ouverte depuis « Ajouter » pose sa prise de la même façon ; « Reprendre une photo » du menu du fond, lui, remplace toujours le fond.
+- **#8681 se relit** : « le premier outil image ouvre directement la photothèque » (porteur, 2026-09-29) devient « la première porte ouvre le panneau, dont la première tuile est la photothèque ». Deux touchers au lieu d'un pour une photo, et en échange la caméra et le fichier sont visibles au lieu d'être cachés derrière un appui long et une seconde porte.
+- **L'appui long garde la caméra** (#10306) : il est porté par la porte « Ajouter », qui tient désormais la photothèque, avec Maj+Entrée et son annonce au lecteur d'écran.
+- **La porte du son reste** jusqu'à l'onglet Audio du panneau à neuf onglets (#22697), dont le studio héritera sans travail de plus.
+
+**Preuve.** Témoins `lib/stories/studio-add.test.ts`, `routes/story-compose-import.test.tsx`, `routes/story-compose-library-camera.test.tsx`, `routes/story-compose-plein-ecran.test.tsx` ; `scripts/check-story-plateau.mjs` § 1 bis et `scripts/check-story-studio.mjs` dans Chromium.

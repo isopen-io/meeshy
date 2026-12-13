@@ -49,6 +49,13 @@ import { Link } from '@/routes/route-table';
  * câblé le rappel, et une porte fermée qu'on montre quand même est pire que
  * l'absence de porte.
  *
+ * ## LE STUDIO LE MONTE AUSSI (#23033)
+ *
+ * La porte « Ajouter » du studio monte CE composant, sans copie : seul le
+ * contenant change (une carte de verre sur la scène), et ce qu'on y choisit se
+ * pose sur la scène. Il n'y sert que Photos, Caméra et Fichier : chaque autre
+ * rappel est absent, donc sa tuile aussi.
+ *
  * ## AUCUN LIBELLÉ EN DUR
  *
  * Les trois libellés historiques (`label="Photos"`, `"Fichier"`, `"Vocal"`)
@@ -194,8 +201,10 @@ export type ComposerAttachmentPanelProps = {
    * viseur armé ; absente ⇒ l'appareil photo de l'OS (`onPickCamera`). */
   readonly onOpenCamera?: () => void;
   readonly onPickFile: (files: FileList | null) => void;
-  readonly onRequestLocation: () => void;
-  readonly onRequestEmoji: () => void;
+  /** ABSENT ⇒ PAS DE TUILE (loi 4) : le studio (#23033) ne pose ni position
+   * ni emoji sur une scène, il ne montre donc pas leurs portes. */
+  readonly onRequestLocation?: () => void;
+  readonly onRequestEmoji?: () => void;
   /** ABSENT ⇒ PAS DE TUILE (loi 4) : un hôte qui ne monte pas « Mes stickers »
    * ne montre pas une porte qui ne mène nulle part. */
   readonly onRequestSticker?: () => void;
@@ -389,7 +398,7 @@ export function ComposerAttachmentPanel({
           </GestureSource>
         ) : null}
 
-        {canLocate && guest === undefined ? (
+        {canLocate && guest === undefined && onRequestLocation !== undefined ? (
           <GestureSource
             id="location"
             label={translate(language, 'composer.attach.location')}
@@ -401,16 +410,17 @@ export function ComposerAttachmentPanel({
           </GestureSource>
         ) : null}
 
-
-        <GestureSource
-          id="emoji"
-          label={translate(language, 'composer.attach.emoji')}
-          action={translate(language, 'composer.attach.emoji.action')}
-          color="var(--ios-tile-emoji)"
-          onTrigger={onRequestEmoji}
-        >
-          <Glyph name="smiley" size={26} />
-        </GestureSource>
+        {onRequestEmoji !== undefined ? (
+          <GestureSource
+            id="emoji"
+            label={translate(language, 'composer.attach.emoji')}
+            action={translate(language, 'composer.attach.emoji.action')}
+            color="var(--ios-tile-emoji)"
+            onTrigger={onRequestEmoji}
+          >
+            <Glyph name="smiley" size={26} />
+          </GestureSource>
+        ) : null}
 
         {canImages && onRequestSticker !== undefined ? (
           <GestureSource

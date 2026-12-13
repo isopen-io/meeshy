@@ -190,3 +190,42 @@ export function StudioFooterMessage({
     </div>
   );
 }
+
+/**
+ * LE SOCLE D'UNE RETOUCHE (#8416) — « Terminé » seul, et la raison d'un rendu
+ * manqué. Sorti de `story-compose.tsx` (#23033, budget de taille) : on extrait
+ * d'abord, on ajoute ensuite.
+ */
+export function StudioRetouchDoneRow({
+  lang,
+  shown,
+  failed,
+  finishing,
+  onDone,
+}: {
+  readonly lang: InterfaceLanguage;
+  readonly shown: boolean;
+  readonly failed: boolean;
+  readonly finishing: boolean;
+  readonly onDone: () => void;
+}) {
+  return (
+    <div data-story-socle-row className={`flex items-center justify-end gap-2.5 pb-3 ${shown ? '' : 'hidden'}`}>
+      {failed ? (
+        <p role="alert" className="flex-1 text-caption" style={{ color: 'var(--color-error)' }}>
+          {translate(lang, 'story.studio.retouch.failed')}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        data-story-retouch-done
+        disabled={finishing}
+        onClick={onDone}
+        className="h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
+      >
+        {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
+      </button>
+    </div>
+  );
+}

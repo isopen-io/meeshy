@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
@@ -6,6 +6,16 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StudioDoor } from '@/lib/stories/studio-page';
 import { chromeFade, StudioTile, TextMark } from '@/routes/story-compose-chrome';
 import { StudioDoorButton } from '@/routes/story-compose-parts';
+import { useDoorHold } from '@/routes/use-door-hold';
+
+/** LA PORTE « AJOUTER » (#23033) — ouverte, enfoncée ; son panneau vit dans le socle. */
+export type StudioAddDoorState = {
+  readonly open: boolean;
+  readonly onToggle: () => void;
+  /** LA CAMÉRA, PAR L'APPUI LONG (#10306) — la photothèque vit désormais dans
+   * le panneau : c'est la porte qui la porte qui garde la seconde entrée. */
+  readonly onCamera: () => void;
+};
 
 /**
  * **LE COULOIR GAUCHE** — ce qu'on POSE sur la scène (les portes), en disques
@@ -15,14 +25,19 @@ import { StudioDoorButton } from '@/routes/story-compose-parts';
  * (`appearsOnCanvas`). Les objets déjà posés ne s'y listent plus : on les
  * touche sur la scène (sélection silencieuse, `story-compose-stage.tsx`).
  * VERROUILLÉ pendant l'envoi (#7707).
+ *
+ * **UNE PORTE « AJOUTER » AU LIEU DE DEUX PORTES DE FICHIER** (#23033) — hors
+ * retouche, le fond et le calque ne s'ouvrent plus chacun sur le sélecteur du
+ * système : la porte « Ajouter » ouvre le MÊME panneau que la barre de saisie,
+ * et ce qu'on y choisit se pose (`studioAddPlan`). La retouche d'une image
+ * garde ses deux portes : elle ne travaille qu'une image.
  */
 export function StudioLeadingRail({
   lang,
   locked,
   onPlace,
   onAddText,
-  onImport,
-  onCamera,
+  add,
   sound = true,
   hidden = false,
   children,
@@ -32,12 +47,9 @@ export function StudioLeadingRail({
   readonly onPlace: (door: StudioDoor, file: File) => void;
   /** « T+ » — pose un texte et ouvre sa saisie (#8515). */
   readonly onAddText: () => void;
-  /** L'IMPORT MULTIPLE de la porte du fond (#8533) — absent d'une retouche,
-   * qui ne travaille qu'une image. */
-  readonly onImport?: (files: readonly File[]) => void;
-  /** LA CAMÉRA, PAR L'APPUI LONG SUR LA PHOTOTHÈQUE (#10306) — la seconde
-   * entrée, là où la scène a déjà du contenu. */
-  readonly onCamera?: () => void;
+  /** LA PORTE « AJOUTER » (#23033) — absente d'une retouche, qui garde ses
+   * portes du fond et du calque. */
+  readonly add?: StudioAddDoorState;
   /** La porte du SON — absente d'une retouche d'image (#8416). */
   readonly sound?: boolean;
   /** UN OUTIL OUVERT (#8654) — les portes et leurs (+) cèdent en fondu. */
@@ -53,24 +65,28 @@ export function StudioLeadingRail({
       className="absolute start-2.5 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-2 overflow-y-auto p-0.5"
       style={{ maxHeight: 'calc(100% - 1rem)' }}
     >
-      <StudioDoorButton
-        door="visual"
-        label={translate(lang, 'story.studio.background.add')}
-        glyph="image"
-        accept="image/*,video/*"
-        onSelect={(file) => onPlace('visual', file)}
-        {...(onImport !== undefined ? { onSelectMany: onImport } : {})}
-        {...(onCamera !== undefined ? { onHold: onCamera, holdHint: translate(lang, 'story.studio.background.cameraHold') } : {})}
-        disabled={locked}
-      />
-      <StudioDoorButton
-        door="overlay"
-        label={translate(lang, 'story.studio.overlay.add')}
-        glyph="layer"
-        accept="image/*,video/*"
-        onSelect={(file) => onPlace('overlay', file)}
-        disabled={locked}
-      />
+      {add !== undefined ? (
+        <StudioAddDoor lang={lang} state={add} disabled={locked} />
+      ) : (
+        <>
+          <StudioDoorButton
+            door="visual"
+            label={translate(lang, 'story.studio.background.add')}
+            glyph="image"
+            accept="image/*,video/*"
+            onSelect={(file) => onPlace('visual', file)}
+            disabled={locked}
+          />
+          <StudioDoorButton
+            door="overlay"
+            label={translate(lang, 'story.studio.overlay.add')}
+            glyph="layer"
+            accept="image/*,video/*"
+            onSelect={(file) => onPlace('overlay', file)}
+            disabled={locked}
+          />
+        </>
+      )}
       {sound ? (
         <StudioDoorButton
           door="sound"
@@ -89,5 +105,47 @@ export function StudioLeadingRail({
       </StudioTile>
       {children}
     </div>
+  );
+}
+
+/**
+ * LA PORTE « AJOUTER » — une tuile de verre, enfoncée tant que son panneau est
+ * ouvert (le toucher encore le referme). Tenue, elle ouvre la caméra (#10306) ;
+ * le clic qui suit la levée est avalé, le clavier l'atteint par Maj+Entrée, et
+ * le lecteur d'écran entend l'action.
+ */
+function StudioAddDoor({ lang, state, disabled }: { readonly lang: InterfaceLanguage; readonly state: StudioAddDoorState; readonly disabled: boolean }) {
+  const hold = useDoorHold(disabled ? undefined : state.onCamera);
+  const hintId = useId();
+  const label = translate(lang, 'story.studio.add');
+  const hint = translate(lang, 'story.studio.background.cameraHold');
+  return (
+    <>
+      <button
+        type="button"
+        data-story-option="add"
+        data-story-tile
+        aria-label={label}
+        aria-pressed={state.open}
+        aria-describedby={hintId}
+        aria-keyshortcuts="Shift+Enter"
+        title={`${label} · ${hint}`}
+        disabled={disabled}
+        {...hold}
+        onClick={state.onToggle}
+        onKeyDown={(event) => {
+          if (disabled || event.key !== 'Enter' || !event.shiftKey) return;
+          event.preventDefault();
+          state.onCamera();
+        }}
+        className={`${state.open ? 'bg-[var(--color-ios-brand)]' : 'glass'} grid size-11 shrink-0 place-items-center rounded-full active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2`}
+        style={{ outlineColor: 'var(--color-ios-brand)', color: state.open ? '#fff' : 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
+      >
+        <Glyph name="plus" size={22} />
+      </button>
+      <span id={hintId} className="sr-only">
+        {hint}
+      </span>
+    </>
   );
 }
