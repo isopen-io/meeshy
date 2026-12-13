@@ -156,6 +156,52 @@ la foi d'une panne.
 Corollaire de lot : **quand on rend un champ autoritatif côté client, on énumère TOUS les émetteurs
 serveur du même événement dans le même lot.**
 
+## Tout ce qu'une socket porte VOYAGE sur le pub/sub à chaque lecture de grappe
+
+`@socket.io/redis-adapter` répond à `FETCH_SOCKETS` en sérialisant, pour chaque
+socket de la room lue, **le `handshake` complet moins le seul `sessionStore`,
+plus `rooms` et `socket.data`**. Donc : tout `fetchSockets()` inter-nœuds publie
+ces trois choses, en clair, sur le canal Redis — et `clusterViewersOf` (#23599)
+lit délibérément la room de CONVERSATION, celle dont le dépôt dit qu'elle
+contient à peu près toutes les sockets de la grappe dans le salon global
+(#21124).
+
+**Les créances ne sont plus dedans depuis #23701.** `handshake.auth` est
+exactement là où les trois clients posent `token` / `sessionToken`, et
+`handshake.headers` portait `authorization`, `cookie` et `x-session-token` :
+`scrubHandshakeCredentials` (`socketio/utils/handshake-credentials.ts`, site
+unique) assainit le handshake en sortant de la porte d'authentification, par le
+`finally` de `handleTokenAuthentication` — le seul endroit qui couvre 100 % des
+sockets, puisque `_setupSocketEvents` l'appelle à chaque `connection` et qu'il en
+est l'unique appelant de production.
+
+Trois règles pour qui touche à ce chemin :
+
+- **La liste est BLANCHE, et elle énumère ce qui est LU.** Une liste NOIRE de
+  créances porterait la seconde affirmation que personne ne vérifie — « ce sont
+  LES créances » — fausse le jour où un client en annonce une septième. Ce qui
+  reste est `auth.client`, `auth.capabilities` et `headers['x-forwarded-for']`,
+  et les deux dernières sont lues **APRÈS** la porte : `auth.capabilities` par
+  `callRoomRecipients` sur le RÉSULTAT d'un `fetchSockets()` — donc sur une
+  socket DISTANTE — et `x-forwarded-for` par l'authentification MANUELLE. Le
+  cliquet `__tests__/security/handshake-served-keys-sweep.test.ts` exige que tout
+  lecteur du handshake déclare ses CLÉS et QUAND il lit ; **sa polarité est
+  l'inverse de celle d'un témoin de fuite** — une liste trop large se voit, une
+  liste trop ÉTROITE rend `undefined`, donc un ensemble de capacités VIDE et une
+  émission qui cesse **sans une ligne de journal**.
+- **Avant d'ajouter un champ à `socket.data`, se demander ce qu'il coûte de le
+  publier.** C'est le même canal : #23700 a plafonné le registre des regards pour
+  cette raison, et #23600 y a fait voyager une COORDONNÉE en le disant.
+- **Rien de ce qui vit dans l'état privé de l'adaptateur n'est réparable ici.**
+  La fenêtre de l'AUTHENTIFICATION reste ouverte et aucune écriture ne la ferme :
+  les créances doivent être là pour être lues, et les déplacer dans `socket.data`
+  serait pire. Elle est bornée par la durée d'une porte.
+
+À N = 1 l'adaptateur s'arrête à `numSub <= 1` et **ne publie jamais** : toute
+cette famille est LATENTE aujourd'hui et s'ouvre avec #9232.
+
+Décision : `decisions/2026-12-13-les-creances-d-une-socket-ne-survivent-pas-a-son-authentification-23701.md`.
+
 ### Connection Maps
 ```typescript
 connectedUsers: Map<string, SocketUser>   // userId → user info
