@@ -11,6 +11,27 @@ struct SendRecoveryHooks {
     let holdSlowMode: @MainActor (String, NewcomerSlowMode, any Error) async -> Void
     let registerServerId: (String, String) -> Void
     var adoptEndToEnd: @MainActor () -> Void = {}
+    var dropBubble: @MainActor (String) -> Void = { _ in }
+}
+
+extension SendRecoveryHooks {
+    /// Les effets d'une conversation. Une bulle retirée quitte aussi le fil :
+    /// la purge en base ne suffit pas, la relecture temps réel du
+    /// `MessageStore` fusionne la mémoire et garde ce qu'elle ne relit plus.
+    static func of(_ viewModel: ConversationViewModel) -> SendRecoveryHooks {
+        SendRecoveryHooks(
+            withdraw: { [weak viewModel] in
+                await viewModel?.withdrawRefusedMessage(tempId: $0, restriction: $1)
+                viewModel?.messageStore.conceal([$0])
+            },
+            holdSlowMode: { [weak viewModel] in await viewModel?.holdForSlowMode(tempId: $0, slowMode: $1, error: $2) },
+            registerServerId: { [weak viewModel] in viewModel?.pendingServerIds[$0] = $1 },
+            adoptEndToEnd: { [ledger = viewModel.collaborators.regimeLedger, id = viewModel.conversationId] in
+                ledger.learnEndToEnd(for: id)
+            },
+            dropBubble: { [weak viewModel] in viewModel?.messageStore.conceal([$0]) }
+        )
+    }
 }
 
 protocol SendFailureRecoveryProviding {
@@ -48,7 +69,7 @@ struct SendFailureRecovery: SendFailureRecoveryProviding {
             return .failure(refusal)
         }
         if StickerReferenceRefusal.isDefinitive(error, for: outgoing) {
-            return .failure(await withdrawRefusedSticker(outgoing, tempId: tempId, coordinator: coordinator))
+            return .failure(await withdrawRefusedSticker(outgoing, tempId: tempId, coordinator: coordinator, hooks: hooks))
         }
         if payload.isEncrypted, EndToEndSendGate.isServerEnvelopeRefusal(error) {
             return .failure(await refuseEndToEnd(.envelopeRefusedByServer, tempId: tempId, coordinator: coordinator))
@@ -80,10 +101,12 @@ struct SendFailureRecovery: SendFailureRecoveryProviding {
     private func withdrawRefusedSticker(
         _ outgoing: OutgoingMessage,
         tempId: String,
-        coordinator: any ConversationSendCoordinatorProviding
+        coordinator: any ConversationSendCoordinatorProviding,
+        hooks: SendRecoveryHooks
     ) async -> SendFailure {
         Logger.messages.warning("perf:ios.send.fail.stickerReference clientMessageId=\(tempId, privacy: .public)")
         await coordinator.withdraw(localId: tempId)
+        hooks.dropBubble(tempId)
         await withdrawListPreview(outgoing.conversationId.rawValue, tempId)
         toast.showError(StickerReferenceRefusal.userMessage)
         return .stickerReferenceRefused

@@ -111,7 +111,7 @@ internal class GroupCallMesh(
      * L'appel est de groupe dès son départ quand sa conversation l'est (#23611, iOS `isGroupMeshCall =
      * groupMesh?.isGroupConversation(conversationId)`), ou dès qu'un tiers l'a prouvé. Ne gouverne ni le routage ni
      * les chiens de garde, qui attendent la preuve ([isGroup]) ; vrai dès la liaison quand la sonnerie l'a dit
-     * (#23632), sinon une fois la sonde répondue.
+     * (#23632) ou dès que la passerelle l'a rattaché au groupe des présents (#23633), sinon une fois la sonde répondue.
      */
     val isKnownGroupConversation: Boolean get() = isGroupCall || inGroupConversation
 
@@ -174,17 +174,17 @@ internal class GroupCallMesh(
 
     /**
      * L'appel est rattaché au groupe des présents (`call:conversation-changed`, #19650) : ses noms et son titre se
-     * relisent là, une fois ; avant que le groupe se prouve, la lecture qui viendra la prend. La conversation où il
-     * arrive est sondée à son tour (#23611). Un autre appel ne déplace rien.
+     * relisent là, une fois et dès le mouvement ; la preuve qui suit ne les relit pas. La conversation où il arrive
+     * est sondée à son tour (#23611). Le mouvement déclare le groupe (#23633, #23728, iOS `adoptCallConversation` →
+     * `markGroupConversation`) : l'appel ne cesse jamais d'être de groupe, et la sonde ne le dédit pas. Un autre appel
+     * ne déplace rien.
      */
     fun moveToConversation(callId: String, conversationId: String) {
         if (scope == null || callId != this.callId || conversationId.isBlank() || conversationId == this.conversationId) return
         this.conversationId = conversationId
-        namesJob?.let { reading ->
-            reading.cancel()
-            namesJob = null
-            readNames()
-        }
+        namesJob?.cancel()
+        namesJob = null
+        declareGroupConversation()
         readNamesOfKnownGroup()
     }
 

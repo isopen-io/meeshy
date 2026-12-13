@@ -111,7 +111,7 @@ final class ComposerRecentsSectionsTests: XCTestCase {
         usage.record(contactId: "absent-\(UUID().uuidString)")
         let row = ComposerContactRow(id: usage.contactIds[0], name: "Absent", detail: nil)
         var joined = 0
-        let outcome = await ComposerRecentContact.join(row, with: { _ in joined += 1 }, usage: usage)
+        let outcome = await ComposerRecentContact.join(row, with: { _ in joined += 1 }, usage: usage, card: { _ in nil })
         XCTAssertEqual(outcome, .gone)
         XCTAssertEqual(joined, 0)
         XCTAssertEqual(usage.contactIds, [])

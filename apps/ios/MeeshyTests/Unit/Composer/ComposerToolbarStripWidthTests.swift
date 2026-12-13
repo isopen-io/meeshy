@@ -505,8 +505,8 @@ final class ComposerLanguagePillLabelTests: XCTestCase {
         let body = code[start.upperBound...].prefix(1400)
         XCTAssertTrue(body.contains("return Menu {"),
                       "Le toucher ouvre directement le menu des langues (Menu natif, #10366).")
-        XCTAssertTrue(body.contains("ComposerLanguagePillLabel(flag: current.flag, code: current.code)"),
-                      "La pastille de la barre pose le drapeau et son code.")
+        XCTAssertTrue(body.contains("ComposerLanguagePillLabel(flag: current.flag, code: current.code, showsFlag: false)"),
+                      "Dans le champ, la pastille ne pose que son code (#23181) ; VoiceOver en lit le nom.")
         XCTAssertTrue(body.contains(".accessibilityValue(current.name)"),
                       "VoiceOver lit le NOM de la langue, pas le code.")
     }

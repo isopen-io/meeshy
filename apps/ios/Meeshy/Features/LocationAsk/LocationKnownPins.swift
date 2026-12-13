@@ -76,7 +76,6 @@ struct LocationKnownPinsLayer: View {
     let pins: [LocationKnownPin]
     var menu: ((LocationKnownPin) -> LocationKnownPinMenu?)? = nil
 
-    @Environment(\.locale) private var locale
 
     var body: some View {
         if let viewport, !pins.isEmpty {
@@ -93,7 +92,7 @@ struct LocationKnownPinsLayer: View {
 
     @ViewBuilder
     private func placed(_ pin: LocationKnownPin, at point: CGPoint, now: Date) -> some View {
-        let view = LocationKnownPinView(pin: pin, age: LocationKnownAge.text(since: pin.at, now: now, locale: locale),
+        let view = LocationKnownPinView(pin: pin, age: LocationKnownAge.text(since: pin.at, now: now),
                                         opacity: pin.opacity(now: now))
         Group {
             if let actions = menu?(pin) {

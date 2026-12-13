@@ -72,17 +72,28 @@ struct KernelStrengthBar: View {
 struct KernelCheckboxStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
-            HStack(alignment: .top, spacing: MeeshySpacing.md) {
+            Label(title: { configuration.label.multilineTextAlignment(.leading) }, icon: {
                 Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
                     .font(.title3)
                     .foregroundStyle(configuration.isOn ? MeeshyColors.indigo500 : .secondary)
-                configuration.label.multilineTextAlignment(.leading)
-            }
+                    .accessibilityHidden(true)
+            })
+            .labelStyle(KernelCheckboxLabelStyle())
             .frame(minHeight: MeeshyControlSize.tapTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+/// La case en tête de son texte, alignée sur sa première ligne.
+private struct KernelCheckboxLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .top, spacing: MeeshySpacing.md) {
+            configuration.icon
+            configuration.title
+        }
     }
 }
 

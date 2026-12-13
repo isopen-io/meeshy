@@ -92,6 +92,8 @@ final class PresenceManagerTests: XCTestCase {
     /// sans elle doit être NOMMÉ ici, avec sa raison : un nouvel avatar de pair
     /// sans présence rougit.
     private static let avatarsWithoutPresence: [String: String] = [
+        "LocationAsk/LocationAskSheet.swift": "la demande de position ne transporte pas la présence de qui la pose",
+        "LocationAsk/LocationKnownPins.swift": "une position connue est DATÉE : un point vivant mentirait sur une épingle ancienne",
         "Auth/LinkSignInConfirmationSheet.swift": "soi — l'avatar du compte connecté",
         "Auth/Signup/SignupView+Card.swift": "soi — l'avatar du compte connecté",
         "Onboarding/OnboardingProfileCard.swift": "soi — l'avatar du compte connecté",
