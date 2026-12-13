@@ -401,12 +401,7 @@ extension ConversationViewModel {
             fallbackEligible: fallbackEligible
                 ?? outgoing.socketFallbackEligible(intent: context.intent, hasPendingEffects: pendingEffects.carriesFlags),
             coordinator: sendCoordinator,
-            hooks: SendRecoveryHooks(
-                withdraw: { [weak self] in await self?.withdrawRefusedMessage(tempId: $0, restriction: $1) },
-                holdSlowMode: { [weak self] in await self?.holdForSlowMode(tempId: $0, slowMode: $1, error: $2) },
-                registerServerId: { [weak self] in self?.pendingServerIds[$0] = $1 },
-                adoptEndToEnd: { [ledger = collaborators.regimeLedger, id = conversationId] in ledger.learnEndToEnd(for: id) }
-            )
+            hooks: .of(self)
         )
     }
 

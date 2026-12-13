@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 
 /// **Ce que demande la recherche des médias de mes conversations** (#22448).
 /// Une puce de famille (Médias, Audios, Documents) passe sa famille à la
@@ -36,8 +37,6 @@ nonisolated enum ConversationSourceMeta {
 
     /// La date servie (ISO 8601, fractions de seconde ou non) ; `nil` si elle ne se lit pas.
     static func date(_ iso: String?) -> Date? {
-        guard let iso else { return nil }
-        return (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
-            ?? (try? Date(iso, strategy: Date.ISO8601FormatStyle()))
+        iso.flatMap(WireDate.date(from:))
     }
 }
