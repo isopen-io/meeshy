@@ -5,6 +5,7 @@ import Testing
 @testable import MeeshyUI
 
 @Suite("Les segments d'un afficheur du catalogue s'allument à l'heure de l'emplacement (#23630)")
+@MainActor
 struct StickerCatalogueInstantSegmentsTests {
 
     /// Quatre chiffres de sept segments ; le segment `r` du chiffre `d` est un carré posé en (10·d, r).
