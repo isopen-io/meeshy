@@ -75,6 +75,10 @@ type Monde = {
   /** L'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant` (#20900). */
   readonly admissionPanne?: boolean;
   readonly createur?: string;
+  /** #23654 — la conversation se clôt APRÈS le verdict : la relecture d'après écriture la voit close. */
+  readonly closeApresVerdict?: boolean;
+  /** #23654 — la relecture de la conversation d'après écriture lève. */
+  readonly conversationIllisible?: boolean;
 };
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
@@ -151,6 +155,12 @@ async function debannir(monde: Monde & { readonly communityId?: string | null; r
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       findMany: jest.fn<any>().mockResolvedValue([]),
+    },
+    conversation: {
+      findUnique: jest.fn<any>(async () => {
+        if (monde.conversationIllisible) throw new Error('mongo indisponible');
+        return { isActive: monde.closeApresVerdict !== true, deletedAt: null };
+      }),
     },
   };
   const verdict = await leverBannissementDeParticipant({
@@ -564,5 +574,85 @@ describe('#20890 — débannir et restaurer revérifient l’appartenance après
 
     expect(res.statusCode).toBe(200);
     expect(prisma.participant.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * #23654 — CHAQUE cause qui retient l'appartenance se DIT au modérateur. Le
+ * bannissement est levé dans tous les cas ; sans `membershipWithheld`, le
+ * modérateur lisait `membershipRestored: false` sans savoir s'il devait
+ * réessayer, demander à un administrateur de la communauté, ou renoncer.
+ */
+describe('#23654 — débannir dit pourquoi le salon n’est pas rendu', () => {
+  const retenue = (verdict: any) => (verdict.genre === 'ok' ? verdict.donnees : null);
+  const budget = (allowed: boolean) => jest.fn(async () => ({ verdict: { allowed, retryAfter: allowed ? 0 : 60 }, rendre: jest.fn(async () => undefined) }));
+
+  it.each([
+    ['le modérateur n’est que membre de la communauté privée', { lignes: [membre(ACTEUR), ancien(CIBLE)] }, 'COMMUNITY_INVITE_FORBIDDEN'],
+    ['la personne ne peut plus entrer (compte indisponible)', { lignes: [membre(ACTEUR, 'admin'), ancien(CIBLE)], vivants: [] }, 'COMMUNITY_PARTICIPANT_NOT_ADDABLE'],
+    ['l’adhésion à la communauté lève', { lignes: [membre(ACTEUR, 'moderator'), ancien(CIBLE)], admissionPanne: true }, 'COMMUNITY_ADMISSION_FAILED'],
+    ['la personne est retirée de la communauté pendant le geste', { lignes: [membre(ACTEUR), membre(CIBLE)], retiresApresVerdict: [CIBLE] }, 'COMMUNITY_MEMBERSHIP_WITHDRAWN'],
+    ['la relecture de l’appartenance lève', { lignes: [membre(ACTEUR), membre(CIBLE)], relecturePanne: true }, 'COMMUNITY_MEMBERSHIP_UNVERIFIABLE'],
+  ] as const)('%s : appartenance non rendue, la cause est dite', async (_cas, monde, code) => {
+    const { verdict } = await debannir(monde as Monde);
+
+    expect(retenue(verdict)).toEqual({
+      participantId: 'p-cible',
+      userId: CIBLE,
+      membershipRestored: false,
+      membershipWithheld: { code, message: expect.stringMatching(/^The ban is lifted/) },
+    });
+  });
+
+  it('le budget des ajouts est épuisé : la cause dit aussi dans combien de secondes réessayer', async () => {
+    const { verdict } = await debannir({ lignes: [membre(ACTEUR, 'moderator'), ancien(CIBLE)], communityBudget: budget(false) });
+
+    expect(retenue(verdict)).toEqual({
+      participantId: 'p-cible',
+      userId: CIBLE,
+      membershipRestored: false,
+      membershipWithheld: { code: 'COMMUNITY_ADDITION_BUDGET_EXCEEDED', message: expect.stringMatching(/^The ban is lifted/), retryAfter: 60 },
+    });
+  });
+
+  it('la conversation se clôt pendant le geste : la ligne rendue se referme à son état d’avant, ni rejointe ni retour annoncé, cause CONVERSATION_CLOSED', async () => {
+    const joinUserToConversationRoom = jest.fn<any>().mockResolvedValue(undefined);
+    const io = { to: jest.fn<any>(() => ({ emit: jest.fn<any>() })) };
+    const socketIO = { getManager: () => ({ getIO: () => io, joinUserToConversationRoom }) };
+    const { verdict, prisma } = await debannir({ communityId: null, lignes: [], closeApresVerdict: true, socketIO });
+
+    expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: 'p-cible' }, data: { bannedAt: null, isActive: true, leftAt: null } });
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-cible', isActive: true },
+      data: { isActive: false, leftAt: CIBLE_BANNIE.leftAt },
+    });
+    expect(prisma.participant.update.mock.invocationCallOrder[0]).toBeLessThan(prisma.conversation.findUnique.mock.invocationCallOrder[0]);
+    expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+    expect(joinUserToConversationRoom).not.toHaveBeenCalled();
+    expect(mockEmitMemberCount).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ membershipRestored: false }) }));
+    expect(retenue(verdict)).toEqual(expect.objectContaining({ membershipRestored: false, membershipWithheld: { code: 'CONVERSATION_CLOSED', message: expect.any(String) } }));
+  });
+
+  it('la relecture de la conversation lève : la ligne se referme (fail-closed), cause CONVERSATION_STATE_UNVERIFIABLE', async () => {
+    const { verdict, prisma } = await debannir({ communityId: null, lignes: [], conversationIllisible: true });
+
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p-cible', isActive: true } }));
+    expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+    expect(retenue(verdict)).toEqual(expect.objectContaining({ membershipRestored: false, membershipWithheld: expect.objectContaining({ code: 'CONVERSATION_STATE_UNVERIFIABLE' }) }));
+  });
+
+  it('un salon rendu ne dit aucune cause (contrôle)', async () => {
+    const { verdict, prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CIBLE)] });
+
+    expect(prisma.participant.updateMany).not.toHaveBeenCalled();
+    expect(retenue(verdict)).toEqual({ participantId: 'p-cible', userId: CIBLE, membershipRestored: true });
+  });
+
+  it('une cible bannie après être partie n’avait rien à rendre : aucune cause, aucune relecture (contrôle)', async () => {
+    const partieAvant = { ...CIBLE_BANNIE, leftAt: new Date('2026-10-01T10:00:00Z') };
+    const { verdict, prisma } = await debannir({ lignes: [membre(ACTEUR), ancien(CIBLE)], cible: partieAvant, closeApresVerdict: true });
+
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+    expect(retenue(verdict)).toEqual({ participantId: 'p-cible', userId: CIBLE, membershipRestored: false });
   });
 });

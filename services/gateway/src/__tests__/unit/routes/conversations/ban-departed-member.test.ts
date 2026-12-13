@@ -85,6 +85,8 @@ function makeDiscriminatingPrisma(rows: { caller: ParticipantRow | null; target:
 
   return {
     updates,
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn<any>(async (args: any) => {
         const where = args?.where ?? {};
