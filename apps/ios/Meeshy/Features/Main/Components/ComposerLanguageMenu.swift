@@ -21,13 +21,17 @@ struct ComposerLanguageMenu: View {
         } label: {
             ComposerLanguagePillLabel(flag: current.flag, code: current.code, showsFlag: false)
                 .adaptiveLiquidGlass(in: Capsule(), tint: glassTint)
-                .foregroundColor(tint)
                 .frame(minHeight: ComposerBarMetrics.controlSide)
+                .frame(minHeight: MeeshyControlSize.tapTarget)
                 .contentShape(Rectangle())
+                .foregroundColor(tint)
         }
         .accessibilityLabel(String(localized: "a11y.composer.language", defaultValue: "Langue du message", bundle: .main))
         .accessibilityValue(current.name)
         .accessibilityHint(String(localized: "a11y.composer.language.hint", defaultValue: "Choisir la langue d'envoi du message", bundle: .main))
+        // Sa cible de 44 pt déborde du champ sans le grandir, comme la porte des mentions :
+        // la capsule garde la cote de la barre (#23181).
+        .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
     }
 
     private func choice(_ lang: LanguageOption) -> some View {
