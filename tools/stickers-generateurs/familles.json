@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "familles": {
+    "fait-main": {
+      "generateur": "fait-main/build.mjs",
+      "statut": "sources"
+    },
+    "instants": {
+      "generateur": "nets/build.mjs",
+      "statut": "sources"
+    },
+    "monde-reel": {
+      "generateur": "nets/build2.mjs",
+      "statut": "sources"
+    },
+    "nouveau-trait": {
+      "generateur": "nouveau-trait/sheet2.mjs",
+      "statut": "sources"
+    },
+    "animes": {
+      "generateur": "animes/generateur/build3.mjs",
+      "statut": "sources"
+    },
+    "moqueurs": {
+      "generateur": "moqueurs/generateur/build-mq.mjs",
+      "statut": "sources"
+    },
+    "moqueurs-dessins": {
+      "generateur": "moqueurs-dessins/catalog.mjs",
+      "statut": "sources"
+    },
+    "v1": {
+      "generateur": null,
+      "statut": "gele",
+      "raison": "Archives des premiers tours (stage archive) : servies telles quelles, jamais régénérées."
+    },
+    "calendrier": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "meteo-fetes": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "lieux": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "monuments": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "duos": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "kawaii": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "droles": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "culture": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    },
+    "geek": {
+      "generateur": null,
+      "statut": "atelier-v6",
+      "issue": 23804
+    }
+  }
+}

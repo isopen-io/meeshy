@@ -31,7 +31,7 @@ extension StickerInstantData {
         case .lieu: .lieu
         case .distance: .distance
         case .meteo, .temperature: .meteo
-        case .pas, .batterie, .appareil: .niveau
+        case .pas, .batterie, .appareil, .tension: .niveau
         case .texte, .reference: .texte
         default: .texte
         }
@@ -53,6 +53,7 @@ extension StickerInstantData {
         case .pas: .date
         case .batterie: .appareil
         case .appareil: .batterie
+        case .tension: .date
         case .texte, .reference: .none
         default: .none
         }

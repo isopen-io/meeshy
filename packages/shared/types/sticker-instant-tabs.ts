@@ -22,7 +22,7 @@ export const STICKER_INSTANT_MAX_DATA = 3;
 /** Les champs de la bande, dans l'ordre où elle les présente : ce que l'auteur saisit ou que l'appareil lit. */
 export const STICKER_INSTANT_FIELDS = [
   'heure', 'date', 'duree', 'saison', 'meteo', 'temperature', 'lieu', 'distance', 'pas',
-  'batterie', 'appareil', 'texte', 'reference',
+  'batterie', 'appareil', 'tension', 'texte', 'reference',
 ] as const satisfies readonly StickerInstantData[];
 export type StickerInstantField = (typeof STICKER_INSTANT_FIELDS)[number];
 
@@ -39,7 +39,7 @@ const TAB_OF_FIELD: Readonly<Record<StickerInstantField, StickerInstantTab>> = {
   lieu: 'lieu',
   distance: 'distance',
   meteo: 'meteo', temperature: 'meteo',
-  pas: 'niveau', batterie: 'niveau', appareil: 'niveau',
+  pas: 'niveau', batterie: 'niveau', appareil: 'niveau', tension: 'niveau',
   texte: 'texte', reference: 'texte',
 };
 
@@ -55,6 +55,7 @@ const COMPANION_OF_FIELD: Readonly<Partial<Record<StickerInstantField, StickerIn
   meteo: 'temperature', temperature: 'meteo',
   lieu: 'date', distance: 'lieu', pas: 'date',
   batterie: 'appareil', appareil: 'batterie',
+  tension: 'date',
 };
 
 export const stickerInstantCompanionOf = (datum: StickerInstantData): StickerInstantField | undefined =>

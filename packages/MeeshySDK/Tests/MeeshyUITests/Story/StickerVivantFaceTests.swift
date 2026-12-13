@@ -156,6 +156,33 @@ struct StickerVivantFaceTests {
         #expect(shown(.texte) == "RDV")
     }
 
+    @Test("le tensiomètre lit chaque mesure saisie, dans l'ordre, en mmHg (#23816)")
+    func pressureReadsTypedSeries() {
+        let reading = { (high: Int, low: Int) in StickerVivantPressureReading(systolic: high, diastolic: low) }
+        #expect(StickerVivantPressure.readings("120/80 118/79, 122 / 81") == [reading(120, 80), reading(118, 79), reading(122, 81)])
+        #expect(StickerVivantPressure.readings("12/8") == [reading(120, 80)])
+        #expect(StickerVivantPressure.readings("120/80/72") == [reading(120, 80)])
+        #expect(StickerVivantPressure.readings("١٢٠/٨٠") == [reading(120, 80)])
+        #expect(StickerVivantPressure.readings("1/2 80/120 999/80 bien 3/4/5/6").isEmpty)
+        #expect(StickerVivantPressure.readings(nil).isEmpty)
+    }
+
+    @Test("le tensiomètre ne garde que les dernières mesures, et sa courbe tient sur une échelle commune")
+    func pressureKeepsTheLastReadings() {
+        let typed = (0..<9).map { "\(110 + $0)/80" }.joined(separator: " ")
+        let readings = StickerVivantPressure.readings(typed)
+        #expect(readings.count == StickerVivantPressure.maxReadings)
+        #expect(readings.last == StickerVivantPressureReading(systolic: 118, diastolic: 80))
+        #expect(StickerVivantPressure.curve([80, 120], low: 80, high: 120) == [CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)])
+        #expect(StickerVivantPressure.curve([120], low: 80, high: 120).isEmpty)
+    }
+
+    @Test("sans saisie, le tensiomètre n'invente aucune mesure : rien ne part en son nom (#23816)")
+    func pressureNeverSendsASample() {
+        #expect(StickerVivant.tension.shown(over: [:])[.tension] == nil)
+        #expect(StickerVivant.tension.shown(over: [.tension: "130/85"])[.tension] == "130/85")
+    }
+
     @Test("l'heure en direct bat à la minute ronde")
     func minuteStart() {
         #expect(StickerVivantTick.minuteStart(of: Self.instant) == Date(timeIntervalSince1970: 1_797_010_920))
