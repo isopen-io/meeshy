@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { catalogueFilms, meeFilms, type LegacyFilm } from './sources';
+import { catalogueFilms, meeFilms, type BlankFilms, type LegacyFilm } from './sources';
 
 const CATALOGUE = '/depot/catalogue';
 const MEE = '/depot/MeeStickers';
@@ -42,7 +42,7 @@ describe('les films hérités du catalogue, lus dans son index', () => {
   });
 
   test('un Instant qui écrit par zones (#23796) est tiré de son film SANS donnée, à l’image et à l’empreinte de son index ; les autres de leur film', () => {
-    const blank = { shelves: { animes: { bisou: ['aaaaaaaa', 4, '1111111111111111'] } }, ids: new Set(['animes.bisou']) };
+    const blank: BlankFilms = { shelves: { animes: { bisou: ['aaaaaaaa', 4, '1111111111111111'] } }, ids: new Set(['animes.bisou']) };
     const [bisou, arc] = catalogueFilms({ root: CATALOGUE, shelves, blank });
     expect(bisou).toEqual({ identity: 'cat.animes.bisou', lang: '*', path: `${CATALOGUE}/films-instants/animes/bisou.lottie`, loopFrom: 4, digest: '1111111111111111' });
     expect(arc?.path).toBe(`${CATALOGUE}/films/animes/duo-arc.lottie`);
