@@ -455,6 +455,33 @@ garde anti-cascade du web était cassée dans le dépôt.
 > `dev` lui-même.** Les quatre espèces précédentes s'effacent par une commande
 > dans le dépôt ; celle-ci ne s'efface pas — elle se CONSTATE, et le
 > discriminant est un numéro de version qui ne se lit nulle part dans le code.
+
+**Et la SIXIÈME espèce ne demande rien du dépôt : elle demande de NE PAS TOUT
+LANCER À LA FOIS** (mesuré le 2026-12-13, #23657). La suite ENTIÈRE de la
+passerelle (`npx jest -w 2`, sans filtre) sature la mémoire du conteneur de
+session — le noyau tue un processus, et deux suites tombent pour cette seule
+raison :
+
+| suite | dans la passe entière | lancée SEULE |
+|---|---|---|
+| `services/gateway/src/__tests__/tsc-never-loaded-tests-ratchet.test.ts` | ROUGE (109 s) | **VERT** |
+| `services/gateway/src/__tests__/unit/routes/admin/admin-monitoring.test.ts` | ROUGE (32 s) | **VERT** |
+
+Ce n'est pas un tirage : le cliquet #6160 lance `tsc` sur TOUS les fichiers de
+test (le plus gros processus de la suite), et sous pression sa sortie rapetisse
+— c'est alors son témoin de NON-VACUITÉ qui tombe, en disant « la commande voit
+bien un corpus substantiel ». Il fait son travail ; simplement, **ce message se
+lit comme « le dépôt a changé » alors qu'il dit « ma mesure n'a pas eu lieu »**.
+`admin-monitoring` est une suite de route lente, qui dépasse son délai.
+
+> **Le discriminant de cette espèce n'est ni une lecture ni une commande : c'est
+> une RELANCE ISOLÉE.** Une suite rouge dans la passe entière et verte seule est
+> de cette espèce. Le remède est de filtrer (`--testPathPatterns`), de baisser
+> `-w`, ou de lancer par tranches — ce que la CI fait déjà (trois tranches).
+
+Le compte ci-dessus **se remesure, il ne se cite pas** (leçon 261) : la même
+passe a rendu 3 491 suites vertes sur 3 500 et 49 953 témoins sur 49 975, les
+sept autres rouges étant les binaires absents du tableau ci-dessus.
 **ET « `dev` est-elle verte ? » SE LIT PAR UNE COMMANDE, jamais en remontant la
 liste des runs** (#21661) :
 
