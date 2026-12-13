@@ -176,6 +176,16 @@ Demandes du porteur du 2026-12-08. Elles valent pour les trois plateformes ; l'�
 | S3 | **Ce qui est posé sur une scène se redessine depuis son vecteur** : le lecteur peint un sticker du catalogue ou de Mee par la cascade de la bulle (gabarit, image jointe, emoji, glyphe), jamais 🖼️ (#22969). | C3 |
 | S4 | **La taille d'un objet posé n'a pas de plafond** et sa réduction s'arrête à 5 px de la scène 1080 × 1920 au plus petit côté rendu ; le fond garde son cadrage de 0,3 à 4. Une seule loi, `packages/shared/utils/scene-object-scale.ts`, et ses miroirs Swift et Kotlin (#22967, décision [`packages/shared/decisions/2026-12-08-la-taille-d-un-objet-pose-sur-une-scene-suit-une-loi-partagee-sans-plafond-22967.md`](../../packages/shared/decisions/2026-12-08-la-taille-d-un-objet-pose-sur-une-scene-suit-une-loi-partagee-sans-plafond-22967.md) ; rejeu des vecteurs par les miroirs : #23045). **Tout objet posé se zoome aussi à la lecture**, la story en pause (#23000). | C1, C3 |
 
+## Décisions du 2026-12-13 : le pavé et la garde en arrière-plan
+
+Demande du porteur du 2026-12-13 (#23671). Elle supplante, pour iOS, ce que les décisions 17 et 18 disaient du lanceur et de la feuille qui reste ouverte pendant la garde.
+
+| # | Décision | Écrans |
+|---|---|---|
+| T1 | **Le pavé remplit son DERNIER point avant de valider** : le sixième chiffre se voit (220 ms), puis le code part. Un code refusé vide les points ; un nouveau chiffre oublie le code tenu (`KernelPinEntry.held`, `KernelPinPadLook.lastDotBeat`). | N9, G6 |
+| T2 | **Pendant l'ouverture, les points ONDULENT** (vague de gauche à droite, retirée sous « Réduire les animations », VoiceOver lit « Vérification du code »), et le coffre ne s'ouvre qu'une fois Récents déchiffrés : le pavé passe la main à un coffre déjà rempli (`KernelVaultModel.unlock(…warmsRecents:)`, `takeWarmRecents`). | N9, K1 |
+| T3 | **« Ajouter au Kernel » n'a plus de bouton de chiffrement** : dès que le coffre est lisible, la feuille se ferme et la garde continue en arrière-plan (`KernelBackgroundKeep`), puis un toast VERT dit « Gardé dans … · Ouvrir ». Les clés vivent en mémoire le temps de la garde, et seulement pendant que l'app est devant : la garde finie, ou l'app passée en arrière-plan, le coffre se referme (clés effacées, session révoquée). Une garde interrompue le dit par un toast d'erreur, et son toucher rouvre la feuille avec les seuls éléments restants, mêmes identifiants de reprise. La file qui survit à la sortie de l'app reste l'écart suivi par #22949. | G6, G7 |
+
 ## Ce qui reste ouvert
 
 - **Onglet Contact** : la directive ne le nomme pas. Il est ajouté pour ne pas perdre la tuile Contact ; le porteur confirme sa place.

@@ -68,6 +68,12 @@ final class FeedbackToastManager: ObservableObject {
         present(FeedbackToast(message: message, type: .error, isTappable: true), tapAction: tapAction)
     }
 
+    /// Un échec qui se reprend : le toast porte son verbe (« Réessayer »).
+    func showError(_ toast: FeedbackToast, tapAction: @escaping () -> Void) {
+        HapticFeedback.error()
+        present(toast, tapAction: tapAction)
+    }
+
     /// Un AVERTISSEMENT bref — une limite atteinte n'est pas une erreur : la
     /// vibration d'avertissement, un toast d'information, l'annonce VoiceOver.
     func showNotice(_ message: String) {

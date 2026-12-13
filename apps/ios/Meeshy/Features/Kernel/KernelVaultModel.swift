@@ -84,6 +84,8 @@ final class KernelVaultModel: ObservableObject {
     /// La réponse de création s'est perdue et aucun écho de NOTRE origine n'est
     /// arrivé : le Kernel trouvé peut venir d'un autre appareil, le pavé le dit.
     @Published var creationUnconfirmed = false
+    /// Les Récents préchargés à l'ouverture (#23671), EN MÉMOIRE : l'accueil les prend une fois, la sortie les efface.
+    var warmRecents: [KernelEntry]?
 
     let service: any KernelServiceProviding
     let opaque: (any KernelOpaqueClient)?
@@ -251,7 +253,9 @@ final class KernelVaultModel: ObservableObject {
         case error(String)
     }
 
-    func unlock(code: String, category: KernelCategory? = nil) async -> UnlockOutcome {
+    /// `warmsRecents` (#23671) : le coffre ouvert précharge ses Récents AVANT de se dire ouvert — le pavé ondule
+    /// pendant ce temps, et l'accueil paraît rempli au lieu de les charger sous les yeux.
+    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         isWorking = true
         defer { isWorking = false }
@@ -270,8 +274,15 @@ final class KernelVaultModel: ObservableObject {
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
             guard let exportKey = Data(base64URLKernel: done.exportKey) else { return .error("") }
-            try open(grant: grant, exportKey: exportKey, category: category)
+            try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
+            if warmsRecents {
+                let recents = await recentEntries()
+                guard epoch == startedAt else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
+                warmRecents = recents
+            }
             await refresh()
+            // Une relecture en échec ne laisse pas au pavé un coffre que ses clés ont ouvert.
+            if masterKey != nil, case .locked = phase { phase = .open }
             return .opened
         } catch let error as KernelServiceError {
             return await outcome(of: error)
@@ -302,7 +313,7 @@ final class KernelVaultModel: ObservableObject {
         }
     }
 
-    private func open(grant: KernelSessionGrant, exportKey: Data, category: KernelCategory?) throws {
+    private func open(grant: KernelSessionGrant, exportKey: Data, category: KernelCategory?, announces: Bool = true) throws {
         if let category {
             guard let mk = masterKey, let wrapped = grant.categories?.first(where: { $0.category == category })?.wrappedKey else { return }
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: mk, categoryExportKey: exportKey, category: category.rawValue)
@@ -318,10 +329,12 @@ final class KernelVaultModel: ObservableObject {
             guard key.mode == .inherited, let wrapped = key.wrappedKey else { continue }
             keys[key.category] = try KernelCrypto.unwrapCategoryKey(wrapped, with: mk, category: key.category.rawValue)
         }
-        adopt(grant: grant, masterKey: mk, categoryKeys: keys)
+        adopt(grant: grant, masterKey: mk, categoryKeys: keys, announces: announces)
     }
 
-    private func adopt(grant: KernelSessionGrant, masterKey: SymmetricKey, categoryKeys: [KernelCategory: SymmetricKey]) {
+    /// `announces: false` garde la phase : l'appelant dit le coffre ouvert une fois son préchargement fait.
+    private func adopt(grant: KernelSessionGrant, masterKey: SymmetricKey, categoryKeys: [KernelCategory: SymmetricKey],
+                       announces: Bool = true) {
         self.masterKey = masterKey
         self.categoryKeys = categoryKeys
         self.sessionToken = grant.sessionToken
@@ -329,7 +342,7 @@ final class KernelVaultModel: ObservableObject {
         self.openedCategories = Set(categoryKeys.keys)
         createdWhileLeaving = false
         creationUnconfirmed = false
-        phase = .open
+        if announces { phase = .open }
     }
 
     // MARK: - Verrouillage
@@ -370,6 +383,7 @@ final class KernelVaultModel: ObservableObject {
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
+        warmRecents = nil
         categoryGrace.reset()
         graceExpiry?.cancel()
         graceExpiry = nil
@@ -418,6 +432,12 @@ final class KernelVaultModel: ObservableObject {
     }
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
+
+    /// Les Récents préchargés, une fois : un second appel ne rend rien.
+    func takeWarmRecents() -> [KernelEntry]? {
+        defer { warmRecents = nil }
+        return warmRecents
+    }
 
     func handle(_ error: Error) {
         guard !(error is KernelLeftDuringOperation) else { return }

@@ -210,13 +210,6 @@ extension KernelKeepCopy {
         lastError ?? interrupted
     }
 
-    /// Fermer la feuille pendant la garde l'arrête (G7, écart consigné : pas
-    /// de file d'arrière-plan) — elle ne s'arrête jamais en silence.
-    static func closedWhileKeeping(isKeeping: Bool, kept: Int, of total: Int) -> String? {
-        guard isKeeping else { return nil }
-        return failure(interrupted, kept: kept, of: total)
-    }
-
     static var filedByType: String {
         String(localized: "kernel.keep.filedByType", defaultValue: "Chaque média se range selon son type.")
     }
