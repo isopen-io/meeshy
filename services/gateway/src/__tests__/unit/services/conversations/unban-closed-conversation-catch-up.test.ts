@@ -196,7 +196,7 @@ describe('#23697 — la fermeture manquée d’une levée dans un fil clos se ra
     expect(await backlog.pending(10, LATER)).toHaveLength(1);
   });
 
-  it('un participant ANONYME (sans compte) se rattrape aussi, sans annonce à un compte qui n’existe pas', async () => {
+  it('un participant ANONYME (sans compte) se rattrape aussi, désigné par sa ligne, comme toute room d’invité', async () => {
     const db = database();
     db.state.writesFail = true;
     await withheldByConversationClosedAfterWrite(db.prisma, returned({ userId: null, leftAtBefore: null }));
@@ -206,7 +206,7 @@ describe('#23697 — la fermeture manquée d’une levée dans un fil clos se ra
 
     expect(replayed.closed).toBe(1);
     expect(db.state.row.isActive).toBe(false);
-    expect(endConversationMembership).not.toHaveBeenCalled();
+    expect(endConversationMembership).toHaveBeenCalledWith(expect.objectContaining({ conversationId: CONVERSATION, userId: PARTICIPANT }));
   });
 });
 

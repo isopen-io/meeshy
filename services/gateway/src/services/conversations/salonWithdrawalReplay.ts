@@ -4,7 +4,9 @@ import { endConversationMembership } from '../../socketio/endConversationMembers
 import { arrivalFingerprint } from './salonEntryConfirmation';
 import { loadSalonCommunity } from './communityMembershipSync';
 import type { SalonExitDeps } from './communitySalonExit';
+import { conversationIsClosed } from './unbanMembershipWithheld';
 import {
+  CONVERSATION_CLOSED_GUARD,
   salonWithdrawalBacklog,
   SALON_WITHDRAWAL_STARVING_PASSES,
   type PendingSalonWithdrawal,
@@ -47,6 +49,7 @@ type Verdict = 'closed' | 'kept' | 'dropped';
  * ni le créateur ni un membre ? `null` quand une lecture lève — rien n'est décidé.
  */
 async function stillRefused(prisma: ReplayPrisma, missed: PendingSalonWithdrawal): Promise<boolean | null> {
+  if (missed.guard === CONVERSATION_CLOSED_GUARD) return conversationStillClosed(prisma, missed);
   try {
     const salon = await prisma.conversation.findFirst({ where: { id: missed.conversationId }, select: { communityId: true } });
     if (!salon || salon.communityId !== missed.communityId) return false;
@@ -62,6 +65,28 @@ async function stillRefused(prisma: ReplayPrisma, missed: PendingSalonWithdrawal
     return null;
   }
 }
+
+/**
+ * #23697 — la garde d'une levée de bannissement dans un fil clos, RELUE : la
+ * conversation est-elle toujours close (ou obsolète, ou introuvable) ? Même loi
+ * que la levée (`conversationIsClosed`). Rouverte entre-temps, la ligne rendue
+ * a le droit d'être là. `null` quand la lecture lève — rien n'est décidé.
+ */
+async function conversationStillClosed(prisma: ReplayPrisma, missed: PendingSalonWithdrawal): Promise<boolean | null> {
+  try {
+    const conversation = await prisma.conversation.findFirst({
+      where: { id: missed.conversationId },
+      select: { isActive: true, deletedAt: true },
+    });
+    return conversationIsClosed(conversation);
+  } catch (error) {
+    logger.warn('conversation unreadable, missed closed-conversation withdrawal kept', { conversationId: missed.conversationId, error });
+    return null;
+  }
+}
+
+/** La room personnelle du partant : son compte, ou sa ligne quand il n'en a pas (invité de lien). */
+const personalRoomKey = (missed: PendingSalonWithdrawal): string => missed.userId ?? missed.participantId;
 
 type Closure = {
   /** Ce que la fermeture a écrit sur la ligne ; `leftAt` y est toujours une date. */
@@ -200,7 +225,7 @@ function announceToLeaver(deps: SalonWithdrawalReplayDeps, missed: PendingSalonW
   try {
     const io = deps.socketIOHandler?.getManager()?.getIO();
     if (!io) return;
-    emitServerEvent(io.to(ROOMS.user(missed.userId)), SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, {
+    emitServerEvent(io.to(ROOMS.user(personalRoomKey(missed))), SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, {
       conversationId: missed.conversationId,
       participantId: missed.participantId,
       userId: missed.userId,
@@ -253,7 +278,7 @@ async function replayOne(
 async function endMembership(deps: SalonWithdrawalReplayDeps, missed: PendingSalonWithdrawal): Promise<void> {
   try {
     const manager = deps.socketIOHandler?.getManager();
-    await endConversationMembership({ io: manager?.getIO(), manager, conversationId: missed.conversationId, userId: missed.userId });
+    await endConversationMembership({ io: manager?.getIO(), manager, conversationId: missed.conversationId, userId: personalRoomKey(missed) });
   } catch (error) {
     logger.warn('replayed salon withdrawal closed in base, live membership not ended', { conversationId: missed.conversationId, error });
   }
