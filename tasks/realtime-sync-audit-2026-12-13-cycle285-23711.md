@@ -24,7 +24,7 @@ Mesurés, deux d'entre eux coûtent **strictement plus** :
 |---|---|---|
 | `handleLiveLocationStop` | la rétractation, à la room (l'adaptateur la fait traverser) | l'entrée résiduelle. Les clients ont retiré l'épingle ; **le rattrapage la rallume** chez chaque arrivant |
 | `endSessionsForClosedConversation` | **rien** (sa boucle ne voit rien localement) | l'entrée **ET l'épingle**, sur une position réelle, jusqu'à 8 h, dans un fil que les clients ont retiré de leur cache |
-| `endSessionsForDepartedMember` | **rien** | idem, dans un groupe qui vient de l'exclure ; et son appareil garde le GPS allumé |
+| `endSessionsForDepartedMember` | **rien** | idem, dans un groupe qui vient de l'exclure |
 
 Autrement dit : **à deux nœuds, les quatrième et cinquième fins de vie de ce
 handler redeviennent inopérantes** — celles que son en-tête a écrites, avec leur
@@ -158,21 +158,129 @@ pour la même raison : un numéro paraît assez stable pour être anticipé.
 > ne signale qu'il a été deviné, et le dépôt a déjà payé un pointeur qui a
 > survécu à son sujet. Ouvrir l'issue, lire le numéro rendu, puis l'écrire.
 
+## Ce que l'audit adversarial a cassé — et il a cassé quatre affirmations sur sept
+
+Le `CLAUDE.md` exige un passage par `auditeur-adversarial` pour un changement de
+protocole. Il a confirmé le COMPORTEMENT sur sept points (on ne peut pas éteindre
+le partage d'un tiers, l'événement est inatteignable depuis un client,
+l'extraction est iso-comportement, le cliquet renommé est aussi fort) et **cassé
+quatre affirmations ÉCRITES**, dont deux portaient la justification d'un
+mécanisme. Les quatre sont vérifiées à la main avant correction.
+
+### 1. « Son appareil garde le GPS allumé » — vrai du défaut, FAUX comme valeur du lot
+
+**Aucun client ne coupe son GPS sur `location:live-stopped`** : Android route
+bien l'événement, mais son unique consommateur n'alimente que la carte des
+épingles et ne touche jamais `LiveLocationSharingController` ; iOS ne retire que
+l'entrée de `activeLiveLocations`. La rétractation retire l'épingle CHEZ LES
+PAIRS, et c'est tout ce qu'elle a jamais fait.
+
+La phrase ne vient pas de ce lot : elle est dans le doc-comment de
+`endSessionsForDepartedMember` depuis sa pose (« le seul point d'accroche par
+lequel son propre appareil apprend qu'il doit couper le GPS »). **Ce lot l'a
+reprise et amplifiée** — décision et corps de PR — au lieu de la confronter.
+
+> **Une note qui attribue à un mécanisme un effet qu'il n'a pas se PROPAGE, et
+> son coût n'est pas la phrase : c'est le lot suivant qui croira la dimension
+> produit livrée.** La forme de l'erreur est celle que ce dépôt nomme ailleurs
+> pour les lois — une affirmation héritée se vérifie comme les autres — mais ici
+> l'héritage se fait d'un doc-comment vers une décision, c'est-à-dire **vers un
+> document de rang supérieur**, où personne ne la relira comme une hypothèse.
+
+Les trois sites sont corrigés ; l'effet reste à livrer : **#23727**.
+
+### 2. « La suite ne rougit pas, elle PEND » — vrai AVANT la borne, faux après, et le lot citait les deux états à la fois
+
+La mesure du § 2 ci-dessous était juste au moment où elle a été faite, et le lot
+a **ajouté la borne de profondeur au harnais dans le même commit** — après quoi
+la mutation ne pend plus. Elle ne rougit pas non plus : mesuré, un relais posé
+dans `expireMember` met **170 ordres** sur le canal avec **11 témoins VERTS.**
+
+La cause est une couche qu'on ne voit pas en écrivant le harnais : la borne
+s'exprime par un `throw`, qui remonte dans `serverSideEmit`, donc dans le
+`try/catch` de `relayLiveLocationStop`, dont le `onError` de production est un
+`logger.debug`.
+
+> **Une garde de harnais qui s'exprime par un `throw` ne vaut que si personne
+> entre elle et le témoin ne l'attrape — et le code de production qu'on éprouve
+> est, par construction, entre les deux.** Le remède n'est pas un meilleur
+> message : c'est de RELEVER (`interServerLoopsSeen`) au lieu de lever, et de
+> faire lire le relevé par le témoin.
+
+Et le témoin ne couvrait qu'UNE des trois formes, les deux manquantes étant
+celles qui DIFFUSENT — donc celles où une boucle coûte en plus des rétractations
+répétées. Les trois sont désormais couvertes, et les trois mutations prouvées
+rouges.
+
+### 3. La justification de l'opacité des identifiants était INATTEIGNABLE
+
+Le lot écrivait deux raisons de ne pas borner sur l'ObjectId. La première — « le
+fil peut s'appeler `meeshy` » — est vraie de `normalizeConversationId` et fausse
+de ce canal : le salon global EXISTE en base avec `identifier: 'meeshy'`, donc il
+se RÉSOUT ; la chaîne brute ne survit qu'à une résolution vide ou jetée, et dans
+ces deux cas `_resolveParticipantId` interroge une colonne `@db.ObjectId`, ce qui
+fait jeter Prisma — aucun ordre ne part.
+
+> **Une raison INATTEIGNABLE coûte comme une raison FAUSSE** : elle envoie le
+> prochain lecteur protéger un cas qui n'existe pas, et elle MASQUE celle qui
+> porte vraiment la décision (ici : `userId` peut être un `Participant.id`). Le
+> dépôt chiffre déjà « une justification fausse coûte plus cher que l'absence de
+> justification » ; une justification vraie *d'autre chose* est la même dépense.
+
+Le même examen a trouvé que **la borne était 128 quand le verbe qui alimente le
+canal borne à 255** — une borne plus étroite en AVAL, qui aurait fait jeter en
+silence, chez le récepteur, un ordre que l'émetteur avait accepté. Alignée.
+
+### 4. « Neuf rouges » — treize, et le lot citait deux portées dans le même document
+
+La mutation de l'ObjectId rend **13 rouges sur les trois suites du lot** (44
+témoins). Les neuf annoncés avaient été mesurés sur DEUX suites (37 témoins)
+pendant que le reste du document citait quarante-deux témoins neufs.
+
+> C'est la leçon du dépôt sur les comptes, prise en flagrant délit dans le lot
+> qui la cite : **un compte est une affirmation, et sa PORTÉE en est une aussi.**
+> « J'ai mesuré 9 » et « il y en a 9 » sont deux phrases, et le document portait
+> les deux portées à deux pages d'écart.
+
+### Deux défauts de structure, corrigés, qu'aucun témoin n'atteignait
+
+- **le verrou n'était pas COMPOSITIONNEL** : `finally { applyingOrder = false }`
+  au lieu d'un save/restore. Inatteignable aujourd'hui (les trois effets sont
+  synchrones et aucun ne relaie), et le candidat qui l'atteindra est nommé par la
+  décision elle-même — #23722, dont l'ordre de coupure « dont chaque nœud dérive
+  l'effet » est précisément un effet qui voudra relayer ;
+- **le retrait du `WeakSet` ne protège aucun consommateur**, son unique lecteur
+  résolvant le fait une fois pour toutes dans son constructeur. Le doc-comment et
+  le titre du témoin annonçaient une protection que le lot ne fournit pas ; les
+  deux disent désormais ce qu'ils font. Ce qui tient réellement est l'ORDRE de
+  l'arrêt (`dispose()` du handler avant la fermeture de l'adaptateur), **et aucun
+  témoin ne le garde** — son inversion rendrait le lot silencieusement inerte.
+
+### Et une prémisse de sécurité qui n'était pas écrite
+
+Le canal est un **BUS DE COMMANDES non authentifié** : l'ordre n'est ni signé ni
+rejugé chez le récepteur. Avant ce lot, un Redis compromis permettait de FORGER
+des diffusions ; après, il permet aussi de MUTER l'état serveur. C'est le second
+exemplaire de cette surface (`TALKIE_JOIN_RELAY` l'a ouverte), et la prémisse qui
+la tient est #9232. Écrite dans le module, parce qu'une prémisse non écrite est
+ce que ce lot corrige par ailleurs.
+
 ## Gates
 
 - `npx tsc --noEmit` : 0.
 - Famille de la position + adaptateur Redis + talkie + les cliquets d'hygiène
   touchés : **114 suites / 1 345 témoins** verts.
-- **42 témoins neufs** : 11 inter-nœuds sur le handler (deux nœuds, sockets
+- **44 témoins neufs** : 13 inter-nœuds sur le handler (deux nœuds, sockets
   distantes sérialisées), 26 sur le canal, 5 sur **deux vraies instances
   Socket.IO et un `redis-server` RÉEL**.
-- **ROUGE PROUVÉ, sept mutations, et chacune rend un ensemble DIFFÉRENT** :
+- **ROUGE PROUVÉ, neuf mutations, et chacune rend un ensemble DIFFÉRENT** :
   l'arrêt ne relaie plus ⇒ 3 ; l'hôte rediffuse un arrêt explicite ⇒ 1 ; une
-  sortie se ferme en silence ⇒ 1 ; le verrou de ré-entrance retiré ⇒ 1, et
-  retiré AVEC le relais mal placé ⇒ 2, dont le harnais qui NOMME la boucle (sans
-  la borne du harnais : un PEND) ; le schéma resserré sur l'ObjectId ⇒ **9** ;
-  `dispose` qui ne retire plus son écoute ⇒ 1 ; la détection par la surface ⇒ 1.
-- Une huitième mutation est VERTE **par construction** : brancher l'écoute sur la
+  sortie se ferme en silence ⇒ 1 ; le verrou retiré ⇒ 1 ; le relais placé dans
+  l'effet, verrou retiré, sur CHACUNE des trois formes ⇒ 1 chacune (c'est la
+  correction du § 2 : deux de ces trois étaient VERTES avant que le harnais ne
+  RELÈVE ses boucles) ; le schéma resserré sur l'ObjectId ⇒ **13** ; `dispose`
+  qui ne retire plus son écoute ⇒ 1 ; la détection par la surface ⇒ 1.
+- Une mutation reste VERTE **par construction** : brancher l'écoute sur la
   méthode publique (qui relaie) est absorbé par le verrou. Écrit plutôt que
   découvert — § 2.
 - `LocationHandler.ts` : **999 lignes contre 996 avant le lot**, par deux

@@ -48,6 +48,31 @@ Corollaire pratique : quand le texte doit être écrit avant l'issue (un en-têt
 qu'on rédige en concevant), laisser un marqueur qui ne peut PAS passer pour un
 numéro — jamais un `#` suivi d'un nombre plausible.
 
+### Et c'est arrivé UNE SECONDE FOIS, dans la session qui écrivait cette leçon
+
+Deux heures plus tard, en corrigeant les affirmations que l'audit adversarial du
+même lot venait de casser, j'ai écrit `#23723` dans trois sites de code pour
+l'issue du GPS client **avant de l'ouvrir**. Elle a reçu le numéro **23727**.
+
+La leçon était écrite, indexée dans la carte, et committée. Elle n'a pas suffi,
+et c'est le fait le plus utile de cette fiche : **la pression qui produit
+l'erreur est structurelle** — la phrase a besoin du numéro pour être finie,
+l'issue a besoin de la phrase pour être écrite, et l'ordre naturel de rédaction
+est donc le mauvais. Connaître la règle ne change pas cet ordre ; seule une
+étape mécanique le change.
+
+> **Une règle qui dépend de ma vigilance au moment précis où la rédaction me
+> pousse dans l'autre sens n'est pas une garde, c'est un vœu.** Le dépôt le dit
+> déjà d'une autre façon — « une règle ne se propage pas depuis son énoncé : elle
+> vaut là où quelqu'un l'a récitée ». Ici l'auteur de l'énoncé est celui qui l'a
+> enfreint, trente minutes après.
+
+Ce qui aurait marché, et qui est désormais la consigne : **ouvrir l'issue AVANT
+d'écrire la phrase qui la cite**, même quand c'est la phrase qui fait découvrir
+qu'il faut une issue. Le coût est un aller-retour ; le coût de l'autre ordre est
+un pointeur faux dans du code, c'est-à-dire exactement ce que #23711 avait pour
+mandat de corriger ailleurs.
+
 ### Et la règle générale dont elle est un cas
 
 > **Écrire une règle ne l'applique pas au lot qui l'écrit.** La relire contre son

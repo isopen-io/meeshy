@@ -71,6 +71,21 @@ export function makeLiveLocationCluster() {
    */
   let interServerDepth = 0;
   const INTER_SERVER_MAX_DEPTH = 8;
+  /**
+   * Les boucles VUES, pour qu'un témoin les lise.
+   *
+   * La borne ci-dessous JETTE, ce qui arrête l'emballement — mais l'erreur
+   * remonte dans `interServer.serverSideEmit`, donc dans le `try/catch` de
+   * `relayLiveLocationStop`, dont le `onError` de production est un
+   * `logger.debug`. **Le harnais nommait donc la boucle à un journal, jamais à
+   * jest** : mesuré en mutant le lot, un relais posé dans `expireMember`
+   * mettait 170 ordres sur le canal avec 11 témoins VERTS.
+   *
+   * > Une garde de harnais qui s'exprime par un `throw` ne vaut que si personne
+   * > entre elle et le témoin ne l'attrape — et le code de production qu'on
+   * > éprouve est, par construction, entre les deux.
+   */
+  const interServerLoops: string[] = [];
 
   /** La réponse de l'adaptateur pour une socket d'un AUTRE nœud. */
   const serialized = (socket: ClusterLocationSocket) =>
@@ -99,7 +114,11 @@ export function makeLiveLocationCluster() {
       },
       serverSideEmit: (event: string, payload: unknown) => {
         if (interServerDepth >= INTER_SERVER_MAX_DEPTH) {
-          throw new Error(`le canal inter-nœuds BOUCLE sur « ${event} » : ${INTER_SERVER_MAX_DEPTH} ordres imbriqués — un ordre a engendré un ordre`);
+          const loop = `le canal inter-nœuds BOUCLE sur « ${event} » : ${INTER_SERVER_MAX_DEPTH} ordres imbriqués — un ordre a engendré un ordre`;
+          interServerLoops.push(loop);
+          // Le `throw` arrête l'emballement ; c'est `interServerLoops` que le
+          // témoin lit, parce que celui-ci sera attrapé en chemin.
+          throw new Error(loop);
         }
         // La charge TRAVERSE `JSON.stringify` (mesuré dans l'adaptateur), et
         // elle ne revient PAS à l'émetteur.
@@ -179,5 +198,8 @@ export function makeLiveLocationCluster() {
   const interServerListenerCount = (nodeId: string, event: string): number =>
     (interServerListeners.get(nodeId)?.get(event) ?? []).length;
 
-  return { addNode, open, close, sockets, interServerListenerCount };
+  /** Les boucles que le canal a vues — un témoin les assert à VIDE. */
+  const interServerLoopsSeen = (): readonly string[] => [...interServerLoops];
+
+  return { addNode, open, close, sockets, interServerListenerCount, interServerLoopsSeen };
 }

@@ -74,15 +74,29 @@
  * l'épingle, et il tombe en silence — un `return` sans callback ni erreur. La
  * position réelle du sortant restait affichée au groupe qui vient de l'exclure,
  * figée sur sa dernière valeur (les `live-update` d'après butent sur la même
- * garde), jusqu'à huit heures. Son appareil, lui, n'apprenait jamais rien : il
- * gardait le GPS allumé pour un partage que le serveur jette.
+ * garde), jusqu'à huit heures. Son appareil, lui, garde son GPS allumé pour un
+ * partage que le serveur jette — **et aucune rétractation n'y change rien**
+ * (#23727, voir plus bas).
  *
  * `endSessionsForDepartedMember` n'invente pas davantage : même avance du terme,
  * mais sur UNE entrée — le fil vit, et les partages des membres restants avec
  * lui. Elle est appelée par `socketio/endConversationMembership.ts`, le point de
  * convergence des quatre chemins de sortie, AVANT que les sockets du partant ne
- * quittent la room : c'est par cette room que passe le seul signal capable de
- * couper son GPS.
+ * quittent la room, parce que la diffusion vise cette room.
+ *
+ * **CETTE NOTE AFFIRMAIT QUE LA ROOM PORTE « LE SEUL SIGNAL CAPABLE DE COUPER
+ * SON GPS ». C'est FAUX, et mesuré sur les deux clients** (#23727) : Android
+ * route bien `location:live-stopped`, mais son unique consommateur n'alimente
+ * que la carte des épingles et ne touche jamais
+ * `LiveLocationSharingController`, qui ne s'arrête que sur un `stop()` manuel
+ * ou sur SA PROPRE échéance ; iOS ne fait que retirer l'entrée de
+ * `activeLiveLocations`. Ce que la diffusion retire est l'épingle CHEZ LES
+ * PAIRS — déjà la raison d'être de cette fin de vie, et c'est assez.
+ *
+ * > Une note qui attribue à un mécanisme un effet qu'il n'a pas se PROPAGE :
+ * > #23711 l'a reprise et amplifiée au lieu de la confronter, dans sa décision
+ * > comme dans son corps de PR. Le coût n'est pas la phrase, c'est le lot
+ * > suivant qui croira la dimension produit livrée.
  *
  * ─── LE BLOCAGE : un FILTRE D'ANNONCE, et rien d'autre (#16745) ────────────
  *

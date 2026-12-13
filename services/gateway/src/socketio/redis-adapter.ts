@@ -103,9 +103,18 @@ export function attachSocketIORedisAdapter(
   return {
     isConnected: () => connectedCount >= 2,
     async close() {
-      // Le fait se retire AVEC la connexion : un canal entre nœuds posé sur un
-      // adaptateur fermé n'atteindrait plus personne, et le dire encore
-      // ferait relayer dans le vide.
+      // Le fait se retire AVEC la connexion, par cohérence — **et ce retrait
+      // ne protège aucun consommateur d'aujourd'hui**, mesuré par l'audit
+      // adversarial de #23711 : son unique lecteur (`LocationHandler`) résout
+      // le fait UNE fois, dans son constructeur, et garde `io` à vie. Après un
+      // `close()` il relaierait donc encore ; ce qui l'en empêche est l'ORDRE
+      // de l'arrêt (`MeeshySocketIOManager.close()` fait `dispose()` du handler
+      // AVANT de fermer l'adaptateur), pas cette ligne.
+      //
+      // Elle reste parce qu'un lecteur qui résoudrait le fait à CHAQUE relais
+      // serait correct, et qu'un fait faux sur un adaptateur fermé serait alors
+      // un vrai défaut. Ce qu'elle ne fait pas est écrit ici plutôt que
+      // supposé.
       clusterAdapterServers.delete(io);
       pubClient.off('ready', onReady);
       subClient.off('ready', onReady);

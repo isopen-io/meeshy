@@ -257,17 +257,35 @@ describe('#23711 — l’arrêt reçu par un nœud atteint le registre de l’h�
     ]);
   });
 
-  it('un ordre ne BOUCLE pas : l’hôte l’applique, il ne le relaie pas', async () => {
+  /**
+   * UN ORDRE N'ENGENDRE PAS UN ORDRE — sur les TROIS formes.
+   *
+   * La première version de ce témoin ne couvrait que `stopped`, et c'est l'audit
+   * adversarial du lot qui l'a mesuré : un relais posé dans `expireMember`
+   * mettait **170 ordres** sur le canal avec **11 témoins verts**. Les deux
+   * formes qui manquaient sont celles qui DIFFUSENT, donc celles où une boucle
+   * coûte en plus des rétractations répétées.
+   *
+   * Et le témoin lit DEUX choses, parce qu'aucune ne subsume l'autre : le
+   * NOMBRE d'ordres sur le fil (une boucle en met beaucoup) et les boucles que
+   * le harnais a VUES (son `throw` est attrapé en chemin par le `try/catch` de
+   * `relayLiveLocationStop` — cf. le fixture).
+   */
+  it.each([
+    ['l’arrêt explicite', async (world: World) => stopFromSecondDeviceOnA(world), { kind: 'stopped', conversationId: CONV, userId: SHARER }],
+    ['la sortie d’un membre', async (world: World) => world.handlerA.endSessionsForDepartedMember(CONV, SHARER), { kind: 'expire-member', conversationId: CONV, userId: SHARER }],
+    ['la clôture du fil', async (world: World) => world.handlerA.endSessionsForClosedConversation(CONV), { kind: 'expire-conversation', conversationId: CONV }],
+  ])('un ordre ne BOUCLE pas — %s', async (_forme, declencher, attendu) => {
     const world = makeWorld();
     await shareHostedOnB(world);
     const vus: unknown[] = [];
     (world.nodeC.io as any).on(LIVE_LOCATION_STOP_RELAY, (payload: unknown) => vus.push(payload));
 
-    await stopFromSecondDeviceOnA(world);
+    await declencher(world);
 
-    // Un seul passage sur le fil. Le nœud B a bien reçu et appliqué l'ordre
-    // (le témoin précédent le mesure) : s'il le rediffusait, C en verrait deux.
-    expect(vus).toEqual([{ kind: 'stopped', conversationId: CONV, userId: SHARER }]);
+    // Un seul passage sur le fil : l'hôte APPLIQUE l'ordre, il ne le relaie pas.
+    expect(vus).toEqual([attendu]);
+    expect(world.cluster.interServerLoopsSeen()).toEqual([]);
   });
 
   it('un identifiant de fil qui n’est pas un ObjectId passe le canal — le salon GLOBAL', async () => {

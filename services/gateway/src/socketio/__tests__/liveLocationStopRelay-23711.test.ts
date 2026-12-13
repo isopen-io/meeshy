@@ -58,7 +58,7 @@ describe('#23711 — les trois formes de l’ordre', () => {
     ['le compte manque là où il est exigé', { kind: 'stopped', conversationId: 'c' }],
     ['un identifiant est vide', { kind: 'stopped', conversationId: 'c', userId: '' }],
     ['un identifiant n’est pas une chaîne', { kind: 'stopped', conversationId: 'c', userId: 42 }],
-    ['un identifiant déborde', { kind: 'stopped', conversationId: 'c', userId: 'u'.repeat(129) }],
+    ['un identifiant déborde', { kind: 'stopped', conversationId: 'c', userId: 'u'.repeat(256) }],
     ['la charge n’est pas un objet', 'stop'],
     ['la charge est nulle', null],
     ['un compte est servi là où le fil suffit', { kind: 'expire-conversation' }],

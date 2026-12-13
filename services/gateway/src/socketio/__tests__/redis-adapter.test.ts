@@ -144,7 +144,12 @@ describe('attachSocketIORedisAdapter', () => {
       expect(hasSocketIOClusterAdapter(io)).toBe(true);
     });
 
-    it('et il redevient FAUX à la fermeture : un canal sur un adaptateur fermé n’atteint personne', async () => {
+    // Le fait redevient faux, et c'est TOUT ce que ce témoin dit : il ne prouve
+    // PAS qu'un canal cesse d'atteindre quoi que ce soit, l'unique lecteur
+    // d'aujourd'hui résolvant le fait une fois pour toutes dans son
+    // constructeur (audit adversarial de #23711). Un témoin dont la limite
+    // n'est pas écrite se lit comme une garde complète.
+    it('et il redevient FAUX à la fermeture', async () => {
       const io = fakeIO();
       const handle = attachSocketIORedisAdapter(io as never, 'redis://127.0.0.1:6379');
       await handle?.close();

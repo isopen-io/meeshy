@@ -39,10 +39,15 @@ import { z } from 'zod';
  * AUCUN `location:live-stopped`. L'épingle reste plantée sur une position
  * réelle — dans un fil que les clients viennent de retirer de leur cache, ou
  * dans un groupe qui vient d'exclure le partageur — jusqu'au terme, c'est-à-
- * dire **jusqu'à huit heures**, et le partageur garde son GPS allumé pour un
- * partage que le serveur a jeté. C'est, mot pour mot, le coût que l'en-tête de
+ * dire **jusqu'à huit heures**. C'est, mot pour mot, le coût que l'en-tête de
  * `LocationHandler` chiffre pour ses quatrième et cinquième fins de vie : à
  * deux nœuds, elles redeviennent inopérantes.
+ *
+ * **Ce que ce lot NE fait pas, et que son premier jet s'attribuait** : couper
+ * le GPS du partageur. Mesuré sur les deux clients (#23727), aucun n'arrête son
+ * partage sur `location:live-stopped` — Android n'en alimente que sa carte
+ * d'épingles, iOS que sa liste. La rétractation retire l'épingle CHEZ LES
+ * PAIRS, et c'est tout ce qu'elle a jamais fait.
  *
  * ─── POURQUOI UN CANAL, ET NON UNE CLÉ PARTAGÉE ─────────────────────────────
  *
@@ -87,7 +92,29 @@ import { z } from 'zod';
  * Cet invariant est tenu PAR NŒUD, pas par la grappe : deux appareils d'un même
  * compte qui démarrent sur deux nœuds laissent deux entrées, et c'est le jumeau
  * de ce lot côté DÉPART. Il est mesuré et suivi (#23721), pas corrigé ici — et
- * l'ordre diffusé est précisément ce qui le répare du côté de l'arrêt.
+ * l'ordre diffusé est précisément ce qui le répare du côté de l'arrêt. Sous
+ * cette condition, les deux nœuds expirent et DIFFUSENT chacun : un pair reçoit
+ * alors `location:live-stopped` deux fois. Sans dégât mesuré côté client (les
+ * trois replis sont inertes sur un `userId` absent), mais « annoncer deux fois
+ * la même fin » est ce que la forme `stopped` existe pour éviter, et c'est
+ * nommé dans le suivi.
+ *
+ * ─── CE QUE LE CANAL EST, DIT SANS EUPHÉMISME ───────────────────────────────
+ *
+ * **Un BUS DE COMMANDES non authentifié.** L'ordre n'est ni signé ni rejugé
+ * chez le récepteur : il est autoritaire par construction, et c'est assumé —
+ * l'autorisation a été faite par le nœud qui a reçu le verbe, et la rejouer
+ * ailleurs exigerait de relire une participation que l'hôte n'a pas forcément.
+ *
+ * La frontière de confiance est donc, en entier : **seul un processus
+ * passerelle peut `PUBLISH` sur le canal de requêtes de l'adaptateur.** Avant
+ * ce lot, un Redis compromis permettait de FORGER des diffusions ; après, il
+ * permet aussi de MUTER l'état du serveur — éteindre n'importe quel partage de
+ * n'importe quel compte, sur tous les nœuds. C'est le second exemplaire de
+ * cette surface, pas le premier (`TALKIE_JOIN_RELAY` l'a ouverte), et la
+ * prémisse qui la tient est #9232 : ni base, ni Redis, ni réseau partagés entre
+ * environnements. **Écrite ici parce qu'une prémisse non écrite est exactement
+ * ce que ce lot corrige par ailleurs.**
  */
 
 /** L'événement ENTRE instances. Jamais émis par un client : aucun `socket.on` ne l'écoute. */
@@ -111,21 +138,37 @@ export type LiveLocationStopOrder =
 
 /**
  * Les deux identifiants sont des chaînes OPAQUES et bornées, jamais un
- * `^[0-9a-fA-F]{24}$` comme chez son précédent du talkie, et les deux raisons
- * sont mesurées dans le dépôt :
+ * `^[0-9a-fA-F]{24}$` comme chez son précédent du talkie. **La raison est le
+ * `userId`, et elle seule** : c'est `SocketUser.id`, donc un `User.id` OU le
+ * `Participant.id` d'un invité de lien — deux espaces de noms qu'aucun des
+ * trois producteurs ne distingue (`row.userId ?? row.id`). `sessionKey` les
+ * traite déjà comme opaques, en PRÉFIXANT par la longueur, « aucun caractère ne
+ * pouvant être déclaré absent des deux ».
  *
- * - `normalizeConversationId` rend l'identifiant TEL QUEL quand la résolution
- *   ne trouve rien ou qu'elle jette (`MeeshySocketIOManager`), donc le fil peut
- *   s'appeler `meeshy` ;
- * - `userId` est `SocketUser.id` — un `User.id`, ou le `Participant.id` d'un
- *   invité de lien.
+ * **Et la seconde raison que ce module a d'abord écrite était INATTEIGNABLE**,
+ * mesurée par l'audit adversarial du lot : « le fil peut s'appeler `meeshy`,
+ * `normalizeConversationId` rendant l'identifiant tel quel » est vrai de cette
+ * fonction et faux de ce canal. Le salon global EXISTE en base avec
+ * `identifier: 'meeshy'`, donc il se RÉSOUT en ObjectId ; la chaîne brute ne
+ * survit qu'à une résolution vide ou jetée, et dans ces deux cas
+ * `_resolveParticipantId` interroge `Participant.conversationId`, colonne
+ * `@db.ObjectId`, ce qui fait JETER Prisma — le `catch` du verbe rend alors la
+ * main sans relayer. Aucune entrée du registre ne peut donc être clavetée par
+ * un `conversationId` non-ObjectId. Le choix reste le bon par prudence ; sa
+ * justification, non.
  *
- * `sessionKey` les traite déjà comme opaques (il PRÉFIXE par la longueur, « et
- * aucun caractère ne peut être déclaré absent des deux »). Un ordre resserré sur
- * l'ObjectId laisserait donc sans recours exactement les partages du salon
- * global, et il le ferait en silence.
+ * > **Une raison INATTEIGNABLE coûte plus cher qu'une raison absente** : elle
+ * > envoie le prochain lecteur protéger un cas qui n'existe pas, et elle masque
+ * > celle qui porte vraiment la décision. Le dépôt le chiffre déjà d'une
+ * > justification fausse ; une justification vraie *d'autre chose* est la même
+ * > dépense.
+ *
+ * **La borne est 255 et non 128, alignée sur le VERBE qui alimente le canal** —
+ * `SocketLocationLiveStopSchema.conversationId` est `.max(255)`. Une borne plus
+ * étroite en aval n'aurait pas protégé : elle aurait fait JETER en silence, chez
+ * le récepteur, un ordre que l'émetteur avait accepté.
  */
-const identifier = z.string().min(1).max(128);
+const identifier = z.string().min(1).max(255);
 const stopOrderSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), conversationId: identifier, userId: identifier }),
   z.object({ kind: z.literal('expire-member'), conversationId: identifier, userId: identifier }),
@@ -236,13 +279,20 @@ export function applyLiveLocationStopOrder(target: LiveLocationStopTarget, paylo
   const parsed = stopOrderSchema.safeParse(payload);
   if (!parsed.success) return;
   const order = parsed.data;
+  // SAVE/RESTORE et non `= false` : sous imbrication, un `finally` INTERNE qui
+  // remet `false` libérerait le verrou pendant que l'application EXTERNE court
+  // encore. Inatteignable aujourd'hui (les trois effets sont synchrones et
+  // aucun ne relaie), et le candidat qui l'atteindra est NOMMÉ — #23722, dont
+  // l'ordre de coupure « dont chaque nœud dérive l'effet » est précisément un
+  // effet qui voudra relayer.
+  const wasApplying = applyingOrder;
   applyingOrder = true;
   try {
     if (order.kind === 'stopped') return target.closeSilently(order.conversationId, order.userId);
     if (order.kind === 'expire-member') return target.expireMember(order.conversationId, order.userId);
     return target.expireConversation(order.conversationId);
   } finally {
-    applyingOrder = false;
+    applyingOrder = wasApplying;
   }
 }
 

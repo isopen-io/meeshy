@@ -17,7 +17,7 @@ de la forme du correctif :
 |---|---|---|
 | `handleLiveLocationStop` d'un SECOND appareil | `location:live-stopped` à la room, que l'adaptateur fait traverser | l'entrée RÉSIDUELLE et sa minuterie. Les clients ont retiré l'épingle ; le rattrapage la **rallume** chez chaque arrivant, et depuis #23600 chez ceux de TOUS les nœuds |
 | `endSessionsForClosedConversation` | **rien** : sa boucle ne voit aucune session locale | l'entrée **et** l'épingle, sur une position réelle, jusqu'au terme — dans un fil que les clients ont retiré de leur cache sur `conversation:closed`, donc sans recours |
-| `endSessionsForDepartedMember` | **rien**, pour la même raison | idem, dans un groupe qui vient d'exclure le partageur ; et son appareil garde le GPS allumé pour un partage que le serveur a jeté |
+| `endSessionsForDepartedMember` | **rien**, pour la même raison | idem, dans un groupe qui vient d'exclure le partageur |
 
 Le premier est l'OMISSION dont #23600 a élargi le rayon, et c'est le seul que le
 titre de #23711 nomme. **Les deux autres sont pires, et ils n'étaient pas
@@ -123,9 +123,33 @@ renvoyer la balle à deux nœuds **sans borne**. Le non-écho ci-dessus ne prot�
 pas de cela : il empêche un nœud de se servir lui-même, pas deux nœuds de
 s'alimenter l'un l'autre.
 
-Mesuré en mutant ce lot : la suite inter-nœuds **ne rougit pas, elle PEND**, et
-jest ne peut pas l'interrompre puisque la boucle est synchrone. D'où un verrou de
-ré-entrance dans le module (`applyingOrder`), dont **la précondition est écrite** :
+Mesuré en mutant ce lot, en DEUX temps, et le second corrige le premier :
+
+- sans borne de harnais, la suite inter-nœuds **ne rougit pas, elle PEND** — la
+  boucle est synchrone, jest ne peut pas l'interrompre, et un CI rend « le job a
+  expiré » ;
+- **avec la borne, elle ne rougissait toujours pas pour deux des trois formes**
+  (mesuré par l'audit adversarial : un relais posé dans `expireMember` mettait
+  170 ordres sur le canal avec 11 témoins VERTS). La borne du harnais s'exprime
+  par un `throw`, qui remonte dans `serverSideEmit`, donc dans le `try/catch` de
+  `relayLiveLocationStop`, dont le `onError` de production est un
+  `logger.debug` : **le harnais nommait la boucle à un journal, jamais à jest.**
+
+  > Une garde de harnais qui s'exprime par un `throw` ne vaut que si personne
+  > entre elle et le témoin ne l'attrape — et le code de production qu'on
+  > éprouve est, par construction, entre les deux.
+
+  Le harnais RELÈVE donc ses boucles (`interServerLoopsSeen`), et le témoin lit
+  deux choses dont aucune ne subsume l'autre : le NOMBRE d'ordres sur le fil et
+  les boucles vues. Les trois formes sont couvertes, et les trois mutations sont
+  prouvées rouges.
+
+D'où un verrou de ré-entrance dans le module (`applyingOrder`), **en SAVE/RESTORE
+et non en remise à `false`** — sous imbrication, un `finally` interne libérerait
+le verrou pendant que l'application externe court encore, et le candidat qui
+l'atteindra est nommé par cette décision même (#23722, dont l'ordre de coupure
+« dont chaque nœud dérive l'effet » est précisément un effet qui voudra
+relayer). Sa **précondition est écrite** :
 les trois effets sont SYNCHRONES (retrait d'une entrée, avance du terme,
 diffusion — aucun `await`). Le jour où l'un devient asynchrone, le verrou
 cesserait de couvrir sa queue d'exécution **et** supprimerait en silence un
@@ -146,9 +170,49 @@ FAUX, et en silence :
 - `userId` est `SocketUser.id` : un `User.id`, ou le `Participant.id` d'un invité
   de lien.
 
-`sessionKey` les traite déjà comme opaques (il PRÉFIXE par la longueur). Un ordre
-resserré sur l'ObjectId laisserait sans recours exactement les partages du salon
-global. Deux témoins le figent, et la mutation inverse rend **neuf** rouges.
+`sessionKey` les traite déjà comme opaques (il PRÉFIXE par la longueur).
+
+**La première de ces deux raisons est INATTEIGNABLE, et l'audit adversarial l'a
+mesurée** : le salon global EXISTE en base avec `identifier: 'meeshy'`, donc
+`normalizeConversationId` le RÉSOUT en ObjectId ; la chaîne brute ne survit qu'à
+une résolution vide ou jetée, et dans ces deux cas `_resolveParticipantId`
+interroge `Participant.conversationId`, colonne `@db.ObjectId`, ce qui fait jeter
+Prisma — le `catch` du verbe rend la main sans relayer. **Aucune entrée du
+registre ne peut être clavetée par un `conversationId` non-ObjectId.** Le choix
+reste le bon par prudence, et sa raison est le `userId` — et lui seul.
+
+> **Une raison INATTEIGNABLE coûte comme une raison FAUSSE** : elle envoie le
+> prochain lecteur protéger un cas qui n'existe pas, et elle masque celle qui
+> porte vraiment la décision.
+
+**Et la borne est 255, alignée sur le VERBE qui alimente le canal**
+(`SocketLocationLiveStopSchema.conversationId` est `.max(255)`) — le premier jet
+posait 128, c'est-à-dire une borne plus étroite en aval, qui aurait fait jeter en
+silence chez le récepteur un ordre que l'émetteur avait accepté.
+
+Deux témoins figent l'opacité, et la mutation inverse rend **treize** rouges sur
+les trois suites du lot (44 témoins). Le premier jet annonçait neuf, mesurés sur
+DEUX suites pendant que le reste du document en citait quarante-deux : un compte
+est une affirmation, et sa PORTÉE en est une aussi.
+
+### Ce que ce lot NE fait pas, et que son premier jet s'attribuait
+
+**Il ne coupe pas le GPS du partageur.** La décision écrivait, pour la sortie
+d'un membre, « son appareil garde le GPS allumé pour un partage que le serveur a
+jeté » — vrai du défaut, et présenté comme un coût que ce lot retire. **Mesuré
+sur les deux clients (#23727), aucun n'arrête son partage sur
+`location:live-stopped`** : Android n'en alimente que sa carte d'épingles, iOS
+que sa liste. La rétractation retire l'épingle CHEZ LES PAIRS, et c'est tout ce
+qu'elle a jamais fait.
+
+La phrase venait du doc-comment de `endSessionsForDepartedMember` (« le seul
+point d'accroche par lequel son propre appareil apprend qu'il doit couper le
+GPS »), que ce lot a REPRISE et amplifiée au lieu de la confronter. Les trois
+sites sont corrigés ; l'effet reste à livrer, et c'est #23727.
+
+> Une note qui attribue à un mécanisme un effet qu'il n'a pas se PROPAGE, et son
+> coût n'est pas la phrase : c'est le lot suivant qui croira la dimension produit
+> livrée.
 
 ### Ce qui reste par nœud, nommé
 
@@ -157,6 +221,7 @@ global. Deux témoins le figent, et la mutation inverse rend **neuf** rouges.
   démarrent sur deux nœuds laissent deux entrées, le rattrapage en rejoue deux
   pour le même `userId`, et c'est `fetchSockets()` qui décide laquelle gagne. Le
   canal de ce lot est ce qu'un démarrage doit emprunter.
+- **#23727** — la rétractation ne coupe AUCUN GPS, sur aucun client.
 - **#23722** — la coupure par BLOCAGE. Ce que `cutPair` écrit est un FILTRE
   (`blockRelated`), pas une fin de vie, et ce filtre **ne voyage pas** par
   décision de #23600. Un ordre de coupure est une quatrième forme, qui nomme une
