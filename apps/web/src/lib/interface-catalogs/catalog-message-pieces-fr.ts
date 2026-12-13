@@ -41,6 +41,7 @@ const fr = {
   'message.edit.submit': 'Enregistrer la modification',
   'message.edit.done': 'Message modifié',
   'message.edit.failed': 'Le message n’a pas pu être modifié',
+  'message.edit.mentions-unresolved': 'Message modifié, mais les mentions n’ont pas pu être établies',
   'message.delete.action': 'Supprimer',
   'message.delete.title': 'Supprimer ce message ?',
   'message.delete.titleMany': 'Supprimer {count} messages ?',

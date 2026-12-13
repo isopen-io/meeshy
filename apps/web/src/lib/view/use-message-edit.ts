@@ -35,11 +35,24 @@ export type MessageEditState = {
 
 type Transport = { readonly request: <T>(request: HttpRequest) => Promise<ApiResult<T>> };
 
+/**
+ * CE QUE L'AUTEUR APPREND DE SON ÉDITION. Quatre issues, quatre phrases — et la
+ * troisième est celle que #23781 a ajoutée : l'édition a RÉUSSI, et pourtant il
+ * faut parler, parce que le serveur n'a pas pu établir les mentions du nouveau
+ * texte et que rien d'autre ne le dirait (le surlignage ABSENT n'est pas un
+ * message, et la réponse est mise en cache).
+ */
+const PIECE_OF_OUTCOME = {
+  ok: 'message.edit.done',
+  'ok-mentions-unresolved': 'message.edit.mentions-unresolved',
+  refused: 'message.edit.failed',
+} as const;
+
 const noticeOf = (outcome: Exclude<MessageEditOutcome, 'unchanged'>): string | null => {
   const language = currentInterfaceLanguage();
   if (outcome === 'offline') return translate(language, 'media.viewer.offline');
   if (!isMessagePiecesCatalogLoaded(language)) return null;
-  return translateMessagePieces(language, outcome === 'ok' ? 'message.edit.done' : 'message.edit.failed');
+  return translateMessagePieces(language, PIECE_OF_OUTCOME[outcome]);
 };
 
 export function useMessageEdit(params: {

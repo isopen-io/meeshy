@@ -200,3 +200,68 @@ describe('performMessageEdit — ce qui ne change rien ne part pas', () => {
     expect(rowOf(queryClient, 'm-1')?.content).toBe('bonjour à tous');
   });
 });
+
+/**
+ * #23781 — **L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES.**
+ *
+ * #23587 a fermé le côté serveur : une résolution en échec n'établit plus rien
+ * et n'efface plus le surlignage. Mais l'abstention est SILENCIEUSE, et le seul
+ * signal serait une ABSENCE de surlignage — qui n'est pas un message, et que le
+ * cache de la réponse fige.
+ *
+ * L'issue reste un SUCCÈS : l'édition a bien eu lieu. Ce qui change est ce que
+ * l'auteur en apprend.
+ *
+ * **Le `=== true` est la propriété gardée ici, et elle se mesure sur les formes
+ * qui ne sont PAS ce `true`.** Un témoin posé sur le seul cas `true` ne pourrait
+ * pas distinguer « le marqueur est lu quand il faut » de « n'importe quelle
+ * valeur sous ce nom le déclenche » — et l'absence de clé est le cas NOMINAL de
+ * tout serveur d'avant ce lot.
+ */
+describe('performMessageEdit — « je n’ai pas pu établir les mentions » (#23781)', () => {
+  const editedWith = (extra: Record<string, unknown>): ApiResult<unknown> => ({
+    ok: true,
+    data: { id: 'm-1', conversationId: 'c-a', content: 'bonjour à toutes et tous', ...extra },
+  });
+
+  const editWith = async (answer: ApiResult<unknown>) =>
+    performMessageEdit({
+      queryClient: threadWith(),
+      conversationId: 'c-a',
+      message: MINE,
+      content: 'bonjour à toutes et tous',
+      transport: transportAnswering(async () => answer, []),
+    });
+
+  test('l’accusé porte `mentionsUnresolved: true` — l’issue le dit, et reste un succès', async () => {
+    expect(await editWith(editedWith({ mentionsUnresolved: true }))).toBe('ok-mentions-unresolved');
+  });
+
+  test('un accusé MUET est l’issue nominale de tout serveur d’avant ce lot', async () => {
+    expect(await editWith(editedWith({}))).toBe('ok');
+  });
+
+  test('seul le `true` LITTÉRAL parle — aucune autre forme ne fait annoncer l’échec', async () => {
+    for (const value of [false, 'true', 'false', 1, 0, null, undefined, {}, []]) {
+      expect(await editWith(editedWith({ mentionsUnresolved: value }))).toBe('ok');
+    }
+  });
+
+  test('une charge qui n’est pas un objet ne fait rien annoncer', async () => {
+    expect(await editWith({ ok: true, data: null })).toBe('ok');
+    expect(await editWith({ ok: true, data: 'mentionsUnresolved' })).toBe('ok');
+  });
+
+  test('le marqueur ne touche PAS la rangée : le surlignage qu’elle avait se garde', async () => {
+    const queryClient = threadWith();
+    await performMessageEdit({
+      queryClient,
+      conversationId: 'c-a',
+      message: MINE,
+      content: 'bonjour à toutes et tous',
+      transport: transportAnswering(async () => editedWith({ mentionsUnresolved: true }), []),
+    });
+    expect(rowOf(queryClient, 'm-1')?.content).toBe('bonjour à toutes et tous');
+    expect(Object.prototype.hasOwnProperty.call(rowOf(queryClient, 'm-1') ?? {}, 'mentionsUnresolved')).toBe(false);
+  });
+});

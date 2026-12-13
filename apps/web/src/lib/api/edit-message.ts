@@ -30,7 +30,7 @@ import type { Message } from './types';
  *
  * Un texte vide ou inchangé ne part pas.
  */
-export type MessageEditOutcome = 'ok' | 'unchanged' | 'offline' | 'refused';
+export type MessageEditOutcome = 'ok' | 'ok-mentions-unresolved' | 'unchanged' | 'offline' | 'refused';
 
 type EditedFields = Pick<Message, 'content' | 'isEdited' | 'translations'> & Partial<Pick<Message, 'validatedMentions'>>;
 
@@ -54,6 +54,26 @@ const quotesOf = (queryClient: QueryClient, conversationId: string, messageId: s
       .flatMap((page) => page.messages)
       .flatMap((m) => (m.replyTo !== undefined && m.replyTo !== null && m.replyTo.id === messageId ? [[m.id, m.replyTo] as const] : [])),
   );
+
+/**
+ * « JE N'AI PAS PU ÉTABLIR LES MENTIONS » (#23781) — le seul état de l'accusé
+ * qui PARLE, lu sur la charge servie par `PUT messages.byMessageId`.
+ *
+ * Le serveur a trois choses à dire et il les dit par DEUX champs
+ * (`services/gateway/src/services/messaging/mentionsResolutionField.ts`) :
+ * `validatedMentions` fait foi — y compris vide, qui ordonne l'effacement — et
+ * `mentionsUnresolved: true` dit que rien n'a pu être calculé, donc que le
+ * surlignage qu'on a se garde et que l'AUTEUR doit l'apprendre.
+ *
+ * **L'exigence de `=== true` n'est pas une coquetterie de type.** Un serveur
+ * d'AVANT #23781 n'émet aucune clé, et l'absence veut dire « muet », jamais
+ * « non établi » : une lecture truthy ferait annoncer l'échec à tout accusé
+ * portant par hasard une valeur non vide sous ce nom, et une lecture `!== false`
+ * le ferait annoncer à tous. La seule forme que le contrat déclare est le `true`
+ * littéral ; tout le reste se tait.
+ */
+const saysMentionsUnresolved = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && (data as Record<string, unknown>).mentionsUnresolved === true;
 
 const isServedEdit = (data: unknown): data is { readonly id: string; readonly conversationId: string; readonly content: string } => {
   if (typeof data !== 'object' || data === null) return false;
@@ -82,7 +102,11 @@ export async function performMessageEdit(params: {
   const result = await transport.request<unknown>({ method: 'PUT', path: messagesEndpoints.byMessageId(message.id), body: { content } });
   if (result.ok) {
     if (isServedEdit(result.data) && result.data.id === message.id) applyMessageEdited(queryClient, { ...result.data, conversationId });
-    return 'ok';
+    /* L'édition a bien eu lieu : l'issue reste un SUCCÈS, et ce qu'elle porte en
+       plus est ce que l'auteur ignorerait autrement — son `@Alice` n'a atteint
+       personne. La rangée garde le surlignage qu'elle avait : le serveur n'a
+       rien effacé, il a dit qu'il ne savait pas. */
+    return saysMentionsUnresolved(result.data) ? 'ok-mentions-unresolved' : 'ok';
   }
 
   patchThreadMessages(queryClient, conversationId, (messages) =>

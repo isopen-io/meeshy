@@ -37,6 +37,7 @@ const es = {
   'message.edit.submit': 'Guardar la edición',
   'message.edit.done': 'Mensaje editado',
   'message.edit.failed': 'No se pudo editar el mensaje',
+  'message.edit.mentions-unresolved': 'Mensaje editado, pero no se pudieron resolver las menciones',
   'message.delete.action': 'Eliminar',
   'message.delete.title': '¿Eliminar este mensaje?',
   'message.delete.titleMany': '¿Eliminar {count} mensajes?',
