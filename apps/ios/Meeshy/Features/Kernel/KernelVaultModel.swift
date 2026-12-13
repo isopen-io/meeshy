@@ -339,6 +339,8 @@ final class KernelVaultModel: ObservableObject {
     /// `announces: false` garde la phase : l'appelant dit le coffre ouvert une fois son préchargement fait.
     private func adopt(grant: KernelSessionGrant, masterKey: SymmetricKey, categoryKeys: [KernelCategory: SymmetricKey],
                        announces: Bool = true) {
+        // Une session encore tenue (une garde réduite à ses dossiers) ne reste jamais orpheline côté serveur.
+        if let previous = sessionToken, previous != grant.sessionToken { _ = revoke(previous) }
         self.masterKey = masterKey
         self.categoryKeys = categoryKeys
         self.sessionToken = grant.sessionToken

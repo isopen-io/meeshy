@@ -114,7 +114,13 @@ final class KernelBackgroundKeep {
     /// La déconnexion attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
     func endBeforeSignOut() async {
         let revocations = Array(runs.keys).compactMap { stopSilently($0) }
-        for revocation in revocations { await revocation.value }
+        // Le délai de `SessionEndingHooks` annule ce crochet : l'annulation coupe aussi les révocations en vol,
+        // sans quoi un réseau bloqué retiendrait la sortie jusqu'au délai de la requête.
+        await withTaskCancellationHandler {
+            for revocation in revocations { await revocation.value }
+        } onCancel: {
+            revocations.forEach { $0.cancel() }
+        }
     }
 
     @discardableResult

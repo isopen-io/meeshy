@@ -150,6 +150,25 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertTrue(announcer.stops.isEmpty)
     }
 
+    /// Un réseau bloqué ne retient pas la déconnexion : le délai des crochets annule aussi la révocation en vol.
+    func test_keep_signOutOnAStalledNetwork_letsTheSignOutGoWhenItsHookIsCancelled() async throws {
+        let (model, service) = try await openedModel()
+        let (keeper, _, _) = makeKeeper()
+        await service.hold(.uploadPart)
+        await service.hold(.lock)
+
+        let keeping = keeper.keep([photo("plage.jpg")], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        let ending = Task { await keeper.endBeforeSignOut() }
+        await service.untilWaiting(at: .lock)
+        ending.cancel()
+        await ending.value
+
+        XCTAssertFalse(model.isReadable(.image), "les clés sont effacées avant même que la révocation réponde")
+        await service.release(.uploadPart)
+        await keeping.value
+    }
+
     /// Un autre appareil verrouille le Kernel : la garde perd ses clés comme l'écran du Kernel, et le dit.
     func test_keep_kernelLockedElsewhere_forgetsTheKeys_andSaysTheKeepStopped() async throws {
         let (model, service) = try await openedModel()
