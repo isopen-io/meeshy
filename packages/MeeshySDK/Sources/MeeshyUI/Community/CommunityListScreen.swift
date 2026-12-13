@@ -344,12 +344,12 @@ private struct VibrantCommunityCard: View, Equatable {
 
 /// L'état que montre la liste des communautés (#18290), l'identité que suit son fondu.
 /// Cache d'abord : une liste déjà remplie reste sur la grille pendant une relecture.
-enum CommunityListPhase: Equatable {
+nonisolated enum CommunityListPhase: Equatable, Sendable {
     case loading
     case empty
     case grid
 
-    static func of(isLoading: Bool, isEmpty: Bool) -> CommunityListPhase {
+    nonisolated static func of(isLoading: Bool, isEmpty: Bool) -> CommunityListPhase {
         guard isEmpty else { return .grid }
         return isLoading ? .loading : .empty
     }
