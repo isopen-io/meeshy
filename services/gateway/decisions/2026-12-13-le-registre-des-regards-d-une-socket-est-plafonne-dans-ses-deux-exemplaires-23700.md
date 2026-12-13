@@ -1,6 +1,6 @@
-# Le registre des regards d'une socket est plafonné, dans ses DEUX exemplaires (2026-12-13, #23700)
+## Le registre des regards d’une socket est plafonné, dans ses DEUX exemplaires (#23700)
 
-## Contexte
+### Contexte
 
 `ConversationViewingHandler` tient les conversations qu'une socket regarde dans
 deux exemplaires depuis #23599 :
@@ -35,12 +35,12 @@ socket et par réponse. La part TRANSPORT est latente à N = 1
 (`numSub <= 1 ⇒ return localSockets` dans l'adaptateur) ; la part MÉMOIRE est
 présente aujourd'hui.
 
-## La décision
+### La décision
 
 **Un plafond de 3 conversations par socket, appliqué aux deux exemplaires, et
 l'éviction se RÉTRACTE.**
 
-### 1. La valeur est DÉRIVÉE de ce que les clients annoncent
+#### 1. La valeur est DÉRIVÉE de ce que les clients annoncent
 
 Elle n'est pas empruntée à `MAX_PENDING_OPENINGS`, bien qu'elle vaille la même
 chose. Mesuré sur les deux clients qui émettent ce verbe :
@@ -52,7 +52,7 @@ chose. Mesuré sur les deux clients qui émettent ce verbe :
 
 Nominal 1, transition 2, le troisième cran est la marge.
 
-### 2. Le plafond s'applique par le site qui EFFACE les deux exemplaires, pas par celui qui les écrit
+#### 2. Le plafond s'applique par le site qui EFFACE les deux exemplaires, pas par celui qui les écrit
 
 **L'issue prescrivait `track`, et la mesure l'a retourné.** Sa contrainte était
 juste : plafonner le seul sac ferait DIVERGER les deux exemplaires, et c'est
@@ -88,7 +88,7 @@ Trois propriétés tombent gratuitement de ce choix :
   registre (`afterAuthentication` rejoue ses ouvertures en attente par ce même
   `start`).
 
-### 3. Le plafond compte des CONVERSATIONS, pas des gestes
+#### 3. Le plafond compte des CONVERSATIONS, pas des gestes
 
 Une ouverture déjà tenue ne fait rien grossir, donc n'évince rien — iOS
 ré-émet `viewing:start` sur une conversation déjà courante par contrat (« le
@@ -98,7 +98,7 @@ contrat une rétractation.
 
 L'ordre d'un `Set` étant celui de l'insertion, la tête est la plus ancienne.
 
-## Ce que le lot ne fait pas
+### Ce que le lot ne fait pas
 
 - **Il ne ferme pas #23699** (un sac périmé sur un nœud bloqué silence les
   rétractations du compte) : le plafond borne la TAILLE du registre, pas sa
@@ -107,7 +107,7 @@ L'ordre d'un `Set` étant celui de l'insertion, la tête est la plus ancienne.
   voyage sur le pub/sub à chaque lecture de grappe) : ce que ce lot borne est la
   part du sac que le dépôt contrôle, pas le contenu que l'adaptateur ajoute.
 
-## Alternatives rejetées
+### Alternatives rejetées
 
 | alternative | pourquoi non |
 |---|---|
@@ -117,7 +117,7 @@ L'ordre d'un `Set` étant celui de l'insertion, la tête est la plus ancienne.
 | une péremption par entrée (TTL) | c'est #23699, et elle exige une horloge dans le sac que #23599 rejette pour le registre lui-même ; elle coûte une écriture sur le chemin du pouls de 2 s, gardé à zéro lecture |
 | un plafond plus haut (8, comme `AfterReadDepartureTracker`) | aucun besoin mesuré ne le demande (§ 1), et la part transport se paie par socket et par réponse |
 
-## Preuve
+### Preuve
 
 `services/gateway/src/socketio/handlers/__tests__/ConversationViewingHandler.viewingCap-23700.test.ts`
 — 8 témoins, dont **deux attestent le comportement d'AVANT le lot** (sous le
