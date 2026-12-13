@@ -57,6 +57,7 @@ public struct ConversationSettingsView: View {
                         }
 
                         membersSection
+                        ConversationBannedMembersSection(viewModel: viewModel, theme: theme)
 
                         dangerSection
                     }
@@ -116,7 +117,7 @@ public struct ConversationSettingsView: View {
             Task { await viewModel.uploadCompressedBanner(data) }
         }
         .task {
-            await viewModel.loadMembers()
+            await viewModel.loadMembersAndBans()
         }
     }
 
