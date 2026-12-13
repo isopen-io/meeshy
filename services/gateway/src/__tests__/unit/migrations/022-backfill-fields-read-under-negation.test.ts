@@ -58,7 +58,7 @@ const run = (database: ReturnType<typeof fakeDatabase>): string => {
 const monde = () => ({
   Post: [{ _id: 'p1' }, { _id: 'p2', visibilityUserIds: ['u1'] }] as Doc[],
   CallRecording: [{ _id: 'r1' }] as Doc[],
-  Message: [{ _id: 'm1' }, { _id: 'm2', isViewOnce: true }] as Doc[],
+  Message: [{ _id: 'm1' }, { _id: 'm2', isViewOnce: true, isBlurred: true, isEncrypted: true }] as Doc[],
   MessageAttachment: [{ _id: 'a1' }] as Doc[],
   Notification: [{ _id: 'n1' }, { _id: 'n2', isRead: true }] as Doc[],
   GameSeason: [{ _id: 'g1' }, { _id: 'g2', claimedSteps: [1] }] as Doc[],
@@ -95,6 +95,19 @@ describe('022_backfill_fields_read_under_negation.js (#23683)', () => {
     expect(database.collections.GameSeason[1]!.claimedSteps).toEqual([1]);
     expect(database.collections.Report[0]!.priority).toBe(0);
     expect(database.collections.Report[1]!.priority).toBe(1);
+  });
+
+  it('couvre les TROIS booléens de protection, sur les DEUX collections (#23691)', () => {
+    const database = fakeDatabase(monde());
+
+    run(database);
+
+    for (const champ of ['isViewOnce', 'isBlurred', 'isEncrypted']) {
+      expect(database.collections.Message[0]![champ]).toBe(false);
+      expect(database.collections.MessageAttachment[0]![champ]).toBe(false);
+      // Une protection POSÉE ne se lève jamais : la migration ne touche que l'absence.
+      expect(database.collections.Message[1]![champ]).toBe(true);
+    }
   });
 
   it('rejouée, elle ne trouve plus rien — l’idempotence est sa prémisse de lanceur', () => {
