@@ -271,6 +271,14 @@ export async function anotherDeviceIsTyping(input: {
    * La lecture de grappe, partagée par les conversations d'un même départ :
    * une socket qui frappait dans N conversations interroge la grappe UNE fois,
    * pas N.
+   *
+   * **Sa clé porte les DEUX paramètres de la lecture**, la room personnelle et
+   * la socket exclue — jamais la seule room. Une lecture rend un ensemble dont
+   * `exceptSocketId` a déjà retiré une socket : partagée entre deux socles
+   * différents, elle leur servirait chacun l'exclusion de l'autre. Le cache est
+   * local à un départ aujourd'hui, donc le cas n'est pas atteignable ; une clé
+   * composée le rend impossible plutôt qu'interdit, ce qu'un commentaire seul
+   * ne peut pas faire.
    */
   readonly peerCache?: Map<string, Promise<TypingPeerDevices>>;
   readonly onError: (error: unknown) => void;
@@ -282,7 +290,8 @@ export async function anotherDeviceIsTyping(input: {
     if (input.localIsTyping(socketId, input.conversationId)) return true;
   }
 
-  let pending = input.peerCache?.get(input.personalRoomKey);
+  const cacheKey = `${input.personalRoomKey}\u0000${input.exceptSocketId}`;
+  let pending = input.peerCache?.get(cacheKey);
   if (pending === undefined) {
     pending = typingPeerDevices({
       io: input.io,
@@ -292,7 +301,7 @@ export async function anotherDeviceIsTyping(input: {
       onDeadline: input.onDeadline,
       deadlineMs: input.deadlineMs,
     });
-    input.peerCache?.set(input.personalRoomKey, pending);
+    input.peerCache?.set(cacheKey, pending);
   }
   const peers = await pending;
   if (peers.kind === 'unproven') return false;

@@ -16,6 +16,7 @@
 import { describe, it, expect } from '@jest/globals';
 
 import {
+  anotherDeviceIsTyping,
   noteTypingCleared,
   noteTypingIn,
   noteTypingStopped,
@@ -23,6 +24,7 @@ import {
   SOCKET_TYPING,
   typingPeerDevices,
   type TypingDeviceIO,
+  type TypingPeerDevices,
 } from '../typingDeviceRegistry';
 
 const CONV_A = '507f1f77bcf86cd799439011';
@@ -163,6 +165,50 @@ describe('#23598 — le registre de frappe d’une socket', () => {
 
       expect(verdict).toEqual({ kind: 'unproven', cause: 'fetch-timeout' });
       expect(echeances).toBe(1);
+    });
+
+    it('partage UNE lecture entre les conversations d’un même départ', async () => {
+      // La raison d'être du cache : une socket qui frappait dans N conversations
+      // ne paie pas N allers-retours. Sans lui, poser la garde sur le chemin de
+      // déconnexion en aurait fait le plus cher du module.
+      let lectures = 0;
+      const peerCache = new Map<string, Promise<TypingPeerDevices>>();
+      const io: TypingDeviceIO = {
+        in: () => ({ fetchSockets: async () => { lectures += 1; return [] as never; } }),
+      };
+      const commun = { io, personalRoomKey: ALICE, exceptSocketId: 'moi', localSocketIds: undefined,
+        localIsTyping: () => false, peerCache, onError: (e: unknown) => { throw e; } };
+
+      await anotherDeviceIsTyping({ ...commun, conversationId: CONV_A });
+      await anotherDeviceIsTyping({ ...commun, conversationId: CONV_B });
+
+      expect(lectures).toBe(1);
+    });
+
+    it('ne partage PAS sa lecture entre deux sockets exclues différentes', async () => {
+      // Une lecture rend un ensemble dont `exceptSocketId` a DÉJÀ retiré une
+      // socket : partagée entre deux socles, elle servirait à chacun
+      // l'exclusion de l'autre. Ici `pair-1` frappe dans CONV_A et `pair-2`
+      // dans CONV_B — sous une clé de cache qui ne porterait que la room, la
+      // seconde question recevrait la réponse de la première, donc `false` là
+      // où la grappe dit `true`.
+      const peerCache = new Map<string, Promise<TypingPeerDevices>>();
+      const io: TypingDeviceIO = {
+        in: () => ({ fetchSockets: async () => ([
+          { id: 'pair-1', data: { [SOCKET_TYPING]: [CONV_A] } },
+          { id: 'pair-2', data: { [SOCKET_TYPING]: [CONV_B] } },
+        ]) as never }),
+      };
+      const commun = { io, personalRoomKey: ALICE, localSocketIds: undefined,
+        localIsTyping: () => false, peerCache, onError: (e: unknown) => { throw e; } };
+
+      // Vue depuis `pair-1` : il ne se voit pas, donc seul CONV_B est occupé.
+      expect(await anotherDeviceIsTyping({ ...commun, exceptSocketId: 'pair-1', conversationId: CONV_A })).toBe(false);
+      expect(await anotherDeviceIsTyping({ ...commun, exceptSocketId: 'pair-1', conversationId: CONV_B })).toBe(true);
+      // Vue depuis `pair-2`, la symétrique — et c'est elle qui tombe si la clé
+      // du cache ignore la socket exclue.
+      expect(await anotherDeviceIsTyping({ ...commun, exceptSocketId: 'pair-2', conversationId: CONV_A })).toBe(true);
+      expect(await anotherDeviceIsTyping({ ...commun, exceptSocketId: 'pair-2', conversationId: CONV_B })).toBe(false);
     });
 
     it('interroge la room PERSONNELLE du frappeur, et elle seule', async () => {

@@ -198,15 +198,16 @@ export class StatusHandler {
   });
   private typingThrottleMap = new Map<string, number>();
   /**
-   * **LE REGISTRE DE LA FRAPPE EST PAR PROCESSUS — et le FILTRE ne l'est pas**
-   * (#21127, constat C8 de l'audit de #21081).
+   * **CETTE CARTE EST PAR PROCESSUS, ET LA QUESTION QU'ELLE SERVAIT NE L'EST
+   * PLUS** (#23598, qui solde le constat C8 de l'audit de #21081).
    *
-   * L'en-tête de `TypingAudienceVerdict` dit que l'exclusion porte désormais
-   * des ROOMS PERSONNELLES, donc qu'elle couvre **la grappe entière**. C'est
-   * juste du FILTRE. Cette carte, et la `userSockets` qu'elle accompagne,
+   * L'en-tête de `TypingAudienceVerdict` dit que l'exclusion porte des ROOMS
+   * PERSONNELLES, donc qu'elle couvre **la grappe entière**. C'est juste du
+   * FILTRE, et cette phrase se relisait trop facilement comme « ce handler est
+   * correct en grappe ». Cette carte, et la `userSockets` qu'elle accompagne,
    * restent des `Map` d'INSTANCE.
    *
-   * **#23598 A FERMÉ LA CONSÉQUENCE, ET CETTE CARTE RESTE PAR PROCESSUS.** La
+   * **La CONSÉQUENCE, elle, est fermée.** La
    * SUPPRESSION MULTI-APPAREIL — les deux `anotherIsTyping`, qui taisent un
    * `typing:stop` tant qu'un AUTRE socket du même compte écrit encore — ne
    * voyait que les sockets de CE processus : un second appareil connecté à un
