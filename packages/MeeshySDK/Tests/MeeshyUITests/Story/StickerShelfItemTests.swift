@@ -117,6 +117,16 @@ struct StickerShelfItemTests {
         #expect(StickerShelfItem.live(.meeInstant(moment)).instantOffer == moment.instantOffer)
     }
 
+    @Test("l'étagère des Instants assemble vivants, Instants de Mee et catalogue, puis la version EN DIRECT de chacun (#23669)")
+    func assembledInstants() throws {
+        let moment = try #require(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
+        let normal = StickerShelfItem.catalogue(Self.entry("animes.a", pack: "meeshy-animes", mood: "joie"))
+        let items = StickerShelfItem.assembled(vivants: [.horloge, .pile], meeInstants: [moment], catalogue: [normal])
+        let head: [StickerShelfItem] = [.vivant(.horloge), .vivant(.pile), .meeInstant(moment)]
+        #expect(items.map(\.id) == head.map(\.id) + head.compactMap(\.offeredLive).map(\.id) + [normal.id])
+        #expect(StickerShelfItem.shown(by: .vivant, in: items).map(\.id) == ["live:\(head[0].id)", "live:\(head[2].id)"])
+    }
+
     @Test("les champs saisis nourrissent les emplacements de Mee : heure, lieu, météo et mots")
     func instantValuesFeedMeeSlots() {
         let values = StickerInstantValues()
