@@ -3544,3 +3544,5 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   socket) et `tsc` passerelle : verts.
 - Prochain lot : #23697 (clients), #23620 si une mesure de staging devient possible ; le jalon 2 dès que #19682 /
   #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 05 h 13 UTC : le modérateur iOS lit pourquoi une levée n'a pas rendu l'appartenance (#23697, moitié iOS) — en cours
