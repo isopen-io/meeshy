@@ -4406,3 +4406,33 @@ socket jusqu'au client.
 3. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
 4. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
 5. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 132 — 2026-12-13 (#23708 : le rappel depuis le journal Android porte le type de groupe — livré, mais dormant)
+
+- **Base** : `origin/dev` @ `a43274fde`. **Branche** : `claude/determined-volta-tauvk1`. **PR** : #23732, fusionnée dans `77daa96034` à 12:24 UTC.
+- `lot-libre.mjs 23708` rendait LIBRE à 11:35 UTC. La PR brouillon a été ouverte aussitôt, conformément à la leçon du cycle 130, et aucune collision n'a eu lieu.
+- **Livré** : `CallRoute.redial` passe `isGroupConversation = GroupCallEvidence.fromConversationType(record.conversationType)`. Un rappel 1:1 (`direct`, `dm`, type vide) garde exactement la route d'avant.
+- **Tests** (`android.yml` en dispatch) :
+  - **rouge** sur `007ac0217`, run 49104664815 : `1459 tests completed, 2 failed, 1 skipped`, deux témoins #23708 en échec par assertion ;
+  - un commit intermédiaire, `8cdc439de`, ne compilait pas : la fonction est dans `GroupCallEvidence`, pas dans `GroupSignalRouting` ;
+  - **vert** sur `47267dea1`, run 49107171775 : success.
+  - L'orchestrateur a vérifié les deux runs dans les logs.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - **Réserve majeure** : la branche groupe est INATTEIGNABLE. Le journal n'offre « Rappeler » que si la ligne porte un `peer`, et la passerelle ne pose `peer` que pour `direct` (`callHistoryList.ts:314`). iOS fait de même. Vérifié par l'orchestrateur.
+  - Suites : **#23745** (rejoindre depuis le fil un appel de groupe en cours, le vrai manque atteignable : `ChatDestination.kt:88` appelle `CallRoute.incoming` sans le type) et **#23746** (`décision-produit` : faut-il offrir le rappel de groupe depuis le journal ?).
+- **Écart de procédure** :
+  - La PR a été marquée prête puis fusionnée par l'automatisation de `dev` AVANT le verdict QA. Elle a été remise en brouillon une fois, puis repassée prête par l'agent APPEL pour obtenir la CI de PR, qui est sautée tant que la PR est en brouillon.
+  - La branche ne contenait pas la tête de `dev` au moment de la fusion (#18654). Aucun effet sur les chemins touchés (0 ligne de diff). Le run `android.yml` sur `77daa96034` (49109163967) était encore en file à la clôture.
+- **Leçons** :
+  1. Une prémisse d'issue (« le rappel du journal ») se vérifie aussi par ATTEIGNABILITÉ : chercher la garde d'interface et ce que le serveur sert avant de coder.
+  2. Avec l'auto-fusion de `dev`, la QA doit passer AVANT que la PR quitte l'état brouillon. La CI se prouve par le dispatch d'`android.yml`, qui tourne aussi en brouillon.
+- **Agents** : 2 (APPEL Android, QA). L'intégration a été faite par l'automatisation de `dev`.
+
+### Cycle suivant : par où reprendre
+
+0. Lire le verdict du run 49109163967 (`android.yml` sur `77daa96034`).
+1. **#23745** (rejoindre un appel de groupe depuis le fil). Lancer `lot-libre.mjs`, ouvrir la PR brouillon, et ne la passer prête qu'après la QA.
+2. #23709 (le titre du groupe à la sonnerie), puis #23710 (`android.yml` en `--continue`).
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+4. Passerelle, après relecture de `git log origin/dev` : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur. Ensuite : #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

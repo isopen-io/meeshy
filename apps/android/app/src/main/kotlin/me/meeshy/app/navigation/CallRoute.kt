@@ -5,6 +5,7 @@ import android.os.Bundle
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.sdk.model.call.CallRecord
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
 /**
  * Single source of truth for the call navigation route: how a caller (chat header,
@@ -174,12 +175,16 @@ object CallRoute {
      * outgoing call re-initiates into the exact room — identical to a call
      * placed from the chat header. [isVideo] is the media the user picked in the
      * « Rappeler » menu or the detail sheet (the original call's by default).
+     *
+     * La conversation de groupe (#23708) se lit dans le type que le journal a gardé, par la règle unique du maillage :
+     * `direct`, `dm` et un type absent ne déclarent rien, et la route reste celle d'avant.
      */
     fun redial(record: CallRecord, isVideo: Boolean = record.isVideo): String =
         path(
             conversationId = record.conversationId,
             peerName = record.displayName,
             isVideo = isVideo,
+            isGroupConversation = GroupCallEvidence.fromConversationType(record.conversationType),
         )
 
     /**

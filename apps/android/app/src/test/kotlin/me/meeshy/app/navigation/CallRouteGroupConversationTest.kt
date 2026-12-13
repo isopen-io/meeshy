@@ -5,6 +5,8 @@ import android.os.Bundle
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
+import me.meeshy.sdk.model.call.CallHistoryPeer
+import me.meeshy.sdk.model.call.CallRecord
 import me.meeshy.sdk.model.call.WaitingCall
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,5 +125,53 @@ class CallRouteGroupConversationTest {
         assertThat(CallRoute.config(navigationArguments(group = null)).isGroupConversation).isFalse()
         assertThat(CallRoute.config(navigationArguments(group = false)).isGroupConversation).isFalse()
         assertThat(CallRoute.config(null as Bundle?)).isEqualTo(CallRoute.config(conversationId = null, peerName = null, isVideo = null))
+    }
+
+    private fun journalRecord(conversationType: String) = CallRecord(
+        callId = "c-1", conversationId = "conv-1", conversationType = conversationType, conversationTitle = "Design",
+        mode = "p2p", status = "ended", direction = "missed", isVideo = false, startedAt = "2026-12-01T10:00:00Z",
+        durationSec = 0, peer = CallHistoryPeer(userId = "u-ada", username = "ada", displayName = "Ada"),
+    )
+
+    /** La route telle que la `NavHost` la remet à l'écran d'appel : chaînes brutes, booléens typés. */
+    private fun navigationArgumentsOf(route: String): Bundle {
+        val uri = Uri.parse(route)
+        return Bundle().apply {
+            uri.getQueryParameter(CallRoute.CONVERSATION_ID_ARG)?.let { putString(CallRoute.CONVERSATION_ID_ARG, Uri.encode(it)) }
+            uri.getQueryParameter(CallRoute.PEER_NAME_ARG)?.let { putString(CallRoute.PEER_NAME_ARG, Uri.encode(it)) }
+            uri.getQueryParameter(CallRoute.VIDEO_ARG)?.let { putBoolean(CallRoute.VIDEO_ARG, it.toBoolean()) }
+            uri.getQueryParameter(CallRoute.GROUP_ARG)?.let { putBoolean(CallRoute.GROUP_ARG, it.toBoolean()) }
+        }
+    }
+
+    @Test
+    fun `#23708 a call-back from the journal of a group conversation routes the call screen as a group`() {
+        listOf("group", "public", "global", "community").forEach { type ->
+            val route = CallRoute.redial(journalRecord(type), isVideo = true)
+
+            assertThat(route).contains("&${CallRoute.GROUP_ARG}=true")
+            assertThat(configOf(route).isGroupConversation).isTrue()
+            assertThat(configOf(route).isOutgoing).isTrue()
+            assertThat(configOf(route).conversationId).isEqualTo("conv-1")
+        }
+    }
+
+    @Test
+    fun `#23708 the call screen reads a group call-back from its navigation entry, so the mesh knows it at bind`() {
+        val config = CallRoute.config(navigationArgumentsOf(CallRoute.redial(journalRecord("group"))))
+
+        assertThat(config).isEqualTo(
+            CallConfig("", "Ada", isVideo = false, isOutgoing = true, conversationId = "conv-1", isGroupConversation = true),
+        )
+    }
+
+    @Test
+    fun `#23708 a call-back from a one-to-one or an untyped record is exactly the route it always was`() {
+        listOf("direct", "dm", "DIRECT", "", "   ").forEach { type ->
+            val route = CallRoute.redial(journalRecord(type))
+
+            assertThat(route).isEqualTo("call?conversationId=conv-1&peerName=Ada&video=false")
+            assertThat(configOf(route).isGroupConversation).isFalse()
+        }
     }
 }
