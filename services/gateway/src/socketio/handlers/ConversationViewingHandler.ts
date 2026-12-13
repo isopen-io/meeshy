@@ -144,22 +144,39 @@ export class ConversationViewingHandler {
    * facilement comme « ce handler est correct en grappe ». Ces deux cartes,
    * elles, restent des `Map` d'INSTANCE.
    *
-   * **Conséquence à deux nœuds ou plus** : `viewersOf` et `isHere` ne
-   * connaissent que les regards de CE processus, donc l'instantané
-   * `viewing:snapshot` (`alreadyHere`) omet les lecteurs hébergés ailleurs, et
-   * la sonde `setConversationViewingProbe` répond « pas ici » pour eux. Ses
-   * lecteurs sont TROIS services, pas un (mesuré) : la batterie des Proches
-   * (#14147, `phoneCallDeps`), la joignabilité (`phoneReachabilityDeps`) et
-   * l'heure locale (`localTimeDeps`).
+   * **PARTAGÉ DEPUIS #23599, et ces deux cartes restent.** Le registre vit
+   * désormais AUSSI dans `socket.data` (`viewingDeviceRegistry`), que
+   * l'adaptateur publie : `viewersOf` et `isHere` interrogent la grappe, et
+   * ces cartes sont la moitié qu'une indisponibilité de Redis ne retire pas.
+   * Elles décident d'ABORD, et un `unproven` rend exactement le verdict
+   * d'avant ce lot — la dégradation est MONOTONE. Un SEUL site écrit les deux
+   * exemplaires (`track` / `untrack`), donc leur divergence est
+   * structurellement impossible.
    *
-   * **Ce n'est PAS une fuite** — on omet des lecteurs, on n'en révèle aucun —
-   * et à UN nœud ce registre EST la vérité, ce que le dépôt déploie
-   * aujourd'hui (`container_name` fixe, aucun `replicas` : N = 1). Le jour où
-   * #9232 monte la seconde passerelle, ce registre est à partager : **#23599**.
+   * Ce que le défaut coûtait, et qui est fermé : l'instantané
+   * `viewing:snapshot` (`alreadyHere`) omettait les lecteurs hébergés
+   * ailleurs, et la sonde `setConversationViewingProbe` répondait « pas ici »
+   * pour eux. **Ses importateurs sont CINQ services, pas trois** — la batterie
+   * des Proches (#14147, `batteryDeps`), l'appel (`phoneCallDeps`), la
+   * joignabilité (`phoneReachabilityDeps`), l'heure locale (`localTimeDeps`)
+   * et le sommeil (`sleepDeps`) — et tous convergent vers un unique
+   * consommateur, `batteryContextReaderOf`. Le compte de #21127 disait trois,
+   * « mesuré » : il comptait des sites d'import, et il en comptait trop peu
+   * (leçon 261).
+   *
+   * **Ce n'était PAS une fuite** — on omettait des lecteurs, on n'en révélait
+   * aucun — et à UN nœud ces cartes ÉTAIENT la vérité, ce que le dépôt déploie
+   * aujourd'hui (`container_name` fixe, aucun `replicas` : N = 1). Le défaut
+   * était donc LATENT, et il s'ouvrait le jour où #9232 monte la seconde
+   * passerelle.
+   *
+   * Reste local par décision mesurée : l'énumération des conversations
+   * CANDIDATES d'`emitRoomSnapshots` (**#23692**, raison écrite sur place).
    *
    * > « Un invariant annoncé plus fort qu'il n'est vaut moins que pas
-   * > d'invariant » (#16800). Ce commentaire existe pour que la phrase de
-   * > #21081 ne couvre pas, par contagion, ce qu'elle ne dit pas.
+   * > d'invariant » (#16800). Ce commentaire a existé pour que la phrase de
+   * > #21081 ne couvre pas, par contagion, ce qu'elle ne disait pas — et c'est
+   * > par lui que ce lot a trouvé son travail.
    */
   private readonly bySocket = new Map<string, SocketViewing>();
   private readonly byConversation = new Map<string, Map<string, Set<string>>>();
@@ -487,6 +504,15 @@ export class ConversationViewingHandler {
     if (!connected) return;
     const { realUserId: userId } = connected;
 
+    // L'ÉNUMÉRATION DES CANDIDATES RESTE LOCALE (#23692) — limite DÉCLARÉE du
+    // lot #23599, pas un oubli. La seule borne disponible serait les rooms de
+    // ce socket, c'est-à-dire TOUTES ses conversations
+    // (`joinUserConversations` les joint à l'authentification) : une lecture
+    // par conversation à chaque authentification coûterait une quantité qui
+    // croît avec l'APPARTENANCE, l'inverse de l'arbitrage de
+    // `conversationRoomOccupants`. Une conversation regardée uniquement depuis
+    // un autre nœud n'est donc pas candidate ; dès qu'elle a UN lecteur local,
+    // les lecteurs distants sont nommés par `viewersOf`.
     const occupied = [...this.byConversation.keys()].filter(id => socket.rooms.has(ROOMS.conversation(id)));
     if (occupied.length === 0) return;
 
