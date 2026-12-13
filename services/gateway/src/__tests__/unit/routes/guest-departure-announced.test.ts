@@ -202,3 +202,111 @@ describe('la sortie d’un invité de lien est annoncée aux autres', () => {
     expect(outcome.kind).toBe('ended');
   });
 });
+
+/**
+ * #23832 — l'effectif servi à CHAQUE destinataire, au-dessus du plafond.
+ *
+ * Les sept témoins ci-dessus s'exécutent tous SOUS le plafond de 199, où
+ * `presentMemberCount` rend le même objet dans les deux branches : l'omission
+ * des deux titres y est strictement indiscernable. C'est la leçon 261 — **un
+ * témoin de RANG s'écrit sur un rang AUTRE que le premier.**
+ *
+ * Et le double de `findMany` ci-dessus IGNORE son argument `select` : même
+ * porté au-dessus du plafond, il ne ferait pas apparaître l'écart. Le double de
+ * ce bloc PROJETTE selon le `select` reçu, comme la vraie requête — sans quoi
+ * le témoin resterait vert avant le correctif.
+ */
+describe('#23832 — au-dessus du plafond, l’effectif entier atteint ceux qui y ont droit', () => {
+  const ADMIN_USER = '507f1f77bcf86cd799439266';
+  const ADMIN_PARTICIPANT = '507f1f77bcf86cd799439277';
+  /** 243 vivants : au-dessus de `MEMBER_COUNT_DISPLAY_CAP` (199). */
+  const REMAINING_TOTAL = 243;
+
+  /**
+   * Le double LIT son `select` et ne rend que les colonnes demandées —
+   * exactement ce que Prisma fait. Un double qui rend ses lignes entières quel
+   * que soit le `select` ne peut PAS faire tomber ce témoin : il prouverait la
+   * ligne, pas la projection.
+   *
+   * Et son `io` est CHAÎNABLE. `emitToRooms` compose `io.to(a).to(b)…` avant
+   * d'émettre une fois ; le double du bloc au-dessus rend un objet SANS `.to`,
+   * donc la chaîne levait dès la deuxième room — avalée par le `catch`
+   * best-effort de l'annonce, le témoin observait ZÉRO émission et non une
+   * mauvaise. Six témoins ne l'avaient jamais vu parce qu'à un seul restant la
+   * chaîne n'a qu'un maillon.
+   */
+  function projectingHarness() {
+    const h = harness();
+    const emitted: Emitted[] = [];
+    const chain = (rooms: readonly string[]): any => ({
+      to: (room: string) => chain([...rooms, room]),
+      emit: (event: string, payload: Record<string, unknown>) => {
+        for (const room of rooms) emitted.push({ room, event, payload });
+      },
+    });
+    (h as any).io = { to: (room: string) => chain([room]), in: h.io.in };
+    (h as any).emitted = emitted;
+    const rows = [
+      { id: ADMIN_PARTICIPANT, userId: ADMIN_USER, role: 'admin', user: { role: 'USER' } },
+      ...Array.from({ length: REMAINING_TOTAL - 1 }, (_, i) => ({
+        id: `507f1f77bcf86cd7994${String(40000 + i).slice(0, 5)}`,
+        userId: `507f1f77bcf86cd7994${String(50000 + i).slice(0, 5)}`,
+        role: 'member',
+        user: { role: 'USER' },
+      })),
+    ];
+    h.prisma.participant.findMany = jest.fn(async (args: any) => {
+      const keys = Object.keys(args?.select ?? {});
+      return rows.map((row: any) =>
+        Object.fromEntries(keys.filter((k) => k in row).map((k) => [k, row[k]])),
+      );
+    }) as never;
+    return h;
+  }
+
+  const leftTo = (h: ReturnType<typeof projectingHarness>, room: string) =>
+    h.emitted.filter((e) => e.room === room && e.event === SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT);
+
+  it('l’admin du fil reçoit l’effectif ENTIER, un membre ordinaire reçoit le plafond', async () => {
+    const h = projectingHarness();
+
+    await endGuestSession({
+      prisma: h.prisma as never,
+      sessionToken: TOKEN,
+      io: h.io as never,
+      manager: h.manager as never,
+    });
+
+    const toAdmin = leftTo(h, `user:${ADMIN_USER}`);
+    expect(toAdmin.length).toBeGreaterThan(0);
+    expect(toAdmin[0].payload.memberCount).toBe(REMAINING_TOTAL);
+    // L'absence du drapeau EST la déclaration « non plafonné » : l'asserter
+    // nommément, parce qu'un `toMatchObject` ne verrait pas une clé APPARAÎTRE.
+    expect(Object.prototype.hasOwnProperty.call(toAdmin[0].payload, 'memberCountCapped')).toBe(false);
+
+    const ordinary = h.emitted.find(
+      (e) => e.event === SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT
+        && e.room !== `user:${ADMIN_USER}`
+        && e.room.startsWith('user:'),
+    );
+    expect(ordinary).toBeDefined();
+    expect(ordinary!.payload).toMatchObject({ memberCount: 199, memberCountCapped: true });
+  });
+
+  // Le témoin de PROJECTION, qui ne subsume pas celui de VALEUR et n'en est pas
+  // subsumé : il tombe même si un jour le fanout cesse de lire ces colonnes,
+  // et c'est le seul instrument là où un double ne juge pas la requête.
+  it('la lecture qui alimente le fanout DEMANDE les deux titres', async () => {
+    const h = projectingHarness();
+
+    await endGuestSession({
+      prisma: h.prisma as never,
+      sessionToken: TOKEN,
+      io: h.io as never,
+      manager: h.manager as never,
+    });
+
+    const select = (h.prisma.participant.findMany as any).mock.calls[0][0].select;
+    expect(select).toMatchObject({ id: true, userId: true, role: true, user: { select: { role: true } } });
+  });
+});
