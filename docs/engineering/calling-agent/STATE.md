@@ -4436,3 +4436,29 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
 4. Passerelle, après relecture de `git log origin/dev` : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur. Ensuite : #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 133 — 2026-12-13 (#23745 : rejoindre depuis le fil Android un appel de groupe le déclare groupe)
+
+- **Base** : `origin/dev` @ `3643e4b79`. **Branche** : `claude/determined-volta-n1oh62`. `lot-libre.mjs 23745` rendait LIBRE à 14:40 UTC.
+- Vérifié en ouverture : le run `android.yml` 49109163967 sur `77daa96034` (PR #23732) est vert.
+- **PR** : #23761 (brouillon ouvert à la réservation, passée prête après la QA). `dev` contenue : `856393f47`.
+- **Livré** :
+  - `ChatRejoinRequest.of(callEntry, session, peerName)` délègue à `ChatCallRequest.of`, la règle unique du fil (#23632, `callee == Conversation`), la même qu'iOS (`ConversationHeaderCallButton.swift:42`, puis `markGroupConversation` à la ligne 142).
+  - `CallRoute.rejoinFromChat` appelle `incoming(autoAnswer = true, isGroupConversation)`. Un rejoint 1:1 rend exactement la route d'avant (témoin en `isEqualTo`).
+  - La signature de `ChatScreen.onRejoinCall` devient `(ChatRejoinRequest) -> Unit`. Elle n'a qu'un site, `ChatDestination`. `ChatNavigationActions` est inchangé.
+- **Tests** (`android.yml` en dispatch) :
+  - **rouge** `43ac1424d`, run 49122499157 : `1461 tests completed, 1 failed, 1 skipped` (`:app`), par assertion (`expected to contain: &group=true`). Le rouge de `ChatRejoinRequestTest` (`:feature:chat`) est déduit du squelette et n'a pas été observé : Gradle s'arrête au premier module rouge (#23710).
+  - **vert** `d8500a764`, run 49124853310 : success, vérifié par l'orchestrateur.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Atteignabilité vérifiée : la pastille « Rejoindre » s'affiche dans un groupe ou un public. Les témoins tuent l'oubli du drapeau dans la route et dans la requête. Le critère de l'issue citait `GroupCallEvidence` ; le lot lit `HeaderCallEntry.callee`, qui donne le même verdict sur les seuls types porteurs d'une entrée (`dm` et les types inconnus n'ont pas de pastille).
+- **Issues ouvertes** : **#23769** (aucun témoin ne tient le câblage de `callEntry` dans `ChatScreen`, ni pour le rejoint ni pour le lancement), **#23770** (la liste Android n'offre jamais « Rejoindre », code mort).
+- **Écart iOS restant** : iOS tient aussi pour groupe un duo élargi par invitation (`othersStillIn > 1`, #19238) ; Android retombe sur la sonde dans ce cas.
+- **Agents** : 2 (APPEL Android, QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23761 et la fermeture de #23745.
+1. #23709 (le titre du groupe à la sonnerie), puis #23769 et #23770.
+2. #23710 (`android.yml` en `--continue`) : deux cycles de suite ont perdu l'observation d'un rouge multi-module.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+4. Passerelle, après relecture de `git log origin/dev` : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur. Ensuite : #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

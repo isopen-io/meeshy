@@ -33,14 +33,13 @@ public struct UnbanWithheldNotice: Equatable, Sendable {
         return "\(message) \(retry)"
     }
 
+    /// Une seule unité, arrondie vers le HAUT : réessayer à l'heure dite ne
+    /// tombe jamais avant la fin de l'attente.
     static func delayText(seconds: Int) -> String? {
         guard seconds > 0 else { return nil }
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full
-        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : (seconds >= 60 ? [.minute] : [.second])
-        formatter.maximumUnitCount = 2
-        let rounded = seconds >= 60 && seconds < 3600 ? Int((Double(seconds) / 60).rounded(.up)) * 60 : seconds
-        return formatter.string(from: TimeInterval(rounded))
+        let unit = seconds >= 3600 ? 3600 : (seconds >= 60 ? 60 : 1)
+        let rounded = Int((Double(seconds) / Double(unit)).rounded(.up)) * unit
+        return MediaFormat.duration(TimeInterval(rounded), style: .approximate)
     }
 
     static func localizedMessage(code: String) -> String? {

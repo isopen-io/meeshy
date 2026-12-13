@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Bundle
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
+import me.meeshy.app.chat.ChatRejoinRequest
 import me.meeshy.sdk.model.call.CallRecord
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
@@ -99,6 +100,21 @@ object CallRoute {
             "&$INCOMING_ARG=true" +
             "&$ANSWER_ARG=$autoAnswer" +
             callerId.takeIf { it.isNotBlank() }?.let { "&$PEER_ID_ARG=${Uri.encode(it)}" }.orEmpty()
+
+    /**
+     * Rejoindre depuis le fil un appel encore vivant (#23745) : la sonnerie entrante répondue d'office, si bien que le
+     * chemin de jonction adopte l'identifiant serveur — jamais un nouvel appel sortant — et porte la conversation de
+     * groupe que le fil connaît, comme un appel lancé du même fil ([forChat]).
+     */
+    fun rejoinFromChat(conversationId: String, request: ChatRejoinRequest): String =
+        incoming(
+            callId = request.callId,
+            conversationId = conversationId,
+            callerName = request.call.peerName,
+            isVideo = request.call.isVideo,
+            autoAnswer = true,
+            isGroupConversation = request.call.isGroupConversation,
+        )
 
     /**
      * Map already-decoded navigation arguments into the [CallConfig] the call

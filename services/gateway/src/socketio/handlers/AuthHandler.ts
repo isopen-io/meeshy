@@ -12,6 +12,7 @@ import type { DisconnectParticipation } from '../CallEventsHandler';
 import { hashSessionToken } from '../../utils/session-token';
 import { SOCKET_SESSION_ID } from '../disconnectSession';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
+import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
@@ -205,6 +206,11 @@ export class AuthHandler {
       logger.error('erreur authentification automatique', { error });
       socket.emit(SERVER_EVENTS.ERROR, { message: 'Authentication failed' });
       socket.disconnect(true);
+    } finally {
+      // #23701 — porte UNIQUE : `_setupSocketEvents` l'appelle à chaque
+      // `connection`, donc ce `finally` couvre 100 % des sockets et les trois
+      // sorties. Raison et liste blanche : `utils/handshake-credentials.ts`.
+      scrubHandshakeCredentials(socket);
     }
   }
 
