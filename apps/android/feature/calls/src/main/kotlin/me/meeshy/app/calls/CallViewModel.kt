@@ -941,7 +941,6 @@ class CallViewModel @Inject constructor(
 
     override fun onCleared() {
         settleOwedJoinEnds()
-        initiateFlights.handOff()
         preview.release()
         ongoing.detach()
         toneController.release()
