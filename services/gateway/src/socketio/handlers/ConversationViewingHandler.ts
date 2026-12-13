@@ -645,6 +645,48 @@ export class ConversationViewingHandler {
     await this.retract(socketId, [...viewing.conversationIds]);
   }
 
+  /**
+   * **CE QUI REMPLACE L'ATOMICITÉ QUE LA LECTURE DE GRAPPE A RETIRÉE** (#23687,
+   * suivi de #23599).
+   *
+   * Cette unité MUTE le registre de façon synchrone (`untrack`), puis `await`
+   * une lecture de grappe, puis décide de diffuser. Avant #23599 il n'y avait
+   * pas d'`await` entre la mutation et la décision : l'atomicité vis-à-vis de
+   * la boucle d'événements était GRATUITE, et trois sites du fichier en
+   * tiraient leur correction — l'un d'eux l'ayant même écrite.
+   *
+   * > **Rendre une lecture asynchrone n'est pas un changement de signature :
+   * > c'est l'ouverture d'une fenêtre d'entrelacement.** La question à poser
+   * > n'est pas « qui appelle cette fonction ? » mais **« quel invariant son
+   * > appelant tire-t-il du fait qu'elle rend tout de suite ? »**
+   *
+   * Deux mécanismes la ferment, et il en faut DEUX parce que les gestes
+   * concurrents n'ont pas la même file :
+   *
+   * 1. **MÊME socket — la file `inOrder`.** Tous les points d'entrée qui
+   *    atteignent `retract` passent par elle (mesuré : `handleStop`,
+   *    `handleActivity`, `handleAppState`, `handleStart` — donc
+   *    `evictViewedBeyondCap` — et `handleSocketDisconnecting`). Un
+   *    `viewing:start` du même socket ne peut donc pas s'appliquer dans la
+   *    fenêtre : il attend. **Ajouter un appelant de `retract` hors de la file
+   *    rouvre la fenêtre que #9052 a fermée**, et le témoin de la suite
+   *    d'entrelacement tombe.
+   * 2. **AUTRE socket du même compte — la RELECTURE de la carte locale.**
+   *    `isHereGiven` interroge `isHereLocally` APRÈS l'`await`, donc sur la
+   *    carte VIVANTE : un second appareil local qui s'inscrit dans la fenêtre
+   *    est vu, et la rétractation se tait. Capturer ce verdict AVANT l'`await`
+   *    le perdrait — la lecture de grappe ne peut pas le rattraper, sa réponse
+   *    étant un INSTANTANÉ pris à l'appel.
+   *
+   * **Ce qui RESTE ouvert, et sa polarité est la sûre** : à plus d'un nœud, un
+   * appareil DISTANT qui s'inscrit dans la fenêtre échappe aux deux — à
+   * l'instantané parce qu'il est postérieur, à la carte locale parce qu'il est
+   * ailleurs. Le `stop` part alors en trop, et le point se perd jusqu'au
+   * prochain instantané. C'est l'arbitrage instruit par #23599 (un point éteint
+   * à tort se contente de ne rien dire ; un point allumé à tort AFFIRME qu'une
+   * personne regarde), et aucune lecture ne peut le fermer : une lecture
+   * répond pour l'instant où elle part. Suivi : #23687.
+   */
   private async retract(socketId: string, conversationIds: readonly string[]): Promise<void> {
     const viewing = this.bySocket.get(socketId);
     if (!viewing) return;

@@ -17,6 +17,23 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
  * rend, avec leurs rooms et leur sac. Un double qui rendrait `[]` serait
  * silencieusement en désaccord avec la carte d'instance du handler.
  *
+ * ─── CE DOUBLE NE MODÉLISE PAS L'INSTANT D'UNE LECTURE (#23687) ─────────────
+ *
+ * `fetchSockets` compose sa réponse **à la résolution**, donc il voit tout ce
+ * qui s'est passé depuis l'appel. La réponse de l'adaptateur est au contraire
+ * un INSTANTANÉ pris À L'APPEL. L'écart est sans conséquence tant que rien ne
+ * s'exécute entre les deux — c'est-à-dire pour tous les témoins de VALEUR —
+ * et il EFFACE la propriété que cherche un témoin d'ENTRELACEMENT : la lecture
+ * de grappe y sait déjà ce que seule la carte d'instance peut savoir, si bien
+ * qu'un témoin de la relecture locale reste VERT même quand on la supprime.
+ * Mesuré : trois témoins de `ConversationViewingHandler.interleaving-23687`
+ * ne tombaient sous AUCUNE de leurs mutations avant que leur harnais prenne
+ * son instantané à l'appel (`gatedSnapshot`, dans cette suite).
+ *
+ * Un témoin qui fait courir quelque chose pendant une lecture de grappe
+ * construit donc son propre double par-dessus celui-ci ; ce site reste le
+ * modèle de la POPULATION, pas celui du TEMPS.
+ *
  * **La room PERSONNELLE fait partie du modèle**, et ce n'est pas un détail de
  * confort : c'est par elle que la lecture NOMME un lecteur
  * (`personalRoomKeyOf`), parce que la clé d'un invité de lien est son
