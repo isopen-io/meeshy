@@ -21,7 +21,12 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
     @Published private(set) var memberNotice: CommunityMemberNotice?
 
     let communityId: String
-    var canInvite: Bool { isMember }
+    /// Inviter (#22349) : la règle de `POST /communities/:id/invite` sur la
+    /// ligne du lecteur. La confidentialité se lit dans le détail servi ; tant
+    /// qu'elle manque, la communauté vaut privée (fail-closed).
+    var canInvite: Bool {
+        CommunityInviteRule.mayInvite(role: readerRole, isPrivate: communityIsPrivate ?? true)
+    }
     var isEmpty: Bool { members.isEmpty }
 
     private var hasLoaded = false
@@ -36,6 +41,8 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
     private let joinRequestLane = OrderedEventLane()
     private var isSteward = false
     private var createdBy: String?
+    @Published private var communityIsPrivate: Bool?
+    @Published private var readerRole: MemberRole?
     private var joinRequestCursor: String?
     private let joinRequestPageSize = 50
 
@@ -119,6 +126,7 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
             let readerId = currentUserId()
             let currentMember = members.first { $0.userId == readerId }
             isMember = currentMember != nil
+            readerRole = currentMember?.communityRole
             isCurrentUserAdmin = currentMember?.communityRole.hasMinimumRole(.admin) ?? false
         } catch {
             log.error("[CommunityMembersVM] Error loading: \(error)")
@@ -188,6 +196,7 @@ final class CommunityMembersViewModel: ObservableObject, CommunityMembersModelin
         let readerId = currentUserId()
         guard !readerId.isEmpty, let community = try? await service.get(communityId: communityId) else { return }
         createdBy = community.createdBy
+        communityIsPrivate = community.isPrivate
         let served = community.currentUserRole.flatMap(MemberRole.init(rawValue:))
         isSteward = community.createdBy == readerId || (served?.hasMinimumRole(.moderator) ?? false)
         guard isSteward else {

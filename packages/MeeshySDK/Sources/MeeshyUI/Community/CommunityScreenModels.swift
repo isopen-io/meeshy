@@ -28,6 +28,9 @@ public protocol CommunityDetailModeling: ObservableObject {
     var isMember: Bool { get }
     var isCreator: Bool { get }
     var isAdmin: Bool { get }
+    /// « Inviter » ne s'offre qu'à qui la passerelle l'accepte (#22349) :
+    /// `CommunityInviteRule`.
+    var canInvite: Bool { get }
     var isLoading: Bool { get }
     var loadFailure: CommunityLoadFailure? { get }
     var requiresJoinApproval: Bool { get }

@@ -411,7 +411,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                     onOpenMembers?(community.id)
                 }
 
-                if viewModel.isMember {
+                if viewModel.canInvite {
                     actionButton(icon: "person.badge.plus", title: String(localized: "community.detail.action.invite", defaultValue: "Inviter", bundle: .module)) {
                         onInvite?(community.id)
                     }
