@@ -24,7 +24,7 @@ import {
   type StickerCatalogueEntry,
   type StickerCatalogueLanguage,
   type StickerMood,
-} from '../types/sticker-catalogue';
+} from '../types/sticker-catalogue.js';
 
 export const STICKER_EMBEDDED_CORE_BUDGET_BYTES = 3 * 1024 * 1024;
 export const STICKER_EMBEDDED_CORE_FILE = 'embedded-core.json';
