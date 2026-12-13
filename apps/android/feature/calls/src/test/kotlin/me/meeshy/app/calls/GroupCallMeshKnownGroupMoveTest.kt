@@ -1,15 +1,11 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.call.group.GroupCallDirectory
 import org.junit.Test
 
@@ -18,10 +14,11 @@ import org.junit.Test
  * la conversation où l'appel arrive est lue UNE fois, qu'une lecture fût déjà en cours ou non, et la preuve du groupe
  * qui suit ne la relit pas.
  *
- * #23633 — la conversation d'arrivée fait foi (iOS `isGroupMeshCall = groupMesh?.isGroupConversation(conversationId)`) :
- * un appel tenu pour un groupe par sa conversation, déclarée ou sondée, ne l'est plus une fois déplacé vers une
- * directe ; la sonde de la conversation d'arrivée le redit si c'est un groupe. La preuve par un tiers ([GroupCallMesh.isGroup])
- * ne dépend d'aucune conversation et survit au déplacement.
+ * #23633, #23728 — un appel que la passerelle rattache à une conversation (`call:conversation-changed`, dont le type
+ * est `'group'` par contrat) est un groupe connu dès le mouvement, sans attendre la sonde (iOS `adoptCallConversation`
+ * appelle `markGroupConversation` avant de changer de conversation : « l'appel ne cesse jamais d'être de groupe »).
+ * La sonde court encore ; sa réponse négative ne dédit pas le mouvement. La preuve par un tiers ([GroupCallMesh.isGroup])
+ * survit au déplacement.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupCallMeshKnownGroupMoveTest {
@@ -34,16 +31,6 @@ class GroupCallMeshKnownGroupMoveTest {
             return directories
         }
         override suspend fun isGroupConversation(conversationId: String): Boolean = conversationId in groupConversations
-    }
-
-    /** Une sonde qui répond à la main et ignore l'annulation, comme une lecture de base déjà partie. */
-    private class StubbornProbe : GroupCallNameSource {
-        val pending = HashMap<String, CompletableDeferred<Boolean>>()
-        override fun directoryFor(conversationId: String, callId: String): Flow<GroupCallDirectory> = emptyFlow()
-        override suspend fun isGroupConversation(conversationId: String): Boolean {
-            val answer = pending.getOrPut(conversationId) { CompletableDeferred() }
-            return withContext(NonCancellable) { answer.await() }
-        }
     }
 
     @Test
@@ -79,23 +66,53 @@ class GroupCallMeshKnownGroupMoveTest {
         }
 
     @Test
-    fun `#23633 a call rung as a group and moved into a direct conversation is no longer a known group`() =
+    fun `#23633 a direct call moved by the server is a known group before its probe answers`() =
         runTest(UnconfinedTestDispatcher()) {
             val probe = SilentProbe()
             val h = Harness(names = probe)
-            h.bindIn(this, conversationId = "group-1", declared = true)
-            assertThat(h.mesh.isKnownGroupConversation).isTrue()
-
-            h.mesh.moveToConversation(CALL, "direct-1")
-            assertThat(h.mesh.isKnownGroupConversation).isFalse()
-
+            h.bindIn(this, conversationId = "direct-1", declared = false)
             probe.pending.getValue("direct-1").complete(false)
             assertThat(h.mesh.isKnownGroupConversation).isFalse()
+
+            h.mesh.moveToConversation(CALL, "group-1")
+
+            assertThat(h.mesh.isKnownGroupConversation).isTrue()
+            assertThat(h.mesh.isGroup).isFalse()
             h.mesh.teardown()
         }
 
     @Test
-    fun `#23633 a call probed as a group and moved into a direct conversation is no longer a known group`() =
+    fun `#23633 a no from the probe of the conversation it arrived in never unsays the move`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val probe = SilentProbe()
+            val h = Harness(names = probe)
+            h.bindIn(this, conversationId = "direct-1", declared = false)
+            probe.pending.getValue("direct-1").complete(false)
+
+            h.mesh.moveToConversation(CALL, "group-1")
+            probe.pending.getValue("group-1").complete(false)
+
+            assertThat(h.mesh.isKnownGroupConversation).isTrue()
+            h.mesh.teardown()
+        }
+
+    @Test
+    fun `#23633 a call rung as a group and moved into another group stays a known group through the whole probe`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val probe = SilentProbe()
+            val h = Harness(names = probe)
+            h.bindIn(this, conversationId = "group-1", declared = true)
+
+            h.mesh.moveToConversation(CALL, "group-2")
+            assertThat(h.mesh.isKnownGroupConversation).isTrue()
+
+            probe.pending.getValue("group-2").complete(true)
+            assertThat(h.mesh.isKnownGroupConversation).isTrue()
+            h.mesh.teardown()
+        }
+
+    @Test
+    fun `#23633 a call probed as a group stays a known group when the server moves it, like iOS`() =
         runTest(UnconfinedTestDispatcher()) {
             val h = Harness(names = CountingNames(groupConversations = setOf(CONVERSATION)))
             h.bind(this, isOutgoing = false)
@@ -103,41 +120,24 @@ class GroupCallMeshKnownGroupMoveTest {
 
             h.mesh.moveToConversation(CALL, "direct-1")
 
-            assertThat(h.mesh.isKnownGroupConversation).isFalse()
-            assertThat(h.mesh.isGroup).isFalse()
-            h.mesh.teardown()
-        }
-
-    @Test
-    fun `#23633 a call rung as a group and moved into another group is a known group once its probe answers`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val probe = SilentProbe()
-            val h = Harness(names = probe)
-            h.bindIn(this, conversationId = "group-1", declared = true)
-
-            h.mesh.moveToConversation(CALL, "group-2")
-            probe.pending.getValue("group-2").complete(true)
-
             assertThat(h.mesh.isKnownGroupConversation).isTrue()
             h.mesh.teardown()
         }
 
     @Test
-    fun `#23633 a late yes from the probe of the group it left never makes a moved call a known group again`() =
+    fun `#23633 a call moved by the server reads the names of the conversation it arrived in once, probe or not`() =
         runTest(UnconfinedTestDispatcher()) {
-            val probe = StubbornProbe()
-            val h = Harness(names = probe)
-            h.bindIn(this, conversationId = "group-1", declared = true)
+            val names = CountingNames(groupConversations = emptySet())
+            val h = Harness(names = names)
+            h.bind(this, isOutgoing = false)
+            assertThat(names.reads).isEmpty()
 
-            h.mesh.moveToConversation(CALL, "direct-1")
-            probe.pending.getValue("group-1").complete(true)
-            val afterTheLateYes = h.mesh.isKnownGroupConversation
-            probe.pending.getValue("direct-1").complete(false)
-            val afterItsOwnProbe = h.mesh.isKnownGroupConversation
+            h.mesh.moveToConversation(CALL, "group-1")
+            h.signal("offer", from = "alice")
+            h.signal("offer", from = "bob", negotiationId = 4)
+
+            assertThat(names.reads).containsExactly("group-1" to CALL)
             h.mesh.teardown()
-
-            assertThat(afterTheLateYes).isFalse()
-            assertThat(afterItsOwnProbe).isFalse()
         }
 
     @Test

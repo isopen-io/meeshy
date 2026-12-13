@@ -103,19 +103,21 @@ class GroupCallMeshKnownGroupTest {
         }
 
     @Test
-    fun `#23611 a probe answering after the call moved never speaks for the conversation it left`() =
+    fun `#23633 a call moved by the server stays a known group whatever the probes answer, late or not`() =
         runTest(UnconfinedTestDispatcher()) {
             val names = ProbedNames().apply { manual = true }
             val h = Harness(names = names)
             h.bindIn(this, conversationId = "group-1")
             h.mesh.moveToConversation(CALL, "direct-1")
 
-            names.pending.getValue("group-1").complete(true)
-            assertThat(h.mesh.isKnownGroupConversation).isFalse()
-
+            names.pending.getValue("group-1").complete(false)
+            val afterTheProbeItLeft = h.mesh.isKnownGroupConversation
             names.pending.getValue("direct-1").complete(false)
-            assertThat(h.mesh.isKnownGroupConversation).isFalse()
+            val afterItsOwnProbe = h.mesh.isKnownGroupConversation
             h.mesh.teardown()
+
+            assertThat(afterTheProbeItLeft).isTrue()
+            assertThat(afterItsOwnProbe).isTrue()
         }
 
     @Test
