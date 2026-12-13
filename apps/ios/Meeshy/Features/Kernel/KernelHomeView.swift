@@ -93,6 +93,7 @@ struct KernelHomeView: View {
             }
             footer
         }
+        .onAppear(perform: adoptWarmRecents)
         .task(id: recentsKey) { await loadRecents() }
     }
 
@@ -154,6 +155,13 @@ struct KernelHomeView: View {
                 ForEach(recents.map { AsyncRenderRow(id: $0.id, content: recentTile($0)) }, content: asyncRenderRowContent)
             }
         }
+    }
+
+    /// Les Récents préchargés à l'ouverture (#23671) se posent avant la première image, sans requête.
+    private func adoptWarmRecents() {
+        guard recentsShownFor == nil, let warm = model.takeWarmRecents() else { return }
+        recents = warm
+        recentsShownFor = recentsKey
     }
 
     private func loadRecents() async {

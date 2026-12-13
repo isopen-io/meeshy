@@ -16,6 +16,8 @@ struct KernelUnlockView: View {
     /// des essais restants, même si la relecture de l'hôte échoue ensuite.
     @State private var lastFailure: KernelLockInfo?
     @State private var confirmedLastChance = false
+    /// Le code est parti : le pavé tient ses points dès la soumission, avant que l'essai ne démarre (#23671).
+    @State private var submitting = false
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
 
@@ -30,7 +32,7 @@ struct KernelUnlockView: View {
                     subtitle: Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                     warning: warning,
                     minimumLength: 6,
-                    isWorking: model.isWorking,
+                    isWorking: submitting || model.isWorking,
                     rejection: rejection,
                     onSubmit: submit)
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
@@ -39,6 +41,12 @@ struct KernelUnlockView: View {
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
+    }
+
+    /// Ouvrir le coffre pour le PARCOURIR précharge ses Récents sous les points qui ondulent (#23671) : l'accueil
+    /// s'ouvre rempli. Garder (G6) ou ouvrir un dossier n'en montre aucun : rien à précharger.
+    static func warmsRecents(category: KernelCategory?, forKeeping: Bool) -> Bool {
+        category == nil && !forKeeping
     }
 
     /// G6 nomme le CODE qu'on saisit pour garder (« Ton code Kernel ») ; N3,
@@ -97,8 +105,11 @@ struct KernelUnlockView: View {
     }
 
     private func submit(_ code: String) {
+        submitting = true
         Task {
-            let outcome = await model.unlock(code: code, category: category)
+            defer { submitting = false }
+            let outcome = await model.unlock(code: code, category: category,
+                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping))
             if outcome == .opened { onOpened(); return }
             if let line = Self.warning(for: outcome) { warning = line }
             if let next = Self.failure(after: outcome) { lastFailure = next }

@@ -380,6 +380,7 @@ final class KernelVaultModelTests: XCTestCase {
         let failed = await first.value
         XCTAssertFalse(failed)
 
+        model.scenePhaseChanged(.active)
         let reopened = await model.unlock(code: "code-du-kernel-1")
         XCTAssertEqual(reopened, .opened)
         let resumed = await model.add(incoming)
@@ -650,7 +651,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart }
+    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -693,7 +694,15 @@ actor MockKernelService: KernelServiceProviding {
         self.partBytes = part
     }
     func unlockAbort(loginId: String) async -> KernelServiceError { .server(status: 200) }
-    func lock(session: String) async { lockedSessions.append(session) }
+    /// Une révocation retenue répond à l'annulation, comme une requête `URLSession` en vol.
+    func lock(session: String) async {
+        lockedSessions.append(session)
+        await withTaskCancellationHandler {
+            await pass(.lock)
+        } onCancel: {
+            Task { await self.release(.lock) }
+        }
+    }
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String {
         codeTargets.append(target)
         return "reg-response"
