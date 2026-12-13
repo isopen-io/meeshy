@@ -119,10 +119,15 @@ export class LiveLocationReplay<S extends ReplaySession> {
     });
     if (hidden === null) return;
 
-    // L'APPARTENANCE SE REVÉRIFIE APRÈS L'`await` (#16745). Avant ce lot cette
-    // unité était synchrone : il n'y avait aucune fenêtre entre le contrôle
-    // d'appartenance du site d'appel et l'émission. La lecture de blocage en
-    // ouvre une, et `socket.emit` vise le SOCKET, pas la room — donc une
+    // L'APPARTENANCE SE REVÉRIFIE APRÈS LES `await` (#16745, et ils sont DEUX
+    // depuis #23600). Avant #16745 cette unité était synchrone : il n'y avait
+    // aucune fenêtre entre le contrôle d'appartenance du site d'appel et
+    // l'émission. La lecture de blocage en a ouvert une ; la lecture de GRAPPE
+    // l'ÉLARGIT, et jusqu'à `LIVE_LOCATION_READ_DEADLINE_MS` quand l'adaptateur
+    // tarde. Le contrôle ci-dessous est donc plus nécessaire qu'avant, pas
+    // moins — et il est placé après les deux, jamais entre elles.
+    //
+    // `socket.emit` vise le SOCKET, pas la room — donc une
     // éviction concurrente (bannissement, retrait par un modérateur, départ)
     // ne le retiendrait pas, et l'ex-membre recevrait la dernière position d'un
     // tiers dans un fil dont il vient d'être exclu.
