@@ -1,10 +1,10 @@
-# Réfuter une prémisse ne la retire pas des endroits où elle est écrite
+## Réfuter une prémisse ne la retire pas des endroits où elle est ÉCRITE (2026-12-13, #23834, #23831)
 
 **Mesuré le 2026-12-13** (#23834) : un message envoyé dans une conversation de
 lien de partage n'atteignait pas un pair qui avait fermé le fil — ni en direct,
 ni au rejeu.
 
-## Le fait
+### Le fait
 
 `broadcastLinkMessage` émettait vers `ROOMS.conversation(id)` et rien d'autre,
 sur cette justification écrite dans son doc-comment :
@@ -23,7 +23,7 @@ Conséquence : les DEUX canaux manquaient le même pair — hors de la room pour
 l'émission, `reachableHere` vrai dans `offlineParticipantQueue` donc `continue`
 pour la file — et il n'y en a pas de troisième.
 
-## Pourquoi le site ne ressemblait à rien
+### Pourquoi le site ne ressemblait à rien
 
 - Il compile, ses témoins passent, aucun journal ne se lève.
 - **Son commentaire est plus long que la moyenne**, et le reste du paragraphe est
@@ -32,7 +32,7 @@ pour la file — et il n'y en a pas de troisième.
 - Un lecteur qui cherche « ce site est-il correct ? » y trouve une décision
   instruite.
 
-## La question qui l'attrape
+### La question qui l'attrape
 
 Ce n'est pas « ai-je corrigé les sites que je connais ? » — cette question-là
 ramène les sites du symptôme. C'est :
@@ -44,7 +44,7 @@ conversation room », « still in the room », « sitting on the list »), jamai
 le symptôme — et elle se pose dans le lot qui fait la réfutation, pas des cycles
 plus tard.
 
-## Le symétrique, mesuré le même jour
+### Le symétrique, mesuré le même jour
 
 Le cycle 293 (#23831) a trouvé l'inverse : une règle JUSTE, écrite au-dessus
 d'une moitié d'un module, qui n'avait jamais traversé vers l'autre moitié —
