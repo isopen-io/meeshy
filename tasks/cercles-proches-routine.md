@@ -3557,3 +3557,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `ParticipantUnbanOutcomeDecodingTests` (5), `UnbanWithheldNoticeTests` (8). Gardes locales :
   cohésion (body extrait en `ViewModifier`), house rules 42/42, localisation, accent : vertes. PR #23706.
 - Reste sur #23697 : web et Android (geste de levée + cause), rattrapage passerelle d'une fermeture qui lève.
+
+## 2026-12-13 — réveil de 09 h 13 UTC : le web lève un bannissement et lit pourquoi l'appartenance n'est pas rendue (#23697, moitié web)
+
+- Reprise : toutes les PR de la routine fusionnées (#23706 la dernière). Lot pris : #23697 moitié web (`lot-libre.mjs` : LIBRE).
+- (en cours)
