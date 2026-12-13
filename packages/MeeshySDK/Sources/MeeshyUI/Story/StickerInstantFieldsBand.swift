@@ -80,6 +80,7 @@ struct StickerInstantFieldsBand: View {
     static func symbol(_ datum: StickerInstantData) -> String {
         switch datum {
         case .heure: "clock"
+        case .moment: "sun.horizon"
         case .date: "calendar"
         case .duree: "timer"
         case .saison: "leaf"
@@ -100,6 +101,7 @@ struct StickerInstantFieldsBand: View {
     static func label(_ datum: StickerInstantData) -> String {
         switch datum {
         case .heure: String(localized: "sticker.instant.field.heure", defaultValue: "Heure", bundle: .module)
+        case .moment: String(localized: "sticker.instant.field.moment", defaultValue: "Moment", bundle: .module)
         case .date: String(localized: "sticker.instant.field.date", defaultValue: "Date", bundle: .module)
         case .duree: String(localized: "sticker.instant.field.duree", defaultValue: "Durée", bundle: .module)
         case .saison: String(localized: "sticker.instant.field.saison", defaultValue: "Saison", bundle: .module)
