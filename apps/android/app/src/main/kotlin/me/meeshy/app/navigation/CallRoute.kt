@@ -35,8 +35,9 @@ object CallRoute {
     const val ANSWER_ARG: String = "answer"
     const val PEER_ID_ARG: String = "peerId"
     const val GROUP_ARG: String = "group"
+    const val GROUP_TITLE_ARG: String = "groupTitle"
 
-    /** The `NavHost` route pattern: a static path with eight optional query placeholders. */
+    /** The `NavHost` route pattern: a static path with nine optional query placeholders. */
     const val PATTERN: String =
         "call?$CONVERSATION_ID_ARG={$CONVERSATION_ID_ARG}" +
             "&$PEER_NAME_ARG={$PEER_NAME_ARG}" +
@@ -45,7 +46,8 @@ object CallRoute {
             "&$INCOMING_ARG={$INCOMING_ARG}" +
             "&$ANSWER_ARG={$ANSWER_ARG}" +
             "&$PEER_ID_ARG={$PEER_ID_ARG}" +
-            "&$GROUP_ARG={$GROUP_ARG}"
+            "&$GROUP_ARG={$GROUP_ARG}" +
+            "&$GROUP_TITLE_ARG={$GROUP_TITLE_ARG}"
 
     /** Une route qui mène à l'écran d'appel, quels que soient ses arguments. */
     fun isCallRoute(route: String?): Boolean = route == CALL_PATH || route?.startsWith("$CALL_PATH?") == true
@@ -94,12 +96,18 @@ object CallRoute {
         autoAnswer: Boolean = false,
         callerId: String = "",
         isGroupConversation: Boolean = false,
+        groupTitle: String? = null,
     ): String =
         "${path(conversationId, callerName, isVideo, isGroupConversation)}" +
             "&$CALL_ID_ARG=${Uri.encode(callId)}" +
             "&$INCOMING_ARG=true" +
             "&$ANSWER_ARG=$autoAnswer" +
-            callerId.takeIf { it.isNotBlank() }?.let { "&$PEER_ID_ARG=${Uri.encode(it)}" }.orEmpty()
+            callerId.takeIf { it.isNotBlank() }?.let { "&$PEER_ID_ARG=${Uri.encode(it)}" }.orEmpty() +
+            groupTitleArgument(isGroupConversation, groupTitle)
+
+    /** Le nom du groupe (#23709) : dit seulement pour un groupe qui en a un, la route d'une sonnerie sans titre ne change pas. */
+    private fun groupTitleArgument(isGroupConversation: Boolean, groupTitle: String?): String =
+        groupTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() }?.let { "&$GROUP_TITLE_ARG=${Uri.encode(it)}" }.orEmpty()
 
     /**
      * Rejoindre depuis le fil un appel encore vivant (#23745) : la sonnerie entrante répondue d'office, si bien que le
@@ -132,6 +140,7 @@ object CallRoute {
         incoming: Boolean = false,
         peerId: String? = null,
         isGroupConversation: Boolean = false,
+        groupTitle: String? = null,
     ): CallConfig =
         CallConfig(
             peerId = peerId.orEmpty(),
@@ -141,6 +150,7 @@ object CallRoute {
             conversationId = conversationId.orEmpty(),
             callId = callId.orEmpty(),
             isGroupConversation = isGroupConversation,
+            groupTitle = groupTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() },
         )
 
     /**
@@ -155,6 +165,7 @@ object CallRoute {
         incoming = arguments?.getBoolean(INCOMING_ARG) ?: false,
         peerId = arguments?.getString(PEER_ID_ARG)?.let(Uri::decode),
         isGroupConversation = arguments?.getBoolean(GROUP_ARG) ?: false,
+        groupTitle = arguments?.getString(GROUP_TITLE_ARG)?.let(Uri::decode),
     )
 
     /**
@@ -181,6 +192,7 @@ object CallRoute {
                 isVideo = config.isVideo,
                 callerId = config.peerId,
                 isGroupConversation = config.isGroupConversation,
+                groupTitle = config.groupTitle,
             )
         }
 

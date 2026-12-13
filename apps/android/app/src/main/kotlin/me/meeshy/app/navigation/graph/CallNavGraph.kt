@@ -49,6 +49,7 @@ internal fun NavGraphBuilder.callNavGraph(
             navArgument(CallRoute.ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
             navArgument(CallRoute.PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
             navArgument(CallRoute.GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
+            navArgument(CallRoute.GROUP_TITLE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
         ),
     ) { entry ->
         val args = entry.arguments

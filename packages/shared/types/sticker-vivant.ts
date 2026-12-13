@@ -10,12 +10,20 @@ import type { StickerInstantField, StickerInstantTab } from './sticker-instant-t
  *
  * LE DIRECT EST UN CHOIX DE L'EXPÉDITEUR, À L'ENVOI, POUR TOUT INSTANT. Un
  * Instant qui porte une donnée qu'un ÉVÉNEMENT peut mettre à jour
- * (`STICKER_LIVE_DATA` : aujourd'hui l'heure, que l'événement « le temps passe »
- * fait avancer) part soit FIGÉ — la valeur saisie —, soit EN DIRECT : il ajoute
- * alors `vivant` (le nom de la donnée qui vit) et `fuseau` (celui de
- * l'expéditeur) à ses emplacements, et le lecteur RAFRAÎCHIT la donnée tant
- * que le sticker est à l'écran. La valeur saisie part dans les deux cas : c'est
- * ce que montre un lecteur qui ne sait pas encore faire vivre.
+ * (`STICKER_LIVE_DATA` : les données de l'HORLOGE — l'heure, la date, la
+ * saison —, que l'événement « le temps passe » fait avancer, #23810) part soit
+ * FIGÉ — la valeur saisie —, soit EN DIRECT : il ajoute alors `vivant` (le nom
+ * de la donnée qui vit) et `fuseau` (celui de l'expéditeur) à ses
+ * emplacements, et le lecteur RAFRAÎCHIT, tant que le sticker est à l'écran,
+ * TOUTES les données de l'horloge que l'Instant porte (`stickerLiveRefreshed`),
+ * lues au fuseau de l'expéditeur. La valeur saisie part dans les deux cas :
+ * c'est ce que montre un lecteur qui ne sait pas encore faire vivre.
+ *
+ * Le marqueur nomme UNE donnée, élue par la PRIORITÉ de `STICKER_LIVE_DATA` et
+ * non par l'ordre du dessin : un calendrier en direct porte `vivant=heure`, et
+ * un lecteur d'avant #23810, qui ne connaît que l'heure, la fait toujours
+ * vivre. Un marqueur `date` ou `saison` lui est inconnu : il montre la valeur
+ * saisie (`stickerLiveOf` rend `null`), sans rien casser.
  *
  * Chaque famille range la donnée sous son propre nom d'emplacement — `heure`
  * pour un dessin, `time` pour un Instant de Mee — ; le marqueur, lui, nomme
@@ -30,10 +38,10 @@ export const STICKER_VIVANT_PREFIX = 'vivant.';
 /** L'emplacement qui dit qu'un Instant est parti EN DIRECT, et quelle donnée vit. */
 export const STICKER_LIVE_SLOT = 'vivant';
 
-/** Les données qu'un événement sait mettre à jour chez le lecteur. */
-export const STICKER_LIVE_DATA: readonly StickerInstantField[] = ['heure'];
+/** Les données qu'un événement sait mettre à jour chez le lecteur, dans l'ordre où elles portent le marqueur. */
+export const STICKER_LIVE_DATA: readonly StickerInstantField[] = ['heure', 'date', 'saison'];
 
-/** L'emplacement qui porte le fuseau IANA de l'expéditeur d'une heure en direct. */
+/** L'emplacement qui porte le fuseau IANA de l'expéditeur d'un Instant en direct. */
 export const STICKER_VIVANT_TIME_ZONE_SLOT = 'fuseau';
 
 /** La plus longue valeur qu'un emplacement accepte ; au-delà, le dessin coupe. */
@@ -73,9 +81,13 @@ export function stickerVivantOf(templateId: string | null | undefined): StickerV
   return BY_ID.get(templateId.slice(STICKER_VIVANT_PREFIX.length));
 }
 
-/** La donnée de ce dessin qui PEUT vivre ; `undefined` : il part toujours figé. */
+/** La donnée de ce dessin qui porte le marqueur du direct ; `undefined` : il part toujours figé. */
 export const stickerVivantLivable = (vivant: StickerVivant): StickerInstantField | undefined =>
-  vivant.data.find((datum) => STICKER_LIVE_DATA.includes(datum));
+  STICKER_LIVE_DATA.find((datum) => vivant.data.includes(datum));
+
+/** Les données qu'un lecteur réécrit dans un Instant parti en direct : toutes celles de l'horloge qu'il porte. */
+export const stickerLiveRefreshed = (data: readonly StickerInstantField[]): readonly StickerInstantField[] =>
+  data.filter((datum) => STICKER_LIVE_DATA.includes(datum));
 
 export type StickerLive = {
   /** La donnée que le lecteur rafraîchit. */
@@ -85,13 +97,13 @@ export type StickerLive = {
 };
 
 /**
- * Ce qu'un Instant envoyé EN DIRECT ajoute à ses emplacements : le marqueur et,
- * pour l'heure, le fuseau de l'expéditeur. Rien pour une donnée qui ne vit pas.
+ * Ce qu'un Instant envoyé EN DIRECT ajoute à ses emplacements : le marqueur et
+ * le fuseau de l'expéditeur. Rien pour une donnée qui ne vit pas.
  */
 export function stickerLiveSlots(datum: StickerInstantField, timeZone?: string): Readonly<Record<string, string>> {
   if (!STICKER_LIVE_DATA.includes(datum)) return {};
   const zone = timeZone?.trim() ?? '';
-  return datum === 'heure' && zone !== ''
+  return zone !== ''
     ? { [STICKER_LIVE_SLOT]: datum, [STICKER_VIVANT_TIME_ZONE_SLOT]: zone }
     : { [STICKER_LIVE_SLOT]: datum };
 }

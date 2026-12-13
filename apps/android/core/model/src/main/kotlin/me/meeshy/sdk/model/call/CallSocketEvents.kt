@@ -42,6 +42,8 @@ data class CallInitiatedPayload(
     val conversationType: String? = null,
     /** La passerelle dit l'appel de groupe (#8433) — absent : lire [conversationType]. */
     val isGroup: Boolean? = null,
+    /** Le titre du groupe — `null` pour un tête-à-tête ou un groupe sans titre, absent d'une passerelle antérieure (#23709). */
+    val conversationTitle: String? = null,
 )
 
 @Serializable

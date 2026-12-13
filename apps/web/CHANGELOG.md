@@ -1,5 +1,167 @@
 # @meeshy/web-v2
 
+## 2.35.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - FriendRowTest importe le R de :feature:contacts — les tests du module compilent de nouveau (#22466)
+  - talkie_card_tag entre au manifeste des chaînes, StringManifestIntegrityTest repasse au vert
+  - la politique et le registre nomment les jours d'activité des trente premiers jours (#20637)
+  - chat_action_unstar traduit en ar, de et it quitte known-gaps, dev repasse LocalizationGuardTest
+  - i18n de l'échec générique de la vérification d'e-mail (105w)
+  - l'avatar de « Tu as la charge ? » montre la présence servie du demandeur
+  - les étiquettes de test survivent au silence sémantique — orbite, flamme, mini-carte (#22466)
+  - Enregistrer s'annonce par la pile de toasts fournie à l'arbre, sans ViewModel Hilt dans l'hôte du fil ; « Plus » reste le mot épuré de la rangée
+  - l'appui long d'une image en fil à plat ouvre son aperçu, la bulle mise en avant garde la carte d'un réel, Enregistrer range en galerie avec le toast du kit
+  - un formateur d'entiers par locale et par fil pour les nombres du jeu — le bandeau ne reconstruit plus ses tables à chaque composition de la racine
+  - la racine prend ses ViewModels une fois par propriétaire — Hilt ne reconstruit plus la carte de ses clés à chaque navigation
+  - les libellés du menu d'appui long reprennent ceux d'iOS — Favori, Qui a vu, Plus…, Mettre en silence, Plus d'options, Déplacer vers...
+  - sans flou, une surface sans ton déclaré prend celui du thème ; le disque de lecture audio suit l'encre du ton
+  - les puces de filtre n'animent qu'après un changement de sélection ; le segment en cours porte le dégradé Meeshy ; toucher le cœur d'une story ouvre la barre de réactions
+  - sans flou, le verre du kit est plein — il ne laisse plus lire le contenu ni voir son ombre au travers
+  - la release démarre en 1,1 s au lieu de 1,37 s sur le S8 — Baseline Profile régénéré, règles de pluriel construites hors du fil principal
+  - la poignée et la porte Galerie ouvrent la photothèque par un seul relais, la photothèque garde ses deux appelants
+  - sans magasin d'identités, la restauration ne quitte pas le fil appelant
+  - les fichiers que dev et la branche avaient corrigés chacun reprennent la version de dev
+  - l'aperçu compile — opt-in de la feuille du kit, lieux internes au module (#22466)
+  - la tuile Bring porte « 2 / 3 » comme sur iPhone, sans pastille tronquée
+  - le mot « Talkie » de la tuile existe dans les sept langues, et le témoin du kit importe assert
+  - la fiche d'une personne n'empile plus de blanc sous les outils qui se taisent
+  - la garde des contours reconnaît « Tu as la charge ? », le libellé d'activité du profil se lit sans la ponctuation de la langue, et le projet Xcode régénéré inscrit les fichiers venus de dev
+  - une rangée de la liste ne paie plus ni récepteur système, ni String.format, ni formateur neuf, ni AnimatedContent vide
+  - dev repasse les gardes iOS et SDK rouges sur 395b3e65b1
+  - la carte unifiée offre Appeler, Écrire, Talkie et Bring pour chaque personne touchée
+  - les témoins du niveau répondu utilisent une phase qui existe
+  - les libellés du tiroir du (+) sont inscrits au manifeste des chaînes, et « N jointes » a la quantité many qu'exigent le français, l'espagnol, l'italien et le portugais
+  - le tiroir du (+) reste ouvert pendant qu'on choisit, le (+) porte le nombre de pièces, un refus se dit dans la langue de l'interface, et la tuile Vocal laisse sa porte au micro du champ
+  - le compteur de caractères se résout hors de l'acteur principal
+  - le (+) ouvre un tiroir à onglets Récents · Emoji · Plus qui reste ouvert pendant qu'on choisit, porte le nombre de pièces, et la caméra ouvre la photothèque par appui long
+  - la fraction de seconde se lit sur toute sa largeur
+  - rendre à BatteryIndicator.kt les imports que la fusion de dev a perdus (#22466)
+  - la fiche d'une personne sur la carte reprend l'ordre d'iOS — en-tête avec avatar, cercle et ⋯, distance, signaux, puis Appeler · Écrire · Talkie · Bring
+  - la ligne d'une demande en attente ne redit plus « En attente » et s'annule d'un bouton rond, la même ligne plate que dans Mes cercles
+  - une couche Lottie ne se redessine qu'aux images de son film
+  - la fiche d'une personne sur la carte suit l'ordre d'iOS — loi pure et témoins (squelette)
+  - l'annonce de mes adresses à mes autres appareils garde son rejet au site
+  - les rangées du fil ne composent plus de transition au repos, et le voile du haut ne rend plus tout le fil hors écran
+  - le document construit n'emporte plus ses commentaires de développement
+  - la conversation se décode hors du fil principal et les dates du fil se lisent sans formateur
+  - la vue Amis ne dit « Personne à afficher » qu'une fois ses amis, ses demandes et ses suggestions réglés ; avant, le squelette
+  - « Transcrire » suit le disque du vocal d'aussi près qu'iOS
+  - les bulles d'une conversation se projettent hors du fil principal
+  - ma voix publique et ma ville partent vers mes autres appareils telles que GET /me les sert
+  - relecture adverse de la vue Amis v2 — orbite réservée, glyphes de la ligne, rail retouchable, pastilles de l'aperçu (#22466)
+  - ma bio, ma ville, ma voix publique et mes adresses se voient aussitôt sur mes autres appareils
+  - les demandes « En attente » et « À répondre » de la vue Amis ont la ligne plate d'un ami
+  - un seul classement des chaînes de ville et de charge, aligné sur dev
+  - battery:cleared efface aussi le niveau répondu, sur les trois clients ; la spec dit la règle
+  - le décor du fond de conversation ne se réévalue plus quand l'écran se redessine — la taille se lit par onGeometryChange, plus dans un GeometryReader
+  - « Mes amis » porte la ligne d'ami, l'aperçu et l'index ; le nom ne bouge plus quand l'orbite paraît ; la flamme et les pastilles passent par le badge du kit (#22495)
+  - le nom d'un témoin ne porte plus de deux-points, que Kotlin/JVM refuse
+  - le témoin du glyphe batterie importe SwiftUI, et les tests du SDK compilent de nouveau
+  - la ville jointe dit la phrase de #22532 sur iOS et Android, et son manifeste ne classe que ses deux chaînes restantes
+  - D1 — la montée de cercle d'un ami paraît sous « À répondre » (#22468)
+  - relecture — mini-carte de l'aperçu avec ma position et le trait entre nous, ancres de l'index, ligatures, flamme relue (#22468)
+  - la vue Amis s'ouvre sur le titre « Amis » et son premier ami, sans saut pendant que ses sections arrivent
+  - le resume de la ville tient sous 80 caracteres, dans les sept langues
+  - VoiceOver n'atteint plus les émojis rapides rognés hors de l'écran — la bande défile d'une cellule au balayage à trois doigts
+  - les chaînes de « Tu as la charge ? » et de « Joindre ma ville » sont classées au manifeste
+  - la ville des publications tient l'épure native et le manifeste des chaînes
+  - une demande, reçue ou envoyée, a la ligne plate d'un ami et des ronds d'action ; chaque section porte l'en-tête compté du kit
+  - la ville jointe aux publications tient en une phrase sur iOS et Android, et les Réglages repassent sous leur budget de texte
+  - lambdas et types explicites pour la compilation de l'aperçu et du rail (#22466)
+  - la vidéo plein écran du fil porte la colonne de la photo — Réagir, Répondre, Transférer
+  - le contour d'avatar équipé sur les lignes de cercle (#22466)
+  - index alphabétique et aperçu d'un ami au long press (#22466)
+  - les gardes de source de dev repassent au vert — clés mortes, parcours de scènes, chevron du micro, clés de « Tu as la charge ? », ViewThatFits de la plaque
+  - appui long d'un vocal et note talkie iso iOS
+  - lois pures de l'index alphabétique et de l'aperçu d'un ami (#22466)
+  - pas de « En ligne » écrit dans la première minute hors ligne ; le gate écarte la puce que le rail écrête (#22495)
+  - la limitation coupée en développement n'est plus lue comme une panne (#14475)
+  - « Cercles » de l'en-tête offre une cible de 44, et le gate mesure les puces du rail (#22495)
+  - l'en-tête de lettre se compare à sa seule lettre (#22468)
+  - Carnet — « Synchroniser le répertoire » dans l'en-tête, index alphabétique sur « Sur Meeshy » et « À inviter » (#22468)
+  - flamme d'amitié à garder sur la porte « Amis », témoins de la ligne et du rail (#22495)
+  - aperçu d'un ami au long press — mini-carte, avatar en orbite, pastilles servies, menu ordonné (#22468)
+  - vue Amis v2 — puces, ligne d'ami, index A…Z, aperçu (#22495)
+  - les mentions passent en chips dans la bande, et le (@) se pose dans le champ
+  - index alphabétique de la vue Amis — rail A…Z et #, lettres groupées, bulle et haptique (#22468)
+  - pendant la saisie, une rangée d'emojis tirés du texte paraît au-dessus du champ et insère au curseur
+  - les témoins de la carte de légende compilent de nouveau [xcodegen]
+  - une suppression refusée ne se décide que sur une preuve du serveur, et la file la retient contre ses deux collecteurs
+  - la batterie de la grande fiche se pose en haut à gauche de l'avatar
+  - un mood emporte sa ville d'origine comme un post
+  - toucher « Tu as la charge ? » dans la liste ouvre la modale, plus la fiche
+  - la ligne device_battery_ask de la liste se lit comme une demande
+  - un niveau répondu tient face à la resynchronisation des épisodes
+  - les listes d'administration tiennent à 195 px sans grossir la première peinture (#22164)
+  - le détail d'une protection armée s'affiche trois secondes au-dessus du champ, puis seule la couleur de l'outil le rappelle
+  - le repère de test de la pastille vit dans sa sémantique remplacée
+  - la pastille de cercle se pose en bas à gauche des avatars
+  - « Mes cercles » relu au démarrage pour la pastille de cercle
+  - un cache persisté sans la ville des publications la montre activée
+  - l'écoute tourne en orbite autour de l'avatar au lieu de défiler sur son bas (#22495, G2)
+  - le compteur de caractères n'apparaît qu'à 50 de la limite, et la dépasser désactive l'envoi sans bloquer la frappe
+  - « Tu as la charge ? » touché onglet fermé ouvre la modale de la demande
+  - le niveau répondu à « Tu as la charge ? » survit à la reconnexion
+  - le niveau d'une réponse « Tu as la charge ? » survit au rattrapage
+  - lois pures de la ligne d'ami, du rail de sections, du menu d'aperçu et des flammes à garder (#22495)
+  - une seule bande des récents dans le panneau d'ajout, la Galerie garde la sélection, et l'invité n'a pas de Sondage
+  - à 195 px, une liste d'administration tient dans sa colonne (#22164)
+  - lois pures de l'index alphabétique et de l'orbite d'écoute (#22495)
+  - « Demander un relevé » devient « Charge de la batterie » dans les sept langues (#22495)
+  - ligne d'ami v2 — avatar complet, orbite d'écoute, flamme, détail, phrase TalkBack, pastille Amis (#22466)
+  - le (+) déplie le panneau d'ajout K56, neuf onglets en bas, et les tuiles du « Plus » deviennent des onglets
+  - ligne d'ami v2 — avatar du kit, batterie, écoute en orbite, flamme d'amitié, ligne de détail (#22468)
+  - lois pures de la ligne d'ami — orbite, pastille de cercle, écoute, flamme, parole (#22466)
+  - la carte d'une légende ouvre sa publication ou son humeur devant le lecteur, et ses états inertes rendent le doigt au lecteur
+  - écrire pendant qu'un pair écrit ne re-rend plus tout le fil (#22414)
+  - quitter ou supprimer une communauté oublie aussi ses publications en cache (#22353)
+  - « Demander un relevé » devient « Charge de la batterie » (#22466)
+  - l'adresse suivie d'une légende se lit « m+<jeton> », s'ouvre et se compte par son lien suivi, et le lien vers la story elle-même garde son adresse
+  - une écriture appliquée dont la réponse se perd annonce quand même profile:updated (F1 de l'audit, #19352)
+  - les Brings en vol se retrouvent par un index Redis par destinataire, pas par KEYS (#14474)
+  - le lien de contenu d'une légende de story ou de réel devient sa carte compacte, qui ouvre le flux sans voler le geste du lecteur
+  - la légende d'une story ou d'un réel montre la mini-carte du contenu qu'elle cite, et son adresse quitte le texte lu
+  - couper « Recevoir des Bring » arrête les Brings qui sonnent vers moi, sans rien dire aux expéditeurs (#14474)
+  - un post retiré depuis le fil ou le profil quitte aussi le miroir des cartes, et sa modification s'y reporte
+  - un cité dont l'auteur n'a pas de compte prouvé garde son adresse en texte — la citation est fermée par défaut comme la bulle
+  - les pluriels d'« En commun » portent la quantité many qu'exigent fr, es, it et pt (Refs #19414)
+  - citer un message de bout en bout ne fait plus sortir son lien — la citation suit la loi de la bulle
+  - une suppression refusée dont le règlement n'a pas fini survit à la rétention, « absent » n'efface plus rien, le 404 n'agit que par son code
+  - « Mes cercles » ne prête plus le nom d'un compte parti entre les deux lectures, et le blocage subi est témoigné
+  - la carte d'un post vu dans le fil s'affiche sans attendre le réseau
+  - profile:updated converge vers la base, sur une course entre appareils et après un 500 (#19352)
+  - la story nommée hors du plateau se cherche dans un seul site, et le lecteur repasse sous 1000 lignes
+  - un lien de story ouvre la visionneuse sur cette story, cache d'abord, et dit « indisponible » au lieu du détail du post
+  - un filtre de médias que la première page ne couvre pas demande sa page, « rien en commun » se dit avec sa sortie (Refs #19414)
+  - « Mes cercles » nomme chaque personne — GET /relations?expand=identity sert pseudo, nom, avatar et contour, avec ETag
+  - « En commun » sur la Vitrine d'un autre — conversations, communautés, amis et médias en commun, cache d'abord, partie fermée ou absente sans trace (Refs #19414)
+  - le rejeu d'une suppression refusée n'efface plus le clair d'un message rendu vivant, et le budget de relecture ne borne plus l'écriture
+  - le témoin en tableau de #19049 n'ajoute aucune erreur au cliquet de types des tests
+  - masquer pour soi un message introuvable dit MESSAGE_NOT_FOUND, et les 410 de l'édition et de la réaction ont leur témoin de comportement
+  - le rejeu d'une suppression refusée ne rend plus un message à l'aveugle — hors ligne, la ligne attend une lecture qui prouve
+  - un 404 de geste dit MESSAGE_NOT_FOUND et tout 410 nomme sa raison (CONVERSATION_CLOSED, LINK_INACTIVE, LINK_EXPIRED)
+  - une suppression refusée interrompue ne laisse plus un message vivant « supprimé », un refus 404/410 efface le clair, un fil purgé en vol ne revient plus
+  - pendant une panne de la passerelle, les adresses signées restent hors du journal d'accès
+  - le témoin de #19049 surveille chaque champ de contenu de la fenêtre, plus seulement le texte
+  - l'instantané part dès l'écriture du profil, avant les écritures voisines, et seulement si elle a eu lieu
+  - profile:updated ne part que sur un vrai changement de l'instantané
+  - « Mes packs » compte ce que la vitrine liste installé, et GET /users/me/stats sert les trois comptes que l'iOS lit
+  - GET /users/me/contents/summary sert les comptes de Mes contenus en un appel, de soi seulement
+  - les comptes des favoris, des publications enregistrées et des packs lisent la même source que leur liste
+  - la décision de l'image d'aperçu d'une personne porte un titre de second niveau, comme toute entrée du journal
+  - l'image d'aperçu d'une fiche montre ses langues, et son QR comme son adresse gardent le pseudo entier
+  - l'aperçu d'une fiche a son image composée au niveau Public, à la couleur d'accent, gardée sous son empreinte
+  - l'image d'aperçu d'une fiche est déclarée route d'exploitation, et les catalogues générés restent fidèles au manifeste
+
+### Patch Changes
+
+- Updated dependencies
+  - @meeshy/shared@1.51.1
+
 ## 2.34.0
 
 ### Minor Changes
