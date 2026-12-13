@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, preValidationHookHandler } from 'fastify'
 import type { PrismaClient } from '@meeshy/shared/prisma/client'
 import { MemberRole } from '@meeshy/shared/types/role-types'
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas'
@@ -131,7 +131,7 @@ const banniSchema = {
 export function registerBannedParticipantsRoute(
   fastify: FastifyInstance,
   prisma: PrismaClient,
-  requiredAuth: any,
+  requiredAuth: preValidationHookHandler,
 ) {
   fastify.get<{ Params: { id: string } }>(
     '/conversations/:id/participants/banned',
