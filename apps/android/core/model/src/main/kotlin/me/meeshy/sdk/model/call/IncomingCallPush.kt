@@ -44,6 +44,10 @@ data class IncomingCallPush(
     val isGroupCall: Boolean
         get() = isGroup || GroupCallEvidence.fromConversationType(conversationType)
 
+    /** La conversation de l'appel est de groupe (#23632) : son type d'abord, le drapeau seulement en son absence. */
+    val isGroupConversation: Boolean
+        get() = GroupCallEvidence.declaredGroupConversation(conversationType, isGroup)
+
     /** Le pair qui m'offrira, donc mon principal : l'invitant, sinon l'appelant — iOS `CallOfferData.principalUserId`. */
     val principalUserId: String?
         get() = invitedBy ?: callerUserId

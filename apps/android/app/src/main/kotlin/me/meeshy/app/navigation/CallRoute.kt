@@ -1,7 +1,9 @@
 package me.meeshy.app.navigation
 
 import android.net.Uri
+import android.os.Bundle
 import me.meeshy.app.calls.CallConfig
+import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.sdk.model.call.CallRecord
 
 /**
@@ -30,8 +32,9 @@ object CallRoute {
     const val INCOMING_ARG: String = "incoming"
     const val ANSWER_ARG: String = "answer"
     const val PEER_ID_ARG: String = "peerId"
+    const val GROUP_ARG: String = "group"
 
-    /** The `NavHost` route pattern: a static path with seven optional query placeholders. */
+    /** The `NavHost` route pattern: a static path with eight optional query placeholders. */
     const val PATTERN: String =
         "call?$CONVERSATION_ID_ARG={$CONVERSATION_ID_ARG}" +
             "&$PEER_NAME_ARG={$PEER_NAME_ARG}" +
@@ -39,7 +42,8 @@ object CallRoute {
             "&$CALL_ID_ARG={$CALL_ID_ARG}" +
             "&$INCOMING_ARG={$INCOMING_ARG}" +
             "&$ANSWER_ARG={$ANSWER_ARG}" +
-            "&$PEER_ID_ARG={$PEER_ID_ARG}"
+            "&$PEER_ID_ARG={$PEER_ID_ARG}" +
+            "&$GROUP_ARG={$GROUP_ARG}"
 
     /** Une route qui mène à l'écran d'appel, quels que soient ses arguments. */
     fun isCallRoute(route: String?): Boolean = route == CALL_PATH || route?.startsWith("$CALL_PATH?") == true
@@ -51,10 +55,22 @@ object CallRoute {
      * conversation id and the free-text peer name are percent-encoded so a value
      * containing `/`, `&` or `=` never breaks the query string.
      */
-    fun path(conversationId: String, peerName: String, isVideo: Boolean): String =
+    fun path(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
         "call?$CONVERSATION_ID_ARG=${Uri.encode(conversationId)}" +
             "&$PEER_NAME_ARG=${Uri.encode(peerName)}" +
-            "&$VIDEO_ARG=$isVideo"
+            "&$VIDEO_ARG=$isVideo" +
+            groupArgument(isGroupConversation)
+
+    /**
+     * La conversation de groupe (#23632) : dite seulement quand elle l'est, si bien qu'une route qui ne la connaît pas
+     * reste exactement celle d'avant, et que l'écran d'appel la remet au maillage sans attendre sa sonde.
+     */
+    private fun groupArgument(isGroupConversation: Boolean): String =
+        if (isGroupConversation) "&$GROUP_ARG=true" else ""
+
+    /** L'appel lancé depuis le fil (#23632) : sa route porte la conversation de groupe que le fil connaît. */
+    fun forChat(conversationId: String, request: ChatCallRequest): String =
+        path(conversationId, request.peerName, request.isVideo, request.isGroupConversation)
 
     /**
      * Build the concrete route for an **incoming** call surfaced by a full-screen
@@ -75,8 +91,9 @@ object CallRoute {
         isVideo: Boolean,
         autoAnswer: Boolean = false,
         callerId: String = "",
+        isGroupConversation: Boolean = false,
     ): String =
-        "${path(conversationId, callerName, isVideo)}" +
+        "${path(conversationId, callerName, isVideo, isGroupConversation)}" +
             "&$CALL_ID_ARG=${Uri.encode(callId)}" +
             "&$INCOMING_ARG=true" +
             "&$ANSWER_ARG=$autoAnswer" +
@@ -97,6 +114,7 @@ object CallRoute {
         callId: String? = null,
         incoming: Boolean = false,
         peerId: String? = null,
+        isGroupConversation: Boolean = false,
     ): CallConfig =
         CallConfig(
             peerId = peerId.orEmpty(),
@@ -105,7 +123,22 @@ object CallRoute {
             isOutgoing = !incoming,
             conversationId = conversationId.orEmpty(),
             callId = callId.orEmpty(),
+            isGroupConversation = isGroupConversation,
         )
+
+    /**
+     * Les arguments de navigation de [PATTERN], déjà typés par la `NavHost`, en [CallConfig] : la lecture que
+     * l'écran d'appel fait de sa route, en un seul lieu testé (#23632).
+     */
+    fun config(arguments: Bundle?): CallConfig = config(
+        conversationId = arguments?.getString(CONVERSATION_ID_ARG)?.let(Uri::decode),
+        peerName = arguments?.getString(PEER_NAME_ARG)?.let(Uri::decode),
+        isVideo = arguments?.getBoolean(VIDEO_ARG),
+        callId = arguments?.getString(CALL_ID_ARG)?.let(Uri::decode),
+        incoming = arguments?.getBoolean(INCOMING_ARG) ?: false,
+        peerId = arguments?.getString(PEER_ID_ARG)?.let(Uri::decode),
+        isGroupConversation = arguments?.getBoolean(GROUP_ARG) ?: false,
+    )
 
     /**
      * Rebuild the route that re-opens a still-in-flight call from the floating
@@ -121,6 +154,7 @@ object CallRoute {
                 conversationId = config.conversationId,
                 peerName = config.peerName,
                 isVideo = config.isVideo,
+                isGroupConversation = config.isGroupConversation,
             )
         } else {
             incoming(
@@ -129,6 +163,7 @@ object CallRoute {
                 callerName = config.peerName,
                 isVideo = config.isVideo,
                 callerId = config.peerId,
+                isGroupConversation = config.isGroupConversation,
             )
         }
 

@@ -70,6 +70,7 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
     /**
      * Les cinq champs historiques, puis l'appelant (#13875) QUAND l'intent en porte un : une sonnerie posée avant
      * l'arrivée de cet extra garde sa preuve, et une preuve sans appelant ne vaut pour aucun appelant ajouté après.
+     * La conversation de groupe (#23632) suit la même loi : signée quand elle est dite, absente sinon.
      */
     private fun canonical(intent: Intent): String {
         val callerId = intent.getStringExtra(MeeshyFcmService.EXTRA_CALLER_ID)
@@ -80,7 +81,10 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
                 intent.getStringExtra(MeeshyFcmService.EXTRA_CALLER_NAME).field(),
                 intent.getBooleanExtra(MeeshyFcmService.EXTRA_IS_VIDEO, false).toString(),
                 intent.getBooleanExtra(MeeshyFcmService.EXTRA_AUTO_ANSWER, false).toString(),
-            ) + listOfNotNull(callerId?.let { "$CALLER_DOMAIN${it.field()}" })
+            ) + listOfNotNull(
+                callerId?.let { "$CALLER_DOMAIN${it.field()}" },
+                GROUP_DOMAIN.takeIf { intent.getBooleanExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION, false) },
+            )
             ).joinToString(separator = FIELD_SEPARATOR)
     }
 
@@ -106,6 +110,7 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
         private const val SECRET_BYTES = 32
         private const val ACTION_DOMAIN = "push-action"
         private const val CALLER_DOMAIN = "caller"
+        private const val GROUP_DOMAIN = "group-conversation"
         private val ACTION_TARGET_EXTRAS = listOf(
             PushActionReceiver.EXTRA_MESSAGE_ID,
             PushActionReceiver.EXTRA_POST_ID,

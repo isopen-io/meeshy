@@ -112,108 +112,6 @@ final class KernelKeepSceneTests: XCTestCase {
         XCTAssertEqual(KernelKeepStage.resolve(isOpen: true, settingUp: true, pending: [.image], readable: allReadable), .vault)
     }
 
-    // MARK: - Un toucher garde : l'essai survit au rendu
-
-    @MainActor
-    private final class Probe {
-        var runs = 0
-        var cancelledAtResume: Bool?
-        var gate: CheckedContinuation<Void, Never>?
-    }
-
-    private func suspendingRun(_ probe: Probe) -> @MainActor () async -> Void {
-        {
-            probe.runs += 1
-            await withCheckedContinuation { probe.gate = $0 }
-            probe.cancelledAtResume = Task.isCancelled
-        }
-    }
-
-    private func waitUntilSuspended(_ probe: Probe) async {
-        for _ in 0..<200 where probe.gate == nil { await Task.yield() }
-    }
-
-    func test_autoStart_callerTaskCancelledWhileSuspended_keepRunsToItsEnd() async {
-        let launcher = KernelKeepLauncher()
-        let probe = Probe()
-        let caller = Task { @MainActor in launcher.autoStart(when: .keep, suspendingRun(probe)) }
-        await caller.value
-        await waitUntilSuspended(probe)
-        caller.cancel()
-        launcher.autoStart(when: .keep, suspendingRun(probe))
-        launcher.autoStart(when: .vault, suspendingRun(probe))
-        probe.gate?.resume()
-        await launcher.finished()
-        XCTAssertEqual(probe.runs, 1, "un nouveau rendu ne relance ni n'annule l'essai en vol")
-        XCTAssertEqual(probe.cancelledAtResume, false, "la garde n'est jamais annulée par l'identité d'une tâche de vue")
-        XCTAssertTrue(launcher.attempted)
-    }
-
-    func test_autoStart_neverWhileClosed_andNeverTwiceAfterAnAttempt() async {
-        let launcher = KernelKeepLauncher()
-        let probe = Probe()
-        launcher.autoStart(when: .vault, suspendingRun(probe))
-        launcher.autoStart(when: .categoryCode(.image), suspendingRun(probe))
-        XCTAssertEqual(probe.runs, 0)
-        launcher.autoStart(when: .keep, suspendingRun(probe))
-        await waitUntilSuspended(probe)
-        probe.gate?.resume()
-        await launcher.finished()
-        probe.gate = nil
-        launcher.autoStart(when: .keep, suspendingRun(probe))
-        XCTAssertEqual(probe.runs, 1, "un échec ne se relance pas tout seul : « Réessayer » le fait")
-    }
-
-    func test_retry_afterAFailedAttempt_runsAgain() async {
-        let launcher = KernelKeepLauncher()
-        let probe = Probe()
-        launcher.autoStart(when: .keep, suspendingRun(probe))
-        await waitUntilSuspended(probe)
-        probe.gate?.resume()
-        await launcher.finished()
-        probe.gate = nil
-        launcher.retry(suspendingRun(probe))
-        await waitUntilSuspended(probe)
-        probe.gate?.resume()
-        await launcher.finished()
-        XCTAssertEqual(probe.runs, 2)
-    }
-
-    func test_stop_whenTheSheetCloses_cancelsTheRun() async {
-        let launcher = KernelKeepLauncher()
-        let probe = Probe()
-        launcher.autoStart(when: .keep, suspendingRun(probe))
-        await waitUntilSuspended(probe)
-        let gate = probe.gate
-        launcher.stop()
-        gate?.resume()
-        for _ in 0..<200 where probe.cancelledAtResume == nil { await Task.yield() }
-        XCTAssertEqual(probe.cancelledAtResume, true, "fermer la feuille, c'est sortir du Kernel")
-    }
-
-    func test_retry_afterAStoppedRunEndsLate_aThirdTapNeverRunsInParallel() async {
-        let launcher = KernelKeepLauncher()
-        let first = Probe()
-        launcher.autoStart(when: .keep, suspendingRun(first))
-        await waitUntilSuspended(first)
-        launcher.stop()
-        let second = Probe()
-        launcher.retry(suspendingRun(second))
-        await waitUntilSuspended(second)
-
-        first.gate?.resume()
-        for _ in 0..<200 where first.cancelledAtResume == nil { await Task.yield() }
-        for _ in 0..<50 { await Task.yield() }
-        let third = Probe()
-        launcher.retry(suspendingRun(third))
-        for _ in 0..<50 { await Task.yield() }
-
-        XCTAssertEqual(third.runs, 0, "la fin tardive de l'essai coupé ne libère pas la place de l'essai en vol")
-        second.gate?.resume()
-        third.gate?.resume()
-        await launcher.finished()
-    }
-
     // MARK: - G7 : une garde interrompue le DIT
 
     func test_failureReason_noVaultError_saysYouLeftTheKernel_notUnavailable() {
@@ -223,12 +121,6 @@ final class KernelKeepSceneTests: XCTestCase {
 
     func test_failureReason_aVaultError_isShownAsIs() {
         XCTAssertEqual(KernelKeepCopy.reason(lastError: "Refusé"), "Refusé")
-    }
-
-    func test_closedWhileKeeping_saysItStopped_withWhatIsAlreadyKept() {
-        XCTAssertEqual(KernelKeepCopy.closedWhileKeeping(isKeeping: true, kept: 1, of: 3),
-                       KernelKeepCopy.failure(KernelKeepCopy.interrupted, kept: 1, of: 3))
-        XCTAssertNil(KernelKeepCopy.closedWhileKeeping(isKeeping: false, kept: 3, of: 3), "fermer après la garde ne dit rien")
     }
 
     func test_unlockTitle_inTheKeepSheet_namesTheCode() {

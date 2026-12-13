@@ -27,6 +27,7 @@ import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallSound
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.TelecomConnectionUpdate
+import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.AppStatePresenceReporter
 import me.meeshy.sdk.socket.CallSignalManager
@@ -50,6 +51,7 @@ class CallViewModelLateJoinWatchdogTest {
     private val acks = ArrayDeque<CompletableDeferred<CallJoinResult>>()
     private val connectWindow = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val callErrors = MutableSharedFlow<CallErrorSignal>(extraBufferCapacity = 4)
+    private val offers = MutableSharedFlow<WaitingCall>(extraBufferCapacity = 4)
     private val appStatePresence: AppStatePresenceReporter = mockk {
         every { foreground } returns MutableStateFlow<Boolean?>(null)
     }
@@ -76,7 +78,7 @@ class CallViewModelLateJoinWatchdogTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         every { signalManager.events } returns MutableSharedFlow()
-        every { signalManager.incomingOffers } returns MutableSharedFlow()
+        every { signalManager.incomingOffers } returns offers
         every { signalManager.endedCalls } returns MutableSharedFlow()
         every { signalManager.iceServersRefreshed } returns MutableSharedFlow()
         every { signalManager.callErrors } returns callErrors
@@ -315,6 +317,52 @@ class CallViewModelLateJoinWatchdogTest {
         connected().decline()
 
         verify(exactly = 0) { coordinator.sendHangupBye(any()) }
+    }
+
+    @Test
+    fun `#23632 an incoming call rung as a group hands its group conversation to the mesh at answer, without a probe`() {
+        vm().apply {
+            start(incoming.copy(isGroupConversation = true))
+            accept()
+        }
+        acks.removeFirst().complete(joined)
+
+        verify(exactly = 1) {
+            coordinator.startIncoming(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isGroupConversation = true)
+        }
+    }
+
+    @Test
+    fun `#23632 an outgoing call placed from a group hands its group conversation to the mesh at the ACK`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
+        vm().start(incoming.copy(isOutgoing = true, callId = "", isGroupConversation = true))
+
+        verify(exactly = 1) {
+            coordinator.startOutgoing(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isGroupConversation = true)
+        }
+    }
+
+    @Test
+    fun `#23632 a call that declares nothing hands no group to the mesh - the probe decides, as before`() {
+        answered()
+        acks.removeFirst().complete(joined)
+
+        verify(exactly = 0) {
+            coordinator.startIncoming(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isGroupConversation = true)
+        }
+        verify(exactly = 1) {
+            coordinator.startIncoming(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), isGroupConversation = false)
+        }
+    }
+
+    @Test
+    fun `#23632 a waiting call rung as a group keeps its group conversation once swapped in`() {
+        val vm = connected()
+        check(offers.tryEmit(WaitingCall(callId = "in-2", callerId = "bob", callerName = "Bob", isVideo = false, isGroupConversation = true)))
+
+        vm.acceptWaitingSwap()
+
+        assertThat(vm.activeConfig.isGroupConversation).isTrue()
     }
 
     @Test

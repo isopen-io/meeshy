@@ -32,6 +32,7 @@ import type { Socket, Server as SocketIOServer } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { findFirstHonouringWhere } from '../../../__tests__/helpers/find-first-honouring-where';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
+import { withLocalSockets } from './location-local-sockets';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ function makeSocket(): Socket {
 function makeIo() {
   const toRoom = { emit: jest.fn() };
   return {
-    io: { to: jest.fn<any>().mockReturnValue(toRoom), _toRoom: toRoom } as any,
+    io: withLocalSockets({ to: jest.fn<any>().mockReturnValue(toRoom), _toRoom: toRoom } as any),
     toRoom,
   };
 }

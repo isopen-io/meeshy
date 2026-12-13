@@ -41,6 +41,7 @@ import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
+import { withLocalSockets } from './location-local-sockets';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -77,7 +78,7 @@ function makeSocket(id: string): Socket {
 
 function makeIo() {
   const roomEmitters = new Map<string, { emit: jest.Mock }>();
-  return {
+  return withLocalSockets({
     to: jest.fn<any>((room: string) => {
       const existing = roomEmitters.get(room);
       if (existing) return existing;
@@ -86,7 +87,7 @@ function makeIo() {
       return created;
     }),
     _room: (room: string) => roomEmitters.get(room),
-  } as any;
+  } as any);
 }
 
 function makeHandler(conversationRow: unknown = OPEN) {

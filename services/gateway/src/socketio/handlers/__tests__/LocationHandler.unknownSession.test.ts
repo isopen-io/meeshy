@@ -40,6 +40,7 @@ jest.mock('../../../utils/socket-rate-limiter.js', () => {
 import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { withLocalSockets } from './location-local-sockets';
 
 const ALICE_SOCKET = 'socket-alice';
 const ALICE = '507f1f77bcf86cd7994390a1';
@@ -89,7 +90,7 @@ function makeWorld({
     { id: BOB, isAnonymous: false, displayName: 'Bob' },
   ];
   const handler = new LocationHandler({
-    io: { to: (target: string) => record(target, []) } as any,
+    io: withLocalSockets({ to: (target: string) => record(target, []) } as any),
     prisma: prisma as any,
     connectedUsers: new Map(users.map(u => [u.id, u])),
     socketToUser: new Map([[ALICE_SOCKET, ALICE], [BOB_SOCKET, BOB]]),

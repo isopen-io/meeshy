@@ -34,7 +34,7 @@ final class ComposerCaptureRecetteTests: XCTestCase {
     }
 
     func test_switchVeil_coversTheSceneAndEveryLiveThumbnail() throws {
-        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("ComposerCameraSwitchVeilStyle(switching: editedSource == nil"))
         let bande = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
         XCTAssertEqual(bande.components(separatedBy: ".modifier(ComposerCameraSwitchVeilStyle(switching: switchingCamera))")

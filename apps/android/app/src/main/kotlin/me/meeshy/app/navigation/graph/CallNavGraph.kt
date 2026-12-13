@@ -2,7 +2,6 @@ package me.meeshy.app.navigation.graph
 
 import me.meeshy.app.navigation.popFrom
 import me.meeshy.app.navigation.pushFrom
-import android.net.Uri
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -49,18 +48,12 @@ internal fun NavGraphBuilder.callNavGraph(
             navArgument(CallRoute.INCOMING_ARG) { type = NavType.BoolType; defaultValue = false },
             navArgument(CallRoute.ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
             navArgument(CallRoute.PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+            navArgument(CallRoute.GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
         ),
     ) { entry ->
         val args = entry.arguments
         CallScreen(
-            config = CallRoute.config(
-                conversationId = args?.getString(CallRoute.CONVERSATION_ID_ARG)?.let(Uri::decode),
-                peerName = args?.getString(CallRoute.PEER_NAME_ARG)?.let(Uri::decode),
-                isVideo = args?.getBoolean(CallRoute.VIDEO_ARG),
-                callId = args?.getString(CallRoute.CALL_ID_ARG)?.let(Uri::decode),
-                incoming = args?.getBoolean(CallRoute.INCOMING_ARG) ?: false,
-                peerId = args?.getString(CallRoute.PEER_ID_ARG)?.let(Uri::decode),
-            ),
+            config = CallRoute.config(args),
             autoAnswer = args?.getBoolean(CallRoute.ANSWER_ARG) ?: false,
             // Activity-scoped instance (see the hoist above) → the CALL
             // destination re-attaches to the live call instead of spinning

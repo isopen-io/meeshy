@@ -429,6 +429,7 @@ class CallViewModel @Inject constructor(
         coordinator.startIncoming(
             viewModelScope, callId, iceServers, config.peerId, selfId, config.isVideo,
             ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
+            isGroupConversation = config.isGroupConversation,
         )
     }
 
@@ -538,6 +539,7 @@ class CallViewModel @Inject constructor(
                     coordinator.startOutgoing(
                         viewModelScope, callId, result.ack.iceServers, config.peerId, selfId,
                         config.isVideo, ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
+                        isGroupConversation = config.isGroupConversation,
                     )
                     preview.adoptIceServers(callId, result.ack.iceServers)
                     turnCredentials.schedule(result.ack.ttlSeconds?.toLong())
@@ -594,7 +596,7 @@ class CallViewModel @Inject constructor(
                     coordinator.startIncoming(
                         viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
                         ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
-                        conversationId = config.conversationId,
+                        conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
                     )
                     if (config.isVideo && !opensCamera) emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
                     applyAnswerMuted()
@@ -872,6 +874,7 @@ class CallViewModel @Inject constructor(
                 isOutgoing = false,
                 conversationId = pending.conversationId,
                 callId = pending.callId,
+                isGroupConversation = pending.isGroupConversation,
             ),
         )
     }
