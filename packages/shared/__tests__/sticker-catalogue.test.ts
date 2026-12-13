@@ -120,8 +120,9 @@ describe('la recherche par le sens', () => {
   });
 
   it('les packs non installés ne sortent pas', () => {
-    const results = searchStickers(indexFor('fr'), 'coeur', { packs: new Set(['meeshy-instants']) });
-    expect(results.every((match) => match.entry.f === 'meeshy-instants')).toBe(true);
+    const results = searchStickers(indexFor('fr'), 'coeur', { packs: new Set(['meeshy-instants-sport']) });
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every((match) => match.entry.f === 'meeshy-instants-sport')).toBe(true);
   });
 });
 
@@ -156,7 +157,7 @@ describe('la suggestion d’après le message', () => {
 describe('la sémantique d’un sticker dans une langue', () => {
   it('rend son titre, son humeur et ses mots-clés traduits', () => {
     const index = indexFor('fr', 'en');
-    const id = core.stickers.find((entry) => entry.f === 'meeshy-instants')!.id;
+    const id = core.stickers.find((entry) => entry.f === 'meeshy-instants-heure')!.id;
     const en = stickerSemanticsIn(index, id, 'en')!;
     const fr = stickerSemanticsIn(index, id, 'fr')!;
     expect(en.keywords.length).toBeGreaterThan(0);
