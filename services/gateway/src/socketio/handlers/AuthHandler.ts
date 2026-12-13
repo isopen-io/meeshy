@@ -10,9 +10,9 @@ import { MaintenanceService } from '../../services/MaintenanceService';
 import { CallService, CallAlreadyEndedError } from '../../services/CallService';
 import type { DisconnectParticipation } from '../CallEventsHandler';
 import { hashSessionToken } from '../../utils/session-token';
-import { SOCKET_SESSION_ID } from '../disconnectSession';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
 import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
+import { attachSocketSessionId } from './attachSocketSessionId';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
@@ -426,7 +426,7 @@ export class AuthHandler {
     //
     // On range l'IDENTIFIANT, jamais le jeton : le clair n'a aucune raison de
     // survivre à cette ligne.
-    await this._attachSessionId(socket, user.id, decoded.sid);
+    await attachSocketSessionId({ prisma: this.prisma, socket, userId: user.id, verifiedSid: decoded.sid });
     // #3706 — la room de l'appareil E2EE lié à CETTE session : ses seules enveloppes y arrivent.
     await joinE2EEDeviceRoom(socket, this.prisma, { userId: user.id, sessionId: decoded.sid });
 
@@ -506,51 +506,6 @@ export class AuthHandler {
     this.emitViewingSnapshots?.(socket).catch(error => {
       logger.error('failed to emit viewing snapshots (JWT auth)', { userId: user.id, error });
     });
-  }
-
-  /**
-   * Range `UserSession.id` sur le socket — d'abord le `sid` du JWT, VÉRIFIÉ
-   * plus haut (session nommée, valide, non expirée, de cet utilisateur) ; à
-   * défaut, la session du jeton transmis au handshake (audit #9608, P3 : seul
-   * le jeton était lu, et un client qui ne l'envoie pas gardait son socket
-   * ouvert après la révocation de sa session — `disconnectSession` filtre sur
-   * cette étiquette).
-   *
-   * Best-effort et SILENCIEUX en cas d'absence : un client sans `sid` ni jeton
-   * garde un socket sans identifiant. C'est le repli assumé de
-   * `disconnectSession` — la révocation en base, elle, est déjà effective.
-   *
-   * La lecture est bornée à l'utilisateur AUTHENTIFIÉ : un jeton de session
-   * appartenant à quelqu'un d'autre ne peut pas étiqueter ce socket, faute de
-   * quoi une personne pourrait faire couper le socket d'une autre en présentant
-   * un jeton qu'elle aurait intercepté.
-   */
-  private async _attachSessionId(socket: Socket, userId: string, verifiedSid?: string): Promise<void> {
-    try {
-      if (verifiedSid) {
-        (socket.data as Record<string, unknown>)[SOCKET_SESSION_ID] = verifiedSid;
-        return;
-      }
-
-      const sessionToken = extractSessionToken(socket);
-      if (!sessionToken) return;
-
-      const session = await this.prisma.userSession.findFirst({
-        // `isValid` seul ne suffit pas : 140 sessions EXPIRÉES le portaient en
-        // production (#5712). Étiqueter un socket avec une session morte ferait
-        // croire à une traçabilité qui n'existe plus.
-        where: liveSessionFilter(userId, hashSessionToken(sessionToken)),
-        select: { id: true },
-      });
-
-      if (session) {
-        (socket.data as Record<string, unknown>)[SOCKET_SESSION_ID] = session.id;
-      }
-    } catch (error) {
-      // Une session non résolue ne doit jamais empêcher une connexion : le
-      // temps réel n'est pas conditionné à la traçabilité de l'appareil.
-      logger.warn('failed to attach sessionId to socket', { userId, error });
-    }
   }
 
   private async _authenticateAnonymousUser(
