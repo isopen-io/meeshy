@@ -86,7 +86,65 @@ n'a conservé que ses témoins additifs. Détail et leçon :
 | le **web** : l'auteur l'apprend | **livré** | #23781, PR #23788 |
 | les accusés d'**ENVOI** | ouvert | `processMentionsInDB` rend `string[]` et jette `reconciled` |
 | **iOS** et **Android** | ouverts | le champ étant additif, leur silence reste le comportement d'aujourd'hui |
-| les deux autres entrées d'ÉDITION | ouvert | **#23795** — elles sont QUATRE, pas deux |
+| les deux autres entrées d'ÉDITION | **livré** | #23795 — elles sont QUATRE, pas deux |
+
+### #23795 — les QUATRE entrées, et pourquoi la déclaration change de camp
+
+Le critère de fin de #23781 disait « les **DEUX** accusés d'édition ». Il y en a
+**quatre**, et le dépôt le savait : le commentaire de la route
+conversation-scopée écrit « la SEULE des **quatre** entrées d'édition », et le
+`CLAUDE.md` de la passerelle « les quatre transports d'édition ». C'est la
+**leçon 261 appliquée au critère de fin d'une issue** plutôt qu'à une liste de
+sites : « ces deux-là le portent » était vérifiable et vérifié, « ce sont LES
+accusés » ne l'a pas été.
+
+**La déclaration de schéma inverse la nature de la garde**, et c'est la leçon de
+forme de ce lot :
+
+| route | `response:` | ce qui garde le champ |
+|---|---|---|
+| `PUT /messages/:messageId` | **aucun** | un témoin de **PORTE** — le champ traverse par une ABSENCE de déclaration, donc la garde surveille la DÉCLARATION |
+| `PUT /conversations/:id/messages/:messageId` | déclaré | un témoin de **VALEUR** — sans la ligne de schéma, `fast-json-stringify` supprime le champ en silence |
+| `PATCH /messages/:messageId` (**Android**) | déclaré | idem |
+
+**Prouvé, et c'est la mutation la plus instructive du lot** : retirer la
+déclaration d'`editedMessageDataSchema` fait tomber les deux transports à schéma
+**et laisse VERT** celui qui n'en a pas. Les deux familles de garde ne sont donc
+pas un goût — elles répondent à deux mécanismes opposés de la même couche.
+
+La déclaration vit à **un seul endroit** : les deux enveloppes dérivent
+d'`editedMessageDataSchema`, si bien qu'un champ d'accusé d'édition ne peut pas
+diverger entre `PUT` et `PATCH`.
+
+**Les témoins vivent dans le harnais des trois entrées REST**
+(`message-edited-wire-sender-id.test.ts`), pas dans un fichier à eux : ce
+harnais EST le relevé de ces transports, et co-localiser les deux propriétés est
+ce qui empêche la seconde de diverger de la première — ce que ce chantier vient
+de payer deux fois.
+
+### Un commentaire qui prouvait l'innocuité d'un piège par l'identité de ses appelants
+
+La route conversation-scopée est la SEULE des quatre à réécrire
+`originalLanguage`, et un `default: 'fr'` y a été retiré d'un schéma de requête
+parce qu'AJV l'aurait ÉCRIT dans `request.body` — une omission aurait réétiqueté
+un message anglais en français, en base et comme langue SOURCE de sa
+retraduction. Le commentaire qui garde ce piège affirmait que « le web la passe
+en paramètre REQUIS de `handleEditMessage` ».
+
+**`handleEditMessage` n'existe nulle part dans `apps/web`** : c'était le chemin
+du legacy Next.js, parti avec #7668.
+
+Remesuré (#23795) : **aucun client n'appelle le verbe `PUT` de cette adresse.**
+Le web édite par `PUT /messages/:messageId`, iOS de même, Android par
+`PATCH /messages/:messageId` ; l'adresse `byIdMessagesByMessageId` est bien
+vivante dans le web, mais sous **`DELETE`** seul. La conclusion « personne ne
+déclenche le défaut » tient donc, par un fait **plus fort** et une fragilité
+**différente** : le piège s'arme au premier client qui emploiera ce verbe, pas au
+premier qui omettra la clé.
+
+> **Un commentaire qui prouve l'innocuité d'un piège par l'IDENTITÉ de ses
+> appelants se périme quand un appelant disparaît, et il se périme en SILENCE** :
+> rien ne rougit, et la phrase continue de rassurer.
 
 ### Ce que la seconde livraison a mesuré, et qui garde une valeur
 

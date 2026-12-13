@@ -95,6 +95,7 @@ public struct StickerVivantView: View {
         case .meteo: StickerVivantWeatherArt(values: shown, side: side)
         case .pile: StickerVivantBatteryArt(values: shown, side: side)
         case .route: StickerVivantRoadArt(values: shown, side: side)
+        case .tension: StickerVivantPressureArt(values: shown, side: side)
         case .bulle: StickerVivantBubbleArt(values: shown, side: side)
         }
     }

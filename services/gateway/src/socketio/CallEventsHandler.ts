@@ -49,7 +49,7 @@ import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
 import { prismaCallCaptureJournal, type CallCaptureJournal } from '../services/calls/callCaptureJournal';
-import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets } from './call-ring';
+import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets, ringConversationFields } from './call-ring';
 import {
   type CallParticipantResolverDeps,
   resolveParticipantId,
@@ -2050,8 +2050,7 @@ export class CallEventsHandler {
             isVideo: data.type === 'video',
             calleeUserIds: memberUserIds,
             foregroundUserIds,
-            conversationType: initiatedEvent.conversationType ?? 'direct',
-            isGroup: (initiatedEvent.conversationType ?? 'direct') !== 'direct',
+            ...ringConversationFields(initiatedEvent),
           });
         }
       } catch (error) {

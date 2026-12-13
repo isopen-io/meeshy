@@ -35,6 +35,20 @@ struct StickerVivantTests {
         #expect(StickerVivant.horloge.instantOffer == StickerInstantOffer(tab: .heure, fields: [.heure, .lieu, .texte]))
     }
 
+    @Test("le tensiomètre écrit la suite des mesures saisies, dans l'onglet des niveaux, et part toujours figé (#23816)")
+    func pressureIsTypedAndStill() {
+        #expect(StickerVivant.tension.instantOffer == StickerInstantOffer(tab: .niveau, fields: [.tension, .texte]))
+        #expect(StickerVivant.tension.livable == nil)
+        #expect(StickerVivant.tension.emoji == "🩺")
+        #expect(StickerVivant.tension.slots(shown: [.tension: " 120/80 118/79 ", .texte: "Ce matin"], live: true,
+                                            timeZoneID: "Europe/Paris")
+                == ["tension": "120/80 118/79", "texte": "Ce matin"])
+        #expect(StickerInstantData.tension.field == .tension)
+        #expect(StickerInstantData.tension.instantTab == .niveau)
+        #expect(StickerInstantData.tension.plateCompanion == .date)
+        #expect(!StickerInstantData.tension.isPrefilledByDevice)
+    }
+
     @Test("un templateId « vivant.<id> » désigne son sticker, et rien d'autre n'en désigne")
     func templateIdRoundTrip() {
         for vivant in StickerVivant.allCases {

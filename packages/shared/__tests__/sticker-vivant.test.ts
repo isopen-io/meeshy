@@ -57,6 +57,13 @@ describe('les dessins d’Instants (#23432)', () => {
     expect(stickerVivantLivable(vivant('epingle'))).toBe('date');
   });
 
+  it('le tensiomètre écrit la suite des mesures saisies, dans l’onglet des niveaux, et part toujours figé (#23816)', () => {
+    expect(vivant('tension')).toEqual({ id: 'tension', tab: 'niveau', data: ['tension', 'texte'], emoji: '🩺' });
+    expect(stickerVivantLivable(vivant('tension'))).toBeUndefined();
+    expect(stickerVivantSlots(vivant('tension'), { tension: ' 120/80 118/79 ', texte: 'Ce matin' }, { timeZone: 'Europe/Paris' }))
+      .toEqual({ tension: '120/80 118/79', texte: 'Ce matin' });
+  });
+
   it('un templateId « vivant.<id> » désigne son dessin, et rien d’autre n’en désigne', () => {
     STICKER_VIVANTS.forEach((v) => expect(stickerVivantOf(stickerVivantTemplateId(v))).toBe(v));
     expect(stickerVivantOf('vivant.inconnu')).toBeUndefined();
