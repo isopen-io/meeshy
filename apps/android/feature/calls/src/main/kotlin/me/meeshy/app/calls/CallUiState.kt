@@ -75,6 +75,11 @@ data class CallConfig(
     val peerAvatarUrl: String? = null,
     /** Bannière du contact : elle passe avant l'avatar pour le fond flouté. */
     val peerBannerUrl: String? = null,
+    /**
+     * Celui qui ouvre l'écran sait que la conversation est de groupe (la sonnerie qui le dit, ou le fil d'où l'on
+     * appelle) : l'appel le sait dès la sonnerie, sans attendre la sonde du maillage (#23632). `false` ne dit rien.
+     */
+    val isGroupConversation: Boolean = false,
 ) {
     companion object {
         val EMPTY: CallConfig = CallConfig(peerId = "", peerName = "", isVideo = false, isOutgoing = false)

@@ -16,6 +16,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { LocationHandler } from '../../../socketio/handlers/LocationHandler';
 import type { SocketUser } from '../../../socketio/utils/socket-helpers';
 import { noBlocksUserSurface } from '../../../socketio/__tests__/helpers/no-blocks';
+import { withLocalSockets } from '../../../socketio/handlers/__tests__/location-local-sockets';
 
 const USER_ID = 'user-teen';
 const SOCKET_ID = 'socket-teen';
@@ -48,7 +49,7 @@ function setup(params: { readonly type: string; readonly birthDate: Date | null 
   };
   const ioEmit = jest.fn();
   const handler = new LocationHandler({
-    io: { to: jest.fn(() => ({ emit: ioEmit })) } as never,
+    io: withLocalSockets({ to: jest.fn(() => ({ emit: ioEmit })) } as object) as never,
     prisma: prisma as never,
     connectedUsers: new Map([[USER_ID, user]]),
     socketToUser: new Map([[SOCKET_ID, USER_ID]]),

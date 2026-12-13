@@ -179,6 +179,19 @@ class IncomingCallPushParserTest {
     }
 
     @Test
+    fun `#23632 a pushed ring in a one-to-one conversation, direct or legacy dm, declares no group conversation`() {
+        assertThat(call("conversationType" to "dm", "isGroup" to "true").isGroupConversation).isFalse()
+        assertThat(call("conversationType" to "direct", "isGroup" to "true").isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 a pushed ring declares its group conversation by its type, or by the flag only when the type is absent`() {
+        assertThat(call("conversationType" to "group").isGroupConversation).isTrue()
+        assertThat(call("isGroup" to "true").isGroupConversation).isTrue()
+        assertThat(call().isGroupConversation).isFalse()
+    }
+
+    @Test
     fun `a group conversation is a group call even without the flag`() {
         assertThat(call("conversationType" to "group").isGroupCall).isTrue()
     }

@@ -233,8 +233,8 @@ object Routes {
     fun packShop(domain: String? = null, pack: String? = null): String =
         listOfNotNull(domain?.let { "domain=${Uri.encode(it)}" }, pack?.let { "pack=${Uri.encode(it)}" })
             .joinToString("&").let { query -> if (query.isEmpty()) PACK_SHOP else "$PACK_SHOP?$query" }
-    fun call(conversationId: String, peerName: String, isVideo: Boolean): String =
-        CallRoute.path(conversationId, peerName, isVideo)
+    fun call(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
+        CallRoute.path(conversationId, peerName, isVideo, isGroupConversation)
 }
 
 /** La porte « nouvelle story » : l'hôte unique ouvert sur la caméra/scène, jamais l'ancien écran seul. */

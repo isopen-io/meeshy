@@ -72,5 +72,6 @@ class MeeshyFcmService : FirebaseMessagingService() {
         const val EXTRA_CALLER_ID = "callerUserId"
         const val EXTRA_IS_VIDEO = "isVideo"
         const val EXTRA_AUTO_ANSWER = "autoAnswer"
+        const val EXTRA_IS_GROUP_CONVERSATION = "isGroupConversation"
     }
 }
