@@ -356,9 +356,9 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func statsSection(_ community: MeeshyCommunity) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             HStack(spacing: 0) {
-                statItem(value: Self.statValue(community.memberCount), label: String(localized: "community.detail.stats.members", defaultValue: "Members", bundle: .module), icon: "person.2.fill")
+                statItem(value: CommunityDetailCounts.statValue(community.memberCount), label: String(localized: "community.detail.stats.members", defaultValue: "Members", bundle: .module), icon: "person.2.fill")
                 Divider().frame(height: 30)
-                statItem(value: Self.statValue(community.conversationCount), label: String(localized: "community.detail.stats.channels", defaultValue: "Channels", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
+                statItem(value: CommunityDetailCounts.statValue(community.conversationCount), label: String(localized: "community.detail.stats.channels", defaultValue: "Channels", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
             }
             if let online = community.onlineMemberCount, online > 0 {
                 onlineLine(count: online)
@@ -377,25 +377,11 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .fill(MeeshyColors.brandPrimary)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
-            Text(Self.onlineText(count))
+            Text(CommunityDetailCounts.onlineText(count))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    /// Un compteur du détail, dans les chiffres et l'abrégé de la langue du lecteur (#21899).
-    nonisolated static func statValue(_ count: Int, locale: Locale = .current) -> String {
-        CompactCountLabel.text(count, locale: locale)
-    }
-
-    /// « N en ligne », le nombre dans les chiffres de la langue du lecteur (#21899).
-    nonisolated static func onlineText(_ count: Int, locale: Locale = .current) -> String {
-        String(
-            format: String(localized: "community.online", defaultValue: "%lld online", bundle: .module),
-            locale: locale,
-            count
-        )
     }
 
     private func statItem(value: String, label: String, icon: String) -> some View {

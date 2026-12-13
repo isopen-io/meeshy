@@ -25,31 +25,31 @@ final class CommunityDetailStatsDigitsTests: XCTestCase {
     }
 
     func test_statValue_inArabic_usesArabicIndicDigits() {
-        let value = CommunityDetailScreen.statValue(42, locale: arabic)
+        let value = CommunityDetailCounts.statValue(42, locale: arabic)
         XCTAssertTrue(hasArabicIndicDigit(value), value)
         XCTAssertFalse(hasLatinDigit(value), value)
     }
 
     func test_statValue_inEnglish_keepsLatinDigits() {
-        XCTAssertEqual(CommunityDetailScreen.statValue(42, locale: english), "42")
+        XCTAssertEqual(CommunityDetailCounts.statValue(42, locale: english), "42")
     }
 
     func test_statValue_abbreviatesLargeCounts_likeTheSharedCompactFormatter() {
         XCTAssertEqual(
-            CommunityDetailScreen.statValue(1500, locale: french),
+            CommunityDetailCounts.statValue(1500, locale: french),
             CompactCountLabel.text(1500, locale: french)
         )
-        XCTAssertNotEqual(CommunityDetailScreen.statValue(1500, locale: french), "1500")
+        XCTAssertNotEqual(CommunityDetailCounts.statValue(1500, locale: french), "1500")
     }
 
     func test_onlineText_inArabic_usesArabicIndicDigits() {
-        let text = CommunityDetailScreen.onlineText(7, locale: arabic)
+        let text = CommunityDetailCounts.onlineText(7, locale: arabic)
         XCTAssertTrue(hasArabicIndicDigit(text), text)
         XCTAssertFalse(hasLatinDigit(text), text)
     }
 
     func test_onlineText_inEnglish_saysTheCount() {
-        XCTAssertTrue(CommunityDetailScreen.onlineText(7, locale: english).contains("7"))
+        XCTAssertTrue(CommunityDetailCounts.onlineText(7, locale: english).contains("7"))
     }
 
     /// La source du détail ne compose plus un compteur par interpolation brute.

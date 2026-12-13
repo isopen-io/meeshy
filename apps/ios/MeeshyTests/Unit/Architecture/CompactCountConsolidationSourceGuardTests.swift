@@ -69,7 +69,7 @@ final class CompactCountConsolidationSourceGuardTests: XCTestCase {
         // « aucun abrégé fait main » continue de couvrir le fichier.
         "CommunityListScreen.swift",
         // #21899 — les compteurs du détail d'une communauté (membres, conversations).
-        "CommunityDetailScreen.swift",
+        "CommunityDetailCounts.swift",
     ]
 
     private func repoRoot() -> URL {

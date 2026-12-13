@@ -56,7 +56,7 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 ## 2026-12-13 — réveil 01:37 UTC
 
 - Début du run : aucune PR de la routine ouverte (#23650 fusionnée, #23574 fermée le 2026-12-12 à 23:40 UTC). `lot-libre.mjs 21899` : LIBRE.
-- Lot : #21899, iOS seul. Les compteurs du détail (`CommunityDetailScreen`, MeeshyUI) passent par `statValue` (`CompactCountLabel`, abrégé CLDR) et « N en ligne » par `onlineText` (`String(format:locale:)`) : chiffres arabes-indiens en arabe, « 1,5 k » en français. Aucune chaîne nouvelle.
+- Lot : #21899, iOS seul. Les compteurs du détail (`CommunityDetailScreen`, MeeshyUI) passent par `CommunityDetailCounts.statValue` (`CompactCountLabel`, abrégé CLDR) et « N en ligne » par `onlineText` (`String(format:locale:)`) : chiffres arabes-indiens en arabe, « 1,5 k » en français. Aucune chaîne nouvelle.
 - Témoins : `CommunityDetailStatsDigitsTests` (MeeshyUITests, 6, `ar_SA`), et `CommunityDetailScreen.swift` rejoint les hôtes de `CompactCountConsolidationSourceGuardTests`. Le premier commit pousse le témoin seul (rouge).
 - iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` et `ios.yml`. Gardes de texte iOS : house rules 42/42, cohésion, inscription des tests, localisation, couleur d'accent conformes.
 - Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703).
