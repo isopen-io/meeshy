@@ -82,7 +82,7 @@ function monde(lignes: Ligne[], conversation: Ligne) {
     },
     conversation: {
       findMany: jest.fn(async () => []),
-      findUnique: jest.fn(async () => ({ deletedAt: conversation.deletedAt ?? null })),
+      findUnique: jest.fn(async () => ({ isActive: true, deletedAt: conversation.deletedAt ?? null })),
     },
     conversationShareLink: { updateMany: jest.fn(async () => ({ count: 0 })) },
     agentUserRole: { deleteMany: jest.fn(async () => ({ count: 0 })) },
@@ -139,7 +139,7 @@ describe('#23438 — le cliquet : chaque écrivain qui rallume une participation
 });
 
 describe('#23438 — lever un bannissement dans un tête-à-tête chiffré coupe la voix en clair de la paire', () => {
-  const chiffre = { communityId: null, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION, deletedAt: null };
+  const chiffre = { communityId: null, isActive: true, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION, deletedAt: null };
 
   it('un membre de la paire banni après l’activation revient : la coupure vise la paire', async () => {
     const prisma = monde([ligne('p-alice', ALICE, null, 'moderator'), ligne('p-bob', BOB, new Date('2026-11-12T00:00:00.000Z'))], chiffre);

@@ -9,7 +9,7 @@ import { getPushNotificationService } from '../PushNotificationService';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { retractedNotificationOf, type RetractedNotification } from '../notifications/retractedNotifications';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { isViewingConversation } from '../../socketio/conversationViewingProbe';
+import { isViewingAnyConversation } from '../../socketio/conversationViewingProbe';
 import { batteryContextReaderOf } from '../battery/batteryContext';
 import { batteryRelayDepsOf, isTrackedBatteryDeviceConnected, trackedBatterySession } from '../battery/batteryDeps';
 import { readBatteryRecord } from '../battery/batteryStore';
@@ -87,7 +87,7 @@ export function phoneReachabilityRelayDepsOf(params: { readonly prisma: PrismaCl
     cache: battery.cache,
     io: params.io,
     now: () => Date.now(),
-    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingConversation }),
+    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingAnyConversation }),
     push: phoneReachabilityPusherOf({
       prisma: params.prisma,
       notifications: getSharedNotificationService() ?? null,

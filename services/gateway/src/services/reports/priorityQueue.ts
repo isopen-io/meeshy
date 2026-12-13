@@ -10,7 +10,19 @@
  * prioritaire, le plus ANCIEN d'abord, pour qu'une rafale de signalements
  * urgents n'enterre pas le premier ; le reste suit le tri demandé. L'`id` départage
  * en dernière clé, pour que la pagination ne double ni ne saute personne (N6).
- * Un document antérieur (sans priorité) se range parmi les ordinaires.
+ * **Un document antérieur (sans la clé `priority`) n'est dans AUCUN palier**, et
+ * cette ligne-ci affirmait le contraire (#23683). Les deux paliers se ferment
+ * ensemble : le prioritaire demande `priority: { gte: 1 }`, qu'une comparaison
+ * n'apparie pas sur une clé absente, et l'ordinaire demande `NOT: OPEN_URGENT`,
+ * qu'une négation n'apparie pas non plus (#8309). Le `total`, lui, le COMPTE :
+ * la pagination promet une ligne qui ne vient jamais.
+ *
+ * Aucune clause ne peut le rattraper — `priority` est un `Int` NON optionnel
+ * (`@default(0)`), donc Prisma n'offre pas `isSet` dessus. Le remède est la
+ * REPRISE des lignes, portée par #23683 ; tant qu'elle n'a pas tourné, un
+ * signalement d'avant #14110 est invisible dans la file de modération. Témoins :
+ * `__tests__/unit/routes/admin/zz-audit-14110-queue-order.test.ts`, dernier
+ * `describe`.
  *
  * Deux lectures bornées par page (une par palier), jamais un tri en mémoire.
  */

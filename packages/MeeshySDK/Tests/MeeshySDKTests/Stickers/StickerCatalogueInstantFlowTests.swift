@@ -15,7 +15,7 @@ struct StickerCatalogueInstantFlowTests {
     private static func bulle() throws -> StickerCatalogueInstant {
         let widths: [Double] = [120, 90]
         let json = """
-        {"v":1,"box":240,"fonts":{},"items":{"fait-main.fratrie-touche-pas-a-mon-frere":{"src":"0","freeze":[],"lines":[\
+        {"v":1,"box":240,"fonts":{"f":{"file":"fonts/f.ttf","weight":700}},"items":{"fait-main.fratrie-touche-pas-a-mon-frere":{"src":"0","freeze":[],"lines":[\
         \(line("Touche pas à", index: 0, widths: widths)),\(line("mon frère", index: 1, widths: widths))]}}}
         """
         let index = try #require(StickerCatalogueInstantIndex(data: Data(json.utf8)))

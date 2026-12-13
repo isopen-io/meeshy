@@ -108,7 +108,7 @@ function monde(lignes: Ligne[], conversation: Ligne = { deletedAt: null }) {
           .filter((id) => id !== exclu && membres.every((userId) => actifDans(id, userId)))
           .map((id) => ({ id }));
       }),
-      findUnique: jest.fn(async () => ({ deletedAt: null })),
+      findUnique: jest.fn(async () => ({ isActive: true, deletedAt: null })),
     },
     conversationShareLink: { updateMany: jest.fn(async () => ({ count: 0 })) },
     agentUserRole: { deleteMany: jest.fn(async () => ({ count: 0 })) },
@@ -301,7 +301,7 @@ describe('#23572 — chaque porte capture la paire avant son écriture', () => {
       ligne('y-alice', FIL_Y, ALICE, true), ligne('y-bob', FIL_Y, BOB, false),
     ];
     const prisma = mondeAvecRentreeConcurrente(lignes, 'y-bob');
-    const conversation = { communityId: null, ...CHIFFRE, encryptionEnabledAt: new Date('2026-11-10T00:00:00.000Z') };
+    const conversation = { communityId: null, isActive: true, ...CHIFFRE, encryptionEnabledAt: new Date('2026-11-10T00:00:00.000Z') };
     prisma.participant.findFirst.mockImplementation(async ({ where }: { where: Ligne }) => {
       const trouvee = lignes.find((candidate) => egalites(candidate, where));
       return trouvee ? { ...trouvee, conversation } : null;

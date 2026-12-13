@@ -10,6 +10,8 @@
  * le premier coffre ne pouvait jamais être créé sur le staging. Il n'émule pas l'atomicité de Mongo : les tests de
  * concurrence s'appuient sur l'écriture conditionnelle, qui est séquentielle ici.
  */
+
+import { matchesNegation } from '../../../__tests__/helpers/mongo-where';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
 
@@ -30,7 +32,7 @@ export function matches(row: Row, where: Row | undefined): boolean {
   return Object.entries(where).every(([key, cond]) => {
     if (key === 'AND') return (cond as Row[]).every((w) => matches(row, w));
     if (key === 'OR') return (cond as Row[]).some((w) => matches(row, w));
-    if (key === 'NOT') return !matches(row, cond as Row);
+    if (key === 'NOT') return matchesNegation(row, cond, matches);
     const value = row[key];
     if (cond === null) return value === null;
     if (cond instanceof Date || typeof cond !== 'object') return cmp(value, cond) === 0;

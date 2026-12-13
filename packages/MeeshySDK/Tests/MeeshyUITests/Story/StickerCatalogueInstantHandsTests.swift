@@ -5,6 +5,7 @@ import Testing
 @testable import MeeshyUI
 
 @Suite("Les aiguilles d'un cadran du catalogue tournent à l'heure de l'emplacement (#23606)")
+@MainActor
 struct StickerCatalogueInstantHandsTests {
 
     /// 2026-12-11T17:42:30Z : 02:42 à Tokyo.

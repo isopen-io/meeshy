@@ -22,17 +22,6 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: any[]) => mockInvalidateParticipantLookup(...args),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_BANNED: 'conversation:participant-banned',
-    CONVERSATION_PARTICIPANT_UNBANNED: 'conversation:participant-unbanned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerBanRoutes } from '../../../../routes/conversations/ban';
@@ -75,6 +64,8 @@ function makePrisma(opts: {
   } = opts;
 
   return {
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn<any>()
         .mockResolvedValueOnce(
@@ -314,6 +305,8 @@ describe('PATCH unban — target not banned', () => {
 
 function makeUnbanPrisma() {
   return {
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn<any>()
         .mockResolvedValueOnce({ id: 'part-curr', role: 'admin' })
@@ -335,6 +328,34 @@ describe('PATCH unban — success', () => {
     const res = await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
+    await app.close();
+  });
+});
+
+describe('PATCH unban — the reason membership is withheld is served (#23621)', () => {
+  it('a closed conversation: 200, membershipRestored false, the cause and no room re-join', async () => {
+    const bannedAt = new Date('2026-08-01T00:00:00.000Z');
+    const prisma = makeUnbanPrisma();
+    prisma.participant.findFirst = jest.fn<any>()
+      .mockResolvedValueOnce({ id: 'part-curr', role: 'admin', conversation: { communityId: null, type: 'group', isActive: false, deletedAt: null, encryptionMode: null, encryptionEnabledAt: null } })
+      .mockResolvedValueOnce({ id: 'part-tgt', userId: TARGET_ID, bannedAt, leftAt: bannedAt });
+    const app = await buildApp({ prisma });
+    const res = await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({
+      participantId: 'part-tgt',
+      userId: TARGET_ID,
+      membershipRestored: false,
+      membershipWithheld: { code: 'CONVERSATION_CLOSED', message: expect.any(String) },
+    });
+    expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: 'part-tgt' }, data: { bannedAt: null } });
+    await app.close();
+  });
+
+  it('an open conversation: membershipRestored true and no cause', async () => {
+    const app = await buildApp({ prisma: makeUnbanPrisma() });
+    const res = await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
+    expect(res.json().data).toEqual({ participantId: 'part-tgt', userId: TARGET_ID, membershipRestored: true });
     await app.close();
   });
 });

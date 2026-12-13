@@ -7,6 +7,7 @@
  * `priority` absente ne vaut pas `>= 1`.
  */
 import { jest } from '@jest/globals';
+import { matchesNegation } from './mongo-where';
 
 export type ReportRow = {
   readonly id: string;
@@ -34,7 +35,7 @@ function fieldMatches(value: unknown, condition: unknown): boolean {
 export function reportMatches(row: ReportRow, where: Where = {}): boolean {
   return Object.entries(where).every(([key, condition]) => {
     if (key === 'AND') return (condition as Where[]).every((part) => reportMatches(row, part));
-    if (key === 'NOT') return !reportMatches(row, condition as Where);
+    if (key === 'NOT') return matchesNegation(row, condition, reportMatches);
     return fieldMatches(row[key], condition);
   });
 }

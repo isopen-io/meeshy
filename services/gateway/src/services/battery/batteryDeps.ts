@@ -13,7 +13,7 @@ import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { isViewingConversation } from '../../socketio/conversationViewingProbe';
+import { isViewingAnyConversation } from '../../socketio/conversationViewingProbe';
 import { SOCKET_SESSION_ID } from '../../socketio/disconnectSession';
 import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
@@ -166,7 +166,7 @@ export function batteryRelayDepsOf(params: { readonly prisma: PrismaClient; read
     cache: lazyCache,
     io: params.io,
     now: () => Date.now(),
-    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingConversation }),
+    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingAnyConversation }),
     push: batteryPusherOf({ prisma: params.prisma, notifications: getSharedNotificationService() ?? null }),
     isTrackedDevice: ({ userId, sessionId }) => isTrackedBatteryDevice(params.prisma, { userId, sessionId, now: new Date() }),
     trackedDeviceConnected: (userId) => isTrackedBatteryDeviceConnected({ prisma: params.prisma, io: params.io, userId, now: new Date() }),

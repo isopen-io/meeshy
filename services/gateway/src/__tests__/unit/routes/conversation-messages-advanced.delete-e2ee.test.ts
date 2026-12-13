@@ -135,20 +135,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () =>
   jest.requireActual('@meeshy/shared/types/api-schemas')
 );
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    MESSAGE_EDITED: 'message:edited',
-    MESSAGE_DELETED: 'message:deleted',
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-    MENTION_CREATED: 'mention:created',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 jest.mock('@meeshy/shared/utils/validation', () => {
   const { z } = require('zod');
   return {

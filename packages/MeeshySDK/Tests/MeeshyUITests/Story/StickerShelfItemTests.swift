@@ -31,8 +31,10 @@ struct StickerShelfItemTests {
     @Test("le catalogue suit sa règle, un pack tiers et Mes stickers sont normaux")
     func otherKinds() {
         #expect(StickerShelfItem.catalogue(Self.entry("animes.a", pack: "meeshy-animes", mood: "joie")).kind == .normal)
-        #expect(StickerShelfItem.catalogue(Self.entry("instants.h", pack: "meeshy-instants", mood: "quotidien", instantData: "heure")).kind == .instant,
-                "un dessin du catalogue qui déclare une donnée la porte sur sa plaque (#23220)")
+        #expect(StickerShelfItem.catalogue(Self.entry("instants.h", pack: "meeshy-instants", mood: "quotidien", instantData: "heure")).kind == .normal,
+                "un dessin du catalogue garde sa donnée figée : il devient Instant par l'index des Instants (#23432)")
+        #expect(StickerShelfItem.catalogue(Self.entry("mee.h", pack: "meeshy-mee", mood: "quotidien", instantData: "heure", render: .mee)).kind == .instant,
+                "un Mee qui écrit une donnée vivante est un Instant (#23432)")
         #expect(StickerShelfItem.pack(slug: "tiers", item: Self.packItem).kind == .normal)
         #expect(StickerShelfItem.library(StoryStickerLibraryItem(id: "l", thumbnail: UIImage())).kind == .normal)
     }

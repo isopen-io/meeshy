@@ -40,12 +40,15 @@
  *   Prod    : ssh root@meeshy.me "docker exec -i meeshy-database mongosh" < scripts/migrations/mongodb/012_backfill_attachment_capturedInApp.js
  */
 
-const db = db.getSiblingDB("meeshy");
+// `const db = …` OMBRERAIT le global sur toute la portée du script, et son
+// propre initialiseur ne pourrait pas le lire : `ReferenceError` avant la
+// première écriture, donc une migration qui ne tourne jamais (#23683).
+const meeshy = db.getSiblingDB("meeshy");
 
 print("=== Migration 012 : backfill MessageAttachment.capturedInApp ===\n");
 
-const total = db.MessageAttachment.countDocuments();
-const missing = db.MessageAttachment.countDocuments({ capturedInApp: { $exists: false } });
+const total = meeshy.MessageAttachment.countDocuments();
+const missing = meeshy.MessageAttachment.countDocuments({ capturedInApp: { $exists: false } });
 const present = total - missing;
 
 print(`Pièces jointes au total       : ${total}`);
@@ -54,7 +57,7 @@ print(`Sans le champ (à backfiller)  : ${missing}`);
 print("");
 
 if (missing > 0) {
-  const result = db.MessageAttachment.updateMany(
+  const result = meeshy.MessageAttachment.updateMany(
     { capturedInApp: { $exists: false } },
     { $set: { capturedInApp: false } }
   );
@@ -66,7 +69,7 @@ if (missing > 0) {
 // Contrôle de sortie : la lecture Prisma n'est sûre que si le compte restant
 // est ZÉRO. L'afficher explicitement évite de lire « migration terminée » comme
 // « migration réussie ».
-const stillMissing = db.MessageAttachment.countDocuments({ capturedInApp: { $exists: false } });
+const stillMissing = meeshy.MessageAttachment.countDocuments({ capturedInApp: { $exists: false } });
 print(`\nRestant sans le champ : ${stillMissing} ${stillMissing === 0 ? "(OK)" : "(ÉCHEC — la lecture Prisma échouera sur ces documents)"}`);
 
 print("\n=== Migration 012 terminée ===");
