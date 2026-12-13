@@ -19,6 +19,8 @@ public final class ConversationSettingsViewModel: ObservableObject {
     @Published var isSaving = false
     @Published var showError = false
     @Published var errorMessage: String?
+    /// #23697 — la levée a réussi, mais l'appartenance a été retenue : la cause, dite au modérateur.
+    @Published var unbanWithheldNotice: UnbanWithheldNotice?
     @Published var showLeaveConfirm = false
     @Published var showDeleteConversation = false
 
@@ -267,16 +269,26 @@ public final class ConversationSettingsViewModel: ObservableObject {
     /// destructrice offerte, la moitié réparatrice absente.
     public func unbanParticipant(key: String) async {
         do {
-            try await conversationService.unbanParticipant(
+            let outcome = try await conversationService.unbanParticipant(
                 conversationId: conversationId,
                 key: key
             )
-            postToast(message: String(localized: "conversation.settings.toast.memberUnbanned", defaultValue: "Bannissement levé", bundle: .module), isSuccess: true)
+            announceUnban(outcome)
             await loadMembers()
         } catch {
             errorMessage = error.localizedDescription
             showError = true
         }
+    }
+
+    /// « Bannissement levé » ne se dit seul que si la personne revient : sinon
+    /// le modérateur lit pourquoi elle ne revient pas (#23697).
+    func announceUnban(_ outcome: ParticipantUnbanOutcome) {
+        if let notice = UnbanWithheldNotice(outcome: outcome) {
+            unbanWithheldNotice = notice
+            return
+        }
+        postToast(message: String(localized: "conversation.settings.toast.memberUnbanned", defaultValue: "Bannissement levé", bundle: .module), isSuccess: true)
     }
 
     /// L'avatar et la bannière d'une conversation sont des images d'IDENTITÉ :

@@ -4350,3 +4350,30 @@ socket jusqu'au client.
 3. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
 4. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
 5. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 130 — 2026-12-13 (quatrième collision : #23632 livré en parallèle, lot cédé)
+
+- **Base** : `origin/dev` @ `31f0ff8e6`. **Branche** : `claude/determined-volta-x7ebhi` (aucune PR).
+- **Objectif** : **#23632**, Android connaît le type « groupe » de la conversation dès la sonnerie.
+- **Collision** :
+  - `lot-libre.mjs 23632` rendait LIBRE à 05:35 UTC.
+  - Une autre session (`claude/determined-volta-acfqr9`, PR **#23707**) a commencé à 05:04, ouvert sa PR à 05:39 et fusionné à 08:22. #23632 est fermée.
+  - Notre branche a été poussée sans PR brouillon. Le conflit n'a été vu qu'à la fusion de `dev`. Lot cédé : `merge --abort`, aucune PR, run 49091413594 annulé.
+  - Le livré sur `dev` couvre plus large que notre version : argument de route `group`, appel sortant depuis le fil (`ChatCallRequest`), chemin push à froid (`EXTRA_IS_GROUP_CONVERSATION`, `LaunchIntentProof`), et `dm` traité comme non-groupe.
+- **Rouges prouvés sur la branche cédée** (non fusionnée) :
+  - run 49072666902 (`:app`) : 3/1441 ;
+  - run 49075022865 (`:core:model`) : 3/20844 ;
+  - run 49088844372 (`:feature:calls`) : 6/1690.
+  - Tous rougissent par assertion. Les témoins « move » et « teardown » de `GroupCallMeshKnownGroupHintTest` (commit `ddc785fff`, branche écrasée par le journal) n'existent pas sur `dev`, à confronter avec `GroupCallMeshDeclaredGroupTest` dans un lot séparé si le besoin est avéré.
+- **Leçons** :
+  1. Un relevé LIBRE ne vaut qu'à son instant. Il faut ouvrir la PR brouillon dans les quinze minutes : la session parallèle avait commencé 31 minutes avant le relevé, mais n'avait encore rien qui la réclame.
+  2. Une sonde de test `NonCancellable` jamais complétée fige `runTest` dès qu'une assertion lève. Deux runs Android ont été perdus ainsi (49077386772, 49080838776).
+- **Agents** : 1 (APPEL Android). Pas de QA ni d'intégration, puisque rien n'a été livré.
+
+### Cycle suivant : par où reprendre
+
+0. Supprimer à la main les branches mortes `qa/cycle127-*`, `qa/cycle128-*` et `qa/cycle129-*` (le proxy refuse la suppression).
+1. **#23633** (Android : appel déplacé vers une conversation directe), mais d'abord `lot-libre.mjs`, **puis PR brouillon immédiate**, et relecture de `git log origin/dev -- apps/android/feature/calls` juste avant de déléguer.
+2. Vérifier si iOS et le web ferment l'appel quand l'écran est détruit avant l'accusé de `call:initiate`, puis #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`).
+3. Passerelle, seulement après relecture de `git log origin/dev` : #23558, #23569.
+4. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

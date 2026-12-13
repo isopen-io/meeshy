@@ -248,12 +248,13 @@ final class ComposerCaptureEditTests: XCTestCase {
     }
 
     func test_editScreen_paintsTheEditedSource_reframesWithTheFingers_andOffersDone() throws {
-        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("session.editSource"), "en édition, le peintre lit la photo figée ou la boucle")
         XCTAssertTrue(apercu.contains("framing: session.framing"), "l'aperçu montre le cadrage réglé")
         XCTAssertTrue(apercu.contains("ComposerCaptureSurfaceRule.editFPS(session.thermalBudget)"))
-        XCTAssertTrue(apercu.contains("session.reframe(from:"), "un doigt déplace le média")
-        XCTAssertTrue(apercu.contains("session.rezoom(from:"), "deux doigts le zooment")
+        let chrome = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        XCTAssertTrue(chrome.contains("session.reframe(from:"), "un doigt déplace le média")
+        XCTAssertTrue(chrome.contains("session.rezoom(from:"), "deux doigts le zooment")
         let bas = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("session.editSource ?? session.camera.liveFeed"),
                       "les miniatures se peignent sur le média retouché")
@@ -423,7 +424,7 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertTrue(chrome.contains("ComposerCropPresetBar("), "les proportions par presets, sur la scène (#10930)")
         let bas = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("onTool: { session.toggleEditTool($0) }"))
-        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("ComposerCapturePlacement.radius(for: size, editing: session.phase.isEditing,\n                                                           framed: session.editFramesScene)"),
                       "la scène recadrée a des coins arrondis")
         XCTAssertEqual(ComposerCapturePlacement.radius(for: .fullScreen, editing: true, framed: true),

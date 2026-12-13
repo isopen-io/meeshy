@@ -18,14 +18,10 @@ nonisolated enum LocationKnownFade {
     }
 }
 
-/// L'âge d'une dernière position connue, dit par le système dans la langue de l'appareil (« il y a 3 h »).
+/// L'âge d'une dernière position connue (« il y a 3h »), dit par le formateur unique de l'app.
 nonisolated enum LocationKnownAge {
-    static func text(since at: Date, now: Date, locale: Locale) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .short
-        formatter.dateTimeStyle = .numeric
-        return formatter.localizedString(for: min(at, now), relativeTo: now)
+    static func text(since at: Date, now: Date) -> String {
+        RelativeTimeFormatter.string(for: min(at, now), style: .long, now: now)
     }
 }
 

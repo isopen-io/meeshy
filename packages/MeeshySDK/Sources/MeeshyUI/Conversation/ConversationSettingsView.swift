@@ -19,12 +19,15 @@ public struct ConversationSettingsView: View {
 
     public var onUpdated: ((MeeshyConversation) -> Void)? = nil
     public var onLeft: (() -> Void)? = nil
+    /// #23697 — ouvrir le tête-à-tête que la paire a ouvert depuis, quand une levée le nomme.
+    public var onOpenConversation: ((String) -> Void)? = nil
 
     public init(
         conversation: MeeshyConversation,
         currentUserRole: MemberRole = .member,
         onUpdated: ((MeeshyConversation) -> Void)? = nil,
-        onLeft: (() -> Void)? = nil
+        onLeft: (() -> Void)? = nil,
+        onOpenConversation: ((String) -> Void)? = nil
     ) {
         _viewModel = StateObject(wrappedValue: ConversationSettingsViewModel(
             conversation: conversation,
@@ -34,6 +37,7 @@ public struct ConversationSettingsView: View {
         ))
         self.onUpdated = onUpdated
         self.onLeft = onLeft
+        self.onOpenConversation = onOpenConversation
     }
 
     public var body: some View {
@@ -66,6 +70,7 @@ public struct ConversationSettingsView: View {
         } message: {
             Text(viewModel.errorMessage ?? String(localized: "conversation.settings.error.default", defaultValue: "Une erreur s'est produite", bundle: .module))
         }
+        .modifier(UnbanWithheldAlert(notice: $viewModel.unbanWithheldNotice, onOpenConversation: onOpenConversation))
         .alert(String(localized: "conversation.settings.leave.confirm.title", defaultValue: "Quitter la conversation", bundle: .module), isPresented: $viewModel.showLeaveConfirm) {
             Button(String(localized: "conversation.settings.leave.button", defaultValue: "Quitter", bundle: .module), role: .destructive) {
                 Task {

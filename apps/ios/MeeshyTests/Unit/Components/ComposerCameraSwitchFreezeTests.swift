@@ -56,7 +56,7 @@ final class ComposerCameraSwitchFreezeTests: XCTestCase {
         let envoi = try XCTUnwrap(code.range(of: "queue.enableConnection(of: layer, enabled)"))
         XCTAssertLessThan(garde.lowerBound, envoi.lowerBound, "l'écriture suit la garde, et part sur la file (#17041)")
         XCTAssertTrue(code.contains("holder.applyConnection(to: view.previewLayer, enabled: mirrorsFrames, epoch: connectionEpoch)"))
-        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("connectionEpoch: session.camera.inputEpoch"))
         let modele = try Self.code("Meeshy/Features/Main/Components/CameraModel.swift")
         XCTAssertEqual(modele.components(separatedBy: "self.inputEpoch += 1").count - 1, 2,
@@ -79,7 +79,7 @@ final class ComposerCameraSwitchFreezeTests: XCTestCase {
                       "la connexion neuve de la couche prend son état AVANT la validation — jamais une écriture de plus après")
         let proprietaire = AppSourceGuard.stripComments(try Self.code("Meeshy/Features/Main/Components/CameraModel.swift"))
         XCTAssertEqual(proprietaire.components(separatedBy: "previewWanted: ").count - 1, 2)
-        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("session.camera.previewMirroring.isWanted = montre"))
     }
 
@@ -334,7 +334,7 @@ final class CameraPreviewSessionBindingTests: XCTestCase {
     }
 
     func test_everyPreviewHost_handsItsSessionQueue() throws {
-        let composer = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let composer = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(composer.contains("sessionQueue: session.camera.sessionQueue"))
         let jeu = try Self.code("Meeshy/Features/Game/Photo/GamePhotoFlowView.swift")
         XCTAssertTrue(jeu.contains("sessionQueue: session.camera.sessionQueue"))
