@@ -356,9 +356,9 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func statsSection(_ community: MeeshyCommunity) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
             HStack(spacing: 0) {
-                statItem(value: "\(community.memberCount)", label: String(localized: "community.detail.stats.members", defaultValue: "Members", bundle: .module), icon: "person.2.fill")
+                statItem(value: CommunityDetailCounts.statValue(community.memberCount), label: String(localized: "community.detail.stats.members", defaultValue: "Members", bundle: .module), icon: "person.2.fill")
                 Divider().frame(height: 30)
-                statItem(value: "\(community.conversationCount)", label: String(localized: "community.detail.stats.channels", defaultValue: "Channels", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
+                statItem(value: CommunityDetailCounts.statValue(community.conversationCount), label: String(localized: "community.detail.stats.channels", defaultValue: "Channels", bundle: .module), icon: "bubble.left.and.bubble.right.fill")
             }
             if let online = community.onlineMemberCount, online > 0 {
                 onlineLine(count: online)
@@ -377,7 +377,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .fill(MeeshyColors.brandPrimary)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
-            Text(String(format: String(localized: "community.online", defaultValue: "%lld online", bundle: .module), count))
+            Text(CommunityDetailCounts.onlineText(count))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
         }
