@@ -126,14 +126,14 @@ describe('le registre publie les vingt packs de l’éditeur Meeshy, en version 
     expect(builtin).toEqual(['mee', 'meo', 'mee-et-meo'].map((slug) => ({ slug, installedByDefault: true, removable: false, hidden: false })));
   });
 
-  it('les dossiers du catalogue sont téléchargés : installés par défaut, retirables ; l’archive est masquée de la boutique', () => {
+  it('les dossiers du catalogue ne s’installent qu’au geste de l’utilisateur (#23735) : retirables ; l’archive est masquée de la boutique', () => {
     const official = entries.filter((entry) => entry.origin === 'official');
     expect(official).toHaveLength(17);
     const stageOf = (slug: string) => STICKER_CATALOGUE_PACKS.find((pack) => pack.slug === slug)?.stage;
     for (const entry of official) {
       expect({ slug: entry.slug, installedByDefault: entry.installedByDefault, removable: entry.removable, hidden: entry.hidden }).toEqual({
         slug: entry.slug,
-        installedByDefault: true,
+        installedByDefault: false,
         removable: true,
         hidden: stageOf(entry.slug) === 'archive',
       });
