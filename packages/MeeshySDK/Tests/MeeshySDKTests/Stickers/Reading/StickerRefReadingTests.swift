@@ -15,12 +15,14 @@ struct StickerRefReadingTests {
     static let english = StickerStoreStub.asset("en-film", lang: "en")
     static let anyLanguage = StickerStoreStub.asset("any-film")
     static let arabicCard = StickerStoreStub.asset("ar-card", format: .webp)
+    static let thanks = StickerStoreStub.asset("merci-film")
 
     static func variantJSON(_ variant: StickerPackVariant) -> [String: Any] {
         ["lang": variant.lang, "format": variant.format.rawValue, "sha256": variant.sha256, "bytes": variant.bytes]
     }
 
-    /// Un manifeste de deux items : `salut` en trois variantes (fr, en, *), `carte` à une zone de prénom.
+    /// Un manifeste de trois items, le minimum d'un pack : `salut` en trois variantes (fr, en, *), `carte` à une
+    /// zone de prénom, `merci` pour toutes les langues.
     static func revision(slug: String = "mee", rev: Int = 1) throws -> StickerPackRevision {
         let zone: [String: Any] = [
             "slot": "prenom", "label": "Prénom", "box": ["x": 64, "y": 352, "width": 384, "height": 96],
@@ -38,6 +40,9 @@ struct StickerRefReadingTests {
                 ["key": "carte", "titles": ["fr": "Carte"], "alt": "💌",
                  "meaning": ["keywords": ["fr": ["carte"]]],
                  "variants": [variantJSON(arabicCard.variant)], "zones": [zone]],
+                ["key": "merci", "titles": ["fr": "Merci"], "alt": "🙏",
+                 "meaning": ["keywords": ["fr": ["merci"]]],
+                 "variants": [variantJSON(thanks.variant)]],
             ],
         ]
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])

@@ -235,9 +235,13 @@ struct StickerCatalogueInstantStoreTests {
     @Test("un échec ne se retente pas avant le plancher")
     func failureWaitsForTheFloor() async {
         let fetcher = Fetcher([:])
-        let store = StickerCatalogueInstantStore(directory: Self.directory(), fetcher: fetcher)
-        #expect(await store.instantIndex() == nil)
-        #expect(await store.instantIndex() == nil)
-        #expect(await fetcher.callCount == 1)
+        let moment = Date(timeIntervalSince1970: 1_797_000_000)
+        let store = StickerCatalogueInstantStore(directory: Self.directory(), fetcher: fetcher, now: { moment })
+        let first = await store.instantIndex()
+        let second = await store.instantIndex()
+        let calls = await fetcher.callCount
+        #expect(first == nil)
+        #expect(second == nil)
+        #expect(calls == 1, "\(calls) requêtes pour deux demandes dans le plancher")
     }
 }

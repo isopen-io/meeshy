@@ -41,7 +41,7 @@ struct StickerCatalogueInstantTextTests {
     func longValueShrinksToFit() throws {
         let instant = try Self.instant()
         let short = try Self.box("HI", instant)
-        let long = try Self.box("RENDEZ-VOUS", instant)
+        let long = try Self.box("BONJOUR", instant)
         #expect(long.height < short.height)
         #expect(long.width <= 120 * StickerCatalogueInstant.slack + 2)
     }

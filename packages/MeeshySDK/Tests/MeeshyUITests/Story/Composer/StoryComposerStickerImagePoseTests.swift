@@ -121,8 +121,14 @@ final class StoryComposerStickerImagePoseTests: XCTestCase {
             sections.first,
             "Le bloc « Mes stickers » (`var libraryTab`) est introuvable dans les sources du composer.")
 
-        XCTAssertTrue(section.contains("onLibraryStickerSelected(item)"),
+        XCTAssertTrue(section.contains("onSelect: onLibraryStickerSelected"),
                       "Taper une vignette de « Mes stickers » ne pose rien : la section est inerte.")
+
+        let buttons = try ComposerSourceGuard.allStorySources()
+            .compactMap { ComposerSourceGuard.functionBody(named: "struct LibraryStickerButton", in: $0.code) }
+        let button = try XCTUnwrap(buttons.first, "La vignette de « Mes stickers » (`LibraryStickerButton`) est introuvable.")
+        XCTAssertTrue(button.contains("onSelect(item)"),
+                      "La vignette de « Mes stickers » reçoit l'action mais ne l'appelle pas : elle est inerte.")
     }
 
     /// **Les DEUX autres constructions de la palette mènent quelque part** —
