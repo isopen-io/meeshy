@@ -4303,3 +4303,50 @@ socket jusqu'au client.
 2. Vérifier si iOS et le web ferment l'appel quand l'écran est détruit avant l'accusé de `call:initiate`. Ouvrir une issue s'il manque quelque chose. Puis #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
 3. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
 4. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 130 — 2026-12-13 (#23632 livré : Android sait dès la sonnerie que sa conversation est de groupe)
+
+- **Base** : `origin/dev` @ `fe8f56b1c` (fusion de #23666), puis `dev` fusionnée dans la branche (`48f9a6c89`, et de nouveau avant fusion). **Branche** : `claude/determined-volta-acfqr9`, PR **#23707**. `lot-libre.mjs` donnait LIBRE à 02:40 UTC. Le cycle a débordé ses 3 h, à cause de six runs `android.yml` de 30 à 60 min.
+- **Vérifié en ouverture** : #23666 est fusionnée (`fe8f56b1c`) et #22400 est fermée.
+- **Investigation (point 2 du cycle 129)** : iOS et le web ferment bien la session serveur quand l'accusé de `call:initiate` arrive après la destruction de l'écran. Il n'y a pas d'issue à ouvrir.
+  - **iOS** : `CallOutgoingDial.swift:274-280`, puis `emitCallEndReliably`.
+  - **Web** : `engine.ts:732-736`, témoin `engine-hangup-before-ack.test.ts`.
+  - **Cas limite commun aux trois plateformes** : le process tué (fermeture forcée, onglet fermé). Le serveur ne compte alors que sur la déconnexion du socket.
+- **Livré** :
+  - **D'où vient l'information** :
+    - par le socket : `call:initiated`, puis `WaitingCall` ;
+    - par le push : un extra `EXTRA_IS_GROUP_CONVERSATION`, signé par `LaunchIntentProof` et retiré par `InboundIntentGate` ;
+    - depuis le fil : `ChatCallRequest.of(HeaderCallEntry)`, puis `CallRoute.forChat`.
+  - **Le trajet** : `CallConfig.isGroupConversation` passe par la route (argument `group`, ajouté seulement s'il vaut vrai) jusqu'à `GroupCallMesh.bind`. Le maillage déclare alors le groupe sans attendre la sonde. La sonde reste le repli quand le champ manque, et un « non » de sa part ne défait pas la déclaration.
+  - **La loi unique** : `GroupCallEvidence.declaredGroupConversation(type, isGroup)`. Le type fait foi quand il est servi (`direct` et `dm` sont des 1:1) ; sinon c'est `isGroup` qui décide.
+  - **La lecture de la route** : `CallRoute.config(Bundle)` est extraite et testée.
+  - **Ce qui ne change pas** : `isGroup` (la preuve par un tiers), le protocole et la passerelle. `CallViewModel.kt` : 1 019 lignes.
+- **Tests** (`android.yml` en dispatch) :
+  - **Rouges du lot initial** :
+    - `d1018b4f3`, run 49057527303 : `1451 tests completed, 10 failed` (`:app`) ;
+    - `32bae2b1d`, run 49066840224 : `1691 tests completed, 6 failed` (`:feature:calls`).
+  - **Vert du lot initial** : `a5617f1b1`, run 49069785393.
+  - **Rouges des réserves QA** :
+    - `12eeb3052`, run 49073050131 : `1456 tests completed, 4 failed` ;
+    - `2f317b724`, run 49075589773 : `2802 tests completed, 2 failed`.
+  - **Vert final** : `232398727`, run 49078355211. L'orchestrateur a vérifié les conclusions et les lignes de log.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - 5 mutations sur 7 étaient tuées. Les 2 qui survivaient (câblage du fil, lecture de `GROUP_ARG` par le NavGraph) sont désormais tuées par des témoins ajoutés.
+  - **Défaut trouvé** : un 1:1 de type hérité `dm` était déclaré groupe et perdait son `bye`. Il est corrigé avant la fusion.
+- **Limites connues** :
+  - Les rouges de `:core:model` n'ont pas été vus en CI, parce que Gradle s'arrête au premier module rouge (**#23710**).
+  - L'invité d'un duo (#8433 : `conversationType=direct`, `isGroup=true`) n'est pas déclaré groupe à la sonnerie. Il retombe sur la preuve par un tiers, comme avant le lot.
+- **Issues ouvertes** :
+  - **#23708** : les appels sortants hors fil (journal, contacts, profil, lien, rejoindre) ne portent pas le type.
+  - **#23709** : la sonnerie n'affiche pas encore `conversationTitle`.
+  - **#23710** : `android.yml` en `--continue`.
+- **Agents** : 4 (APPEL Android, relancé une fois pour les réserves QA ; Explore pour l'investigation iOS et web ; QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23707 et la fermeture de #23632.
+1. **#23633** (Android : un appel déplacé vers une conversation directe), puis #23708 et #23709.
+2. #23710 (preuve du rouge multi-module en un seul run), utile à tous les lots Android.
+3. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
+4. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
+5. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
