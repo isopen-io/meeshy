@@ -270,3 +270,100 @@ describe('broadcastLinkMessage — indépendance des audiences', () => {
     expect(onError).toHaveBeenCalledWith(receiptBoom);
   });
 });
+
+/**
+ * #23834 — l'émission vive adresse l'audience VIVANTE, pas la seule room.
+ *
+ * Le doc-comment de l'unité portait, jusqu'à ce lot, la phrase « `AuthHandler`
+ * joins every conversation room at connection time, so a participant sitting on
+ * the list is still IN the room ». C'est la prémisse que #20989 a mesurée FAUSSE
+ * (`reactionAudience.ts`) : un client **quitte délibérément** cette room en
+ * fermant le fil, et un départ délibéré ne pose **aucun** marqueur
+ * d'injoignabilité.
+ *
+ * Les DEUX canaux manquaient donc le même pair — hors de la room pour
+ * l'émission, `reachableHere` vrai dans `offlineParticipantQueue` donc
+ * `continue` pour la file — et ce qui se perdait n'était pas un compteur, mais
+ * **le message**.
+ */
+describe('#23834 — l’audience vivante d’un message de lien', () => {
+  const PEER_USER = '507f1f77bcf86cd799439055';
+  const PEER_PARTICIPANT = '507f1f77bcf86cd799439066';
+  const GUEST_PARTICIPANT = '507f1f77bcf86cd799439077';
+
+  /** Les lignes que la lecture d'audience rend : un inscrit, un invité sans compte. */
+  const LIVE_ROWS = [
+    { id: PEER_PARTICIPANT, userId: PEER_USER },
+    { id: GUEST_PARTICIPANT, userId: null },
+  ];
+
+  const prismaWith = (findMany: unknown) => ({ participant: { findMany } }) as never;
+
+  const callWithPrisma = (manager: unknown, prisma: unknown, onError?: (e: unknown) => void) =>
+    broadcastLinkMessage({
+      manager: manager as never,
+      prisma: prisma as never,
+      conversationId: CONV_ID,
+      senderParticipantId: PART_ID,
+      messageId: MSG_ID,
+      payload: PAYLOAD,
+      onError,
+    } as never);
+
+  it('un pair qui a FERMÉ le fil reçoit quand même le message', async () => {
+    const { manager, to, emit } = makeManager();
+
+    await callWithPrisma(manager, prismaWith(jest.fn<any>().mockResolvedValue(LIVE_ROWS)));
+
+    // La room du fil ET les rooms personnelles, en UN SEUL argument : Socket.IO
+    // ne dédoublonne par socket que PAR ÉMISSION, donc deux appels `to` seraient
+    // deux copies pour qui est dans les deux.
+    const addressed = to.mock.calls[0][0];
+    expect(Array.isArray(addressed)).toBe(true);
+    expect(addressed).toEqual(expect.arrayContaining([
+      `conversation:${CONV_ID}`,
+      `user:${PEER_USER}`,
+      // Un invité sans compte rejoint `user:<participant.id>` — c'est la règle
+      // « `userId ?? id` » du `CLAUDE.md`, et elle n'est pas réécrite ici.
+      `user:${GUEST_PARTICIPANT}`,
+    ]));
+    expect(emit).toHaveBeenCalledWith('link:message:new', PAYLOAD);
+  });
+
+  it('une seule émission par événement, jamais une par room', async () => {
+    const { manager, to } = makeManager();
+
+    await callWithPrisma(manager, prismaWith(jest.fn<any>().mockResolvedValue(LIVE_ROWS)));
+
+    // `linkMessageEmissions` déplie DEUX événements ; le fanout ne doit donc
+    // adresser l'audience qu'une fois, et émettre deux fois dessus.
+    expect(to).toHaveBeenCalledTimes(1);
+  });
+
+  // DÉGRADATION MONOTONE — une lecture qui tombe rend la room du fil SEULE,
+  // c'est-à-dire exactement le comportement d'avant ce lot. Jamais « personne ».
+  it('une lecture d’audience qui TOMBE replie sur la room du fil, jamais sur rien', async () => {
+    const { manager, to, emit } = makeManager();
+    const onError = jest.fn<any>();
+
+    await callWithPrisma(
+      manager,
+      prismaWith(jest.fn<any>().mockRejectedValue(new Error('mongo down'))),
+      onError,
+    );
+
+    expect(to).toHaveBeenCalledWith(`conversation:${CONV_ID}`);
+    expect(emit).toHaveBeenCalledWith('link:message:new', PAYLOAD);
+  });
+
+  // NON-RÉGRESSION — un appelant qui ne passe pas de lecture garde le
+  // comportement d'avant : la room du fil, et elle seule.
+  it('sans lecture fournie, l’adresse reste la room du fil seule', async () => {
+    const { manager, to, emit } = makeManager();
+
+    await callWithPrisma(manager, null);
+
+    expect(to).toHaveBeenCalledWith(`conversation:${CONV_ID}`);
+    expect(emit).toHaveBeenCalledWith('link:message:new', PAYLOAD);
+  });
+});

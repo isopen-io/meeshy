@@ -89,9 +89,29 @@ function createMockSocket() {
 
 function createMockIO() {
   const emitFn = jest.fn();
-  // `except` depuis #20236 : la diffusion d'activité tait les rooms séparées.
-  const toFn = jest.fn().mockReturnValue({ emit: emitFn, except: jest.fn().mockReturnValue({ emit: emitFn }) });
-  return { to: toFn, emit: emitFn, _toEmit: emitFn };
+  /**
+   * `except` depuis #20236 : la diffusion d'activité tait les rooms séparées.
+   *
+   * **Et le double est CHAÎNABLE depuis #23833**, parce que le contrat réel
+   * l'est : `io.to(a).to(b).except(c).emit()`. Un double dont `to` rend un
+   * objet SANS `.to` fait lever la chaîne au deuxième maillon, et ce `throw`
+   * est avalé par le `try` du handler — le symptôme n'est donc pas « la
+   * mauvaise room » mais « la mauvaise réponse », et un témoin qui assertait
+   * `io.to` avec la room du post serait resté VERT, puisque le premier maillon,
+   * lui, est bien appelé.
+   *
+   * `_rooms` accumule TOUTES les adresses de la chaîne : c'est la seule façon
+   * d'asserter l'audience d'une émission qui en compose plusieurs.
+   */
+  const rooms: string[] = [];
+  const excepted: string[] = [];
+  const chain = (): any => ({
+    to: jest.fn((room: string) => { rooms.push(room); return chain(); }),
+    except: jest.fn((r: string | string[]) => { excepted.push(...(Array.isArray(r) ? r : [r])); return chain(); }),
+    emit: emitFn,
+  });
+  const toFn = jest.fn((room: string) => { rooms.push(room); return chain(); });
+  return { to: toFn, emit: emitFn, _toEmit: emitFn, _rooms: rooms, _excepted: excepted };
 }
 
 function createMockCommentReactionService(): jest.Mocked<CommentReactionService> {
@@ -994,4 +1014,90 @@ describe('CommentReactionHandler', () => {
       expect(mockReactionService.addReaction).toHaveBeenCalled();
     });
   });
+  /**
+   * #23833 — le salon de fil de l'AUTEUR du commentaire fait partie de l'audience
+   * du transport SOCKET, comme il l'est depuis toujours du transport REST.
+   *
+   * Les deux transports écrivent la MÊME table `commentReaction` — le dépôt le
+   * dit (`socialEmissionCore.ts` : « deux transports d'une seule mutation ») — et
+   * ils ne servaient pas la même audience : REST sert `ROOMS.feed(auteur)` **et**
+   * `ROOMS.post(postId)` (le doc-comment d'`emitCommentActivity` nomme les deux),
+   * le socket servait la seule room du post.
+   *
+   * Or `ROOMS.post(<id>)` n'est rejointe que par `post:join`, donc **tant qu'un
+   * écran MONTRE la publication**, quand `ROOMS.feed(<userId>)` est rejointe
+   * inconditionnellement à l'authentification de tout compte inscrit. L'auteur
+   * d'un commentaire qui n'a pas la publication à l'écran était donc hors de la
+   * seule adresse servie — et c'est le transport des deux clients mobiles
+   * (`CommentHeartTransport.swift` : « réaction socket ❤️ (source unique) »).
+   *
+   * ## Ces témoins vivent ICI, et pas dans l'autre suite du handler
+   *
+   * `socketio/handlers/__tests__/CommentReactionHandler.test.ts` double le module
+   * d'ACL en bloc, et son `loadCommentPostAcl` ne rend **pas** `authorId` : dans
+   * cette suite-là, `thread.authorId` vaut toujours `undefined`, donc ni cette
+   * adresse ni la séparation de l'AUTEUR (#20236) n'y sont exerçables. Son
+   * doc-comment le dit déjà et renvoie ici. Le `postComment.findFirst` de CETTE
+   * suite l'omettait aussi par défaut — ces témoins le fournissent, et c'est la
+   * précondition de ce qu'ils prouvent.
+   */
+  describe('#23833 — l’audience d’une réaction de commentaire par socket', () => {
+    const aclWithAuthor = () => {
+      mockPrisma.postComment.findFirst.mockResolvedValue({
+        postId: POST_ID,
+        authorId: ANOTHER_USER_ID,
+        post: { authorId: ANOTHER_USER_ID, visibility: 'PUBLIC', visibilityUserIds: [] },
+      });
+    };
+
+    const drive = async (methode: 'handleAddReaction' | 'handleRemoveReaction') => {
+      const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
+      mockValidate.mockReturnValue({ success: true, data });
+      mockReactionService.addReaction.mockResolvedValue(sampleReactionData);
+      mockReactionService.removeReaction.mockResolvedValue(true as never);
+      mockReactionService.createUpdateEvent.mockResolvedValue(sampleUpdateEvent);
+      aclWithAuthor();
+      await (handler as any)[methode](createMockSocket(), data, jest.fn());
+    };
+
+    it('la POSE adresse le salon de fil de l’auteur, en plus de la room du post', async () => {
+      await drive('handleAddReaction');
+
+      expect(mockIO._rooms).toEqual(
+        expect.arrayContaining([`post:${POST_ID}`, `feed:${ANOTHER_USER_ID}`]),
+      );
+    });
+
+    it('le RETRAIT l’adresse aussi — c’est le chemin qui annonce une activité qui DISPARAÎT', async () => {
+      await drive('handleRemoveReaction');
+
+      expect(mockIO._rooms).toEqual(
+        expect.arrayContaining([`post:${POST_ID}`, `feed:${ANOTHER_USER_ID}`]),
+      );
+    });
+
+    // UNE SEULE ÉMISSION. Socket.IO ne dédoublonne par socket que PAR ÉMISSION :
+    // l'auteur qui a AUSSI la publication à l'écran recevrait deux copies si les
+    // deux adresses partaient séparément. C'est elle qui interdit de recopier la
+    // forme du jumeau REST, qui émet son salon de fil dans une émission à part.
+    it('les deux adresses partent dans UNE SEULE émission', async () => {
+      await drive('handleAddReaction');
+
+      // Une chaîne pour la diffusion de room, une pour l'acteur (`emitToActor`),
+      // qui est une émission à part PAR CONSTRUCTION (#20337).
+      expect(mockIO.to).toHaveBeenCalledTimes(2);
+    });
+
+    // L'ACTEUR est toujours dans `separated` (#20337), donc « on aime son propre
+    // commentaire » ne double pas non plus : ses sockets sortent de la diffusion
+    // de room, et il reçoit sa charge FILTRÉE par `emitToActor`. Un `except` posé
+    // sur la chaîne vaut pour TOUTE la chaîne — c'est ce qui dispense du garde
+    // explicite que le jumeau REST doit poser autour de son salon de fil.
+    it('la loi de séparation retire des DEUX adresses à la fois', async () => {
+      await drive('handleAddReaction');
+
+      expect(mockIO._excepted).toEqual(expect.arrayContaining([`user:${USER_ID}`]));
+    });
+  });
+
 });

@@ -55,7 +55,7 @@ data class WaitingCall(
                 isVideo = payload.type == VIDEO_TYPE,
                 conversationId = payload.conversationId.orEmpty(),
                 isGroupConversation = isGroupConversation,
-                groupTitle = payload.conversationTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() },
+                groupTitle = GroupCallEvidence.declaredGroupTitle(payload.conversationTitle, isGroupConversation),
             )
         }
 
