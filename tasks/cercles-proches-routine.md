@@ -3496,3 +3496,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   rouge : HEIC, binaire absent du conteneur), `tsc` passerelle, shared 540/540 : verts.
 - Prochain lot : #23620 si la mesure de staging est faisable, sinon #23621 ; le jalon 2 dès que #19682 / #18351
   sont tranchées.
+
+## 2026-12-12 — réveil de 23 h 13 UTC : une levée de bannissement dit pourquoi l'appartenance n'est pas rendue (#23621)
+
+- Reprise : toutes les PR de la routine fusionnées (#23623 la dernière). #23620 exige une mesure de staging des
+  `encryptionMode` des directs, hors de portée du conteneur : non pris. Lot pris : #23621 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : la levée sert `membershipRestored` et, quand une règle retient l'appartenance,
+  `membershipWithheld { code, message, existingConversationId? }`, déclarés dans les DEUX schémas (alias `…/unban`
+  et route fusionnée, `leveeServieResponseProperties`). Une conversation close ou obsolète ne rend d'appartenance à
+  personne (`CONVERSATION_CLOSED`, fail-closed comme `restore-for-me` : seule une conversation qui se dit active est
+  ouverte). Champs ajoutés seulement : un ancien client ne voit rien changer.
+- Audit adversarial : non bloquant. `existingConversationId` ne fuit pas (la paire est toujours {acteur, cible}, et
+  le fil nommé est un direct où l'acteur est actif). Mineurs appliqués : clôture fail-closed, code typé en union,
+  commentaire déplacé. Suivi #23654 : causes des autres refus (communauté, budget, adhésion), clôture concurrente,
+  constante partagée, affichage sur les trois clients.
+- Témoins : `participant-ban-core` (+8), `ban.test` (+2), `participant-patch` (+1, parité fusion = alias sur la
+  cause) ; rouges avant. Doubles de test recalés (`isActive: true` sur la conversation).
+- Prochain lot : #23654 (passerelle d'abord), #23620 si une mesure de staging devient possible ; le jalon 2 dès que
+  #19682 / #18351 sont tranchées.

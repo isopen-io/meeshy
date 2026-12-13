@@ -6,7 +6,7 @@ import { resolveConversationId } from '../../utils/conversation-id-cache'
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache'
 import { enhancedLogger } from '../../utils/logger-enhanced.js'
 import { liftBanOnly, resolveBanWrite, resolveUnbanWrite } from '../../services/conversations/conversationBanState'
-import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission'
+import { returningMemberRefusalFor, type NewMemberRefusalCode } from '../../services/conversations/newMemberAdmission'
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut'
 import { applyCommunityAdmission, loadSalonCommunity, planSalonEntry } from '../../services/conversations/communityMembershipSync'
 import { confirmSalonEntry, writeSalonAdmission } from '../../services/conversations/salonEntryConfirmation'
@@ -75,7 +75,7 @@ export type BannissementServi = {
  * autre tête-à-tête depuis.
  */
 export type AppartenanceRetenue = {
-  readonly code: string
+  readonly code: NewMemberRefusalCode | 'CONVERSATION_CLOSED'
   readonly message: string
   readonly existingConversationId?: string
 }
@@ -89,7 +89,6 @@ export type LeveeServie = {
   readonly membershipWithheld?: AppartenanceRetenue
 }
 
-/** #23621 — une conversation close ou obsolète ne rend d'appartenance à personne (la levée n'est pas une réouverture). */
 /**
  * #23621 — ce que la levée sert EN PLUS de l'identité de la cible. Déclaré ici,
  * à côté de `LeveeServie`, et répandu dans les DEUX schémas de réponse (alias
@@ -109,13 +108,15 @@ export const leveeServieResponseProperties = {
   },
 } as const
 
+/** #23621 — une conversation close ou obsolète ne rend d'appartenance à personne (la levée n'est pas une réouverture). */
 export const CONVERSATION_CLOSED_WITHHELD: AppartenanceRetenue = {
   code: 'CONVERSATION_CLOSED',
   message: 'The ban is lifted, but this conversation is closed: membership cannot be given back.',
 }
 
+/** Fail-closed, comme `restore-for-me` : seule une conversation qui se DIT active est ouverte. */
 const conversationEstClose = (conversation: { readonly isActive: boolean; readonly deletedAt: Date | null } | null | undefined): boolean =>
-  !!conversation && (conversation.isActive === false || !!conversation.deletedAt)
+  !!conversation && (conversation.isActive !== true || !!conversation.deletedAt)
 
 const retenue = (refus: AppartenanceRetenue): AppartenanceRetenue =>
   refus.existingConversationId
