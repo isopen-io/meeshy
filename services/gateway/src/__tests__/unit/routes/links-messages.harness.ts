@@ -72,13 +72,6 @@ export function apiSchemasModule() {
   };
 }
 
-export function socketioEventsModule() {
-  return {
-    SERVER_EVENTS: { LINK_MESSAGE_NEW: 'link:message-new' },
-    ROOMS: { conversation: (id: string) => `conversation:${id}` },
-  };
-}
-
 // Post-save language stats: a real singleton driven by a mock prisma would only
 // exercise its own error path here. The route's obligation is that it FIRES,
 // which is what the double records.
