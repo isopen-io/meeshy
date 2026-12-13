@@ -9,6 +9,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import type { CommunityAdmission } from './communityMembershipSync';
 import type { NewMemberRefusalCode } from './newMemberAdmission';
 import type { SalonEntryCheck } from './salonEntryConfirmation';
+import { CONVERSATION_CLOSED_GUARD, salonWithdrawalBacklog } from './salonWithdrawalBacklog';
 
 const logger = enhancedLogger.child({ module: 'UnbanMembershipWithheld' });
 
@@ -70,6 +71,10 @@ export const conversationIsClosed = (conversation: { readonly isActive: boolean;
 export type ReturnedMembership = {
   readonly conversationId: string;
   readonly participantId: string;
+  /** Nul pour un invité de lien : le rattrapage le désigne alors par sa ligne. */
+  readonly userId: string | null;
+  /** L'instant de la levée : l'âge de rétention du rattrapage se compte depuis lui. */
+  readonly now: Date;
   /** Le `leftAt` d'avant la levée : la ligne y retourne si la conversation s'est close entre-temps. */
   readonly leftAtBefore: Date | null;
 };
@@ -84,18 +89,27 @@ export type ReturnedMembership = {
  *
  * Ne rejette jamais : le bannissement est déjà levé, une panne ne doit pas le
  * rendre en 500 sur un geste que le modérateur ne pourrait plus rejouer.
+ *
+ * #23697 — la fermeture qui lève ne s'avale plus : la ligne restait active
+ * dans un fil clos, et rien ne la rattrapait. Elle s'inscrit au registre des
+ * fermetures manquées que le balayage horaire rejoue déjà pour les salons
+ * (`replayMissedSalonWithdrawals`), sous sa propre garde : la conversation
+ * est-elle TOUJOURS close au moment du rejeu ?
  */
 export async function withheldByConversationClosedAfterWrite(
   prisma: Pick<PrismaClient, 'conversation' | 'participant'>,
   returned: ReturnedMembership,
 ): Promise<MembershipWithheld | null> {
-  const verdict = await prisma.conversation
-    .findUnique({ where: { id: returned.conversationId }, select: { isActive: true, deletedAt: true } })
+  type Reread = { readonly verdict: MembershipWithheldCode | null; readonly closure?: ClosureSeen };
+  const { verdict, closure } = await prisma.conversation
+    .findUnique({ where: { id: returned.conversationId }, select: { isActive: true, deletedAt: true, closedAt: true } })
     .then(
-      (conversation) => (conversationIsClosed(conversation) ? MEMBERSHIP_WITHHELD_CODES.CONVERSATION_CLOSED : null),
-      (error: unknown) => {
+      (conversation): Reread => (conversationIsClosed(conversation)
+        ? { verdict: MEMBERSHIP_WITHHELD_CODES.CONVERSATION_CLOSED, closure: closureSeen(conversation) }
+        : { verdict: null }),
+      (error: unknown): Reread => {
         logger.warn('unban: conversation unreadable after write, membership withheld', { conversationId: returned.conversationId, error });
-        return MEMBERSHIP_WITHHELD_CODES.CONVERSATION_STATE_UNVERIFIABLE;
+        return { verdict: MEMBERSHIP_WITHHELD_CODES.CONVERSATION_STATE_UNVERIFIABLE };
       },
     );
   if (!verdict) return null;
@@ -105,8 +119,38 @@ export async function withheldByConversationClosedAfterWrite(
       data: { isActive: false, leftAt: returned.leftAtBefore },
     });
   } catch (error) {
-    logger.error('unban: returned membership in a closed conversation could not be withdrawn', { conversationId: returned.conversationId, error });
+    logger.error('unban: returned membership in a closed conversation could not be withdrawn, kept for the next sweep', { conversationId: returned.conversationId, error });
+    await recordMissedClosedWithdrawal(returned, closure);
   }
   invalidateParticipantLookup(returned.participantId, returned.conversationId);
   return membershipWithheld(verdict);
+}
+
+/**
+ * LA CLÔTURE VUE (audit #23697, M1). Le rejeu ne referme la ligne que si le fil
+ * est clos par CETTE clôture : rouvert puis refermé entre-temps, la personne a
+ * pu y revenir légitimement, et la refermer en reposant le `leftAt` d'avant le
+ * bannissement l'exclurait seule, antidatée. Chaque clôture pose un `closedAt`
+ * neuf (`core-lifecycle`, `leave`, `delete-for-me`, `obsoleteConversation`).
+ * Une conversation introuvable n'a rien à comparer.
+ */
+export type ClosureSeen = { readonly closedAt: Date | null };
+
+const closureSeen = (conversation: { readonly closedAt?: Date | null } | null): ClosureSeen | undefined =>
+  conversation ? { closedAt: conversation.closedAt ?? null } : undefined;
+
+async function recordMissedClosedWithdrawal(returned: ReturnedMembership, closure: ClosureSeen | undefined): Promise<void> {
+  try {
+    await salonWithdrawalBacklog().record({
+      guard: CONVERSATION_CLOSED_GUARD,
+      participantId: returned.participantId,
+      conversationId: returned.conversationId,
+      userId: returned.userId,
+      now: returned.now,
+      withdrawTo: { leftAt: returned.leftAtBefore },
+      ...(closure ? { closure } : {}),
+    });
+  } catch (error) {
+    logger.error('missed closed-conversation withdrawal could not be recorded', { conversationId: returned.conversationId, error });
+  }
 }
