@@ -103,6 +103,9 @@ on:
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
+      # La loi de taille d'un objet posé (#23045) : SceneObjectScaleVectorTests rejoue ces
+      # vecteurs, écrits par la loi TypeScript et rejoués par le web et Android.
+      - 'packages/shared/fixtures/scene-object-scale/**'
       # La lisibilité de la couleur d'auteur (#17879) : AuthorInkSharedVectorTests rejoue ces
       # vecteurs, générés par la loi TypeScript et partagés avec le web et Android.
       - 'packages/shared/fixtures/author-ink.vectors.json'
@@ -205,6 +208,9 @@ on:
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
+      # La loi de taille d'un objet posé (#23045) : SceneObjectScaleVectorTests rejoue ces
+      # vecteurs, écrits par la loi TypeScript et rejoués par le web et Android.
+      - 'packages/shared/fixtures/scene-object-scale/**'
       # La lisibilité de la couleur d'auteur (#17879) : AuthorInkSharedVectorTests rejoue ces
       # vecteurs, générés par la loi TypeScript et partagés avec le web et Android.
       - 'packages/shared/fixtures/author-ink.vectors.json'
