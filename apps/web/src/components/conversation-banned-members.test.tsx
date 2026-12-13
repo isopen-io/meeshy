@@ -75,13 +75,18 @@ const wire = (p: Participant) => ({
 const MEMBERS = 'GET /api/v1/conversations/c-groupe/participants?limit=50';
 const pagination = (count: number): PaginationMeta => Object.assign({ total: count, offset: 0, limit: 50, hasMore: false }, { nextCursor: null, totalCount: count });
 
-const transportOf = (replies: Readonly<Record<string, ApiResult<unknown> | 'pending'>>) => {
+type Reply = ApiResult<unknown> | 'pending' | readonly ApiResult<unknown>[];
+
+const transportOf = (replies: Readonly<Record<string, Reply>>) => {
   const calls: HttpRequest[] = [];
   const request = async (req: HttpRequest): Promise<ApiResult<unknown>> => {
+    const key = `${req.method} ${req.path}`;
+    const seen = calls.filter((call) => `${call.method} ${call.path}` === key).length;
     calls.push(req);
-    const reply = replies[`${req.method} ${req.path}`];
+    const reply = replies[key];
     if (reply === 'pending') return new Promise(() => {});
-    return reply ?? { ok: true, data: {} };
+    if (Array.isArray(reply)) return reply[Math.min(seen, reply.length - 1)] ?? { ok: true, data: {} };
+    return (reply as ApiResult<unknown> | undefined) ?? { ok: true, data: {} };
   };
   const transport = Object.assign((req: HttpRequest) => request(req), { request }) as unknown as HttpTransport;
   const deps: ConversationsDeps = { source: 'gateway', transport };
@@ -114,7 +119,7 @@ const settle = () =>
 
 const mount = async (
   c: Conversation,
-  replies: Readonly<Record<string, ApiResult<unknown> | 'pending'>> = {},
+  replies: Readonly<Record<string, Reply>> = {},
   focus?: 'invite' | 'members',
 ) => {
   const { deps, calls } = transportOf({ [MEMBERS]: { ok: true, data: c.participants.map(wire), pagination: pagination(c.participants.length) }, ...replies });
@@ -173,7 +178,10 @@ describe('les bannis dans la fiche (#23697)', () => {
 
   test('lever rend la personne : elle quitte la liste et la levée se dit', async () => {
     const { calls } = await mount(conversation(), {
-      [BANNED]: { ok: true, data: [bannedWire('bob', 'Bob'), bannedWire('ann', 'Ann')] },
+      [BANNED]: [
+        { ok: true, data: [bannedWire('bob', 'Bob'), bannedWire('ann', 'Ann')] },
+        { ok: true, data: [bannedWire('ann', 'Ann')] },
+      ],
       [UNBAN_BOB]: { ok: true, data: { participantId: 'p-bob', userId: 'u-bob', membershipRestored: true } },
     });
     click('[data-banned-lift="p-bob"]');

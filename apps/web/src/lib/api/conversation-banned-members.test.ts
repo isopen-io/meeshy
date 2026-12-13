@@ -65,6 +65,8 @@ const seeded = (list: readonly BannedMember[]) => {
   return queryClient;
 };
 
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
 const listOf = (queryClient: QueryClient) => queryClient.getQueryData<readonly BannedMember[]>(bannedMembersQueryKey('c-1'));
 
 describe('la liste des bannis', () => {
@@ -99,6 +101,7 @@ describe('lever un bannissement', () => {
     const queryClient = seeded([banned('bob'), banned('ann')]);
     const net = deferred();
     const pending = liftConversationBan({ deps: { ...net.deps, queryClient }, conversationId: 'c-1', member: banned('bob') });
+    await settle();
     expect(listOf(queryClient)?.map((b) => b.participantId)).toEqual(['p-ann']);
     expect(net.calls[0]).toMatchObject({ method: 'PATCH', path: '/api/v1/conversations/c-1/participants/p-bob/unban' });
     net.reply({ ok: true, data: { participantId: 'p-bob', userId: 'u-bob', membershipRestored: true } });
@@ -147,9 +150,30 @@ describe('lever un bannissement', () => {
     const queryClient = seeded([banned('ann'), banned('bob'), banned('cid')]);
     const net = deferred();
     const pending = liftConversationBan({ deps: { ...net.deps, queryClient }, conversationId: 'c-1', member: banned('bob') });
+    await settle();
     net.reply({ ok: false, status: 403, error: 'refusé' });
     expect(await pending).toEqual({ ok: false, reason: 'refused', error: 'refusé' });
     expect(listOf(queryClient)?.map((b) => b.participantId)).toEqual(['p-ann', 'p-bob', 'p-cid']);
+  });
+
+  test('une lecture plus fraîche arrivée pendant la levée n’est pas écrasée, et la liste se relit', async () => {
+    const queryClient = seeded([banned('bob'), banned('ann')]);
+    const net = deferred();
+    const pending = liftConversationBan({ deps: { ...net.deps, queryClient }, conversationId: 'c-1', member: banned('bob') });
+    await settle();
+    queryClient.setQueryData(bannedMembersQueryKey('c-1'), [banned('dan')]);
+    net.reply({ ok: false, status: 500, error: 'panne' });
+    await pending;
+    expect(listOf(queryClient)?.map((b) => b.participantId)).toEqual(['p-bob', 'p-dan']);
+    expect(queryClient.getQueryState(bannedMembersQueryKey('c-1'))?.isInvalidated).toBe(true);
+  });
+
+  test('une levée réussie relit aussi la liste des bannis', async () => {
+    const queryClient = seeded([banned('bob')]);
+    const net = transportReplying(async () => ({ ok: true, data: { membershipRestored: true } }));
+    await liftConversationBan({ deps: { ...net.deps, queryClient }, conversationId: 'c-1', member: banned('bob') });
+    expect(listOf(queryClient)).toEqual([]);
+    expect(queryClient.getQueryState(bannedMembersQueryKey('c-1'))?.isInvalidated).toBe(true);
   });
 
   test('une panne réseau remet aussi la personne, et se dit panne', async () => {

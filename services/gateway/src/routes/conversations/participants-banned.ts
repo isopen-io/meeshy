@@ -82,7 +82,8 @@ export async function listerBannis(demande: DemandeDeBannis): Promise<VerdictDeG
   }
 
   const lignes = await prisma.participant.findMany({
-    where: { conversationId, bannedAt: { not: null } },
+    // `isSet` ET `not: null` : sous un pipeline d'agrégation, un champ ABSENT apparie `not: null`.
+    where: { conversationId, bannedAt: { isSet: true, not: null } },
     select: {
       id: true,
       userId: true,

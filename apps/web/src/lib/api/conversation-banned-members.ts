@@ -151,9 +151,19 @@ export async function liftConversationBan(params: {
 }): Promise<LiftBanOutcome> {
   const { deps, conversationId, member } = params;
   const key = bannedMembersQueryKey(conversationId);
-  const before = deps.queryClient.getQueryData<readonly BannedMember[]>(key);
+  // Une lecture en vol rendrait la personne à la liste après le retrait optimiste.
+  await deps.queryClient.cancelQueries({ queryKey: key });
+  const place = deps.queryClient.getQueryData<readonly BannedMember[]>(key)?.findIndex((b) => b.participantId === member.participantId) ?? -1;
   deps.queryClient.setQueryData<readonly BannedMember[]>(key, (list) => list?.filter((b) => b.participantId !== member.participantId));
-  const restore = () => deps.queryClient.setQueryData(key, before);
+  // On remet la SEULE ligne retirée, sans écraser ce qu'une lecture plus fraîche a posé entre-temps.
+  const restore = () => {
+    deps.queryClient.setQueryData<readonly BannedMember[]>(key, (list) => {
+      if (list === undefined || list.some((b) => b.participantId === member.participantId)) return list;
+      const at = place < 0 ? list.length : Math.min(place, list.length);
+      return [...list.slice(0, at), member, ...list.slice(at)];
+    });
+    void deps.queryClient.invalidateQueries({ queryKey: key });
+  };
 
   let result: ApiResult<unknown>;
   try {
@@ -171,6 +181,7 @@ export async function liftConversationBan(params: {
     return managementFailureOf(result);
   }
   const outcome = decodeUnban(result.data);
+  void deps.queryClient.invalidateQueries({ queryKey: key });
   if (outcome.restored) void deps.queryClient.invalidateQueries({ queryKey: conversationMembersQueryKey(conversationId) });
   return { ok: true, ...outcome };
 }

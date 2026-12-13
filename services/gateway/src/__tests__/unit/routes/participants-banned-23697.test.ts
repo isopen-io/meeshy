@@ -17,6 +17,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
 }));
 
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { findFirstIn, findManyIn } from '../../helpers/mongo-where';
 import { registerBannedParticipantsRoute, BANNED_PARTICIPANTS_PAGE } from '../../../routes/conversations/participants-banned';
 
 const ACTOR_ID = '507f1f77bcf86cd799439011';
@@ -94,7 +95,7 @@ describe('GET /conversations/:id/participants/banned — ce qui est servi', () =
     const prisma = makePrisma();
     await list(prisma);
     expect(prisma.participant.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { conversationId: CONV_ID, bannedAt: { not: null } },
+      where: { conversationId: CONV_ID, bannedAt: { isSet: true, not: null } },
       orderBy: { bannedAt: 'desc' },
       take: BANNED_PARTICIPANTS_PAGE,
     }));
@@ -145,5 +146,45 @@ describe('GET /conversations/:id/participants/banned — ce qui est servi', () =
   it('aucun banni : une liste vide', async () => {
     const res = await list(makePrisma({ rows: [] }));
     expect(res.json()).toEqual({ success: true, data: [] });
+  });
+});
+
+/**
+ * Le monde qui ÉVALUE le `where` (audit adversarial, m1-m2) : les deux témoins
+ * de forme ci-dessus figent le prédicat, ceux-ci le prouvent — un acteur
+ * banni-mais-actif ne lit rien, une ligne sans `bannedAt` n'est jamais servie.
+ */
+describe('GET /conversations/:id/participants/banned — le monde évalué', () => {
+  const ligne = (over: Row): Row => ({
+    conversationId: CONV_ID, isActive: false, role: 'member', displayName: 'X', avatar: null, user: null, userId: null, ...over,
+  });
+  const world = (rows: Row[]) => {
+    const { findMany } = findManyIn(rows);
+    return { participant: { findFirst: findFirstIn(rows), findMany } };
+  };
+
+  it('un modérateur banni-mais-actif (ligne héritée) ne lit pas les bannis : 404', async () => {
+    const res = await list(world([
+      ligne({ id: 'p-actor', userId: ACTOR_ID, isActive: true, role: 'moderator', bannedAt: new Date('2026-11-01T00:00:00.000Z') }),
+    ]) as any);
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("ne sert que les lignes bannies de CETTE conversation : ni absente, ni nulle, ni d'ailleurs", async () => {
+    const res = await list(world([
+      ligne({ id: 'p-actor', userId: ACTOR_ID, isActive: true, role: 'moderator' }),
+      ligne({ id: 'p-banned', bannedAt: new Date('2026-12-01T10:00:00.000Z') }),
+      ligne({ id: 'p-null', bannedAt: null }),
+      ligne({ id: 'p-absent' }),
+      ligne({ id: 'p-elsewhere', conversationId: '507f1f77bcf86cd7994390bb', bannedAt: new Date('2026-12-02T10:00:00.000Z') }),
+    ]) as any);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.map((b: Row) => b.participantId)).toEqual(['p-banned']);
+  });
+
+  it('une ligne rendue sans date de bannissement est écartée, jamais un 500', async () => {
+    const res = await list(makePrisma({ rows: [bannedRow({ bannedAt: null }), bannedRow({ id: 'p-ok' })] }));
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.map((b: Row) => b.participantId)).toEqual(['p-ok']);
   });
 });
