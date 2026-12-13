@@ -89,6 +89,11 @@ export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
  * dessinés par le client (`apps/web/src/lib/mee`) : le catalogue ne porte que
  * leur sémantique. Les autres sont des SVG servis tels quels.
  *
+ * Un dossier peut nourrir plusieurs packs : les 390 Instants du dossier
+ * `instants` se rangent en treize packs de trente (#23748), chaque sticker
+ * gardant son identifiant `instants.<nom>` — donc son `templateId` et la
+ * recette de son Instant.
+ *
  * `stage` dit ce que le porteur a validé : `apercu` montre un travail dont le
  * dessin attend encore sa décision, `archive` garde les premiers tours.
  */
@@ -100,7 +105,19 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meeshy-moqueurs', dir: 'moqueurs', render: 'svg', stage: 'stable', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
   { slug: 'meeshy-moqueurs-dessins', dir: 'moqueurs-dessins', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-heure', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-jours', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-meteo', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-route', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-voyage', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-mouvement', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-routines', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-telephone', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-ecrans', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-lien', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-quotidien', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-fetes', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-jeux', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
   { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-calendrier', dir: 'calendrier', render: 'svg', stage: 'apercu', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
