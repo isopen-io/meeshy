@@ -191,6 +191,19 @@ class IncomingCallLaunchProofTest {
     }
 
     @Test
+    fun `#23632 a ring pushed in a legacy dm one-to-one never reaches the call route as a group, whatever its flag`() {
+        val legacy = push.copy(callId = "dm-call", conversationType = "dm", isGroup = true)
+        IncomingCallNotificationPresenter(context, proof).show(legacy)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = shadowOf(manager).getNotification(legacy.callId.hashCode())
+
+        val ringing = notification.fullScreenIntent.savedIntent()
+
+        assertThat(ringing.hasExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION)).isFalse()
+        assertThat(routeOf(ringing)).isEqualTo(CallRoute.incoming(legacy.callId, legacy.conversationId!!, legacy.callerName!!, isVideo = true))
+    }
+
+    @Test
     fun `#23632 a direct ring keeps the route and the proof it always had`() {
         val ringing = postedNotification().fullScreenIntent.savedIntent()
 

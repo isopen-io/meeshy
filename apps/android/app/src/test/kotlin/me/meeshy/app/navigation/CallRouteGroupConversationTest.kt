@@ -1,8 +1,10 @@
 package me.meeshy.app.navigation
 
 import android.net.Uri
+import android.os.Bundle
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.calls.CallConfig
+import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.sdk.model.call.WaitingCall
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,5 +84,44 @@ class CallRouteGroupConversationTest {
         val route = LaunchRouter.route(LaunchExtras(callId = "c-1", conversationId = "g-1", callerName = "Bob", isGroupConversation = true))!!
 
         assertThat(configOf(route).isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a call placed from a group chat routes the call screen as a group, a one-to-one chat does not`() {
+        val group = CallRoute.forChat("g-1", ChatCallRequest(peerName = "Design", isVideo = true, isGroupConversation = true))
+        val direct = CallRoute.forChat("d-1", ChatCallRequest(peerName = "Ada", isVideo = false, isGroupConversation = false))
+
+        assertThat(configOf(group).isGroupConversation).isTrue()
+        assertThat(configOf(group).conversationId).isEqualTo("g-1")
+        assertThat(configOf(group).peerName).isEqualTo("Design")
+        assertThat(configOf(group).isVideo).isTrue()
+        assertThat(direct).isEqualTo(CallRoute.path("d-1", "Ada", isVideo = false))
+    }
+
+    /** Les arguments tels que la `NavHost` les remet à l'écran d'appel : chaînes brutes, booléens typés. */
+    private fun navigationArguments(group: Boolean?) = Bundle().apply {
+        putString(CallRoute.CONVERSATION_ID_ARG, "g%2F1")
+        putString(CallRoute.PEER_NAME_ARG, "Ada")
+        putBoolean(CallRoute.VIDEO_ARG, true)
+        putString(CallRoute.CALL_ID_ARG, "c-1")
+        putBoolean(CallRoute.INCOMING_ARG, true)
+        putString(CallRoute.PEER_ID_ARG, "u-ada")
+        group?.let { putBoolean(CallRoute.GROUP_ARG, it) }
+    }
+
+    @Test
+    fun `#23632 the call screen reads the group argument of its navigation entry`() {
+        val config = CallRoute.config(navigationArguments(group = true))
+
+        assertThat(config).isEqualTo(
+            CallConfig("u-ada", "Ada", isVideo = true, isOutgoing = false, conversationId = "g/1", callId = "c-1", isGroupConversation = true),
+        )
+    }
+
+    @Test
+    fun `#23632 a navigation entry without the group argument, or without arguments, declares no group`() {
+        assertThat(CallRoute.config(navigationArguments(group = null)).isGroupConversation).isFalse()
+        assertThat(CallRoute.config(navigationArguments(group = false)).isGroupConversation).isFalse()
+        assertThat(CallRoute.config(null as Bundle?)).isEqualTo(CallRoute.config(conversationId = null, peerName = null, isVideo = null))
     }
 }

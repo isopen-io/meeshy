@@ -1,7 +1,9 @@
 package me.meeshy.app.navigation
 
 import android.net.Uri
+import android.os.Bundle
 import me.meeshy.app.calls.CallConfig
+import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.sdk.model.call.CallRecord
 
 /**
@@ -66,6 +68,10 @@ object CallRoute {
     private fun groupArgument(isGroupConversation: Boolean): String =
         if (isGroupConversation) "&$GROUP_ARG=true" else ""
 
+    /** L'appel lancé depuis le fil (#23632) : sa route porte la conversation de groupe que le fil connaît. */
+    fun forChat(conversationId: String, request: ChatCallRequest): String =
+        path(conversationId, request.peerName, request.isVideo)
+
     /**
      * Build the concrete route for an **incoming** call surfaced by a full-screen
      * notification tap. Reuses [path] for the shared context, then appends the
@@ -119,6 +125,19 @@ object CallRoute {
             callId = callId.orEmpty(),
             isGroupConversation = isGroupConversation,
         )
+
+    /**
+     * Les arguments de navigation de [PATTERN], déjà typés par la `NavHost`, en [CallConfig] : la lecture que
+     * l'écran d'appel fait de sa route, en un seul lieu testé (#23632).
+     */
+    fun config(arguments: Bundle?): CallConfig = config(
+        conversationId = arguments?.getString(CONVERSATION_ID_ARG)?.let(Uri::decode),
+        peerName = arguments?.getString(PEER_NAME_ARG)?.let(Uri::decode),
+        isVideo = arguments?.getBoolean(VIDEO_ARG),
+        callId = arguments?.getString(CALL_ID_ARG)?.let(Uri::decode),
+        incoming = arguments?.getBoolean(INCOMING_ARG) ?: false,
+        peerId = arguments?.getString(PEER_ID_ARG)?.let(Uri::decode),
+    )
 
     /**
      * Rebuild the route that re-opens a still-in-flight call from the floating

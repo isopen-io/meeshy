@@ -48,7 +48,7 @@ data class WaitingCall(
                 callerName = resolveName(initiator),
                 isVideo = payload.type == VIDEO_TYPE,
                 conversationId = payload.conversationId.orEmpty(),
-                isGroupConversation = payload.isGroup == true || GroupCallEvidence.fromConversationType(payload.conversationType),
+                isGroupConversation = GroupCallEvidence.declaredGroupConversation(payload.conversationType, payload.isGroup == true),
             )
         }
 

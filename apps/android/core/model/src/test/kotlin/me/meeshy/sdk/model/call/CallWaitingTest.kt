@@ -51,8 +51,15 @@ class CallWaitingTest {
     }
 
     @Test
-    fun `#23632 a frame the gateway says is a group call is known as a group, whatever its conversation`() {
-        assertThat(WaitingCall.from(payload().copy(conversationType = "direct", isGroup = true))?.isGroupConversation).isTrue()
+    fun `#23632 a one-to-one frame stays no group, even when a gateway flags it as one - its type speaks first`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "dm", isGroup = true))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload().copy(conversationType = "DM"))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct", isGroup = true))?.isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 a frame without conversation type falls back on the gateway group flag`() {
+        assertThat(WaitingCall.from(payload().copy(isGroup = true))?.isGroupConversation).isTrue()
     }
 
     @Test
@@ -66,13 +73,13 @@ class CallWaitingTest {
         val group = CallSignalMapper.incomingOffer(
             """{"callId":"c-1","conversationId":"g-1","type":"audio","conversationType":"group","initiator":{"userId":"u1"}}""",
         )
-        val invited = CallSignalMapper.incomingOffer(
-            """{"callId":"c-2","conversationType":"direct","isGroup":true,"initiator":{"userId":"u1"}}""",
+        val legacyOneToOne = CallSignalMapper.incomingOffer(
+            """{"callId":"c-2","conversationType":"dm","isGroup":true,"initiator":{"userId":"u1"}}""",
         )
         val older = CallSignalMapper.incomingOffer("""{"callId":"c-3","initiator":{"userId":"u1"}}""")
 
         assertThat(group?.isGroupConversation).isTrue()
-        assertThat(invited?.isGroupConversation).isTrue()
+        assertThat(legacyOneToOne?.isGroupConversation).isFalse()
         assertThat(older?.isGroupConversation).isFalse()
     }
 
