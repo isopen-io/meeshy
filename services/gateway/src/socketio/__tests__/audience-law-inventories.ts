@@ -27,6 +27,11 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
+  'routes/conversations/participants-banned.ts#1':
+    "Les BANNIS, pas une audience à servir (#23697) : la liste que le modérateur lit pour " +
+    "lever un bannissement ne sélectionne QUE les lignes dont `bannedAt` est posé, actives ou " +
+    "non. La loi de participation vivante les exclurait toutes par construction. L'acteur, lui, " +
+    "est lu sous `PARTICIPATION_VIVANTE` (#0), avec le plancher MODÉRATEUR avant cette lecture.",
   'services/conversations/endToEndReturnTalkieCut.ts#0':
     "Paires JUGÉES avant un retour, pas audience à servir (#23572) : la capture d'avant " +
     "l'écriture lit TOUS les membres du tête-à-tête, actifs ou non, pour donner un verdict " +

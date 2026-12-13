@@ -5,6 +5,7 @@ import { UnifiedAuthRequest } from '../../middleware/auth'
 import { sendSuccess } from '../../utils/response'
 import { bannirParticipant, leverBannissementDeParticipant, leveeServieResponseProperties } from './participant-ban-core'
 import { repondreAuRefus } from './utils/participant-geste-reponse'
+import { registerBannedParticipantsRoute } from './participants-banned'
 
 /**
  * **Les deux portes du bannissement** — `PATCH …/participants/:userId/ban` et
@@ -28,6 +29,9 @@ export function registerBanRoutes(
   requiredAuth: any
 ) {
   const socketIOHandler = fastify.socketIOHandler
+
+  // #23697 — la liste que le modérateur lit pour lever un bannissement.
+  registerBannedParticipantsRoute(fastify, prisma, requiredAuth)
 
   fastify.patch<{ Params: { id: string; userId: string } }>(
     '/conversations/:id/participants/:userId/ban',
