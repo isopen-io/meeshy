@@ -61,6 +61,7 @@ jest.mock('../../../../services/MessageReadStatusService', () => ({
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
 import { registerConversationDetailRoute } from '../../../../routes/conversations/core-detail';
 import { registerObsoleteConversationRoute } from '../../../../routes/conversations/obsolete';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 type Row = {
   readonly id: string;
@@ -115,7 +116,7 @@ const matches = (row: Record<string, unknown>, where: Where | undefined): boolea
   if (!where) return true;
   return Object.entries(where).every(([key, filter]) => {
     if (key === 'OR') return (filter as Where[]).some((clause) => matches(row, clause));
-    if (key === 'NOT') return !matches(row, filter as Where);
+    if (key === 'NOT') return matchesNegation(row, filter, matches);
     if (key === 'AND') return (filter as Where[]).every((clause) => matches(row, clause));
     return isSubset(row[key], filter);
   });

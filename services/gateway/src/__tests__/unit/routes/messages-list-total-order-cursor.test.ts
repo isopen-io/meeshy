@@ -54,6 +54,7 @@ jest.mock('../../../services/PrivacyPreferencesService', () => ({
 }));
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
+import { matchesNegation } from '../../helpers/mongo-where';
 
 const CONV_ID = '507f1f77bcf86cd799439011';
 const USER_ID = '507f1f77bcf86cd799439022';
@@ -135,7 +136,7 @@ function matches(candidate: Row, where: Record<string, unknown>): boolean {
       return clauses.every((clause) => matches(candidate, clause as Record<string, unknown>));
     }
     if (key === 'OR') return (filter as Record<string, unknown>[]).some((clause) => matches(candidate, clause));
-    if (key === 'NOT') return !matches(candidate, filter as Record<string, unknown>);
+    if (key === 'NOT') return matchesNegation(candidate, filter, matches);
     return matchesField(candidate[key], filter);
   });
 }

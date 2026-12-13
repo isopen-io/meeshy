@@ -16,6 +16,7 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 
 import { meStarredMessagesRoutes } from '../../../../routes/me/starred-messages';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 export const USER_ID = '68b000000000000000000001';
 export const OTHER_USER_ID = '68b000000000000000000002';
@@ -84,7 +85,7 @@ export function matchesWhere(row: Row, where: Where | undefined): boolean {
   return Object.entries(where).every(([key, cond]) => {
     if (key === 'OR') return (cond as Where[]).some((w) => matchesWhere(row, w));
     if (key === 'AND') return (cond as Where[]).every((w) => matchesWhere(row, w));
-    if (key === 'NOT') return !matchesWhere(row, cond as Where);
+    if (key === 'NOT') return matchesNegation(row, cond, matchesWhere);
     return matchesField(row[key], cond);
   });
 }

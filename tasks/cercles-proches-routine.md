@@ -3526,3 +3526,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   chemins disjoints du lot).
 - Prochain lot : #23654 (moitié passerelle) ; #23620 exige une mesure en staging ; le jalon 2 dès que #19682 /
   #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 03 h 13 UTC : chaque cause d'appartenance retenue à la levée de bannissement se dit (#23654, moitié passerelle)
+
+- Reprise : toutes les PR de la routine fusionnées (#23659 la dernière). Lot pris : #23654 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle + shared) : chaque refus qui retient l'appartenance a son code servi dans `membershipWithheld` —
+  communauté (`COMMUNITY_INVITE_FORBIDDEN`, `COMMUNITY_PARTICIPANT_NOT_ADDABLE`), budget
+  (`COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `retryAfter`), adhésion en panne, retrait concurrent, relecture illisible.
+  Codes et phrases dans `@meeshy/shared/types/membership-withheld` ; fabrique `unbanMembershipWithheld.ts`
+  (passerelle). La conversation se relit juste après l'écriture de la ligne : close, introuvable ou illisible ⇒
+  ligne rendue à son `leftAt` d'avant, aucune annonce, et l'adhésion à la communauté n'est pas écrite (débit rendu).
+- Audit adversarial : non bloquant. M1 (la relecture passait APRÈS l'adhésion : entrée dans la communauté et débit
+  acquis pour un salon non rendu) corrigé avec témoin rouge avant ; m2 (phrase du budget) corrigé ; m3 (introuvable
+  = close) témoin ajouté ; m1 (rattrapage d'une fermeture qui lève) → #23697 avec l'affichage sur les trois clients.
+- Témoins : `community-salon-return-doors` (+10, 9 rouges avant), shared `membership-withheld` (9). Doubles de
+  test recalés (`conversation.findUnique` ouvert) dans 9 suites. 1 399 suites / 20 044 témoins (routes, sécurité,
+  socket) et `tsc` passerelle : verts.
+- Prochain lot : #23697 (clients), #23620 si une mesure de staging devient possible ; le jalon 2 dès que #19682 /
+  #18351 sont tranchées.

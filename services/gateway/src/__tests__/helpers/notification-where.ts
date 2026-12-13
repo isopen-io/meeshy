@@ -1,3 +1,4 @@
+import { matchesNegation } from './mongo-where';
 /**
  * Un double Prisma qui ÉVALUE le `where` d'une lecture de notifications, au
  * lieu de l'enregistrer.
@@ -46,7 +47,7 @@ export function matchesNotificationWhere(
       // La cloche retire les lignes LUES des types consommés (#8958) : une
       // seule négation d'un objet, jamais une liste.
       if (Array.isArray(condition)) throw new Error('double Prisma: NOT en liste non supporté');
-      return !matchesNotificationWhere(row, condition as Record<string, unknown>);
+      return matchesNegation(row, condition, matchesNotificationWhere);
     }
     if (key === 'AND') {
       return (condition as Array<Record<string, unknown>>).every((branch) =>

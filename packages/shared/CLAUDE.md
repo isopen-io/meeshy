@@ -50,9 +50,13 @@ de la clause** — `isSet` n'existe pas sur une liste scalaire, `equals: []`
 n'apparie que la liste PRÉSENTE et vide, et `isEmpty` devient un `$size` que
 MongoDB REFUSE quand la clé manque (`P2010`, #23626). Les deux seuls remèdes
 sont un AVAL qui reprend l'absence (relecture positive, lecture-écriture en
-transaction) ou une REPRISE des lignes
-(`packages/shared/prisma/migrations/2026-12-13-list-fields-read-under-a-negation.mongodb.js`,
-dont la passe à blanc est aussi la mesure).
+transaction) ou une REPRISE des lignes — portée par
+`scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js`, qui est
+le site UNIQUE de ces reprises (le dépôt a DEUX répertoires de migrations, et
+#23627 a écrit un doublon pour n'avoir regardé que l'autre). **Cette migration
+ne s'exécutait pas** : sa première instruction ombrait le global `db` et jetait
+avant toute écriture, et le lanceur ne la listait même pas — réparé par #23683,
+mais son EXÉCUTION reste à faire.
 
 Chaque négation de liste de la passerelle porte donc son VERDICT écrit, par site,
 dans `services/gateway/src/__tests__/negated-filter-on-absent-field-guard.test.ts`

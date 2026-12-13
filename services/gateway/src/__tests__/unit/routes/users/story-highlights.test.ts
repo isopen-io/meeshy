@@ -51,6 +51,7 @@ jest.mock('../../../../services/posts/feedVisibility', () => {
 });
 
 import { storyHighlightRoutes } from '../../../../routes/users/story-highlights';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 const matches = (row: AnyRow | null | undefined, where: AnyRow | undefined): boolean => {
   if (!where) return true;
@@ -58,7 +59,7 @@ const matches = (row: AnyRow | null | undefined, where: AnyRow | undefined): boo
   return Object.entries(where).every(([key, cond]) => {
     if (key === 'AND') return (cond as AnyRow[]).every((w) => matches(row, w));
     if (key === 'OR') return (cond as AnyRow[]).some((w) => matches(row, w));
-    if (key === 'NOT') return Array.isArray(cond) ? !cond.some((w) => matches(row, w)) : !matches(row, cond);
+    if (key === 'NOT') return matchesNegation(row, cond, matches);
     const value = row[key];
     if (cond === null) return value === null || value === undefined;
     if (typeof cond !== 'object' || Array.isArray(cond)) return value === cond;

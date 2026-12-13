@@ -19,6 +19,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { publisherModels, verifiedAccount, type PublisherUserSeed } from '../services/packs/pack-publishers.fakes';
+import { matchesNegation } from '../../helpers/mongo-where';
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -64,7 +65,7 @@ export function matches(row: Row, where: Where = {}): boolean {
     key === 'OR'
       ? (expected as Where[]).some((branch) => matches(row, branch))
       : key === 'NOT'
-        ? !matches(row, expected as Where)
+        ? matchesNegation(row, expected, matches)
         : // #19802 — `AND` est modélisé depuis que `snapshotWhere` compose deux
           // `unsetOrNull` (deux clés `OR`, qui ne peuvent pas cohabiter dans un
           // même objet). Sans cette branche, la clause tombait dans

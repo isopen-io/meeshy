@@ -42,6 +42,25 @@ export const PROTECTION_MESSAGE_SELECT = {
 
 export const PROTECTION_ATTACHMENT_SELECT = { isViewOnce: true, isBlurred: true, effectFlags: true } as const;
 
+/**
+ * Les colonnes qu'un contenu PROTÉGÉ porte, pour l'exclure d'une liste.
+ *
+ * ⚠️ **Les trois booléens sont comparés POSITIVEMENT, et une comparaison
+ * positive n'apparie pas plus une clé absente qu'une négation** (#8309, #23691).
+ * Un message ou une pièce jointe écrits avant l'une de ces colonnes sont donc
+ * exclus de tout ce que cette clause sert — « En commun » (Fichiers et Liens),
+ * la recherche de pièces jointes, le rattrapage d'historique — alors qu'ils ne
+ * sont pas protégés du tout.
+ *
+ * La quatrième ligne porte l'idiome `isSet: false` ; les trois premières ne
+ * peuvent pas l'avoir, `isViewOnce`, `isBlurred` et `isEncrypted` étant des
+ * `Boolean @default(false)` **non optionnels** — Prisma n'offre `isSet` que sur
+ * un champ optionnel. Ne pas chercher à réécrire la clause, et ne pas rendre ces
+ * champs optionnels (un troisième état `null` sur une donnée que les trois
+ * clients lisent comme binaire). Le remède est la REPRISE des lignes :
+ * `scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js`, qui
+ * couvre les six champs depuis #23691 et attend son exécution (#23683).
+ */
 export function messageProtectionWhereExclusion(): Record<string, unknown> {
   return {
     isViewOnce: false,

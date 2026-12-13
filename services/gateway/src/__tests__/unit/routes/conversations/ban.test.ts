@@ -22,17 +22,6 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: any[]) => mockInvalidateParticipantLookup(...args),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_BANNED: 'conversation:participant-banned',
-    CONVERSATION_PARTICIPANT_UNBANNED: 'conversation:participant-unbanned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerBanRoutes } from '../../../../routes/conversations/ban';
@@ -75,6 +64,8 @@ function makePrisma(opts: {
   } = opts;
 
   return {
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn<any>()
         .mockResolvedValueOnce(
@@ -314,6 +305,8 @@ describe('PATCH unban — target not banned', () => {
 
 function makeUnbanPrisma() {
   return {
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn<any>()
         .mockResolvedValueOnce({ id: 'part-curr', role: 'admin' })

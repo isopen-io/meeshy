@@ -22,7 +22,10 @@
  *   Prod    : ssh root@meeshy.me "docker exec -i meeshy-database mongosh" < scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js
  */
 
-const db = db.getSiblingDB("meeshy");
+// `const db = …` OMBRERAIT le global sur toute la portée du script, et son
+// propre initialiseur ne pourrait pas le lire : `ReferenceError` avant la
+// première écriture, donc une migration qui ne tourne jamais (#23683).
+const meeshy = db.getSiblingDB("meeshy");
 
 print("=== Migration 022 : défauts des champs lus sous une négation ===\n");
 
@@ -33,14 +36,42 @@ const BACKFILLS = [
   { collection: "Message", field: "isViewOnce", value: false },
   { collection: "MessageAttachment", field: "isViewOnce", value: false },
   { collection: "Notification", field: "isRead", value: false },
+  // Ajoutés par #23683, après le relevé de #23682 : deux champs lus sous une
+  // négation que cette table ne couvrait pas.
+  //   - GameSeason.claimedSteps : `NOT: { claimedSteps: { has: étape } }` est le
+  //     compare-and-swap de la réclamation. Sans la clé, le compte vaut zéro et
+  //     le service répondait « déjà réclamée » — récompense perdue POUR TOUJOURS
+  //     (#23627, fermé en code par `claimStepOnAbsentList` ; ce $set retire la
+  //     reprise du chemin nominal).
+  //   - Report.priority : les DEUX paliers de la file de modération se ferment
+  //     sur une clé absente — le prioritaire par `priority: { gte: 1 }`, l'autre
+  //     par `NOT: OPEN_URGENT`. Un signalement d'avant #14110 est donc invisible
+  //     pour les modérateurs, et aucune clause ne peut le nommer (`priority` est
+  //     un `Int` NON optionnel, donc sans `isSet`).
+  { collection: "GameSeason", field: "claimedSteps", value: [] },
+  { collection: "Report", field: "priority", value: 0 },
+  // Ajoutés par #23691 : `messageProtectionWhereExclusion` compare les TROIS
+  // booléens de protection POSITIVEMENT (`isViewOnce: false, isBlurred: false,
+  // isEncrypted: false`), et une comparaison positive n'apparie pas plus une clé
+  // absente qu'une négation. Le site porte pourtant l'idiome `isSet: false` pour
+  // `expiresAt`, un `DateTime?` : l'auteur savait, et les booléens ne peuvent pas
+  // l'avoir (`Boolean @default(false)` NON optionnel ⇒ pas d'`isSet`). Un média
+  // ordinaire écrit avant la colonne était donc introuvable dans « En commun »
+  // (Fichiers et Liens), dans la recherche de pièces jointes et dans le
+  // rattrapage d'historique à l'arrivée. `isViewOnce` était déjà couvert ; ses
+  // deux voisins ne l'étaient pas, sur aucune des deux collections.
+  { collection: "Message", field: "isBlurred", value: false },
+  { collection: "Message", field: "isEncrypted", value: false },
+  { collection: "MessageAttachment", field: "isBlurred", value: false },
+  { collection: "MessageAttachment", field: "isEncrypted", value: false },
 ];
 
 let failures = 0;
 BACKFILLS.forEach(({ collection, field, value }) => {
   const missing = { [field]: { $exists: false } };
-  const before = db[collection].countDocuments(missing);
-  const result = before === 0 ? { modifiedCount: 0 } : db[collection].updateMany(missing, { $set: { [field]: value } });
-  const after = db[collection].countDocuments(missing);
+  const before = meeshy[collection].countDocuments(missing);
+  const result = before === 0 ? { modifiedCount: 0 } : meeshy[collection].updateMany(missing, { $set: { [field]: value } });
+  const after = meeshy[collection].countDocuments(missing);
   if (after !== 0) failures += 1;
   print(`${collection}.${field} : ${before} sans la clé, ${result.modifiedCount} complétés, ${after} restants ${after === 0 ? "(OK)" : "(ÉCHEC)"}`);
 });

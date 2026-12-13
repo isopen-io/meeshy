@@ -20,13 +20,6 @@ jest.mock('../../../utils/logger', () => ({
 }));
 
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  ROOMS: {
-    call: (id: string) => `call:${id}`,
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
-
 import { CallService } from '../../../services/CallService';
 import { CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
 

@@ -93,16 +93,32 @@ echo ""
 
 # List available migrations
 MIGRATIONS=(
+    # Toutes les migrations numérotées, DANS L'ORDRE. Elles sont idempotentes —
+    # c'est la prémisse de ce fichier — et le garde
+    # `services/gateway/src/__tests__/security/mongodb-migrations-runnable.test.ts`
+    # vérifie que chacune y figure, dans l'ordre, et qu'elle DÉMARRE. La liste
+    # s'arrêtait à 012 avant #23683 : dix scripts n'étaient joignables qu'à la main.
     "001_add_missing_attachment_fields.js"
     "002_normalize_audio_codec.js"
     "003_add_attachment_indexes.js"
     "004_report_missing_audio_duration.js"
+    "006_remove_encryptionMode_from_message_attachment.js"
     "007_migrate_snake_case_to_camel_case.js"
     "008_add_email_verification_code.js"
     "009_partial_index_post_originalRepostOfId.js"
     "010_notification_expiry_index.js"
     "011_user_blocked_user_ids_index.js"
     "012_backfill_attachment_capturedInApp.js"
+    "013_store_media_keys_not_urls.js"
+    "014_merge_consent_blob_into_user_columns.js"
+    "015_drop_deletedForUserAt_from_conversation_prefs.js"
+    "016_drop_thirdPartyServicesConsentAt_from_application_prefs.js"
+    "017_static_avatars_carry_their_store.js"
+    "018_clear_legacy_post_storyViews.js"
+    "019_declared_indexes_actually_exist.js"
+    "020_backfill_callsession_isVideo.js"
+    "021_backfill_callsession_hiddenForUserIds.js"
+    "022_backfill_fields_read_under_negation.js"
 )
 
 # Filter to specific migration if requested

@@ -9,7 +9,7 @@ import type { Socket } from 'socket.io';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
 import { StatusHandler } from '../StatusHandler';
-import type { ConversationRoomIO } from '../../conversationRoomOccupants';
+import type { TypingDeviceIO } from '../../typingDeviceRegistry';
 
 export const CONV_ID = '507f1f77bcf86cd799439011';
 export const USER_ID = '507f1f77bcf86cd799439012';
@@ -70,16 +70,56 @@ export function makeSocket(overrides: Record<string, any> = {}): Socket {
  * socket qui n'a pas pu rejoindre la sienne. Un double qui l'omettrait
  * rendrait `'unproven'`, donc tairait la frappe.
  */
-export function makeRoomIo(occupantKeys: readonly string[]): ConversationRoomIO {
+export function makeRoomIo(occupantKeys: readonly string[]): TypingDeviceIO {
   const sockets = occupantKeys.map((key) => ({
     id: `socket-of-${key}`,
     rooms: new Set([`socket-of-${key}`, ROOMS.user(key), ROOMS.conversation(CONV_ID)]),
+    // #23598 — `data` est REQUIS par le port, et un sac VIDE est le bon défaut
+    // de cette fabrique : aucun de ces occupants ne frappe, donc la
+    // suppression multi-appareil ne retient rien, donc le comportement de ces
+    // suites est celui d'avant le lot. Un double qui pourrait l'omettre
+    // rendrait la MÊME réponse sans qu'on ait choisi de la rendre.
+    data: {} as unknown,
   }));
   return { in: () => ({ fetchSockets: async () => sockets }) };
 }
 
+/**
+ * L'`io` d'une GRAPPE, où `ROOMS.user(clé)` et `ROOMS.conversation(…)` ne
+ * rendent pas la même chose (#23598).
+ *
+ * `makeRoomIo` répond la même liste à TOUTE room : il suffit à l'audience de
+ * frappe, qui n'interroge que la conversation, mais il ne peut pas dire « cet
+ * autre appareil du compte frappe ». Ici chaque appareil porte son registre.
+ */
+export function makeTypingClusterIo(input: {
+  readonly occupantKeys: readonly string[];
+  /** clé personnelle → (socket.id → conversations que CET appareil frappe) */
+  readonly devices: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+}): TypingDeviceIO {
+  const occupants = input.occupantKeys.map((key) => ({
+    id: `socket-of-${key}`,
+    rooms: new Set([`socket-of-${key}`, ROOMS.user(key), ROOMS.conversation(CONV_ID)]),
+    data: {} as unknown,
+  }));
+  const personalPrefix = ROOMS.user('');
+  return {
+    in: (room: string) => ({
+      fetchSockets: async () => {
+        if (!room.startsWith(personalPrefix)) return occupants;
+        const key = room.slice(personalPrefix.length);
+        return Object.entries(input.devices[key] ?? {}).map(([socketId, conversationIds]) => ({
+          id: socketId,
+          rooms: new Set([socketId, ROOMS.user(key)]),
+          data: { meeshyTyping: [...conversationIds] } as unknown,
+        }));
+      },
+    }),
+  };
+}
+
 /** Un `io` dont la lecture de room TOMBE — le chemin fail-closed du verdict. */
-export function makeBrokenRoomIo(error = new Error('fetchSockets failed')): ConversationRoomIO {
+export function makeBrokenRoomIo(error = new Error('fetchSockets failed')): TypingDeviceIO {
   return { in: () => ({ fetchSockets: async () => { throw error; } }) };
 }
 
@@ -92,7 +132,7 @@ export function makeBrokenRoomIo(error = new Error('fetchSockets failed')): Conv
  * d'ioredis garde indéfiniment (`maxRetriesPerRequest: null`). Mesuré encore
  * `pending` à 14 s sur un vrai `redis-server` tué en cours de route.
  */
-export function makeHangingRoomIo(): ConversationRoomIO {
+export function makeHangingRoomIo(): TypingDeviceIO {
   // Jamais résolue — et c'est volontairement une promesse SANS `reject` : la
   // course l'abandonne, et une promesse abandonnée qui rejetterait plus tard
   // terminerait le process (Node 22, `--unhandled-rejections=throw`).
@@ -210,7 +250,7 @@ export type MakeHandlerOptions = {
   readonly connectedUsers?: Map<string, any>;
   readonly socketToUser?: Map<string, string>;
   readonly userSockets?: Map<string, Set<string>>;
-  readonly io?: ConversationRoomIO;
+  readonly io?: TypingDeviceIO;
 };
 
 export function makeHandler({
