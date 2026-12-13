@@ -1,8 +1,8 @@
-# L'arrêt d'un partage de position atteint le nœud qui l'héberge, par un canal `serverSideEmit` (#23711)
+## L'arrêt d'un partage de position atteint le nœud qui l'héberge, par un canal `serverSideEmit` (#23711)
 
 **Date** : 2026-12-13 · **Statut** : en vigueur · **Famille** : #21081 (constat C8), #16745, #16794, #16800, #23598, #23599, #23600
 
-## Le défaut
+### Le défaut
 
 `LocationHandler.sessions` est une `Map` d'INSTANCE. #23600 l'a MIROITÉE sur la
 grappe en **lecture** (le sac de la socket qui héberge le partage, lu par
@@ -28,7 +28,7 @@ mort du socket, « jusqu'à 8 heures ».
 Latent : N = 1 en production (`container_name` fixe, aucun `replicas` — le compte
 de #21946).
 
-## La décision
+### La décision
 
 Un **canal entre instances** — `serverSideEmit`, l'adaptateur Redis — portant un
 ordre en **trois formes**, une par producteur :
@@ -43,9 +43,9 @@ Site unique : `services/gateway/src/socketio/liveLocationStopRelay.ts`. Les
 méthodes publiques du handler font l'effet local **puis** relaient ; une écoute
 ne reçoit que les trois **effets locaux** (`_stopTarget`).
 
-## Les formes rejetées
+### Les formes rejetées
 
-### Une clé partagée, sur le patron de `talkie:cut:<de>:<vers>`
+#### Une clé partagée, sur le patron de `talkie:cut:<de>:<vers>`
 
 C'est le seul exemplaire RÉEL du dépôt (`services/talkie/talkieCut.ts`), et c'est
 celui que le doc-comment de `liveLocationCut.ts` promettait. **Rejeté pour la
@@ -57,7 +57,7 @@ position devrait vivre huit heures pour couvrir le pire cas, et un ordre périm�
 relu par un nœud qui vient de redémarrer **tuerait un partage légitimement en
 cours** (« une session INCONNUE n'est jamais une session TERMINÉE »).
 
-### L'adressage par IDENTITÉ, comme #16800
+#### L'adressage par IDENTITÉ, comme #16800
 
 #16800 a tranché qu'une room par compte battait un canal, « la seule qui soit
 réellement sans état ». **La question n'est pas la même** : là-bas elle était
@@ -66,13 +66,13 @@ personne tienne de carte. Ici elle est « quel nœud héberge cette session, et
 comment lui dire de la fermer ? » — la chose à atteindre n'est pas un
 destinataire mais un REGISTRE.
 
-### Un booléen « déjà annoncé ? » au lieu de trois formes
+#### Un booléen « déjà annoncé ? » au lieu de trois formes
 
 Il demanderait à l'hôte de redériver ce que l'émetteur sait. Trois formes, trois
 producteurs, trois effets : la différence entre `stopped` et `expire-member` est
 gardée par deux témoins qui tombent chacun sous l'échange de l'autre.
 
-## Ce que le canal ne garantit pas, écrit plutôt que supposé
+### Ce que le canal ne garantit pas, écrit plutôt que supposé
 
 `serverSideEmit` est un `publish` Redis : il ne persiste rien, il n'attend
 personne, un nœud injoignable à cet instant ne rattrapera pas l'ordre.
@@ -81,7 +81,7 @@ personne, un nœud injoignable à cet instant ne rattrapera pas l'ordre.
 adaptateur en mémoire, panne Redis) rend exactement ce que le dépôt faisait
 avant ce lot, et deux témoins le figent (`channel: 'aucun'`).
 
-## Trois propriétés mesurées dans l'adaptateur, pas supposées
+### Trois propriétés mesurées dans l'adaptateur, pas supposées
 
 `@socket.io/redis-adapter@8.3.0`, `dist/index.js` :
 
@@ -96,7 +96,7 @@ Les trois sont prouvées sur **deux vraies instances et un `redis-server` réel*
 (`live-location-stop-cross-instance-23711.test.ts`), parce qu'aucun double ne
 peut rendre ce verdict.
 
-## Le canal se décide par le FAIT, pas par la surface
+### Le canal se décide par le FAIT, pas par la surface
 
 Un vrai `Server` porte **toujours** `serverSideEmit`. Sans adaptateur de grappe,
 `InMemoryAdapter` s'y contente d'un `console.warn('this adapter does not support
@@ -116,7 +116,7 @@ canal par la surface (`interServerOf`), donc il émet un `serverSideEmit` sur un
 adaptateur en mémoire à chaque `talkie:join` inconnu localement. Antérieur à ce
 lot, sans effet fonctionnel, et à reprendre avec lui.
 
-## Un ordre n'engendre pas un ordre — un VERROU, pas une discipline
+### Un ordre n'engendre pas un ordre — un VERROU, pas une discipline
 
 Un relais placé par erreur dans un **effet** au lieu d'au-**dessus** fait se
 renvoyer la balle à deux nœuds **sans borne**. Le non-écho ci-dessus ne protège
@@ -136,7 +136,7 @@ Le harnais de grappe borne par ailleurs la profondeur du canal (8) et **nomme**
 la boucle, pour qu'un harnais qui pend ne se lise pas comme une panne
 d'infrastructure.
 
-## Les identifiants sont OPAQUES, jamais des ObjectId
+### Les identifiants sont OPAQUES, jamais des ObjectId
 
 Son précédent du talkie borne son `userId` par `^[0-9a-fA-F]{24}$`. Ici ce serait
 FAUX, et en silence :
@@ -150,7 +150,7 @@ FAUX, et en silence :
 resserré sur l'ObjectId laisserait sans recours exactement les partages du salon
 global. Deux témoins le figent, et la mutation inverse rend **neuf** rouges.
 
-## Ce qui reste par nœud, nommé
+### Ce qui reste par nœud, nommé
 
 - **#23721** — la PRÉEMPTION d'un démarrage. L'invariant « un compte ne partage
   qu'une position par conversation » est tenu par NŒUD : deux appareils qui
