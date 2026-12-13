@@ -35,6 +35,7 @@ jest.mock('../../../middleware/validation.js', () => ({
 
 const mockValidateMessageLength: any = jest.fn(() => ({ isValid: true, error: undefined }));
 jest.mock('../../../config/message-limits', () => ({
+  ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
 }));
 

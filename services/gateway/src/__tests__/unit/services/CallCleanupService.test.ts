@@ -13,14 +13,6 @@
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  ROOMS: {
-    call: (id: string) => `call:${id}`,
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`
-  }
-}));
-
 jest.mock('../../../utils/logger', () => ({
   logger: {
     info: jest.fn(),

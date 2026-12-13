@@ -35,17 +35,6 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: unknown[]) => mockInvalidateParticipantLookup(...args),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_BANNED: 'conversation:participant-banned',
-    CONVERSATION_PARTICIPANT_UNBANNED: 'conversation:participant-unbanned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 import { registerBanRoutes } from '../../../../routes/conversations/ban';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────

@@ -41,6 +41,7 @@ jest.mock('../../../middleware/validation', () => ({
 }));
 
 jest.mock('../../../config/message-limits', () => ({
+  ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: () => ({ isValid: true }),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
