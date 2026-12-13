@@ -14,17 +14,6 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn<any>().mockResolvedValue(null),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    PARTICIPANT_ROLE_UPDATED: 'participant:role-updated',
-    CONVERSATION_DELETED: 'conversation:deleted',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerDeleteForMeRoutes } from '../../../routes/conversations/delete-for-me';
