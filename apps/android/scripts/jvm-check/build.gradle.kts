@@ -1,6 +1,6 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
-// Compile et teste :core:model, :core:crypto et :core:e2ee (Kotlin pur, aucun import android.*) sur une JVM
+// Compile et teste :core:model, :core:crypto, :core:e2ee et :core:kernel (Kotlin pur, aucun import android.*) sur une JVM
 // nue, sans AGP ni SDK Android : la boucle TDD locale des conteneurs qui
 // n'atteignent pas dl.google.com. Versions alignées sur gradle/libs.versions.toml.
 plugins {
@@ -11,8 +11,11 @@ plugins {
 val module = rootDir.resolve("../../core/model").canonicalFile
 val crypto = rootDir.resolve("../../core/crypto").canonicalFile
 val e2ee = rootDir.resolve("../../core/e2ee").canonicalFile
+val kernel = rootDir.resolve("../../core/kernel").canonicalFile
+// La bibliothèque HÔTE du client OPAQUE (cargo build --release --lib dans packages/KernelOpaque/rust).
+val kernelOpaqueHost = rootDir.resolve("../../../../packages/KernelOpaque/rust/target/release").canonicalFile
 val modelOnly = providers.gradleProperty("jvmCheckModelOnly").isPresent
-val cryptoSources = if (modelOnly) emptyList() else listOf(crypto, e2ee)
+val cryptoSources = if (modelOnly) emptyList() else listOf(crypto, e2ee, kernel)
 
 layout.buildDirectory.set(rootDir.resolve("../../build/jvm-check"))
 
@@ -28,6 +31,7 @@ val androidBoundCryptoTest = "**/core/crypto/primitives/StreamingSealTest.kt"
 sourceSets {
     main {
         kotlin.srcDirs(listOf(module.resolve("src/main/kotlin")) + cryptoSources.map { it.resolve("src/main/kotlin") })
+        if (!modelOnly) kotlin.srcDir(kernel.resolve("src/generated/kotlin"))
         kotlin.exclude(androidBoundCrypto)
         kotlin.srcDir(tasks.named("generateCallFrameCatalogue").flatMap { it.property("outputDir") as org.gradle.api.file.DirectoryProperty })
     }
@@ -45,6 +49,7 @@ dependencies {
     if (!modelOnly) {
         implementation("com.google.crypto.tink:tink:1.15.0")
         implementation("org.signal:libsignal-client:0.106.2")
+        implementation("net.java.dev.jna:jna:5.18.1")
     }
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.google.truth:truth:1.4.4")
@@ -54,6 +59,7 @@ dependencies {
 tasks.test {
     useJUnit()
     workingDir = module
+    systemProperty("jna.library.path", kernelOpaqueHost.absolutePath)
     testLogging {
         events("failed")
         exceptionFormat = TestExceptionFormat.SHORT
