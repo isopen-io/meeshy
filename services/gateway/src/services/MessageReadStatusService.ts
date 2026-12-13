@@ -13,7 +13,7 @@
  * - AttachmentStatusEntry est conservé pour le suivi granulaire des médias (audio écouté, vidéo vue).
  */
 
-import { createHash } from 'crypto';
+import { readDedupKey, receivedDedupKey } from './messaging/readStatusDedupKey';
 import { PrismaClient } from "@meeshy/shared/prisma/client";
 import { MessageMediaConsumptionService, type MediaConsumptionServed } from './MessageMediaConsumptionService';
 // `withRetry` a suivi ses cinq appelants dans le module de consommation média
@@ -187,19 +187,6 @@ export function buildCursorFreshnessGuard(params: {
 export type MarkReceivedScope = {
   readonly messageIds?: readonly string[];
 };
-
-/**
- * Le discriminant de PÉRIMÈTRE dans la clé de déduplication.
- *
- * `'window'` quand l'appelant ne nomme rien — le comportement d'origine, et
- * celui des quatre appelants en ligne. Sinon le digest de la liste NOMMÉE :
- * deux rejeux qui livrent des ensembles différents sous le même message le
- * plus récent sont deux travaux distincts, et aucun ne doit avaler l'autre.
- */
-function markReceivedScopeKey(options?: MarkReceivedScope): string {
-  if (!options?.messageIds) return 'window';
-  return `ids:${createHash('sha1').update([...options.messageIds].sort().join(',')).digest('hex').slice(0, 12)}`;
-}
 
 export class MessageReadStatusService {
   /**
@@ -744,7 +731,12 @@ export class MessageReadStatusService {
       //
       // Un digest, pas la liste : une clé de cache ne porte pas un identifiant
       // par message livré.
-      dedupKey = `${participantId}:${conversationId}:received:${messageId}:${markReceivedScopeKey(options)}`;
+      dedupKey = receivedDedupKey({
+        participantId,
+        conversationId,
+        latestMessageId: messageId,
+        messageIds: options?.messageIds,
+      });
       const dedupNow = Date.now();
       const lastCall = MessageReadStatusService.recentActionCache.get(dedupKey);
 
@@ -1019,7 +1011,12 @@ export class MessageReadStatusService {
       // dans ce mode — les écritures y sont write-once, donc déjà idempotentes,
       // et elle n'y protégeait que d'un travail redondant marginal.
       if (!exactMessageIds) {
-        dedupKey = `${participantId}:${conversationId}:read:${messageId}`;
+        dedupKey = readDedupKey({
+          participantId,
+          conversationId,
+          latestMessageId: messageId,
+          caughtUpToMessageId: options?.caughtUpToMessageId,
+        });
         const dedupNow = Date.now();
         const lastCall = MessageReadStatusService.recentActionCache.get(dedupKey);
 
