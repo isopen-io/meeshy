@@ -9,9 +9,11 @@ import MeeshySDK
 ///
 /// FIGÉ, il montre ce que l'expéditeur a envoyé — une horloge met ses
 /// aiguilles à l'heure écrite —, et ne bat pas. EN DIRECT (l'expéditeur l'a
-/// décidé, `StickerLive`), l'heure est mise à jour par l'événement « le temps
-/// passe », que `TimelineView` ne délivre qu'à une vue montée : une bulle qui
-/// défile hors de l'écran cesse de battre, et revient à l'heure juste. Le
+/// décidé, `StickerLive`), chaque donnée de l'horloge qu'il porte — l'heure, la
+/// date, la saison (#23810) — est mise à jour, au fuseau de l'expéditeur,
+/// par l'événement « le temps passe », que `TimelineView` ne délivre qu'à une
+/// vue montée : une bulle qui défile hors de l'écran cesse de battre, et
+/// revient à l'heure juste. Le
 /// cadran bat chaque seconde et n'en redessine que les aiguilles ; le reste
 /// bat à la minute. Avec « Réduire les animations », plus de trotteuse.
 /// `now` fige l'instant : c'est l'image qui part.
@@ -36,12 +38,12 @@ public struct StickerVivantView: View {
         Group {
             if let live, now == nil {
                 TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: tickInterval)) { context in
-                    drawn(StickerVivantClock.reading(at: context.date, timeZoneID: live.timeZoneID), live: true)
+                    drawn(at: context.date, live: live)
                 }
             } else if let live, let now {
-                drawn(StickerVivantClock.reading(at: now, timeZoneID: live.timeZoneID), live: true)
+                drawn(at: now, live: live)
             } else {
-                drawn(stillReading, live: false)
+                drawn(stillReading, shown: values, live: false)
             }
         }
         .frame(width: side, height: side)
@@ -57,14 +59,21 @@ public struct StickerVivantView: View {
         } ?? StickerVivantClock.reading(at: now ?? Date(), timeZoneID: nil)
     }
 
-    /// Le dessin à l'heure `reading`. En direct, l'heure écrite cède la place à celle qu'il est.
-    private func drawn(_ reading: StickerVivantClock.Reading, live: Bool) -> some View {
+    /// Le dessin EN DIRECT à l'instant `date` : chaque donnée de l'horloge qu'il porte cède la place à celle de
+    /// l'expéditeur, lue à son fuseau.
+    private func drawn(at date: Date, live: StickerLive) -> some View {
+        let fresh = StickerVivantTick.texts(vivant.data, at: date, timeZoneID: live.timeZoneID)
+        return drawn(StickerVivantClock.reading(at: date, timeZoneID: live.timeZoneID),
+                     shown: values.replacing(fresh), live: true)
+    }
+
+    /// Le dessin à l'heure `reading`, avec les valeurs `shown`.
+    private func drawn(_ reading: StickerVivantClock.Reading, shown: StickerVivantValues, live: Bool) -> some View {
         let digits = StickerVivantDigits.of(reading, twelveHour: StickerVivantTick.twelveHour,
                                             am: Calendar.current.amSymbol, pm: Calendar.current.pmSymbol)
-        let shown = live ? values.replacing(.heure, with: digits.text) : values
         return art(shown, reading: reading, digits: digits, seconds: live && now == nil && !reduceMotion)
             .frame(width: side, height: side)
-            .voiced(StickerVivantSpeech.label(vivant, values: shown, live: live ? digits.text : nil))
+            .voiced(StickerVivantSpeech.label(vivant, values: shown, live: live))
     }
 
     @ViewBuilder
@@ -121,17 +130,55 @@ enum StickerVivantTick {
     static func dialText(at date: Date, timeZoneID: String?) -> String {
         StickerVivantDigits.of(StickerVivantClock.reading(at: date, timeZoneID: timeZoneID), twelveHour: false).text
     }
+
+    /// La date en direct (#23810), au fuseau de l'expéditeur, dans le style que la case montre.
+    static func dateText(at date: Date, timeZoneID: String?) -> String {
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.timeZone = StickerVivantClock.timeZone(timeZoneID) ?? .current
+        return date.formatted(style)
+    }
+
+    /// La saison en direct (#23810) : celle du mois et de l'hémisphère du fuseau de l'expéditeur.
+    static func seasonText(at date: Date, timeZoneID: String?) -> String {
+        let zone = StickerVivantClock.timeZone(timeZoneID) ?? .current
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let month = calendar.component(.month, from: date)
+        return StickerInstantPrefill.seasonName(StickerInstantPrefill.season(month: month, timeZone: zone))
+    }
+
+    /// **Ce qu'un Instant en direct réécrit à `date`** : chaque donnée de l'horloge qu'il porte
+    /// (`StickerLive.refreshed(in:)`), au fuseau de l'expéditeur. `dial` : l'heure sur 24 heures, pour des
+    /// aiguilles ou des segments.
+    static func texts(_ data: [StickerInstantData], at date: Date, timeZoneID: String?,
+                      dial: Bool = false) -> [StickerInstantData: String] {
+        let pairs: [(StickerInstantData, String)] = StickerLive.refreshed(in: data).compactMap { datum in
+            switch datum {
+            case .heure: (datum, dial ? dialText(at: date, timeZoneID: timeZoneID) : text(at: date, timeZoneID: timeZoneID))
+            case .date: (datum, dateText(at: date, timeZoneID: timeZoneID))
+            case .saison: (datum, seasonText(at: date, timeZoneID: timeZoneID))
+            default: nil
+            }
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }
 }
 
-/// **Ce que VoiceOver dit d'un dessin d'Instant** : son nom, ce qu'il écrit, et l'heure qu'il montre s'il vit.
+/// **Ce que VoiceOver dit d'un dessin d'Instant** : son nom, ce qu'il écrit, et qu'il vit. Un dessin qui porte
+/// l'heure la dit en dernier (« en direct, il est 18:42 ») ; un autre dit « en direct » après ses données.
 enum StickerVivantSpeech {
-    static func label(_ vivant: StickerVivant, values: StickerVivantValues, live: String?) -> String {
-        let written = vivant.data.filter { live == nil || $0 != vivant.livable }.compactMap { values($0) }
-        let clock = live.map {
+    static func label(_ vivant: StickerVivant, values: StickerVivantValues, live: Bool) -> String {
+        let clock = live && vivant.data.contains(.heure) ? values(.heure) : nil
+        let written = vivant.data.filter { clock == nil || $0 != .heure }.compactMap { values($0) }
+        let tail: String? = if let clock {
             String(format: String(localized: "sticker.vivant.live.a11y", defaultValue: "en direct, il est %@",
-                                  bundle: .module), $0)
+                                  bundle: .module), clock)
+        } else if live {
+            String(localized: "sticker.vivant.live.short.a11y", defaultValue: "en direct", bundle: .module)
+        } else {
+            nil
         }
-        return ([vivant.title] + written + [clock].compactMap { $0 }).joined(separator: ", ")
+        return ([vivant.title] + written + [tail].compactMap { $0 }).joined(separator: ", ")
     }
 }
 
