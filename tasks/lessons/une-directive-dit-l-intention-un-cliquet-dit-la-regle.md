@@ -1,6 +1,6 @@
-## Une directive dit l'INTENTION, un cliquet dit la RÈGLE — et j'ai refait la faute de la veille (cycle 288, #23701)
+## Une directive dit l'INTENTION, un cliquet dit la RÈGLE — et un cliquet transverse ne se trouve pas par une liste (cycles 288-289, #23701, #23722)
 
-**Date** : 2026-12-13 · **Issue** : #23701, #23763 · **Cycle** : 288
+**Date** : 2026-12-13 · **Issues** : #23701, #23722, #23763, #4426, #6160 · **Cycles** : 288 et 289
 
 ### Ce qu'il faut lire d'abord : c'est une RÉCIDIVE
 
@@ -77,6 +77,55 @@ cd services/gateway && npx jest --silent \
 
 Trois secondes. Aucun de ces noms ne contient un mot du domaine d'un lot, ce qui
 est exactement pourquoi un choix de gates « par domaine » ne les atteint jamais.
+
+### Et la même classe a frappé DEUX FOIS dans le même run (#23722, #6160)
+
+Quelques heures après le rouge de budget, le cycle 289 a fait tomber un SECOND
+cliquet transverse, et la forme est identique — un gate que mes gates ne
+contenaient pas.
+
+#23722 a ajouté `cutPairLocally` à `LiveLocationStopTarget`, un port PARTAGÉ. Les
+quatre doubles de ce port, écrits par #23711, construisent un objet littéral des
+trois effets d'origine : quatre `TS2741` (« Property 'cutPairLocally' is
+missing »), et le cliquet #6160 (`tsc-never-loaded-tests-ratchet`) est passé de
+76 à **80** erreurs non muettes.
+
+**Pourquoi rien ne l'a dit plus tôt :** `tsconfig.json` **EXCLUT les tests**. Le
+`npx tsc --noEmit` que j'ai joué à chaque lot de ce run **ne lit aucun de ces
+fichiers**. Le seul typecheck des tests du dépôt est ce cliquet, et il ne tourne
+que dans la passe entière.
+
+Le `CLAUDE.md` de la passerelle documente exactement ce piège, et je ne l'ai pas
+appliqué :
+
+> « Avant d'écrire "`tsc` le prouve" d'un fichier de test, vérifier que le
+> `tsconfig` invoqué le LIT. »
+
+Deux détails qui rendent le cas instructif plutôt qu'anecdotique :
+
+- **`TS2741` n'est pas dans les codes MUETS** (`TS2322`, `TS2339`, `TS2345`,
+  `TS2740`). C'est précisément la forme « il manque un membre à ce double » que
+  le cliquet existe pour garder : il est tombé pour sa raison d'être.
+- **Le rouge a été confirmé EN ISOLATION avant d'être traité.** Le `CLAUDE.md`
+  racine nomme justement cette suite comme victime de la pression mémoire
+  (sixième espèce de faux rouge). Ici elle tombait aussi lancée seule — et le
+  témoin tombé était le **PLAFOND**, pas la **non-vacuité** que l'espèce mémoire
+  fait tomber. *Quand une suite figure dans un tableau de faux rouges connus, le
+  discriminant n'est pas son NOM mais QUEL de ses témoins tombe.*
+
+> **La vraie leçon des deux ensemble n'est pas « jouer les trois cliquets de
+> budget ».** C'est que ma prescription d'il y a deux heures était elle-même une
+> LISTE CHOISIE À LA MAIN, donc du même genre que l'erreur qu'elle corrigeait.
+> Un cliquet transverse ne se reconnaît pas à son sujet — il se reconnaît à ce
+> que **son nom ne contient aucun mot du domaine d'un lot**, et c'est une
+> propriété qu'on peut balayer :
+>
+> ```bash
+> cd services/gateway && npx jest --silent -w 2 >   --testPathPatterns "src/__tests__/[a-z-]*(sweep|guard|ratchet|budget|parity|contract)"
+> ```
+>
+> 40 suites, ~3 minutes. C'est ce balayage — et non une liste — qui a trouvé le
+> second rouge, avant la CI.
 
 ### Ce que le remède ne devait PAS être
 
