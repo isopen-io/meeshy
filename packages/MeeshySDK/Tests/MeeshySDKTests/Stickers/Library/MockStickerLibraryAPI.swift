@@ -21,8 +21,22 @@ actor MockStickerLibraryAPI: StickerLibraryAPIProviding {
     /// Après `count` téléversements réussis, le serveur refuse (le seau de débit est vide).
     func refuseUploads(after count: Int) { failUploadsAfter = count }
 
+    private var heldResolves: [CheckedContinuation<Void, Never>]?
+
+    /// Les résolutions suivantes attendent `releaseResolves()` : un vol reste OUVERT tant que le témoin le veut.
+    func holdResolves() { heldResolves = [] }
+
+    func releaseResolves() {
+        let held = heldResolves ?? []
+        heldResolves = nil
+        held.forEach { $0.resume() }
+    }
+
     func resolve(_ sourceKey: StickerSourceKey, account: StickerLibraryAccount) async throws -> String? {
         resolveCallCount += 1
+        if heldResolves != nil {
+            await withCheckedContinuation { heldResolves?.append($0) }
+        }
         await Task.yield()
         if let resolveError { throw resolveError }
         return known[account.userID]?[sourceKey]
