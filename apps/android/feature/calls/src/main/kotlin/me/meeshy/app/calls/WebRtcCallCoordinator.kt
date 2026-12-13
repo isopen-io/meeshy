@@ -187,7 +187,7 @@ class WebRtcCallCoordinator @Inject constructor(
         isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = true,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
     /** Callee: opens the connection now; the remote offer arrives via the incoming signals. */
@@ -205,7 +205,7 @@ class WebRtcCallCoordinator @Inject constructor(
         isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = false,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
     private fun begin(
@@ -220,6 +220,7 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit,
         speakerOn: Boolean,
         conversationId: String,
+        isGroupConversation: Boolean,
     ) {
         val mutedBeforeTrack = userMuted
         teardown()
@@ -246,7 +247,8 @@ class WebRtcCallCoordinator @Inject constructor(
         if (mutedBeforeTrack) signals.emitToggleAudio(callId, enabled = false)
         val sendsVideo = isVideo && !videoUnavailable
         mesh.bind(cs, callId, selfId, isOutgoing = isCaller, primaryUserId = peerId, iceServers = iceServers,
-            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId)
+            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId,
+            isGroupConversation = isGroupConversation)
         dataProfile?.let {
             it.onChanged = videoEncoding::reapply
             it.begin(cs)
