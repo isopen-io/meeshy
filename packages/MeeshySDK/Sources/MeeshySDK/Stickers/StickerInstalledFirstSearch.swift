@@ -16,7 +16,7 @@ public struct StickerSearchHit: Equatable, Sendable {
 /// **La recherche de la feuille de stickers** — miroir de `searchStickersInstalledFirst`
 /// (`packages/shared/utils/sticker-search.ts`) : les stickers des packs INSTALLÉS d'abord, puis
 /// le contenu des autres packs, qu'un pack masqué ne rejoint jamais s'il n'est pas installé.
-/// Sur l'appareil : aucun texte tapé ne part au serveur (directive du porteur du 2026-12-13).
+/// Sur l'appareil : aucun texte tapé ne part au serveur (#22809).
 extension StickerSearchIndex {
 
     public func searchInstalledFirst(

@@ -297,7 +297,9 @@ final class DesignLiteralRatchetGuardTests: XCTestCase {
     /// 111 au 2026-12-09 (#23093) : croissance organique répartie sur plusieurs lots récents (Kernel,
     /// squelettes, sélecteur de langue) — aucun lot unique à reprendre, plafond relevé pour redonner
     /// dev vert sur la suite iOS.
-    private static let cornerRadiusCeiling = 111
+    /// 103 au 2026-12-13 : mesurés 112 par la CI (run 49097797630), les neuf rayons de
+    /// `KernelSetupScreens` passent sur `MeeshyRadius`.
+    private static let cornerRadiusCeiling = 103
 
     /// Marges numériques hors cadre libre. **Ne doit que DESCENDRE.**
     /// `… | xargs grep -Po '\.padding\((\.[a-z]+,[ \t]*|\[[^\]\n]*\],[ \t]*)?[0-9]' | wc -l` → 190.
