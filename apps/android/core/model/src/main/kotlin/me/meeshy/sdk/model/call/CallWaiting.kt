@@ -22,6 +22,11 @@ data class WaitingCall(
      * real chat to open.
      */
     val conversationId: String = "",
+    /**
+     * La sonnerie dit sa conversation de groupe (`conversationType`, ou `isGroup`) : l'appel le sait dès la sonnerie,
+     * sans attendre une sonde (#23632). Absent d'une passerelle antérieure : `false`, la sonde décide comme avant.
+     */
+    val isGroupConversation: Boolean = false,
 ) {
     companion object {
         /**

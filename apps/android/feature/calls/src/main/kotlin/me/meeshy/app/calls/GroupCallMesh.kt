@@ -125,6 +125,7 @@ internal class GroupCallMesh(
         sendsAudio: Boolean,
         sendsVideo: Boolean,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) {
         teardown()
         this.scope = scope

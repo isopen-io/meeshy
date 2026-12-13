@@ -43,6 +43,39 @@ class CallWaitingTest {
         assertThat(call?.conversationId).isEqualTo("conv-42")
     }
 
+    // --- #23632 : la sonnerie dit sa conversation de groupe -----------------
+
+    @Test
+    fun `#23632 a frame rung in a group conversation is known as a group from the ring`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "group"))?.isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a frame the gateway says is a group call is known as a group, whatever its conversation`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct", isGroup = true))?.isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a direct frame, or one from an older gateway that says nothing, declares no group`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct"))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload())?.isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 the socket frame carries its conversation type and group flag through the decoder`() {
+        val group = CallSignalMapper.incomingOffer(
+            """{"callId":"c-1","conversationId":"g-1","type":"audio","conversationType":"group","initiator":{"userId":"u1"}}""",
+        )
+        val invited = CallSignalMapper.incomingOffer(
+            """{"callId":"c-2","conversationType":"direct","isGroup":true,"initiator":{"userId":"u1"}}""",
+        )
+        val older = CallSignalMapper.incomingOffer("""{"callId":"c-3","initiator":{"userId":"u1"}}""")
+
+        assertThat(group?.isGroupConversation).isTrue()
+        assertThat(invited?.isGroupConversation).isTrue()
+        assertThat(older?.isGroupConversation).isFalse()
+    }
+
     @Test
     fun `from a frame without conversation keeps a blank conversation`() {
         assertThat(WaitingCall.from(payload())?.conversationId).isEmpty()

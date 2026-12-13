@@ -30,6 +30,7 @@ object CallRoute {
     const val INCOMING_ARG: String = "incoming"
     const val ANSWER_ARG: String = "answer"
     const val PEER_ID_ARG: String = "peerId"
+    const val GROUP_ARG: String = "group"
 
     /** The `NavHost` route pattern: a static path with seven optional query placeholders. */
     const val PATTERN: String =
@@ -51,7 +52,7 @@ object CallRoute {
      * conversation id and the free-text peer name are percent-encoded so a value
      * containing `/`, `&` or `=` never breaks the query string.
      */
-    fun path(conversationId: String, peerName: String, isVideo: Boolean): String =
+    fun path(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
         "call?$CONVERSATION_ID_ARG=${Uri.encode(conversationId)}" +
             "&$PEER_NAME_ARG=${Uri.encode(peerName)}" +
             "&$VIDEO_ARG=$isVideo"
@@ -75,6 +76,7 @@ object CallRoute {
         isVideo: Boolean,
         autoAnswer: Boolean = false,
         callerId: String = "",
+        isGroupConversation: Boolean = false,
     ): String =
         "${path(conversationId, callerName, isVideo)}" +
             "&$CALL_ID_ARG=${Uri.encode(callId)}" +
@@ -97,6 +99,7 @@ object CallRoute {
         callId: String? = null,
         incoming: Boolean = false,
         peerId: String? = null,
+        isGroupConversation: Boolean = false,
     ): CallConfig =
         CallConfig(
             peerId = peerId.orEmpty(),

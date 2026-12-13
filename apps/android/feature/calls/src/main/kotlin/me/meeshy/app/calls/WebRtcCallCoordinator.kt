@@ -184,6 +184,7 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = true,
         onMediaConnected, onMediaStalled, speakerOn, conversationId,
@@ -201,6 +202,7 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = false,
         onMediaConnected, onMediaStalled, speakerOn, conversationId,

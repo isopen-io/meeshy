@@ -37,6 +37,8 @@ data class LaunchExtras(
     val composerSeed: String? = null,
     /** Le raccourci d'application touché ([LaunchShortcut]) : « Publier un post » ouvre le composeur du fil. */
     val shortcut: String? = null,
+    /** La sonnerie dit sa conversation de groupe (#23632) : l'appel le sait sans attendre la sonde. */
+    val isGroupConversation: Boolean = false,
 ) {
     companion object {
         /** Le toucher d'une bannière rejoué après la bascule de compte qu'il a demandée (#21303). */
