@@ -65,12 +65,19 @@ nonisolated enum ComposerStickerShelf {
                                 kinds: [.normal, .duo], gif: gif)
     }
 
-    /// Ce que la vue des Instants range (#23220) : les Instants de Mee, ceux du catalogue servi, et les familles
-    /// vivantes — la même loi que la vue du SDK.
-    static func instantOffers(catalogue: StickerCatalogueSource?) -> [StickerInstantOffer] {
-        let items = MeeInstantCatalog.all.map(StickerShelfItem.meeInstant)
-            + (catalogue?.offered ?? []).map(StickerShelfItem.catalogue)
-        return StickerInstantTabs.offers(items, families: StickerFlatChip.livingFamilies)
+    /// Ce que la vue des Instants range (#23220, #23669) : TOUS les Instants que la vue du SDK montre — les
+    /// stickers vivants, ceux de Mee, ceux du catalogue qui écrivent leur donnée, et leurs versions en direct —,
+    /// assemblés par SA loi. Recopier une liste ici a déjà fait manquer les onglets Date, Distance et Niveau.
+    static func instantItems(catalogue: StickerCatalogueSource?) -> [StickerShelfItem] {
+        let entries = (catalogue?.offered ?? []).map { StickerCatalogueShelf.item($0, instants: catalogue?.instants ?? [:]) }
+        return StickerShelfItem.assembled(vivants: StickerVivant.allCases, meeInstants: MeeInstantCatalog.all, catalogue: entries)
+    }
+
+    /// Ce que la vue des Instants range sous une puce (Instant, ou Vivant pour leurs versions en direct) : ses
+    /// Instants, et sous Instant les familles vivantes — la même loi que la vue du SDK.
+    static func instantOffers(for chip: StickerFlatChip, in items: [StickerShelfItem]) -> [StickerInstantOffer] {
+        StickerInstantTabs.offers(StickerShelfItem.shown(by: chip, in: items),
+                                  families: StickerFlatChip.families(of: chip, offered: StickerFlatChip.livingFamilies))
     }
 
     /// La puce active quand on touche le sticker de la barre : « Suggérés » s'il vient du texte (#23097),

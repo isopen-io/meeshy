@@ -45,6 +45,15 @@ final class StickerCatalogueShelfInstantTests: XCTestCase {
         XCTAssertEqual(bare.item(Self.entry).kind, Self.entry.stickerKind)
     }
 
+    func test_staticItem_isTheSameInstant_whetherTheShelfOrTheComposerAsks() throws {
+        let (shelf, _, flip) = try makeSUT()
+        let instants = [Self.entry.templateId: flip]
+
+        XCTAssertEqual(StickerCatalogueShelf.item(Self.entry, instants: instants).id, shelf.item(Self.entry).id)
+        XCTAssertEqual(StickerCatalogueShelf.item(Self.entry, instants: instants).kind, .instant)
+        XCTAssertEqual(StickerCatalogueShelf.item(Self.entry, instants: [:]).id, StickerShelfItem.catalogue(Self.entry).id)
+    }
+
     func test_view_frozen_sendsWhatWasTyped_inTheFirstSlotOfItsDatum() throws {
         let (shelf, seen, flip) = try makeSUT()
 
