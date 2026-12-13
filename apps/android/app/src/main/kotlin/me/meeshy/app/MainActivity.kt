@@ -678,6 +678,7 @@ internal fun Intent.launchExtras(): LaunchExtras {
         isVideo = getBooleanExtra(MeeshyFcmService.EXTRA_IS_VIDEO, false),
         autoAnswer = getBooleanExtra(MeeshyFcmService.EXTRA_AUTO_ANSWER, false),
         isGroupConversation = getBooleanExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION, false),
+        groupTitle = getStringExtra(MeeshyFcmService.EXTRA_GROUP_TITLE),
         tap = tap,
         routeHint = routeHint,
         composerSeed = getStringExtra(ComposerSeedLaunch.EXTRA_SEED),

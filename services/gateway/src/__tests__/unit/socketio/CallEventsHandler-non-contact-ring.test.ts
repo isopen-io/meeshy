@@ -168,6 +168,17 @@ describe('call:initiate — « Appels hors contacts » dans un appel de groupe',
     }
   });
 
+  it("nomme le groupe qui sonne, depuis le titre de la session, à chaque appelé réveillé par push", async () => {
+    const { initiate, sendToUser } = makeHarness(makePrisma(openCallRingTables()));
+
+    await initiate();
+
+    expect(sendToUser).toHaveBeenCalled();
+    for (const [push] of sendToUser.mock.calls as Array<[{ payload: { data: Record<string, string> } }]>) {
+      expect(push.payload.data).toMatchObject({ conversationTitle: 'Équipe' });
+    }
+  });
+
   it("dit aussi l'appel de groupe dans une conversation publique, qui réunit plusieurs personnes", async () => {
     mockInitiateCall.mockResolvedValue(callSession('public'));
     const { initiate, sendToUser } = makeHarness(makePrisma(openCallRingTables()));

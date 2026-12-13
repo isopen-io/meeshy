@@ -41,6 +41,7 @@ internal object InboundIntentGate {
         MeeshyFcmService.EXTRA_IS_VIDEO,
         MeeshyFcmService.EXTRA_AUTO_ANSWER,
         MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION,
+        MeeshyFcmService.EXTRA_GROUP_TITLE,
         LaunchIntentProof.EXTRA_PROOF,
     )
 
