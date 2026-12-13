@@ -44,12 +44,16 @@ public protocol CommunityDetailModeling: ObservableObject {
     var linkArrivalPaused: Bool { get }
     /// « Signaler la communauté » s'offre à ce lecteur (#21974).
     var mayReport: Bool { get }
+    /// Un départ est en vol : « Quitter » ne repart pas (#18290 N1).
+    var isLeaving: Bool { get }
+    /// Le dernier départ n'est pas passé : l'écran le dit, sans se fermer.
+    var leaveFailure: CommunityLeaveOutcome? { get }
 
     func load() async
     func loadMoreConversations() async
     func retryMoreConversations() async
     func joinCommunity() async
-    func leaveCommunity() async
+    func leaveCommunity() async -> CommunityLeaveOutcome
 }
 
 /// Les entrées du menu « … » du détail d'une communauté (#21974), dans leur ordre.
