@@ -72,6 +72,138 @@ final class CommunityMembersViewModelTests: XCTestCase {
         XCTAssertEqual(service.removeMemberCallCount, 1)
     }
 
+    // MARK: - Échec d'un geste sur un membre (#23565)
+
+    private func roleOf(_ sut: CommunityMembersViewModel, memberId: String) -> MemberRole? {
+        sut.sections.flatMap(\.members).first { $0.id == memberId }?.communityRole
+    }
+
+    func test_updateRole_changeLaLigneAuGeste() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        var roleEnVol: MemberRole?
+        service.onMemberGesture = { roleEnVol = self.roleOf(sut, memberId: "m1") }
+
+        await sut.updateRole(memberId: "m1", role: .moderator)
+
+        XCTAssertEqual(roleEnVol, .moderator)
+        XCTAssertNil(sut.memberNotice)
+    }
+
+    func test_updateRole_refus403_rendLeRoleEtDitLeRefusSurLaLigne() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.updateRoleError = MeeshyError.forbidden(reason: nil, body: nil)
+
+        await sut.updateRole(memberId: "m1", role: .moderator)
+
+        XCTAssertEqual(roleOf(sut, memberId: "m1"), .member)
+        XCTAssertEqual(sut.memberNotice, CommunityMemberNotice(memberId: "m1", kind: .refused))
+    }
+
+    func test_updateRole_404_ditUnRefusEtRelitLaListe() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.updateRoleError = MeeshyError.server(statusCode: 404, message: "")
+
+        await sut.updateRole(memberId: "m1", role: .admin)
+
+        XCTAssertEqual(sut.memberNotice?.kind, .refused)
+        XCTAssertEqual(service.getMembersCallCount, 2)
+        XCTAssertEqual(roleOf(sut, memberId: "m1"), .member)
+    }
+
+    func test_updateRole_horsLigne_rendLeRoleEtDitHorsLigne() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.updateRoleError = MeeshyError.network(.noConnection)
+
+        await sut.updateRole(memberId: "m1", role: .moderator)
+
+        XCTAssertEqual(roleOf(sut, memberId: "m1"), .member)
+        XCTAssertEqual(sut.memberNotice, CommunityMemberNotice(memberId: "m1", kind: .offline))
+    }
+
+    func test_updateRole_panne_ditReessayez() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.updateRoleError = MeeshyError.server(statusCode: 500, message: "")
+
+        await sut.updateRole(memberId: "m1", role: .moderator)
+
+        XCTAssertEqual(roleOf(sut, memberId: "m1"), .member)
+        XCTAssertEqual(sut.memberNotice, CommunityMemberNotice(memberId: "m1", kind: .failed))
+    }
+
+    func test_updateRole_reussiApresUnEchec_effaceLAvis() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.updateRoleError = MeeshyError.server(statusCode: 500, message: "")
+        await sut.updateRole(memberId: "m1", role: .moderator)
+        service.updateRoleError = nil
+
+        await sut.updateRole(memberId: "m1", role: .moderator)
+
+        XCTAssertNil(sut.memberNotice)
+    }
+
+    func test_removeMember_retireLaLigneAuGeste() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        var presentEnVol = true
+        service.onMemberGesture = { presentEnVol = self.roleOf(sut, memberId: "m1") != nil }
+
+        await sut.removeMember(userId: "u-member")
+
+        XCTAssertFalse(presentEnVol)
+    }
+
+    func test_removeMember_panne_rendLaLigneEtDitReessayez() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 500, message: ""))
+
+        await sut.removeMember(userId: "u-member")
+
+        XCTAssertEqual(sut.sections.map(\.role), [.creator, .admin, .member])
+        XCTAssertEqual(sut.memberNotice, CommunityMemberNotice(memberId: "m1", kind: .failed))
+    }
+
+    func test_removeMember_refus403_rendLaLigneEtDitLeRefus() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.voidResult = .failure(MeeshyError.forbidden(reason: nil, body: nil))
+
+        await sut.removeMember(userId: "u-member")
+
+        XCTAssertEqual(roleOf(sut, memberId: "m1"), .member)
+        XCTAssertEqual(sut.memberNotice?.kind, .refused)
+    }
+
+    func test_removeMember_404_laLigneResteParteEtLaListeSeRelit() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 404, message: ""))
+        service.membersResult = .success(CommunityStubs.page(Array(threeRoles().dropFirst())))
+
+        await sut.removeMember(userId: "u-member")
+
+        XCTAssertEqual(service.getMembersCallCount, 2)
+        XCTAssertNil(roleOf(sut, memberId: "m1"))
+        XCTAssertNil(sut.memberNotice)
+    }
+
+    func test_removeMember_horsLigne_rendLaLigneEtDitHorsLigne() async {
+        let (sut, service) = makeSUT(members: threeRoles())
+        await sut.loadIfNeeded()
+        service.voidResult = .failure(MeeshyError.network(.timeout))
+
+        await sut.removeMember(userId: "u-member")
+
+        XCTAssertEqual(roleOf(sut, memberId: "m1"), .member)
+        XCTAssertEqual(sut.memberNotice?.kind, .offline)
+    }
+
     // MARK: - Gestes d'une ligne (#22354)
 
     func test_memberActions_admin_surUnMembre_offreLesAutresRolesEtLeRetrait() async {

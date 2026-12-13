@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// #23150 — un Genmoji ou un sticker du clavier n'entre pas dans le texte : il
@@ -39,23 +40,28 @@ final class ComposerKeyboardStickersTests: XCTestCase {
     }
 
     /// Le sticker se rend DÉTOURÉ par l'API du glyphe (jamais un décodage du HEIC, qui perdait la transparence), et
-    /// garde son identifiant stable : renvoyé, il retrouve la même entrée de « Mes stickers ».
-    func test_reader_rendersTheGlyphCutOut_andKeepsItsStableIdentity() throws {
+    /// garde sa clé de source stable (#23150) : renvoyé, il retrouve la même entrée de « Mes stickers ».
+    func test_reader_rendersTheGlyphCutOut_andKeepsItsSourceKey() throws {
         let reader = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerKeyboardStickers.swift"))
         XCTAssertTrue(reader.contains("glyph.image(forProposedSize:"), "le rendu détouré du glyphe")
         XCTAssertFalse(reader.contains("UIImage(data: data)"), "plus de décodage du HEIC")
-        XCTAssertTrue(reader.contains("id = ComposerKeyboardSticker.libraryID(for: glyph.contentIdentifier)"), "l'identité stable, hachée, du sticker du clavier")
+        XCTAssertTrue(reader.contains("Self.sourceKey(contentIdentifier: glyph.contentIdentifier"), "la clé genmoji: du glyphe")
         XCTAssertTrue(reader.contains("StickerLibraryPaste.keep(image: sticker.image, id: sticker.id)"), "renvoyé, il retrouve son entrée")
+        XCTAssertFalse(reader.contains("\"kbd-\""), "l'identifiant local kbd- est remplacé par la clé de source")
     }
 
-    /// L'identifiant du système n'est jamais un nom de fichier : il est haché, préfixé, stable.
-    func test_libraryID_isHashedPrefixedAndStable() {
-        let id = ComposerKeyboardSticker.libraryID(for: "../../etc/x")
-        XCTAssertTrue(id.hasPrefix("kbd-"))
-        XCTAssertEqual(id.count, 4 + 64)
-        XCTAssertEqual(id, ComposerKeyboardSticker.libraryID(for: "../../etc/x"))
-        XCTAssertNotEqual(id, ComposerKeyboardSticker.libraryID(for: "autre"))
-        XCTAssertTrue(StickerLibraryStore.isSafeID(id))
+    /// La clé d'un glyphe est son identifiant de contenu ; hors bornes, l'empreinte de son rendu.
+    func test_sourceKey_isTheGenmojiIdentifier_elseTheRenderedBytes() {
+        XCTAssertEqual(ComposerKeyboardSticker.sourceKey(contentIdentifier: "ABC-1", rendered: { nil })?.rawValue, "genmoji:ABC-1")
+        let rendered = Data([1, 2, 3])
+        XCTAssertEqual(ComposerKeyboardSticker.sourceKey(contentIdentifier: "avec espace", rendered: { rendered }), StickerSourceKey.bytes(rendered))
+        XCTAssertNil(ComposerKeyboardSticker.sourceKey(contentIdentifier: "avec espace", rendered: { nil }))
+    }
+
+    /// Le nom de fichier local dérive de la clé : jamais un chemin, stable d'un envoi à l'autre.
+    func test_localFileName_isSafeAndStable() throws {
+        let key = try XCTUnwrap(ComposerKeyboardSticker.sourceKey(contentIdentifier: "../../etc/x", rendered: { nil }))
+        XCTAssertTrue(StickerLibraryStore.isSafeID(key.localFileName))
+        XCTAssertEqual(key.localFileName, ComposerKeyboardSticker.sourceKey(contentIdentifier: "../../etc/x", rendered: { nil })?.localFileName)
     }
 }
-

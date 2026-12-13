@@ -54,7 +54,7 @@ enum CommentStickerWire {
 extension CommentStickerPiece {
 
     /// Ce que le choix de la feuille REPRÉSENTE — le descripteur qu'une bulle
-    /// porterait pour le même choix. `nil` pour un GIF, qui n'est qu'une image.
+    /// porterait pour le même choix.
     static func descriptor(for choice: StickerSheetChoice) -> MessageSticker? {
         switch choice {
         case .emoji(let emoji): return .emoji(emoji)
@@ -63,10 +63,11 @@ extension CommentStickerPiece {
         case .locationTemplate(let lieu, let gabarit):
             return .template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return mee.messageSticker
-        case .instant(let instant, let slots): return instant.messageSticker(slots: slots)
+        case .instant(let instant, let slots, let live): return instant.messageSticker(slots: slots, live: live)
+        case .vivant(let vivant, let slots): return vivant.messageSticker(slots: slots)
         case .packItem(let pack, let item): return pack.messageSticker(for: item)
         case .catalogue(let pick): return pick.messageSticker
-        case .gif: return nil
+        case .reference(let pick): return .byReference(pick.reference)
         }
     }
 }

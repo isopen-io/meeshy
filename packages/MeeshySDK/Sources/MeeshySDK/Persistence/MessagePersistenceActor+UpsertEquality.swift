@@ -15,7 +15,15 @@ import Foundation
 /// MessageStore's refresh skip) and the comparison runs BEFORE the
 /// changeVersion bump — it would report every mutation as "unchanged" and
 /// silently drop real content/reaction/state updates.
+///
+/// The two rows are compared AS WRITTEN (`EndToEndDiskPlaintextLaw.sealed`) : an
+/// end-to-end row never keeps its text nor its sealed sticker (#12999, #23431),
+/// so a served payload that differs only there must not rewrite it on every sync.
 func upsertMutatedFieldsEqual(_ a: MessageRecord, _ b: MessageRecord) -> Bool {
+    writtenFieldsEqual(EndToEndDiskPlaintextLaw.sealed(a), EndToEndDiskPlaintextLaw.sealed(b))
+}
+
+private func writtenFieldsEqual(_ a: MessageRecord, _ b: MessageRecord) -> Bool {
     let contentAndState = a.content == b.content && a.serverId == b.serverId
         && a.state == b.state && a.isEdited == b.isEdited
         && a.editedAt == b.editedAt && a.deletedAt == b.deletedAt

@@ -29,7 +29,7 @@ final class StickerClipboardTests: XCTestCase {
     }
 
     func test_source_stickerByReferenceOnly_copiesItsGlyph() {
-        let message = makeMessage(sticker: MessageSticker(ref: .emoji(key: "1f44b")))
+        let message = makeMessage(sticker: MessageSticker(ref: EmojiStickerRef(key: "1f44b").map(StickerReference.emoji)))
         XCTAssertEqual(StickerClipboard.source(of: message), .emoji("👋"))
     }
 

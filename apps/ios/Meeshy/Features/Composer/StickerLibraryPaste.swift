@@ -112,13 +112,15 @@ nonisolated enum StickerLibraryPaste {
     /// l'animation d'un GIF collé — trente images lues, une gardée, et rien nulle
     /// part pour signaler la perte.
     ///
-    /// L'identifiant est un `UUID` par GESTE : le presse-papier ne dit rien de la
-    /// provenance des octets, donc rien ici ne permet de reconnaître une image
-    /// déjà collée. Un sticker REÇU, lui, porte un `postMediaId` — d'où l'id
-    /// STABLE qu'en dérive `StoryStickerLibrary.libraryID(forPostMediaID:)`,
-    /// préfixé pour que les deux espaces d'ids ne se croisent jamais.
+    /// L'identifiant dérive de la CLÉ DE SOURCE (#23150) — l'empreinte `sha256:` des
+    /// octets REÇUS, calculée avant toute conversion : la même image collée deux
+    /// fois retrouve la même entrée, et le même sticker de bibliothèque côté
+    /// serveur. Un sticker REÇU, lui, porte un `postMediaId` — d'où l'id STABLE
+    /// qu'en dérive `StoryStickerLibrary.libraryID(forPostMediaID:)`, préfixé pour
+    /// que les deux espaces d'ids ne se croisent jamais.
     @MainActor
     private static func keep(original: Data) async -> StoryStickerLibraryItem? {
+        let sourceKey = StickerSourceKey.bytes(original)
         // La moitié ANIMÉE est interrogée d'ABORD : décoder puis ré-encoder une
         // image fixe qu'un GIF n'utilisera jamais serait du travail pur perdu
         // sur le geste que l'utilisateur regarde.
@@ -138,7 +140,7 @@ nonisolated enum StickerLibraryPaste {
             else { return nil }
             bytes = kept.bytes
         }
-        let id = UUID().uuidString
+        let id = sourceKey.localFileName
         await store.save(bytes, id: id)
         return StickerLibraryArtwork.item(id: id, bytes: bytes)
     }
@@ -153,7 +155,7 @@ nonisolated enum StickerLibraryPaste {
     @MainActor
     static func save(image: UIImage) async -> StoryStickerLibraryItem? {
         guard let encoded = image.pngData() else { return nil }
-        let id = UUID().uuidString
+        let id = StickerSourceKey.bytes(encoded).localFileName
         await store.save(encoded, id: id)
         return StoryStickerLibraryItem(id: id, thumbnail: image)
     }
@@ -179,7 +181,10 @@ nonisolated enum StickerLibraryPaste {
     @MainActor
     static func recents() async -> [StoryStickerLibraryItem] {
         var items: [StoryStickerLibraryItem] = []
-        for id in await store.recentIDs() {
+        let ids = await store.recentIDs()
+        let library = store
+        StickerLibrarySync.migrateLocalLibraryInBackground(localIDs: ids) { await library.data(forID: $0) }
+        for id in ids {
             guard let data = await store.data(forID: id),
                   // **Relire, c'est redécouvrir l'animation** : rien n'est
                   // persisté à côté des octets pour dire qu'ils animent, et

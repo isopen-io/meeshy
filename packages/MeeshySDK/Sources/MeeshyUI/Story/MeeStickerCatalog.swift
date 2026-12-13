@@ -145,9 +145,10 @@ nonisolated public enum MeeStickerCatalog {
         }
     }
 
-    /// Le pack intégré qui porte une distribution : l'inverse de `cast(forPackSlug:)`.
-    public static func packSlug(of cast: MeeSticker.Character) -> String {
-        switch cast {
+    /// Le pack intégré qui porte une distribution — l'inverse de `cast(forPackSlug:)` : les packs `mee`, `meo` et
+    /// `mee-et-meo`, que l'étagère des packs installés lit par leur manifeste (#23147).
+    public static func packSlug(of character: MeeSticker.Character) -> String {
+        switch character {
         case .mee: BuiltinStickerPack.mee.rawValue
         case .meo: BuiltinStickerPack.meo.rawValue
         case .duo: BuiltinStickerPack.meeEtMeo.rawValue

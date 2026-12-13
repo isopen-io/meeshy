@@ -38,10 +38,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 scrollContent
             }
         }
-        .alert(String(localized: "community.create.error.title", defaultValue: "Erreur", bundle: .module), isPresented: $viewModel.showError) {
+        .alert(Text(viewModel.errorMessage ?? String(localized: "community.create.error.default", defaultValue: "Une erreur est survenue", bundle: .module)), isPresented: $viewModel.showError) {
             Button(String(localized: "common.ok", defaultValue: "OK", bundle: .module)) {}
-        } message: {
-            Text(viewModel.errorMessage ?? String(localized: "community.create.error.default", defaultValue: "Une erreur est survenue", bundle: .module))
         }
     }
 

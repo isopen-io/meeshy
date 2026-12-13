@@ -18,8 +18,8 @@
  * Miroir Swift : `StickerCatalogueInstant`
  * (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift`).
  */
-import { STICKER_CATALOGUE_ROOT } from './sticker-catalogue';
-import { STICKER_VIVANT_MAX_LENGTH } from './sticker-vivant';
+import { STICKER_CATALOGUE_ROOT } from './sticker-catalogue.js';
+import { STICKER_VIVANT_MAX_LENGTH } from './sticker-vivant.js';
 
 export const STICKER_CATALOGUE_INSTANTS_PATH = `${STICKER_CATALOGUE_ROOT}/instants-lignes.json`;
 export const STICKER_CATALOGUE_INSTANTS_VERSION = 1;
