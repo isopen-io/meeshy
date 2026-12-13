@@ -103,7 +103,7 @@ class GroupCallMeshKnownGroupTest {
         }
 
     @Test
-    fun `#23633 a call moved by the server stays a known group whatever the probes answer, late or not`() =
+    fun `#23633 a call moved by the server stays a known group when the probes answer no, late or not`() =
         runTest(UnconfinedTestDispatcher()) {
             val names = ProbedNames().apply { manual = true }
             val h = Harness(names = names)
