@@ -4406,3 +4406,7 @@ socket jusqu'au client.
 3. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
 4. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
 5. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 132 — 2026-12-13 (#23708 : un rappel depuis le journal Android sait que sa conversation est de groupe) — en cours
+
+- **Base** : `origin/dev` @ `a43274fde`. **Branche** : `claude/determined-volta-tauvk1`. `lot-libre.mjs 23708` LIBRE à 11:40 UTC, PR brouillon ouverte dans la foulée (leçon du cycle 130).
