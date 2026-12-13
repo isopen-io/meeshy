@@ -50,6 +50,8 @@ function makePrisma(overrides: any = {}) {
   // `...overrides.participant` prétend faire — tout défaut non redéclaré par le
   // test disparaissait silencieusement.
   return {
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     ...overrides,
     participant: {
       findFirst: jest.fn<any>(),
