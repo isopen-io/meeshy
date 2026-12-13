@@ -82,7 +82,7 @@ function monde(lignes: Ligne[], conversation: Ligne) {
     },
     conversation: {
       findMany: jest.fn(async () => []),
-      findUnique: jest.fn(async () => ({ deletedAt: conversation.deletedAt ?? null })),
+      findUnique: jest.fn(async () => ({ isActive: true, deletedAt: conversation.deletedAt ?? null })),
     },
     conversationShareLink: { updateMany: jest.fn(async () => ({ count: 0 })) },
     agentUserRole: { deleteMany: jest.fn(async () => ({ count: 0 })) },

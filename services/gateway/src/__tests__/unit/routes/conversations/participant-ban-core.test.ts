@@ -109,6 +109,8 @@ function fabriquerPrisma(options: {
     // une production qui ne retire rien. Un double incomplet ne cache pas un
     // défaut ici — il en FABRIQUE un faux vert.
     agentUserRole: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }) },
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
   };
 }
 
@@ -345,6 +347,7 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
     (prisma as unknown as { conversation: Record<string, unknown> }).conversation = {
       ...conversationDouble,
       findMany: jest.fn<any>(async () => (autreChiffreId ? [{ id: autreChiffreId }] : [])),
+      findUnique: jest.fn<any>(async () => ({ isActive: conversation.isActive, deletedAt: conversation.deletedAt })),
     };
     prisma.participant.findFirst = jest.fn<any>(async ({ where, select }: { where: Ligne; select?: Select }) => {
       const trouvee = lignes.find((candidate) => satisfait(candidate, where));

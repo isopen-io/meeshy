@@ -125,6 +125,8 @@ function makePrisma(rows: Row[]) {
 
   return {
     writes,
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn(async ({ where }: any) => full.find((row) => matches(row, where)) ?? null),
       findUnique: jest.fn(async ({ where }: any) => full.find((row) => row.id === where.id) ?? null),

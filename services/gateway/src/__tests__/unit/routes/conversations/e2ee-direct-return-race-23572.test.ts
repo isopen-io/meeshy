@@ -108,7 +108,7 @@ function monde(lignes: Ligne[], conversation: Ligne = { deletedAt: null }) {
           .filter((id) => id !== exclu && membres.every((userId) => actifDans(id, userId)))
           .map((id) => ({ id }));
       }),
-      findUnique: jest.fn(async () => ({ deletedAt: null })),
+      findUnique: jest.fn(async () => ({ isActive: true, deletedAt: null })),
     },
     conversationShareLink: { updateMany: jest.fn(async () => ({ count: 0 })) },
     agentUserRole: { deleteMany: jest.fn(async () => ({ count: 0 })) },
