@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
@@ -85,6 +86,42 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(closed, 0, "Choisir un sticker ne referme pas le tiroir.")
     }
 
+    /// #23147 — la page du tiroir rebâtit la destination : elle garde ce que devient un sticker choisi PAR SA
+    /// RÉFÉRENCE, sans quoi la scène ne recevrait jamais les packs installés.
+    func test_stickerPage_forwardsTheReferencePick_andGivesItsFeedback() throws {
+        var received: [StickerReferencePick] = []
+        var picked = 0
+        let destination = StickerSheetDestination(diesCut: false) { _ in }.receivingReferences { received.append($0) }
+        let page = ComposerDrawerStickerPage(destination: destination, accentColor: "#6366F1",
+                                             onPicked: { picked += 1 }, onClose: {})
+        let pick = StickerReferencePick(reference: .emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉"))))
+
+        page.servedDestination.onReference?(pick)
+
+        XCTAssertEqual(received, [pick])
+        XCTAssertEqual(picked, 1)
+    }
+
+    func test_sceneWiring_posesByReference_withTheScaleTheSheetRead() throws {
+        var received: [StickerReferencePick] = []
+        let wiring = ComposerAddPanelWiring.scene(pose: { choice in
+            if case .reference(let pick) = choice { received.append(pick) }
+        }, open: { _ in })
+        let pick = StickerReferencePick(reference: .emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🔥"))),
+                                        sceneScale: StorySticker.referenceScale)
+
+        wiring.stickers?.onReference?(pick)
+
+        XCTAssertEqual(received, [pick])
+        XCTAssertEqual(wiring.stickers?.diesCut, false)
+    }
+
+    func test_stickerPage_withoutReferenceHost_servesNone() {
+        let page = ComposerDrawerStickerPage(destination: StickerSheetDestination(diesCut: true) { _ in },
+                                             accentColor: "#6366F1", onPicked: {}, onClose: {})
+        XCTAssertNil(page.servedDestination.onReference, "une conversation garde l'étagère par référence éteinte")
+    }
+
     func test_stickerPage_keepsTheHostFlags_soTheShopLinkFollowsTheHost() {
         let page = ComposerDrawerStickerPage(
             destination: StickerSheetDestination(diesCut: true, leadsToVitrine: true) { _ in },
@@ -117,7 +154,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     func test_theConversationDrawer_sendsTheStickerAtOnce() throws {
         let composer = AppSourceGuard.stripComments(try String(
             contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
-        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) }"),
+        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia, conversationId: viewModel.conversationId, encryptionMode: liveConversation.map(\\.encryptionMode)) { sendStickerChoice($0) }"),
                       "Le tiroir de la conversation pose encore le sticker dans la zone au lieu de l'envoyer.")
         XCTAssertFalse(composer.contains("stageStickerChoice"))
     }

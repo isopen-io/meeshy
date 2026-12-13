@@ -51,6 +51,15 @@ extension StickerPickerView {
         }
     }
 
+    /// Le pack des gabarits installé (#23147), à la place des grilles locales des décorations figées.
+    @ViewBuilder
+    func templatesPackSection(_ pack: StickerInstalledShelfPack) -> some View {
+        sectionHeader(symbole: StickerPickerView.sheetSymbolName,
+                      titre: String(localized: "sticker.sheet.section.templates", defaultValue: "Décorations", bundle: .module))
+            .padding(.top, MeeshySpacing.xl)
+        itemRows(pack.items.map(StickerShelfItem.packRef))
+    }
+
     // MARK: - Texte
 
     /// Les mots que l'auteur a tapés, sinon le message de la zone de saisie, sans

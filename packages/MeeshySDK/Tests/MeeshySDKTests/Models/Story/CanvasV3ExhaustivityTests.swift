@@ -159,7 +159,8 @@ struct CanvasV3ExhaustivityTests {
             animation: .pulse, sourceLanguage: "fr",
             x: 0.66, y: 0.34, scale: 1.3, rotation: 15, zIndex: 9,
             baseSize: 180, anchor: CGPoint(x: 0.4, y: 0.6),
-            startTime: 2, duration: 5, fadeIn: 0.25, fadeOut: 0.5)
+            startTime: 2, duration: 5, fadeIn: 0.25, fadeOut: 0.5,
+            ref: PackStickerRef(pack: "mee", rev: 1, key: "salut", alt: "👋").map(StickerReference.pack))
     }
 
     private func fullPlace() -> StoryLocationObject {
