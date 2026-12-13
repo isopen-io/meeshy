@@ -110,7 +110,8 @@ internal class GroupCallMesh(
     /**
      * L'appel est de groupe dès son départ quand sa conversation l'est (#23611, iOS `isGroupMeshCall =
      * groupMesh?.isGroupConversation(conversationId)`), ou dès qu'un tiers l'a prouvé. Ne gouverne ni le routage ni
-     * les chiens de garde, qui attendent la preuve ([isGroup]) ; vrai seulement une fois la sonde répondue.
+     * les chiens de garde, qui attendent la preuve ([isGroup]) ; vrai dès la liaison quand la sonnerie l'a dit
+     * (#23632), sinon une fois la sonde répondue.
      */
     val isKnownGroupConversation: Boolean get() = isGroupCall || inGroupConversation
 
@@ -125,6 +126,7 @@ internal class GroupCallMesh(
         sendsAudio: Boolean,
         sendsVideo: Boolean,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) {
         teardown()
         this.scope = scope
@@ -138,7 +140,18 @@ internal class GroupCallMesh(
         this.sendsVideo = sendsVideo
         roster = GroupCallRoster(localUserId = selfId)
         publish()
+        if (isGroupConversation) declareGroupConversation()
         readNamesOfKnownGroup()
+    }
+
+    /**
+     * La sonnerie (ou le fil d'où l'on appelle) dit la conversation de groupe (#23632, iOS `markGroupConversation`) :
+     * l'appel le sait dès sa liaison, et ses noms se lisent sans attendre la sonde. La sonde court quand même ; sa
+     * réponse négative ne dédit jamais ce que la passerelle a dit.
+     */
+    private fun declareGroupConversation() {
+        inGroupConversation = true
+        readNames()
     }
 
     /**

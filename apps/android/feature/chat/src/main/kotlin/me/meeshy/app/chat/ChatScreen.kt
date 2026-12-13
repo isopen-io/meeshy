@@ -60,7 +60,8 @@ import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 @Composable
 fun ChatScreen(
     onBack: () -> Unit,
-    onStartCall: (peerName: String, isVideo: Boolean) -> Unit = { _, _ -> },
+    /** Un appel lancé depuis le fil, avec la conversation de groupe que le fil connaît (#23632). */
+    onStartCall: (ChatCallRequest) -> Unit = {},
     onRejoinCall: (call: ActiveCallSession, peerName: String) -> Unit = { _, _ -> },
     onCreateShareLink: () -> Unit = {},
     /** True when THIS device is already engaged in a live call — suppresses the
@@ -155,7 +156,7 @@ fun ChatScreen(
         actions = actions,
         navigation = ChatNavigationActions(
             onBack = leave,
-            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(peerName, isVideo) } },
+            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(ChatCallRequest.of(callEntry, peerName, isVideo)) } },
             onRejoinCall = onRejoinCall,
             onCreateShareLink = onCreateShareLink,
             hasLocalLiveCall = hasLocalLiveCall,

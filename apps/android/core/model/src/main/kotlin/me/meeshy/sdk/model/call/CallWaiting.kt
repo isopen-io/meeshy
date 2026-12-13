@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.call
 
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
+
 /**
  * Identity of a **second** incoming call that arrives while another call is
  * already active — the "call waiting" scenario. iOS surfaces this as a
@@ -22,6 +24,11 @@ data class WaitingCall(
      * real chat to open.
      */
     val conversationId: String = "",
+    /**
+     * La sonnerie dit sa conversation de groupe (`conversationType`, ou `isGroup`) : l'appel le sait dès la sonnerie,
+     * sans attendre une sonde (#23632). Absent d'une passerelle antérieure : `false`, la sonde décide comme avant.
+     */
+    val isGroupConversation: Boolean = false,
 ) {
     companion object {
         /**
@@ -41,6 +48,7 @@ data class WaitingCall(
                 callerName = resolveName(initiator),
                 isVideo = payload.type == VIDEO_TYPE,
                 conversationId = payload.conversationId.orEmpty(),
+                isGroupConversation = GroupCallEvidence.declaredGroupConversation(payload.conversationType, payload.isGroup == true),
             )
         }
 
