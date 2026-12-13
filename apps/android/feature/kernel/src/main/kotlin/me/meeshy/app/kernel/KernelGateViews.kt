@@ -1,0 +1,350 @@
+package me.meeshy.app.kernel
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.KernelAttemptPolicy
+import me.meeshy.core.kernel.screen.KernelCreatedNotice
+import me.meeshy.core.kernel.screen.KernelDuration
+import me.meeshy.core.kernel.screen.KernelRemaining
+import me.meeshy.core.kernel.screen.KernelUnlockLaw
+import me.meeshy.core.kernel.screen.KernelUnlockWarning
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelLockInfo
+import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.core.kernel.vault.KernelUnlockOutcome
+import me.meeshy.feature.kernel.R
+import me.meeshy.ui.component.auth.MeeshyPasswordField
+import me.meeshy.ui.component.auth.MeeshyPasswordRole
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyField
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.theme.MeeshyTheme
+
+private val GATE_GLYPH = 48.dp
+private const val HOUR_MS = 3_600_000L
+private const val TICK_MS = 1_000L
+
+/**
+ * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
+ * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
+ * d'état ([KernelUnlockLaw.lockLine]).
+ */
+@Composable
+internal fun KernelUnlockGate(
+    info: KernelLockInfo,
+    statusReads: Int,
+    isWorking: Boolean,
+    createdWhileLeaving: Boolean,
+    creationUnconfirmed: Boolean,
+    onUnlock: suspend (String) -> KernelUnlockOutcome?,
+    onCancel: () -> Unit,
+    category: KernelCategory? = null,
+) {
+    val scope = rememberCoroutineScope()
+    var rejection by remember { mutableStateOf(0) }
+    var warning by remember { mutableStateOf<KernelUnlockWarning?>(null) }
+    var lastFailure by remember { mutableStateOf<KernelLockInfo?>(null) }
+    var confirmedLastChance by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    LaunchedEffect(statusReads) { lastFailure = null }
+
+    val line = KernelUnlockLaw.lockLine(info, lastFailure)
+    if (KernelUnlockLaw.showsFinalWarning(line, confirmedLastChance)) {
+        KernelFinalWarning(onContinue = { confirmedLastChance = true }, onCancel = onCancel)
+        return
+    }
+    val subtitle = remainingLine(KernelUnlockLaw.remaining(line))
+        ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
+        ?: stringResource(R.string.kernel_unlock_prompt)
+    KernelPinPad(
+        title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_title),
+        subtitle = subtitle,
+        warning = warning?.let { warningLine(it) },
+        isWorking = submitting || isWorking,
+        rejection = rejection,
+        modifier = Modifier.fillMaxSize(),
+        onSubmit = { code ->
+            submitting = true
+            scope.launch {
+                try {
+                    val outcome = onUnlock(code) ?: return@launch
+                    if (outcome == KernelUnlockOutcome.Opened) return@launch
+                    KernelUnlockLaw.warning(outcome)?.let { warning = it }
+                    KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
+                    rejection += 1
+                } finally {
+                    submitting = false
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun remainingLine(remaining: KernelRemaining?): String? = when (remaining) {
+    null -> null
+    is KernelRemaining.BeforeDestroy -> stringResource(R.string.kernel_unlock_beforeDestroy, remaining.attempts)
+    is KernelRemaining.BeforePause -> stringResource(R.string.kernel_unlock_beforePause, remaining.attempts, pauseLabel(remaining.pauseMs))
+}
+
+@Composable
+private fun createdLine(notice: KernelCreatedNotice?): String? = when (notice) {
+    null -> null
+    KernelCreatedNotice.UNCONFIRMED -> stringResource(R.string.kernel_created_unconfirmed)
+    KernelCreatedNotice.LOCKED -> stringResource(R.string.kernel_created_locked)
+}
+
+@Composable
+private fun warningLine(warning: KernelUnlockWarning): String = when (warning) {
+    KernelUnlockWarning.Wrong -> stringResource(R.string.kernel_unlock_wrong)
+    is KernelUnlockWarning.Problem -> problemLine(warning.problem)
+}
+
+/** La durée d'une pause, dans les mots de l'assistant : 1 h, 12 h, 48 h. */
+@Composable
+private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
+    1L -> stringResource(R.string.kernel_setup_pause1h)
+    12L -> stringResource(R.string.kernel_setup_pause12h)
+    48L -> stringResource(R.string.kernel_setup_pause48h)
+    else -> KernelDuration.label(pauseMs)
+}
+
+@Composable
+internal fun problemLine(problem: KernelProblem): String = stringResource(
+    when (problem) {
+        KernelProblem.UNAVAILABLE -> R.string.kernel_error_unavailable
+        KernelProblem.LOCKED -> R.string.kernel_error_locked
+        KernelProblem.PASSWORD -> R.string.kernel_error_password
+        KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
+        KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
+        KernelProblem.GENERIC -> R.string.kernel_error_generic
+    },
+)
+
+@Composable
+internal fun categoryTitle(category: KernelCategory): String = stringResource(
+    when (category) {
+        KernelCategory.IMAGE -> R.string.kernel_category_image
+        KernelCategory.VIDEO -> R.string.kernel_category_video
+        KernelCategory.DOCUMENT -> R.string.kernel_category_document
+        KernelCategory.AUDIO -> R.string.kernel_category_audio
+    },
+)
+
+/** N5 — l'écran plein, rouge sombre, avant l'essai qui détruirait le Kernel. */
+@Composable
+internal fun KernelFinalWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MeeshyPalette.ErrorDark)
+            .verticalScroll(rememberScrollState())
+            .padding(MeeshySpacing.xxxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg, Alignment.CenterVertically),
+    ) {
+        Icon(MeeshyIcons.WarningFilled, contentDescription = null, tint = Color.White, modifier = Modifier.size(GATE_GLYPH))
+        Text(
+            text = stringResource(R.string.kernel_final_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.kernel_final_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color.White.copy(alpha = 0.9f),
+            textAlign = TextAlign.Center,
+        )
+        MeeshyButton(
+            title = stringResource(R.string.kernel_final_continue),
+            onClick = onContinue,
+            kind = MeeshyButtonKind.Glass,
+            width = MeeshyButtonWidth.Fill,
+        )
+        MeeshyButton(
+            title = stringResource(R.string.kernel_final_cancel),
+            onClick = onCancel,
+            kind = MeeshyButtonKind.Text,
+            width = MeeshyButtonWidth.Fill,
+            tint = Color.White,
+        )
+    }
+}
+
+/** N4 — la pause imposée : un compte à rebours, puis l'hôte relit l'état. */
+@Composable
+internal fun KernelLockout(untilEpochMs: Long, failures: Int, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
+    var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())) }
+    LaunchedEffect(untilEpochMs) {
+        while (left > 0) {
+            delay(TICK_MS)
+            left = KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())
+        }
+        onElapsed()
+    }
+    val until = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(untilEpochMs))
+    val untilLabel = stringResource(R.string.kernel_pause_until) + " " + until
+    GateColumn {
+        Icon(MeeshyIcons.Lock, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
+        GateTitle(stringResource(R.string.kernel_pause_title))
+        GateBody(stringResource(R.string.kernel_pause_body, failures))
+        Text(
+            text = KernelDuration.label(left),
+            style = MaterialTheme.typography.displaySmall,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            color = MeeshyTheme.tokens.textPrimary,
+            modifier = Modifier.semantics { contentDescription = untilLabel },
+        )
+        MeeshyButton(
+            title = stringResource(R.string.kernel_pause_notMe),
+            onClick = onDestroyRequest,
+            kind = MeeshyButtonKind.Danger,
+            width = MeeshyButtonWidth.Fill,
+        )
+    }
+}
+
+/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. */
+@Composable
+internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: () -> Unit) {
+    GateColumn {
+        Icon(MeeshyIcons.DeleteForever, contentDescription = null, tint = MeeshyPalette.Error, modifier = Modifier.size(GATE_GLYPH))
+        GateTitle(stringResource(R.string.kernel_destroyed_title))
+        if (atEpochMs != null) {
+            val at = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(atEpochMs))
+            GateBody(
+                if (byFailures) {
+                    stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
+                } else {
+                    stringResource(R.string.kernel_destroyed_request, at)
+                },
+            )
+        }
+        MeeshyButton(title = stringResource(R.string.kernel_destroyed_recreate), onClick = onRecreate, width = MeeshyButtonWidth.Fill)
+    }
+}
+
+/** N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. */
+@Composable
+internal fun KernelDestroyConfirm(
+    isWorking: Boolean,
+    problem: KernelProblem?,
+    onDestroy: suspend (String) -> Boolean,
+    onClose: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val expected = stringResource(R.string.kernel_destroy_word)
+    var word by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    GateColumn {
+        GateTitle(stringResource(R.string.kernel_destroy_title))
+        GateBody(stringResource(R.string.kernel_destroy_body))
+        MeeshyField(
+            label = stringResource(R.string.kernel_destroy_type, expected),
+            text = word,
+            onChange = { word = it.uppercase() },
+        )
+        MeeshyPasswordField(
+            value = password,
+            onValueChange = { password = it },
+            placeholder = stringResource(R.string.kernel_destroy_password),
+            role = MeeshyPasswordRole.Current,
+        )
+        if (failed) GateBody(problemLine(problem ?: KernelProblem.GENERIC), color = MeeshyPalette.Error)
+        MeeshyButton(
+            title = stringResource(R.string.kernel_destroy_confirm),
+            onClick = {
+                scope.launch {
+                    if (onDestroy(password)) onClose() else failed = true
+                }
+            },
+            kind = MeeshyButtonKind.Danger,
+            width = MeeshyButtonWidth.Fill,
+            isPending = isWorking,
+            disabledReason = if (word == expected && password.isNotEmpty()) null else stringResource(R.string.kernel_destroy_incomplete),
+        )
+        MeeshyButton(title = stringResource(R.string.kernel_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
+    }
+}
+
+/** Un message plein écran : le Kernel indisponible sur cet appareil, ou une lecture d'état ratée. */
+@Composable
+internal fun KernelMessage(message: String, onRetry: (() -> Unit)? = null) {
+    GateColumn {
+        Icon(MeeshyIcons.Lock, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(GATE_GLYPH))
+        GateBody(message)
+        if (onRetry != null) {
+            MeeshyButton(title = stringResource(R.string.kernel_retry), onClick = onRetry, kind = MeeshyButtonKind.Outline)
+        }
+    }
+}
+
+@Composable
+private fun GateColumn(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(MeeshySpacing.xxl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun GateTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MeeshyTheme.tokens.textPrimary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun GateBody(text: String, color: Color = MeeshyTheme.tokens.textSecondary) {
+    Text(text = text, style = MaterialTheme.typography.bodyLarge, color = color, textAlign = TextAlign.Center)
+}

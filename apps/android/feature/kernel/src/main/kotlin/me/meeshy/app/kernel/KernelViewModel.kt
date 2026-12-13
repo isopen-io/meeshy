@@ -1,0 +1,137 @@
+package me.meeshy.app.kernel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelServiceProviding
+import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.core.kernel.vault.KernelUnlockOutcome
+import me.meeshy.core.kernel.vault.KernelVault
+
+/** Ce que l'écran tient : le sondage du client natif, un build qui ne l'embarque pas, ou le coffre prêt. */
+sealed interface KernelHost {
+    data object Probing : KernelHost
+    data object Unavailable : KernelHost
+    data class Ready(val vault: KernelVault) : KernelHost
+}
+
+/**
+ * L'écran My Kernel (#23850) — miroir de `KernelSettingsSheet` + `KernelVaultModel` d'iOS : le coffre vit le temps
+ * de l'écran. Le QUITTER, c'est SORTIR : les clés s'effacent sur-le-champ et la session serveur est révoquée sur
+ * une portée qui survit à l'écran. L'APP en arrière-plan sort de même ; un `kernel:state` d'un autre appareil
+ * verrouille.
+ */
+@HiltViewModel
+class KernelViewModel @Inject constructor(
+    private val service: KernelServiceProviding,
+    private val clients: KernelClientProviding,
+    private val stateEvents: KernelStateEvents,
+    private val foreground: KernelForeground,
+    @KernelAppScope private val appScope: CoroutineScope,
+) : ViewModel() {
+
+    private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
+    val host: StateFlow<KernelHost> = mutableHost.asStateFlow()
+
+    private var stopObserving: (() -> Unit)? = null
+
+    init {
+        viewModelScope.launch { start() }
+    }
+
+    private suspend fun start() {
+        val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
+        val vault = KernelVault(service, client, appScope)
+        mutableHost.value = KernelHost.Ready(vault)
+        stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
+        viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
+        viewModelScope.launch { expireGrace(vault) }
+        vault.refresh()
+    }
+
+    /** Un dossier à code propre quitté reste lisible une minute ; passée, sa clé s'oublie sans fermer le coffre. */
+    private suspend fun expireGrace(vault: KernelVault) {
+        while (viewModelScope.isActive) {
+            val wait = vault.nextGraceDeadline()?.let { (it - System.currentTimeMillis()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
+            delay(wait ?: GRACE_TICK_MS)
+            vault.expireCategoryGrace()
+        }
+    }
+
+    private val vault: KernelVault? get() = (host.value as? KernelHost.Ready)?.vault
+
+    fun retry() {
+        viewModelScope.launch { vault?.refresh() }
+    }
+
+    suspend fun refresh() {
+        vault?.refresh()
+    }
+
+    suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
+
+    suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
+
+    suspend fun unlock(code: String, category: KernelCategory?, warmsRecents: Boolean): KernelUnlockOutcome? =
+        vault?.unlock(code, category, warmsRecents)
+
+    suspend fun decodeEverything() {
+        vault?.library?.decodeEverything()
+    }
+
+    suspend fun loadMore(category: KernelCategory) {
+        vault?.library?.loadEntries(category)
+    }
+
+    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.library?.content(entry, progress)
+
+    fun delete(entries: List<KernelEntry>): Job = viewModelScope.launch {
+        val library = vault?.library ?: return@launch
+        entries.forEach { library.delete(it) }
+    }
+
+    /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
+    fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =
+        vault?.library?.send(entries, decoded, deliver)
+
+    fun categoryEntered(category: KernelCategory) {
+        vault?.categoryEntered(category)
+    }
+
+    fun categoryLeft(category: KernelCategory) {
+        vault?.categoryLeft(category)
+    }
+
+    fun clearError() {
+        vault?.clearError()
+    }
+
+    /** « Sortir » : les clés s'effacent avant que l'écran ne parte. */
+    fun leave() {
+        vault?.leave()
+    }
+
+    override fun onCleared() {
+        stopObserving?.invoke()
+        stopObserving = null
+        vault?.leave()
+        super.onCleared()
+    }
+
+    private companion object {
+        const val GRACE_TICK_MS = 1_000L
+        const val GRACE_MIN_TICK_MS = 50L
+    }
+}

@@ -1,0 +1,122 @@
+package me.meeshy.app.kernel
+
+import android.graphics.BitmapFactory
+import java.text.NumberFormat
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.feature.kernel.R
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshySpacing
+
+private const val MAX_VIEWER_EDGE = 2_048
+
+/** Ce que la visionneuse montre : la lecture en cours, une image, un type sans aperçu, ou un échec. */
+private sealed interface Viewing {
+    data class Reading(val fraction: Double) : Viewing
+    class Picture(val image: ImageBitmap) : Viewing
+    data object NoPreview : Viewing
+    data object Failed : Viewing
+}
+
+/**
+ * La visionneuse du Kernel (N10), miroir resserré de `KernelViewerView` d'iOS : l'élément se lit et se déchiffre EN
+ * MÉMOIRE, sa progression s'affiche, puis une image se montre ; les autres types disent qu'ils n'ont pas d'aperçu
+ * (la lecture vidéo, audio et document suit, #23850). Le clair s'efface dès que la visionneuse se ferme.
+ */
+@Composable
+internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
+    val holder = remember(entry.id) { PlainHolder() }
+    DisposableEffect(entry.id) { onDispose { holder.wipe() } }
+    val viewing by produceState<Viewing>(Viewing.Reading(0.0), entry.id) {
+        value = try {
+            val plain = read(entry) { value = Viewing.Reading(it) }
+            holder.plain = plain
+            when {
+                plain == null -> Viewing.Failed
+                !entry.manifest.mimeType.startsWith("image/") -> Viewing.NoPreview
+                else -> withContext(Dispatchers.Default) { decode(plain) }?.let(Viewing::Picture) ?: Viewing.NoPreview
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Viewing.Failed
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        when (val shown = viewing) {
+            is Viewing.Reading -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                CircularProgressIndicator(progress = { shown.fraction.toFloat() }, color = Color.White)
+                Text(text = percent(shown.fraction), color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+            is Viewing.Picture -> Image(
+                bitmap = shown.image,
+                contentDescription = entry.manifest.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Viewing.NoPreview -> ViewerMessage(stringResource(R.string.kernel_viewer_noPreview), Modifier.align(Alignment.Center))
+            Viewing.Failed -> ViewerMessage(stringResource(R.string.kernel_viewer_error), Modifier.align(Alignment.Center))
+        }
+        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MeeshySpacing.sm)) {
+            Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ViewerMessage(text: String, modifier: Modifier) {
+    Text(text = text, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, modifier = modifier.padding(MeeshySpacing.xxl))
+}
+
+/** Le clair lu pour la visionneuse : il s'efface à la fermeture, jamais laissé au ramasse-miettes. */
+private class PlainHolder {
+    var plain: ByteArray? = null
+
+    fun wipe() {
+        plain?.fill(0)
+        plain = null
+    }
+}
+
+private fun decode(bytes: ByteArray): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_VIEWER_EDGE) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+}
+
+private fun percent(fraction: Double): String = NumberFormat.getPercentInstance().format(fraction.coerceIn(0.0, 1.0))

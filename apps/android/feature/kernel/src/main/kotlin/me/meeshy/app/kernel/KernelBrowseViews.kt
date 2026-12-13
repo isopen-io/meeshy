@@ -1,0 +1,250 @@
+package me.meeshy.app.kernel
+
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.screen.KernelDuration
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelSelection
+import me.meeshy.feature.kernel.R
+import me.meeshy.ui.component.kit.MeeshyStateBlock
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.theme.MeeshyTheme
+
+private val TILE_MIN = 96.dp
+private val TILE_CORNER = RoundedCornerShape(8.dp)
+private const val PLACEHOLDER_TILES = 12
+private const val THUMBNAIL_BUDGET_BYTES = 16 * 1024 * 1024
+private const val BYTES_PER_PIXEL = 4
+
+/**
+ * Les vignettes DÉCHIFFRÉES du Kernel, en mémoire seulement et bornées : elles vivent le temps d'une ouverture
+ * ([epoch]) et se jettent avec elle. Aucune n'est écrite sur le disque.
+ */
+internal class KernelThumbnails {
+    private val cache = object : LruCache<String, ImageBitmap>(THUMBNAIL_BUDGET_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * BYTES_PER_PIXEL
+    }
+
+    fun cached(id: String): ImageBitmap? = cache.get(id)
+
+    suspend fun load(entry: KernelEntry): ImageBitmap? {
+        cache.get(entry.id)?.let { return it }
+        val bytes = entry.manifest.thumbnail ?: return null
+        val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        bitmap?.let { cache.put(entry.id, it) }
+        return bitmap
+    }
+
+    fun clear() = cache.evictAll()
+}
+
+@Composable
+private fun rememberThumbnail(entry: KernelEntry, thumbnails: KernelThumbnails): ImageBitmap? {
+    val image by produceState(thumbnails.cached(entry.id), entry.id) { value = thumbnails.load(entry) }
+    return image
+}
+
+/** Photos et vidéos, en grille ; [onReachEnd] demande la page suivante quand la dernière tuile paraît. */
+@Composable
+internal fun KernelEntryGrid(
+    entries: List<KernelEntry>,
+    selection: KernelSelection,
+    thumbnails: KernelThumbnails,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+    onReachEnd: () -> Unit = {},
+) {
+    val state = rememberLazyGridState()
+    val reachEnd by rememberUpdatedState(onReachEnd)
+    val count by rememberUpdatedState(entries.size)
+    LaunchedEffect(state) {
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect { last -> if (last >= count - 1) reachEnd() }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(TILE_MIN),
+        state = state,
+        contentPadding = PaddingValues(MeeshySpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(entries, key = { it.id }) { entry ->
+            KernelTile(entry, entry.id in selection, selection.isActive, thumbnails, onTouch, onHold)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun KernelTile(
+    entry: KernelEntry,
+    selected: Boolean,
+    selecting: Boolean,
+    thumbnails: KernelThumbnails,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+) {
+    val image = rememberThumbnail(entry, thumbnails)
+    val duration = entry.manifest.durationMs?.takeIf { entry.row.category == KernelCategory.VIDEO }
+    val label = entry.manifest.name
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(TILE_CORNER)
+            .background(MeeshyTheme.tokens.surfaceFill)
+            .combinedClickable(onClick = { onTouch(entry) }, onLongClick = { onHold(entry) })
+            .semantics {
+                contentDescription = label
+                if (selecting) this.selected = selected
+            },
+    ) {
+        if (image != null) {
+            Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.align(Alignment.Center))
+        }
+        if (duration != null) {
+            Text(
+                text = KernelDuration.label(duration),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(MeeshySpacing.xs)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = MeeshySpacing.xs),
+            )
+        }
+        if (selecting) SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs))
+    }
+}
+
+/** Documents et musique, en liste : le nom seul, sans métadonnée de plus. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun KernelEntryList(
+    entries: List<KernelEntry>,
+    selection: KernelSelection,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(MeeshySpacing.md)) {
+        items(entries, key = { it.id }) { entry ->
+            val selected = entry.id in selection
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(onClick = { onTouch(entry) }, onLongClick = { onHold(entry) })
+                    .padding(vertical = MeeshySpacing.md)
+                    .semantics { if (selection.isActive) this.selected = selected },
+            ) {
+                Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
+                Text(
+                    text = entry.manifest.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MeeshyTheme.tokens.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selection.isActive) SelectionMark(selected)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
+    Icon(
+        if (selected) MeeshyIcons.CheckCircleFilled else MeeshyIcons.CheckCircle,
+        contentDescription = null,
+        tint = if (selected) MeeshyPalette.Indigo500 else Color.White,
+        modifier = modifier.size(22.dp).background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
+    )
+}
+
+/** Les tuiles qui attendent : jamais une roue sur une grille vide qui va se remplir. */
+@Composable
+internal fun KernelTilePlaceholders() {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(TILE_MIN),
+        contentPadding = PaddingValues(MeeshySpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+        userScrollEnabled = false,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(List(PLACEHOLDER_TILES) { it }) {
+            Box(Modifier.aspectRatio(1f).clip(TILE_CORNER).background(MeeshyTheme.tokens.surfaceFill))
+        }
+    }
+}
+
+@Composable
+internal fun KernelEmptyFolder() {
+    MeeshyStateBlock(kind = MeeshyStateBlockKind.Empty, title = stringResource(R.string.kernel_category_empty), modifier = Modifier.fillMaxSize())
+}
+
+internal fun categoryIcon(category: KernelCategory): ImageVector = when (category) {
+    KernelCategory.IMAGE -> MeeshyIcons.Photo
+    KernelCategory.VIDEO -> MeeshyIcons.Video
+    KernelCategory.DOCUMENT -> MeeshyIcons.Document
+    KernelCategory.AUDIO -> MeeshyIcons.MusicNote
+}
