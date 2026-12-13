@@ -109,10 +109,21 @@ cliquet des lecteurs existe.
   remplacer ⇒ 1 · `capabilities` hors liste ⇒ 1 au témoin et 1 au cliquet ·
   `x-forwarded-for` hors liste ⇒ 1 · clé lue non déclarée ⇒ 1 · lecteur neuf dans
   un fichier non inventorié ⇒ 1 · portée du balayage cassée ⇒ 2.
-- `AuthHandler.ts` : **1 005 lignes** (999 avant le lot). Au-dessus du seuil de
-  1 000 au-delà duquel un découpage se justifie — sous le plafond dur de 1 200.
-  La prose du lot vit dans `handshake-credentials.ts`, le site d'appel n'ayant
-  reçu que quatre lignes. **Suivi ouvert : #23763.**
+- `AuthHandler.ts` : **1 005 lignes** (999 avant le lot) — et **ce paragraphe
+  était FAUX quand il a été écrit.** Il raisonnait depuis la directive du
+  `CLAUDE.md` (« sous le plafond dur de 1 200 ») sans voir que
+  `src/__tests__/gateway-file-size-budget.test.ts` (#4426) pose `MAX_LINES = 1000`
+  et refuse tout fichier hors de la dette héritée au-dessus du seuil. **La CI de
+  `dev` est passée au ROUGE sur la fusion de ce lot** (`f16f2f645`, tranche
+  gateway 3/3, règles 1 et 3).
+
+  Corrigé le même jour par EXTRACTION — pas par un regel, l'inventaire de la
+  dette portant écrit qu'il « ne se regèle PAS à la hausse » : l'étiquette de
+  session d'un socket est partie dans `attachSocketSessionId.ts`, et le fichier
+  est revenu à **960 lignes**. Le découpage complet reste **#23763**.
+
+  La leçon est écrite, et c'est une RÉCIDIVE de la veille :
+  `tasks/lessons/une-directive-dit-l-intention-un-cliquet-dit-la-regle.md`.
 
 ## Ce qui reste, nommé
 
