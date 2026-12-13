@@ -3,6 +3,8 @@ package me.meeshy.app.chat
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ParticipantPermissions
 import me.meeshy.sdk.model.guest.GuestAttachmentKind
+import me.meeshy.ui.component.composer.AttachmentTileKind
+import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import org.junit.Test
 
 class GuestComposerStateTest {

@@ -49,15 +49,15 @@ internal fun StorySelectionSheet(
             )
         }
         StoryComposerSheet.PLACE_REPOINT -> StoryReferenceSheet(open, state, viewModel, onDone)
-        StoryComposerSheet.STICKERS, StoryComposerSheet.SOUND, StoryComposerSheet.AUDIENCE, StoryComposerSheet.MENTION,
-        StoryComposerSheet.HASHTAGS, StoryComposerSheet.PLACE, StoryComposerSheet.BACKGROUND_SOURCE,
+        StoryComposerSheet.ADD, StoryComposerSheet.STICKERS, StoryComposerSheet.SOUND, StoryComposerSheet.AUDIENCE,
+        StoryComposerSheet.MENTION, StoryComposerSheet.HASHTAGS, StoryComposerSheet.PLACE, StoryComposerSheet.BACKGROUND_SOURCE,
         StoryComposerSheet.BACKGROUND_DESCRIPTION -> Unit
     }
 }
 
 /**
  * Une feuille de sélection est servie tant que son élément l'est : retiré ou désélectionné, elle se referme. Les portes du
- * rail et du socle (stickers, son, audience, références) ne servent aucun élément : elles le sont toujours (#13910).
+ * rail et du socle (ajout, stickers, son, audience, références) ne servent aucun élément : elles le sont toujours (#13910).
  */
 internal fun StoryComposerUiState.serves(sheet: StoryComposerSheet): Boolean = when (sheet) {
     StoryComposerSheet.STICKER_SWAP -> selectedSticker != null
@@ -65,8 +65,8 @@ internal fun StoryComposerUiState.serves(sheet: StoryComposerSheet): Boolean = w
     StoryComposerSheet.PLACE_REPOINT -> selectedPlace != null
     StoryComposerSheet.BACKGROUND_SOURCE -> selectionSubject == ComposerSelectionSubject.BACKGROUND
     StoryComposerSheet.BACKGROUND_DESCRIPTION -> describedMediaFile != null
-    StoryComposerSheet.STICKERS, StoryComposerSheet.SOUND, StoryComposerSheet.AUDIENCE, StoryComposerSheet.MENTION,
-    StoryComposerSheet.HASHTAGS, StoryComposerSheet.PLACE -> true
+    StoryComposerSheet.ADD, StoryComposerSheet.STICKERS, StoryComposerSheet.SOUND, StoryComposerSheet.AUDIENCE,
+    StoryComposerSheet.MENTION, StoryComposerSheet.HASHTAGS, StoryComposerSheet.PLACE -> true
 }
 
 /**
@@ -103,7 +103,7 @@ private fun ObjectTimeSheet(state: StoryComposerUiState, viewModel: StoryCompose
 
 /** Le corps d'une feuille de sélection : son titre et sa croix, puis ce qu'elle règle. */
 @Composable
-private fun SelectionSheetColumn(title: String, onDone: () -> Unit, content: @Composable () -> Unit) {
+internal fun SelectionSheetColumn(title: String, onDone: () -> Unit, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),

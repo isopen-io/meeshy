@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">Todos exceto</string>
     <string name="audience_picker_only_title">Apenas estas pessoas</string>
     <string name="audience_picker_search">Buscar…</string>
+    <string name="composer_add_panel_scene_title">Adicionar à cena</string>
     <string name="composer_audience_apply">Aplicar</string>
     <string name="composer_audience_hashtag_remove">Remover esta hashtag</string>
     <string name="composer_audience_hashtags">HASHTAGS</string>

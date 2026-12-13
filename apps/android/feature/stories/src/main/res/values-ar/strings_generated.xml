@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">الجميع باستثناء</string>
     <string name="audience_picker_only_title">هؤلاء الأشخاص فقط</string>
     <string name="audience_picker_search">بحث…</string>
+    <string name="composer_add_panel_scene_title">إضافة إلى المشهد</string>
     <string name="composer_audience_apply">تطبيق</string>
     <string name="composer_audience_hashtag_remove">إزالة هذا الوسم</string>
     <string name="composer_audience_hashtags">الوسوم</string>

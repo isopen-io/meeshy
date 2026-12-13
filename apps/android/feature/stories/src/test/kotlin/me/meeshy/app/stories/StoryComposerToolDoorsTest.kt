@@ -178,6 +178,10 @@ class StoryComposerToolDoorsTest {
     }
 
     @Test
+    fun `Media opens the input bar's add drawer on a fresh scene (#23034)`() =
+        assertToolOpens(viewModel().also { it.onEnterComposer() }, "Add media", StoryComposerSheet.ADD)
+
+    @Test
     fun `Sound opens the sound shelf on a fresh scene`() =
         assertToolOpens(viewModel().also { it.onEnterComposer() }, "Add sound", StoryComposerSheet.SOUND)
 

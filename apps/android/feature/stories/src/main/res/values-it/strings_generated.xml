@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">Tutti tranne</string>
     <string name="audience_picker_only_title">Solo queste persone</string>
     <string name="audience_picker_search">Cerca…</string>
+    <string name="composer_add_panel_scene_title">Aggiungi alla scena</string>
     <string name="composer_audience_apply">Applica</string>
     <string name="composer_audience_hashtag_remove">Rimuovi questo hashtag</string>
     <string name="composer_audience_hashtags">HASHTAG</string>

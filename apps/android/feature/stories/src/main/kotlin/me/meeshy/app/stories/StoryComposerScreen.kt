@@ -170,7 +170,13 @@ fun StoryComposerScreen(
         onMorePanel = { morePanel = it },
         formatChevron = formatChevron,
         sheet = StorySheetSlot(open = sheet, onDismiss = { sheet = null }, onOpen = { sheet = it }) { open ->
-            StoryComposerSheetContent(open, state, viewModel, onDone = { sheet = null })
+            val add = StoryAddDoors(
+                library = pickers.library,
+                files = pickers.files,
+                camera = capture.takeIf { it.offer != null && !it.armed }?.let { scene -> { scene.arm() } },
+                stickers = { sheet = StoryComposerSheet.STICKERS },
+            )
+            StoryComposerSheetContent(open, state, viewModel, add, onDone = { sheet = null })
         },
         capture = capture,
     )
@@ -184,24 +190,29 @@ private fun StoryComposerSheetContent(
     open: StoryComposerSheet,
     state: StoryComposerUiState,
     viewModel: StoryComposerViewModel,
+    add: StoryAddDoors,
     onDone: () -> Unit,
 ) {
     if (open.isDarkOnScene) {
-        MeeshyTheme(darkTheme = true) { StoryComposerSheetBody(open, state, viewModel, onDone) }
+        MeeshyTheme(darkTheme = true) { StoryComposerSheetBody(open, state, viewModel, add, onDone) }
     } else {
-        StoryComposerSheetBody(open, state, viewModel, onDone)
+        StoryComposerSheetBody(open, state, viewModel, add, onDone)
     }
 }
 
-/** Les stickers, le son, l'audience (#13838), et ce que la publication nomme (#13846). */
+/** Le tiroir d'ajout (#23034), les stickers, le son, l'audience (#13838), et ce que la publication nomme (#13846). */
 @Composable
 private fun StoryComposerSheetBody(
     open: StoryComposerSheet,
     state: StoryComposerUiState,
     viewModel: StoryComposerViewModel,
+    add: StoryAddDoors,
     onDone: () -> Unit,
 ) {
     when (open) {
+        StoryComposerSheet.ADD -> ComposerAnchoredSheet(fill = open.fillsHeight) {
+            StoryAddDrawer(state = state, doors = add, onDone = onDone)
+        }
         StoryComposerSheet.STICKERS -> ComposerAnchoredSheet(fill = open.fillsHeight) {
             StoryStickerSheetPanel(viewModel = viewModel, onDismiss = onDone)
         }

@@ -5,10 +5,6 @@
       "resDir": "feature/chat/src/main/res",
       "entries": [
         {
-          "androidName": "poll_tile",
-          "status": "android-only"
-        },
-        {
           "androidName": "poll_compose_title",
           "status": "android-only"
         },
