@@ -53,6 +53,16 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | Les alertes d'échec des communautés montrent leur message et OK, sans titre « Erreur » (iOS) | voir réveil du 2026-12-12 23:37 | #23483 | voir réveil du 2026-12-12 23:37 |
 | 2026-12-13 | Les compteurs du détail d'une communauté s'écrivent dans les chiffres de la langue (iOS) | voir réveil du 2026-12-13 01:37 | #21899 | voir réveil du 2026-12-13 01:37 |
 | 2026-12-13 | Une image de communauté, de groupe ou de profil téléversée pour un compte n'est jamais posée par un autre (web) | voir réveil du 2026-12-13 11:37 | #19492 | voir réveil du 2026-12-13 11:37 |
+| 2026-12-13 | L'onglet Conversations d'une communauté dit le chargement et l'échec de sa première page, jamais « aucune conversation » (iOS) | voir réveil du 2026-12-13 19:37 | #21900 | voir réveil du 2026-12-13 19:37 |
+
+## 2026-12-13 — réveil 19:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23780 fusionnée à 18:10 UTC). Le seul rouge de ses CI (`iOS SDK` 49142095751, tranche 3) est `test_reference_concurrentPastesOfOneSource_resolveAndUploadOnce`, des stickers, étranger aux communautés (corrigé sur `dev` par `3ca920540`). `lot-libre.mjs 21900` : LIBRE.
+- Lot : #21900, iOS seul. La prémisse de l'issue (la tuile admin « Conversation » attend la liste) n'est plus vraie sur `dev` : la tuile suit `isAdmin`, lu avec la fiche. Le défaut réel était dans l'onglet : pendant la première page il ne montrait RIEN, et si elle échouait il disait « Aucune conversation pour l'instant » (avec « Créer » pour l'admin), la fiche étant lue.
+- `CommunityConversationsPhase` (MeeshyUI, pure) départage chargement / échec / vide / liste. Le ViewModel sépare l'échec de la première page de celui de la fiche (`conversationsFirstPageFailed`) ; une liste déjà lue reste affichée pendant et après une relecture échouée (rien ne s'efface hors ligne) ; « Réessayer » relit la seule première page (`retryConversations`). Deux libellés, sept langues (`community.channels.loading`, `community.channels.failed` — hors du préfixe `community.detail.`, que la mesure de verbosité compte comme explication).
+- Témoins : `CommunityConversationsPhaseTests` (MeeshyUITests, 5), `CommunityDetailConversationsPagingTests` (+4). Premier commit poussé rouge. iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml`. Gardes de texte : house rules 42/42, cohésion, inscription des tests, localisation, couleur d'accent, entrées mortes du catalogue Swift (323), verbosité native conformes.
+- Reste : le détail n'a toujours pas de cache de ses conversations (cache d'abord) ; #18290 garde ses points de mouvement.
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703).
 
 ## 2026-12-13 — réveil 11:37 UTC
 
