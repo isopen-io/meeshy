@@ -37,6 +37,13 @@ describe('la vue des Instants, rangée par donnée (#23220)', () => {
     expect(stickerInstantTabOf('reference')).toBe('texte');
   });
 
+  it('la tension a son champ, saisi par l’auteur, dans l’onglet des niveaux, datée en petit (#23816)', () => {
+    expect(STICKER_INSTANT_FIELDS).toContain('tension');
+    expect(stickerInstantFieldOf('tension')).toBe('tension');
+    expect(stickerInstantTabOf('tension')).toBe('niveau');
+    expect(stickerInstantCompanionOf('tension')).toBe('date');
+  });
+
   it('la plaque écrit en petit le compagnon de sa donnée ; un message n’en a pas', () => {
     expect(stickerInstantCompanionOf('heure')).toBe('date');
     expect(stickerInstantCompanionOf('meteo')).toBe('temperature');

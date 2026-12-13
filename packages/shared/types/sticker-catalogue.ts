@@ -81,6 +81,8 @@ export const STICKER_INSTANT_DATA = [
   'texte',
   'pas',
   'reference',
+  /** La tension artérielle : saisie par l'auteur (#23816), lue dans Santé plus tard (#23846). */
+  'tension',
 ] as const;
 export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
 
