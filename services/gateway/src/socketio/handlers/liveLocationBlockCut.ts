@@ -1,3 +1,75 @@
+/**
+ * ─── LE BLOCAGE : un FILTRE D'ANNONCE, et rien d'autre (#16745) ────────────
+ *
+ * Deux signaux du MÊME salon filtrent déjà le blocage bidirectionnel, et le
+ * disent : la frappe (`StatusHandler._typingAudienceVerdict` — « typing is
+ * a more sensitive, moment-to-moment signal than presence ») et le regard
+ * (`ConversationViewingHandler` — « exclut les pairs bloqués dans les deux
+ * sens »). Ce handler n'avait AUCUNE occurrence de `block` : ses quatre
+ * diffusions partaient au salon entier, et `replayLiveLocationsTo` rejouait
+ * spontanément la dernière position connue à tout socket qui entre.
+ *
+ * Un blocage ne retire personne d'une conversation — `routes/directory/blocks.ts`
+ * pousse l'id dans `User.blockedUserIds` et coupe NOMMÉMENT les canaux temps
+ * réel (`cancelAutoAcquaintanceOnBlock`, `stopBringsAfterUserBlock`,
+ * `cutTalkiesOnBlock`, `refreshNowPlayingAfter`). La position en direct n'était
+ * pas dans cette énumération, et c'est le plus révélateur des cinq.
+ *
+ * `LiveLocationSession.blockRelated` est un **FILTRE D'ANNONCE**. Il ne sert
+ * qu'aux deux événements qui RÉVÈLENT une coordonnée — `started` et `updated` —
+ * et il n'est JAMAIS utilisé autrement :
+ *
+ *   - comme liste d'EXCLUSION, jamais comme liste de DESTINATAIRES. La loi
+ *     partagée `getBlockRelatedUserIds` rend l'ensemble bidirectionnel ENTIER du
+ *     partageur, **à l'échelle du dépôt et sans notion de conversation** — son
+ *     doc-comment le dit : « an id in this set that owns no socket contributes
+ *     nothing to AN EXCLUSION LIST ». L'INVERSER en destinations adresserait des
+ *     gens qui ne sont pas dans le fil, et leur apprendrait l'existence d'un
+ *     identifiant de conversation et d'un partage. Une première version de ce
+ *     lot le faisait, pour retirer l'épingle d'un pair bloqué en cours de route ;
+ *     c'était une porte NEUVE, pire que le défaut fermé ;
+ *   - et **les RÉTRACTATIONS ne sont pas filtrées du tout.**
+ *
+ * ─── Pourquoi une rétractation ne se filtre pas ─────────────────────────────
+ *
+ * `location:live-stopped` ne porte aucune position : `{conversationId, userId,
+ * stoppedAt}`. Le filtrer coûterait beaucoup plus qu'il ne protège, et le
+ * raisonnement se tient en deux lignes.
+ *
+ * Qui porte l'épingle ? Ceux à qui un `started` est parvenu. Cet ensemble n'est
+ * PAS le complément de `blockRelated` : il dépend de l'instant de chaque
+ * annonce, d'un redémarrage de partage sur un second appareil, d'une
+ * reconnexion, d'un rafraîchissement arrivé entre-temps. Le serveur ne peut pas
+ * le connaître sans tenir une algèbre d'intersections à travers toutes les
+ * annonces de la session — et la moindre erreur, dans ce sens-là, LAISSE une
+ * position RÉELLE plantée sur la carte d'un pair bloqué jusqu'au terme, c'est-à-
+ * dire jusqu'à huit heures, sans aucun chemin de retrait.
+ *
+ * Le filtre inverse, lui, concède UN événement sans position à un
+ * CO-PARTICIPANT, qui apprend qu'un partage a eu lieu dans un fil qu'il partage
+ * déjà. Entre les deux, le choix n'est pas serré :
+ *
+ * | posture du retrait | ce qu'elle coûte |
+ * |---|---|
+ * | filtré | une épingle sur une position réelle, jusqu'à 8 h, chez un bloqué |
+ * | **non filtré** | un événement sans position, une fois par partage, à un membre du fil |
+ *
+ * Conséquence directe, et c'est la propriété qui rend le tout robuste : **aucun
+ * invariant d'état ne porte le retrait.** Il n'y a rien à tenir à jour, rien à
+ * rejouer si une émission se perd, rien à recalculer au redémarrage d'un
+ * partage, et rien à décider entre union et intersection quand un compte a deux
+ * appareils. Les quatre chemins de retrait du cycle de vie (arrêt explicite,
+ * terme, socket mort, clôture ou sortie du fil) diffusent au salon.
+ *
+ * Même principe au regard, #16752 : là-bas `SocketViewing.blockRelated` filtre
+ * `viewing:start`, l'instantané et `viewing:activity`, et les deux rétractations
+ * partent sans exclusion.
+ *
+ *
+ * **Déménagée de `LocationHandler` par #23711**, avec les deux LECTURES qui
+ * alimentent ce filtre : la doctrine du blocage vit désormais avec la classe
+ * qui la porte, et les renvois du handler nomment ce fichier plutôt qu'« en-tête ».
+ */
 import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';

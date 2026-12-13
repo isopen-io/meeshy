@@ -74,95 +74,23 @@
  * l'épingle, et il tombe en silence — un `return` sans callback ni erreur. La
  * position réelle du sortant restait affichée au groupe qui vient de l'exclure,
  * figée sur sa dernière valeur (les `live-update` d'après butent sur la même
- * garde), jusqu'à huit heures. Son appareil, lui, garde son GPS allumé pour un
- * partage que le serveur jette — **et aucune rétractation n'y change rien**
- * (#23727, voir plus bas).
+ * garde), jusqu'à huit heures. Son appareil, lui, garde son GPS allumé, et
+ * aucune rétractation n'y change rien (#23727).
  *
  * `endSessionsForDepartedMember` n'invente pas davantage : même avance du terme,
  * mais sur UNE entrée — le fil vit, et les partages des membres restants avec
  * lui. Elle est appelée par `socketio/endConversationMembership.ts`, le point de
  * convergence des quatre chemins de sortie, AVANT que les sockets du partant ne
- * quittent la room, parce que la diffusion vise cette room.
- *
- * **CETTE NOTE AFFIRMAIT QUE LA ROOM PORTE « LE SEUL SIGNAL CAPABLE DE COUPER
- * SON GPS ». C'est FAUX, et mesuré sur les deux clients** (#23727) : Android
- * route bien `location:live-stopped`, mais son unique consommateur n'alimente
- * que la carte des épingles et ne touche jamais
- * `LiveLocationSharingController`, qui ne s'arrête que sur un `stop()` manuel
- * ou sur SA PROPRE échéance ; iOS ne fait que retirer l'entrée de
- * `activeLiveLocations`. Ce que la diffusion retire est l'épingle CHEZ LES
- * PAIRS — déjà la raison d'être de cette fin de vie, et c'est assez.
- *
- * > Une note qui attribue à un mécanisme un effet qu'il n'a pas se PROPAGE :
- * > #23711 l'a reprise et amplifiée au lieu de la confronter, dans sa décision
- * > comme dans son corps de PR. Le coût n'est pas la phrase, c'est le lot
- * > suivant qui croira la dimension produit livrée.
+ * quittent la room, parce que la diffusion vise cette room (et non pour couper
+ * un GPS : voir son doc-comment, et #23727).
  *
  * ─── LE BLOCAGE : un FILTRE D'ANNONCE, et rien d'autre (#16745) ────────────
  *
- * Deux signaux du MÊME salon filtrent déjà le blocage bidirectionnel, et le
- * disent : la frappe (`StatusHandler._typingAudienceVerdict` — « typing is
- * a more sensitive, moment-to-moment signal than presence ») et le regard
- * (`ConversationViewingHandler` — « exclut les pairs bloqués dans les deux
- * sens »). Ce handler n'avait AUCUNE occurrence de `block` : ses quatre
- * diffusions partaient au salon entier, et `replayLiveLocationsTo` rejouait
- * spontanément la dernière position connue à tout socket qui entre.
- *
- * Un blocage ne retire personne d'une conversation — `routes/directory/blocks.ts`
- * pousse l'id dans `User.blockedUserIds` et coupe NOMMÉMENT les canaux temps
- * réel (`cancelAutoAcquaintanceOnBlock`, `stopBringsAfterUserBlock`,
- * `cutTalkiesOnBlock`, `refreshNowPlayingAfter`). La position en direct n'était
- * pas dans cette énumération, et c'est le plus révélateur des cinq.
- *
- * `LiveLocationSession.blockRelated` est un **FILTRE D'ANNONCE**. Il ne sert
- * qu'aux deux événements qui RÉVÈLENT une coordonnée — `started` et `updated` —
- * et il n'est JAMAIS utilisé autrement :
- *
- *   - comme liste d'EXCLUSION, jamais comme liste de DESTINATAIRES. La loi
- *     partagée `getBlockRelatedUserIds` rend l'ensemble bidirectionnel ENTIER du
- *     partageur, **à l'échelle du dépôt et sans notion de conversation** — son
- *     doc-comment le dit : « an id in this set that owns no socket contributes
- *     nothing to AN EXCLUSION LIST ». L'INVERSER en destinations adresserait des
- *     gens qui ne sont pas dans le fil, et leur apprendrait l'existence d'un
- *     identifiant de conversation et d'un partage. Une première version de ce
- *     lot le faisait, pour retirer l'épingle d'un pair bloqué en cours de route ;
- *     c'était une porte NEUVE, pire que le défaut fermé ;
- *   - et **les RÉTRACTATIONS ne sont pas filtrées du tout.**
- *
- * ─── Pourquoi une rétractation ne se filtre pas ─────────────────────────────
- *
- * `location:live-stopped` ne porte aucune position : `{conversationId, userId,
- * stoppedAt}`. Le filtrer coûterait beaucoup plus qu'il ne protège, et le
- * raisonnement se tient en deux lignes.
- *
- * Qui porte l'épingle ? Ceux à qui un `started` est parvenu. Cet ensemble n'est
- * PAS le complément de `blockRelated` : il dépend de l'instant de chaque
- * annonce, d'un redémarrage de partage sur un second appareil, d'une
- * reconnexion, d'un rafraîchissement arrivé entre-temps. Le serveur ne peut pas
- * le connaître sans tenir une algèbre d'intersections à travers toutes les
- * annonces de la session — et la moindre erreur, dans ce sens-là, LAISSE une
- * position RÉELLE plantée sur la carte d'un pair bloqué jusqu'au terme, c'est-à-
- * dire jusqu'à huit heures, sans aucun chemin de retrait.
- *
- * Le filtre inverse, lui, concède UN événement sans position à un
- * CO-PARTICIPANT, qui apprend qu'un partage a eu lieu dans un fil qu'il partage
- * déjà. Entre les deux, le choix n'est pas serré :
- *
- * | posture du retrait | ce qu'elle coûte |
- * |---|---|
- * | filtré | une épingle sur une position réelle, jusqu'à 8 h, chez un bloqué |
- * | **non filtré** | un événement sans position, une fois par partage, à un membre du fil |
- *
- * Conséquence directe, et c'est la propriété qui rend le tout robuste : **aucun
- * invariant d'état ne porte le retrait.** Il n'y a rien à tenir à jour, rien à
- * rejouer si une émission se perd, rien à recalculer au redémarrage d'un
- * partage, et rien à décider entre union et intersection quand un compte a deux
- * appareils. Les quatre chemins de retrait du cycle de vie (arrêt explicite,
- * terme, socket mort, clôture ou sortie du fil) diffusent au salon.
- *
- * Même principe au regard, #16752 : là-bas `SocketViewing.blockRelated` filtre
- * `viewing:start`, l'instantané et `viewing:activity`, et les deux rétractations
- * partent sans exclusion.
+ * `LiveLocationSession.blockRelated` ne gouverne que `started` et `updated` —
+ * les deux événements qui RÉVÈLENT une coordonnée — et seulement comme liste
+ * d'EXCLUSION ; **les RÉTRACTATIONS ne sont pas filtrées du tout.** La
+ * doctrine entière, et pourquoi une rétractation ne se filtre pas, vit avec la
+ * classe qui porte le blocage : **en-tête de `liveLocationBlockCut.ts`**.
  *
  * ─── CE QUE CET INVARIANT COUVRE, DEPUIS #21081 ─────────────────────────────
  *
@@ -290,7 +218,8 @@ interface LiveLocationSession {
    *
    * Il ne gouverne que `started` et `updated`, les deux événements qui révèlent
    * une coordonnée, et seulement comme liste d'EXCLUSION. Les rétractations ne
-   * le lisent pas (cf. l'en-tête : une rétractation ne se filtre pas).
+   * le lisent pas (cf. `liveLocationBlockCut.ts` : une rétractation ne se
+   * filtre pas).
    */
   readonly blockRelated: ReadonlySet<string>;
   /** L'instant de la dernière TENTATIVE de lecture — échouée comprise. */
@@ -641,7 +570,7 @@ export class LocationHandler {
 
       // Aux autres participants uniquement (cf. handleLiveLocationStart), et
       // SANS exclusion de blocage : une rétractation ne se filtre pas (#16745,
-      // cf. l'en-tête). Ce verbe n'exige d'ailleurs pas qu'un partage ait jamais
+      // cf. `liveLocationBlockCut.ts`). Ce verbe n'exige d'ailleurs pas qu'un partage ait jamais
       // existé — ses quatre gardes sont Zod, le contexte, le débit et
       // l'appartenance — si bien qu'une exclusion tirée d'une session absente
       // n'aurait rien dit de vrai sur qui porte une épingle.
@@ -752,15 +681,19 @@ export class LocationHandler {
    * de sortie passent à `ROOMS.user()`. Les trois se lisent donc sans conversion.
    *
    * Appelée par `endConversationMembership` — le point de convergence des quatre
-   * chemins — AVANT que les sockets du sortant ne quittent la room : la
-   * diffusion vise `ROOMS.conversation(...)`, et c'est le seul point d'accroche
-   * par lequel son propre appareil apprend qu'il doit couper le GPS.
+   * chemins — AVANT que les sockets du sortant ne quittent la room, parce que la
+   * diffusion vise `ROOMS.conversation(...)`.
+   *
+   * **Cette note disait « et c'est le seul point d'accroche par lequel son
+   * propre appareil apprend qu'il doit couper le GPS » : FAUX, mesuré sur les
+   * deux clients (#23727).** Aucun ne s'arrête sur une rétractation ; elle
+   * retire l'épingle CHEZ LES PAIRS, et c'est assez.
    */
   endSessionsForDepartedMember(conversationId: string, userId: string): void {
     this._expireMemberLocally(conversationId, userId);
-    // Même mesure que la clôture, obtenue par le chemin inverse (#23711) : sans
-    // l'ordre, le partage d'un membre hébergé par un autre nœud reste affiché
-    // au groupe qui vient de l'exclure, et son appareil garde le GPS allumé.
+    // Même mesure que la clôture, par le chemin inverse (#23711) : sans l'ordre,
+    // le partage d'un membre hébergé par un autre nœud reste affiché au groupe
+    // qui vient de l'exclure. (Son GPS continue dans les deux cas — #23727.)
     this._relayStopOrder({ kind: 'expire-member', conversationId, userId });
   }
 
@@ -925,7 +858,7 @@ export class LocationHandler {
       stoppedAt: this.now(),
     };
     // AUCUNE exclusion : une rétractation ne se filtre pas (#16745, cf.
-    // l'en-tête). C'est aussi ce qui rend cette unité tenable là où elle est
+    // `liveLocationBlockCut.ts`). C'est aussi ce qui rend cette unité tenable là où elle est
     // appelée — `handleSocketDisconnecting` est synchrone À DESSEIN (dernière
     // fenêtre où le socket est dans ses rooms), et une seule `await` suffirait
     // à laisser la diffusion partir après la sortie des rooms.
