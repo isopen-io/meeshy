@@ -26,6 +26,10 @@ const makeTarget = () => {
     closeSilently: (...args) => calls.push({ effect: 'closeSilently', args }),
     expireMember: (...args) => calls.push({ effect: 'expireMember', args }),
     expireConversation: (...args) => calls.push({ effect: 'expireConversation', args }),
+    // #23722 — la QUATRIÈME forme. Elle s'enregistre comme les trois autres :
+    // ce double OBSERVE, il ne décide de rien, donc l'élargir ne retire à cette
+    // suite aucune des propriétés qu'elle mesure (#22029).
+    cutPairLocally: (...args) => calls.push({ effect: 'cutPairLocally', args }),
   };
   return { target, calls };
 };
@@ -84,6 +88,8 @@ describe('#23711 — un ordre n’engendre pas un ordre', () => {
         relayLiveLocationStop(interServer, { kind: 'stopped', conversationId, userId }, () => undefined),
       expireMember: () => undefined,
       expireConversation: () => undefined,
+      // #23722 — inerte ici : ces témoins éprouvent le VERROU par `closeSilently`.
+      cutPairLocally: () => undefined,
     };
 
     applyLiveLocationStopOrder(target, { kind: 'stopped', conversationId: 'c', userId: 'u' });
@@ -109,6 +115,8 @@ describe('#23711 — un ordre n’engendre pas un ordre', () => {
       closeSilently: () => { throw new Error('registre indisponible'); },
       expireMember: () => undefined,
       expireConversation: () => undefined,
+      // #23722 — inerte ici : ces témoins éprouvent le VERROU par `closeSilently`.
+      cutPairLocally: () => undefined,
     };
 
     expect(() => applyLiveLocationStopOrder(qui_jette, { kind: 'stopped', conversationId: 'c', userId: 'u' })).toThrow('registre indisponible');
