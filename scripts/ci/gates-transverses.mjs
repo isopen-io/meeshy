@@ -248,6 +248,31 @@ const autoTest = () => {
   }
 };
 
+/**
+ * LES BINAIRES QUE LA CI INSTALLE ET QU'UN CONTENEUR DE SESSION N'A PAS.
+ *
+ * Sept suites de la passerelle rougissent sans eux, et **sept de ce balayage en
+ * dépendent** (la famille `ExifStrip`, `avif-variants`, `stickerAssetGate`) :
+ * un verdict rendu ici sans le dire serait ROUGE EN PERMANENCE hors CI, et un
+ * verdict toujours rouge n'apprend pas à regarder — il apprend à ignorer. C'est
+ * le symétrique exact du reproche que le dépôt fait à une suite SAUTÉE : « une
+ * suite sautée est verte, donc son silence ne prouve rien » (#21126).
+ *
+ * La dépendance n'est PAS dérivable du contenu, et c'est mesuré : sur les trois
+ * suites qui tombent, UNE SEULE nomme son binaire — les deux autres l'atteignent
+ * par le module de production qu'elles exercent. D'où une SONDE, qui est le
+ * discriminant que le `CLAUDE.md` racine prescrit déjà.
+ *
+ * Ce que la sonde ne fait PAS, et c'est sa limite écrite : elle ne décide pas
+ * QUELLES suites sont tombées pour cette raison. Elle dit que l'environnement
+ * est incomplet, donc que le verdict ne peut pas être complet — code 3, le même
+ * que « aucun verdict » de `dev-verte.mjs`.
+ */
+const BINAIRES = ['heif-convert', 'avifenc', 'jpegtran', 'ffmpeg', 'redis-server'];
+
+const binairesAbsents = () =>
+  BINAIRES.filter((b) => spawnSync('command', ['-v', b], { shell: true, encoding: 'utf8' }).status !== 0);
+
 const jouer = (zone) => {
   const gates = gatesTransverses(zone);
   if (gates.length === 0) {
@@ -264,7 +289,21 @@ const jouer = (zone) => {
     console.error(`${zone} : jest n'a pas pu être lancé — ${r.error.message}`);
     return 2;
   }
-  return r.status === 0 ? 0 : 1;
+
+  const absents = binairesAbsents();
+  if (absents.length === 0) return r.status === 0 ? 0 : 1;
+
+  if (r.status === 0) {
+    console.log(`(binaires absents : ${absents.join(', ')} — aucun rouge, donc sans conséquence ici.)`);
+    return 0;
+  }
+  console.error(
+    `\n${zone} : VERDICT PARTIEL — ${absents.join(', ')} manque(nt) à cet environnement.\n` +
+      `La CI les installe ; sept suites de ce balayage en dépendent (famille ExifStrip, avif-variants,\n` +
+      `stickerAssetGate). Comparer les rouges ci-dessus à la famille documentée par le CLAUDE.md racine\n` +
+      `(§ « UN ARTEFACT PÉRIMÉ… », tableau des binaires) : ce qui n'y figure PAS est à vous.`
+  );
+  return 3;
 };
 
 const [commande, argument] = process.argv.slice(2);

@@ -504,7 +504,7 @@ COMMANDE, jamais par une liste** (#23775) :
 
 ```bash
 node scripts/ci/gates-transverses.mjs --liste gateway   # les chemins, un par ligne
-node scripts/ci/gates-transverses.mjs gateway           # les JOUE : 0 vert · 1 rouge · 2 lecture impossible
+node scripts/ci/gates-transverses.mjs gateway           # les JOUE : 0 vert · 1 rouge · 2 lecture impossible · 3 verdict PARTIEL
 node scripts/ci/gates-transverses.mjs --self-test       # la dérivation, prouvée sur un inventaire mesuré
 ```
 
@@ -531,6 +531,18 @@ devient illisible au balayage qui la garde ». Complémentaire de `voie-parite.m
 et non son double : celle-ci relève les tests qui lisent HORS de leur zone,
 celui-ci ceux qui INVENTORIENT la leur — et c'est par là que les deux
 régressions sont passées.
+
+**Et un verdict TOUJOURS rouge n'apprend pas à regarder, il apprend à ignorer.**
+Sept des 225 cliquets dépendent de binaires que la CI installe et qu'un conteneur
+de session n'a pas (`heif-convert`, `avifenc`, `jpegtran` — famille `ExifStrip`,
+`avif-variants`, `stickerAssetGate`), si bien qu'un verdict rendu sans le dire
+serait rouge en permanence hors CI. La commande SONDE donc les binaires et rend
+**3, verdict PARTIEL**, en renvoyant à la famille documentée : *ce qui n'y figure
+pas est à vous*. La dépendance n'est pas dérivable du contenu — mesuré, des trois
+suites qui tombent une seule nomme son binaire — et la sonde ne prétend PAS dire
+laquelle est tombée pour cette raison ; elle dit que l'environnement est
+incomplet. C'est le symétrique du reproche fait à une suite sautée (#21126) : le
+discriminant est l'ENVIRONNEMENT, et il se dit.
 
 **Sa limite est écrite et gardée** : un inventaire n'est pas toujours un
 inventaire de FICHIERS (`route-manifest-ratchet` inventorie la table des routes

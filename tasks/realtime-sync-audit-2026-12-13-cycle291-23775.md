@@ -23,7 +23,7 @@ par une **asymétrie de forme** entre deux étapes du même relevé : celle qui
 « Quels cliquets transverses mon diff peut-il casser ? » était exactement cette
 seconde forme.
 
-## Les quatre choses que ce lot a apprises
+## Les cinq choses que ce lot a apprises
 
 ### 1. Mon premier remède était du même genre que l'erreur qu'il corrigeait
 
@@ -76,6 +76,31 @@ D'où une courte liste DÉCLARÉE, avec sa raison par entrée — et l'auto-test
 tient honnête dans les DEUX sens : une entrée absente du disque rougit, et une
 entrée devenue DÉRIVABLE rougit aussi, parce qu'une liste à la main repousse en
 silence et que c'est ce que ce lot existe pour empêcher.
+
+### 5. Un verdict TOUJOURS rouge n'apprend pas à regarder, il apprend à ignorer
+
+Trouvé en jouant la commande pour de bon, et c'est ce qui a changé la forme du
+lot. Les 225 cliquets tournent en 314 s — et rendent **ROUGE**, sur trois suites
+de la famille des binaires absents (`heif-convert`, `avifenc`, `jpegtran`), que
+la CI installe et qu'un conteneur de session n'a pas. **Sept des 225 en
+dépendent** (famille `ExifStrip`, `avif-variants`, `stickerAssetGate`).
+
+Un outil local dont le verdict est rouge en permanence est pire qu'absent : il
+s'ignore, puis il s'ignore le jour où le rouge est vrai. C'est le symétrique
+exact du reproche que le dépôt fait à une suite SAUTÉE — « une suite sautée est
+verte, donc son silence ne prouve rien » (#21126) — et la réponse est la même :
+**le discriminant est l'ENVIRONNEMENT, et il se dit.**
+
+La dépendance n'est **pas dérivable du contenu**, et c'est mesuré : des trois
+suites qui tombent, **une seule nomme son binaire** ; les deux autres
+l'atteignent par le module de production qu'elles exercent. D'où une SONDE — le
+discriminant que le `CLAUDE.md` racine prescrit déjà — et le code **3**, celui
+que `dev-verte.mjs` emploie pour « aucun verdict ».
+
+> La limite est écrite : la sonde ne décide PAS quelles suites sont tombées pour
+> cette raison. Elle dit que l'environnement est incomplet, donc que le verdict
+> ne peut pas être complet, et elle renvoie à la famille documentée pour que la
+> comparaison soit faite — « ce qui n'y figure pas est à vous ».
 
 ## Un détail de méthode : j'ai marché dans le piège du cycle 285
 
