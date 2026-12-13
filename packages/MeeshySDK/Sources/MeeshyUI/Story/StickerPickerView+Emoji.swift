@@ -138,7 +138,7 @@ struct LibraryStickerThumbnail: View {
             }
         }
         .frame(width: Self.side, height: Self.side)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
     }
 }
 

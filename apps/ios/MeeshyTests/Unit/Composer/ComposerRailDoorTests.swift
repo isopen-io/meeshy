@@ -763,8 +763,12 @@ final class ComposerSoundSourceWiringGuardTests: XCTestCase {
     /// « enregistre un usage, ne capture rien »).
     func test_lEmprunt_passeParLeViewModel() throws {
         let source = compact(try hostSource())
-        XCTAssertTrue(source.contains("viewModel.addBorrowedSound(sound)"))
+        XCTAssertTrue(source.contains("BorrowedSound.add(sound,to:viewModel)"),
+                      "l'étagère des sons emprunte par la porte unique `BorrowedSound` (#23181)")
         XCTAssertTrue(source.contains("SoundLibraryPicker("))
+        let door = compact(AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/BorrowedSound.swift")))
+        XCTAssertTrue(door.contains("viewModel.addBorrowedSound(sound,trim:trim)"),
+                      "la porte `BorrowedSound` confie l'emprunt au viewModel")
     }
 
     /// **Le défaut que #4483 ferme : l'enregistrement atterrissait dans le

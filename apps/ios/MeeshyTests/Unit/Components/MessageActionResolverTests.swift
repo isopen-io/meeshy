@@ -846,8 +846,8 @@ final class MessageExitOfferTests: XCTestCase {
 
     func test_menus_ordinary_renderEveryExit() {
         let ordinary = message(of: .ordinary, attachments: [photo()])
-        XCTAssertEqual(primaryExits(ordinary), [.copy, .saveMedia, .compose],
-                       "au-delà de six entrées, « Imager » et l'export rapide passent dans « Plus… »")
+        XCTAssertEqual(primaryExits(ordinary), [.saveMedia, .compose, .postIt],
+                       "au-delà de six entrées, ce qui a un jumeau dans « Plus… » y passe, dans l'ordre : l'export rapide, « Imager », puis « Copier »")
         XCTAssertEqual(moreExits(ordinary), exitItems)
     }
 
@@ -1108,8 +1108,10 @@ final class MessageExitOfferTests: XCTestCase {
         // Les menus du message (feuilles, overlay d'appui long) ont quitté l'hôte : son unité les compte.
         let host = try source("Views/ConversationView.swift") + source("Views/ConversationView+MessageSheets.swift")
             + source("Views/ConversationView+OverlayMenu.swift")
-        // #11233 — les deux « Copier » du message copient le texte AFFICHÉ, par le site unique.
-        XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.copyDisplayed(msg,in:viewModel)").count - 1, 2)
+        // #11233 — les deux « Copier » du message copient le texte AFFICHÉ, par le site unique ;
+        // un sticker se copie en image par le même site (`copyFromMenu`), le texte retombe sur `copyDisplayed`.
+        XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.copyFromMenu(msg,in:viewModel)").count - 1, 2)
+        XCTAssertTrue(try source("Services/MessageExitTransport.swift").contains("ifcopyDisplayed(message,in:viewModel){done()}"))
         XCTAssertEqual(host.components(separatedBy: "MessageExitTransport.save(msg,through:mediaSaveCoordinator)").count - 1, 2)
         XCTAssertTrue(host.contains("onShare:{ifMessageExitTransport.mayShare(msg){overlayState.shareMessage=msg}}"))
     }

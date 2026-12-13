@@ -76,6 +76,7 @@ struct KernelCheckboxStyle: ToggleStyle {
                 Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
                     .font(.title3)
                     .foregroundStyle(configuration.isOn ? MeeshyColors.indigo500 : .secondary)
+                    .accessibilityHidden(true)
                 configuration.label.multilineTextAlignment(.leading)
             }
             .frame(minHeight: MeeshyControlSize.tapTarget, alignment: .leading)
