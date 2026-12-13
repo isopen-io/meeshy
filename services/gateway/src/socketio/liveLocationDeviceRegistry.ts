@@ -18,6 +18,13 @@ import { readRoomSockets } from './boundedRoomRead';
  * (`container_name` fixe, aucun `replicas` : N = 1, le compte de #21946).
  * Latent, pas mesuré ; il s'ouvre le jour où #9232 monte la seconde passerelle.
  *
+ * **Ce lot porte la LECTURE, et l'ÉCRITURE reste par nœud (#23711).** Un
+ * `location:live-stop` reçu par un nœud qui n'héberge pas le partage diffuse
+ * bien la rétractation mais ne retire pas l'entrée de l'hôte : avant ce lot
+ * elle n'était rejouée qu'aux arrivants de l'hôte, elle l'est désormais à ceux
+ * de tous les nœuds. Le rayon d'un défaut existant s'élargit, et c'est écrit
+ * plutôt que découvert — même famille et même borne (le terme) que #16800.
+ *
  * ─── POURQUOI `socket.data`, ET NON UN JEU DE CLÉS REDIS ─────────────────────
  *
  * Les trois raisons de ses deux aînés tiennent ici (le précédent est dans le

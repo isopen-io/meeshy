@@ -2,6 +2,7 @@ import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { LocationLiveStartedEventData } from '@meeshy/shared/types/socketio-events';
 import type { SocketUser } from '../utils/socket-helpers';
+import type { ServerEmitSocket } from '../serverEmit';
 import { getConnectedUser } from '../utils/socket-helpers';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import {
@@ -26,11 +27,23 @@ const logger = enhancedLogger.child({ module: 'LocationHandler' });
  * fin de vie, et c'est ce qui rend l'extraction sûre.
  */
 
-/** Ce que le rattrapage exige d'une socket : son id, ses rooms, et de quoi lui parler. */
-export type ReplaySocket = {
+/**
+ * Ce que le rattrapage exige d'une socket : son id, ses rooms, et de quoi lui
+ * parler.
+ *
+ * **La porte d'émission est DÉRIVÉE du contrat** (`ServerEmitSocket`, lui-même
+ * dérivé de `ServerToClientEvents`), jamais redéclarée en
+ * `emit(event: string, data: unknown)`. Le premier jet de cette extraction
+ * l'avait écrite à la main — la méthode était typée AVANT, par le `Socket` de
+ * socket.io que le handler passait, et c'est l'extraction qui l'a relâchée. Le
+ * cliquet des portes (`server-emit-door-sweep`) l'a refusée, et il avait raison
+ * sur le fond : une porte CONTOURNÉE est une régression distincte d'une porte
+ * relâchée, et celle d'un lot qui déménage du code est la plus facile à écrire
+ * de bonne foi.
+ */
+export type ReplaySocket = ServerEmitSocket & {
   readonly id: string;
   readonly rooms: ReadonlySet<string>;
-  emit(event: string, data: unknown): void;
 };
 
 /**
