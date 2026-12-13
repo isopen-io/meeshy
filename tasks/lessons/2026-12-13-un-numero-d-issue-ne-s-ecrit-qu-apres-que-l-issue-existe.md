@@ -1,9 +1,9 @@
-# Un numéro d'issue ne s'écrit qu'APRÈS que l'issue existe
+## Un numéro d'issue ne s'écrit qu'APRÈS que l'issue existe
 
 **Date** : 2026-12-13 · **Lot** : #23711 (cycle 285) · **Famille** : les
 références croisées périmées
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 #23711 portait, parmi ses critères de fin, la correction d'un **pointeur faux** :
 `services/gateway/src/services/liveLocation/liveLocationCut.ts` envoyait depuis
@@ -23,7 +23,7 @@ mesuré et suivi (#23720) » avant d'ouvrir l'issue. Elle a reçu le numéro
 Rattrapé parce que `gh` imprime le numéro rendu, donc l'écart a sauté aux yeux —
 par chance, pas par méthode.
 
-## Pourquoi c'est arrivé
+### Pourquoi c'est arrivé
 
 Pas par distraction. Un numéro d'issue **ressemble à une donnée stable** : il est
 court, il est de la même forme que les dizaines d'autres que le fichier cite, et
@@ -36,7 +36,7 @@ C'est la même mécanique que le pointeur de #16800 : le numéro était vrai, ou
 plausible, **au moment où la main l'a écrit**. Rien, ensuite, ne demande à le
 vérifier — un `#23720` ne porte aucune marque qui dise « celui-là a été devinÉ ».
 
-## La règle
+### La règle
 
 **Ouvrir l'issue d'abord, lire le numéro RENDU, puis écrire la phrase.**
 
@@ -48,7 +48,7 @@ Corollaire pratique : quand le texte doit être écrit avant l'issue (un en-têt
 qu'on rédige en concevant), laisser un marqueur qui ne peut PAS passer pour un
 numéro — jamais un `#` suivi d'un nombre plausible.
 
-## Et la règle générale dont elle est un cas
+### Et la règle générale dont elle est un cas
 
 > **Écrire une règle ne l'applique pas au lot qui l'écrit.** La relire contre son
 > propre diff est une étape, pas une évidence.
