@@ -4377,3 +4377,32 @@ socket jusqu'au client.
 2. Vérifier si iOS et le web ferment l'appel quand l'écran est détruit avant l'accusé de `call:initiate`, puis #23377 (iOS, coordination avec `apps/ios/tasks/routine-appels.md`).
 3. Passerelle, seulement après relecture de `git log origin/dev` : #23558, #23569.
 4. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 131 — 2026-12-13 (#23633 et #23728 : un appel déplacé par la passerelle est un groupe connu dès le mouvement, comme iOS)
+
+- **Base** : `origin/dev` @ `ab743ca1b`. `dev` a été fusionnée dans la branche (`88c499a9b`). **Branche** : `claude/determined-volta-wcznbw`. `lot-libre.mjs 23633` donnait LIBRE à 08:40 UTC.
+- **Vérifié en ouverture** : #23707 est fusionnée (`c7741d288`) et #23632 est fermée.
+- **Sémantique tranchée par la QA, puis vérifiée par l'orchestrateur** :
+  - **Ce que disait l'issue** : « iOS relit la conversation courante ». C'est vrai pour la LECTURE, mais `GroupCallMeshCoordinator.adoptCallConversation` appelle `markGroupConversation` AVANT de changer de conversation : sur iOS, l'appel ne cesse jamais d'être de groupe.
+  - **Ce que dit le contrat** : `call:conversation-changed` porte `conversationType: 'group'` en littéral, et la passerelle ne déplace un appel que depuis un tête-à-tête.
+  - **Le premier jet abandonné** : il remettait à faux au mouvement (vert en CI, run 49095053749). Il éloignait Android d'iOS (groupe → groupe, groupe → directe), et la QA a rendu un verdict DÉFAVORABLE. Il n'est pas livré.
+- **Livré** :
+  - `GroupCallMesh.moveToConversation` déclare le groupe (`declareGroupConversation()`). Les noms de la conversation d'arrivée se lisent une seule fois, dès le mouvement, comme le `syncWithHost` d'iOS. La sonde continue de courir ; un « non » de sa part ne dédit rien.
+  - C'est ce qui ferme la fenêtre de #23728 : un raccroché avant la réponse de la sonde n'envoie plus de `bye` in-band.
+  - **Ce qui ne change pas** : la preuve par un tiers (`isGroup`), le protocole et la passerelle.
+  - `conversationType` n'est pas encore lu côté Android : `CallConversationSwitch.switched` le perd. La déclaration est donc inconditionnelle, comme sur iOS.
+- **Tests** (`android.yml` en dispatch) :
+  - **Rouge** `aeb1bc51c`, run 49097922105 : `1697 tests completed, 5 failed`, les 5 témoins de la règle.
+  - **Fix** `ef0d03f8f`, run 49099764375 : `1697 tests completed, 1 failed`. Un témoin de #19650 attendait « aucune lecture au mouvement » ; il a été inversé, avec la même assertion d'unicité après la preuve.
+  - **Vert** `9257a8557`, run 49100707097 : success, vérifié par l'orchestrateur.
+- **Agents** : 4 (APPEL Android et sa relance, QA, QA finale). L'intégration a été faite par l'orchestrateur.
+- **Leçon** : une prémisse « iso iOS » écrite dans une issue se vérifie dans le code iOS avant de coder. Ici elle décrivait la lecture et omettait l'écriture qui la précède.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 131 et la fermeture de #23633 et #23728.
+1. #23708 (rappels hors fil), puis #23709 (le titre du groupe à la sonnerie).
+2. #23710 (`android.yml` en `--continue`).
+3. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
+4. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
+5. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

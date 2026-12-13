@@ -1,14 +1,9 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import me.meeshy.sdk.model.call.group.GroupCallDirectory
 import org.junit.Test
 
 /**
@@ -19,30 +14,6 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupCallMeshDeclaredGroupTest {
-
-    /**
-     * Une sonde qui ne répond qu'à la main : tant qu'elle se tait, seule la déclaration parle. Annulable, pour que la
-     * fin de l'appel (ou d'un test qui échoue) ne laisse aucune lecture pendante.
-     */
-    private class SilentProbe : GroupCallNameSource {
-        val pending = HashMap<String, CompletableDeferred<Boolean>>()
-        override fun directoryFor(conversationId: String, callId: String): Flow<GroupCallDirectory> = emptyFlow()
-        override suspend fun isGroupConversation(conversationId: String): Boolean {
-            val answer = pending.getOrPut(conversationId) { CompletableDeferred() }
-            return answer.await()
-        }
-    }
-
-    private fun Harness.bindIn(
-        scope: CoroutineScope,
-        callId: String = CALL,
-        conversationId: String = CONVERSATION,
-        declared: Boolean,
-        isOutgoing: Boolean = false,
-    ) = mesh.bind(
-        scope, callId, "m", isOutgoing = isOutgoing, primaryUserId = "ada", iceServers = emptyList(),
-        sendsAudio = true, sendsVideo = false, conversationId = conversationId, isGroupConversation = declared,
-    )
 
     @Test
     fun `#23632 an incoming call rung as a group is a known group before its probe answers`() =
