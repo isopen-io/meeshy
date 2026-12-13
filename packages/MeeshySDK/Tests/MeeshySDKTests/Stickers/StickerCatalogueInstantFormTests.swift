@@ -14,7 +14,7 @@ struct StickerCatalogueInstantFormTests {
 
     private static func index(_ lines: String...) throws -> StickerCatalogueInstant {
         let json = """
-        {"v":1,"box":240,"fonts":{},"items":{"fait-main.heure-postit-21":{"src":"0","freeze":[],"lines":[\(lines.joined(separator: ","))]}}}
+        {"v":1,"box":240,"fonts":{"f":{"file":"fonts/f.ttf","weight":700}},"items":{"fait-main.heure-postit-21":{"src":"0","freeze":[],"lines":[\(lines.joined(separator: ","))]}}}
         """
         let index = try #require(StickerCatalogueInstantIndex(data: Data(json.utf8)))
         return try #require(index.instant(forTemplateId: "cat.fait-main.heure-postit-21"))
