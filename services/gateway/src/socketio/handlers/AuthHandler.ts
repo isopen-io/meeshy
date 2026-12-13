@@ -985,21 +985,4 @@ export class AuthHandler {
       logger.debug('engine pong presence refresh failed (best-effort)', { userId: userIdOrToken, error });
     }
   }
-
-  /**
-   * Joins the socket to each conversation room, retrying only the rooms whose
-   * join rejected (transient adapter hiccup). Returns the conversation ids that
-   * remained un-joined after all retries were exhausted.
-   *
-   * A failed-and-un-retried join is silent message loss: the delivery gate
-   * (`connectedUsers.has(userId)`) treats the recipient as online and skips the
-   * offline queue, yet the missed room means the live `message:new` never
-   * arrives either. Retrying closes the common transient case.
-   *
-   * Sert les DEUX portes d'authentification — l'inscrite sur toutes ses
-   * conversations, l'invitée de lien partagé sur son unique room. La porte
-   * invitée a longtemps appelé un `socket.join` nu : la garde de parité de
-   * `AuthHandler.test.ts` compare désormais le nombre de tentatives des deux
-   * portes, pour qu'un réessai ajouté d'un seul côté ne puisse plus tenir.
-   */
 }

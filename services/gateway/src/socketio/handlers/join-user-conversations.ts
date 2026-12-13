@@ -22,6 +22,26 @@ const logger = enhancedLogger.child({ module: 'JoinUserConversations' });
  */
 export const JOIN_RETRY_ATTEMPTS = 2;
 
+/**
+ * Rejoint chaque room de conversation, en ne réessayant que celles dont la
+ * jonction a été REJETÉE (accroc passager de l'adaptateur). Rend les
+ * identifiants restés hors de leur room après épuisement des réessais.
+ *
+ * **Sert les DEUX portes d'authentification** — l'inscrite sur toutes ses
+ * conversations, l'invitée de lien partagé sur son unique room. La porte
+ * invitée a longtemps appelé un `socket.join` NU : la garde de parité
+ * d'`AuthHandler.test.ts` (§ « room joins — parité entre la porte inscrite et
+ * la porte invitée ») compare désormais le nombre de tentatives des deux
+ * portes, pour qu'un réessai ajouté d'un seul côté ne puisse plus tenir.
+ *
+ * Ce doc-comment vivait dans `AuthHandler`, où il est resté ORPHELIN quand
+ * `b77a932da` a sorti la fonction sans lui : dix-sept lignes décrivant un code
+ * absent, et six lignes ajoutées par-dessus ont fait franchir à ce fichier le
+ * seuil de 1 000 lignes (#23763, #16721). La part déjà dite ici — la perte
+ * SILENCIEUSE de message qu'une jonction non réessayée produit — n'a pas été
+ * recopiée : elle est au doc-comment de `joinUserConversations` et au journal
+ * d'escalade.
+ */
 export async function joinConversationRoomsWithRetry(socket: Socket, conversationIds: string[]): Promise<string[]> {
   const maxAttempts = 1 + JOIN_RETRY_ATTEMPTS;
   let pending = conversationIds;
