@@ -3603,3 +3603,5 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   Gardes locales : house rules 42/42, cohésion, localisation, inscription des tests, accent, catalogue Swift : vertes.
   Le compilateur Swift n'est que dans la CI.
 - Reste sur #23697 : Android (geste de levée + liste des bannis).
+- Suite : #23777 a été fusionnée par jcnm à 17 h 25 sur sa première tête, avant le correctif des deux gardes
+  d'avatar (présence, contour) que la tranche 1 iOS a fait rougir ; ce correctif part dans #23828.
