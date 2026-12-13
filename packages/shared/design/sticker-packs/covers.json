@@ -65,13 +65,121 @@
         "sha256": "230e107ee5c752218ebec717973551b4b8b9a6e61143b8dbddfa17a701a955f4"
       }
     },
-    "meeshy-instants": {
+    "meeshy-instants-heure": {
       "key": "heure-cadran",
       "source": "01f06651d1a11347c132484572b3891644575260c98a708951ec1accc6fae573",
       "cover": {
-        "src": "e6c0d738e2194d48.webp",
-        "bytes": 11140,
-        "sha256": "e6c0d738e2194d487a3d7216f162d8c50b4d81c757d0a28909752ebea130cb3c"
+        "src": "677bc960e9b5ca78.webp",
+        "bytes": 11152,
+        "sha256": "677bc960e9b5ca781d7c65a0a367d56830be0f11ef546814d279d374c3727381"
+      }
+    },
+    "meeshy-instants-jours": {
+      "key": "date-calendrier",
+      "source": "d2a191d24ec9e6ab9c5dce4b6f5bcd14ea1f54829dc5163d39eb29473b632bf6",
+      "cover": {
+        "src": "2b2f8eda61e655dd.webp",
+        "bytes": 7500,
+        "sha256": "2b2f8eda61e655dd849065a4b8b5f3028d46eeb24172696538d83896fd16c65d"
+      }
+    },
+    "meeshy-instants-meteo": {
+      "key": "meteo-papier",
+      "source": "87d726bbce8c1c2a50fd9eec604bbf51ad4033107fb2d2aa3b970fd1470b9dfc",
+      "cover": {
+        "src": "4aa2d10933b74803.webp",
+        "bytes": 7350,
+        "sha256": "4aa2d10933b748034a3d5550bf1da617361234487666076329e00cefaab8ebd6"
+      }
+    },
+    "meeshy-instants-route": {
+      "key": "arrivee-route",
+      "source": "3e1372f3b8fbcd3333596f7bbbb4c8034f4d90988234081fa2ddb88a87731057",
+      "cover": {
+        "src": "cc4a3c91f8c79774.webp",
+        "bytes": 8344,
+        "sha256": "cc4a3c91f8c79774d0bdc3808f2903e2ec9b7849feab94b2bec98ee2e166e544"
+      }
+    },
+    "meeshy-instants-voyage": {
+      "key": "metro-metro",
+      "source": "215e3a86fdcc6d8d72bb9e21457604e3673e1916f61d82bc3598e463d0b6f0df",
+      "cover": {
+        "src": "cc7493b77a93ebe7.webp",
+        "bytes": 7670,
+        "sha256": "cc7493b77a93ebe7ab51be2d570f35df6dfbedadff499f24dff8876519d99e2f"
+      }
+    },
+    "meeshy-instants-sport": {
+      "key": "vitesse-cadran",
+      "source": "a26f6fde0f7b10f45c3874308b85f255f85d68e0580f9d1d082588d50bc8e9d9",
+      "cover": {
+        "src": "a00abea1c30b802e.webp",
+        "bytes": 10678,
+        "sha256": "a00abea1c30b802ea494c40c5ce7d21f83a0e9865509469917d5e3dad4551f68"
+      }
+    },
+    "meeshy-instants-routines": {
+      "key": "sommeil-widget",
+      "source": "15db1833da62c03a14ed3c86b603074d9b0be01911d0da4ea90e05e1c37156a0",
+      "cover": {
+        "src": "9473a775bb98ad90.webp",
+        "bytes": 7296,
+        "sha256": "9473a775bb98ad90359bf7f205a327efb6ccaf7283bdf0e68aefc2f04f3da272"
+      }
+    },
+    "meeshy-instants-mobile": {
+      "key": "batterie-pile",
+      "source": "068667358e63258970f05cb4323e40321d22c9ebc4ab919335746700a0e95685",
+      "cover": {
+        "src": "bbfc98af7cda2434.webp",
+        "bytes": 8910,
+        "sha256": "bbfc98af7cda2434aad7a1cdcfd061e051cd0fd22d580e44d0cbf989f99e53f2"
+      }
+    },
+    "meeshy-instants-ecrans": {
+      "key": "musique-cassette",
+      "source": "cf4a1cd6812c8651b1deb56bb9200e0d9d905e9ac059de263c8d511acd7c5cf5",
+      "cover": {
+        "src": "addb120923f3c176.webp",
+        "bytes": 9494,
+        "sha256": "addb120923f3c1762ec351e61f8adf0d219ce013eaba3e509fa9929b9581fa6e"
+      }
+    },
+    "meeshy-instants-lien": {
+      "key": "langues-billet",
+      "source": "60b616601471c7b21ffcb65685f09eb7bcf048268d1ea661930b73d866f305c0",
+      "cover": {
+        "src": "52716b894fc81544.webp",
+        "bytes": 9638,
+        "sha256": "52716b894fc81544ff572730a2ad475ba41aca2aeb6b929d6fb942eb85326910"
+      }
+    },
+    "meeshy-instants-pratique": {
+      "key": "prix-recu",
+      "source": "fcfaf7c9dbba3ecbf2f5d2a658bab89d875d463bd1ea9ebccbd74c60e306ed21",
+      "cover": {
+        "src": "56d850b0126894f9.webp",
+        "bytes": 7124,
+        "sha256": "56d850b0126894f9933d395e84fa765113168ceed3191dbaad61cb602b82618b"
+      }
+    },
+    "meeshy-instants-fetes": {
+      "key": "anniversaire-badge",
+      "source": "48e27cba4b5170b17befbe3cf31708574bc5c4ccecd0d2049ab20cd6c6ce341a",
+      "cover": {
+        "src": "e9f4b72404e16f4c.webp",
+        "bytes": 12276,
+        "sha256": "e9f4b72404e16f4c375aa33f467dd6ba06c19935aab3201bda110c131ae10b16"
+      }
+    },
+    "meeshy-instants-jeux": {
+      "key": "match-led",
+      "source": "8327cca5e38f0b9eeb500ad3efcebc2550dbc6d54c51a90f28d2085a87580c4a",
+      "cover": {
+        "src": "dd648cac6399b316.webp",
+        "bytes": 5158,
+        "sha256": "dd648cac6399b316213699e2c3b78d460d41daad6f56ddf0bfde565c63094401"
       }
     },
     "meeshy-monde-reel": {

@@ -152,7 +152,7 @@ describe('la preuve de rouge : chaque version abaissée de 1 tombe, nommée', ()
 
   it('le registre du dépôt tient le cliquet, et la preuve tient contre lui-même', () => {
     const { registry: versioned, retained } = readStickerPackVersions({ registry: readFileSync(REGISTRY_FILE, 'utf8'), retained: readFileSync(RETAINED_FILE, 'utf8') });
-    expect(versioned.length).toBe(20);
+    expect(versioned.length).toBe(32);
     expect(stickerPackVersionViolations({ registry: versioned, retained, baseline: versioned, baselineRetained: retained })).toEqual([]);
     expect(lowerVersionProofHolds({ registry: versioned, baseline: versioned, violations: stickerPackVersionViolations({ registry: lowerVersions(versioned), retained, baseline: versioned }) })).toBe(true);
   });
