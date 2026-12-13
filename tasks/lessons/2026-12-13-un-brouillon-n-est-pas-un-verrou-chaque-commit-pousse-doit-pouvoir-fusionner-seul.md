@@ -12,6 +12,7 @@ il ne l'est pas.
 |---|---|---|---|---|
 | #23743 (#23700) | brouillon posé à 12:07 | **12:14:15** | après le verdict complet | la tête, par chance |
 | #23776 (#23639) | ouverte avec `draft: true` | **17:24:34** | **17:25:41** — 67 s plus tard | `5cb9ac0b3`, **deuxième commit sur quatre** |
+| #23788 (#23781) | ouverte avec `draft: true` | **18:14:49** | **18:15:06** — 19 s plus tard | la tête, tranche COMPLÈTE — mais **neuf jobs tournaient encore** |
 
 Les deux heures de la seconde ligne viennent des événements
 `pull_request.ready_for_review` et `pull_request.closed` reçus par cette session.
@@ -58,6 +59,16 @@ squelette réserve le lot ET offre ce squelette à la fusion.
    la branche réserve (#5243, `lot-libre.mjs`). **N'ouvrir la PR qu'une fois la
    tranche complète** — c'est l'ouverture, pas la poussée, qui expose à la
    fusion.
+2 bis. **La PREUVE se lit avant d'ouvrir la PR, pas entre l'ouverture et la sortie
+   du brouillon.** C'est ce que la troisième ligne du tableau a mesuré, et c'est
+   la correction la plus coûteuse à cette leçon : l'étape 2 de la leçon du
+   2026-11-12 — *ouvrir en brouillon, lancer `ci.yml` à la main, LIRE la preuve,
+   puis sortir du brouillon* — suppose que la session tient la main entre la
+   deuxième et la troisième. #23788 a été fusionnée avec **neuf jobs en cours**,
+   dont celui qui a trouvé une régression de ce lot même. La séquence qui tient
+   est donc : pousser · lancer `ci.yml` sur la tête · **lire le verdict** ·
+   ouvrir la PR. Ouvrir avant d'avoir lu, c'est parier que personne ne lèvera le
+   brouillon avant la fin du run — un pari perdu une fois sur deux ici.
 3. **Ne jamais écrire `Closes #n` ni laisser le titre d'une PR porter `(#n)`
    avant que la tranche ne tienne son critère de fin.** Le titre suffit à fermer
    l'issue.
