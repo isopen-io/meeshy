@@ -35,7 +35,7 @@ internal class CallInitiateFlights(private val reconciler: CallEndReconciler) {
                 } catch (_: Exception) {
                     return@launch
                 }
-                if (result is CallInitiateResult.Success) reconciler.end(result.ack.callId)
+                reconciler.end((result as? CallInitiateResult.Success)?.ack?.callId ?: "late-non-success")
             }
         }
         pending = emptyList()
