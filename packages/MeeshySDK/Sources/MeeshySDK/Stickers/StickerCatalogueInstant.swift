@@ -199,24 +199,28 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
     /// Les emplacements du dessin, dans l'ordre, le cadran ou l'afficheur en dernier. Les
     /// volets d'une même valeur se rejoignent par leur séparateur.
     public var slots: [StickerCatalogueInstantSlot] {
-        let written = lines.reduce(into: [StickerCatalogueInstantSlot]()) { slots, line in
+        let written: [StickerCatalogueInstantSlot] = lines.reduce(into: []) {
+            (slots: inout [StickerCatalogueInstantSlot], line: StickerCatalogueInstantLine) in
             guard let slot = line.slot, !slots.contains(where: { $0.slot == slot }) else { return }
-            let parts = lines.filter { $0.slot == slot }
-            let text = line.form?.value
-                ?? (line.flow != nil ? parts.map(\.text).joined(separator: " ") : nil)
-                ?? line.part.map { parts.map(\.text).joined(separator: $0.separator) }
-                ?? line.text
-            slots.append(StickerCatalogueInstantSlot(slot: slot, datum: line.datum, text: text))
+            slots.append(StickerCatalogueInstantSlot(slot: slot, datum: line.datum, text: writtenText(of: line, in: slot)))
         }
-        let drawn: [(slot: String, text: String)] = [
-            clock.map { (slot: $0.slot, text: $0.text) },
-            display.map { (slot: $0.slot, text: $0.text) },
-        ].compactMap { $0 }
-        return drawn.reduce(written) { slots, shown in
-            slots.contains { $0.slot == shown.slot }
-                ? slots
-                : slots + [StickerCatalogueInstantSlot(slot: shown.slot, datum: StickerInstantData.heure.rawValue, text: shown.text)]
+        let clockSlot: (slot: String, text: String)? = clock.map { (slot: $0.slot, text: $0.text) }
+        let displaySlot: (slot: String, text: String)? = display.map { (slot: $0.slot, text: $0.text) }
+        let drawn: [(slot: String, text: String)] = [clockSlot, displaySlot].compactMap { $0 }
+        return drawn.reduce(written) {
+            (slots: [StickerCatalogueInstantSlot], shown: (slot: String, text: String)) -> [StickerCatalogueInstantSlot] in
+            guard !slots.contains(where: { $0.slot == shown.slot }) else { return slots }
+            return slots + [StickerCatalogueInstantSlot(slot: shown.slot, datum: StickerInstantData.heure.rawValue, text: shown.text)]
         }
+    }
+
+    /// Ce qu'écrit l'emplacement de cette ligne : sa forme, ses lignes coulées, ses volets rejoints, ou son texte.
+    private func writtenText(of line: StickerCatalogueInstantLine, in slot: String) -> String {
+        if let value = line.form?.value { return value }
+        let parts: [String] = lines.filter { $0.slot == slot }.map(\.text)
+        if line.flow != nil { return parts.joined(separator: " ") }
+        if let part = line.part { return parts.joined(separator: part.separator) }
+        return line.text
     }
 
     /// Un message à réécrire par-dessus le film sans donnée : il porte une ligne, ou il est parti en direct.

@@ -37,6 +37,7 @@ on:
       - 'packages/shared/design/packs/presence-vectors.json'
       - 'packages/shared/types/frame-usage.ts'
       - 'packages/shared/fixtures/capture-save/capture-save.vectors.json'
+      - 'packages/shared/fixtures/sticker-revision-adapters/sticker-revision-adapters.vectors.json'
       - 'packages/shared/utils/capture/capture-save.ts'
       # Le délai d'adoption d'une preuve par lien (#10518) : ProvenAdoptionWindowTests
       # LIT ce contrat — un changement qui ne toucherait que lui doit rejouer le miroir Swift.
@@ -95,6 +96,9 @@ on:
       - 'packages/shared/types/sticker-ref.ts'
       - 'packages/shared/fixtures/sticker-pack-revision/**'
       - 'packages/shared/types/sticker-pack-revision.ts'
+      # L'adaptateur de révision de sticker (#23663) : StickerRevisionCombinationVectorTests relit
+      # ce vecteur littéralement.
+      - 'packages/shared/fixtures/sticker-revision-adapters/**'
       - 'packages/shared/fixtures/sticker-text-layout/**'
       - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
@@ -145,6 +149,7 @@ on:
       - 'packages/shared/design/packs/presence-vectors.json'
       - 'packages/shared/types/frame-usage.ts'
       - 'packages/shared/fixtures/capture-save/capture-save.vectors.json'
+      - 'packages/shared/fixtures/sticker-revision-adapters/sticker-revision-adapters.vectors.json'
       - 'packages/shared/utils/capture/capture-save.ts'
       - 'packages/shared/utils/proven-session-adoption.ts'
       - 'packages/shared/fixtures/action-policy/**'
@@ -194,6 +199,9 @@ on:
       - 'packages/shared/types/sticker-ref.ts'
       - 'packages/shared/fixtures/sticker-pack-revision/**'
       - 'packages/shared/types/sticker-pack-revision.ts'
+      # L'adaptateur de révision de sticker (#23663) : StickerRevisionCombinationVectorTests relit
+      # ce vecteur littéralement.
+      - 'packages/shared/fixtures/sticker-revision-adapters/**'
       - 'packages/shared/fixtures/sticker-text-layout/**'
       - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests

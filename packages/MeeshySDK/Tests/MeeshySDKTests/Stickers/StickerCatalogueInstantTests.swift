@@ -172,7 +172,8 @@ struct StickerCatalogueInstantTests {
         let index = try #require(StickerFilmIndex(data: Data("""
         {"version":1,"fps":30,"films":{"instants":{"flip":["a1b2c3d4",0,"0123456789abcdef"]}}}
         """.utf8), shelf: .instants))
-        let film = try #require(index.film(for: try #require(StickerCatalogueTemplate(templateId: "cat.instants.flip"))))
+        let template = try #require(StickerCatalogueTemplate(templateId: "cat.instants.flip"))
+        let film = try #require(index.film(for: template))
         #expect(film.path == "/stickers/catalogue/films-instants/instants/flip.lottie?v=0123456789abcdef")
         #expect(StickerFilmShelf.instants.indexPath == "/stickers/catalogue/films-instants.json")
         #expect(StickerFilmShelf.catalogue.indexPath == StickerFilmIndex.path)
