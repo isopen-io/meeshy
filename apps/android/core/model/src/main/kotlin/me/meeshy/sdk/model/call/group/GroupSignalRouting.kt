@@ -97,7 +97,7 @@ object GroupCallEvidence {
      * foi (`direct` et `dm` sont des 1:1) ; le drapeau `isGroup` ne parle qu'en son absence.
      */
     fun declaredGroupConversation(conversationType: String?, isGroup: Boolean): Boolean =
-        isGroup || fromConversationType(conversationType)
+        if (conversationType.isNullOrBlank()) isGroup else fromConversationType(conversationType)
 
     private const val OFFER = "offer"
 }

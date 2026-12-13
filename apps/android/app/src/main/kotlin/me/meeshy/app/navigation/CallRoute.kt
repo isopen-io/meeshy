@@ -70,7 +70,7 @@ object CallRoute {
 
     /** L'appel lancé depuis le fil (#23632) : sa route porte la conversation de groupe que le fil connaît. */
     fun forChat(conversationId: String, request: ChatCallRequest): String =
-        path(conversationId, request.peerName, request.isVideo)
+        path(conversationId, request.peerName, request.isVideo, request.isGroupConversation)
 
     /**
      * Build the concrete route for an **incoming** call surfaced by a full-screen
@@ -137,6 +137,7 @@ object CallRoute {
         callId = arguments?.getString(CALL_ID_ARG)?.let(Uri::decode),
         incoming = arguments?.getBoolean(INCOMING_ARG) ?: false,
         peerId = arguments?.getString(PEER_ID_ARG)?.let(Uri::decode),
+        isGroupConversation = arguments?.getBoolean(GROUP_ARG) ?: false,
     )
 
     /**
