@@ -76,6 +76,9 @@ struct EndToEndSendSealer {
     func sealRefusal(for outgoing: OutgoingMessage) -> EndToEndSendRefusal? {
         if servedWithoutEndToEnd { return .servedWithoutEndToEnd }
         if let refusal = EndToEndSendGate.refusal(for: outgoing, isDirect: isDirect, peerUserId: peerUserId) { return refusal }
+        if let ref = outgoing.sticker?.ref, !E2EEContent.isSealable(ref, revision: outgoing.stickerRevision) {
+            return .contentUnsealable
+        }
         return senderUserId.isEmpty ? .recipientUnsealable : nil
     }
 
@@ -91,10 +94,13 @@ struct EndToEndSendSealer {
 
     /// Ce que libsignal chiffre : le texte, sa langue, le message cité, et la
     /// conversation et l'identifiant client qui lient le chiffré à sa place.
+    /// Un sticker scellé (#23431) y met sa référence et, pour un pack,
+    /// l'empreinte du manifeste cité ; le texte est alors son repli.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
         E2EEContent(
             text: outgoing.text, language: context.language, replyTo: outgoing.relation.replyToId,
-            conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt
+            conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
+            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision
         )
     }
 
@@ -123,6 +129,16 @@ struct EndToEndSendSealer {
         guard requiresSeal, !failed.isContentDecryptedOnDevice else { return false }
         _ = await refuse(.sessionUnavailable, localId: failed.id, coordinator: coordinator)
         return true
+    }
+
+    /// Ce que « Réessayer » renvoie : dans une conversation chiffrée, le clair du
+    /// COFFRE rangé sous l'identifiant client (texte, sticker scellé et empreinte
+    /// de son manifeste, #23431) ; sinon, ou sans clair rangé, la ligne.
+    func replay(of failed: Message) async -> OutgoingMessage {
+        guard requiresSeal,
+              case .readable(let sealed, _)? = await endToEnd.plaintexts(for: [failed.id], as: senderUserId)[failed.id]
+        else { return FailedMessageReplay.outgoing(of: failed, conversationId: conversationId) }
+        return FailedMessageReplay.outgoing(of: failed, conversationId: conversationId, sealed: sealed)
     }
 
     /// Scelle pour chaque appareil, remet par `emit`, et range le clair de MON

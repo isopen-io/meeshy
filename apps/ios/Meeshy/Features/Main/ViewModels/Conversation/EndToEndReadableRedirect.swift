@@ -12,9 +12,13 @@ import os
 /// qui échoue rend `nil`, et l'appelant retombe sur le refus lisible.
 ///
 /// Ce qui part : le texte, sa langue, sa protection (éphémère, vue unique,
-/// flou) et ses effets. Ce qui ne part pas : la citation (le message cité vit
-/// dans le fil chiffré), les pièces, le lieu et le sticker, déjà refusés avant
-/// tout envoi chiffré (`EndToEndSendGate`, `pieceRefusal`).
+/// flou) et ses effets. Un sticker SCELLÉ (#23431) y repart par sa référence,
+/// sans texte, comme dans toute conversation en clair (`StickerSendRoute`,
+/// chemin G4) : jamais son texte de repli, qui doublerait le sticker. Une
+/// référence que la passerelle n'admettrait pas en clair ne se redirige pas.
+/// Ce qui ne part pas : la citation (le message cité vit dans le fil chiffré),
+/// les pièces et le lieu, déjà refusés avant tout envoi chiffré
+/// (`EndToEndSendGate`, `pieceRefusal`).
 struct EndToEndReadableRedirect {
     let fromConversationId: String
     let peerUserId: String
@@ -28,9 +32,29 @@ struct EndToEndReadableRedirect {
     }
     var toast: any FeedbackToastSurfacing = FeedbackToastManager.shared
 
-    /// Le corps EN CLAIR de l'envoi redirigé, ou `nil` s'il n'a pas de texte.
+    /// Le corps EN CLAIR de l'envoi redirigé, ou `nil` s'il n'a rien à remettre.
     /// Un identifiant client neuf : la ligne chiffrée retirée garde le sien.
     static func request(
+        for outgoing: OutgoingMessage, context: SendAttemptContext, wireEffectFlags: UInt32?, clientMessageId: String
+    ) -> SendMessageRequest? {
+        guard let sticker = outgoing.sticker else {
+            return textRequest(for: outgoing, context: context, wireEffectFlags: wireEffectFlags, clientMessageId: clientMessageId)
+        }
+        guard case .reference(let clear) = StickerSendRoute.route(for: sticker, endToEnd: false) else { return nil }
+        return SendMessageRequest(
+            content: nil,
+            originalLanguage: context.language,
+            ephemeralDuration: context.intent.ephemeralDurationSeconds,
+            isViewOnce: context.intent.isViewOnce ? true : nil,
+            maxViewOnceCount: context.intent.maxViewOnceCount,
+            isBlurred: context.intent.wireIsBlurred,
+            effectFlags: wireEffectFlags,
+            clientMessageId: clientMessageId,
+            sticker: clear
+        )
+    }
+
+    private static func textRequest(
         for outgoing: OutgoingMessage, context: SendAttemptContext, wireEffectFlags: UInt32?, clientMessageId: String
     ) -> SendMessageRequest? {
         guard !outgoing.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

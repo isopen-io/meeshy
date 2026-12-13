@@ -43,9 +43,9 @@ enum TextStickerTemplates: StickerTemplateFamilyDrawing {
         let paragraphe = NSMutableParagraphStyle()
         paragraphe.alignment = alignment
         paragraphe.lineBreakMode = .byWordWrapping
-        (texte as NSString).draw(in: rect, withAttributes: [
+        StickerTemplateDrawing.draw(texte, in: rect, attributes: [
             .font: font, .foregroundColor: color, .paragraphStyle: paragraphe,
-        ])
+        ], alignment: alignment, wrapped: true)
     }
 
     private struct ProseLayout {

@@ -53,6 +53,7 @@ enum MessageCardExportMenu {
             message: message, servedText: servedText, translations: texts, viewer: viewer,
             quotedAt: quotedAt, quotedMessage: quotedMessage,
             audioLanguages: served(nil),
+            stickerLabel: String(localized: "attachment.sticker", bundle: .main),
             now: Date()
         ) else { return nil }
         return MessageCardExportRequest(
@@ -63,6 +64,7 @@ enum MessageCardExportMenu {
                     message: message, servedText: servedText, translations: texts,
                     viewer: viewer, language: language, quotedAt: quotedAt, quotedMessage: quotedMessage,
                     audioLanguages: served(language),
+                    stickerLabel: String(localized: "attachment.sticker", bundle: .main),
                     now: Date()
                 )
             },

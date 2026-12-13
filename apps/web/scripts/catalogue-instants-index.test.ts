@@ -18,7 +18,8 @@ import {
   type CatalogueInstantIndex,
 } from '@meeshy/shared/types/sticker-catalogue-instants';
 
-import { blankSvg } from './catalogue-instants/blank';
+import { blankSvg, pathDigest } from './catalogue-instants/blank';
+import { isTextContainer } from './catalogue-instants/texts';
 import { judgeOpenedFilm, openPackedFilm } from './sticker-lottie/film-format';
 import { INSTANT_FILMS, filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
@@ -34,8 +35,8 @@ describe('l’index des Instants du catalogue', () => {
     expect(index.box).toBe(240);
   });
 
-  test('chaque Instant est un dessin du catalogue qui déclare une donnée', () => {
-    const strays = items.filter(([id]) => byId.get(id)?.r !== 'svg' || byId.get(id)?.d === undefined).map(([id]) => id);
+  test('chaque Instant est un dessin du catalogue qui déclare une donnée, ou un contenant de « Ton texte » (#23609)', () => {
+    const strays = items.filter(([id]) => byId.get(id)?.r !== 'svg' || (byId.get(id)?.d === undefined && !isTextContainer(id))).map(([id]) => id);
     expect(strays).toEqual([]);
   });
 
@@ -47,6 +48,24 @@ describe('l’index des Instants du catalogue', () => {
     expect(wrong.map(([id]) => id)).toEqual([]);
     const missing = Object.values(index.fonts).filter((font) => !existsSync(join(CATALOGUE, font.file)));
     expect(missing).toEqual([]);
+  });
+
+  test('un texte peint par renvoi (`<use href>`) est relevé à la place et dans l’encre du renvoi, jamais à l’origine et en noir', () => {
+    const svgOf = (id: string): string => {
+      const [pack, ...name] = id.split('.');
+      return readFileSync(join(CATALOGUE, 'svg', pack as string, `${name.join('.')}.svg`), 'utf8');
+    };
+    const reused = (svg: string): ReadonlySet<string> => {
+      const defs = [...svg.matchAll(/<defs>([\s\S]*?)<\/defs>/g)].map((match) => match[1] as string).join('');
+      return new Set([...defs.matchAll(/<path id="([^"]+)" d="([^"]+)"/g)].filter((match) => svg.includes(`href="#${match[1]}"`)).map((match) => pathDigest(match[2] as string)));
+    };
+    const viaUse = items.flatMap(([id, item]) => {
+      const digests = reused(svgOf(id));
+      return item.lines.filter((line) => digests.has(line.pd)).map((line) => ({ id, line }));
+    });
+    expect(viaUse.length).toBeGreaterThan(0);
+    const unplaced = viaUse.filter(({ line }) => line.m.join(' ') === '1 0 0 1 0 0' && line.layers.every((layer) => layer.fill === '#000000' && layer.stroke === null));
+    expect(unplaced.map(({ id }) => id)).toEqual([]);
   });
 
   test('le texte par défaut d’une ligne est dit par le titre du sticker, au blanc et à l’unité près (« 1 % » est « 1% », « 23° » est « 23°C »)', () => {

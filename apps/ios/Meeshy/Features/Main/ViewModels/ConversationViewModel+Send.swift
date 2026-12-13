@@ -440,7 +440,7 @@ extension ConversationViewModel {
         // (Phase 4 §6.2), so the gateway dedup `(conversationId,
         // clientMessageId)` catches a prior attempt that DID reach the server.
         await sendCoordinator.markRetrying(localId: messageId)
-        let succeeded = await send(FailedMessageReplay.outgoing(of: failedMsg, conversationId: conversationId)).isAccepted
+        let succeeded = await send(await endToEndSealer.replay(of: failedMsg)).isAccepted
         // #4042 — un retry RÉUSSI fait disparaître la ligne outbox D'ORIGINE
         // (même clientMessageId) que `SyncPillViewModel` surface tant qu'elle
         // reste `.failed`/`.exhausted`.

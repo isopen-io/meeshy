@@ -209,4 +209,122 @@ final class EndToEndDiskPlaintextLawTests: XCTestCase {
         let after = try queue.read { db in try Int.fetchOne(db, sql: "PRAGMA secure_delete") }
         XCTAssertEqual(after, before)
     }
+
+    // MARK: - Le sticker scellé est un clair (#23431)
+
+    private static let stickerSecret = "Dakar en secret"
+
+    private func sealedSticker() throws -> MessageSticker {
+        let ref = try XCTUnwrap(PackStickerRef(pack: "mee", rev: 3, key: "instant-soleil", alt: "☀️",
+                                               slots: ["ville": Self.stickerSecret]))
+        return .byReference(.pack(ref))
+    }
+
+    private func storedStickerColumns(in queue: DatabaseQueue) throws -> [Row] {
+        try queue.read { db in try Row.fetchAll(db, sql: "SELECT messageType, stickerJson FROM messages ORDER BY localId") }
+    }
+
+    func test_anEndToEndRow_isWrittenWithoutItsSticker_norTheStickerType() throws {
+        let (_, queue) = try makeActor()
+        var row = MessageRecordFactory.make(localId: "cid_s1", content: secret)
+        row.isEncrypted = true
+        row.encryptionMode = E2EEWire.mode
+        row.messageType = MeeshyMessage.MessageType.sticker.rawValue
+        row.stickerJson = String(decoding: try JSONEncoder().encode(try sealedSticker()), as: UTF8.self)
+
+        try queue.write { db in try row.insert(db) }
+
+        let stored = try XCTUnwrap(try storedStickerColumns(in: queue).first)
+        XCTAssertNil(stored["stickerJson"] as String?, "la référence scellée ne vit qu'au coffre")
+        XCTAssertEqual(stored["messageType"] as String?, "text", "le type gardé est celui que la passerelle sert")
+    }
+
+    func test_aClearStickerRow_keepsItsReference() throws {
+        let (_, queue) = try makeActor()
+        var row = MessageRecordFactory.make(localId: "srv_s2", content: "")
+        row.messageType = MeeshyMessage.MessageType.sticker.rawValue
+        row.stickerJson = String(decoding: try JSONEncoder().encode(try sealedSticker()), as: UTF8.self)
+
+        try queue.write { db in try row.insert(db) }
+
+        let stored = try XCTUnwrap(try storedStickerColumns(in: queue).first)
+        XCTAssertNotNil(stored["stickerJson"] as String?)
+        XCTAssertEqual(stored["messageType"] as String?, "sticker")
+    }
+
+    func test_aProvenStickerPosedInMemory_isCachedWithoutItsReference() throws {
+        var message = MeeshyMessage(id: "srv_s3", conversationId: "c1", content: E2EEWire.contentPlaceholder,
+                                    messageType: .sticker)
+        message.isEncrypted = true
+        message.encryptionMode = E2EEWire.mode
+        message.adoptDecryptedContent("☀️ 31° \(Self.stickerSecret)")
+        message.sticker = try sealedSticker()
+
+        let json = String(decoding: try JSONEncoder().encode(message), as: UTF8.self)
+        let cached = try JSONDecoder().decode(MeeshyMessage.self, from: Data(json.utf8))
+
+        XCTAssertFalse(json.contains(Self.stickerSecret))
+        XCTAssertFalse(json.contains("instant-soleil"))
+        XCTAssertNil(cached.sticker)
+        XCTAssertEqual(cached.messageType, .text)
+    }
+
+    func test_aClearStickerMessage_isCachedWithItsReference() throws {
+        var message = MeeshyMessage(id: "srv_s4", conversationId: "c1", content: "", messageType: .sticker)
+        message.sticker = try sealedSticker()
+
+        let cached = try JSONDecoder().decode(MeeshyMessage.self, from: JSONEncoder().encode(message))
+
+        XCTAssertEqual(cached.sticker, message.sticker)
+        XCTAssertEqual(cached.messageType, .sticker)
+    }
+
+    func test_aSealedNature_keepsNeitherTheStickerNorItsType() {
+        let nature = LastMessageNature(messageType: "sticker", isEncrypted: false,
+                                       sticker: ConversationPreviewSticker(emoji: "☀️"))
+
+        let sealed = nature.sealedEndToEnd
+
+        XCTAssertNil(sealed.sticker)
+        XCTAssertEqual(sealed.messageType, "text")
+        XCTAssertTrue(sealed.isEncrypted)
+    }
+
+    func test_theMigration_erasesTheStickerOfLegacyEndToEndRows_only() throws {
+        let (_, queue) = try makeActor()
+        let json = String(decoding: try JSONEncoder().encode(try sealedSticker()), as: UTF8.self)
+        try queue.write { db in
+            for id in ["cid_m1", "srv_m2"] {
+                var row = MessageRecordFactory.make(localId: id, content: "")
+                row.messageType = MeeshyMessage.MessageType.sticker.rawValue
+                row.stickerJson = json
+                try row.insert(db)
+            }
+            try db.execute(sql: "UPDATE messages SET isEncrypted = 1, encryptionMode = ? WHERE localId = 'cid_m1'",
+                           arguments: [E2EEWire.mode])
+            try MessagesEndToEndStickerSealMigration().migrate(db)
+        }
+
+        let rows = try storedStickerColumns(in: queue)
+        XCTAssertNil(rows[0]["stickerJson"] as String?, "la ligne chiffrée d'une version antérieure perd sa référence")
+        XCTAssertEqual(rows[0]["messageType"] as String?, "text")
+        XCTAssertNotNil(rows[1]["stickerJson"] as String?, "une ligne en clair garde son sticker")
+    }
+
+    func test_theUpsert_comparesEndToEndRowsAsWritten_soASealedStickerDoesNotRewriteTheRowOnEverySync() throws {
+        var stored = MessageRecordFactory.make(localId: "srv_u1", content: E2EEWire.contentPlaceholder)
+        stored.isEncrypted = true
+        stored.encryptionMode = E2EEWire.mode
+        var served = stored
+        served.content = "☀️ 31° \(Self.stickerSecret)"
+        served.messageType = MeeshyMessage.MessageType.sticker.rawValue
+        served.stickerJson = String(decoding: try JSONEncoder().encode(try sealedSticker()), as: UTF8.self)
+
+        XCTAssertTrue(upsertMutatedFieldsEqual(stored, served), "rien de ce qui s'écrirait ne change")
+
+        let clear = MessageRecordFactory.make(localId: "srv_u2", content: "")
+        var clearServed = clear
+        clearServed.stickerJson = served.stickerJson
+        XCTAssertFalse(upsertMutatedFieldsEqual(clear, clearServed), "une ligne en clair qui gagne un sticker s'écrit")
+    }
 }

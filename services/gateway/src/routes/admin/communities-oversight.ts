@@ -62,7 +62,7 @@ import { NOT_DELETED } from '../../services/posts/softDelete';
 import { admitSalonOccupants, closeSalonsAfterSwitch, isBecomingGuarded } from '../../services/conversations/communitySalonAdoption';
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
-import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom } from '../../services/community-deleted-broadcast';
+import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom, servedCommunityDeletedAudience } from '../../services/community-deleted-broadcast';
 import {
   booleen,
   chaine,
@@ -403,7 +403,18 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus
         // d'audience ; et avant l'adoption, qui ne doit pas apprendre la fin d'une
         // communauté dont on ne lui a jamais dit qu'il était membre.
-        const lostBy = deactivates ? await readCommunityDeletedAudience(fastify.prisma, communityId) : [];
+        // #23643 — même traitement que la suppression : une lecture en échec se
+        // DIT, et on sert alors le créateur seul. Ici la perte serait
+        // techniquement rattrapable (la désactivation garde les lignes
+        // `communityMember`, seul le filtre `isActive` de la communauté les
+        // rend invisibles à ce lecteur), mais le repli ne coûte rien et évite
+        // une seconde règle pour la même question.
+        const lostBy = deactivates
+          ? servedCommunityDeletedAudience(
+              await readCommunityDeletedAudience(fastify.prisma, communityId),
+              current.creator.id,
+            )
+          : [];
 
         const adoption = { communityId, createdBy: current.creator.id, ...(deactivates ? { quiet: true as const } : {}) };
         const outsiders = closesSalons

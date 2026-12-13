@@ -81,28 +81,8 @@ extension StickerPickerView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
                               spacing: 8) {
                         ForEach(libraryItems) { item in
-                            Button {
-                                // **« Mes stickers » alimente les RÉCENTS et
-                                // les FAVORIS comme les deux autres grilles**
-                                // L'oublier ici aurait fait un
-                                // troisième chemin de pose sans mémoire, et
-                                // l'auteur aurait conclu que les récents ne
-                                // marchent « que parfois » — le pire mode de
-                                // panne d'une mémoire.
-                                usage.noteUse(.library(item))
-                                onLibraryStickerSelected(item)
-                                HapticFeedback.medium()
-                            } label: {
-                                LibraryStickerThumbnail(item: item)
-                            }
-                            .buttonStyle(.plain)  // cf. note des onglets
-                            .stickerFavoriteMenu(.library(item), usage: usage)
-                            .accessibilityLabel(String(
-                                localized: "story.sticker.library.a11y",
-                                defaultValue: "Autocollant de votre bibliothèque",
-                                bundle: .module
-                            ))
-                            .accessibilityIdentifier(StickerAccessibilityID.library(item.id))
+                            LibraryStickerButton(item: item, usage: usage, onSelect: onLibraryStickerSelected)
+                                .accessibilityIdentifier(StickerAccessibilityID.library(item.id))
                         }
                     }
                     .padding(.vertical, 4)
@@ -159,5 +139,32 @@ struct LibraryStickerThumbnail: View {
         }
         .frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// La case d'un sticker de « Mes stickers », la même dans les trois grilles qui
+/// le montrent (onglet, favoris et récents, étagère plate).
+///
+/// **Toucher alimente les RÉCENTS et les FAVORIS** avant de poser : l'oublier
+/// dans une grille ferait un chemin de pose sans mémoire, et l'auteur
+/// conclurait que les récents ne marchent « que parfois » — le pire mode de
+/// panne d'une mémoire. Un seul type, donc une seule fois.
+struct LibraryStickerButton: View {
+    let item: StoryStickerLibraryItem
+    @ObservedObject var usage: StickerUsageStore
+    let onSelect: (StoryStickerLibraryItem) -> Void
+
+    var body: some View {
+        Button {
+            usage.noteUse(.library(item))
+            onSelect(item)
+            HapticFeedback.medium()
+        } label: {
+            LibraryStickerThumbnail(item: item)
+        }
+        .buttonStyle(.plain)
+        .stickerFavoriteMenu(.library(item), usage: usage)
+        .accessibilityLabel(String(localized: "story.sticker.library.a11y",
+                                   defaultValue: "Autocollant de votre bibliothèque", bundle: .module))
     }
 }

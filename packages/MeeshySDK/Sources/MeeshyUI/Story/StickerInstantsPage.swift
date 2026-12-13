@@ -92,7 +92,7 @@ extension StickerShelfItem {
         case .live(let item): item.instantOffer
         case .catalogue(let entry): entry.instantOffer
         case .catalogueInstant(let entry, let instant): instant.instantOffer(datum: entry.instantDatum)
-        case .mee, .pack, .library: nil
+        case .mee, .pack, .library, .packRef: nil
         }
     }
 }

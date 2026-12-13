@@ -20,6 +20,11 @@ public protocol CommunityDetailModeling: ObservableObject {
     var community: MeeshyCommunity? { get }
     var conversations: [APIConversation] { get }
     var conversationTitles: [String: String] { get }
+    /// La passerelle sert les conversations par pages (#23601) : il en reste.
+    var hasMoreConversations: Bool { get }
+    var isLoadingMoreConversations: Bool { get }
+    /// La page suivante a échoué : rien ne repart seul, « Réessayer » la redemande.
+    var conversationsPageFailed: Bool { get }
     var isMember: Bool { get }
     var isCreator: Bool { get }
     var isAdmin: Bool { get }
@@ -38,6 +43,8 @@ public protocol CommunityDetailModeling: ObservableObject {
     var mayReport: Bool { get }
 
     func load() async
+    func loadMoreConversations() async
+    func retryMoreConversations() async
     func joinCommunity() async
     func leaveCommunity() async
 }
@@ -153,6 +160,8 @@ public protocol CommunityMembersModeling: ObservableObject {
     /// Les gestes qu'une ligne offre au lecteur (#22354) : jamais un geste que
     /// la passerelle refuserait (rôle « créateur », soi-même, le créateur).
     func memberActions(for member: APICommunityMember) -> CommunityMemberActions
+    /// Ce que la ligne d'un membre dit après un geste raté sur elle (#23565).
+    var memberNotice: CommunityMemberNotice? { get }
 
     /// Les demandes d'entrée en attente (#19877) — vides pour tout lecteur
     /// qui n'est ni administrateur, ni modérateur, ni créateur.
@@ -172,6 +181,27 @@ public enum CommunityJoinRequestNotice: Equatable, Sendable {
     case accepted(name: String)
     case gone
     case failed
+}
+
+/// Un changement de rôle ou un retrait qui n'est pas passé, dit sur la ligne
+/// visée (#23565) : refusé par la passerelle (403, ou 404 d'un changement de
+/// rôle — la ligne, la communauté ou le droit du lecteur sont partis), passerelle
+/// injoignable, ou panne qu'un nouvel essai peut lever. Seule la panne invite à
+/// réessayer.
+public struct CommunityMemberNotice: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case refused
+        case offline
+        case failed
+    }
+
+    public let memberId: String
+    public let kind: Kind
+
+    public init(memberId: String, kind: Kind) {
+        self.memberId = memberId
+        self.kind = kind
+    }
 }
 
 @MainActor

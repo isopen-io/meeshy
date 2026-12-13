@@ -12,9 +12,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_EVENTS: { ENDED: 'call:ended' }
-}));
 
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
   ROOMS: {

@@ -14,9 +14,13 @@ struct CommentStickerFace: Equatable {
     /// La pièce du commentaire que le sticker dessine, à retirer des médias.
     let pictureMediaId: String?
 
-    static func of(_ comment: FeedComment) -> CommentStickerFace? {
+    static func of(
+        _ comment: FeedComment,
+        readerPrism: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    ) -> CommentStickerFace? {
         let attachments = comment.media.filter { $0.type == .image }.prefix(1).map { $0.toMessageAttachment() }
-        guard let sticker = BubbleContent.resolveSticker(comment.sticker, attachments: Array(attachments)) else {
+        guard let sticker = BubbleContent.resolveSticker(comment.sticker, attachments: Array(attachments),
+                                                         readerPrism: readerPrism) else {
             return nil
         }
         return CommentStickerFace(sticker: sticker, pictureMediaId: sticker.picture?.attachmentId)

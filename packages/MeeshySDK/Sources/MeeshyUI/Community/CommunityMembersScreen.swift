@@ -129,6 +129,7 @@ public struct CommunityMembersScreen<ViewModel: CommunityMembersModeling, Invite
                             MemberRow(
                                 member: member,
                                 actions: viewModel.memberActions(for: member),
+                                notice: viewModel.memberNotice?.memberId == member.id ? viewModel.memberNotice?.kind : nil,
                                 onRoleChange: { newRole in
                                     Task { await viewModel.updateRole(memberId: member.id, role: newRole) }
                                 },
@@ -180,6 +181,7 @@ public struct CommunityMembersScreen<ViewModel: CommunityMembersModeling, Invite
 struct MemberRow: View {
     let member: APICommunityMember
     let actions: CommunityMemberActions
+    var notice: CommunityMemberNotice.Kind? = nil
     var onRoleChange: ((MemberRole) -> Void)? = nil
     var onRemove: (() -> Void)? = nil
 
@@ -214,6 +216,14 @@ struct MemberRow: View {
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 }
                 .foregroundStyle(roleColor)
+
+                if let notice {
+                    Text(Self.text(of: notice))
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
+                        .foregroundStyle(notice == .offline ? theme.textSecondary : MeeshyColors.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
             }
 
             Spacer()
@@ -250,6 +260,17 @@ struct MemberRow: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
+    }
+
+    static func text(of notice: CommunityMemberNotice.Kind) -> String {
+        switch notice {
+        case .refused:
+            return String(localized: "community.members.gesture.refused", defaultValue: "Seul un administrateur peut gérer les membres.", bundle: .module)
+        case .offline:
+            return String(localized: "community.members.gesture.offline", defaultValue: "Hors ligne.", bundle: .module)
+        case .failed:
+            return String(localized: "community.members.gesture.failed", defaultValue: "Échec. Réessayez.", bundle: .module)
+        }
     }
 
     private var roleColor: Color {
