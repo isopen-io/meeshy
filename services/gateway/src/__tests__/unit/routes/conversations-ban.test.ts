@@ -17,17 +17,6 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn<any>().mockResolvedValue(null),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_BANNED: 'conversation:participant-banned',
-    CONVERSATION_PARTICIPANT_UNBANNED: 'conversation:participant-unbanned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerBanRoutes } from '../../../routes/conversations/ban';

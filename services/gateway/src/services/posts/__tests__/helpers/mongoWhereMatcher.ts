@@ -16,6 +16,8 @@
  * fichiers épinglent.
  */
 
+import { matchesNegation } from '../../../../__tests__/helpers/mongo-where';
+
 export type WhereShape = {
   AND?: WhereShape[];
   OR?: WhereShape[];
@@ -68,10 +70,7 @@ export function matchesWhere(doc: MongoDoc, where: WhereShape): boolean {
     if (key === 'AND') return (predicate as WhereShape[]).every((clause) => matchesWhere(doc, clause));
     if (key === 'OR') return (predicate as WhereShape[]).some((clause) => matchesWhere(doc, clause));
     // `NOT` en LISTE vaut « aucune de ces clauses » (conjonction de négations).
-    if (key === 'NOT') {
-      const clauses = Array.isArray(predicate) ? (predicate as WhereShape[]) : [predicate as WhereShape];
-      return clauses.every((clause) => !matchesWhere(doc, clause));
-    }
+    if (key === 'NOT') return matchesNegation(doc, predicate, matchesWhere);
     return fieldMatches(doc, key, predicate as FieldPredicate);
   });
 }

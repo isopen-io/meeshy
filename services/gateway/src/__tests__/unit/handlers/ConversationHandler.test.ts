@@ -4,21 +4,6 @@
  * conversation:leave, and sendConversationStatsToSocket.
  */
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_JOINED: 'conversation:joined',
-    CONVERSATION_LEFT: 'conversation:left',
-    CONVERSATION_JOIN_ERROR: 'conversation:join-error',
-    CONVERSATION_STATS: 'conversation:stats',
-    CONVERSATION_UNREAD_UPDATED: 'conversation:unread-updated',
-    READ_STATUS_UPDATED: 'read-status:updated',
-    ERROR: 'error',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
-
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
     child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }),

@@ -100,7 +100,7 @@ final class ConversationViewModelStickerReferenceTests: XCTestCase {
         XCTAssertEqual(bubble.sticker?.ref, try Self.packRef())
         XCTAssertEqual(bubble.messageType, .sticker)
         XCTAssertTrue(bubble.attachments.isEmpty)
-        let drawn = try XCTUnwrap(BubbleContentBuilder.resolveSticker(of: bubble))
+        let drawn = try XCTUnwrap(BubbleContent.resolveSticker(of: bubble))
         XCTAssertEqual(BubbleSticker.RenderSource.drawnReference(of: drawn), try Self.packRef(),
                        "la bulle se dessine par la référence, comme un message servi (I2)")
     }

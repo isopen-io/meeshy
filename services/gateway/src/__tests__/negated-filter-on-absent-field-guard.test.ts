@@ -28,8 +28,8 @@
  * schéma l'écrit lui-même d'une autre liste — `GameSeason.creditedSteps` est
  * « absent d'une saison d'avant le sceau ». Un attribut de schéma ne peut pas
  * dire ce que porte l'existant ; seule une reprise de lignes le peut
- * (`packages/shared/prisma/migrations/2026-12-13-list-fields-read-under-a-negation.mongodb.js`,
- * dont la passe à blanc est AUSSI la mesure).
+ * (`scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js`, le
+ * site UNIQUE de ces reprises — et qui ne s'exécutait pas du tout avant #23683).
  *
  * > Une PORTÉE est une affirmation, et une JUSTIFICATION aussi. Celle-ci était
  * > de la seconde espèce : elle ne ressemble pas à un inventaire, donc personne
@@ -122,7 +122,7 @@ const NEGATIONS_DE_LISTE: Readonly<Record<string, ListNegationRuling>> = {
   'services/game/SeasonService.ts#claimedSteps': {
     verdict: 'voulue',
     raison:
-      "Même forme que `consentedUserIds`, depuis #23627 : la négation garde le compare-and-swap, et le compte à zéro est DÉPARTAGÉ par `claimStepOnAbsentList`, qui lit puis écrit la liste entière en transaction. Sans cette reprise, une saison écrite avant la colonne répondait « déjà réclamée » et la récompense se perdait POUR TOUJOURS, chaque nouvelle tentative repassant par le même compte à zéro.",
+      "Même forme que `consentedUserIds`, depuis #23627 : la négation garde le compare-and-swap, et le compte à zéro est DÉPARTAGÉ par `claimStepOnAbsentList`, qui lit puis écrit la liste entière en transaction. Sans cette reprise, une saison écrite avant la colonne répondait « déjà réclamée » et la récompense se perdait POUR TOUJOURS, chaque nouvelle tentative repassant par le même compte à zéro. La migration 022 pose la liste vide sur ces saisons (#23683), ce qui retire la reprise du chemin nominal sans la rendre inutile.",
   },
   'services/game/SignupActiveDays.ts#signupActiveDays': {
     verdict: 'voulue',
@@ -134,7 +134,7 @@ const NEGATIONS_DE_LISTE: Readonly<Record<string, ListNegationRuling>> = {
     verdict: 'reprise',
     issue: '#23678',
     raison:
-      "Le FIL écarte une publication « tous mes amis SAUF personne » que la lecture unitaire admet : `matchesPostAudience` lit `post.visibilityUserIds.includes(viewer)` et ne tombe sur `false` que si la liste est là — la liste et la fiche ne disent pas la même chose de la même ligne. Aucune clause ne ferme ce défaut (`isSet` n'existe pas sur une liste scalaire, `equals: []` n'apparie que la liste présente et vide, `isEmpty` est refusé sur la clé absente), et un filtre de liste n'a AUCUN aval qui le compense — contrairement à ses deux voisines ci-dessus. Le seul remède est la reprise des lignes : la migration du 2026-12-13, dont la passe à blanc est aussi la mesure.",
+      "Le FIL écarte une publication « tous mes amis SAUF personne » que la lecture unitaire admet : `matchesPostAudience` lit `post.visibilityUserIds.includes(viewer)` et ne tombe sur `false` que si la liste est là — la liste et la fiche ne disent pas la même chose de la même ligne. Aucune clause ne ferme ce défaut (`isSet` n'existe pas sur une liste scalaire, `equals: []` n'apparie que la liste présente et vide, `isEmpty` est refusé sur la clé absente), et un filtre de liste n'a AUCUN aval qui le compense — contrairement à ses deux voisines ci-dessus. Le seul remède est la reprise des lignes, par la migration 022 — qui couvrait DÉJÀ ce champ et ne s'exécutait pas (#23683).",
   },
 };
 

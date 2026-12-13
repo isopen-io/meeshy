@@ -1226,7 +1226,7 @@ describe('MeeshySocketIOManager', () => {
       expect(mockStatusHandlerInstance.handleSocketDisconnecting).toHaveBeenCalledWith(
         'sock-dc1',
         expect.any(Function),
-        expect.any(Set)
+        expect.any(Set), socket // #23598 — `departing` : seul témoin du CÂBLAGE, le paramètre étant facultatif
       );
       const otherSockets = mockStatusHandlerInstance.handleSocketDisconnecting.mock.calls[0][2];
       expect([...otherSockets]).toEqual(['sock-dc2']);

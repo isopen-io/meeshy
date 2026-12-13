@@ -52,19 +52,6 @@ jest.mock('../../../utils/translation-transformer', () => ({
   transformTranslationsToArray: jest.fn().mockReturnValue([]),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    MESSAGE_EDITED: 'message:edited',
-    MESSAGE_DELETED: 'message:deleted',
-    READ_STATUS_UPDATED: 'read-status:updated',
-    ATTACHMENT_STATUS_UPDATED: 'attachment-status:updated',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 jest.mock('../../../validation/helpers', () => ({
   validateParams: jest.fn(() => async () => {}),
   validateBody: jest.fn(() => async () => {}),
