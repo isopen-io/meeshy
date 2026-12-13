@@ -29,6 +29,11 @@ data class WaitingCall(
      * sans attendre une sonde (#23632). Absent d'une passerelle antérieure : `false`, la sonde décide comme avant.
      */
     val isGroupConversation: Boolean = false,
+    /**
+     * Le nom du groupe que la sonnerie sert (`conversationTitle`), pour un appel de groupe seulement : `null` pour un
+     * tête-à-tête, un titre absent (passerelle antérieure), nul ou blanc — la sonnerie reste alors celle d'avant (#23709).
+     */
+    val groupTitle: String? = null,
 ) {
     companion object {
         /**

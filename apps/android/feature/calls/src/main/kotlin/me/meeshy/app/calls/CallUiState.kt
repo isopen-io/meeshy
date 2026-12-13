@@ -80,6 +80,8 @@ data class CallConfig(
      * appelle) : l'appel le sait dès la sonnerie, sans attendre la sonde du maillage (#23632). `false` ne dit rien.
      */
     val isGroupConversation: Boolean = false,
+    /** Le nom du groupe que la sonnerie a servi (#23709) : `null` le plus souvent, et toujours pour un tête-à-tête. */
+    val groupTitle: String? = null,
 ) {
     companion object {
         val EMPTY: CallConfig = CallConfig(peerId = "", peerName = "", isVideo = false, isOutgoing = false)
@@ -193,6 +195,11 @@ data class CallUiState(
     val isFrontCamera: Boolean = true,
     /** L'appel est en attente (appel GSM, alarme) : la surcouche « En attente » s'affiche, micro et caméra s'atténuent. */
     val isOnHold: Boolean = false,
+    /**
+     * Le groupe où l'appel sonne (#23709), sous le nom de qui appelle — « Alice » puis « Design Team ». `null` pour un
+     * tête-à-tête et quand la sonnerie n'a servi aucun titre : l'écran entrant est alors exactement celui d'avant.
+     */
+    val groupName: String? = null,
 ) {
     /** Le chrono tourne : connecté, ou en reconnexion avec un média déjà établi. */
     val hasLiveClock: Boolean

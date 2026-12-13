@@ -35,8 +35,9 @@ object CallRoute {
     const val ANSWER_ARG: String = "answer"
     const val PEER_ID_ARG: String = "peerId"
     const val GROUP_ARG: String = "group"
+    const val GROUP_TITLE_ARG: String = "groupTitle"
 
-    /** The `NavHost` route pattern: a static path with eight optional query placeholders. */
+    /** The `NavHost` route pattern: a static path with nine optional query placeholders. */
     const val PATTERN: String =
         "call?$CONVERSATION_ID_ARG={$CONVERSATION_ID_ARG}" +
             "&$PEER_NAME_ARG={$PEER_NAME_ARG}" +
@@ -45,7 +46,8 @@ object CallRoute {
             "&$INCOMING_ARG={$INCOMING_ARG}" +
             "&$ANSWER_ARG={$ANSWER_ARG}" +
             "&$PEER_ID_ARG={$PEER_ID_ARG}" +
-            "&$GROUP_ARG={$GROUP_ARG}"
+            "&$GROUP_ARG={$GROUP_ARG}" +
+            "&$GROUP_TITLE_ARG={$GROUP_TITLE_ARG}"
 
     /** Une route qui mène à l'écran d'appel, quels que soient ses arguments. */
     fun isCallRoute(route: String?): Boolean = route == CALL_PATH || route?.startsWith("$CALL_PATH?") == true
@@ -94,6 +96,7 @@ object CallRoute {
         autoAnswer: Boolean = false,
         callerId: String = "",
         isGroupConversation: Boolean = false,
+        groupTitle: String? = null,
     ): String =
         "${path(conversationId, callerName, isVideo, isGroupConversation)}" +
             "&$CALL_ID_ARG=${Uri.encode(callId)}" +
@@ -132,6 +135,7 @@ object CallRoute {
         incoming: Boolean = false,
         peerId: String? = null,
         isGroupConversation: Boolean = false,
+        groupTitle: String? = null,
     ): CallConfig =
         CallConfig(
             peerId = peerId.orEmpty(),
