@@ -252,8 +252,9 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertTrue(apercu.contains("session.editSource"), "en édition, le peintre lit la photo figée ou la boucle")
         XCTAssertTrue(apercu.contains("framing: session.framing"), "l'aperçu montre le cadrage réglé")
         XCTAssertTrue(apercu.contains("ComposerCaptureSurfaceRule.editFPS(session.thermalBudget)"))
-        XCTAssertTrue(apercu.contains("session.reframe(from:"), "un doigt déplace le média")
-        XCTAssertTrue(apercu.contains("session.rezoom(from:"), "deux doigts le zooment")
+        let chrome = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        XCTAssertTrue(chrome.contains("session.reframe(from:"), "un doigt déplace le média")
+        XCTAssertTrue(chrome.contains("session.rezoom(from:"), "deux doigts le zooment")
         let bas = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("session.editSource ?? session.camera.liveFeed"),
                       "les miniatures se peignent sur le média retouché")
