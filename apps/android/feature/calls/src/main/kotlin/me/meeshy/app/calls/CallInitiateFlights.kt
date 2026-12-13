@@ -17,7 +17,7 @@ internal class CallInitiateFlights(private val reconciler: CallEndReconciler) {
 
     /** Lance [emit] hors du ViewModel et attend son accusé ; le vol n'est réglé qu'une fois l'accusé rendu à l'écran. */
     suspend fun await(emit: suspend () -> CallInitiateResult): CallInitiateResult {
-        val flight = reconciler.survivor.async { emit() }
+        val flight = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.currentCoroutineContext()).async { emit() }
         pending = pending + flight
         val result = flight.await()
         pending = pending - flight
