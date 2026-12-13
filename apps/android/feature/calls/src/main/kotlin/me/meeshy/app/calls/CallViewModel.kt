@@ -126,9 +126,6 @@ class CallViewModel @Inject constructor(
     /** Les `call:join` des décrochés qui attendent leur accusé : une fin demandée pendant l'attente y est due, pas émise (#23376). */
     private var joinFlights: List<CallJoinFlight> = emptyList()
 
-    /** Les `call:initiate` qui attendent leur accusé, lancés hors de l'écran : quitté avant, l'appel se ferme quand même (#22400). */
-    private val initiateFlights = CallInitiateFlights(endReconciler)
-
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
     private var mediaEstablished = false
@@ -529,7 +526,7 @@ class CallViewModel @Inject constructor(
         dispatch(CallEvent.StartOutgoing)
         val generation = startGeneration
         viewModelScope.launch {
-            val result = initiateFlights.await { signalManager.emitInitiate(config.conversationId, config.isVideo) }
+            val result = signalManager.emitInitiate(config.conversationId, config.isVideo)
             if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
             when (result) {
                 is CallInitiateResult.Success -> {
@@ -941,7 +938,6 @@ class CallViewModel @Inject constructor(
 
     override fun onCleared() {
         settleOwedJoinEnds()
-        initiateFlights.handOff()
         preview.release()
         ongoing.detach()
         toneController.release()
