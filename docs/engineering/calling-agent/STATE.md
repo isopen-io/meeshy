@@ -4493,4 +4493,23 @@ socket jusqu'au client.
 
 - **Base** : `origin/dev` @ `c242ee4d1`. **Branche** : `claude/determined-volta-mgxpe3`. `lot-libre.mjs 23798` rendait LIBRE à 20:35 UTC.
 - Vérifié en ouverture : #23801 (cycle 134) fusionnée à 19:36 UTC, #23709 fermée.
-- En cours.
+- **PR** : #23829 (brouillon à la réservation, passée prête après la QA). `dev` contenue : `22505552b`.
+- **Livré** :
+  - Passerelle : `buildIncomingCallPushes` ajoute la clé ADDITIVE `conversationTitle` au `data` des pushes Apple et FCM, pour un groupe déclaré (`conversationType` ≠ `direct`) seulement. Le titre est trimé, coupé à 80 points de code suivis de « … », et la clé est omise s'il est vide. `ringConversationFields(event)` le lit sur l'événement `call:initiated` lui-même, sur les deux portes (`call:initiate` et `call:invite-participant`). `CallEventsHandler.ts` perd une ligne (4074 → 4073).
+  - Android : `IncomingCallPush.groupTitle` passe par la loi unique `GroupCallEvidence.declaredGroupTitle`, extraite de `WaitingCall`. Le titre suit l'extra `groupTitle` sur l'intent plein écran et sur l'intent « Répondre », il est signé par `LaunchIntentProof` (domaine `group-title`, seulement s'il est présent, donc les preuves sans titre restent valides) et retiré par `InboundIntentGate` d'un intent non prouvé. `launchExtras` le transmet à `LaunchRouter`, puis à `CallRoute.incoming(groupTitle=)`.
+- **Tests** :
+  - Passerelle : rouge observé `3 failed, 15 passed`, puis `2 failed, 10 passed` pour la borne ; vert `11 suites, 333 tests`. Sur l'arbre fusionné, la QA mesure `19 suites, 401 tests`, `tsc` 0, les cliquets de taille et `tsc-never-loaded` verts, et 13 mutations, toutes tuées.
+  - Android : rouge run 49160852442 (`:core:model` rouge à la compilation, `:app` `1480 tests completed, 8 failed`), les deux modules observés. Vert run 49163825285 sur `1a051e1c0`, vérifié par l'orchestrateur.
+  - Taille mesurée par la QA, dans le pire cas FCM : 2 520 octets pour une limite de 4 096.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Les réserves sont devenues les issues **#23842** (la notification CallStyle ne nomme pas encore le groupe) et **#23843** (le push coupe le titre à 80 caractères, la socket le sert entier). La troisième, le double décodage, est rattachée à #23799 par un commentaire.
+- **Écart restant** : iOS (PushKit) et le service worker web ne lisent pas encore la clé `conversationTitle` du push d'appel.
+- **Agents** : 3 (APPEL passerelle, relancé une fois pour la borne ; APPEL Android ; QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23829 et la fermeture de #23798.
+1. #23842 (la notification nomme le groupe), puis #23799 (double décodage, qui touche maintenant aussi le titre venu du push).
+2. #23710 (`android.yml` en `--continue`).
+3. #23843, #23800, #23769, #23770.
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec la lecture de `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur.
