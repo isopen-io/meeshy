@@ -90,7 +90,7 @@ final class ComposerCameraSwitchCoverTests: XCTestCase {
     }
 
     func test_viewfinder_showsTheCover_andTheBarLocksTheFlip() throws {
-        let vues = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let vues = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(vues.contains("session.camera.switchCover"), "la couverture se pose sur la couche système ET sur Metal")
         let barre = try Self.code("Meeshy/Features/Composer/ComposerSceneCameraBar.swift")
         XCTAssertTrue(barre.contains(".disabled(flipping)"))

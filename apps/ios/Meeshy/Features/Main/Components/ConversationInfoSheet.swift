@@ -127,7 +127,11 @@ struct ConversationInfoSheet: View {
                             onConversationUpdated?(updated)
                             dismiss()
                         },
-                        onLeft: { dismiss() }
+                        onLeft: { dismiss() },
+                        onOpenConversation: { id in
+                            dismiss()
+                            NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+                        }
                     )
                 }
             }

@@ -45,7 +45,7 @@ final class ComposerRetouchTextWiringTests: XCTestCase {
 
     /// #12602 — l'aperçu de la retouche floute la prise sous les vitres, par le même peintre.
     func test_thePreview_paintsTheGlassPanesOfTheRetouche() throws {
-        let code = try source("ComposerCaptureViews.swift")
+        let code = try source("ComposerCapturePreview.swift")
         XCTAssertTrue(code.contains("overlay:session.retouchTexts.previewGlass(canvas:canvas)"))
         let surface = try source("ComposerLiveLookSurface.swift")
         XCTAssertTrue(surface.contains("still:sourceisComposerStillSource,overlay:overlay,"), "le peintre de l'aperçu reçoit les vitres")
