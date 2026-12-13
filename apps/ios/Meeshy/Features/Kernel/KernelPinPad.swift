@@ -261,7 +261,7 @@ private struct KernelPinKeyStyle: ButtonStyle {
 ///
 /// Le code soumis garde ses points (#23671) : `held` dit combien en remplir tant que le pavé les tient (le
 /// battement du dernier point, puis le travail de l'hôte). Un refus les vide, une nouvelle frappe les oublie.
-struct KernelPinEntry: Equatable {
+nonisolated struct KernelPinEntry: Equatable {
     static let pinLength = 6
     var code = ""
     var held = 0
