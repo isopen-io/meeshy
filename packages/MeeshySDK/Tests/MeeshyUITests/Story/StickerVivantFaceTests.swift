@@ -103,16 +103,57 @@ struct StickerVivantFaceTests {
     @Test("VoiceOver dit le nom, ce que l'auteur a saisi, et l'heure que l'horloge montre en direct, une seule fois")
     func speech() {
         let values = StickerVivantValues(slots: ["heure": "02:42", "lieu": "Tokyo", "texte": "Bonne nuit"])
-        let label = StickerVivantSpeech.label(.horloge, values: values, live: "02:42")
+        let label = StickerVivantSpeech.label(.horloge, values: values, live: true)
         #expect(label.hasPrefix(StickerVivant.horloge.title))
         #expect(label.contains("Tokyo"))
         #expect(label.contains("Bonne nuit"))
         #expect(label.contains("02:42"))
         #expect(label.components(separatedBy: "02:42").count == 2)
-        #expect(StickerVivantSpeech.label(.horloge, values: values, live: nil).contains("02:42"))
-        #expect(StickerVivantSpeech.label(.horloge, values: StickerVivantValues(slots: [:]), live: "02:42")
+        #expect(StickerVivantSpeech.label(.horloge, values: values, live: false).contains("02:42"))
+        #expect(StickerVivantSpeech.label(.horloge, values: StickerVivantValues(slots: [:]), live: true)
                 .hasPrefix(StickerVivant.horloge.title + ", "))
-        #expect(!StickerVivantSpeech.label(.meteo, values: StickerVivantValues(slots: [:]), live: nil).contains(","))
+        #expect(!StickerVivantSpeech.label(.meteo, values: StickerVivantValues(slots: [:]), live: false).contains(","))
+    }
+
+    @Test("un dessin en direct qui ne porte pas l'heure dit ses données, puis qu'il vit — jamais une heure qu'il ne montre pas (#23810)")
+    func speechWithoutTheHour() {
+        let values = StickerVivantValues(slots: ["lieu": "Lyon", "date": "13 déc.", "heure": "18:42"])
+        let label = StickerVivantSpeech.label(.epingle, values: values, live: true)
+        #expect(label.contains("Lyon"))
+        #expect(label.contains("13 déc."))
+        #expect(!label.contains("18:42"))
+        #expect(label.hasSuffix(String(localized: "sticker.vivant.live.short.a11y", defaultValue: "en direct", bundle: .module)))
+        #expect(StickerVivantSpeech.label(.epingle, values: values, live: false).components(separatedBy: ", ").count == 3)
+    }
+
+    @Test("la date en direct est celle du fuseau de l'expéditeur : déjà le 12 à Tokyo quand il est le 11 à Paris (#23810)")
+    func liveDateFollowsTheSendersZone() {
+        let noonOnThe12th = Date(timeIntervalSince1970: 1_797_076_800) // 2026-12-12T12:00:00Z
+        let noonOnThe11th = Date(timeIntervalSince1970: 1_796_990_400) // 2026-12-11T12:00:00Z
+        #expect(StickerVivantTick.dateText(at: Self.instant, timeZoneID: "Asia/Tokyo")
+                == StickerVivantTick.dateText(at: noonOnThe12th, timeZoneID: "UTC"))
+        #expect(StickerVivantTick.dateText(at: Self.instant, timeZoneID: "Europe/Paris")
+                == StickerVivantTick.dateText(at: noonOnThe11th, timeZoneID: "UTC"))
+    }
+
+    @Test("la saison en direct est celle de l'hémisphère de l'expéditeur : l'été à Sydney, l'hiver à Paris, en décembre (#23810)")
+    func liveSeasonFollowsTheSendersHemisphere() {
+        #expect(StickerVivantTick.seasonText(at: Self.instant, timeZoneID: "Australia/Sydney")
+                == StickerInstantPrefill.seasonName(.summer))
+        #expect(StickerVivantTick.seasonText(at: Self.instant, timeZoneID: "Europe/Paris")
+                == StickerInstantPrefill.seasonName(.winter))
+    }
+
+    @Test("en direct, le lecteur réécrit chaque donnée de l'horloge que l'Instant porte, et rien d'autre (#23810)")
+    func liveRewritesEveryClockDatum() {
+        let fresh = StickerVivantTick.texts([.date, .heure, .texte], at: Self.instant, timeZoneID: "Asia/Tokyo")
+        #expect(Set(fresh.keys) == [.date, .heure])
+        #expect(fresh[.heure] == StickerVivantTick.text(at: Self.instant, timeZoneID: "Asia/Tokyo"))
+        #expect(StickerVivantTick.texts([.heure], at: Self.instant, timeZoneID: "Asia/Tokyo", dial: true)[.heure] == "02:42")
+        #expect(StickerVivantTick.texts([.meteo, .lieu], at: Self.instant, timeZoneID: nil).isEmpty)
+        let shown = StickerVivantValues(slots: ["date": "1 janv.", "texte": "RDV"]).replacing(fresh)
+        #expect(shown(.date) == fresh[.date])
+        #expect(shown(.texte) == "RDV")
     }
 
     @Test("l'heure en direct bat à la minute ronde")
