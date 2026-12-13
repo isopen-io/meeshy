@@ -60,6 +60,7 @@ import {
 } from './sticker-pack.js';
 import { STICKER_REF_LIMITS, STICKER_VARIANT_ANY_LANGUAGE, isFilledStickerText } from './sticker-ref.js';
 import { readStickerGauges, type StickerGauge } from './sticker-gauge.js';
+import { readStickerZoneSplit } from './sticker-zone-pieces.js';
 
 export const STICKER_ASSET_FORMATS = ['lottie', 'webp'] as const;
 export type StickerAssetFormat = (typeof STICKER_ASSET_FORMATS)[number];
@@ -296,6 +297,7 @@ const zoneSchema = z.object({
   align: z.enum(STICKER_TEXT_ALIGNS),
   rotation: z.optional(z.number().check(z.gte(-L.maxZoneRotation), z.lte(L.maxZoneRotation))),
   font: z.optional(pattern(STICKER_ZONE_FONT_PATTERN, L.maxZoneFontLength)),
+  split: z.optional(z.unknown()),
 });
 
 const itemSchema = z.object({
@@ -396,7 +398,7 @@ const variantProblems = (
 };
 
 /** Une zone mal formée d'abord ; une zone bien formée doit loger son texte par défaut et le plus long texte admis. */
-const singleZoneProblems = (zone: StickerTextZone, path: string): readonly StickerPackRevisionProblem[] => {
+const singleZoneProblems = (zone: Omit<StickerTextZone, 'split'>, path: string): readonly StickerPackRevisionProblem[] => {
   const misshapen = [
     ...(zone.box.x + zone.box.width > L.canvas || zone.box.y + zone.box.height > L.canvas ? [problem(`${path}.box`, 'zone-outside')] : []),
     ...(zone.minFontSize > zone.maxFontSize ? [problem(`${path}.minFontSize`, 'font-range')] : []),
@@ -409,7 +411,7 @@ const singleZoneProblems = (zone: StickerTextZone, path: string): readonly Stick
   ];
 };
 
-const zoneProblems = (zones: readonly StickerTextZone[], path: string): readonly StickerPackRevisionProblem[] => [
+const zoneProblems = (zones: readonly Omit<StickerTextZone, 'split'>[], path: string): readonly StickerPackRevisionProblem[] => [
   ...repeated(zones.map((zone) => zone.slot)).map((i) => problem(`${path}.zones.${i}.slot`, 'duplicate-slot')),
   ...zones.flatMap((zone, i) => (zones.slice(0, i).some((other) => overlaps(zone.box, other.box)) ? [problem(`${path}.zones.${i}.box`, 'zones-overlap')] : [])),
   ...zones.flatMap((zone, i) => singleZoneProblems(zone, `${path}.zones.${i}`)),
@@ -477,8 +479,16 @@ const meaningOf = ({ mood, category, keywords, moment }: ParsedItem['meaning']):
   ...(isStickerMomentFace(moment) ? { moment: { ...moment } } : {}),
 });
 
+type ParsedZone = NonNullable<ParsedItem['zones']>[number];
+
+/** Une zone et ses morceaux (#23531) : une répartition que ce lecteur ne lit pas se retire, la zone reste. */
+const zoneOf = ({ split, ...zone }: ParsedZone): StickerTextZone => {
+  const pieces = readStickerZoneSplit(split, zone);
+  return pieces === undefined ? zone : { ...zone, split: pieces };
+};
+
 const itemOf = (item: ParsedItem): StickerPackItem => {
-  const zones = item.zones ?? [];
+  const zones = (item.zones ?? []).map(zoneOf);
   const gauges = readStickerGauges(item.gauges, zones.map((zone) => zone.slot));
   return {
     key: item.key,

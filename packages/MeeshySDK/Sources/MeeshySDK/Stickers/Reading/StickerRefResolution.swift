@@ -29,12 +29,14 @@ public enum StickerRefResolution {
     }
 
     /// Les textes que montrent les zones, dans leur ordre : celui de l'expéditeur, sinon celui par défaut de la
-    /// zone ; une zone sans texte ne montre rien.
+    /// zone ; une zone sans texte ne montre rien. Une zone à morceaux (#23531) montre un texte par morceau.
     static func zoneTexts(of item: StickerPackRevisionItem, ref: PackStickerRef) -> [StickerZoneText] {
-        item.zones.compactMap { zone in
+        item.zones.flatMap { zone -> [StickerZoneText] in
             let text = ref.slots[zone.slot] ?? zone.defaultText
-            guard !StickerTextLaw.isBlank(text) else { return nil }
-            return StickerZoneText(zone: zone, text: text, layout: StickerTextLayout.layout(text, in: zone))
+            guard !StickerTextLaw.isBlank(text) else { return [] }
+            return zone.written(text).map { writing in
+                StickerZoneText(zone: writing.zone, text: writing.text, layout: StickerTextLayout.layout(writing.text, in: writing.zone))
+            }
         }
     }
 

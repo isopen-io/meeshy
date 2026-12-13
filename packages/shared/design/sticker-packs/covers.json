@@ -129,21 +129,21 @@
       }
     },
     "meeshy-instants-mobile": {
-      "key": "appel-cassette",
-      "source": "d6d1b072a8699d328471d9c002c524d26e77ac091c5c5f38b3771d9984b769fa",
+      "key": "batterie-pile",
+      "source": "c1d9aea04f30f0e5ba1a8b7a4e98e66145abfc31586902791338a01962362d6b",
       "cover": {
-        "src": "8da9752d6d178fdb.webp",
-        "bytes": 9236,
-        "sha256": "8da9752d6d178fdbf37a2464902ee2258843498f0a0254ecd2e82d59b9209e01"
+        "src": "52d0851c0a2346e3.webp",
+        "bytes": 8504,
+        "sha256": "52d0851c0a2346e3c01c9fa47e75d90a4302089142b5b4f9fe609ef553e5f50c"
       }
     },
     "meeshy-instants-ecrans": {
-      "key": "musique-cassette",
-      "source": "cf4a1cd6812c8651b1deb56bb9200e0d9d905e9ac059de263c8d511acd7c5cf5",
+      "key": "musique-polaroid",
+      "source": "ab9d09abee47c6293e2edbdb60370a2b5654e0789aa7424c5b60df507d76a8ea",
       "cover": {
-        "src": "addb120923f3c176.webp",
-        "bytes": 9494,
-        "sha256": "addb120923f3c1762ec351e61f8adf0d219ce013eaba3e509fa9929b9581fa6e"
+        "src": "e0a6bfc17c75beac.webp",
+        "bytes": 8332,
+        "sha256": "e0a6bfc17c75beac23cf7f9bfd36ae3dce049a0a70a83d75beaca5573ac8ac08"
       }
     },
     "meeshy-instants-lien": {

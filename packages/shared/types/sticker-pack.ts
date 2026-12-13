@@ -42,6 +42,7 @@ import {
 } from './content-pack.js';
 import type { StickerPackFilm } from './sticker-pack-asset.js';
 import { STICKER_ZONE_FONTS, type StickerZoneFont } from './sticker-zone-fonts.js';
+import type { StickerZoneSplit } from './sticker-zone-split.js';
 import { stickerCombinationTable, type StickerCombination, type StickerCombinationRefusal } from '../utils/sticker-combinations.js';
 
 export const STICKER_KINDS = ['static', 'cinematic', 'instant'] as const;
@@ -128,6 +129,12 @@ export type StickerTextZone = {
    * système à la graisse `weight`, mesurée par la loi de classe.
    */
   readonly font?: string;
+  /**
+   * Les MORCEAUX de la zone (#23531), quand sa valeur s'écrit en plusieurs endroits du dessin (deux lignes,
+   * deux volets, une heure dans une phrase) : `sticker-zone-split.ts`. Absents ⇒ la valeur s'écrit entière
+   * dans `box`, et c'est aussi ce qu'écrit un lecteur qui ne les connaît pas.
+   */
+  readonly split?: StickerZoneSplit;
 };
 
 export type StickerPackItemManifest = {

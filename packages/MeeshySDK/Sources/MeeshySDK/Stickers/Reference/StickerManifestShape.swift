@@ -153,7 +153,8 @@ struct StickerManifestShape {
               let color, let weight, let align, let rotation, let font else { return nil }
         return StickerPackTextZone(slot: slot, label: label, box: box, defaultText: defaultText, maxLength: maxLength,
                                    maxLines: maxLines, minFontSize: minFontSize, maxFontSize: maxFontSize, color: color,
-                                   weight: weight, align: align, rotation: rotation, font: font)
+                                   weight: weight, align: align, rotation: rotation, font: font,
+                                   split: StickerZoneSplit.read(fields["split"], box: box, minFontSize: minFontSize))
     }
 
     private mutating func box(_ value: StickerJSONValue?, at path: [String]) -> StickerTextBox? {

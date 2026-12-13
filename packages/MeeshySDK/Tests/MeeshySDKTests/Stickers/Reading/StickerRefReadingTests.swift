@@ -16,13 +16,14 @@ struct StickerRefReadingTests {
     static let anyLanguage = StickerStoreStub.asset("any-film")
     static let arabicCard = StickerStoreStub.asset("ar-card", format: .webp)
     static let thanks = StickerStoreStub.asset("merci-film")
+    static let clock = StickerStoreStub.asset("horloge-film")
 
     static func variantJSON(_ variant: StickerPackVariant) -> [String: Any] {
         ["lang": variant.lang, "format": variant.format.rawValue, "sha256": variant.sha256, "bytes": variant.bytes]
     }
 
-    /// Un manifeste de trois items, le minimum d'un pack : `salut` en trois variantes (fr, en, *), `carte` à une
-    /// zone de prénom, `merci` pour toutes les langues.
+    /// Un manifeste de quatre items : `salut` en trois variantes (fr, en, *), `carte` à une zone de prénom,
+    /// `merci` pour toutes les langues, `horloge` à une zone d'heure en deux volets (#23531).
     static func revision(slug: String = "mee", rev: Int = 1) throws -> StickerPackRevision {
         let zone: [String: Any] = [
             "slot": "prenom", "label": "Prénom", "box": ["x": 64, "y": 352, "width": 384, "height": 96],
@@ -33,6 +34,15 @@ struct StickerRefReadingTests {
             "slot": "prenom", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1,
             "pieces": [["kind": "barre", "x": 64, "y": 460, "width": 384, "height": 16, "radius": 8, "floor": 12,
                         "paint": ["color": "#0d9488"], "opacity": 1]],
+        ]
+        let flaps: [String: Any] = [
+            "slot": "heure", "label": "Heure", "box": ["x": 40, "y": 150, "width": 420, "height": 220],
+            "defaultText": "12:00", "maxLength": 8, "maxLines": 2, "minFontSize": 14, "maxFontSize": 96,
+            "color": "#fffdf3", "weight": "bold", "align": "center", "rotation": -3.9,
+            "split": ["by": "parts", "separator": ":", "pieces": [
+                ["box": ["x": 40, "y": 160, "width": 180, "height": 200], "maxFontSize": 160],
+                ["box": ["x": 280, "y": 150, "width": 180, "height": 200], "maxFontSize": 150],
+            ]],
         ]
         let manifest: [String: Any] = [
             "pack": slug, "rev": rev,
@@ -48,6 +58,9 @@ struct StickerRefReadingTests {
                 ["key": "merci", "titles": ["fr": "Merci"], "alt": "🙏",
                  "meaning": ["keywords": ["fr": ["merci"]]],
                  "variants": [variantJSON(thanks.variant)]],
+                ["key": "horloge", "titles": ["fr": "Horloge"], "alt": "🕛",
+                 "meaning": ["keywords": ["fr": ["heure"]]],
+                 "variants": [variantJSON(clock.variant)], "zones": [flaps]],
             ],
         ]
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
@@ -106,6 +119,30 @@ struct StickerRefReadingTests {
         }
         #expect(x == 64)
         #expect(width == 288)
+    }
+
+    @Test("une zone à morceaux montre un texte par morceau, chacun dans sa boîte, sur une ligne, à sa taille (#23531)")
+    func piecedZoneWritesEachPiece() throws {
+        let resolved = try #require(StickerRefResolution.packItem(try Self.pack("horloge", alt: "🕛", slots: ["heure": "09:41"]),
+                                                                 in: try Self.revision(), prism: ["fr"]))
+        #expect(resolved.texts.map(\.text) == ["09", "41"])
+        #expect(resolved.texts.map(\.zone.box) == [StickerTextBox(x: 40, y: 160, width: 180, height: 200),
+                                                   StickerTextBox(x: 280, y: 150, width: 180, height: 200)])
+        #expect(resolved.texts.map(\.zone.maxFontSize) == [160, 150])
+        for text in resolved.texts {
+            #expect(text.zone.maxLines == 1)
+            #expect(text.zone.rotation == -3.9)
+            #expect(text.zone.split == nil)
+            #expect(text.layout == StickerTextLayout.layout(text.text, in: text.zone))
+        }
+    }
+
+    @Test("une valeur que les morceaux ne coupent pas s'écrit entière dans la zone, comme chez un client qui les ignore")
+    func uncutValueFillsTheZone() throws {
+        let resolved = try #require(StickerRefResolution.packItem(try Self.pack("horloge", alt: "🕛", slots: ["heure": "midi"]),
+                                                                 in: try Self.revision(), prism: ["fr"]))
+        #expect(resolved.texts.map(\.text) == ["midi"])
+        #expect(resolved.texts.first?.zone.box == StickerTextBox(x: 40, y: 150, width: 420, height: 220))
     }
 
     @Test("un texte qui ne dit aucune valeur ne pose aucune jauge")

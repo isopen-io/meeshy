@@ -112,3 +112,41 @@ describe('la jauge d’un Instant se pose à la valeur écrite (#23532)', () => 
     expect(svg).toContain('width="80"');
   });
 });
+
+describe('une zone à morceaux écrit sa valeur répartie, chaque morceau dans sa boîte (#23531)', () => {
+  const clock = zone({
+    label: 'Heure',
+    box: { x: 40, y: 150, width: 420, height: 220 },
+    defaultText: '12:00',
+    maxLines: 2,
+    maxFontSize: 96,
+    rotation: -3.9,
+    split: {
+      by: 'parts',
+      separator: ':',
+      pieces: [
+        { box: { x: 40, y: 160, width: 180, height: 200 }, maxFontSize: 160 },
+        { box: { x: 280, y: 150, width: 180, height: 200 }, maxFontSize: 150 },
+      ],
+    },
+  });
+  const render = (slots: Readonly<Record<string, string>>): string => renderInstantSvg({ title: 'Horloge', zones: [clock] }, { imageHref: '/a.webp', slots, uid: 'u' });
+  const texts = (svg: string): readonly string[] => [...svg.matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((match) => match[1] as string);
+
+  test('les volets d’une horloge écrivent chacun sa part de l’heure saisie, penchés autour de leur propre centre', () => {
+    const svg = render({ ligne1: '09:41' });
+    expect(texts(svg)).toEqual(['09', '41']);
+    expect(svg).toContain('rotate(-3.9 130 260)');
+    expect(svg).toContain('rotate(-3.9 370 250)');
+    expect(svg).toContain('id="pk-u-0"');
+    expect(svg).toContain('id="pk-u-0-1"');
+  });
+
+  test('une valeur que les morceaux ne savent pas couper s’écrit entière dans la zone', () => {
+    expect(texts(render({ ligne1: 'midi' }))).toEqual(['midi']);
+  });
+
+  test('sans valeur saisie, le texte par défaut se répartit comme le dessin', () => {
+    expect(texts(render({}))).toEqual(['12', '00']);
+  });
+});

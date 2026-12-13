@@ -2,6 +2,7 @@ import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, STICKER_TEXT_BASELINE, layout
 import type { StickerPackItem, StickerTextZone } from '@meeshy/shared/types/sticker-pack';
 import { stickerGaugeArcPath, stickerGaugeFraction, stickerGaugeShapes } from '@meeshy/shared/types/sticker-gauge';
 import type { StickerGauge, StickerGaugePaint, StickerGaugeShape } from '@meeshy/shared/types/sticker-gauge';
+import { stickerZoneWritten } from '@meeshy/shared/types/sticker-zone-pieces';
 
 import { PAPER, escapeSvg } from '@/lib/mee/art';
 
@@ -15,7 +16,8 @@ import { PAPER, escapeSvg } from '@/lib/mee/art';
  * pour une promesse : la mise en page tient dans la zone, et si une police
  * exotique trahissait la métrique, la découpe empêche encore le texte d'en
  * sortir. Sous les textes, chaque jauge (#23532) : la pièce graduée que le
- * film publié n'a plus, posée à la valeur que sa zone écrit.
+ * film publié n'a plus, posée à la valeur que sa zone écrit. Une zone à
+ * morceaux (#23531) écrit sa valeur répartie, chaque morceau dans sa boîte.
  */
 
 const C = STICKER_PACK_LIMITS.canvas;
@@ -136,6 +138,8 @@ export function renderInstantSvg(
     const text = written(gauge.slot);
     return text === undefined ? '' : gaugeSvg(gauge, text, `pk-${uid}-g${i}`);
   });
-  const texts = item.zones.map((zone, i) => zoneText(zone, o.slots[zone.slot] ?? zone.defaultText,`pk-${uid}-${i}`)).join('');
+  const texts = item.zones
+    .flatMap((zone, i) => stickerZoneWritten(zone, o.slots[zone.slot] ?? zone.defaultText).map((writing, j) => zoneText(writing.zone, writing.text, j === 0 ? `pk-${uid}-${i}` : `pk-${uid}-${i}-${j}`)))
+    .join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${C} ${C}" width="${size}" height="${size}" role="img" aria-label="${escapeSvg(item.title)}"><image href="${escapeSvg(o.imageHref)}" x="0" y="0" width="${C}" height="${C}" preserveAspectRatio="xMidYMid meet"/>${gauges.join('')}${fontFaces(item.zones)}${texts}</svg>`;
 }

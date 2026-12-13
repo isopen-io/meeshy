@@ -8,6 +8,8 @@ import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN, fitStic
 import type { CatalogueInstant, CatalogueInstantIndex, CatalogueInstantLine } from '../types/sticker-catalogue-instants';
 import { catalogueInstantGauges, catalogueInstantZones, zonedCatalogueGauges, catalogueZoneSlot, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
 import type { StickerGauge } from '../types/sticker-gauge';
+import { stickerZonePieceTexts } from '../types/sticker-zone-pieces';
+import { STICKER_ZONE_SPLIT_LIMITS } from '../types/sticker-zone-split';
 
 const SCALE = STICKER_PACK_LIMITS.canvas / 240;
 
@@ -147,11 +149,33 @@ describe('deux lignes serrées se partagent la place qui les sépare', () => {
     });
   });
 
+  it('une petite étiquette serrée contre une grande valeur garde le côté minimal que la valeur lui cède (#23531)', () => {
+    const zones = zonesOf([
+      line({ slot: 'ligne.1', text: 'PILE OU FACE', size: 12.5, x: 120, y: 96, w: 94 }),
+      line({ slot: 'ligne.2', datum: 'jeu', text: 'Pile', size: 42, x: 120, y: 132, w: 71, font: 'baloo2-800', up: false }),
+    ]);
+    expect(zones).toHaveLength(2);
+    const [label, value] = zones as readonly [StickerTextZone, StickerTextZone];
+    expect(label.box.height).toBe(STICKER_PACK_LIMITS.minZoneEdge);
+    expect(label.box.y + label.box.height).toBeLessThanOrEqual(value.box.y);
+    expect(value.maxFontSize).toBeGreaterThan(70);
+    zones?.forEach((zone) => expect(fitStickerText(zone.defaultText, zone)).not.toBeNull());
+  });
+
   it('côte à côte : la frontière passe entre leurs centres', () => {
     const zones = zonesOf([line({ slot: 'ligne.1', text: 'Maison', x: 60, w: 90 }), line({ slot: 'ligne.2', text: '12 min', x: 150, w: 90 })]);
     expect(zones).toHaveLength(2);
     const [left, right] = zones as readonly [StickerTextZone, StickerTextZone];
     expect(left.box.x + left.box.width).toBeLessThanOrEqual(right.box.x);
+  });
+});
+
+describe('une ligne étroite loge au moins sa propre longueur (#23531)', () => {
+  it('une boîte d’une ligne loge autant de « M » que son texte a de lettres, à la plus petite taille', () => {
+    const zone = only(zonesOf([line({ text: 'respire', size: 10, w: 35, up: false })]));
+    expect(zone.maxLines).toBe(1);
+    expect(zone.maxLength).toBeGreaterThanOrEqual('respire'.length);
+    expect(zone.box.width).toBeGreaterThanOrEqual(stickerTextWidth(longestStickerText({ maxLength: 'respire'.length }), STICKER_PACK_LIMITS.minFontSize, zone.weight, zone.font));
   });
 });
 
@@ -162,17 +186,103 @@ describe('une longue valeur se coupe en deux lignes quand la boîte les loge à 
   });
 });
 
+describe('un emplacement écrit en plusieurs lignes devient UNE zone à morceaux (#23531)', () => {
+  const inside = (outer: StickerTextZone['box'], inner: StickerTextZone['box']): boolean =>
+    inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+
+  it('un texte réparti : un morceau par ligne, dans l’ordre de ses parts, et la valeur entière par défaut', () => {
+    const zone = only(
+      zonesOf([
+        line({ text: 'CAPTE ?', y: 112, size: 20, w: 80, flow: { index: 1, widths: [60, 80] } }),
+        line({ text: 'ON SE', y: 90, size: 20, w: 60, flow: { index: 0, widths: [60, 80] } }),
+      ]),
+    );
+    expect(zone.defaultText).toBe('ON SE CAPTE ?');
+    expect(zone.split?.by).toBe('mots');
+    expect(zone.split?.pieces).toHaveLength(2);
+    const [upper, lower] = zone.split?.pieces ?? [];
+    expect((upper?.box.y ?? 0) < (lower?.box.y ?? 0)).toBe(true);
+    zone.split?.pieces.forEach((piece) => expect(inside(zone.box, piece.box)).toBe(true));
+    expect(stickerZonePieceTexts(zone.split ?? { by: 'mots', pieces: [] }, zone.defaultText)).toEqual(['ON SE', 'CAPTE ?']);
+  });
+
+  it('les parts d’une valeur : les volets d’une horloge, chacun à sa place et à sa taille, plus grande qu’une zone s’il le faut', () => {
+    const zone = only(
+      zonesOf([
+        line({ datum: 'heure', text: '12', x: 64, y: 140, size: 70, w: 60, font: 'bungee', part: { separator: ':', index: 0 } }),
+        line({ datum: 'heure', text: '00', x: 176, y: 140, size: 60, w: 60, font: 'bungee', part: { separator: ':', index: 1 } }),
+      ]),
+    );
+    expect(zone.defaultText).toBe('12:00');
+    expect(zone.split).toMatchObject({ by: 'parts', separator: ':' });
+    const sizes = zone.split?.pieces.map((piece) => piece.maxFontSize) ?? [];
+    expect(sizes[0]).toBe(Math.min(STICKER_ZONE_SPLIT_LIMITS.maxFontSize, Math.round(70 * SCALE)));
+    expect(sizes[0]).toBeGreaterThan(STICKER_PACK_LIMITS.maxFontSize);
+    expect(zone.maxFontSize).toBeLessThanOrEqual(STICKER_PACK_LIMITS.maxFontSize);
+    const [left, right] = zone.split?.pieces ?? [];
+    expect((left?.box.x ?? 0) < (right?.box.x ?? 0)).toBe(true);
+  });
+
+  it('une heure dans la forme du dessin : chaque ligne garde son gabarit, et la zone l’heure du dessin', () => {
+    const zone = only(
+      zonesOf([
+        line({ datum: 'heure', text: 'Déjà 02', y: 90, size: 20, w: 70, form: { template: 'Déjà {hh}', value: '02:13' } }),
+        line({ datum: 'heure', text: 'h 13 ?!', y: 115, size: 20, w: 60, form: { template: 'h {mm} ?!', value: '02:13' } }),
+      ]),
+    );
+    expect(zone.defaultText).toBe('02:13');
+    expect(zone.split?.by).toBe('heure');
+    expect(zone.split?.by === 'heure' ? zone.split.pieces.map((piece) => piece.template) : []).toEqual(['Déjà {hh}', 'h {mm} ?!']);
+    expect(stickerZonePieceTexts(zone.split ?? { by: 'mots', pieces: [] }, '21:05')).toEqual(['Déjà 21', 'h 05 ?!']);
+  });
+
+  it('un client qui ignore les morceaux écrit la valeur entière dans la zone, qui la loge', () => {
+    const zone = only(
+      zonesOf([
+        line({ text: 'Touche pas à', y: 90, size: 20, w: 110, up: false, flow: { index: 0, widths: [110, 90] } }),
+        line({ text: 'mon frère', y: 112, size: 20, w: 90, up: false, flow: { index: 1, widths: [110, 90] } }),
+      ]),
+    );
+    expect(zone.maxLines).toBe(2);
+    expect(fitStickerText(zone.defaultText, zone)).not.toBeNull();
+    expect(fitStickerText(longestStickerText(zone), zone)).not.toBeNull();
+  });
+});
+
 describe('ce qu’une zone ne sait pas écrire laisse le dessin entier, sans zone', () => {
   it('un cadran à aiguilles ou un afficheur à segments', () => {
     expect(zonesOf([line()], { clock: { slot: 'ligne.2', text: '18:42', cx: 120, cy: 120, hands: [], cap: null } })).toBeNull();
     expect(zonesOf([line()], { display: { slot: 'ligne.2', text: '23:59', layers: [], digits: [] } })).toBeNull();
   });
 
-  it('une part de valeur, un texte réparti, une heure en toutes lettres, un emplacement sur deux lignes', () => {
+  it('une part, un texte réparti ou une heure en gabarit qui manquent de leurs autres lignes', () => {
     expect(zonesOf([line({ part: { separator: ':', index: 0 } })])).toBeNull();
     expect(zonesOf([line({ flow: { index: 0, widths: [80, 60] } })])).toBeNull();
-    expect(zonesOf([line({ form: { template: '{heure} {heures}', value: '19:45' } })])).toBeNull();
+    expect(zonesOf([line({ datum: 'heure', text: 'Il est 16', form: { template: 'Il est {h}', value: '16:30' } })])).toBeNull();
+  });
+
+  it('une heure en toutes lettres : les mots d’une heure ne s’écrivent pas dans toutes les langues', () => {
+    expect(
+      zonesOf([
+        line({ datum: 'heure', text: 'Sept heures', y: 80, form: { template: '{Heure} {heures}', value: '07:15' } }),
+        line({ datum: 'heure', text: 'et quart', y: 110, form: { template: '{minutes}', value: '07:15' } }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('un emplacement dessiné deux fois sans répartition, ou dont les lignes ne se répartissent pas pareil', () => {
     expect(zonesOf([line({ y: 60 }), line({ y: 120 })])).toBeNull();
+    expect(zonesOf([line({ y: 60, flow: { index: 0, widths: [80, 60] } }), line({ y: 120, part: { separator: ':', index: 1 } })])).toBeNull();
+    expect(zonesOf([line({ y: 60, flow: { index: 0, widths: [80, 60] } }), line({ y: 120, flow: { index: 0, widths: [80, 60] } })])).toBeNull();
+  });
+
+  it('des lignes d’un même emplacement à l’encre différente', () => {
+    expect(
+      zonesOf([
+        line({ y: 60, text: 'ON SE', flow: { index: 0, widths: [80, 60] } }),
+        line({ y: 120, text: 'CAPTE', flow: { index: 1, widths: [80, 60] }, layers: [{ fill: '#ff0000', stroke: null, sw: 0, opacity: 1 }] }),
+      ]),
+    ).toBeNull();
   });
 
   it('un dessin sans ligne de donnée', () => {
