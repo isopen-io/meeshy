@@ -45,10 +45,26 @@ import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rat
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { setConversationViewingProbe } from '../conversationViewingProbe';
+import {
+  clusterViewersOf,
+  noteViewing,
+  noteViewingStopped,
+  viewingPeerDevices,
+  type ViewingCarrier,
+  type ViewingDeviceIO,
+} from '../viewingDeviceRegistry';
 
 const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
 
-export interface ViewingIO {
+/**
+ * La porte d'`io` de ce handler : la DIFFUSION et la LECTURE DE GRAPPE (#23599).
+ *
+ * Les deux membres sont déclarés ensemble plutôt que par une intersection de
+ * deux ports : ils ne partagent aucune méthode, donc l'intersection n'apporte
+ * rien et ferait de ce type une composition à relire. `ViewingIO` est un
+ * SUR-ENSEMBLE de `ViewingDeviceIO` — ce que `tsc` prouve au site d'appel.
+ */
+export interface ViewingIO extends ViewingDeviceIO {
   to(room: string): { except(socketIds: string[]): ServerEmitTarget };
 }
 
@@ -92,6 +108,16 @@ const BLOCK_SET_REFRESH_MS = 60_000;
  */
 type SocketViewing = {
   readonly userId: string;
+  /**
+   * La socket elle-même, pour écrire son registre de grappe (#23599).
+   *
+   * `untrack` ne reçoit qu'un `socketId` — ses deux appelants n'ont rien
+   * d'autre — et il doit pourtant vider le sac de la socket, sans quoi un pair
+   * la lirait encore en train de regarder ce qu'elle vient de fermer. La
+   * référence vit donc avec l'entrée, et elle a exactement sa durée de vie :
+   * l'entrée est retirée au départ de la socket, par ce même `untrack`.
+   */
+  readonly carrier: ViewingCarrier;
   readonly conversationIds: ReadonlySet<string>;
   readonly blockRelated: ReadonlySet<string>;
   /** L'instant de la dernière TENTATIVE de lecture — échouée comprise. */
@@ -164,7 +190,7 @@ export class ConversationViewingHandler {
     this.socketToUser = deps.socketToUser;
     this.now = deps.now ?? (() => Date.now());
     // #14147 — la batterie des Proches demande « a-t-il la conversation ouverte ? ».
-    setConversationViewingProbe((userId, conversationId) => this.isHere(userId, conversationId));
+    setConversationViewingProbe((userId, conversationIds) => this.isViewingAny(userId, conversationIds));
   }
 
   /**
@@ -259,7 +285,7 @@ export class ConversationViewingHandler {
       if (socketIds.length === 0) return;
 
       socketIds.forEach(socketId => this.untrack(socketId, [conversationId]));
-      if (this.isHere(userId, conversationId)) return;
+      if (await this.isHere(userId, conversationId, new Set(socketIds))) return;
 
       // Sans exclusion, comme toute rétractation (#16752, cf. `retract`). Elle
       // ne lit donc plus la base — deux requêtes de moins sur un chemin dont le
@@ -322,14 +348,23 @@ export class ConversationViewingHandler {
     // toujours un ensemble PROUVÉ.
     const blockRelated = await this.blockRelatedOf(userId);
     if (blockRelated === null) return;
-    const alreadyHere = this.viewersOf(conversationId).filter(id => id !== userId && !blockRelated.has(id));
+    // UNE SEULE LECTURE DE GRAPPE SERT LES DEUX QUESTIONS de cette ouverture
+    // (#23599) : la liste des présents, et « ce compte regardait-il déjà ? ».
+    // Les poser séparément en coûterait deux pour un savoir identique, pris au
+    // même instant.
+    const viewers = await this.viewersOf(conversationId);
+    const alreadyHere = viewers.filter(id => id !== userId && !blockRelated.has(id));
     socket.emit(SERVER_EVENTS.VIEWING_SNAPSHOT, { conversationId, userIds: alreadyHere });
 
     const announces = await this.privacyPreferencesService.shouldShowOnlineStatus(userId, user.isAnonymous);
     if (!announces) return;
 
-    const wasHere = this.isHere(userId, conversationId);
-    this.track(socket.id, userId, conversationId, blockRelated);
+    // Le savoir local est RELU après l'attente ci-dessus : un autre appareil de
+    // ce compte a pu s'inscrire entre-temps, et la lecture de grappe, elle, est
+    // datée d'avant. L'union des deux est donc ≥ ce que ce site rendait avant
+    // le lot, ce qui garde la monotonie jusque dans la fenêtre d'attente.
+    const wasHere = viewers.includes(userId) || this.isHereLocally(userId, conversationId);
+    this.track(socket, userId, conversationId, blockRelated);
     if (wasHere) return;
     this.broadcast(SERVER_EVENTS.VIEWING_START, { userId, conversationId }, blockRelated);
   }
@@ -468,7 +503,7 @@ export class ConversationViewingHandler {
     const blockRelated = await this.blockRelatedOf(userId);
     if (blockRelated === null) return;
     for (const conversationId of occupied) {
-      const userIds = this.viewersOf(conversationId).filter(id => id !== userId && !blockRelated.has(id));
+      const userIds = (await this.viewersOf(conversationId)).filter(id => id !== userId && !blockRelated.has(id));
       if (userIds.length > 0) socket.emit(SERVER_EVENTS.VIEWING_SNAPSHOT, { conversationId, userIds });
     }
   }
@@ -507,7 +542,13 @@ export class ConversationViewingHandler {
     if (leaving.length === 0) return;
 
     this.untrack(socketId, leaving);
-    const left = leaving.filter(id => !this.isHere(viewing.userId, id));
+    // Le registre de grappe de CETTE socket vient d'être vidé par `untrack`,
+    // avant toute lecture — l'ordre compte, et l'exclusion ci-dessous le rend
+    // structurel plutôt que supposé (cf. `viewingPeerDevices`).
+    const peers = await this.peerDevices(viewing.userId, new Set([socketId]));
+    const left = leaving.filter(
+      id => !this.isHereLocally(viewing.userId, id) && !(peers.kind === 'read' && peers.conversationIds.has(id)),
+    );
     if (left.length === 0) return;
 
     // UNE RÉTRACTATION NE SE FILTRE PAS (#16752), et c'est le MÊME arbitrage
@@ -585,22 +626,118 @@ export class ConversationViewingHandler {
     }
   }
 
-  private viewersOf(conversationId: string): string[] {
-    return [...(this.byConversation.get(conversationId)?.keys() ?? [])];
+  /**
+   * QUI regarde cette conversation — SUR LA GRAPPE depuis #23599.
+   *
+   * **UNION du savoir local et de la lecture prouvée, jamais substitution.** La
+   * lecture de grappe inclut déjà les sockets de ce nœud, donc l'union est
+   * d'ordinaire égale à la lecture seule ; elle garde la propriété qui compte —
+   * **la dégradation est MONOTONE** : un `unproven` rend exactement la liste
+   * d'avant le lot, jamais moins. Une liste de présence échoue en montrant
+   * moins ; ce lot ne peut donc rien casser qui marchait.
+   */
+  private async viewersOf(conversationId: string): Promise<string[]> {
+    const local = [...(this.byConversation.get(conversationId)?.keys() ?? [])];
+    const cluster = await clusterViewersOf({
+      io: this.io,
+      conversationId,
+      onError: error => logger.warn('viewing cluster read failed', { error, conversationId }),
+      onDeadline: () => logger.warn('viewing cluster read timed out', { conversationId }),
+      onSocketWithoutPersonalRoom: socketId =>
+        logger.warn('viewing socket without a personal room is not named', { socketId, conversationId }),
+    });
+    if (cluster.kind === 'unproven') return local;
+    return [...new Set([...local, ...cluster.userIds])];
   }
 
-  private isHere(userId: string, conversationId: string): boolean {
+  /**
+   * LA SONDE (#14147, #23599) : « ce compte tient-il ouverte l'UNE de ces
+   * conversations ? », sur la grappe.
+   *
+   * **UNE lecture pour TOUS les identifiants**, et aucune quand le savoir local
+   * suffit. Son appelant (`batteryContextReaderOf`) la pose par LECTEUR d'un
+   * éventail, donc le coût d'une question qui se multiplierait par le nombre de
+   * conversations partagées serait payé autant de fois qu'il y a de lecteurs.
+   *
+   * Ne rejette pas : `unproven` répond `false`, comme avant le lot, où un
+   * lecteur d'un autre nœud était de toute façon invisible.
+   */
+  private async isViewingAny(userId: string, conversationIds: readonly string[]): Promise<boolean> {
+    if (conversationIds.some(id => this.isHereLocally(userId, id))) return true;
+    // Aucune socket à exclure : la question ne vient d'aucune socket — c'est un
+    // service qui la pose, hors de tout geste de ce compte.
+    const peers = await this.peerDevices(userId, new Set());
+    if (peers.kind === 'unproven') return false;
+    return conversationIds.some(id => peers.conversationIds.has(id));
+  }
+
+  /** Ce que CE PROCESSUS sait — la moitié qu'aucune panne de Redis ne retire. */
+  private isHereLocally(userId: string, conversationId: string): boolean {
     return (this.byConversation.get(conversationId)?.get(userId)?.size ?? 0) > 0;
   }
 
-  private track(socketId: string, userId: string, conversationId: string, blockRelated: ReadonlySet<string>): void {
+  /**
+   * Ce compte regarde-t-il encore, depuis un de ses appareils — SUR LA GRAPPE
+   * depuis #23599.
+   *
+   * | ce qu'on sait | verdict | ce que ça valait AVANT le lot |
+   * |---|---|---|
+   * | un appareil LOCAL regarde | taire la rétractation | identique — aucune E/S |
+   * | la grappe PROUVE qu'un appareil distant regarde | taire | **le défaut** : on rétractait |
+   * | la grappe PROUVE que non | rétracter | identique |
+   * | la grappe n'a rien prouvé | rétracter | identique |
+   *
+   * Le savoir local est interrogé D'ABORD, et pas seulement par économie :
+   * c'est le seul des deux qu'une indisponibilité de Redis ne retire pas.
+   *
+   * **`unproven` RÉTRACTE — fail-OPEN — et c'est l'arbitrage inverse de
+   * `blockRelatedOf`, deux cents lignes plus haut.** Les deux sont justes parce
+   * qu'ils ne gardent pas la même chose : là-bas une CONFIDENTIALITÉ (la liste
+   * NOMINATIVE des présents), dont le pire cas n'est pas borné ; ici une UX,
+   * dont le pire cas est un point « ici » resté allumé chez un pair, que rien
+   * ne vient éteindre — aucun client ne périme ce signal de lui-même. Taire la
+   * rétractation sur la foi d'une panne choisirait donc le symptôme SANS
+   * recours ; la rétracter en trop ne coûte qu'un point qui se rallumera au
+   * prochain `viewing:activity` de son porteur, dans les deux secondes.
+   */
+  private async isHere(userId: string, conversationId: string, exceptSocketIds: ReadonlySet<string>): Promise<boolean> {
+    if (this.isHereLocally(userId, conversationId)) return true;
+    const peers = await this.peerDevices(userId, exceptSocketIds);
+    if (peers.kind === 'unproven') return false;
+    return peers.conversationIds.has(conversationId);
+  }
+
+  /**
+   * UNE lecture pour TOUTES les conversations d'un même geste : une socket qui
+   * referme N écrans d'un coup (son départ) interroge la grappe une fois.
+   */
+  private peerDevices(userId: string, exceptSocketIds: ReadonlySet<string>) {
+    return viewingPeerDevices({
+      io: this.io,
+      personalRoomKey: userId,
+      exceptSocketIds,
+      onError: error => logger.warn('viewing peer-device read failed', { error, userId }),
+      onDeadline: () => logger.warn('viewing peer-device read timed out', { userId }),
+    });
+  }
+
+  private track(socket: ViewingCarrier, userId: string, conversationId: string, blockRelated: ReadonlySet<string>): void {
+    const socketId = socket.id;
     const current = this.bySocket.get(socketId)?.conversationIds ?? new Set<string>();
     this.bySocket.set(socketId, {
       userId,
+      carrier: socket,
       conversationIds: new Set([...current, conversationId]),
       blockRelated,
       blockRelatedAt: this.now(),
     });
+    // LE SEUL SITE QUI ÉCRIVE LE REGISTRE DE GRAPPE (#23599) — comme `untrack`
+    // est le seul qui l'efface. Deux exemplaires du même savoir dans un dépôt
+    // dont la règle est « UNE source de vérité », et c'est délibéré : la carte
+    // d'instance est le seul des deux qu'une indisponibilité de Redis ne
+    // retire pas. Ce qui rend la dualité tenable est qu'un seul site écrit les
+    // deux, donc leur divergence est structurellement impossible.
+    noteViewing(socket, conversationId);
     const users = this.byConversation.get(conversationId) ?? new Map<string, Set<string>>();
     users.set(userId, new Set([...(users.get(userId) ?? []), socketId]));
     this.byConversation.set(conversationId, users);
@@ -609,6 +746,7 @@ export class ConversationViewingHandler {
   private untrack(socketId: string, conversationIds: readonly string[]): void {
     const viewing = this.bySocket.get(socketId);
     if (!viewing) return;
+    noteViewingStopped(viewing.carrier, conversationIds);
     conversationIds.forEach(conversationId => this.untrackIndex(conversationId, viewing.userId, socketId));
     const remaining = [...viewing.conversationIds].filter(id => !conversationIds.includes(id));
     if (remaining.length === 0) {

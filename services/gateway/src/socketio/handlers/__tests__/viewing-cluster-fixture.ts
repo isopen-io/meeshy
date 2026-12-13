@@ -1,0 +1,86 @@
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
+
+/**
+ * LE MONDE DE GRAPPE DES DEUX HARNAIS DU REGARD (#23599).
+ *
+ * Les deux suites de `ConversationViewingHandler` construisaient chacune leur
+ * double d'`io`, à deux méthodes près identiques. Depuis que le registre des
+ * regards se lit sur la grappe, ce double doit répondre à `in(room).fetchSockets()`
+ * — et **un double qui l'omet ne rougit pas : il rend « personne ne regarde »**,
+ * donc l'instantané vide et la rétractation, c'est-à-dire un témoin VERT sur une
+ * garde inerte. C'est la question de #22161 posée à un harnais : non pas
+ * « énumère-t-il ce que la production appelle ? » mais « que rend-il quand il
+ * ne l'énumère pas ? ».
+ *
+ * D'où un site UNIQUE, et d'où le fait qu'il MODÉLISE la grappe au lieu de
+ * rendre une liste vide : les sockets qu'il connecte sont celles que la lecture
+ * rend, avec leurs rooms et leur sac. Un double qui rendrait `[]` serait
+ * silencieusement en désaccord avec la carte d'instance du handler.
+ *
+ * **La room PERSONNELLE fait partie du modèle**, et ce n'est pas un détail de
+ * confort : c'est par elle que la lecture NOMME un lecteur
+ * (`personalRoomKeyOf`), parce que la clé d'un invité de lien est son
+ * `Participant.id` et non la valeur de son jeton de session, que `socket.data`
+ * ferait voyager. La production la garantit — `admitPersonalRooms` (#20817)
+ * REFUSE la socket qui n'a pas pu la rejoindre — et un harnais qui l'omettrait
+ * rendrait toute socket innommable, donc absente de chaque instantané.
+ */
+export type Emission = { room: string; except: readonly string[]; event: string; data: unknown };
+
+export type ClusterSocket = {
+  id: string;
+  rooms: Set<string>;
+  data?: unknown;
+  emit(event: string, data: unknown): void;
+  leave(room: string): Promise<void>;
+};
+
+export function makeViewingCluster() {
+  const emissions: Emission[] = [];
+  const sockets = new Map<string, ClusterSocket>();
+
+  const io = {
+    to: (room: string) => ({
+      except: (except: string[]) => ({
+        emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
+      }),
+    }),
+    in: (room: string) => ({
+      fetchSockets: async () => [...sockets.values()].filter(socket => socket.rooms.has(room)),
+    }),
+  };
+
+  /**
+   * Une socket du monde. `userId` à `null` modélise celle dont
+   * l'authentification n'a pas abouti (#9047) : elle n'a pas de room
+   * personnelle, donc aucune lecture ne peut la nommer — ce que la production
+   * garantit aussi, en la refusant à l'admission.
+   */
+  const open = (userId: string | null, socketId: string, conversationIds: readonly string[] = []) => {
+    const direct: Array<{ event: string; data: unknown }> = [];
+    const socket: ClusterSocket = {
+      id: socketId,
+      rooms: new Set([
+        socketId,
+        ...(userId === null ? [] : [ROOMS.user(userId)]),
+        ...conversationIds.map(id => ROOMS.conversation(id)),
+      ]),
+      emit: (event: string, data: unknown) => direct.push({ event, data }),
+      // `leave` MANQUAIT au double (#16654) : la room est une autorisation mise
+      // en cache, et un double qui ne sait pas la quitter ne peut attester
+      // aucune expiration. Socket.IO retire de `rooms` — le double aussi.
+      leave: async (room: string) => {
+        socket.rooms.delete(room);
+      },
+    };
+    sockets.set(socketId, socket);
+    return { socket, direct };
+  };
+
+  /** La socket a QUITTÉ la grappe : l'adaptateur ne la rend plus. */
+  const close = (socketId: string) => {
+    sockets.delete(socketId);
+  };
+
+  return { io, emissions, sockets, open, close };
+}
