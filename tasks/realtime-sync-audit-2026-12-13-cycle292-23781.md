@@ -120,12 +120,52 @@ Corrigé, puis le balayage rejoué : retour à la seule famille documentée.
   *web* — la lecture devient TRUTHY (un témoin) · l'issue ne distingue plus rien
   (deux) · l'annonce retombe sur « Message modifié » (un).
 
+### 6. « Les DEUX accusés d'édition » en énumérait deux sur QUATRE
+
+Posée au moment du correctif — *cette entité a-t-elle une jumelle ?* — la
+question a rendu **quatre** entrées d'édition, pas deux :
+
+| # | entrée | `reconcileEditedMentions` | marqueur |
+|---|---|---|---|
+| 1 | socket `message:edit` | oui | ✅ ce lot |
+| 2 | `PUT /messages/:messageId` (web + iOS) | `messages-writes.ts:347` | ✅ ce lot |
+| 3 | `PUT /conversations/:id/messages/:messageId` | `messages-advanced-edit.ts:397` | ❌ |
+| 4 | `PATCH /messages/:messageId` (**Android**) | `messages-advanced-edit.ts:827` | ❌ |
+
+Les deux muettes appellent déjà `reconcileEditedMentions` et répondent par
+`sendSuccess` : le verdict y est en main, il ne manque que la ligne qui le dit.
+
+C'est la **leçon 261 appliquée au CRITÈRE DE FIN d'une issue** plutôt qu'à une
+liste de sites. « Les deux accusés d'ÉDITION portent le champ » portait deux
+affirmations : *ces deux-là le portent* (vérifiable, et vérifiée) et *ce sont
+LES accusés* (presque jamais vérifiée — fausse). Et le dépôt le savait : le
+commentaire de la route 3 écrit « la SEULE des **quatre** entrées d'édition », et
+le `CLAUDE.md` de la passerelle « les quatre transports d'édition ».
+
+**Et la même lecture a trouvé un commentaire de la passerelle qui dit FAUX sur
+son client vivant** : il affirme que « le web la passe en paramètre REQUIS de
+`handleEditMessage` », identifiant qui n'existe nulle part dans `apps/web`
+(parti avec le legacy, #7668). Ce n'est pas anodin — ce commentaire garde un
+piège armé réel (un `default: 'fr'` retiré d'un schéma de requête) et prouve son
+innocuité par l'identité de ses appelants, dont l'un a disparu.
+
+> **Un commentaire qui prouve l'innocuité d'un piège par l'identité de ses
+> appelants se périme quand un appelant disparaît, et il se périme en SILENCE** :
+> rien ne rougit, et la phrase continue de rassurer.
+
+Les deux moitiés sont dans **#23795**, avec leur mesure. Ce lot ne les prend pas :
+son périmètre est celui de #23781, et les routes 3 et 4 déclarent toutes deux un
+`response:`, donc leur correctif exige une déclaration de schéma que le témoin de
+porte de la route 2 existe précisément pour rendre visible.
+
 ## Ce qui reste, nommé
 
 - Le chemin d'**ENVOI** : `processMentionsInDB` rend `string[]` et jette
   `reconciled` — quatre niveaux de plomberie dans la méthode la plus chaude de
   `MessageProcessor`. Hors périmètre déclaré de #23781.
 - Le **réessai par ids explicites** : ce lot AVERTIT, il ne répare pas.
+- **#23795** — les deux entrées d'édition restées muettes (dont celle d'Android),
+  et le commentaire périmé de la route 3.
 - Les lecteurs **iOS** et **Android** : le champ étant additif, leur silence
   reste le comportement d'aujourd'hui, jamais une régression (#9223).
 - **Une flakiness LATENTE du harnais `use-message-edit.test.tsx`**, vue une fois
