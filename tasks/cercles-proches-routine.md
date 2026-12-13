@@ -3526,3 +3526,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   chemins disjoints du lot).
 - Prochain lot : #23654 (moitié passerelle) ; #23620 exige une mesure en staging ; le jalon 2 dès que #19682 /
   #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 03 h 13 UTC : chaque cause d'appartenance retenue à la levée de bannissement se dit (#23654, moitié passerelle)
+
+- Reprise : toutes les PR de la routine fusionnées (#23659 la dernière). Lot pris : #23654 (`lot-libre.mjs` : LIBRE).
+- En cours.
