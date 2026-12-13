@@ -79,6 +79,8 @@ type Monde = {
   readonly closeApresVerdict?: boolean;
   /** #23654 — la relecture de la conversation d'après écriture lève. */
   readonly conversationIllisible?: boolean;
+  /** #23654 — la conversation n'existe plus à la relecture. */
+  readonly conversationAbsente?: boolean;
 };
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
@@ -159,6 +161,7 @@ async function debannir(monde: Monde & { readonly communityId?: string | null; r
     conversation: {
       findUnique: jest.fn<any>(async () => {
         if (monde.conversationIllisible) throw new Error('mongo indisponible');
+        if (monde.conversationAbsente) return null;
         return { isActive: monde.closeApresVerdict !== true, deletedAt: null };
       }),
     },
@@ -639,6 +642,25 @@ describe('#23654 — débannir dit pourquoi le salon n’est pas rendu', () => {
     expect(prisma.participant.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p-cible', isActive: true } }));
     expect(announceConversationLanguageChange).not.toHaveBeenCalled();
     expect(retenue(verdict)).toEqual(expect.objectContaining({ membershipRestored: false, membershipWithheld: expect.objectContaining({ code: 'CONVERSATION_STATE_UNVERIFIABLE' }) }));
+  });
+
+  it('la conversation se clôt pendant le geste dans un salon de communauté : la cible n’entre pas dans la communauté et le débit est rendu', async () => {
+    const rendre = jest.fn(async () => undefined);
+    const spend = jest.fn(async () => ({ verdict: { allowed: true, retryAfter: 0 }, rendre }));
+    const { verdict, prisma } = await debannir({ lignes: [membre(ACTEUR, 'admin'), ancien(CIBLE)], closeApresVerdict: true, communityBudget: spend });
+
+    expect(spend).toHaveBeenCalled();
+    expect(prisma.communityMember.updateMany).not.toHaveBeenCalled();
+    expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
+    expect(rendre).toHaveBeenCalledTimes(1);
+    expect(retenue(verdict)).toEqual(expect.objectContaining({ membershipRestored: false, membershipWithheld: expect.objectContaining({ code: 'CONVERSATION_CLOSED' }) }));
+  });
+
+  it('la conversation est introuvable à la relecture : elle vaut close (fail-closed)', async () => {
+    const { verdict, prisma } = await debannir({ communityId: null, lignes: [], conversationAbsente: true });
+
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p-cible', isActive: true } }));
+    expect(retenue(verdict)).toEqual(expect.objectContaining({ membershipRestored: false, membershipWithheld: expect.objectContaining({ code: 'CONVERSATION_CLOSED' }) }));
   });
 
   it('un salon rendu ne dit aucune cause (contrôle)', async () => {

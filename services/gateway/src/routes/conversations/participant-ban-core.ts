@@ -476,11 +476,21 @@ export async function leverBannissementDeParticipant(
     where: { id: targetParticipant.id },
     data: unban.data,
   }))
+  // #23654 — une clôture commise entre la lecture et l'écriture ne laisse pas
+  // l'appartenance rendue dans un fil clos : la conversation se relit juste
+  // après l'écriture de la ligne, AVANT l'adhésion à la communauté — sans quoi
+  // la cible entrait dans la communauté (annoncée, budget débité) pour un salon
+  // qu'elle ne retrouve pas. La ligne se referme à son état d'avant et le débit
+  // se rend.
+  const closedAfterWrite = unban.membershipRestored
+    ? await withheldByConversationClosedAfterWrite(prisma, { conversationId: id, participantId: targetParticipant.id, leftAtBefore: targetParticipant.leftAt })
+    : null
+  if (closedAfterWrite && spend && !throttled) await spend.rendre()
   // #20900 — une adhésion qui lève referme la ligne rendue (son `leftAt` d'avant) et rend le débit.
   // Le bannissement, lui, est déjà levé : la panne se rend comme un refus de la
   // communauté — sans quoi le geste répondait 500 sur un ban levé que plus rien
   // n'annonçait, et que le modérateur ne pouvait plus rejouer (aucune cible bannie).
-  const salonEntry = community && targetParticipant.userId ? {
+  const salonEntry = community && targetParticipant.userId && !closedAfterWrite ? {
     community, admission: communityAdmission, userId: targetParticipant.userId, participantId: targetParticipant.id, conversationId: id, now: new Date(),
     withdrawTo: { leftAt: targetParticipant.leftAt },
   } : null
@@ -499,13 +509,7 @@ export async function leverBannissementDeParticipant(
   const salonRefusal = unban.membershipRestored && salonEntry
     ? salonEntryWithheld(admissionFailed ? 'admission-failed' : await checkSalonEntry(prisma, salonEntry))
     : null
-  // #23654 — une clôture commise entre la lecture et l'écriture ne laisse pas
-  // l'appartenance rendue dans un fil clos : la conversation se relit après
-  // l'écriture, et la ligne se referme à son état d'avant.
-  const closedAfterWrite = unban.membershipRestored && !salonRefusal
-    ? await withheldByConversationClosedAfterWrite(prisma, { conversationId: id, participantId: targetParticipant.id, leftAtBefore: targetParticipant.leftAt })
-    : null
-  const withheld = ruleWithheld ?? communityRefusal ?? salonRefusal ?? closedAfterWrite
+  const withheld = ruleWithheld ?? communityRefusal ?? closedAfterWrite ?? salonRefusal
   const served = salonRefusal || closedAfterWrite ? liftBanOnly() : unban
   invalidateParticipantLookup(targetParticipant.id, id)
   if (served.membershipRestored) {

@@ -27,7 +27,7 @@ export const MEMBERSHIP_WITHHELD_CODES = {
   COMMUNITY_INVITE_FORBIDDEN: 'COMMUNITY_INVITE_FORBIDDEN',
   /** La personne ne peut plus entrer dans la communauté (compte indisponible, blocage). */
   COMMUNITY_PARTICIPANT_NOT_ADDABLE: 'COMMUNITY_PARTICIPANT_NOT_ADDABLE',
-  /** Le budget des ajouts sans accord du modérateur est épuisé : `retryAfter` dit quand réessayer. */
+  /** Le budget des ajouts sans accord (celui du modérateur ou de la personne) est épuisé : `retryAfter` dit quand réessayer. */
   COMMUNITY_ADDITION_BUDGET_EXCEEDED: 'COMMUNITY_ADDITION_BUDGET_EXCEEDED',
   /** L'adhésion à la communauté a échoué : l'appartenance au salon est retenue, réessayer. */
   COMMUNITY_ADMISSION_FAILED: 'COMMUNITY_ADMISSION_FAILED',
@@ -45,7 +45,7 @@ export const MEMBERSHIP_WITHHELD_MESSAGES: { readonly [K in MembershipWithheldCo
   CONVERSATION_STATE_UNVERIFIABLE: 'The ban is lifted, but the conversation could not be checked: membership was not given back. Try again.',
   COMMUNITY_INVITE_FORBIDDEN: 'The ban is lifted, but only admins and moderators of this private community can bring people back into it.',
   COMMUNITY_PARTICIPANT_NOT_ADDABLE: 'The ban is lifted, but this person can no longer join the community that holds this conversation.',
-  COMMUNITY_ADDITION_BUDGET_EXCEEDED: 'The ban is lifted, but too many people were added to this community recently: membership was not given back. Try again later.',
+  COMMUNITY_ADDITION_BUDGET_EXCEEDED: 'The ban is lifted, but too many community additions were made recently: membership was not given back. Try again later.',
   COMMUNITY_ADMISSION_FAILED: 'The ban is lifted, but joining the community failed: membership was not given back. Try again.',
   COMMUNITY_MEMBERSHIP_WITHDRAWN: 'The ban is lifted, but this person was removed from the community meanwhile: membership was not given back.',
   COMMUNITY_MEMBERSHIP_UNVERIFIABLE: 'The ban is lifted, but community membership could not be checked: membership was not given back. Try again.',
