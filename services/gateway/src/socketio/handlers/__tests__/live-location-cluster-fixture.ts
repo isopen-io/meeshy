@@ -43,11 +43,34 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
  * Le double les reproduit toutes deux, parce qu'aucune des deux n'est dans
  * notre code.
  */
+/** Ce qu'une socket DIFFUSE à une room, avec les rooms qu'elle en EXCLUT (#23722). */
+export type ClusterLocationBroadcast = {
+  readonly room: string;
+  readonly except: readonly string[];
+  readonly event: string;
+  readonly data: unknown;
+};
+
 export type ClusterLocationSocket = {
   readonly id: string;
   readonly rooms: Set<string>;
   data: Record<string, unknown>;
   emit(event: string, data: unknown): void;
+  /**
+   * `socket.to(room).except(rooms)` — le FILTRE D'ANNONCE, ajouté par #23722.
+   *
+   * Les deux événements qui RÉVÈLENT une coordonnée (`started`, `updated`) ne
+   * partent pas par `io.to` mais par `socket.to(...).except(...)`
+   * (`liveLocationAudienceFrom`), et l'exclusion EST ce que `blockRelated`
+   * décide. Sans ce membre, la diffusion jetait et le verbe l'attrapait dans le
+   * `try/catch` qui protège son ACK : **la suite ne voyait donc jamais
+   * l'audience**, et aucun témoin de ce fixture ne pouvait dire qui est exclu.
+   *
+   * > C'est la forme #22029 à l'envers : un double INCOMPLET ne cachait pas ici
+   * > un défaut de valeur, il rendait une PROPRIÉTÉ entière inobservable — et
+   * > sous un `catch` qui journalise, l'absence ne rougit pas.
+   */
+  to(room: string): { except(rooms: readonly string[]): { emit(event: string, data: unknown): void }; emit(event: string, data: unknown): void };
 };
 
 export type LocationClusterNode = {
@@ -56,7 +79,7 @@ export type LocationClusterNode = {
 };
 
 export function makeLiveLocationCluster() {
-  const sockets = new Map<string, { socket: ClusterLocationSocket; nodeId: string; direct: Array<{ event: string; data: unknown }> }>();
+  const sockets = new Map<string, { socket: ClusterLocationSocket; nodeId: string; direct: Array<{ event: string; data: unknown }>; broadcasts: ClusterLocationBroadcast[] }>();
   /** Les écoutes inter-nœuds, par nœud : l'émetteur ne se sert jamais lui-même. */
   const interServerListeners = new Map<string, Map<string, Array<(payload: unknown) => void>>>();
   /**
@@ -71,6 +94,34 @@ export function makeLiveLocationCluster() {
    */
   let interServerDepth = 0;
   const INTER_SERVER_MAX_DEPTH = 8;
+  /**
+   * LE NOMBRE TOTAL d'ordres mis sur le canal, et son plafond — parce que la
+   * borne de PROFONDEUR ci-dessus ne voit qu'une boucle SYNCHRONE (#23722).
+   *
+   * `interServerDepth` s'incrémente autour de la distribution synchrone et
+   * retombe à zéro dès qu'elle rend la main. Un relais placé dans la QUEUE
+   * ASYNCHRONE d'un effet — la forme qu'introduit la première coupure, dont
+   * le retrait d'épingle est un `await` — n'est donc JAMAIS imbriqué : chaque
+   * aller-retour est un microtask propre, la profondeur vaut 1 à chaque hop, et
+   * les deux nœuds se renvoient la balle **sans fin et sans jamais atteindre la
+   * borne**.
+   *
+   * Mesuré en mutant #23722 : la suite ne rougit pas et ne rend pas non plus —
+   * elle PEND, et jest la tue par son délai global, ce qui se lit comme une
+   * panne d'infrastructure. C'est exactement le symptôme que la borne de
+   * profondeur avait été posée pour supprimer, reparu par la porte que l'arrivée
+   * d'un effet asynchrone a ouverte.
+   *
+   * > **Une garde de boucle doit borner ce que la boucle CONSOMME, pas la forme
+   * > qu'elle prend.** La profondeur est une propriété de la PILE ; un
+   * > ping-pong asynchrone n'en a pas. Le compte cumulé, lui, monte quelle que
+   * > soit la forme.
+   *
+   * Le plafond est très au-dessus de l'usage légitime : les suites de cette
+   * famille mettent une poignée d'ordres sur le fil, jamais des dizaines.
+   */
+  let interServerTotal = 0;
+  const INTER_SERVER_MAX_TOTAL = 64;
   /**
    * Les boucles VUES, pour qu'un témoin les lise.
    *
@@ -87,13 +138,44 @@ export function makeLiveLocationCluster() {
    */
   const interServerLoops: string[] = [];
 
-  /** La réponse de l'adaptateur pour une socket d'un AUTRE nœud. */
-  const serialized = (socket: ClusterLocationSocket) =>
-    JSON.parse(JSON.stringify({ id: socket.id, rooms: [...socket.rooms], data: socket.data })) as {
-      id: string;
-      rooms: string[];
-      data: Record<string, unknown>;
+  /**
+   * La socket d'un AUTRE nœud, telle que l'appelant la REÇOIT.
+   *
+   * ─── CE QUI TRAVERSE JSON, ET CE QUE L'ADAPTATEUR RESTAURE ────────────────
+   *
+   * Deux étapes, et le double doit les rendre toutes les deux. L'adaptateur
+   * sérialise `{ id, handshake, rooms: [...rooms], data }` et le publie — c'est
+   * l'étape qui DÉGRADE, et c'est elle qui fait tomber le choix des épochs
+   * (#23600) puisqu'une `Date` n'y survit pas. Mais il ENVELOPPE ensuite la
+   * réponse dans `RemoteSocket`, qui restaure deux membres (mesuré sur
+   * `socket.io@4.8.4`, `dist/broadcast-operator.js:384` — `this.rooms = new
+   * Set(details.rooms)`, plus un `emit` qui délivre à la vraie socket).
+   *
+   * **Le double ne rendait que la première étape**, et la conséquence n'était
+   * pas une valeur fausse : `rooms` arrivait en TABLEAU, donc tout code de
+   * production qui fait `remoteSocket.rooms.has(room)` — l'idiome du dépôt pour
+   * « cette socket est-elle dans le fil ? », et la garde d'autorisation de
+   * `_retractPinFrom` — JETAIT sous ce double, et `emit` n'existait pas du tout.
+   * Les deux sont rattrapés en amont par un `Promise.allSettled` qui journalise,
+   * si bien que **la propriété ne rougissait pas : elle devenait inobservable**
+   * (#23722).
+   *
+   * > Un double peut être fidèle à ce que le TRANSPORT dégrade et infidèle à ce
+   * > que la LIBRAIRIE restaure par-dessus. La question à lui poser n'est pas
+   * > « que met-on sur le fil ? » mais **« que reçoit l'APPELANT ? »** — et
+   * > entre les deux il y a une classe, dont le double ne porte que le nom.
+   */
+  const serialized = (entry: { socket: ClusterLocationSocket; direct: Array<{ event: string; data: unknown }> }) => {
+    const onTheWire = JSON.parse(
+      JSON.stringify({ id: entry.socket.id, rooms: [...entry.socket.rooms], data: entry.socket.data }),
+    ) as { id: string; rooms: string[]; data: Record<string, unknown> };
+    return {
+      id: onTheWire.id,
+      data: onTheWire.data,
+      rooms: new Set(onTheWire.rooms),
+      emit: (event: string, data: unknown) => entry.direct.push({ event, data }),
     };
+  };
 
   const node = (nodeId: string): LocationClusterNode => {
     const emissions: Array<{ room: string; event: string; data: unknown }> = [];
@@ -105,7 +187,7 @@ export function makeLiveLocationCluster() {
         fetchSockets: async () =>
           [...sockets.values()]
             .filter(entry => entry.socket.rooms.has(room))
-            .map(entry => (entry.nodeId === nodeId ? entry.socket : serialized(entry.socket))),
+            .map(entry => (entry.nodeId === nodeId ? entry.socket : serialized(entry))),
       }),
       // Le namespace LOCAL : ce nœud ne connaît que SES sockets, et c'est ce
       // qui fait qu'un miroir ne s'écrit que là où le partage est hébergé.
@@ -113,6 +195,12 @@ export function makeLiveLocationCluster() {
         sockets: new Map<string, unknown>(),
       },
       serverSideEmit: (event: string, payload: unknown) => {
+        interServerTotal += 1;
+        if (interServerTotal > INTER_SERVER_MAX_TOTAL) {
+          const loop = `le canal inter-nœuds BOUCLE sur « ${event} » : plus de ${INTER_SERVER_MAX_TOTAL} ordres au total — un effet ASYNCHRONE a relayé hors du verrou`;
+          interServerLoops.push(loop);
+          throw new Error(loop);
+        }
         if (interServerDepth >= INTER_SERVER_MAX_DEPTH) {
           const loop = `le canal inter-nœuds BOUCLE sur « ${event} » : ${INTER_SERVER_MAX_DEPTH} ordres imbriqués — un ordre a engendré un ordre`;
           interServerLoops.push(loop);
@@ -162,6 +250,7 @@ export function makeLiveLocationCluster() {
     readonly conversationIds?: readonly string[];
   }) => {
     const direct: Array<{ event: string; data: unknown }> = [];
+    const broadcasts: ClusterLocationBroadcast[] = [];
     const socket: ClusterLocationSocket = {
       id: input.socketId,
       rooms: new Set([
@@ -171,11 +260,17 @@ export function makeLiveLocationCluster() {
       ]),
       data: {},
       emit: (event: string, data: unknown) => direct.push({ event, data }),
+      to: (room: string) => ({
+        except: (rooms: readonly string[]) => ({
+          emit: (event: string, data: unknown) => broadcasts.push({ room, except: [...rooms], event, data }),
+        }),
+        emit: (event: string, data: unknown) => broadcasts.push({ room, except: [], event, data }),
+      }),
     };
-    sockets.set(input.socketId, { socket, nodeId: input.nodeId, direct });
+    sockets.set(input.socketId, { socket, nodeId: input.nodeId, direct, broadcasts });
     const host = nodes.get(input.nodeId);
     if (host) (host.io as { sockets: { sockets: Map<string, unknown> } }).sockets.sockets.set(input.socketId, socket);
-    return { socket, direct };
+    return { socket, direct, broadcasts };
   };
 
   /** La socket a QUITTÉ la grappe : l'adaptateur ne la rend plus. */
