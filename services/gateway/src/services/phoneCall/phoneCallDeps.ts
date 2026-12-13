@@ -4,7 +4,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { isViewingConversation } from '../../socketio/conversationViewingProbe';
+import { isViewingAnyConversation } from '../../socketio/conversationViewingProbe';
 import { batteryContextReaderOf } from '../battery/batteryContext';
 import { batteryRelayDepsOf } from '../battery/batteryDeps';
 import { isTrackedPhone } from '../phoneReachability/phoneReachabilityDeps';
@@ -16,7 +16,7 @@ export function phoneCallRelayDepsOf(params: { readonly prisma: PrismaClient; re
     cache: batteryRelayDepsOf(params).cache,
     io: params.io,
     now: () => Date.now(),
-    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingConversation }),
+    context: batteryContextReaderOf({ prisma: params.prisma, isViewing: isViewingAnyConversation }),
     isTrackedDevice: ({ userId, sessionId }) => isTrackedPhone(params.prisma, { userId, sessionId, now: new Date() }),
   };
 }

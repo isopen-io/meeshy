@@ -1,5 +1,6 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationRoomSocket } from './conversationRoomOccupants';
+import { readRoomSockets } from './boundedRoomRead';
 
 /**
  * **LE REGISTRE DE LA FRAPPE D'UNE SOCKET, LISIBLE DEPUIS TOUTE LA GRAPPE**
@@ -148,10 +149,12 @@ export type TypingPeerDevices =
  * une commande émise connexion coupée est mise en file INDÉFINIMENT — elle ne
  * rejette pas, donc aucun `catch` ne la voit, donc la promesse ne settle pas.
  *
- * La constante est redéclarée ici plutôt qu'importée : les deux lectures
- * répondent à deux questions, et rien ne garantit qu'elles doivent toujours
- * s'accorder sur leur patience. Leur ÉGALITÉ d'aujourd'hui est une
- * coïncidence de mesure, pas un invariant.
+ * La constante est déclarée ici plutôt qu'importée, et `boundedRoomRead` n'en
+ * porte AUCUNE par défaut (#23693) : les lectures de cette famille répondent à
+ * des questions différentes, et rien ne garantit qu'elles doivent toujours
+ * s'accorder sur leur patience. Leur ÉGALITÉ d'aujourd'hui est une coïncidence
+ * de mesure, pas un invariant — un défaut partagé en ferait un invariant par
+ * accident.
  */
 export const TYPING_PEER_READ_DEADLINE_MS = 1_000;
 
@@ -181,44 +184,22 @@ export async function typingPeerDevices(input: {
   readonly deadlineMs?: number;
   readonly onDeadline?: () => void;
 }): Promise<TypingPeerDevices> {
-  // La lecture est enveloppée de façon à NE JAMAIS REJETER avant d'entrer dans
-  // la course : une promesse abandonnée par `Promise.race` qui rejette plus
-  // tard est un rejet SANS écouteur, ce qui termine le process sous le
-  // `--unhandled-rejections=throw` par défaut de Node 22.
-  // Le discriminant est une CHAÎNE et non un booléen : la passerelle compile en
-  // `strict: false`, où le rétrécissement sur un littéral booléen ne tient pas.
-  type ReadOutcome =
-    | { readonly tag: 'read'; readonly sockets: readonly TypingDeviceSocket[] }
-    | { readonly tag: 'failed'; readonly error: unknown };
-  const read: Promise<ReadOutcome> = input.io
-    .in(ROOMS.user(input.personalRoomKey))
-    .fetchSockets()
-    .then(
-      (sockets): ReadOutcome => ({ tag: 'read', sockets }),
-      (error): ReadOutcome => ({ tag: 'failed', error }),
-    );
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const outcome = await Promise.race([
-    read,
-    new Promise<'deadline'>((resolve) => {
-      timer = setTimeout(() => resolve('deadline'), input.deadlineMs ?? TYPING_PEER_READ_DEADLINE_MS);
-      if (timer.unref) timer.unref();
-    }),
-  ]);
-  if (timer !== undefined) clearTimeout(timer);
-
-  if (outcome === 'deadline') {
-    input.onDeadline?.();
-    return { kind: 'unproven', cause: 'fetch-timeout' };
-  }
-  if (outcome.tag === 'failed') {
-    input.onError(outcome.error);
-    return { kind: 'unproven', cause: 'fetch-failed' };
-  }
+  // LA COURSE BORNÉE VIT DANS `boundedRoomRead` (#23693) — troisième module de
+  // cette famille à en avoir besoin, et ses deux propriétés (ne pas rejeter, ne
+  // pas pendre) sont les mêmes pour les trois. Ce qui RESTE ici est ce qui
+  // diffère : l'échéance mesurée pour CE chemin, et la composition du verdict
+  // ci-dessous.
+  const outcome = await readRoomSockets<TypingDeviceSocket>({
+    io: input.io,
+    room: ROOMS.user(input.personalRoomKey),
+    deadlineMs: input.deadlineMs ?? TYPING_PEER_READ_DEADLINE_MS,
+    onError: input.onError,
+    onDeadline: input.onDeadline,
+  });
+  if (outcome.kind === 'unproven') return outcome;
 
   const conversationIds = new Set<string>();
-  for (const socket of outcome.sockets ?? []) {
+  for (const socket of outcome.sockets) {
     if (socket.id === input.exceptSocketId) continue;
     for (const conversationId of readTypingConversations(socket)) conversationIds.add(conversationId);
   }
