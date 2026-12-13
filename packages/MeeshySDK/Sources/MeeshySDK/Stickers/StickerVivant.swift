@@ -26,6 +26,7 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
     case meteo
     case pile
     case route
+    case tension
     case bulle
 
     public static let prefix = "vivant."
@@ -51,6 +52,7 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
         case .meteo: Spec(tab: .meteo, data: [.meteo, .temperature, .lieu], emoji: "🌤️")
         case .pile: Spec(tab: .niveau, data: [.batterie, .appareil, .texte], emoji: "🔋")
         case .route: Spec(tab: .distance, data: [.distance, .lieu, .texte], emoji: "🛣️")
+        case .tension: Spec(tab: .niveau, data: [.tension, .texte], emoji: "🩺")
         case .bulle: Spec(tab: .texte, data: [.texte, .heure, .lieu], emoji: "💬")
         }
     }

@@ -19,6 +19,7 @@ extension StickerVivant {
         case .meteo: String(localized: "sticker.vivant.name.meteo", defaultValue: "Météo", bundle: .module)
         case .pile: String(localized: "sticker.vivant.name.pile", defaultValue: "Batterie", bundle: .module)
         case .route: String(localized: "sticker.vivant.name.route", defaultValue: "En route", bundle: .module)
+        case .tension: String(localized: "sticker.vivant.name.tension", defaultValue: "Tension", bundle: .module)
         case .bulle: String(localized: "sticker.vivant.name.bulle", defaultValue: "Bulle", bundle: .module)
         }
     }
@@ -37,6 +38,7 @@ extension StickerVivant {
         case .meteo: String(localized: "sticker.vivant.text.meteo", defaultValue: "Il fait beau", bundle: .module)
         case .pile: String(localized: "sticker.vivant.text.pile", defaultValue: "Plein d'énergie", bundle: .module)
         case .route: String(localized: "sticker.vivant.text.route", defaultValue: "J'arrive", bundle: .module)
+        case .tension: String(localized: "sticker.vivant.text.tension", defaultValue: "Ce matin", bundle: .module)
         case .bulle: String(localized: "sticker.vivant.text.bulle", defaultValue: "Coucou !", bundle: .module)
         }
     }
