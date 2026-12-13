@@ -181,8 +181,8 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                         onSelectCommunity?(community)
                     }
                     .equatable()
-                    .animation(
-                        .spring(response: 0.4, dampingFraction: 0.7).delay(Double(index) * 0.04),
+                    .meeshyAnimation(
+                        MeeshyAnimation.springDefault.delay(Double(index) * MeeshyAnimation.staggerDelay),
                         value: viewModel.communities.count
                     )
                 }
@@ -210,6 +210,11 @@ private struct VibrantCommunityCard: View, Equatable {
     let community: MeeshyCommunity
     var onTap: () -> Void
     @State private var isPressed = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
 
     // Leaf-cell equality (CLAUDE.md "Leaf Views"): only the community data
     // drives the body — the `onTap` closure and transient `@State` do not.
@@ -232,8 +237,8 @@ private struct VibrantCommunityCard: View, Equatable {
         )
         .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: MeeshyBorder.strong))
         .shadow(color: Color.black.opacity(0.25), radius: 4, y: 2)
-        .rotationEffect(.degrees(isPressed ? -8 : 0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+        .rotationEffect(.degrees(isPressed && !reduceMotion ? -8 : 0))
+        .meeshyAnimation(MeeshyAnimation.springBouncy, value: isPressed)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.trailing, MeeshySpacing.smPlus)
         .padding(.top, MeeshySpacing.smPlus)
@@ -256,13 +261,13 @@ private struct VibrantCommunityCard: View, Equatable {
 
     var body: some View {
         Button {
-            withAnimation { isPressed = true }
+            meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) { isPressed = true }
             onTap()
         } label: {
             cardContent
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .roundedRect(cornerRadius: MeeshyRadius.xl)))
-        .settling($isPressed, to: false, after: .milliseconds(150), animation: .default)
+        .settling($isPressed, to: false, after: .milliseconds(150), animation: MeeshyMotion.animation(MeeshyAnimation.springFast, reduce: reduceMotion))
     }
 
     private var cardContent: some View {
@@ -321,7 +326,7 @@ private struct VibrantCommunityCard: View, Equatable {
         .frame(height: 180)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         .shadow(color: Color(hex: accentColor).opacity(0.3), radius: 8, y: 4)
-        .scaleEffect(isPressed ? 0.95 : 1)
-        .animation(.spring(response: 0.25, dampingFraction: 0.65), value: isPressed)
+        .scaleEffect(isPressed && !reduceMotion ? 0.95 : 1)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: isPressed)
     }
 }
