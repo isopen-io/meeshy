@@ -44,8 +44,6 @@ data class ChatUiState(
     val conversationTitle: String? = null,
     val memberCount: Int = 0,
     val isGroup: Boolean = false,
-    /** Le type de fil de la conversation (`direct`, `dm`, `group`…), `null` tant qu'elle n'est pas lue (#23632). */
-    val conversationType: String? = null,
     val accentColorHex: String? = null,
     val actionMessageId: String? = null,
     val emojiPickerMessageId: String? = null,

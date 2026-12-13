@@ -156,7 +156,7 @@ fun ChatScreen(
         actions = actions,
         navigation = ChatNavigationActions(
             onBack = leave,
-            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(ChatCallRequest.of(state, peerName, isVideo)) } },
+            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(ChatCallRequest.of(callEntry, peerName, isVideo)) } },
             onRejoinCall = onRejoinCall,
             onCreateShareLink = onCreateShareLink,
             hasLocalLiveCall = hasLocalLiveCall,

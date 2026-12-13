@@ -2,24 +2,29 @@ package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ApiParticipant
 import org.junit.Test
 
 /**
- * #23632 — l'appel lancé depuis le fil porte la conversation de groupe que la conversation OUVERTE déclare : un groupe
- * en est une, un 1:1 n'en est jamais une, qu'il soit `direct` ou du type hérité `dm` (qui perdrait sinon son `bye`
- * in-band), et une conversation pas encore lue non plus.
+ * #23632 — l'appel lancé depuis le fil porte la conversation de groupe que la conversation OUVERTE déclare (son entrée
+ * d'appel) : un groupe en est une, un 1:1 n'en est jamais une, qu'il soit `direct` ou du type hérité `dm` (qui perdrait
+ * sinon son `bye` in-band), et une conversation pas encore lue non plus.
  */
 class ChatCallRequestTest {
 
     private fun requestFrom(type: String): ChatCallRequest {
-        val state = ChatOpenedConversation(ApiConversation(id = "c-1", type = type), viewer = null).applyTo(ChatUiState())
-        return ChatCallRequest.of(state, peerName = "Ada", isVideo = true)
+        val conversation = ApiConversation(
+            id = "c-1",
+            type = type,
+            participants = listOf(ApiParticipant(id = "p-ada", userId = "ada")),
+        )
+        return ChatCallRequest.of(ChatOpenedConversation(conversation, viewer = null).callEntry, peerName = "Ada", isVideo = true)
     }
 
     @Test
     fun `#23632 a call placed from a group conversation declares its group conversation`() {
         assertThat(requestFrom("group").isGroupConversation).isTrue()
-        assertThat(requestFrom("community").isGroupConversation).isTrue()
+        assertThat(requestFrom("public").isGroupConversation).isTrue()
     }
 
     @Test
@@ -31,7 +36,7 @@ class ChatCallRequestTest {
 
     @Test
     fun `#23632 a call placed before the conversation is read declares no group conversation`() {
-        assertThat(ChatCallRequest.of(ChatUiState(), peerName = "Ada", isVideo = false).isGroupConversation).isFalse()
+        assertThat(ChatCallRequest.of(null, peerName = "Ada", isVideo = false).isGroupConversation).isFalse()
     }
 
     @Test
