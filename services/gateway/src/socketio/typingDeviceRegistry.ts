@@ -77,11 +77,22 @@ export type TypingDeviceIO = {
   in(room: string): { fetchSockets(): Promise<readonly TypingDeviceSocket[]> };
 };
 
+/** Une socket dont on ÉCRIT le registre — donc locale, donc mutable. */
 export type TypingCarrier = { readonly id: string; data?: unknown };
 
+/**
+ * Une socket dont on LIT le registre : locale ou distante.
+ *
+ * Le type est volontairement plus faible que les deux autres — ni `id`, ni
+ * mutabilité — parce que la lecture n'en a pas besoin et que l'exiger
+ * refuserait un `RemoteSocket` aussi bien qu'un sac nu. `data` y est le seul
+ * champ, et il est REQUIS (voir `TypingDeviceSocket`).
+ */
+export type TypingBagHolder = { readonly data: unknown };
+
 /** Les conversations où CETTE socket a diffusé une frappe non encore rétractée. */
-export function readTypingConversations(socket: TypingCarrier | { readonly data: unknown } | undefined): readonly string[] {
-  const bag = (socket as { data?: unknown } | undefined)?.data as Record<string, unknown> | undefined;
+export function readTypingConversations(socket: TypingBagHolder | TypingCarrier | undefined): readonly string[] {
+  const bag = socket?.data as Record<string, unknown> | undefined;
   const stored = bag?.[SOCKET_TYPING];
   // Un sac venu d'un AUTRE nœud a traversé `JSON.parse` : rien ne garantit sa
   // forme, et un non-tableau se lit « je ne sais pas », jamais « il y en a ».
