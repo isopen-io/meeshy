@@ -134,15 +134,15 @@ jobs:
         with:
           packages: 'platform-tools'
       # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
-      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      # (rustup du runner, NDK préinstallé). La release ne garde que les crates téléchargées : les objets du client
+      # cryptographique publié se reconstruisent à chaque fois, jamais repris d'un cache (audit #23850).
       - name: Cache Rust du client OPAQUE (My Kernel)
         uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            packages/KernelOpaque/rust/target
-          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
+          key: kernel-opaque-android-release-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6

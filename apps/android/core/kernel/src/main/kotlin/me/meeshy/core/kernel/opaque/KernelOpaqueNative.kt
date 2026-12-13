@@ -1,5 +1,6 @@
 package me.meeshy.core.kernel.opaque
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,6 +49,12 @@ public class KernelOpaqueNative(private val dispatcher: CoroutineDispatcher = Di
         } catch (_: KernelOpaqueException) {
             throw KernelOpaqueFailure(KernelOpaqueFailure.Reason.PROTOCOL)
         } catch (_: LinkageError) {
+            throw KernelOpaqueFailure(KernelOpaqueFailure.Reason.UNAVAILABLE)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // Une erreur interne d'UniFFI (panique Rust, tampon illisible) n'est pas une OPAQUE réussie : elle
+            // devient un refus typé, jamais une exception qui remonte jusqu'à un écran (audit #23850).
             throw KernelOpaqueFailure(KernelOpaqueFailure.Reason.UNAVAILABLE)
         }
     }

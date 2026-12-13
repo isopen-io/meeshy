@@ -47,6 +47,8 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     val items = mutableListOf<KernelItemRow>()
     val parts = mutableMapOf<Pair<String, Int>, ByteArray>()
     val revoked = mutableListOf<String>()
+    val committed = mutableSetOf<String>()
+    var failUploads = 0
     val aborted = mutableListOf<String>()
     val origins = mutableListOf<String?>()
     var onUnlockFinish: suspend () -> Unit = {}
@@ -121,7 +123,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     }
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem {
-        items.firstOrNull { it.clientItemId == clientItemId }?.let { return KernelService.CreatedItem(it.id, isCommitted = true) }
+        items.firstOrNull { it.clientItemId == clientItemId }?.let { return KernelService.CreatedItem(it.id, isCommitted = it.id in committed) }
         val id = "it${items.size}"
         clock += 1
         items += KernelItemRow(id, clientItemId, category, cipherSize, partCount, encryptedManifest, wrappedDek,
@@ -129,9 +131,17 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         return KernelService.CreatedItem(id, isCommitted = false)
     }
 
-    override suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String) { parts[itemId to index] = bytes }
+    override suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String) {
+        if (failUploads > 0) {
+            failUploads -= 1
+            throw java.io.IOException("coupure")
+        }
+        parts[itemId to index] = bytes
+    }
 
-    override suspend fun commitItem(itemId: String, session: String) = Unit
+    override suspend fun commitItem(itemId: String, session: String) {
+        committed += itemId
+    }
 
     override suspend fun items(category: KernelCategory, cursor: String?, session: String): KernelService.ItemPage {
         val all = items.filter { it.category == category }.sortedByDescending { it.createdAt }

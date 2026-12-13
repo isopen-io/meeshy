@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -48,7 +49,7 @@ public class KernelLibrary internal constructor(
      */
     public suspend fun loadEntries(category: KernelCategory, pageLimit: Int = Int.MAX_VALUE) {
         val startedAt = vault.epoch
-        setListing(category, true)
+        if (!vault.publishIfInside(startedAt) { setListing(category, true) }) return
         try {
             val token = vault.session()
             val collected = mutableListOf<KernelEntry>()
@@ -60,17 +61,21 @@ public class KernelLibrary internal constructor(
                 val opened = withContext(crypto) {
                     vault.categoryKey(category).use { ck -> page.items.mapNotNull { row -> open(row, ck) } }
                 }
-                if (vault.epoch != startedAt) return
                 collected += opened
-                if ((entries(category)?.size ?: 0) <= collected.size) setEntries(category, collected.toList())
+                val published = vault.publishIfInside(startedAt, category) {
+                    if ((entries(category)?.size ?: 0) <= collected.size) setEntries(category, collected.toList())
+                }
+                if (!published) return
                 cursor = page.nextCursor
                 pages++
             } while (cursor != null && pages < pageLimit && collected.size < LISTING_CEILING)
-            setEntries(category, collected.toList())
+            vault.publishIfInside(startedAt, category) { setEntries(category, collected.toList()) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             if (vault.epoch == startedAt) vault.handle(error)
         } finally {
-            if (vault.epoch == startedAt) setListing(category, false)
+            vault.publishIfInside(startedAt) { setListing(category, false) }
         }
     }
 
@@ -120,6 +125,8 @@ public class KernelLibrary internal constructor(
             loadEntries(incoming.category)
             vault.refresh()
             true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             if (vault.epoch == startedAt) vault.handle(error)
             false
@@ -155,6 +162,8 @@ public class KernelLibrary internal constructor(
                     stillInside(startedAt)
                     progress(KernelReading.fraction(done, total))
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 stillInside(startedAt)
                 throw error
@@ -218,6 +227,8 @@ public class KernelLibrary internal constructor(
             val data = ready ?: content(entry) { deliver(KernelPickEvent.Progressed(arrival, it)) }
             val manifest = entry.manifest
             deliver(KernelPickEvent.Delivered(arrival, data, manifest.name, manifest.mimeType, manifest.thumbnail))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             deliver(KernelPickEvent.Failed(arrival))
             vault.handle(error)
@@ -227,11 +238,17 @@ public class KernelLibrary internal constructor(
     // Retirer
 
     public suspend fun delete(entry: KernelEntry): Boolean = vault.working {
+        val startedAt = vault.epoch
         try {
             service.deleteItem(entry.id, vault.session())
-            mutable.update { s -> s.copy(entries = s.entries + (entry.row.category to s.entries[entry.row.category].orEmpty().filter { it.id != entry.id })) }
+            val category = entry.row.category
+            vault.publishIfInside(startedAt, category) {
+                mutable.update { s -> s.copy(entries = s.entries + (category to s.entries[category].orEmpty().filter { it.id != entry.id })) }
+            }
             vault.refresh()
             true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             vault.handle(error)
             false

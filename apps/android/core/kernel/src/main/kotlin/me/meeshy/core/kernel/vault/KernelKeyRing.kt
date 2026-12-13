@@ -18,21 +18,29 @@ internal class KernelKeyRing {
     var epoch: Int = 0
         private set
 
+    /**
+     * Adopte la session et ses clés SI aucune sortie n'a eu lieu depuis [at] — vérifié sous le même verrou que
+     * [forget] : une ouverture dont le déchiffrement a été doublé par une sortie n'installe rien (audit #23850).
+     */
     @Synchronized
-    fun adopt(token: String, expiresAt: Long?, masterKey: ByteArray, categoryKeys: Map<KernelCategory, ByteArray>): String? {
+    fun adopt(at: Int, token: String, expiresAt: Long?, masterKey: ByteArray, categoryKeys: Map<KernelCategory, ByteArray>): KernelAdoption {
+        if (epoch != at) return KernelAdoption.Refused
         val previous = this.token.takeIf { it != token }
         wipe()
         this.masterKey = masterKey.copyOf()
         categoryKeys.forEach { (category, key) -> this.categoryKeys[category] = key.copyOf() }
         this.token = token
         this.expiresAt = expiresAt
-        return previous
+        return KernelAdoption.Adopted(previous)
     }
 
+    /** Ajoute la clé d'un dossier SI aucune sortie n'a eu lieu depuis [at] et qu'une session tient encore. */
     @Synchronized
-    fun addCategory(category: KernelCategory, key: ByteArray, expiresAt: Long?) {
+    fun addCategory(at: Int, category: KernelCategory, key: ByteArray, expiresAt: Long?): Boolean {
+        if (epoch != at || token == null) return false
         categoryKeys.put(category, key.copyOf())?.fill(0)
         this.expiresAt = expiresAt
+        return true
     }
 
     /** Efface tout ; rend le jeton de la session qu'il faut révoquer. */
@@ -85,6 +93,12 @@ internal class KernelKeyRing {
         categoryKeys.values.forEach { it.fill(0) }
         categoryKeys.clear()
     }
+}
+
+/** L'issue d'une adoption : refusée (une sortie a eu lieu), ou faite, avec le jeton précédent à révoquer. */
+internal sealed interface KernelAdoption {
+    data object Refused : KernelAdoption
+    data class Adopted(val previous: String?) : KernelAdoption
 }
 
 /** Utilise une copie de clé, puis l'efface, quoi qu'il arrive. */

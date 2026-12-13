@@ -28,8 +28,13 @@ public class KernelIncoming(
     public val durationMs: Long? = null,
     public val thumbnail: ByteArray? = null,
     public val origin: String? = null,
-    public val clientItemId: String = UUID.randomUUID().toString().uppercase(),
 ) {
+    /**
+     * L'identifiant et la DEK naissent ENSEMBLE et ne se fournissent pas : la passerelle rend l'élément existant
+     * (enveloppe d'origine) pour un identifiant déjà vu, donc un nouvel essai doit réutiliser CETTE instance — un
+     * identifiant repris sous une clé neuve rendrait un élément à jamais illisible (audit #23850).
+     */
+    public val clientItemId: String = UUID.randomUUID().toString().uppercase()
     internal val itemKey: ByteArray = KernelCrypto.randomKey()
 
     override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
@@ -39,7 +44,10 @@ public class KernelIncoming(
 public sealed interface KernelPickEvent {
     public val id: String
 
-    public data class Started(override val id: String, val name: String, val mimeType: String, val thumbnail: ByteArray?) : KernelPickEvent
+    public data class Started(override val id: String, val name: String, val mimeType: String, val thumbnail: ByteArray?) : KernelPickEvent {
+        /** Le nom d'un fichier du Kernel ne part dans aucun journal : la passerelle elle-même ne le voit jamais. */
+        override fun toString(): String = "Started(id=$id, mimeType=$mimeType)"
+    }
     public data class Progressed(override val id: String, val fraction: Double) : KernelPickEvent
     public class Delivered(override val id: String, public val data: ByteArray, public val name: String, public val mimeType: String,
                            public val thumbnail: ByteArray?) : KernelPickEvent {

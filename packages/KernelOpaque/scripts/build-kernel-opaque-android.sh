@@ -63,18 +63,18 @@ for entry in "${TRIPLES[@]}"; do
   env_target=$(echo "$target" | tr '[:lower:]-' '[:upper:]_')
   export "CARGO_TARGET_${env_target}_LINKER=$BIN/${linker}${API}-clang"
   export "CARGO_TARGET_${env_target}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384 -C strip=symbols"
-  cargo build --release --lib --target "$target"
+  cargo build --locked --release --lib --target "$target"
   mkdir -p "$OUT/jniLibs/$abi"
   cp "$TARGET_DIR/$target/release/libkernel_opaque_ffi.so" "$OUT/jniLibs/$abi/"
 done
 
-cargo build --release --lib
+cargo build --locked --release --lib
 HOST_LIB=$(ls "$TARGET_DIR/release/libkernel_opaque_ffi.so" "$TARGET_DIR/release/libkernel_opaque_ffi.dylib" 2>/dev/null | head -1 || true)
 [ -n "$HOST_LIB" ] || { echo "build-kernel-opaque-android: bibliothèque hôte introuvable" >&2; exit 1; }
 mkdir -p "$OUT/host"
 cp "$HOST_LIB" "$OUT/host/"
 
 if [ -n "$BINDINGS" ]; then
-  cargo run --release --bin uniffi-bindgen -- generate --library "$HOST_LIB" --language kotlin --no-format --out-dir "$BINDINGS"
+  cargo run --locked --release --bin uniffi-bindgen -- generate --library "$HOST_LIB" --language kotlin --no-format --out-dir "$BINDINGS"
 fi
 echo "kernel-opaque-android: $(ls "$OUT/jniLibs" | tr '\n' ' ')→ $OUT"

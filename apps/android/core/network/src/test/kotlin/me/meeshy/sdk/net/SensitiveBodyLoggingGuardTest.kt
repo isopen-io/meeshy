@@ -8,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
+import me.meeshy.sdk.net.SensitiveBodyLoggingGuard.Companion.redactSecretHeaders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,18 +83,15 @@ class SensitiveBodyLoggingGuardTest {
         return SensitiveBodyLoggingGuard(
             full = HttpLoggingInterceptor(recueil).apply {
                 level = HttpLoggingInterceptor.Level.BODY
-                redactHeader("Authorization")
-                redactHeader("Cookie")
+                redactSecretHeaders()
             },
             sensitive = HttpLoggingInterceptor(recueil).apply {
                 level = HttpLoggingInterceptor.Level.BASIC
-                redactHeader("Authorization")
-                redactHeader("Cookie")
+                redactSecretHeaders()
             },
             bulk = HttpLoggingInterceptor(recueil).apply {
                 level = HttpLoggingInterceptor.Level.HEADERS
-                redactHeader("Authorization")
-                redactHeader("Cookie")
+                redactSecretHeaders()
             },
         )
     }
@@ -143,6 +141,23 @@ class SensitiveBodyLoggingGuardTest {
         assertTrue(
             "le jeton Authorization a fuite : ${lignes.joinToString(" | ")}",
             lignes.none { it.contains(jeton) },
+        )
+    }
+
+    /**
+     * (audit #23850) La session du coffre My Kernel voyage dans `X-Kernel-Session`.
+     * Elle ne doit paraitre dans aucun journal, meme si demain une route du
+     * coffre sortait de `SENSITIVE_SEGMENTS` et passait au niveau BODY.
+     */
+    @Test
+    fun `l'en-tete X-Kernel-Session ne fuit jamais, meme sur une route ordinaire`() {
+        val session = "kernel-session-jamais-vue"
+        val lignes = mutableListOf<String>()
+        gardeQuiEcritDans(lignes).intercept(chain("/conversations", enTetes = mapOf("X-Kernel-Session" to session)))
+
+        assertTrue(
+            "la session du coffre a fuite : ${lignes.joinToString(" | ")}",
+            lignes.none { it.contains(session) },
         )
     }
 
