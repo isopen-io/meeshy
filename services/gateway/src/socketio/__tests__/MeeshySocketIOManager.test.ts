@@ -1226,7 +1226,14 @@ describe('MeeshySocketIOManager', () => {
       expect(mockStatusHandlerInstance.handleSocketDisconnecting).toHaveBeenCalledWith(
         'sock-dc1',
         expect.any(Function),
-        expect.any(Set)
+        expect.any(Set),
+        // #23598 — la socket qui PART, quatrième argument. Elle n'est pas
+        // décorative : le gestionnaire s'en sert pour vider le registre de
+        // frappe AVANT que la grappe ne le lise, sans quoi deux appareils qui
+        // partent ensemble se tairaient l'un pour l'autre. Ce témoin est le
+        // seul endroit où le CÂBLAGE est gardé — le paramètre étant facultatif,
+        // l'omettre ne ferait tomber aucun témoin du gestionnaire lui-même.
+        socket
       );
       const otherSockets = mockStatusHandlerInstance.handleSocketDisconnecting.mock.calls[0][2];
       expect([...otherSockets]).toEqual(['sock-dc2']);

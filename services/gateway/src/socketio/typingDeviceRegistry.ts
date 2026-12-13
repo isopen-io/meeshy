@@ -213,3 +213,77 @@ export async function typingPeerDevices(input: {
   }
   return { kind: 'read', conversationIds };
 }
+
+/**
+ * « Un AUTRE appareil de ce compte frappe-t-il encore dans cette
+ * conversation ? » — la question des deux `anotherIsTyping` de
+ * `StatusHandler`, posée à la GRAPPE et non plus au seul processus (#23598).
+ *
+ * **La composition est l'essentiel du lot, et elle est MONOTONE** :
+ *
+ * | ce qu'on sait | verdict | ce que ça valait AVANT ce lot |
+ * |---|---|---|
+ * | une socket LOCALE frappe | taire | identique — aucune E/S, et Redis ne peut pas le dégrader |
+ * | la grappe PROUVE qu'une socket distante frappe | taire | **le défaut** : on rétractait |
+ * | la grappe PROUVE que non | rétracter | identique |
+ * | la grappe n'a rien prouvé (`unproven`) | rétracter | identique |
+ *
+ * Le savoir LOCAL est donc interrogé D'ABORD, et pas seulement par économie :
+ * c'est le seul des deux qu'une indisponibilité de Redis ne retire pas. Un lot
+ * qui aurait remplacé la carte d'instance par cette lecture — UNE source de
+ * vérité au lieu de deux, ce que le dépôt préfère d'ordinaire — aurait
+ * RÉGRESSÉ le cas mono-nœud sur panne Redis, c'est-à-dire la seule topologie
+ * que la production déploie (#9232 n'a pas monté la seconde passerelle).
+ *
+ * **Et l'arbitrage d'`unproven` est l'INVERSE de celui de
+ * `_typingAudienceVerdict`**, qui est fail-CLOSED sur la même ligne. Les deux
+ * sont justes parce qu'ils ne gardent pas la même chose : là-bas une
+ * CONFIDENTIALITÉ (la loi des cercles, #14107 MSG-05), dont le pire cas n'est
+ * pas borné ; ici une UX, dont le pire cas est une pastille fantôme que les
+ * trois clients périment seuls en 15 s. Taire un `stop` sur la foi d'une panne
+ * serait choisir le symptôme non borné.
+ *
+ * `localIsTyping` est passé plutôt que lu : la carte d'instance porte aussi
+ * l'identité et la charge de la rétraction (cf. `retractTypingIn`), donc elle
+ * reste chez son propriétaire — ce module n'en veut que le PRÉDICAT.
+ */
+export async function anotherDeviceIsTyping(input: {
+  readonly io: TypingDeviceIO;
+  /** La clé de room PERSONNELLE du frappeur — `User.id`, ou `Participant.id` pour un invité de lien. */
+  readonly personalRoomKey: string;
+  readonly conversationId: string;
+  readonly exceptSocketId: string;
+  /** Les sockets de ce compte connues de CE processus. */
+  readonly localSocketIds: ReadonlySet<string> | undefined;
+  readonly localIsTyping: (socketId: string, conversationId: string) => boolean;
+  /**
+   * La lecture de grappe, partagée par les conversations d'un même départ :
+   * une socket qui frappait dans N conversations interroge la grappe UNE fois,
+   * pas N.
+   */
+  readonly peerCache?: Map<string, Promise<TypingPeerDevices>>;
+  readonly onError: (error: unknown) => void;
+  readonly onDeadline?: () => void;
+  readonly deadlineMs?: number;
+}): Promise<boolean> {
+  for (const socketId of input.localSocketIds ?? []) {
+    if (socketId === input.exceptSocketId) continue;
+    if (input.localIsTyping(socketId, input.conversationId)) return true;
+  }
+
+  let pending = input.peerCache?.get(input.personalRoomKey);
+  if (pending === undefined) {
+    pending = typingPeerDevices({
+      io: input.io,
+      personalRoomKey: input.personalRoomKey,
+      exceptSocketId: input.exceptSocketId,
+      onError: input.onError,
+      onDeadline: input.onDeadline,
+      deadlineMs: input.deadlineMs,
+    });
+    input.peerCache?.set(input.personalRoomKey, pending);
+  }
+  const peers = await pending;
+  if (peers.kind === 'unproven') return false;
+  return peers.conversationIds.has(input.conversationId);
+}
