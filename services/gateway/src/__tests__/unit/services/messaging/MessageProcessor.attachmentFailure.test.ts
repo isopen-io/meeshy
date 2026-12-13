@@ -469,14 +469,51 @@ describe('MessageProcessor.saveMessage — l’échec d’une pièce jointe (#19
         args?.where?.audioKind === 'voicemail' ? [{ id: 'att-vm', voicemailCallId: CALL_ID }] : []);
     });
 
-    it('fait un vocal ordinaire d’une messagerie rattachée à l’appel d’une autre conversation, sans réserver l’appel', async () => {
+    // #21241 — LA NEUTRALISATION A LIEU AVANT LA LIAISON, et c'est elle qu'on
+    // observe ici. Ce témoin attestait une rétrogradation écrite APRÈS la
+    // liaison, c'est-à-dire une pièce qui avait été lisible comme messagerie —
+    // avec un `voicemailCallId` choisi par l'expéditeur — pendant toute la
+    // fenêtre entre les deux écritures. La pièce part désormais au défaut sûr
+    // et n'est PROMUE que si le jugement l'admet ; refusée, il n'y a plus rien
+    // à écrire.
+    it('écrit le défaut sûr AVANT la liaison, et ne promeut pas une messagerie d’une autre conversation', async () => {
       await sendVoicemail();
 
       expect(attUpdateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['att-vm'] }, messageId: MSG_ID },
+        where: {
+          id: { in: ['att-vm'] },
+          audioKind: 'voicemail',
+          OR: [{ messageId: null }, { messageId: { isSet: false } }],
+        },
         data: { audioKind: 'voice', voicemailCallId: null },
       });
+      expect(attUpdateMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: { audioKind: 'voicemail', voicemailCallId: CALL_ID } }),
+      );
       expect(callUpdateMany).not.toHaveBeenCalled();
+    });
+
+    // L'autre moitié de la même propriété : admise, la messagerie est PROMUE,
+    // et seulement là.
+    it('promeut la messagerie admise, après la liaison', async () => {
+      // L'appel manqué de CETTE conversation, lancé par CET expéditeur : le
+      // seul cas que `voicemailRefusal` admet.
+      partFindUnique.mockResolvedValue({ id: SENDER_ID, userId: 'caller' });
+      // `conversation.findUnique` sert DEUX lectures de ce chemin — le régime de
+      // chiffrement et le TYPE que le jugement exige : le double doit porter les
+      // deux, sans quoi le jugement refuse pour « pas un tête-à-tête ».
+      convFindUnique.mockResolvedValue({ type: 'direct', encryptionMode: null, encryptionEnabledAt: null, serverEncryptionKeyId: null });
+      callFindUnique.mockResolvedValue({
+        conversationId: CONV_ID, initiatorId: 'caller', mode: 'p2p', status: 'missed', endReason: 'missed',
+        answeredAt: null, startedAt: new Date(Date.now() - 60_000), endedAt: new Date(Date.now() - 30_000), voicemailMessageId: null,
+      });
+
+      await sendVoicemail();
+
+      expect(attUpdateMany).toHaveBeenCalledWith({
+        where: { id: 'att-vm', messageId: MSG_ID },
+        data: { audioKind: 'voicemail', voicemailCallId: CALL_ID },
+      });
     });
 
     it('ne réserve aucun appel pour un message dont la liaison a échoué', async () => {

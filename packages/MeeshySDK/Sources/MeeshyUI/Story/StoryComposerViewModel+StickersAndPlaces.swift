@@ -54,14 +54,21 @@ extension StoryComposerViewModel {
                                    sourceLanguage: declaredContentLanguage,
                                    x: StoryObjectPlacement.center.x, y: StoryObjectPlacement.center.y)
         if let scale { sticker.scale = scale }
+        return place(sticker)
+    }
+
+    /// Pose un sticker PAR SA RÉFÉRENCE (#23147) ; `scale` vient du site qui connaît l'item (`nil` : référence).
+    @discardableResult
+    public func addSticker(reference: StickerReference, scale: Double? = nil) -> StorySticker? {
+        guard canAddSticker else { refuse(.sticker); return nil }
+        return place(.posed(reference: reference, sourceLanguage: declaredContentLanguage, at: StoryObjectPlacement.center, scale: scale))
+    }
+
+    /// Ajouté, SÉLECTIONNÉ et devant (#4824) : l'auteur retrouve ce qu'il vient de poser sous ses poignées.
+    private func place(_ sticker: StorySticker) -> StorySticker {
         var effects = currentEffects
-        var stickers = effects.stickerObjects ?? []
-        stickers.append(sticker)
-        effects.stickerObjects = stickers
+        effects.stickerObjects = (effects.stickerObjects ?? []) + [sticker]
         currentEffects = effects
-        // Sélectionné à la pose, comme une décoration (#4824) : la feuille se
-        // referme sur le geste, et l'auteur doit retrouver ce qu'il vient de
-        // poser sous ses poignées, pas le chercher.
         selectedElementId = sticker.id
         bringToFront(id: sticker.id)
         return currentEffects.stickerObjects?.first { $0.id == sticker.id } ?? sticker
@@ -92,14 +99,7 @@ extension StoryComposerViewModel {
                                    x: StoryObjectPlacement.center.x, y: StoryObjectPlacement.center.y)
         sticker.scale = template.posedScale
         sticker.animation = template.animation
-        var effects = currentEffects
-        var stickers = effects.stickerObjects ?? []
-        stickers.append(sticker)
-        effects.stickerObjects = stickers
-        currentEffects = effects
-        selectedElementId = sticker.id
-        bringToFront(id: sticker.id)
-        return currentEffects.stickerObjects?.first { $0.id == sticker.id } ?? sticker
+        return place(sticker)
     }
 
     /// Pose une image de « Mes stickers ». Le placement, la cascade et le

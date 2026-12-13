@@ -25,6 +25,7 @@ import { profileSeenAs, readProfileCircleView, readProfileSeenAs } from '../../s
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { sendBadRequest, sendForbidden, sendNotFound } from '../../utils/response.js';
 import { linkCardIsClosed } from './person-link-gate';
+import { admitProfileIdentity } from '../users/profile-identity-budget';
 import { niveauEffectif } from '../../services/friendship';
 import { targetAcceptsRequests } from '../../services/relations/contactRequestsGate';
 import { noteProfileLinkVisit } from '../../services/profile-link-visits/profileLinkVisits';
@@ -377,6 +378,7 @@ export async function directoryPersonRoutes(fastify: FastifyInstance) {
         404: errorResponseSchema,
         429: errorResponseSchema,
         500: errorResponseSchema,
+        503: errorResponseSchema,
       },
     },
   }, async (request: FastifyRequest<{ Params: { handle: string } }>, reply: FastifyReply) => {
@@ -395,7 +397,10 @@ export async function directoryPersonRoutes(fastify: FastifyInstance) {
       // qu'après le chargement n'aurait allégé que le fil.
       const champs = parseFieldList(fields);
 
-      if (via === 'link' && viewerId && (await linkCardIsClosed(fastify.prisma, handle, viewerId))) {
+      const carteFermee = via === 'link' && viewerId ? await linkCardIsClosed(fastify.prisma, handle, viewerId) : false;
+      if (carteFermee) {
+        // #23295 — la 404 d'une carte fermée paie le budget comme la fiche, sinon elle dit gratuitement qui existe.
+        if (!(await admitProfileIdentity(fastify, request, reply, { handle, targetId: carteFermee }))) return reply;
         return sendNotFound(reply, 'User not found');
       }
 

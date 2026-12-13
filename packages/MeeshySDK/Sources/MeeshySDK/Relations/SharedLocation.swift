@@ -147,19 +147,33 @@ public struct SharedLocationGhost: Decodable, Sendable, Equatable, Identifiable 
 public struct SharedLocationSnapshot: Decodable, Sendable, Equatable {
     public let items: [SharedLocationChanged]
     public let ghosts: [SharedLocationGhost]
+    /// `include=known` (« Tu es où ? », #23175) : la dernière position connue de chacun, sans celles des personnes
+    /// déjà servies en direct ou en fantôme. Vide quand la passerelle ne la sert pas (client ou serveur antérieur).
+    public let known: [LocationKnownPosition]
 
-    public init(items: [SharedLocationChanged], ghosts: [SharedLocationGhost] = []) {
+    public init(items: [SharedLocationChanged], ghosts: [SharedLocationGhost] = [], known: [LocationKnownPosition] = []) {
         let paused = Set(ghosts.map(\.userId))
         self.items = items.filter { !paused.contains($0.userId) }
         self.ghosts = ghosts
+        self.known = LocationKnownPosition.shown(known, excluding: paused.union(items.map(\.userId)))
     }
 
-    private enum CodingKeys: String, CodingKey { case items }
+    private enum CodingKeys: String, CodingKey { case items, known }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let lenient = (try? c.decodeIfPresent([Lenient].self, forKey: .items)) ?? nil
-        self.init(items: (lenient ?? []).compactMap(\.position), ghosts: (lenient ?? []).compactMap(\.ghost))
+        let known = (try? c.decodeIfPresent([LenientKnown].self, forKey: .known)) ?? nil
+        self.init(items: (lenient ?? []).compactMap(\.position), ghosts: (lenient ?? []).compactMap(\.ghost),
+                  known: (known ?? []).compactMap(\.position))
+    }
+
+    private struct LenientKnown: Decodable {
+        let position: LocationKnownPosition?
+
+        init(from decoder: Decoder) throws {
+            position = try? LocationKnownPosition(from: decoder)
+        }
     }
 
     private struct Lenient: Decodable {

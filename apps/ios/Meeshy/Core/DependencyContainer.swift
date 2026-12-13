@@ -505,12 +505,18 @@ final class DependencyContainer {
                     // sans compte : un post vu des deux comptes rendrait au
                     // second le brouillon du premier.
                     await MainActor.run { CommentDraftStore.shared.clearAll() }
-                    // Création du composer (E9) et copies temporaires du glisser : au compte sortant.
-                    ComposerAutosaveStore.shared.deleteAll()
-                    BubbleDragScratch.purge()
+                    await DependencyContainer.purgeComposerResidue()
                 }
             }
             .store(in: &cancellables)
+    }
+
+    /// Ce que le composer et son panneau d'ajout gardent pour le compte sortant : la création en cours (E9), les
+    /// copies temporaires du glisser, et les recherches, scènes et documents gardés par le panneau (#23119).
+    private static func purgeComposerResidue() async {
+        ComposerAutosaveStore.shared.deleteAll()
+        BubbleDragScratch.purge()
+        await SourcesAccountCaches.purgeForLogout()
     }
 
     /// L'état « par compte » tenu en mémoire hors des bases, rendu vierge à la

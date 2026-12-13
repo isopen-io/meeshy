@@ -41,6 +41,19 @@ final class ComposerAddPanelVerbLawTests: XCTestCase {
                        .send(count: 1))
     }
 
+    /// La barre montre son ↑ dès que le clavier est caché (retour porteur 26, planche `Panneau.png`) : un
+    /// « Envoyer » de plus dans le panneau faisait deux boutons pour la même action.
+    func test_embedded_barShowsItsOwnSend_noPanelVerb() {
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 2, hasText: true, isEditing: false, barSends: true))
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: true, barSends: true),
+                     "En édition, l'enregistrement de la barre suffit")
+    }
+
+    func test_embedded_barWithoutSend_panelCarriesIt() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 1, hasText: false, isEditing: false, barSends: false),
+                       .send(count: 1))
+    }
+
     @MainActor
     func test_title_sendWithPieces_countsThem_sendTextOnly_saysSend() {
         XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))

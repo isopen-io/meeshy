@@ -33,9 +33,14 @@ public struct NotificationToastView: View {
     /// le résolveur ne rend que ce que la passerelle a servi (jamais fabriquée). Partagée
     /// avec l'enveloppe qui repeint la bannière tirée (`BannerToConversationMorph`).
     static func actorPresence(for event: SocketNotificationEvent, resolver: ((String) -> PresenceState?)?) -> PresenceState? {
+        actorId(of: event).flatMap { resolver?($0) }
+    }
+
+    /// Le compte de l'acteur quand l'avatar le montre ; `nil` quand l'avatar est celui du groupe (#23243 : son
+    /// contour se lit alors nulle part).
+    static func actorId(of event: SocketNotificationEvent) -> String? {
         let showsGroup = (event.senderAvatar?.isEmpty ?? true) && !event.isDirect && event.conversationAvatar?.isEmpty == false
-        guard !showsGroup else { return nil }
-        return event.senderId.flatMap { resolver?($0) }
+        return showsGroup ? nil : event.senderId
     }
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -207,13 +212,16 @@ public struct NotificationToastView: View {
     /// on sait QUI et QUOI avant d'avoir lu.
     private var avatarWithTypeBadge: some View {
         ZStack(alignment: .bottomTrailing) {
-            MeeshyAvatar(
-                name: event.toastAvatarName,
-                context: .notification,
-                accentColor: avatarColorHex,
-                avatarURL: event.toastAvatarURL,
-                presenceState: actorPresence
-            )
+            MeeshyKnownIdentity(Self.actorId(of: event)) { ring in
+                MeeshyAvatar(
+                    name: event.toastAvatarName,
+                    context: .notification,
+                    accentColor: avatarColorHex,
+                    avatarURL: event.toastAvatarURL,
+                    presenceState: actorPresence,
+                    ring: ring
+                )
+            }
             .shadow(color: .black.opacity(isDark ? 0.35 : 0.12), radius: 4, y: 2)
 
             Circle()
@@ -446,13 +454,16 @@ public struct BannerToConversationMorph<Messages: View>: View, Animatable {
     }
 
     private var avatar: some View {
-        MeeshyAvatar(
-            name: event.toastAvatarName,
-            context: .notification,
-            accentColor: DynamicColorGenerator.colorForName(event.toastAvatarColorSeed),
-            avatarURL: event.toastAvatarURL,
-            presenceState: NotificationToastView.actorPresence(for: event, resolver: presenceResolver)
-        )
+        MeeshyKnownIdentity(NotificationToastView.actorId(of: event)) { ring in
+            MeeshyAvatar(
+                name: event.toastAvatarName,
+                context: .notification,
+                accentColor: DynamicColorGenerator.colorForName(event.toastAvatarColorSeed),
+                avatarURL: event.toastAvatarURL,
+                presenceState: NotificationToastView.actorPresence(for: event, resolver: presenceResolver),
+                ring: ring
+            )
+        }
     }
 
     /// L'identité de la carte, UNE fois du début à la fin : elle descend sous

@@ -135,11 +135,11 @@ struct LocationPickerView: View {
 
     /// **En ligne dans le panneau** (écran P5, #22112) : la recherche, la carte compacte et son pin, le lieu à
     /// envoyer, puis les lieux proches SOUS la carte. Pendant une recherche, les résultats prennent la place de
-    /// la carte : le champ et la liste restent au-dessus du clavier, que le panneau laisse monter.
+    /// la carte : le champ et la liste restent au-dessus du clavier, que le panneau laisse monter. Le champ FLOTTE
+    /// (#23181) : posé en marge haute du défilement, la carte et les lieux passent dessous, il ne défile pas.
     private var compactPicker: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: MeeshySpacing.sm) {
-                searchBar
                 if viewModel.isLocationRefused {
                     locationDeniedBanner
                 }
@@ -160,8 +160,10 @@ struct LocationPickerView: View {
                     }
                 }
             }
+            .padding(.top, MeeshySpacing.sm)
             .padding(.bottom, MeeshySpacing.sm)
         }
+        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
         .scrollDismissesKeyboard(.interactively)
     }
 

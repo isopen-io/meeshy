@@ -101,22 +101,23 @@ describe('ce que la feuille ouvre à un rang donné', () => {
       editIdentity: true,
       editPermissions: false,
       addMembers: true,
+      liftBans: true,
     });
   });
 
   test('admin et créateur : tout', () => {
     for (const role of ['admin', 'creator', 'CREATOR']) {
-      expect(managementOf({ type: 'group', currentUserRole: role })).toEqual({ editIdentity: true, editPermissions: true, addMembers: true });
+      expect(managementOf({ type: 'group', currentUserRole: role })).toEqual({ editIdentity: true, editPermissions: true, addMembers: true, liftBans: true });
     }
   });
 
   test('membre, invité : rien', () => {
-    expect(managementOf({ type: 'group', currentUserRole: 'member' })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false });
-    expect(managementOf({ type: 'group', currentUserRole: null })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false });
+    expect(managementOf({ type: 'group', currentUserRole: 'member' })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false, liftBans: false });
+    expect(managementOf({ type: 'group', currentUserRole: null })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false, liftBans: false });
   });
 
   test('tête-à-tête et conversation globale : rien ne se règle ici', () => {
-    expect(managementOf({ type: 'direct', currentUserRole: 'creator' })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false });
-    expect(managementOf({ type: 'global', currentUserRole: 'admin' })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false });
+    expect(managementOf({ type: 'direct', currentUserRole: 'creator' })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false, liftBans: false });
+    expect(managementOf({ type: 'global', currentUserRole: 'admin' })).toEqual({ editIdentity: false, editPermissions: false, addMembers: false, liftBans: false });
   });
 });

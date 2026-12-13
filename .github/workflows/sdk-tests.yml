@@ -83,6 +83,23 @@ on:
       - 'packages/shared/utils/sticker-combinations.ts'
       - 'packages/shared/fixtures/sticker-search/**'
       - 'packages/shared/utils/sticker-search.ts'
+      # Le sticker du moment (#23125) : StickerMomentVectorTests rejoue ces vecteurs écrits à la main.
+      - 'packages/shared/fixtures/sticker-moment/**'
+      - 'packages/shared/utils/sticker-moment.ts'
+      - 'packages/shared/types/sticker-moment.ts'
+      # La référence d'un sticker, le manifeste d'une version de pack et la mise en page des zones
+      # (#23141, #23147) : StickerRefVectorTests, StickerPackRevisionVectorTests et
+      # StickerTextLayoutVectorTests rejouent ces vecteurs ; StickerPackRevisionVectorTests relit
+      # les humeurs de sticker-catalogue.ts — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/sticker-ref/**'
+      - 'packages/shared/types/sticker-ref.ts'
+      - 'packages/shared/fixtures/sticker-pack-revision/**'
+      - 'packages/shared/types/sticker-pack-revision.ts'
+      # L'adaptateur de révision de sticker (#23663) : StickerRevisionCombinationVectorTests relit
+      # ce vecteur littéralement.
+      - 'packages/shared/fixtures/sticker-revision-adapters/**'
+      - 'packages/shared/fixtures/sticker-text-layout/**'
+      - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -168,6 +185,23 @@ on:
       - 'packages/shared/utils/sticker-combinations.ts'
       - 'packages/shared/fixtures/sticker-search/**'
       - 'packages/shared/utils/sticker-search.ts'
+      # Le sticker du moment (#23125) : StickerMomentVectorTests rejoue ces vecteurs écrits à la main.
+      - 'packages/shared/fixtures/sticker-moment/**'
+      - 'packages/shared/utils/sticker-moment.ts'
+      - 'packages/shared/types/sticker-moment.ts'
+      # La référence d'un sticker, le manifeste d'une version de pack et la mise en page des zones
+      # (#23141, #23147) : StickerRefVectorTests, StickerPackRevisionVectorTests et
+      # StickerTextLayoutVectorTests rejouent ces vecteurs ; StickerPackRevisionVectorTests relit
+      # les humeurs de sticker-catalogue.ts — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/sticker-ref/**'
+      - 'packages/shared/types/sticker-ref.ts'
+      - 'packages/shared/fixtures/sticker-pack-revision/**'
+      - 'packages/shared/types/sticker-pack-revision.ts'
+      # L'adaptateur de révision de sticker (#23663) : StickerRevisionCombinationVectorTests relit
+      # ce vecteur littéralement.
+      - 'packages/shared/fixtures/sticker-revision-adapters/**'
+      - 'packages/shared/fixtures/sticker-text-layout/**'
+      - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'

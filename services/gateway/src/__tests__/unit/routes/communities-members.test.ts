@@ -194,9 +194,9 @@ describe('GET /communities/:id/members — private community, user not member', 
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403', async () => {
+  it('returns 404', async () => {
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}/members` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(res.json().success).toBe(false);
   });
 });

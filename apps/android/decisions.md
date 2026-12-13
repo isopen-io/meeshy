@@ -1183,3 +1183,33 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
 
   Le code `MESSAGE_NOT_FOUND` (critère (2) de #22341) est sur `dev` depuis #22475. Il n'atteint la production qu'avec sa
   promotion, et seulement pour une suppression qui s'épuise APRÈS elle.
+
+## ADR-040 — Une personne se garde une fois : le cache de personnes, et `identity-ref` annoncé requête par requête (#23241, #23275, #23296)
+
+Décision transverse : `packages/shared/decisions/2026-12-10-une-personne-se-sert-une-fois-le-client-la-garde-23237.md`. Miroir
+iOS : `KnownPeopleCache`, `IdentityRefResolver`, `ConversationIdentityHydrator`.
+
+- **Le cache** : `KnownPeopleStore` (`sdk-core/.../identity/`), table `KnownPeopleTable` (`:core:model`, prouvée par
+  `jvm-check`) bornée à 4 000 personnes, éviction par débordement vers 90 % en gardant les plus récemment vues ; une version
+  d'identité différente remplace l'entrée entière (contour retiré compris), une observation sans version ne retire rien. Lue
+  sans attente (référence atomique), persistée dans `keyed_json_cache` (base SQLCipher, donc chiffrée, écriture différée de
+  2 s sous le ticket du compte), relue hors du fil appelant, vidée avec le compte (`PerAccountCache` + `clearAllTables`).
+- **Alimentation** : toute page de `GET /conversations` apprend les comptes qu'elle sert entiers (`ApiParticipant.user`, champ
+  désormais décodé, sa version comprise).
+- **`identity-ref` ne part que sur les requêtes qui savent compléter** : la capacité n'est jamais dans
+  `ClientCapabilities.declared`. Elle est ajoutée par `ClientCapabilitiesInterceptor` à une requête étiquetée `IdentityRefOptIn`,
+  et seule `IdentityRefConversationListApi` (lecture de la liste par `ConversationCacheSource`) porte l'étiquette. Les autres
+  lecteurs de `GET /conversations` (partage, `sharedWith`, `directWith`) reçoivent la charge entière sans rien changer : la
+  couverture des surfaces est vraie par construction, pas par inventaire. Écarté : l'annonce globale, qui aurait exigé de
+  compléter chaque lecteur présent et futur.
+- **Rien de réduit n'atteint Room** : la page se complète AVANT écriture (`ConversationIdentities.hydrate`). Une personne non
+  résolue (route d'identités en échec, `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`, absente)
+  fait relire la MÊME page sans l'étiquette, servie entière (#23296). Ces deux refus ne sont jamais rejoués par
+  `RetryInterceptor` (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
+- **Résolution** : `IdentityRefResolver`, lots de 100, une requête en vol par identifiant partagée entre appelants concurrents,
+  cache intact sur échec.
+- **Drapeau** : `IdentityRefAnnouncement` (`SharedPreferences` `meeshy_flags`, clé `identity_ref`), actif par défaut comme
+  iOS ; `false` rend la charge d'avant.
+- **Hors de ce lot** : l'auteur du dernier message (`lastMessage.sender`) n'est pas décodé par Android, donc sa réduction ne
+  retire rien d'affiché ; les surfaces qui n'ont qu'un identifiant (notifications, cartes) ne lisent pas encore le cache, et il
+  n'est alimenté que par la liste des conversations.

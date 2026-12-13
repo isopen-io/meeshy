@@ -288,6 +288,7 @@ final class StoryPublishService: ObservableObject {
 
     private func handleSuccess(_ payload: StoryPublishSuccess) {
         logger.info("Story \(payload.tempStoryId, privacy: .public) published as \(payload.publishedStoryId, privacy: .public)")
+        RecentUsageLedger.shared.record(.published, id: payload.publishedStoryId)
         FeedbackToastManager.shared.showSuccess(
             String(localized: "story.publish.queue.published",
                    defaultValue: "Story enfin publiée",

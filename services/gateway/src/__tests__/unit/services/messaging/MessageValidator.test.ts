@@ -136,6 +136,12 @@ describe('MessageValidator.validateRequest', () => {
   it.each([
     [{ emoji: '🎉' }],
     [{ templateId: 'party.confetti', slots: { title: 'Bravo' }, animation: 'pulse' }],
+    // #23142 — un sticker par sa référence, sans pièce jointe.
+    [{ ref: { kind: 'emoji', key: '1f389' } }],
+    // #23142 — une référence bien formée de tout genre est un corps : `handleMessage` la prouve
+    // ensuite (`stickerRefAdmission.ts`) ou refuse l'envoi.
+    [{ ref: { kind: 'user', id: 'a'.repeat(32), alt: '🙂' } }],
+    [{ ref: { kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' } }],
   ])('allows empty content when a valid sticker is present (sticker-only: %p)', async (sticker) => {
     const result = await validator.validateRequest(makeRequest({ content: '', sticker }));
     expect(result.errors.find(e => e.code === 'CONTENT_EMPTY')).toBeUndefined();
@@ -149,10 +155,44 @@ describe('MessageValidator.validateRequest', () => {
     [{ emoji: '🎉', animation: 'explode-the-server' }],
     ['🎉'],
     [true],
+    // #23142 — une référence MALFORMÉE n'est pas un corps.
+    [{ ref: { kind: 'user', id: 'a'.repeat(31), alt: '🙂' } }],
+    [{ ref: { kind: 'emoji', key: 'zz' } }],
   ])('still rejects empty content with an INVALID sticker alone (%p)', async (sticker) => {
     const result = await validator.validateRequest(makeRequest({ content: '', sticker }));
     expect(result.errors.some(e => e.code === 'CONTENT_EMPTY')).toBe(true);
     expect(result.isValid).toBe(false);
+  });
+
+  it.each([
+    [{ attachmentIds: ['507f1f77bcf86cd799439011'] }],
+    [{ forwardedFromId: '507f1f77bcf86cd799439011' }],
+    [{ copyAttachmentsFromMessageId: '507f1f77bcf86cd799439011' }],
+  ])('refuses a sticker REFERENCE carried with pieces (%p) — the reference IS the whole sticker (#23142)', async (pieces) => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { ref: { kind: 'emoji', key: '1f600' } }, ...pieces }));
+    expect(result.errors.some(e => e.code === 'STICKER_REF_WITH_PIECES')).toBe(true);
+    expect(result.isValid).toBe(false);
+  });
+
+  it.each([
+    [{ kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' }],
+    [{ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 }],
+  ])('keeps a FORWARD that carries its source’s pack or provider reference: the reference is ignored there (%p) (#23142)', async (ref) => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { emoji: '👋', ref }, forwardedFromId: '507f1f77bcf86cd799439011' }));
+    expect(result.errors.find(e => e.code === 'STICKER_REF_WITH_PIECES')).toBeUndefined();
+  });
+
+  it.each([
+    [{ kind: 'pack', pack: 'mee', rev: 3, key: 'coucou', alt: '👋' }],
+    [{ kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'Chat', width: 10, height: 10 }],
+  ])('refuses a pack or provider REFERENCE carried with an attachment (%p) (#23142)', async (ref) => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { ref }, attachmentIds: ['507f1f77bcf86cd799439011'] }));
+    expect(result.errors.some(e => e.code === 'STICKER_REF_WITH_PIECES')).toBe(true);
+  });
+
+  it('keeps a legacy sticker descriptor carried with its rendered picture (#23142)', async () => {
+    const result = await validator.validateRequest(makeRequest({ content: '', sticker: { emoji: '😀' }, attachmentIds: ['507f1f77bcf86cd799439011'] }));
+    expect(result.errors.find(e => e.code === 'STICKER_REF_WITH_PIECES')).toBeUndefined();
   });
 
   it('errors when content exceeds MAX_MESSAGE_LENGTH (4000)', async () => {

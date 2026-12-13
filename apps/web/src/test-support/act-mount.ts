@@ -98,6 +98,20 @@ export function createActMounter() {
     await settle();
   };
 
+  /**
+   * **ATTENDRE UN FAIT, PAS UN NOMBRE DE TOURS** (#22835) — un témoin qui
+   * boucle `settle()` un nombre fixe de fois puis lit le DOM mesure un
+   * INSTANT : s'il lit trop tôt, l'assertion qui suit échoue en nommant la
+   * conséquence (« 0 lien trouvé ») et jamais la cause (« l'écran n'était pas
+   * là »). `settleUntil` rend la main dès que le fait est posé, et LÈVE en le
+   * nommant s'il ne l'est pas — un rouge qui dit ce qui manque.
+   */
+  const settleUntil = async (predicate: () => boolean, fait: string, tours = 30): Promise<void> => {
+    for (let attempt = 0; attempt < tours && !predicate(); attempt += 1) await settle();
+    if (!predicate()) throw new Error(`fait jamais posé après ${tours} tours : ${fait}`);
+    await settle();
+  };
+
   const unmountAll = (): void => {
     for (const { root, host } of mounted.splice(0)) {
       act(() => root.unmount());
@@ -136,7 +150,7 @@ export function createActMounter() {
     await settle();
   };
 
-  return { mount, rerender, settle, unmountAll, click, type, submit };
+  return { mount, rerender, settle, settleUntil, unmountAll, click, type, submit };
 }
 
 export const buttonNamed = (host: ParentNode, name: string): HTMLButtonElement | null =>

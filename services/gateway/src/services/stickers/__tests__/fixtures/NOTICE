@@ -1,0 +1,6 @@
+disc-exif-xmp.heic : 40×40, un disque (230, 60, 40) sur fond transparent, encodé par heif-enc de libheif 1.23.7
+(x265 4.3, -q 80) depuis un PNG généré par sharp, qui y avait écrit un EXIF (« Meeshy secret GPS », « cache de
+cuisine ») et un XMP (« secret xmp ») ; témoin de #23143. Aucune donnée tierce.
+two-images.heic : deux images de premier rang, 32×32 (principale) et 96×96, chacune un aplat (200, 50, 50) à 60 %
+d'opacité, encodées ensemble par heif-enc de libheif 1.23.7 (x265 4.3, -q 80) depuis deux PNG générés par sharp ;
+témoin de #23143. Aucune donnée tierce.

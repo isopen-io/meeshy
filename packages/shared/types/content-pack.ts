@@ -57,6 +57,13 @@ export const PACK_PRICE_MAX = 10_000;
 /** Les segments d'adresse de l'API des packs et les onglets fixes des boutiques, qu'aucun slug ne peut prendre. */
 export const PACK_ROUTE_SEGMENTS = ['submissions', 'pending', 'installed', 'mine', 'favorites', 'shop'] as const;
 
+/**
+ * Les noms que la RÉFÉRENCE d'un sticker prend pour ses trois genres sans pack
+ * (#23141) : la bibliothèque d'un compte, l'emoji et le fournisseur KLIPY. Chacun
+ * ouvre un espace de `stickerRefIdentity` ; aucun pack de stickers ne les prend.
+ */
+export const STICKER_REFERENCE_PACK_SLUGS = ['user', 'emoji', 'klipy'] as const;
+
 export const isPackDomain = (value: unknown): value is PackDomain =>
   typeof value === 'string' && (PACK_DOMAINS as readonly string[]).includes(value);
 
@@ -124,12 +131,15 @@ export function isPackInstalled(domain: PackDomain, slug: string, choice: PackCh
 
 /**
  * Un slug qu'un tiers ne peut pas prendre DANS CE DOMAINE : un intégré de ce
- * domaine ou un segment d'adresse. Jamais à travers les domaines : les clés
+ * domaine, un segment d'adresse ou, pour les stickers, un nom que prend la
+ * référence (`STICKER_REFERENCE_PACK_SLUGS`). Jamais à travers les domaines : les clés
  * sont déjà espacées par `packChoiceKey`, et réserver aux stickers les slugs
  * des cadres changerait la réponse de `POST /sticker-packs/submissions`.
  */
 export const isReservedPackSlug = (domain: PackDomain, slug: string, registries: PackRegistries): boolean =>
-  (PACK_ROUTE_SEGMENTS as readonly string[]).includes(slug) || (registries[domain]?.some((pack) => pack.slug === slug) ?? false);
+  (PACK_ROUTE_SEGMENTS as readonly string[]).includes(slug) ||
+  (domain === 'sticker' && (STICKER_REFERENCE_PACK_SLUGS as readonly string[]).includes(slug)) ||
+  (registries[domain]?.some((pack) => pack.slug === slug) ?? false);
 
 export type PackRemovalContext = { readonly chosenAtmosphere: GloryAtmosphere | null };
 

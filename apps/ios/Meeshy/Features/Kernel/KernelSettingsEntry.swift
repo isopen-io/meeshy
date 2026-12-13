@@ -254,10 +254,4 @@ enum KernelEntryAvailability {
 
     @MainActor
     static var accountIsRegistered: Bool { isRegisteredAccount(AuthManager.shared.currentUser) }
-
-    /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que
-    /// l'entrée des réglages (serveur ET client), jamais le seul client.
-    static func sources(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> [SourcesSheet.Source] {
-        SourcesSheet.Source.allCases.filter { $0 != .kernel || isShown(verdict, hasClient: hasClient) }
-    }
 }

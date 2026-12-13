@@ -17,7 +17,7 @@ import type { ContentPage } from './type';
 export const PAGE_TERMS: ContentPage = {
   title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
-  mention: 'Dernière mise à jour : 6 décembre 2026',
+  mention: 'Dernière mise à jour : 10 décembre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
@@ -118,6 +118,19 @@ export const PAGE_TERMS: ContentPage = {
             "Par défaut, chaque publication (post, réel, story, statut) est accompagnée de la ville d'où vous la publiez, lorsque votre appareil donne accès à sa position. Seule la ville est enregistrée : la position est ramenée à une zone d'environ 10 km avant d'être conservée, et votre position précise n'est jamais enregistrée.",
             "Cette ville place la publication sur la carte des publications lorsque vous ne lui donnez pas de lieu. Si vous ajoutez une adresse ou un lieu à une publication, c'est ce lieu, exact, qui apparaît sur la carte ; la ville d'origine reste attachée à la publication.",
             "Vous pouvez à tout moment couper « Joindre ma ville à mes publications » dans vos réglages de confidentialité : vos publications suivantes partent alors sans ville.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Services tiers intégrés',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Certaines fonctionnalités affichent un contenu que votre appareil va chercher directement chez un service tiers. Comme tout site que vous consultez, ce service reçoit alors l'adresse IP de votre appareil et la requête faite, et il applique ses propres conditions d'utilisation et sa propre politique de confidentialité.",
+            "C'est le cas des GIF et des stickers animés, fournis par KLIPY. Quand vous en cherchez un, quand vous en envoyez un, et quand vous affichez un GIF ou un sticker KLIPY reçu, KLIPY reçoit votre adresse IP, votre recherche et le média demandé, ainsi qu'un identifiant tiré au hasard sur votre appareil, qui ne permet pas de vous identifier. Cela vaut aussi dans une conversation chiffrée de bout en bout : vos messages y restent chiffrés, mais le média est chargé chez KLIPY.",
+            "Cette information vaut pour chaque utilisation de ces fonctionnalités : l'application ne la répète pas au moment de l'usage. Notre politique de confidentialité tient la liste à jour des services tiers concernés.",
           ],
         },
       ],

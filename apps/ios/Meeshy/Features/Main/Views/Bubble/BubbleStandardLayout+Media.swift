@@ -226,7 +226,7 @@ extension BubbleStandardLayout {
             Divider().background(dividerColor)
 
             visualMediaGrid
-                .background(Color.black)
+                .background(MediaTileBackdrop.color(mimeTypes: visualAttachments.map(\.mimeType)))
                 .overlay(alignment: .bottomTrailing) {
                     BubbleFooter(
                         model: resolvedFooter().0,
@@ -362,7 +362,7 @@ fileprivate struct BubbleGridCell: View {
     /// écran, DownloadBadge centré pour l'image seule.
     private var standardBody: some View {
         ZStack {
-            Color.black
+            MediaTileBackdrop.color(mimeType: attachment.mimeType)
             mediaLayer
             overflowOverlay
             blurOverlay

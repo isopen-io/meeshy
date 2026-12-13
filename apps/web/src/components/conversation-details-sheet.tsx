@@ -32,6 +32,7 @@ import { href, navigate } from '@/routes/route-table';
 
 import { ConversationDetailsAvatar } from './conversation-details-avatar';
 import { ConversationMembersSection } from './conversation-details-members';
+import { ConversationBannedMembersSection } from './conversation-banned-members';
 import { ConversationAppearanceEntry } from './conversation-appearance-entry';
 import { ConversationMediaSection } from './conversation-media-section';
 import { ConversationPinnedSection } from './conversation-pinned-section';
@@ -375,6 +376,10 @@ export function ConversationDetailsSheet({
           {...(focus === undefined ? {} : { focus })}
           {...(storyRingOf === undefined ? {} : { storyRingOf })}
         />
+
+        {manageReady && management.liftBans ? (
+          <ConversationBannedMembersSection conversationId={conversation.id} accent={accent} deps={deps} language={language} />
+        ) : null}
 
         {manageReady && management.editIdentity ? (
           <ConversationSettingsSection conversation={conversation} title={title} accent={accent} deps={deps} language={language} management={management} />

@@ -370,15 +370,16 @@ struct AudioFullscreenPage: View, Equatable {
                 selectedProfileUser = item.author
                 HapticFeedback.light()
             } label: {
-                MeeshyAvatar(
+                MeeshyKnownIdentity(item.authorUserId) { ring in MeeshyAvatar(
                     name: item.authorName,
                     context: .custom(diameter),
                     accentColor: authorColor,
                     avatarURL: item.authorAvatarURL,
                     moodEmoji: item.authorUserId.isEmpty ? nil : moodEmojiProvider?(item.authorUserId),
+                    ring: ring,
                     isDark: isDark,
                     onMoodTap: item.authorUserId.isEmpty ? nil : moodTapProvider.flatMap { $0(item.authorUserId) }
-                )
+                ) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.authorName)

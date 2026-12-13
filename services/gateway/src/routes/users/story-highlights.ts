@@ -34,6 +34,7 @@ import { logError, logWarn } from '../../utils/logger';
 import { ownerIsActive } from '../../services/profile-addresses/address-link-gate';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { profileViewerId } from './profile-block-gate';
+import { admitProfileIdentity, personLookupOf } from './profile-identity-budget';
 import { wireReaderFromRequest } from '../../services/posts/storyEffectsV3';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 
@@ -101,13 +102,15 @@ export async function storyHighlightRoutes(fastify: FastifyInstance) {
       description:
         'Albums of stories pinned by their author. Each story is served only if its own audience (visibility, named viewers, circles, community, blocking) admits THIS reader, even after its 20-hour expiry; an album with no readable story is omitted. A registered account is required, as for every profile read.',
       params: idParams,
-      response: { 200: listSchema, 401: errorResponseSchema, 403: errorResponseSchema, 500: errorResponseSchema },
+      response: { 200: listSchema, 401: errorResponseSchema, 403: errorResponseSchema, 429: errorResponseSchema, 500: errorResponseSchema, 503: errorResponseSchema },
     },
   }, async (request, reply) => {
     const viewerId = profileViewerId(request);
     if (!viewerId) return sendForbidden(reply, 'Utilisateur enregistré requis');
     try {
       const ownerId = request.params.id;
+      // #23298 — les stories à la une d'une personne paient le budget d'identités distinctes, comme sa fiche.
+      if (!(await admitProfileIdentity(fastify, request, reply, personLookupOf(ownerId)))) return reply;
       // La fiche d'un compte parti ne sert plus rien de lui, comme ses adresses et ses communautés.
       if (viewerId !== ownerId && isValidObjectId(ownerId) && !(await ownerIsActive(prisma, ownerId))) {
         return sendSuccess(reply, { highlights: [] });

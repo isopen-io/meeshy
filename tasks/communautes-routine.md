@@ -45,6 +45,84 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
 | 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
+| 2026-12-12 | L'écran Invitation d'une communauté n'a plus qu'une sortie (Android) | voir réveil du 2026-12-12 01:37 | #22352 | voir réveil du 2026-12-12 01:37 |
+| 2026-12-12 | Le témoin d'invitation de communauté du web attend le bilan par ce qu'on voit | voir réveil du 2026-12-12 05:37 | #23479 | voir réveil du 2026-12-12 05:37 |
+| 2026-12-12 | Une communauté privée répond à un étranger comme un identifiant inventé (passerelle) | voir réveil du 2026-12-12 09:37 | #21978 | voir réveil du 2026-12-12 09:37 |
+| 2026-12-12 | Sonder des identifiants lisibles de communauté est borné par compte (passerelle) | voir réveil du 2026-12-12 17:37 | #23541 | voir réveil du 2026-12-12 17:37 |
+| 2026-12-12 | Le détail d'une communauté montre toutes ses conversations, page après page (iOS) | voir réveil du 2026-12-12 21:37 | #23601 | voir réveil du 2026-12-12 21:37 |
+| 2026-12-12 | Les alertes d'échec des communautés montrent leur message et OK, sans titre « Erreur » (iOS) | voir réveil du 2026-12-12 23:37 | #23483 | voir réveil du 2026-12-12 23:37 |
+| 2026-12-13 | Les compteurs du détail d'une communauté s'écrivent dans les chiffres de la langue (iOS) | voir réveil du 2026-12-13 01:37 | #21899 | voir réveil du 2026-12-13 01:37 |
+| 2026-12-13 | Une image de communauté, de groupe ou de profil téléversée pour un compte n'est jamais posée par un autre (web) | voir réveil du 2026-12-13 11:37 | #19492 | voir réveil du 2026-12-13 11:37 |
+
+## 2026-12-13 — réveil 11:37 UTC
+
+- Début du run : #23725 (#22349, iOS) attend le feu vert écrit du porteur (rouges iOS hérités de `dev`), non touchée. `lot-libre.mjs 19492` : LIBRE.
+- Lot : #19492, web seul. Recompresser une image est un `await` sans réseau : si l'appareil passait d'Ada à Bob pendant ce temps, le téléversement puis la pose partaient sous le jeton de Bob. `boundToIdentity` (`lib/api/identity-bound.ts`) lie une opération au compte qui la lance : sous un autre compte, rien ne part (`IDENTITY_CHANGED`, lu comme une annulation silencieuse), même si le compte d'origine revient. `HttpTransport` expose son `identity`, la garde de l'e-mail la transmet.
+- Liés : image d'une communauté (`performCommunityImageUpload`), photo de profil (`performImageUpdate`), image d'un membre posée par l'administration (`performAdminImageUpload`), photo d'un groupe (`performGroupPhotoUpdate`, extraite du composant).
+- La prémisse de l'issue (« `boundToIdentity` existe déjà ») était fausse : la PR #19352 n'a jamais été fusionnée. Ce lot crée la liaison ; les chemins d'envoi de messages et TUS restent à lier (suivi).
+- Témoins : `identity-bound.test.ts` (12, dont 9 rouges sans la liaison), `deps.test.ts` (+1, le transport de l'application dit qui parle). Suite web complète 40 741/40 741, `tsc` et build verts.
+- Revue adversariale : non bloquante. Le brouillon de réglages d'une communauté gardé sous Bob n'est pas exploitable (réglages réservés au créateur, des deux côtés du fil).
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703), ou #21900 (iOS).
+
+## 2026-12-13 — réveil 01:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23650 fusionnée, #23574 fermée le 2026-12-12 à 23:40 UTC). `lot-libre.mjs 21899` : LIBRE.
+- Lot : #21899, iOS seul. Les compteurs du détail (`CommunityDetailScreen`, MeeshyUI) passent par `CommunityDetailCounts.statValue` (`CompactCountLabel`, abrégé CLDR) et « N en ligne » par `onlineText` (`String(format:locale:)`) : chiffres arabes-indiens en arabe, « 1,5 k » en français. Aucune chaîne nouvelle.
+- Témoins : `CommunityDetailStatsDigitsTests` (MeeshyUITests, 6, `ar_SA`), et `CommunityDetailScreen.swift` rejoint les hôtes de `CompactCountConsolidationSourceGuardTests`. Le premier commit pousse le témoin seul (rouge).
+- iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` et `ios.yml`. Gardes de texte iOS : house rules 42/42, cohésion, inscription des tests, localisation, couleur d'accent conformes.
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703).
+
+## 2026-12-12 — réveil 23:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend toujours le feu vert écrit du porteur, non touchée. `lot-libre.mjs 23483` : LIBRE.
+- Lot : #23483, iOS seul — le miroir de l'épure Android #18083. `CommunityCreateScreen` et `CommunitySettingsScreen` (MeeshyUI) ne posent plus de titre « Erreur » : le message devient l'unique ligne de l'alerte, avec OK. `community.create.error.title` et `community.settings.error.title`, sans lecteur, quittent le catalogue dans les sept langues.
+- Témoin : `CommunityFailureAlertEpureTests` (MeeshyUITests, 3) — aucune source des communautés ne lit les deux clés, le catalogue ne les porte plus, les messages et OK restent traduits en sept langues. Le premier commit pousse le témoin seul (rouge).
+- iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` et `ios.yml`. Gardes de texte iOS : house rules 42/42, localisation, couleur d'accent, entrées mortes du catalogue Swift (323, inchangé) conformes.
+- Prochain lot recommandé : backlog 3 (demandes d'adhésion notifiées, modération communautaire), ou #21899 (compteurs iOS dans les chiffres de la langue).
+
+## 2026-12-12 — réveil 21:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend toujours le feu vert écrit du porteur, non touchée. `lot-libre.mjs 23601` : LIBRE.
+- Lot : #23601, iOS seul — le miroir de la pagination Android de #13251. `CommunityService.getConversations(communityId:offset:limit:)` (SDK) envoie `offset`/`limit` et rend la page avec `pagination.hasMore` ; l'appel sans pagination reste (partage, `ShareRecipientDirectory`).
+- `CommunityDetailViewModel` lit la première page (20), puis `loadMoreConversations()` au bout de la liste : une page à la fois, sans doublon, une page vide clôt, une page partie avant une relecture ne s'ajoute pas (génération). Un échec ne relance rien seul (`conversationsPageFailed`) : le pied de liste dit « Réessayer » (`common.retry`, aucune chaîne nouvelle).
+- Le détail n'avait pas de cache de ses conversations avant ce lot ; il n'en a toujours pas (suivi à ouvrir si la mesure le demande).
+- Témoins : `CommunityServiceTests` (+2), `CommunityDetailConversationsPagingTests` (8, nouveau fichier inscrit au pbxproj). iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml`. Gardes de texte iOS : house rules 42/42, inscription des tests, couleur d'accent conformes.
+
+## 2026-12-12 — réveil 17:37 UTC
+
+- Début du run : #23574 (#23565, iOS) attend le feu vert écrit du porteur (rouges iOS étrangers), non touchée. `lot-libre.mjs 23541` : LIBRE.
+- Lot : #23541, passerelle. Après #21978, une communauté privée se révélait encore par l'identifiant qu'on DEVINE : `check-identifier` dit `available: false`, `POST /communities` rend 409, puis le détail rend 404. La réponse reste (la création en a besoin, comme d'un nom d'utilisateur) ; la SONDE est bornée par compte : 30 vérifications / 10 min (fail-fermé), 10 créations / h (fail-ouvert). Site unique : `communityIdentifierRateLimit` (`routes/communities/identifier-rate-limit.ts`).
+- Clients : seul Android appelle `check-identifier` ; un refus y rend « non vérifié » et la création décide. iOS et le web ne l'appellent pas.
+- Témoins : `identifier-probe-rate-23541.test.ts` (6, deux comptes derrière une même adresse ; un refus ne lit pas la base) ; 3 rouges prouvés avant le code.
+- Restent possibles, au choix du porteur : réserver l'identifiant lisible aux communautés publiques, ou ne répondre qu'au contexte de création.
+
+## 2026-12-12 — réveil 09:37 UTC
+
+- Début du run : #23355 (#21974) et #23341 (#22354), iOS, attendent toujours le feu vert écrit du porteur (rouges iOS étrangers) ; aucune autre PR de la routine ouverte. `lot-libre.mjs 21978` : LIBRE.
+- Lot : #21978, passerelle. Une communauté PRIVÉE rendait 403 à qui n'en est ni membre actif ni créateur, et un identifiant inventé 404 : oracle d'existence. `hiddenFromViewer` (`routes/communities/serialization.ts`) est le site unique ; treize portes rendent désormais le même 404 `Community not found`, même corps : détail, salons, membres, rejoindre, quitter, inviter, ajouter un membre, changer un rôle, retirer un membre, régler, supprimer, rattacher un salon, et créer un salon (`POST /conversations` avec `communityId`, trouvée par la revue adversariale). Un ancien membre est un étranger. Un membre garde ses refus explicites (403), une communauté publique aussi.
+- La garde de `GET /communities/:id/members` ne lit plus que la ligne active du lecteur (`take: 1`) : elle chargeait tous les membres actifs.
+- Clients relevés, aucun changement : web, iOS et Android rendent 403 et 404 par le même refus.
+- Témoins : `communities-private-indistinguishable-21978.test.ts` (40, compare statut ET corps), `community-conversation-former-member.test.ts` (+3) ; rouges prouvés avant le code. Vingt témoins qui figeaient l'ancien 403 passent à 404.
+- Suivis : #23541 (oracle par identifiant lisible, `check-identifier` et 409 de création, décision), #23542 (le web classe un 404 de réglage en « réessayez »).
+
+## 2026-12-12 — réveil 07:37 UTC
+
+- Début du run : #23494 (#23479) verte sur son dernier head (`ci.yml` 48941059203, Verdict CI success) mais en retard de 35 commits sur `dev`, sans recouvrement. `dev` fusionnée dans la branche (aucun conflit), `community-invite.test.tsx` rejoué sur l'arbre fusionné : 6/6, trois passes. CI redispatchée sur le nouveau head avant fusion. #23355 et #23341 (iOS) attendent toujours le feu vert écrit du porteur.
+
+## 2026-12-12 — réveil 05:37 UTC
+
+- Début du run : #23482 (#22351, Android) poussée à 05:23 UTC par une session vivante, cédée ; #23355 (#21974) et #23341 (#22354) attendent le feu vert écrit du porteur (rouges iOS étrangers, `ios.yml` et `sdk-tests.yml` de `dev` toujours rouges sur `5796ff46b`), non touchées.
+- Lot : #23479, web seul, témoin. Les deux témoins de `community-invite.test.tsx` qui lisent le bilan de `performInviteMembers(...).then(onDone)` l'attendaient par un seul `settle()` et tombaient dans la suite complète de la CI. Ils attendent désormais le fait par `settleUntil` (#22835), et le montage attend que les amis soient proposés.
+- Rouge prouvé : 3 ms injectées en tête de `performInviteMembers` font tomber l'ancien témoin (`done` vide) ; le nouveau attend le bilan. Vert : 6/6, trois passes.
+- `dev` était rouge à l'ouverture sur un autre témoin web (`starred-messages.test.tsx`, « CACHE D'ABORD »), étranger aux communautés.
+
+## 2026-12-12 — réveil 01:37 UTC
+
+- Début du run : #23355 (#21974) poussée à 01:32 UTC par une session vivante, cédée ; #23341 (#22354) attend le feu vert écrit du porteur (rouges iOS étrangers), non touchée.
+- Lot : #22352, Android seul. L'en-tête de l'invitation offrait la flèche ET « Terminé » (règle « aucune répétition », passe UI #21523). La flèche reste, « Terminé » part : l'écran est empilé (iOS le pousse, `NavBackChrome` lui donne flèche et glissé du bord, et `NavBackChromeTest` l'exige). Le retour système ferme toujours l'écran.
+- `CommunityInviteTopBar` (interne) porte l'en-tête ; `CommunityInviteTopBarTest` (Robolectric + Compose) compte un seul geste et ferme une fois. Le module `:feature:community` reçoit l'outillage de test Compose des autres modules (`compose-robolectric`, `ui-test-junit4`).
+- Écart assumé avec iOS : iOS masque la barre de la pile et ne garde que « Terminé ». Si le porteur préfère « Terminé », il faut aussi déclarer la route `PUSH_CLOSE` dans `NavBackChrome` (sans glissé du bord).
+- Pas de compilateur Android en conteneur : preuve par `android.yml`.
 
 ## 2026-12-06 — réveil 11:37 UTC
 
@@ -1514,3 +1592,111 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Constat : quitter ou supprimer une communauté (réglages ou détail) n'effaçait que sa fiche, ses membres et ses channels ; ses publications restaient lisibles hors ligne sous `profile_posts:community:{id}`.
 - Mise en œuvre : `UserPostsCacheRepository.forgetCommunity` efface cette seule clé ; `CommunityCacheRepository.forget` l'appelle. C'est le site unique de la sortie, de la suppression, de `community:deleted` et du refus de lecture (403/404 du détail) : les quatre chemins oublient donc les publications, au-delà d'iOS qui ne le fait qu'aux réglages. Un `community:member-left` du LECTEUR sur une communauté privée les oublie aussi, comme ses membres et ses channels.
 - Témoins : `UserPostsCacheRepositoryTest` (+1), `CommunityCacheRepositoryTest` (+3 : `forget`, lecteur retiré d'une privée, tiers qui part ne fait rien oublier). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-11 — réveil 13:01 UTC (reprise automatique)
+
+- Début du run : aucune PR de la routine ouverte (#22467 fusionnée le 2026-12-07). Un run parallèle a déclaré #22346 à 13:03 (PR #23334) : cédé. `node scripts/ci/lot-libre.mjs 22347` : libre.
+- Lot : #22347, Android seul (sous-issue de la matrice #22345). Un échec d'invitation se disait par un toast générique « Action impossible » qui s'efface.
+- Mise en œuvre : `CommunityInviteUiState.notice` (`CommunityInviteNotice` : `Throttled` · `Failed`, miroir de l'enum iOS du même nom) vit dans l'état du VM ; il paraît sous la recherche (`InviteNoticeRow`, `liveRegion = Polite` pour TalkBack, apparition animée), reste pendant qu'on cherche et s'efface à la prochaine invitation réussie, comme iOS. Les effets ne portent plus que l'haptique.
+- Chaînes : `community.invite.failed` adoptée d'iOS (« L’invitation a échoué. Réessayez. », sept langues) ; le plafond reprend `community_invite_throttled`. `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts.
+- Témoins : `CommunityInviteViewModelTest` (+2, 3 enrichis). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+## 2026-12-11 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte (#22467, moitié Android de #22353, fusionnée le 2026-12-07). Le run du 2026-12-09 a été coupé avant d'écrire quoi que ce soit.
+- Lot : #22346, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22346` : libre.
+- Constat : l'onglet Publications du détail d'une communauté disait « Publications indisponibles » pour tout échec de la première page sans copie, y compris sans réseau. iOS distingue les deux (`CommunityPostsViewModel.swift`, phase `.offline`).
+- Mise en œuvre : `CommunityPostsUiState.offline` qualifie `failed` quand la passerelle n'a pas été jointe (`ApiError.code == LoadFailure.NETWORK_CODE`, posé par `ApiCall` sur tout échec de transport). L'onglet montre alors « Hors ligne » et l'icône wifi barrée, avec Réessayer. Un refus de la passerelle garde « Publications indisponibles » ; une copie peinte ne dit toujours rien ; une carte en attente efface l'avis comme elle efface l'échec.
+- Chaîne : clé iOS `community.posts.offline.title` adoptée (`community_posts_offline_title`, sept langues) ; `xcstrings_to_android.py --check` vert, verbosité native verte.
+- Témoins : `CommunityPostsViewModelTest` (+3), `CommunityPendingCardsTest` (1 étendu). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- Prochain lot recommandé : #22352 (Android, une seule sortie sur l'écran Invitation), puis #21899 (iOS, chiffres localisés des compteurs).
+
+## 2026-12-11 — réveil 13:02 UTC (reprise automatique après l'erreur d'API du 2026-12-10)
+
+- Début du run : aucune PR de la routine ouverte ; aucun journal depuis le 2026-12-06 21:37. #22346 cédée : deux branches (`claude/communautes-22346-hors-ligne`, `claude/communautes-22346-publications-hors-ligne`) y ont poussé leurs témoins rouges à 13:02 UTC. `lot-libre` : #22350 libre, aucune branche ne la porte.
+- Lot : #22350, Android seul (sous-issue de la matrice #22345). La feuille d'ajout adopte la clé iOS `community.addChannel.title` (« Ajouter une conversation », sept langues générées) au lieu de « Ajouter un canal » (android-only). La création dit « Sur invitation » / « Ouverte à tous » comme iOS et les Réglages : `communityPrivacyLabel` (`CommunityCommon.kt`) choisit le libellé pour les deux écrans ; les deux longues phrases android-only quittent les sept langues et le manifeste.
+- Témoin : `CommunityFrenchLabelsTest` (+1). Gardes locales : `xcstrings_to_android.py --check` vert, tests i18n 219/219, `check-verbosity-native.mjs` vert. Preuve de compilation par `android.yml`.
+- Prochain lot recommandé : #22347 (échec d'invitation dit en ligne) ou #22352 (une seule sortie de l'écran Invitation), Android.
+
+## 2026-12-11 — reprise à 13:00 UTC du réveil du 2026-12-09 21:37 (interrompu par la limite d'usage), en parallèle du réveil ci-dessus
+
+- Début du run : aucune PR de la routine ouverte ; #22353 (Android) fusionnée. `dev` rouge au verdict de 12:18 (jobs passerelle et shared, aucun fichier de communauté). `claude/ios-ui-feed` (sans PR, dernière poussée 2026-12-05) réécrit toujours `CommunityDetailScreen.swift` : les points de #22354 qui y vivent restent cédés.
+- Lot : #22354, point « menu de rôle » (iOS seul). `node scripts/ci/lot-libre.mjs 22354` : libre.
+- Constat : le menu « … » d'une ligne de membre offrait à un admin les quatre rôles (dont « Créateur », hors de l'enum de la passerelle), le rôle actuel grisé, et s'ouvrait sur sa propre ligne et sur celle du créateur (`COMMUNITY_CREATOR_PROTECTED`) : 400 ou 403 silencieux.
+- Mise en œuvre : `CommunityMemberActions` (MeeshySDK, miroir d'Android) ; `CommunityMembersModeling.memberActions(for:)` ; le VM lit `createdBy` dans le détail déjà relu pour les demandes d'entrée (fail-closed tant qu'il manque) ; `MemberRow` n'affiche le menu que s'il porte un geste. Référence de cohésion reverrouillée (gain de `FeedViewModel` venu de `dev`, qui faisait rougir le script sur `dev` nu).
+- Témoins : SDK `CommunityMemberActionsTests` (6, poussés rouges), app `CommunityMembersViewModelTests` (+4). Preuve par `ios.yml` / `sdk-tests.yml`. PR #23341.
+- Reste de #22354 : signalement (#21974), cœur inerte et « Créer » de l'état vide du détail (cédés à `claude/ios-ui-feed`). Le web : relever si son menu de membre a le même défaut.
+## 2026-12-11 — réveil 13:52 UTC
+
+- Début du run : cinq PR de la routine ouvertes (#23334, #23337, #23339, #23341, #23355), toutes créées entre 13:03 et 13:15 UTC et menées par leurs fils, CI en cours : cédées, aucune n'est reprise ici.
+- Lot : #22348, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22348` : libre ; aucune PR ouverte ne touche `CommunityAddChannel*`.
+- Constat : « Ajouter une conversation » ne lisait que le cache local des conversations et simulait la pagination ; sur un cache froid la feuille était vide ou incomplète, alors qu'iOS lit les pages du serveur.
+- Mise en œuvre : `ConversationRepository.listPage(offset, limit)` (miroir de `ConversationService.list` iOS, n'écrit rien au cache). `CommunityAddChannelViewModel` montre le cache à l'instant (spinner seulement sur cache vide), puis la passerelle complète la liste par pages de 20 ; une ligne servie fait foi sur celle du cache (rattachée entre-temps ou plus administrée ⇒ retirée, titre à jour). Une page où le lecteur n'administre rien enchaîne la suivante (au plus 5 par geste) au lieu de laisser le spinner du bas tourner. Serveur injoignable : le cache reste, sans alerte, et la liste cesse de demander.
+- Témoins : `CommunityAddChannelViewModelTest` (+6 : cache froid, cache puis complément, serveur qui fait foi, page suivante au défilement, page sans candidate, serveur injoignable). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+
+## 2026-12-12 — réveil 03:37 UTC
+
+- Début du run : trois PR de la routine ouvertes. #23466 (#22352, Android) est menée en direct (commentaire à 03:12) : cédée. #23341 (#22354) et #23355 (#21974), iOS, n'attendent plus que le feu vert écrit du porteur pour fusionner avec les rouges iOS de `dev` (ios.yml et sdk-tests.yml rouges sur `dev`, hors communautés) : rien à y faire de plus.
+- Lot : #22351, Android seul (sous-issue de la matrice #22345). `node scripts/ci/lot-libre.mjs 22351` : libre.
+- Retrait d'un membre : la confirmation disait le nom en titre et « Retirer » en corps. Elle dit désormais « Retirer Awa ? » et la conséquence, « Awa ne fera plus partie de la communauté. » (sept langues, `strings_remove_member_22351.xml`, écrit à la main et classé `android-only` dans `retrait-nomme-22351.json` : iOS retire sans confirmer). L'épure garde la conséquence d'un geste irréversible.
+- Alertes d'erreur : **non titrées, à dessein.** L'épure Android (#18083, directive porteur du 2026-11-11, #17584) a retiré le titre « Erreur » et `EpureCommunityStringsTest` interdit son retour ; le critère « alertes titrées » de l'audit du 2026-12-06 la contredit. L'écart est côté iOS (`CommunityCreateScreen.swift:41`, `CommunitySettingsScreen.swift:58`), suivi par une issue. Les cinq alertes du module passent par un seul composable, `CommunityErrorAlert`.
+- En-tête des Réglages : la flèche de retour reste. `NavBackChrome` déclare `CommunityRoutes.SETTINGS` en flèche avec retour par le bord (`NavBackChromeTest`), c'est la transposition Android du « Annuler » d'iOS : même effet, rien n'est enregistré.
+- Témoin : `CommunityFrenchLabelsTest` (+1). `xcstrings_to_android.py --check` et `check-verbosity-native.mjs` verts. Preuve de compilation par `android.yml`.
+
+## 2026-12-11 — réveil 13:00 UTC, second fil (reprise du réveil du 2026-12-08 23:37, interrompu)
+
+- Début du run : aucune PR ouverte dans le dépôt, `dev` non verrouillée. `node scripts/ci/lot-libre.mjs 21974` : libre. `claude/ios-ui-feed` (cause de la cession de #21974 les 5 et 6) n'a plus bougé depuis le 2026-12-05 17:47 et porte une histoire sans base commune utile avec `dev` (76 078 fichiers d'écart) : elle n'écrit plus rien de fusionnable, le lot est repris.
+- Lot : #21974, iOS — la dernière moitié de « Une communauté se signale depuis son détail ».
+- SDK : `ReportService.reportCommunity` (type `community`, aucun signal social). MeeshyUI : le menu « … » du détail s'ouvre à tout lecteur qui a une entrée (`CommunityDetailMenuEntry.entries` : Réglages au créateur · Quitter à un membre non créateur · Signaler à tout lecteur sauf le créateur) ; il remplace le cœur « Aimer la communauté » qui ne faisait rien. Libellé « Plus » (`community.menu.more`).
+- App : `CommunityDetailViewModel.mayReport` / `report(type:reason:)` (garde du double toucher, 404 ⇒ `unreachable`, autre échec ⇒ `failed`), service remis par la vue (`reports:`, sans `.shared` dans le ViewModel). La feuille est `ReportMessageSheet` (titre « Pourquoi signalez-vous cette communauté ? ») ; l'issue se dit en toast : « Signalement envoyé » · « Cette communauté est introuvable. » · « Impossible d'envoyer le signalement ».
+- Chaînes : `community.report.menu` et `community.menu.more` (MeeshyUI), `community.report.title` et `community.report.notFound` (app), sept langues reprises d'Android. Les trois clés android-only de #21976 passent `adopted` ; `strings_report_21976.xml` disparaît au profit du généré (`xcstrings_to_android.py --check` vert).
+- Gardes : house rules (fixed-font 262 → 261 verrouillé), cohésion, inscription des tests, couleurs, catalogue Swift 323, localisation, verbosité native (une clé `community.detail.*` comptait comme explication : renommée `community.menu.more`). iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`, Android par `android.yml`.
+- Témoins : SDK `ReportServiceTests` (+2), MeeshyUI `CommunityDetailMenuEntryTests` (4), app `CommunityDetailReportTests` (8).
+
+## 2026-12-12 — réveil 13:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23544, #23355, #23341 fusionnées). `node scripts/ci/lot-libre.mjs 23542` : libre.
+- Lot : #23542, web. Depuis #21978, un étranger d'une communauté privée reçoit 404 au lieu de 403 ; un administrateur retiré pendant que l'écran des membres est ouvert lisait « Échec. Réessayez. » pour un changement de rôle qui ne passera jamais.
+- Mise en œuvre : `performChangeMemberRole` (`apps/web/src/lib/api/community-member-actions.ts`) classe 404 avec 403 en `refused`, rend le cache d'avant le geste et relit la liste et la fiche (`rereadTruth`, partagé avec le 404 du retrait) : l'écran rejoint le refus servi par la passerelle.
+- Relevé : les réglages (`performUpdateCommunitySettings`) traitaient déjà 404 en `gone` et la suppression en `deleted` ; l'invitation en `refused` (`community-invite.ts`). Android dit tout échec par un toast neutre (« Action impossible »), sans inviter à réessayer : rien à changer. iOS avale l'échec en silence : suivi #23565.
+- Témoins : `community-member-actions.test.ts` (+3, deux poussés rouges). `bun test` ciblé 82/82, `tsc --noEmit` web vert.
+
+## 2026-12-12 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23566 fusionnée). `node scripts/ci/lot-libre.mjs 23565` : libre.
+- Lot : #23565, iOS. `CommunityMembersViewModel.updateRole` et `removeMember` avalaient toute erreur dans un `log.error` : l'administrateur ne voyait rien.
+- Mise en œuvre : les deux gestes sont OPTIMISTES (la ligne change ou part au geste) et reviennent en arrière sur échec. `CommunityMemberNotice` (MeeshyUI) dit l'échec SUR LA LIGNE visée : 403, et 404 d'un changement de rôle, ⇒ « Seul un administrateur peut gérer les membres. » (sans « réessayez », le 404 relit la liste) ; passerelle injoignable ⇒ « Hors ligne. » ; panne ⇒ « Échec. Réessayez. ». Un 404 au retrait laisse la ligne partie et relit la liste. Miroir de `performChangeMemberRole` / `performRemoveMember` du web (#23542) ; Android le dit par un toast neutre (inchangé).
+- SDK : `APICommunityMember.with(role:)` (l'état optimiste). Chaînes `community.members.gesture.{refused,offline,failed}` (MeeshyUI, sept langues reprises du catalogue web).
+- Témoins : `CommunityMembersViewModelTests` (+11). Gardes locales : house rules, cohésion, inscription des tests, couleurs, `check_localization.py`, verbosité native, `xcstrings_to_android.py --check` verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
+
+## 2026-12-12 — réveil 19:37 UTC
+
+- Début du run : une PR de la routine ouverte, #23574 (#23565, iOS), qui n'attend plus que le feu vert écrit du porteur (rouges iOS de `dev`, hors communautés) : rien à y faire. `node scripts/ci/lot-libre.mjs 13251` : libre.
+- Lot : #13251, point « channels paginés » (Android seul). Le détail ne lisait que la première page de `GET communities/:id/conversations` (20 par défaut) : une communauté de plus de vingt conversations en cachait le reste, sans rien dire. Le web pagine déjà (`loadCommunityConversations`, `nextOffset`).
+- Mise en œuvre : `CommunityApi.getConversations` porte `offset`/`limit` (défauts 0/20, un appel existant ne change pas), `CommunityRepository.getConversationsPaged` rend la `pagination`. La première page reste cache-first ; `CommunityDetailViewModel.loadMoreChannels` ajoute les suivantes sans doublon (`CommunityPaging.merge`) quand la liste atteint sa fin (pied « channels-more », relancé à chaque page reçue). Un échec garde ce qui est lu et cesse de demander jusqu'à la prochaine lecture de la première page : jamais de boucle hors ligne. Une relecture de la première page garde les pages déjà lues.
+- Témoins : `CommunityDetailViewModelTest` (+5), `CommunityCacheRepositoryTest` (1 ajusté : la première page part avec `offset=0&limit=20`). Preuve par `android.yml` (pas de compilateur Android en conteneur).
+- iOS lit aussi la seule première page (`CommunityService.getConversations`) : suivi par une issue.
+
+## 2026-12-13 — réveil 09:37 UTC
+
+- Début du run : #23676 (#21899, chiffres de langue des compteurs iOS) fusionnée par le porteur ; aucune PR de la routine ouverte. `node scripts/ci/lot-libre.mjs 22349` : libre.
+- Lot : #22349, iOS. La passerelle (`POST /communities/:id/invite`, `membership.ts`) n'accepte dans une communauté privée que les invitations d'un admin ou d'un modérateur ; iOS offrait « Inviter » à tout membre (détail et écran des membres), donc un 403 au geste. Android (`CommunityAccess.canInvite`) et le web (`canInviteOf`) suivaient déjà la règle ; la fiche d'un lien de communauté iOS aussi (`CommunityLinkInvitation.canInvite`).
+- Mise en œuvre : `CommunityInviteRule.mayInvite(role:isPrivate:)` (MeeshySDK). Le détail l'expose par `CommunityDetailModeling.canInvite` (rôle servi, rien avant la lecture) ; l'écran des membres lit la confidentialité dans le détail qu'il relit déjà pour les demandes d'entrée, et vaut privée tant qu'elle manque.
+- Témoins : SDK `CommunityInviteRuleTests` (4, poussés rouges), app `CommunityDetailViewModelTests` (+2), `CommunityMembersViewModelTests` (+4). Gardes locales : house rules, cohésion, inscription des tests, couleurs verts. Preuve par `ios.yml` / `sdk-tests.yml`.
+
+## 2026-12-13 — réveil 13:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23725 et #23742 fusionnées). `node scripts/ci/lot-libre.mjs 18290 --chemins CommunityCreateScreen.swift CommunityListScreen.swift` : libre, aucune branche vivante n'écrit ces chemins.
+- Écarté : #21900 (la tuile « Conversation » masquée au chargement vit sur `claude/ios-ui-feed`, branche morte ; sur `dev` le bouton « Channel » dépend du rôle servi, pas des conversations), #19811, #20854, #21897 (décisions produit), #21107/#21108/#21110 (staging requis).
+- Lot : #18290, points « Nouvelle communauté » (N3, M4, M5, M1) et « liste » (M1, M5). iOS seul (MeeshyUI).
+- Mise en œuvre : le retour de la création appelle `onDismiss` OU `dismiss()` (il appelait les deux : double dépilement possible). Les ressorts littéraux passent aux jetons `MeeshyAnimation`, par `meeshyAnimation` / `meeshyWithAnimation(reduceMotion:)`. Sablier, résultats et bouton d'effacement de la recherche apparaissent en fondu. La liste suit `CommunityListPhase` (chargement / vide / grille, cache d'abord) par un fondu ; sous « réduire les animations », la carte touchée ne rétrécit ni ne pivote.
+- Gardes : house rules (motion-literal-spring 326 → 317, motion-raw-animation 223 → 217, verrouillés), cohésion, inscription des tests, couleurs verts. Témoin : `CommunityListPhaseTests` (4, poussés rouges). iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` / `ios.yml`.
+- Reste de #18290 : détail (transitions, boutons ronds du kit), feuille d'ajout de channel (erreur et retrait animé), pile imbriquée de l'invitation (N5), bouton retour de la création en `MeeshyGlassButton` (N6).
+
+## 2026-12-13 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23757 fusionnée par le porteur à 17:25). `node scripts/ci/lot-libre.mjs 22354` : libre.
+- Lot : #22354 (point « Créer » de l'état vide) et #18290 (N1 majeur « Quitter ferme l'écran même si le départ échoue »), iOS seul. L'erreur d'ajout de conversation, autre point de #22354, est déjà affichée sur `dev` (`CommunityInviteNoticeRow` dans `CommunityAddChannelScreen`).
+- Mise en œuvre : `CommunityLeaveOutcome` (MeeshyUI : `left` · `ignored` · `offline` · `failed`). `CommunityDetailViewModel.leaveCommunity()` le rend, garde le double toucher (`isLeaving`) et pose `leaveFailure` ; un 404 (communauté ou adhésion déjà parties) vaut `left` et oublie la communauté comme un départ servi. Le détail ne se ferme que sur `left` ; sinon « Hors ligne. » ou « Échec. Réessayez. » sous le bouton « Quitter », désactivé pendant le vol (chaînes existantes `community.members.gesture.*`, aucune nouvelle clé). L'état vide des conversations n'offre « Créer une conversation » qu'à l'admin, comme la tuile « Channel ».
+- Miroirs : le web quitte de façon optimiste avec retour arrière (`community-actions.ts`), les Réglages iOS ne se fermaient déjà que sur succès.
+- Témoins : `CommunityDetailViewModelTests` (+6, poussés rouges). Gardes locales : house rules, cohésion, inscription des tests, couleurs, localisation, verbosité native verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
+- Reste de #18290 : Rejoindre touché deux fois (N4), transitions du détail (M1), boutons ronds du kit (N6), ajout de channel (retrait animé), invitation (N5), retour de la création (N6).

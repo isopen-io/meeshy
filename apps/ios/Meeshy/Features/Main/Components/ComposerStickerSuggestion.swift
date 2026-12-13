@@ -108,13 +108,18 @@ nonisolated enum ComposerTrailingSlot {
         case send
     }
 
-    /// Retour porteur 26 : sans clavier, la touche Retour n'existe pas — du
-    /// contenu à envoyer et le clavier caché font du bouton Envoyer la place du sticker.
-    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false,
-                      canSend: Bool = false, keyboardShown: Bool = true) -> [Item] {
+    /// #23151 : du contenu à envoyer fait de l'ancien bouton Envoyer la place du sticker ; l'affichage le retire
+    /// tant que le clavier logiciel est à l'écran (`ComposerSendVisibility`, #23181).
+    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false, canSend: Bool = false) -> [Item] {
         guard !isRecording else { return [] }
         if isEditing { return [.saveEdit] }
-        if canSend && !keyboardShown { return [.send] }
+        if canSend { return [.send] }
         return hasSticker ? [.sticker] : []
+    }
+
+    /// La barre tient l'envoi (son ↑, son enregistrement, ou le clavier dès que le champ a le focus) : le panneau
+    /// ouvert n'en montre pas un second, ni pendant que le clavier monte sur lui.
+    static func barSends(items: [Item], fieldFocused: Bool) -> Bool {
+        fieldFocused || items.contains { $0 != .sticker }
     }
 }

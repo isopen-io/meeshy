@@ -53,6 +53,7 @@ actor StickerLibraryStore {
     /// octets ou non) et remonté en tête des récents — c'est le même geste
     /// produit qu'un premier collage, jamais un doublon dans la liste.
     func save(_ data: Data, id: String) async {
+        guard Self.isSafeID(id) else { return logger.error("Sticker id refusé : il sortirait du dossier") }
         loadIndexIfNeeded()
         do {
             try data.write(to: fileURL(for: id), options: .atomic)
@@ -73,6 +74,7 @@ actor StickerLibraryStore {
     }
 
     func data(forID id: String) async -> Data? {
+        guard Self.isSafeID(id) else { return nil }
         loadIndexIfNeeded()
         guard entries.contains(where: { $0.id == id }) else { return nil }
         return try? Data(contentsOf: fileURL(for: id))
@@ -89,6 +91,12 @@ actor StickerLibraryStore {
             fileManager.removeItemLogging(atPath: fileURL(for: oldest.id).path, context: "sticker library eviction", logger: logger)
         }
         persistIndex()
+    }
+
+    /// **Un identifiant est un NOM DE FICHIER dans le dossier, jamais un chemin** (#23150, revue de sécurité) :
+    /// ni séparateur, ni point en tête (`..`, l'index caché), ni vide.
+    nonisolated static func isSafeID(_ id: String) -> Bool {
+        !id.isEmpty && !id.hasPrefix(".") && !id.contains("/") && !id.contains("\\") && !id.contains("\0")
     }
 
     private func fileURL(for id: String) -> URL {

@@ -268,6 +268,28 @@ final class StoryComposerSeedTests: XCTestCase {
         XCTAssertEqual(sut.currentSlide.content, "au bord du lac")
     }
 
+    // MARK: - #23013 — une carte Imager posée au PREMIER PLAN
+
+    /// **La carte d'un message entre au premier plan, jamais en fond** : le fond
+    /// reste libre pour la photo que la caméra va prendre.
+    @MainActor
+    func test_seed_foregroundImage_posesAnImageObject_andLeavesTheBackgroundFree() throws {
+        let objectId = UUID().uuidString
+        let fichier = FileManager.default.temporaryDirectory.appendingPathComponent("\(objectId).png")
+        try XCTUnwrap(makeImage().pngData()).write(to: fichier)
+        addTeardownBlock { try? FileManager.default.removeItem(at: fichier) }
+
+        let sut = StoryComposerViewModel(seeding: StoryComposerSeed(
+            payload: .foregroundImage(makeImage(width: 300, height: 400), fileURL: fichier, objectId: objectId)))
+
+        XCTAssertFalse(sut.hasBackgroundImage, "le fond reste à la caméra")
+        let objet = try XCTUnwrap(sut.currentSlide.effects.mediaObjects?.first, "la carte doit être un objet de la scène")
+        XCTAssertEqual(objet.id, objectId)
+        XCTAssertEqual(objet.mediaType, "image")
+        XCTAssertNotNil(sut.loadedImages[objectId], "le bitmap doit être chargé, sans quoi le canvas reste noir")
+        XCTAssertTrue(sut.isSeededSession)
+    }
+
     // MARK: - #4461 — composer avec un message AUDIO
 
     /// **Le verdict : l'audio devient le SON de la scène.**

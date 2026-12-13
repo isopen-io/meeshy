@@ -48,7 +48,7 @@ async function mountSheet({ members }: { readonly members: readonly CommunityMem
   const host = await mounter.mount(
     <CommunityInviteSheet community={community} deps={deps} language="fr" onClose={() => undefined} onDone={(status) => done.push(status)} />,
   );
-  await mounter.settle();
+  await mounter.settleUntil(() => candidate('u-bruno') !== null, 'les amis sont proposés');
   const rows = () => queryClient.getQueryData<InfiniteData<CommunityMemberPage, number>>(communityMembersQueryKey(community.id))?.pages.flatMap((page) => page.members) ?? [];
   return { host, done, rows };
 }
@@ -76,7 +76,7 @@ describe('CommunityInviteSheet', () => {
     expect(candidate('u-bruno')?.getAttribute('aria-checked')).toBe('true');
     expect(submit()?.textContent).toBe('Inviter 1 personne');
     await mounter.click(submit());
-    await mounter.settle();
+    await mounter.settleUntil(() => done.length > 0, 'le bilan de l’invitation est dit');
     expect(rows().map((member) => member.userId)).toEqual(['u-bruno']);
     expect(done).toEqual(['1 personne a rejoint la communauté.']);
   });
@@ -119,14 +119,14 @@ describe('CommunityInviteSheet', () => {
     };
     const events: string[] = [];
     await mounter.mount(<CommunityInviteSheet community={community} deps={deps} language="fr" onClose={() => events.push('fermée')} onDone={(status) => events.push(status)} />);
-    await mounter.settle();
+    await mounter.settleUntil(() => candidate('u-bruno') !== null, 'les amis sont proposés');
     await mounter.click(candidate('u-bruno'));
     gateway.reached = true;
     await mounter.click(document.querySelector<HTMLButtonElement>('[data-community-invite-submit]'));
     expect(events).toEqual(['fermée']);
     expect(queryClient.getQueryData<InfiniteData<CommunityMemberPage, number>>(communityMembersQueryKey(community.id))?.pages[0]?.members.map((member) => member.userId)).toEqual(['u-bruno']);
     answer({ ok: true, status: 200, data: null });
-    await mounter.settle();
+    await mounter.settleUntil(() => events.length > 1, 'le bilan arrive après la fermeture');
     expect(events).toEqual(['fermée', '1 personne a rejoint la communauté.']);
   });
 });

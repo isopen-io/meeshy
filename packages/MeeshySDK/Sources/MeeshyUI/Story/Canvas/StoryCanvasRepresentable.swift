@@ -26,6 +26,11 @@ struct ComposerImageCacheReader: ImageCacheReader {
     /// absence n'est pas un échec, c'est le cas nominal d'une image fixe.
     var animations: [String: Data] = [:]
     let version: UInt64
+    /// **Ce lecteur sert-il un rendu EN UN COUP ?** (#23146) Vrai pour l'export, la couverture du brouillon et
+    /// l'instantané : ils peignent ce qui est déjà là et ne lancent aucune lecture. Faux pour le canevas VIVANT
+    /// du composer (`makeComposerContext`) : un sticker posé par sa référence s'y lit et s'y anime. Le type du
+    /// lecteur ne suffit pas à le dire — les deux usages partagent ce lecteur.
+    var rendersOnce = true
 
     func cachedImage(for key: String) async -> UIImage? {
         images[key]
@@ -264,7 +269,8 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         let audioResolver: @Sendable (String) -> URL? = { audioURLs[$0] }
         let reader = ComposerImageCacheReader(images: loadedImages,
                                               animations: loadedStickerAnimations,
-                                              version: loadedImagesVersion)
+                                              version: loadedImagesVersion,
+                                              rendersOnce: false)
         // Un média POSÉ adopté se résout par son `postMediaId` vers son fichier
         // local (`StoryMediaLayer.resolvedMediaURL`) ; sans alias, aucun
         // résolveur, comme avant — la garde d'existence des `file://` reste

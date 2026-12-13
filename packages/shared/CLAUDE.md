@@ -36,6 +36,35 @@ prisma/
 
 **Absent vs `null` trap**: this field was added by migration and never backfilled — every `Conversation` document created before 2026-08-10 has the field **ABSENT**, not `null`. On the MongoDB connector, Prisma's `{ firstMessageSentAt: null }` matches ONLY documents where the field is present-and-null; it does NOT match documents where the field is absent. Crucially, negating it does not fix this: `NOT: { firstMessageSentAt: null }` ALSO excludes absent-field documents on this connector (Prisma wraps scalar filters, negated or not, so absent-field documents never match either form) — it only matches documents where the field is explicitly present-and-non-null. A query deciding DM visibility therefore MUST be written as an OR of both cases: `OR: [{ NOT: { firstMessageSentAt: null } }, { firstMessageSentAt: { isSet: false } }]` (already-set ⇒ visible OR absent-legacy ⇒ visible) — same idiom as `deletedForMe` in `services/gateway/src/routes/conversations/core.ts`. A bare positive `firstMessageSentAt: null` check alone would incorrectly hide every pre-migration conversation, and a bare `NOT: { firstMessageSentAt: null }` alone would incorrectly hide them too (this was a real pre-merge bug, corrected 2026-08-10). The guarded writes that flip the field on first message (the null-guard CAS pattern) correctly use the positive form instead, since they intentionally target ONLY conversations that had the field explicitly initialized to `null` at creation time — a legacy conversation with the field absent is not a candidate for the flip and does not need one (it's already visible via the OR-based read-side check above).
 
+### `@default([])` sur une liste scalaire ne dit RIEN de l'existant (#23627)
+
+Un défaut de schéma s'applique à l'ÉCRITURE d'une ligne neuve. Il ne pose rien
+sur les lignes qui PRÉCÈDENT la colonne — mesuré : **796 des 1 214 `CallSession`
+n'avaient pas `invitedUserIds`** malgré son `@default([])` (#22268). Ce schéma
+l'écrit lui-même d'une autre liste : `GameSeason.creditedSteps` est « absent
+d'une saison d'avant le sceau ».
+
+Conséquence, et c'est la seule qui compte : **une négation (`NOT`) sur une liste
+scalaire écarte ces lignes en silence**, et il n'existe **aucun remède au niveau
+de la clause** — `isSet` n'existe pas sur une liste scalaire, `equals: []`
+n'apparie que la liste PRÉSENTE et vide, et `isEmpty` devient un `$size` que
+MongoDB REFUSE quand la clé manque (`P2010`, #23626). Les deux seuls remèdes
+sont un AVAL qui reprend l'absence (relecture positive, lecture-écriture en
+transaction) ou une REPRISE des lignes — portée par
+`scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js`, qui est
+le site UNIQUE de ces reprises (le dépôt a DEUX répertoires de migrations, et
+#23627 a écrit un doublon pour n'avoir regardé que l'autre). **Cette migration
+ne s'exécutait pas** : sa première instruction ombrait le global `db` et jetait
+avant toute écriture, et le lanceur ne la listait même pas — réparé par #23683,
+mais son EXÉCUTION reste à faire.
+
+Chaque négation de liste de la passerelle porte donc son VERDICT écrit, par site,
+dans `services/gateway/src/__tests__/negated-filter-on-absent-field-guard.test.ts`
+(`NEGATIONS_DE_LISTE`) : `voulue` quand écarter l'absence est juste — la raison
+disant si c'est l'absence qui le veut ou un aval qui la reprend — et `reprise`
+quand c'est un défaut qu'aucune clause ne ferme, avec son issue. `@default([])`
+y est relevé et confronté au schéma, mais il n'absout plus aucun site.
+
 ## Socket.IO Event Convention
 **Format**: `entity:action-word` (colons + hyphens, NEVER underscores)
 

@@ -11,7 +11,7 @@
 
 import { messageMinimalSchema } from './message.js';
 import { activeCallSchema, lastReactionSchema } from './conversation-preview.js';
-import { participantProfileDecorSchema, userMinimalSchema } from './user.js';
+import { identityVersionSchema, participantProfileDecorSchema, userMinimalSchema } from './user.js';
 
 // =============================================================================
 // CONVERSATION SCHEMAS
@@ -482,7 +482,9 @@ export const conversationParticipantMinimalSchema = {
         avatar: { type: 'string', nullable: true, description: 'Avatar URL' },
         banner: { type: 'string', nullable: true, description: 'Profile banner URL' },
         isOnline: { type: 'boolean', description: 'Online status' },
-        lastActiveAt: { type: 'string', format: 'date-time', nullable: true, description: 'Last active timestamp' }
+        lastActiveAt: { type: 'string', format: 'date-time', nullable: true, description: 'Last active timestamp' },
+        // #23242 — la version de l'identité du compte ; son contour est le `profileDecor` du participant.
+        identityVersion: identityVersionSchema
       }
     }
   }

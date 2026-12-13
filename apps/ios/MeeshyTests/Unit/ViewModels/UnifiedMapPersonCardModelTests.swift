@@ -160,13 +160,28 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
     func test_make_friendCircle_overflowHoldsDirectionsAndShareMine() {
         let model = card(pin(circle: .friend))
 
-        XCTAssertEqual(model.overflow, [.directions, .shareMine])
+        XCTAssertEqual(model.overflow, [.directions, .shareMine, .askWhere])
     }
 
     func test_make_askExtendOffered_overflowHoldsIt() {
         let model = card(pin(circle: .friend), served: UnifiedMapCardServed(canAskExtend: true))
 
-        XCTAssertEqual(model.overflow, [.directions, .shareMine, .askExtend])
+        XCTAssertEqual(model.overflow, [.directions, .shareMine, .askExtend, .askWhere])
+    }
+
+    // MARK: - « Tu es où ? » (#23175)
+
+    func test_make_whereAreYou_offeredFromFriend_neverOffline() {
+        XCTAssertTrue(card(pin(circle: .friend)).overflow.contains(.askWhere), "« Tu es où ? » s'offre dès Ami")
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.askWhere))
+        XCTAssertFalse(card(pin(circle: nil)).overflow.contains(.askWhere), "sans cercle servi, rien")
+        XCTAssertFalse(card(pin(circle: .friend), isOffline: true).overflow.contains(.askWhere),
+                       "une demande ne part pas hors ligne")
+    }
+
+    func test_make_withdrawMine_onlyWhenMyPositionIsThere() {
+        XCTAssertFalse(card(pin(circle: .friend)).overflow.contains(.withdrawMine))
+        XCTAssertEqual(card(pin(circle: .friend), served: UnifiedMapCardServed(sentMine: true)).overflow.last, .withdrawMine)
     }
 
     func test_make_positionSharedByDefault_overflowHasNoShareMine() {

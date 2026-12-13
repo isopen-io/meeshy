@@ -10,6 +10,9 @@ import { AdminFilterChips, AdminListToolbar } from './list-toolbar';
 import { AdminSortControl } from './sort-control';
 import { AdminTabPanel, AdminTabs, adminTabId, adminTabPanelId, useAdminTab } from './tabs';
 import { AdminPager } from './pager';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 const { mount, mounter } = setupAdminKitTests();
 

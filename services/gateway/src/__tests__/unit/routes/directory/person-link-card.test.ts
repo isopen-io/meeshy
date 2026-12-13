@@ -29,6 +29,7 @@ jest.mock('../../../../routes/users/presence-gate', () => ({
 
 import { directoryPersonRoutes } from '../../../../routes/directory/person';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
+import { admitIdentityLookup, IDENTITY_LOOKUP_BUDGET } from '../../../../utils/identity-lookup-budget';
 
 const PREFIXE = '/api/v1';
 const CIBLE = '507f1f77bcf86cd799439011';
@@ -182,5 +183,22 @@ describe('La carte ne se montre qu’à un membre connecté, et la fiche ordinai
   it('une valeur inconnue de `via` est ignorée, jamais refusée', async () => {
     const res = await lire(LECTEUR, { jaiBloque: true }, `${PREFIXE}/directory/people/amani?via=autre`);
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe('La carte fermée paie le budget d’identités distinctes, comme la fiche (#23295)', () => {
+  const lireBudgetEpuise = async (etat: Etat) => {
+    const app = await monter(LECTEUR, etat);
+    const ids = Array.from({ length: IDENTITY_LOOKUP_BUDGET.distinctPerDay }, (_, i) => `64d${i.toString(16).padStart(21, '0')}`);
+    expect((await admitIdentityLookup(app, { viewerId: LECTEUR, ip: '127.0.0.1' }, ids)).allowed).toBe(true);
+    const res = await app.inject({ method: 'GET', url: `${PREFIXE}/directory/people/amani?via=link` });
+    await app.close();
+    return res;
+  };
+
+  it('budget épuisé, une personne cachée de la recherche répond 429 comme un pseudo inconnu : la 404 n’est plus un oracle gratuit', async () => {
+    expect((await lireBudgetEpuise({ existe: false })).statusCode).toBe(429);
+    expect((await lireBudgetEpuise({ cachee: true })).statusCode).toBe(429);
+    expect((await lireBudgetEpuise({ deactivatedAt: new Date('2026-10-01') })).statusCode).toBe(429);
   });
 });

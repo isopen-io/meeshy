@@ -56,8 +56,8 @@ case "${1:-}" in
     ;;
   off)
     rm -rf "$LOCAL"
-    # Les produits du paquet restés dans Build/ feraient croire à
-    # `canImport(KernelOpaque)` que le module existe encore, sans sa FFI.
+    # Les produits du paquet construits contre la FFI du poste se reconstruisent
+    # contre celle de la release (#22869) au build suivant.
     for products in "$IOS"/Build/Products/*-iphone*; do
       [ -d "$products" ] || continue
       rm -rf "$products/KernelOpaque.swiftmodule" "$products/KernelOpaque.o" \

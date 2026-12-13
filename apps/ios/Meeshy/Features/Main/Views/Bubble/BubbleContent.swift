@@ -117,6 +117,8 @@ nonisolated struct BubbleContent: Equatable {
         /// — ni aperçu, ni carte, ni lecteur, ni lien suivi —, le texte se
         /// rend tel qu'il a été écrit.
         var linksAreInert: Bool = false
+        /// Le facteur de taille choisi à l'envoi (#23152, `MessageTextScale`), relatif à la taille du lecteur.
+        var fontScale: Double = 1
         /// Le premier lien de CONTENU Meeshy du texte (#19332) — un post, un
         /// réel, une story ou une humeur —, précalculé une fois par le builder,
         /// seulement quand ni une vidéo ni une conversation ne le précèdent.
@@ -353,10 +355,21 @@ nonisolated struct BubbleContent: Equatable {
             /// Les deux auteurs dans l'ordre des rôles, « Léa + Vous ». `nil`
             /// tant qu'un des deux noms manque.
             let signature: String?
+            /// L'image du sticker ENTIER, quand la fusion est celle d'un pack
+            /// de créateur (#22862) : sa table la sert avec la combinaison.
+            /// `nil` pour une fusion du catalogue, qui n'a que son film.
+            var whole: Picture? = nil
         }
 
         /// `nil` pour tout sticker qui n'est pas une fusion.
         var fusion: Fusion? = nil
+
+        /// **L'ADRESSE du sticker** (#23147) : un message qui la porte se dessine par `StickerRefView`, avant tout
+        /// autre chemin. `nil` pour un message hérité, qui garde son chemin d'hier. Pour une fusion d'items de
+        /// pack, le sticker ENTIER de la version que cite le message qui complète.
+        var ref: StickerReference? = nil
+        /// La descente STRICTE du lecteur (`ReaderPrism.resolve(for:)`), qui élit la variante d'un item de pack.
+        var readerPrism: [String] = []
     }
 
     let messageId: String

@@ -10,6 +10,8 @@
  * nouveau ne passe jamais au vert par omission.
  */
 
+import { matchesNegation } from '../../../helpers/mongo-where';
+
 export type StoredSession = {
   id: string;
   userId: string;
@@ -67,10 +69,7 @@ export function matchesWhere(row: StoredSession, where: Where | undefined): bool
   return Object.entries(where).every(([key, condition]) => {
     if (key === 'OR') return (condition as Where[]).some((w) => matchesWhere(row, w));
     if (key === 'AND') return (condition as Where[]).every((w) => matchesWhere(row, w));
-    if (key === 'NOT') {
-      const clauses = Array.isArray(condition) ? (condition as Where[]) : [condition as Where];
-      return clauses.every((w) => !matchesWhere(row, w));
-    }
+    if (key === 'NOT') return matchesNegation(row, condition, matchesWhere);
     return matchesField((row as unknown as Record<string, unknown>)[key], condition);
   });
 }

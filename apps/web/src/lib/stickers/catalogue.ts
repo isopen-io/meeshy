@@ -14,6 +14,8 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { parseStickerSemantics, type StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import { buildStickerSearchIndex, stickerSemanticsIn, type StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
+import { browserIdle, type IdleScheduler } from '@/lib/view/screen-preload';
+
 /**
  * **LE CATALOGUE COMPLET DES STICKERS MEESHY** (#22809) — plus de deux mille
  * stickers, chacun avec une humeur, une catégorie et des mots-clés dans les
@@ -23,9 +25,13 @@ import { buildStickerSearchIndex, stickerSemanticsIn, type StickerSearchIndex } 
  * PREMIÈRE ouverture de l'onglet, puis l'index reste en mémoire pour la
  * session.
  *
- * Les langues indexées sont la langue de l'interface, le français (la langue
- * des clés) et l'anglais : on trouve un sticker en tapant dans sa langue, et
- * aussi par les mots anglais que tout le monde emploie (« OMG », « love »).
+ * L'index sert en DEUX vagues (#22968). La première — la langue de
+ * l'interface, le français (la langue des clés) et l'anglais (« OMG »,
+ * « love ») — rend la feuille utilisable tout de suite ; les quatre autres
+ * langues arrivent ensuite, sans rien bloquer, et l'index complet les
+ * intègre au premier moment d'inactivité : on trouve alors un sticker par un
+ * mot de n'importe laquelle des sept langues. Chaque document n'est lu qu'une
+ * fois par session.
  */
 
 export type CatalogueFetch = (path: string) => Promise<unknown>;
@@ -57,24 +63,73 @@ export async function loadStickerCatalogue(language: string, fetcher: CatalogueF
   return buildStickerSearchIndex(core, docs.filter(isDoc));
 }
 
-const loaded = new Map<string, Promise<StickerSearchIndex>>();
+/** Le noyau qu'un index porte déjà — `buildStickerSearchIndex` n'en lit que les stickers, dans leur ordre. */
+const coreOf = (index: StickerSearchIndex): StickerCatalogueCore => ({
+  version: 0,
+  count: index.entries.length,
+  moods: [...index.byMood.keys()],
+  stickers: index.entries,
+});
 
-/** Une seule lecture par langue et par session ; un échec se rejoue à la prochaine ouverture. */
-export function stickerCatalogue(language: string): Promise<StickerSearchIndex> {
-  const key = catalogueLanguageOf(language);
-  const known = loaded.get(key);
+/**
+ * L'index des SEPT langues, depuis celui d'une première vague : les mêmes
+ * stickers, les documents manquants lus puis ajoutés APRÈS ceux déjà servis
+ * (la langue du lecteur reste en tête). Le recalcul attend un moment
+ * d'inactivité — il coûte une longue tâche, qui ne doit pas tomber sur une
+ * frappe. Un index déjà complet est rendu tel quel, sans rien relire.
+ */
+export async function completeStickerCatalogue(
+  index: StickerSearchIndex,
+  { fetcher = fetchJson, idle = browserIdle }: { readonly fetcher?: CatalogueFetch; readonly idle?: IdleScheduler } = {},
+): Promise<StickerSearchIndex> {
+  const missing = STICKER_CATALOGUE_LANGUAGES.filter((lang) => !index.languages.includes(lang));
+  if (missing.length === 0) return index;
+  const docs = (await Promise.all(missing.map((lang) => fetcher(stickerCatalogueDocPath(lang))))).filter(isDoc);
+  await new Promise<void>((resolve) => idle(resolve));
+  return buildStickerSearchIndex(coreOf(index), [...index.docs, ...docs]);
+}
+
+/** Ce qu'une consultation retient de l'index : le plus riche des deux, tant que la langue du lecteur est la même. */
+export const richerStickerIndex = (current: StickerSearchIndex | null, next: StickerSearchIndex): StickerSearchIndex =>
+  current !== null && current.languages[0] === next.languages[0] && current.languages.length >= next.languages.length ? current : next;
+
+const loaded = new Map<string, Promise<StickerSearchIndex>>();
+const completed = new Map<string, Promise<StickerSearchIndex>>();
+
+/** Une seule lecture par clé et par session ; un échec s'oublie et se rejoue à la prochaine ouverture. */
+function once(cache: Map<string, Promise<StickerSearchIndex>>, key: string, load: () => Promise<StickerSearchIndex>): Promise<StickerSearchIndex> {
+  const known = cache.get(key);
   if (known !== undefined) return known;
-  const pending = loadStickerCatalogue(key).catch((error: unknown) => {
-    loaded.delete(key);
+  const pending = load().catch((error: unknown) => {
+    cache.delete(key);
     throw error;
   });
-  loaded.set(key, pending);
+  cache.set(key, pending);
   return pending;
 }
+
+/**
+ * L'index de la langue du lecteur — la première vague, servie dès qu'elle
+ * est lue. `onComplete` demande AUSSI les sept langues : il reçoit l'index
+ * complet quand il est prêt, et ne reçoit rien si leur lecture échoue (la
+ * première vague reste servie).
+ */
+export function stickerCatalogue(language: string, onComplete?: (index: StickerSearchIndex) => void): Promise<StickerSearchIndex> {
+  const key = catalogueLanguageOf(language);
+  const first = once(loaded, key, () => loadStickerCatalogue(key));
+  if (onComplete !== undefined) {
+    once(completed, key, () => first.then((index) => completeStickerCatalogue(index))).then(onComplete, () => undefined);
+  }
+  return first;
+}
+
+/** Le chargeur qu'une consultation reçoit : `stickerCatalogue`, ou celui d'un témoin. */
+export type StickerCatalogueLoad = (language: string, onComplete?: (index: StickerSearchIndex) => void) => Promise<StickerSearchIndex>;
 
 /** TÉMOIN SEUL. */
 export function resetStickerCatalogueForTests(): void {
   loaded.clear();
+  completed.clear();
 }
 
 /**

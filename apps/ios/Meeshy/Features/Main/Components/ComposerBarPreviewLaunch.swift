@@ -51,7 +51,7 @@ struct ComposerBarPreviewScreen: View {
                 injectedEmoji: $emoji,
                 externalAttachments: pieces,
                 onRemoveExternalAttachment: { id in pieces.removeAll { $0.id == id } }
-            )
+            ).modifier(ComposerBarHostDeclaration(host: .preview))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground).ignoresSafeArea())

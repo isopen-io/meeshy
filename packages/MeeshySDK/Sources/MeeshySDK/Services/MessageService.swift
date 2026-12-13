@@ -78,9 +78,13 @@ public struct PersonalHidingAcknowledgement: Decodable, Sendable {
 public final class MessageService: MessageServiceProviding, AfterReadConsuming, PersonalMessageHiding, Sendable {
     public static let shared = MessageService()
     private let api: APIClientProviding
+    /// #23301 — chaque page de messages annonce `identity-ref-messages` et complète ses auteurs réduits avant de
+    /// quitter le service : ni le moteur de synchronisation, ni GRDB, ni un écran ne voient une personne vide.
+    private let identities: SurfaceIdentityHydrating
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     /// Bandwidth opt-in (E3, mirror of gateway A3): when `languages` is a
@@ -109,10 +113,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     public func listBefore(conversationId: String, before: String, limit: Int = 30, includeReplies: Bool = true, includeTranslations: Bool = true, languages: [String]? = nil) async throws -> MessagesAPIResponse {
@@ -123,10 +126,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     /// Forward watermark backfill (local-first gap recovery, T9). Returns
@@ -145,10 +147,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     public func listAround(conversationId: String, around: String, limit: Int = 30, includeReplies: Bool = true, includeTranslations: Bool = true, languages: [String]? = nil) async throws -> MessagesAPIResponse {
@@ -159,10 +160,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     /// #8095 — `?view=media` : l'INDEX des porteurs de médias, feuilleté par
@@ -186,10 +186,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
         if let queryItem = Self.mediaSearchQueryItem(query) { items.append(queryItem) }
         if let before { items.append(URLQueryItem(name: "before", value: before)) }
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
-        return try await api.request(
-            ConversationsEndpoint.byIdMessages(id: conversationId),
-            queryItems: items
-        )
+        return try await identities.messages {
+            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
     }
 
     /// La longueur minimale d'une recherche que la passerelle accepte

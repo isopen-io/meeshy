@@ -4,7 +4,9 @@ import UIKit
 
 /// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, pavé de
 /// 44 pt, bascule vers un code alphanumérique, secousse et haptique d'échec.
-/// VoiceOver annonce « chiffre saisi », jamais le chiffre.
+/// Vivant (#23088) : les touches rebondissent, les points grossissent à la couleur de l'hôte (`KernelPinPadLook`).
+/// Le dernier chiffre remplit son point avant la soumission, et les points pleins ondulent tant que l'hôte
+/// vérifie le code et charge ce qu'il ouvre (#23671). VoiceOver annonce « chiffre saisi », jamais le chiffre.
 struct KernelPinPad: View {
     let title: String
     var subtitle: String?
@@ -22,11 +24,24 @@ struct KernelPinPad: View {
     @State private var entry = KernelPinEntry()
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
+    /// Le battement du dernier point (#23671) : rempli et grossi avant que le code parte. Sa tâche s'annule si le
+    /// pavé disparaît ou si l'app quitte l'avant-plan : un code ne part jamais d'un pavé qu'on a quitté.
+    @State private var lastDotBeat: Task<Void, Never>?
+    @Environment(\.scenePhase) private var scenePhase
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
     /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
     @ScaledMetric(relativeTo: .title) private var keyWidth: CGFloat = 72
     @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 56
+    /// L'accent de l'hôte : la conversation dans le fil, le post ou la scène dans le compositeur.
+    @Environment(\.composerPanelTint) private var hostTint
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
+    private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
 
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
@@ -34,6 +49,10 @@ struct KernelPinPad: View {
             pinContent.frame(maxWidth: .infinity)
         }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
+        .onDisappear(perform: cancelLastDotBeat)
+        .adaptiveOnChange(of: scenePhase) { _, phase in
+            if KernelPinPadLook.cancelsLastDotBeat(phase) { cancelLastDotBeat() }
+        }
     }
 
     private var pinContent: some View {
@@ -59,7 +78,7 @@ struct KernelPinPad: View {
             HapticFeedback.error()
             withAnimation(.default) { shake += 1 }
         }
-        .disabled(isWorking)
+        .disabled(holdsSubmittedCode)
     }
 
     private var typeSwitch: some View {
@@ -85,16 +104,27 @@ struct KernelPinPad: View {
     }
 
     private var dots: some View {
-        HStack(spacing: 14) {
-            ForEach(0..<max(KernelPinEntry.pinLength, entry.code.count), id: \.self) { index in
-                Circle()
-                    .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5)
-                    .background(Circle().fill(index < entry.code.count ? Color.primary : Color.clear))
-                    .frame(width: 14, height: 14)
+        let filledCount = entry.filledCount(holding: holdsSubmittedCode)
+        let accent = KernelPinPadLook.accent(host: hostTint)
+        let waves = KernelPinPadLook.waves(isWorking: isWorking, reduceMotion: reduceMotion)
+        return TimelineView(.animation(minimumInterval: nil, paused: !waves)) { timeline in
+            HStack(spacing: 14) {
+                ForEach(0..<max(KernelPinEntry.pinLength, filledCount), id: \.self) { index in
+                    let filled = index < filledCount
+                    let wave = waves && filled ? KernelPinPadLook.waveScale(index: index, at: timeline.date.timeIntervalSinceReferenceDate) : 1
+                    Circle()
+                        .strokeBorder(filled ? accent : Color.primary.opacity(0.4), lineWidth: 1.5)
+                        .background(Circle().fill(filled ? accent : Color.clear))
+                        .frame(width: 14, height: 14)
+                        .scaleEffect(KernelPinPadLook.dotScale(filled: filled) * wave)
+                        .shadow(color: filled ? accent.opacity(0.45) : .clear, radius: filled ? 4 : 0)
+                        .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: filled)
+                }
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(entry.code.count) chiffres saisis"))
+        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(filledCount) chiffres saisis"))
+        .accessibilityValue(isWorking ? String(localized: "kernel.pin.working", defaultValue: "Vérification du code") : "")
     }
 
     private var alphanumericField: some View {
@@ -125,7 +155,7 @@ struct KernelPinPad: View {
                             .frame(maxWidth: keyWidth, minHeight: keyHeight)
                             .background(Circle().fill(Color(.secondarySystemBackground)))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KernelPinKeyStyle(reduceMotion: reduceMotion))
                     .accessibilityLabel(key == "⌫"
                         ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
                         : key)
@@ -142,7 +172,31 @@ struct KernelPinPad: View {
             UIAccessibility.post(notification: .announcement,
                                  argument: String(localized: "kernel.pin.entered", defaultValue: "Chiffre saisi"))
         }
-        submitted.map(onSubmit)
+        submitted.map(submitAfterTheLastDot)
+    }
+
+    /// Le sixième point se remplit et grossit sous les yeux, PUIS le code part : soumis dans la même frappe, il
+    /// s'effaçait avant d'avoir été vu. Remettre le battement et soumettre dans le même tour : l'hôte qui
+    /// travaille prend le relais sans qu'une image montre les points vides.
+    private func submitAfterTheLastDot(_ code: String) {
+        lastDotBeat?.cancel()
+        lastDotBeat = Task { @MainActor in
+            do {
+                try await Task.sleep(for: KernelPinPadLook.lastDotBeat)
+            } catch {
+                return
+            }
+            lastDotBeat = nil
+            onSubmit(code)
+        }
+    }
+
+    /// Le pavé quitté pendant le battement : le code tenu s'oublie, rien ne part.
+    private func cancelLastDotBeat() {
+        guard let beat = lastDotBeat else { return }
+        beat.cancel()
+        lastDotBeat = nil
+        entry.clear()
     }
 
     private func submit() {
@@ -150,15 +204,70 @@ struct KernelPinPad: View {
     }
 }
 
+/// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point
+/// rempli, puis l'onde des points pleins pendant que l'hôte vérifie (#23671). Sous « Réduire les animations »,
+/// aucun ressort ni onde : le changement d'état reste, le mouvement part.
+nonisolated enum KernelPinPadLook {
+    static let pressedKeyScale: CGFloat = 0.86
+    static let filledDotScale: CGFloat = 1.35
+    /// Le temps de voir le dernier point se remplir avant que le code parte.
+    static let lastDotBeat: Duration = .milliseconds(220)
+    /// L'onde : un tour par période, chaque point en retard sur le précédent.
+    static let wavePeriod: Double = 0.9
+    static let waveLag: Double = 0.12
+    static let waveAmplitude: CGFloat = 0.28
+
+    /// L'accent de l'hôte (`composerPanelTint`), la marque Meeshy à défaut (les réglages).
+    static func accent(host: Color?) -> Color { host ?? MeeshyColors.brandPrimary }
+
+    static func keyScale(pressed: Bool, reduceMotion: Bool) -> CGFloat {
+        pressed && !reduceMotion ? pressedKeyScale : 1
+    }
+
+    static func dotScale(filled: Bool) -> CGFloat { filled ? filledDotScale : 1 }
+
+    /// Les points ondulent pendant la vérification, jamais sous « Réduire les animations ».
+    /// Tout ce qui n'est pas l'avant-plan coupe le battement : verrouillage, accueil, centre de contrôle.
+    static func cancelsLastDotBeat(_ phase: ScenePhase) -> Bool { phase != .active }
+
+    static func waves(isWorking: Bool, reduceMotion: Bool) -> Bool { isWorking && !reduceMotion }
+
+    /// Le facteur de l'onde d'un point plein à l'instant `time` (secondes) : entre 1 et 1 + amplitude, chaque
+    /// point au sommet à son tour, de gauche à droite.
+    static func waveScale(index: Int, at time: Double) -> CGFloat {
+        let turn = (time / wavePeriod - Double(index) * waveLag).truncatingRemainder(dividingBy: 1)
+        return 1 + waveAmplitude * CGFloat(max(0, sin(2 * .pi * turn)))
+    }
+
+    /// Le ressort `morph` de K26 ; son fondu court sous réduction.
+    static func motion(reduceMotion: Bool) -> Animation? { MeeshyMotion.animation(.morph, reduce: reduceMotion) }
+}
+
+/// Une touche du pavé s'enfonce sous le doigt et rebondit en le quittant.
+private struct KernelPinKeyStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(KernelPinPadLook.keyScale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: configuration.isPressed)
+    }
+}
+
 /// La saisie du pavé, sans vue : un code soumis est REMIS À ZÉRO (#22695).
 /// Sans cela, la confirmation d'un nouveau code repartait des six chiffres du
 /// premier, et la frappe suivante soumettait un septième : « Les deux codes
 /// diffèrent » à chaque essai, sur la création comme dans les réglages.
-struct KernelPinEntry: Equatable {
+///
+/// Le code soumis garde ses points (#23671) : `held` dit combien en remplir tant que le pavé les tient (le
+/// battement du dernier point, puis le travail de l'hôte). Un refus les vide, une nouvelle frappe les oublie.
+nonisolated struct KernelPinEntry: Equatable {
     static let pinLength = 6
     var code = ""
+    var held = 0
 
     mutating func tap(_ key: String, minimumLength: Int) -> String? {
+        held = 0
         if key == "⌫" {
             if !code.isEmpty { code.removeLast() }
             return nil
@@ -169,11 +278,17 @@ struct KernelPinEntry: Equatable {
 
     mutating func submit(minimumLength: Int) -> String? {
         guard code.count >= minimumLength else { return nil }
-        defer { code = "" }
+        defer { held = code.count; code = "" }
         return code
     }
 
-    mutating func clear() { code = "" }
+    mutating func clear() {
+        code = ""
+        held = 0
+    }
+
+    /// Les points pleins : la saisie, et, tant que le pavé tient le code soumis, tous ses points.
+    func filledCount(holding: Bool) -> Int { holding ? max(code.count, held) : code.count }
 }
 
 /// Saisie puis confirmation d'un nouveau code (N1, N2, N9) : la loi partagée par

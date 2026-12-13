@@ -28,6 +28,14 @@ nonisolated enum ComposerPanelSettle: Equatable, Sendable {
 nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     let compact: CGFloat
     private let largeHeight: CGFloat
+    /// La moyenne posée par l'hôte (la barre : la moitié du viewport, #23181) ; `nil`, le milieu des deux autres.
+    private var mediumHeight: CGFloat?
+
+    /// Le (+) ouvre le panneau à la MOITIÉ du viewport : la barre remonte au-dessus et la
+    /// navigation dans les pièces garde de la place (#23181).
+    static let openingViewportRatio: CGFloat = 0.5
+    /// La poignée monte TOUTE la zone — panneau et barre — jusqu'à 90 % du viewport (#23181).
+    static let largeZoneRatio: CGFloat = 0.9
 
     /// En deçà, la grande hauteur ne se distingue pas de la compacte : une
     /// seule détente reste (paysage, fenêtre courte).
@@ -49,14 +57,25 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     /// `ComposerPanelHeightLaw` (le clavier, sous plancher et plafond), la
     /// grande laisse visible la barre MESURÉE et l'en-tête de l'hôte. Une
     /// largeur « regular » passe un plancher plus haut pour la grille aérée des récents.
+    ///
+    /// **La barre (#23181)** : la compacte reste le clavier (le retour à la frappe s'y pose), la
+    /// moyenne est la moitié du viewport (le (+) y ouvre), la grande porte la zone ENTIÈRE à 90 %
+    /// du viewport sans jamais passer la barre sous la zone sûre du haut.
     static func forComposer(lastKeyboardHeight: CGFloat, contentFloor: CGFloat, windowHeight: CGFloat,
                             safeAreaTop: CGFloat, safeAreaBottom: CGFloat, measuredChrome: CGFloat) -> Self {
         let resting = ComposerPanelHeightLaw.restingHeight(
             lastKeyboardHeight: max(lastKeyboardHeight, 260), contentFloor: contentFloor,
             windowHeight: windowHeight, safeAreaTop: safeAreaTop, safeAreaBottom: safeAreaBottom)
-        return Self(compact: resting, windowHeight: windowHeight, safeAreaTop: safeAreaTop, safeAreaBottom: safeAreaBottom,
-                    chromeReserve: ComposerPanelHeightLaw.chromeReserve(measuredChrome: measuredChrome))
+        let zone = (windowHeight * largeZoneRatio).rounded(.down) - measuredChrome
+        let large = min(zone, windowHeight - safeAreaTop - measuredChrome)
+        var detents = Self(compact: resting, windowHeight: windowHeight, safeAreaTop: 0, safeAreaBottom: 0,
+                           chromeReserve: windowHeight - large)
+        detents.mediumHeight = min(max((windowHeight * openingViewportRatio).rounded(), resting), detents.largeHeight)
+        return detents
     }
+
+    /// La détente où le (+) ouvre le panneau : la moyenne quand elle est offerte, sinon la seule.
+    var opening: ComposerPanelDetent { offered.contains(.medium) ? .medium : .compact }
 
     var offered: [ComposerPanelDetent] {
         largeHeight - compact < Self.minimumSpan ? [.compact] : ComposerPanelDetent.allCases
@@ -66,7 +85,7 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         guard offered.contains(detent) else { return compact }
         switch detent {
         case .compact: return compact
-        case .medium: return ((compact + largeHeight) / 2).rounded()
+        case .medium: return mediumHeight ?? ((compact + largeHeight) / 2).rounded()
         case .large: return largeHeight
         }
     }

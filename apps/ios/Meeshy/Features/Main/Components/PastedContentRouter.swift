@@ -63,6 +63,28 @@ nonisolated enum PastedContentRouter {
         return .text
     }
 
+    /// Ce que le filet du changement de texte sauve d'une écriture du champ.
+    enum Rescue: Equatable {
+        /// Des URL `file://` collées : elles partent en pièces jointes, le champ garde `cleaned`.
+        case files(cleaned: String, urls: [URL])
+        /// Un collage massif au-delà de la limite : il part en `.txt`, le champ retrouve `restored`.
+        case textFile(restored: String, inserted: String)
+    }
+
+    /// En deçà, une écriture est une frappe, une dictée ou une correction.
+    static let insertionFloor = 500
+
+    /// Seule une INSERTION assez grande pour contenir « file:// » ou franchir `insertionFloor` est sauvée :
+    /// un utilisateur qui tape n'a jamais une insertion de cette taille (#9037).
+    static func rescue(from old: String, to new: String, limit: Int) -> Rescue? {
+        if new.count - old.count >= "file://".count, new.contains("file://") {
+            let (cleaned, urls) = FileURLPasteDetector.detect(in: new)
+            if !urls.isEmpty { return .files(cleaned: cleaned, urls: urls) }
+        }
+        guard length(new) > limit, let run = insertion(from: old, to: new), length(run.inserted) >= insertionFloor else { return nil }
+        return .textFile(restored: run.restored, inserted: run.inserted)
+    }
+
     /// Ce qu'une écriture du champ a INSÉRÉ d'un seul coup, et le texte d'avant
     /// à restaurer — `nil` quand rien n'a été inséré (frappe nulle, effacement).
     static func insertion(from old: String, to new: String) -> (inserted: String, restored: String)? {

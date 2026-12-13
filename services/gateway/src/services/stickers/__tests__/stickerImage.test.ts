@@ -6,7 +6,9 @@
  */
 import sharp from 'sharp';
 import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
-import { normalizeStickerImage } from '../stickerImage';
+import { STICKER_WEBP_BOUNDS } from '@meeshy/shared/utils/sticker-webp-format';
+import { STICKER_MAX_FRAMES, STICKER_MAX_INPUT_PIXELS, normalizeStickerImage, stickerDecodingWork } from '../stickerImage';
+import { gifOfFrames, webpOfFrames } from './animated-sources.fixtures';
 
 const solid = (width: number, height: number, red = 200) =>
   sharp({ create: { width, height, channels: 4, background: { r: red, g: 40, b: 90, alpha: 0.5 } } });
@@ -59,5 +61,54 @@ describe('normalizeStickerImage', () => {
     const huge = Buffer.concat([await solid(8, 8).png().toBuffer(), Buffer.alloc(STICKER_LIMITS.maxSourceBytes)]);
 
     expect(await normalizeStickerImage(huge)).toEqual({ ok: false, reason: 'too-large' });
+  });
+
+  /**
+   * Une animation de sticker dure 10 s au plus, chaque image 8 ms au moins (`STICKER_WEBP_BOUNDS`) : elle porte
+   * 1 250 images au plus. Au-delà, la porte la refuse sans la décoder (#23144) — lire l'en-tête d'un WebP coûte
+   * au décodeur le carré de son nombre d'images, et 12 Mo en portent des centaines de milliers d'un pixel.
+   */
+  it.each([
+    ['GIF', async (frames: number) => gifOfFrames(frames)],
+    ['WebP', webpOfFrames],
+  ])('keeps a %s of ten seconds of 8 ms frames, and refuses one frame more as too large', async (_format, animation) => {
+    const most = STICKER_WEBP_BOUNDS.maxDurationMs / STICKER_WEBP_BOUNDS.minFrameDurationMs;
+
+    expect(await normalizeStickerImage(await animation(most))).toMatchObject({ ok: true, image: { animated: true } });
+    expect(await normalizeStickerImage(await animation(most + 1))).toEqual({ ok: false, reason: 'too-large' });
+  });
+
+  it('refuses forty thousand frames in the time it takes to count them: the decoder never reads their header', async () => {
+    const endless = await webpOfFrames(40_000);
+
+    const started = performance.now();
+    const outcome = await normalizeStickerImage(endless);
+    const elapsed = performance.now() - started;
+
+    expect({ outcome, underHalfASecond: elapsed < 500 }).toEqual({ outcome: { ok: false, reason: 'too-large' }, underHalfASecond: true });
+  }, 60_000);
+});
+
+/**
+ * Ce que décoder une source coûtera, lu AVANT de la décoder (#23144) : la passerelle somme ces pixels et ces
+ * images sur toute une proposition de pack et la refuse avant d'en décoder une seule quand ils dépassent son budget.
+ */
+describe('stickerDecodingWork', () => {
+  it('reads, in the header alone, the pixels and the frames the gate would decode, every frame of an animation included', async () => {
+    expect(await stickerDecodingWork(await solid(200, 100).png().toBuffer())).toEqual({ pixels: 200 * 100, frames: 1 });
+    expect(await stickerDecodingWork(await animatedGif(3, 600))).toEqual({ pixels: 3 * 600 * 600, frames: 3 });
+    expect(await stickerDecodingWork(await webpOfFrames(STICKER_MAX_FRAMES))).toEqual({ pixels: STICKER_MAX_FRAMES, frames: STICKER_MAX_FRAMES });
+  });
+
+  it('counts nothing for a source the gate refuses before decoding it', async () => {
+    const heavy = Buffer.concat([await solid(8, 8).png().toBuffer(), Buffer.alloc(STICKER_LIMITS.maxSourceBytes)]);
+    const side = Math.ceil(Math.sqrt(STICKER_MAX_INPUT_PIXELS)) + 1;
+    const beyond = await solid(side, side).png().toBuffer();
+    const tooLong = await webpOfFrames(STICKER_MAX_FRAMES + 1);
+
+    expect(await normalizeStickerImage(beyond)).toEqual({ ok: false, reason: 'not-an-image' });
+    expect(await Promise.all([Buffer.from('%PDF-1.7 not an image'), heavy, beyond, tooLong].map(stickerDecodingWork))).toEqual(
+      Array.from({ length: 4 }, () => ({ pixels: 0, frames: 0 })),
+    );
   });
 });

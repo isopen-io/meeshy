@@ -57,7 +57,7 @@ struct FocalRow: View {
     /// réduit ses voisines. Un point de corps de plus ne vaut pas un
     /// défilement saccadé.
     private var textSize: CGFloat {
-        FocalMetrics.Text.size
+        FocalMetrics.Text.size * (content.text?.fontScale ?? 1) // #23152 : la taille choisie à l'envoi
     }
 
     var body: some View {

@@ -59,8 +59,12 @@ public final class StoryService: StoryServiceProviding, Sendable {
     // de l'utilisateur B.
     private let postCache = Locked(BoundedFIFOMap<String, APIPost>(capacity: 500))
 
-    init(api: APIClientProviding = APIClient.shared) {
+    /// #23301 — le plateau et l'archive annoncent `identity-ref-feed` et complètent leurs auteurs réduits.
+    private let identities: SurfaceIdentityHydrating
+
+    init(api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     public func list(cursor: String? = nil, limit: Int = 50, updatedSince: Date? = nil) async throws -> PaginatedAPIResponse<[APIPost]> {
@@ -74,9 +78,9 @@ public final class StoryService: StoryServiceProviding, Sendable {
                 value: WireDate.string(from: updatedSince)
             ))
         }
-        let response: PaginatedAPIResponse<[APIPost]> = try await api.request(
-            PostsEndpoint.feedStories, method: "GET", body: nil, queryItems: queryItems
-        )
+        let response = try await identities.posts {
+            try await api.request(PostsEndpoint.feedStories, method: "GET", body: nil, queryItems: queryItems)
+        }
         cachePosts(response.data)
         return response
     }
@@ -115,9 +119,9 @@ public final class StoryService: StoryServiceProviding, Sendable {
         if let cursor {
             queryItems.append(URLQueryItem(name: "cursor", value: cursor))
         }
-        let response: PaginatedAPIResponse<[APIPost]> = try await api.request(
-            PostsEndpoint.storiesMine, method: "GET", body: nil, queryItems: queryItems
-        )
+        let response = try await identities.posts {
+            try await api.request(PostsEndpoint.storiesMine, method: "GET", body: nil, queryItems: queryItems)
+        }
         cachePosts(response.data)
         return response
     }

@@ -92,6 +92,13 @@ object GroupCallEvidence {
      */
     fun fromConversationType(type: String?): Boolean = !type.isNullOrBlank() && !isDirectConversationType(type)
 
+    /**
+     * La conversation d'un appel est de groupe dès la sonnerie (#23632) : son type, quand la passerelle le dit, fait
+     * foi (`direct` et `dm` sont des 1:1) ; le drapeau `isGroup` ne parle qu'en son absence.
+     */
+    fun declaredGroupConversation(conversationType: String?, isGroup: Boolean): Boolean =
+        if (conversationType.isNullOrBlank()) isGroup else fromConversationType(conversationType)
+
     private const val OFFER = "offer"
 }
 

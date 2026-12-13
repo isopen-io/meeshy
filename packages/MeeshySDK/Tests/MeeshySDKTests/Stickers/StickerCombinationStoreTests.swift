@@ -205,4 +205,92 @@ struct StickerCombinationStoreTests {
         #expect(table.combinations == [Self.calin])
         #expect(table.refused.map(\.reason) == [.keyTaken])
     }
+
+    // MARK: - La table des packs de créateurs (#22861)
+
+    private static let servedByTheGateway = """
+    { "success": true, "data": { "version": 1, "combinations": [
+      { "key": "ours.calin", "a": "pack.ours.calin-a", "b": "pack.ours.calin-b", "fusion": "pack.ours.calin-entier",
+        "fusionItem": { "key": "calin-entier", "title": "Câlin", "emoji": "🤗", "kind": "cinematic",
+                        "mimeType": "image/png", "fileUrl": "/f/calin-entier.png", "width": 512, "height": 512,
+                        "zones": [] } },
+      { "key": "sans-moitiés" },
+      { "key": "ours.tope", "a": "pack.ours.tope-a", "b": "pack.ours.tope-b", "fusion": "pack.ours.tope-entier",
+        "fusionItem": { "key": "tope-entier", "fileUrl": "/f/tope-entier.png" } }
+    ] } }
+    """
+
+    private static func signedIn() -> MockAPIClient {
+        let api = MockAPIClient()
+        api.authToken = "jeton"
+        return api
+    }
+
+    @Test("la table des créateurs se lit entrée par entrée, et garde le sticker entier de chaque fusion")
+    func theCreatorTableIsReadEntryByEntry() async throws {
+        let api = Self.signedIn()
+        api.stubWire("/sticker-combinations", json: Self.servedByTheGateway)
+
+        let kept = try await StickerCreatorCombinationFetcher(api: api).fetchCombinations()
+        let combinations = try #require(StickerCombinationIndex.combinations(in: kept))
+
+        #expect(combinations.map(\.key) == ["ours.calin", "ours.tope"])
+        #expect(combinations.first?.fusionItem?.fileUrl == "/f/calin-entier.png")
+        #expect(api.lastRequest?.method == "GET")
+    }
+
+    @Test("une session sans compte inscrit ne demande pas la table des créateurs")
+    func anAnonymousSessionAsksNothing() async {
+        let api = MockAPIClient()
+        api.stubWire("/sticker-combinations", json: Self.servedByTheGateway)
+
+        await #expect(throws: URLError.self) {
+            _ = try await StickerCreatorCombinationFetcher(api: api).fetchCombinations()
+        }
+        #expect(api.requestCount == 0)
+    }
+
+    @Test("la table des créateurs se garde et se relit comme celle du catalogue")
+    func theCreatorTableIsKeptLikeTheCatalogueOne() async throws {
+        let api = Self.signedIn()
+        api.stubWire("/sticker-combinations", json: Self.servedByTheGateway)
+        let directory = Self.freshDirectory()
+        let store = StickerCombinationStore(directory: directory, fetcher: StickerCreatorCombinationFetcher(api: api))
+
+        let table = try #require(await store.revalidated())
+        let relaunched = StickerCombinationStore(directory: directory, fetcher: StickerCreatorCombinationFetcher(api: api))
+
+        #expect(table.combinations.map(\.key) == ["ours.calin", "ours.tope"])
+        #expect(relaunched.storedTable() == table)
+        #expect(relaunched.storedTable().combinations.first?.fusionItem?.key == "calin-entier")
+    }
+
+    @Test("une table d'une version inconnue ne s'écrit pas")
+    func aCreatorTableOfAnUnknownVersionIsNotKept() async {
+        let api = Self.signedIn()
+        api.stubWire("/sticker-combinations", json: "{ \"success\": true, \"data\": { \"version\": 2, \"combinations\": [] } }")
+        let store = StickerCombinationStore(
+            directory: Self.freshDirectory(), fetcher: StickerCreatorCombinationFetcher(api: api))
+
+        #expect(await store.revalidated() == nil)
+        #expect(store.storedTable() == .empty)
+    }
+
+    @Test("le plancher sans copie se règle : la table des créateurs attend autant qu'une copie vieillie")
+    func theColdFloorIsATunableOfTheStore() async {
+        let clock = Clock()
+        let server = Server(file: nil)
+        let store = StickerCombinationStore(
+            directory: Self.freshDirectory(), fetcher: server,
+            coldRetryFloor: StickerCombinationStore.retryFloor, now: { clock.now })
+
+        #expect(await store.revalidated() == nil)
+        clock.advance(StickerCombinationStore.coldRetryFloor + 1)
+        #expect(await store.revalidated() == nil)
+        #expect(await server.calls == 1)
+
+        clock.advance(StickerCombinationStore.retryFloor)
+        #expect(await store.revalidated() == nil)
+        #expect(await server.calls == 2)
+    }
 }

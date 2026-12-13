@@ -31,7 +31,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: cargo test --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
+      # La chaîne épinglée (rust/rust-toolchain.toml) ne s'applique que depuis le dossier du crate.
+      - run: cargo test --release
+        working-directory: packages/KernelOpaque/rust
 
   interop:
     name: Interopérabilité avec la passerelle
@@ -45,7 +47,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --filter @meeshy/gateway --frozen-lockfile --ignore-scripts
-      - run: cargo build --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
+      - run: cargo build --release
+        working-directory: packages/KernelOpaque/rust
       - run: node packages/KernelOpaque/scripts/interop.mjs
 
   build:
@@ -71,9 +74,10 @@ jobs:
       - name: Xcode des builds de l'app
         if: steps.existing.outputs.published == 'false'
         run: sudo xcode-select -s /Applications/Xcode_26.1.1.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_26.1.app/Contents/Developer
-      - name: Chaîne Rust
+      - name: Chaîne Rust épinglée (rust/rust-toolchain.toml, cibles iOS comprises)
         if: steps.existing.outputs.published == 'false'
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+        working-directory: packages/KernelOpaque/rust
+        run: rustup toolchain install && rustc --version
       - name: Construire
         if: steps.existing.outputs.published == 'false'
         run: bash packages/KernelOpaque/scripts/build-kernel-opaque-xcframework.sh "$RUNNER_TEMP/out" | tee "$RUNNER_TEMP/build.log"
@@ -87,4 +91,4 @@ jobs:
             --target "${{ github.sha }}" \
             --title "Kernel OPAQUE FFI ${{ steps.version.outputs.tag }}" \
             --notes "KernelOpaqueFFI.xcframework (opaque-ke 4.0.1, MIT/Apache-2.0) construit par ce workflow. Somme de contrôle SwiftPM : ${checksum}"
-          echo "Somme de contrôle à reporter dans packages/KernelOpaque/Package.swift : ${checksum}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Somme de contrôle à reporter dans packages/KernelOpaque/Package.swift : ${checksum} (celle-ci seulement : une somme construite sur un poste ne vaut que pour la recette locale)" >> "$GITHUB_STEP_SUMMARY"

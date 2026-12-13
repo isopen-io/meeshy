@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo } from 'react';
 import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
+import { knownRingOf } from '@/lib/people/known-people-reads';
 import { hereKeyOf } from '@/lib/view/use-conversation-viewing';
 
 import { recordOf, servedRingOf } from './served-ring';
@@ -45,10 +46,13 @@ export function useRingDesign(item: ServedProfileDecorItem | null): AvatarRingDe
  * Le contour d'un auteur du fil : celui des participants de la conversation
  * d'abord (le plus frais), sinon celui servi AVEC son message
  * (`sender.profileDecor`, liste et `message:new`) — un auteur hors des
- * participants chargés (au plus 100 dans la fiche) garde ainsi le sien.
+ * participants chargés (au plus 100 dans la fiche) garde ainsi le sien. Une
+ * surface qui n'a que l'identifiant (la frappe, `typing-roster-cell.tsx`) lit
+ * enfin le cache de personnes (#23240).
  */
 export function useAuthorRing(authorId: string | undefined, sender?: unknown): AvatarRingDesign | null {
   const rings = useContext(AuthorRingsContext);
   const carried = useMemo(() => servedRingOf(sender), [sender]);
-  return useRingDesign((authorId === undefined ? undefined : rings.get(authorId)) ?? carried);
+  const known = useMemo(() => knownRingOf(authorId), [authorId]);
+  return useRingDesign((authorId === undefined ? undefined : rings.get(authorId)) ?? carried ?? known);
 }

@@ -85,14 +85,15 @@ struct ViewerEngagementDetailScreen: View {
 
     private var identity: some View {
         VStack(spacing: MeeshySpacing.xs) {
-            LivePresence { MeeshyAvatar(
+            MeeshyKnownIdentity(viewer.id) { ring in LivePresence { MeeshyAvatar(
                 name: viewer.displayName,
                 context: .profileSheet,
                 avatarURL: viewer.avatarUrl,
                 moodEmoji: moodEmoji,
                 presenceState: PresenceManager.shared.resolvedState(userId: viewer.id, isOnline: nil),
+                ring: ring,
                 onViewProfile: onOpenProfile
-            ) }
+            ) } }
             .padding(.top, MeeshySpacing.sm)
 
             Text(viewer.displayName)

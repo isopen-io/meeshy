@@ -41,37 +41,21 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(name, "lourd.pdf")
     }
 
-    // MARK: - Ce que reçoit l'hôte de l'espace Meeshy
+    // MARK: - Ce que reçoit l'hôte de l'onglet My Kernel (#22449, porté de l'espace Meeshy par #23117)
 
     private final class HostRecord {
         var files: [[URL]] = []
         var kernelItems: [KernelPickedItem] = []
-        var shown: [SourcesSheet.Source] = []
     }
 
-    private func delivery(_ record: HostRecord) -> SourcesDelivery {
-        SourcesDelivery(onPick: { record.files.append($0) }, onKernelPick: { record.kernelItems.append($0) },
-                        show: { record.shown.append($0) })
-    }
-
-    func test_kernelItem_reachesTheHostInMemory_andNeverAsAFile() {
+    func test_spaceDelivery_handsFilesOnly_andNothingEmpty() {
         let record = HostRecord()
-        let item = KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf")
+        let delivery = SourcesDelivery(onPick: { record.files.append($0) })
 
-        delivery(record).kernelItem(item)
+        delivery.files([])
+        delivery.files([URL(fileURLWithPath: "/tmp/a.pdf")])
 
-        XCTAssertEqual(record.kernelItems.map(\.name), ["contrat.pdf"])
-        XCTAssertEqual(record.kernelItems.first?.data, Data("secret".utf8))
-        XCTAssertTrue(record.files.isEmpty, "un élément du Kernel est arrivé à l'hôte comme fichier")
-        XCTAssertEqual(record.shown, [], "le choix rejoint la zone, la page du panneau reste")
-    }
-
-    func test_cancellingTheKernel_returnsToScenes_withoutClosingTheHost() {
-        let record = HostRecord()
-
-        delivery(record).leaveKernel()
-
-        XCTAssertEqual(record.shown, [.scenes])
+        XCTAssertEqual(record.files.map { $0.map(\.lastPathComponent) }, [["a.pdf"]])
     }
 
     /// L'attendu est lu dans le CATALOGUE de la langue courante : une clé
@@ -84,22 +68,23 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(KernelExitNotice().body, catalogued)
     }
 
-    /// Le mode que la feuille remet à `KernelRootView` : choisir un élément le
+    /// Le mode que l'onglet My Kernel remet à `KernelRootView` : choisir un élément le
     /// remet EN MÉMOIRE à l'hôte, jamais comme fichier.
-    func test_kernelMode_picksInMemory_andNeverAsAFile() throws {
+    func test_myKernelMode_picksInMemory_andNeverAsAFile() throws {
         let record = HostRecord()
-        guard case .pick(_, let pick) = delivery(record).kernelMode else { return XCTFail("le Kernel de la feuille n'est pas en mode choix") }
+        guard case .pick(_, let pick) = MyKernelPage.mode(onKernelPick: { record.kernelItems.append($0) }) else {
+            return XCTFail("l'onglet My Kernel n'est pas en mode choix")
+        }
 
         pick(KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf"))
 
         XCTAssertEqual(record.kernelItems.map(\.name), ["contrat.pdf"])
+        XCTAssertEqual(record.kernelItems.first?.data, Data("secret".utf8))
         XCTAssertTrue(record.files.isEmpty, "un élément du Kernel est arrivé à l'hôte comme fichier")
     }
 
-    /// Garde de SOURCE, réduite à la LIAISON : chaque branche Kernel de la vue
-    /// passe par `kernelRoot` (le titre localisé de l'onglet excepté, et lui
-    /// seul), et `kernelRoot` monte le mode testé ci-dessus — rien d'autre.
-    func test_sourcesSheet_bindsTheKernelTab_toTheInMemoryDelivery_neverToFiles() throws {
+    /// Garde de SOURCE, réduite à la LIAISON : l'onglet My Kernel monte le mode testé ci-dessus — rien d'autre.
+    func test_myKernelPage_bindsToTheInMemoryDelivery_neverToFiles() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -107,20 +92,11 @@ final class KernelExitTests: XCTestCase {
                 .appendingPathComponent("Meeshy/Features/Kernel/SourcesSheet.swift"),
             encoding: .utf8
         )
-        let kernelCases = source.components(separatedBy: "case .kernel:").dropFirst()
-            .map { $0.prefix { $0 != "\n" }.trimmingCharacters(in: .whitespaces) }
-        XCTAssertFalse(kernelCases.isEmpty)
-        let tabTitle = #"return String(localized: "sources.kernel", defaultValue: "Kernel")"#
-        XCTAssertTrue(kernelCases.allSatisfy { $0 == "kernelRoot" || $0 == tabTitle },
-                      "chaque branche Kernel de la feuille passe par kernelRoot : \(kernelCases)")
-        let root = try XCTUnwrap(source.range(of: "private var kernelRoot: some View {\n"))
-        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: root.upperBound..<source.endIndex))
-        let branch = source[root.upperBound..<end.lowerBound]
-
-        XCTAssertTrue(branch.contains("mode: delivery.kernelMode,"))
-        XCTAssertFalse(branch.contains("kernelItem"))
-        XCTAssertFalse(branch.contains("onPick"))
-        XCTAssertFalse(branch.contains("delivery.files"))
+        let page = String(source[try XCTUnwrap(source.range(of: "struct MyKernelPage")).lowerBound...])
+        XCTAssertTrue(page.contains("mode: Self.mode(onKernelPick: onKernelPick)"))
+        XCTAssertFalse(page.contains("onPick:"))
+        XCTAssertFalse(page.contains("SourceFiles."))
+        XCTAssertFalse(source.contains("case .kernel"), "l'espace Meeshy n'a plus de branche Kernel")
     }
 
     // MARK: - N4 : la pause finie rend le pavé

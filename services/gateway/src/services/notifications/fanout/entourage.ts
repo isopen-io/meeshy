@@ -43,7 +43,7 @@ import { peopleOf, type PairPerson } from '../../relations/pairAccess';
 import { teamPeerCandidates } from '../../relations/teamPeers';
 import { FANOUT_ROW_CAP } from './row-cap';
 
-export type EntourageDb = Pick<PrismaClient, 'friendRequest' | 'userRelation' | 'communityMember' | 'user' | 'userPreferences'>;
+export type EntourageDb = Pick<PrismaClient, 'friendRequest' | 'userRelation' | 'communityMember' | 'user' | 'userPreferences' | 'relationFeatureSetting'>;
 
 export type Entourage = { readonly ids: string[]; readonly truncated: boolean };
 
@@ -60,6 +60,49 @@ const NO_PEOPLE: ReadonlyMap<string, PairPerson> = new Map();
 const LIVING_READ_WINDOW = 2 * FANOUT_ROW_CAP;
 
 const widensToCommunity = (choice: RelationAudienceChoice): boolean => choice === 'COMMUNITY' || choice === 'PUBLIC';
+
+/**
+ * Le plancher d'un lecteur qui SUIT un auteur (#19434) : suivre passe le cran de l'auteur, « Personne »
+ * compris, mais jamais la loi — il faut un lien d'au moins Connaissance, sans blocage, et la
+ * publication doit lui être visible (l'admission de l'éventail s'applique ensuite).
+ */
+const FOLLOWER_FLOOR: RelationAudienceChoice = 'ACQUAINTANCE';
+
+/** Seule la famille A (mes publications) a des exceptions par personne : B et C gardent leur réglage. */
+const takesNewsExceptions = (key: CircleNotifyKey): boolean => key.startsWith('circlePublication');
+
+/**
+ * Les SUIVEURS de `ownerId` (`RelationFeatureSetting.newsNotify = true`, leur ligne : `ownerId` = le
+ * lecteur, `otherId` = l'auteur), bornés. Une lecture illisible ne prive que du « suivre » : le cran de
+ * l'auteur s'applique tel quel, journalisé.
+ */
+async function readFollowers(prisma: Pick<PrismaClient, 'relationFeatureSetting'>, ownerId: string): Promise<readonly string[]> {
+  try {
+    const rows = await prisma.relationFeatureSetting.findMany({
+      where: { otherId: ownerId, newsNotify: true },
+      select: { ownerId: true },
+      take: LIVING_READ_WINDOW,
+    });
+    return rows.map((row) => row.ownerId);
+  } catch (error) {
+    notificationLogger.error('Suiveurs illisibles : le cran de l’auteur s’applique seul', { ownerId, error });
+    return [];
+  }
+}
+
+/**
+ * Ceux qui, parmi les candidats, ont TU l'auteur (`newsNotify = false`). Lus sur les candidats eux-mêmes,
+ * donc sans borne qui en oublierait un ; une lecture illisible JETTE (l'entourage n'envoie alors rien) :
+ * un « ne plus me prévenir » ne se perd pas sur une panne.
+ */
+async function mutedAmong(prisma: Pick<PrismaClient, 'relationFeatureSetting'>, ownerId: string, candidates: readonly string[]): Promise<ReadonlySet<string>> {
+  if (candidates.length === 0) return new Set();
+  const rows = await prisma.relationFeatureSetting.findMany({
+    where: { otherId: ownerId, newsNotify: false, ownerId: { in: [...candidates] } },
+    select: { ownerId: true },
+  });
+  return new Set(rows.map((row) => row.ownerId));
+}
 
 /**
  * Les comptes VIVANTS parmi `ids`, en UNE lecture bornée par l'appelant (#14234).
@@ -188,19 +231,28 @@ export async function resolveEntourage(prisma: EntourageDb, params: EntouragePar
 async function readEntourage(prisma: EntourageDb, params: EntourageParams): Promise<Entourage> {
   const { ownerId, key } = params;
   const mustBeAlive = params.mustBeAlive ?? [];
-  const setting = await readCircleSetting(prisma, ownerId, key);
-  if (setting === 'NOBODY') return NOBODY;
-
-  const plancher: RelationLevel = widensToCommunity(setting) ? 'ACQUAINTANCE' : setting;
-  const [comptes, coMembers, colleagues] = await Promise.all([
-    comptesAuMoins(prisma, ownerId, plancher, { limit: LIVING_READ_WINDOW + 1 }),
-    widensToCommunity(setting) ? getCommunityCoMemberIdsBounded(prisma, ownerId, LIVING_READ_WINDOW + 1) : Promise.resolve([]),
-    teamPeerCandidates(prisma, ownerId),
+  const exceptional = takesNewsExceptions(key);
+  const [setting, followerIds] = await Promise.all([
+    readCircleSetting(prisma, ownerId, key),
+    exceptional ? readFollowers(prisma, ownerId) : Promise.resolve<readonly string[]>([]),
   ]);
+  const closed = setting === 'NOBODY';
+  if (closed && followerIds.length === 0) return NOBODY;
+
+  const plancher: RelationLevel = setting === 'NOBODY' || widensToCommunity(setting) ? 'ACQUAINTANCE' : setting;
+  const [comptes, coMembers, colleagues] = closed
+    ? [[], [], []]
+    : await Promise.all([
+        comptesAuMoins(prisma, ownerId, plancher, { limit: LIVING_READ_WINDOW + 1 }),
+        widensToCommunity(setting) ? getCommunityCoMemberIdsBounded(prisma, ownerId, LIVING_READ_WINDOW + 1) : Promise.resolve([]),
+        teamPeerCandidates(prisma, ownerId),
+      ]);
 
   const excluded = new Set([ownerId, ...(params.excludeUserIds ?? [])]);
+  const followers = new Set(followerIds);
   const known = new Map(comptes.map((c) => [c.id, c.niveau]));
-  const read = [...new Set([...comptes.map((c) => c.id), ...coMembers, ...colleagues])].filter((id) => !excluded.has(id));
+  // Les suiveurs viennent APRÈS l'entourage : une foule de lignes « suivre » ne doit jamais évincer un Sang de la borne.
+  const read = [...new Set([...comptes.map((c) => c.id), ...coMembers, ...colleagues, ...followerIds])].filter((id) => !excluded.has(id));
   const ordered = read.slice(0, LIVING_READ_WINDOW);
   const alive = await livingAmong(prisma, [ownerId, ...mustBeAlive, ...ordered]);
   if (![ownerId, ...mustBeAlive].every((id) => alive.has(id))) return NOBODY;
@@ -214,21 +266,26 @@ async function readEntourage(prisma: EntourageDb, params: EntourageParams): Prom
 
   const coMemberSet = new Set(coMembers);
   const unknownLevels = candidates.filter((id) => !known.has(id));
-  const [levels, blocked, people] = await Promise.all([
+  const [levels, blocked, people, muted] = await Promise.all([
     unknownLevels.length === 0 ? Promise.resolve(known) : niveauxParmi(prisma, ownerId, unknownLevels),
     getBlockedUserIdsAmong(prisma, ownerId, candidates),
-    colleagues.length === 0 ? Promise.resolve(NO_PEOPLE) : peopleOf(prisma, [ownerId, ...candidates], new Date()),
+    colleagues.length === 0 && followers.size === 0 ? Promise.resolve(NO_PEOPLE) : peopleOf(prisma, [ownerId, ...candidates], new Date()),
+    exceptional ? mutedAmong(prisma, ownerId, candidates) : Promise.resolve<ReadonlySet<string>>(new Set()),
   ]);
 
   const levelOf = (id: string): RelationLevel => known.get(id) ?? levels.get(id) ?? 'PUBLIC';
   const feature = CIRCLE_NOTIFY_KEY_FEATURE[key];
   // Le niveau lu est déjà le MINIMUM des deux accords : le passer des deux côtés le rend tel quel.
-  // Le rôle et l'âge déclaré ne sont lus que pour un propriétaire de l'ÉQUIPE (#16623) : seul lui a des
-  // collègues à qui la loi ouvre l'entourage sans lien. Pour tout autre, la lecture serait sans effet.
+  // Le rôle et l'âge déclaré ne sont lus que pour un propriétaire de l'ÉQUIPE (#16623) — seul lui a des
+  // collègues à qui la loi ouvre l'entourage sans lien — ou quand un lecteur le SUIT (#19434) : un auteur
+  // mineur déclaré garde alors son cran (`followerOpens`).
   const ageOf = (id: string) => people.get(id)?.age ?? 'unknown';
   const roleOf = (id: string) => people.get(id)?.role ?? null;
+  // #19434 — « suivre » ne passe pas le cran d'un auteur MINEUR déclaré : son « Personne » ou son « Sang » tient.
+  const followerOpens = (id: string): boolean => followers.has(id) && ageOf(ownerId) !== 'minor';
   const ids = candidates.filter(
     (id) =>
+      !muted.has(id) &&
       resolveRelationAccess({
         viewerId: id,
         targetId: ownerId,
@@ -243,7 +300,8 @@ async function readEntourage(prisma: EntourageDb, params: EntourageParams): Prom
         viewerRole: roleOf(id),
         targetRole: roleOf(ownerId),
         feature,
-        ownerAudience: setting,
+        // #19434 — un suiveur est jugé au plancher Connaissance ; tout autre, au cran de l'auteur.
+        ownerAudience: followerOpens(id) ? FOLLOWER_FLOOR : setting,
       }).allowed
   );
   return { ids, truncated };

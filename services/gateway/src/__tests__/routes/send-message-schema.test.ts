@@ -203,6 +203,14 @@ describe('SendMessageBodySchema — sticker', () => {
     expect(result.success).toBe(true);
   });
 
+  it('#23142 — accepte et TRANSMET un sticker par sa seule référence, sans pièce jointe', () => {
+    const byReference = { ref: { kind: 'emoji', key: '1f389' } };
+    const result = SendMessageBodySchema.safeParse({ clientMessageId: cid, sticker: byReference });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.sticker).toEqual(byReference);
+    expect(result.success && result.data.attachmentIds).toBeUndefined();
+  });
+
   it('ignore un `metadata` brut envoyé à côté — jamais un passthrough', () => {
     const result = SendMessageBodySchema.safeParse({
       content: 'x',

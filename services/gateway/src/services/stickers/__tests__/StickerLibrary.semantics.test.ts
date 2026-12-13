@@ -6,35 +6,17 @@
  * @jest-environment node
  */
 import sharp from 'sharp';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { StickerLibrary } from '../StickerLibrary';
+import { memoryStickerDb, stickerClock } from './stickerLibraryMemoryDb';
 
-type Row = Record<string, unknown> & { id: string; userId: string; contentHash: string; lastUsedAt: Date };
 const ALICE = '65f0c0ffee0000000000a11c';
 
 function memoryLibrary() {
-  const rows: Row[] = [];
-  const matches = (row: Row, where: Record<string, unknown>) => Object.entries(where).every(([key, value]) => row[key] === value);
-  const userSticker = {
-    findMany: async ({ where }: { where: Record<string, unknown> }) => rows.filter((row) => matches(row, where)),
-    count: async ({ where }: { where: Record<string, unknown> }) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where }: { where: Record<string, unknown> }) => rows.find((row) => matches(row, where)) ?? null,
-    create: async ({ data }: { data: Omit<Row, 'id'> }) => {
-      const row = { ...data, id: `65f0c0ffee00000000${String(rows.length + 1).padStart(6, '0')}` } as Row;
-      rows.push(row);
-      return row;
-    },
-    update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
-      const index = rows.findIndex((row) => row.id === where.id);
-      rows[index] = { ...rows[index], ...data } as Row;
-      return rows[index];
-    },
-  };
-  let t = Date.parse('2026-12-08T10:00:00Z');
+  const { prisma, rows } = memoryStickerDb();
   const lib = new StickerLibrary({
-    prisma: { userSticker } as unknown as PrismaClient,
+    prisma,
     files: { write: async () => undefined, remove: async () => undefined },
-    now: () => new Date((t += 1000)),
+    now: stickerClock(Date.parse('2026-12-08T10:00:00Z')),
     newFileId: () => `file-${rows.length + 1}`,
   });
   return { lib, rows };

@@ -424,6 +424,16 @@ struct CallReturnPointRoot: View {
     let frameSink: CallReturnPointFrameSink
 
     var body: some View {
+        ZStack(alignment: .top) {
+            bubble
+            // #23183 — la grande bannière d'un appel au premier plan partage la fenêtre
+            // passe-plat de la bulle : l'écran d'en dessous reste touchable.
+            CallInAppBannerView(callManager: callManager)
+        }
+        .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
+    }
+
+    private var bubble: some View {
         CallBubbleView(callManager: callManager,
             isMainScreenCovered: coverage.isMainScreenCovered,
             isInCallConversation: CallReducedPresence.isInCallConversation(
@@ -432,7 +442,6 @@ struct CallReturnPointRoot: View {
             )
         )
             .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: callManager.displayMode)
-            .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
     }
 }
 

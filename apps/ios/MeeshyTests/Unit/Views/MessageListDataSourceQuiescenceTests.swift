@@ -164,7 +164,7 @@ final class MessageListDataSourceQuiescenceTests: XCTestCase {
         let etape = try Self.body(of: "func snapshotPrep(", in: unit)
         XCTAssertNotNil(etape.range(of: "MessageListSnapshotPrep(records: store.messages"),
                         "L'étape nommée porte la construction O(n) que la garde épargne.")
-        let construction = try Self.body(of: "init(records: [MessageRecord], calendar: Calendar)", in: Self.stripped(
+        let construction = try Self.body(of: Self.prepSignature, in: Self.stripped(
             "Meeshy/Features/Main/Views/MessageListSnapshotPrep.swift"))
         XCTAssertNotNil(construction.range(of: ".reversed()"),
                         "La préparation renverse la fenêtre : c'est elle, le coût O(n).")
@@ -194,6 +194,12 @@ final class MessageListDataSourceQuiescenceTests: XCTestCase {
     }
 
     // MARK: - Harnais
+
+    /// La signature du constructeur qui reçoit la fenêtre du STORE, telle qu'elle est écrite depuis que la
+    /// préparation réunit les stickers à deux (#22858) : la table des combinaisons et les ouvertures du lecteur
+    /// l'ont allongée, le renversement y est resté.
+    private static let prepSignature = "    init(\n        records: [MessageRecord],\n        calendar: Calendar,\n"
+        + "        combinations: StickerCombinationTable = .empty,\n"
 
     private static func stripped(_ relative: String) throws -> String {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(relative))

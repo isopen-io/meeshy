@@ -213,7 +213,8 @@ describe('le pack de cadres d’EXEMPLE — servi sous PACK_SAMPLES=1 seulement 
 
   it('l’isolation des domaines : le registre des stickers ne voit jamais un cadre', () => {
     const index = sampleIndex();
-    expect(index.entries('sticker')).toEqual([]);
+    expect(index.entries('sticker')).toEqual(realIndex().entries('sticker'));
+    expect(index.entries('sticker').map((entry) => entry.slug)).not.toContain('exemple-savane');
     expect(stickerPackSpec({} as never).registry.map((p) => p.slug)).not.toContain('exemple-savane');
     expect(gloryFramePackSpec({ index }).registry.map((p) => p.slug)).toContain('exemple-savane');
     expect(gloryFramePackSpec({ index: realIndex() }).registry.map((p) => p.slug)).not.toContain('exemple-savane');

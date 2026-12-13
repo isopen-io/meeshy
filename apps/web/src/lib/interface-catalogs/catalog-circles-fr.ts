@@ -59,6 +59,8 @@ const fr = {
   'circles.sheet.settings.title': 'Réglages pour cette personne',
   'circles.sheet.settings.unavailable': 'Ces réglages arrivent avec la prochaine étape de Meeshy. Ils sont désactivés pour l’instant.',
   'circles.settings.listening': 'Ce que j’écoute',
+  'circles.settings.newsNotify': 'Notifications de ses nouveautés',
+  'circles.settings.newsNotify.failed': 'Le réglage n’a pas pu être enregistré',
   'circles.settings.talkie': 'Talkie',
   'circles.settings.bring': 'Bring',
   'circles.settings.location': 'Position en direct',
@@ -351,6 +353,14 @@ const fr = {
   'shareLocation.replacePoint.others.other': '{count} autres personnes',
   'shareLocation.replacePoint.confirm': 'Montrer ma position réelle',
   'shareLocation.replacePoint.keep': 'Garder le point choisi',
+  'locationAsk.action': 'Tu es où ?',
+  'locationAsk.action.a11y': 'Demander sa position à {name}',
+  'locationAsk.sent': 'Demande envoyée à {name}',
+  'locationAsk.tooSoon': 'Déjà demandé il y a moins de 30 minutes.',
+  'locationAsk.forbidden': 'Seul un ami peut vous demander où vous êtes.',
+  'locationAsk.unavailable': 'Demande indisponible pour le moment.',
+  'locationAsk.offline': 'Hors ligne : réessayez au retour du réseau.',
+  'locationAsk.failed': 'Demande non envoyée, réessayez.',
 } as const;
 
 export default fr;

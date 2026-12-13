@@ -2,29 +2,51 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// K2 (#22450) — les puces du Kernel ouvert, dans l'ordre de la planche :
-/// « Tout », les quatre dossiers, puis « Réglages », qui ouvre les réglages
-/// au lieu de filtrer (une action, jamais la puce choisie). « Réglages » est
-/// ÉPINGLÉE hors du défilement : la seule porte des réglages du Kernel reste à
-/// l'écran quelle que soit la largeur ou la taille du texte.
+/// K2 (#22450, simplifié par #23117) — les puces du Kernel ouvert : « Dossiers »
+/// (les quatre cartes et les récents), « Tout » (chaque élément lisible, à plat),
+/// puis « Réglages », qui ouvre les réglages au lieu de filtrer (une action,
+/// jamais la puce choisie). Plus aucune puce ne redouble une carte de dossier.
+/// « Réglages » est ÉPINGLÉE hors du défilement : la seule porte des réglages
+/// du Kernel reste à l'écran quelle que soit la largeur ou la taille du texte.
 nonisolated enum KernelHomeChip: Hashable, Sendable {
+    case folders
     case all
-    case category(KernelCategory)
     case settings
 
     /// Ce qui défile : les puces qui filtrent.
-    static let scrolling: [KernelHomeChip] = [.all] + KernelCategory.allCases.map(KernelHomeChip.category)
+    static let scrolling: [KernelHomeChip] = [.folders, .all]
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
+    /// Le Kernel s'ouvre sur ses dossiers.
+    static let home: KernelHomeChip = .folders
 
-    static func selected(opened: KernelCategory?) -> KernelHomeChip {
-        opened.map(KernelHomeChip.category) ?? .all
+    /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
+    var filters: Bool { self != .settings }
+}
+
+/// « Tout » (#23117) : chaque élément des dossiers lisibles QUI HÉRITENT du code
+/// du Kernel, du plus récent au plus ancien. Un dossier à code propre ne s'y
+/// montre pas — ses éléments se touchent depuis sa carte, où sa minute se compte.
+nonisolated enum KernelAllItems {
+    static func folders(_ all: [KernelCategory] = KernelCategory.allCases,
+                        readable: (KernelCategory) -> Bool,
+                        mode: (KernelCategory) -> KernelCategoryMode) -> [KernelCategory] {
+        KernelRecents.folders(all, readable: readable, mode: mode)
     }
 
-    /// Le dossier que la puce ouvre ; `nil` pour « Tout » (l'accueil) et « Réglages ».
-    var opens: KernelCategory? {
-        guard case .category(let category) = self else { return nil }
-        return category
+    static func merged<Item>(_ lists: [[Item]], createdAt: (Item) -> Date) -> [Item] {
+        lists.flatMap { $0 }.sorted { createdAt($0) > createdAt($1) }
+    }
+}
+
+/// Toucher un élément (#23117) : gérer ouvre la visionneuse ; choisir montre
+/// l'élément AVANT « Envoyer une copie » (l'avertissement S7 vient ensuite).
+nonisolated enum KernelEntryTouch: Equatable, Sendable {
+    case view
+    case previewToSend
+
+    static func resolve(picking: Bool) -> KernelEntryTouch {
+        picking ? .previewToSend : .view
     }
 }
 

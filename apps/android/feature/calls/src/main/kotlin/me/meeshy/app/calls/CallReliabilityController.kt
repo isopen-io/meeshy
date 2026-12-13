@@ -69,7 +69,7 @@ class CallReliabilityController @Inject constructor(
     override fun attach(host: CallSessionHost, media: CallReliabilityMedia) {
         this.host = host
         this.media = media
-        monitor = CallReliabilityMonitor(clock, signals, CallReconnectionTrigger(signals))
+        monitor = CallReliabilityMonitor(clock, CallReconnectionTrigger(signals))
         signalingJob?.cancel()
         signalingJob = host.scope.launch {
             combine(established, signals.socketConnected) { call, socket ->

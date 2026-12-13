@@ -10,9 +10,11 @@ import { INSTALLED_PACKS_QUERY_KEY, PACK_CATALOGUE_QUERY_KEY, resetFixturePacksF
 import { STICKERS_QUERY_KEY, resetFixtureStickersForTests } from '@/lib/api/stickers';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
+import { resetStickerCatalogueForTests } from '@/lib/stickers/catalogue';
 import { STICKER_FAVORITES_KEY } from '@/lib/stickers/favorites';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { catalogueFetch } from '@/test-support/sticker-catalogue-files';
 
 import { ComposerStickerSheet } from './composer-sticker-sheet';
 import type { PickedSticker } from './composer-sticker-sheet';
@@ -45,6 +47,7 @@ afterEach(() => {
   resetFixtureStickersForTests();
   resetFixturePacksForTests();
   globalThis.localStorage.removeItem(STICKER_FAVORITES_KEY);
+  resetStickerCatalogueForTests();
   globalThis.fetch = realFetch;
 });
 
@@ -64,10 +67,58 @@ const sticker = (id: string): StickerDefinition => ({
 
 type Picked = PickedSticker;
 
-const mount = (onPick: (picked: Picked) => void = () => {}) =>
+/** Un pack d'un tiers : un sticker fixe et un Instant à une zone. */
+const chatsDeParis = (): StickerPackDetail => ({
+  slug: 'chats-de-paris',
+  name: 'Chats de Paris',
+  description: 'Des chats',
+  author: 'Studio Minou',
+  builtin: false,
+  status: 'approved',
+  itemCount: 2,
+  kinds: ['static', 'instant'],
+  coverUrl: null,
+  installed: true,
+  installCount: 4,
+  items: [
+    { key: 'dodo', title: 'Dodo', emoji: '😴', kind: 'static', mimeType: 'image/png', fileUrl: 'sticker-packs/x/dodo.png', width: 512, height: 512, zones: [] },
+    {
+      key: 'bravo',
+      title: 'Bravo',
+      emoji: '👏',
+      kind: 'instant',
+      mimeType: 'image/png',
+      fileUrl: 'sticker-packs/x/bravo.png',
+      width: 512,
+      height: 512,
+      zones: [
+        {
+          slot: 'texte',
+          label: 'Prénom',
+          box: { x: 40, y: 392, width: 432, height: 96 },
+          defaultText: 'Bravo',
+          maxLength: 12,
+          maxLines: 1,
+          minFontSize: 14,
+          maxFontSize: 64,
+          color: '#1c1941',
+          weight: 'black',
+          align: 'center',
+        },
+      ],
+    },
+  ],
+});
+
+const fileDeps = {
+  fetchText: async () => '<svg viewBox="0 0 10 10"></svg>',
+  rasterize: async () => new Blob([new Uint8Array(4)], { type: 'image/png' }),
+};
+
+const mount = (onPick: (picked: Picked) => void = () => {}, draft = '') =>
   mounter.mount(
     <QueryClientProvider client={appQueryClient}>
-      <ComposerStickerSheet onPick={onPick} onClose={() => {}} />
+      <ComposerStickerSheet draft={draft} onPick={onPick} onClose={() => {}} fileDeps={fileDeps} />
     </QueryClientProvider>,
   );
 
@@ -214,48 +265,7 @@ describe('ComposerStickerSheet', () => {
 
   test('un pack d’un tiers a son onglet ; un Instant s’ouvre, écrit ce qu’on saisit et part avec ses valeurs', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
-    const third: StickerPackDetail = {
-      slug: 'chats-de-paris',
-      name: 'Chats de Paris',
-      description: 'Des chats',
-      author: 'Studio Minou',
-      builtin: false,
-      status: 'approved',
-      itemCount: 2,
-      kinds: ['static', 'instant'],
-      coverUrl: null,
-      installed: true,
-      installCount: 4,
-      items: [
-        { key: 'dodo', title: 'Dodo', emoji: '😴', kind: 'static', mimeType: 'image/png', fileUrl: 'sticker-packs/x/dodo.png', width: 512, height: 512, zones: [] },
-        {
-          key: 'bravo',
-          title: 'Bravo',
-          emoji: '👏',
-          kind: 'instant',
-          mimeType: 'image/png',
-          fileUrl: 'sticker-packs/x/bravo.png',
-          width: 512,
-          height: 512,
-          zones: [
-            {
-              slot: 'texte',
-              label: 'Prénom',
-              box: { x: 40, y: 392, width: 432, height: 96 },
-              defaultText: 'Bravo',
-              maxLength: 12,
-              maxLines: 1,
-              minFontSize: 14,
-              maxFontSize: 64,
-              color: '#1c1941',
-              weight: 'black',
-              align: 'center',
-            },
-          ],
-        },
-      ],
-    };
-    appQueryClient.setQueryData(INSTALLED_PACKS_QUERY_KEY, [third]);
+    appQueryClient.setQueryData(INSTALLED_PACKS_QUERY_KEY, [chatsDeParis()]);
     globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 })) as unknown as typeof fetch;
     const picked: Picked[] = [];
     const host = await mount((p) => picked.push(p));
@@ -337,6 +347,82 @@ describe('ComposerStickerSheet', () => {
     const mee = host.querySelector('[data-sticker-favorites] [data-mee-sticker="mee-coucou"]');
     expect(mee).not.toBe(null);
     expect(mee?.querySelector('svg')).not.toBe(null);
+  });
+
+  /**
+   * TOUT STICKER S'ÉPINGLE (#22968) — un sticker du catalogue ou d'un pack
+   * s'épingle par le même geste, porte la même étoile, et « Favoris » le
+   * rejoue comme son propre onglet : toucher l'envoie avec son gabarit.
+   */
+  const storedFavorites = (): unknown => JSON.parse(globalThis.localStorage.getItem(STICKER_FAVORITES_KEY) ?? '[]');
+
+  test('un appui long épingle un sticker du catalogue ; Favoris le montre étoilé et le rejoue avec son gabarit', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    globalThis.fetch = catalogueFetch;
+    const picked: Picked[] = [];
+    const host = await mount((p) => picked.push(p), 'jpp');
+    const suggested = '[data-catalogue-suggested] [data-catalogue-sticker="fait-main.jeune-jpp"]';
+    await until(() => host.querySelector(suggested) !== null);
+    await longPress(host.querySelector(suggested));
+    expect(host.querySelector(suggested)?.getAttribute('data-favorite')).toBe('true');
+    expect(host.querySelector(suggested)?.parentElement?.querySelector('[data-favorite-star]')).not.toBe(null);
+    expect(host.textContent).toContain('Épinglé aux favoris');
+    expect(storedFavorites()).toEqual([{ kind: 'template', value: 'cat.fait-main.jeune-jpp' }]);
+
+    await openTab(host, 'favorites');
+    const pinned = '[data-sticker-favorites] [data-catalogue-sticker="fait-main.jeune-jpp"]';
+    await until(() => host.querySelector(pinned) !== null);
+    expect(host.querySelector('[data-sticker-favorites-empty]')).toBe(null);
+    await mounter.click(host.querySelector(pinned));
+    await until(() => picked.length === 1);
+    expect(picked[0]?.sticker.templateId).toBe('cat.fait-main.jeune-jpp');
+    expect(picked[0]?.file.type).toBe('image/png');
+  });
+
+  test('un Mee épinglé depuis le catalogue est le MÊME favori que depuis son onglet', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    globalThis.fetch = catalogueFetch;
+    const host = await mount(() => {}, 'coucou');
+    const cell = '[data-catalogue-sticker="mee.mee-coucou"]';
+    await until(() => host.querySelector(cell) !== null);
+    await longPress(host.querySelector(cell));
+    expect(storedFavorites()).toEqual([{ kind: 'mee', value: 'mee-coucou' }]);
+
+    await openTab(host, 'mee');
+    expect(host.querySelector('[data-mee-sticker="mee-coucou"]')?.getAttribute('data-favorite')).toBe('true');
+  });
+
+  test('un appui long épingle un sticker de pack ; Favoris le rejoue avec son gabarit', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    appQueryClient.setQueryData(INSTALLED_PACKS_QUERY_KEY, [chatsDeParis()]);
+    globalThis.fetch = (async () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 })) as unknown as typeof fetch;
+    const picked: Picked[] = [];
+    const host = await mount((p) => picked.push(p));
+    await mounter.click(host.querySelector('[data-sticker-tab="chats-de-paris"]'));
+    await until(() => host.querySelector('[data-pack-sticker="dodo"]') !== null);
+    await longPress(host.querySelector('[data-pack-sticker="dodo"]'));
+    expect(host.querySelector('[data-pack-sticker="dodo"]')?.getAttribute('data-favorite')).toBe('true');
+    expect(storedFavorites()).toEqual([{ kind: 'template', value: 'pack.chats-de-paris.dodo' }]);
+
+    await openTab(host, 'favorites');
+    await until(() => host.querySelector('[data-sticker-favorites] [data-pack-sticker="dodo"]') !== null);
+    expect(host.querySelector('[data-sticker-favorites] [data-pack-sticker="bravo"]')).toBe(null);
+    await mounter.click(host.querySelector('[data-sticker-favorites] [data-pack-sticker="dodo"]'));
+    await until(() => picked.length === 1);
+    expect(picked.map((p) => p.sticker)).toEqual([{ templateId: 'pack.chats-de-paris.dodo', emoji: '😴' }]);
+
+    await longPress(host.querySelector('[data-sticker-favorites] [data-pack-sticker="dodo"]'));
+    expect(host.querySelector('[data-sticker-favorites] [data-pack-sticker="dodo"]')).toBe(null);
+    expect(host.querySelector('[data-sticker-favorites-empty]')).not.toBe(null);
+  });
+
+  test('le favori d’un pack retiré n’est ni montré ni purgé : Favoris dit comment s’alimenter', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    globalThis.localStorage.setItem(STICKER_FAVORITES_KEY, JSON.stringify([{ kind: 'template', value: 'pack.chats-de-paris.dodo' }]));
+    const host = await mount();
+    await openTab(host, 'favorites');
+    expect(host.querySelector('[data-sticker-favorites-empty]')).not.toBe(null);
+    expect(storedFavorites()).toEqual([{ kind: 'template', value: 'pack.chats-de-paris.dodo' }]);
   });
 
   test('« Comment créer un sticker ? » : la consigne vit derrière un (i) lu par le lecteur d’écran, le statut reste visible', async () => {

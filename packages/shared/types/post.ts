@@ -6,6 +6,7 @@
 import type { PostReference, ReferenceAccess } from './post-reference.js';
 import type { PersonProfileDecor } from './profile-decor.js';
 import type { ReachBreakdown } from './content-reach.js';
+import type { MessageSticker } from './message-sticker.js';
 
 // =====================================================
 // ENUMS
@@ -178,6 +179,15 @@ export interface PostComment {
    * avant elle). Même forme que `PostMedia` d'un post, donc même décodeur.
    */
   readonly quotedMedia?: PostMedia | null;
+  /**
+   * Le sticker du commentaire (#9080, #23325) — la MÊME forme que celui d'un
+   * message (`MessageSticker`), hissé de `metadata.sticker` sur les quatre
+   * surfaces (liste, réponses, création, écho socket). Un commentaire est du
+   * texte seul, un sticker seul, ou un sticker + texte : `content` peut donc
+   * être vide. Porté par RÉFÉRENCE (`ref`), il n'a aucun média joint ; un
+   * ancien client lit son glyphe hérité `emoji`.
+   */
+  readonly sticker?: MessageSticker;
   readonly likeCount: number;
   readonly replyCount: number;
   readonly reactionSummary?: Record<string, number> | null;

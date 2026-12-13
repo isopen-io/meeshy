@@ -67,6 +67,27 @@ struct StickerCatalogueTests {
         #expect(core.stickers[0].keywords.isEmpty)
     }
 
+    @Test("le moment où un sticker est juste se lit sous `q` (#23125)")
+    func readsTheMomentFace() throws {
+        let mardi = "{\"id\":\"calendrier.jour-mardi\",\"f\":\"meeshy-calendrier\",\"t\":\"Mardi\",\"m\":\"defi\",\"c\":\"jour\",\"d\":\"date\",\"q\":{\"jour\":2},\"r\":\"svg\"}"
+        let noel = "{\"id\":\"meteo-fetes.evenement-noel\",\"f\":\"meeshy-meteo-fetes\",\"t\":\"Joyeux Noël\",\"m\":\"fete\",\"c\":\"evenement\",\"q\":{\"fete\":\"12-25\"},\"r\":\"svg\"}"
+        let core = try #require(StickerCatalogueCore(data: Self.core([mardi, noel, Self.tkt].joined(separator: ","))))
+
+        #expect(core.stickers.map(\.moment) == [.jour(2), .fete("12-25"), nil])
+    }
+
+    @Test("une face de moment illisible laisse le sticker dans le catalogue, sans moment")
+    func keepsAStickerWhoseMomentIsUnreadable() throws {
+        let faces = ["{\"lune\":\"pleine\"}", "{\"jour\":9}", "{\"jour\":2,\"mois\":12}", "\"mardi\""]
+        let entries = faces.enumerated().map { index, face in
+            "{\"id\":\"calendrier.x\(index)\",\"f\":\"meeshy-calendrier\",\"t\":\"?\",\"m\":\"defi\",\"c\":\"jour\",\"q\":\(face),\"r\":\"svg\"}"
+        }
+        let core = try #require(StickerCatalogueCore(data: Self.core(entries.joined(separator: ","))))
+
+        #expect(core.stickers.map(\.id) == ["calendrier.x0", "calendrier.x1", "calendrier.x2", "calendrier.x3"])
+        #expect(core.stickers.allSatisfy { $0.moment == nil })
+    }
+
     @Test("une version inconnue ou un fichier illisible ne rend rien")
     func refusesWhatItCannotRead() {
         #expect(StickerCatalogueCore(data: Self.core(Self.tkt, version: 2)) == nil)

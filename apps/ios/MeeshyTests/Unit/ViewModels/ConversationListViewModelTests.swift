@@ -3540,6 +3540,22 @@ final class ConversationListViewModelTests: XCTestCase {
                        "After pullToRefresh the cursor must reset so the next loadMore starts from the top")
     }
 
+    func test_pullToRefresh_whenTheViewCancelsItsTask_goesToTheEndOfTheSync() async {
+        // #23313 : `.refreshable` annule sa tâche quand la liste se redessine ; le /sync complet doit aller au bout.
+        await CacheCoordinator.shared.conversations.invalidateAll()
+        let syncEngine = MockConversationSyncEngine()
+        syncEngine.fullSyncFailsWhenCancelled = true
+        let (sut, _, _, _, _, _, _) = makeSUT(syncEngine: syncEngine)
+
+        let pull = Task { await sut.pullToRefresh() }
+        pull.cancel()
+        await pull.value
+
+        XCTAssertEqual(syncEngine.fullSyncCallCount, 1)
+        XCTAssertFalse(syncEngine.fullSyncSawCancellation, "le /sync ne doit pas hériter de l'annulation de la vue")
+        XCTAssertFalse(sut.loadFailed, "un tirer-pour-rafraîchir annulé par la vue n'est pas un échec")
+    }
+
     func test_pullToRefresh_preservesMediaCaches() async {
         // Local-first : les octets média (avatars, bannières, thumbnails)
         // téléchargés une fois ne doivent jamais être re-téléchargés tant que

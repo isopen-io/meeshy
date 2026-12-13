@@ -75,7 +75,14 @@ final class SceneObjectFieldCensusTests: XCTestCase {
     /// historique, s'encode en v3), mais il ne voyage JAMAIS au fil : la
     /// publication le cuit et encode `StoryEffects.withoutMediaLooks`
     /// (`StoryMediaLookCodableTests`). Aucun autre client ne le lit.
-    private static let recensementEcrit = 125
+    ///
+    /// **126 depuis #23147** — `StorySticker.ref`, l'ADRESSE du sticker posé
+    /// (item de pack, bibliothèque, emoji, fournisseur). À la question du
+    /// témoin : il est EXERCÉ par `CanvasV3ExhaustivityTests` (peuplé,
+    /// aller-retour v1 et v3, clé `payload.ref`) ; la passerelle le prouve et le
+    /// réécrit (`canvasStickerRefs.ts`, G4b) ; le blob v1 partagé ne le porte
+    /// pas encore, et sa lecture par les autres clients relève de leurs lots.
+    private static let recensementEcrit = 126
 
     private func champs<T>(_ instance: T) -> Int {
         Mirror(reflecting: instance).children.count

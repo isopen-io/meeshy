@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 
 import { unwrap } from './client';
 import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta } from './conversations-delta';
@@ -8,6 +9,7 @@ import type { ConversationsInfiniteData, ConversationsPage, ConversationsPagePar
 import { flattenConversationPages, nextConversationsCursor } from './conversations-pages';
 import type { DataSource } from './config';
 import { decodeConversation } from './decode';
+import { readListRows } from './list-identity-refs';
 import { conversationById, conversationsWithSurged, directConversationWith } from './fixtures';
 import { pageOfConversations } from './fixtures-pagination';
 import type { ApiResult, ApiSuccess, HttpTransport } from './http';
@@ -46,6 +48,12 @@ export type ConversationsDeps = {
   readonly transport: HttpTransport;
   /** L'horloge de l'intervalle de réconciliation (#6261) — `Date.now` par défaut. */
   readonly now?: () => number;
+  /**
+   * Le cache de personnes et la capacité `identity-ref` (#23274) — absent,
+   * celui de l'application pour le transport de la session
+   * (`list-identity-refs.ts`), et aucun pour un autre transport.
+   */
+  readonly identityRefs?: IdentityRefPort;
 };
 
 /**
@@ -88,11 +96,14 @@ export async function loadConversationsPage(
     limit: String(PAGE_SIZE),
     ...(params.before !== undefined ? { before: params.before } : {}),
   });
-  const result = await params.transport.request<readonly Conversation[]>({
-    method: 'GET',
-    path: `${conversationsEndpoints.root}?${query.toString()}`,
-    ...(params.signal !== undefined ? { signal: params.signal } : {}),
-  });
+  const result = await readListRows(params, (headers) =>
+    params.transport.request<readonly Conversation[]>({
+      method: 'GET',
+      path: `${conversationsEndpoints.root}?${query.toString()}`,
+      ...(headers !== undefined ? { headers } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
+    }),
+  );
   if (!result.ok) return result;
   const hasMore = hasMoreOf(result, PAGE_SIZE);
   return {
@@ -157,8 +168,16 @@ async function loadFirstPage(
 ): Promise<ConversationsPage> {
   if (client !== undefined) mergedPages.delete(client);
   const basis = client === undefined ? undefined : deltaBasis(client, deps);
+  const identityRefs = deps.identityRefs;
   if (client !== undefined && basis !== undefined) {
-    const delta = unwrap(await loadConversationsDelta({ transport: deps.transport, since: basis.since, ...(signal !== undefined ? { signal } : {}) }));
+    const delta = unwrap(
+      await loadConversationsDelta({
+        transport: deps.transport,
+        since: basis.since,
+        ...(identityRefs !== undefined ? { identityRefs } : {}),
+        ...(signal !== undefined ? { signal } : {}),
+      }),
+    );
     const merged = delta.complete ? mergeConversationsDelta(basis.data, delta) : null;
     const [first, ...rest] = merged?.pages ?? [];
     if (merged !== null && first !== undefined) {

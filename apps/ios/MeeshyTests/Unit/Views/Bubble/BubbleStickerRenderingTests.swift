@@ -255,7 +255,7 @@ final class BubbleStickerRenderingTests: XCTestCase {
 
         let source = BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }
 
-        XCTAssertEqual(source, .catalogue(templateId: "cat.animes.duo-calin", picture: picture))
+        XCTAssertEqual(source, .filmed(templateId: "cat.animes.duo-calin", picture: picture))
     }
 
     /// Sans image jointe (ou avec une image sans adresse), le film peut encore
@@ -265,9 +265,39 @@ final class BubbleStickerRenderingTests: XCTestCase {
         let emptyUrl = makeSticker(templateId: "cat.animes.duo-calin", emoji: "🤗", picture: makePicture(fileUrl: ""))
 
         XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: bare) { _ in false },
-                       .catalogue(templateId: "cat.animes.duo-calin", picture: nil))
+                       .filmed(templateId: "cat.animes.duo-calin", picture: nil))
         XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: emptyUrl) { _ in false },
-                       .catalogue(templateId: "cat.animes.duo-calin", picture: nil))
+                       .filmed(templateId: "cat.animes.duo-calin", picture: nil))
+    }
+
+    // MARK: - Les stickers de packs de créateurs (#22862)
+
+    /// Un sticker de pack de créateur peut avoir un film, que son pack annonce : la source garde l'image jointe,
+    /// que la bulle montre en attendant, et qui reste quand le pack n'annonce aucun film.
+    func test_renderSource_creatorPackStickerWithPicture_keepsThePictureUnderItsFilm() {
+        let picture = makePicture()
+        let sticker = makeSticker(templateId: "pack.ours.calin", emoji: "🐻", picture: picture)
+
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false },
+                       .filmed(templateId: "pack.ours.calin", picture: picture))
+    }
+
+    /// Sans image jointe, un sticker de pack n'a rien à montrer en attendant : il suit le chemin ordinaire.
+    func test_renderSource_creatorPackStickerWithoutPicture_fallsBackToTheEmoji() {
+        let sticker = makeSticker(templateId: "pack.ours.calin", emoji: "🐻")
+
+        XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .emoji("🐻"))
+    }
+
+    /// Un `templateId` qui ressemble à celui d'un pack sans en être un ne demande aucun film.
+    func test_renderSource_malformedPackTemplate_fallsBackToThePicture() {
+        let picture = makePicture()
+
+        for templateId in ["pack.ours", "pack.Ours.calin", "pack.ours.calin.entier", "pack..calin"] {
+            let sticker = makeSticker(templateId: templateId, emoji: "🐻", picture: picture)
+
+            XCTAssertEqual(BubbleSticker.RenderSource.resolve(sticker: sticker) { _ in false }, .picture(picture), templateId)
+        }
     }
 
     /// Un `templateId` qui ressemble au catalogue sans en être un ne demande

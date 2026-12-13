@@ -14,13 +14,14 @@ import type { LocationHandlerDependencies } from '../../../socketio/handlers/Loc
 import type { SocketUser } from '../../../socketio/utils/socket-helpers';
 import { findFirstHonouringWhere } from '../../helpers/find-first-honouring-where';
 import { noBlocksUserSurface } from '../../../socketio/__tests__/helpers/no-blocks';
+import { withLocalSockets } from '../../../socketio/handlers/__tests__/location-local-sockets';
 
 // ===== MOCKS =====
 
 function createMockIO() {
   const mockEmit = jest.fn();
   const mockTo = jest.fn().mockReturnValue({ emit: mockEmit });
-  return { to: mockTo, emit: mockEmit };
+  return withLocalSockets({ to: mockTo, emit: mockEmit });
 }
 
 function createMockPrisma() {

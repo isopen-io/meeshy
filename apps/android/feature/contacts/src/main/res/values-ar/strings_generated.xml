@@ -82,4 +82,5 @@
     <string name="phone_prompt_title">أضف رقمك</string>
     <string name="phone_prompt_too_short">هذا الرقم قصير جدًا: %1$d أرقام على الأقل.</string>
     <string name="phone_prompt_verify">تحقُّق</string>
+    <string name="profile_actions_news_notify">إشعارات بجديده</string>
 </resources>

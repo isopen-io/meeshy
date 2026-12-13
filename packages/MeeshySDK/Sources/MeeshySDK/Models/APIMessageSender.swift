@@ -2,9 +2,9 @@ import Foundation
 
 public struct APIMessageSender: Decodable, Sendable {
     public let id: String
-    public let username: String?
-    public let displayName: String?
-    public let avatar: String?
+    public internal(set) var username: String?
+    public internal(set) var displayName: String?
+    public internal(set) var avatar: String?
     public let type: String?
     public let userId: String?
     public let firstName: String?
@@ -13,6 +13,10 @@ public struct APIMessageSender: Decodable, Sendable {
     /// Le contour d'avatar équipé de l'auteur (#10713), servi avec le message. Additif et
     /// tolérant : absent (ancien serveur, aucun contour) ou illisible ⇒ `nil`.
     public var profileDecor: ServedProfileDecor? = nil
+    /// La version de l'identité du COMPTE de l'auteur (#23242). Une page de messages servie à un client qui annonce
+    /// `identity-ref-messages` retire pseudo, nom, avatar et contour d'un auteur dont l'identité servie est celle de
+    /// son compte (#23294) : `SurfaceIdentityHydrator` les complète avant toute conversion.
+    public var identityVersion: String? = nil
 
     public var name: String {
         nonEmpty(displayName) ?? nonEmpty(user?.displayName) ?? nonEmpty(username) ?? nonEmpty(user?.username) ?? id

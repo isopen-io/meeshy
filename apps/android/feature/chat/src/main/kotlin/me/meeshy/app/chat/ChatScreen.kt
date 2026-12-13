@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.ui.component.bubble.LocalBubbleContactCardAccounts
 import me.meeshy.ui.component.motion.rememberMotionCallGate
 import me.meeshy.ui.theme.MeeshyPalette
@@ -60,8 +59,10 @@ import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 @Composable
 fun ChatScreen(
     onBack: () -> Unit,
-    onStartCall: (peerName: String, isVideo: Boolean) -> Unit = { _, _ -> },
-    onRejoinCall: (call: ActiveCallSession, peerName: String) -> Unit = { _, _ -> },
+    /** Un appel lancé depuis le fil, avec la conversation de groupe que le fil connaît (#23632). */
+    onStartCall: (ChatCallRequest) -> Unit = {},
+    /** Rejoindre un appel encore vivant, avec la conversation de groupe que le fil connaît (#23745). */
+    onRejoinCall: (ChatRejoinRequest) -> Unit = {},
     onCreateShareLink: () -> Unit = {},
     /** True when THIS device is already engaged in a live call — suppresses the
      * « Rejoindre » pill so a minimised call viewing its own chat isn't offered
@@ -155,8 +156,8 @@ fun ChatScreen(
         actions = actions,
         navigation = ChatNavigationActions(
             onBack = leave,
-            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(peerName, isVideo) } },
-            onRejoinCall = onRejoinCall,
+            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(ChatCallRequest.of(callEntry, peerName, isVideo)) } },
+            onRejoinCall = { call, peerName -> onRejoinCall(ChatRejoinRequest.of(callEntry, call, peerName)) },
             onCreateShareLink = onCreateShareLink,
             hasLocalLiveCall = hasLocalLiveCall,
             localCall = localCall,

@@ -89,7 +89,8 @@ final class RelationsServiceTests: XCTestCase {
 
         XCTAssertEqual(api.lastRequest?.endpoint, "/relations/locations")
         XCTAssertEqual(api.lastRequest?.method, "GET")
-        XCTAssertNil(api.lastRequest?.queryItems)
+        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "include", value: "known")],
+                       "sans emprise, toute la carte ; la dernière position connue est toujours demandée (#23175)")
         XCTAssertEqual(served.map(\.userId), ["u1"])
         XCTAssertEqual(served.first?.precision, .city)
     }
@@ -117,7 +118,22 @@ final class RelationsServiceTests: XCTestCase {
 
         _ = try await service.sharedLocations(within: bounds)
 
-        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "bbox", value: "2.0,48.0,3.0,49.0")])
+        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "bbox", value: "2.0,48.0,3.0,49.0"),
+                                                     URLQueryItem(name: "include", value: "known")])
+    }
+
+    func test_sharedLocationsSnapshot_servesTheLastKnownPositions_andStaysCompatibleWithoutThem() async throws {
+        let (service, api) = makeSUT()
+        api.stubWireSequence("/relations/locations", jsons: [
+            #"{"success":true,"data":{"items":[],"known":[{"userId":"u7","latitude":45.7,"longitude":4.8,"at":"2026-12-10T08:00:00.000Z"}]}}"#,
+            #"{"success":true,"data":{"items":[]}}"#
+        ])
+
+        let first = try await service.sharedLocationsSnapshot(within: nil)
+        let second = try await service.sharedLocationsSnapshot(within: nil)
+
+        XCTAssertEqual(first.known.map(\.userId), ["u7"])
+        XCTAssertTrue(second.known.isEmpty)
     }
 
     func test_ownSharedLocation_readsWhoTheGatewayServesMyPositionTo_andSkipsUnreadablePeople() async throws {

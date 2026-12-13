@@ -44,7 +44,7 @@ import {
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { broadcastAttachmentDeleted } from '../../socketio/broadcastAttachmentDeleted';
 import { cutTogetherWhere } from '../../services/together/togetherDeps';
-import { togetherMediaOf } from '../../services/together/togetherGate';
+import { togetherMediaOf, togetherPlayableAttachmentWhere } from '../../services/together/togetherGate';
 
 const logger = enhancedLogger.child({ module: 'AttachmentMetadataRoutes' });
 
@@ -640,6 +640,10 @@ export async function registerMetadataRoutes(
               default: 0,
               description: 'Number of attachments to skip (for pagination)'
             },
+            together: {
+              type: 'boolean',
+              description: 'Only what can be played together (#18817): no view-once piece or message, no ephemeral message'
+            },
           },
         },
         response: {
@@ -784,6 +788,7 @@ export async function registerMetadataRoutes(
             limit: query.limit,
             offset: query.offset,
             messageFilter,
+            ...(query.together === true ? { attachmentFilter: togetherPlayableAttachmentWhere() } : {}),
           }
         );
 

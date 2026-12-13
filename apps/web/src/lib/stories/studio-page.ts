@@ -7,7 +7,8 @@ import type { SceneTransition } from '@/lib/canvas/scene-transition';
 
 import { MEDIA_CAPTION_MAX } from './media-caption';
 import type { StoryFrame, StudioMediaKind, StudioPlane } from './story-document';
-import { clampPose, type StudioPose } from './studio-pose';
+import { STUDIO_TEXT_UNIT_SIDE, studioMediaUnitSide } from './studio-object-side';
+import { committedPose, type StudioPose } from './studio-pose';
 import { newTextLayer, type StudioTextLayer, type StudioTiming } from './studio-text';
 
 /**
@@ -187,10 +188,16 @@ export function pageWithoutText(page: StudioPage, id: string): StudioPage {
   return { ...page, texts, selected: page.selected === id ? (texts[texts.length - 1]?.id ?? null) : page.selected };
 }
 
-/** LE site unique de mutation d'un objet texte d'UNE page. */
+/** LE site unique de mutation d'un objet texte d'UNE page — donc celui où
+ * sa pose est COMMISE (`committedPose`) : la loi de taille partagée (#22967),
+ * au côté que sa police écrit. Un changement qui laisse la pose intacte la
+ * laisse intacte. */
 export function pageWithTextLayer(page: StudioPage, id: string, change: (layer: StudioTextLayer) => StudioTextLayer): StudioPage {
-  return { ...page, texts: page.texts.map((layer) => (layer.id === id ? change(layer) : layer)) };
+  return { ...page, texts: page.texts.map((layer) => (layer.id === id ? withCommittedTextPose(layer, change(layer)) : layer)) };
 }
+
+const withCommittedTextPose = (before: StudioTextLayer, after: StudioTextLayer): StudioTextLayer =>
+  after.pose === before.pose ? after : { ...after, pose: committedPose({ current: before.pose, requested: after.pose, unitSide: STUDIO_TEXT_UNIT_SIDE }) };
 
 export function pageWithText(page: StudioPage, id: string, text: string): StudioPage {
   return pageWithTextLayer(page, id, (layer) => ({ ...layer, text: clampStoryText(text) }));
@@ -295,10 +302,13 @@ export function pageWithVisualFilter(page: StudioPage, door: 'visual' | 'overlay
   return { ...page, [slot]: filter === null ? rest : { ...rest, filter } };
 }
 
-export function pageWithVisualPose(page: StudioPage, door: 'visual' | 'overlay', pose: StudioPose): StudioPage {
-  const slot = visualSlot(door);
-  const asset = page[slot];
-  return asset === null ? page : { ...page, [slot]: { ...asset, pose: clampPose(pose) } };
+/** LA POSE COMMISE du CALQUE (#22967) — la loi de taille partagée, au côté
+ * que son rapport lui donne. Le FOND n'a pas de pose à écrire : il remplit la
+ * scène, et son cadrage relève d'une autre loi (`backgroundRange` côté iOS). */
+export function pageWithVisualPose(page: StudioPage, door: 'overlay', pose: StudioPose): StudioPage {
+  const asset = page[visualSlot(door)];
+  if (asset === null) return page;
+  return { ...page, overlay: { ...asset, pose: committedPose({ current: asset.pose, requested: pose, unitSide: studioMediaUnitSide(asset.aspectRatio) }) } };
 }
 
 export function pageWithSound(page: StudioPage, asset: StudioSoundAsset): StudioPage {

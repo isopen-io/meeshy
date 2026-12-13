@@ -10,7 +10,7 @@ import { viewerFromRequest } from '../users/presence-gate';
 import { PARTICIPANT_RIGHT_NAMES } from '../../services/participantRights';
 import { appliquerDroitsDeParticipant } from './participant-rights-core';
 import { changerRangDeParticipant } from './participant-role-core';
-import { bannirParticipant, leverBannissementDeParticipant } from './participant-ban-core';
+import { bannirParticipant, leverBannissementDeParticipant, leveeServieResponseProperties } from './participant-ban-core';
 import { resolveTargetParticipant } from './utils/target-participant';
 import { repondreAuRefus } from './utils/participant-geste-reponse';
 import { lireGesteDeParticipant, type GesteDeParticipant } from './utils/participant-patch-champs';
@@ -146,6 +146,8 @@ const participantPatchDataSchema = {
     // `ban`
     bannedAt: { type: 'string', format: 'date-time', description: 'Server instant the ban was recorded at' },
     closedShareLinkId: { type: 'string', nullable: true, description: 'The entry link closed by the ban, when there was one' },
+    // `unban` (#23621)
+    ...leveeServieResponseProperties,
   },
 } as const;
 

@@ -127,19 +127,28 @@ public protocol ConversationServiceProviding: Sendable {
     ) async throws -> APIConversation
     func leave(conversationId: String) async throws
     func banParticipant(conversationId: String, key: String) async throws
-    func unbanParticipant(conversationId: String, key: String) async throws
+    @discardableResult
+    func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome
+    /// `GET /conversations/:id/participants/banned` (#23697) — modérateur et
+    /// au-dessus ; la passerelle refuse en 403 un simple membre.
+    func listBannedParticipants(conversationId: String) async throws -> [BannedParticipant]
 }
 
 public final class ConversationService: ConversationServiceProviding, Sendable {
     public static let shared = ConversationService()
     private let api: APIClientProviding
+    /// `GET /conversations` peut servir des personnes réduites (`identity-ref`, #23276) : chaque lecture de la
+    /// route les complète ici, avant qu'un appelant ne les convertisse ou ne les écrive en cache.
+    private let identities: ConversationIdentityHydrating
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared,
+         identities: ConversationIdentityHydrating = ConversationIdentityHydrator.shared) {
         self.api = api
+        self.identities = identities
     }
 
     public func list(offset: Int = 0, limit: Int = 30) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
-        try await api.offsetPaginatedRequest(ConversationsEndpoint.root, offset: offset, limit: limit)
+        try await identities.hydrate(await api.offsetPaginatedRequest(ConversationsEndpoint.root, offset: offset, limit: limit))
     }
 
     /// Cursor-based pagination over the user's conversations. Pass
@@ -165,11 +174,10 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
         if let cursor, !cursor.isEmpty {
             queryItems.append(URLQueryItem(name: "before", value: cursor))
         }
-        let body: ConversationListResponseBody = try await api.request(
-            ConversationsEndpoint.root,
-            queryItems: queryItems
-        )
-        let items = body.data.map { $0.toConversation(currentUserId: currentUserId) }
+        let (body, served) = try await identities.hydrate(fetching: { () async throws -> ConversationListResponseBody in
+            try await api.request(ConversationsEndpoint.root, queryItems: queryItems)
+        }, conversations: \.data)
+        let items = served.map { $0.toConversation(currentUserId: currentUserId) }
         // Prefer cursorPagination meta when present (modern gateway
         // responses always include it). Fall back to the offset
         // pagination's hasMore as a last-ditch guard so a malformed
@@ -180,7 +188,7 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
             ?? (items.count == limit)
         return ConversationPage(
             items: items,
-            rawItems: body.data,
+            rawItems: served,
             nextCursor: nextCursor,
             hasMore: hasMore
         )
@@ -508,23 +516,35 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
     /// c'est une décision séparée, qui se prend sur l'écran des liens.
     ///
     /// `key` : `User.id` OU `Participant.id` — voir `removeParticipant`.
-    public func unbanParticipant(conversationId: String, key: String) async throws {
-        let _: APIResponse<DiscardedResponseBody> = try await api.request(
+    /// Rend ce que la passerelle dit de l'appartenance (#23697) : rendue, ou
+    /// retenue avec sa cause.
+    @discardableResult
+    public func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome {
+        let response: APIResponse<ParticipantUnbanOutcome> = try await api.request(
             ConversationsEndpoint.byIdParticipantsByUserIdUnban(id: conversationId, userId: key),
             method: "PATCH"
         )
+        return response.data
+    }
+
+    /// Les bannis de la conversation, le plus récent d'abord : la seule lecture
+    /// où une ligne fermée par un bannissement reparaît (#23697). Une ligne
+    /// illisible tombe seule.
+    public func listBannedParticipants(conversationId: String) async throws -> [BannedParticipant] {
+        let response: APIResponse<LossyDecodableArray<BannedParticipant>> = try await api.request(
+            ConversationsEndpoint.byIdParticipantsBanned(id: conversationId)
+        )
+        return response.data.elements
     }
 
     /// Récupère les conversations en commun avec un utilisateur spécifique
     public func listSharedWith(userId: String, limit: Int = 50) async throws -> [APIConversation] {
-        let response: APIResponse<[APIConversation]> = try await api.request(
-            ConversationsEndpoint.root,
-            queryItems: [
+        try await identities.hydrate(fetching: { () async throws -> APIResponse<[APIConversation]> in
+            try await api.request(ConversationsEndpoint.root, queryItems: [
                 URLQueryItem(name: "withUserId", value: userId),
                 URLQueryItem(name: "limit", value: "\(limit)")
-            ]
-        )
-        return response.data
+            ])
+        }, conversations: \.data).conversations
     }
 
     /// Le tête-à-tête existant avec `userId`, ou `nil` : le chiffré de bout en
@@ -537,19 +557,20 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
     }
 
     public func findDirectsWith(userId: String) async throws -> [APIConversation] {
-        let response: APIResponse<[APIConversation]> = try await api.request(
-            ConversationsEndpoint.root,
-            queryItems: [
+        try await identities.hydrate(fetching: { () async throws -> APIResponse<[APIConversation]> in
+            try await api.request(ConversationsEndpoint.root, queryItems: [
                 URLQueryItem(name: "type", value: "direct"),
                 URLQueryItem(name: "withUserId", value: userId),
                 URLQueryItem(name: "limit", value: "\(DirectPairChoice.candidateLimit)")
-            ]
-        )
-        return response.data
+            ])
+        }, conversations: \.data).conversations
     }
 }
 
 public extension ConversationServiceProviding {
+    /// Un service qui ne sait pas lister les bannis n'en montre aucun.
+    func listBannedParticipants(conversationId: String) async throws -> [BannedParticipant] { [] }
+
     /// Un service qui ne sait rendre qu'un tête-à-tête n'en rend qu'un.
     func findDirectsWith(userId: String) async throws -> [APIConversation] {
         try await findDirectWith(userId: userId).map { [$0] } ?? []

@@ -81,6 +81,9 @@ export function parseServedProfileDecor(input: unknown): ServedProfileDecor {
  */
 export type PersonProfileDecor = { readonly avatarRing: ServedProfileDecorItem };
 
+/** La forme sur le fil d'un {@link PersonProfileDecor}, pour les contrats qui DÉCLARENT la personne servie (#23237). */
+export const PersonProfileDecorSchema = z.object({ avatarRing: ServedProfileDecorItemSchema });
+
 export function parsePersonProfileDecor(input: unknown): PersonProfileDecor | undefined {
   if (typeof input !== 'object' || input === null) return undefined;
   const avatarRing = itemOrNull((input as Readonly<Record<string, unknown>>)['avatarRing']);

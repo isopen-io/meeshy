@@ -18,6 +18,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     /// #17442 — le bouton « Arrêter » de l'alarme d'un Bring s'exécute dans l'app, parfois lancée en arrière-plan pour
     /// lui : le branchement se pose à la construction du délégué, avant tout lancement.
     private let bringAlarmStopBinding: Void = BringAlarmStopRouter.handler = { BringCenter.shared.stop(bringId: $0) }
+    /// #23276 : la capacité `identity-ref` s'annonce (ou non) à la naissance du délégué, avant toute requête de l'app.
+    private let identityRefAnnouncement: Void = IdentityRefAnnouncement.apply()
 
     /// Un réveil en arrière-plan (push silencieux, app tuée) ne passe jamais par
     /// `checkExistingSession` : `APIClient` n'a pas de jeton alors que le

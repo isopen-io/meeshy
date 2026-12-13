@@ -26,6 +26,20 @@
  * 240, 30 images par seconde, une boucle de six secondes au plus, une entrée
  * de deux secondes au plus devant la boucle d'une fusion.
  *
+ * ## Deux profils : celui du créateur, et celui de la PUBLICATION (#23143)
+ *
+ * Un sticker publié voyage dans un pack, en `.lottie` sur une toile de 512
+ * (décision #23141, § 3). Le profil de publication
+ * (`PUBLICATION_STICKER_FILM_BOUNDS`) est le même pour Meeshy et pour un tiers :
+ * un pack Meeshy n'a aucun pouvoir qu'un tiers n'a pas. Ses bornes sont
+ * celles que tiennent les films de Meeshy, mesurés le 2026-12-10 une fois
+ * remis à l'échelle 512 par la transformation de leur calque : des boucles de
+ * huit secondes (les Instants de Mee), 4 666 images clés, 1 Mo déplié. Sa
+ * boucle s'ouvre au repère `loop`, le nom que lisent les lecteurs Lottie ;
+ * quatre duos portent encore « boucle », et leur conversion le renomme
+ * (#23203). Le profil du créateur, toile 240 et repère « boucle », reste
+ * celui du dépôt tant que l'outil de dépôt n'écrit pas la toile 512.
+ *
  * ## Ce que cette loi ne juge pas
  *
  * - **Le cadre DESSINÉ.** Qu'aucune pièce ne sorte du cadre pendant le
@@ -53,7 +67,21 @@ export type StickerFilmBounds = {
   readonly maxMagnitude: number;
   readonly maxPackedBytes: number;
   readonly maxJsonBytes: number;
+  /** Le nom du seul repère admis, celui qui sépare l'entrée d'une fusion de sa boucle. */
+  readonly loopMarker: string;
+  /**
+   * Un groupe peut-il porter un NOM (`nm`) ? Le catalogue nomme les groupes
+   * qu'un client réécrit (`t:<i>` pour le tracé d'un champ d'Instant, #22816) ;
+   * un créateur n'a aucun nom à donner, et son film n'en porte pas.
+   */
+  readonly groupNames?: boolean;
 };
+
+/** Le repère qui sépare l'entrée d'une fusion de sa boucle, au profil du créateur. */
+export const STICKER_FILM_LOOP_MARKER = 'boucle';
+
+/** Le même repère, au profil de publication : le nom que lisent les lecteurs Lottie. */
+export const STICKER_FILM_PUBLICATION_LOOP_MARKER = 'loop';
 
 export const CREATOR_STICKER_FILM_BOUNDS: StickerFilmBounds = {
   minSide: 240,
@@ -69,6 +97,25 @@ export const CREATOR_STICKER_FILM_BOUNDS: StickerFilmBounds = {
   maxMagnitude: 4_096,
   maxPackedBytes: 64 * 1024,
   maxJsonBytes: 512 * 1024,
+  loopMarker: STICKER_FILM_LOOP_MARKER,
+};
+
+/** Le profil d'un film PUBLIÉ dans un pack (#23143) : la toile 512 et 96 Ko, pour Meeshy comme pour un tiers. */
+export const PUBLICATION_STICKER_FILM_BOUNDS: StickerFilmBounds = {
+  minSide: 512,
+  maxSide: 512,
+  rate: 30,
+  maxLoopFrames: 240,
+  maxEntranceFrames: 60,
+  maxLayers: 4,
+  maxItems: 1_500,
+  maxKeyframes: 5_000,
+  maxVertices: 36_000,
+  maxDepth: 12,
+  maxMagnitude: 4_096,
+  maxPackedBytes: 96 * 1024,
+  maxJsonBytes: 1024 * 1024,
+  loopMarker: STICKER_FILM_PUBLICATION_LOOP_MARKER,
 };
 
 /**
@@ -107,9 +154,6 @@ export type StickerFilmRefusal = {
 
 export type StickerFilmWeight = { readonly packedBytes: number; readonly jsonBytes: number };
 
-/** Le repère qui sépare l'entrée d'une fusion de sa boucle. */
-export const STICKER_FILM_LOOP_MARKER = 'boucle';
-
 const MAX_REFUSALS = 24;
 const MAX_NAME = 80;
 const MAX_VECTOR = 256;
@@ -118,7 +162,20 @@ const MAX_COLOUR_STOPS = 32;
 /** La version d'un Lottie : des chiffres séparés par des points, ce que tout lecteur exige avant de lire le reste. */
 const LOTTIE_VERSION = /^\d+\.\d+(?:\.\d+)?$/;
 const SHADOW_EFFECT = 25;
-const SHADOW_CONTROLS: readonly number[] = [2, 0, 0, 0, 0, 7];
+/**
+ * Les six réglages de l'ombre de la découpe, à leur rang : leur type, et leur
+ * nom d'After Effects. lottie-ios et lottie-android cherchent chaque réglage
+ * par ce NOM, et sans lui ne dessinent pas l'ombre ; lottie-web le lit par son
+ * RANG (#23238).
+ */
+const SHADOW_CONTROLS: readonly { readonly ty: number; readonly nm: string }[] = [
+  { ty: 2, nm: 'Shadow Color' },
+  { ty: 0, nm: 'Opacity' },
+  { ty: 0, nm: 'Direction' },
+  { ty: 0, nm: 'Distance' },
+  { ty: 0, nm: 'Softness' },
+  { ty: 7, nm: 'Shadow Only' },
+];
 const TOP_KEYS: readonly string[] = ['v', 'fr', 'ip', 'op', 'w', 'h', 'nm', 'ddd', 'assets', 'layers', 'markers'];
 
 type Rec = Readonly<Record<string, unknown>>;
@@ -382,9 +439,11 @@ const group = (value: Rec, path: string, depth: number, bounds: StickerFilmBound
   if (depth > bounds.maxDepth) return refused('too-complex', path, { found: depth, limit: bounds.maxDepth });
   const children = own(value, 'it');
   if (!Array.isArray(children)) return refused('malformed', at(path, 'it'));
+  const name = own(value, 'nm');
   return all([
     ONE_ITEM,
-    strangers(value, ['ty', 'it'], path),
+    strangers(value, bounds.groupNames === true ? ['ty', 'it', 'nm'] : ['ty', 'it'], path),
+    bounds.groupNames === true && name !== undefined && !isName(name) ? refused('malformed', at(path, 'nm')) : NOTHING,
     ...children.map((child, index) => piece(child, `${at(path, 'it')}[${index}]`, depth + 1, bounds)),
   ]);
 };
@@ -394,7 +453,7 @@ const shadow = (value: unknown, path: string, bounds: StickerFilmBounds): Tally 
   if (!isRecord(value) || own(value, 'ty') !== SHADOW_EFFECT) return refused('unknown-effect', path);
   const controls = own(value, 'ef');
   if (!Array.isArray(controls) || controls.length !== SHADOW_CONTROLS.length) return refused('unknown-effect', path);
-  if (!controls.every((control, index) => isRecord(control) && own(control, 'ty') === SHADOW_CONTROLS[index])) return refused('unknown-effect', path);
+  if (!controls.every((control, index) => isRecord(control) && own(control, 'ty') === SHADOW_CONTROLS[index]?.ty)) return refused('unknown-effect', path);
   return all([
     ruled(value, path, SHADOW, bounds, ['ef']),
     ...controls.map((control, index) => ruled(control, `${at(path, 'ef')}[${index}]`, SHADOW_CONTROL, bounds)),
@@ -457,8 +516,8 @@ const header = (film: Rec, bounds: StickerFilmBounds): Tally => {
 
 type LoopStart = { readonly from: number; readonly refusals: Tally };
 
-/** Où commence la boucle : à zéro, ou à l'instant du seul repère admis, « boucle ». */
-const loopStart = (value: unknown, frames: number): LoopStart => {
+/** Où commence la boucle : à zéro, ou à l'instant du seul repère admis, celui du profil. */
+const loopStart = (value: unknown, frames: number, name: string): LoopStart => {
   const none = (refusals: Tally): LoopStart => ({ from: 0, refusals });
   if (value === undefined) return none(NOTHING);
   if (!Array.isArray(value)) return none(refused('marker', 'markers'));
@@ -466,7 +525,7 @@ const loopStart = (value: unknown, frames: number): LoopStart => {
   const marker: unknown = value[0];
   if (value.length > 1 || !isRecord(marker)) return none(refused('marker', 'markers', { found: value.length }));
   const [cm, tm, dr] = [own(marker, 'cm'), own(marker, 'tm'), own(marker, 'dr')];
-  if (cm !== STICKER_FILM_LOOP_MARKER) return none(refused('marker', 'markers[0].cm', seen(cm)));
+  if (cm !== name) return none(refused('marker', 'markers[0].cm', seen(cm)));
   if (typeof tm !== 'number' || !Number.isInteger(tm) || !(tm > 0 && tm < frames)) return none(refused('marker', 'markers[0].tm', seen(tm)));
   if (typeof dr !== 'number' || !(dr >= 0 && dr <= frames)) return none(refused('marker', 'markers[0].dr', seen(dr)));
   return { from: tm, refusals: strangers(marker, ['cm', 'tm', 'dr'], 'markers[0]') };
@@ -480,7 +539,7 @@ const framesOf = (film: Rec): number | null => {
 const timing = (film: Rec, bounds: StickerFilmBounds): Tally => {
   const frames = framesOf(film);
   if (frames === null) return refused('malformed', 'op');
-  const start = loopStart(own(film, 'markers'), frames);
+  const start = loopStart(own(film, 'markers'), frames, bounds.loopMarker);
   const loop = frames - start.from;
   return all([
     start.refusals,
@@ -538,31 +597,43 @@ export type StickerFilmTiming = { readonly frames: number; readonly loopFrom: nu
 
 /**
  * La durée d'un film et l'image où sa boucle commence, lues comme la loi les
- * lit : `null` quand la durée ou le repère ne se lisent pas. Ne dit rien du
- * droit du film à être déposé, qui reste l'affaire de `judgeStickerFilm`.
+ * lit au profil donné : `null` quand la durée ou le repère ne se lisent pas. Ne
+ * dit rien du droit du film à être déposé, qui reste l'affaire de `judgeStickerFilm`.
  */
-export function stickerFilmTiming(film: unknown): StickerFilmTiming | null {
+export function stickerFilmTiming(film: unknown, bounds: StickerFilmBounds = CREATOR_STICKER_FILM_BOUNDS): StickerFilmTiming | null {
   if (!isRecord(film)) return null;
   const frames = framesOf(film);
   if (frames === null) return null;
-  const start = loopStart(own(film, 'markers'), frames);
+  const start = loopStart(own(film, 'markers'), frames, bounds.loopMarker);
   return start.refusals.refusals.length > 0 ? null : { frames, loopFrom: start.from };
 }
 
 const isNumberList = (list: readonly unknown[]): boolean => list.length === 0 || typeof list[0] === 'number';
 
+/** Chaque réglage de l'ombre prend le nom de son rang, à la place qu'avait le sien : lottie-android lit le nom avant la valeur. */
+const canonicalShadow = (effect: Rec): Rec => {
+  const controls = own(effect, 'ef');
+  if (!Array.isArray(controls)) return effect;
+  return { ...effect, ef: controls.map((control, index) => (isRecord(control) ? { ...control, nm: SHADOW_CONTROLS[index]?.nm ?? '' } : control)) };
+};
+
 const unnamed = (value: unknown): unknown => {
   if (Array.isArray(value)) return isNumberList(value) ? value : value.map(unnamed);
   if (!isRecord(value)) return value;
-  return Object.fromEntries(Object.keys(value).map((key) => [key, key === 'nm' ? '' : unnamed(own(value, key))]));
+  const kept = Object.fromEntries(Object.keys(value).map((key) => [key, key === 'nm' ? '' : unnamed(own(value, key))]));
+  return own(value, 'ty') === SHADOW_EFFECT ? canonicalShadow(kept) : kept;
 };
 
 /**
- * La forme GARDÉE d'un film admis : chaque nom (`nm`) est vidé, et le film
- * prend le nom de son sticker. Un nom ne sert à aucun lecteur, et c'est le seul
- * texte libre que le vocabulaire admette : un film gardé ne porte donc aucun
- * texte que personne n'a relu. Ne s'applique qu'à un film que
- * `judgeStickerFilm` admet ; les nombres et les tracés ne sont pas recopiés.
+ * La forme GARDÉE d'un film admis : le film prend le nom de son sticker,
+ * chaque réglage de l'ombre de la découpe le nom canonique de son rang, et
+ * tout autre nom (`nm`) est vidé. Un nom de calque, de forme ou d'effet ne sert
+ * à aucun lecteur ; celui d'un réglage de l'ombre, si : lottie-ios et
+ * lottie-android le cherchent, et sans lui perdent l'ombre que lottie-web
+ * dessine par le rang (#23238). Les noms sont le seul texte libre que le
+ * vocabulaire admette : un film gardé ne porte donc que ceux que l'appelant
+ * et la loi écrivent, aucun que personne n'a relu. Ne s'applique qu'à un film
+ * que `judgeStickerFilm` admet ; les nombres et les tracés ne sont pas recopiés.
  */
 export function unnamedStickerFilm(film: unknown, name: string): unknown {
   const kept = unnamed(film);

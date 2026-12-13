@@ -5,12 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -32,6 +36,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -49,6 +54,9 @@ private val HERO_HEIGHT = 200.dp
 private const val HERO_ZOOM = 15
 private const val CLOCK_TICK_MS = 30_000L
 
+/** Le déplacement servi, posé sur la carte : son glyphe (muet) et son mot (« À pied », « En voiture depuis 3 min »). */
+internal data class ProfileWhereMotionLabel(val icon: ImageVector, val text: String)
+
 /**
  * LE BLOC HÉROS DE CARTE d'une fiche (#20242, iso `ProfileWhereHero.swift`) : la carte pleine largeur centrée sur la
  * DERNIÈRE position connue, le lieu (ou le nom) et l'heure de cette position posés sur un voile en bas ; un toucher ouvre
@@ -61,6 +69,8 @@ internal fun ProfileWhereHero(
     atMillis: Long?,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    motion: ProfileWhereMotionLabel? = null,
+    height: Dp = HERO_HEIGHT,
 ) {
     val now by rememberHeroClock()
     val stamp = atMillis?.let { ProfileWhereStamp.of(it, now) }
@@ -70,12 +80,12 @@ internal fun ProfileWhereHero(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(HERO_HEIGHT)
+            .height(height)
             .clip(shape)
             .clickable(onClick = onTap)
             .testTag(PROFILE_WHERE_HERO_TAG)
             .clearAndSetSemantics {
-                contentDescription = "$title, $caption"
+                contentDescription = listOfNotNull(title, motion?.text, caption).joinToString(", ")
                 role = Role.Button
                 onClick(label = openLabel) {
                     onTap()
@@ -107,6 +117,7 @@ internal fun ProfileWhereHero(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            motion?.let { WhereMotionLine(it) }
             Text(
                 text = caption,
                 style = MaterialTheme.typography.bodySmall,
@@ -115,6 +126,21 @@ internal fun ProfileWhereHero(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun WhereMotionLine(motion: ProfileWhereMotionLabel) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+        Icon(imageVector = motion.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(
+            text = motion.text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

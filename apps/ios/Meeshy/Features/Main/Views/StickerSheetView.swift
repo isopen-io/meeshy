@@ -2,15 +2,34 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
+/// **Ce que la fiche offre de GARDER** (#23113) : une seule rangée, et aucune quand le message retient son
+/// contenu (`ReceivedSticker.keeps`). Ce qu'on possède déjà se met en favori ; seul ce qu'on n'a pas se
+/// dépose dans « Mes stickers » (#10688).
+nonisolated enum StickerSheetKeepRow: Equatable {
+    case favorite(StickerUsageEntry)
+    case library
+
+    static func offered(favorite: StickerUsageEntry?, hasPicture: Bool, keeps: Bool) -> StickerSheetKeepRow? {
+        guard keeps else { return nil }
+        if let favorite { return .favorite(favorite) }
+        return hasPicture ? .library : nil
+    }
+}
+
 /// **La fiche d'un sticker reçu** (#10630) — ce que le toucher ouvre, à la place
 /// d'un plein écran d'image : l'aperçu, et « Ajouter à mes stickers » quand il
 /// n'y est pas (sinon « Dans mes stickers »). Jamais « Enregistrer l'image » :
 /// un sticker n'est pas une photo.
+///
+/// La fiche ne garde rien de plus que le menu du message (#23113) : `keeps` est le portillon de sortie que
+/// l'hôte pose, et l'aperçu se rend dans la couche sécurisée quand la bulle d'origine y est.
 struct StickerSheetView: View {
     let sticker: BubbleContent.Sticker
     let savable: StoryStickerLibrary.Savable?
     let isMine: Bool
     var senderName: String? = nil
+    let keeps: Bool
+    let isCaptureShielded: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var inLibrary = false
@@ -29,6 +48,7 @@ struct StickerSheetView: View {
     var body: some View {
         VStack(spacing: 20) {
             MessageStickerArtwork(sticker: sticker, side: Self.previewSide)
+                .captureShield(isCaptureShielded)
                 .padding(.top, 28)
                 .accessibilityLabel(BubbleSticker.accessibilityLabel(for: sticker))
 
@@ -39,10 +59,13 @@ struct StickerSheetView: View {
                     .accessibilityIdentifier("message.sticker.sender")
             }
 
-            if let favoriteEntry {
-                favoriteRow(favoriteEntry)
-            } else if savable != nil {
+            switch StickerSheetKeepRow.offered(favorite: favoriteEntry, hasPicture: savable != nil, keeps: keeps) {
+            case .favorite(let entry)?:
+                favoriteRow(entry)
+            case .library?:
                 libraryRow
+            case nil:
+                EmptyView()
             }
             if let vitrine = StickerSheetLinks.vitrine(templateId: sticker.templateId) {
                 viewPackRow(vitrine)
@@ -114,6 +137,7 @@ struct StickerSheetView: View {
 
     private func favoriteRow(_ entry: StickerUsageEntry) -> some View {
         Button {
+            guard keeps else { return }
             HapticFeedback.light()
             StickerUsageStore.shared.toggleFavorite(entry)
             isFavorite = StickerUsageStore.shared.isFavorite(entry)
@@ -139,7 +163,7 @@ struct StickerSheetView: View {
     }
 
     private func add() {
-        guard let savable, !isAdding else { return }
+        guard keeps, let savable, !isAdding else { return }
         isAdding = true
         HapticFeedback.light()
         Task {
@@ -158,10 +182,27 @@ private struct StickerSheetDetents: ViewModifier {
     }
 }
 
+private struct StickerSheetOpensKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Faux là où la fiche d'un sticker ne s'ouvre pas : sous un voile, dans l'aperçu d'appui long (#23113).
+    /// Un hôte le FERME et ne le rouvre jamais (`transformEnvironment`, jamais une valeur posée à vrai).
+    var stickerSheetOpens: Bool {
+        get { self[StickerSheetOpensKey.self] }
+        set { self[StickerSheetOpensKey.self] = newValue }
+    }
+}
+
 /// **Le toucher d'un sticker ouvre sa fiche** — posé sur le dessin, jamais sur la
 /// rangée. Le toucher est RETARDÉ de la fenêtre du double toucher et ANNULÉ par un
 /// second : le double toucher reste au menu du message (conteneur de la cellule).
 /// Le geste est SIMULTANÉ — il ne vole rien à l'appui long ni au double toucher.
+///
+/// **Une seule réponse à « la fiche s'ouvre-t-elle d'ici ? »** (#23113) : `opens`, lue par le toucher COMME par
+/// l'action d'accessibilité. Elle est fausse sous un voile et dans l'aperçu d'appui long, et quand elle le
+/// devient la fiche ouverte se referme : un flou qui revient n'en laisse pas l'aperçu derrière lui.
 struct StickerSheetOnTap: ViewModifier {
     let sticker: BubbleContent.Sticker
     let isMine: Bool
@@ -170,6 +211,11 @@ struct StickerSheetOnTap: ViewModifier {
 
     @State private var isPresented = false
     @State private var pendingOpen: Task<Void, Never>?
+    @Environment(\.contentExitGate) private var exitGate
+    @Environment(\.isCaptureShielded) private var isCaptureShielded
+    @Environment(\.stickerSheetOpens) private var hostOpens
+
+    private var opens: Bool { isEnabled && hostOpens }
 
     private var savable: StoryStickerLibrary.Savable? {
         // L'image d'une fusion est celle d'une MOITIÉ : ce n'est pas le sticker qu'on regarde.
@@ -180,13 +226,23 @@ struct StickerSheetOnTap: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task { await ReceivedStickerLedger.shared.refresh() }
-            .simultaneousGesture(TapGesture().onEnded { tapped() }, including: isEnabled ? .all : .subviews)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if isEnabled { isPresented = true } }
+            .simultaneousGesture(TapGesture().onEnded { tapped() }, including: opens ? .all : .subviews)
+            .accessibilityAddTraits(opens ? .isButton : [])
+            .accessibilityAction { if opens { isPresented = true } }
             .sheet(isPresented: $isPresented) {
-                StickerSheetView(sticker: sticker, savable: savable, isMine: isMine, senderName: senderName)
+                StickerSheetView(sticker: sticker, savable: savable, isMine: isMine, senderName: senderName,
+                                 keeps: exitGate.mayLeave(), isCaptureShielded: isCaptureShielded)
+            }
+            .adaptiveOnChange(of: opens) { _, stillOpens in
+                if !stillOpens { close() }
             }
             .onDisappear { pendingOpen?.cancel(); pendingOpen = nil }
+    }
+
+    private func close() {
+        pendingOpen?.cancel()
+        pendingOpen = nil
+        isPresented = false
     }
 
     private func tapped() {

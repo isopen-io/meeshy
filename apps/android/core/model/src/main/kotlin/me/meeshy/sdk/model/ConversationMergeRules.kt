@@ -1,6 +1,8 @@
 package me.meeshy.sdk.model
 
 import me.meeshy.sdk.model.conversationlist.ConversationLivePatch
+import me.meeshy.sdk.model.identity.KnownPerson
+import me.meeshy.sdk.model.identity.repainted
 
 /**
  * LA règle de fusion d'une trame temps réel dans une ligne de conversation. Miroir de
@@ -27,6 +29,14 @@ object ConversationMergeRules {
      */
     fun userUpdated(conversation: ApiConversation, event: UserUpdatedEvent): ApiConversation? =
         event.repainted(conversation)
+
+    /**
+     * `user:identity-updated` (#23312) : l'identité SERVIE d'une personne — pseudo, nom, avatar, contour — remplace
+     * celle que la ligne garde. La charge de l'événement ne porte qu'une version ; ce qui arrive ici est ce que
+     * `GET /users/identities` a servi, donc complet, donc un contour absent est un contour RETIRÉ.
+     */
+    fun identityUpdated(conversation: ApiConversation, person: KnownPerson): ApiConversation? =
+        person.repainted(conversation)
 
     /** `user:preferences-updated` : un événement plus ancien que l'état local est ignoré (`null`). */
     fun preferences(

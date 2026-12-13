@@ -140,7 +140,8 @@ struct AudioWaveformChipsTests {
         #expect(!control.contains(".overlay { percentBadge }"), "le pourcentage n'est plus posé sur le disque")
         #expect(control.contains("topInset: CGFloat(recipe.percentTouchTopInset)"), "la cible remonte jusqu'au cadre du bouton, sans y entrer")
         #expect(control.contains(".frame(width: CGFloat(recipe.discDiameter))"), "la cible large ne change pas la colonne du disque")
-        #expect(control.contains(".alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }"),
+        #expect(control.contains("let discCenter = CGFloat(recipe.discDiameter) / 2"))
+        #expect(control.contains(".alignmentGuide(VerticalAlignment.center) { $0[.top] + discCenter }"),
                 "le disque reste au centre de l'onde, ce qui est dessous ne le remonte pas")
         #expect(control.contains("sizeLabel(below: percentIsShown)"), "dans un transfert : le pourcentage, puis la taille")
         #expect(control.contains("progress: playbackFraction, label: nil"), "l'anneau de lecture est décoratif : le bouton parle")

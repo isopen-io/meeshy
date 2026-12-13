@@ -1,5 +1,7 @@
 package me.meeshy.sdk.conversation
 
+import me.meeshy.sdk.identity.ConversationIdentities
+import me.meeshy.sdk.net.api.IdentityRefConversationListApi
 import androidx.room.withTransaction
 import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
@@ -94,6 +96,8 @@ internal class ConversationCacheSource(
     private val pendingGestures: PendingConversationGestures = PendingConversationGestures.None,
     /** #21923 — every decoded list, handed to the thread-opening memory (on [decodeOn], never the screen's thread). */
     private val decoded: (List<ApiConversation>) -> Unit = {},
+    /** #23241 / #23275 — le cache de personnes : il apprend chaque page, et complète les personnes réduites avant écriture. */
+    private val identities: ConversationIdentities = ConversationIdentities.None,
 ) : SwrCacheSource<List<ApiConversation>> {
 
     /**
@@ -140,7 +144,26 @@ internal class ConversationCacheSource(
         val notModified: Boolean = false,
         val capturedEtag: String? = null,
         val presence: List<ServedPresencePage> = emptyList(),
-    )
+    ) {
+        fun with(rows: List<ApiConversation>) = SweepOutcome(rows, isComplete, notModified, capturedEtag, presence)
+    }
+
+    /**
+     * #23275 / #23296 — la page lue AVEC `identity-ref` quand l'annonce est permise, ses personnes réduites complétées
+     * depuis le cache de personnes. Quand l'une ne se complète pas (route d'identités en échec, budget épuisé ou
+     * indisponible), la MÊME lecture est rejouée sans l'annonce, donc servie entière : rien de réduit n'atteint Room.
+     */
+    private suspend fun identifiedSweep(updatedSince: String?, ifNoneMatch: String?): SweepOutcome {
+        val tagged = identities.listApi
+        val served = sweepPages(updatedSince, ifNoneMatch, tagged)
+        if (served.notModified) return served
+        identities.hydrate(served.conversations)?.let { return served.with(it) }
+        if (tagged == null) throw ConversationSyncException("Unresolved identities in a whole conversation page")
+        val whole = sweepPages(updatedSince, ifNoneMatch = null, tagged = null)
+        val completed = identities.hydrate(whole.conversations)
+            ?: throw ConversationSyncException("Unresolved identities in a whole conversation page")
+        return whole.with(completed)
+    }
 
     /** One page as it came back, with what it said of presence ([heardPage]). */
     private class Fetched(val result: PagedResult<List<ApiConversation>>, val presence: ServedPresencePage)
@@ -201,10 +224,19 @@ internal class ConversationCacheSource(
      * silently read as either "unchanged" (could hide data loss) or "empty
      * success" (no body was ever decoded).
      */
-    private suspend fun sweepPages(updatedSince: String?, ifNoneMatch: String?): SweepOutcome {
+    private suspend fun sweepPages(
+        updatedSince: String?,
+        ifNoneMatch: String?,
+        tagged: IdentityRefConversationListApi? = null,
+    ): SweepOutcome {
         val requested = presenceSink.receipt()
         val first = when (
-            val result = conversationApi.listConditionalResult(
+            val result = tagged?.listConditionalResult(
+                offset = 0,
+                limit = PageFetchPlan.PAGE_SIZE,
+                updatedSince = updatedSince,
+                ifNoneMatch = ifNoneMatch,
+            ) ?: conversationApi.listConditionalResult(
                 offset = 0,
                 limit = PageFetchPlan.PAGE_SIZE,
                 updatedSince = updatedSince,
@@ -228,7 +260,7 @@ internal class ConversationCacheSource(
         if (!pagination.hasMore) {
             return SweepOutcome(first.data, isComplete = true, capturedEtag = first.etag, presence = listOf(firstPresence))
         }
-        val rest = loadRemainingPages(first.data, pagination.total, updatedSince)
+        val rest = loadRemainingPages(first.data, pagination.total, updatedSince, tagged)
         return SweepOutcome(first.data + rest.rows, rest.isComplete, presence = listOf(firstPresence) + rest.presence)
     }
 
@@ -238,11 +270,12 @@ internal class ConversationCacheSource(
         val presence: List<ServedPresencePage> = emptyList(),
     )
 
-    private suspend fun fetchPage(offset: Int, updatedSince: String?): Fetched {
+    private suspend fun fetchPage(offset: Int, updatedSince: String?, tagged: IdentityRefConversationListApi?): Fetched {
         val requested = presenceSink.receipt()
         return when (
             val result = pagedApiCall {
-                conversationApi.list(offset = offset, limit = PageFetchPlan.PAGE_SIZE, updatedSince = updatedSince)
+                tagged?.list(offset = offset, limit = PageFetchPlan.PAGE_SIZE, updatedSince = updatedSince)
+                    ?: conversationApi.list(offset = offset, limit = PageFetchPlan.PAGE_SIZE, updatedSince = updatedSince)
             }
         ) {
             is NetworkResult.Success -> Fetched(result.data, heardPage(result.data.data, requested))
@@ -259,11 +292,12 @@ internal class ConversationCacheSource(
         firstPage: List<ApiConversation>,
         total: Int?,
         updatedSince: String?,
+        tagged: IdentityRefConversationListApi?,
     ): RemainingPages {
         val planned = PageFetchPlan.remainingPageIndices(total, firstPage.size)
         if (planned.isNotEmpty()) {
             val parallel = try {
-                loadInParallel(firstPage.size, planned, updatedSince)
+                loadInParallel(firstPage.size, planned, updatedSince, tagged)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -271,13 +305,18 @@ internal class ConversationCacheSource(
             }
             if (parallel != null) return parallel
         }
-        return loadSequentially(firstPage, updatedSince)
+        return loadSequentially(firstPage, updatedSince, tagged = tagged)
     }
 
-    private suspend fun loadInParallel(firstCount: Int, planned: List<Int>, updatedSince: String?): RemainingPages {
+    private suspend fun loadInParallel(
+        firstCount: Int,
+        planned: List<Int>,
+        updatedSince: String?,
+        tagged: IdentityRefConversationListApi?,
+    ): RemainingPages {
         val stride = PageFetchPlan.stride(firstCount)
         val fetch: suspend (Int) -> Fetched =
-            { index -> fetchPage(PageFetchPlan.offsetOf(index, stride), updatedSince) }
+            { index -> fetchPage(PageFetchPlan.offsetOf(index, stride), updatedSince, tagged) }
         val pages = fetchPagesInParallel(planned, fetch = fetch).toMutableMap()
         for (lost in PageFetchPlan.droppedPages(planned, pages.keys)) {
             pages[lost] = fetchPageWithRetry { fetch(lost) }.getOrNull() ?: break
@@ -288,7 +327,7 @@ internal class ConversationCacheSource(
         if (pages.keys.size < planned.size) return RemainingPages(rows, isComplete = false, presence)
         val last = pages.getValue(planned.last()).result.pagination ?: return RemainingPages(rows, isComplete = false, presence)
         if (!last.hasMore) return RemainingPages(rows, isComplete = true, presence)
-        val more = loadSequentially(emptyList(), updatedSince, startOffset = firstCount + rows.size)
+        val more = loadSequentially(emptyList(), updatedSince, startOffset = firstCount + rows.size, tagged = tagged)
         return RemainingPages(rows + more.rows, more.isComplete, presence + more.presence)
     }
 
@@ -296,13 +335,14 @@ internal class ConversationCacheSource(
         firstPage: List<ApiConversation>,
         updatedSince: String?,
         startOffset: Int = firstPage.size,
+        tagged: IdentityRefConversationListApi? = null,
     ): RemainingPages {
         val seen = firstPage.mapTo(HashSet()) { it.id }
         val rows = mutableListOf<ApiConversation>()
         val presence = mutableListOf<ServedPresencePage>()
         var tail = PageFetchPlan.Tail(offset = startOffset, hasMore = true)
         while (tail.canContinue) {
-            val fetched = fetchPage(tail.offset, updatedSince)
+            val fetched = fetchPage(tail.offset, updatedSince, tagged)
             val page = fetched.result
             presence += fetched.presence
             val pagination = page.pagination ?: return RemainingPages(rows, isComplete = false, presence)
@@ -404,7 +444,7 @@ internal class ConversationCacheSource(
 
         if (useDelta && revalidateViaSync(account, ticket, watermark!!, now, currentEtag, currentEtagScope, flight)) return
 
-        val outcome = sweepPages(updatedSince, ifNoneMatch)
+        val outcome = identifiedSweep(updatedSince, ifNoneMatch)
 
         // The account left during the sweep: its pages must not land in the next account's cache.
         if (!ownership.owns(account)) return

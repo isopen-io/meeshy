@@ -199,15 +199,16 @@ struct PublicationViewersSheet: View {
             openedViewer = viewer
         } label: {
             HStack(spacing: MeeshySpacing.md) {
-                LivePresence { MeeshyAvatar(
+                MeeshyKnownIdentity(viewer.id) { ring in LivePresence { MeeshyAvatar(
                     name: viewer.displayName,
                     context: .storyViewerRow,
                     avatarURL: viewer.avatarUrl,
                     moodEmoji: moodEmoji(viewer.id),
                     presenceState: PresenceManager.shared.resolvedState(userId: viewer.id, isOnline: nil),
+                    ring: ring,
                     onViewProfile: { onOpenProfile(viewer) },
                     onMoodTap: moodTapHandler(viewer.id)
-                ) }
+                ) } }
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                     HStack {

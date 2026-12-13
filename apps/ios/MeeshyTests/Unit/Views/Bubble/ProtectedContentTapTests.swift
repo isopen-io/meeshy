@@ -552,6 +552,7 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
         ("Main/Components/MediaHub/ConversationMediaHubView.swift", "Hub de médias"),
         ("Main/Views/ConversationView+ViewOnceExit.swift", "Plein écran d'un lieu"),
         ("Main/Components/MessageOverlayMenu.swift", "Aperçu d'appui long"),
+        ("Main/Views/StickerSheetView.swift", "Fiche d'un sticker"),
     ]
 
     private static let decisionFile = URL(fileURLWithPath: #filePath)

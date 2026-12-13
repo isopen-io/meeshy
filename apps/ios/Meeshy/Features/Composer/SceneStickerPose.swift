@@ -58,6 +58,7 @@ enum SceneStickerPose {
     static let meeProvider = "mee"
     static let packProvider = "pack"
     static let catalogueProvider = "catalogue"
+    static let vivantProvider = "vivant"
 
     /// Pose `choice` et rend l'id de l'objet posé. `nil` pour un sticker de
     /// pack, dont les octets se chargent d'abord (`posePackSticker`).
@@ -85,17 +86,40 @@ enum SceneStickerPose {
             return viewModel.addLocation(place: lieu, styleId: gabarit.id).id
         case .mee(let mee):
             return poseMee(mee, on: viewModel)
-        case .instant(let instant, let slots):
+        case .instant(let instant, let slots, _):
             guard let image = instant.stillImage(slots: slots) else {
                 return viewModel.addSticker(emoji: instant.emoji, scale: StorySticker.posedScale)?.id
             }
             return viewModel.addSticker(image: image, provider: meeProvider,
                                         scale: StorySticker.posedScale)?.id
+        case .vivant(let vivant, let slots):
+            guard let image = vivant.stillImage(slots: slots) else {
+                return viewModel.addSticker(emoji: vivant.emoji, scale: StorySticker.posedScale)?.id
+            }
+            return viewModel.addSticker(image: image, provider: vivantProvider, scale: StorySticker.posedScale)?.id
         case .packItem:
             return nil
         case .catalogue(let pick):
             return viewModel.addSticker(image: pick.image, provider: catalogueProvider,
                                         scale: StorySticker.posedScale)?.id
+        case .reference(let pick):
+            // La référence est l'ADRESSE du sticker : la scène la rend d'abord, sans octets à attendre. L'échelle
+            // vient de la feuille, qui connaît l'item (un gabarit ou un item à zones garde l'échelle de référence).
+            return viewModel.addSticker(reference: pick.reference, scale: pick.sceneScale)?.id
+        }
+    }
+
+    /// Ce qui attend ses octets avant de se poser : un sticker de pack (cache des images). `nil` pour tout le
+    /// reste, posé sur-le-champ — un GIF de KLIPY compris, posé par sa référence (#23146).
+    static func deferredPose(of choice: StickerSheetChoice) -> ((StoryComposerViewModel) async -> String?)? {
+        switch choice {
+        case .packItem(_, let item):
+            return { viewModel in
+                guard let loaded = await StickerPackItemImages.load(item) else { return nil }
+                return SceneStickerPose.posePackSticker(loaded, on: viewModel)
+            }
+        default:
+            return nil
         }
     }
 

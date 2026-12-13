@@ -367,7 +367,7 @@ export function withVisualCaption(draft: StudioDraft, door: 'visual' | 'overlay'
   return withCurrentPageChange(draft, (page) => pageWithVisualCaption(page, door, caption));
 }
 
-export function withVisualPose(draft: StudioDraft, door: 'visual' | 'overlay', pose: StudioPose): StudioDraft {
+export function withVisualPose(draft: StudioDraft, door: 'overlay', pose: StudioPose): StudioDraft {
   return withCurrentPageChange(draft, (page) => pageWithVisualPose(page, door, pose));
 }
 

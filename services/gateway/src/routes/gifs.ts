@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 
 import { isRegisteredUser, type UnifiedAuthRequest } from '../middleware/auth';
+import { clientIntegrationsFor } from './integrations';
 import { GifProviderError, klipyGifProvider, type GifPage, type GifProvider, type GifQuery } from '../services/gifs/klipyGifs';
 import { logWarn } from '../utils/logger';
 import { sendBadRequest, sendError, sendForbidden, sendSuccess } from '../utils/response.js';
@@ -10,8 +11,10 @@ import { sendBadRequest, sendError, sendForbidden, sendSuccess } from '../utils/
 /**
  * **LA RECHERCHE DE GIF** (#22996) — `GET /gifs/trending` et
  * `GET /gifs/search?q=`, relayées vers KLIPY. Réservées aux comptes inscrits.
- * Sans `KLIPY_API_KEY`, la route répond 503 `GIFS_UNAVAILABLE` : le client
- * dessine un état, jamais une erreur brute.
+ * Le web étant son seul client, le relais lit la clé KLIPY de la plateforme
+ * web dans `CLIENT_INTEGRATIONS` (`KLIPY_WEB_API_KEY`) : il n'existe aucune clé
+ * sans plateforme. Sans elle, la route répond 503 `GIFS_UNAVAILABLE` : le
+ * client dessine un état, jamais une erreur brute. Relais déprécié (#23011).
  */
 
 export const GIF_ERROR_CODES = {
@@ -68,13 +71,13 @@ const rateLimit = {
 };
 
 export type GifsRoutesOptions = {
-  /** `null` : aucun fournisseur configuré. Défaut : KLIPY si `KLIPY_API_KEY` est posée. */
+  /** `null` : aucun fournisseur configuré. Défaut : KLIPY si la clé web est posée. */
   readonly provider?: GifProvider | null;
 };
 
-const providerFromEnv = (): GifProvider | null => {
-  const apiKey = process.env['KLIPY_API_KEY']?.trim();
-  return apiKey ? klipyGifProvider({ apiKey }) : null;
+export const gifProviderFromEnv = (env: Readonly<Record<string, string | undefined>> = process.env): GifProvider | null => {
+  const klipy = clientIntegrationsFor('web', env).klipy;
+  return klipy === null ? null : klipyGifProvider({ apiKey: klipy.key });
 };
 
 const isRegistered = (request: FastifyRequest): boolean => {
@@ -83,7 +86,7 @@ const isRegistered = (request: FastifyRequest): boolean => {
 };
 
 export async function gifsRoutes(fastify: FastifyInstance, options: GifsRoutesOptions = {}) {
-  const provider = options.provider === undefined ? providerFromEnv() : options.provider;
+  const provider = options.provider === undefined ? gifProviderFromEnv() : options.provider;
 
   const serve = async (request: FastifyRequest, reply: FastifyReply, load: (provider: GifProvider) => Promise<GifPage>) => {
     if (!isRegistered(request)) return sendForbidden(reply, 'Registered user required', { code: 'REGISTERED_USER_REQUIRED' });

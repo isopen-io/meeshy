@@ -33,9 +33,16 @@ data class CommunityInviteUiState(
     val invitedIds: Set<String> = emptySet(),
     val recentlyInvited: List<UserSearchResult> = emptyList(),
     val invitingId: String? = null,
+    val notice: CommunityInviteNotice? = null,
 ) {
     val showsNoResults: Boolean get() = !isSearching && results.isEmpty() && query.trim().length >= 2
 }
+
+/**
+ * Ce que la feuille dit, sous la recherche, après une invitation refusée (iOS `CommunityInviteNotice`) :
+ * le budget d'ajouts sans accord atteint, ou une panne ordinaire. Il reste jusqu'à la prochaine invitation réussie.
+ */
+enum class CommunityInviteNotice { Throttled, Failed }
 
 sealed interface CommunityInviteEffect {
     data object Invited : CommunityInviteEffect
@@ -88,20 +95,23 @@ class CommunityInviteViewModel @Inject constructor(
         viewModelScope.launch {
             when (val outcome = repository.invite(communityId, user.id)) {
                 is NetworkResult.Success -> {
-                    _state.update { it.copy(invitingId = null, invitedIds = it.invitedIds + user.id, recentlyInvited = it.recentlyInvited + user) }
+                    _state.update {
+                        it.copy(invitingId = null, notice = null, invitedIds = it.invitedIds + user.id, recentlyInvited = it.recentlyInvited + user)
+                    }
                     cache.refreshMembers(communityId)
                     _effects.send(CommunityInviteEffect.Invited)
                 }
                 is NetworkResult.Failure -> {
-                    _state.update { it.copy(invitingId = null) }
-                    _effects.send(refusalEffect(outcome.error))
+                    val refusal = refusalOf(outcome.error)
+                    _state.update { it.copy(invitingId = null, notice = refusal) }
+                    _effects.send(if (refusal == CommunityInviteNotice.Throttled) CommunityInviteEffect.Throttled else CommunityInviteEffect.Failed)
                 }
             }
         }
     }
 
-    private fun refusalEffect(error: ApiError): CommunityInviteEffect =
-        if (CommunityAdditionBudget.isThrottled(error.httpStatus, error.code)) CommunityInviteEffect.Throttled else CommunityInviteEffect.Failed
+    private fun refusalOf(error: ApiError): CommunityInviteNotice =
+        if (CommunityAdditionBudget.isThrottled(error.httpStatus, error.code)) CommunityInviteNotice.Throttled else CommunityInviteNotice.Failed
 
     private companion object {
         const val SEARCH_DEBOUNCE_MILLIS = 250L

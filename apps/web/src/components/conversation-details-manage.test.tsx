@@ -15,6 +15,9 @@ import { loadRowMenuCatalog } from '@/lib/i18n-row-menu-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ConversationDetailsSheet } from './conversation-details-sheet';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **LA FICHE D'UN GROUPE SE GÈRE DEPUIS LE WEB, COMME SUR iOS** (#10613, #7836)

@@ -1,0 +1,8 @@
+# La chaîne qui construit KernelOpaqueFFI.xcframework, ÉPINGLÉE : la release
+# kernel-opaque-ffi-v<KERNEL_OPAQUE_VERSION> n'est jamais remplacée, elle se
+# construit donc sur une chaîne connue, la même sur le poste et sur la CI.
+# Monter la chaîne = un nouveau KERNEL_OPAQUE_VERSION, donc une nouvelle release.
+[toolchain]
+channel = "1.98.1"
+profile = "minimal"
+targets = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "x86_64-apple-ios"]

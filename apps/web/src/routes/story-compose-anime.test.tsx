@@ -3,6 +3,9 @@ import { describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { flush, harness, image, mount, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * **ÉTEINDRE ANIMÉ REND LA SCÈNE STATIQUE, LA FRISE SE RANGE PAR « TEMPS »**

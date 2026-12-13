@@ -6,9 +6,10 @@ import MeeshyUI
 ///
 /// - **Sous la barre**, le panneau prend la place du clavier : la touche
 ///   Retour n'est plus là (ni pour le clavier matériel d'un iPad, le champ
-///   n'ayant plus le focus, ni pour VoiceOver). Sans bouton d'envoi dans la
-///   barre (décision 16), le panneau porte donc l'envoi — « Envoyer (n) » —
-///   dès qu'il y a quelque chose à envoyer, et « Enregistrer » en édition.
+///   n'ayant plus le focus, ni pour VoiceOver). La barre montre alors son ↑
+///   (retour porteur 26, planche `Panneau.png`) : c'est l'UNIQUE envoi. Le
+///   panneau ne porte « Envoyer (n) » / « Enregistrer » que si la barre n'en
+///   montre aucun — deux boutons pour la même action, jamais.
 /// - **En feuille**, le verbe dit ce que devient la sélection, selon la
 ///   destination de la graine : « Poser (n) » sur une scène ou une
 ///   publication, « Ajouter (n) » ailleurs. Rien de choisi : pas de verbe.
@@ -27,7 +28,10 @@ nonisolated enum ComposerAddPanelVerbLaw {
     /// propre envoi (le Sondage) éteint le verbe du panneau : deux « Envoyer »
     /// à l'écran feraient deux choses, et celui du panneau refermerait la page
     /// en emportant son brouillon.
-    static func embedded(pending: Int, hasText: Bool, isEditing: Bool, currentPage: ComposerDrawerTab? = nil) -> Action? {
+    /// `barSends` : la barre montre son propre envoi (↑ ou enregistrement).
+    static func embedded(pending: Int, hasText: Bool, isEditing: Bool, currentPage: ComposerDrawerTab? = nil,
+                         barSends: Bool = false) -> Action? {
+        if barSends { return nil }
         if let currentPage, pageSendsItself(currentPage) { return nil }
         if isEditing { return hasText ? .save : nil }
         guard pending > 0 || hasText else { return nil }

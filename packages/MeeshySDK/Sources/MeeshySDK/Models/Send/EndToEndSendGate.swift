@@ -115,15 +115,39 @@ public enum EndToEndSendGate {
     }
 
     /// Tout ce qui partirait À CÔTÉ du texte chiffré et que le serveur lirait :
-    /// les pièces, le lieu, le sticker, l'ancre d'une pièce citée, la source
-    /// d'un transfert — et un texte vide, qui ne laisserait rien à sceller.
+    /// les pièces, le lieu, un sticker qui ne voyage pas scellé, l'ancre d'une
+    /// pièce citée, la source d'un transfert — et un texte vide, qui ne
+    /// laisserait rien à sceller (un sticker scellé porte son texte de repli).
     public static func carriesUnsealableContent(_ outgoing: OutgoingMessage) -> Bool {
         !(outgoing.attachments.ids ?? []).isEmpty
             || !(outgoing.attachments.previews ?? []).isEmpty
             || outgoing.location != nil
-            || outgoing.sticker != nil
+            || !carriesSealableStickerOrNone(outgoing)
             || outgoing.relation.attachmentReplyTo != nil
             || outgoing.relation.forwardedFromId != nil
             || outgoing.text.isEmpty
+    }
+
+    /// **Le sticker qui voyage SCELLÉ (#23431, décision #23141 § 6)** : une
+    /// référence seule — ni gabarit, ni textes hérités, ni sticker de
+    /// bibliothèque, ni mouvement —, de genre `pack` avec l'empreinte de son
+    /// manifeste, `emoji` (son seul glyphe hérité) ou `provider`. Un sticker de
+    /// bibliothèque garde le chemin de l'image jusqu'à #10789. Sans sticker,
+    /// aucune empreinte ne voyage.
+    public static func carriesSealableStickerOrNone(_ outgoing: OutgoingMessage) -> Bool {
+        guard let sticker = outgoing.sticker else { return outgoing.stickerRevision == nil }
+        guard sticker.templateId?.isEmpty ?? true, sticker.slots.isEmpty, sticker.stickerId == nil,
+              sticker.animation == nil, let ref = sticker.ref else { return false }
+        switch ref {
+        case .pack:
+            guard let revision = outgoing.stickerRevision else { return false }
+            return (sticker.emoji ?? "").isEmpty && StickerRefPattern.isLowerHex(revision, count: 64)
+        case .emoji(let emoji):
+            return outgoing.stickerRevision == nil && (sticker.emoji.map { $0 == emoji.glyph } ?? true)
+        case .provider:
+            return outgoing.stickerRevision == nil && (sticker.emoji ?? "").isEmpty
+        case .user:
+            return false
+        }
     }
 }

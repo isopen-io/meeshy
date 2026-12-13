@@ -42,14 +42,27 @@ struct HeaderActionButton: View {
             glyphTint: MeeshyColors.indigo500,
             action: action
         )
-        Group {
-            if badgeCount > 0 {
-                button.glassBadge { badge }
-            } else {
-                button
-            }
+        // Les deux coins se peignent DANS la face, par-dessus le verre (#23518) : posés en `.overlay` hors du
+        // bouton, ils passaient sous le verre d'un `MeeshyGlassGroup` (en-tête Chats).
+        if Self.paintsCorners(badgeCount: badgeCount, circleLevels: circleLevels) {
+            button.glassBadge { corners }
+        } else {
+            button
         }
-        .overlay(alignment: .bottomTrailing) { circles }
+    }
+
+    /// La face porte ses coins dès qu'il y a une pastille ou un cercle à dire.
+    static func paintsCorners(badgeCount: Int, circleLevels: [RelationLevel]) -> Bool {
+        badgeCount > 0 || !circleLevels.isEmpty
+    }
+
+    /// Les coins, sur l'emprise du disque : la pastille en haut, le cercle en bas.
+    private var corners: some View {
+        let side = MeeshyGlassButtonSize.s40.diameter
+        return Color.clear
+            .frame(width: side, height: side)
+            .overlay(alignment: .topTrailing) { badge }
+            .overlay(alignment: .bottomTrailing) { circles }
     }
 
     private var plain: some View {

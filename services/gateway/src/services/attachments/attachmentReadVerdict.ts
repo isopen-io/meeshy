@@ -93,6 +93,29 @@ export async function resolveSignedReaderVerdict(
 }
 
 /**
+ * La même loi pour un MESSAGE désigné directement, sans pièce jointe : un sticker de bibliothèque cité par
+ * un message (#23143) se lit sous la règle des pièces jointes — appartenance admise, plancher d'historique,
+ * vie du porteur, échéance de CE lecteur. `reader` dit la colonne : un compte par `userId`, un invité de lien
+ * par sa participation.
+ */
+export async function resolveMessageReadVerdict(
+  prisma: Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'conversationShareLink'>,
+  input: {
+    readonly messageId: string;
+    readonly reader: { readonly userId: string } | { readonly participantId: string };
+    readonly now: Date;
+  }
+): Promise<AttachmentReadVerdict> {
+  const reader = input.reader;
+  return memberReadVerdict(prisma, {
+    messageId: input.messageId,
+    participantWhere: (conversationId) =>
+      'participantId' in reader ? { id: reader.participantId, conversationId } : { userId: reader.userId, conversationId },
+    now: input.now,
+  });
+}
+
+/**
  * Le cœur commun : appartenance ACTIVE à la conversation du message, puis
  * plancher d'historique de CE lecteur (#18470), puis vie du porteur, puis
  * échéance de CE lecteur. L'appartenance d'abord, pour la raison écrite en tête

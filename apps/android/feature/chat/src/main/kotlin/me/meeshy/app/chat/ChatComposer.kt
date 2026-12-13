@@ -134,8 +134,8 @@ internal fun ChatComposer(
     /** Le texte indicatif du champ ; `null` = celui d'un message. */
     placeholder: String? = null,
     /**
-     * Une conversation envoie le sticker choisi d'un geste, avec sa recette (#14334, iOS `sendStickerImage`) ; `null` (un
-     * commentaire) : son image rejoint les pièces.
+     * Une conversation (#14334, iOS `sendStickerImage`) et un commentaire (#22970, web `onSendSticker`) envoient le sticker
+     * choisi d'un geste, avec sa recette ; `null` : son image rejoint les pièces.
      */
     onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
     /** #16341 — la barre s'ouvre repliée si on l'a laissée ainsi dans cette conversation ; chaque repli ou dépliage est remonté. */

@@ -207,4 +207,12 @@ final class ComposerTextEmojisTests: XCTestCase {
             XCTAssertTrue(AppSourceGuard.stripComments(try AppSourceGuard.unit(path)).contains("emojiBandAtRest: false"), path)
         }
     }
+
+    /// Recette 1 : « merci bravo » sortait 😡 en deuxième place — « bravo » (« en colère » en portugais du Brésil)
+    /// était rangé sous la colère ; en français, anglais, italien et espagnol, c'est une félicitation.
+    func test_contextual_bravo_congratulates_neverAngers() {
+        let emojis = ComposerTextEmojis.contextual(for: "merci bravo")
+        XCTAssertEqual(emojis.first, "🎉")
+        XCTAssertFalse(emojis.contains("😡"), "\(emojis)")
+    }
 }

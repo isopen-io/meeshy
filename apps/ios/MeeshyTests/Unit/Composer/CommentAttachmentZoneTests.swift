@@ -338,11 +338,14 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         let several = ["Views/FeedCommentsSheet.swift", "Views/PostDetailView+CommentComposer.swift"]
         for host in several {
             let code = try source(host)
-            XCTAssertTrue(code.contains("CommentComposerStaging.pendingMedia(in:"), "\(host) n'envoie pas toute la zone.")
+            XCTAssertTrue(code.contains("CommentStickerWire.outgoing(zone:"), "\(host) n'envoie pas toute la zone.")
             XCTAssertFalse(code.contains("firstPendingMedia"), "\(host) montre plusieurs pièces et n'en envoie qu'une.")
         }
+        let wire = try source("Views/CommentStickerWire.swift")
+        XCTAssertTrue(wire.contains("CommentComposerStaging.pendingMedia(in: plan.pieces)"),
+                      "Le site unique envoie toutes les pièces de la zone.")
         let story = try source("../Stories/Views/StoryViewerView+CanvasComposerBar.swift")
-        XCTAssertTrue(story.contains("firstPendingMedia"))
+        XCTAssertTrue(story.contains("outgoing.media.first"))
         XCTAssertTrue(story.contains("static let mediaLimit = 1"),
                       "La story n'envoie qu'un média : sa zone ne doit en montrer qu'un.")
     }
@@ -407,8 +410,12 @@ final class CommentSheetFitTests: XCTestCase {
                       "Ouvrir le panneau des pièces ne demande plus la grande détente.")
         let bar = AppSourceGuard.stripComments(try String(
             contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"), encoding: .utf8))
-        XCTAssertTrue(bar.contains(".modifier(ComposerPanelSizedFrame(") && bar.contains("yields: panelYieldsToHost))"),
+        XCTAssertTrue(bar.contains(".modifier(ComposerPanelKeyboardSizedFrame(") && bar.contains("yields: panelYieldsToHost,"),
                       "Le panneau de la barre ne cède plus dans une feuille : il repousse la zone d'aperçu sous l'en-tête.")
+        let frame = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/ComposerPanelGrabHandle.swift"), encoding: .utf8))
+        XCTAssertTrue(frame.contains("content.modifier(ComposerPanelSizedFrame(") && frame.contains("yields: yields,"),
+                      "Le cadre clavier relaie la cession de l'hôte au cadre du panneau, sans la perdre.")
         XCTAssertTrue(fit.contains("self.frame(width: area.size.width, height: area.size.height, alignment: .bottom)"),
                       "La zone de contenu doit avoir la taille PROPOSÉE : posée sur un conteneur qui grandit avec le débordement, la sonde ne voit rien.")
         XCTAssertTrue(sheet.contains(".presentationDetents([.large, .medium], selection: $sheetDetent)"),

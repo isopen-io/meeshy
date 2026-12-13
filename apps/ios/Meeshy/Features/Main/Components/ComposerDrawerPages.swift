@@ -4,10 +4,10 @@ import MeeshyUI
 
 // MARK: - Les pages Stickers et Emoji du tiroir du (+) (#22112)
 
-/// **L'onglet Stickers** : ses sections filtrées (écran 11, `ComposerStickerShelf`),
-/// et sous le filtre « Tous » la feuille unique du produit (#9189), posée dans
-/// le tiroir sans ses crans de feuille. Le choix part vers la destination de
-/// l'hôte ; le tiroir reste ouvert pour le suivant.
+/// **L'onglet Stickers** : la vue unique à plat du produit (#9189, #23116),
+/// posée dans le tiroir sans ses crans de feuille, sur la puce que le panneau
+/// porte EN HAUT (écran 11, `ComposerStickerShelf`). Le choix part vers la
+/// destination de l'hôte ; le tiroir reste ouvert pour le suivant.
 struct ComposerDrawerStickerPage: View {
     let destination: StickerSheetDestination
     let accentColor: String
@@ -21,20 +21,25 @@ struct ComposerDrawerStickerPage: View {
     var servedDestination: StickerSheetDestination {
         let host = destination.onChoice
         let picked = onPicked
-        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine) { choice in
-            picked()
-            host(choice)
+        let byReference = destination.onReference.map { place in
+            { (pick: StickerReferencePick) in
+                picked()
+                place(pick)
+            }
         }
+        return StickerSheetDestination(diesCut: destination.diesCut, leadsToVitrine: destination.leadsToVitrine,
+                                       mayKeepInServerLibrary: destination.mayKeepInServerLibrary,
+                                       onChoice: { choice in
+                                           picked()
+                                           host(choice)
+                                       },
+                                       onReference: byReference)
     }
 
     var body: some View {
-        if let state, state.filter != .all, !state.sections.isEmpty {
-            ComposerStickerShelfPage(sections: state.sections, filter: state.filter, highlighted: state.highlighted,
-                                     destination: servedDestination, accent: accent)
-        } else {
-            MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
-                .environment(\.meeshySheetClose, onClose)
-        }
+        MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
+            .environment(\.meeshySheetClose, onClose)
+            .stickerFlatHostProvided(state?.host(accent: accent))
     }
 }
 

@@ -122,6 +122,12 @@ ENV VITE_READING_MODES=${VITE_READING_MODES}
 ARG VITE_DEVICE_TRANSLATION_RUNTIME=""
 ENV VITE_DEVICE_TRANSLATION_RUNTIME=${VITE_DEVICE_TRANSLATION_RUNTIME}
 
+# **LA CAPACITÉ `identity-ref` (#23274)** : absente ou `on`, le web reçoit les
+# personnes de `GET /conversations` réduites à leur identifiant et à leur version
+# et les résout dans son cache ; `off` la coupe sans nouvelle version du code.
+ARG VITE_IDENTITY_REF=""
+ENV VITE_IDENTITY_REF=${VITE_IDENTITY_REF}
+
 # **LA RÉVISION SERVIE DOIT ÊTRE LISIBLE DE L'EXTÉRIEUR, comme pour le gateway
 # (#6551).** `VCS_REF`/`BUILD_DATE` sont déjà poussés à CHAQUE image du
 # workflow (`docker.yml`, § build-args de `Build and push` — le bloc n'est

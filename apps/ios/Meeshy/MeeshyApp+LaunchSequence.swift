@@ -57,6 +57,8 @@ extension MeeshyApp {
         launchSplash.reach(.cache)
         await CacheAccountBinder.shared.bind(DependencyContainer.activeAccountStoreKey()).value
         await CacheCoordinator.shared.start()
+        await StickerFilmStore.shared.keep(pinnedBy: StickerFilmPins())
+        await StickerFilmStore.instants.keep(pinnedBy: StickerFilmPins())
         #if DEBUG
         await VitrineStage.remplirLesCaches()
         #endif

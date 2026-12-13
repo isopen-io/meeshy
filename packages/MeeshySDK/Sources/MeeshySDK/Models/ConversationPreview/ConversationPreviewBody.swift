@@ -228,6 +228,16 @@ struct ConversationPreviewBody {
         }
     }
 
+    /// « Sticker », puis l'emoji que sa référence peut montrer (#23147) — un sticker par référence n'a pas
+    /// d'image jointe dont l'`alt` parlerait.
+    private static func stickerSegments(
+        _ sticker: ConversationPreviewSticker?, _ strings: ConversationPreviewStrings
+    ) -> [ConversationPreviewSegment] {
+        let label = ConversationPreviewSegment.label(strings(.attachmentSticker))
+        guard let alt = sticker?.alt else { return [label] }
+        return [label, .label(alt)]
+    }
+
     private static func positive(_ value: Double?) -> Double? {
         guard let value, value.isFinite, value > 0 else { return nil }
         return value
@@ -253,7 +263,7 @@ struct ConversationPreviewBody {
             let segments = attachment?.alt
                 .flatMap { ConversationPreviewComposer.hasText($0) ? $0 : nil }
                 .map { [ConversationPreviewSegment.text(ConversationPreviewComposer.trimmed($0), language: nil)] }
-                ?? [ConversationPreviewSegment.label(strings(.attachmentSticker))]
+                ?? stickerSegments(message.sticker, strings)
             return ConversationPreviewBody(icon: .sticker, segments: segments, sealed: segments)
         }
         if count == 0 {

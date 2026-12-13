@@ -39,7 +39,7 @@ final class CallDetailSheetAccentColorTests: XCTestCase {
             XCTFail("detailRow must exist")
             return
         }
-        let end = source.index(range.lowerBound, offsetBy: 400, limitedBy: source.endIndex) ?? source.endIndex
+        let end = source.index(range.lowerBound, offsetBy: 800, limitedBy: source.endIndex) ?? source.endIndex
         let body = String(source[range.lowerBound ..< end])
         XCTAssertTrue(
             body.contains(".foregroundColor(accentColor)"),
@@ -68,7 +68,7 @@ final class CallDetailSheetAccentColorTests: XCTestCase {
             XCTFail("header must exist")
             return
         }
-        let end = source.index(range.lowerBound, offsetBy: 400, limitedBy: source.endIndex) ?? source.endIndex
+        let end = source.index(range.lowerBound, offsetBy: 800, limitedBy: source.endIndex) ?? source.endIndex
         let body = String(source[range.lowerBound ..< end])
         XCTAssertTrue(
             body.contains("accentColor: accentHex"),

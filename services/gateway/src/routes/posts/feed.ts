@@ -7,7 +7,7 @@ import type { GlobalUserRoleType } from '@meeshy/shared/types/role-types';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { PostFeedService } from '../../services/PostFeedService';
 import { FeedQuerySchema, UserParams, CommunityParams } from './types';
-import { sendSuccess, sendUnauthorized, sendBadRequest, sendInternalError, sendError } from '../../utils/response';
+import { sendUnauthorized, sendBadRequest, sendInternalError, sendError } from '../../utils/response';
 import { validatePagination } from '../../utils/pagination';
 import { RANKING_SOURCE_OF_SCOPE, newFeedRequestId, rankedListingPage, withRankingSource, type RankedScope } from '../../services/social/listingContext';
 import { getCacheStore } from '../../services/CacheStore';
@@ -19,6 +19,8 @@ import { HashtagPostsQuerySchema, chargerPostsParHashtag } from './hashtag';
 import { NearbyQuerySchema, chargerPostsProches, verifierPlafondDecouverteScope } from './nearby';
 import { MineQuerySchema as SoundPostsQuerySchema, OBJECT_ID as SOUND_ID_PATTERN, chargerPostsParSon } from './sounds';
 import { logError } from '../../utils/logger.js';
+import { sendSurfaceSuccess } from '../identity-ref-surfaces';
+import { admitProfileIdentity, personLookupOf } from '../users/profile-identity-budget';
 
 /**
  * Le fil social — QUINZE routes qui lisent la même ligne `Post`, distinguée
@@ -148,7 +150,14 @@ type ScopedFeedResult = {
  * la route neuve n'a aucune compatibilité à préserver et n'a pas de raison
  * de reconduire cet oubli.
  */
-function envoyerFeedUnifie(reply: FastifyReply, resultat: ScopedFeedResult, limit: number, scope: RankedScope): void {
+function envoyerFeedUnifie(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  resultat: ScopedFeedResult,
+  limit: number,
+  scope: RankedScope,
+): Promise<void> {
   reply.header('Cache-Control', 'private, no-cache');
   const pagination: CursorPaginationAvecForme = {
     limit,
@@ -161,7 +170,8 @@ function envoyerFeedUnifie(reply: FastifyReply, resultat: ScopedFeedResult, limi
     deletedIdsTruncated: resultat.deletedIdsTruncated ?? false,
     feedRequestId: newFeedRequestId(),
   };
-  sendSuccess(reply, withRankingSource(resultat.items, RANKING_SOURCE_OF_SCOPE[scope]), { pagination, meta });
+  // #23294 — un client `identity-ref-feed` reçoit les personnes connues réduites (`routes/identity-ref-surfaces.ts`).
+  return sendSurfaceSuccess(fastify, request, reply, 'feed', withRankingSource(resultat.items, RANKING_SOURCE_OF_SCOPE[scope]), { pagination, meta });
 }
 
 /** Même tolérance que l'alias historique de `/posts/feed/stories` (G1) :
@@ -419,7 +429,7 @@ export function registerFeedRoutes(
       );
 
       reply.header('Cache-Control', 'private, no-cache');
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -472,7 +482,7 @@ export function registerFeedRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
         // `deletedStoryIds` — tombstones du delta-sync : les stories disparues
         // (supprimées par leur auteur, ou périmées puis balayées) depuis
@@ -528,7 +538,7 @@ export function registerFeedRoutes(
       );
 
       reply.header('Cache-Control', 'private, no-cache');
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -567,7 +577,7 @@ export function registerFeedRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -601,7 +611,7 @@ export function registerFeedRoutes(
         wireReaderFromRequest(request as UnifiedAuthRequest),
       );
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -635,7 +645,7 @@ export function registerFeedRoutes(
         wireReaderFromRequest(request as UnifiedAuthRequest),
       );
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -661,6 +671,7 @@ export function registerFeedRoutes(
       }
       const { cursor, limit } = query.data;
 
+      if (!(await admitProfileIdentity(fastify, request, reply, personLookupOf(userId)))) return reply;
       const resultat = await chargerAuthor(
         userId,
         viewerUserId,
@@ -670,7 +681,7 @@ export function registerFeedRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -705,7 +716,7 @@ export function registerFeedRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -740,7 +751,7 @@ export function registerFeedRoutes(
 
       reply.header('Cache-Control', 'private, no-cache');
 
-      return sendSuccess(reply, resultat.items, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
       });
     } catch (error) {
@@ -787,12 +798,14 @@ export function registerFeedRoutes(
       // d'accès réel (audience FRIENDS/COMMUNITY/ONLY) reste posé par
       // `PostFeedService` lui-même — inchangé, cf. son `buildVisibilityFilter`.
       if (q.scope === 'author') {
+        // #23298 — le fil d'un auteur paie le budget d'identités distinctes, comme sa fiche (soi exempté, ami servi au refus).
+        if (!(await admitProfileIdentity(fastify, request, reply, personLookupOf(q.authorId)))) return reply;
         const resultat = await chargerAuthor(q.authorId, registeredUserId, { cursor: q.cursor, limit: q.limit }, reader);
-        return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+        return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
       }
       if (q.scope === 'community') {
         const resultat = await chargerCommunity(q.communityId, registeredUserId, { cursor: q.cursor, limit: q.limit }, reader);
-        return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+        return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
       }
 
       // Les neuf scopes restants exigent un compte enregistré — même garde
@@ -810,7 +823,7 @@ export function registerFeedRoutes(
       switch (q.scope) {
         case 'home': {
           const resultat = await chargerHome(viewerId, { cursor: q.cursor, limit: q.limit }, reader);
-          return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+          return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
         }
         case 'stories': {
           const resultat = await chargerStories(
@@ -824,15 +837,15 @@ export function registerFeedRoutes(
             viewerRole,
             reader,
           );
-          return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+          return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
         }
         case 'stories.mine': {
           const resultat = await chargerStoriesMine(viewerId, { cursor: q.cursor, limit: q.limit }, viewerRole, reader);
-          return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+          return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
         }
         case 'reels': {
           const resultat = await chargerReels(viewerId, { cursor: q.cursor, limit: q.limit, seed: q.seed }, reader);
-          return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+          return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
         }
         case 'statuses': {
           const resultat = await chargerStatuses(
@@ -841,11 +854,11 @@ export function registerFeedRoutes(
             q.audience === 'public' ? 'public' : undefined,
             reader,
           );
-          return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+          return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
         }
         case 'bookmarks': {
           const resultat = await chargerBookmarks(viewerId, { cursor: q.cursor, limit: q.limit }, reader);
-          return envoyerFeedUnifie(reply, resultat, q.limit, q.scope);
+          return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
         }
         // #4346 — les trois scopes ci-dessous NE PASSENT PAS par
         // `envoyerFeedUnifie` : leur réponse doit rester IDENTIQUE, clé à
@@ -856,7 +869,7 @@ export function registerFeedRoutes(
         case 'hashtag': {
           const resultat = await chargerPostsParHashtag(prisma, q.tag, viewerId, { cursor: q.cursor, limit: q.limit }, reader);
           const page = rankedListingPage(resultat, 'hashtag');
-          return sendSuccess(reply, page.data, { pagination: page.pagination, meta: page.meta });
+          return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
         }
         case 'sound': {
           // Même garde de forme que l'alias historique (`OBJECT_ID.test`,
@@ -866,7 +879,7 @@ export function registerFeedRoutes(
           }
           const resultat = await chargerPostsParSon(prisma, q.soundId, { cursor: q.cursor, limit: q.limit });
           const page = rankedListingPage(resultat, 'sound');
-          return sendSuccess(reply, page.data, { pagination: page.pagination, meta: page.meta });
+          return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
         }
         case 'nearby': {
           // Plafond de débit INDÉPENDANT de celui de `GET /posts/nearby`
@@ -889,7 +902,7 @@ export function registerFeedRoutes(
             reader,
           );
           const page = rankedListingPage(resultat, 'nearby');
-          return sendSuccess(reply, page.data, { pagination: page.pagination, meta: page.meta });
+          return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
         }
       }
     } catch (error) {

@@ -2,8 +2,13 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Un sticker du catalogue dans une conversation** (#22856) — l'image jointe
+/// **Un sticker qui a un film, dans une conversation** (#22856) — l'image jointe
 /// d'abord, puis son FILM dès qu'il est sur l'appareil.
+///
+/// Le film d'un sticker du catalogue Meeshy (`cat.…`) vient de l'index des
+/// films ; celui d'un sticker de pack de créateur (`pack.…`, #22862) est
+/// annoncé par son pack. `StickerFilmSources` répond pour les deux : cette vue
+/// demande le film d'un `templateId`, sans savoir d'où il vient.
 ///
 /// L'image est le message : elle s'affiche tout de suite, comme hier, et rien
 /// n'attend le film pour la montrer. Le film est ce qui s'ajoute : il vient du
@@ -32,14 +37,14 @@ struct CatalogueStickerArtwork<Still: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
-    @State private var film: PlayableFilm?
+    @State private var film: CatalogueStickerFilm?
 
     init(
         templateId: String,
         side: CGFloat,
         animates: Bool,
         holdsFilmAtRest: Bool = false,
-        store: any StickerFilmStoreProviding = StickerFilmStore.shared,
+        store: any StickerFilmStoreProviding = StickerFilmSources.shared,
         readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
         @ViewBuilder still: @escaping () -> Still
     ) {
@@ -50,11 +55,9 @@ struct CatalogueStickerArtwork<Still: View>: View {
         self.store = store
         self.readerLanguages = readerLanguages
         self.still = still
-    }
-
-    private struct PlayableFilm {
-        let source: LottieFilmSource
-        let loopFrom: Int
+        // Un film déjà lu revient avec la case, au premier rendu : ni image de repos, ni attente (#23119).
+        _film = State(initialValue: CatalogueStickerMemory.films.film(
+            for: StickerFilmRecall<CatalogueStickerFilm>.key(templateId: templateId, languages: readerLanguages())))
     }
 
     private var plays: Bool {
@@ -85,15 +88,83 @@ struct CatalogueStickerArtwork<Still: View>: View {
             }
             // Une bulle qui ne fait que PASSER pendant un lancer ne monte rien :
             // sa tâche est annulée avant la fin de ce délai. Un sticker écrit se
-            // joue dans la langue du lecteur (#22995).
+            // joue dans la langue du lecteur (#22995). Un film déjà en mémoire
+            // n'attend rien : il revient tel quel (#23119).
             let languages = readerLanguages()
+            let key = StickerFilmRecall<CatalogueStickerFilm>.key(templateId: templateId, languages: languages)
+            if let remembered = CatalogueStickerMemory.films.film(for: key) {
+                film = remembered
+                return
+            }
             guard await cancellableSleep(for: .milliseconds(CatalogueStickerFilmRule.mountDelayMilliseconds)),
                   let file = await store.film(forTemplateId: templateId, readerLanguages: languages),
                   let source = await LottieFilm.load(url: file.url),
                   !Task.isCancelled else { return }
-            film = PlayableFilm(source: source, loopFrom: file.loopFrom)
+            let loaded = CatalogueStickerFilm(source: source, loopFrom: file.loopFrom)
+            CatalogueStickerMemory.films.keep(loaded, for: key)
+            film = loaded
+            await CatalogueStickerMemory.keepStill(of: loaded, for: key)
         }
-        .onDisappear { film = nil }
+    }
+}
+
+/// Un film de sticker prêt à jouer : sa source Lottie et l'image où sa boucle commence.
+struct CatalogueStickerFilm {
+    let source: LottieFilmSource
+    let loopFrom: Int
+}
+
+/// La mémoire des stickers du catalogue (#23119) : les films lus (bornée), et l'image fixe de chacun, rendue une fois
+/// depuis son film et gardée sur le disque des vignettes — c'est elle, et plus l'emoji, qui tient la place du film.
+@MainActor
+enum CatalogueStickerMemory {
+    static let films = StickerFilmRecall<CatalogueStickerFilm>(limit: 48)
+
+    static func keepStill(of film: CatalogueStickerFilm, for key: String) async {
+        guard StickerStillShelf.shared.still(for: key) == nil,
+              let still = LottieFilm.restStill(film.source, loopFrom: film.loopFrom, pixelSize: StickerStillShelf.pixelSide)
+        else { return }
+        await StickerStillShelf.shared.keep(UIImage(cgImage: still), for: key)
+    }
+
+    /// La clé d'un sticker pour le lecteur courant : la même que celle de son film.
+    static func key(templateId: String) -> String {
+        StickerFilmRecall<CatalogueStickerFilm>.key(templateId: templateId,
+                                                    languages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+    }
+}
+
+/// **L'image fixe d'un sticker du catalogue** (#23119) tant que son film n'est pas monté : celle gardée en mémoire
+/// tout de suite, sinon celle du disque dès qu'elle est relue ; l'emoji ne tient la place qu'au tout premier passage.
+struct CatalogueStickerStill: View {
+    let templateId: String
+    let emoji: String?
+    let emojiSize: CGFloat
+
+    @State private var image: UIImage?
+
+    init(templateId: String, emoji: String?, emojiSize: CGFloat) {
+        self.templateId = templateId
+        self.emoji = emoji
+        self.emojiSize = emojiSize
+        _image = State(initialValue: StickerStillShelf.shared.still(for: CatalogueStickerMemory.key(templateId: templateId)))
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Text(emoji ?? "")
+                    .font(MeeshyFont.relative(emojiSize))
+                    .minimumScaleFactor(0.5)
+                    .opacity(MeeshyOpacity.medium)
+            }
+        }
+        .task(id: templateId) {
+            guard image == nil else { return }
+            image = await StickerStillShelf.shared.restore(CatalogueStickerMemory.key(templateId: templateId))
+        }
     }
 }
 

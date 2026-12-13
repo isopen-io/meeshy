@@ -30,6 +30,8 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
     private static let answer = source("Meeshy/Features/Call/Services/CallManager+Answer.swift")
     private static let withholding = source("Meeshy/Features/Call/Services/CallAnswerWithoutVideo.swift")
     private static let view = source("Meeshy/Features/Call/Views/IncomingCallView.swift")
+    /// Le décroché depuis l'app, partagé par l'écran d'appel et la bannière (#23183).
+    private static let answering = source("Meeshy/Features/Call/Services/IncomingCallAnswer.swift")
 
     private func slice(_ text: String, from start: String, to end: String, file: StaticString = #filePath, line: UInt = #line) -> String? {
         guard let s = text.range(of: start) else {
@@ -93,7 +95,8 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
 
     func test_incomingView_wiresTheNewButtonAndThePreview() {
         XCTAssertTrue(Self.view.contains("IncomingCallChoices.actions(isVideoCall:"))
-        XCTAssertTrue(Self.view.contains("CallAnswerWithoutVideo(call: callManager).answer()"))
+        XCTAssertTrue(Self.view.contains("IncomingCallAnswer.answer(callManager, choice: preAnswer, withoutVideo: true)"))
+        XCTAssertTrue(Self.answering.contains("CallAnswerWithoutVideo(call: call).answer()"))
         XCTAssertTrue(Self.view.contains("call.incoming.answerNoVideo.label"))
         XCTAssertTrue(Self.view.contains("LocalCameraVideoView("), "La vignette lit la piste locale déjà ouverte à la sonnerie.")
     }
@@ -101,24 +104,32 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
     // MARK: - Avant de décrocher (P17, #16945)
 
     func test_accept_followsThePreAnswerRoute_thenAppliesTheMicrophoneChoice() {
-        guard let fn = slice(Self.view, from: "private func acceptCall() {", to: "private func acceptCallWithoutVideo() {") else { return }
-        guard let route = fn.range(of: "preAnswer.route(isVideoCall: callManager.isVideoEnabled)"),
-              let mute = fn.range(of: "applyMicrophoneChoice()") else {
+        guard let accept = slice(Self.view, from: "private func acceptCall() {", to: "private func acceptCallWithoutVideo() {") else { return }
+        XCTAssertTrue(accept.contains("IncomingCallAnswer.answer(callManager, choice: preAnswer)"), "L'écran passe par le site unique du décroché.")
+        guard let fn = slice(Self.answering, from: "static func answer(", to: "private static func applyMicrophoneChoice(") else { return }
+        guard let route = fn.range(of: "choice.route(isVideoCall: call.isVideoEnabled)"),
+              let mute = fn.range(of: "applyMicrophoneChoice(choice, to: call)") else {
             XCTFail("Répondre suit la caméra choisie, puis pose le micro choisi"); return
         }
         XCTAssertLessThan(route.lowerBound, mute.lowerBound, "Le micro se coupe APRÈS la réponse, jamais avant.")
-        XCTAssertTrue(fn.contains("CallAnswerWithoutVideo(call: callManager).answer()"), "Caméra coupée ⇒ « Répondre sans vidéo ».")
+        XCTAssertTrue(fn.contains("CallAnswerWithoutVideo(call: call).answer()"), "Caméra coupée ⇒ « Répondre sans vidéo ».")
     }
 
     func test_answerWithoutVideo_keepsTheMicrophoneChoice() {
         guard let fn = slice(Self.view, from: "private func acceptCallWithoutVideo() {", to: "var body: some View") else { return }
-        XCTAssertTrue(fn.contains("applyMicrophoneChoice()"))
+        XCTAssertTrue(fn.contains("choice: preAnswer, withoutVideo: true"), "Le micro choisi voyage avec « Sans vidéo ».")
+        guard let answer = slice(Self.answering, from: "static func answer(", to: "private static func applyMicrophoneChoice("),
+              let withoutVideo = answer.range(of: "case .withoutVideo:"),
+              let mute = answer.range(of: "applyMicrophoneChoice(choice, to: call)") else {
+            XCTFail("Les deux routes posent le micro choisi après la réponse"); return
+        }
+        XCTAssertLessThan(withoutVideo.lowerBound, mute.lowerBound)
     }
 
     func test_microphoneChoice_mutesOnlyAnAnsweredCall_throughTheSharedToggle() {
-        guard let fn = slice(Self.view, from: "private func applyMicrophoneChoice() {", to: "/// Tranche les permissions") else { return }
-        XCTAssertTrue(fn.contains("callManager.callState == .connecting"), "Rien ne se coupe si la réponse n'est pas partie.")
-        XCTAssertTrue(fn.contains("callManager.toggleMute()"), "Le même chemin que la pilule : CallKit, pair et piste naissante suivent.")
+        guard let fn = slice(Self.answering, from: "private static func applyMicrophoneChoice(", to: "\n    }\n}") else { return }
+        XCTAssertTrue(fn.contains("call.callState == .connecting"), "Rien ne se coupe si la réponse n'est pas partie.")
+        XCTAssertTrue(fn.contains("call.toggleMute()"), "Le même chemin que la pilule : CallKit, pair et piste naissante suivent.")
     }
 
     func test_incomingView_wiresThePreAnswerBar_andMyColor() {
@@ -161,10 +172,15 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
     }
 
     func test_answerWithoutVideo_alsoGuardsTheMicrophone() {
-        guard let fn = slice(Self.view, from: "private func acceptCallWithoutVideo() {", to: "var body: some View") else { return }
-        XCTAssertTrue(fn.contains("MediaPermissionCoordinator.ensureMicrophone()"))
-        XCTAssertTrue(fn.contains("callManager.endCall()"))
-        XCTAssertFalse(fn.contains("ensureCamera"), "Répondre sans vidéo ne demande jamais la caméra.")
+        guard let fn = slice(Self.answering, from: "static func answer(", to: "private static func applyMicrophoneChoice(") else { return }
+        guard let micGuard = fn.range(of: "MediaPermissionCoordinator.ensureMicrophone()"),
+              let route = fn.range(of: "switch route {") else {
+            XCTFail("Le micro est tranché avant toute route"); return
+        }
+        XCTAssertLessThan(micGuard.lowerBound, route.lowerBound)
+        XCTAssertTrue(fn.contains("call.endCall()"))
+        guard let withoutVideo = slice(fn, from: "case .withoutVideo:", to: "applyMicrophoneChoice(choice, to: call)") else { return }
+        XCTAssertFalse(withoutVideo.contains("ensureCamera"), "Répondre sans vidéo ne demande jamais la caméra.")
     }
 
     /// Vue P17 de `docs/product/appels-vue-finale/planche.html` : « Sans vidéo » est un combiné BLANC sur un verre neutre,

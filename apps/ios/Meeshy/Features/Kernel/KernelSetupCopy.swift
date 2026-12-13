@@ -63,8 +63,7 @@ enum KernelSetupCopy {
     static var readyBody: String { String(localized: "kernel.setup.ready.body", defaultValue: "Il se verrouille dès que tu en sors.") }
     static var readyKey: String { String(localized: "kernel.setup.ready.key", defaultValue: "Clé maîtresse créée sur ton téléphone") }
     static var readyCode: String { String(localized: "kernel.setup.ready.code", defaultValue: "Code enregistré sans être envoyé") }
-    static var addFirstFiles: String { String(localized: "kernel.setup.ready.add", defaultValue: "Ajouter mes premiers fichiers") }
-    static var later: String { String(localized: "kernel.setup.ready.later", defaultValue: "Plus tard") }
+    static var openKernel: String { String(localized: "kernel.setup.ready.open", defaultValue: "Ouvrir mon Kernel") }
     static var interruptedTitle: String { String(localized: "kernel.setup.interrupted.title", defaultValue: "Pas de connexion") }
     static var interruptedBody: String { String(localized: "kernel.setup.interrupted.body", defaultValue: "Ton Kernel n'a pas été créé et ton code n'est enregistré nulle part. Tu reprendras à cette étape.") }
     static var retry: String { String(localized: "kernel.setup.retry", defaultValue: "Réessayer") }

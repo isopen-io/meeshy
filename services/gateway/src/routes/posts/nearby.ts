@@ -20,6 +20,7 @@ import { depreciee } from '../../utils/deprecation';
 import { rankedListingPage } from '../../services/social/listingContext';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { logError } from '../../utils/logger.js';
+import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 
 /**
  * GET /posts/nearby + GET /posts/nearby/density — recherche géospatiale de
@@ -329,7 +330,7 @@ export function registerNearbyRoutes(
       );
 
       const page = rankedListingPage(resultat, 'nearby');
-      return sendSuccess(reply, page.data, { pagination: page.pagination, meta: page.meta });
+      return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
     } catch (error) {
       logError(fastify.log, '[GET /posts/nearby] Error', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });

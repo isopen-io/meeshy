@@ -47,6 +47,7 @@ export interface ConversationAttachmentsQuery {
   type?: 'image' | 'document' | 'audio' | 'video' | 'text';
   limit?: number;
   offset?: number;
+  together?: boolean;
 }
 
 export type AttachmentSearchFamily = 'media' | 'audio' | 'document';

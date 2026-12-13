@@ -48,6 +48,7 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
     case byIdNewLink(id: String)
     case byIdObsolete(id: String)
     case byIdParticipants(id: String)
+    case byIdParticipantsBanned(id: String)
     case byIdParticipantsByParticipantIdProfile(id: String, participantId: String)
     case byIdParticipantsByParticipantIdRights(id: String, participantId: String)
     case byIdParticipantsByParticipantKey(id: String, participantKey: String)
@@ -107,6 +108,7 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
         case .byIdNewLink(let id): return "/api/v1/conversations/\(id)/new-link"
         case .byIdObsolete(let id): return "/api/v1/conversations/\(id)/obsolete"
         case .byIdParticipants(let id): return "/api/v1/conversations/\(id)/participants"
+        case .byIdParticipantsBanned(let id): return "/api/v1/conversations/\(id)/participants/banned"
         case .byIdParticipantsByParticipantIdProfile(let id, let participantId): return "/api/v1/conversations/\(id)/participants/\(participantId)/profile"
         case .byIdParticipantsByParticipantIdRights(let id, let participantId): return "/api/v1/conversations/\(id)/participants/\(participantId)/rights"
         case .byIdParticipantsByParticipantKey(let id, let participantKey): return "/api/v1/conversations/\(id)/participants/\(participantKey)"

@@ -49,17 +49,15 @@ struct ProfileLiveSource: View {
     }
 
     /// Le bloc héros de carte (#20242) dès qu'une position m'est SERVIE, quel que soit le cercle (la passerelle a déjà
-    /// jugé) : la dernière position connue et son heure. Le tableau « En direct » ne redit alors pas le lieu.
+    /// jugé) : la dernière position connue, son heure et le mouvement qu'elle porte (`PersonWhereMiniMap`, la même
+    /// mini-carte que « Notre lien »). Le tableau « En direct » ne redit alors pas le lieu.
     @ViewBuilder
     private func board(now: Date) -> some View {
         let pin = locations.pin(for: request.userId)
         VStack(spacing: MeeshySpacing.lg) {
-            if let pin {
-                ProfileWhereHero(title: places.name(for: pin) ?? request.displayName,
-                                 stamp: ProfileWhereStamp.of(pin.updatedAt, now: now), now: now,
-                                 onTap: { request.openMap?() }) {
-                    ProfileWhereMiniature(pin: pin, height: ProfileWhereHero<EmptyView>.height)
-                }
+            if let pin, let content = PersonWhereContent.resolve(pin: pin, known: nil, motion: nil, now: now) {
+                PersonWhereMiniMap(content: content, displayName: request.displayName, place: places.name(for: pin),
+                                   now: now, onTap: { request.openMap?() })
             }
             liveBoard(now: now)
         }

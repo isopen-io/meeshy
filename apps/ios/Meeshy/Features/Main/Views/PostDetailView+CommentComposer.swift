@@ -70,7 +70,7 @@ extension PostDetailView {
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
             mentionSource: ComposerMentionHost.postDetail.source { .writing(into: $composerText, controller: mentionController) }
-        ))
+        ).modifier(ComposerBarHostDeclaration(host: .postDetail)))
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }
         #endif
@@ -119,8 +119,8 @@ extension PostDetailView {
         }
         // « Éditer » une pièce jointe : la scène du composeur (#9127).
         .commentSceneRetouch(attachments: $commentAttachments)
-        // La caméra (#9736) et le sticker (#14335), comme dans un message.
-        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
+        // La caméra (#9736) et le sticker (#14335), comme dans un message ; une référence part seule (#23147).
+        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor, onReference: { reference in Task { await viewModel.sendStickerComment(reference, originalLanguage: composerLanguage, author: AuthManager.shared.currentUser) } })
     }
 
     // MARK: - Reply targeting
@@ -173,7 +173,6 @@ extension PostDetailView {
             return
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let media = CommentComposerStaging.pendingMedia(in: attachments)
         let staged = commentAttachments
         commentAttachments = CommentAttachmentIntake.stillLoading(commentAttachments)
         let place = pendingPlace
@@ -183,7 +182,8 @@ extension PostDetailView {
         // un réglage collant, alors qu'elle décrit UNE phrase.
         let citation = CommentQuotationStore.shared.quotation(for: postId)
         CommentQuotationStore.shared.clear(for: postId)
-        guard !trimmed.isEmpty || !media.isEmpty || place != nil || citation != nil else { return }
+        let (media, sticker) = CommentStickerWire.outgoing(zone: attachments, carriesPlaceOrCitation: place != nil || citation != nil)
+        guard !trimmed.isEmpty || !media.isEmpty || sticker != nil || place != nil || citation != nil else { return }
         let flags = commentEffects.flags.rawValue | (commentBlurEnabled ? MessageEffectFlags.blurred.rawValue : 0)
         commentEffects = .none
         commentBlurEnabled = false
@@ -194,8 +194,8 @@ extension PostDetailView {
         let lang = composerLanguage
         Task {
             let sent: Bool
-            if !media.isEmpty {
-                sent = await viewModel.submitCommentWithMedia(trimmed, originalLanguage: lang, effectFlags: effectFlags, parentId: parentId, pendingMedia: media, location: place, quoted: citation)
+            if !media.isEmpty || sticker != nil {
+                sent = await viewModel.submitCommentWithMedia(trimmed, originalLanguage: lang, effectFlags: effectFlags, parentId: parentId, pendingMedia: media, location: place, quoted: citation, sticker: sticker)
             } else if parentId != nil {
                 sent = await viewModel.sendReply(trimmed, originalLanguage: lang, effectFlags: effectFlags, location: place, quoted: citation)
             } else {

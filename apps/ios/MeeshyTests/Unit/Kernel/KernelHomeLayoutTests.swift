@@ -27,6 +27,49 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(recorder.detents.last, .large)
     }
 
+    /// Le câblage de l'assistant : une étape numérotée DANS une page du panneau le fait monter à sa grande hauteur.
+    func test_setupView_numberedStepUnderThePanel_raisesThePanelToLarge() throws {
+        let model = try Self.setupModel()
+        model.beginSetup()
+        model.setupFlow.continueFromKind()
+        XCTAssertNotNil(model.setupFlow.stepNumber)
+        let recorder = DetentRecorder()
+
+        render(SetupPanelHarness(model: model, recorder: recorder))
+
+        XCTAssertEqual(recorder.detents.last, .large)
+    }
+
+    /// La bienvenue N0 (l'état d'un assistant neuf, avant « Commencer ») laisse le panneau où il est.
+    func test_setupView_welcomeUnderThePanel_leavesThePanelWhereItIs() throws {
+        let model = try Self.setupModel()
+        XCTAssertEqual(model.setupFlow.step, .welcome)
+        XCTAssertNil(model.setupFlow.stepNumber)
+        let recorder = DetentRecorder()
+
+        render(SetupPanelHarness(model: model, recorder: recorder))
+
+        XCTAssertEqual(recorder.detents, [])
+    }
+
+    private static func setupModel() throws -> KernelVaultModel {
+        KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3)),
+                         opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+    }
+
+    private struct SetupPanelHarness: View {
+        let model: KernelVaultModel
+        let recorder: DetentRecorder
+        @State private var detent = ComposerPanelDetent.compact
+        @State private var fieldFocused = false
+
+        var body: some View {
+            KernelSetupView(model: model, onClose: {})
+                .modifier(ComposerPanelPageRequests(fieldFocused: $fieldFocused, detent: $detent, reduceMotion: true))
+                .adaptiveOnChange(of: detent) { _, value in recorder.detents.append(value) }
+        }
+    }
+
     private final class DetentRecorder {
         var detents: [ComposerPanelDetent] = []
     }
@@ -72,14 +115,44 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     // MARK: - K2 · les puces
 
-    func test_chips_planche_allThenTheFourFoldersThenSettings() {
-        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned,
-                       [.all, .category(.image), .category(.video), .category(.document), .category(.audio), .settings])
+    /// #23117 — les dossiers restent, la puce « Tout » liste tout : plus aucune puce qui redouble une carte de dossier.
+    func test_chips_foldersThenAllThenSettings_noFolderChipRepeatsAFolderCard() {
+        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned, [.folders, .all, .settings])
     }
 
-    func test_selection_homeIsAll_anOpenedFolderIsItsChip() {
-        XCTAssertEqual(KernelHomeChip.selected(opened: nil), .all)
-        XCTAssertEqual(KernelHomeChip.selected(opened: .document), .category(.document))
+    func test_home_opensOnTheFolders() {
+        XCTAssertEqual(KernelHomeChip.home, .folders)
+    }
+
+    /// « Tout » : chaque élément des dossiers lisibles, du plus récent au plus ancien, sans perte ni doublon.
+    func test_all_mergesEveryReadableFolder_newestFirst() {
+        let day = { (d: Double) in Date(timeIntervalSince1970: d * 86_400) }
+        let merged = KernelAllItems.merged([[("photo", day(3)), ("photo-2", day(1))], [("pdf", day(2))], []]) { $0.1 }
+        XCTAssertEqual(merged.map(\.0), ["photo", "pdf", "photo-2"])
+    }
+
+    func test_all_listsOnlyReadableFoldersThatInheritTheKernelCode() {
+        let folders = KernelAllItems.folders(readable: { $0 != .audio }, mode: { $0 == .document ? .ownCode : .inherited })
+        XCTAssertEqual(folders, [.image, .video], "un dossier à code propre s'ouvre depuis sa carte, où sa minute se compte")
+    }
+
+    /// Choisir montre l'élément AVANT « Envoyer une copie » ; gérer ouvre la visionneuse.
+    func test_touch_picking_previewsBeforeSendingACopy_browsing_views() {
+        XCTAssertEqual(KernelEntryTouch.resolve(picking: true), .previewToSend)
+        XCTAssertEqual(KernelEntryTouch.resolve(picking: false), .view)
+    }
+
+    func test_homeView_declaresItsSheetsOnce_andNoInertNavigationTitle() throws {
+        let home = try String(contentsOf: Self.kernelFolder.appendingPathComponent("KernelHomeView.swift"), encoding: .utf8)
+        XCTAssertFalse(home.contains(".navigationTitle("), "aucune pile de navigation : le titre est inerte")
+        XCTAssertEqual(home.components(separatedBy: "KernelViewerView(").count - 1, 1, "une seule visionneuse")
+        XCTAssertEqual(home.components(separatedBy: ".modifier(KernelPickExit(").count - 1, 1, "un seul avertissement S7")
+    }
+
+    private static var kernelFolder: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Kernel")
     }
 
     /// Le RENDU, pas la constante : sur un écran étroit et à une taille d'accessibilité, les puces qui filtrent
@@ -87,7 +160,7 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_settingsChip_narrowScreenAtAccessibilitySize_staysEntirelyOnScreen() throws {
         let width: CGFloat = 320
         let screen = RenderedScreen(
-            KernelHomeChipsBar(selected: .all, onOpen: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
+            KernelHomeChipsBar(selected: .folders, onShow: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
             size: CGSize(width: width, height: 400))
 
         let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
@@ -98,7 +171,7 @@ final class KernelHomeLayoutTests: XCTestCase {
     }
 
     /// Le Kernel ouvert entier, à la plus grande taille, à la largeur d'un iPhone : rien ne déborde du panneau —
-    /// ni « Réglages », ni « Ajouter au Kernel » (qui passent l'un sous l'autre avec « Sortir »).
+    /// ni « Réglages », ni « Sortir », sous la phrase qui dit comment ajouter.
     func test_home_largestAccessibilitySize_nothingSpillsOutOfThePanel() async throws {
         let width: CGFloat = 402
         let model = try await Self.openedModel()
@@ -106,12 +179,12 @@ final class KernelHomeLayoutTests: XCTestCase {
                                     size: CGSize(width: width, height: 874))
 
         let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
-        let add = try XCTUnwrap(screen.frame(labeledPrefix: String(localized: "kernel.add")))
+        let exit = try XCTUnwrap(screen.frame(labeledPrefix: KernelHomeCopy.exit))
 
         XCTAssertGreaterThanOrEqual(settings.minX, 0)
         XCTAssertLessThanOrEqual(settings.maxX, width, "Réglages déborde : \(settings)")
-        XCTAssertGreaterThanOrEqual(add.minX, 0, "Ajouter au Kernel déborde : \(add)")
-        XCTAssertLessThanOrEqual(add.maxX, width, "Ajouter au Kernel déborde : \(add)")
+        XCTAssertGreaterThanOrEqual(exit.minX, 0, "Sortir déborde : \(exit)")
+        XCTAssertLessThanOrEqual(exit.maxX, width, "Sortir déborde : \(exit)")
         try Self.keepCapture(of: screen, named: "kernel-k2-ax5")
         screen.dismount()
     }
@@ -240,9 +313,10 @@ final class KernelHomeLayoutTests: XCTestCase {
         }
     }
 
-    func test_opened_tappingAFolderChipOpensIt_tappingAllComesBackHome() {
-        XCTAssertEqual(KernelHomeChip.category(.video).opens, .video)
-        XCTAssertNil(KernelHomeChip.all.opens)
+    func test_chips_onlyFoldersAndAllFilter_settingsIsAnAction() {
+        XCTAssertTrue(KernelHomeChip.folders.filters)
+        XCTAssertTrue(KernelHomeChip.all.filters)
+        XCTAssertFalse(KernelHomeChip.settings.filters)
     }
 
     // MARK: - K2 · les récents
@@ -281,6 +355,159 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_lockRules_fourLines_leaveLocksFirst_noPadlockLast() {
         XCTAssertEqual(KernelLockRules.all, [.leavingLocks, .folderMinute, .backInTime, .noPadlock])
         XCTAssertTrue(KernelLockRules.all.allSatisfy { !$0.text.isEmpty })
+    }
+
+    // MARK: - L'assistant tient dans le panneau (N1a–N2c)
+
+    func test_setupPanelNeed_welcome_leavesThePanelWhereItIs() {
+        XCTAssertNil(KernelSetupView.panelNeed(stepNumber: nil))
+    }
+
+    func test_setupPanelNeed_numberedStep_raisesThePanelToItsLargeHeight() {
+        for step in 1...5 {
+            XCTAssertEqual(KernelSetupView.panelNeed(stepNumber: step), .large, "étape \(step)")
+        }
+    }
+
+    // MARK: - N3 : un code faux ne répète pas deux fois la même ligne
+
+    func test_warning_afterAWrongCode_saysWrongWithoutRepeatingTheRemainingLine() throws {
+        let next = Self.lockInfo(failures: 1)
+        let line = try XCTUnwrap(KernelUnlockView.remaining(next))
+
+        let warning = try XCTUnwrap(KernelUnlockView.warning(for: .wrong(next)))
+
+        XCTAssertNotEqual(warning, line, "l'alerte répète le sous-titre")
+        XCTAssertFalse(warning.contains("\(next.attemptsBeforeNextConsequence)"), "l'alerte compte encore les essais : \(warning)")
+    }
+
+    func test_warning_afterAnError_showsTheServerMessage_andPauseLeavesItAlone() {
+        XCTAssertEqual(KernelUnlockView.warning(for: .error("Réseau indisponible")), "Réseau indisponible")
+        XCTAssertNil(KernelUnlockView.warning(for: .paused(Date())))
+        XCTAssertNil(KernelUnlockView.warning(for: .opened))
+    }
+
+    /// N3 : un échec, puis une relecture de l'état qui échoue — le sous-titre
+    /// dit toujours les essais restants rendus par l'échec.
+    func test_lockLine_afterAWrongCodeWhenTheHostDidNotReread_isTheFailureAnswer() throws {
+        let next = Self.lockInfo(failures: 1)
+        let staleHost = Self.lockInfo(failures: 0)
+
+        let line = KernelUnlockView.lockLine(host: staleHost, lastFailure: KernelUnlockView.failure(after: .wrong(next)))
+
+        XCTAssertEqual(line, next)
+        XCTAssertNotNil(KernelUnlockView.remaining(line))
+    }
+
+    func test_lockLine_withoutAFailureAnswer_isTheHost() {
+        let host = Self.lockInfo(failures: 2)
+        XCTAssertEqual(KernelUnlockView.lockLine(host: host, lastFailure: nil), host)
+    }
+
+    // MARK: - N3 / N5 rendus : ce que l'écran dit après un code faux
+
+    /// Un code faux, puis une relecture de l'état qui échoue (réseau) : l'alerte
+    /// dit le code faux, le sous-titre garde les essais rendus par l'échec.
+    func test_unlockView_wrongCodeThenStatusReadFails_showsWrongAndTheRemainingAttempts() async throws {
+        let (model, service) = try await Self.lockedModel()
+        await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
+        await service.failStatusReads()
+        let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        try await Self.typeCode(on: screen)
+
+        let wrong = try XCTUnwrap(KernelUnlockView.warning(for: .wrong(Self.lockInfo(failures: 1))))
+        let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
+        let shown = await Self.waitUntil { screen.says(wrong) && screen.says(remaining) }
+        XCTAssertTrue(shown, "après un code faux, l'écran dit : \(screen.labels)")
+    }
+
+    /// N5 : l'échec annonce que le prochain détruit, la relecture échoue —
+    /// le dernier avertissement paraît quand même, avant tout nouvel essai.
+    func test_unlockView_failureSaysNextDestroysButHostIsStale_showsTheFinalWarning() async throws {
+        let (model, service) = try await Self.lockedModel()
+        XCTAssertFalse(model.lockInfo.nextFailureDestroys)
+        await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 9, before: 1, nextFailureDestroys: true))
+        await service.failStatusReads()
+        let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        try await Self.typeCode(on: screen)
+
+        let warned = await Self.waitUntil { screen.node(KernelFinalWarningView.identifier) != nil }
+        XCTAssertTrue(warned, "le dernier avertissement manque : \(screen.identifiers)")
+    }
+
+    /// Une relecture qui aboutit fait foi, même revenue au même état que l'hôte
+    /// (compteur remis à zéro ailleurs) : l'ancien échec ne s'affiche plus.
+    func test_unlockView_afterAFailure_aSuccessfulReread_dropsTheStaleRemainingLine() async throws {
+        let (model, service) = try await Self.lockedModel()
+        await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
+        await service.failStatusReads()
+        let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
+        defer { screen.dismount() }
+        try await Self.typeCode(on: screen)
+        let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
+        let failed = await Self.waitUntil { screen.says(remaining) }
+        XCTAssertTrue(failed)
+
+        await service.failStatusReads(false)
+        await model.refresh()
+
+        let dropped = await Self.waitUntil { !screen.says(remaining) }
+        XCTAssertTrue(dropped, "l'échec périmé reste affiché : \(screen.labels)")
+    }
+
+    private struct UnlockHarness: View {
+        @ObservedObject var model: KernelVaultModel
+
+        var body: some View {
+            KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
+        }
+    }
+
+    private static func lockedModel() async throws -> (KernelVaultModel, MockKernelService) {
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        return (model, service)
+    }
+
+    private static func typeCode(on screen: RenderedScreen) async throws {
+        for digit in ["1", "2", "3", "4", "5", "6"] {
+            XCTAssertTrue(screen.activate(labeled: digit), "touche \(digit) introuvable : \(screen.labels)")
+            try await Task.sleep(for: .milliseconds(60))
+        }
+    }
+
+    private static func waitUntil(_ timeout: TimeInterval = 5, _ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
+    /// La ligne que le modèle sert pour un échec rendu par le serveur.
+    private static func served(failures: Int, before: Int) -> KernelLockInfo {
+        let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: failures)
+        return KernelLockInfo(failures: failures, attemptsBeforeNextConsequence: before,
+                              nextConsequenceIsDestroy: plan.consequence == .destroy, nextPause: plan.lockFor,
+                              nextFailureDestroys: false)
+    }
+
+    private static func unlockFailure(failures: Int, before: Int, nextFailureDestroys: Bool) throws -> KernelUnlockFailure {
+        let json = """
+        {"consecutiveFailures":\(failures),"destroyed":false,"attemptsBeforeNextConsequence":\(before),"nextFailureDestroys":\(nextFailureDestroys)}
+        """
+        return try decoder.decode(KernelUnlockFailure.self, from: Data(json.utf8))
+    }
+
+    private static func lockInfo(failures: Int) -> KernelLockInfo {
+        KernelLockInfo(failures: failures, attemptsBeforeNextConsequence: 3 - failures, nextConsequenceIsDestroy: false,
+                       nextPause: 3600, nextFailureDestroys: false)
     }
 
     // MARK: - Fabriques

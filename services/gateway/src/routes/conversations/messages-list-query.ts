@@ -51,7 +51,7 @@ import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '.
 import { servedLinkMetadata } from '../../services/messaging/linkTrackingAuthor';
 import { servedEditAttribution, type EditAttributionReader } from '@meeshy/shared/utils/message-edit-attribution';
 import { servedClientMessageId } from '../../services/messaging/clientMessageIdOwnership';
-import { authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
 import { quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
 import type {
   AttachmentAudioTranslationEntry,
@@ -636,6 +636,7 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
                 isOnline: sender.user?.isOnline ?? sender.isOnline ?? null,
                 lastActiveAt: sender.user?.lastActiveAt ?? sender.lastActiveAt ?? null,
                 ...authorProfileDecor(sender.user),
+                ...accountIdentityVersion(sender.user),
               },
               sender.userId ? senderPresenceVis.get(sender.userId) : undefined,
               { onMissingEntry: listMissingEntry },

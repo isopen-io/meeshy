@@ -155,6 +155,55 @@ final class MessageMenuContextMakeTests: XCTestCase {
         }
     }
 
+    // MARK: - Un sticker sous son flou (#23010)
+
+    private func stickerMenu(_ message: Message) -> MessageMenuContext {
+        MessageMenuContext.make(message: message, facts: MessageMenuFacts(stickerFavorite: false),
+                                authority: authority(viewer()), now: now)
+    }
+
+    /// Tel que la production le sert : flouté, le sticker n'offre sa décoration par aucune des deux portes du
+    /// menu. Le message reste épinglable dans sa conversation, sous son flou ; il ne devient pas favori, parce
+    /// qu'un favori emporte le contenu.
+    func test_make_aBlurredSticker_offersItsDecorationThroughNeitherDoor() {
+        var veiled = message(mine: false, content: "")
+        veiled.isBlurred = true
+        let ctx = stickerMenu(veiled)
+
+        let items = actionItems(ctx)
+        XCTAssertFalse(items.contains(.pinSticker))
+        XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.favoriteSticker))
+        XCTAssertTrue(items.contains(.pin), "l'épingle du MESSAGE le garde dans sa conversation, sous son flou")
+        XCTAssertFalse(items.contains(.star), "un favori emporte le contenu : le flou le refuse")
+    }
+
+    /// Le flou d'une seule pièce vaut celui du message : le verdict lit les deux.
+    func test_make_aStickerWithABlurredPiece_offersNoDecorationEither() {
+        let piece = MessageAttachment(id: "6a0ad86a6e21a483b4443d22", isBlurred: true)
+        let ctx = stickerMenu(message(mine: false, content: "", attachments: [piece]))
+
+        XCTAssertFalse(actionItems(ctx).contains(.pinSticker))
+        XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.favoriteSticker))
+    }
+
+    /// En clair, la décoration reste offerte : la garde ne retire rien à un sticker ordinaire.
+    func test_make_aPlainSticker_stillOffersItsDecoration() {
+        let ctx = stickerMenu(message(mine: false, content: ""))
+
+        XCTAssertTrue(actionItems(ctx).contains(.pinSticker))
+    }
+
+    /// Une flamme ne laisse rien derrière elle, pas même le nom du sticker qu'elle portait (#23113) : le favori
+    /// suit la loi de sortie, comme « Ajouter à mes stickers ».
+    func test_make_aFlameSticker_offersItsDecorationThroughNeitherDoor() {
+        var flame = message(mine: false, content: "")
+        flame.effects = MessageEffects(flags: .ephemeral, ephemeralDuration: 300)
+        let ctx = stickerMenu(flame)
+
+        XCTAssertFalse(actionItems(ctx).contains(.pinSticker))
+        XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.favoriteSticker))
+    }
+
     // MARK: - Signaler
 
     func test_make_ownMessage_offersNoReport() {

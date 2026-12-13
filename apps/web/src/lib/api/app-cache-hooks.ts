@@ -3,8 +3,13 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import type { EndToEndRegimeState } from '@/lib/end-to-end-regime-ledger';
 
+import { bindKnownPeople } from '@/lib/people/known-people-binding';
+import { knownPeople } from '@/lib/people/known-people-instance';
+import { idbKnownPeopleRecords } from '@/lib/people/known-people-records';
+
 import { watchEndToEndConversations } from './end-to-end-cache-watch';
 import { installLiveCacheJournal } from './live-cache-journal';
+import { sessionStore } from './session';
 
 /**
  * **LES CROCHETS DU CACHE DE L'APPLICATION, POSÉS AVEC LUI ET HORS DE LA
@@ -21,4 +26,16 @@ import { installLiveCacheJournal } from './live-cache-journal';
 export function installAppCacheHooks(queryClient: QueryClient, ledger: StoreApi<EndToEndRegimeState>): void {
   installLiveCacheJournal(queryClient);
   watchEndToEndConversations(queryClient, ledger);
+  bindKnownPeople({
+    store: knownPeople,
+    records: idbKnownPeopleRecords(),
+    accounts: {
+      current: () => {
+        const session = sessionStore.getState().session;
+        return session.status === 'authenticated' ? session.user.id : null;
+      },
+      subscribe: (listener) => sessionStore.subscribe(listener),
+    },
+    queryClient,
+  });
 }

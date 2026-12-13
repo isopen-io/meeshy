@@ -22,29 +22,34 @@ final class FeedSocketHandler {
     private var persistence: FeedPersistenceActor { persistenceProvider() }
     private let socialSocket: SocialSocketProviding
     private let currentUserIdProvider: @MainActor () -> String?
+    private let recentUsage: any RecentUsageLedgerProviding
     private var cancellables = Set<AnyCancellable>()
     private var eventLane: OrderedEventLane?
 
     convenience init(
         persistence: FeedPersistenceActor,
         socialSocket: SocialSocketProviding = SocialSocketManager.shared,
-        currentUserIdProvider: @MainActor @escaping () -> String? = { AuthManager.shared.currentUser?.id }
+        currentUserIdProvider: @MainActor @escaping () -> String? = { AuthManager.shared.currentUser?.id },
+        recentUsage: any RecentUsageLedgerProviding = RecentUsageLedger.shared
     ) {
         self.init(
             persistenceProvider: { persistence },
             socialSocket: socialSocket,
-            currentUserIdProvider: currentUserIdProvider
+            currentUserIdProvider: currentUserIdProvider,
+            recentUsage: recentUsage
         )
     }
 
     init(
         persistenceProvider: @MainActor @escaping () -> FeedPersistenceActor,
         socialSocket: SocialSocketProviding = SocialSocketManager.shared,
-        currentUserIdProvider: @MainActor @escaping () -> String? = { AuthManager.shared.currentUser?.id }
+        currentUserIdProvider: @MainActor @escaping () -> String? = { AuthManager.shared.currentUser?.id },
+        recentUsage: any RecentUsageLedgerProviding = RecentUsageLedger.shared
     ) {
         self.persistenceProvider = persistenceProvider
         self.socialSocket = socialSocket
         self.currentUserIdProvider = currentUserIdProvider
+        self.recentUsage = recentUsage
     }
 
     // MARK: - Lifecycle
@@ -78,7 +83,7 @@ final class FeedSocketHandler {
 
     private func armPostEvents(on lane: OrderedEventLane) {
         socialSocket.postCreated
-            .relay(through: lane) { [weak self] in await self?.handlePostUpsert($0.post) }
+            .relay(through: lane) { [weak self] in await self?.handlePostCreated($0.post) }
             .store(in: &cancellables)
 
         socialSocket.postUpdated
@@ -187,6 +192,13 @@ final class FeedSocketHandler {
     /// persistance doit le partager, sinon le tray reparaît dans le fil dès que
     /// le réseau tombe. Les lignes STORY DÉJÀ persistées ne sont pas purgées par
     /// cette garde — un résidu après mise à jour n'est donc pas un échec du filtre.
+    /// Une publication de l'utilisateur, quel que soit le chemin qui l'a envoyée
+    /// (file durable, envoi direct, autre appareil), entre dans ses récents publiés (#23181).
+    private func handlePostCreated(_ post: APIPost) async {
+        if post.author.id == currentUserIdProvider() { recentUsage.record(.published, id: post.id) }
+        await handlePostUpsert(post)
+    }
+
     private func handlePostReposted(_ data: SocketPostRepostedData) async {
         guard !data.repost.belongsToStoryTray else { return }
         await handlePostUpsert(data.repost)
@@ -198,6 +210,7 @@ final class FeedSocketHandler {
     // PostDetailViewModel.applyServerLike).
     private func handlePostLiked(_ data: SocketPostLikedData) async {
         if data.userId == currentUserIdProvider() {
+            recentUsage.noteLike(postId: data.postId, liked: true)
             try? await persistence.updateLikeCount(
                 postId: data.postId, count: data.likeCount, isLikedByMe: true
             )
@@ -208,6 +221,7 @@ final class FeedSocketHandler {
 
     private func handlePostUnliked(_ data: SocketPostUnlikedData) async {
         if data.userId == currentUserIdProvider() {
+            recentUsage.noteLike(postId: data.postId, liked: false)
             try? await persistence.updateLikeCount(
                 postId: data.postId, count: data.likeCount, isLikedByMe: false
             )

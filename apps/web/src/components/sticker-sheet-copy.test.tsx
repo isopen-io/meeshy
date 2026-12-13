@@ -23,6 +23,9 @@ import { ComposerStickerSheet } from './composer-sticker-sheet';
 import type { PickedSticker } from './composer-sticker-sheet';
 import { StickerArtwork } from './message-body-blocks';
 import { StickerSheet } from './sticker-sheet';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **COPIER UN STICKER AVEC SON SENS** (#22809) — la fiche d'un sticker du

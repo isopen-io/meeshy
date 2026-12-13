@@ -195,7 +195,7 @@ final class StickerPaletteTests: XCTestCase {
             try String(contentsOf: Self.verticalSourceURL, encoding: .utf8))
 
         let sectionContent = try XCTUnwrap(
-            Self.blockBody(after: "private func stickerSectionContent(_ onglet: StickerPaletteTab) -> some View {", in: sections),
+            Self.blockBody(after: "func stickerSectionContent(_ onglet: StickerPaletteTab) -> some View {", in: sections),
             "Le switch de nature est introuvable.")
         let placeCase = try XCTUnwrap(sectionContent.range(of: "case .place:"),
                                       "Le cas .place est introuvable dans le switch de nature.")

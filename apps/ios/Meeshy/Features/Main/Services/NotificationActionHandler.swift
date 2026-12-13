@@ -70,6 +70,9 @@ final class NotificationActionHandler: NotificationActionHandling {
     /// la modale de réponse au lieu d'ouvrir une fiche.
     private let answerBatteryAsk: @MainActor (String, BatteryAskAnswer) async -> Void
     private let presentBatteryAsk: @MainActor ([AnyHashable: Any]) async -> Void
+    /// « Tu es où ? » (#23175) : le toucher présente la feuille, « Non » répond par REST, « Oui » (app ouverte) lit la
+    /// position au premier plan.
+    private let handleLocationAsk: @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void
     private let markReadThroughStore: @MainActor (String) async -> Bool
     let recordPendingRevocations: @MainActor ([String]) -> Void
     /// L'unique consommation du SDK, injectée pour que les tests l'observent :
@@ -204,6 +207,9 @@ final class NotificationActionHandler: NotificationActionHandling {
         presentBatteryAsk: @escaping @MainActor ([AnyHashable: Any]) async -> Void = {
             await BatteryAskCenter.live.present(pushUserInfo: $0)
         },
+        handleLocationAsk: @escaping @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void = {
+            await LocationAskCenter.live.handle($0, userInfo: $1)
+        },
         markReadThroughStore: @escaping @MainActor (String) async -> Bool = {
             await ConversationStore.shared.markReadDurably($0)
         },
@@ -218,6 +224,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         self.answerWellness = answerWellness
         self.answerBatteryAsk = answerBatteryAsk
         self.presentBatteryAsk = presentBatteryAsk
+        self.handleLocationAsk = handleLocationAsk
         self.repliesAwaitingRegime = repliesAwaitingRegime
         self.awaitingReplyRules = awaitingReplyRules
         self.destinationGuard = destinationGuard
@@ -321,15 +328,15 @@ final class NotificationActionHandler: NotificationActionHandling {
 
         case MeeshyNotificationAction.wellnessOk.rawValue:
             await handleWellnessOk(payload)
-        case MeeshyNotificationAction.batteryAskYes.rawValue, MeeshyNotificationAction.batteryAskNo.rawValue:
-            await handleBatteryAskAnswer(actionIdentifier, payload: payload, userInfo: userInfo)
+        case MeeshyNotificationAction.batteryAskYes.rawValue, MeeshyNotificationAction.batteryAskNo.rawValue,
+             MeeshyNotificationAction.locationAskYes.rawValue, MeeshyNotificationAction.locationAskNo.rawValue:
+            await handleAskAnswer(actionIdentifier, payload: payload, userInfo: userInfo)
 
         case MeeshyNotificationAction.declineCall.rawValue:
             // Silent decline — no navigation. The VoIP layer handles the
             // actual decline via CallKit; APNs declineCall is just
             // bookkeeping so we don't reopen the call screen.
             break
-
         default:
             await openAndConsume(payload, userInfo: userInfo)
         }
@@ -346,6 +353,11 @@ final class NotificationActionHandler: NotificationActionHandling {
     private func handleDefaultTap(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
         if userInfo["type"] as? String == BatteryContract.askNotificationType, isAddressedToActiveAccount(userInfo) {
             await presentBatteryAsk(userInfo)
+            await consumeTapped(payload)
+            return
+        }
+        if userInfo["type"] as? String == LocationAskContract.notificationType, isAddressedToActiveAccount(userInfo) {
+            await handleLocationAsk(.tap, userInfo)
             await consumeTapped(payload)
             return
         }
@@ -377,6 +389,22 @@ final class NotificationActionHandler: NotificationActionHandling {
               let answer = BatteryAskNotificationCategory.answer(forAction: identifier),
               let askId = userInfo["askId"] as? String, !askId.isEmpty else { return }
         await answerBatteryAsk(askId, answer)
+        await consumeTapped(payload)
+    }
+
+    /// Oui / Non d'une demande de proche : « Tu as la charge ? » ou « Tu es où ? » (#23175).
+    private func handleAskAnswer(_ identifier: String, payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        guard let gesture = LocationAskNotificationCategory.gesture(forAction: identifier) else {
+            return await handleBatteryAskAnswer(identifier, payload: payload, userInfo: userInfo)
+        }
+        await handleLocationAskAnswer(gesture, payload: payload, userInfo: userInfo)
+    }
+
+    /// « Tu es où ? » — Oui / Non depuis la bannière. Une notification d'un autre compte ne répond pas à sa place.
+    private func handleLocationAskAnswer(_ gesture: LocationAskNotificationGesture, payload: NotificationPayload,
+                                         userInfo: [AnyHashable: Any]) async {
+        guard isAddressedToActiveAccount(userInfo) else { return }
+        await handleLocationAsk(gesture, userInfo)
         await consumeTapped(payload)
     }
 

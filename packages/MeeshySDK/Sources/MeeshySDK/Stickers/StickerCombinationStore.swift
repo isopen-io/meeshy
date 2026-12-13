@@ -54,6 +54,43 @@ public struct StickerCombinationHTTPFetcher: StickerCombinationFetching {
     }
 }
 
+/// **La table des combinaisons des packs de créateurs** (#22861) —
+/// `GET /api/v1/sticker-combinations`, servie aux comptes inscrits : les
+/// combinaisons des packs PUBLIÉS, chacune avec le sticker entier que sa
+/// réunion affiche (`fusionItem`).
+///
+/// Une session sans compte inscrit ne demande rien : la passerelle la
+/// refuserait. La liste se lit ENTRÉE PAR ENTRÉE (une combinaison illisible
+/// tombe seule), puis se réécrit dans la forme du fichier du catalogue : le
+/// magasin garde et relit les deux tables de la même façon.
+public struct StickerCreatorCombinationFetcher: StickerCombinationFetching {
+    private let api: any APIClientProviding
+
+    public init(api: any APIClientProviding = APIClient.shared) {
+        self.api = api
+    }
+
+    private struct Served: Decodable {
+        let version: Int
+        let combinations: LossyDecodableArray<StickerCombination>
+    }
+
+    private struct Kept: Encodable {
+        let version: Int
+        let combinations: [StickerCombination]
+    }
+
+    public func fetchCombinations() async throws -> Data {
+        guard api.authToken != nil else { throw URLError(.userAuthenticationRequired) }
+        let response: APIResponse<Served> = try await api.request(
+            StickerCombinationsEndpoint.root, method: "GET", body: nil, queryItems: nil
+        )
+        return try JSONEncoder().encode(
+            Kept(version: response.data.version, combinations: response.data.combinations.elements)
+        )
+    }
+}
+
 public protocol StickerCombinationStoreProviding: Sendable {
     /// La table gardée sur l'appareil, lue SANS attendre : vide tant qu'aucune
     /// copie n'existe. Ne touche jamais le réseau.
@@ -76,6 +113,15 @@ public protocol StickerCombinationStoreProviding: Sendable {
 public actor StickerCombinationStore: StickerCombinationStoreProviding {
     public static let shared = StickerCombinationStore()
 
+    /// La table des packs de créateurs (#22861) : un dossier à elle, relue par
+    /// la passerelle. Sans copie, elle ne se retente pas plus souvent qu'une
+    /// table qui a vieilli : une session sans compte n'en aura jamais.
+    public static let creators = StickerCombinationStore(
+        directory: StickerCombinationStore.creatorsDirectory,
+        fetcher: StickerCreatorCombinationFetcher(),
+        coldRetryFloor: StickerCombinationStore.retryFloor
+    )
+
     public static let lifetime: TimeInterval = 6 * 3600
     public static let retryFloor: TimeInterval = 600
     public static let coldRetryFloor: TimeInterval = 30
@@ -84,6 +130,7 @@ public actor StickerCombinationStore: StickerCombinationStoreProviding {
 
     private let directory: URL
     private let fetcher: any StickerCombinationFetching
+    private let coldFloor: TimeInterval
     private let now: @Sendable () -> Date
 
     private var lastAttempt: Date?
@@ -92,17 +139,27 @@ public actor StickerCombinationStore: StickerCombinationStoreProviding {
     public init(
         directory: URL = StickerCombinationStore.defaultDirectory,
         fetcher: any StickerCombinationFetching = StickerCombinationHTTPFetcher(),
+        coldRetryFloor: TimeInterval = StickerCombinationStore.coldRetryFloor,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.directory = directory
         self.fetcher = fetcher
+        self.coldFloor = coldRetryFloor
         self.now = now
     }
 
     public static var defaultDirectory: URL {
+        cachesDirectory(named: "meeshy-sticker-combinations")
+    }
+
+    public static var creatorsDirectory: URL {
+        cachesDirectory(named: "meeshy-sticker-creator-combinations")
+    }
+
+    private static func cachesDirectory(named name: String) -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return caches.appendingPathComponent("meeshy-sticker-combinations", isDirectory: true)
+        return caches.appendingPathComponent(name, isDirectory: true)
     }
 
     private nonisolated var fileURL: URL {
@@ -130,7 +187,7 @@ public actor StickerCombinationStore: StickerCombinationStoreProviding {
     /// dernière tentative est assez ancienne.
     private func isDue() -> Bool {
         let copyDate = (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        guard let copyDate else { return age(of: lastAttempt) >= Self.coldRetryFloor }
+        guard let copyDate else { return age(of: lastAttempt) >= coldFloor }
         return age(of: copyDate) >= Self.lifetime && age(of: lastAttempt) >= Self.retryFloor
     }
 

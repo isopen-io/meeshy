@@ -35,7 +35,7 @@ extension View {
     func foldableConversationComposer(isComposing: Bool, memoryKey: String? = nil) -> some View {
         modifier(CommentComposerFoldModifier(
             isReplying: false, isComposing: isComposing, wording: .conversation,
-            memoryKey: memoryKey, memory: memoryKey == nil ? nil : ConversationComposerFoldMemory.shared))
+            foldSurvivesPanel: ConversationComposerFold.foldSurvivesPanel, memoryKey: memoryKey, memory: memoryKey == nil ? nil : ConversationComposerFoldMemory.shared))
     }
 }
 
@@ -45,6 +45,10 @@ nonisolated enum ConversationComposerFold {
     static func isComposing(isFocused: Bool, isRecording: Bool) -> Bool {
         isFocused || isRecording
     }
+
+    /// Ouvrir le panneau d'ajout, c'est composer : son ⌄ ne lui survit pas
+    /// (écran 10 de la barre, `vues/Panneau.png` ; décision 19).
+    static let foldSurvivesPanel = false
 
     static func offersFoldButton(presentation: StoryComposerFold.Presentation, isComposing: Bool) -> Bool {
         StoryComposerFold.offersFoldButton(presentation: presentation) && !isComposing
@@ -88,6 +92,8 @@ struct CommentComposerFoldModifier: ViewModifier {
     /// dans un espace commentaire, dont le ⌄ reste visible clavier levé.
     var isComposing: Bool = false
     var wording: ComposerFoldWording = .comment
+    /// Un espace commentaire garde son ⌄ panneau ouvert ; la conversation, non.
+    var foldSurvivesPanel = true
     var onFold: (() -> Void)? = nil
     var memoryKey: String? = nil
     var memory: ConversationComposerFoldMemoryProviding? = nil
@@ -135,6 +141,7 @@ struct CommentComposerFoldModifier: ViewModifier {
         return ComposerFoldControl(
             symbol: StoryComposerFold.foldSymbol,
             label: wording.fold,
+            survivesPanel: foldSurvivesPanel,
             action: fold)
     }
 

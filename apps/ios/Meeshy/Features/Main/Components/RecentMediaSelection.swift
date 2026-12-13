@@ -34,8 +34,9 @@ nonisolated struct RecentMediaSelection: Equatable {
         toggle(id)
     }
 
-    /// Le bouton « Sélectionner » de la grille : entrer en sélection sans
-    /// rien choisir encore (#9683) — l'appui long n'est plus le seul chemin.
+    /// Entrer en sélection sans rien choisir encore : le bouton « Sélectionner »
+    /// de la grille (#9683), et la feuille dont le verbe de l'hôte valide
+    /// (« Poser (n) ») choisit dès le premier toucher.
     mutating func activate() {
         isActive = true
     }
@@ -118,5 +119,18 @@ nonisolated enum RecentMediaPaging {
     static func nextLimit(current: Int, loaded: Int) -> Int? {
         guard loaded >= current, current < ceiling else { return nil }
         return min(current + step, ceiling)
+    }
+}
+
+/// **Ce qui coiffe la grille** (#23181, qui retire « Sélectionner » comme #22581 le demandait) : rien hors
+/// sélection — la grille commence en haut, sous les puces du panneau. Pendant une sélection (entrée par l'appui
+/// long « Sélectionner » d'une tuile), sa barre : Annuler · Kernel · Ajouter (n). En feuille, le verbe de l'hôte
+/// la remplace. `body` rend exactement un cas de cette loi.
+nonisolated enum RecentMediaStripHeader: Equatable {
+    case none
+    case selectionBar
+
+    static func of(confirmsWithHostVerb: Bool, selectionActive: Bool) -> RecentMediaStripHeader {
+        !confirmsWithHostVerb && selectionActive ? .selectionBar : .none
     }
 }

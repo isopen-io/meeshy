@@ -58,12 +58,13 @@ final class ComposerScenePickingTests: XCTestCase {
 final class ComposerOpeningPlanTests: XCTestCase {
 
     private func plan(origin: ComposerOrigin = .feedComposer,
+                      armsCameraOnOpen: Bool = false,
                       empty: Bool = true,
                       format: ComposerFormat = .post,
                       servesCapture: Bool = true,
                       preferences: ComposerOpeningPreferences = .standard,
                       system: Int = 18) -> ComposerOpeningPlan {
-        ComposerOpeningPlan.resolve(origin: origin, compositionIsEmpty: empty, format: format,
+        ComposerOpeningPlan.resolve(origin: origin, armsCameraOnOpen: armsCameraOnOpen, compositionIsEmpty: empty, format: format,
                                     sceneServesCapture: servesCapture, preferences: preferences,
                                     systemMajorVersion: system)
     }
@@ -93,6 +94,19 @@ final class ComposerOpeningPlanTests: XCTestCase {
     }
 
     // MARK: - L'ouverture
+
+    /// #23013 — « Composer » a posé une carte : la caméra s'arme pour le fond,
+    /// sans photothèque devant, même si la scène n'est plus vierge et que le
+    /// réglage d'ouverture est coupé (le geste l'a demandé).
+    func test_resolve_cardCompose_armsTheCameraWithoutTheLibrary() {
+        let carte = plan(origin: .conversationMedia(messageId: "m1", attachmentId: nil), armsCameraOnOpen: true, empty: false,
+                         format: .story, preferences: ComposerOpeningPreferences(armsCamera: false, opensLibrary: true))
+        XCTAssertEqual(carte, ComposerOpeningPlan(armsCamera: true, library: nil))
+    }
+
+    func test_resolve_cardCompose_withoutAViewfinder_armsNothing() {
+        XCTAssertEqual(plan(armsCameraOnOpen: true, servesCapture: false), .nothing)
+    }
 
     func test_resolve_blankPost_armsTheCameraAndOpensTheLibrary() {
         XCTAssertEqual(plan(), ComposerOpeningPlan(armsCamera: true, library: .halfHeight))

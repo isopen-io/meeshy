@@ -81,6 +81,18 @@ final class BubbleStickerMountingGuardTests: XCTestCase {
                        "rien n'est interpolé par SwiftUI — une pose calculée n'a pas de frame de départ à animer.")
     }
 
+    /// **Toute œuvre de sticker se touche** (#23235). Le film d'un sticker `cat.…`, `pack.…` ou d'une fusion ne
+    /// prend aucun toucher (`StickerFilmPlayer` est hors du test de toucher) : sans zone posée par l'atome, le doigt
+    /// traversait la bulle — ni fiche, ni appui long, ni glissement, donc ni répondre ni transférer. La zone vit au
+    /// niveau COMMUN, dans le corps de l'atome, pour qu'aucune branche du dessin n'ait à la poser elle-même.
+    func test_messageStickerArtwork_poseUneZoneTouchablePourToutesSesBranches() throws {
+        let atome = try source(Self.artwork)
+        let corps = try XCTUnwrap(atome.range(of: "var body: some View {").map { atome[$0.upperBound...] })
+        let finDuCorps = try XCTUnwrap(corps.range(of: "\n    }\n"))
+        XCTAssertTrue(corps[..<finDuCorps.lowerBound].contains(".contentShape(Rectangle())"),
+                      "le corps de MessageStickerArtwork pose la zone touchable de toutes les branches.")
+    }
+
     /// Feuille : aucun singleton observé (Zero Unnecessary Re-render).
     func test_bubbleSticker_observesNoSingleton() throws {
         let leaf = try source(Self.leaf)

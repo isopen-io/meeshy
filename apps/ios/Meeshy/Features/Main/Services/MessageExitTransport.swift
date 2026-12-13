@@ -20,6 +20,34 @@ enum MessageExitTransport {
         return true
     }
 
+    /// Copie le STICKER en image (#23150) : son image jointe, sinon le glyphe de
+    /// sa référence. Rien ne s'écrit si la loi de sortie retient le message ou
+    /// si l'image n'est pas lisible.
+    @discardableResult
+    static func copySticker(_ message: Message, to pasteboard: UIPasteboard = .general) async -> Bool {
+        guard message.exitOffer.offers(.copy), let source = StickerClipboard.source(of: message) else { return false }
+        let image: UIImage?
+        switch source {
+        case .emoji(let glyph):
+            image = ConversationStickerRendering.emojiImage(glyph)
+        case .picture(let urlString):
+            image = await CacheCoordinator.shared.images.image(for: MeeshyConfig.resolveMediaURL(urlString)?.absoluteString ?? urlString)
+        }
+        guard let image, message.exitOffer.offers(.copy) else { return false }
+        pasteboard.image = image
+        return true
+    }
+
+    /// « Copier » du menu : le sticker en image, le texte affiché sinon. `done`
+    /// ne joue que si quelque chose a été copié.
+    static func copyFromMenu(_ message: Message, in viewModel: ConversationViewModel, done: @escaping @MainActor () -> Void) {
+        guard StickerClipboard.copiesAsSticker(message) else {
+            if copyDisplayed(message, in: viewModel) { done() }
+            return
+        }
+        Task { if await copySticker(message) { done() } }
+    }
+
     /// Copie le texte que la bulle AFFICHE (#11233) — la langue du drapeau
     /// basculé, la traduction préférée sinon, l'original faute de traduction —
     /// lu là où la cellule le lit, jamais recomposé par le site d'appel.

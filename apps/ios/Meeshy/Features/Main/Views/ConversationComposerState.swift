@@ -202,6 +202,16 @@ extension ConversationComposerState {
 
     /// Les stickers de la zone, dans l'ordre du choix, remis à l'envoi : la
     /// zone se vide dans le même geste.
+    /// Retire des pièces de la zone, prêtes ou en préparation, avec leurs vignettes et leur marque de Kernel ;
+    /// rend leurs fichiers, que l'hôte efface.
+    mutating func detach(_ gone: Set<String>) -> [URL] {
+        pendingAttachments.removeAll { gone.contains($0.id) }
+        preparingAttachments.removeAll { gone.contains($0.id) }
+        gone.forEach { pendingThumbnails.removeValue(forKey: $0) }
+        kernelPieceIds.subtract(gone)
+        return gone.compactMap { pendingMediaFiles.removeValue(forKey: $0) }
+    }
+
     mutating func takePendingStickers() -> [PendingSticker] {
         defer { pendingStickers = [] }
         return pendingStickers

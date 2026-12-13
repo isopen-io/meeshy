@@ -37,6 +37,22 @@ public struct StickerCatalogueTemplate: Hashable, Sendable {
     }
 }
 
+/// L'étagère où un film est publié. Le catalogue a la sienne ; les Instants du
+/// catalogue (#23590) ont une étagère À CÔTÉ, avec son propre index : leurs
+/// films sont tournés SANS la donnée, que le client réécrit dans le style du
+/// dessin. Les films d'origine restent intacts pour les anciens clients.
+public struct StickerFilmShelf: Hashable, Sendable {
+    /// Le dossier des films sous `/stickers/catalogue/`.
+    public let folder: String
+    /// Le nom de l'index, à côté du dossier.
+    public let indexName: String
+
+    public static let catalogue = StickerFilmShelf(folder: "films", indexName: "films.json")
+    public static let instants = StickerFilmShelf(folder: "films-instants", indexName: "films-instants.json")
+
+    public var indexPath: String { "/stickers/catalogue/\(indexName)" }
+}
+
 /// Le film d'un sticker, tel que l'index l'annonce.
 public struct StickerFilmRef: Hashable, Sendable {
     public let template: StickerCatalogueTemplate
@@ -47,12 +63,21 @@ public struct StickerFilmRef: Hashable, Sendable {
     public let digest: String
     /// La langue de la VARIANTE d'un sticker écrit (#22995) ; `nil` pour l'original.
     public let language: String?
+    /// L'étagère qui publie ce film.
+    public let shelf: StickerFilmShelf
 
-    public init(template: StickerCatalogueTemplate, loopFrom: Int, digest: String, language: String? = nil) {
+    public init(
+        template: StickerCatalogueTemplate,
+        loopFrom: Int,
+        digest: String,
+        language: String? = nil,
+        shelf: StickerFilmShelf = .catalogue
+    ) {
         self.template = template
         self.loopFrom = loopFrom
         self.digest = digest
         self.language = language
+        self.shelf = shelf
     }
 
     /// Le nom du film sur l'appareil : son empreinte. Un film retourné change
@@ -63,7 +88,7 @@ public struct StickerFilmRef: Hashable, Sendable {
     /// qu'un intermédiaire serve l'ancien film sous la même adresse.
     public var path: String {
         let folder = language.map { $0 + "/" } ?? ""
-        return "/stickers/catalogue/films/\(template.directory)/\(folder)\(template.name).lottie?v=\(digest)"
+        return "/stickers/catalogue/\(shelf.folder)/\(template.directory)/\(folder)\(template.name).lottie?v=\(digest)"
     }
 }
 
@@ -84,16 +109,19 @@ public struct StickerFilmIndex: Sendable, Equatable {
     }
 
     public let framesPerSecond: Double
+    /// L'étagère que cet index décrit.
+    public let shelf: StickerFilmShelf
     private let entries: [String: [String: Entry]]
     /// Les packs ÉCRITS et leurs langues, celle d'écriture en tête (#22995).
     private let written: [String: [String]]
 
-    public init?(data: Data) {
+    public init?(data: Data, shelf: StickerFilmShelf = .catalogue) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["version"] as? Int == Self.supportedVersion,
               let framesPerSecond = object["fps"] as? Double, framesPerSecond > 0,
               let films = object["films"] as? [String: Any] else { return nil }
         self.framesPerSecond = framesPerSecond
+        self.shelf = shelf
         self.entries = films.compactMapValues { names in
             (names as? [String: Any])?.compactMapValues { Self.entry($0) }
         }
@@ -123,7 +151,7 @@ public struct StickerFilmIndex: Sendable, Equatable {
         guard let drawn = drawnLanguage(for: template, readerLanguages: readerLanguages),
               drawn != written[template.directory]?.first else { return film(for: template) }
         return entries["\(template.directory)/\(drawn)"]?[template.name].map {
-            StickerFilmRef(template: template, loopFrom: $0.loopFrom, digest: $0.digest, language: drawn)
+            StickerFilmRef(template: template, loopFrom: $0.loopFrom, digest: $0.digest, language: drawn, shelf: shelf)
         }
     }
 
@@ -134,7 +162,7 @@ public struct StickerFilmIndex: Sendable, Equatable {
     /// Le film de ce sticker, ou `nil` s'il n'en a pas.
     public func film(for template: StickerCatalogueTemplate) -> StickerFilmRef? {
         entries[template.directory]?[template.name].map {
-            StickerFilmRef(template: template, loopFrom: $0.loopFrom, digest: $0.digest)
+            StickerFilmRef(template: template, loopFrom: $0.loopFrom, digest: $0.digest, shelf: shelf)
         }
     }
 
@@ -151,6 +179,14 @@ public struct StickerFilmIndex: Sendable, Equatable {
     /// Les noms de fichier de tous les films annoncés.
     public var fileNames: Set<String> {
         Set(entries.values.flatMap { $0.values.map { "\($0.digest).lottie" } })
+    }
+
+    /// Les noms de fichier de tous les films de CE sticker : l'original, et
+    /// ses variantes dans chaque langue où il est écrit.
+    public func fileNames(for template: StickerCatalogueTemplate) -> Set<String> {
+        let folders = [template.directory]
+            + (written[template.directory] ?? []).map { "\(template.directory)/\($0)" }
+        return Set(folders.compactMap { entries[$0]?[template.name] }.map { "\($0.digest).lottie" })
     }
 
     private static func entry(_ json: Any) -> Entry? {

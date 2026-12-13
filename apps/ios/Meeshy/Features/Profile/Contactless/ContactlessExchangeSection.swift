@@ -67,8 +67,11 @@ struct ContactlessExchangeSection: View {
 
     private func person(name: String, username: String, avatar: String?, userId: String?) -> some View {
         HStack(spacing: MeeshySpacing.md) {
-            LivePresence { MeeshyAvatar(name: username, context: .custom(56), accentColor: accentColor, avatarURL: avatar,
-                         presenceState: userId.flatMap { PresenceManager.shared.knownPresenceState(for: $0) }) }
+            MeeshyKnownIdentity(userId) { ring in
+                LivePresence { MeeshyAvatar(name: username, context: .custom(56), accentColor: accentColor, avatarURL: avatar,
+                                            presenceState: userId.flatMap { PresenceManager.shared.knownPresenceState(for: $0) },
+                                            ring: ring) }
+            }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)

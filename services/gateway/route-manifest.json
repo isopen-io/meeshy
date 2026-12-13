@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 968,
+  "routeCount": 982,
   "routes": [
     {
       "method": "DELETE",
@@ -1147,6 +1147,20 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/relations/:userId/location/known",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "DELETE",
       "path": "/api/v1/sounds/:id",
       "module": "anonyme~10",
       "mountPrefix": "/api/v1",
@@ -1164,6 +1178,20 @@
       "path": "/api/v1/sticker-packs/:slug/install",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/stickers/:id",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",
@@ -3511,6 +3539,20 @@
         "S3"
       ],
       "securityBasisKey": "optional-identity",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/conversations/:id/participants/banned",
+      "module": "anonyme~2",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -6700,7 +6742,35 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/sticker-packs/:slug/revisions/:rev",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/sticker-packs/installed",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-packs/installed/revisions",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
       "securityLevel": "inconnu",
@@ -6737,6 +6807,48 @@
         "S3"
       ],
       "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sticker-packs/submissions/rules",
+      "module": "stickerPacksRoutes",
+      "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/stickers/:id",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/stickers/file/:token",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -7195,6 +7307,20 @@
         "S3"
       ],
       "securityBasisKey": "optional-identity",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/identities",
+      "module": "userRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -11840,6 +11966,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/relations/:userId/location/ask",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/relations/:userId/location/request",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
@@ -11883,6 +12023,20 @@
     {
       "method": "POST",
       "path": "/api/v1/relations/battery/asks/:askId/answer",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/relations/location/asks/:askId/answer",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
       "securityLevel": "inconnu",
@@ -11999,6 +12153,48 @@
       "path": "/api/v1/sticker-packs/submissions",
       "module": "stickerPacksRoutes",
       "mountPrefix": "/api/v1/sticker-packs",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/stickers",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/stickers/legacy-identities",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/stickers/resolve",
+      "module": "stickersRoutes",
+      "mountPrefix": "/api/v1/stickers",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",

@@ -253,7 +253,10 @@ struct ContactCardDetailSheet: View {
     /// sans compte associé, les initiales du nom de la carte. Site unique de
     /// l'en-tête et des sections.
     private func face(of account: PublicContactAccount?, context: AvatarContext) -> some View {
-        MeeshyAvatar(name: account?.displayName ?? model.card?.displayName ?? "", context: context, accentColor: accentHex, avatarURL: account?.avatarUrl, isDark: colorScheme == .dark)
+        MeeshyKnownIdentity(account?.userId) { ring in
+            MeeshyAvatar(name: account?.displayName ?? model.card?.displayName ?? "", context: context, accentColor: accentHex,
+                         avatarURL: account?.avatarUrl, ring: ring, isDark: colorScheme == .dark)
+        }
     }
 }
 

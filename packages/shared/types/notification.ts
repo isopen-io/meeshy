@@ -19,6 +19,7 @@ import type {
   InactivityAlertNotificationMetadata,
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
+  LocationAskNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 export type {
@@ -30,6 +31,7 @@ export type {
   InactivityAlertNotificationMetadata,
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
+  LocationAskNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 
@@ -98,6 +100,10 @@ export enum NotificationTypeEnum {
   LOCATION_SHARE_STARTED = 'location_share_started',
   /** Un destinataire me demande de prolonger ou de refaire mon partage de position (#19204). */
   LOCATION_SHARE_REQUESTED = 'location_share_requested',
+  /** « Tu es où ? » (#23174) : un ami demande ma position ; Oui l'envoie une fois, Non n'envoie rien. */
+  LOCATION_ASK = 'location_ask',
+  /** La réponse à « Tu es où ? », au demandeur : jamais une coordonnée dans la notification. */
+  LOCATION_ASK_ANSWERED = 'location_ask_answered',
   /** Un Sang s'approche (#20540) : son nom et une distance arrondie, jamais une coordonnée ; le toucher ouvre sa carte. */
   BLOOD_PROXIMITY = 'blood_proximity',
 
@@ -752,6 +758,7 @@ export type NotificationMetadata =
   | InactivityAlertNotificationMetadata
   | LocationShareStartedNotificationMetadata
   | LocationShareRequestedNotificationMetadata
+  | LocationAskNotificationMetadata
   | BloodProximityNotificationMetadata
   | ContentRemovedNotificationMetadata
   | GameDuoNotificationMetadata

@@ -132,6 +132,8 @@ struct ConversationView: View {
     /// `.saveMedia` du menu appui-long (l'overlay n'est pas un cover, la
     /// sheet de destinations se présente sans conflit).
     @StateObject var mediaSaveCoordinator = MediaSaveCoordinator()
+    /// Les pièces de la zone qu'un appui long garde dans le Kernel (#23117) : la feuille G6 les prend.
+    @State var kernelKeepFiles: [KernelLocalFile]?
 
     @FocusState var isTyping: Bool
     @FocusState var isSearchFocused: Bool
@@ -637,7 +639,8 @@ struct ConversationView: View {
             requestDelete: { requestDeleteMessage($0) },
             beginEdit: { beginEdit($0) },
             export: { beginMessageExport($0, quick: $1) },
-            compose: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
+            compose: { beginCardCompose($0) },
+            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
         )
     }
 

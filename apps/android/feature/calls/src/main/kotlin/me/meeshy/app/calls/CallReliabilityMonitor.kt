@@ -75,7 +75,6 @@ internal class CallReconnectionTrigger(private val signals: CallSignalManager) {
  */
 internal class CallReliabilityMonitor(
     private val clock: CallClock,
-    private val signals: CallSignalManager,
     private val trigger: CallReconnectionTrigger,
     private val intervalMs: Long = (CallQualityThresholds.RTP_GATE_POLL_INTERVAL_SECONDS * MS_PER_SECOND).toLong(),
 ) {
@@ -124,7 +123,7 @@ internal class CallReliabilityMonitor(
             is ConnectingStep.RestartIce -> media.restartIceNow()
             is ConnectingStep.Fail -> {
                 host.dispatch(CallEvent.ConnectionFailed(CONNECT_TIMED_OUT))
-                if (host.callId.isNotBlank()) signals.emitEnd(host.callId)
+                host.endOnWire()
                 host.endMedia()
                 return false
             }

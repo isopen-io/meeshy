@@ -88,6 +88,8 @@ extension MessageOverlayMenu {
             onKeepInKernel?()
         case .compose:
             onCompose?()
+        case .postIt:
+            onPostIt?()
         case .select:
             onSelect?()
         case .more:
@@ -99,8 +101,7 @@ extension MessageOverlayMenu {
         case .addSticker:
             ReceivedStickerLedger.shared.addSticker(of: message)
         case .favoriteSticker, .unfavoriteSticker:
-            HapticFeedback.light()
-            MessageStickerFavorite.toggle(for: message.sticker)
+            if MessageStickerFavorite.toggle(of: message) { HapticFeedback.light() }
         case .exportImage, .exportQuick:
             onExportImage?(action == .exportQuick)
         case .wholeMessage, .replyToPiece, .deletePiece, .forwardPiece:

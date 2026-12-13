@@ -4,7 +4,7 @@ import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 import { POST_VISIBILITIES } from '@meeshy/shared/types/post';
 import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { utf16Bounded } from '@meeshy/shared/utils/validation-primitives';
-import { parseMessageSticker } from '../../services/stickers/messageSticker';
+import { carriesStickerReference, parseMessageSticker } from '../../services/stickers/messageSticker';
 import { enforceMediaIdsOnCreate, enforceMediaIdsOnUpdate, enforceStoryLimits, enforceStoryTextLengthOnCreate } from './storyLimits';
 import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurationSchema } from './storyEffectsBounds';
 
@@ -568,7 +568,10 @@ export const CreateCommentSchema = z.object({
   (data) =>
     (data.content?.trim().length ?? 0) > 0 ||
     (data.attachmentIds?.length ?? 0) > 0 ||
-    parseMessageSticker(data.sticker) !== null,
+    parseMessageSticker(data.sticker) !== null ||
+    // Une référence de pack, de bibliothèque ou de fournisseur (#23142) : la route la prouve, et son
+    // texte devient celui du commentaire.
+    carriesStickerReference(data.sticker),
   { message: 'A comment must have text content, an attached media or a sticker' },
 );
 

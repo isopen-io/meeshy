@@ -81,6 +81,7 @@ const makePrismaMock = () => ({
   userPreferences: {
     findUnique: jest.fn().mockResolvedValue(null),
   },
+  relationFeatureSetting: { findMany: jest.fn(async () => []) },
   message: { findUnique: jest.fn() },
   postComment: { findMany: jest.fn().mockResolvedValue([]) },
   postReaction: { findMany: jest.fn().mockResolvedValue([]) },

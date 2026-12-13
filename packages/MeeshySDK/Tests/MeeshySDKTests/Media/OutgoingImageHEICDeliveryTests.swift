@@ -55,6 +55,55 @@ final class OutgoingImageHEICDeliveryTests: XCTestCase {
         XCTAssertEqual(plan, .reencode(.jpeg, maxPixelDimension: nil))
     }
 
+    // MARK: - Un HEIC transparent garde sa transparence (#23235)
+
+    func test_plan_transparentHeicOnACompatibilityPolicy_becomesOnePng() {
+        let plan = OutgoingImagePlanner.plan(format: .heic, pixelSize: CGSize(width: 600, height: 600),
+                                             byteCount: 90_000, carriesLocation: false,
+                                             policy: Self.native(delivery: .jpegCompatibility), hasAlpha: true)
+        XCTAssertEqual(plan, .reencode(.png, maxPixelDimension: nil))
+    }
+
+    /// Le serveur sert un HEIC aux lecteurs en JPEG aplati sur du blanc : même en natif, la transparence part en PNG.
+    func test_plan_transparentHeicOnANativePolicy_becomesOnePng() {
+        let plan = OutgoingImagePlanner.plan(format: .heic, pixelSize: CGSize(width: 600, height: 600),
+                                             byteCount: 90_000, carriesLocation: false, policy: Self.native(), hasAlpha: true)
+        XCTAssertEqual(plan, .reencode(.png, maxPixelDimension: nil))
+    }
+
+    func test_plan_transparentHeicBeyondTheBudget_staysPngWhenResized() {
+        let plan = OutgoingImagePlanner.plan(format: .heic, pixelSize: CGSize(width: 8000, height: 6000),
+                                             byteCount: 9_000_000, carriesLocation: false, policy: Self.native(), hasAlpha: true)
+        XCTAssertEqual(plan, .reencode(.png, maxPixelDimension: 4096))
+    }
+
+    func test_plan_opaqueHeicOnACompatibilityPolicy_staysAJpeg() {
+        let plan = OutgoingImagePlanner.plan(format: .heic, pixelSize: CGSize(width: 600, height: 600),
+                                             byteCount: 90_000, carriesLocation: false,
+                                             policy: Self.native(delivery: .jpegCompatibility), hasAlpha: false)
+        XCTAssertEqual(plan, .reencode(.jpeg, maxPixelDimension: nil))
+    }
+
+    func test_prepare_transparentHeic_leavesAsAPngThatKeepsItsAlpha() throws {
+        let data = try Self.heic(alpha: true)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let input = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        try XCTSkipUnless([.premultipliedLast, .premultipliedFirst, .last, .first].contains(input.alphaInfo),
+                          "l'encodeur HEIC de l'hôte n'écrit pas l'alpha")
+        let out = try XCTUnwrap(OutgoingImagePreparer().prepare(data, policy: .jpegCompatibility(keepsLocation: false)))
+        XCTAssertEqual(out.format, .png)
+        XCTAssertEqual(OutgoingImageFormat(sniffing: out.data), .png)
+        let image = try XCTUnwrap(CGImageSourceCreateWithData(out.data as CFData, nil)
+            .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        XCTAssertTrue([.premultipliedLast, .premultipliedFirst, .last, .first].contains(image.alphaInfo),
+                      "le HEIC transparent garde son alpha")
+    }
+
+    func test_prepare_opaqueHeic_staysAJpeg() throws {
+        let out = try XCTUnwrap(OutgoingImagePreparer().prepare(try Self.heic(), policy: .jpegCompatibility(keepsLocation: false)))
+        XCTAssertEqual(out.format, .jpeg)
+    }
+
     // MARK: - Le repli : JPEG q 0,92
 
     func test_compatibilityQuality_isTheNinetyTwo() {
@@ -262,12 +311,13 @@ final class OutgoingImageHEICDeliveryTests: XCTestCase {
     }
 
     private static func heic(width: Int = 200, height: Int = 150, gps: Bool = false, place: Bool = false,
-                             noisy: Bool = false) throws -> Data {
+                             noisy: Bool = false, alpha: Bool = false) throws -> Data {
         let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
         try XCTSkipUnless(types.contains(UTType.heic.identifier), "l'hôte ne sait pas encoder du HEIC")
         let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                              space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+                                              space: colorSpace,
+                                              bitmapInfo: (alpha ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue))
         let pixels = try XCTUnwrap(context.data).bindMemory(to: UInt8.self, capacity: context.bytesPerRow * height)
         var seed: UInt32 = 0x9E37_79B9
         (0..<height).forEach { y in
@@ -278,6 +328,8 @@ final class OutgoingImageHEICDeliveryTests: XCTestCase {
                 pixels[offset] = UInt8(min(255, x * 200 / width + noise))
                 pixels[offset + 1] = UInt8(min(255, y * 200 / height + noise))
                 pixels[offset + 2] = UInt8(min(255, 90 + noise * 2))
+                pixels[offset + 3] = 255
+                if alpha, x < width / 2 { (0..<4).forEach { pixels[offset + $0] = 0 } }
             }
         }
         let image = try XCTUnwrap(context.makeImage())

@@ -68,11 +68,7 @@ extension FeedViewModel {
         }
 
         do {
-            let response: PaginatedAPIResponse<[APIPost]> = try await api.paginatedRequest(
-                PostsEndpoint.feed,
-                cursor: nil,
-                limit: limit
-            )
+            let response = try await feedPages.page(cursor: nil, limit: limit)
 
             if response.success {
                 // Map the API payload off the main actor — `toFeedPost` decodes
@@ -208,11 +204,7 @@ extension FeedViewModel {
         let generation = feedGeneration
 
         do {
-            let response: PaginatedAPIResponse<[APIPost]> = try await api.paginatedRequest(
-                PostsEndpoint.feed,
-                cursor: nextCursor,
-                limit: limit
-            )
+            let response = try await feedPages.page(cursor: nextCursor, limit: limit)
 
             // La liste est repartie de la page 1 pendant le vol : cette page
             // suivait une liste qui n'existe plus.

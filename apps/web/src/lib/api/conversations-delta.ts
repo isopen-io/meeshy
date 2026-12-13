@@ -1,7 +1,10 @@
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
+
 import type { ConversationsInfiniteData, ConversationsPage, ConversationsPageParam } from './conversations-pages';
 import type { ApiResult, HttpTransport } from './http';
+import { readListRows } from './list-identity-refs';
 import type { Conversation } from './types';
 
 /**
@@ -50,13 +53,18 @@ export async function loadConversationsDelta(params: {
   readonly transport: HttpTransport;
   readonly since: string;
   readonly signal?: AbortSignal;
+  /** La capacité `identity-ref` (#23274) : le delta suit la loi de la page. */
+  readonly identityRefs?: IdentityRefPort;
 }): Promise<ApiResult<ConversationsDelta>> {
   const query = new URLSearchParams({ limit: String(DELTA_PAGE_LIMIT), updatedSince: params.since });
-  const result = await params.transport.request<readonly Conversation[]>({
-    method: 'GET',
-    path: `${conversationsEndpoints.root}?${query.toString()}`,
-    ...(params.signal !== undefined ? { signal: params.signal } : {}),
-  });
+  const result = await readListRows(params, (headers) =>
+    params.transport.request<readonly Conversation[]>({
+      method: 'GET',
+      path: `${conversationsEndpoints.root}?${query.toString()}`,
+      ...(headers !== undefined ? { headers } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
+    }),
+  );
   if (!result.ok) return result;
   const deleted = result.meta?.deletedConversationIds;
   const deletedIds = Array.isArray(deleted) ? deleted.filter((id): id is string => typeof id === 'string') : [];

@@ -358,9 +358,9 @@ describe('GET /communities/:id — private, user not member', () => {
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403 for private community the user is not part of', async () => {
+  it('returns 404 for private community the user is not part of', async () => {
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(res.json().success).toBe(false);
   });
 });
@@ -640,9 +640,9 @@ describe('GET /communities/:id/conversations — private, user not member', () =
   });
   afterAll(async () => { await app.close(); });
 
-  it('returns 403', async () => {
+  it('returns 404', async () => {
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}/conversations` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(res.json().success).toBe(false);
   });
 });

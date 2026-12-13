@@ -122,6 +122,39 @@ final class KernelPanelLockTests: XCTestCase {
                       "chaque kernel:state passe par le filtre d'origine du modèle")
     }
 
+    // MARK: - « Sortir » quitte vraiment : verrou, puis l'onglet d'où l'on venait (#23117)
+
+    func test_return_goesBackToTheTabWeCameFrom() {
+        XCTAssertEqual(ComposerPanelReturn.target(leaving: .kernel, previous: .gallery,
+                                                  tabs: [.recents, .gallery, .meeshy, .kernel, .stickers]), .gallery)
+    }
+
+    func test_return_withoutAPreviousTab_goesToTheTabBeforeTheKernel() {
+        XCTAssertEqual(ComposerPanelReturn.target(leaving: .kernel, previous: nil, tabs: [.recents, .meeshy, .kernel]), .meeshy)
+        XCTAssertEqual(ComposerPanelReturn.target(leaving: .kernel, previous: .kernel, tabs: [.kernel, .stickers]), .stickers,
+                       "premier onglet : le suivant")
+    }
+
+    func test_return_aPreviousTabNoLongerServed_isIgnored() {
+        XCTAssertEqual(ComposerPanelReturn.target(leaving: .kernel, previous: .poll, tabs: [.recents, .kernel]), .recents)
+    }
+
+    func test_return_aloneInThePanel_hasNowhereToGo() {
+        XCTAssertNil(ComposerPanelReturn.target(leaving: .kernel, previous: nil, tabs: [.kernel]))
+    }
+
+    /// Le câblage : « Sortir » (et « Annuler » du pavé) de l'onglet My Kernel verrouille PUIS rend l'onglet précédent.
+    func test_wiring_myKernelExit_locksThenReturnsToThePreviousTab() throws {
+        let kernel = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        let sheet = try String(contentsOf: kernel.appendingPathComponent("Features/Kernel/SourcesSheet.swift"), encoding: .utf8)
+        let panel = try String(contentsOf: kernel.appendingPathComponent("Features/Main/Components/ComposerAddPanelView.swift"),
+                               encoding: .utf8)
+        XCTAssertTrue(sheet.contains("kernel.leave()\n        panelReturn?()"), "Sortir verrouille, puis rend l'onglet")
+        XCTAssertTrue(panel.contains(".environment(\\.composerPanelReturn"), "le panneau sait où revenir")
+    }
+
     // MARK: - L'écho de ses propres actions ne verrouille pas ; celui d'un autre appareil, si
 
     func test_ownEcho_isAbsorbedOnce_onlyWithItsOrigin_withinItsWindow() {

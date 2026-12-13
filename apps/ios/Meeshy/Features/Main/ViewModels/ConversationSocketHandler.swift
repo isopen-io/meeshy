@@ -133,6 +133,7 @@ final class ConversationSocketHandler {
         armSocketSubscriptions()
         messageSocket.joinConversation(conversationId)
         ConversationViewingReporter.shared.conversationOpened(conversationId)
+        RecentUsageLedger.shared.record(.conversation, id: conversationId)
         NotificationToastManager.shared.onConversationOpened(conversationId, consumes: consumes)
         if consumes { NotificationCoordinator.shared.markConversationRead(conversationId) }
         return true

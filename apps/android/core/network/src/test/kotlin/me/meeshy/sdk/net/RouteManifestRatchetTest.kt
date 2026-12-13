@@ -188,8 +188,27 @@ class RouteManifestRatchetTest {
          * Android portera son sélecteur de GIF avec le panneau d'ajout.
          * 179 : plus `GET /sticker-combinations` (#22861 : la table des combinaisons de stickers des packs de
          * créateurs), servie par la passerelle et lue par iOS ; #22938 la portera avec la fusion des stickers à deux.
+         * 180 : plus `GET /sticker-packs/submissions/rules` (#22860 : ce que la passerelle accepte d'un dépôt de pack),
+         * lue par l'éditeur de pack du web ; Android la portera avec son dépôt de pack.
+         * 182 : plus `GET /sticker-packs/:slug/revisions/:rev` et `GET /sticker-packs/installed/revisions` (#23143,
+         * #23144 : le manifeste d'une version immuable de pack et les versions installées, qui font lire un sticker
+         * par sa référence), servies par la passerelle et lues par iOS (#23147) ; #23226 les portera.
+         * 185 : plus `POST /stickers`, `POST /stickers/resolve` et `DELETE /stickers/:id` (#23143 : la bibliothèque de
+         * stickers d'un compte, téléversée une fois et désignée par un identifiant opaque), servies par la passerelle
+         * avant ses clients ; #23227 les portera.
+         * 188 : plus `POST /relations/:userId/location/ask`, `POST /relations/location/asks/:askId/answer` et
+         * `DELETE /relations/:userId/location/known` (#23175 : « Tu es où ? », servies par la passerelle et
+         * appelées par iOS) ; #23305 les portera (#23299).
+         * 190 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
+         * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
+         * 191 : plus `POST /stickers/legacy-identities` (une identité de sticker héritée se traduit en référence,
+         * servie par la passerelle avant ses clients) ; #23227 la portera avec la bibliothèque.
+         * 190 : moins `POST /relations/:userId/location/ask`, portée par `RelationsApi.askLocation` (#23317 : « Tu es
+         * où ? » sur la fiche d'un ami) ; la réponse et le retrait restent à #23305.
+         * 191 : plus `GET /conversations/:id/participants/banned` (#23697 : la liste des bannis que le modérateur lit
+         * pour lever un bannissement), servie par la passerelle et lue par le web ; #23697 la portera avec le geste.
          */
-        const val TO_PORT_CEILING = 179
+        const val TO_PORT_CEILING = 191
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

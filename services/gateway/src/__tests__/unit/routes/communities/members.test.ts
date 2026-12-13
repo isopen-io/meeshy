@@ -146,12 +146,12 @@ describe('GET /communities/:id/members — community not found', () => {
 });
 
 describe('GET /communities/:id/members — private community, no access', () => {
-  it('returns 403', async () => {
+  it('returns 404', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue(privateCommunityNoAccess());
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}/members` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     await app.close();
   });
 });

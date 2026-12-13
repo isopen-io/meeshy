@@ -26,7 +26,7 @@ import { countOnlineMembers } from '../../services/community-online-count';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { viewerJoinRequestState, viewerJoinRetryAt } from './join-request-state';
 import { scheduleCommunityJoinRequestedFrom } from '../../services/community-join-request-broadcast';
-import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, flattenCommunityCounts } from './serialization';
+import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, COMMUNITY_NOT_FOUND, flattenCommunityCounts, hiddenFromViewer } from './serialization';
 import { hasMinimumMemberRole, MemberRole } from '@meeshy/shared/types/role-types';
 import { CerclesAchievements } from '../../services/achievements/CerclesAchievements';
 import { EngagementService } from '../../services/engagement/EngagementService';
@@ -36,6 +36,7 @@ import { communityMemberAnnouncerFrom } from '../../services/community-member-br
 import { newMemberRefusal } from '../../services/conversations/newMemberAdmission';
 import { spendCommunitySalonAdmission } from '../../services/conversations/communitySalonAdmissionBudget';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { COMMUNITY_CREATION_RATE, COMMUNITY_IDENTIFIER_PROBE_RATE, communityIdentifierRateLimit } from './identifier-rate-limit';
 
 const logger = enhancedLogger.child({ module: 'CommunitiesCoreRoutes' });
 
@@ -53,6 +54,7 @@ export async function registerCoreRoutes(
   // Route pour verifier la disponibilite d'un identifiant de communaute
   fastify.get('/communities/check-identifier/:identifier', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: communityIdentifierRateLimit('identifier-probe', COMMUNITY_IDENTIFIER_PROBE_RATE, 'ferme') },
     schema: {
       description: 'Check if a community identifier is available for use. Returns whether the identifier is already taken by another community.',
       tags: ['communities'],
@@ -85,6 +87,10 @@ export async function registerCoreRoutes(
         },
         401: {
           description: 'User not authenticated',
+          ...errorResponseSchema
+        },
+        429: {
+          description: 'Too many identifier checks for this account (RATE_LIMIT_EXCEEDED) — #23541',
           ...errorResponseSchema
         },
         500: {
@@ -235,7 +241,7 @@ export async function registerCoreRoutes(
   fastify.get('/communities/:id', {
     onRequest: [fastify.authenticate],
     schema: {
-      description: 'Retrieve a specific community by its unique ID or human-readable identifier. Access is restricted to community members for private communities. Public communities can be viewed by any authenticated user.',
+      description: 'Retrieve a specific community by its unique ID or human-readable identifier. Access is restricted to community members for private communities: a stranger gets the same 404 as an unknown id (#21978). Public communities can be viewed by any authenticated user.',
       tags: ['communities'],
       summary: 'Get a community by ID or identifier',
       params: {
@@ -299,8 +305,9 @@ export async function registerCoreRoutes(
 
       const served = communityForViewer(community, userId);
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
       if (served.currentUserRole === null && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       const onlineMemberCount = await countOnlineMembers({
@@ -335,6 +342,7 @@ export async function registerCoreRoutes(
   // Route pour creer une nouvelle communaute
   fastify.post('/communities', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: communityIdentifierRateLimit('create', COMMUNITY_CREATION_RATE, 'ouvert') },
     schema: {
       description: 'Create a new community. The authenticated user becomes the creator and is automatically added as an admin member. The identifier is auto-generated from the name with a "mshy_" prefix unless a custom identifier is provided.',
       tags: ['communities'],
@@ -359,6 +367,10 @@ export async function registerCoreRoutes(
         },
         409: {
           description: 'Community identifier already exists',
+          ...errorResponseSchema
+        },
+        429: {
+          description: 'Too many community creations for this account (RATE_LIMIT_EXCEEDED) — #23541',
           ...errorResponseSchema
         },
         500: {
@@ -564,10 +576,9 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
-      const hasAccess = community.createdBy === userId || community.members.length > 0;
-
-      if (!hasAccess && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       // BORNÉ (#4165). Ni pagination ni `take` : TOUTES les conversations de
@@ -731,6 +742,11 @@ const community = await fastify.prisma.community.findFirst({
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       const isCreator = community.createdBy === userId;

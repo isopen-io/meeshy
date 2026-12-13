@@ -369,7 +369,8 @@ struct ShareMyLocationRecipientAvatar: View {
     var body: some View {
         LivePresence { MeeshyAvatar(name: recipient.name, context: .custom(side), accentColor: ShareRecipientDetails.accentHex(of: recipient),
                      avatarURL: recipient.avatarURL,
-                     presenceState: PresenceManager.shared.knownPresenceState(for: recipient.userId)) }
+                     presenceState: PresenceManager.shared.knownPresenceState(for: recipient.userId),
+                     ring: KnownPeopleCache.shared.ring(for: recipient.userId)) }
     }
 }
 

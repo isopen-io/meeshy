@@ -78,6 +78,7 @@ import {
 import { unfurlLanguageOf } from '../../services/linkUnfurl/catalog';
 import { isStagingEnvironment } from '../../services/email/staging-marker';
 import { LINK_UNFURL_IMAGE } from '../../services/linkUnfurl/page';
+import { profileIdentityVerdict } from '../users/profile-identity-budget';
 import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
 import { createKeyedPngCache, createOgImageCache, ogCardVersion, type KeyedPngCache, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
 import { composePersonOgImage } from '../../services/linkUnfurl/ogImage/composePerson';
@@ -461,6 +462,21 @@ export function registerLinkUnfurlRoute(
   };
 
   /**
+   * Une personne nommée à un robot d'aperçu paie le budget d'identités distinctes (#23298), par
+   * le site des fiches : un robot sans compte puise dans le budget des lecteurs sans compte de
+   * son adresse, et la page puis son image ne coûtent qu'une fois (même personne). Un pseudo
+   * inconnu coûte aussi. Au refus, à la panne de Redis ou sur toute erreur, la porte ne refuse
+   * pas : elle sert ce qu'elle sert drapeau éteint (le générique, l'image de marque).
+   */
+  const personNameable = (request: FastifyRequest, handle: string, source: PersonUnfurlSource | null): Promise<boolean> =>
+    profileIdentityVerdict(fastify, request, { handle, targetId: source?.id })
+      .then((verdict) => verdict.kind === 'served')
+      .catch((error: unknown) => {
+        logWarn(fastify.log, 'Person unfurl budget check failed — serving the generic preview', error);
+        return false;
+      });
+
+  /**
    * `GET /people/:username/og` — la page que lisent les robots d'aperçu quand on colle
    * `https://meeshy.me/u/<pseudo>` ou `https://meeshy.me/@<pseudo>` (#18865). Par défaut
    * l'aperçu GÉNÉRIQUE, sans lire `User` (#10205) ; drapeau allumé, la carte de profil au
@@ -484,10 +500,12 @@ export function registerLinkUnfurlRoute(
     config: { rateLimit: unfurlRateLimit('person-unfurl') }
   }, async (request, reply: FastifyReply) => {
     const { username } = request.params;
-    const source = !namedPersonCard ? null : await readPerson(username).catch((error: unknown) => {
+    const read = !namedPersonCard || !isPersonHandle(username) ? null : await readPerson(username).catch((error: unknown) => {
       logWarn(fastify.log, 'Person unfurl read failed — serving the generic preview', error);
       return null;
     });
+    const withheld = namedPersonCard && isPersonHandle(username) && !(await personNameable(request, username, read));
+    const source = withheld ? null : read;
     const unfurl = composePersonUnfurl({
       source,
       handle: username,
@@ -495,9 +513,11 @@ export function registerLinkUnfurlRoute(
       origin,
       now: new Date()
     });
+    // La page générique servie AU REFUS ne se garde pas : la fenêtre finie, le robot relit la carte.
+    const headers = withheld ? { ...pageHeaders(RESPONSE_HEADERS, unfurl), 'cache-control': 'no-store' } : pageHeaders(RESPONSE_HEADERS, unfurl);
     return reply
       .code(200)
-      .headers(pageHeaders(RESPONSE_HEADERS, unfurl))
+      .headers(headers)
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
   });
@@ -543,6 +563,9 @@ export function registerLinkUnfurlRoute(
         })
       : null;
     if (source === undefined) return reply.header('cache-control', 'no-store').redirect(brand, 302);
+    if (isPersonHandle(request.params.username) && !(await personNameable(request, request.params.username, source))) {
+      return reply.header('cache-control', 'no-store').redirect(brand, 302);
+    }
     const card = personOgCard({ source, origin, theme: request.query.theme === 'dark' ? 'dark' : 'light' });
     if (card === null) return sendNotFound(reply, 'Preview image not found', { code: 'NOT_FOUND' });
     const version = personOgVersion(card);

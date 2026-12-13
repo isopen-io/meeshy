@@ -11,6 +11,7 @@
  *   Anonymous users are rejected (comments require registered users to react)
  */
 
+import { stickerFromMetadata } from '../../services/stickers/messageSticker';
 import type { MeeshySocket as Socket } from '../typed-socket';
 import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -843,7 +844,7 @@ export class CommentReactionHandler {
     const [comment, post] = await Promise.all([
       this.prisma.postComment.findUnique({
         where: { id: commentId },
-        select: { authorId: true, content: true },
+        select: { authorId: true, content: true, metadata: true },
       }),
       this.prisma.post.findUnique({
         where: { id: postId },
@@ -868,6 +869,7 @@ export class CommentReactionHandler {
         postId,
         reactionEmoji: emoji,
         commentPreview: comment.content ?? '',
+        commentSticker: stickerFromMetadata(comment.metadata),
         postAuthorName,
         // Forward the real post type (mirror PostReactionHandler) so a reaction on a
         // comment under a REEL/STATUS keeps its entity typing instead of collapsing to POST.

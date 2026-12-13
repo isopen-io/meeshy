@@ -124,6 +124,9 @@ settings:
   # par le compteur CI_BUILD_NUMBER de Xcode Cloud — cf. le bloc
   # CURRENT_PROJECT_VERSION ci-dessus.)
   #
+  # 1.2.2 le 2026-12-13 (#23673) : la 1.2.1 est partie depuis main le 2026-12-11 (#23303) ;
+  # 98 commits iOS/SDK attendent derrière elle (stickers par référence, Instants vivants).
+  #
   # 1.2.0 le 2026-12-02 (#21359, décision porteur) : la 1.1.9 est READY_FOR_DISTRIBUTION,
   # son train est fermé ; la version App Store 1.1.10 a été renommée 1.2.0 avant tout
   # envoi. La passerelle n'envoie « voicemail » à iOS qu'à partir de la 1.1.10.
@@ -160,7 +163,7 @@ settings:
   # pourtant exactement cela ; c'est la CLI qui ne l'atteint pas. Créer la
   # version sur ASC d'abord, puis relancer `version set` pour les fichiers :
   # il constate alors « already reads 1.0.9 » et écrit les trois sites.
-  MARKETING_VERSION: "1.2.1"
+  MARKETING_VERSION: "1.2.2"
 
   # Équipe de signature (Automatic). Indispensable pour `meeshy.sh device`
   # (déploiement sur appareil réel) : sans DEVELOPMENT_TEAM, la signature
@@ -180,8 +183,9 @@ settings:
 # committed pbxproj before XcodeGen owned generation.
 # On-device speech recognition uses Apple's Speech framework (no third-party
 # dep) — WhisperKit was linked but never imported, removed 2026-07-10.
-# #22695 — le client OPAQUE local du Kernel (scripts/kernel-local.sh) ; absent
-# sans MEESHY_KERNEL_LOCAL=true, et le projet committé ne le porte jamais.
+# #22695 — la recette LOCALE du Kernel (scripts/kernel-local.sh) pose la
+# condition KERNEL_LOCAL ; sans MEESHY_KERNEL_LOCAL=true, le projet committé ne
+# la porte jamais. Le paquet KernelOpaque, lui, est toujours référencé (#22869).
 include:
   - path: project.kernel-local.yml
     enable: ${MEESHY_KERNEL_LOCAL}
@@ -192,6 +196,10 @@ packages:
     from: 12.12.1
   MeeshySDK:
     path: ../../packages/MeeshySDK
+  # #22869 — le client OPAQUE du Kernel (Rust opaque-ke via UniFFI) : le
+  # XCFramework de la release publiée, vérifié par sa somme de contrôle.
+  KernelOpaque:
+    path: ../../packages/KernelOpaque
 
 targets:
   # G7 (2026-07-20) — FirebaseMessaging was removed from the Meeshy target's
@@ -328,6 +336,7 @@ targets:
       # #12536 — l'E2EE libsignal : l'app et l'extension de notification seules.
       - package: MeeshySDK
         product: MeeshyE2EE
+      - package: KernelOpaque
       - package: Firebase
         product: FirebaseCore
       - package: Firebase

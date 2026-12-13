@@ -1,3 +1,5 @@
+import type { StickerRef } from './sticker-ref.js';
+
 /**
  * Sticker porté par un message de conversation (#4823).
  *
@@ -16,6 +18,14 @@
  * `StickerAnimation` (`packages/MeeshySDK/.../Models/Story/StickerAnimation.swift`)
  * : les deux listes doivent rester identiques, cas pour cas — une valeur admise
  * ici qu'iOS ne connaît pas ferait tomber son décodage du message entier.
+ *
+ * **La référence (#23142).** `ref` porte l'ADRESSE du sticker (`StickerRef`,
+ * #23141) : un message qui la porte n'a besoin d'aucune pièce jointe. Elle
+ * voyage DANS ce descripteur, pour que les trois transports, le refus en clair
+ * d'une conversation chiffrée et chaque surface de lecture la portent sans un
+ * site de plus. Les autres clés restent le descripteur HÉRITÉ que lisent les
+ * clients d'avant la référence ; la passerelle y projette ce qu'il faut pour
+ * qu'ils dessinent la même chose (le glyphe d'un emoji).
  *
  * @see schema.prisma — `Message.metadata Json?`
  */
@@ -46,4 +56,6 @@ export type MessageSticker = {
    * « ce sticker est à ranger / reconnaître », il ne suffit jamais à rendre.
    */
   readonly stickerId?: string;
+  /** L'adresse du sticker (#23142) : un message qui la porte n'a aucune pièce jointe. */
+  readonly ref?: StickerRef;
 };

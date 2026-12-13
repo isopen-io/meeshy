@@ -159,7 +159,7 @@ extension AppDelegate {
         register(Set([
             messageCategory, mentionCategory, friendRequestCategory, socialCategory, socialCommentableCategory,
             callIncomingCategory, callMissedCategory, legacyCallCategory, LockedConversationNotificationCategory.category,
-        ] + NotificationDetailCategories.categories(reply: replyAction, markRead: markReadAction, bundle: bundle) + [bringNotificationCategory(bundle: bundle), WellnessCheckNotificationCategory.category(bundle: bundle), BatteryAskNotificationCategory.category(bundle: bundle), SafetyAlertNotificationCategory.category(bundle: bundle), CircleSignalNotificationCategory.category(bundle: bundle), CallAvailabilityNotificationCategory.category(bundle: bundle)]))
+        ] + NotificationDetailCategories.categories(reply: replyAction, markRead: markReadAction, bundle: bundle) + [bringNotificationCategory(bundle: bundle), WellnessCheckNotificationCategory.category(bundle: bundle), BatteryAskNotificationCategory.category(bundle: bundle), LocationAskNotificationCategory.category(bundle: bundle), SafetyAlertNotificationCategory.category(bundle: bundle), CircleSignalNotificationCategory.category(bundle: bundle), CallAvailabilityNotificationCategory.category(bundle: bundle)]))
     }
 
     /// #17442 — la bannière d'un Bring (catégorie posée par la passerelle, `BRING_PUSH_CATEGORY`) : « Arrêter » l'éteint

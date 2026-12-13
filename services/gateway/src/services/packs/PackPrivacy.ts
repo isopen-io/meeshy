@@ -51,7 +51,7 @@ const UNPUBLISHED_STATUSES = ['pending', 'rejected'];
 
 const ACCOUNT_ID_SHAPE = /^[a-f0-9]{24}$/i;
 
-export type PackPrivacyDb = Pick<PrismaClient, 'userStickerPack' | 'userSticker' | 'stickerPack' | 'stickerPackItem' | 'userPackOwnership' | 'communityAppearancePack' | 'lensPack' | 'lensPackAsset' | 'partnerProfile' | 'lensUsageDaily'>;
+export type PackPrivacyDb = Pick<PrismaClient, 'userStickerPack' | 'userSticker' | 'stickerPack' | 'stickerPackItem' | 'userPackOwnership' | 'communityAppearancePack' | 'lensPack' | 'lensPackAsset' | 'partnerProfile' | 'lensUsageDaily' | 'userStickerCitation'>;
 
 /** Le volume des téléversements, vu par la purge : chemins RELATIFS à sa racine. */
 export interface PackFileStore {
@@ -121,9 +121,15 @@ export const defaultPackFileStore = (): PackFileStore => diskPackFileStore(proce
 
 // ── L'export ──────────────────────────────────────────────────────────────
 
+/**
+ * Tout ce que `/me/stickers` sert déjà au propriétaire, et ce qui le concerne sans lui être servi : son
+ * retrait (`deletedAt`), un retrait de modération (`moderationHiddenAt`), sa dernière citation. Jamais qui a
+ * modéré (#23143, relecture de conformité : art. 15 et 20).
+ */
 const LIBRARY_SELECT = {
-  id: true, name: true, origin: true, mimeType: true, filePath: true, width: true, height: true,
-  sizeBytes: true, animated: true, createdAt: true, lastUsedAt: true,
+  id: true, publicId: true, sourceKey: true, name: true, description: true, semantics: true, origin: true, mimeType: true,
+  filePath: true, width: true, height: true, sizeBytes: true, animated: true, createdAt: true, lastUsedAt: true,
+  lastCitedAt: true, deletedAt: true, moderationHiddenAt: true,
 } as const;
 
 const SUBMISSION_SELECT = {
@@ -336,6 +342,10 @@ export async function purgePackData(prisma: PackPrivacyDb, userId: string, optio
     await prisma.lensPackAsset.deleteMany({ where: { packId: { in: lensIds } } });
     await prisma.lensUsageDaily.deleteMany({ where: { lensId: { in: lensIds } } });
   }
+  // Les CITATIONS de ses stickers partent avec eux (#23143) : chez les autres, un message qui en citait un ne
+  // trouve plus rien et retombe sur son texte de remplacement — aucune lecture d'un tiers ne survit au compte.
+  const libraryRowIds = (await prisma.userSticker.findMany({ where: { userId }, select: { id: true } })).map((row) => row.id);
+  if (libraryRowIds.length > 0) await prisma.userStickerCitation.deleteMany({ where: { stickerId: { in: libraryRowIds } } });
   const [submissions, library, choices, published, ownerships, appearanceSubmissions, appearancePublished, lensSubmissions, lensPublished, partnerProfiles] = await Promise.all([
     prisma.stickerPack.deleteMany({ where: { id: { in: packIds }, ...unpublishedOf(userId) } }),
     prisma.userSticker.deleteMany({ where: { userId } }),

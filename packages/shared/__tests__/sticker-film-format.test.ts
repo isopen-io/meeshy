@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CREATOR_STICKER_FILM_BOUNDS,
+  PUBLICATION_STICKER_FILM_BOUNDS,
+  STICKER_FILM_PUBLICATION_LOOP_MARKER,
   STICKER_FILM_REFUSAL_REASONS,
   judgeStickerFilm,
   stickerFilmTiming,
@@ -61,6 +63,8 @@ const shadow: Json = {
     { ty: 7, nm: 'Shadow Only', ix: 6, v: fixed(0) },
   ],
 };
+/** Les noms d'After Effects des six réglages de l'ombre, à leur rang : ceux que lottie-ios et lottie-android cherchent. */
+const SHADOW_CONTROL_NAMES: readonly string[] = ['Shadow Color', 'Opacity', 'Direction', 'Distance', 'Softness', 'Shadow Only'];
 
 const judge = (candidate: unknown, bounds?: StickerFilmBounds): readonly StickerFilmRefusal[] =>
   bounds === undefined ? judgeStickerFilm(candidate, light) : judgeStickerFilm(candidate, light, bounds);
@@ -170,6 +174,15 @@ describe("le format ouvert d'un film de sticker : ce qui exécute ou va chercher
     ]);
     const tangent: Json = { ...still, p: { a: 1, k: [{ t: 0, s: [0, 0], to: [4, 0], ti: [-4, 0] }, { t: 30, s: [8, 8] }] } };
     expect(reasons(withShapes([group([fill], tangent)]))).toEqual(['unknown-key', 'unknown-key']);
+  });
+
+  it("refuse le nom d'un groupe dans le film d'un créateur, l'admet quand les bornes nomment les groupes (#22816)", () => {
+    const named = withShapes([{ ...disc, nm: 't:0' }]);
+    expect(judge(named)).toEqual([{ reason: 'unknown-key', path: 'layers[0].shapes[0].nm' }]);
+    const naming: StickerFilmBounds = { ...CREATOR_STICKER_FILM_BOUNDS, groupNames: true };
+    expect(judge(named, naming)).toEqual([]);
+    expect(judge(withShapes([{ ...disc, nm: 7 }]), naming)).toEqual([{ reason: 'malformed', path: 'layers[0].shapes[0].nm' }]);
+    expect(judge(withShapes([{ ...disc, nm: 'x'.repeat(500) }]), naming)).toEqual([{ reason: 'malformed', path: 'layers[0].shapes[0].nm' }]);
   });
 });
 
@@ -364,6 +377,76 @@ describe("le format ouvert d'un film de sticker : sa durée et sa boucle", () =>
   });
 });
 
+describe("le format ouvert d'un film de sticker : le profil de PUBLICATION, le même pour Meeshy et pour un tiers (#23143)", () => {
+  const published = (over: Json = {}): Json => film({ w: 512, h: 512, ...over });
+  const publish = (candidate: unknown, weight: { readonly packedBytes: number; readonly jsonBytes: number } = light): readonly StickerFilmRefusal[] =>
+    judgeStickerFilm(candidate, weight, PUBLICATION_STICKER_FILM_BOUNDS);
+
+  it('pose ses bornes : la toile de 512, 96 Ko empaquetés, 1 Mo déplié, une boucle de 240 images et le repère « loop »', () => {
+    expect(PUBLICATION_STICKER_FILM_BOUNDS).toEqual({
+      minSide: 512,
+      maxSide: 512,
+      rate: 30,
+      maxLoopFrames: 240,
+      maxEntranceFrames: 60,
+      maxLayers: 4,
+      maxItems: 1_500,
+      maxKeyframes: 5_000,
+      maxVertices: 36_000,
+      maxDepth: 12,
+      maxMagnitude: 4_096,
+      maxPackedBytes: 96 * 1024,
+      maxJsonBytes: 1024 * 1024,
+      loopMarker: STICKER_FILM_PUBLICATION_LOOP_MARKER,
+    });
+    expect(STICKER_FILM_PUBLICATION_LOOP_MARKER).toBe('loop');
+  });
+
+  it('admet un film de 512 dans le vocabulaire, et refuse la toile 240 du profil créateur', () => {
+    expect(publish(published())).toEqual([]);
+    expect(publish(film())).toEqual([{ reason: 'frame', path: 'w', found: 240, limit: 512 }]);
+  });
+
+  it('refuse une expression et une image embarquée, comme au profil créateur', () => {
+    const scripted = published({ layers: [layer({ ks: { ...layer().ks as Json, r: { a: 0, k: 0, x: 'time * 90' } } })] });
+    expect(publish(scripted)).toEqual([{ reason: 'expression', path: 'layers[0].ks.r' }]);
+    const embedded = published({ assets: [{ id: 'image_0', w: 512, h: 512, u: '', p: 'data:image/png;base64,iVBORw0KGgo=', e: 1 }] });
+    expect(publish(embedded)).toEqual([{ reason: 'external-asset', path: 'assets', found: 1 }]);
+  });
+
+  it('lit la boucle au repère « loop », et refuse le repère « boucle » du profil créateur', () => {
+    const looped = published({ op: 120, markers: [{ cm: 'loop', tm: 30, dr: 90 }] });
+    expect(publish(looped)).toEqual([]);
+    expect(stickerFilmTiming(looped, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual({ frames: 120, loopFrom: 30 });
+    const legacy = published({ op: 120, markers: [{ cm: 'boucle', tm: 30, dr: 90 }] });
+    expect(publish(legacy)).toEqual([{ reason: 'marker', path: 'markers[0].cm', found: 'boucle' }]);
+    expect(stickerFilmTiming(legacy, PUBLICATION_STICKER_FILM_BOUNDS)).toBeNull();
+  });
+
+  it('laisse au profil créateur son repère « boucle » : « loop » ne s’y lit pas', () => {
+    const looped = film({ op: 120, markers: [{ cm: 'loop', tm: 30, dr: 90 }] });
+    expect(judge(looped)).toEqual([{ reason: 'marker', path: 'markers[0].cm', found: 'loop' }]);
+    expect(stickerFilmTiming(looped)).toBeNull();
+    expect(stickerFilmTiming(film({ op: 120, markers: [{ cm: 'boucle', tm: 30, dr: 90 }] }))).toEqual({ frames: 120, loopFrom: 30 });
+  });
+
+  it('admet les huit secondes de boucle et les 1 Mo dépliés que les films de Mee atteignent, pas au-delà', () => {
+    expect(publish(published({ op: 240 }))).toEqual([]);
+    expect(publish(published({ op: 241 }))).toEqual([{ reason: 'too-long', path: 'op', found: 241, limit: 240 }]);
+    expect(publish(published(), { packedBytes: 96 * 1024, jsonBytes: 1024 * 1024 })).toEqual([]);
+    expect(publish(published(), { packedBytes: 96 * 1024 + 1, jsonBytes: 1 })).toEqual([
+      { reason: 'too-heavy', path: '', found: 96 * 1024 + 1, limit: 96 * 1024 },
+    ]);
+  });
+
+  it('pèse un film publié à son propre plafond', () => {
+    expect(weighStickerFilm({ packedBytes: 96 * 1024, jsonBytes: 1 }, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual([]);
+    expect(weighStickerFilm({ packedBytes: 1, jsonBytes: 1024 * 1024 + 1 }, PUBLICATION_STICKER_FILM_BOUNDS)).toEqual([
+      { reason: 'too-heavy', path: '', found: 1024 * 1024 + 1, limit: 1024 * 1024 },
+    ]);
+  });
+});
+
 describe("le format ouvert d'un film de sticker : ce qu'un lecteur ne saurait pas construire (#22860, audit)", () => {
   const gradient = (p: number, k: Json): Json => ({ ty: 'gf', o: fixed(100), r: 1, t: 1, s: fixed([0, 0]), e: fixed([100, 0]), g: { p, k } });
   const stops = (count: number, alphas = 0): readonly number[] => [
@@ -427,7 +510,7 @@ describe("le format ouvert d'un film de sticker : son poids se juge seul, sa for
     ]);
   });
 
-  it('vide chaque nom du film gardé, et lui donne celui de son sticker', () => {
+  it('vide tout autre nom du film gardé, et lui donne celui de son sticker', () => {
     const named = film({
       nm: 'un texte que personne ne relit',
       layers: [layer({ nm: 'calque bavard', ef: [shadow], shapes: [group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, stroke({ d: [{ ty: 'dash', n: 'd', nm: 'tiret bavard', v: fixed(4) }] })])] })],
@@ -436,9 +519,21 @@ describe("le format ouvert d'un film de sticker : son poids se juge seul, sa for
     const kept = unnamedStickerFilm(named, 'dodo');
     const names = JSON.stringify(kept).match(/"nm":"[^"]*"/g) ?? [];
     expect(names.length).toBeGreaterThan(8);
-    expect([...new Set(names)].sort()).toEqual(['"nm":""', '"nm":"dodo"']);
+    expect([...new Set(names)].sort()).toEqual(['', 'dodo', ...SHADOW_CONTROL_NAMES].map((name) => `"nm":"${name}"`).sort());
     expect(kept).toMatchObject({ nm: 'dodo', v: '5.12.0', op: 90 });
     expect(judge(kept)).toEqual([]);
+  });
+
+  it("écrit à chaque réglage de l'ombre le nom canonique de son rang : lottie-ios et lottie-android le cherchent par ce nom, lottie-web par son rang (#23238)", () => {
+    const controls = shadow.ef as readonly Json[];
+    const named = (names: readonly string[]): Json => ({ ...shadow, ef: controls.map((control, index) => ({ ...control, nm: names[index] })) });
+    const cut = (effect: Json, names: { readonly film: string; readonly art: string; readonly cut: string }): Json =>
+      film({ nm: names.film, layers: [layer({ nm: names.art }), layer({ ind: 2, nm: names.cut, ef: [effect] })] });
+    const kept = cut({ ...named(SHADOW_CONTROL_NAMES), nm: '' }, { film: 'dodo', art: '', cut: '' });
+    const bavard = cut({ ...named(['', 'Opacité', 'x'.repeat(80), 'Softness', 'Distance', 'rien']), nm: 'Ombre portée' }, { film: 'essai', art: 'art', cut: 'cut' });
+    expect(judge(bavard)).toEqual([]);
+    expect(JSON.stringify(unnamedStickerFilm(bavard, 'dodo'))).toBe(JSON.stringify(kept));
+    expect(JSON.stringify(unnamedStickerFilm(cut(shadow, { film: 'essai', art: 'art', cut: 'cut' }), 'dodo'))).toBe(JSON.stringify(kept));
   });
 
   it('ne touche à rien d’autre que les noms : les nombres et les tracés sont les mêmes', () => {

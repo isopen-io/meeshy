@@ -230,13 +230,13 @@ extension StoryViewerView {
 
     // MARK: - Actions
 
-    func sendComment(text: String, effectFlags: Int? = nil, parentId: String? = nil, pendingMedia: PendingCommentMedia? = nil, location: SharedPlace? = nil) {
-        guard (!text.isEmpty || pendingMedia != nil), let story = currentStory else { return }
+    func sendComment(text: String, effectFlags: Int? = nil, parentId: String? = nil, pendingMedia: PendingCommentMedia? = nil, location: SharedPlace? = nil, sticker: MessageSticker? = nil) {
+        guard (!text.isEmpty || pendingMedia != nil || sticker != nil), let story = currentStory else { return }
         EngagementTracker.shared.recordAction(.commented, surface: .storyViewer)
         let medias = [pendingMedia].compactMap { $0 }
         let payload = commentSession.stage(StoryCommentDraft(
             storyId: story.id, text: text, effectFlags: effectFlags, parentId: parentId,
-            media: medias, location: location, language: composerLanguage
+            media: medias, location: location, language: composerLanguage, sticker: sticker
         ), author: AuthManager.shared.currentUser)
         Task {
             StoryInteractionService().noteComment(storyId: story.id)

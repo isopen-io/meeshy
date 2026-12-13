@@ -188,8 +188,8 @@ internal fun LazyListScope.communityPostsItems(
         item(key = "community-posts-failed", contentType = "community-posts-placeholder") {
             Box(Modifier.fillMaxWidth().height(220.dp)) {
                 MeeshyEmptyState(
-                    icon = MeeshyIcons.WarningFilled,
-                    title = stringResource(R.string.community_posts_failed_title),
+                    icon = if (state.offline) MeeshyIcons.WifiOff else MeeshyIcons.WarningFilled,
+                    title = stringResource(if (state.offline) R.string.community_posts_offline_title else R.string.community_posts_failed_title),
                     subtitle = "",
                     actionLabel = stringResource(R.string.community_posts_retry),
                     onAction = onRetry,

@@ -34,6 +34,8 @@ enum MeeshyNotificationCategory: String {
     case wellnessCheck = "MEESHY_WELLNESS_CHECK"
     /// « Tu as la charge ? » : Oui / Non répondent sans ouvrir l'app (catégorie posée par la passerelle et la NSE).
     case batteryAsk = "MEESHY_BATTERY_ASK"
+    /// « Tu es où ? » (#23175) : Non répond sans ouvrir l'app, Oui l'ouvre pour lire la position au premier plan.
+    case locationAsk = "MEESHY_LOCATION_ASK"
 }
 
 enum MeeshyNotificationAction: String {
@@ -56,4 +58,7 @@ enum MeeshyNotificationAction: String {
     /// « Oui » / « Non » sur « Tu as la charge ? ».
     case batteryAskYes = "MEESHY_ACTION_BATTERY_ASK_YES"
     case batteryAskNo = "MEESHY_ACTION_BATTERY_ASK_NO"
+    /// « Oui » / « Non » sur « Tu es où ? » (#23175).
+    case locationAskYes = "MEESHY_ACTION_LOCATION_ASK_YES"
+    case locationAskNo = "MEESHY_ACTION_LOCATION_ASK_NO"
 }

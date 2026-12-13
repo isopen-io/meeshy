@@ -9,7 +9,7 @@ import me.meeshy.sdk.model.MessageSticker
  * Un sticker choisi, PRÊT à partir (#14334, iOS `sendStickerImage`) : son image ([file], [mimeType], [width] × [height]),
  * rendu de repli que lisent le web et tout client qui ne redessine pas, et sa recette [sticker] (`MessageSticker` — un
  * emoji, un gabarit et ses emplacements, un film de Mee, un sticker de pack), `null` pour une image sans recette (« Mes
- * stickers »). La conversation l'envoie d'un geste ; un commentaire en garde l'image.
+ * stickers »). La conversation et le commentaire (#22970) l'envoient d'un geste ; un hôte sans envoi en garde l'image.
  */
 public data class ComposerStickerPick(
     val file: File,

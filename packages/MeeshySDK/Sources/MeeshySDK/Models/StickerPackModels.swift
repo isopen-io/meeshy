@@ -32,19 +32,36 @@ public enum StickerPackStatus: String, Sendable, Hashable, Codable {
     }
 }
 
-/// Une zone de texte d'un Instant — ce qu'iOS en lit aujourd'hui : de quoi la
-/// NOMMER. Le rendu des zones de tiers est un lot à part (#9190, reste).
-public struct StickerPackTextZone: Codable, Hashable, Sendable {
+/// Une zone de texte d'un Instant — `StickerTextZone` du shared, champ pour
+/// champ : de quoi la nommer ET la mettre en page par la loi commune
+/// (`StickerTextLayout`, #23141). Une zone servie sans l'un de ses champs ne
+/// se lit pas, et l'item reste sans zone.
+public struct StickerPackTextZone: Codable, Hashable, Sendable, StickerTextItemZone {
     public let slot: String
     public let label: String
+    public let box: StickerTextBox
     public let defaultText: String
     public let maxLength: Int
+    public let maxLines: Int
+    public let minFontSize: Int
+    public let maxFontSize: Int
+    public let color: String
+    public let weight: StickerTextWeight
+    public let align: StickerTextAlign
 
-    public init(slot: String, label: String, defaultText: String, maxLength: Int) {
+    public init(slot: String, label: String, box: StickerTextBox, defaultText: String, maxLength: Int, maxLines: Int,
+                minFontSize: Int, maxFontSize: Int, color: String, weight: StickerTextWeight, align: StickerTextAlign) {
         self.slot = slot
         self.label = label
+        self.box = box
         self.defaultText = defaultText
         self.maxLength = maxLength
+        self.maxLines = maxLines
+        self.minFontSize = minFontSize
+        self.maxFontSize = maxFontSize
+        self.color = color
+        self.weight = weight
+        self.align = align
     }
 }
 
@@ -59,6 +76,11 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
     public let width: Int
     public let height: Int
     public let zones: [StickerPackTextZone]
+    /// Le FILM de ce sticker (#22862), quand son créateur en a déposé un : un
+    /// `.lottie` que chaque client joue. L'image reste son affiche, et ce
+    /// qu'il montre partout où rien ne bouge. Un film illisible se lit comme
+    /// une absence de film : le sticker reste son image.
+    public let film: StickerPackItemFilm?
 
     public var id: String { key }
 
@@ -69,7 +91,7 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
 
     public init(key: String, title: String, emoji: String, kind: StickerPackKind,
                 mimeType: String, fileUrl: String, width: Int, height: Int,
-                zones: [StickerPackTextZone] = []) {
+                zones: [StickerPackTextZone] = [], film: StickerPackItemFilm? = nil) {
         self.key = key
         self.title = title
         self.emoji = emoji
@@ -79,10 +101,11 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
         self.width = width
         self.height = height
         self.zones = zones
+        self.film = film
     }
 
     enum CodingKeys: String, CodingKey {
-        case key, title, emoji, kind, mimeType, fileUrl, width, height, zones
+        case key, title, emoji, kind, mimeType, fileUrl, width, height, zones, film
     }
 
     public init(from decoder: Decoder) throws {
@@ -96,6 +119,7 @@ public struct StickerPackItem: Codable, Hashable, Sendable, Identifiable {
         width = try c.decodeIfPresent(Int.self, forKey: .width) ?? 0
         height = try c.decodeIfPresent(Int.self, forKey: .height) ?? 0
         zones = (try? c.decodeIfPresent([StickerPackTextZone].self, forKey: .zones)) ?? []
+        film = try? c.decodeIfPresent(StickerPackItemFilm.self, forKey: .film)
     }
 }
 

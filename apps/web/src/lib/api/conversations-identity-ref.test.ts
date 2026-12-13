@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'bun:test';
+import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
+import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
+import { IDENTITY_REF_CAPABILITY as SHARED_IDENTITY_REF_CAPABILITY } from '@meeshy/shared/utils/person-identity';
+
+import { IDENTITY_REF_CAPABILITY, type IdentityRefPort } from '@/lib/people/identity-ref-read';
+import { createKnownPeopleStore } from '@/lib/people/known-people-store';
+import { pathOf, routedTransport } from '@/test-support/routed-transport';
+
+import { CAPABILITIES_HEADER } from './capabilities';
+import { loadConversationsPage } from './conversations';
+import { loadConversationsDelta } from './conversations-delta';
+import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { createIdentityResolver, loadPersonIdentities } from './person-identities';
+
+const ADA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+
+const announces = (req: HttpRequest): boolean => (req.headers?.[CAPABILITIES_HEADER] ?? '').split(',').includes(IDENTITY_REF_CAPABILITY);
+
+const account = { id: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png', identityVersion: 'v1' };
+const listRow = (announced: boolean) => ({
+  id: 'c1',
+  participants: [announced ? { userId: ADA, user: { id: ADA, identityVersion: 'v1' } } : { userId: ADA, displayName: 'Ada', avatar: 'ada.png', user: account }],
+});
+
+const gateway = (req: HttpRequest): ApiResult<unknown> | undefined => {
+  if (pathOf(req) === conversationsEndpoints.root) return { ok: true, data: [listRow(announces(req))], meta: { deletedConversationIds: [], deletedConversationIdsTruncated: false } };
+  if (pathOf(req) === usersEndpoints.identities) return { ok: true, data: { people: [account] } };
+  return undefined;
+};
+
+const portOn = (transport: HttpTransport): IdentityRefPort => {
+  const store = createKnownPeopleStore();
+  return { enabled: true, store, resolver: createIdentityResolver({ store, load: (ids) => loadPersonIdentities(transport, ids) }) };
+};
+
+const adaOf = (rows: readonly unknown[]) => (rows[0] as { participants: { displayName?: string; user: { username?: string } }[] }).participants[0];
+
+describe('GET /conversations sous identity-ref (#23274)', () => {
+  test('la capacité est celle que la passerelle lit', () => {
+    expect(IDENTITY_REF_CAPABILITY).toBe(SHARED_IDENTITY_REF_CAPABILITY);
+  });
+
+  test('la page annonce la capacité, résout les personnes réduites et entre ENTIÈRE dans le cache', async () => {
+    const { transport, calls } = routedTransport(gateway);
+    const result = await loadConversationsPage({ source: 'gateway', transport, identityRefs: portOn(transport) });
+    expect(result.ok && adaOf(result.data.conversations)).toMatchObject({ displayName: 'Ada', user: { username: 'ada' } });
+    expect(calls().map((req) => [pathOf(req), announces(req)])).toEqual([
+      [conversationsEndpoints.root, true],
+      [usersEndpoints.identities, false],
+    ]);
+  });
+
+  test('le delta suit la même loi', async () => {
+    const { transport, calls } = routedTransport(gateway);
+    const result = await loadConversationsDelta({ transport, since: '2026-12-11T00:00:00.000Z', identityRefs: portOn(transport) });
+    expect(result.ok && adaOf(result.data.rows)).toMatchObject({ user: { username: 'ada' } });
+    expect(announces(calls()[0] as HttpRequest)).toBe(true);
+  });
+
+  test('sans port, la liste part comme avant, sans la capacité', async () => {
+    const { transport, calls } = routedTransport(gateway);
+    await loadConversationsPage({ source: 'gateway', transport });
+    expect(calls().map(announces)).toEqual([false]);
+  });
+});

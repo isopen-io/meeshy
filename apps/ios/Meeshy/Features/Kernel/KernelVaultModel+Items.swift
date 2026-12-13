@@ -179,10 +179,13 @@ extension KernelVaultModel {
             let token = try session()
             let ck = try key(for: incoming.category)
             let dek = incoming.itemKey
+            guard Self.fitsTheKernel(plainSize: incoming.data.count) else { throw KernelServiceError.unavailable }
+            // Une vidéo reçoit son affiche ici, tirée du clair en mémoire (#23119) : toutes les entrées passent par là.
+            let thumbnail = await KernelThumbnail.make(from: incoming.data, mimeType: incoming.mimeType,
+                                                       existing: incoming.thumbnail)
             let manifest = KernelManifest(name: incoming.name, mimeType: incoming.mimeType, plainSize: incoming.data.count,
                                           width: incoming.width, height: incoming.height, durationMs: incoming.durationMs,
-                                          thumbnail: incoming.thumbnail, source: incoming.source)
-            guard Self.fitsTheKernel(plainSize: incoming.data.count) else { throw KernelServiceError.unavailable }
+                                          thumbnail: thumbnail, source: incoming.source)
             let partCount = KernelCrypto.partCount(plainSize: incoming.data.count)
             let clientItemId = incoming.clientItemId
             let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: ck, clientItemId: clientItemId)

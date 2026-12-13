@@ -12,7 +12,7 @@ import MeeshyUI
 /// Une action du menu de l'aperçu, dans l'ordre du menu.
 nonisolated enum FriendPreviewAction: String, CaseIterable, Sendable {
     case profile, write, call, circle
-    case directions, battery, rename
+    case directions, whereAreYou, battery, withdrawPosition, rename
     case block
 }
 
@@ -20,7 +20,7 @@ nonisolated enum FriendPreviewAction: String, CaseIterable, Sendable {
 nonisolated enum FriendPreviewActions {
     static let order: [[FriendPreviewAction]] = [
         [.profile, .write, .call, .circle],
-        [.directions, .battery, .rename],
+        [.directions, .whereAreYou, .battery, .withdrawPosition, .rename],
         [.block]
     ]
 
@@ -28,20 +28,29 @@ nonisolated enum FriendPreviewActions {
     /// - Parameters:
     ///   - gestures: ce que l'hôte sait faire pour cette personne (appeler, renommer…).
     ///   - sharesPosition: elle me partage sa position en ce moment : « Itinéraire » a une destination.
-    ///   - circle: mon cercle avec elle, tel que servi : « Tu as la charge ? » n'est offert qu'à un Sang.
+    ///   - circle: mon cercle avec elle, tel que servi : « Tu as la charge ? » n'est offert qu'à un Sang, « Tu es où ? »
+    ///     dès Ami (`location.temporary`, #23175).
+    ///   - sentMine: ma position exacte est partie chez elle : « Retirer ma position » a un objet.
     static func groups(gestures: Set<FriendPreviewAction>, sharesPosition: Bool,
-                       circle: RelationLevel?) -> [[FriendPreviewAction]] {
+                       circle: RelationLevel?, sentMine: Bool = false) -> [[FriendPreviewAction]] {
         order
-            .map { group in group.filter { offered($0, gestures: gestures, sharesPosition: sharesPosition, circle: circle) } }
+            .map { group in
+                group.filter { offered($0, gestures: gestures, sharesPosition: sharesPosition, circle: circle, sentMine: sentMine) }
+            }
             .filter { !$0.isEmpty }
     }
 
     static func offered(_ action: FriendPreviewAction, gestures: Set<FriendPreviewAction>, sharesPosition: Bool,
-                        circle: RelationLevel?) -> Bool {
+                        circle: RelationLevel?, sentMine: Bool = false) -> Bool {
         guard gestures.contains(action) else { return false }
         switch action {
         case .directions:
             return sharesPosition
+        case .withdrawPosition:
+            return sentMine
+        case .whereAreYou:
+            guard let circle else { return false }
+            return circle >= RelationFeature.locationTemporary.minimumLevel
         case .battery:
             guard let circle else { return false }
             return circle >= RelationFeature.deviceBatteryPull.minimumLevel
@@ -61,6 +70,8 @@ enum FriendPreviewCopy {
         case .circle: return String(localized: "friends.preview.circle", defaultValue: "Voir notre cercle", bundle: .main)
         case .directions: return LocationMapCopy.directions
         case .battery: return BatteryAskWording.action
+        case .whereAreYou: return LocationAskWording.action
+        case .withdrawPosition: return LocationKnownWording.withdraw
         case .rename: return String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main)
         case .block: return String(localized: "action.block", defaultValue: "Bloquer", bundle: .main)
         }
@@ -74,6 +85,8 @@ enum FriendPreviewCopy {
         case .circle: return "person.2.circle"
         case .directions: return "location.north.fill"
         case .battery: return "battery.50"
+        case .whereAreYou: return "location.magnifyingglass"
+        case .withdrawPosition: return "location.slash"
         case .rename: return "pencil"
         case .block: return "hand.raised"
         }
@@ -292,11 +305,12 @@ struct FriendPreviewMenu: ViewModifier {
     private var menu: some View {
         let call = PersonMapReach.live.onCall(userId: friend.id, displayName: friend.shownName)
         let groups = FriendPreviewActions.groups(gestures: gestures(canCall: call != nil),
-                                                 sharesPosition: live.position != nil, circle: circle)
+                                                 sharesPosition: live.position != nil, circle: circle,
+                                                 sentMine: LocationAskCenter.live.hasSentMine(to: friend.id))
         ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }
             ForEach(group, id: \.self) { action in
-                Button(role: action == .block ? .destructive : nil) {
+                Button(role: action == .block || action == .withdrawPosition ? .destructive : nil) {
                     perform(action, call: call)
                 } label: {
                     Label(FriendPreviewCopy.title(action), systemImage: FriendPreviewCopy.symbol(action))
@@ -309,7 +323,8 @@ struct FriendPreviewMenu: ViewModifier {
     /// Ce que l'hôte sait faire : écrire, voir le profil, notre cercle, l'itinéraire, la batterie et le blocage
     /// partout ; appeler s'il y a quelqu'un à appeler ; renommer si l'hôte le sait faire.
     private func gestures(canCall: Bool) -> Set<FriendPreviewAction> {
-        var gestures: Set<FriendPreviewAction> = [.profile, .write, .circle, .directions, .battery, .block]
+        var gestures: Set<FriendPreviewAction> = [.profile, .write, .circle, .directions, .whereAreYou, .battery,
+                                                  .withdrawPosition, .block]
         if canCall { gestures.insert(.call) }
         if onRename != nil { gestures.insert(.rename) }
         return gestures
@@ -325,6 +340,8 @@ struct FriendPreviewMenu: ViewModifier {
             guard let entry = live.position else { return }
             PersonLocationMapScreen.openDirections(to: FriendPreviewPlace.pin(of: friend, entry: entry))
         case .battery: Task { await FriendPreviewBattery.ask(friend.id) }
+        case .whereAreYou: Task { await LocationAskGestures.ask(friend.id) }
+        case .withdrawPosition: Task { await LocationAskGestures.withdraw(friend.id) }
         case .rename: onRename?()
         case .block: confirmsBlock = true
         }
@@ -392,6 +409,9 @@ struct FriendPreviewCard: View {
         VStack(alignment: .leading, spacing: 0) {
             if let pin {
                 FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)
+            } else if let known = live.known {
+                FriendPreviewKnownMap(pin: FriendPreviewKnownMap.pin(of: friend, known: known), me: me,
+                                      height: Self.mapHeight)
             }
             VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                 identity(facts)

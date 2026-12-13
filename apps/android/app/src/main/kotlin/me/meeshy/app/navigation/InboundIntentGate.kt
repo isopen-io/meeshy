@@ -40,6 +40,7 @@ internal object InboundIntentGate {
         MeeshyFcmService.EXTRA_CALLER_NAME,
         MeeshyFcmService.EXTRA_IS_VIDEO,
         MeeshyFcmService.EXTRA_AUTO_ANSWER,
+        MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION,
         LaunchIntentProof.EXTRA_PROOF,
     )
 

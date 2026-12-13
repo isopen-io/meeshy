@@ -10,6 +10,7 @@ import { FastifyInstance, FastifyRequest } from 'fastify';
 import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from './list-querystring';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { logWarn } from '../../utils/logger';
 import { participantAccountClosure, resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
@@ -60,7 +61,9 @@ import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode
 import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
-import { authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { withIdentityRefs } from './list-identity-refs';
+import { identityLookupRemaining } from '../../utils/identity-lookup-budget';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import {
   conversationListQuerySelect,
@@ -754,7 +757,9 @@ export function registerConversationListRoute(
                 ? {
                     ...m.user,
                     isOnline: hideOnline ? false : (liveOnline === undefined ? m.user?.isOnline : liveOnline),
-                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt
+                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt,
+                    // #23242 — la version de l'identité du compte, contour compris.
+                    ...accountIdentityVersion(m.user)
                   }
                 : null
             };
@@ -884,6 +889,7 @@ export function registerConversationListRoute(
                   ? (sender.user?.lastActiveAt ?? sender.lastActiveAt ?? null)
                   : null,
                 ...authorProfileDecor(sender.user),
+                ...accountIdentityVersion(sender.user),
               } : null
             };
           })(),
@@ -938,9 +944,18 @@ export function registerConversationListRoute(
       // a coordinated client update (breaking change).
       const tombstones = tombstonesPromise ? await tombstonesPromise : null;
 
+      // #23242 — un client qui garde les personnes les reçoit réduites à `{ id, identityVersion }`, sauf s'il ne
+      // pourrait plus les résoudre (#23289 : budget d'identités épuisé ou illisible ⇒ page entière) ;
+      // `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
+      const data = announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)
+        ? await withIdentityRefs(prisma, userId, conversationsWithUnreadCount, await identityLookupRemaining(fastify, { viewerId: userId, ip: request.ip }).catch((error: unknown) => {
+          logWarn(fastify.log, '[conversations] Identity lookup budget unreadable: serving the page whole (#23289)', error);
+          return null;
+        }))
+        : conversationsWithUnreadCount;
       const responseBody = {
         success: true,
-        data: conversationsWithUnreadCount,
+        data,
         pagination: {
           limit,
           offset,

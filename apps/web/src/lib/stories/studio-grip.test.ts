@@ -49,9 +49,10 @@ describe('keyboardPose — TOUT ce que le pointeur fait, le clavier le fait auss
     expect(keyboardPose(IDENTITY_POSE, 'Tab', false)).toBeNull();
   });
 
-  test('le clavier respecte les MÊMES bornes que le geste', () => {
+  test('le clavier respecte les MÊMES bornes que le geste : l’ancre dans la scène, l’échelle sans plafond', () => {
     expect(keyboardPose({ ...IDENTITY_POSE, x: 1 }, 'ArrowRight', true)!.x).toBe(1);
-    expect(keyboardPose({ ...IDENTITY_POSE, scale: 4 }, '+', false)!.scale).toBe(4);
+    expect(keyboardPose({ ...IDENTITY_POSE, scale: 4 }, '+', false)!.scale).toBeCloseTo(4 * KEYBOARD_SCALE, 9);
+    expect(keyboardPose({ ...IDENTITY_POSE, scale: 0.3 }, '-', false)!.scale).toBeCloseTo(0.3 / KEYBOARD_SCALE, 9);
   });
 });
 
@@ -69,11 +70,16 @@ describe('pinchPose — pincer et tourner à DEUX doigts (#8515, miroir iOS)', (
     expect(pose.scale).toBeCloseTo(1, 6);
   });
 
-  test('le pincement COMPOSE avec la pose de départ et respecte les bornes', () => {
+  test('le pincement COMPOSE avec la pose de départ, sans plafond d’échelle (#22967)', () => {
     const origin = { ...IDENTITY_POSE, scale: 3, rotation: 170 };
     const pose = pinchPose(origin, [at(0, 0), at(100, 0)], [at(0, 0), at(0, 200)]);
-    expect(pose.scale).toBe(4);
+    expect(pose.scale).toBe(6);
     expect(pose.rotation).toBeCloseTo(-145, 6);
+  });
+
+  test('pincer fort agrandit au-delà de l’ancien plafond de 4', () => {
+    const pose = pinchPose(IDENTITY_POSE, [at(100, 100), at(110, 100)], [at(0, 100), at(400, 100)]);
+    expect(pose.scale).toBeCloseTo(40, 9);
   });
 
   test('deux doigts confondus au départ : aucun effet plutôt qu’une division par zéro', () => {

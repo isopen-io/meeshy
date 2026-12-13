@@ -232,7 +232,7 @@ describe('GET /communities/:id — not found', () => {
 });
 
 describe('GET /communities/:id — private community, no access', () => {
-  it('returns 403 when user is not a member of private community', async () => {
+  it('returns 404 when user is not a member of private community', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue({
       ...mockCommunity,
@@ -242,7 +242,7 @@ describe('GET /communities/:id — private community, no access', () => {
     });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     await app.close();
   });
 });
@@ -327,14 +327,14 @@ describe('GET /communities/:id/conversations — community not found', () => {
 });
 
 describe('GET /communities/:id/conversations — no access to private community', () => {
-  it('returns 403 when user is not a member', async () => {
+  it('returns 404 when user is not a member', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue({
       id: COMMUNITY_ID, createdBy: 'other-user', isPrivate: true, members: [],
     });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}/conversations` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     await app.close();
   });
 });

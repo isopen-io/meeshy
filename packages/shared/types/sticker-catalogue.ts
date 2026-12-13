@@ -19,6 +19,7 @@
  * copié dans « Mes stickers » (`sticker-copy.ts`).
  */
 import { PACK_LANGUAGES, type PackLanguage } from './content-pack.js';
+import type { StickerMomentFace } from './sticker-moment.js';
 
 export const STICKER_CATALOGUE_LANGUAGES = PACK_LANGUAGES;
 export type StickerCatalogueLanguage = PackLanguage;
@@ -78,6 +79,8 @@ export const STICKER_INSTANT_DATA = [
   'sante',
   'jeu',
   'texte',
+  'pas',
+  'reference',
 ] as const;
 export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
 
@@ -85,6 +88,11 @@ export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
  * Les packs du catalogue. Les trois premiers sont les packs Mee historiques,
  * dessinés par le client (`apps/web/src/lib/mee`) : le catalogue ne porte que
  * leur sémantique. Les autres sont des SVG servis tels quels.
+ *
+ * Un dossier peut nourrir plusieurs packs : les 390 Instants du dossier
+ * `instants` se rangent en treize packs de trente (#23748), chaque sticker
+ * gardant son identifiant `instants.<nom>` — donc son `templateId` et la
+ * recette de son Instant.
  *
  * `stage` dit ce que le porteur a validé : `apercu` montre un travail dont le
  * dessin attend encore sa décision, `archive` garde les premiers tours.
@@ -97,9 +105,30 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'meeshy-moqueurs', dir: 'moqueurs', render: 'svg', stage: 'stable', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
   { slug: 'meeshy-moqueurs-dessins', dir: 'moqueurs-dessins', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
-  { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-heure', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-jours', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-meteo', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-route', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-voyage', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-sport', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-routines', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-mobile', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-ecrans', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-lien', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-pratique', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-fetes', dir: 'instants', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-instants-jeux', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
   { slug: 'mee-meo-nouveau-trait', dir: 'nouveau-trait', render: 'svg', stage: 'stable' },
+  { slug: 'meeshy-calendrier', dir: 'calendrier', render: 'svg', stage: 'apercu', drawnIn: ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] },
+  { slug: 'meeshy-meteo-fetes', dir: 'meteo-fetes', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-lieux', dir: 'lieux', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-monuments', dir: 'monuments', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-duos', dir: 'duos', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-kawaii', dir: 'kawaii', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-droles', dir: 'droles', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-culture', dir: 'culture', render: 'svg', stage: 'apercu' },
+  { slug: 'meeshy-geek', dir: 'geek', render: 'svg', stage: 'apercu' },
   { slug: 'meeshy-v1', dir: 'v1', render: 'svg', stage: 'archive' },
 ] as const;
 export type StickerCataloguePack = (typeof STICKER_CATALOGUE_PACKS)[number];
@@ -129,8 +158,9 @@ export const isStickerDuoRole = (value: unknown): value is StickerDuoRole =>
  * Une entrée de `core.json`. Les clés sont COURTES parce que le fichier porte
  * plus de deux mille entrées : `f` pack, `t` titre français, `m` humeur,
  * `c` catégorie, `k` mots-clés (clés du lexique), `d` donnée d'un Instant,
- * `e` emoji de repli, `s` style de dessin, `w` personnage, `u` moitié d'un
- * sticker à deux, `r` moteur de rendu.
+ * `q` moment où le sticker est juste (#23125, `sticker-moment.ts`), `e` emoji
+ * de repli, `s` style de dessin, `w` personnage, `u` moitié d'un sticker à
+ * deux, `r` moteur de rendu.
  */
 export type StickerCatalogueEntry = {
   /** `<dossier du pack>.<nom>` — il devient `cat.<id>` dans le `templateId` du message. */
@@ -141,6 +171,7 @@ export type StickerCatalogueEntry = {
   readonly c: string;
   readonly k?: readonly string[];
   readonly d?: StickerInstantData;
+  readonly q?: StickerMomentFace;
   readonly e?: string;
   readonly s?: string;
   readonly w?: string;
@@ -216,3 +247,40 @@ export function stickerCatalogueAssetPath(entry: Pick<StickerCatalogueEntry, 'id
 }
 
 export const stickerCatalogueDocPath = (doc: 'core' | StickerCatalogueLanguage): string => `${STICKER_CATALOGUE_ROOT}/${doc}.json`;
+
+/**
+ * LES TROIS TYPES DE STICKER (#23115) : tout sticker est `normal`, `instant`
+ * (il CAPTURE une valeur du moment — l'heure, le lieu, la météo, le message
+ * tapé — que le client écrit dans son dessin) ou `duo` (il SE COMBINE : une
+ * moitié qui, suivie de l'autre, compose la fusion — décision porteur du
+ * 2026-12-10). Mee & Meo ensemble est UN sticker, donc normal : être à deux
+ * personnages ne fait pas un duo. Le type se CALCULE depuis l'entrée : le
+ * catalogue servi ne change pas de forme. Le duo passe avant l'instant : une
+ * moitié qui porte aussi une donnée (pack `meeshy-duos`) ne vit qu'avec
+ * l'autre moitié, et doit se trouver sous la puce Duo.
+ *
+ * Un Instant est un sticker qui ÉCRIT sa donnée (#23215) : un Mee ou un Meo
+ * (`r: 'mee'`) dans l'emplacement que la donnée remplit. Un dessin du catalogue
+ * (`r: 'svg'`) qui déclare une donnée reste normal : sa valeur est figée dans
+ * son dessin, et une plaque collée dessous ne la rend pas vivante (#23432) —
+ * les stickers vivants (`sticker-vivant.ts`) dessinent leur donnée. Un Mee
+ * dont la donnée n'a pas d'emplacement reste normal.
+ */
+export const STICKER_KINDS = ['normal', 'instant', 'duo'] as const;
+export type StickerKind = (typeof STICKER_KINDS)[number];
+
+/** Les données qu'un Mee écrit dans son dessin — ses emplacements `time`, `place`, `weather`, `message`. */
+export const STICKER_LIVE_INSTANT_DATA = ['heure', 'lieu', 'meteo', 'texte'] as const satisfies readonly StickerInstantData[];
+
+const isLiveInstantData = (datum: StickerInstantData | undefined): boolean =>
+  datum !== undefined && (STICKER_LIVE_INSTANT_DATA as readonly StickerInstantData[]).includes(datum);
+
+/** Le sticker écrit-il sa donnée ? Seul un Mee le fait, dans l'emplacement redessiné de sa donnée vivante. */
+export const writesInstantData = (entry: Pick<StickerCatalogueEntry, 'd' | 'r'>): boolean =>
+  entry.r === 'mee' && isLiveInstantData(entry.d);
+
+export function stickerKindOf(entry: Pick<StickerCatalogueEntry, 'd' | 'u' | 'r'>): StickerKind {
+  if (entry.u !== undefined) return 'duo';
+  if (writesInstantData(entry)) return 'instant';
+  return 'normal';
+}

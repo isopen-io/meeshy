@@ -143,7 +143,8 @@ final class ComposerGalleryTests: XCTestCase {
                                                                        onCollection: { chosen.append($0) }))
         wiring.onMediaFilter = { filter = $0 }
         let row = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents, .gallery], wiring: wiring, stickers: nil)[.gallery]
-        XCTAssertEqual(row?.chips.map(\.title), ["Récents", "Favoris", "Vidéos", "Images", "Vacances", "Famille"])
+        XCTAssertEqual(row?.chips.map(\.title), RecentMediaFilter.allCases.map(\.label) + ["Vacances", "Famille"],
+                       "les puces fixes, dans la langue de l'interface, puis les collections")
         XCTAssertEqual(row?.selection, [merged[0].chipId], "la collection choisie est la puce allumée")
         row?.onChange([merged[1].chipId], merged[1].chipId)
         XCTAssertEqual(chosen.last ?? nil, merged[1])
@@ -186,7 +187,9 @@ final class ComposerGalleryTests: XCTestCase {
 
     @MainActor
     func test_marks_galleryWithoutGrid_hasNoHandle() {
-        var wiring = ComposerAddPanelWiring(wired: Self.mediaOffer)
+        let libraryOnly = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: false, file: false, sources: false,
+                                                  contact: false, poll: false, location: false, emoji: false, sticker: false)
+        var wiring = ComposerAddPanelWiring(wired: libraryOnly)
         wiring.gallery = ComposerGalleryWiring(marks: [mark(2026, 8), mark(2026, 7)])
         XCTAssertNil(ComposerAddPanelView<EmptyView, EmptyView>.marks(tabs: [.gallery], wiring: wiring)[.gallery],
                      "sans grille sur la Galerie, la poignée n'a rien à faire défiler")

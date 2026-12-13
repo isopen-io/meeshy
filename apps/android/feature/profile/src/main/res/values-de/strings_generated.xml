@@ -2,6 +2,13 @@
 <resources>
     <string name="common_close">Schließen</string>
     <string name="common_retry">Erneut versuchen</string>
+    <string name="location_ask_action">Wo bist du?</string>
+    <string name="location_ask_failed">Anfrage nicht gesendet, versuche es erneut</string>
+    <string name="location_ask_forbidden">Nur ein Freund kann das fragen</string>
+    <string name="location_ask_offline">Offline: versuche es erneut, sobald du wieder online bist</string>
+    <string name="location_ask_requested">Anfrage gesendet</string>
+    <string name="location_ask_too_soon">Schon vor weniger als 30 Minuten gefragt</string>
+    <string name="location_ask_unavailable">Anfrage gerade nicht verfügbar</string>
     <string name="profile_action_accept_connection">Verbindung akzeptieren</string>
     <string name="profile_action_block_user">Benutzer blockieren</string>
     <string name="profile_action_call_audio">Sprachanruf</string>

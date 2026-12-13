@@ -23,7 +23,8 @@ enum ConversationStickerPayload {
         case .locationTemplate(let lieu, let gabarit):
             return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return Self.mee(mee)
-        case .instant(let instant, let slots): return Self.instant(instant, slots: slots)
+        case .instant(let instant, let slots, let live): return Self.instant(instant, slots: slots, live: live)
+        case .vivant(let vivant, let slots): return Self.vivant(vivant, slots: slots)
         case .packItem(let pack, let item):
             guard let loaded = await StickerPackItemImages.load(item) else {
                 FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
@@ -31,6 +32,10 @@ enum ConversationStickerPayload {
             }
             return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item), original: loaded.outgoingFile)
         case .catalogue(let pick): return Self.catalogue(pick)
+        case .reference:
+            // Une référence n'a pas d'image à rendre : la porte l'envoie avant ce rendu (`sendStickerChoice`,
+            // `StickerSendRoute.dispatch(_:route:composer:viewModel:refused:)`, #23147).
+            return nil
         }
     }
 
@@ -44,9 +49,9 @@ enum ConversationStickerPayload {
     }
 
     /// Un sticker du catalogue (#22810) : l'image de repos de son film, et `templateId: "cat.<id>"`, que le web
-    /// et iOS rejouent animé. `completes` nomme la moitié qu'il complète : il part en réponse à elle.
+    /// et iOS rejouent animé.
     static func catalogue(_ pick: StickerCataloguePick) -> PendingSticker {
-        PendingSticker(image: pick.image, sticker: pick.messageSticker, completes: pick.completes)
+        PendingSticker(image: pick.image, sticker: pick.messageSticker)
     }
 
     /// Sticker emoji : le glyphe rendu en PNG + `MessageSticker.emoji`.
@@ -71,10 +76,18 @@ enum ConversationStickerPayload {
         return PendingSticker(image: image, sticker: mee.messageSticker)
     }
 
-    /// Un Instant (#9069) : la première image du film avec le texte saisi.
-    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String]) -> PendingSticker? {
+    /// Un Instant (#9069) : la première image du film avec le texte saisi. En direct (#23432), le sticker emporte
+    /// en plus le marqueur et le fuseau de l'auteur : chez le lecteur, son heure avance.
+    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String], live: StickerLive? = nil) -> PendingSticker? {
         guard let image = instant.stillImage(slots: slots) else { return Self.emoji(instant.emoji) }
-        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots))
+        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots, live: live))
+    }
+
+    /// Un dessin d'Instant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — envoyé en direct, son heure
+    /// y avance à celle de l'auteur —, et le dessin tel qu'il est à l'envoi pour les lecteurs qui ne le redessinent pas encore.
+    static func vivant(_ vivant: StickerVivant, slots: [String: String]) -> PendingSticker? {
+        guard let image = vivant.stillImage(slots: slots) else { return Self.emoji(vivant.emoji) }
+        return PendingSticker(image: image, sticker: vivant.messageSticker(slots: slots))
     }
 
     /// « Mes stickers » : le PNG collé EST le sticker, avec son identifiant de
@@ -99,17 +112,14 @@ extension ConversationView {
     /// sans la préparation de tuiles ni la barre de progression : il n'y a
     /// qu'un fichier.
     ///
-    /// **La bulle part AVANT les octets** (#4947). Ce chemin postulait « un
-    /// fichier déjà prêt, déjà en mémoire » : vrai pour un sticker de la
-    /// librairie, faux pour un emoji ou un gabarit, dont le PNG n'existe pas
-    /// encore au moment du tap. Encoder puis écrire sur le fil principal
-    /// séparait donc le tap du premier pixel. L'image, elle, EST déjà
-    /// rasterisée : elle amorce le cache d'aperçu sous l'URL locale — connue
-    /// avant que le fichier existe — et la bulle peint sans rien attendre.
+    /// **La bulle part AVANT les octets** (#4947). Ce chemin postulait « un fichier déjà prêt, déjà en mémoire » :
+    /// vrai pour un sticker de la librairie, faux pour un emoji ou un gabarit, dont le PNG n'existe pas encore au
+    /// moment du tap. Encoder puis écrire sur le fil principal séparait donc le tap du premier pixel. L'image, elle,
+    /// EST déjà rasterisée : elle amorce le cache d'aperçu sous l'URL locale — connue avant que le fichier
+    /// existe — et la bulle peint sans rien attendre.
     ///
-    /// **Un sticker ANIMÉ part avec son fichier d'origine** (#9210) : `original`
-    /// porte les octets et le type du pack cinématique, écrits tels quels ;
-    /// `image`, sa première image, ne sert qu'à peindre la bulle tout de suite.
+    /// **Un sticker ANIMÉ part avec son fichier d'origine** (#9210) : `original` porte les octets et le type du
+    /// pack cinématique, écrits tels quels ; `image`, sa première image, peint la bulle tout de suite.
     func sendStickerImage(_ image: UIImage, sticker: MessageSticker?,
                           original: StickerSendPipeline.OriginalFile? = nil) {
         let attachmentId = UUID().uuidString

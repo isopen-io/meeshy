@@ -120,7 +120,7 @@ final class LongPressProtectedMessageTests: XCTestCase {
 
     func test_primaryActions_blurred_offersNeitherCopyTranslateSaveNorCompose() {
         let actions = MessageActionResolver.primaryActions(ctx(hasMedia: true, saveable: 1, isBlurred: true))
-        for leak in [PrimaryAction.copy, .translate, .saveMedia, .compose, .exportImage, .exportQuick] {
+        for leak in [PrimaryAction.copy, .translate, .saveMedia, .compose, .postIt, .exportImage, .exportQuick] {
             XCTAssertFalse(actions.contains(leak), "\(leak) ferait sortir un contenu flouté")
         }
         XCTAssertTrue(actions.contains(.more))
@@ -147,8 +147,15 @@ final class LongPressProtectedMessageTests: XCTestCase {
     }
 
     func test_primaryActions_unblurred_unchanged() {
-        let actions = MessageActionResolver.primaryActions(ctx(hasMedia: true, saveable: 1))
-        XCTAssertTrue(actions.contains(.copy))
+        let context = ctx(hasMedia: true, saveable: 1)
+        let actions = MessageActionResolver.primaryActions(context)
+        let more = MessageActionResolver.moreSections(context).flatMap { section -> [MoreItem] in
+            switch section {
+            case .actions(let items), .info(let items), .moderation(let items): return items
+            }
+        }
+        XCTAssertTrue(actions.contains(.copy) || more.contains(.copy),
+                      "Copier a son jumeau dans « Plus… », où la liste plafonnée le range quand Composer et Post it y entrent (#23013)")
         XCTAssertTrue(actions.contains(.translate))
         XCTAssertTrue(actions.contains(.saveMedia))
     }

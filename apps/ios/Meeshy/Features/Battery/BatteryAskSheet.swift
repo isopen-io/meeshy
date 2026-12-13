@@ -55,6 +55,7 @@ struct BatteryAskSheet: View {
         LivePresence {
             MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar,
                          presenceState: PresenceManager.shared.knownPresenceState(for: ask.asker.id),
+                         ring: KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing),
                          isDark: colorScheme == .dark)
         }
         .overlay(alignment: .topLeading) {

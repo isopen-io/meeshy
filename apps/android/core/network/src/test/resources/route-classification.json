@@ -474,12 +474,54 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Règles du dépôt d'un pack de stickers (#22860) : ce que la passerelle accepte d'un créateur, film et stickers à deux compris. L'éditeur de pack du web la lit avant d'offrir ces champs ; Android la portera avec son dépôt de pack, comme POST /sticker-packs/submissions.",
+   "routes": [
+    "GET /api/v1/sticker-packs/submissions/rules"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Le manifeste d'une version immuable de pack et les versions des packs installés (#23143, #23144) : un sticker se lit par sa référence (pack, version, item), et la passerelle sert de quoi la résoudre. iOS les lit (#23147) ; Android les portera avec son magasin d'actifs par empreinte et sa synchronisation des versions (#23226).",
+   "routes": [
+    "GET /api/v1/sticker-packs/:slug/revisions/:rev",
+    "GET /api/v1/sticker-packs/installed/revisions"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "La bibliothèque de stickers d'un compte (#23143) : une source se résout en identifiant opaque sans un octet téléversé, se téléverse une fois, idempotente sur sa clé, et se retire par cet identifiant. La passerelle les sert avant ses clients ; Android les portera quand un sticker de Gboard ou d'une autre app deviendra un sticker de la bibliothèque (#23227).",
+   "routes": [
+    "POST /api/v1/stickers",
+    "POST /api/v1/stickers/resolve",
+    "DELETE /api/v1/stickers/:id",
+    "GET /api/v1/stickers/:id",
+    "GET /api/v1/stickers/file/:token",
+    "POST /api/v1/stickers/legacy-identities"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "« Tu es où ? » (#23175) : demander sa position à un ami en lui envoyant la mienne, lui répondre Oui ou Non, et retirer ma dernière position connue de sa carte. La passerelle les sert (759c1d64c9) et iOS les appelle ; Android les portera avec son action « Tu es où ? » (#23305) ; la demande elle-même part déjà de la fiche d'un ami (#23317).",
+   "routes": [
+    "DELETE /api/v1/relations/:userId/location/known",
+    "POST /api/v1/relations/location/asks/:askId/answer"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [
     "DELETE /api/v1/uploads/*",
     "PATCH /api/v1/uploads/*",
     "POST /api/v1/uploads/*"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "La liste des bannis d'une conversation (#23697) : le modérateur la lit pour lever un bannissement hors de la seconde qui suit le ban. La passerelle la sert et le web la lit ; Android la portera avec son geste « Lever le bannissement » (ConversationChatRestApi.unban n'a encore aucun écran).",
+   "routes": [
+    "GET /api/v1/conversations/:id/participants/banned"
    ]
   }
  ],

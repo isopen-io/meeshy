@@ -1,4 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
+import { STICKER_FILM_PACKAGE_GENERATOR, packStickerFilm } from '@meeshy/shared/utils/sticker-film-package';
 import { packDotLottie } from '../dotLottie';
 
 type Entry = { readonly name: string; readonly bytes: Buffer; readonly crc: number; readonly method: number; readonly date: number; readonly time: number };
@@ -48,7 +49,7 @@ describe('packDotLottie — le paquet .lottie qu’écrit la passerelle (#22860)
   it('porte un manifeste et un film, et rien d’autre', async () => {
     const entries = entriesOf(await packDotLottie({ id: 'chats.dodo', json }));
     expect(entries.map((entry) => entry.name)).toEqual(['manifest.json', 'animations/chats.dodo.json']);
-    expect(JSON.parse(entries[0]?.bytes.toString('utf8') ?? '')).toEqual({ version: '1', generator: 'meeshy/gateway', animations: [{ id: 'chats.dodo' }] });
+    expect(JSON.parse(entries[0]?.bytes.toString('utf8') ?? '')).toEqual({ version: '1', generator: STICKER_FILM_PACKAGE_GENERATOR, animations: [{ id: 'chats.dodo' }] });
     expect(entries[1]?.bytes.toString('utf8')).toBe(json);
   });
 
@@ -61,6 +62,11 @@ describe('packDotLottie — le paquet .lottie qu’écrit la passerelle (#22860)
     const first = await packDotLottie({ id: 'chats.dodo', json });
     expect((await packDotLottie({ id: 'chats.dodo', json })).equals(first)).toBe(true);
     expect(entriesOf(first).map((entry) => [entry.date, entry.time])).toEqual([[0x0021, 0], [0x0021, 0]]);
+  });
+
+  it('écrit, octet pour octet, le paquet de l’écrivain partagé : un film de Meeshy rangé par la conversion et le même film admis par la passerelle ont la même adresse (#23144)', async () => {
+    const shared = Buffer.from(packStickerFilm({ id: 'chats.dodo', json }));
+    expect((await packDotLottie({ id: 'chats.dodo', json })).equals(shared)).toBe(true);
   });
 
   it('réduit le poids d’un film répétitif', async () => {

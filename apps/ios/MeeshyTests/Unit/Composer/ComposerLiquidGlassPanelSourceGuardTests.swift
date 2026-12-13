@@ -77,15 +77,18 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
                        "le verre passe par l'atome adaptatif du SDK, jamais par `glassEffect` en direct")
     }
 
-    /// Le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07) :
-    /// les cadres à mots passent à l'appui long du sticker posé à droite du
-    /// champ, et VoiceOver garde son action nommée.
-    func test_suggestedSticker_opensTheTextStickersOnLongPress() throws {
+    /// L'appui long sur le sticker posé à droite du champ ouvre la vue des
+    /// Instants (#23220), et VoiceOver garde son action nommée ; les cadres à
+    /// mots restent l'affaire du bouton d'envoi quand il paraît.
+    func test_suggestedSticker_opensTheInstantsOnLongPress() throws {
         let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
-        XCTAssertTrue(button.contains("LongPressGesture"), "l'appui long sur le sticker ouvre les cadres à mots")
-        XCTAssertTrue(button.contains("accessibilityAction(named:"), "VoiceOver atteint les cadres à mots par une action nommée")
+        XCTAssertTrue(button.contains("LongPressGesture"), "l'appui long sur le sticker ouvre les Instants")
+        XCTAssertTrue(button.contains("onInstants()"), "l'appui long ouvre les Instants")
+        XCTAssertTrue(button.contains("accessibilityAction(named:"), "VoiceOver atteint les Instants par une action nommée")
+        XCTAssertTrue(try Self.source().contains("onInstants: { openStickerDrawer(instants: true) }"),
+                      "la barre mène l'appui long au panneau, sur les Instants")
         XCTAssertTrue(try Self.source().contains("onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil"),
-                      "la barre n'offre l'appui long que si l'hôte sait envoyer un cadre à mots")
+                      "le bouton d'envoi garde les cadres à mots quand l'hôte sait les envoyer")
     }
 
     func test_textStickerPastille_isGone() throws {

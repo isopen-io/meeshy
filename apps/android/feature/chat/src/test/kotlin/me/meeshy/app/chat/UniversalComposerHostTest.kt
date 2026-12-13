@@ -80,6 +80,20 @@ class UniversalComposerHostTest {
         assertThat(attached).containsExactly("image/png")
     }
 
+    @Test fun `#22970 un hôte qui envoie les stickers reçoit le sticker choisi avec sa recette, rien ne rejoint les pièces`() {
+        val attached = mutableListOf<String?>()
+        val sent = mutableListOf<ComposerStickerPick>()
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"), 512, 512)
+        val base = spec(ComposerConfiguration.COMMENT).copy(onAttachFile = { file, _, mime -> attached += mime; file.delete() }, onSendSticker = { sent += it })
+        showWithStickers(base) { onPick, _ -> androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) } }
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
+        assertThat(sent.single().sticker).isEqualTo(MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"))
+        assertThat(attached).isEmpty()
+        png.delete()
+    }
+
     @Test fun `#14320 sans feuille de stickers fournie, ou sans pièces reçues, aucune porte sticker`() {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()

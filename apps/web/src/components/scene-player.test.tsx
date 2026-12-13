@@ -851,7 +851,11 @@ describe('ScenePlayer — le lieu et le sticker (T-E10)', () => {
         sceneIndex={0}
         mode="reader"
         playing={false}
-        carrier={carrier}
+        // Un vrai PNG décodable (même raison que le média posé ci-dessus) :
+        // depuis #22969 une image de sticker qui ÉCHOUE cède au glyphe de
+        // repli, et l'échec que happy-dom fabrique au montage mesurerait
+        // l'environnement, pas le câblage.
+        carrier={{ postId: 'p1', media: [{ id: 'img', src: MEDIA_IMAGE_DATA_URI }] }}
         preferredLanguages={['fr']}
       />,
     );

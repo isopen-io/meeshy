@@ -12,6 +12,12 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         didSet { conversationTitles = communityConversationTitles(conversations, readerId: currentUserId()) }
     }
     @Published private(set) var conversationTitles: [String: String] = [:]
+    /// La passerelle sert les conversations par pages (#23601) : il en reste.
+    @Published private(set) var hasMoreConversations = false
+    @Published private(set) var isLoadingMoreConversations = false
+    /// La page suivante a échoué : rien ne repart seul (aucune boucle hors
+    /// ligne), « Réessayer » la redemande.
+    @Published private(set) var conversationsPageFailed = false
     @Published var isMember = false
     @Published var isCreator = false
     @Published var isAdmin = false
@@ -31,12 +37,18 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     /// Un intendant a mis en pause les arrivées par le lien (#19661) — servi
     /// par le détail, ou appris d'un refus `COMMUNITY_LINK_PAUSED`.
     @Published private(set) var joinLinkPaused = false
+    /// Un signalement part (#21974) : un second toucher ne double rien.
+    @Published private(set) var isReporting = false
+    @Published private(set) var isLeaving = false
+    @Published private(set) var leaveFailure: CommunityLeaveOutcome?
 
     let communityId: String
     /// Le lecteur est arrivé par l'adresse partagée (`?via=link`, #20332) :
     /// rejoindre compte l'entrée comme venue du lien.
     let arrivesThroughLink: Bool
     private let service: CommunityServiceProviding
+    /// Le signalement (#21974), remis par l'hôte : sans lui, rien ne s'offre.
+    private let reports: ReportServiceProviding?
     private let currentUserId: @MainActor () -> String
     private let postsCache: @MainActor () async -> CommunityPostsCache?
     private let myCommunities: MyCommunitiesWrites
@@ -46,6 +58,11 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     private var liveDecisions: AnyCancellable?
     private let now: @MainActor () -> Date
     private let memberLane = OrderedEventLane()
+    static let conversationsPageSize = 20
+    private var conversationsOffset = 0
+    /// Change à chaque première page ou oubli : une page suivante partie avant
+    /// ne s'ajoute pas à une liste relue depuis.
+    private var conversationsGeneration = 0
 
     /// `communityUpdates` : `community:updated` (#18439) réécrit l'identité
     /// affichée — nom, description, avatar, bannière, confidentialité,
@@ -60,6 +77,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         communityId: String,
         arrivesThroughLink: Bool = false,
         service: CommunityServiceProviding = CommunityService.shared,
+        reports: ReportServiceProviding? = nil,
         currentUserId: @escaping @MainActor () -> String = { AuthManager.shared.currentUser?.id ?? "" },
         postsCache: @escaping @MainActor () async -> CommunityPostsCache? = { nil },
         communityUpdates: AnyPublisher<CommunityUpdatedEvent, Never> = CommunityUpdateChannel.live,
@@ -72,6 +90,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         self.communityId = communityId
         self.arrivesThroughLink = arrivesThroughLink
         self.service = service
+        self.reports = reports
         self.currentUserId = currentUserId
         self.postsCache = postsCache
         self.myCommunities = myCommunities
@@ -106,7 +125,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     func applyDisappearance(of disappearedId: String) async {
         guard disappearedId == communityId else { return }
         community = nil
-        conversations = []
+        forgetConversations()
         isCreator = false
         adopt(role: nil)
         joinRequestPending = false
@@ -135,7 +154,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         adopt(role: change.role)
         switch (wasMember, isMember) {
         case (true, false):
-            conversations = []
+            forgetConversations()
             await forgetCachedPosts()
             await myCommunities.remove(communityId)
             await loadServed()
@@ -165,13 +184,64 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
             loadFailure = nil
 
             if isMember {
-                conversations = try await service.getConversations(communityId: communityId)
+                let firstPage = try await service.getConversations(
+                    communityId: communityId, offset: 0, limit: Self.conversationsPageSize
+                )
+                adoptFirstConversationsPage(firstPage)
+            } else {
+                hasMoreConversations = false
             }
             return apiCommunity
         } catch {
             loadFailure = Self.loadFailure(for: error)
             return nil
         }
+    }
+
+    private func adoptFirstConversationsPage(_ page: OffsetPaginatedAPIResponse<[APIConversation]>) {
+        conversationsGeneration += 1
+        conversations = page.data
+        conversationsOffset = page.data.count
+        hasMoreConversations = !page.data.isEmpty && page.pagination?.hasMore == true
+        conversationsPageFailed = false
+    }
+
+    private func forgetConversations() {
+        conversationsGeneration += 1
+        conversations = []
+        conversationsOffset = 0
+        hasMoreConversations = false
+        conversationsPageFailed = false
+    }
+
+    /// La page suivante, demandée en arrivant au bout de la liste (#23601).
+    /// Une page à la fois ; une conversation déjà lue ne se double pas ; une
+    /// page vide clôt la liste.
+    func loadMoreConversations() async {
+        guard isMember, hasMoreConversations, !isLoadingMoreConversations, !conversationsPageFailed else { return }
+        let generation = conversationsGeneration
+        let offset = conversationsOffset
+        isLoadingMoreConversations = true
+        defer { isLoadingMoreConversations = false }
+        do {
+            let page = try await service.getConversations(
+                communityId: communityId, offset: offset, limit: Self.conversationsPageSize
+            )
+            guard generation == conversationsGeneration else { return }
+            let known = Set(conversations.map(\.id))
+            conversations += page.data.filter { !known.contains($0.id) }
+            conversationsOffset = offset + page.data.count
+            hasMoreConversations = !page.data.isEmpty && page.pagination?.hasMore == true
+        } catch {
+            guard generation == conversationsGeneration else { return }
+            conversationsPageFailed = true
+        }
+    }
+
+    func retryMoreConversations() async {
+        guard conversationsPageFailed else { return }
+        conversationsPageFailed = false
+        await loadMoreConversations()
     }
 
     /// #7816 — la cause d'un échec se lit par la loi unique de l'app
@@ -203,6 +273,13 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     /// (`mayPublishInCommunity`), lue sur l'appartenance servie.
     var mayPublish: Bool {
         CommunityPublication.offersCreation(isMember: isMember, isCreator: isCreator)
+    }
+
+    /// Inviter (#22349) : la règle de `POST /communities/:id/invite`, lue sur
+    /// le rôle servi. Tant que la fiche n'est pas lue, rien n'est offert.
+    var canInvite: Bool {
+        guard let community, isMember else { return false }
+        return CommunityInviteRule.mayInvite(role: currentUserRole, isPrivate: community.isPrivate)
     }
 
     /// Le créateur vaut admin quand aucun rôle n'est tenu.
@@ -256,13 +333,54 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         joinDeclinedUntil.map { $0 > now() } ?? false
     }
 
-    func leaveCommunity() async {
+    /// #22354, #18290 N1 — l'écran ne se ferme que sur `left`. Un 404 dit que
+    /// la communauté ou l'adhésion ne sont plus là : l'état voulu est atteint,
+    /// l'appareil l'oublie comme après un départ servi.
+    @discardableResult
+    func leaveCommunity() async -> CommunityLeaveOutcome {
+        guard !isLeaving else { return .ignored }
+        isLeaving = true
+        leaveFailure = nil
+        defer { isLeaving = false }
         do {
             try await service.leave(communityId: communityId)
-            await forgetCachedPosts()
-            await myCommunities.remove(communityId)
         } catch {
-            errorMessage = error.localizedDescription
+            let outcome = Self.leaveOutcome(of: error)
+            guard outcome == .left else {
+                leaveFailure = outcome
+                return outcome
+            }
+        }
+        await forgetCachedPosts()
+        await myCommunities.remove(communityId)
+        return .left
+    }
+
+    private static func leaveOutcome(of error: Error) -> CommunityLeaveOutcome {
+        switch MeeshyError.from(error) {
+        case .server(404, _): return .left
+        case .network: return .offline
+        default: return .failed
+        }
+    }
+
+    /// Signaler la communauté (#21974) : tout lecteur sauf son créateur, la règle
+    /// de la passerelle (#21973). Sans fiche lue, rien ne s'offre.
+    var mayReport: Bool {
+        reports != nil && community != nil && !isCreator
+    }
+
+    /// Le motif et le mot partent tels quels ; un 404 se lit « introuvable »
+    /// sans dire pourquoi, tout autre échec rend la main pour renvoyer.
+    func report(type: String, reason: String?) async -> CommunityReportOutcome {
+        guard mayReport, !isReporting, let reports else { return .ignored }
+        isReporting = true
+        defer { isReporting = false }
+        do {
+            try await reports.reportCommunity(communityId: communityId, reportType: type, reason: reason)
+            return .sent
+        } catch {
+            return ContentFetchFailure.classify(error) == .notFound ? .unreachable : .failed
         }
     }
 
@@ -280,4 +398,14 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     private func forgetCachedPosts() async {
         await postsCache()?.invalidate(for: CommunityPostsViewModel.cacheKey(communityId: communityId))
     }
+}
+
+/// Ce qu'un signalement de communauté a donné (#21974).
+nonisolated enum CommunityReportOutcome: Equatable, Sendable {
+    case sent
+    /// La passerelle ne la trouve pas pour ce lecteur (404) : on ne dit pas pourquoi.
+    case unreachable
+    case failed
+    /// Rien n'est parti : le créateur, ou un envoi déjà en cours.
+    case ignored
 }

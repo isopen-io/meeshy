@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "profile.actions.newsNotify", "androidName": "profile_actions_news_notify", "status": "adopted" }
+      ]
+    }
+  }
+}

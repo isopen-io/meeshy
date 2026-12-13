@@ -10,7 +10,10 @@
  *   - `GET    /sticker-packs/pending`            la file de modération (`canModerateContent`) ;
  *   - `GET    /sticker-packs/:slug`              un pack et ses stickers ;
  *   - `PUT    /sticker-packs/:slug/install`      l'installer ; `DELETE` le retirer ;
- *   - `POST   /sticker-packs/:slug/review`       le publier ou le refuser (`canModerateContent`).
+ *   - `POST   /sticker-packs/:slug/review`       le publier ou le refuser (`canModerateContent`) ; approuver
+ *                                                 publie la version suivante du slug (#23143) ;
+ *   - `GET    /sticker-packs/:slug/revisions/:rev` le manifeste IMMUABLE d'une version (#23143), public ;
+ *   - `GET    /sticker-packs/installed/revisions` les paires (slug, version) des packs installés (#23143).
  *
  * Le format et sa validation vivent dans `packages/shared/types/sticker-pack.ts`,
  * la loi dans `services/stickers/StickerPacks.ts` ; cette route n'en fait que la
@@ -21,19 +24,39 @@
  * (`registerPackRoutes`, `./pack-routes.ts`) ; seules les propositions et la
  * modération restent propres aux stickers. Formes, codes, chemins, en-têtes et
  * schémas sont identiques à l'octet (`sticker-packs-frozen-responses.test.ts`).
+ *
+ * Les VERSIONS des packs (#23143, #23144) passent par deux routes NOUVELLES, qui
+ * ne changent aucune des réponses ci-dessus : un sticker est la référence d'un
+ * item d'une version immuable (`{ pack, rev, key }`), et un client télécharge
+ * une fois le manifeste de chaque version qu'il rencontre. Le manifeste est
+ * PUBLIC, comme les fichiers du magasin qu'il nomme : le lire n'apprend rien de
+ * qui le lit, et un cache partagé le sert à tous.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { isReservedPackSlug, type PackDefault } from '@meeshy/shared/types/content-pack';
 import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
 import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 
 import type { UnifiedAuthRequest } from '../middleware/auth';
 import { requirePermission } from '../middleware/authorize';
+import { startupPackIndex, startupStickerPackRevisions, type PackIndex } from '../services/packs/PackIndex';
+import { diskStickerPackAssetStore, diskStickerPackFileReader } from '../services/packs/stickerPackAssets';
 import { StickerPacks } from '../services/stickers/StickerPacks';
+import {
+  communityStickerPackRevisions,
+  installedStickerPackRevisions,
+  layeredStickerPackRevisions,
+  type StickerPackRevisions,
+} from '../services/stickers/StickerPackRevisions';
+import { STICKER_PACK_SUBMISSION_BUDGET } from '../services/stickers/stickerPackBudget';
+import { computeETag, ifNoneMatchMatches, sendWithValidator } from '../utils/etag';
+import { logError } from '../utils/logger';
 import {
   sendBadRequest,
   sendConflict,
+  sendInternalError,
   sendNotFound,
   sendPayloadTooLarge,
   sendSuccess,
@@ -46,6 +69,7 @@ import {
   packInstallationBroadcaster,
   packPublisherJsonSchema,
   packRouteGuard,
+  type PackRouteGuard,
   sendPublicationRefused,
   packSlugParamsJsonSchema as slugParamsJsonSchema,
   registerPackRoutes,
@@ -62,17 +86,24 @@ export const STICKER_PACK_ERROR_CODES = {
   TOO_MANY_PENDING: 'STICKER_PACK_TOO_MANY_PENDING',
   TOO_LARGE: 'STICKER_PACK_TOO_LARGE',
   NOT_FOUND: 'STICKER_PACK_NOT_FOUND',
+  REVISION_NOT_FOUND: 'STICKER_PACK_REVISION_NOT_FOUND',
+  PUBLICATION_REFUSED: 'STICKER_PACK_PUBLICATION_REFUSED',
 } as const;
 
 /**
- * Le poids d'une proposition entière : de quoi loger cent vingt stickers déjà
- * compressés, films compris — un sticker animé par son film n'a pour image
- * qu'une affiche fixe, et ses films ont leur propre borne (`maxFilmsBytes`).
+ * Les fichiers d'une proposition : une image par sticker, et au plus un film à côté d'elle (#22860). Ce
+ * nombre suit le plafond d'un pack ; le travail qu'une proposition coûte n'en dépend pas, son budget le
+ * borne (`STICKER_PACK_SUBMISSION_BUDGET`, #23144).
  */
-const MAX_SUBMISSION_BYTES = 60 * 1024 * 1024;
-
-/** Une image par sticker, et au plus un film à côté d'elle (#22860). */
 const MAX_SUBMISSION_FILES = STICKER_PACK_LIMITS.maxItems * 2;
+
+/**
+ * Les parties d'une proposition : ses fichiers et son manifeste. @fastify/multipart en admet 1 000 par
+ * défaut, et un pack plein de 1 000 stickers ne passait pas (#23144).
+ */
+const MAX_SUBMISSION_PARTS = MAX_SUBMISSION_FILES + 1;
+
+const TOO_LARGE_MULTIPART_CODES: ReadonlySet<unknown> = new Set(['FST_REQ_FILE_TOO_LARGE', 'FST_FILES_LIMIT', 'FST_PARTS_LIMIT']);
 
 /**
  * Proposer un pack fait travailler la passerelle : chaque image est ré-encodée,
@@ -206,10 +237,16 @@ const invalidPackJsonSchema = {
     message: { type: 'string' },
     code: { type: 'string' },
     problems: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, code: { type: 'string' } } } },
-    key: { type: 'string', description: 'STICKER_PACK_FILM_REFUSED : le sticker dont le film est refusé' },
+    reason: {
+      type: 'string',
+      description:
+        'STICKER_PACK_PUBLICATION_REFUSED (#23143) : pourquoi l’approbation n’a rien publié — reserved-slug, slug-owned, ' +
+        'asset-missing, asset-refused, asset-collision, manifest-invalid ; la proposition reste en attente',
+    },
+    key: { type: 'string', description: 'STICKER_PACK_FILM_REFUSED, STICKER_PACK_PUBLICATION_REFUSED : le sticker dont le fichier est refusé' },
     refusals: {
       type: 'array',
-      description: 'STICKER_PACK_FILM_REFUSED : ce que la loi du format refuse dans ce film, et où',
+      description: 'STICKER_PACK_FILM_REFUSED, STICKER_PACK_PUBLICATION_REFUSED : ce que la loi du format, ou le portail des actifs, refuse dans ce fichier, et où',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -226,12 +263,162 @@ const invalidPackJsonSchema = {
 } as const;
 
 
+const submissionRulesJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['films', 'combinations'],
+  properties: { films: { type: 'boolean' }, combinations: { type: 'boolean' } },
+} as const;
+
 const reviewBodySchema = z.object({
   decision: z.enum(['approve', 'reject']),
   note: z.string().max(STICKER_PACK_LIMITS.maxReviewNoteLength).optional(),
 });
 
-export type StickerPacksRoutesOptions = { readonly packs?: StickerPacks };
+export type StickerPacksRoutesOptions = {
+  readonly packs?: StickerPacks;
+  /** Le registre des packs officiels (#23143) ; avec `revisions`, qui en sert les versions. Ceux du démarrage par défaut. */
+  readonly index?: PackIndex;
+  readonly revisions?: StickerPackRevisions;
+};
+
+/** Une version ne change jamais : un an en cache, partagé, sans jamais revalider. */
+export const STICKER_PACK_REVISIONS_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+/** Par adresse et par minute : une feuille ouverte à froid demande un manifeste par pack installé — généreux, jamais illimité. */
+export const STICKER_PACK_REVISIONS_RATE_LIMIT_MAX = 600;
+
+const revisionRateLimit = {
+  max: STICKER_PACK_REVISIONS_RATE_LIMIT_MAX,
+  timeWindow: '1 minute',
+  hook: 'onRequest' as const,
+  skipOnError: true,
+  keyGenerator: (request: FastifyRequest) => `sticker-pack-revisions:ip:${request.ip}`,
+  errorResponseBuilder: () => ({
+    success: false,
+    statusCode: 429,
+    error: 'RATE_LIMIT_EXCEEDED',
+    code: 'RATE_LIMIT_EXCEEDED',
+    message: 'Too many sticker pack revision requests. Please try again later.',
+  }),
+};
+
+/** La version : un entier sans zéro de tête, de 1 à 2³¹−1 au plus (`STICKER_REF_LIMITS.maxRev`) — une seule adresse par version. */
+const revisionParamsJsonSchema = {
+  type: 'object',
+  required: ['slug', 'rev'],
+  properties: {
+    slug: slugParamsJsonSchema.properties.slug,
+    rev: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
+  },
+} as const;
+
+type RevisionRequest = FastifyRequest<{ Params: { slug: string; rev: string } }>;
+
+const installedRevisionsJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['revisions'],
+  properties: {
+    revisions: {
+      type: 'array',
+      description: 'Dans l’ordre de la feuille de stickers',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['slug', 'rev'],
+        properties: { slug: { type: 'string' }, rev: { type: 'integer', description: 'La version courante du pack installé' } },
+      },
+    },
+  },
+} as const;
+
+const notModifiedJsonSchema = { description: 'Non modifié — l’empreinte correspond', type: 'null' } as const;
+
+/** Le registre officiel et ses versions, résolus à la première requête qui les lit : jamais au montage des routes. */
+type RevisionSources = { readonly index: PackIndex; readonly revisions: StickerPackRevisions };
+
+function registerInstalledRevisionsRoute(
+  fastify: FastifyInstance,
+  deps: { readonly packs: StickerPacks; readonly guarded: PackRouteGuard; readonly sources: () => RevisionSources },
+) {
+  const { packs, guarded, sources } = deps;
+  fastify.get(
+    '/installed/revisions',
+    {
+      onRequest: [fastify.authenticate],
+      schema: {
+        description:
+          'Les versions des packs de stickers installés par l’appelant (#23143) : une paire (slug, version courante) par ' +
+          'pack installé qui sert une version, dans l’ordre de sa feuille. Un client télécharge le manifeste de chaque ' +
+          'paire qu’il n’a pas (`GET /sticker-packs/:slug/revisions/:rev`), une fois pour toutes. Servie avec son empreinte ' +
+          '(`ETag` fort) : 304 sans corps à qui la présente dans `If-None-Match`, tant que les paires ne changent pas.',
+        tags: ['stickers'],
+        summary: 'List the revisions of my installed sticker packs',
+        response: { 200: envelope(installedRevisionsJsonSchema), 304: notModifiedJsonSchema, ...ERRORS },
+      },
+    },
+    guarded('[GET /sticker-packs/installed/revisions]', async (request, reply, viewer) => {
+      const { index, revisions } = sources();
+      const installed = {
+        installedSlugs: (userId: string, registry: readonly PackDefault[]) => packs.catalog.installedSlugs(userId, registry),
+        shelf: index,
+        revisions,
+      };
+      const served = { revisions: await installedStickerPackRevisions(installed, viewer.userId) };
+      if (sendWithValidator(request, reply, computeETag(served)) === 'not-modified') return reply;
+      return sendSuccess(reply, served);
+    }),
+  );
+}
+
+function registerRevisionManifestRoute(fastify: FastifyInstance, sources: () => RevisionSources) {
+  fastify.get(
+    '/:slug/revisions/:rev',
+    {
+      config: { rateLimit: revisionRateLimit },
+      schema: {
+        description:
+          'Le manifeste IMMUABLE de la version `rev` du pack `slug` (#23143, #23144) : ses items, leurs variantes par ' +
+          'langue et format (`.lottie`, `.webp`, servis par GET /api/v1/pack-assets/<sha16>.<format>), leurs mots-clés. ' +
+          'Les octets que le magasin garde, à l’octet, vérifiés contre leur empreinte ; public, comme les fichiers qu’il ' +
+          'nomme, et pour un pack payant aussi : le destinataire d’un message dessine le sticker qu’il cite sans posséder ' +
+          'son pack, la possession se juge à l’envoi d’une référence, jamais à sa lecture. ' +
+          '`public, max-age=31536000, immutable` et ETag fort égal à leur SHA-256, 304 sans corps à qui le ' +
+          'présente dans `If-None-Match`. Une version quittée reste servie tant qu’un message peut la citer. 404 ' +
+          'STICKER_PACK_REVISION_NOT_FOUND pour toute autre version, et pour un slug réservé (`user`, `emoji`, `klipy`, un ' +
+          'segment d’adresse). Seau de débit propre, par adresse.',
+        tags: ['stickers'],
+        summary: 'Get the manifest of a sticker pack revision',
+        params: revisionParamsJsonSchema,
+        response: {
+          200: { description: 'Les octets du manifeste, tels que le magasin les garde (JSON)', type: 'string', format: 'binary' },
+          304: notModifiedJsonSchema,
+          400: errorResponseSchema,
+          404: errorResponseSchema,
+          429: errorResponseSchema,
+          500: errorResponseSchema,
+        },
+      },
+    },
+    async (request: RevisionRequest, reply: FastifyReply) => {
+      const { slug, rev } = request.params;
+      try {
+        const file = isReservedPackSlug('sticker', slug, {}) ? null : await sources().revisions.revision(slug, Number(rev));
+        if (file === null) return sendNotFound(reply, 'Sticker pack revision not found', { code: STICKER_PACK_ERROR_CODES.REVISION_NOT_FOUND });
+        const etag = `"${file.sha256}"`;
+        reply.header('ETag', etag);
+        reply.header('Cache-Control', STICKER_PACK_REVISIONS_CACHE_CONTROL);
+        reply.header('X-Content-Type-Options', 'nosniff');
+        if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
+        return reply.type('application/json; charset=utf-8').send(file.bytes);
+      } catch (error) {
+        logError(fastify.log, '[GET /sticker-packs/:slug/revisions/:rev]', error);
+        return sendInternalError(reply, 'Error reading a sticker pack revision');
+      }
+    },
+  );
+}
 
 type Submission = { readonly manifest: unknown; readonly assets: ReadonlyMap<string, Buffer> } | 'too-large' | 'no-manifest';
 
@@ -239,11 +426,12 @@ async function readSubmission(request: FastifyRequest): Promise<Submission> {
   const assets = new Map<string, Buffer>();
   let manifest: string | undefined;
   let total = 0;
-  for await (const part of request.parts({ limits: { files: MAX_SUBMISSION_FILES, fileSize: STICKER_LIMITS.maxSourceBytes + 1 } })) {
+  const limits = { files: MAX_SUBMISSION_FILES, parts: MAX_SUBMISSION_PARTS, fileSize: STICKER_LIMITS.maxSourceBytes + 1 };
+  for await (const part of request.parts({ limits })) {
     if (part.type === 'file') {
       const bytes = await part.toBuffer();
       total += bytes.length;
-      if (total > MAX_SUBMISSION_BYTES) return 'too-large';
+      if (total > STICKER_PACK_SUBMISSION_BUDGET.receivedBytes) return 'too-large';
       assets.set(part.filename, bytes);
     } else if (part.fieldname === 'manifest' && typeof part.value === 'string') {
       manifest = part.value;
@@ -257,21 +445,37 @@ async function readSubmission(request: FastifyRequest): Promise<Submission> {
   }
 }
 
+/**
+ * Les versions servies : celles du registre officiel, PUIS celles que les packs de tiers ont publiées en
+ * base (#23143), sous la même interface.
+ */
+const defaultRevisionSources = (fastify: FastifyInstance, index: PackIndex): StickerPackRevisions =>
+  layeredStickerPackRevisions({ shelf: index, official: startupStickerPackRevisions(), community: communityStickerPackRevisions({ prisma: fastify.prisma }) });
+
 export async function stickerPacksRoutes(fastify: FastifyInstance, options: StickerPacksRoutesOptions = {}) {
+  let versions: RevisionSources | undefined;
+  const sources = () => {
+    if (versions === undefined) {
+      const index = options.index ?? startupPackIndex();
+      versions = { index, revisions: options.revisions ?? defaultRevisionSources(fastify, index) };
+    }
+    return versions;
+  };
+  const uploads = process.env.UPLOAD_PATH || '/app/uploads';
   const packs =
     options.packs ??
     new StickerPacks({
       prisma: fastify.prisma,
-      files: diskStickerFileStore(process.env.UPLOAD_PATH || '/app/uploads'),
+      files: diskStickerFileStore(uploads),
       broadcast: packInstallationBroadcaster(fastify),
+      publication: { files: diskStickerPackFileReader(uploads), store: diskStickerPackAssetStore(uploads), official: () => sources().index },
     });
   const requireModerator = requirePermission('canModerateContent');
 
   const guarded = packRouteGuard(fastify, {
     internalErrorMessage: 'Error handling sticker packs',
     onError: (error: unknown, reply: FastifyReply) => {
-      const code = (error as { code?: unknown }).code;
-      if (code === 'FST_REQ_FILE_TOO_LARGE' || code === 'FST_FILES_LIMIT') {
+      if (TOO_LARGE_MULTIPART_CODES.has((error as { code?: unknown }).code)) {
         return sendPayloadTooLarge(reply, 'Sticker pack too large', { code: STICKER_PACK_ERROR_CODES.TOO_LARGE });
       }
       return undefined;
@@ -319,6 +523,25 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
     guarded('[GET /sticker-packs/submissions]', async (_request, reply, viewer) => sendSuccess(reply, await packs.submissions(viewer.userId))),
   );
 
+  fastify.get(
+    '/submissions/rules',
+    {
+      onRequest: [fastify.authenticate],
+      schema: {
+        description:
+          'Ce que le dépôt d’un pack admet aujourd’hui (#22860) : `films` et `combinations` disent si leur dépôt est ouvert. ' +
+          'L’outil de dépôt le lit avant d’offrir de joindre un film ou de déclarer une combinaison. Jamais gardée en cache.',
+        tags: ['stickers'],
+        summary: 'Read what a sticker pack submission may carry',
+        response: { 200: envelope(submissionRulesJsonSchema), ...ERRORS },
+      },
+    },
+    guarded('[GET /sticker-packs/submissions/rules]', async (_request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return sendSuccess(reply, packs.submissionRules());
+    }),
+  );
+
   fastify.post(
     '/submissions',
     {
@@ -338,7 +561,11 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           'elle-même en `.lottie` ; son image reste l’affiche. Le pack naît en attente de modération. 422 avec `problems` ' +
           'si le manifeste est refusé (STICKER_PACK_INVALID), ou avec `key` et `refusals` si un film l’est ' +
           '(STICKER_PACK_FILM_REFUSED), ou sans rien de plus tant que le dépôt de films est fermé (STICKER_PACK_FILMS_CLOSED, ' +
-          '#22935). 413 STICKER_PACK_TOO_LARGE si la proposition, ou l’ensemble de ses films, pèse trop. 429 RATE_LIMITED ' +
+          '#22935). 413 STICKER_PACK_TOO_LARGE si la proposition, ou l’ensemble de ses films, pèse trop, si ses images ' +
+          'ré-encodées pèsent plus qu’une proposition ne peut apporter, ou si les décoder demanderait plus de pixels ou ' +
+          'd’images que son budget, lus dans leurs en-têtes une image après l’autre, avant tout décodage et seulement une ' +
+          'fois le compte, le nom et les packs en attente admis (#23144). Une animation de plus de 1 250 images (10 s ' +
+          'd’images de 8 ms) est refusée sans être décodée : 415 STICKER_PACK_ASSET_REFUSED. 429 RATE_LIMITED ' +
           'au-delà de dix propositions par dix minutes et par compte. 403 PUBLISHER_ACCOUNT_UNVERIFIED (compte inactif ou sans adresse ni numéro vérifié), ' +
           'PUBLISHER_NOT_OWNER (le champ `publisher` nomme un éditeur d’un autre compte) ou PUBLISHER_RESERVED (identité Meeshy) : ' +
           'le pack est rattaché à l’éditeur du compte connecté (#16274).',
@@ -415,6 +642,9 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
     }),
   );
 
+  registerInstalledRevisionsRoute(fastify, { packs, guarded, sources });
+  registerRevisionManifestRoute(fastify, sources);
+
   fastify.get(
     '/pending',
     {
@@ -434,7 +664,12 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
     {
       onRequest: [fastify.authenticate, requireModerator],
       schema: {
-        description: 'Publie (`approve`) ou refuse (`reject`) un pack en attente, avec un mot facultatif pour son auteur (#9141).',
+        description:
+          'Publie (`approve`) ou refuse (`reject`) un pack en attente, avec un mot facultatif pour son auteur (#9141). ' +
+          'Approuver publie la version N+1 du slug, un manifeste immuable servi par `GET /sticker-packs/:slug/revisions/:rev` : ' +
+          'chaque fichier repasse au portail des actifs et entre dans le magasin adressé (#23143). Si elle ne peut pas être ' +
+          'publiée, 422 STICKER_PACK_PUBLICATION_REFUSED avec sa `reason` (et la `key` du sticker, les `refusals` du portail ' +
+          'ou les `problems` du manifeste), et la proposition reste en attente.',
         tags: ['stickers', 'admin'],
         summary: 'Review a sticker pack',
         params: slugParamsJsonSchema,
@@ -443,15 +678,27 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           required: ['decision'],
           properties: { decision: { type: 'string', enum: ['approve', 'reject'] }, note: { type: 'string', maxLength: STICKER_PACK_LIMITS.maxReviewNoteLength } },
         },
-        response: { 200: envelope(detailJsonSchema), ...ERRORS },
+        response: { 200: envelope(detailJsonSchema), 422: invalidPackJsonSchema, ...ERRORS },
       },
     },
     guarded('[POST /sticker-packs/:slug/review]', async (request: SlugRequest, reply, viewer) => {
       const body = reviewBodySchema.safeParse(request.body);
       if (!body.success) return sendBadRequest(reply, 'Invalid review', { code: 'VALIDATION_ERROR' });
-      const pack = await packs.review(viewer.userId, request.params.slug, body.data.decision, body.data.note ?? null);
-      if (!pack) return sendNotFound(reply, 'No sticker pack awaiting review under this name', { code: STICKER_PACK_ERROR_CODES.NOT_FOUND });
-      return sendSuccess(reply, pack);
+      const outcome = await packs.review(viewer.userId, request.params.slug, body.data.decision, body.data.note ?? null);
+      switch (outcome.kind) {
+        case 'reviewed':
+          return sendSuccess(reply, outcome.pack);
+        case 'absent':
+          return sendNotFound(reply, 'No sticker pack awaiting review under this name', { code: STICKER_PACK_ERROR_CODES.NOT_FOUND });
+        case 'publication-refused':
+          return reply.status(422).send({
+            success: false,
+            error: `Sticker pack not published: ${outcome.refusal.reason}`,
+            message: `Sticker pack not published: ${outcome.refusal.reason}`,
+            code: STICKER_PACK_ERROR_CODES.PUBLICATION_REFUSED,
+            ...outcome.refusal,
+          });
+      }
     }),
   );
 }

@@ -63,7 +63,7 @@ public struct APIMessage: Sendable {
     public let encryptionMode: String?
     public let createdAt: Date
     public let updatedAt: Date?
-    public let sender: APIMessageSender?
+    public internal(set) var sender: APIMessageSender?
     public let attachments: [APIMessageAttachment]?
     public let replyTo: APIMessageReplyTo?
     public let forwardedFrom: APIForwardedFrom?

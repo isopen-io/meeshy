@@ -145,7 +145,7 @@ final class StoryPlaybackHoldWiringTests: XCTestCase {
                      "isComposerEngaged", "hasComposerContent",
                      "showCommentsOverlay", "showLanguageOptions", "showFullLanguagePicker",
                      "isCaptionExpanded", "showAudioTranscript",
-                     "showViewersSheet", "storySaveRequested", "sharedContentWrapper != nil",
+                     "showViewersSheet", "storySaveRequested", "sharedContentCell.value != nil",
                      "showReportSheet", "selectedProfileUser != nil"] {
             XCTAssertTrue(causes.contains(term), "Cause non rangée : \(term)")
         }

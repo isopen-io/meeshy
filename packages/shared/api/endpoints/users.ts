@@ -45,6 +45,9 @@ export const friendRequests = '/api/v1/users/friend-requests';
 /** GET /api/v1/users/id/:id */
 export const idById = (id: string): string => `/api/v1/users/id/${encodeURIComponent(id)}`;
 
+/** GET /api/v1/users/identities */
+export const identities = '/api/v1/users/identities';
+
 /** PATCH /api/v1/users/me */
 export const me = '/api/v1/users/me';
 

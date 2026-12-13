@@ -161,7 +161,7 @@ extension FeedPostCard {
                         // du feed avec les MÊMES building blocks que la sheet. L'audio est
                         // ainsi lisible/arrêtable directement (le player porte son propre
                         // bouton, qui capte le tap sans ouvrir la sheet).
-                        if let media = comment.media.first {
+                        CommentStickerSlot(comment: comment, side: CommentStickerArtwork.previewSide, firstMediaOnly: true) { media in
                             CommentMediaView(
                                 media: media,
                                 accentColor: accentColor,

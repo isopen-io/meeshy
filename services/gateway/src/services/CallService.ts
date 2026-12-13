@@ -32,6 +32,7 @@ import {
 import { TURNCredentialService } from './TURNCredentialService';
 import { ActiveCallClaim, type ActiveCallChangedListener } from './calls/activeCallClaim';
 import { fireAndForget } from './calls/fireAndForget';
+import { notifyMissedCallAfterEndDetached } from './calls/missedCallAfterEnd';
 import { LoneSurvivorGrace } from './calls/loneSurvivorGrace';
 import { isDuoCall } from './calls/answeredCallRoster';
 import { LIVE_MESSAGE_MARK } from './messaging/liveMessage';
@@ -39,6 +40,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
 import { mayReadCallSession } from './calls/callSessionReadAccess';
@@ -267,6 +269,12 @@ export class CallService {
     | ((callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void> | void)
     | null = null;
 
+  // #23568 — même pont, autre canal : les écrivains terminaux non-socket n'ont
+  // pas d'`io`, donc la notification « appel manqué » passe par ce rappel.
+  // Câblé dans server.ts à CallEventsHandler.createMissedCallNotifications,
+  // jumeau de CallCleanupService.setMissedCallNotificationCallback.
+  private missedCallNotifier: ((callId: string) => Promise<void> | void) | null = null;
+
   // Wired in server.ts to CallEventsHandler.invalidateSignalSession. Bridges
   // this service's own GC sweeps (which write `CallParticipant.leftAt`) into
   // that handler's documented invariant: every path writing `leftAt` must
@@ -445,6 +453,22 @@ export class CallService {
    * Auto-gardé sur le statut terminal : no-op pour un leave de groupe qui
    * continue (endedAt null, statut actif). Fire-and-forget — un broadcaster
    * qui échoue ne casse jamais la réponse REST (parité finalizeCallSummary).
+   *
+   * #23568 — CETTE FONCTION EST LE POINT DE PARITÉ DU TRANSPORT NON-SOCKET, et
+   * pas seulement une diffusion. Elle a EXACTEMENT quatre appelants, tous
+   * non-socket : les deux routes REST (`DELETE /calls/:id` et
+   * `.../participants/:pid`) et les deux chemins de grâce du dernier survivant.
+   * Elle porte donc aussi la notification « appel manqué », que `handleMissedCall`
+   * ne servait qu'aux gestionnaires Socket.IO — mesuré :
+   * `grep -rln handleMissedCall services/gateway/src/routes` ne rendait rien, donc
+   * une fin d'appel par REST écrivant `missed` ne prévenait PERSONNE.
+   *
+   * **Le défaut venait d'une ÉNUMÉRATION incomplète, et il se lit dans le code** :
+   * la route REST de fin mirroite quatre comportements du handler socket, chacun
+   * sous un commentaire « Parité socket call:end », et manquait le cinquième. La
+   * liste avait été bâtie en énumérant ce que fait le handler. **Toute parité
+   * socket ajoutée plus tard se pose ICI**, pas dans une route : une règle qu'il
+   * faut retaper à chaque site est une règle qu'un site finira par ne pas avoir.
    */
   broadcastCallEndedIfTerminal(
     callSession: { id: string; conversationId?: string; status?: CallStatus | string; endedAt?: Date | null; duration?: number | null; endReason?: CallEndReason | string | null } | null | undefined,
@@ -460,6 +484,16 @@ export class CallService {
       return;
     }
 
+    // #23568 — les DEUX canaux sont INDÉPENDANTS, et ce n'est pas cosmétique :
+    // le retour anticipé sur un diffuseur absent rendrait la notification
+    // tributaire d'un canal qui n'a rien à voir avec elle. C'est exactement la
+    // forme du défaut qu'on corrige — une parité qui manque parce qu'elle vit
+    // derrière la garde d'une autre.
+    notifyMissedCallAfterEndDetached(
+      { notify: this.missedCallNotifier, label: 'non-socket terminal end' },
+      { callId: callSession.id, status: callSession.status },
+    );
+
     const broadcaster = this.callEndedBroadcaster;
     if (!broadcaster) {
       return;
@@ -473,6 +507,19 @@ export class CallService {
     };
 
     fireAndForget(() => broadcaster(callSession.id, callSession.conversationId, endedEvent), 'call-ended broadcaster', callSession.id);
+  }
+
+  /**
+   * Enregistre le producteur de la notification « appel manqué » pour les
+   * écrivains terminaux NON-SOCKET (#23568). Câblé dans `server.ts` à
+   * `CallEventsHandler.createMissedCallNotifications`, exactement comme
+   * `CallCleanupService.setMissedCallNotificationCallback` — et pour la même
+   * raison qu'elle : on appelle `createMissedCallNotifications` et NON
+   * `handleMissedCall`, l'écriture terminale `missed` ayant déjà eu lieu, donc
+   * rejouer `markCallAsMissed` y serait redondant.
+   */
+  setMissedCallNotifier(callback: (callId: string) => Promise<void> | void): void {
+    this.missedCallNotifier = callback;
   }
 
   /**
@@ -701,10 +748,32 @@ export class CallService {
     // preserved; only the generic default `completed` is normalized to
     // `missed`, same rule as endCall().
     const wasPreAnswered = !session.answeredAt;
-    const targetStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered && endReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : endReason;
+    // #23570 — LE TROISIÈME ÉCRIVAIN TERMINAL TIENT LA PAIRE, LUI AUSSI. #23559
+    // a posé « un manque est une PAIRE » sur `endCall` et `leaveCall` et laissé
+    // ce site de côté : il gardait `wasPreAnswered && endReason === completed`,
+    // donc pré-réponse avec une raison ANNONCÉE il gravait `missed` /
+    // `connectionLost` — la paire SCINDÉE, dont les deux moitiés partent chacune
+    // de son côté : `handleMissedCall` lit le STATUT et notifie « appel
+    // manqué », `sendCallCancellationPushes` lit la RAISON et n'éteint PAS la
+    // sonnerie fantôme. L'appelé recevait donc sa notification pendant que son
+    // téléphone continuait de sonner. Ce n'était pas hypothétique :
+    // `CallEventsHandler` appelle ce site avec `connectionLost` CODÉ EN DUR sur
+    // le chemin de récupération d'erreur de déconnexion.
+    //
+    // Pas de preuve de décroché à interroger ici : ce site force la fin d'une
+    // session ORPHELINE, donc il n'a aucun émetteur dont la ligne prouverait
+    // quoi que ce soit. Seule la règle de la paire s'applique.
+    const forcedOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: endReason,
+      pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: false }
+    });
+    const targetStatus = !forcedOutcome.isMissed
+      ? CallStatus.ended
+      : endReason === CallEndReason.rejected
+        ? CallStatus.rejected
+        : CallStatus.missed;
+    const targetEndReason = forcedOutcome.endReason;
     // Audit Vague 27 — anchor duration on answeredAt (talk time), exactly
     // like endCall()'s `call.answeredAt ? … : 0`. This was the one terminal
     // writer still anchoring on startedAt unconditionally (ring+talk time),
@@ -1350,6 +1419,37 @@ export class CallService {
   }
 
   /**
+   * **LA RELECTURE QUI SUIT L'ÉCRITURE NE SERT AUCUN CODE DE PREUVE** (#23458, trouvé par
+   * l'audit adversarial du lot).
+   *
+   * `getCallSession` lève `CALL_NOT_FOUND` quand son `findUnique` rend `null` — ce que
+   * produit une lecture servie par un secondaire en retard sur le jeu de réplicas (le
+   * dépôt le documente comme réel : `CLAUDE.md` § « un verdict de garde a TROIS états »)
+   * ou une suppression concurrente. Appelée d'ICI, elle est APRÈS le `$transaction` qui
+   * vient de committer la ligne `CallParticipant`.
+   *
+   * Servi depuis ce point, `CALL_NOT_FOUND` est donc un MENSONGE pour le client : les
+   * clients le lisent comme « il n'y a plus rien à quitter »
+   * (`packages/shared/types/call-join-refusal.ts` côté web, `CALL_GONE_CODES` de
+   * `CallJoinFlight.kt` côté Android) et renoncent au départ qu'ils doivent — la
+   * participation reste, et aucun des quatre niveaux de `CallCleanupService` ne la retire
+   * sur une session vivante. Pire : une ligne qui ne BAT jamais sort du relevé de
+   * `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session, qui survit
+   * jusqu'au plafond horaire du niveau 2.
+   *
+   * Le message rendu ici n'est le préfixe d'AUCUN code connu : la loi le classe donc
+   * `sans-preuve` et le départ reste dû. La cause, elle, est journalisée.
+   */
+  private async sessionReadBackAfterJoinWrite(callId: string): Promise<CallSessionWithParticipants> {
+    try {
+      return await this.getCallSession(callId);
+    } catch (error) {
+      logger.error('❌ Call session unreadable right after the join write', { callId, error });
+      throw new Error('Call session not readable after joining');
+    }
+  }
+
+  /**
    * TOCTOU close (audit 2026-07-02): the `activeParticipants.length >=
    * CALL_MAX_PARTICIPANTS` check below reads a snapshot fetched before this
    * method's own write, so two callers racing to join the same call (a third
@@ -1523,7 +1623,7 @@ export class CallService {
     // CVE-005: Generate dynamic TURN credentials for this user
     const iceServers = this.turnCredentialService.generateCredentials(userId);
 
-    const callSession = await this.getCallSession(callId);
+    const callSession = await this.sessionReadBackAfterJoinWrite(callId);
     this.activeCallClaim.notifyChanged(callSession.conversationId, callId);
 
     return {
@@ -1621,6 +1721,17 @@ export class CallService {
       const idemDuration = idemPreAnswered
         ? 0
         : Math.max(0, Math.floor((idemNow.getTime() - existing.answeredAt!.getTime()) / 1000));
+      // #23559 — même loi que la branche principale et que `endCall`, dont
+      // cette branche jetait aussi la raison annoncée. La preuve de décroché
+      // est FAUSSE ici par la tautologie miroir : on n'atteint cette branche
+      // que parce que l'émetteur n'a AUCUNE ligne vivante. Elle est passée
+      // explicitement plutôt que supposée — le jour où cette branche gagne une
+      // relecture de ligne, la loi reste celle qui décide.
+      const idemOutcome_ = preAnswerEndOutcome({
+        wasPreAnswered: idemPreAnswered,
+        effectiveReason: leaveEffectiveReason(endReasonHint),
+        pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: idemIsDirect }
+      });
       // Version-guarded (see endCall()'s doc comment): a racing terminal
       // writer (call:end, force-end) could resolve this same call between
       // the `existing` read above and this write; scope to `existing.version`
@@ -1635,8 +1746,8 @@ export class CallService {
         const lock = await tx.callSession.updateMany({
           where: { id: callId, version: existing.version },
           data: {
-            status: idemPreAnswered ? CallStatus.missed : CallStatus.ended,
-            endReason: idemPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed),
+            status: idemOutcome_.isMissed ? CallStatus.missed : CallStatus.ended,
+            endReason: idemOutcome_.endReason,
             endedAt: idemNow,
             duration: idemDuration,
             // Mirror endCall(): record WHO ended the call in the metadata
@@ -1747,8 +1858,27 @@ export class CallService {
     // not on a status list: `reconnecting` is reachable pre-answer via a
     // stale client's ring-time watchdog (see endCall's doc comment).
     const wasPreAnswered = !call.answeredAt;
-    const targetEndedStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed);
+    // #23559 — la MÊME loi que `endCall`, qui vivait ici en moins : la raison
+    // annoncée était JETÉE dès que l'appel n'avait pas reçu sa réponse SDP
+    // (`wasPreAnswered ? missed : (hint ?? completed)`), et la preuve de
+    // décroché de #23539 n'était pas interrogée du tout. Site unique de la
+    // décision : `services/calls/preAnswerEndOutcome`.
+    const preAnswerLeave = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: leaveEffectiveReason(endReasonHint),
+      pickup: {
+        // TAUTOLOGIE assumée, et c'est ce qui rend la loi juste ici : on
+        // n'atteint cette branche QUE si le `findFirst` du haut a rendu la
+        // ligne VIVANTE de l'émetteur. Un appelé qui n'a jamais décroché n'a
+        // aucune ligne, donc il part par la branche idempotente, où la preuve
+        // est fausse — par la même tautologie, dans l'autre sens.
+        reporterHoldsLiveRow: true,
+        reporterIsInitiator: reporterIsCallInitiator({ participants: call.participants, participantId }),
+        isDirectCall
+      }
+    });
+    const targetEndedStatus = preAnswerLeave.isMissed ? CallStatus.missed : CallStatus.ended;
+    const targetEndReason = preAnswerLeave.endReason;
 
     // Update in transaction. Version-guarded on the terminal write (see
     // endCall()'s doc comment): a racing terminal writer for this same call
@@ -2198,28 +2328,40 @@ export class CallService {
     // Only a reporter who is NOT the initiator (the callee, in a 2-party
     // call) can make `rejected` stick; an initiator's `rejected` is treated
     // like the unset/default reason below.
-    // NOTE: `participantId` here (and `call.initiatorId`) both live in the
-    // `CallParticipant.participantId` → `Participant.id` space, NOT
-    // `User.id` — `CallSession.initiatorId` is a `User.id` FK, a different
-    // collection entirely, so it cannot be compared to `participantId`
-    // directly. The initiator's OWN `CallParticipant` row (tagged at
-    // creation with `role: ParticipantRole.initiator`, see `initiateCall`
-    // above) is the only apples-to-apples identity to compare against.
-    const initiatorParticipant = call.participants.find(p => p.role === ParticipantRole.initiator);
-    const reporterIsInitiator = !!initiatorParticipant && participantId === initiatorParticipant.participantId;
+    // #23559 — la dérivation est un site UNIQUE, partagé avec `leaveCall` :
+    // `reporterIsCallInitiator` (`services/calls/preAnswerPickup.ts`), dont le
+    // doc-comment porte l'espace d'identité et le sens de son fail-open.
+    const reporterIsInitiator = reporterIsCallInitiator({ participants: call.participants, participantId });
     const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
       ? CallEndReason.completed
       : resolvedReason;
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : effectiveReason;
+    // #23539 / #23559 — une fin pré-réponse ne vaut « manqué » que si PERSONNE
+    // n'avait décroché, et la raison ANNONCÉE traverse. Loi, bornes et raisons :
+    // `services/calls/preAnswerEndOutcome` — site UNIQUE, partagé avec
+    // `leaveCall`, qui portait la même règle en moins.
+    //
+    // #23559 a élargi la preuve de décroché à la fin pré-réponse QUI PORTE UNE
+    // RAISON : elle était gatée sur `effectiveReason === completed`, si bien
+    // qu'un lien perdu APRÈS le décroché et avant la réponse SDP était rangé
+    // `missed` — « Appel audio manqué » pour un appel que l'appelé avait pris,
+    // alors que la raison `connectionLost` dit déjà « interrompu ».
+    const preAnswerOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason,
+      pickup: {
+        reporterHoldsLiveRow: !!userParticipant,
+        reporterIsInitiator,
+        isDirectCall
+      }
+    });
+    const endReason = preAnswerOutcome.endReason;
     // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
     // toutes les plateformes) garde son statut distinct : normalisé `missed`,
     // il déclenchait handleMissedCall — une notification « appel manqué »
     // pour un appel que le callee venait de REFUSER — et tombait dans le
     // filtre « manqués » du journal (dont le commentaire suppose, à raison,
     // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered
+    const targetStatus = !preAnswerOutcome.isMissed
       ? CallStatus.ended
       : effectiveReason === CallEndReason.rejected
         ? CallStatus.rejected

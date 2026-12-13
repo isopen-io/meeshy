@@ -11,8 +11,8 @@ public nonisolated enum StickerAccessibilityID {
     public static func tab(_ id: String) -> String { "sticker.sheet.\(id)" }
     public static func mee(_ id: String) -> String { "sticker.mee.\(id)" }
     public static func instant(_ id: String) -> String { "sticker.instant.\(id)" }
-    /// Le champ Météo des Instants (#9113).
-    public static let instantWeatherField = "sticker.instant.weather.field"
+    /// Un sticker vivant (#23432), par son identifiant (`horloge`).
+    public static func vivant(_ id: String) -> String { "sticker.vivant.\(id)" }
     public static func pack(_ pack: String, item: String) -> String { "sticker.pack.\(pack).\(item)" }
     public static func emoji(_ emoji: String) -> String { "sticker.emoji.\(emoji)" }
     public static func library(_ id: String) -> String { "sticker.library.\(id)" }

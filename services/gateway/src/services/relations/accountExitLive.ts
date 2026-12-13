@@ -34,6 +34,8 @@ import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motion
 import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
 import { reconcileUnwellOfAccount, type UnwellRelayDeps } from '../unwell/unwellRelay';
 import { reconcileActivityOfAccount, type ActivityRelayDeps } from '../activity/activityRelay';
+import { redisLocationKnownKv } from '../locationAsk/locationAskDeps';
+import { forgetKnownPositionsOf, type LocationKnownKv } from '../locationAsk/locationKnownStore';
 import { forgetCallAvailabilityOf, reconcileCallAvailabilityOfAccount, type CallAvailabilityRelayDeps } from '../callAvailability/callAvailabilityRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
@@ -58,6 +60,8 @@ export type AccountExitDeps = {
   readonly activity?: ActivityRelayDeps;
   /** « Dispo pour un appel » (#18743) ; absent, rien ne s'efface de ce côté. */
   readonly callAvailability?: CallAvailabilityRelayDeps;
+  /** La dernière position connue de « Tu es où ? » (#23174) ; absente, rien ne s'efface de ce côté. */
+  readonly locationKnown?: LocationKnownKv;
   readonly report: (error: unknown) => void;
 };
 
@@ -113,6 +117,8 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
     if (callAvailability) await attempt(deps, () => forgetCallAvailabilityOf(callAvailability, userId));
+    const locationKnown = deps.locationKnown;
+    if (locationKnown) await attempt(deps, () => forgetKnownPositionsOf(locationKnown, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
     if (reachabilitySettled) await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
   };
@@ -152,6 +158,7 @@ export function accountExitDepsOf(params: { readonly prisma: PrismaClient; reado
     unwell: relays.unwell,
     activity: relays.activity,
     callAvailability: relays.callAvailability,
+    locationKnown: redisLocationKnownKv,
     report: params.report,
   };
 }

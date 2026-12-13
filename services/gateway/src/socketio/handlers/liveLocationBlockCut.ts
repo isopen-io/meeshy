@@ -1,7 +1,82 @@
+/**
+ * ─── LE BLOCAGE : un FILTRE D'ANNONCE, et rien d'autre (#16745) ────────────
+ *
+ * Deux signaux du MÊME salon filtrent déjà le blocage bidirectionnel, et le
+ * disent : la frappe (`StatusHandler._typingAudienceVerdict` — « typing is
+ * a more sensitive, moment-to-moment signal than presence ») et le regard
+ * (`ConversationViewingHandler` — « exclut les pairs bloqués dans les deux
+ * sens »). Ce handler n'avait AUCUNE occurrence de `block` : ses quatre
+ * diffusions partaient au salon entier, et `replayLiveLocationsTo` rejouait
+ * spontanément la dernière position connue à tout socket qui entre.
+ *
+ * Un blocage ne retire personne d'une conversation — `routes/directory/blocks.ts`
+ * pousse l'id dans `User.blockedUserIds` et coupe NOMMÉMENT les canaux temps
+ * réel (`cancelAutoAcquaintanceOnBlock`, `stopBringsAfterUserBlock`,
+ * `cutTalkiesOnBlock`, `refreshNowPlayingAfter`). La position en direct n'était
+ * pas dans cette énumération, et c'est le plus révélateur des cinq.
+ *
+ * `LiveLocationSession.blockRelated` est un **FILTRE D'ANNONCE**. Il ne sert
+ * qu'aux deux événements qui RÉVÈLENT une coordonnée — `started` et `updated` —
+ * et il n'est JAMAIS utilisé autrement :
+ *
+ *   - comme liste d'EXCLUSION, jamais comme liste de DESTINATAIRES. La loi
+ *     partagée `getBlockRelatedUserIds` rend l'ensemble bidirectionnel ENTIER du
+ *     partageur, **à l'échelle du dépôt et sans notion de conversation** — son
+ *     doc-comment le dit : « an id in this set that owns no socket contributes
+ *     nothing to AN EXCLUSION LIST ». L'INVERSER en destinations adresserait des
+ *     gens qui ne sont pas dans le fil, et leur apprendrait l'existence d'un
+ *     identifiant de conversation et d'un partage. Une première version de ce
+ *     lot le faisait, pour retirer l'épingle d'un pair bloqué en cours de route ;
+ *     c'était une porte NEUVE, pire que le défaut fermé ;
+ *   - et **les RÉTRACTATIONS ne sont pas filtrées du tout.**
+ *
+ * ─── Pourquoi une rétractation ne se filtre pas ─────────────────────────────
+ *
+ * `location:live-stopped` ne porte aucune position : `{conversationId, userId,
+ * stoppedAt}`. Le filtrer coûterait beaucoup plus qu'il ne protège, et le
+ * raisonnement se tient en deux lignes.
+ *
+ * Qui porte l'épingle ? Ceux à qui un `started` est parvenu. Cet ensemble n'est
+ * PAS le complément de `blockRelated` : il dépend de l'instant de chaque
+ * annonce, d'un redémarrage de partage sur un second appareil, d'une
+ * reconnexion, d'un rafraîchissement arrivé entre-temps. Le serveur ne peut pas
+ * le connaître sans tenir une algèbre d'intersections à travers toutes les
+ * annonces de la session — et la moindre erreur, dans ce sens-là, LAISSE une
+ * position RÉELLE plantée sur la carte d'un pair bloqué jusqu'au terme, c'est-à-
+ * dire jusqu'à huit heures, sans aucun chemin de retrait.
+ *
+ * Le filtre inverse, lui, concède UN événement sans position à un
+ * CO-PARTICIPANT, qui apprend qu'un partage a eu lieu dans un fil qu'il partage
+ * déjà. Entre les deux, le choix n'est pas serré :
+ *
+ * | posture du retrait | ce qu'elle coûte |
+ * |---|---|
+ * | filtré | une épingle sur une position réelle, jusqu'à 8 h, chez un bloqué |
+ * | **non filtré** | un événement sans position, une fois par partage, à un membre du fil |
+ *
+ * Conséquence directe, et c'est la propriété qui rend le tout robuste : **aucun
+ * invariant d'état ne porte le retrait.** Il n'y a rien à tenir à jour, rien à
+ * rejouer si une émission se perd, rien à recalculer au redémarrage d'un
+ * partage, et rien à décider entre union et intersection quand un compte a deux
+ * appareils. Les quatre chemins de retrait du cycle de vie (arrêt explicite,
+ * terme, socket mort, clôture ou sortie du fil) diffusent au salon.
+ *
+ * Même principe au regard, #16752 : là-bas `SocketViewing.blockRelated` filtre
+ * `viewing:start`, l'instantané et `viewing:activity`, et les deux rétractations
+ * partent sans exclusion.
+ *
+ *
+ * **Déménagée de `LocationHandler` par #23711**, avec les deux LECTURES qui
+ * alimentent ce filtre : la doctrine du blocage vit désormais avec la classe
+ * qui la porte, et les renvois du handler nomment ce fichier plutôt qu'« en-tête ».
+ */
 import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { LocationLiveStoppedEventData } from '@meeshy/shared/types/socketio-events';
 import { BoundedTtlCache } from '../../utils/bounded-cache';
+import { getBlockRelatedUserIds } from '../../utils/blocking';
+import { refusesMinorInConversation } from '../../services/messaging/globalMinorGate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
@@ -68,18 +143,39 @@ type CutSession = {
 
 type LiveLocationBlockCutDeps<S extends CutSession> = {
   readonly io: SocketIOServer;
+  readonly prisma: PrismaClient;
   readonly sessions: Map<string, S>;
+  /**
+   * LA PORTE D'ÉCRITURE du registre du handler (#23600), reçue en dépendance
+   * plutôt que remplacée par un `sessions.set` d'ici.
+   *
+   * Depuis que la carte est MIROITÉE dans le sac des sockets qui hébergent les
+   * partages, toute écriture doit republier le miroir. La coupure n'écrit
+   * aujourd'hui que `blockRelated`, qui ne voyage PAS — donc un `set` direct ne
+   * casserait rien d'aujourd'hui. C'est exactement pourquoi la porte est posée
+   * ici : une écriture qui sauterait le miroir ne ROUGIRAIT pas, et elle
+   * dériverait en silence le jour où un champ servi par le rattrapage rejoint
+   * cette unité.
+   */
+  readonly setSession: (key: string, session: S) => void;
   readonly now: () => Date;
   readonly ttlMs: number;
 };
 
 /**
- * La coupure d'un partage de position par un blocage, et les deux mémoires
- * d'un pas qu'elle tient à jour. Extraite de `LocationHandler` (budget de
- * taille), qui en garde les verbes de socket et la vie des sessions.
+ * Le BLOCAGE d'un partage de position : la coupure, les deux mémoires du pas
+ * qu'elle tient à jour, et les DEUX LECTURES qui les alimentent. Extraite de
+ * `LocationHandler` (budget de taille), qui en garde les verbes de socket et la
+ * vie des sessions.
+ *
+ * Les deux lectures ont rejoint cette unité avec #23711, et elles n'y sont pas
+ * pour faire de la place : `blockRelatedOf` ne faisait rien d'autre que
+ * d'appeler `withRecentCuts`, et `unknownSessionVerdict` écrivait DIRECTEMENT
+ * dans `unknownSessionVerdicts` depuis le handler. Les deux mémoires de ce pas
+ * étaient donc publiques pour un seul lecteur, qui vivait ailleurs.
  */
 export class LiveLocationBlockCut<S extends CutSession> {
-  readonly unknownSessionVerdicts: BoundedTtlCache<string, UnknownSessionVerdict>;
+  private readonly unknownSessionVerdicts: BoundedTtlCache<string, UnknownSessionVerdict>;
   /**
    * Les pairs coupés par `cutPair` depuis moins d'un pas (#16794), par compte.
    * Une lecture de blocage PARTIE avant l'écriture du blocage et rendue après la
@@ -150,7 +246,7 @@ export class LiveLocationBlockCut<S extends CutSession> {
       return peer === null ? [] : [{ key, session, peer }];
     });
     cut.forEach(({ key, session, peer }) =>
-      this.deps.sessions.set(key, { ...session, blockRelated: new Set([...session.blockRelated, peer]) }));
+      this.deps.setSession(key, { ...session, blockRelated: new Set([...session.blockRelated, peer]) }));
 
     const retractions = await Promise.allSettled([
       ...cut.filter(({ session }) => now < session.expiresAt).map(({ session, peer }) => this._retractPinFrom(session, peer)),
@@ -159,6 +255,59 @@ export class LiveLocationBlockCut<S extends CutSession> {
     retractions
       .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
       .forEach(result => logger.error('live location pin not retracted after block', { error: result.reason }));
+  }
+
+  /**
+   * L'ensemble bidirectionnel du blocage pour ce partageur, ou `null` quand la
+   * lecture N'A RIEN PROUVÉ (#16745) — trois états, jamais deux (cycle 127).
+   *
+   * Un `Set` vide se lirait « personne à exclure » : confondre les deux ferait
+   * d'une bascule de réplique une autorisation de diffusion. L'arbitrage du
+   * `unknown` se décide par ce qui est en jeu, et une coordonnée GPS vivante
+   * est un secret — chaque appelant qui RÉVÈLE se tait donc plutôt que
+   * d'élargir son audience.
+   *
+   * Un participant ANONYME n'a pas de ligne `User` : il ne peut ni bloquer ni
+   * être bloqué, et l'ensemble vide est alors une PREUVE, pas une ignorance.
+   */
+  async blockRelatedOf(context: { readonly userId: string; readonly isAnonymous: boolean }): Promise<ReadonlySet<string> | null> {
+    if (context.isAnonymous) return new Set();
+    try {
+      const related = await getBlockRelatedUserIds(this.deps.prisma, context.userId);
+      return this.withRecentCuts(context.userId, related);
+    } catch (error: unknown) {
+      logger.error('live location block lookup failed', { error, userId: context.userId });
+      return null;
+    }
+  }
+
+  /**
+   * La règle 5 et l'ensemble de blocage d'une session INCONNUE, lus au plus une
+   * fois par minute et par (fil, partageur) (#16791). Sans ce mémo, le chemin
+   * payait les deux lectures à CHAQUE point — ~240 requêtes par minute et par
+   * partageur au plafond de `LOCATION_LIVE_UPDATE`, pendant jusqu'à huit heures
+   * après chaque redémarrage. La session n'est PAS reconstruite (cf. l'en-tête
+   * de `LocationHandler`).
+   *
+   * `null` = la lecture de blocage n'a rien prouvé : le point se tait, et rien
+   * n'est retenu, donc le point suivant relit (fail-closed, comme avant).
+   */
+  async unknownSessionVerdict(
+    key: string,
+    conversationId: string,
+    context: { readonly userId: string; readonly isAnonymous: boolean },
+    now: Date,
+  ): Promise<UnknownSessionVerdict | null> {
+    const retained = this.unknownSessionVerdicts.get(key);
+    if (retained !== undefined) return retained;
+    const refused = await refusesMinorInConversation(this.deps.prisma, {
+      conversationId,
+      userId: context.isAnonymous ? null : context.userId,
+      now,
+    });
+    const verdict = refused ? 'refused' : await this.blockRelatedOf(context);
+    if (verdict !== null) this.unknownSessionVerdicts.set(key, verdict);
+    return verdict;
   }
 
   private async _retractPinFrom(session: Pick<CutSession, 'conversationId' | 'userId'>, peerId: string): Promise<void> {

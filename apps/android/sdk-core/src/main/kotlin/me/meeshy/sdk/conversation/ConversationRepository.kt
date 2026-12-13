@@ -59,6 +59,7 @@ import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.outbox.ReadReceiptPayload
 import me.meeshy.core.database.dao.SearchIndexDao
+import me.meeshy.sdk.identity.ConversationIdentities
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.commitOrWrite
 import me.meeshy.sdk.socket.ServedPresenceSink
@@ -86,6 +87,8 @@ class ConversationRepository @Inject constructor(
     private val liveJournal: ConversationLiveJournal = ConversationLiveJournal(),
     /** #21923 — chaque conversation décodée ici, gardée pour l'image d'ouverture de son fil. */
     private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
+    /** #23241 / #23275 — le cache de personnes que la liste alimente, et qui complète ses personnes réduites. */
+    identities: ConversationIdentities = ConversationIdentities.None,
 ) {
     /** conversationId → instant this client created it ([RecentlyCreatedMerge]); guarded by itself. */
     private val recentlyCreated = mutableMapOf<String, Long>()
@@ -112,6 +115,7 @@ class ConversationRepository @Inject constructor(
         journal = liveJournal,
         pendingGestures = OutboxPendingConversationGestures(database.outboxDao()),
         decoded = openingMemory::rememberConversations,
+        identities = identities,
     )
 
     /**
@@ -461,6 +465,13 @@ class ConversationRepository @Inject constructor(
         cachedDirectWith(userId)?.let { return NetworkResult.Success(it) }
         return fetchDirectWith(userId)
     }
+
+    /**
+     * Une page brute de mes conversations telle que la passerelle la sert (`GET /conversations?offset=…&limit=…`),
+     * miroir de `ConversationService.list(offset:limit:)` iOS. Rien n'est écrit au cache : l'appelant choisit.
+     */
+    suspend fun listPage(offset: Int, limit: Int): NetworkResult<List<ApiConversation>> =
+        apiCall { conversationApi.list(offset = offset, limit = limit) }
 
     /**
      * Les conversations que je partage avec [userId] (miroir de `ConversationService.listSharedWith`

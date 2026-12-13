@@ -19,6 +19,7 @@ import { sharedLocationNoticesOf } from './sharedLocationNotices';
 import type { SharedLocationRequestDeps } from './sharedLocationRequest';
 import type { LocationGhostState } from '@meeshy/shared/types/shared-location';
 import { setLocationGhost } from './locationGhost';
+import { forgetKnownPositionsAfterGhostOf, settleKnownPositionsAfter } from '../locationAsk/locationAskDeps';
 import { exportSharedLocationEnds, type SharedLocationEnd } from './sharedLocationEnds';
 import { lazySharedLocationCache as lazyCache } from './sharedLocationLazyCache';
 import { refreshBatteryForReaders } from '../battery/batteryDeps';
@@ -119,6 +120,8 @@ export async function refreshSharedLocationAfter(
   } catch (error) {
     params.report(error);
   }
+  // #23174 — la dernière position connue que la paire ne peut plus porter s'efface au geste.
+  await settleKnownPositionsAfter(params, pair);
 }
 
 /**
@@ -158,6 +161,8 @@ export async function exportSharedLocationEndsOf(userId: string, report: (error:
  */
 export async function setLocationGhostAfter(params: RefreshParams, userId: string, ghost: boolean): Promise<LocationGhostState> {
   const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report }, userId, ghost);
+  // #23174 — l'entrée en fantôme efface les dernières positions connues laissées : la sortie ne les fait pas revenir.
+  if (state.ghost) await forgetKnownPositionsAfterGhostOf(params, userId);
   // #18738 — la dernière position servie dans une alerte d'inactivité suit le fantôme.
   await refreshInactivityServedAfter(params, userId);
   // #18742 — le mode de déplacement suit le voile de la position.

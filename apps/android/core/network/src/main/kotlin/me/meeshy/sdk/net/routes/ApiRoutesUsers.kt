@@ -23,6 +23,7 @@ public object ApiRoutesUsers {
     public const val EMAIL_BY_EMAIL: String = "users/email/{email}"
     public const val FRIEND_REQUESTS: String = "users/friend-requests"
     public const val ID_BY_ID: String = "users/id/{id}"
+    public const val IDENTITIES: String = "users/identities"
     public const val ME: String = "users/me"
     public const val ME_ADDRESSES: String = "users/me/addresses"
     public const val ME_ADDRESSES_BY_ID: String = "users/me/addresses/{id}"

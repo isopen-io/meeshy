@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// **« Imager » (#8692)** — où l'action se trouve : l'appui long, « Plus… »,
@@ -48,7 +49,7 @@ final class ImagerAccessTests: XCTestCase {
 
     // MARK: - Double tap et (>)
 
-    private func primaires(composer: Bool, imager: Bool) -> [MessageEditMenuAction] {
+    private func primaires(composer: Bool, imager: Bool, postIt: Bool = false) -> [MessageEditMenuAction] {
         MessageEditMenuAction.primaires(
             messageId: "m1",
             peutEditer: false,
@@ -56,26 +57,32 @@ final class ImagerAccessTests: XCTestCase {
             selectionner: { _ in },
             composer: composer ? { _ in } : nil,
             imager: imager ? { _ in } : nil,
+            postIt: postIt ? { _ in } : nil,
             repondre: { _ in },
             transferer: { _ in },
             plus: { _ in }
         )
     }
 
-    func test_doubleTap_imagerTakesTheThirdPlace_andTheChevronUnfoldsComposeAndImagine() {
-        let actions = primaires(composer: true, imager: true)
+    func test_doubleTap_imagerTakesTheThirdPlace_andTheChevronUnfoldsComposeImagineAndPostIt() {
+        let actions = primaires(composer: true, imager: true, postIt: true)
         XCTAssertEqual(actions.map(\.id), ["select", "imagine", "reply", "forward", "create", "more"])
         let create = actions.first { $0.id == "create" }
-        XCTAssertEqual(create?.children.map(\.id), ["compose", "imagine"])
+        XCTAssertEqual(create?.children.map(\.id), ["compose", "imagine", "postIt"])
         XCTAssertTrue(actions.filter { $0.id != "create" }.allSatisfy(\.children.isEmpty))
     }
 
-    func test_doubleTap_aMessageThatCannotBeImaged_keepsComposerThird_withoutChevron() {
-        let actions = primaires(composer: true, imager: false)
-        XCTAssertEqual(actions.map(\.id), ["select", "compose", "reply", "forward", "more"])
+    func test_doubleTap_withoutPostIt_theChevronStillUnfoldsComposeAndImagine() {
+        let create = primaires(composer: true, imager: true).first { $0.id == "create" }
+        XCTAssertEqual(create?.children.map(\.id), ["compose", "imagine"])
     }
 
-    func test_doubleTap_withoutComposer_imagerStaysThird_withoutChevron() {
+    func test_doubleTap_aMessageThatCannotBeImaged_keepsPostItThird_withoutChevron() {
+        let actions = primaires(composer: false, imager: false, postIt: true)
+        XCTAssertEqual(actions.map(\.id), ["select", "postIt", "reply", "forward", "more"])
+    }
+
+    func test_doubleTap_withoutPostIt_imagerStaysThird_withoutChevron() {
         let actions = primaires(composer: false, imager: true)
         XCTAssertEqual(actions.map(\.id), ["select", "imagine", "reply", "forward", "more"])
     }
@@ -83,14 +90,54 @@ final class ImagerAccessTests: XCTestCase {
     func test_doubleTap_theChevronEntriesDoWhatTheirNamesSay() {
         var composed: [String] = []
         var imagined: [String] = []
+        var posted: [String] = []
         let actions = MessageEditMenuAction.primaires(
             messageId: "m9", peutEditer: false, editer: nil, selectionner: nil,
-            composer: { composed.append($0) }, imager: { imagined.append($0) },
+            composer: { composed.append($0) }, imager: { imagined.append($0) }, postIt: { posted.append($0) },
             repondre: nil, transferer: nil, plus: nil
         )
         actions.first { $0.id == "create" }?.children.forEach { $0.perform() }
         XCTAssertEqual(composed, ["m9"])
         XCTAssertEqual(imagined, ["m9"])
+        XCTAssertEqual(posted, ["m9"])
+    }
+
+    // MARK: - #23013 — « Composer » pose une carte Imager tirée au hasard
+
+    func test_composeCard_drawsAmongTheFeaturedTemplatesOnly() {
+        let tirages = [0.0, 0.2, 0.5, 0.83, 0.999].map { valeur in ComposerCardSeed.pickTemplate { valeur } }
+        XCTAssertTrue(tirages.allSatisfy(MessageCardTemplates.featured.contains))
+        XCTAssertEqual(tirages.first, MessageCardTemplates.featured.first)
+        XCTAssertEqual(tirages.last, MessageCardTemplates.featured.last)
+    }
+
+    func test_composeCard_paintsTheChosenTemplate_onTheTextThePrismServes() throws {
+        let message = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u-giulia", content: "Ciao a tutti", originalLanguage: "it", senderName: "Giulia", senderUsername: "giulia.r")
+        let request = try XCTUnwrap(MessageCardExportMenu.request(
+            message: message, translations: [], servedText: "Salut tout le monde", viewer: viewer(), handle: "moi",
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false
+        ))
+        let vedette = MessageCardTemplates.featured[3]
+        let input = ComposerCardSeed(request: request, template: vedette).input(media: [])
+        XCTAssertEqual(input.template, vedette)
+        XCTAssertEqual(input.reply.text, "Salut tout le monde")
+    }
+
+    func test_composeCard_seedsAForegroundPNG_andLeavesTheBackgroundToTheCamera() async throws {
+        let message = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u-giulia", content: "On se voit demain ?", originalLanguage: "fr", senderName: "Giulia", senderUsername: "giulia.r")
+        let request = try XCTUnwrap(MessageCardExportMenu.request(
+            message: message, translations: [], servedText: nil, viewer: viewer(), handle: "moi",
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false
+        ))
+        let graine = await ComposerCardSeeding.seed(for: ComposerCardSeed(request: request))
+        guard case .foregroundImage(let bitmap, let fichier, let objectId)? = graine?.payload else {
+            return XCTFail("la carte doit entrer au premier plan")
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: fichier) }
+        XCTAssertEqual(fichier.lastPathComponent, "\(objectId).png", "le canvas relie le bitmap par le nom du fichier")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fichier.path))
+        XCTAssertGreaterThan(bitmap.size.width, 0)
+        XCTAssertEqual(graine?.origin?.mimeType, "image/png")
     }
 
     // MARK: - Commentaires

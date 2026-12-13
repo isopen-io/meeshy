@@ -380,6 +380,7 @@ final class KernelVaultModelTests: XCTestCase {
         let failed = await first.value
         XCTAssertFalse(failed)
 
+        model.scenePhaseChanged(.active)
         let reopened = await model.unlock(code: "code-du-kernel-1")
         XCTAssertEqual(reopened, .opened)
         let resumed = await model.add(incoming)
@@ -603,7 +604,17 @@ actor MockKernelService: KernelServiceProviding {
         self.grant = grant
     }
 
-    func status() async throws -> KernelStatus { currentStatus }
+    func status() async throws -> KernelStatus {
+        if statusReadsFail { throw URLError(.notConnectedToInternet) }
+        return currentStatus
+    }
+    /// La relecture de l'état échoue (réseau) tant que ce drapeau tient.
+    private var statusReadsFail = false
+    func failStatusReads(_ failing: Bool = true) { statusReadsFail = failing }
+    func serveStatus(_ status: KernelStatus) { currentStatus = status }
+    /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
+    private var unlockRejection: KernelUnlockFailure?
+    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
     func setupStart(registrationRequest: String) async throws -> String { "reg-response" }
     /// Les origines jointes aux requêtes qui font diffuser `kernel:state`.
     private(set) var origins: [String?] = []
@@ -630,13 +641,17 @@ actor MockKernelService: KernelServiceProviding {
     }
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
         await pass(.unlockFinish)
+        if let rejection = unlockRejection {
+            unlockRejection = nil
+            throw KernelServiceError.wrongCode(rejection)
+        }
         if session != nil, let categoryGrant { return categoryGrant }
         guard let grant else { throw KernelServiceError.server(status: 500) }
         return grant
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart }
+    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -679,7 +694,15 @@ actor MockKernelService: KernelServiceProviding {
         self.partBytes = part
     }
     func unlockAbort(loginId: String) async -> KernelServiceError { .server(status: 200) }
-    func lock(session: String) async { lockedSessions.append(session) }
+    /// Une révocation retenue répond à l'annulation, comme une requête `URLSession` en vol.
+    func lock(session: String) async {
+        lockedSessions.append(session)
+        await withTaskCancellationHandler {
+            await pass(.lock)
+        } onCancel: {
+            Task { await self.release(.lock) }
+        }
+    }
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String {
         codeTargets.append(target)
         return "reg-response"

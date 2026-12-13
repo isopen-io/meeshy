@@ -462,6 +462,7 @@ struct ConversationRecentMessagesPreview: View {
         )
         return FocalRow(input: input, actions: FocalRowActions())
             .environmentObject(timestampReveal)
+            .environment(\.stickerSheetOpens, false)
             .fixedSize(horizontal: false, vertical: true)
             .allowsHitTesting(false)
     }
@@ -481,6 +482,7 @@ struct ConversationRecentMessagesPreview: View {
         .equatable()
         .environment(\.bubbleSkin, skin)
         .environment(\.bubbleContainerWidth, ConversationPreviewRenderer.bubbleEnvironmentWidth(cardWidth: cardWidth))
+        .environment(\.stickerSheetOpens, false)
         .allowsHitTesting(false)
     }
 

@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.CommunityDeletedEvent
 import me.meeshy.sdk.model.CommunityJoinRequestDecidedEvent
 import me.meeshy.sdk.model.CommunityMemberChange
+import me.meeshy.sdk.model.CommunityPaging
 import me.meeshy.sdk.model.CommunityUpdatedEvent
 import me.meeshy.sdk.model.applying
 import me.meeshy.sdk.model.applyingMember
@@ -196,7 +197,7 @@ class CommunityCacheRepository(
 
     private fun channelsSource(communityId: String) =
         source(CHANNELS_NAMESPACE, communityId, ListSerializer(ApiConversation.serializer())) {
-            repository.getConversations(communityId).orThrow()
+            repository.getConversations(communityId, offset = 0, limit = CommunityPaging.CHANNEL_PAGE_SIZE).orThrow()
         }
 
     private suspend fun revalidating(source: KeyedJsonCacheSource<*>): Boolean =

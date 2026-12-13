@@ -48,6 +48,8 @@ class FeedViewModel: ObservableObject {
     var socketCancellables = Set<AnyCancellable>()
     let socialSocket: SocialSocketProviding
     let postService: PostServiceProviding
+    /// #23301 — la page du fil annonce `identity-ref-feed` et complète ses auteurs réduits avant toute conversion.
+    var feedPages: FeedPageReader { FeedPageReader(api: api) }
     let originLocator: PublicationOriginLocating
     private let languageProvider: LanguageProviding
     var isFeedLoadInProgress = false

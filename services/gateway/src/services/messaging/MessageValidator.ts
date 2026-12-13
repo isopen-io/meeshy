@@ -29,6 +29,7 @@ import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { resolveConversationId as resolveConvId } from '../../utils/conversation-id-cache';
 import { carriesNonTextBody } from './nonTextBody';
+import { stickerReferenceTravelsWithPieces } from '../stickers/messageSticker';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 
@@ -63,6 +64,19 @@ export class MessageValidator {
         field: 'content',
         message: 'Message content cannot be empty (unless attachments or encrypted payload are included)',
         code: 'CONTENT_EMPTY'
+      });
+    }
+
+    if (stickerReferenceTravelsWithPieces({
+      sticker: request.sticker,
+      hasAttachments: Boolean(hasAttachments),
+      forwardedFromId: request.forwardedFromId,
+      copyAttachmentsFromMessageId: request.copyAttachmentsFromMessageId,
+    })) {
+      errors.push({
+        field: 'sticker',
+        message: 'A sticker reference is the whole sticker: it travels without attachments, copy or forward',
+        code: 'STICKER_REF_WITH_PIECES'
       });
     }
 

@@ -97,7 +97,7 @@ extension ConversationViewModel {
     /// jusqu'à la réponse serveur — l'éphémère s'en sortait par la porte de
     /// derrière (`expiresAt` suffit à le prouver), ses deux voisins non.
     func optimisticEffectFlags(_ intent: MessageProtectionIntent) -> MessageEffectFlags {
-        let apparence: MessageEffectFlags = pendingEffects.hasAnyEffect ? pendingEffects.flags : MessageEffectFlags(rawValue: 0)
+        let apparence: MessageEffectFlags = pendingEffects.flags
         return apparence.union(intent.lifecycleFlags)
     }
 
@@ -105,7 +105,7 @@ extension ConversationViewModel {
     /// composeur, uni aux bits de protection qu'aucune colonne ne porte — la
     /// flamme-œil (#8303). `nil` quand il n'y a rien, comme avant.
     func wireEffectFlags(_ intent: MessageProtectionIntent) -> UInt32? {
-        let apparence: MessageEffectFlags = pendingEffects.hasAnyEffect ? pendingEffects.flags : []
+        let apparence: MessageEffectFlags = pendingEffects.flags
         let bits = apparence.union(intent.wireEffectFlags)
         return bits.isEmpty ? nil : bits.rawValue
     }
@@ -179,7 +179,7 @@ extension ConversationViewModel {
         // elles restent armées jusqu'à ce qu'on les change. Seuls les effets
         // décoratifs sont à usage unique — et c'est à l'ACQUITTEMENT qu'ils
         // tombent, jamais avant (#7498 : un tap produit plusieurs messages).
-        if pendingEffects.hasAnyEffect { pendingEffects = .none }
+        if pendingEffects.carriesFlags { pendingEffects = .none }
         mentionController.clearDraft()
 
         // #5218 — LE moment où la permission de notification a un sens pour un
@@ -231,7 +231,7 @@ extension ConversationViewModel {
         await stageOptimistic(outgoing, context: context)
         guard !sealer.requiresSeal else { return await sendSealed(outgoing, context: context, sealer: sealer) }
         let payload = prepareUpload(outgoing, context: context)
-        markDeparture()
+        markDeparture(outgoing)
         let outcome: Result<SentMessageReceipt, any Error>
         do {
             outcome = .success(try await HybridTextRoute(viewModel: self, sealer: sealer).emit(outgoing, plain: payload, context: context))
@@ -243,17 +243,16 @@ extension ConversationViewModel {
 
     /// Garde d'éligibilité partagée avec le composeur (`SendEligibility`) : un message « lieu seul » est valide.
     func validate(_ outgoing: OutgoingMessage) -> SendFailure? {
-        guard SendEligibility.canSend(text: outgoing.text, attachmentIds: outgoing.attachments.ids ?? [], location: outgoing.location) else {
+        guard SendEligibility.canSend(text: outgoing.text, attachmentIds: outgoing.attachments.ids ?? [], location: outgoing.location, sticker: outgoing.sticker) else {
             Logger.messages.error("SendFlow EARLY-RETURN guard=emptyContent convId=\(self.conversationId, privacy: .public)")
             return .ineligible
         }
         return nil
     }
 
-    /// Le geste du jour (#5902) et la flamme : seulement pour un message qui PART, donc après le scellement (#11379).
-    private func markDeparture() {
-        StreakActivityMark.marquer()
-        HeaderFlameReplay.messageSent(in: conversationId)
+    /// Le geste du jour (#5902), la flamme et les récents (#23181) : seulement pour un message qui PART, donc après le scellement (#11379).
+    private func markDeparture(_ outgoing: OutgoingMessage) {
+        MessageDeparture().mark(outgoing, in: conversationId)
     }
 
     private func composedLanguage(of outgoing: OutgoingMessage) -> String {
@@ -291,7 +290,7 @@ extension ConversationViewModel {
         if let refusal = sealer.offlineRefusal(for: outgoing) {
             return .failure(await sealer.refuse(refusal, localId: clientMessageId.rawValue, coordinator: sendCoordinator))
         }
-        markDeparture()
+        markDeparture(outgoing)
         return await sendCoordinator.enqueueOffline(outgoing, clientMessageId: clientMessageId, intent: intent)
     }
 
@@ -328,7 +327,7 @@ extension ConversationViewModel {
     /// repli socket ni file hors ligne — jamais de clair.
     func sendSealed(_ outgoing: OutgoingMessage, context: SendAttemptContext, sealer: EndToEndSendSealer) async -> Result<SentMessageReceipt, SendFailure> {
         await sealer.send(outgoing, context: context, wireEffectFlags: wireEffectFlags(context.intent), coordinator: sendCoordinator, hooks: EndToEndSendHooks(
-            departed: { [weak self] in self?.markDeparture() },
+            departed: { [weak self] in self?.markDeparture(outgoing) },
             emit: { [weak self] payload in
                 guard let self else { throw CancellationError() }
                 return try await self.sendCoordinator.emit(outgoing, payload: payload, context: context, socketFirst: false)
@@ -354,7 +353,7 @@ extension ConversationViewModel {
             connected: messageSocket.isConnected,
             isEncrypted: payload.isEncrypted,
             intent: context.intent,
-            hasPendingEffects: pendingEffects.hasAnyEffect
+            hasPendingEffects: pendingEffects.carriesFlags
         )
         return try await sendCoordinator.emit(outgoing, payload: payload, context: context, socketFirst: eligible)
     }
@@ -400,14 +399,9 @@ extension ConversationViewModel {
         await collaborators.failureRecovery.recover(
             from: error, outgoing: outgoing, payload: payload, context: context,
             fallbackEligible: fallbackEligible
-                ?? outgoing.socketFallbackEligible(intent: context.intent, hasPendingEffects: pendingEffects.hasAnyEffect),
+                ?? outgoing.socketFallbackEligible(intent: context.intent, hasPendingEffects: pendingEffects.carriesFlags),
             coordinator: sendCoordinator,
-            hooks: SendRecoveryHooks(
-                withdraw: { [weak self] in await self?.withdrawRefusedMessage(tempId: $0, restriction: $1) },
-                holdSlowMode: { [weak self] in await self?.holdForSlowMode(tempId: $0, slowMode: $1, error: $2) },
-                registerServerId: { [weak self] in self?.pendingServerIds[$0] = $1 },
-                adoptEndToEnd: { [ledger = collaborators.regimeLedger, id = conversationId] in ledger.learnEndToEnd(for: id) }
-            )
+            hooks: .of(self)
         )
     }
 
@@ -441,7 +435,7 @@ extension ConversationViewModel {
         // (Phase 4 §6.2), so the gateway dedup `(conversationId,
         // clientMessageId)` catches a prior attempt that DID reach the server.
         await sendCoordinator.markRetrying(localId: messageId)
-        let succeeded = await send(FailedMessageReplay.outgoing(of: failedMsg, conversationId: conversationId)).isAccepted
+        let succeeded = await send(await endToEndSealer.replay(of: failedMsg)).isAccepted
         // #4042 — un retry RÉUSSI fait disparaître la ligne outbox D'ORIGINE
         // (même clientMessageId) que `SyncPillViewModel` surface tant qu'elle
         // reste `.failed`/`.exhausted`.

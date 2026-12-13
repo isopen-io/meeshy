@@ -216,7 +216,7 @@ const DISCIPLINE_D_ECRITURE: Readonly<Record<string, { readonly sites: number; r
     + 'l’un par un spread que l’énumération de clés littérales ne pouvait pas voir. '
     + 'Témoin de la discipline : `__tests__/unit/pending-state-write-discipline.test.ts`.' },
   // ATTENTION — CETTE LIGNE N'EST PAS UNE DETTE, C'EST UNE GARDE.
-  'services/MaintenanceService.ts#lastReminderAt': { sites: 1, raison:
+  'services/accountDeletionReminders.ts#lastReminderAt': { sites: 1, raison:
     'CETTE ÉGALITÉ NUE EST CE QUI TIENT LA PASSE DE RAPPELS INERTE, et elle doit le '
     + 'rester. Mesuré par l’audit adversarial du cycle 184, en lisant la passe de bout '
     + 'en bout : son statut cible, `GRACE_PERIOD_EXPIRED`, est écrit par l’étape qui '
@@ -234,7 +234,10 @@ const DISCIPLINE_D_ECRITURE: Readonly<Record<string, { readonly sites: number; r
     + '`__tests__/unit/pending-state-write-discipline.test.ts` § « la clé N’est PAS '
     + 'posée ». Réparer la passe (statut visé, plafond, TTL, exclusion des comptes '
     + 'purgés) est une décision du porteur — elle écrit à de vraies personnes depuis '
-    + 'le domaine de production : #19900.' },
+    + 'le domaine de production : #19900. '
+    + 'DÉMÉNAGÉE de `services/MaintenanceService.ts` par #23314 (budget de taille) : '
+    + 'le code n’a pas changé, et l’avertissement vit désormais AUSSI en tête du '
+    + 'module, là où le prochain qui l’édite le lira.' },
 };
 
 /**

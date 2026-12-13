@@ -42,7 +42,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "conversation:participant-unbanned", "conversation:restored", "conversation:stats",
         "conversation:unread-updated", "conversation:updated", "e2ee:envelope", "engagement:conversation-updated",
         "engagement:post-updated", "fall:cleared", "fall:detected", "friend-request:cancelled", "friend-request:rejected", "game:missions-updated", "game:updated", "group-challenge:progressed",
-        "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:live-started", "location:live-stopped", "location:live-updated",
+        "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
         "kernel:state",
         "location:share-changed", "location:share-ended", "location:share-own-changed",
         "mention:created", "message:attachment-updated", "message:cited-post-withdrawn", "message:consumed",
@@ -61,7 +61,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "talkie:chunk", "talkie:ended", "talkie:incoming",
         "together:ended", "together:invited", "together:started", "together:synced",
         "translation:failed", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
-        "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
+        "user:identity-updated", "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
         "viewing:start", "viewing:stop"
     ]
 

@@ -66,6 +66,8 @@ import {
 
 // Presence routes (runtime online status)
 import { getUsersPresence } from './presence';
+// #23242 — l'identité des personnes réduites à `{ id, identityVersion }`, par lot.
+import { getUserIdentities } from './identities';
 
 // Referral code (intrinsic per-account code, #3690)
 import { getReferralCode } from './referral-code';
@@ -146,4 +148,5 @@ export async function userRoutes(fastify: FastifyInstance) {
 
   // Presence routes
   await getUsersPresence(fastify);
+  await getUserIdentities(fastify);
 }

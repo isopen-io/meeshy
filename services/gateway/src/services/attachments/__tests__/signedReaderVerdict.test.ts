@@ -9,7 +9,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
 import { VIEW_ONCE_BURN_GRACE_MS } from '../../messaging/scheduleViewOnceBurn';
-import { resolveSignedReaderVerdict } from '../attachmentReadVerdict';
+import { resolveMessageReadVerdict, resolveSignedReaderVerdict } from '../attachmentReadVerdict';
 
 const PIECE = 'aaaaaaaaaaaaaaaaaaaaaaa1';
 const MESSAGE = 'bbbbbbbbbbbbbbbbbbbbbbb1';
@@ -194,5 +194,43 @@ describe('resolveSignedReaderVerdict — le plancher d’historique du lecteur (
     expect(setup.participantFindFirst).toHaveBeenCalledWith(
       expect.objectContaining({ select: expect.objectContaining({ joinedAt: true, historyVisibleFrom: true, role: true }) }),
     );
+  });
+});
+
+describe('resolveMessageReadVerdict — la même loi pour un message cité par un sticker de bibliothèque (#23143)', () => {
+  const ACCOUNT = 'eeeeeeeeeeeeeeeeeeeeee01';
+
+  it('cherche un COMPTE par sa colonne userId, admis (actif, jamais banni)', async () => {
+    const setup = prismaWith({ participants: [{ id: READER, conversationId: CONVERSATION, isActive: true, userId: ACCOUNT } as Participant] });
+
+    expect(await resolveMessageReadVerdict(setup.prisma as never, { messageId: MESSAGE, reader: { userId: ACCOUNT }, now: NOW })).toBe('allow');
+    expect(setup.participantFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: ACCOUNT, conversationId: CONVERSATION, isActive: true, OR: [{ bannedAt: null }, { bannedAt: { isSet: false } }] } }),
+    );
+  });
+
+  it('cherche un invité de lien par son id de participation, jamais par userId', async () => {
+    const setup = prismaWith({});
+
+    expect(await resolveMessageReadVerdict(setup.prisma as never, { messageId: MESSAGE, reader: { participantId: READER }, now: NOW })).toBe('allow');
+    expect(setup.participantFindFirst.mock.calls[0]?.[0].where).toEqual(expect.objectContaining({ id: READER }));
+    expect(setup.participantFindFirst.mock.calls[0]?.[0].where).not.toHaveProperty('userId');
+  });
+
+  it('un invité dont l’id vaut celui d’un compte n’est pas pris pour ce compte', async () => {
+    const setup = prismaWith({ participants: [{ id: ACCOUNT, conversationId: CONVERSATION, isActive: true } as Participant] });
+
+    expect(await resolveMessageReadVerdict(setup.prisma as never, { messageId: MESSAGE, reader: { userId: ACCOUNT }, now: NOW })).not.toBe('allow');
+  });
+
+  it('refuse un banni, un ex-membre et un message rappelé', async () => {
+    const banned = prismaWith({ participants: [{ id: READER, conversationId: CONVERSATION, isActive: true, bannedAt: ago(1) }] });
+    const left = prismaWith({ participants: [{ id: READER, conversationId: CONVERSATION, isActive: false }] });
+    const recalled = prismaWith({ message: carrier({ deletedAt: ago(1_000) }) });
+    const reader = { participantId: READER };
+
+    expect(await resolveMessageReadVerdict(banned.prisma as never, { messageId: MESSAGE, reader, now: NOW })).not.toBe('allow');
+    expect(await resolveMessageReadVerdict(left.prisma as never, { messageId: MESSAGE, reader, now: NOW })).not.toBe('allow');
+    expect(await resolveMessageReadVerdict(recalled.prisma as never, { messageId: MESSAGE, reader, now: NOW })).toBe('gone');
   });
 });

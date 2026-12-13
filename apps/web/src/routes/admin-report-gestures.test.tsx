@@ -16,6 +16,9 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
 import { AdminReportPanel } from './admin-report';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **LES SIX GESTES D'UN SIGNALEMENT** (#8876, #6726) — chacun : la méthode, le

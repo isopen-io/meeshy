@@ -54,7 +54,7 @@ nonisolated enum ComposerEmojiKeywords {
         ("💯", "exactement exactly exacto genau esatto exatamente"),
         ("😢", "triste sad traurig حزين"),
         ("😭", "pleure pleurer cry llorar weinen piangere chorar بكاء"),
-        ("😡", "colere enerve angry enojado wutend arrabbiato bravo غضب"),
+        ("😡", "colere enerve angry enojado wutend arrabbiato zangado غضب"),
         ("😱", "peur fear miedo angst paura medo خوف"),
         ("😮", "wow waouh incroyable incredible increible unglaublich incredibile"),
         ("🤔", "pense penser hmm think pensar denken pensare فكر"),

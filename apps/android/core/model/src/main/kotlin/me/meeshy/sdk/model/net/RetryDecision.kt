@@ -35,6 +35,15 @@ public object RetryDecision {
         CommunityAdditionBudget.REFUSAL_CODE,
     )
 
+    /**
+     * Le budget de `GET /users/identities` (#23280) : son 429 tient jusqu'à la fin de la journée et son 503 dit un Redis
+     * muet. Aucun ne se rejoue : le client relit sa liste sans `identity-ref`, servie entière (#23296).
+     */
+    public val NEVER_REPLAYED_IDENTITY_BUDGET_CODES: Set<String> = setOf(
+        "IDENTITY_LOOKUP_BUDGET_EXCEEDED",
+        "IDENTITY_LOOKUP_BUDGET_UNAVAILABLE",
+    )
+
     public fun shouldRetry(
         statusCode: Int,
         attempt: Int,
@@ -44,7 +53,8 @@ public object RetryDecision {
         policy == EndpointRetryPolicy.STANDARD &&
             statusCode in RETRYABLE_STATUS_CODES &&
             attempt < MAX_ATTEMPTS &&
-            !(statusCode == 429 && refusalCode in NEVER_REPLAYED_429_CODES)
+            !(statusCode == 429 && refusalCode in NEVER_REPLAYED_429_CODES) &&
+            refusalCode !in NEVER_REPLAYED_IDENTITY_BUDGET_CODES
 
     /**
      * Délai avant le prochain essai, en millisecondes, ou `null` quand on ne rejoue pas.

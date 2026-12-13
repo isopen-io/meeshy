@@ -63,6 +63,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     userPreferences: {
       findUnique: jest.fn(),
     },
+    relationFeatureSetting: { findMany: jest.fn(async () => []) },
     postComment: {
       findMany: jest.fn(),
     },

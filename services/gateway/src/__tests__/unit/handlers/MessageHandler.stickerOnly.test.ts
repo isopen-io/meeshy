@@ -35,7 +35,7 @@ jest.mock('../../../middleware/validation.js', () => ({
 }));
 
 const mockValidateMessageLength: any = jest.fn(() => ({ isValid: true, error: undefined }));
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
 }));
 
@@ -417,7 +417,15 @@ describe('MessageHandler.handleMessageSend — un sticker SEUL est un corps (#79
     expect(request).toMatchObject({ content: '', sticker: { emoji: '🎉' } });
   });
 
-  it.each([[{}], [{ emoji: '' }], [{ templateId: '../../etc' }], ['🎉']])(
+  it('#23142 — transmet un sticker par sa seule RÉFÉRENCE, sans texte ni pièce jointe', async () => {
+    const { messagingService } = await envoyer({ ref: { kind: 'emoji', key: '1f389' } });
+
+    const [request] = (messagingService.handleMessage as any).mock.calls[0];
+    expect(request).toMatchObject({ content: '', sticker: { ref: { kind: 'emoji', key: '1f389' } } });
+    expect(request.attachmentIds ?? []).toEqual([]);
+  });
+
+  it.each([[{}], [{ emoji: '' }], [{ templateId: '../../etc' }], ['🎉'], [{ ref: { kind: 'emoji', key: 'zz' } }]])(
     'refuse toujours un sticker INVALIDE seul (%p)',
     async (sticker) => {
       const { cb, messagingService } = await envoyer(sticker);

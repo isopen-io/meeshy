@@ -2,6 +2,13 @@
 <resources>
     <string name="common_close">Close</string>
     <string name="common_retry">Retry</string>
+    <string name="location_ask_action">Where are you?</string>
+    <string name="location_ask_failed">Request not sent, try again</string>
+    <string name="location_ask_forbidden">Only a friend can ask this</string>
+    <string name="location_ask_offline">Offline: try again when you\'re back online</string>
+    <string name="location_ask_requested">Request sent</string>
+    <string name="location_ask_too_soon">Already asked less than 30 minutes ago</string>
+    <string name="location_ask_unavailable">Request unavailable right now</string>
     <string name="profile_action_accept_connection">Accept connection</string>
     <string name="profile_action_block_user">Block this user</string>
     <string name="profile_action_call_audio">Voice call</string>

@@ -79,6 +79,17 @@ class RetryInterceptorTest {
     }
 
     @Test
+    fun `un refus du budget d'identites n'est jamais rejoue, 429 comme 503`() {
+        listOf(429 to "IDENTITY_LOOKUP_BUDGET_EXCEEDED", 503 to "IDENTITY_LOOKUP_BUDGET_UNAVAILABLE").forEach { (code, refusal) ->
+            harness(status(code, """{"success":false,"code":"$refusal"}"""), status(200)) {
+                assertThat(get("/api/v1/users/identities?ids=a")).isEqualTo(code)
+                assertThat(server.requestCount).isEqualTo(1)
+                assertThat(sleeps).isEmpty()
+            }
+        }
+    }
+
+    @Test
     fun `une route signal n'est jamais rejouee`() =
         harness(status(503), status(200)) {
             assertThat(get("/api/v1/signal/prekeys")).isEqualTo(503)

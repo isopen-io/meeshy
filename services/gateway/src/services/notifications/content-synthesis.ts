@@ -16,7 +16,10 @@
 
 import type { NotificationContentDetail } from '@meeshy/shared/types/notification-content-detail';
 import { normalizeNotificationLanguage } from '@meeshy/shared/utils/notification-strings';
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
+
+import { stickerDetailOf } from './content-detail';
 
 import {
   SYNTHESIS_KINDS,
@@ -144,7 +147,7 @@ const withoutUrl = (text: string, url: string | undefined): string =>
 
 function detailLabel(table: SynthesisStrings, detail: NotificationContentDetail | undefined): string {
   if (detail?.location) return table.location;
-  if (detail?.sticker) return table.sticker;
+  if (detail?.sticker) return detail.sticker.alt ? `${table.sticker}${BODY_SEPARATOR}${detail.sticker.alt}` : table.sticker;
   if (detail?.invite) return table.invitation;
   if (detail?.link) return table.link;
   return '';
@@ -164,10 +167,28 @@ export function contentSynthesis(lang: string, params: {
   const table = strings(lang);
   const bareText = withoutUrl(withoutUrl(params.text ?? '', params.detail?.invite?.url), params.detail?.link?.url);
   return [
-    textSynthesis(lang, bareText),
+    // Le texte d'un sticker par référence est celui du sticker (#23142) : il ne compte pour aucun mot.
+    params.detail?.sticker?.kind && params.detail.sticker.kind !== 'emoji' ? '' : textSynthesis(lang, bareText),
     detailLabel(table, params.detail),
     params.detail?.sticker ? '' : attachmentsSynthesis(lang, params.attachments),
   ].filter((part) => part !== '').join(BODY_SEPARATOR);
+}
+
+/**
+ * La synthèse d'un commentaire : son texte, puis « Sticker » quand il en porte
+ * un (#23325) — la même composition, et le même détail, que la bannière d'un
+ * message : le texte d'un sticker par référence ne compte pour aucun mot.
+ */
+export function commentContentSynthesis(
+  lang: string,
+  text: string | null | undefined,
+  sticker?: MessageSticker | null,
+): string {
+  return contentSynthesis(lang, {
+    text,
+    attachments: [],
+    ...(sticker ? { detail: { sticker: stickerDetailOf(sticker) } } : {}),
+  });
 }
 
 /** La nature d'un média de post, telle que `resolvePostMedia` la lit. */

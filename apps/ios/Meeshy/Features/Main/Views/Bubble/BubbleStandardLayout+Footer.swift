@@ -133,7 +133,7 @@ extension BubbleStandardLayout {
             hashtagTint: hashtagTint,
             linkTint: linkTint,
             isDark: isDark,
-            trackedLinks: content.text?.trackedLinks ?? [:], linksAreInert: content.text?.linksAreInert == true
+            trackedLinks: content.text?.trackedLinks ?? [:], linksAreInert: content.text?.linksAreInert == true, fontSize: BubbleExpandableText.baseFontSize * (content.text?.fontScale ?? 1)
         )
     }
 

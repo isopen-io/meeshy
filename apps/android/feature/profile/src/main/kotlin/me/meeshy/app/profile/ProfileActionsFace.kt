@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
+import me.meeshy.app.contacts.circles.ProfileNewsNotifyRow
 import me.meeshy.app.contacts.circles.ReceptionBlockSection
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.MeeshyUser
@@ -253,6 +254,7 @@ private fun CardSection(input: ProfileActionsFaceInput, onOpenCircle: () -> Unit
                 width = MeeshyButtonWidth.Fill,
             )
         }
+        ProfileNewsNotifyRow(userId = input.userId)
         if (circle != null) {
             MeeshyButton(
                 title = stringResource(R.string.fiche_card_our_circle),

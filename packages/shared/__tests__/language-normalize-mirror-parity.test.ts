@@ -6,7 +6,7 @@
  * vit en TROIS exemplaires — le SSOT TypeScript
  * (`ISO_639_3_TO_1` + `LEGACY_ISO_639_1`, `utils/language-normalize.ts`), son
  * miroir Swift (`iso639ReductionMap` + `legacyISO6391Map`,
- * `MeeshyUser.normalizeLanguageCode`, `packages/MeeshySDK/.../Auth/AuthModels.swift`)
+ * `MeeshyUser.normalizeLanguageCode`, `packages/MeeshySDK/.../Auth/MeeshyUser.swift`)
  * et son miroir Kotlin (`ISO_639_3_TO_1` + `LEGACY_ISO_639_1`,
  * `LanguageCodeNormalizer`, `apps/android/core/model/.../lang/LanguageCodeNormalizer.kt`).
  * Les trois plateformes rendent la MÊME ligne depuis la MÊME charge : une
@@ -36,7 +36,7 @@ import { ISO_639_3_TO_1, LEGACY_ISO_639_1 } from '../utils/language-normalize.js
 
 const SWIFT_SOURCE = join(
   __dirname,
-  '../../MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift'
+  '../../MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift'
 );
 
 const KOTLIN_SOURCE = join(

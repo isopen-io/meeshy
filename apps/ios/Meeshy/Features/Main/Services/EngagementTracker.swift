@@ -51,6 +51,7 @@ final class EngagementTracker {
     private let nowMs: () -> Int
     private let userIdProvider: () -> String?
     private let consentProvider: () -> Bool
+    private let recentUsage: any RecentUsageLedgerProviding
 
     private var sessions: [EngagementSurface: ActiveSession] = [:]
     private var topStack: [EngagementSurface] = []
@@ -58,11 +59,13 @@ final class EngagementTracker {
     init(sink: EngagementSinking = EngagementOutboxSink.shared,
          nowMs: @escaping () -> Int = { Int(ProcessInfo.processInfo.systemUptime * 1000) },
          userIdProvider: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
-         consentProvider: @escaping () -> Bool = { UserPreferencesManager.shared.privacy.allowAnalytics }) {
+         consentProvider: @escaping () -> Bool = { UserPreferencesManager.shared.privacy.allowAnalytics },
+         recentUsage: any RecentUsageLedgerProviding = RecentUsageLedger.shared) {
         self.sink = sink
         self.nowMs = nowMs
         self.userIdProvider = userIdProvider
         self.consentProvider = consentProvider
+        self.recentUsage = recentUsage
     }
 
     /// Une session commence QUEL QUE SOIT le consentement d'analyse (#10764) :
@@ -76,6 +79,7 @@ final class EngagementTracker {
         // session ne part pour un id que le serveur ne connaît pas (#14929).
         guard !PendingPublicationMarker.isPending(postId: postId),
               let userId = userIdProvider() else { return }
+        if let viewed = RecentUsageKind.viewed(contentType) { recentUsage.record(viewed, id: postId) }
         pauseTop()   // topmost-owns-the-clock
         let s = ActiveSession(
             sessionId: UUID().uuidString, postId: postId, contentType: contentType, surface: surface,

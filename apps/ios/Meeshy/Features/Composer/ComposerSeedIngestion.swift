@@ -86,6 +86,8 @@ enum ComposerSeedIngestion {
         switch payload {
         case .image, .video, .scene: return true
         case .audio: return false
+        // #23013 — la carte Imager se pose PAR-DESSUS : le fond reste à la caméra.
+        case .foregroundImage: return false
         case nil: return false
         }
     }

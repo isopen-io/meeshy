@@ -46,6 +46,10 @@ struct ProfileWhereHero<MapContent: View>: View {
     let stamp: ProfileWhereStamp?
     let now: Date
     let onTap: () -> Void
+    /// Le mode de déplacement SERVI (#23520) : une ligne de plus sous l'heure, rien quand il ne l'est pas.
+    var motion: PersonWhereMotionLine? = nil
+    /// Le nom dit à VoiceOver avant le lieu, quand le titre est un lieu.
+    var spokenName: String? = nil
     @ViewBuilder let map: () -> MapContent
 
     static var height: CGFloat { 200 }
@@ -62,7 +66,7 @@ struct ProfileWhereHero<MapContent: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(caption)")
+        .accessibilityLabel(PersonWhereContent.spokenLabel(name: spokenName, title: title, caption: caption, motion: motion))
         .accessibilityHint(LocationMapCopy.openMap)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("profile.where.hero")
@@ -77,6 +81,11 @@ struct ProfileWhereHero<MapContent: View>: View {
                 .meeshyScaledFont(13)
                 .lineLimit(1)
                 .opacity(0.9)
+            if let motion {
+                Label(motion.text, systemImage: motion.systemImage)
+                    .meeshyScaledFont(13, weight: .semibold)
+                    .lineLimit(1)
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, MeeshySpacing.lg)

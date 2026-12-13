@@ -70,7 +70,7 @@ extension CommentsSheetView {
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
             mentionSource: ComposerMentionHost.comments.source { .writing(into: $composerText, controller: mentionController) }
-        ))
+        ).modifier(ComposerBarHostDeclaration(host: .feedComments)))
     }
 
     /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,

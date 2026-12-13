@@ -17,11 +17,11 @@ enum CallPipMorph {
     private static var isCollapsePending = false
 
     /// Ce que fait le lancement d'un partage : plein écran ⇒ se contracter vers
-    /// la capsule ; déjà réduit, capsule ou bulle ⇒ être la capsule (P18.10).
+    /// la capsule ; déjà réduit, capsule, bulle ou bannière ⇒ être la capsule (P18.10).
     static func shareStartStep(from mode: CallDisplayMode) -> CallShareStartStep {
         switch mode {
         case .fullScreen: return .contract
-        case .pip, .bubble: return .capsule
+        case .pip, .bubble, .banner: return .capsule
         }
     }
 
@@ -86,7 +86,13 @@ enum CallPipMorph {
     /// est présenté SANS animation système et `CallView` joue le déploiement
     /// depuis `origin`, là où l'appel réduit flotte. « Réduire les animations » :
     /// bascule directe, que la fenêtre d'appel adoucit par son fondu court.
+    ///
+    /// #23183 — un appel ENTRANT qui sonne encore revient dans sa bannière, là où l'on décroche.
     static func expand(_ manager: CallManager, from origin: CallWindowMotion, reduceMotion: Bool) {
+        guard CallInAppBannerRule.expansionTarget(callState: manager.callState) == .fullScreen else {
+            manager.displayMode = .banner
+            return
+        }
         guard !reduceMotion else {
             manager.displayMode = .fullScreen
             return

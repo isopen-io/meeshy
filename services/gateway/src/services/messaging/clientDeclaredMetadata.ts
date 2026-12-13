@@ -19,7 +19,7 @@
  * peut pas l'oublier et écrire un lieu en clair à côté d'un chiffré.
  */
 import { admitSharedPlace, type SharedPlace } from '../location/sharedPlace';
-import { parseMessageSticker } from '../stickers/messageSticker';
+import { writableMessageSticker } from '../stickers/messageSticker';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { parseAttachmentReplyTo, type AttachmentReplyTo } from './attachmentReplySnapshot';
 
@@ -44,7 +44,9 @@ export type ClientDeclaredRegime = {
 export function clientDeclaredMetadata(input: ClientDeclaredMetadataInput, regime: ClientDeclaredRegime): ClientDeclaredMetadata {
   const { place: location, withheld } = admitSharedPlace(input.location, regime);
   if (withheld) regime.onWithheld?.('location');
-  const sticker = parseMessageSticker(input.sticker);
+  // #23142 — une référence de pack, de bibliothèque ou de fournisseur n'entre que PROUVÉE
+  // (`stickerRefAdmission.ts`, marque d'identité) ; toute autre entrée suit la loi du client.
+  const sticker = writableMessageSticker(input.sticker);
   // #6164 — la pièce NOMMÉE d'une réponse. Le transport ne dépose ici que ce
   // qu'`admitAttachmentReply` a déjà ADMIS : l'appartenance au message cité se
   // vérifie en base, ce que ce site (pur) ne peut pas faire. Le parseur reste

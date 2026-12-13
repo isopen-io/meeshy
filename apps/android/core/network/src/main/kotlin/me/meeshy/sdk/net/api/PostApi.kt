@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.PostMentionInput
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.NearbyDensityCell
 import me.meeshy.sdk.model.PostShareResult
 import me.meeshy.sdk.model.PublicationModerationReceipt
@@ -169,6 +170,11 @@ data class CreateCommentRequest(
     val quotedPostMedia: QuotedPostMediaAnchor? = null,
     /** La transcription faite sur l'appareil d'un vocal joint, utile seulement avec [attachmentIds]. */
     val mobileTranscription: MobileTranscriptionPayload? = null,
+    /**
+     * La recette du sticker posté en commentaire (#22970, la forme `MessageSticker` d'un message) : la passerelle la valide
+     * (`parseMessageSticker`) et l'écrit dans `metadata.sticker` ; son image part dans [attachmentIds]. `null` = clé absente.
+     */
+    val sticker: MessageSticker? = null,
 )
 
 /** L'ancre figée d'un média cité, telle que la passerelle la valide (`quotedPostMedia: { postMediaId }`). */

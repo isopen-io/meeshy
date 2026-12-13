@@ -21,7 +21,7 @@ extension MeeshyComposerHost {
     /// la caméra s'arme derrière, la photothèque s'ouvre à mi-hauteur devant.
     func applyOpeningPlan() async {
         guard await cancellableSleep(for: .milliseconds(450)) else { return }
-        let plan = ComposerOpeningPlan.resolve(origin: intent.origin, compositionIsEmpty: compositionIsEmpty,
+        let plan = ComposerOpeningPlan.resolve(origin: intent.origin, armsCameraOnOpen: intent.armsCameraOnOpen, compositionIsEmpty: compositionIsEmpty,
                                                format: selectedFormat, sceneServesCapture: sceneServesCapture,
                                                preferences: .stored())
         if plan.armsCamera, sceneCameraStage == .off { armSceneCamera() }
