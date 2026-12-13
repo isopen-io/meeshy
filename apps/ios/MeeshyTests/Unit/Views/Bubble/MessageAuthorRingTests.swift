@@ -118,6 +118,7 @@ final class MessageAuthorRingTests: XCTestCase {
     /// dépasse jamais celui nommé ici avec sa raison — un registre EXACT : il ne fait que descendre, et une entrée qui ne compte plus rien rougit.
     private static let avatarsWithoutRing: [String: (count: Int, reason: String)] = [
         "Contacts/BlockedTab.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
+        "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": (1, "banni — la liste servie ne porte pas le contour, par contrat (#23697)"),
         "Main/Components/ComposerContactsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Main/Components/ComposerRecentsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Settings/Views/BlockedUsersView.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
