@@ -314,8 +314,13 @@ object CallPresenter {
             videoNotice = if (onMediaPhase && config.isVideo && media.isCameraOn) videoNotice else CallVideoNotice.None,
             showsConnectedLayout = CallConnectedLayoutLaw.showsConnectedLayout(state, mediaEstablished),
             durationSeconds = elapsedSeconds.coerceAtLeast(0),
+            groupName = groupNameOf(config),
         )
     }
+
+    /** #23709 — le groupe sous le nom de qui appelle : un groupe, un titre servi, et qui dit autre chose que ce nom. */
+    private fun groupNameOf(config: CallConfig): String? =
+        config.groupTitle?.trim()?.takeIf { config.isGroupConversation && it.isNotEmpty() && it != config.peerName.trim() }
 
     /**
      * The indicator is meaningful only while media is (or is being re-)negotiated;

@@ -47,13 +47,15 @@ data class WaitingCall(
         fun from(payload: CallInitiatedPayload): WaitingCall? {
             if (payload.callId.isBlank()) return null
             val initiator = payload.initiator
+            val isGroupConversation = GroupCallEvidence.declaredGroupConversation(payload.conversationType, payload.isGroup == true)
             return WaitingCall(
                 callId = payload.callId,
                 callerId = initiator?.userId.orEmpty(),
                 callerName = resolveName(initiator),
                 isVideo = payload.type == VIDEO_TYPE,
                 conversationId = payload.conversationId.orEmpty(),
-                isGroupConversation = GroupCallEvidence.declaredGroupConversation(payload.conversationType, payload.isGroup == true),
+                isGroupConversation = isGroupConversation,
+                groupTitle = payload.conversationTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() },
             )
         }
 
