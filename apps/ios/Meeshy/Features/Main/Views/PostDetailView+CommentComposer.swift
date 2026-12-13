@@ -35,7 +35,6 @@ extension PostDetailView {
             onLanguageChange: { composerLanguage = $0 },
             onFocusChange: { composerIsFocused = $0 },
             onSendMessage: { text, attachments, _ in submitComment(text: text, attachments: attachments) },
-            onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $composerText,
             replyBanner: replyBannerView,
             customAttachmentsPreview: AnyView(PostDetailCommentZone(
@@ -71,7 +70,8 @@ extension PostDetailView {
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
             mentionSource: ComposerMentionHost.postDetail.source { .writing(into: $composerText, controller: mentionController) }
-        ).modifier(ComposerBarHostDeclaration(host: .postDetail)))
+        ).modifier(ComposerBarHostDeclaration(host: .postDetail))
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { pendingPlace = $0 }))
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }
         #endif
@@ -91,12 +91,6 @@ extension PostDetailView {
         ) { result in
             if case .success(let urls) = result {
                 CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments)
-            }
-        }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                pendingPlace = place
-                showCommentLocationPicker = false
             }
         }
         // **Désigner depuis le plein écran doit AMENER au clavier** : sans ce relais, le

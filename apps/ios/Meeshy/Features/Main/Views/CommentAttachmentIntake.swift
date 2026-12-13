@@ -190,20 +190,21 @@ enum CommentAttachmentIntake {
         }
     }
 
-    /// Le résultat de la scène (« Éditer » sur un média récent) rejoint la
-    /// zone : une pièce neuve, sans asset.
+    /// Le résultat de la scène (« Éditer » sur un média récent), ou un média de la Galerie
+    /// d'un hôte non lié (la réponse à une story, #23056), rejoint la zone : une pièce neuve, sans asset.
     @discardableResult
-    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment]) -> [ComposerAttachment] {
+    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment],
+                       limit: Int = MAX_POST_MEDIA) -> [ComposerAttachment] {
         switch pick {
         case .image(let image):
             guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("comment_\(UUID().uuidString).jpg")
             guard (try? data.write(to: url)) != nil else { return [] }
-            return admit([ComposerAttachment.image(url: url)], into: &staged)
+            return admit([ComposerAttachment.image(url: url)], into: &staged, limit: limit)
         case .video(let url):
             var piece = placeholder(isVideo: true)
             piece.url = url
-            return admit([piece], into: &staged)
+            return admit([piece], into: &staged, limit: limit)
         }
     }
 

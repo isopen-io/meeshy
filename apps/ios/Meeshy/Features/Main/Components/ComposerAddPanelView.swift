@@ -405,11 +405,11 @@ struct ComposerAddPanelSheet: View {
                 filter: seed.mediaFilter(chosen: drawer.mediaFilter),
                 collection: drawer.galleryCollection,
                 jump: drawer.galleryJump,
-                onTopDate: recentMedia.gallery.topDateRelay(serves: true),
+                onTopDate: recentMedia.gallery.topDateRelay,
                 confirmsWithHostVerb: true,
                 commitRequest: commitRequest
             )
-            .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed, serves: true))
+            .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed))
         }
     }
 

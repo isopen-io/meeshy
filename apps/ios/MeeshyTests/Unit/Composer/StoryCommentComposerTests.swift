@@ -107,8 +107,8 @@ final class StoryComposerHoldTests: XCTestCase {
                        "Le contenu de la barre n'est qu'UNE des causes.")
         XCTAssertTrue(source.contains("onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open }"),
                       "La fermeture du panneau doit relâcher la story, quelle qu'en soit la cause.")
-        XCTAssertTrue(source.contains("pickerPresented: showCommentPhotoPicker || showCommentFilePicker || showCommentLocationPicker"),
-                      "Chaque sélecteur présenté doit tenir la story.")
+        XCTAssertTrue(source.contains("pickerPresented: showCommentPhotoPicker || showCommentFilePicker"),
+                      "Chaque sélecteur présenté doit tenir la story ; le lieu se choisit dans le panneau, qui la tient déjà (#23056).")
     }
 
     /// La barre dit l'ouverture ET la fermeture du panneau, quelle qu'en soit

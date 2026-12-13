@@ -62,7 +62,6 @@ struct StoryComposerBarView: View {
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
     @State private var showCommentFilePicker: Bool = false
-    @State private var showCommentLocationPicker: Bool = false
     @State private var pendingPlace: SharedPlace? = nil
     /// Ce que la barre dit de SON contenu (texte, enregistrement).
     @State private var barHasContent: Bool = false
@@ -108,7 +107,7 @@ struct StoryComposerBarView: View {
             barHasContent: barHasContent,
             zoneHasPieces: !commentAttachments.isEmpty || pendingPlace != nil,
             attachmentPanelOpen: attachmentPanelOpen,
-            pickerPresented: showCommentPhotoPicker || showCommentFilePicker || showCommentLocationPicker
+            pickerPresented: showCommentPhotoPicker || showCommentFilePicker
         )
     }
 
@@ -214,7 +213,6 @@ struct StoryComposerBarView: View {
             // La ZONE de la story fait foi, jamais la copie interne de la barre,
             // qui reste vide : la photo partait sans elle (#9743).
             onSendMessage: { text, _, _ in submitStoryComment(text: text) },
-            onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $commentText,
             replyBanner: hasReplyBanner ? AnyView(replyBannerContent) : nil,
             customAttachmentsPreview: (commentAttachments.isEmpty && pendingPlace == nil)
@@ -240,6 +238,8 @@ struct StoryComposerBarView: View {
             onFilePicker: { showCommentFilePicker = true },
             onShowAttachments: { attachmentPanelOpen = true },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
+            // La Galerie montre ses médias sur place ; la réponse n'en porte qu'un (#23056).
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments, limit: Self.mediaLimit) },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
@@ -268,13 +268,15 @@ struct StoryComposerBarView: View {
             onHasContentChange: { hasContent in
                 barHasContent = hasContent
             }
-        ).modifier(ComposerBarHostDeclaration(host: .storyViewer)))
+        ).modifier(ComposerBarHostDeclaration(host: .storyViewer))
+        // Le lieu se choisit dans l'onglet Position du panneau, sur place : le seul sélecteur de lieu (#23056).
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { pendingPlace = $0 }))
         .adaptiveOnChange(of: holdsStory) { _, holds in hasComposerContent = holds }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, recording in isRecordingVoice = recording }
     }
 
     /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
-    /// fichiers, lieu), retouche, caméra, sticker, et la pièce d'un envoi refusé.
+    /// fichiers), retouche, caméra, sticker, et la pièce d'un envoi refusé.
     private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
         bar
         .photosPicker(
@@ -290,12 +292,6 @@ struct StoryComposerBarView: View {
         ) { result in
             if case .success(let urls) = result {
                 CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments, limit: Self.mediaLimit)
-            }
-        }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                pendingPlace = place
-                showCommentLocationPicker = false
             }
         }
         .adaptiveOnChange(of: commentPhotoItems) { _, items in

@@ -103,11 +103,10 @@ struct CommentsSheetView: View {
     @State var commentLibrary = CommentLibraryLink()
     /// La détente de la feuille : elle grandit quand le composeur déborde (`CommentSheetFit`).
     @State var sheetDetent: PresentationDetent = .medium
-    /// La demande d'ouverture de la photothèque : les assets choisis dans la grille (`commentLibraryDoor`, #23055).
+    /// La demande d'ouverture de la photothèque : les assets choisis dans la grille (`CommentLibraryDoor`, #23055).
     @State var commentLibraryOpening: [String]? = nil
     @State var showCommentFilePicker: Bool = false
-    @State var showCommentLocationPicker: Bool = false
-    /// Lieu choisi via le picker, en attente d'envoi (Task 11/12).
+    /// Lieu choisi dans l'onglet Position du panneau, en attente d'envoi (#23056).
     /// `SharedPlace` porte le nom ; la fabrique `ComposerAttachment.location`
     /// ne le portait pas, n'était plus le véhicule, et a été retirée (248i).
     @State var commentPendingPlace: SharedPlace? = nil

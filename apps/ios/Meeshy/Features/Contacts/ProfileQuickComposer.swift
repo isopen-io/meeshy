@@ -89,6 +89,8 @@ struct ProfileQuickComposer: View {
             externalHasContent: !model.pieces.isEmpty,
             onPhotoLibrary: model.offersAttachments ? { picksPhotos = true } : nil,
             onFilePicker: model.offersAttachments ? { importsFiles = true } : nil,
+            // La Galerie montre ses médias sur place, comme sous la barre d'une conversation (#23056).
+            onRecentMediaSelected: model.offersAttachments ? { importRecent($0) } : nil,
             injectedEmoji: $emojiToInject,
             hideEphemeral: true,
             hideBlur: true,
@@ -98,6 +100,18 @@ struct ProfileQuickComposer: View {
             onRemoveExternalAttachment: { model.remove(id: $0) }
         ).modifier(ComposerBarHostDeclaration(host: .profileQuick))
         .accessibilityIdentifier("profile.compose.bar")
+    }
+
+    /// Un média de la Galerie du panneau : une photo par ses octets JPEG, une vidéo par son fichier (#23056).
+    private func importRecent(_ pick: RecentMediaPick) {
+        switch pick {
+        case .image(let image):
+            guard let data = image.jpegData(compressionQuality: 0.9),
+                  let piece = ProfileQuickPieceImport.piece(data: data, type: .jpeg) else { return }
+            model.add(piece)
+        case .video(let url):
+            if let piece = ProfileQuickPieceImport.piece(staged: url) { model.add(piece) }
+        }
     }
 
     /// Une vidéo entre par son FICHIER (`PickedMedia`, #9870), une photo par ses octets.
