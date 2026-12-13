@@ -3590,3 +3590,16 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `unban-closed-conversation-catch-up` (11, 7 rouges avant le lot, 1 rouge avant le correctif d'audit).
   175 suites / 1 763 témoins ciblés et `tsc` passerelle : verts.
 - Reste sur #23697 : Android (geste de levée + liste des bannis), iOS (lire `GET …/participants/banned`).
+
+## 2026-12-13 — réveil de 17 h 13 UTC : le modérateur iOS lit la liste des bannis servie (#23697, moitié iOS)
+
+- Reprise : toutes les PR de la routine fusionnées (#23756 la dernière). Lot pris : #23697, iOS
+  (`lot-libre.mjs` : LIBRE).
+- Lot (SDK + MeeshyUI) : `BannedParticipant` décode `GET …/participants/banned` ligne par ligne ;
+  `listBannedParticipants` au service ; le ViewModel des réglages charge les bannis (modérateur et plus) et lève
+  depuis eux (optimiste, clé = ligne de participant, remise en place sur refus) ; section « Bannis (n) » sous les
+  membres. L'entrée en attente `byIdParticipantsBanned` du catalogue Swift est retirée (elle a son appelant).
+- Témoins : `BannedParticipantDecodingTests` (5), `ConversationServiceTests` (+2), `ConversationBannedMembersTests` (8).
+  Gardes locales : house rules 42/42, cohésion, localisation, inscription des tests, accent, catalogue Swift : vertes.
+  Le compilateur Swift n'est que dans la CI.
+- Reste sur #23697 : Android (geste de levée + liste des bannis).
