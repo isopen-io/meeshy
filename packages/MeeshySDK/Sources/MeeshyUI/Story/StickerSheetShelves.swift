@@ -104,7 +104,15 @@ public struct StickerCatalogueShelf {
 
     /// L'élément d'une entrée : un Instant quand l'hôte sait l'écrire, un sticker du catalogue sinon.
     public func item(_ entry: StickerCatalogueEntry) -> StickerShelfItem {
-        guard instantCell != nil, let instant = instants[entry.templateId] else { return .catalogue(entry) }
+        guard instantCell != nil else { return .catalogue(entry) }
+        return Self.item(entry, instants: instants)
+    }
+
+    /// L'élément d'une entrée pour un hôte qui sait écrire les Instants : un Instant quand le relevé a lu ses
+    /// lignes, un sticker du catalogue sinon. Le panneau du composer range ainsi les mêmes éléments que la vue (#23669).
+    nonisolated public static func item(_ entry: StickerCatalogueEntry,
+                                        instants: [String: StickerCatalogueInstant]) -> StickerShelfItem {
+        guard let instant = instants[entry.templateId] else { return .catalogue(entry) }
         return .catalogueInstant(entry, instant)
     }
 

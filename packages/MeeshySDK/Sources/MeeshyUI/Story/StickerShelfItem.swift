@@ -76,6 +76,15 @@ nonisolated public enum StickerShelfItem: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// **Ce que la vue à plat range, Mee mis à part** (#23669) : les stickers vivants, les Instants de Mee, la
+    /// version EN DIRECT de ceux qui peuvent vivre, puis le catalogue, Instants compris. LA loi que la vue et le
+    /// panneau du composer partagent : les onglets que le panneau dessine sont ceux des Instants que la vue montre.
+    public static func assembled(vivants: [StickerVivant], meeInstants: [MeeInstant],
+                                 catalogue: [StickerShelfItem]) -> [StickerShelfItem] {
+        let instants = vivants.map(StickerShelfItem.vivant) + meeInstants.map(StickerShelfItem.meeInstant)
+        return instants + (instants + catalogue).compactMap(\.offeredLive) + catalogue
+    }
+
     /// Les seuls éléments qu'une puce montre, dans leur ordre.
     public static func shown(by chip: StickerFlatChip, in items: [StickerShelfItem]) -> [StickerShelfItem] {
         items.filter { $0.chip == chip }
