@@ -46,21 +46,21 @@ public struct UnbanWithheldNotice: Equatable, Sendable {
     static func localizedMessage(code: String) -> String? {
         switch code {
         case "CONVERSATION_CLOSED":
-            return String(localized: "conversation.settings.unban.withheld.conversationClosed", defaultValue: "Le bannissement est levé, mais cette conversation est close : la personne n'y revient pas.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.conversationClosed", defaultValue: "Cette conversation est close : la personne n'y revient pas.", bundle: .module)
         case "CONVERSATION_STATE_UNVERIFIABLE":
-            return String(localized: "conversation.settings.unban.withheld.conversationUnverifiable", defaultValue: "Le bannissement est levé, mais la conversation n'a pas pu être vérifiée : la personne n'y revient pas. Réessayez.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.conversationUnverifiable", defaultValue: "Conversation non vérifiée : la personne n'y revient pas. Réessayez.", bundle: .module)
         case "COMMUNITY_INVITE_FORBIDDEN":
-            return String(localized: "conversation.settings.unban.withheld.communityInviteForbidden", defaultValue: "Le bannissement est levé, mais seuls les admins et modérateurs de cette communauté privée peuvent y faire revenir quelqu'un.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.communityInviteForbidden", defaultValue: "Seuls les admins de cette communauté privée peuvent y faire revenir quelqu'un.", bundle: .module)
         case "COMMUNITY_PARTICIPANT_NOT_ADDABLE":
-            return String(localized: "conversation.settings.unban.withheld.communityNotAddable", defaultValue: "Le bannissement est levé, mais cette personne ne peut plus rejoindre la communauté de cette conversation.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.communityNotAddable", defaultValue: "Cette personne ne peut plus rejoindre la communauté de cette conversation.", bundle: .module)
         case "COMMUNITY_ADDITION_BUDGET_EXCEEDED":
-            return String(localized: "conversation.settings.unban.withheld.communityBudget", defaultValue: "Le bannissement est levé, mais trop d'ajouts ont été faits récemment dans la communauté : la personne n'y revient pas encore.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.communityBudget", defaultValue: "Trop d'ajouts récents dans la communauté : la personne n'y revient pas encore.", bundle: .module)
         case "COMMUNITY_ADMISSION_FAILED":
-            return String(localized: "conversation.settings.unban.withheld.communityAdmissionFailed", defaultValue: "Le bannissement est levé, mais l'entrée dans la communauté a échoué : la personne n'y revient pas. Réessayez.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.communityAdmissionFailed", defaultValue: "L'entrée dans la communauté a échoué : la personne n'y revient pas. Réessayez.", bundle: .module)
         case "COMMUNITY_MEMBERSHIP_WITHDRAWN":
-            return String(localized: "conversation.settings.unban.withheld.communityWithdrawn", defaultValue: "Le bannissement est levé, mais la personne a été retirée de la communauté entre-temps.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.communityWithdrawn", defaultValue: "La personne a été retirée de la communauté entre-temps.", bundle: .module)
         case "COMMUNITY_MEMBERSHIP_UNVERIFIABLE":
-            return String(localized: "conversation.settings.unban.withheld.communityUnverifiable", defaultValue: "Le bannissement est levé, mais l'appartenance à la communauté n'a pas pu être vérifiée : la personne n'y revient pas. Réessayez.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.communityUnverifiable", defaultValue: "Appartenance à la communauté non vérifiée : la personne n'y revient pas.", bundle: .module)
         default:
             return pairMessage(code: code)
         }
@@ -69,9 +69,9 @@ public struct UnbanWithheldNotice: Equatable, Sendable {
     private static func pairMessage(code: String) -> String? {
         switch code {
         case "E2EE_DIRECT_STAYS_A_PAIR", "EXTERNAL_CONVERSATION_SINGLE_MEMBER":
-            return String(localized: "conversation.settings.unban.withheld.pairFull", defaultValue: "Le bannissement est levé, mais cette conversation reste à deux : la personne n'y revient pas.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.pairFull", defaultValue: "Cette conversation reste à deux : la personne n'y revient pas.", bundle: .module)
         case "E2EE_DIRECT_ALREADY_END_TO_END", "DIRECT_READABLE_RETURN_SUPERSEDED":
-            return String(localized: "conversation.settings.unban.withheld.pairSuperseded", defaultValue: "Le bannissement est levé, mais vous avez une conversation plus récente avec cette personne : c'est elle qu'il faut ouvrir.", bundle: .module)
+            return String(localized: "conversation.settings.unban.withheld.pairSuperseded", defaultValue: "Vous avez une conversation plus récente avec cette personne : ouvrez-la.", bundle: .module)
         default:
             return nil
         }

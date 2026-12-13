@@ -99718,43 +99718,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن فشل الانضمام إلى المجتمع: لن يعود الشخص. أعد المحاولة."
+            "value": "فشل الانضمام إلى المجتمع: لن يعود الشخص. أعد المحاولة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber der Beitritt zur Community ist fehlgeschlagen: Die Person kehrt nicht zurück. Versuche es erneut."
+            "value": "Beitritt fehlgeschlagen: Die Person ist nicht zurück. Erneut versuchen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but joining the community failed: the person does not come back. Try again."
+            "value": "Joining the community failed: the person is not back. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero la entrada en la comunidad ha fallado: la persona no vuelve. Inténtalo de nuevo."
+            "value": "La entrada en la comunidad falló: la persona no vuelve. Reinténtalo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais l'entrée dans la communauté a échoué : la personne n'y revient pas. Réessayez."
+            "value": "L'entrée dans la communauté a échoué : la personne n'y revient pas. Réessayez."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma l'ingresso nella community non è riuscito: la persona non rientra. Riprova."
+            "value": "Ingresso nella community non riuscito: la persona non rientra. Riprova."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas a entrada na comunidade falhou: a pessoa não volta. Tente novamente."
+            "value": "A entrada na comunidade falhou: a pessoa não volta. Tente novamente."
           }
         }
       }
@@ -99765,43 +99765,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن أُضيف عدد كبير من الأشخاص إلى المجتمع مؤخرًا: لن يعود الشخص بعد."
+            "value": "إضافات حديثة كثيرة إلى المجتمع: لن يعود الشخص بعد."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber zuletzt wurden zu viele Personen zur Community hinzugefügt: Die Person kehrt noch nicht zurück."
+            "value": "Zu viele neue Mitglieder zuletzt: Die Person kehrt noch nicht zurück."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but too many people were added to the community recently: the person does not come back yet."
+            "value": "Too many recent additions to the community: the person is not back yet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero se han añadido demasiadas personas a la comunidad recientemente: la persona aún no vuelve."
+            "value": "Demasiadas incorporaciones recientes: la persona aún no vuelve."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais trop d'ajouts ont été faits récemment dans la communauté : la personne n'y revient pas encore."
+            "value": "Trop d'ajouts récents dans la communauté : la personne n'y revient pas encore."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma di recente sono state aggiunte troppe persone alla community: la persona non rientra ancora."
+            "value": "Troppe aggiunte recenti nella community: la persona non rientra ancora."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas muitas pessoas foram adicionadas à comunidade recentemente: a pessoa ainda não volta."
+            "value": "Muitas adições recentes na comunidade: a pessoa ainda não volta."
           }
         }
       }
@@ -99812,43 +99812,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن مشرفي هذا المجتمع الخاص ومديريه وحدهم يمكنهم إعادة أحد إليه."
+            "value": "وحدهم مشرفو هذا المجتمع الخاص يمكنهم إعادة أحد إليه."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber nur Admins und Moderatoren dieser privaten Community können jemanden zurückholen."
+            "value": "Nur Admins dieser privaten Community können jemanden zurückholen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but only admins and moderators of this private community can bring someone back into it."
+            "value": "Only admins of this private community can bring someone back into it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero solo los administradores y moderadores de esta comunidad privada pueden hacer volver a alguien."
+            "value": "Solo los admins de esta comunidad privada pueden hacer volver a alguien."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais seuls les admins et modérateurs de cette communauté privée peuvent y faire revenir quelqu'un."
+            "value": "Seuls les admins de cette communauté privée peuvent y faire revenir quelqu'un."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma solo gli admin e i moderatori di questa community privata possono farvi rientrare qualcuno."
+            "value": "Solo gli admin di questa community privata possono far rientrare qualcuno."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas só admins e moderadores desta comunidade privada podem trazer alguém de volta."
+            "value": "Só admins desta comunidade privada podem trazer alguém de volta."
           }
         }
       }
@@ -99859,43 +99859,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن هذا الشخص لم يعد بإمكانه الانضمام إلى مجتمع هذه المحادثة."
+            "value": "لم يعد بإمكان هذا الشخص الانضمام إلى مجتمع هذه المحادثة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber diese Person kann der Community dieser Unterhaltung nicht mehr beitreten."
+            "value": "Diese Person kann der Community dieser Unterhaltung nicht mehr beitreten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but this person can no longer join the community this conversation belongs to."
+            "value": "This person can no longer join this conversation's community."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero esta persona ya no puede unirse a la comunidad de esta conversación."
+            "value": "Esta persona ya no puede unirse a la comunidad de esta conversación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais cette personne ne peut plus rejoindre la communauté de cette conversation."
+            "value": "Cette personne ne peut plus rejoindre la communauté de cette conversation."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma questa persona non può più unirsi alla community di questa conversazione."
+            "value": "Questa persona non può più unirsi alla community di questa conversazione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas esta pessoa não pode mais entrar na comunidade desta conversa."
+            "value": "Esta pessoa não pode mais entrar na comunidade desta conversa."
           }
         }
       }
@@ -99906,43 +99906,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن تعذّر التحقق من العضوية في المجتمع: لن يعود الشخص. أعد المحاولة."
+            "value": "تعذّر التحقق من العضوية في المجتمع: لن يعود الشخص."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber die Community-Mitgliedschaft konnte nicht geprüft werden: Die Person kehrt nicht zurück. Versuche es erneut."
+            "value": "Community-Mitgliedschaft nicht geprüft: Die Person kehrt nicht zurück."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but community membership could not be checked: the person does not come back. Try again."
+            "value": "Community membership could not be checked: the person is not back."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero no se pudo comprobar la pertenencia a la comunidad: la persona no vuelve. Inténtalo de nuevo."
+            "value": "No se pudo comprobar la pertenencia a la comunidad: la persona no vuelve."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais l'appartenance à la communauté n'a pas pu être vérifiée : la personne n'y revient pas. Réessayez."
+            "value": "Appartenance à la communauté non vérifiée : la personne n'y revient pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma non è stato possibile verificare l'appartenenza alla community: la persona non rientra. Riprova."
+            "value": "Appartenenza alla community non verificata: la persona non rientra."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas não foi possível verificar a participação na comunidade: a pessoa não volta. Tente novamente."
+            "value": "Participação na comunidade não verificada: a pessoa não volta."
           }
         }
       }
@@ -99953,43 +99953,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن الشخص أُزيل من المجتمع في الأثناء."
+            "value": "أُزيل الشخص من المجتمع في الأثناء."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber die Person wurde inzwischen aus der Community entfernt."
+            "value": "Die Person wurde inzwischen aus der Community entfernt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but the person was removed from the community in the meantime."
+            "value": "The person was removed from the community in the meantime."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero mientras tanto la persona fue retirada de la comunidad."
+            "value": "Mientras tanto, la persona fue retirada de la comunidad."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais la personne a été retirée de la communauté entre-temps."
+            "value": "La personne a été retirée de la communauté entre-temps."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma nel frattempo la persona è stata rimossa dalla community."
+            "value": "Nel frattempo la persona è stata rimossa dalla community."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas a pessoa foi retirada da comunidade nesse meio-tempo."
+            "value": "A pessoa foi retirada da comunidade nesse meio-tempo."
           }
         }
       }
@@ -100000,43 +100000,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن هذه المحادثة مغلقة: لن يعود الشخص إليها."
+            "value": "هذه المحادثة مغلقة: لن يعود الشخص إليها."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber diese Unterhaltung ist geschlossen: Die Person kehrt nicht zurück."
+            "value": "Diese Unterhaltung ist geschlossen: Die Person kehrt nicht zurück."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but this conversation is closed: the person does not come back."
+            "value": "This conversation is closed: the person does not come back."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero esta conversación está cerrada: la persona no vuelve."
+            "value": "Esta conversación está cerrada: la persona no vuelve."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais cette conversation est close : la personne n'y revient pas."
+            "value": "Cette conversation est close : la personne n'y revient pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma questa conversazione è chiusa: la persona non rientra."
+            "value": "Questa conversazione è chiusa: la persona non rientra."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas esta conversa está encerrada: a pessoa não volta."
+            "value": "Esta conversa está encerrada: a pessoa não volta."
           }
         }
       }
@@ -100047,43 +100047,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن تعذّر التحقق من المحادثة: لن يعود الشخص إليها. أعد المحاولة."
+            "value": "تعذّر التحقق من المحادثة: لن يعود الشخص. أعد المحاولة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber die Unterhaltung konnte nicht geprüft werden: Die Person kehrt nicht zurück. Versuche es erneut."
+            "value": "Unterhaltung nicht geprüft: Die Person kehrt nicht zurück. Erneut versuchen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but the conversation could not be checked: the person does not come back. Try again."
+            "value": "The conversation could not be checked: the person is not back. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero no se pudo comprobar la conversación: la persona no vuelve. Inténtalo de nuevo."
+            "value": "No se pudo comprobar la conversación: la persona no vuelve. Reinténtalo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais la conversation n'a pas pu être vérifiée : la personne n'y revient pas. Réessayez."
+            "value": "Conversation non vérifiée : la personne n'y revient pas. Réessayez."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma non è stato possibile verificare la conversazione: la persona non rientra. Riprova."
+            "value": "Conversazione non verificata: la persona non rientra. Riprova."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas não foi possível verificar a conversa: a pessoa não volta. Tente novamente."
+            "value": "Conversa não verificada: a pessoa não volta. Tente novamente."
           }
         }
       }
@@ -100141,43 +100141,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن هذه المحادثة تبقى بين شخصين: لن يعود الشخص إليها."
+            "value": "هذه المحادثة تبقى بين شخصين: لن يعود الشخص إليها."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber diese Unterhaltung bleibt zu zweit: Die Person kehrt nicht zurück."
+            "value": "Diese Unterhaltung bleibt zu zweit: Die Person kehrt nicht zurück."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but this conversation stays between two people: the person does not come back."
+            "value": "This conversation stays between two people: the person does not come back."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero esta conversación sigue siendo entre dos: la persona no vuelve."
+            "value": "Esta conversación sigue siendo entre dos: la persona no vuelve."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais cette conversation reste à deux : la personne n'y revient pas."
+            "value": "Cette conversation reste à deux : la personne n'y revient pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma questa conversazione resta a due: la persona non rientra."
+            "value": "Questa conversazione resta a due: la persona non rientra."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas esta conversa continua só entre duas pessoas: a pessoa não volta."
+            "value": "Esta conversa continua só entre duas pessoas: a pessoa não volta."
           }
         }
       }
@@ -100188,43 +100188,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم رفع الحظر، لكن لديك محادثة أحدث مع هذا الشخص: افتحها بدلًا من هذه."
+            "value": "لديك محادثة أحدث مع هذا الشخص: افتحها."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sperre ist aufgehoben, aber du hast eine neuere Unterhaltung mit dieser Person: Öffne diese."
+            "value": "Du hast eine neuere Unterhaltung mit dieser Person: Öffne diese."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The ban is lifted, but you have a newer conversation with this person: open that one instead."
+            "value": "You have a newer conversation with this person: open that one instead."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El veto se ha retirado, pero tienes una conversación más reciente con esta persona: abre esa."
+            "value": "Tienes una conversación más reciente con esta persona: ábrela."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le bannissement est levé, mais vous avez une conversation plus récente avec cette personne : c'est elle qu'il faut ouvrir."
+            "value": "Vous avez une conversation plus récente avec cette personne : ouvrez-la."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'espulsione è revocata, ma hai una conversazione più recente con questa persona: apri quella."
+            "value": "Hai una conversazione più recente con questa persona: aprila."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O banimento foi removido, mas você tem uma conversa mais recente com esta pessoa: abra essa."
+            "value": "Você tem uma conversa mais recente com esta pessoa: abra essa."
           }
         }
       }
