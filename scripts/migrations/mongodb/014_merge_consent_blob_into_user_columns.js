@@ -74,7 +74,10 @@
  * mesure, produite par l'opérateur qui le lance, qui fait foi.
  */
 
-const db = db.getSiblingDB('meeshy');
+// `const db = …` OMBRERAIT le global sur toute la portée du script, et son
+// propre initialiseur ne pourrait pas le lire : `ReferenceError` avant la
+// première écriture, donc une migration qui ne tourne jamais (#23683).
+const meeshy = db.getSiblingDB('meeshy');
 
 const APPLIQUER_ECRITURE = typeof APPLIQUER !== 'undefined' && APPLIQUER === true;
 const SAUVEGARDE = 'ApplicationConsentBlob_backup_014';
@@ -153,7 +156,7 @@ print(APPLIQUER_ECRITURE ? 'Mode : ÉCRITURE (APPLIQUER=true)\n' : 'Mode : SIMUL
 // blob d'un compte qui n'existe pas ne protège personne et sort du récit
 // « max(colonne, blob) » que documente ce fichier).
 
-const prefsAvecUneCle = db.user_preferences.find({
+const prefsAvecUneCle = meeshy.user_preferences.find({
   $or: CLES_BLOB.map((cle) => ({ [`application.${cle}`]: { $exists: true, $ne: null } })),
 });
 
@@ -166,7 +169,7 @@ const exemples = [];
 prefsAvecUneCle.forEach((pref) => {
   const application = pref.application || {};
   const userId = pref.userId;
-  const user = db.User.findOne(
+  const user = meeshy.User.findOne(
     { _id: userId },
     { dataProcessingConsentAt: 1, voiceDataConsentAt: 1, voiceProfileConsentAt: 1, voiceCloningEnabledAt: 1 }
   );
@@ -241,7 +244,7 @@ candidats.forEach((candidat) => {
 
   if (Object.keys(maj).length === 0) return;
 
-  const resultat = db.User.updateOne({ _id: candidat.userId }, { $max: maj });
+  const resultat = meeshy.User.updateOne({ _id: candidat.userId }, { $max: maj });
   if (resultat.matchedCount > 0) fusions += 1;
 });
 
@@ -269,15 +272,15 @@ candidats.forEach((candidat) => {
   // Sauvegarde AVANT purge — idempotente via upsert sur `userId` : un rejeu
   // ne duplique pas la ligne de sauvegarde, il la laisse telle quelle (elle
   // porte l'état d'AVANT la toute première purge).
-  const dejaSauvegarde = db[SAUVEGARDE].findOne({ userId: candidat.userId });
+  const dejaSauvegarde = meeshy[SAUVEGARDE].findOne({ userId: candidat.userId });
   if (!dejaSauvegarde) {
     const original = {};
     CLES_BLOB.forEach((cle) => { if (application[cle] !== undefined) original[cle] = application[cle]; });
-    db[SAUVEGARDE].insertOne({ userId: candidat.userId, application: original, backedUpAt: new Date() });
+    meeshy[SAUVEGARDE].insertOne({ userId: candidat.userId, application: original, backedUpAt: new Date() });
     sauvegardes += 1;
   }
 
-  db.user_preferences.updateOne({ _id: candidat.prefId }, { $unset: aPurger });
+  meeshy.user_preferences.updateOne({ _id: candidat.prefId }, { $unset: aPurger });
   purges += 1;
 });
 
@@ -286,7 +289,7 @@ print(`Purge appliquée sur ${purges} document(s) UserPreferences.`);
 
 // ─── 4) CONTRÔLE DE SORTIE ──────────────────────────────────────────────────
 
-const restant = db.user_preferences.countDocuments({
+const restant = meeshy.user_preferences.countDocuments({
   $or: CLES_BLOB.map((cle) => ({ [`application.${cle}`]: { $exists: true } })),
 });
 print(`\nDocuments UserPreferences portant encore l'une des cinq clés : ${restant} ${restant === 0 ? '(OK)' : '(à réexaminer)'}`);

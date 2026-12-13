@@ -22,20 +22,23 @@
  *   Prod    : ssh root@meeshy.me "docker exec -i meeshy-database mongosh" < scripts/migrations/mongodb/020_backfill_callsession_isVideo.js
  */
 
-const db = db.getSiblingDB("meeshy");
+// `const db = …` OMBRERAIT le global sur toute la portée du script, et son
+// propre initialiseur ne pourrait pas le lire : `ReferenceError` avant la
+// première écriture, donc une migration qui ne tourne jamais (#23683).
+const meeshy = db.getSiblingDB("meeshy");
 
 print("=== Migration 020 : backfill CallSession.isVideo ===\n");
 
 const missing = { isVideo: { $exists: false } };
-print(`Appels sans le champ : ${db.CallSession.countDocuments(missing)}`);
+print(`Appels sans le champ : ${meeshy.CallSession.countDocuments(missing)}`);
 
-const video = db.CallSession.updateMany({ ...missing, "metadata.type": "video" }, { $set: { isVideo: true } });
+const video = meeshy.CallSession.updateMany({ ...missing, "metadata.type": "video" }, { $set: { isVideo: true } });
 print(`isVideo=true posé sur ${video.modifiedCount} appels vidéo`);
 
-const audio = db.CallSession.updateMany(missing, { $set: { isVideo: false } });
+const audio = meeshy.CallSession.updateMany(missing, { $set: { isVideo: false } });
 print(`isVideo=false posé sur ${audio.modifiedCount} autres appels`);
 
-const stillMissing = db.CallSession.countDocuments(missing);
+const stillMissing = meeshy.CallSession.countDocuments(missing);
 print(`\nRestant sans le champ : ${stillMissing} ${stillMissing === 0 ? "(OK)" : "(ÉCHEC)"}`);
 
 print("\n=== Migration 020 terminée ===");
