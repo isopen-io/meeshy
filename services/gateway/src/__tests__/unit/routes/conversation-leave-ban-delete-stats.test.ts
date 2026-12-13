@@ -721,6 +721,7 @@ describe('registerBanRoutes', () => {
       expect(mockedSendSuccess).toHaveBeenCalledWith(reply, {
         participantId: TARGET_PARTICIPANT_ID,
         userId: TARGET_USER_ID,
+        membershipRestored: true,
       });
     });
 

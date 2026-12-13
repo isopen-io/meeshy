@@ -146,7 +146,7 @@ async function debannir(monde: Monde & { readonly communityId?: string | null; r
     ...communauteDouble(monde),
     participant: {
       findFirst: jest.fn<any>()
-        .mockResolvedValueOnce({ id: 'p-acteur', role: 'moderator', conversation: { communityId: monde.communityId === undefined ? COMMUNAUTE : monde.communityId } })
+        .mockResolvedValueOnce({ id: 'p-acteur', role: 'moderator', conversation: { isActive: true, communityId: monde.communityId === undefined ? COMMUNAUTE : monde.communityId } })
         .mockResolvedValueOnce(monde.cible ?? CIBLE_BANNIE),
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
@@ -423,7 +423,7 @@ describe('#20740 — débannir paie le budget des ajouts quand il fait rentrer d
       ...communauteDouble({ lignes: [membre(ACTEUR, 'moderator'), ancien(CIBLE)] }),
       participant: {
         findFirst: jest.fn<any>()
-          .mockResolvedValueOnce({ id: 'p-acteur', role: 'moderator', conversation: { communityId: COMMUNAUTE } })
+          .mockResolvedValueOnce({ id: 'p-acteur', role: 'moderator', conversation: { isActive: true, communityId: COMMUNAUTE } })
           .mockResolvedValueOnce(CIBLE_BANNIE),
         update: jest.fn<any>().mockRejectedValue(new Error('base indisponible')),
         findMany: jest.fn<any>().mockResolvedValue([]),
