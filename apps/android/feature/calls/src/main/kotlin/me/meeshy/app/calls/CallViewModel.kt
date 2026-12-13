@@ -875,6 +875,7 @@ class CallViewModel @Inject constructor(
                 conversationId = pending.conversationId,
                 callId = pending.callId,
                 isGroupConversation = pending.isGroupConversation,
+                groupTitle = pending.groupTitle,
             ),
         )
     }
