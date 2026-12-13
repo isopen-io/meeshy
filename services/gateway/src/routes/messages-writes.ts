@@ -10,6 +10,7 @@ import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_O
 import { emitMentionCreated } from '../socketio/emitMentionCreated';
 import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
+import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
 import {
   admitMessageEdit,
@@ -474,8 +475,22 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         onError: (err) => logger.error('Erreur lors de la diffusion Socket.IO', err as Error),
       });
 
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23781).
+      //
+      // Même champ, même site unique et même destinataire que sur l'accusé
+      // socket : l'AUTEUR seul. La diffusion `message:edited` posée juste
+      // au-dessus ne le porte pas — un lecteur tiers n'a rien à faire d'une
+      // mention non résolue, et la diffuser la lui apprendrait.
+      //
+      // Cette route ne déclare AUCUN `response:`, donc le champ traverse par
+      // une absence de déclaration. C'est ce qui rend nécessaire un témoin de
+      // PORTE en plus du témoin de valeur : le jour où quelqu'un donne un
+      // schéma à cette route, fast-json-stringify supprimera ce marqueur sans
+      // qu'un seul témoin de valeur tombe (§ « Un schéma de réponse sans
+      // `properties` EFFACE »).
       return sendSuccess(reply, {
         ...transformedMessage,
+        ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
 
