@@ -139,7 +139,7 @@ describe('la conversion d’un film hérité en actif publié', () => {
   });
 });
 
-describe('un Instant du catalogue perd, à la conversion, le texte d’exemple que ses zones écrivent (#22816)', () => {
+describe('les noms de groupe du tournage d’un Instant du catalogue sortent à la conversion (#22816, #23796)', () => {
   const named = (nm: string, points: readonly (readonly [number, number])[]): Rec => ({ ty: 'gr', nm, it: [path(points), { ty: 'fl', c: fixed([0, 0, 1, 1]), o: fixed(100), r: 1 }, still] });
   const pieces = (packed: Uint8Array): readonly unknown[] => {
     const animation = openPackedFilm(packed)?.animation as { readonly layers: readonly { readonly shapes: readonly Rec[] }[] };
@@ -158,19 +158,23 @@ describe('un Instant du catalogue perd, à la conversion, le texte d’exemple q
     return { ...base, layers: [{ ...layer, shapes: [text, gauge, nested, art] }, cut] };
   };
 
-  test('les groupes nommés dans la liste sont retirés de chaque calque, à toute profondeur ; les autres restent', () => {
+  const groupNames = (packed: Uint8Array): readonly string[] => {
+    const animation = openPackedFilm(packed)?.animation as { readonly layers: readonly { readonly shapes: readonly Rec[] }[] };
+    const walk = (items: readonly Rec[]): readonly string[] =>
+      items.flatMap((item) => (item['ty'] === 'gr' ? [...('nm' in item ? [String(item['nm'])] : []), ...walk(item['it'] as readonly Rec[])] : []));
+    return animation.layers.flatMap((layer) => walk(layer.shapes));
+  };
+
+  test('les groupes nommés par le tournage (`t:<i>`, `f:<i>`) perdent leur nom, à toute profondeur, et tout le dessin reste', () => {
     const source = packDotLottie({ id: 'instants.essai', animation: instant() });
-    const kept = pieces(written(convertLegacyFilm(legacy({ erase: ['t:0', 't:1'] }), source)).packed);
-    const all = pieces(written(convertLegacyFilm(legacy(), source)).packed);
-    expect(all).toHaveLength(5);
-    expect(kept).toHaveLength(2);
-    expect(kept).toEqual([all[1], all[3]]);
+    const packed = written(convertLegacyFilm(legacy(), source)).packed;
+    expect(pieces(packed)).toHaveLength(5);
+    expect(groupNames(packed)).toEqual([]);
   });
 
-  test('une pièce à retirer que le film ne porte pas est un problème : le film d’origine précède le marquage', () => {
+  test('le film converti passe le juge de publication, qui n’admet aucun nom de groupe', () => {
     const source = packDotLottie({ id: 'instants.essai', animation: instant() });
-    const conversion = convertLegacyFilm(legacy({ erase: ['t:0', 't:2'] }), source);
-    expect(conversion.ok ? [] : conversion.problems).toEqual([{ reason: 'erase', path: 't:2', found: 'absent' }]);
+    expect(convertLegacyFilm(legacy(), source).ok).toBe(true);
   });
 });
 

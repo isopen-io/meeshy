@@ -1,8 +1,83 @@
 {
+  "meeshy-animes@1": {
+    "src": "cc370d54247d1f3d.json",
+    "bytes": 76030,
+    "sha256": "cc370d54247d1f3d1fb49877857ca82895a3839a4bf0aa542c50b41594715385"
+  },
   "meeshy-fait-main@1": {
     "src": "4d19f261c8a73258.json",
     "bytes": 757864,
     "sha256": "4d19f261c8a732581f5cb4ef761386aacba7cafb80e0b8fe328372070b4bb12b"
+  },
+  "meeshy-fait-main@2": {
+    "src": "367d7c61c83aa2a2.json",
+    "bytes": 757862,
+    "sha256": "367d7c61c83aa2a2faed2d9dde8da6d0645079d21dfd732437a5b32fc746c61e"
+  },
+  "meeshy-instants-ecrans@1": {
+    "src": "85e87124afb6ab12.json",
+    "bytes": 29983,
+    "sha256": "85e87124afb6ab129c86579bcfac4954fe66160c970ae9c1de16bfa77e16b3ef"
+  },
+  "meeshy-instants-fetes@1": {
+    "src": "4ab6cd0e482fe54e.json",
+    "bytes": 32248,
+    "sha256": "4ab6cd0e482fe54e8a740ea6b0310d1b2bc53cfa52aa1d65eb06fcbc8d2cb53a"
+  },
+  "meeshy-instants-heure@1": {
+    "src": "4ddfcc85f9accb9c.json",
+    "bytes": 32657,
+    "sha256": "4ddfcc85f9accb9c7270ea6af7f33cfc0d4121d24a5870ed5746a9e4ef079fc5"
+  },
+  "meeshy-instants-jeux@1": {
+    "src": "693feb78b07a2a40.json",
+    "bytes": 29166,
+    "sha256": "693feb78b07a2a40a3f889fabce12f02a2cb6296a45e5a558abe61a16a57b423"
+  },
+  "meeshy-instants-jours@1": {
+    "src": "45ea52174b949424.json",
+    "bytes": 30007,
+    "sha256": "45ea52174b9494242d3b54b72fcda093b42e34aec6df36b97e379fa376214d96"
+  },
+  "meeshy-instants-lien@1": {
+    "src": "db38a05b2c08c286.json",
+    "bytes": 29823,
+    "sha256": "db38a05b2c08c2864a0d950281a1d42d3dce2c7b3d565510e2fcb02560a41375"
+  },
+  "meeshy-instants-meteo@1": {
+    "src": "39e9f1c8494c93af.json",
+    "bytes": 35981,
+    "sha256": "39e9f1c8494c93afdffd894bb3a43b99e8a0c7d770e316259b8a855273988392"
+  },
+  "meeshy-instants-mobile@1": {
+    "src": "a231593165888123.json",
+    "bytes": 34349,
+    "sha256": "a231593165888123e44735275dc96b771131c9a4a89f8aa8e8fac735572f122a"
+  },
+  "meeshy-instants-pratique@1": {
+    "src": "af395be22876c04e.json",
+    "bytes": 29523,
+    "sha256": "af395be22876c04e235c2d7aaa44cd83fbd0cb0ab02fbe8bf0d31519f805da00"
+  },
+  "meeshy-instants-route@1": {
+    "src": "c451f41a41214c03.json",
+    "bytes": 33403,
+    "sha256": "c451f41a41214c0327d528d29968907dcb6e477c4b17614e4ac42102aac96866"
+  },
+  "meeshy-instants-routines@1": {
+    "src": "c553d6706b8cd846.json",
+    "bytes": 31665,
+    "sha256": "c553d6706b8cd846ffe1fed06739219a391d0d094bd14661fce96ebee540ae48"
+  },
+  "meeshy-instants-sport@1": {
+    "src": "ef47df05b34dc660.json",
+    "bytes": 30146,
+    "sha256": "ef47df05b34dc660418d00b2571a5c92902ae08e6bc67bca8ca660008ed672de"
+  },
+  "meeshy-instants-voyage@1": {
+    "src": "9447d952388448f6.json",
+    "bytes": 31637,
+    "sha256": "9447d952388448f6688bfe3a409f4e99d3ab2c23e7b42009db761efaf3d4478a"
   },
   "meeshy-instants@1": {
     "src": "d6cd284abea01b84.json",
@@ -13,5 +88,10 @@
     "src": "57516736fcd8f2e1.json",
     "bytes": 395642,
     "sha256": "57516736fcd8f2e1e1261b7f4d209eeecb5e0becd45cda93b615e804346c5a30"
+  },
+  "meeshy-v1@1": {
+    "src": "7982d197e231e3f2.json",
+    "bytes": 322013,
+    "sha256": "7982d197e231e3f2edb1a02e0bc977de564671ecb195a920e134104f34ec0f0a"
   }
 }
