@@ -100,13 +100,16 @@ export async function withheldByConversationClosedAfterWrite(
   prisma: Pick<PrismaClient, 'conversation' | 'participant'>,
   returned: ReturnedMembership,
 ): Promise<MembershipWithheld | null> {
-  const verdict = await prisma.conversation
-    .findUnique({ where: { id: returned.conversationId }, select: { isActive: true, deletedAt: true } })
+  type Reread = { readonly verdict: MembershipWithheldCode | null; readonly closure?: ClosureSeen };
+  const { verdict, closure } = await prisma.conversation
+    .findUnique({ where: { id: returned.conversationId }, select: { isActive: true, deletedAt: true, closedAt: true } })
     .then(
-      (conversation) => (conversationIsClosed(conversation) ? MEMBERSHIP_WITHHELD_CODES.CONVERSATION_CLOSED : null),
-      (error: unknown) => {
+      (conversation): Reread => (conversationIsClosed(conversation)
+        ? { verdict: MEMBERSHIP_WITHHELD_CODES.CONVERSATION_CLOSED, closure: closureSeen(conversation) }
+        : { verdict: null }),
+      (error: unknown): Reread => {
         logger.warn('unban: conversation unreadable after write, membership withheld', { conversationId: returned.conversationId, error });
-        return MEMBERSHIP_WITHHELD_CODES.CONVERSATION_STATE_UNVERIFIABLE;
+        return { verdict: MEMBERSHIP_WITHHELD_CODES.CONVERSATION_STATE_UNVERIFIABLE };
       },
     );
   if (!verdict) return null;
@@ -117,13 +120,26 @@ export async function withheldByConversationClosedAfterWrite(
     });
   } catch (error) {
     logger.error('unban: returned membership in a closed conversation could not be withdrawn, kept for the next sweep', { conversationId: returned.conversationId, error });
-    await recordMissedClosedWithdrawal(returned);
+    await recordMissedClosedWithdrawal(returned, closure);
   }
   invalidateParticipantLookup(returned.participantId, returned.conversationId);
   return membershipWithheld(verdict);
 }
 
-async function recordMissedClosedWithdrawal(returned: ReturnedMembership): Promise<void> {
+/**
+ * LA CLÔTURE VUE (audit #23697, M1). Le rejeu ne referme la ligne que si le fil
+ * est clos par CETTE clôture : rouvert puis refermé entre-temps, la personne a
+ * pu y revenir légitimement, et la refermer en reposant le `leftAt` d'avant le
+ * bannissement l'exclurait seule, antidatée. Chaque clôture pose un `closedAt`
+ * neuf (`core-lifecycle`, `leave`, `delete-for-me`, `obsoleteConversation`).
+ * Une conversation introuvable n'a rien à comparer.
+ */
+export type ClosureSeen = { readonly closedAt: Date | null };
+
+const closureSeen = (conversation: { readonly closedAt?: Date | null } | null): ClosureSeen | undefined =>
+  conversation ? { closedAt: conversation.closedAt ?? null } : undefined;
+
+async function recordMissedClosedWithdrawal(returned: ReturnedMembership, closure: ClosureSeen | undefined): Promise<void> {
   try {
     await salonWithdrawalBacklog().record({
       guard: CONVERSATION_CLOSED_GUARD,
@@ -132,6 +148,7 @@ async function recordMissedClosedWithdrawal(returned: ReturnedMembership): Promi
       userId: returned.userId,
       now: returned.now,
       withdrawTo: { leftAt: returned.leftAtBefore },
+      ...(closure ? { closure } : {}),
     });
   } catch (error) {
     logger.error('missed closed-conversation withdrawal could not be recorded', { conversationId: returned.conversationId, error });

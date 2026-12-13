@@ -43,8 +43,11 @@ const CONVERSATION = '507f1f77bcf86cd7994390a1';
 const NOW = new Date('2026-12-13T00:00:00Z');
 const LATER = new Date('2026-12-13T01:00:00Z');
 const LEFT_BEFORE = new Date('2026-12-01T00:00:00Z');
+const CLOSED_AT = new Date('2026-12-12T23:59:00Z');
+const RECLOSED_AT = new Date('2026-12-13T00:40:00Z');
 
 type Row = Record<string, unknown> & { id: string; isActive: boolean };
+type ConversationState = { isActive: boolean; closedAt: Date | null; deletedAt: Date | null; communityId: string | null };
 
 function matches(row: Row, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([key, expected]) => {
@@ -59,7 +62,7 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
 function database() {
   const state = {
     row: { id: PARTICIPANT, isActive: true, leftAt: null, bannedAt: null, type: 'user', role: 'member', language: 'fr' } as Row,
-    conversation: { isActive: false, deletedAt: null as Date | null, communityId: null as string | null } | null,
+    conversation: { isActive: false, closedAt: CLOSED_AT, deletedAt: null, communityId: null } as ConversationState | null,
     writesFail: false,
     readsFail: false,
   };
@@ -129,6 +132,7 @@ describe('#23697 — la fermeture manquée d’une levée dans un fil clos se ra
       userId: TARGET,
       now: NOW,
       withdrawTo: { leftAt: LEFT_BEFORE },
+      closure: { closedAt: CLOSED_AT },
     }));
   });
 
@@ -161,7 +165,7 @@ describe('#23697 — la fermeture manquée d’une levée dans un fil clos se ra
     await withheldByConversationClosedAfterWrite(db.prisma, returned());
 
     db.state.writesFail = false;
-    db.state.conversation = { isActive: true, deletedAt: NOW, communityId: null };
+    db.state.conversation = { isActive: false, closedAt: NOW, deletedAt: NOW, communityId: null };
     const replayed = await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
 
     expect(replayed.closed).toBe(1);
@@ -174,11 +178,25 @@ describe('#23697 — la fermeture manquée d’une levée dans un fil clos se ra
     await withheldByConversationClosedAfterWrite(db.prisma, returned());
 
     db.state.writesFail = false;
-    db.state.conversation = { isActive: true, deletedAt: null, communityId: null };
+    db.state.conversation = { isActive: true, closedAt: null, deletedAt: null, communityId: null };
     const replayed = await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
 
     expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
     expect(db.state.row.isActive).toBe(true);
+    expect(await backlog.pending(10, LATER)).toEqual([]);
+  });
+
+  it('rouverte puis REFERMÉE entre-temps (une autre clôture) ⇒ la ligne revenue légitimement n’est ni fermée ni antidatée', async () => {
+    const db = database();
+    db.state.writesFail = true;
+    await withheldByConversationClosedAfterWrite(db.prisma, returned());
+
+    db.state.writesFail = false;
+    db.state.conversation = { isActive: false, closedAt: RECLOSED_AT, deletedAt: null, communityId: null };
+    const replayed = await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
+
+    expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
+    expect(db.state.row).toMatchObject({ isActive: true, leftAt: null });
     expect(await backlog.pending(10, LATER)).toEqual([]);
   });
 
@@ -213,10 +231,10 @@ describe('#23697 — la fermeture manquée d’une levée dans un fil clos se ra
 describe('#23697 — le registre lit les deux gardes, et les entrées d’avant restent celles d’un salon', () => {
   it('une entrée « conversation close » fait l’aller-retour sans communauté', () => {
     const raw = serializeMissedSalonWithdrawal({
-      guard: 'conversation-closed', participantId: PARTICIPANT, conversationId: CONVERSATION, userId: TARGET, now: NOW, withdrawTo: { leftAt: LEFT_BEFORE },
+      guard: 'conversation-closed', participantId: PARTICIPANT, conversationId: CONVERSATION, userId: TARGET, now: NOW, withdrawTo: { leftAt: LEFT_BEFORE }, closure: { closedAt: CLOSED_AT },
     });
     expect(parseMissedSalonWithdrawal(raw)).toEqual({
-      guard: 'conversation-closed', participantId: PARTICIPANT, conversationId: CONVERSATION, userId: TARGET, now: NOW, withdrawTo: { leftAt: LEFT_BEFORE },
+      guard: 'conversation-closed', participantId: PARTICIPANT, conversationId: CONVERSATION, userId: TARGET, now: NOW, withdrawTo: { leftAt: LEFT_BEFORE }, closure: { closedAt: CLOSED_AT },
     });
   });
 
@@ -232,5 +250,6 @@ describe('#23697 — le registre lit les deux gardes, et les entrées d’avant 
     const base = { participantId: PARTICIPANT, conversationId: CONVERSATION, userId: TARGET, now: NOW.toISOString() };
     expect(parseMissedSalonWithdrawal(JSON.stringify(base))).toBeNull();
     expect(parseMissedSalonWithdrawal(JSON.stringify({ ...base, guard: 'whatever' }))).toBeNull();
+    expect(parseMissedSalonWithdrawal(JSON.stringify({ ...base, guard: 'conversation-closed', closure: { closedAt: 'pas une date' } }))).toBeNull();
   });
 });

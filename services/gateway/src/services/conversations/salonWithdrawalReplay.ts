@@ -69,21 +69,35 @@ async function stillRefused(prisma: ReplayPrisma, missed: PendingSalonWithdrawal
 /**
  * #23697 — la garde d'une levée de bannissement dans un fil clos, RELUE : la
  * conversation est-elle toujours close (ou obsolète, ou introuvable) ? Même loi
- * que la levée (`conversationIsClosed`). Rouverte entre-temps, la ligne rendue
- * a le droit d'être là. `null` quand la lecture lève — rien n'est décidé.
+ * que la levée (`conversationIsClosed`), et par la MÊME clôture que celle que la
+ * levée a vue (`closure`). Rouverte entre-temps, la ligne rendue a le droit
+ * d'être là. `null` quand la lecture lève — rien n'est décidé.
  */
-async function conversationStillClosed(prisma: ReplayPrisma, missed: PendingSalonWithdrawal): Promise<boolean | null> {
+async function conversationStillClosed(
+  prisma: ReplayPrisma,
+  missed: Extract<PendingSalonWithdrawal, { readonly guard: typeof CONVERSATION_CLOSED_GUARD }>,
+): Promise<boolean | null> {
   try {
     const conversation = await prisma.conversation.findFirst({
       where: { id: missed.conversationId },
-      select: { isActive: true, deletedAt: true },
+      select: { isActive: true, deletedAt: true, closedAt: true },
     });
-    return conversationIsClosed(conversation);
+    if (!conversationIsClosed(conversation)) return false;
+    return !conversation || !missed.closure || sameClosure(missed.closure, conversation);
   } catch (error) {
     logger.warn('conversation unreadable, missed closed-conversation withdrawal kept', { conversationId: missed.conversationId, error });
     return null;
   }
 }
+
+/**
+ * Rouverte puis refermée depuis la levée, c'est une AUTRE clôture (un `closedAt`
+ * neuf) : la ligne a pu y revenir légitimement. Une conversation devenue
+ * OBSOLÈTE ne se rouvre plus jamais (`409 CONVERSATION_OBSOLETE`) : la refermer
+ * n'exclut personne d'un fil que quelqu'un utilise encore.
+ */
+const sameClosure = (seen: { readonly closedAt: Date | null }, now: { readonly closedAt?: Date | null; readonly deletedAt?: Date | null }): boolean =>
+  !!now.deletedAt || (seen.closedAt?.getTime() ?? null) === (now.closedAt?.getTime() ?? null);
 
 /** La room personnelle du partant : son compte, ou sa ligne quand il n'en a pas (invité de lien). */
 const personalRoomKey = (missed: PendingSalonWithdrawal): string => missed.userId ?? missed.participantId;

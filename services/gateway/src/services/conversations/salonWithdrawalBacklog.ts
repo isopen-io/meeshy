@@ -44,6 +44,8 @@ type SalonGuarded = MissedWithdrawalCommon & {
 type ClosedConversationGuarded = MissedWithdrawalCommon & {
   readonly guard: typeof CONVERSATION_CLOSED_GUARD;
   readonly userId: string | null;
+  /** La clôture que la levée a vue ; absente si la conversation était introuvable ou illisible. */
+  readonly closure?: { readonly closedAt: Date | null };
   readonly communityId?: undefined;
   readonly createdBy?: undefined;
 };
@@ -128,7 +130,11 @@ export function serializeMissedSalonWithdrawal(missed: MissedSalonWithdrawal): s
     ? Object.fromEntries(Object.entries(missed.withdrawTo).filter(([key]) => !NOT_RECORDED.has(key)))
     : undefined;
   const guard = missed.guard === CONVERSATION_CLOSED_GUARD
-    ? { guard: missed.guard, userId: missed.userId }
+    ? {
+      guard: missed.guard,
+      userId: missed.userId,
+      ...(missed.closure ? { closure: { closedAt: missed.closure.closedAt?.toISOString() ?? null } } : {}),
+    }
     : { userId: missed.userId, communityId: missed.communityId, createdBy: missed.createdBy };
   return JSON.stringify({
     participantId: missed.participantId,
@@ -158,6 +164,14 @@ function reviveWithdrawTo(raw: unknown): Partial<ConversationEntryDeparture> | u
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
+/** `undefined` : aucune clôture inscrite ; `null` : une clôture illisible (l'entrée l'est alors aussi). */
+function reviveClosure(raw: unknown): { closedAt: Date | null } | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const closedAt = reviveDate((raw as Record<string, unknown>).closedAt);
+  return closedAt === undefined ? null : { closedAt };
+}
+
 export function parseMissedSalonWithdrawal(raw: string): MissedSalonWithdrawal | null {
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
@@ -174,7 +188,9 @@ export function parseMissedSalonWithdrawal(raw: string): MissedSalonWithdrawal |
     };
     if (value.guard === CONVERSATION_CLOSED_GUARD) {
       if (value.userId !== null && !isId(value.userId)) return null;
-      return { guard: CONVERSATION_CLOSED_GUARD, userId: value.userId as string | null, ...common };
+      const closure = reviveClosure(value.closure);
+      if (closure === null) return null;
+      return { guard: CONVERSATION_CLOSED_GUARD, userId: value.userId as string | null, ...(closure ? { closure } : {}), ...common };
     }
     // Une garde inconnue est illisible : un rejeu ne referme rien sur une règle qu'il ne sait pas relire.
     if (value.guard !== undefined && value.guard !== COMMUNITY_SALON_GUARD) return null;
@@ -275,6 +291,9 @@ export function createSalonWithdrawalBacklog(resolveRedis: () => BacklogRedis | 
       const oldest = now.getTime() - SALON_WITHDRAWAL_RETENTION_SECONDS * 1000;
       const entries = [...new Map<string, string>([...Object.entries(stored), ...memory.entries()]).values()]
         .map((raw) => ({ raw, missed: parseMissedSalonWithdrawal(raw) }));
+      const unreadable = entries.filter(({ missed }) => missed === null).length;
+      // Une garde inconnue (passerelle plus ancienne ou plus récente) n'est ni rejouée ni soldée : elle se DIT.
+      if (unreadable > 0) logger.error('missed withdrawal entries unreadable by this gateway, left for a gateway that reads them', { count: unreadable });
       const expired = entries.filter(({ missed }) => missed !== null && missed.now.getTime() < oldest);
       for (const { missed } of expired) {
         logger.error('missed salon withdrawal abandoned after the retention window, never closed', {
