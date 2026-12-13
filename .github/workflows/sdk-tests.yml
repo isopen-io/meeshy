@@ -100,11 +100,6 @@ on:
       - 'packages/shared/fixtures/sticker-revision-adapters/**'
       - 'packages/shared/fixtures/sticker-text-layout/**'
       - 'packages/shared/types/sticker-catalogue.ts'
-      # Les adaptateurs d'une révision de pack (#23668) : StickerRevisionCatalogueVectorTests et
-      # StickerRevisionCombinationVectorTests rejouent ces vecteurs. Sans cette entrée, une PR qui
-      # ne touche que le vecteur fusionne sans rejouer les deux miroirs, et la divergence rougit
-      # à la PR SDK suivante, chez quelqu'un qui ne l'a pas causée.
-      - 'packages/shared/fixtures/sticker-revision-adapters/**'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -207,11 +202,6 @@ on:
       - 'packages/shared/fixtures/sticker-revision-adapters/**'
       - 'packages/shared/fixtures/sticker-text-layout/**'
       - 'packages/shared/types/sticker-catalogue.ts'
-      # Les adaptateurs d'une révision de pack (#23668) : StickerRevisionCatalogueVectorTests et
-      # StickerRevisionCombinationVectorTests rejouent ces vecteurs. Sans cette entrée, une PR qui
-      # ne touche que le vecteur fusionne sans rejouer les deux miroirs, et la divergence rougit
-      # à la PR SDK suivante, chez quelqu'un qui ne l'a pas causée.
-      - 'packages/shared/fixtures/sticker-revision-adapters/**'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
