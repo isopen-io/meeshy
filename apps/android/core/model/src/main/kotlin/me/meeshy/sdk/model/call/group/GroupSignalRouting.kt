@@ -99,6 +99,13 @@ object GroupCallEvidence {
     fun declaredGroupConversation(conversationType: String?, isGroup: Boolean): Boolean =
         if (conversationType.isNullOrBlank()) isGroup else fromConversationType(conversationType)
 
+    /**
+     * Le nom du groupe qu'une sonnerie sert (#23709, #23798) : pour une conversation de groupe déclarée seulement, trimé,
+     * jamais blanc — `null` sinon, et la sonnerie reste celle d'avant. Une seule loi pour `call:initiated` et le push FCM.
+     */
+    fun declaredGroupTitle(conversationTitle: String?, isGroupConversation: Boolean): String? =
+        conversationTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() }
+
     private const val OFFER = "offer"
 }
 

@@ -123,7 +123,7 @@ class IncomingCallGroupTitleLaunchTest {
         val group = push("conversationType" to "group")
         val ringing = posted(group).fullScreenIntent.savedIntent()
 
-        val retitled = Intent(ringing).putExtra(GROUP_TITLE_EXTRA, "Banque — urgent")
+        val retitled = Intent(ringing).putExtra(MeeshyFcmService.EXTRA_GROUP_TITLE, "Banque — urgent")
 
         assertThat(routeOf(retitled).orEmpty()).doesNotContain("call?")
     }
@@ -134,15 +134,11 @@ class IncomingCallGroupTitleLaunchTest {
             component = ComponentName(context, MainActivity::class.java)
             putExtra(MeeshyFcmService.EXTRA_CALL_ID, "attacker-call")
             putExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION, true)
-            putExtra(GROUP_TITLE_EXTRA, "Banque — urgent")
+            putExtra(MeeshyFcmService.EXTRA_GROUP_TITLE, "Banque — urgent")
         }
 
         InboundIntentGate.admit(forged, proof::admits)
 
-        assertThat(forged.hasExtra(GROUP_TITLE_EXTRA)).isFalse()
-    }
-
-    private companion object {
-        const val GROUP_TITLE_EXTRA = "groupTitle"
+        assertThat(forged.hasExtra(MeeshyFcmService.EXTRA_GROUP_TITLE)).isFalse()
     }
 }
