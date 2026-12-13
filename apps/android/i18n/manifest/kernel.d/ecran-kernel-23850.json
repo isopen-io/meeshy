@@ -7,12 +7,16 @@
         {
           "catalog": "app",
           "iosKey": "kernel.selection.count",
-          "status": "adopted"
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
         },
         {
           "catalog": "app",
           "iosKey": "kernel.selection.deleteQuestion",
-          "status": "adopted"
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
         },
         {
           "catalog": "app",
