@@ -582,7 +582,8 @@ export class LocationHandler {
 
       // Aux autres participants uniquement — le partageur est la source des
       // updates, un self-echo n'aurait aucune valeur (cf. handleLiveLocationStart).
-      socket.to(ROOMS.conversation(normalizedId)).emit(SERVER_EVENTS.LOCATION_LIVE_UPDATED, eventData);
+      liveLocationAudienceFrom(socket, ROOMS.conversation(normalizedId), hidden)
+        .emit(SERVER_EVENTS.LOCATION_LIVE_UPDATED, eventData);
     } catch (error: unknown) {
       logger.error('Error handling location:live-update', error);
     }
