@@ -66,6 +66,11 @@ final class UnbanWithheldNoticeTests: XCTestCase {
         XCTAssertNil(UnbanWithheldNotice.delayText(seconds: -5))
     }
 
+    func test_delayText_roundsHoursUp_neverInvitesAnEarlyRetry() {
+        XCTAssertEqual(UnbanWithheldNotice.delayText(seconds: 3601), UnbanWithheldNotice.delayText(seconds: 7200))
+        XCTAssertNotEqual(UnbanWithheldNotice.delayText(seconds: 5400), UnbanWithheldNotice.delayText(seconds: 3600))
+    }
+
     func test_announceUnban_withheld_showsTheCause_restored_doesNot() {
         let sut = ConversationSettingsViewModel(
             conversation: MeeshyConversation(id: "conv-1", identifier: "conv-1", type: .group),
