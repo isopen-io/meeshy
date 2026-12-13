@@ -61,6 +61,7 @@ import {
   type OrphanDbMessage,
   type OrphanedSenderDb,
 } from '../../helpers/orphaned-sender-db';
+import { matchesNegation } from '../../helpers/mongo-where';
 
 const CONV_ID = '507f1f77bcf86cd799439501';
 const USER_ID = '507f1f77bcf86cd799439522';
@@ -162,7 +163,7 @@ function correspond(row: Record<string, unknown>, where: Record<string, unknown>
   return Object.entries(where).every(([cle, contrainte]) => {
     if (cle === 'AND') return (contrainte as Record<string, unknown>[]).every((w) => correspond(row, w));
     if (cle === 'OR') return (contrainte as Record<string, unknown>[]).some((w) => correspond(row, w));
-    if (cle === 'NOT') return !correspond(row, contrainte as Record<string, unknown>);
+    if (cle === 'NOT') return matchesNegation(row, contrainte, correspond);
     return champCorrespond(row[cle], contrainte);
   });
 }

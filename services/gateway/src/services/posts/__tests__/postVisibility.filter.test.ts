@@ -74,8 +74,13 @@ describe('buildPostVisibilityOrFilter (G5 canonical shape)', () => {
  * La branche EXCEPT lit `visibilityUserIds` sous une négation (#8309). Sur
  * MongoDB, Prisma n'apparie aucune négation quand la clé est ABSENTE : un post
  * EXCEPT sans la liste se FERME à tous les amis — jamais il ne s'ouvre à la
- * personne exclue. Le schéma la fait naître vide (`@default([])`) et la
- * migration 022 la pose sur les posts qui ne la portent pas.
+ * personne exclue. Le schéma la fait naître vide (`@default([])`), **ce qui ne
+ * dit rien des lignes qui PRÉCÈDENT la colonne** (#23627 : 796 des 1 214
+ * `CallSession` n'avaient pas `invitedUserIds` malgré le même défaut), et la
+ * migration 022, qui devait la poser sur les posts qui ne la portent pas, **ne
+ * s'exécute pas** — elle jette sur sa première instruction, et le lanceur ne la
+ * liste pas (mesuré, #23683). La fermeture décrite ici est donc l'état SERVI
+ * aujourd'hui, pas un cas résiduel ; son suivi produit est #23678.
  */
 describe('buildPostVisibilityOrFilter — EXCEPT évalué avec les sémantiques MongoDB mesurées (#8309)', () => {
   const visibleTo = (viewer: string, post: MongoDocument) =>
