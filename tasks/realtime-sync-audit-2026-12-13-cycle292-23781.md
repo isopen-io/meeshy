@@ -81,6 +81,22 @@ appliquée à la valeur d'un CHAMP plutôt qu'à une liste de sites, et le jumea
 de compilation. Il n'y avait donc **pas** de témoin de parité de catalogue à
 écrire : en écrire un aurait doublé `tsc` sans rien garder de plus.
 
+### 5. L'instrument du cycle 291 a attrapé un rouge que mes gates n'auraient pas vu
+
+`node scripts/ci/gates-transverses.mjs gateway`, joué sur l'arbre FUSIONNÉ, a
+rendu **`journal-one-file-per-entry-guard`** (#7711) rouge : mon fichier de
+leçon ouvrait par `# Titre` et portait des sections `## `, quand le cliquet
+exige un `## ` en PREMIÈRE ligne et **un seul** hors bloc de code.
+
+C'est exactement la classe que le cycle 291 décrit : **un cliquet transverse ne
+se reconnaît pas à son SUJET.** Aucun de mes gates — les suites du chemin
+d'édition, les deux `tsc`, les suites web, la voie de parité — n'aurait lu
+`tasks/lessons/`, et le nom du cliquet ne contient pas un mot de mon domaine.
+Corrigé, puis le balayage rejoué : retour à la seule famille documentée.
+
+> Le cycle 291 était né de deux régressions de `dev` causées par l'absence de ce
+> balayage. Ici il a coûté une relance et évité la troisième.
+
 ## Gates
 
 - **Passerelle** : `tsc --noEmit` VERT. Les trois suites du chemin d'édition :

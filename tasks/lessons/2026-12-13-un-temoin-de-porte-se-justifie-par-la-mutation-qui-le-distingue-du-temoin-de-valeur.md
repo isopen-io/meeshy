@@ -1,9 +1,9 @@
-# Un témoin de PORTE se justifie par la mutation qui le DISTINGUE du témoin de valeur
+## 2026-12-13 — Un témoin de PORTE se justifie par la mutation qui le DISTINGUE du témoin de valeur
 
-*Mesuré le 2026-12-13, en livrant #23781 (l'accusé REST d'édition porte « rien
-n'a pu être établi »).*
+*Mesuré en livrant #23781 (l'accusé REST d'édition porte « rien n'a pu être
+établi »).*
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 `PUT /messages/:messageId` ne déclare **aucun bloc `response:`**. Le champ neuf
 du lot traversait donc par une ABSENCE de déclaration, et j'ai posé un témoin de
@@ -17,7 +17,7 @@ PORTE — qui lit la déclaration de route par `onRoute` au lieu de lire une val
 les deux tombent — le témoin de valeur voit parfaitement le champ supprimé,
 puisqu'`app.inject()` est en aval du sérialiseur et que le champ n'arrive plus.
 
-## Pourquoi c'est une leçon et pas une coquille
+### Pourquoi c'est une leçon et pas une coquille
 
 La phrase fausse ne rendait pas le témoin inutile : elle le rendait
 **injustifié**. Un lecteur qui l'aurait crue aurait conclu que le témoin de
@@ -29,7 +29,7 @@ Le dépôt l'a déjà écrit d'un lot de débit : **une justification fausse co�
 plus cher que l'absence de justification**, et les deux étaient vérifiables en
 une commande.
 
-## Le discriminant
+### Le discriminant
 
 **La question n'est pas « ce témoin garde-t-il quelque chose ? » mais « quelle
 mutation le fait tomber SEUL ? »** — et elle se répond en jouant cette mutation,
@@ -48,7 +48,7 @@ connaît une mutation qui en fait tomber un sans l'autre.** Tant qu'on ne l'a pa
 nommée, on a un doublon dont on ignore qu'il en est un — ou un filet distinct
 dont on ne sait pas dire ce qu'il attrape.
 
-## Corollaire sur la forme d'une mutation
+### Corollaire sur la forme d'une mutation
 
 En cherchant cette mutation, la première écrite (`A || Boolean(x)` posé HORS de
 la chaîne de garde) a fait tomber trois témoins d'un autre lot — non parce que la
