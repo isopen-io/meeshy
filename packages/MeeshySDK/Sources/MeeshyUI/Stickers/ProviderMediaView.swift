@@ -44,7 +44,7 @@ struct ProviderMediaCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
             .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06))
             .overlay(
                 VStack(spacing: 4) {

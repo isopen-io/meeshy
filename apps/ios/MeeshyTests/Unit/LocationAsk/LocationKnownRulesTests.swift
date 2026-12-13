@@ -39,23 +39,16 @@ final class LocationKnownRulesTests: XCTestCase {
         XCTAssertEqual(old.opacity(now: now), LocationKnownFade.fadedOpacity)
     }
 
-    func test_age_isTheSystemRelativeFormatting_inTheGivenLocale() {
-        let locale = Locale(identifier: "en_US")
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .short
-        formatter.dateTimeStyle = .numeric
+    func test_age_isTheAppRelativeFormatting() {
         let at = now.addingTimeInterval(-3 * 3600)
 
-        XCTAssertEqual(LocationKnownAge.text(since: at, now: now, locale: locale),
-                       formatter.localizedString(for: at, relativeTo: now))
+        XCTAssertEqual(LocationKnownAge.text(since: at, now: now),
+                       RelativeTimeFormatter.string(for: at, style: .long, now: now))
     }
 
     func test_age_aClockAhead_neverSaysTheFuture() {
-        let locale = Locale(identifier: "en_US")
-
-        XCTAssertEqual(LocationKnownAge.text(since: now.addingTimeInterval(120), now: now, locale: locale),
-                       LocationKnownAge.text(since: now, now: now, locale: locale))
+        XCTAssertEqual(LocationKnownAge.text(since: now.addingTimeInterval(120), now: now),
+                       LocationKnownAge.text(since: now, now: now))
     }
 
     func test_pins_areNamedByTheDirectory_orStayAnonymous() {

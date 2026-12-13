@@ -2,16 +2,16 @@ import Foundation
 import XCTest
 import MeeshySDK
 
-/// Les fabriques du sticker scellé (#23431) : un manifeste `mee@3` à deux items — `salut` (une variante pour
-/// toutes les langues) et `instant-soleil` (deux zones, `temp` puis `ville`) —, son empreinte, et un magasin de
-/// manifestes qui ne sert que ce qu'on lui donne.
+/// Les fabriques du sticker scellé (#23431) : un manifeste `mee@3` à trois items, le minimum d'un pack —
+/// `salut` (une variante pour toutes les langues), `instant-soleil` (deux zones superposées, `temp` puis
+/// `ville`) et `merci` —, son empreinte, et un magasin de manifestes qui ne sert que ce qu'on lui donne.
 nonisolated enum SealedStickerFixtures {
     static let digest = String(repeating: "5e", count: 32)
     static let otherDigest = String(repeating: "a1", count: 32)
 
-    static func zone(_ slot: String, defaultText: String, maxLength: Int = 12) -> [String: Any] {
+    static func zone(_ slot: String, defaultText: String, maxLength: Int = 12, y: Int = 352) -> [String: Any] {
         [
-            "slot": slot, "label": slot, "box": ["x": 64, "y": 352, "width": 384, "height": 96],
+            "slot": slot, "label": slot, "box": ["x": 64, "y": y, "width": 384, "height": 96],
             "defaultText": defaultText, "maxLength": maxLength, "maxLines": 1, "minFontSize": 20, "maxFontSize": 64,
             "color": "#1c1941", "weight": "black", "align": "center",
         ]
@@ -28,7 +28,9 @@ nonisolated enum SealedStickerFixtures {
                  "meaning": ["keywords": ["fr": ["salut"]]], "variants": [variant]],
                 ["key": "instant-soleil", "titles": ["fr": "Soleil"], "alt": "☀️",
                  "meaning": ["keywords": ["fr": ["soleil"]]], "variants": [variant],
-                 "zones": [zone("temp", defaultText: "30°"), zone("ville", defaultText: "Ici")]],
+                 "zones": [zone("temp", defaultText: "30°"), zone("ville", defaultText: "Ici", y: 224)]],
+                ["key": "merci", "titles": ["fr": "Merci"], "alt": "🙏",
+                 "meaning": ["keywords": ["fr": ["merci"]]], "variants": [variant]],
             ],
         ]
         if let price { manifest["price"] = price }
