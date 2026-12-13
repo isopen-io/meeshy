@@ -131,11 +131,13 @@ class GroupCallMeshKnownGroupMoveTest {
 
             h.mesh.moveToConversation(CALL, "direct-1")
             probe.pending.getValue("group-1").complete(true)
-            assertThat(h.mesh.isKnownGroupConversation).isFalse()
-
+            val afterTheLateYes = h.mesh.isKnownGroupConversation
             probe.pending.getValue("direct-1").complete(false)
-            assertThat(h.mesh.isKnownGroupConversation).isFalse()
+            val afterItsOwnProbe = h.mesh.isKnownGroupConversation
             h.mesh.teardown()
+
+            assertThat(afterTheLateYes).isFalse()
+            assertThat(afterItsOwnProbe).isFalse()
         }
 
     @Test
