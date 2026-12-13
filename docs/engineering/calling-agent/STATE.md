@@ -4277,3 +4277,29 @@ socket jusqu'au client.
 2. #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
 3. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
 4. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 129 — 2026-12-12/13 (#22400 livré : Android ferme la session serveur d'un appel quitté pendant la numérotation)
+
+- **Base** : `origin/dev` @ `516bfb38d`, puis `dev` fusionnée dans la branche (`3ed3c6779`, puis `2a67a5835` avant la fusion ; aucun de ces commits ne touche `apps/android`). **Branche** : `claude/determined-volta-yhxh08`, PR **#23666**. `lot-libre.mjs` donnait LIBRE à 23:40 UTC, et aucune collision n'a eu lieu.
+- **Chemin établi** : `CallViewModel` est porté par l'activité (`ChatDestination.kt:133`, `CallNavGraph.kt`). Quand l'activité finit pendant la numérotation, `onCleared` est appelé. `ViewModel.clear()` annule `viewModelScope` avant cet appel, donc la coroutine de `startOutgoing` meurt : l'accusé de `call:initiate` n'est plus lu et aucun `call:end` ne part.
+- **Livré** :
+  - `CallInitiateFlights` (nouveau fichier, environ 45 lignes) lance `emitInitiate` dans `CallEndReconciler.survivor`, une portée singleton sur `Main.immediate`. Un vol ne quitte la liste qu'une fois son accusé lu par l'écran.
+  - `onCleared` appelle `handOff()`, qui ferme par `CallEndReconciler.end` (idempotent) chaque appel qu'un accusé Success tardif ouvre. C'est le jumeau de `settleOwedJoinEnds` côté `call:join`.
+  - Aucun changement de protocole. `CallViewModel.kt` passe à 1 016 lignes.
+- **Tests** (`android.yml` en dispatch) :
+  - Rouge `66ab0a4cc`, run 49041084245 : `1681 tests completed, 3 failed`, les 3 nouveaux témoins de `CallViewModelLateInitiateAckTest`.
+  - Vert `6cf6767c1`, run 49043519872 : success, vérifié par l'orchestrateur.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - 5 mutations, toutes tuées : `handOff` retiré, retrait du vol avant l'`await`, vol gardé après l'accusé, vol dans `viewModelScope`, fin émise sur un non-Success. Runs 49048048917 à 49048059348.
+  - Passerelle relue : un `call:end` de l'initiateur en `initiated` ou `ringing` est accepté, classé `missed` et idempotent (284 témoins locaux verts).
+  - R1 (le vol retenait l'écran par `signalManager`) et R2 (contrat de thread non écrit) sont soldées par l'orchestrateur, dans le commit `refactor` du lot.
+- **Ménage à faire à la main** (le proxy refuse la suppression) : les six branches `qa/cycle129-*` (`revert`, `no-handoff`, `unregister-before-await`, `keep-after-ack`, `flight-in-vm-scope`, `end-on-non-success`). Restent aussi celles des cycles 127 et 128.
+- **Agents** : 2 (APPEL Android, QA). L'intégration a été faite par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23666 et la fermeture de #22400.
+1. **#23632** (Android : groupe connu dès la sonnerie), puis #23633.
+2. Vérifier si iOS et le web ferment l'appel quand l'écran est détruit avant l'accusé de `call:initiate`. Ouvrir une issue s'il manque quelque chose. Puis #23377 (iOS : coordination avec `apps/ios/tasks/routine-appels.md`).
+3. Passerelle, seulement après relecture de `git log origin/dev` : #23583, #23558, #23569.
+4. #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
