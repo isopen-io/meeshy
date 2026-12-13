@@ -18,7 +18,6 @@
     <string name="attachment_sticker">Sticker</string>
     <string name="audio_fullscreen_language_choose">Traducir el audio</string>
     <string name="banned_members_lift">Quitar el veto</string>
-    <string name="banned_members_lifted">Veto retirado</string>
     <string name="banned_members_title">Vetados (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d de %3$d</string>
     <string name="chat_act_advance_easy">Acto I</string>

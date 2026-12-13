@@ -18,12 +18,6 @@
         },
         {
           "catalog": "ui",
-          "iosKey": "conversation.settings.toast.memberUnbanned",
-          "androidName": "banned_members_lifted",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
           "iosKey": "conversation.settings.unban.withheld.title",
           "androidName": "unban_withheld_title",
           "status": "adopted"

@@ -18,7 +18,6 @@
     <string name="attachment_sticker">Sticker</string>
     <string name="audio_fullscreen_language_choose">Traduire l\'audio</string>
     <string name="banned_members_lift">Lever le bannissement</string>
-    <string name="banned_members_lifted">Bannissement levé</string>
     <string name="banned_members_title">Bannis (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d sur %3$d</string>
     <string name="chat_act_advance_easy">Acte I</string>

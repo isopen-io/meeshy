@@ -18,7 +18,6 @@
     <string name="attachment_sticker">Sticker</string>
     <string name="audio_fullscreen_language_choose">Traduci l\'audio</string>
     <string name="banned_members_lift">Revoca l\'espulsione</string>
-    <string name="banned_members_lifted">Espulsione revocata</string>
     <string name="banned_members_title">Espulsi (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d su %3$d</string>
     <string name="chat_act_advance_easy">Atto I</string>

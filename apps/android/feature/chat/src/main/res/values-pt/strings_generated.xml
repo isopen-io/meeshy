@@ -18,7 +18,6 @@
     <string name="attachment_sticker">Figurinha</string>
     <string name="audio_fullscreen_language_choose">Traduzir o áudio</string>
     <string name="banned_members_lift">Remover banimento</string>
-    <string name="banned_members_lifted">Banimento removido</string>
     <string name="banned_members_title">Banidos (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d de %3$d</string>
     <string name="chat_act_advance_easy">Ato I</string>
