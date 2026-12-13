@@ -59,7 +59,7 @@ public actor KlipyRefResolver: ProviderMediaResolving {
         case failed
     }
 
-    private let items: @Sendable () async -> (any KlipyItemsReading)?
+    private let items: @concurrent @Sendable () async -> (any KlipyItemsReading)?
     private let transport: KlipyTransport
     private let batchWindow: Duration
     private let byteBudget: Int
@@ -75,7 +75,7 @@ public actor KlipyRefResolver: ProviderMediaResolving {
     private let missingTTL: Duration
     private let clock = ContinuousClock()
 
-    public init(items: @escaping @Sendable () async -> (any KlipyItemsReading)?,
+    public init(items: @escaping @concurrent @Sendable () async -> (any KlipyItemsReading)?,
                 transport: KlipyTransport = URLSessionKlipyTransport(),
                 batchWindow: Duration = .milliseconds(60),
                 byteBudget: Int = 32 * 1024 * 1024,

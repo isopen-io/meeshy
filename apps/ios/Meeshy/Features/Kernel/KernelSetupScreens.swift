@@ -54,8 +54,8 @@ struct KernelSetupKindChoice: View {
             }
             .padding(MeeshySpacing.mdPlus)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(kind == value ? MeeshyColors.indigo500 : .clear, lineWidth: 2))
+            .background(RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color(.secondarySystemBackground)))
+            .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.lg).strokeBorder(kind == value ? MeeshyColors.indigo500 : .clear, lineWidth: 2))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -78,7 +78,7 @@ struct KernelSetupCodeField: View {
                 .submitLabel(.continue)
                 .onSubmit { if checklist.passes { onContinue() } }
                 .padding(MeeshySpacing.md)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(Color(.secondarySystemBackground)))
             rule(checklist.longEnough, KernelSetupCopy.ruleLength)
             rule(checklist.mixesLettersAndDigits, KernelSetupCopy.ruleMix)
             rule(checklist.notASequence, KernelSetupCopy.ruleSequence)
@@ -118,7 +118,7 @@ struct KernelSetupConfirmField: View {
                 .submitLabel(.continue)
                 .onSubmit(submit)
                 .padding(MeeshySpacing.md)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(Color(.secondarySystemBackground)))
             if mismatch {
                 Text(KernelSetupCopy.mismatch).font(.footnote.weight(.semibold)).foregroundStyle(MeeshyColors.error)
             }
@@ -154,7 +154,7 @@ struct KernelSetupConsent: View {
             }
             .padding(MeeshySpacing.mdPlus)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+            .background(RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color(.secondarySystemBackground)))
             if let address {
                 HStack {
                     Text(KernelSetupCopy.alertsTo).font(.subheadline)
@@ -162,7 +162,7 @@ struct KernelSetupConsent: View {
                     Text(address).font(.subheadline.weight(.semibold))
                 }
                 .padding(MeeshySpacing.mdPlus)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+                .background(RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color(.secondarySystemBackground)))
                 .accessibilityElement(children: .combine)
             }
             Toggle(isOn: $accepted) { Text(KernelSetupCopy.noRecoveryConsent).font(.subheadline) }
@@ -177,7 +177,7 @@ struct KernelSetupConsent: View {
         }
         .foregroundStyle(danger ? MeeshyColors.error : .primary)
         .frame(maxWidth: .infinity, minHeight: 40)
-        .background(RoundedRectangle(cornerRadius: 8).fill(danger ? MeeshyColors.error.opacity(0.15) : Color(.tertiarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: MeeshyRadius.xs).fill(danger ? MeeshyColors.error.opacity(0.15) : Color(.tertiarySystemBackground)))
         .accessibilityElement(children: .combine)
     }
 }
@@ -207,7 +207,7 @@ struct KernelSetupCategories: View {
                     .frame(minHeight: 56)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+            .background(RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color(.secondarySystemBackground)))
             if !ownCode.isEmpty {
                 Text(KernelSetupCopy.ownCodeNext).font(.caption).foregroundStyle(.secondary)
             }
@@ -239,7 +239,7 @@ struct KernelSetupReady: View {
             }
             .padding(MeeshySpacing.mdPlus)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+            .background(RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color(.secondarySystemBackground)))
             Text(KernelHomeCopy.addHint).font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
