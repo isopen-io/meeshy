@@ -4436,3 +4436,8 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
 4. Passerelle, après relecture de `git log origin/dev` : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur. Ensuite : #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 133 — 2026-12-13 (#23745 : rejoindre depuis le fil Android un appel de groupe le déclare groupe) — en cours
+
+- **Base** : `origin/dev` @ `3643e4b79`. **Branche** : `claude/determined-volta-n1oh62`. `lot-libre.mjs 23745` rendait LIBRE à 14:40 UTC.
+- Vérifié en ouverture : le run `android.yml` 49109163967 sur `77daa96034` (PR #23732) est vert.
