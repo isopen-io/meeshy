@@ -129,6 +129,9 @@ public protocol ConversationServiceProviding: Sendable {
     func banParticipant(conversationId: String, key: String) async throws
     @discardableResult
     func unbanParticipant(conversationId: String, key: String) async throws -> ParticipantUnbanOutcome
+    /// `GET /conversations/:id/participants/banned` (#23697) — modérateur et
+    /// au-dessus ; la passerelle refuse en 403 un simple membre.
+    func listBannedParticipants(conversationId: String) async throws -> [BannedParticipant]
 }
 
 public final class ConversationService: ConversationServiceProviding, Sendable {
@@ -524,6 +527,16 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
         return response.data
     }
 
+    /// Les bannis de la conversation, le plus récent d'abord : la seule lecture
+    /// où une ligne fermée par un bannissement reparaît (#23697). Une ligne
+    /// illisible tombe seule.
+    public func listBannedParticipants(conversationId: String) async throws -> [BannedParticipant] {
+        let response: APIResponse<LossyDecodableArray<BannedParticipant>> = try await api.request(
+            ConversationsEndpoint.byIdParticipantsBanned(id: conversationId)
+        )
+        return response.data.elements
+    }
+
     /// Récupère les conversations en commun avec un utilisateur spécifique
     public func listSharedWith(userId: String, limit: Int = 50) async throws -> [APIConversation] {
         try await identities.hydrate(fetching: { () async throws -> APIResponse<[APIConversation]> in
@@ -555,6 +568,9 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
 }
 
 public extension ConversationServiceProviding {
+    /// Un service qui ne sait pas lister les bannis n'en montre aucun.
+    func listBannedParticipants(conversationId: String) async throws -> [BannedParticipant] { [] }
+
     /// Un service qui ne sait rendre qu'un tête-à-tête n'en rend qu'un.
     func findDirectsWith(userId: String) async throws -> [APIConversation] {
         try await findDirectWith(userId: userId).map { [$0] } ?? []

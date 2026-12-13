@@ -231,6 +231,27 @@ final class ConversationServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "GET")
     }
 
+    // MARK: - listBannedParticipants (#23697)
+
+    func test_listBannedParticipants_readsTheServedList() async throws {
+        let banned = BannedParticipant(participantId: "p1", userId: "u1", displayName: "Ada", role: .moderator, canLift: true)
+        mock.stub("/conversations/conv1/participants/banned", result: APIResponse(success: true, data: LossyDecodableArray(elements: [banned]), error: nil))
+
+        let result = try await service.listBannedParticipants(conversationId: "conv1")
+
+        XCTAssertEqual(result, [banned])
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/participants/banned")
+        XCTAssertEqual(mock.lastRequest?.method, "GET")
+    }
+
+    func test_listBannedParticipants_forbidden_throws() async {
+        mock.stubError("/conversations/conv1/participants/banned", error: MeeshyError.forbidden(reason: nil, body: nil))
+        do {
+            _ = try await service.listBannedParticipants(conversationId: "conv1")
+            XCTFail("un 403 doit remonter")
+        } catch {}
+    }
+
     // MARK: - deleteForMe
 
     func testDeleteForMeCallsCorrectEndpoint() async throws {
