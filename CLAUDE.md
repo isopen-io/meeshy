@@ -503,9 +503,9 @@ décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
 COMMANDE, jamais par une liste** (#23775) :
 
 ```bash
-node scripts/ci/gates-transverses.mjs --liste gateway   # les chemins, un par ligne
+node scripts/ci/gates-transverses.mjs --liste gateway   # zones : gateway · shared · web
 node scripts/ci/gates-transverses.mjs gateway           # les JOUE : 0 vert · 1 rouge · 2 lecture impossible · 3 verdict PARTIEL
-node scripts/ci/gates-transverses.mjs --self-test       # la dérivation, prouvée sur un inventaire mesuré
+node scripts/ci/gates-transverses.mjs --self-test       # la dérivation, prouvée sur un inventaire mesuré, zone par zone
 ```
 
 La raison d'être est double, et MESURÉE le 2026-12-13 : deux lots du même run ont
@@ -548,8 +548,33 @@ discriminant est l'ENVIRONNEMENT, et il se dit.
 inventaire de FICHIERS (`route-manifest-ratchet` inventorie la table des routes
 du serveur ASSEMBLÉ), donc une courte liste DÉCLARE ce qu'aucun signal de contenu
 ne peut voir, chaque entrée avec sa raison — et l'auto-test refuse une entrée
-qui n'existe plus comme une entrée devenue dérivable. La portée est la
-passerelle ; `packages/shared` et `apps/web` restent dehors (#23778).
+qui n'existe plus comme une entrée devenue dérivable.
+
+**TROIS ZONES depuis #23778**, chacune avec son lanceur (`jest`, `vitest run`,
+`bun test`) et son inventaire mesuré, le code de sortie restant le contrat :
+
+| zone | cliquets | sur | part |
+|---|---|---|---|
+| `gateway` | 225 (224 dérivés + 1 déclaré) | 3 546 | 6,3 % |
+| `shared` | 45 | 506 | 8,9 % |
+| `web` | 72 | 3 228 | 2,2 % |
+
+La dérivation est la MÊME dans les trois, mesuré plutôt que supposé ; les signaux
+propres à bun et vite (`Bun.file`, `import.meta.glob`, `new Glob(`) ont été
+ajoutés et rendent UN cliquet de plus au web, aucun ailleurs — et ce cliquet est
+dans l'inventaire, sans quoi l'ajout serait une décoration.
+
+> **ET IL Y A DEUX FAMILLES DE CLIQUET TRANSVERSE, dont le dépôt a déjà
+> l'instrument de l'autre.** Un cliquet l'est parce qu'il INVENTORIE sa zone —
+> c'est celui-ci — ou parce qu'il LIT HORS d'elle, et c'est `voie-parite.mjs`
+> (#12558), qui le fait mieux : sa regex nomme les racines hors zone, zone par
+> zone. Trois cliquets manifestement transverses échappent donc à cette
+> commande-ci et pas à l'autre (`redis-server-installed-where-the-gateway-suite-runs`,
+> `ios-catalog-parity`, `brand-assets`). Les deux ne se subsument pas, et les
+> composer doublerait la voie de parité, qui est déjà le PREMIER job de la CI :
+> la commande NOMME l'autre en finissant. **Et pour `shared`, la seconde famille
+> n'a AUCUN instrument** — `voie-parite.mjs` ne connaît que `web` et `gateway`,
+> ce que la commande dit plutôt que de renvoyer vers une zone qu'elle ignore.
 
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et
