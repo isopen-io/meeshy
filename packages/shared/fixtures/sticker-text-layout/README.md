@@ -131,6 +131,24 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
    dans les tables Unicode de la plateforme ; les vecteurs n'emploient que des lettres présentes depuis
    Unicode 9.0, pour que toutes les plateformes visées les lisent pareil.
 
+## La police d'une zone (#23530)
+
+Une zone peut déclarer une police (`zone.font`), un identifiant de `constants.zoneFonts` : la police dans
+laquelle le rendu l'écrit, servie sous `/stickers/catalogue/<file>`, à la graisse `weight` (axe `wght`) quand
+elle est variable. Un identifiant que la table ne porte pas vaut une zone SANS police, et les règles 2 et 3
+s'appliquent telles quelles. Une police connue change deux choses, et seulement deux :
+
+- **La chasse d'un glyphe** se lit dans sa classe, dans cet ordre : l'espace U+0020 (`space`), les étroits de
+  la règle 2 (`narrow`), ses larges plus `constants.zoneFontWide` (`wide`), `constants.zoneFontCapitals`
+  (`capital`), `constants.zoneFontSmalls` (`small`), `constants.zoneFontSymbols` (`symbol`). Un glyphe hors de
+  ces classes, que la police ne dessine pas, garde la chasse de la règle 2.
+- **La largeur** de la règle 3 n'a pas de troisième opération : les chasses d'une police sont mesurées à sa
+  graisse, le facteur du poids vaut 1.
+
+`apps/web/scripts/sticker-zone-fonts/run.ts` mesure la table dans les fichiers : la chasse d'une classe est la
+plus grande de ses glyphes (un glyphe absent de la police compte sa chasse de la règle 2), arrondie au
+millième supérieur. Les vecteurs à police sont calculés à part, comme les autres.
+
 ## Qui les rejoue
 
 - `packages/shared/__tests__/sticker-text-layout.vectors.test.ts`, qui vérifie aussi, sur tous les points de
@@ -143,6 +161,5 @@ ci-dessous en double IEEE 754. Ils ne sont jamais générés en exécutant la lo
   simple précision ; borne qui compte les espaces ; raccourci point de code par point de code, espace laissé
   devant « … » ; sens lu dans la classe bidi ou dans la propriété Alphabetic. Une phrase qui laisse une
   lecture de plus s'y ajoute avec son vecteur.
-- Le miroir Swift de MeeshySDK (`StickerPackModels.swift`) et le miroir Kotlin de `apps/android`, par chemin
-  relatif, quand ils portent la loi : pas avant #23214, qui change la table des chasses et ces vecteurs avec
-  elle.
+- Le miroir Swift de MeeshySDK (`StickerTextLayout.swift`, `StickerTextLayoutVectorTests.swift`), polices de
+  zone comprises. Le miroir Kotlin de `apps/android`, par chemin relatif, quand il portera la loi.

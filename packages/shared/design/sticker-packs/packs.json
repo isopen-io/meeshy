@@ -174,7 +174,7 @@
     "slug": "meeshy-animes",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 3,
     "installedByDefault": true,
     "removable": true,
@@ -187,13 +187,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "4daaa44fb72987f1.json",
-      "bytes": 76957,
-      "sha256": "4daaa44fb72987f1431e8de73ab311962c7c6d6b3f42f4e75f80d673fdc80d2c"
+      "src": "dc562965e2551b38.json",
+      "bytes": 77030,
+      "sha256": "dc562965e2551b3819efa13889c77b51300d47c1a61ab7c7166998d534620add"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 549043,
+      "story": 549116,
       "square": null
     },
     "names": {
@@ -345,7 +345,7 @@
     "slug": "meeshy-fait-main",
     "domain": "sticker",
     "origin": "official",
-    "version": 3,
+    "version": 4,
     "order": 6,
     "installedByDefault": true,
     "removable": true,
@@ -358,13 +358,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "95858c6bd59b3de3.json",
-      "bytes": 801492,
-      "sha256": "95858c6bd59b3de3b69cc45823fc0fbfde9d8210110cd804c9af3953dac1fc89"
+      "src": "159ea7484851eb8c.json",
+      "bytes": 805618,
+      "sha256": "159ea7484851eb8c8b3f852b4ff7ce7afc4239c6a1bd1d64c1b909eb24b284ab"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 64102653,
+      "story": 64106779,
       "square": null
     },
     "names": {
@@ -402,7 +402,7 @@
     "slug": "meeshy-instants-heure",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 7,
     "installedByDefault": true,
     "removable": true,
@@ -415,13 +415,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "288cb855585097df.json",
-      "bytes": 38782,
-      "sha256": "288cb855585097df93247fb360cf8063fdc581c290e28d5033a6d6eaf4febafe"
+      "src": "1fecd47a063ec503.json",
+      "bytes": 39545,
+      "sha256": "1fecd47a063ec503dfb8d11ba4609d0167aa070eb0b9dc4f578f31bb0eb1d37c"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 182087,
+      "story": 182850,
       "square": null
     },
     "names": {
@@ -459,7 +459,7 @@
     "slug": "meeshy-instants-jours",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 8,
     "installedByDefault": true,
     "removable": true,
@@ -472,13 +472,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "69c04a1613a4e610.json",
-      "bytes": 36661,
-      "sha256": "69c04a1613a4e610e9b5eb89feff5b76095d983b5acb8da406eaf8774ea75ee4"
+      "src": "cdc633d6ff23c008.json",
+      "bytes": 37336,
+      "sha256": "cdc633d6ff23c00895bae0156ff506f75354b2da2ce2a1346d6997c109711803"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2701112,
+      "story": 2701787,
       "square": null
     },
     "names": {
@@ -516,7 +516,7 @@
     "slug": "meeshy-instants-meteo",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 9,
     "installedByDefault": true,
     "removable": true,
@@ -529,13 +529,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "0b414c8b5e4ab5dd.json",
-      "bytes": 41647,
-      "sha256": "0b414c8b5e4ab5dddb4490b62a1a4a172b535ae404d03dcdd1e98a68ab3979d5"
+      "src": "d6fb8a66123f8da9.json",
+      "bytes": 42536,
+      "sha256": "d6fb8a66123f8da9ee6e9379488cd8313a02328256b750d29d6619065d433cf1"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2157212,
+      "story": 2158101,
       "square": null
     },
     "names": {
@@ -573,7 +573,7 @@
     "slug": "meeshy-instants-route",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 10,
     "installedByDefault": true,
     "removable": true,
@@ -586,13 +586,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "196257b8c98156ab.json",
-      "bytes": 41427,
-      "sha256": "196257b8c98156abedbeec73bb1d5abd161ffe8049ec24d8e00b4d11d8004435"
+      "src": "4fe1aaf0477c6bed.json",
+      "bytes": 42421,
+      "sha256": "4fe1aaf0477c6bed1058a1fb737136206729b6061de46b3937ec9465fe0ea353"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 2428265,
+      "story": 2429259,
       "square": null
     },
     "names": {
@@ -630,7 +630,7 @@
     "slug": "meeshy-instants-voyage",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 11,
     "installedByDefault": true,
     "removable": true,
@@ -643,13 +643,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "f5099c3af2f19dbc.json",
-      "bytes": 41338,
-      "sha256": "f5099c3af2f19dbc3964e04486844c1aef0dfd863199d15f7fa8e53734598be8"
+      "src": "cbd28f21bc2dd272.json",
+      "bytes": 42212,
+      "sha256": "cbd28f21bc2dd272d6588b15b69cd8a7d1406563e1a03d9f401dd4e90c43ad64"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1228608,
+      "story": 1229482,
       "square": null
     },
     "names": {
@@ -687,7 +687,7 @@
     "slug": "meeshy-instants-sport",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 12,
     "installedByDefault": true,
     "removable": true,
@@ -700,13 +700,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "6b606a8757c3a73c.json",
-      "bytes": 38273,
-      "sha256": "6b606a8757c3a73c3b002bdcc4ef2af4787e0af7d8e4c4eaacad1deed585deda"
+      "src": "efe67ad73d1dd97c.json",
+      "bytes": 39140,
+      "sha256": "efe67ad73d1dd97c71a3f4b08fce5b5f18b2cdf1f3cd4dbd412759593544856b"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 511284,
+      "story": 512151,
       "square": null
     },
     "names": {
@@ -744,7 +744,7 @@
     "slug": "meeshy-instants-routines",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 13,
     "installedByDefault": true,
     "removable": true,
@@ -757,13 +757,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "fe641dc648a9b489.json",
-      "bytes": 37835,
-      "sha256": "fe641dc648a9b4895cafa5daffdebd0bb718d56602b885ed86e0ff9eb182b66b"
+      "src": "ab5f9a78eaa8eec8.json",
+      "bytes": 38608,
+      "sha256": "ab5f9a78eaa8eec83b591199906e93695a7ddf7f4ed4903b3f9d82821d4a0b1a"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 656261,
+      "story": 657034,
       "square": null
     },
     "names": {
@@ -801,7 +801,7 @@
     "slug": "meeshy-instants-mobile",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 14,
     "installedByDefault": true,
     "removable": true,
@@ -814,13 +814,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "b933ad191b71fe30.json",
-      "bytes": 44517,
-      "sha256": "b933ad191b71fe30a732645c249935eadb32670242d5bdb1ac094658b5a00b79"
+      "src": "0b60dbbea12a5fcf.json",
+      "bytes": 45573,
+      "sha256": "0b60dbbea12a5fcf22f411cb855df10b161ffdaef0e311278faad4481eae9620"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 169884,
+      "story": 170940,
       "square": null
     },
     "names": {
@@ -858,7 +858,7 @@
     "slug": "meeshy-instants-ecrans",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 15,
     "installedByDefault": true,
     "removable": true,
@@ -871,13 +871,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "3d2316dc55603ed5.json",
-      "bytes": 40238,
-      "sha256": "3d2316dc55603ed5e68e45d67b88d7c4026a02b05f52bf92d1b863638e472bb3"
+      "src": "cdaef37c0be510d3.json",
+      "bytes": 41173,
+      "sha256": "cdaef37c0be510d35afdad717ad1857a004d05e4835e1ff5f2aad3e59189172c"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 501656,
+      "story": 502591,
       "square": null
     },
     "names": {
@@ -915,7 +915,7 @@
     "slug": "meeshy-instants-lien",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 16,
     "installedByDefault": true,
     "removable": true,
@@ -928,13 +928,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "7daf52dd07a2dd98.json",
-      "bytes": 38428,
-      "sha256": "7daf52dd07a2dd98ae350ef45948575badf3966121e14f0ca364adac57bc8def"
+      "src": "94977f1014615e05.json",
+      "bytes": 39181,
+      "sha256": "94977f1014615e05e356688c62dd643e390773de10e210a37b4b6aa9e85707a6"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 429092,
+      "story": 429845,
       "square": null
     },
     "names": {
@@ -972,7 +972,7 @@
     "slug": "meeshy-instants-pratique",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 17,
     "installedByDefault": true,
     "removable": true,
@@ -985,13 +985,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "54dd290ce037e1db.json",
-      "bytes": 38419,
-      "sha256": "54dd290ce037e1dbb09ba3ff60736f3868cfa0fb65634e70fba27c6909b50856"
+      "src": "37ecd08ae5b55d6c.json",
+      "bytes": 39212,
+      "sha256": "37ecd08ae5b55d6cb4d3042594d091ccae9714d05ec50ffa8649b9e797e7b43f"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 521309,
+      "story": 522102,
       "square": null
     },
     "names": {
@@ -1029,7 +1029,7 @@
     "slug": "meeshy-instants-fetes",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 18,
     "installedByDefault": true,
     "removable": true,
@@ -1042,13 +1042,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "638f562f29e01243.json",
-      "bytes": 39974,
-      "sha256": "638f562f29e012436aa94c8f5dc09348aebf5471990b2fa91969d78f2c042890"
+      "src": "510b1f2b005e8979.json",
+      "bytes": 40656,
+      "sha256": "510b1f2b005e8979317d5652fcff78ec62a9d83ac197e281d46bd8336a4481d4"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1051756,
+      "story": 1052438,
       "square": null
     },
     "names": {
@@ -1086,7 +1086,7 @@
     "slug": "meeshy-instants-jeux",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 19,
     "installedByDefault": true,
     "removable": true,
@@ -1099,13 +1099,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "cfac2a3137a1ae4e.json",
-      "bytes": 37124,
-      "sha256": "cfac2a3137a1ae4eab5be16d43ea4c997abf5155b5c22636d442c351cd128f8c"
+      "src": "f0d61b59df6cd1f2.json",
+      "bytes": 37878,
+      "sha256": "f0d61b59df6cd1f22d950bf034575c7af9e51d0c80c0fb75914abdab33afe977"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 582572,
+      "story": 583326,
       "square": null
     },
     "names": {
@@ -1770,7 +1770,7 @@
     "slug": "meeshy-v1",
     "domain": "sticker",
     "origin": "official",
-    "version": 2,
+    "version": 3,
     "order": 31,
     "installedByDefault": true,
     "removable": true,
@@ -1783,13 +1783,13 @@
     },
     "preview": null,
     "contract": {
-      "src": "a683904ac3a7736b.json",
-      "bytes": 327583,
-      "sha256": "a683904ac3a7736b05c56735e418c7e585f796c313fc0a08d61a0a8bbfc2e957"
+      "src": "6182db461e1497c0.json",
+      "bytes": 328067,
+      "sha256": "6182db461e1497c06c54cee7ba79aded0c884e22851eaa5991bbde31284e05a4"
     },
     "strings": {},
     "downloadBytes": {
-      "story": 1573214,
+      "story": 1573698,
       "square": null
     },
     "names": {

@@ -51,6 +51,8 @@ import {
   STICKER_SLOT_PATTERN,
   STICKER_TEXT_ALIGNS,
   STICKER_TEXT_WEIGHTS,
+  STICKER_ZONE_FONT_MAX_LENGTH,
+  STICKER_ZONE_FONT_PATTERN,
   fitStickerText,
   longestStickerText,
   type StickerTextBox,
@@ -102,6 +104,8 @@ export const STICKER_PACK_REVISION_LIMITS = {
   canvas: STICKER_PACK_LIMITS.canvas,
   minZoneEdge: STICKER_PACK_LIMITS.minZoneEdge,
   maxZoneRotation: STICKER_PACK_LIMITS.maxZoneRotation,
+  /** L'identifiant d'une police de zone ; un identifiant inconnu du lecteur se lit, la police système l'écrit. */
+  maxZoneFontLength: STICKER_ZONE_FONT_MAX_LENGTH,
   maxZoneLabelLength: 24,
   maxSlotLength: STICKER_REF_LIMITS.maxSlotNameLength,
   maxZoneTextLength: STICKER_PACK_LIMITS.maxTextLength,
@@ -285,6 +289,7 @@ const zoneSchema = z.object({
   weight: z.enum(STICKER_TEXT_WEIGHTS),
   align: z.enum(STICKER_TEXT_ALIGNS),
   rotation: z.optional(z.number().check(z.gte(-L.maxZoneRotation), z.lte(L.maxZoneRotation))),
+  font: z.optional(pattern(STICKER_ZONE_FONT_PATTERN, L.maxZoneFontLength)),
 });
 
 const itemSchema = z.object({

@@ -147,11 +147,12 @@ struct StickerManifestShape {
         let align = choice(fields["align"], at: path + ["align"], StickerTextAlign.init(rawValue:))
         let tilt = Double(Limits.maxZoneRotation)
         let rotation = optionalNumber(fields["rotation"], at: path + ["rotation"], in: -tilt...tilt)
+        let font = optionalString(fields["font"], at: path + ["font"], where: StickerRefPattern.isZoneFont)
         guard let slot, let label, let box, let defaultText, let maxLength, let maxLines, let minFontSize, let maxFontSize,
-              let color, let weight, let align, let rotation else { return nil }
+              let color, let weight, let align, let rotation, let font else { return nil }
         return StickerPackTextZone(slot: slot, label: label, box: box, defaultText: defaultText, maxLength: maxLength,
                                    maxLines: maxLines, minFontSize: minFontSize, maxFontSize: maxFontSize, color: color,
-                                   weight: weight, align: align, rotation: rotation)
+                                   weight: weight, align: align, rotation: rotation, font: font)
     }
 
     private mutating func box(_ value: StickerJSONValue?, at path: [String]) -> StickerTextBox? {

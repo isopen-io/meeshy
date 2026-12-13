@@ -30,6 +30,7 @@ public enum StickerPackRevisionLimits {
     public static let minZoneEdge = 32
     /// L'inclinaison d'une zone au plus, en degrés de part et d'autre (#23796).
     public static let maxZoneRotation = 45
+    public static let maxZoneFontLength = 40
     public static let maxZoneLabelLength = 24
     public static let maxSlotLength = StickerRefLimits.maxSlotNameLength
     public static let maxZoneTextLength = 60

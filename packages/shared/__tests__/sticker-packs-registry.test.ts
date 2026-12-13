@@ -110,13 +110,13 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * Les packs qui ont quitté leur version 1, et pourquoi : « Fait main » récrit, dans une police servie, les lignes
  * de donnée de 30 dessins que le relevé ne relisait pas (#23596) ; puis les Instants du catalogue écrivent par
  * des zones tirées de ce relevé, sur leur film sans donnée (#23796) : les treize packs d'Instants, « Fait main »,
- * « Animés » et « v1 ».
+ * « Animés » et « v1 » ; puis ces zones déclarent la police de leur dessin (#23530), dans les mêmes packs.
  */
 const BUMPED: Readonly<Record<string, number>> = {
-  'meeshy-fait-main': 3,
-  'meeshy-animes': 2,
-  'meeshy-v1': 2,
-  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 2])),
+  'meeshy-fait-main': 4,
+  'meeshy-animes': 3,
+  'meeshy-v1': 3,
+  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 3])),
 };
 
 /**
@@ -138,7 +138,7 @@ describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en ve
     expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
   });
 
-  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé)', () => {
+  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé ; #23530 : celles d’avant leur police)', () => {
     expect(retained.rejected).toBe(0);
     const left = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
     const departed = Object.entries(DEPARTED).flatMap(([slug, version]) => Array.from({ length: version }, (_, index) => `${slug}@${index + 1}`));

@@ -145,15 +145,18 @@ struct StickerZoneTextOverlay: View {
     }
 }
 
+/// Une zone écrite dans SA police quand elle en déclare une (#23530) : la police système tient la place le
+/// temps de la lire, puis la zone s'écrit dans le fichier servi. La taille et les lignes ne changent pas :
+/// la mise en page partagée a déjà compté avec les chasses de cette police.
 struct StickerZoneTextView: View {
     let zoneText: StickerZoneText
     let scale: CGFloat
+    @State private var loaded: StickerCatalogueInstantFace?
 
     var body: some View {
         let box = zoneText.zone.box
         Text(zoneText.layout.lines.joined(separator: "\n"))
-            .font(StickerZoneStyle.drawnFont(size: CGFloat(zoneText.layout.fontSize) * scale,
-                                             weight: StickerZoneStyle.weight(zoneText.zone.weight)))
+            .font(font(size: CGFloat(zoneText.layout.fontSize) * scale))
             .foregroundStyle(StickerZoneStyle.color(zoneText.zone.color))
             .multilineTextAlignment(StickerZoneStyle.alignment(zoneText.zone.align))
             .lineLimit(zoneText.layout.lines.count)
@@ -164,6 +167,15 @@ struct StickerZoneTextView: View {
             .rotationEffect(.degrees(zoneText.zone.rotation ?? 0))
             .position(x: (CGFloat(box.x) + CGFloat(box.width) / 2) * scale,
                       y: (CGFloat(box.y) + CGFloat(box.height) / 2) * scale)
+            .task(id: zoneText.zone.font) {
+                guard StickerZoneFaces.shared.face(zoneText.zone.font) == nil else { return }
+                loaded = await StickerZoneFaces.shared.load(zoneText.zone.font)
+            }
+    }
+
+    private func font(size: CGFloat) -> Font {
+        StickerZoneStyle.font(face: loaded ?? StickerZoneFaces.shared.face(zoneText.zone.font),
+                              size: size, weight: zoneText.zone.weight)
     }
 }
 
@@ -175,6 +187,12 @@ enum StickerZoneStyle {
     /// du message (`content`) suit, lui, la taille de l'utilisateur.
     static func drawnFont(size: CGFloat, weight: Font.Weight) -> Font {
         Font.system(size: size, weight: weight)
+    }
+
+    /// La police de la zone quand elle est chargée, à sa propre graisse ; la police système à la graisse de la
+    /// zone sinon.
+    static func font(face: StickerCatalogueInstantFace?, size: CGFloat, weight: StickerTextWeight) -> Font {
+        face.map { Font($0.font(size: size)) } ?? drawnFont(size: size, weight: self.weight(weight))
     }
 
     static func weight(_ weight: StickerTextWeight) -> Font.Weight {

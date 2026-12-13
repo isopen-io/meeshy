@@ -4,7 +4,7 @@
  * posées sur la toile de 512 du sticker gardé.
  */
 import { describe, expect, it } from 'vitest';
-import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN, fitStickerText, longestStickerText, type StickerTextZone } from '../types/sticker-pack';
+import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN, fitStickerText, longestStickerText, stickerTextWidth, type StickerTextZone } from '../types/sticker-pack';
 import type { CatalogueInstant, CatalogueInstantIndex, CatalogueInstantLine } from '../types/sticker-catalogue-instants';
 import { catalogueInstantZones, catalogueZoneSlot, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
 
@@ -78,6 +78,17 @@ describe('une ligne du relevé devient une zone de la toile de 512', () => {
     const ink = { fill: '#1c1941', stroke: null, sw: 0, opacity: 1 };
     expect(only(zonesOf([line({ layers: [halo, ink] })])).color).toBe('#1C1941');
     expect(only(zonesOf([line({ layers: [{ fill: null, stroke: '#5b5bd6', sw: 1, opacity: 1 }] })])).color).toBe('#5B5BD6');
+  });
+
+  it('elle écrit dans la police du dessin, et la mesure avec ses chasses (#23530)', () => {
+    const zone = only(zonesOf([line({ font: 'bungee', text: 'MONTRÉAL', w: 10 })]));
+    expect(zone.font).toBe('bungee');
+    expect(zone.box.width).toBeGreaterThanOrEqual(Math.floor(stickerTextWidth('MONTRÉAL', zone.maxFontSize, zone.weight, 'bungee')));
+    expect(fitStickerText(zone.defaultText, zone)?.fontSize).toBe(zone.maxFontSize);
+  });
+
+  it('une police que la liste fermée ne porte pas laisse la zone dans la police système', () => {
+    expect(only(zonesOf([line({ font: 'police-inconnue' })])).font).toBeUndefined();
   });
 
   it('sa graisse vient de la police du relevé : 800 et plus noire, 600 et plus grasse, une police à graisse unique grasse', () => {

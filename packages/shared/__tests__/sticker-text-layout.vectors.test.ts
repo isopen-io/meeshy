@@ -13,11 +13,13 @@ import {
   stickerTextDirection,
   stickerTextSegments,
   stickerTextWidth,
+  stickerZoneGlyphClass,
   validateStickerPackManifest,
 } from '../types/sticker-pack';
+import { STICKER_ZONE_FONTS, type StickerZoneFont } from '../types/sticker-zone-fonts';
 import type { StickerTextDirection, StickerTextLayout, StickerTextWeight, StickerTextZone } from '../types/sticker-pack';
 
-type Zone = Pick<StickerTextZone, 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight'>;
+type Zone = Pick<StickerTextZone, 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight' | 'font'>;
 type LayoutVector = { readonly _label: string; readonly text: string; readonly zone: Zone; readonly expected: StickerTextLayout };
 type DirectionVector = { readonly _label: string; readonly text: string; readonly expected: StickerTextDirection };
 type ClusterVector = { readonly _label: string; readonly text: string; readonly expected: readonly string[] };
@@ -37,6 +39,11 @@ type Constants = {
   readonly rtlRanges: Ranges;
   readonly directionMarks: { readonly ltr: readonly string[]; readonly rtl: readonly string[] };
   readonly isolates: { readonly open: readonly string[]; readonly close: string };
+  readonly zoneFontWide: readonly string[];
+  readonly zoneFontCapitals: Ranges;
+  readonly zoneFontSmalls: Ranges;
+  readonly zoneFontSymbols: Ranges;
+  readonly zoneFonts: Readonly<Record<string, StickerZoneFont>>;
 };
 
 const vectors = JSON.parse(
@@ -69,6 +76,28 @@ const expectedAdvance = (code: number): number => {
 };
 
 const inRanges = (code: number, ranges: Ranges): boolean => ranges.some(([from, to]) => code >= hex(from) && code <= hex(to));
+
+/** La classe d'un glyphe dans une police de zone, lue dans les seules constantes des vecteurs (#23530). */
+const expectedZoneClass = (code: number): keyof StickerZoneFont['advances'] | null => {
+  const char = String.fromCodePoint(code);
+  if (code === 0x20) return 'space';
+  if (constants.narrow.includes(char)) return 'narrow';
+  if (constants.wide.includes(char) || constants.zoneFontWide.includes(char)) return 'wide';
+  if (inRanges(code, constants.zoneFontCapitals)) return 'capital';
+  if (inRanges(code, constants.zoneFontSmalls)) return 'small';
+  return inRanges(code, constants.zoneFontSymbols) ? 'symbol' : null;
+};
+
+const knownFont = (font: string | undefined): StickerZoneFont | undefined =>
+  font !== undefined && Object.prototype.hasOwnProperty.call(constants.zoneFonts, font) ? constants.zoneFonts[font] : undefined;
+
+const expectedFontAdvance = (code: number, font: string | undefined): number => {
+  const known = knownFont(font);
+  const glyphClass = known === undefined ? null : expectedZoneClass(code);
+  return known !== undefined && glyphClass !== null ? known.advances[glyphClass] : expectedAdvance(code);
+};
+
+const expectedFactor = (weight: StickerTextWeight, font: string | undefined): number => (knownFont(font) === undefined ? constants.weights[weight] : 1);
 const inRtlRange = (code: number): boolean => inRanges(code, constants.rtlRanges);
 const LETTER = /\p{L}/u;
 const ALEPH = 'א';
@@ -167,8 +196,9 @@ type Round = 'whole' | 'cut';
  * calcule sans rien recompter. Une autre lecture que `DEFINITION` la lit de travers, comme un miroir le pourrait.
  */
 const readingOf = (reading: Reading) => {
-  const advances = (value: string): number => [...value].reduce((sum, char) => sum + stickerGlyphAdvance(char), 0);
-  const width = (value: string, fontSize: number, weight: StickerTextWeight): number => advances(value) * fontSize * constants.weights[weight];
+  const glyphAdvance = (char: string, font: string | undefined): number => expectedFontAdvance(char.codePointAt(0) ?? 0, font);
+  const advancesIn = (value: string, font: string | undefined): number => [...value].reduce((sum, char) => sum + glyphAdvance(char, font), 0);
+  const width = (value: string, fontSize: number, zone: Zone): number => advancesIn(value, zone.font) * fontSize * expectedFactor(zone.weight, zone.font);
   const grappes = (value: string): readonly string[] => (reading.cuts === 'code-points' ? [...value] : clusters(value));
   const ideographic = (cluster: string): boolean => {
     const code = cluster.codePointAt(0) ?? 0;
@@ -219,8 +249,9 @@ const readingOf = (reading: Reading) => {
   const rounds: readonly Round[] = { two: ['whole', 'cut'] as const, one: ['cut'] as const, 'whole-only': ['whole'] as const }[reading.rounds];
   const fit = (value: string, zone: Zone): Omit<Placement, 'truncated'> | null => {
     const words = value.trim().split(/\s+/).filter((word) => word !== '');
+    const advances = (part: string): number => advancesIn(part, zone.font);
     const total = reading.bound === 'with-spaces' ? advances(words.join(' ')) : words.reduce((sum, word) => sum + advances(word), 0);
-    const widest = Math.max(0, ...words.flatMap((word) => [...word].map(stickerGlyphAdvance)));
+    const widest = Math.max(0, ...words.flatMap((word) => [...word].map((char) => glyphAdvance(char, zone.font))));
     const sizes = Array.from({ length: zone.maxFontSize - zone.minFontSize + 1 }, (_, i) => zone.maxFontSize - i);
     const f32 = Math.fround;
     const rows = (fontSize: number): number =>
@@ -229,8 +260,8 @@ const readingOf = (reading: Reading) => {
         : zone.box.height / (fontSize * constants.lineHeight);
     const placedAt = (round: Round, fontSize: number): Omit<Placement, 'truncated'> | null => {
       const room = Math.min(zone.maxLines, Math.floor(rows(fontSize)));
-      const fits = (s: string): boolean => width(s, fontSize, zone.weight) <= zone.box.width;
-      const scaled = (sum: number): number => sum * fontSize * constants.weights[zone.weight];
+      const fits = (s: string): boolean => width(s, fontSize, zone) <= zone.box.width;
+      const scaled = (sum: number): number => sum * fontSize * expectedFactor(zone.weight, zone.font);
       const discarded =
         reading.bound !== 'none' && words.length > 0 && fontSize >= 0 && (scaled(widest) > zone.box.width || scaled(total) > room * zone.box.width * (1 + 1e-6));
       const lines = room < 1 || discarded ? [] : wrap(value.trim(), fits, unitsOf(round));
@@ -306,6 +337,14 @@ const sampleCases = (seed: number, count: number): readonly { readonly text: str
   return Array.from({ length: count }, () => ({ text: text(), zone: random() < 0.8 ? contractZone() : forgedZone() }));
 };
 
+/** Les mêmes tirages, chacun dans une police de zone, une police inconnue ou aucune (#23530). */
+const FONT_PICKS: readonly (string | undefined)[] = [...Object.keys(constants.zoneFonts), 'comic-sans', undefined];
+const inFonts = (cases: readonly { readonly text: string; readonly zone: Zone }[]): readonly { readonly text: string; readonly zone: Zone }[] =>
+  cases.map(({ text, zone }, i) => {
+    const font = FONT_PICKS[i % FONT_PICKS.length];
+    return { text, zone: font === undefined ? zone : { ...zone, font } };
+  });
+
 /** Les zones forgées où un raccourci de calcul se tromperait : texte vide sur une largeur négative, tailles et hauteur négatives, hauteur inconnue. */
 const FORGED_EDGES: readonly { readonly text: string; readonly zone: Zone }[] = [
   { text: '', zone: { box: { x: 0, y: 0, width: -1, height: 100 }, maxLines: 2, minFontSize: 14, maxFontSize: 20, weight: 'regular' } },
@@ -336,11 +375,17 @@ describe('la mise en page d’une zone de texte de sticker, rejouée à l’iden
     expect(vectors.layouts.some((v) => !v.expected.truncated && v.expected.fontSize === v.zone.minFontSize)).toBe(true);
     expect(vectors.layouts.some((v) => v.expected.truncated && v.expected.lines.some((line) => line.endsWith(constants.ellipsis)))).toBe(true);
   });
+
+  it('les vecteurs posent des zones à police connue, à police inconnue, et une police qui ne dessine pas leur écriture (#23530)', () => {
+    expect(vectors.layouts.filter((v) => v.zone.font !== undefined && knownFont(v.zone.font) !== undefined).length).toBeGreaterThanOrEqual(5);
+    expect(vectors.layouts.some((v) => v.zone.font !== undefined && knownFont(v.zone.font) === undefined)).toBe(true);
+    expect(vectors.layouts.some((v) => knownFont(v.zone.font) !== undefined && v.expected.direction === 'rtl')).toBe(true);
+  });
 });
 
 describe('la loi, qui mesure chaque mot une fois, rend exactement sa définition (#23144)', () => {
   it('sur six cents textes et zones tirés au sort, et sur les zones forgées hors du contrat', () => {
-    const wrong = [...FORGED_EDGES, ...sampleCases(23144, 600)].filter(({ text, zone }) => {
+    const wrong = [...FORGED_EDGES, ...sampleCases(23144, 600), ...inFonts(sampleCases(23530, 400))].filter(({ text, zone }) => {
       const expected = { ...definition.layout(text, zone), direction: stickerTextDirection(text) };
       return (
         !isDeepStrictEqual(layoutStickerText(text, zone), expected) ||
@@ -540,6 +585,27 @@ describe('les tables de la loi sont celles que les miroirs recopient (#23141)', 
   it('la chasse de chaque point de code', () => {
     const wrong = everyCodePoint().filter((code) => stickerGlyphAdvance(String.fromCodePoint(code)) !== expectedAdvance(code));
     expect(wrong).toEqual([]);
+  });
+
+  it('les polices de zone sont celles de la table des vecteurs (#23530)', () => {
+    expect(STICKER_ZONE_FONTS).toEqual(constants.zoneFonts);
+  });
+
+  it('la classe de chaque point de code dans une police de zone', () => {
+    const wrong = everyCodePoint().filter((code) => stickerZoneGlyphClass(String.fromCodePoint(code)) !== expectedZoneClass(code));
+    expect(wrong).toEqual([]);
+  });
+
+  it('la chasse de chaque point de code jusqu’aux pleins carrés, dans chaque police de zone et dans une inconnue', () => {
+    const codes = everyCodePoint().filter((code) => code <= hex(constants.fullWidthFrom));
+    const wrong = [...Object.keys(constants.zoneFonts), 'comic-sans', 'constructor'].flatMap((font) =>
+      codes.filter((code) => stickerGlyphAdvance(String.fromCodePoint(code), font) !== expectedFontAdvance(code, font)).map((code) => `${font} ${code.toString(16)}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it('dans une police de zone, la largeur ne porte aucun facteur de poids', () => {
+    STICKER_TEXT_WEIGHTS.forEach((weight) => expect(stickerTextWidth('a', 10, weight, 'bungee')).toBe(constants.zoneFonts['bungee']!.advances.small * 10));
   });
 
   it('les espaces sont exactement le \\s de JavaScript, et ce sont eux qui séparent les mots', () => {

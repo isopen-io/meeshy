@@ -26,6 +26,7 @@ import {
   STICKER_SLOT_PATTERN,
   STICKER_TEXT_BASELINE,
   fitStickerText,
+  isStickerZoneFont,
   longestStickerText,
   stickerTextWidth,
   type StickerTextWeight,
@@ -162,6 +163,7 @@ function placed(line: CatalogueInstantLine & { readonly slot: string }, index: C
   const toCanvas = L.canvas / index.box;
   const maxFontSize = clamp(Math.round(line.size * scale * toCanvas), L.minFontSize, L.maxFontSize);
   const weight = weightOf(line.font, index.fonts);
+  const font = isStickerZoneFont(line.font) ? line.font : undefined;
   const color = inkOf(line);
   const slot = catalogueZoneSlot(line.slot);
   const rotation = Math.round((Math.atan2(b, a) * 1800) / Math.PI) / 10;
@@ -170,7 +172,7 @@ function placed(line: CatalogueInstantLine & { readonly slot: string }, index: C
   const centreX = (a * line.x + c * middle + e) * toCanvas;
   const centreY = (b * line.x + d * middle + f) * toCanvas;
   const height = clamp(Math.ceil(maxFontSize * STICKER_LINE_HEIGHT), L.minZoneEdge, L.canvas);
-  const width = clamp(Math.ceil(Math.max(line.w * scale * toCanvas, stickerTextWidth(line.text, maxFontSize, weight))), L.minZoneEdge, L.canvas);
+  const width = clamp(Math.ceil(Math.max(line.w * scale * toCanvas, stickerTextWidth(line.text, maxFontSize, weight, font))), L.minZoneEdge, L.canvas);
   return {
     slot,
     label: LABELS[line.datum] ?? 'Texte',
@@ -183,6 +185,7 @@ function placed(line: CatalogueInstantLine & { readonly slot: string }, index: C
     weight,
     align: 'center',
     ...(rotation === 0 ? {} : { rotation }),
+    ...(font === undefined ? {} : { font }),
   };
 }
 
