@@ -147,6 +147,41 @@ l'étiquette de session d'un socket (`attachSocketSessionId.ts` : une lecture, u
 écriture sur `socket.data`, aucun état, un seul appelant) — et ramené le fichier
 à **960 lignes**. Le découpage complet reste #23763.
 
+### Ce que ma lecture de la cause manquait, et qu'une autre session a trouvé
+
+Mon récit s'arrête à « quatre lignes ont porté le fichier de 999 à 1 005 ». C'est
+exact et **incomplet sur le POURQUOI il était à 999**, et une session parallèle
+(#23763, `b1e263985`) l'a instruit mieux :
+
+- un lot ANTÉRIEUR (`b77a932da`) avait sorti `joinConversationRoomsWithRetry`
+  vers `join-user-conversations.ts` **sans son doc-comment**, laissant dix-sept
+  lignes qui décrivent un code ABSENT à la fin de la classe ;
+- **#16721 avait PRÉDIT exactement cet événement** — « `AuthHandler.ts` est à UNE
+  ligne du plafond : le prochain lot qui y touche le franchit ».
+
+> **La cause était une SOMME de deux lots, et aucun n'est fautif seul.** Mon lot
+> est celui qui a franchi le seuil ; il n'est pas celui qui l'a amené à une ligne
+> du seuil. Les deux faits comptent, et le second est le plus actionnable : une
+> extraction qui laisse son doc-comment derrière elle **mesure** encore la place
+> d'un code qui n'est plus là.
+
+Leur réparation — rapatrier l'orphelin — ne coûtait aucune extraction de code
+vivant, et elle compose avec la mienne : 1 005 → 960 (l'étiquette de session) →
+**943** (l'orphelin). Les deux tiennent.
+
+### Et deux sessions ont réparé le MÊME rouge en parallèle
+
+Sans conflit, et chacune par une voie valable — mais c'est du travail fait deux
+fois, et la commande qui l'évite ne pouvait pas le dire : `lot-libre.mjs` répond
+« ce LOT est-il pris ? » à partir d'un numéro d'issue, et **un déblocage de `dev`
+n'est pas un lot**. Je n'en avais pas d'issue à consulter — je réparais un rouge,
+sous le numéro du lot qui l'avait causé.
+
+> Devant un `dev` rouge, la question « quelqu'un répare-t-il déjà ? » n'a pas
+> d'instrument. Le plus proche est de regarder si une issue OUVERTE nomme déjà le
+> fichier fautif — ici #23763 existait, je l'avais ouverte moi-même le matin, et
+> c'est sous ce numéro que l'autre session a livré.
+
 ### Le coût
 
 Un verdict de CI rouge sur `dev`, et — la branche de session étant unique — un
