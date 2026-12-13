@@ -2,13 +2,13 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// L'entrée du Kernel : rend la phase courante. En mode « choisir » (feuille
-/// Sources, onglet Kernel), un élément touché est déchiffré puis rendu à l'hôte.
+/// L'entrée du Kernel : rend la phase courante. En mode « choisir » (onglet
+/// My Kernel), un élément envoyé est annoncé à l'hôte, déchiffré, puis remis.
 struct KernelRootView: View {
     enum Mode {
         case browse
-        /// `exit` dit où part l'élément choisi, pour l'avertissement S7.
-        case pick(exit: KernelExitNotice, (KernelPickedItem) -> Void)
+        /// Chaque pièce envoyée, de son annonce à son arrivée (#23822, #23823).
+        case pick(@MainActor (KernelPickEvent) -> Void)
     }
 
     @ObservedObject var model: KernelVaultModel
@@ -83,27 +83,33 @@ struct KernelUnavailableView: View {
     }
 }
 
-/// Un élément du Kernel choisi pour partir ailleurs (S7 avertit avant).
-/// Il voyage EN MÉMOIRE jusqu'à l'hôte : la seule copie écrite est celle de
-/// la pièce jointe qui part, une fois l'avertissement accepté.
+/// Un élément du Kernel envoyé ailleurs, sans confirmation (#23822). Il voyage
+/// EN MÉMOIRE jusqu'à l'hôte : la seule copie écrite est celle de la pièce jointe
+/// qui part. Sa vignette (déchiffrée du manifeste) l'accompagne jusqu'à la zone.
 nonisolated struct KernelPickedItem: Sendable {
     let data: Data
     let name: String
     let mimeType: String
+    var thumbnail: Data? = nil
+    /// La tuile qui l'annonçait dans la zone d'envoi : elle cède la place à la pièce.
+    var arrivalId: String? = nil
 }
 
-/// S7 — ce que l'on dit avant qu'un élément quitte le Kernel. La porte Sources
-/// n'ouvre que là où les pièces partent lisibles par le serveur
-/// (`ConversationFileDoor.offersSources`) : l'avertissement le dit, sans
-/// variante « chiffrée » qui promettrait un envoi que la conversation refuse.
-nonisolated struct KernelExitNotice: Equatable, Sendable {
-    var title: String {
-        String(localized: "kernel.leave.title", defaultValue: "Ce fichier quitte ton Kernel")
-    }
+/// L'annonce d'une pièce qui part : la zone la montre aussitôt, vignette comprise.
+nonisolated struct KernelPickStart: Sendable, Equatable {
+    let id: String
+    let name: String
+    let mimeType: String
+    let thumbnail: Data?
+}
 
-    var body: String {
-        String(localized: "kernel.leave.body.server", defaultValue: "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire.")
-    }
+/// Ce que l'accueil du Kernel remet à l'hôte, pièce par pièce (#23823) :
+/// l'annonce, la progression de la lecture, l'arrivée ou l'échec.
+nonisolated enum KernelPickEvent: Sendable {
+    case started(KernelPickStart)
+    case progressed(id: String, fraction: Double)
+    case delivered(id: String, KernelPickedItem)
+    case failed(id: String)
 }
 
 /// Masque le contenu dans le sélecteur d'apps et pendant une capture d'écran.

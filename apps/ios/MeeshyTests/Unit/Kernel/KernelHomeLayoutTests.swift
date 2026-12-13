@@ -113,40 +113,105 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(KernelUnlockView.title(category: nil), String(localized: "kernel.unlock.title"))
     }
 
-    // MARK: - K2 · les puces
+    // MARK: - K2 · les puces filtrent un seul contenu (#23820)
 
-    /// #23117 — les dossiers restent, la puce « Tout » liste tout : plus aucune puce qui redouble une carte de dossier.
-    func test_chips_foldersThenAllThenSettings_noFolderChipRepeatsAFolderCard() {
-        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned, [.folders, .all, .settings])
+    /// Récents d'abord, puis un type par dossier, puis « Réglages » : plus aucune carte de dossier à ouvrir.
+    func test_chips_recentsThenOneTypePerFolderThenSettings() {
+        XCTAssertEqual(KernelHomeChip.scrolling + KernelHomeChip.pinned,
+                       [.recents, .images, .videos, .documents, .music, .settings])
     }
 
-    func test_home_opensOnTheFolders() {
-        XCTAssertEqual(KernelHomeChip.home, .folders)
+    func test_home_opensOnTheRecents() {
+        XCTAssertEqual(KernelHomeChip.home, .recents)
     }
 
-    /// « Tout » : chaque élément des dossiers lisibles, du plus récent au plus ancien, sans perte ni doublon.
-    func test_all_mergesEveryReadableFolder_newestFirst() {
+    /// Une puce de type montre SON dossier ; Récents en montre plusieurs, Réglages aucun.
+    func test_chips_aTypeChipShowsItsFolder_recentsAndSettingsShowNone() {
+        XCTAssertEqual(KernelHomeChip.images.folder, .image)
+        XCTAssertEqual(KernelHomeChip.videos.folder, .video)
+        XCTAssertEqual(KernelHomeChip.documents.folder, .document)
+        XCTAssertEqual(KernelHomeChip.music.folder, .audio)
+        XCTAssertNil(KernelHomeChip.recents.folder)
+        XCTAssertNil(KernelHomeChip.settings.folder)
+    }
+
+    /// Récents : chaque photo et chaque vidéo des dossiers lisibles, du plus récent au plus ancien, sans perte ni doublon.
+    func test_feed_mergesTheFolders_newestFirst() {
         let day = { (d: Double) in Date(timeIntervalSince1970: d * 86_400) }
-        let merged = KernelAllItems.merged([[("photo", day(3)), ("photo-2", day(1))], [("pdf", day(2))], []]) { $0.1 }
-        XCTAssertEqual(merged.map(\.0), ["photo", "pdf", "photo-2"])
+        let merged = KernelFeed.merged([[("photo", day(3)), ("photo-2", day(1))], [("clip", day(2))], []]) { $0.1 }
+        XCTAssertEqual(merged.map(\.0), ["photo", "clip", "photo-2"])
     }
 
-    func test_all_listsOnlyReadableFoldersThatInheritTheKernelCode() {
-        let folders = KernelAllItems.folders(readable: { $0 != .audio }, mode: { $0 == .document ? .ownCode : .inherited })
-        XCTAssertEqual(folders, [.image, .video], "un dossier à code propre s'ouvre depuis sa carte, où sa minute se compte")
+    /// Récents ne montre que des photos et des vidéos, et jamais un dossier à code propre.
+    func test_feed_recents_photosAndVideosOfFoldersThatInheritTheKernelCode() {
+        XCTAssertEqual(KernelFeed.recentFolders(readable: { _ in true }, mode: { _ in .inherited }), [.image, .video])
+        XCTAssertEqual(KernelFeed.recentFolders(readable: { _ in true }, mode: { $0 == .video ? .ownCode : .inherited }), [.image])
+        XCTAssertEqual(KernelFeed.recentFolders(readable: { $0 != .image }, mode: { _ in .inherited }), [.video])
     }
 
-    /// Choisir montre l'élément AVANT « Envoyer une copie » ; gérer ouvre la visionneuse.
-    func test_touch_picking_previewsBeforeSendingACopy_browsing_views() {
+    /// Le défilement infini : la fenêtre grandit d'une page à la dernière tuile, sans jamais dépasser le contenu.
+    func test_feed_window_growsByOnePage_neverBeyondTheContent() {
+        XCTAssertEqual(KernelFeed.extended(KernelFeed.pageSize, total: 500), 2 * KernelFeed.pageSize)
+        XCTAssertEqual(KernelFeed.extended(KernelFeed.pageSize, total: KernelFeed.pageSize + 7), KernelFeed.pageSize + 7)
+        XCTAssertEqual(KernelFeed.extended(KernelFeed.pageSize, total: 3), 3)
+    }
+
+    /// Un dossier se relit s'il n'a jamais été lu, ou si son compte servi a changé (ajout, retrait, autre appareil).
+    func test_feed_needsListing_neverListedOrCountChanged() {
+        XCTAssertTrue(KernelFeed.needsListing(listed: nil, served: nil))
+        XCTAssertTrue(KernelFeed.needsListing(listed: 3, served: 4))
+        XCTAssertFalse(KernelFeed.needsListing(listed: 4, served: 4))
+        XCTAssertFalse(KernelFeed.needsListing(listed: 4, served: nil), "un compte inconnu ne relance rien")
+    }
+
+    // MARK: - La sélection multiple (#23821)
+
+    func test_selection_longPressOpensItWithTheHeldTile_touchesToggle_cancelEmptiesIt() {
+        var selection = KernelSelection()
+        XCTAssertFalse(selection.isActive)
+
+        selection.begin(with: "a")
+        selection.toggle("b")
+        selection.toggle("c")
+        selection.toggle("b")
+
+        XCTAssertTrue(selection.isActive)
+        XCTAssertEqual(selection.ids, ["a", "c"], "l'ordre des coches est l'ordre d'envoi")
+        selection.end()
+        XCTAssertFalse(selection.isActive)
+        XCTAssertTrue(selection.ids.isEmpty)
+    }
+
+    func test_selection_aTouchOutsideTheMode_selectsNothing() {
+        var selection = KernelSelection()
+        selection.toggle("a")
+        XCTAssertTrue(selection.ids.isEmpty)
+    }
+
+    func test_selection_picked_keepsTheOrderOfTheChecks_andDropsWhatIsGone() {
+        var selection = KernelSelection()
+        selection.begin(with: "c")
+        selection.toggle("gone")
+        selection.toggle("a")
+
+        XCTAssertEqual(selection.picked(from: ["a", "b", "c"], id: { $0 }), ["c", "a"])
+    }
+
+    /// Choisir montre l'élément avant de l'envoyer ; gérer ouvre la visionneuse ; en sélection, un toucher coche.
+    func test_touch_picking_previews_browsing_views_selecting_toggles() {
         XCTAssertEqual(KernelEntryTouch.resolve(picking: true), .previewToSend)
         XCTAssertEqual(KernelEntryTouch.resolve(picking: false), .view)
+        XCTAssertEqual(KernelEntryTouch.resolve(picking: true, selecting: true), .toggle)
+        XCTAssertEqual(KernelEntryTouch.resolve(picking: false, selecting: true), .toggle)
     }
 
-    func test_homeView_declaresItsSheetsOnce_andNoInertNavigationTitle() throws {
+    /// #23822 — envoyer ne demande plus de confirmation : aucun dialogue sur le chemin d'envoi, une seule visionneuse.
+    func test_homeView_sendsWithoutConfirmation_andDeclaresOneViewer() throws {
         let home = try String(contentsOf: Self.kernelFolder.appendingPathComponent("KernelHomeView.swift"), encoding: .utf8)
         XCTAssertFalse(home.contains(".navigationTitle("), "aucune pile de navigation : le titre est inerte")
         XCTAssertEqual(home.components(separatedBy: "KernelViewerView(").count - 1, 1, "une seule visionneuse")
-        XCTAssertEqual(home.components(separatedBy: ".modifier(KernelPickExit(").count - 1, 1, "un seul avertissement S7")
+        XCTAssertFalse(home.contains("confirmationDialog"), "l'envoi d'un élément du Kernel ne se confirme plus")
+        XCTAssertFalse(home.contains("KernelPickExit"))
     }
 
     private static var kernelFolder: URL {
@@ -160,7 +225,7 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_settingsChip_narrowScreenAtAccessibilitySize_staysEntirelyOnScreen() throws {
         let width: CGFloat = 320
         let screen = RenderedScreen(
-            KernelHomeChipsBar(selected: .folders, onShow: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
+            KernelHomeChipsBar(selected: .recents, onShow: { _ in }, onSettings: {}).dynamicTypeSize(.accessibility3),
             size: CGSize(width: width, height: 400))
 
         let settings = try XCTUnwrap(screen.frame(of: KernelHomeChipsBar.settingsIdentifier))
@@ -206,52 +271,6 @@ final class KernelHomeLayoutTests: XCTestCase {
         _ = await model.unlock(code: "code-du-kernel-1")
         XCTAssertTrue(model.isOpen)
         return model
-    }
-
-    // MARK: - K3 · l'en-tête d'un dossier
-
-    func test_folderHeader_shortTitle_centeredOnTheScreen() throws {
-        let width: CGFloat = 402
-        let screen = RenderedScreen(KernelFolderHeader(title: "Documents", onBack: {}).dynamicTypeSize(.large),
-                                    size: CGSize(width: width, height: 200))
-
-        let title = try XCTUnwrap(screen.frame(of: KernelFolderHeader.titleIdentifier))
-
-        XCTAssertEqual(title.midX, width / 2, accuracy: 1)
-        screen.dismount()
-    }
-
-    func test_folderHeader_longTitleAtAccessibilitySize_neverCoversTheBackButton() throws {
-        let screen = RenderedScreen(
-            KernelFolderHeader(title: "Documentos e arquivos importantes da família", onBack: {})
-                .dynamicTypeSize(.accessibility5),
-            size: CGSize(width: 320, height: 300))
-
-        let back = try XCTUnwrap(screen.frame(of: KernelFolderHeader.backIdentifier))
-        let title = try XCTUnwrap(screen.frame(of: KernelFolderHeader.titleIdentifier))
-
-        XCTAssertFalse(back.intersects(title), "le titre \(title) recouvre le retour \(back)")
-        XCTAssertLessThanOrEqual(title.maxX, 320)
-        XCTAssertGreaterThanOrEqual(back.height, MeeshyControlSize.tapTarget)
-        screen.dismount()
-    }
-
-    /// K3 dans un panneau bas, à la plus grande taille : la carte défile, l'en-tête reste à l'écran.
-    func test_folderWithRules_lowPanelAtAccessibilitySize_headerStaysOnScreen() throws {
-        let screen = RenderedScreen(
-            VStack(spacing: 8) {
-                KernelFolderHeader(title: "Musique", onBack: {})
-                Color.clear.frame(maxHeight: .infinity)
-                KernelLockRulesFooter()
-            }
-            .dynamicTypeSize(.accessibility5),
-            size: CGSize(width: 402, height: 420), hostSafeArea: false)
-
-        let back = try XCTUnwrap(screen.frame(of: KernelFolderHeader.backIdentifier))
-
-        XCTAssertGreaterThanOrEqual(back.minY, 0, "l'en-tête est poussé hors du panneau : \(back)")
-        try Self.keepCapture(of: screen, named: "kernel-k3-ax5")
-        screen.dismount()
     }
 
     // MARK: - Le champ alphanumérique rend la place au clavier
@@ -313,48 +332,9 @@ final class KernelHomeLayoutTests: XCTestCase {
         }
     }
 
-    func test_chips_onlyFoldersAndAllFilter_settingsIsAnAction() {
-        XCTAssertTrue(KernelHomeChip.folders.filters)
-        XCTAssertTrue(KernelHomeChip.all.filters)
+    func test_chips_onlyTheTypesFilter_settingsIsAnAction() {
+        XCTAssertTrue(KernelHomeChip.scrolling.allSatisfy(\.filters))
         XCTAssertFalse(KernelHomeChip.settings.filters)
-    }
-
-    // MARK: - K2 · les récents
-
-    func test_recents_newestFirst_capToFour() throws {
-        let rows = try [Self.row("a", .image, "2026-12-01"), Self.row("b", .image, "2026-12-05"),
-                        Self.row("c", .video, "2026-12-03"), Self.row("d", .video, "2026-12-06"),
-                        Self.row("e", .document, "2026-12-04")]
-
-        XCTAssertEqual(KernelRecents.latest(rows).map(\.id), ["d", "b", "e", "c"])
-    }
-
-    func test_recents_aFolderWithItsOwnCode_neverFeedsThem_evenDuringItsMinute() {
-        let folders = KernelRecents.folders(readable: { _ in true }, mode: { $0 == .document ? .ownCode : .inherited })
-
-        XCTAssertEqual(folders, [.image, .video, .audio])
-    }
-
-    func test_recents_aFolderNotReadable_neverFeedsThem() {
-        let folders = KernelRecents.folders(readable: { $0 == .image }, mode: { _ in .inherited })
-
-        XCTAssertEqual(folders, [.image])
-    }
-
-    func test_recents_emptyVault_noRow() {
-        XCTAssertTrue(KernelRecents.latest([]).isEmpty)
-    }
-
-    // MARK: - K3 · la règle de verrouillage
-
-    func test_lockRules_shownOnlyInAFolderWithItsOwnCode() {
-        XCTAssertTrue(KernelLockRules.isShown(for: .ownCode))
-        XCTAssertFalse(KernelLockRules.isShown(for: .inherited))
-    }
-
-    func test_lockRules_fourLines_leaveLocksFirst_noPadlockLast() {
-        XCTAssertEqual(KernelLockRules.all, [.leavingLocks, .folderMinute, .backInTime, .noPadlock])
-        XCTAssertTrue(KernelLockRules.all.allSatisfy { !$0.text.isEmpty })
     }
 
     // MARK: - L'assistant tient dans le panneau (N1a–N2c)
@@ -513,12 +493,4 @@ final class KernelHomeLayoutTests: XCTestCase {
     // MARK: - Fabriques
 
     private static let decoder = MeeshyCoders.decoder(.api)
-
-    static func row(_ id: String, _ category: KernelCategory, _ day: String) throws -> KernelItemRow {
-        let json = """
-        {"id":"\(id)","clientItemId":"c-\(id)","category":"\(category.rawValue)","cipherSize":64,"partCount":1,
-         "encryptedManifest":"x","wrappedDek":"y","createdAt":"\(day)T10:00:00.000Z"}
-        """
-        return try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
-    }
 }

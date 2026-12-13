@@ -299,7 +299,9 @@ final class DesignLiteralRatchetGuardTests: XCTestCase {
     /// dev vert sur la suite iOS.
     /// 103 au 2026-12-13 : mesurés 112 par la CI (run 49097797630), les neuf rayons de
     /// `KernelSetupScreens` passent sur `MeeshyRadius`.
-    private static let cornerRadiusCeiling = 103
+    /// 99 au 2026-12-13 (#23820) : les cartes de dossier, la carte des règles et la rangée des Récents
+    /// quittent l'accueil du Kernel avec leurs quatre rayons.
+    private static let cornerRadiusCeiling = 99
 
     /// Marges numériques hors cadre libre. **Ne doit que DESCENDRE.**
     /// `… | xargs grep -Po '\.padding\((\.[a-z]+,[ \t]*|\[[^\]\n]*\],[ \t]*)?[0-9]' | wc -l` → 190.
