@@ -144,6 +144,38 @@ struct StickerVivantFaceTests {
                 == StickerInstantPrefill.seasonName(.winter))
     }
 
+    @Test("le moment en direct est celui de l'heure de l'expéditeur : le soir à Paris, la nuit à Tokyo (#23811)")
+    func liveMomentFollowsTheSendersClock() {
+        #expect(StickerVivantTick.momentText(at: Self.instant, timeZoneID: "Europe/Paris")
+                == StickerInstantPrefill.momentName(.soir))
+        #expect(StickerVivantTick.momentText(at: Self.instant, timeZoneID: "Asia/Tokyo")
+                == StickerInstantPrefill.momentName(.nuit))
+        let fresh = StickerVivantTick.texts(StickerVivant.ciel.data, at: Self.instant, timeZoneID: "Asia/Tokyo")
+        #expect(Set(fresh.keys) == [.moment, .heure])
+        #expect(fresh[.moment] == StickerInstantPrefill.momentName(.nuit))
+    }
+
+    @Test("le ciel montre le moment écrit s'il en est un, sinon celui de l'heure (#23811)")
+    func skyReadsTheWrittenMomentThenTheHour() {
+        let soir = StickerInstantPrefill.momentName(.soir)
+        #expect(StickerVivantDaylight.moment(written: soir, hour: 9) == .soir)
+        #expect(StickerVivantDaylight.moment(written: " \(soir.uppercased()) ", hour: 9) == .soir)
+        #expect(StickerVivantDaylight.moment(written: "Goûter", hour: 16) == .apresMidi)
+        #expect(StickerVivantDaylight.moment(written: nil, hour: 2) == .nuit)
+        #expect(StickerVivantDaylight.symbol(.nuit) == "moon.stars.fill")
+        #expect(StickerMomentOfDay.allCases.allSatisfy { !StickerInstantPrefill.momentName($0).isEmpty })
+    }
+
+    @Test("sans saisie, le ciel écrit le moment de l'instant, jamais une valeur vide (#23811)")
+    func skySampleIsTheMomentNow() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 7, minute: 10)))
+        let shown = StickerVivant.ciel.shown(over: [:], at: now)
+        #expect(shown[.moment] == StickerInstantPrefill.momentName(.aube))
+        #expect(shown[.heure] != nil)
+    }
+
     @Test("en direct, le lecteur réécrit chaque donnée de l'horloge que l'Instant porte, et rien d'autre (#23810)")
     func liveRewritesEveryClockDatum() {
         let fresh = StickerVivantTick.texts([.date, .heure, .texte], at: Self.instant, timeZoneID: "Asia/Tokyo")

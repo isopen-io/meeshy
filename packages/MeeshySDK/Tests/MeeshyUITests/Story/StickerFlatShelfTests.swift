@@ -180,7 +180,7 @@ struct StickerFlatShelfTests {
 
     // MARK: - Les champs d'Instant
 
-    @Test("l'appareil préremplit l'heure, la date, la saison, la batterie, l'appareil et le lieu connu")
+    @Test("l'appareil préremplit l'heure, le moment, la date, la saison, la batterie, l'appareil et le lieu connu")
     func prefill() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
@@ -190,6 +190,7 @@ struct StickerFlatShelfTests {
             battery: StickerBatteryReading(level: 0.42, charging: false), device: "iPhone", place: "Lyon"
         )
         #expect(values.filled[.heure] == "14:05")
+        #expect(values.filled[.moment] == StickerInstantPrefill.momentName(.apresMidi))
         #expect(values.filled[.date]?.contains("2026") == true)
         #expect(values.filled[.saison] == StickerInstantPrefill.seasonName(.winter))
         #expect(values.filled[.batterie] == "42 %")
