@@ -3,7 +3,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas'
 import type { PrismaClient } from '@meeshy/shared/prisma/client'
 import { UnifiedAuthRequest } from '../../middleware/auth'
 import { sendSuccess } from '../../utils/response'
-import { bannirParticipant, leverBannissementDeParticipant } from './participant-ban-core'
+import { bannirParticipant, leverBannissementDeParticipant, leveeServieResponseProperties } from './participant-ban-core'
 import { repondreAuRefus } from './utils/participant-geste-reponse'
 
 /**
@@ -123,6 +123,7 @@ export function registerBanRoutes(
                 properties: {
                   participantId: { type: 'string' },
                   userId: { type: 'string', nullable: true },
+                  ...leveeServieResponseProperties,
                 },
               },
             },

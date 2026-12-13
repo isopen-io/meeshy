@@ -99,6 +99,7 @@ type Row = {
   permissions?: Record<string, boolean>;
   anonymousSession?: { rights?: Record<string, boolean> } | null;
   historyVisibleFrom?: Date | null;
+  conversation?: Record<string, unknown>;
 };
 
 const filled = (row: Row) => ({
@@ -788,6 +789,32 @@ describe('PATCH …/:participantKey — `data` est IDENTIQUE à celui de l\'alia
     );
     expect(Object.keys(fusion).sort()).toEqual(Object.keys(alias).sort());
     expect(fusion).toEqual(alias);
+  });
+
+  it('geste LEVÉE dans une conversation close : la cause retenue voyage sur les DEUX routes (#23621)', async () => {
+    const close = { communityId: null, type: 'group', isActive: false, deletedAt: null, encryptionMode: null, encryptionEnabledAt: null };
+    const banni: Row = {
+      id: 'part-target',
+      userId: TARGET_ID,
+      role: 'member',
+      bannedAt: new Date('2026-01-02'),
+      isActive: false,
+      leftAt: new Date('2026-01-02'),
+    };
+    const { fusion, alias } = await parite(
+      [{ ...caller('admin'), conversation: close }, banni],
+      TARGET_ID,
+      { bannedAt: null },
+      (k) => `${PATCH(k)}/unban`,
+      {},
+    );
+    expect(fusion).toEqual(alias);
+    expect(fusion).toEqual({
+      participantId: 'part-target',
+      userId: TARGET_ID,
+      membershipRestored: false,
+      membershipWithheld: { code: 'CONVERSATION_CLOSED', message: expect.any(String) },
+    });
   });
 });
 
