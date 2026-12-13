@@ -62,70 +62,87 @@ import { isHandWrittenTest, walk } from './helpers/file-size-sweep';
 const SRC = join(__dirname, '..');
 
 /**
- * `video-call` est VIDE, et c'est l'état à défendre : ses dix doubles sont
- * partis au cycle 281, et les 81 suites concernées (1 242 témoins) sont restées
- * vertes — ils ne remplaçaient RIEN. Quand une ligne reparaît, la réparation
- * est le RETRAIT du double, jamais une entrée d'inventaire.
+ * `video-call` et `types/socketio-events` sont VIDES, et c'est l'état à
+ * défendre. Les dix doubles de `video-call` sont partis au cycle 281 (81 suites,
+ * 1 242 témoins restés verts) ; les **vingt-trois** de `types/socketio-events`
+ * au cycle 285 (23 suites, **980 témoins restés verts**). Dans les deux cas ils
+ * ne remplaçaient RIEN : le module n'expose que des constantes et des fabriques
+ * de noms de room, et aucune suite n'en pilotait la valeur.
  *
- * Les deux autres portent leur population MESURÉE le 2026-12-12 — 23 pour
- * `types/socketio-events`, 8 pour `config/message-limits`, comptées en
- * FICHIERS (l'issue comptait des FABRIQUES, donc ses chiffres et ceux-ci ne se
- * comparent pas). Une ligne ne peut que PARTIR : un site qui s'ajoute rougit,
- * et un site réparé doit sortir de la liste (sinon l'inventaire raconte une
- * dette soldée).
+ * Le pire de ces vingt-trois déclarait **deux** constantes de `SERVER_EVENTS`
+ * sur près de deux cents (`conversations/ban.test.ts`) : tout autre nom
+ * d'événement touché par le code sous test arrivait `undefined`, et une émission
+ * au nom `undefined` ne fait tomber aucun témoin qui n'assert que la room
+ * (cycle 104). Quand une ligne reparaît, la réparation est le RETRAIT du double,
+ * jamais une entrée d'inventaire.
+ *
+ * `config/message-limits` est VIDE aussi, et par l'AUTRE remède : il exporte
+ * une table ET trois fonctions, et une suite peut légitimement vouloir en
+ * piloter une — ses seize doubles portent donc `requireActual` plus leur
+ * surcharge ciblée, jamais un retrait. Les vingt-et-une suites concernées (844
+ * témoins) sont restées vertes.
+ *
+ * **Les trois populations ont été mesurées deux fois, et le premier compte était
+ * faux dans le sens qui rassure** : 23 au lieu de 30 pour `types/socketio-events`,
+ * 8 au lieu de 16 pour `config/message-limits`. La cause était la fenêtre de
+ * taille fixe du discriminant (voir `doublesSansRequireActual`), qui blanchissait
+ * un site par le `requireActual` de son VOISIN. Une ligne ne peut que PARTIR :
+ * un site qui s'ajoute rougit, et un site réparé doit sortir de la liste (sinon
+ * l'inventaire raconte une dette soldée).
  */
 const GELES: Readonly<Record<string, readonly string[]>> = {
   'types/video-call': [],
-  'config/message-limits': [
-    '__tests__/unit/handlers/MessageHandler.atRestEdit.test.ts',
-    '__tests__/unit/handlers/MessageHandler.attachmentReplyCitation.test.ts',
-    '__tests__/unit/handlers/MessageHandler.core.test.ts',
-    '__tests__/unit/handlers/MessageHandler.hybridDeviceLayerAttachments.test.ts',
-    '__tests__/unit/handlers/MessageHandler.moderatorEdit.test.ts',
-    '__tests__/unit/handlers/MessageHandler.newcomerSlowMode.test.ts',
-    '__tests__/unit/handlers/MessageHandler.stickerOnly.test.ts',
-    '__tests__/unit/routes/messages-routes.test.ts',
-  ],
-  'types/socketio-events': [
-    '__tests__/unit/handlers/AttachmentReactionHandler.test.ts',
-    '__tests__/unit/handlers/ConversationHandler.test.ts',
-    '__tests__/unit/routes/conversation-core.test.ts',
-    '__tests__/unit/routes/conversation-messages-advanced.delete-e2ee.test.ts',
-    '__tests__/unit/routes/conversation-messages-advanced.delete.test.ts',
-    '__tests__/unit/routes/conversation-messages-advanced.test.ts',
-    '__tests__/unit/routes/conversations-ban.test.ts',
-    '__tests__/unit/routes/conversations-delete-for-me.test.ts',
-    '__tests__/unit/routes/conversations-leave.test.ts',
-    '__tests__/unit/routes/conversations/ban-departed-member.test.ts',
-    '__tests__/unit/routes/conversations/ban.test.ts',
-    '__tests__/unit/routes/conversations/delete-for-me.test.ts',
-    '__tests__/unit/routes/conversations/leave.test.ts',
-    '__tests__/unit/routes/links/messages-body-contract.test.ts',
-    '__tests__/unit/routes/me/index.test.ts',
-    '__tests__/unit/routes/messages-extended.test.ts',
-    '__tests__/unit/routes/messages-routes.test.ts',
-    '__tests__/unit/routes/messages.test.ts',
-    '__tests__/unit/routes/reactions-routes.test.ts',
-    '__tests__/unit/services/CallCleanupService.test.ts',
-    '__tests__/unit/services/CallService.directCallTurnedGroup.test.ts',
-    '__tests__/unit/services/callService-leaveCall.test.ts',
-    'socketio/handlers/__tests__/PostReactionHandler.test.ts',
-  ],
+  'config/message-limits': [],
+  'types/socketio-events': [],
+};
+
+/**
+ * L'appel `jest.mock(...)` ENTIER, lu par équilibrage des parenthèses depuis
+ * l'ouvrante. Rend la fin de la source si l'appel n'est pas refermé — un
+ * fichier non refermé ne compile pas, et il vaut mieux publier le site que le
+ * blanchir.
+ */
+const fabriqueDe = (source: string, debut: number): string => {
+  const ouvrante = source.indexOf('(', debut);
+  if (ouvrante === -1) return source.slice(debut);
+  let profondeur = 0;
+  for (let i = ouvrante; i < source.length; i += 1) {
+    if (source[i] === '(') profondeur += 1;
+    else if (source[i] === ')') {
+      profondeur -= 1;
+      if (profondeur === 0) return source.slice(debut, i + 1);
+    }
+  }
+  return source.slice(debut);
 };
 
 /**
  * Un `jest.mock` de ce module dont la fabrique ne cite PAS `requireActual`.
  *
- * La fenêtre de 1 500 caractères après l'appel est une heuristique, et elle est
- * conservatrice dans le bon sens : trop COURTE, elle publierait un site
- * conforme (une relecture de trop) ; elle ne peut pas blanchir un site fautif,
- * dont la fabrique ne contient le mot nulle part.
+ * **La fabrique se lit par ÉQUILIBRAGE des parenthèses**, de l'ouvrante de
+ * `jest.mock(` à sa fermante — pas par une fenêtre de taille fixe.
+ *
+ * La version d'origine prenait 1 500 caractères après l'appel, et son
+ * doc-comment affirmait qu'elle était « conservatrice dans le bon sens » :
+ * trop courte elle publierait un site conforme, mais « elle ne peut pas
+ * blanchir un site fautif, dont la fabrique ne contient le mot nulle part ».
+ * **Mesuré FAUX au cycle 285, et dans le sens qui ouvre la porte** : la fenêtre
+ * franchit la fin de la fabrique et attrape le `requireActual` du `jest.mock`
+ * VOISIN — celui du double de limiteur, trois lignes plus bas — ou même le mot
+ * dans un COMMENTAIRE. Huit doubles partiels de `config/message-limits`
+ * étaient ainsi certifiés conformes ; la population réelle était SEIZE, pas
+ * huit.
+ *
+ * > Une fenêtre de taille fixe ne blanchit pas un site par ce qu'il contient,
+ * > mais par ce que son VOISIN contient — et c'est indétectable depuis le site
+ * > examiné. Un discriminant qui COUPE son entrée juge autre chose que son
+ * > entrée (même leçon que le type tronqué à sa virgule, #22161).
  */
 export const doublesSansRequireActual = (source: string, cle: string): number => {
   const appel = new RegExp(`jest\\.mock\\(\\s*['"][^'"]*${cle.replace('/', '\\/')}[^'"]*['"]`, 'g');
   let compte = 0;
   for (const trouve of source.matchAll(appel)) {
-    const fabrique = source.slice(trouve.index ?? 0, (trouve.index ?? 0) + 1500);
+    const fabrique = fabriqueDe(source, trouve.index ?? 0);
     if (!fabrique.includes('requireActual')) compte += 1;
   }
   return compte;
@@ -138,8 +155,19 @@ export const doublesSansRequireActual = (source: string, cle: string): number =>
  * défaut, le balayage rendait zéro site et les deux règles d'inventaire
  * tombaient en annonçant 31 dettes soldées qui ne l'étaient pas.
  */
+/**
+ * CE fichier est exclu : son témoin de discriminant porte, en littéraux, une
+ * fabrique fautive et une fabrique conforme. Sans l'exclusion, le balayage se
+ * nomme lui-même comme un site — et `types/video-call`, dont l'état à défendre
+ * est ZÉRO, rougirait sur sa propre démonstration. Même espèce que le témoin de
+ * site unique de la loi de négation, qui compose son motif à l'exécution.
+ */
+const CE_FICHIER = 'pure-constant-module-double-ratchet.test.ts';
+
 const suites = () =>
-  walk(SRC, isHandWrittenTest).map((file) => ({ file: relative(SRC, file), source: readFileSync(file, 'utf8') }));
+  walk(SRC, isHandWrittenTest)
+    .filter((file) => !file.endsWith(CE_FICHIER))
+    .map((file) => ({ file: relative(SRC, file), source: readFileSync(file, 'utf8') }));
 
 const sitesDe = (cle: string): readonly string[] =>
   suites()
@@ -161,6 +189,35 @@ describe('aucun double partiel neuf d’un module de constantes pures (#22130)',
     expect(doublesSansRequireActual(conforme, 'types/video-call')).toBe(0);
   });
 
+  it('il ne se laisse PAS blanchir par le `requireActual` du `jest.mock` VOISIN', () => {
+    // La forme exacte qui certifiait huit doubles de `message-limits` : une
+    // fabrique fautive, puis un voisin conforme à quelques lignes. Avec une
+    // fenêtre de taille fixe, le mot était dans la fenêtre et le site passait.
+    const avecVoisin = [
+      "jest.mock('@meeshy/shared/types/video-call', () => ({ CALL_EVENTS: { ENDED: 'call:ended' } }));",
+      '',
+      "jest.mock('../../../utils/socket-rate-limiter', () => {",
+      // Les chemins sont ceux que CE fichier résoudrait : le garde #6519
+      // relève tout `requireActual` et vérifie que sa cible se charge DEPUIS le
+      // fichier qui la déclare, littéral de démonstration compris.
+      "  const { limiterModuleDouble } = jest.requireActual('./helpers/socket-rate-limiter-double');",
+      "  return limiterModuleDouble({ actual: jest.requireActual('../utils/socket-rate-limiter') });",
+      '});',
+    ].join('\n');
+
+    expect(doublesSansRequireActual(avecVoisin, 'types/video-call')).toBe(1);
+  });
+
+  it('il ne se laisse pas blanchir par le mot dans un COMMENTAIRE qui suit', () => {
+    const avecCommentaire = [
+      "jest.mock('@meeshy/shared/types/video-call', () => ({ CALL_EVENTS: { ENDED: 'call:ended' } }));",
+      '',
+      '// `requireActual` pour les CONSTANTES : ce double ne porte que ce que la suite pilote.',
+    ].join('\n');
+
+    expect(doublesSansRequireActual(avecCommentaire, 'types/video-call')).toBe(1);
+  });
+
   it.each(Object.keys(GELES))('%s : aucun site hors de l’inventaire gelé', (cle) => {
     const geles = new Set(GELES[cle]);
     expect(sitesDe(cle).filter((site) => !geles.has(site))).toEqual([]);
@@ -171,8 +228,8 @@ describe('aucun double partiel neuf d’un module de constantes pures (#22130)',
     expect(GELES[cle].filter((site) => !vivants.has(site))).toEqual([]);
   });
 
-  it('`types/video-call` reste à ZÉRO : ses doubles ne remplaçaient rien', () => {
-    expect(GELES['types/video-call']).toEqual([]);
-    expect(sitesDe('types/video-call')).toEqual([]);
+  it.each(Object.keys(GELES))('%s : l’inventaire est VIDE, et c’est l’état à défendre', (cle) => {
+    expect(GELES[cle]).toEqual([]);
+    expect(sitesDe(cle)).toEqual([]);
   });
 });

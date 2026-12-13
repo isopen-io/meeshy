@@ -2043,7 +2043,7 @@ export class MeeshySocketIOManager {
                 : this.io.to(room);
               emitServerEvent(emitter, event, data);
             },
-            otherSocketIds.size > 0 ? otherSocketIds : undefined
+            otherSocketIds.size > 0 ? otherSocketIds : undefined, socket // #23598 — `departing`, raison dans son doc
           ).catch((error) => {
             // Defense-in-depth: handleSocketDisconnecting already swallows its
             // own failures, but keep the fire-and-forget call symmetric with

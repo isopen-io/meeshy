@@ -70,6 +70,20 @@ function notificationTypesClause(types: string | undefined): { type?: { in: stri
  * Le filtre se joue EN BASE, jamais chez le client : masquer après coup
  * laisserait la pagination servir des pages entières de lignes invisibles.
  * Une liste vide ou illisible ne retire rien.
+ *
+ * ⚠️ **Cette négation retire AUSSI la ligne dont la clé `isRead` est ABSENTE**,
+ * lue ou non (#23685). Une négation exige tous les champs qu'elle nomme et
+ * n'apparie jamais une clé absente (#8309) ; le compte non lu ne la rattrape
+ * pas non plus, `isRead: false` étant une égalité positive. Et ce n'est pas un
+ * onglet de niche : `'all'` n'est pas une famille pour `categoryQuery` du web,
+ * donc l'onglet PAR DÉFAUT envoie `hideReadTypes` à chaque ouverture.
+ *
+ * La clause est juste ; c'est la DONNÉE qui manque. Aucune forme typée ne nomme
+ * l'absence (`isRead` est un `Boolean` NON optionnel, donc sans `isSet`), et la
+ * reprise est portée par `scripts/migrations/mongodb/022_backfill_fields_read_under_negation.js`
+ * — qui couvre ce champ depuis l'origine et ne pouvait pas s'exécuter jusqu'à
+ * #23683. Ne pas réécrire la clause : les deux mondes sont figés par
+ * `__tests__/unit/routes/notifications-routes-hide-read.test.ts`.
  */
 function hideReadTypesClause(types: string | undefined): { NOT?: { isRead: true; type: { in: string[] } } } {
   const hidden = (types ?? '')
