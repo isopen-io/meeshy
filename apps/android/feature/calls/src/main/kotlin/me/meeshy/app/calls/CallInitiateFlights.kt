@@ -19,8 +19,8 @@ internal class CallInitiateFlights(private val reconciler: CallEndReconciler) {
     suspend fun await(emit: suspend () -> CallInitiateResult): CallInitiateResult {
         val flight = reconciler.survivor.async { emit() }
         pending = pending + flight
-        val result = flight.await()
         pending = pending - flight
+        val result = flight.await()
         return result
     }
 
