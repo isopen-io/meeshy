@@ -1,176 +1,161 @@
-# Cycle 292 — l'auteur d'une édition apprend que ses mentions n'ont pas pu être établies (#23781)
+# Cycle 292 — #23781 a été livré DEUX FOIS en parallèle, et voici ce qu'il en reste
 
-## D'où vient ce lot
+## Le fait, daté
 
-Du cycle précédent, et pas comme une suite choisie : **#23639 a été fermée par
-la fusion de sa PR AVANT les trois commits qui lui donnaient un effet.** Sur
-`dev`, pendant un cycle, le vocabulaire a existé seul — `mentionsResolutionField`
-et ses deux formes, avec sa décision et ses sept témoins — et **personne ne le
-prononçait** : aucun accusé ne posait le champ, aucun client ne le lisait.
+| heure (UTC) | ce qui s'est passé |
+|---|---|
+| **17:29:37** | une AUTRE session commite l'accusé socket sur `claude/exciting-planck-e6gdzu` |
+| **17:46** | ma session démarre |
+| ~17:47 | `node scripts/ci/lot-libre.mjs 23781 --moi <ma-branche>` → **LIBRE** *(juste : aucune PR n'existait)* |
+| **17:48:23** | je commite — **en reprenant par `cherry-pick` le commit de 17:29 pris sur cette même branche** |
+| **17:53:05** | l'autre session ouvre la PR #23788, titre et `Closes #23781` |
+| **18:15:06** | #23788 **fusionne dans `dev`** : les trois moitiés y sont |
+| **18:33:45** | je l'apprends par une notification de **conflit de fusion** |
 
-C'est le défaut du cycle 122 — « un correctif dont la valeur n'atteint aucun
-lecteur n'a corrigé personne » — reproduit par la **mécanique de fusion** plutôt
-que par un oubli de conception. Un seul des commits manquants avait survécu, sur
-la branche de la session précédente ; les deux autres n'existaient pas.
+Les deux lots ont écrit le même champ, aux mêmes trois endroits, dans les mêmes
+sept catalogues. Cinq fichiers en conflit, tous les cinq au cœur du lot.
 
-## Les trois temps
+## La leçon est MIENNE, et ce n'est pas un défaut d'outil
 
-| temps | site | ce qu'il fait |
-|---|---|---|
-| 1 | `socketio/handlers/MessageHandler.ts` | l'accusé SOCKET porte le champ (commit repris de la branche de la session précédente) |
-| 2 | `routes/messages-writes.ts` | l'accusé REST — le transport du web et d'iOS — fait de même |
-| 3 | `apps/web/src/lib/api/edit-message.ts`, `.../view/use-message-edit.ts` | le web l'AFFICHE, dans les sept langues |
+Le `CLAUDE.md` racine donne la commande de réservation sur **une seule ligne**,
+sous **deux formes** :
 
-Dans les trois, la diffusion `message:edited` **ne porte pas** le champ : le
-destinataire du signal est l'AUTEUR seul, et la diffuser l'apprendrait à des
-lecteurs tiers que cela ne regarde pas.
+```bash
+node scripts/ci/lot-libre.mjs <issue> --moi <ta-branche>   # 0 tu écris · 1 tu cèdes
+node scripts/ci/lot-libre.mjs <issue> --chemins <a> <b>    # + le CONTENU, délégué au relevé par chemins
+```
 
-## Les quatre choses que ce lot a apprises
+**J'ai joué la première et pas la seconde.** La première interroge les PR par
+numéro d'issue : à 17:47 elle disait vrai, la PR concurrente naissant six
+minutes plus tard. La seconde interroge le **CONTENU** — les branches vivantes
+qui écrivent déjà mes chemins — et elle aurait rendu `claude/exciting-planck-e6gdzu`,
+dont le commit avait **dix-sept minutes**.
 
-### 1. Ma première justification du témoin de porte était FAUSSE
+> C'est l'**asymétrie de forme** de #22200, rejouée un cran plus bas. Là-bas, de
+> deux étapes du même relevé, celle qui était une commande a été jouée et celle
+> qui était en prose ne l'a été qu'une fois sur deux. Ici les deux sont des
+> commandes, sur la même ligne du même fichier — et j'ai joué **la plus courte**.
+> Une liste de formes se lit comme une alternative ; c'en était une conjonction.
 
-C'est la leçon du cycle, et elle est écrite :
+### Et j'avais la preuve en main, sans la lire pour ce qu'elle était
+
+Je n'ai pas manqué un signal faible : j'ai lancé
+`git log origin/dev..cc5b16a9c1` et **vu** un commit non fusionné sur la branche
+d'une autre session, touchant exactement mes fichiers. Je l'ai lu comme *du
+travail laissé pour moi* — parce que le corps de #23781 dit que les trois
+moitiés sont « déjà écrites et mesurées », et parce que la session précédente de
+cette routine portait un nom de branche voisin.
+
+**Un commit de dix-sept minutes sur la branche d'une autre session n'est pas un
+héritage : c'est une branche VIVANTE.** Et la doctrine le dit mot pour mot :
+
+> « Une session qui découvre, au relevé, qu'une branche vivante écrit déjà ses
+> chemins **cède ce travail et en prend un autre** — elle ne négocie pas, ne
+> fusionne pas en avance, ne double pas. »
+
+Le discriminant n'est pas « ce commit est-il fusionné ? » mais **« quel âge
+a-t-il, et sa branche respire-t-elle ? »** — et la seconde moitié ne se lit pas
+dans un `git log` : elle se lit dans le relevé des branches vivantes, que je n'ai
+pas lancé.
+
+## Résolution : les corrections de `dev` gardées, le lot adapté
+
+Conformément à la directive du 2026-11-15, `dev` a été fusionnée DANS la branche
+et **ses corrections gardées partout où les deux côtés ont touché le même
+endroit** : le code de production des trois moitiés est celui de `dev`, mot pour
+mot, et la formulation des sept catalogues est la sienne
+(« Message modifié — mention non vérifiée »).
+
+**Un défaut que la fusion automatique a FABRIQUÉ, et que rien n'annonçait** : la
+clé `message.edit.mentions-unresolved` s'est retrouvée **deux fois dans chacun
+des sept catalogues**, les deux côtés l'ayant ajoutée à des lignes voisines. Git
+ne signale rien — ce ne sont pas les mêmes lignes. Dédoublée, formulation de
+`dev` gardée.
+
+## Ce qui RESTE de ce lot, et pourquoi
+
+Trois témoins additifs, chacun justifié par **la mutation qui le fait tomber
+quand ceux de `dev` restent verts**. Aucun n'est une préférence de style : les
+trois sont mesurés.
+
+### 1. Un témoin COMPORTEMENTAL de l'accusé REST
+
+`dev` garde cette route par un cliquet de **TEXTE SOURCE**
+(`routes/__tests__/mentions-unresolved-rest-ack-23639.test.ts`), qui lit le
+fichier et y cherche des motifs. Son propre doc-comment le dit :
+
+> « il ne prétend rien prouver du comportement servi »
+
+Et personne d'autre ne le prouve : aucun témoin de `dev` ne fait traverser à
+cette route sa couche de sérialisation.
+
+**Mutation discriminante, mesurée** — la route gagne un schéma de réponse muet
+sur le marqueur, **porté par une VARIABLE** au lieu d'un littéral :
+
+| | verdict |
+|---|---|
+| cliquet de texte source (`dev`) | **3/3 VERTS** — sa regex `/\bresponse\s*:\s*\{/` ne voit pas `response: EDIT_REPLY_SCHEMA` |
+| témoin comportemental (ce lot) | **2 rouges** — le champ est supprimé, et la réponse servie le dit |
+
+C'est la limite que le dépôt documente déjà de ses propres balayages : *un
+schéma qui est un appel, un ternaire ou un paramètre n'a pas de littéral à lire*.
+Sous un littéral, les deux rougissent ; les garder tous les deux est délibéré —
+l'un dit *« le site d'appel a changé »*, l'autre *« ce qui part a changé »*.
+
+### 2. Les formes TRUTHY que `=== true` interdit
+
+`dev` garde la **polarité** (`false` et l'absence se taisent). Il ne garde pas
+la **forme**.
+
+**Mutation discriminante, mesurée** — la lecture devient `Boolean(x)` :
+
+| | verdict |
+|---|---|
+| les 14 témoins web de `dev` | **tous VERTS** — `Boolean(false)` vaut `false`, `Boolean(null)` aussi |
+| le témoin ajouté | **le seul rouge** |
+
+### 3. L'auteur VOIT-il la phrase ?
+
+`dev` n'a **aucun** témoin sur `use-message-edit`. Ses témoins prouvent que
+l'ISSUE change ; entre l'issue et la phrase il reste une table
+(`PIECE_OF_OUTCOME`), un catalogue chargé à la demande et sept traductions. Une
+issue juste peut s'y annoncer comme un succès nu sans qu'un témoin d'issue
+tombe — ce qui est, à la lettre, le défaut du **cycle 122** que tout ce chantier
+existe pour fermer.
+
+Deux témoins ferment cet espace, dont un qui exige que la phrase diffère **et**
+du succès nu **et** de l'échec.
+
+## La leçon du témoin de PORTE tient, et elle a été corrigée en vol
+
+Écrite avant la collision, mesurée, et elle survit :
 `tasks/lessons/2026-12-13-un-temoin-de-porte-se-justifie-par-la-mutation-qui-le-distingue-du-temoin-de-valeur.md`.
-
-`PUT /messages/:messageId` ne déclare aucun `response:`. J'ai posé un témoin qui
-lit la DÉCLARATION de route (`onRoute`) et écrit, pour le justifier, qu'« aucun
-témoin de valeur ne tomberait » si la route gagnait un schéma.
-
-**Mesuré faux** : sous un schéma MUET sur le marqueur, les deux tombent.
-
-La phrase ne rendait pas le témoin inutile — elle le rendait **injustifié**. La
-bonne mutation existait et je ne l'avais pas cherchée : un schéma **OUVERT**
-(`additionalProperties: true`), sous lequel le champ PASSE, les trois témoins de
-valeur restent VERTS, et celui-ci rougit SEUL.
+J'avais justifié le témoin de porte par « aucun témoin de valeur ne tomberait » —
+**faux**, sous un schéma muet les deux tombent. La mutation qui les distingue
+vraiment est le schéma **ouvert**, puis le schéma **par variable** ci-dessus.
 
 > **Deux témoins ne sont des filets distincts que si l'on connaît une mutation
-> qui en fait tomber un sans l'autre.** Tant qu'on ne l'a pas nommée, on a un
-> doublon dont on ignore qu'il en est un — ou un filet distinct dont on ne sait
-> pas dire ce qu'il attrape.
+> qui en fait tomber un sans l'autre.** C'est la règle qui a servi à trier ce
+> qu'il restait de ce lot après la collision — chaque témoin gardé a dû produire
+> la sienne. Sans elle, j'aurais gardé les trois par conviction, ou tout jeté
+> par prudence.
 
-Et la mesure a changé ce que le témoin EST : non pas un filet plus large sur le
-même défaut, mais une **sur-approximation assumée** qui rougit sur tout schéma
-ne nommant pas le marqueur, *y compris celui qui le laisserait passer*. Sa
-valeur est d'être le fil de déclenchement du « piège armé » du cycle 84.
+## Gates, rejoués sur l'arbre FUSIONNÉ
 
-### 2. Une mutation se pose DANS la garde qu'elle prétend affaiblir
-
-La première mutation écrite contre `saysMentionsUnresolved` — `A || Boolean(x)`,
-posée HORS de la chaîne de garde — a fait tomber **trois témoins d'un autre
-lot** (#10581). Non parce que la propriété était violée : parce qu'elle LEVAIT
-sur la charge `null` que la garde protégeait.
-
-Un rouge collatéral dû à la FORME de la mutation se lit comme un signal sur le
-code. Réécrite dans la chaîne, elle rougit exactement un témoin — celui qui la
-nomme.
-
-### 3. Le `=== true` se garde sur ce qui n'EST PAS ce `true`
-
-Un serveur d'avant ce lot n'émet aucune clé, et l'absence veut dire « muet »,
-jamais « non établi ». Une lecture truthy ferait annoncer l'échec sur toute
-valeur non vide portée par hasard sous ce nom ; un `!== false` à tout le monde.
-
-**Au seul cas `true`, aucun témoin ne peut distinguer « le marqueur est lu quand
-il faut » de « n'importe quelle valeur le déclenche ».** C'est la leçon 261
-appliquée à la valeur d'un CHAMP plutôt qu'à une liste de sites, et le jumeau du
-« témoin de RANG qui s'écrit sur un rang AUTRE que le premier ».
-
-### 4. Les sept langues sont tenues par le COMPILATEUR
-
-`satisfies MessagePiecesCatalog` fait d'une clé absente d'une langue une erreur
-de compilation. Il n'y avait donc **pas** de témoin de parité de catalogue à
-écrire : en écrire un aurait doublé `tsc` sans rien garder de plus.
-
-### 5. L'instrument du cycle 291 a attrapé un rouge que mes gates n'auraient pas vu
-
-`node scripts/ci/gates-transverses.mjs gateway`, joué sur l'arbre FUSIONNÉ, a
-rendu **`journal-one-file-per-entry-guard`** (#7711) rouge : mon fichier de
-leçon ouvrait par `# Titre` et portait des sections `## `, quand le cliquet
-exige un `## ` en PREMIÈRE ligne et **un seul** hors bloc de code.
-
-C'est exactement la classe que le cycle 291 décrit : **un cliquet transverse ne
-se reconnaît pas à son SUJET.** Aucun de mes gates — les suites du chemin
-d'édition, les deux `tsc`, les suites web, la voie de parité — n'aurait lu
-`tasks/lessons/`, et le nom du cliquet ne contient pas un mot de mon domaine.
-Corrigé, puis le balayage rejoué : retour à la seule famille documentée.
-
-> Le cycle 291 était né de deux régressions de `dev` causées par l'absence de ce
-> balayage. Ici il a coûté une relance et évité la troisième.
-
-## Gates
-
-- **Passerelle** : `tsc --noEmit` VERT. Les trois suites du chemin d'édition :
-  **28/28** (socket, REST, parité de transport).
-- `node scripts/ci/gates-transverses.mjs gateway` : **222/225 cliquets verts**,
-  verdict **PARTIEL** (code 3) — les trois rouges sont *exactement* la famille
-  documentée des binaires absents (`ExifStrip.orientation`,
-  `ExifStrip.gain-map`, `avif-variants` ; `heif-convert`, `avifenc`, `jpegtran`
-  manquent au conteneur, la CI les installe). Rien du lot.
-- **Web** : `tsc --noEmit` VERT. **9 952 témoins verts sur 771 fichiers**
-  (`src/lib/api` + `src/lib/view`), 0 rouge.
-- **Poids** : `bun run build` puis `measure-weight.mjs` rend **0** —
-  `interface_catalogs_message_pieces` à **7,92 Ko** gzip -9 pour un plafond de 8.
-  **Marge restante : 0,08 Ko.** Le prochain lot qui écrit dans ce catalogue le
-  portera ; ce lot ne le porte pas, parce qu'un plafond se relève quand il est
-  dépassé, sur mesure, jamais par précaution.
-- **ROUGE PROUVÉ huit fois**, chaque mutation nommant sa propre cause :
-  *socket* — l'accusé ne porte plus le fait · le marqueur part TOUJOURS · le
-  marqueur part aussi sur la diffusion ; *REST* — les trois mêmes, plus un
-  schéma MUET (deux témoins) et un schéma OUVERT (**le témoin de porte SEUL**) ;
-  *web* — la lecture devient TRUTHY (un témoin) · l'issue ne distingue plus rien
-  (deux) · l'annonce retombe sur « Message modifié » (un).
-
-### 6. « Les DEUX accusés d'édition » en énumérait deux sur QUATRE
-
-Posée au moment du correctif — *cette entité a-t-elle une jumelle ?* — la
-question a rendu **quatre** entrées d'édition, pas deux :
-
-| # | entrée | `reconcileEditedMentions` | marqueur |
-|---|---|---|---|
-| 1 | socket `message:edit` | oui | ✅ ce lot |
-| 2 | `PUT /messages/:messageId` (web + iOS) | `messages-writes.ts:347` | ✅ ce lot |
-| 3 | `PUT /conversations/:id/messages/:messageId` | `messages-advanced-edit.ts:397` | ❌ |
-| 4 | `PATCH /messages/:messageId` (**Android**) | `messages-advanced-edit.ts:827` | ❌ |
-
-Les deux muettes appellent déjà `reconcileEditedMentions` et répondent par
-`sendSuccess` : le verdict y est en main, il ne manque que la ligne qui le dit.
-
-C'est la **leçon 261 appliquée au CRITÈRE DE FIN d'une issue** plutôt qu'à une
-liste de sites. « Les deux accusés d'ÉDITION portent le champ » portait deux
-affirmations : *ces deux-là le portent* (vérifiable, et vérifiée) et *ce sont
-LES accusés* (presque jamais vérifiée — fausse). Et le dépôt le savait : le
-commentaire de la route 3 écrit « la SEULE des **quatre** entrées d'édition », et
-le `CLAUDE.md` de la passerelle « les quatre transports d'édition ».
-
-**Et la même lecture a trouvé un commentaire de la passerelle qui dit FAUX sur
-son client vivant** : il affirme que « le web la passe en paramètre REQUIS de
-`handleEditMessage` », identifiant qui n'existe nulle part dans `apps/web`
-(parti avec le legacy, #7668). Ce n'est pas anodin — ce commentaire garde un
-piège armé réel (un `default: 'fr'` retiré d'un schéma de requête) et prouve son
-innocuité par l'identité de ses appelants, dont l'un a disparu.
-
-> **Un commentaire qui prouve l'innocuité d'un piège par l'identité de ses
-> appelants se périme quand un appelant disparaît, et il se périme en SILENCE** :
-> rien ne rougit, et la phrase continue de rassurer.
-
-Les deux moitiés sont dans **#23795**, avec leur mesure. Ce lot ne les prend pas :
-son périmètre est celui de #23781, et les routes 3 et 4 déclarent toutes deux un
-`response:`, donc leur correctif exige une déclaration de schéma que le témoin de
-porte de la route 2 existe précisément pour rendre visible.
+- Passerelle : `tsc --noEmit` VERT · les suites d'édition **21/21** (dont le
+  cliquet de `dev` et le témoin comportemental côte à côte).
+- Web : `tsc --noEmit` VERT · `edit-message` **15/15** · `use-message-edit` **10/10**.
+- `gates-transverses.mjs` : à rejouer après la fusion (voir plus bas).
+- SHA de `dev` contenu : **`cab6c17d2`**.
 
 ## Ce qui reste, nommé
 
-- Le chemin d'**ENVOI** : `processMentionsInDB` rend `string[]` et jette
-  `reconciled` — quatre niveaux de plomberie dans la méthode la plus chaude de
-  `MessageProcessor`. Hors périmètre déclaré de #23781.
-- Le **réessai par ids explicites** : ce lot AVERTIT, il ne répare pas.
-- **#23795** — les deux entrées d'édition restées muettes (dont celle d'Android),
-  et le commentaire périmé de la route 3.
-- Les lecteurs **iOS** et **Android** : le champ étant additif, leur silence
-  reste le comportement d'aujourd'hui, jamais une régression (#9223).
-- **Une flakiness LATENTE du harnais `use-message-edit.test.tsx`**, vue une fois
-  et non reproduite en six relances : `settle()` n'attend qu'UN tour de macrotâche
-  quand `performMessageEdit` fait un `await import()` dynamique avant sa requête.
-  Le premier témoin du fichier qui envoie une requête paie le chargement à froid.
-  **#23790**, ouverte plutôt que harnais touché au passage — et le numéro écrit
-  APRÈS que l'issue existe (leçon du cycle 285, refaite au 291).
+- **#23790** — le harnais d'édition du web n'attend qu'UN tour de macrotâche
+  quand le puits optimiste se charge à froid.
+- **#23795** — « les DEUX accusés d'édition » en énumérait deux sur **QUATRE** :
+  `PUT /conversations/:id/messages/:messageId` et `PATCH /messages/:messageId`
+  (**le transport d'Android**) appellent déjà `reconcileEditedMentions` et
+  restent muettes. L'issue porte aussi un commentaire de la passerelle mesuré
+  FAUX sur son client vivant. **`dev` ne les a pas prises non plus** : le
+  relevé vaut toujours.
+- Le chemin d'**ENVOI**, les lecteurs **iOS** et **Android** : inchangés.

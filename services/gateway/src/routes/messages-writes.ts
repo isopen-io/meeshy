@@ -475,19 +475,17 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         onError: (err) => logger.error('Erreur lors de la diffusion Socket.IO', err as Error),
       });
 
-      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23781).
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23639).
       //
-      // Même champ, même site unique et même destinataire que sur l'accusé
-      // socket : l'AUTEUR seul. La diffusion `message:edited` posée juste
-      // au-dessus ne le porte pas — un lecteur tiers n'a rien à faire d'une
-      // mention non résolue, et la diffuser la lui apprendrait.
+      // C'est le chemin que le WEB emprunte pour éditer (`edit-message.ts`,
+      // `PUT /messages/:id`), et il n'a AUCUN schéma de réponse : le champ
+      // traverse donc tel quel, sans déclaration à ajouter — contrairement aux
+      // routes qui en portent un, où `fast-json-stringify` supprimerait une clé
+      // non déclarée (§ « Un schéma de réponse sans `properties` EFFACE »).
       //
-      // Cette route ne déclare AUCUN `response:`, donc le champ traverse par
-      // une absence de déclaration. C'est ce qui rend nécessaire un témoin de
-      // PORTE en plus du témoin de valeur : le jour où quelqu'un donne un
-      // schéma à cette route, fast-json-stringify supprimera ce marqueur sans
-      // qu'un seul témoin de valeur tombe (§ « Un schéma de réponse sans
-      // `properties` EFFACE »).
+      // Le marqueur ne part que vers l'AUTEUR : la diffusion `message:edited`
+      // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
+      // mention non résolue.
       return sendSuccess(reply, {
         ...transformedMessage,
         ...mentionsResolutionField(editedMentions),

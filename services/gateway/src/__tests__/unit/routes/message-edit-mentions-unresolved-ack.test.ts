@@ -1,40 +1,54 @@
 /**
- * #23781 — **L'ACCUSÉ REST D'ÉDITION PORTE LE FAIT « RIEN N'A PU ÊTRE ÉTABLI ».**
+ * #23781 — **CE QUE L'ACCUSÉ REST D'ÉDITION SERT VRAIMENT.**
  *
- * #23587 a fermé le côté serveur : une résolution en échec n'établit plus rien
- * et `editedPayload` s'abstient de recopier `validatedMentions`, donc plus rien
- * n'efface le surlignage d'un message édité. **Mais l'abstention est
- * SILENCIEUSE** — l'auteur voit son édition partir, et rien ne lui dit que son
- * `@Alice Dupont` n'a atteint personne.
+ * `PUT /messages/:messageId` porte `mentionsUnresolved: true` quand la
+ * résolution n'a RIEN pu établir : l'auteur voit son édition partir, et sans ce
+ * champ rien ne lui dit que son `@Alice Dupont` n'a atteint personne — le seul
+ * signal serait une ABSENCE de surlignage, qui n'est pas un message.
  *
- * `PUT /messages/:messageId` est le transport du WEB et d'iOS. Son jumeau
- * socket est gardé par `MessageHandlerEditedContract.test.ts` ; ici on garde la
- * même règle sur l'autre moitié du contrat, et sur la charge RÉELLE — la suite
- * passe par `app.inject()`, donc par la couche de sérialisation.
+ * ─── POURQUOI CETTE SUITE EXISTE À CÔTÉ DU CLIQUET DE TEXTE SOURCE ──────────
  *
- * ─── POURQUOI UN TÉMOIN DE *PORTE* EN PLUS DU TÉMOIN DE VALEUR ──────────────
+ * `routes/__tests__/mentions-unresolved-rest-ack-23639.test.ts` garde la même
+ * route en LISANT SON FICHIER, et son doc-comment est explicite :
  *
- * Cette route ne déclare **aucun bloc `response:`**. Le marqueur traverse donc
- * par une ABSENCE de déclaration, et non parce qu'un schéma l'autorise.
+ *     « il ne prétend rien prouver du comportement servi »
  *
- * **Et le témoin de porte n'est pas un filet plus LARGE sur le même défaut :
- * c'est un AUTRE filet, et c'est mesuré.** Sous un schéma MUET sur le marqueur,
- * les deux tombent — le témoin de valeur voit bien le champ supprimé. Sous un
- * schéma OUVERT (`additionalProperties: true`), le champ PASSE, les trois
- * témoins de valeur restent VERTS, et seul celui-ci rougit.
+ * Personne d'autre ne le prouvait : aucune suite ne faisait traverser à cette
+ * route sa couche de sérialisation. Celle-ci passe par `app.inject()`, donc par
+ * `fast-json-stringify`, et assert sur la charge RÉELLEMENT servie.
  *
- * C'est délibérément une sur-approximation : il rougit sur TOUT schéma qui ne
- * nomme pas le marqueur, **y compris celui qui le laisserait passer**. Sa
- * valeur n'est donc pas de prouver une fuite mais d'être le FIL DE
- * DÉCLENCHEMENT que la doctrine du dépôt appelle un « piège armé » (cycle 84) :
- * ce qui tient aujourd'hui tient par une absence de déclaration, et la première
- * personne qui donne un schéma à cette route doit DÉCIDER de ce champ, au lieu
- * de l'emporter sans le voir.
+ * **Les deux ne sont pas des doublons, et c'est MESURÉ.** Mutation
+ * discriminante : la route gagne un schéma de réponse muet sur le marqueur,
+ * porté par une **VARIABLE** au lieu d'un littéral —
+ * `schema: { response: EDIT_REPLY_SCHEMA }`.
  *
- * Ce qu'il ne prouve pas est écrit : il ne lit que la déclaration littérale. Un
- * `$ref` vers un schéma partagé qui nommerait le marqueur le fera rougir pour
- * rien — et c'est le bon sens de l'erreur, puisque la réparation est de
- * regarder.
+ * | | verdict |
+ * |---|---|
+ * | cliquet de texte source | **3/3 VERTS** — sa regex `/\bresponse\s*:\s*\{/` ne voit rien |
+ * | cette suite | **2 rouges** — le champ est supprimé, et la réponse le dit |
+ *
+ * C'est la limite que le dépôt documente déjà de ses propres balayages : *un
+ * schéma qui est un appel, un ternaire ou un paramètre n'a pas de littéral à
+ * lire*. Sous un littéral, les deux rougissent — les garder tous deux est
+ * délibéré : l'un dit « le site d'appel a changé », l'autre « ce qui PART a
+ * changé ».
+ *
+ * ─── ET LE TÉMOIN DE PORTE, QUI N'EST PAS UN TÉMOIN DE VALEUR ───────────────
+ *
+ * Cette route ne déclare **aucun bloc `response:`** : le marqueur traverse par
+ * une ABSENCE de déclaration. Le dernier témoin lit donc la DÉCLARATION de
+ * route (`onRoute`), et sa justification a dû être corrigée en vol — « aucun
+ * témoin de valeur ne tomberait si la route gagnait un schéma » est MESURÉ
+ * FAUX : sous un schéma MUET, les deux tombent.
+ *
+ * Ce qu'il achète se mesure par les mutations qui les DISTINGUENT : un schéma
+ * **OUVERT** (`additionalProperties: true`) laisse PASSER le champ, les trois
+ * témoins de valeur restent VERTS, et lui seul rougit. C'est une
+ * sur-approximation assumée — il rougit sur tout schéma qui ne nomme pas le
+ * marqueur, *y compris celui qui le laisserait passer* — et sa valeur est
+ * d'être le fil de déclenchement du « piège armé » du cycle 84 : ce qui tient
+ * tient par une omission, et la première personne qui donne un schéma à cette
+ * route doit DÉCIDER de ce champ au lieu de l'emporter sans le voir.
  *
  * @jest-environment node
  */

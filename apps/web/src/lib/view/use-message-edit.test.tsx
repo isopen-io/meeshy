@@ -145,18 +145,22 @@ describe('useMessageEdit — armer, annuler, envoyer', () => {
 
   /**
    * #23781 — **CE QUE L'AUTEUR LIT QUAND SES MENTIONS N'ONT PAS PU ÊTRE
-   * ÉTABLIES.** C'est ici, et nulle part ailleurs, que le lot atteint un
-   * lecteur : « un correctif dont la valeur n'atteint aucun lecteur n'a corrigé
-   * personne » (cycle 122). Le témoin d'`edit-message.test.ts` prouve que
-   * l'issue CHANGE ; celui-ci prouve qu'elle se DIT, et qu'elle ne se dit ni
-   * comme un succès nu ni comme un échec.
+   * ÉTABLIES.** C'est ici, et nulle part ailleurs, que la chaîne atteint un
+   * LECTEUR : « un correctif dont la valeur n'atteint aucun lecteur n'a corrigé
+   * personne » (cycle 122).
+   *
+   * Les témoins d'`edit-message.test.ts` prouvent que l'ISSUE change ; **aucun
+   * ne prouve que l'auteur VOIT quoi que ce soit.** Entre l'issue et la phrase
+   * il reste une table (`PIECE_OF_OUTCOME`), un catalogue chargé à la demande
+   * et sept traductions : une issue juste peut s'y annoncer comme un succès nu
+   * sans qu'un témoin d'issue tombe. Les deux ci-dessous ferment cet espace.
    */
   test('« rien n’a pu être établi » se dit, et autrement que le succès comme que l’échec', async () => {
     const { state, announced } = mount({ ok: true, data: { id: 'm-1', conversationId: 'c-a', content: 'bonsoir à tous', mentionsUnresolved: true } });
     act(() => state().begin('m-1'));
     act(() => state().submit('bonsoir à tous'));
     await settle();
-    expect(announced).toEqual(['Message modifié, mais les mentions n’ont pas pu être établies']);
+    expect(announced).toEqual(['Message modifié — mention non vérifiée']);
   });
 
   test('un accusé MUET se dit comme avant ce lot — le succès nu', async () => {

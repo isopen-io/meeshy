@@ -60,51 +60,94 @@ Deux helpers, sur le patron de `bridgeComputed` / `bridgeNotComputed`
 connaissance de cause**, et un émetteur futur qui ne sait rien des mentions ne
 peut pas détruire par omission.
 
-### Ce qui a été écrit — #23639 puis #23781
+### Ce qui a été écrit — et le lot a été livré DEUX FOIS en parallèle
 
-La liste ci-dessous était le reste à écrire au moment de la décision. **#23639 a
-livré la première ligne et a été FERMÉE par la fusion de sa PR avant les
-commits qui lui donnaient un effet** : sur `dev`, le vocabulaire a existé seul
-pendant un cycle — le mot existait et personne ne le prononçait, soit exactement
-le défaut du cycle 122 (« un correctif dont la valeur n'atteint aucun lecteur
-n'a corrigé personne »), reproduit par la mécanique de fusion et non par un
-oubli de conception. **#23781 a livré le reste**, moins le chemin d'ENVOI.
+La liste ci-dessous était le reste à écrire au moment de la décision.
 
-| ce qui restait | état | où |
+**#23639 a livré le VOCABULAIRE, puis a été fermée par la fusion de sa PR AVANT
+les commits qui lui donnaient un effet** : pendant un cycle, sur `dev`, le mot a
+existé seul — le défaut du cycle 122 (« un correctif dont la valeur n'atteint
+aucun lecteur n'a corrigé personne ») reproduit par la mécanique de fusion et
+non par un oubli de conception. #23781 a été ouverte pour porter le reste.
+
+**Et #23781 a été livré deux fois, le même soir, par deux sessions.** La PR
+#23788 (branche `claude/exciting-planck-e6gdzu`) a fusionné à 18:15:06Z et
+**c'est elle qui porte le code de production** ; la seconde l'a découvert par un
+conflit dix-huit minutes plus tard, a gardé les corrections de `dev` partout, et
+n'a conservé que ses témoins additifs. Détail et leçon :
+`tasks/realtime-sync-audit-2026-12-13-cycle292-23781.md`,
+`tasks/lessons/2026-12-13-un-commit-de-dix-sept-minutes-sur-la-branche-d-une-autre-session-est-une-branche-vivante.md`.
+
+| ce qui restait | état | par qui |
 |---|---|---|
-| les deux helpers et leur site unique | **livré** (#23639) | `services/messaging/mentionsResolutionField.ts` |
-| l'accusé d'ÉDITION **socket** | **livré** (#23781) | `socketio/handlers/MessageHandler.ts` |
-| l'accusé d'ÉDITION **REST** | **livré** (#23781) | `routes/messages-writes.ts` |
-| le **web** : l'auteur l'apprend | **livré** (#23781) | `apps/web/src/lib/api/edit-message.ts`, `.../view/use-message-edit.ts` |
+| les deux helpers et leur site unique | **livré** | #23639 |
+| l'accusé d'ÉDITION **socket** | **livré** | #23781, PR #23788 |
+| l'accusé d'ÉDITION **REST** | **livré** | #23781, PR #23788 |
+| le **web** : l'auteur l'apprend | **livré** | #23781, PR #23788 |
 | les accusés d'**ENVOI** | ouvert | `processMentionsInDB` rend `string[]` et jette `reconciled` |
 | **iOS** et **Android** | ouverts | le champ étant additif, leur silence reste le comportement d'aujourd'hui |
+| les deux autres entrées d'ÉDITION | ouvert | **#23795** — elles sont QUATRE, pas deux |
 
-### Ce que la livraison a appris, et qui n'était pas dans la décision
+### Ce que la seconde livraison a mesuré, et qui garde une valeur
+
+Elle n'a pas de code de production à son actif. Ses trois témoins additifs, en
+revanche, sont chacun justifiés par **la mutation qui le fait tomber quand ceux
+de la première restent verts** — et cette discipline est ce qui a permis de
+trier, après la collision, ce qui méritait d'être gardé.
+
+**1. Un témoin COMPORTEMENTAL de l'accusé REST.** Le cliquet livré garde cette
+route par son **TEXTE SOURCE**, et son doc-comment le dit : « il ne prétend rien
+prouver du comportement servi ». Personne ne le prouvait. Mutation
+discriminante, mesurée — un schéma de réponse muet sur le marqueur, porté par une
+**VARIABLE** plutôt qu'un littéral : le cliquet de texte source reste **3/3
+VERTS** (sa regex ne voit pas `response: EDIT_REPLY_SCHEMA`), le témoin
+comportemental rend **2 rouges**. C'est la limite que le dépôt documente de ses
+propres balayages — *un schéma qui est un appel, un ternaire ou un paramètre n'a
+pas de littéral à lire*. Les deux sont gardés : l'un dit « le site d'appel a
+changé », l'autre « ce qui PART a changé ».
+
+**2. Les formes TRUTHY.** Les témoins web livrés gardent la POLARITÉ (`false` et
+l'absence se taisent), pas la FORME. Sous une lecture `Boolean(x)`, les
+**quatorze** restent verts — `Boolean(false)` vaut `false` — et le témoin ajouté
+est le seul rouge.
+
+**3. L'auteur VOIT-il la phrase ?** Aucun témoin ne portait sur
+`use-message-edit`. Entre l'issue et la phrase il reste une table, un catalogue
+chargé à la demande et sept traductions : une issue juste peut s'y annoncer
+comme un succès nu sans qu'un témoin d'issue tombe — à la lettre, le défaut du
+cycle 122 que tout ce chantier existe pour fermer.
+
+### Et un défaut que la FUSION a fabriqué
+
+La clé `message.edit.mentions-unresolved` s'est retrouvée **deux fois dans
+chacun des sept catalogues**, les deux lots l'ayant ajoutée à des lignes
+voisines. **Git ne signale rien** — ce ne sont pas les mêmes lignes. Dédoublée,
+la formulation livrée gardée.
+
+> **Une fusion sans conflit n'est pas une fusion sans défaut.** Deux ajouts à
+> deux endroits différents du même objet littéral se composent proprement et
+> produisent une clé en double — que seul le compilateur, ou un lecteur, voit.
+
+### Ce que la livraison a appris sur la FORME des témoins
 
 **L'accusé REST traverse par une ABSENCE de déclaration.**
 `PUT /messages/:messageId` ne déclare aucun `response:`, donc rien n'autorise ce
-champ — rien ne le supprime non plus. Sa garde ne pouvait donc pas être un
-témoin de valeur : elle vit au niveau de la DÉCLARATION de route (`onRoute`).
+champ — rien ne le supprime non plus. Sa garde ne pouvait pas être un simple
+témoin de valeur : elle vit au niveau de la DÉCLARATION de route.
 
 Et la raison de cette garde a dû être réécrite, parce que la première était
 fausse : « aucun témoin de valeur ne tomberait » est MESURÉ FAUX — sous un
 schéma MUET, les deux tombent. Ce que le témoin de porte achète se mesure par
-la mutation qui les DISTINGUE : sous un schéma **OUVERT**
-(`additionalProperties: true`), le champ PASSE, les témoins de valeur restent
-VERTS, et seul celui-ci rougit. C'est donc un AUTRE filet, délibérément
-sur-approximant — il rougit sur tout schéma qui ne nomme pas le marqueur, y
-compris celui qui le laisserait passer —, et sa valeur est d'être le fil de
-déclenchement du « piège armé » du cycle 84 : ce qui tient tient par une
-omission, et la première personne qui donne un schéma à cette route doit
-DÉCIDER de ce champ au lieu de l'emporter sans le voir.
+les mutations qui les DISTINGUENT : un schéma **OUVERT**
+(`additionalProperties: true`), sous lequel le champ PASSE et les témoins de
+valeur restent VERTS ; et un schéma **par VARIABLE**, que la lecture de texte
+source ne voit pas du tout.
 
 **Le `=== true` se garde sur les formes qui ne SONT PAS ce `true`.** Un témoin
 posé sur le seul cas `true` ne peut pas distinguer « le marqueur est lu quand il
-faut » de « n'importe quelle valeur sous ce nom le déclenche ». C'est la leçon
-261 appliquée à la valeur d'un champ plutôt qu'à une liste de sites, et le
-jumeau du « témoin de RANG qui s'écrit sur un rang AUTRE que le premier ».
+faut » de « n'importe quelle valeur sous ce nom le déclenche ». Leçon 261
+appliquée à la valeur d'un champ plutôt qu'à une liste de sites.
 
 **Les sept langues sont tenues par le COMPILATEUR**, pas par un témoin :
 `satisfies MessagePiecesCatalog` fait d'une clé absente d'une langue une erreur
-de compilation. Il n'y a donc pas de témoin de parité de catalogue à écrire — en
-écrire un doublerait `tsc` sans rien garder de plus.
+de compilation. Il n'y a donc pas de témoin de parité de catalogue à écrire.

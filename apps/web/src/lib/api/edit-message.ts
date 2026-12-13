@@ -29,6 +29,18 @@ import type { Message } from './types';
  * vol : une rangée qui ne porte plus le texte optimiste n'est pas touchée.
  *
  * Un texte vide ou inchangé ne part pas.
+ *
+ * ─── L'ISSUE, DU POINT DE VUE DE L'AUTEUR ───────────────────────────────────
+ *
+ * `'ok-mentions-unresolved'` (#23639) : le texte est bien enregistré — c'est un
+ * `ok` — mais le serveur n'a PAS pu établir les mentions, donc un `@Alice` de ce
+ * message n'a peut-être atteint personne. Un état à part et non un drapeau
+ * ajouté à `'ok'` : ce qu'on en fait est d'en AVERTIR l'auteur, et une issue qui
+ * se dit dans la région vivante du fil n'a qu'une phrase à porter.
+ *
+ * **L'ABSENCE du marqueur ne vaut jamais cet état** — un serveur d'avant #23639
+ * n'en envoie aucun, et un client qui lirait son absence comme « non établi »
+ * avertirait à chaque édition.
  */
 export type MessageEditOutcome = 'ok' | 'ok-mentions-unresolved' | 'unchanged' | 'offline' | 'refused';
 
@@ -56,21 +68,9 @@ const quotesOf = (queryClient: QueryClient, conversationId: string, messageId: s
   );
 
 /**
- * « JE N'AI PAS PU ÉTABLIR LES MENTIONS » (#23781) — le seul état de l'accusé
- * qui PARLE, lu sur la charge servie par `PUT messages.byMessageId`.
- *
- * Le serveur a trois choses à dire et il les dit par DEUX champs
- * (`services/gateway/src/services/messaging/mentionsResolutionField.ts`) :
- * `validatedMentions` fait foi — y compris vide, qui ordonne l'effacement — et
- * `mentionsUnresolved: true` dit que rien n'a pu être calculé, donc que le
- * surlignage qu'on a se garde et que l'AUTEUR doit l'apprendre.
- *
- * **L'exigence de `=== true` n'est pas une coquetterie de type.** Un serveur
- * d'AVANT #23781 n'émet aucune clé, et l'absence veut dire « muet », jamais
- * « non établi » : une lecture truthy ferait annoncer l'échec à tout accusé
- * portant par hasard une valeur non vide sous ce nom, et une lecture `!== false`
- * le ferait annoncer à tous. La seule forme que le contrat déclare est le `true`
- * littéral ; tout le reste se tait.
+ * « LE SERVEUR N'A PAS PU ÉTABLIR LES MENTIONS » (#23639) — le marqueur, et lui
+ * seul, vaut cette lecture. Une clé absente, un `false`, ou toute autre valeur
+ * se lisent « rien à signaler », qui est le comportement d'avant ce lot.
  */
 const saysMentionsUnresolved = (data: unknown): boolean =>
   typeof data === 'object' && data !== null && (data as Record<string, unknown>).mentionsUnresolved === true;
@@ -102,10 +102,6 @@ export async function performMessageEdit(params: {
   const result = await transport.request<unknown>({ method: 'PUT', path: messagesEndpoints.byMessageId(message.id), body: { content } });
   if (result.ok) {
     if (isServedEdit(result.data) && result.data.id === message.id) applyMessageEdited(queryClient, { ...result.data, conversationId });
-    /* L'édition a bien eu lieu : l'issue reste un SUCCÈS, et ce qu'elle porte en
-       plus est ce que l'auteur ignorerait autrement — son `@Alice` n'a atteint
-       personne. La rangée garde le surlignage qu'elle avait : le serveur n'a
-       rien effacé, il a dit qu'il ne savait pas. */
     return saysMentionsUnresolved(result.data) ? 'ok-mentions-unresolved' : 'ok';
   }
 
