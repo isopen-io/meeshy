@@ -36,19 +36,33 @@ export type ClusterSocket = {
 };
 
 export function makeViewingCluster() {
-  const emissions: Emission[] = [];
   const sockets = new Map<string, ClusterSocket>();
 
-  const io = {
-    to: (room: string) => ({
-      except: (except: string[]) => ({
-        emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
+  /**
+   * UN NŒUD de la grappe : son propre `io`, ses propres émissions, et la MÊME
+   * population de sockets — c'est exactement ce que l'adaptateur Redis rend, et
+   * c'est ce qui rend un témoin inter-nœuds possible sans deux processus.
+   *
+   * Chaque handler reçoit le `io` d'un nœud et ses propres cartes d'instance :
+   * la séparation qu'on veut éprouver est celle des CARTES, pas celle des
+   * sockets.
+   */
+  const node = () => {
+    const emissions: Emission[] = [];
+    const io = {
+      to: (room: string) => ({
+        except: (except: string[]) => ({
+          emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
+        }),
       }),
-    }),
-    in: (room: string) => ({
-      fetchSockets: async () => [...sockets.values()].filter(socket => socket.rooms.has(room)),
-    }),
+      in: (room: string) => ({
+        fetchSockets: async () => [...sockets.values()].filter(socket => socket.rooms.has(room)),
+      }),
+    };
+    return { io, emissions };
   };
+
+  const { io, emissions } = node();
 
   /**
    * Une socket du monde. `userId` à `null` modélise celle dont
@@ -82,5 +96,5 @@ export function makeViewingCluster() {
     sockets.delete(socketId);
   };
 
-  return { io, emissions, sockets, open, close };
+  return { io, emissions, sockets, open, close, node };
 }
