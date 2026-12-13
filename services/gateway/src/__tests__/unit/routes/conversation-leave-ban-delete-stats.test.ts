@@ -122,9 +122,7 @@ function createMockPrisma() {
       // are unaffected. Pre-merge fix 2026-08-10 switched this from
       // `findUnique` + JS negation to a `count` guard (Prisma-Mongo
       // absent-vs-null trap).
-      count: jest.fn<any>().mockResolvedValue(0),
-      // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
-      findUnique: jest.fn<any>().mockResolvedValue({ isActive: true, deletedAt: null }),
+      count: jest.fn<any>().mockResolvedValue(0), findUnique: jest.fn<any>().mockResolvedValue({ isActive: true, deletedAt: null }),
     },
     participant: {
       findFirst: jest.fn<any>(),
