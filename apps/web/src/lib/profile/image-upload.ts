@@ -1,6 +1,7 @@
 import { uploadAttachments, uploadShortfall } from '@/lib/api/attachments';
 import type { DataSource } from '@/lib/api/config';
 import type { HttpTransport } from '@/lib/api/http';
+import { boundToIdentity, IDENTITY_CHANGED } from '@/lib/api/identity-bound';
 import type { ProfileImageKind } from '@/lib/api/profile';
 import { isHeifFamily, servableHeif, UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
 
@@ -37,7 +38,7 @@ export type ProfileImageUploadOutcome =
 const EXTENSIONS: Readonly<Record<string, string>> = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' };
 
 const cancelled = (signal: AbortSignal | undefined, code: string | undefined): boolean =>
-  signal?.aborted === true || code === 'ABORTED';
+  signal?.aborted === true || code === 'ABORTED' || code === IDENTITY_CHANGED;
 
 async function readableImage(
   file: Blob,
@@ -57,13 +58,14 @@ export async function uploadProfileImage(params: {
   readonly signal?: AbortSignal;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<ProfileImageUploadOutcome> {
-  const { kind, file, signal, deps } = params;
+  const { kind, file, signal } = params;
+  const deps = { ...params.deps, transport: boundToIdentity(params.deps.transport) };
   if (!deps.isOnline()) return { status: 'offline' };
 
   const image = await readableImage(file, kind, deps.recompress ?? recompressImage);
   const sent = image === null ? heifSentAsIs(file) : new File([image], `${kind}.${EXTENSIONS[image.type] ?? 'jpg'}`, { type: image.type });
   if (sent === null) return { status: 'unreadable' };
-  if (signal?.aborted === true) return { status: 'cancelled' };
+  if (signal?.aborted === true || !deps.transport.held()) return { status: 'cancelled' };
 
   const upload = await uploadAttachments({
     source: deps.source,

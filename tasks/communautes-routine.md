@@ -52,6 +52,17 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-12 | Le détail d'une communauté montre toutes ses conversations, page après page (iOS) | voir réveil du 2026-12-12 21:37 | #23601 | voir réveil du 2026-12-12 21:37 |
 | 2026-12-12 | Les alertes d'échec des communautés montrent leur message et OK, sans titre « Erreur » (iOS) | voir réveil du 2026-12-12 23:37 | #23483 | voir réveil du 2026-12-12 23:37 |
 | 2026-12-13 | Les compteurs du détail d'une communauté s'écrivent dans les chiffres de la langue (iOS) | voir réveil du 2026-12-13 01:37 | #21899 | voir réveil du 2026-12-13 01:37 |
+| 2026-12-13 | Une image de communauté, de groupe ou de profil téléversée pour un compte n'est jamais posée par un autre (web) | voir réveil du 2026-12-13 11:37 | #19492 | voir réveil du 2026-12-13 11:37 |
+
+## 2026-12-13 — réveil 11:37 UTC
+
+- Début du run : #23725 (#22349, iOS) attend le feu vert écrit du porteur (rouges iOS hérités de `dev`), non touchée. `lot-libre.mjs 19492` : LIBRE.
+- Lot : #19492, web seul. Recompresser une image est un `await` sans réseau : si l'appareil passait d'Ada à Bob pendant ce temps, le téléversement puis la pose partaient sous le jeton de Bob. `boundToIdentity` (`lib/api/identity-bound.ts`) lie une opération au compte qui la lance : sous un autre compte, rien ne part (`IDENTITY_CHANGED`, lu comme une annulation silencieuse), même si le compte d'origine revient. `HttpTransport` expose son `identity`, la garde de l'e-mail la transmet.
+- Liés : image d'une communauté (`performCommunityImageUpload`), photo de profil (`performImageUpdate`), image d'un membre posée par l'administration (`performAdminImageUpload`), photo d'un groupe (`performGroupPhotoUpdate`, extraite du composant).
+- La prémisse de l'issue (« `boundToIdentity` existe déjà ») était fausse : la PR #19352 n'a jamais été fusionnée. Ce lot crée la liaison ; les chemins d'envoi de messages et TUS restent à lier (suivi).
+- Témoins : `identity-bound.test.ts` (12, dont 9 rouges sans la liaison), `deps.test.ts` (+1, le transport de l'application dit qui parle). Suite web complète 40 741/40 741, `tsc` et build verts.
+- Revue adversariale : non bloquante. Le brouillon de réglages d'une communauté gardé sous Bob n'est pas exploitable (réglages réservés au créateur, des deux côtés du fil).
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703), ou #21900 (iOS).
 
 ## 2026-12-13 — réveil 01:37 UTC
 

@@ -271,6 +271,8 @@ export type UnauthorizedRefusal = {
 
 export type HttpTransport = Transport & {
   request<T>(request: HttpRequest): Promise<ApiResult<T>>;
+  /** QUI parle (`HttpTransportOptions.identity`) — lu par `boundToIdentity` (#19492). */
+  readonly identity?: () => string | null;
 };
 
 const GENERIC_ERROR = (status: number): string => `Erreur ${status}`;
@@ -544,7 +546,8 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     };
   }
 
-  const transport = (({ method, path, body }) => request({ method, path, body })) as HttpTransport;
-  transport.request = request;
-  return transport;
+  return Object.assign((({ method, path, body }) => request({ method, path, body })) as Transport, {
+    request,
+    ...(options.identity === undefined ? {} : { identity: options.identity }),
+  }) as HttpTransport;
 }
