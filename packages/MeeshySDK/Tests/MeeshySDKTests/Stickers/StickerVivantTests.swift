@@ -26,12 +26,12 @@ struct StickerVivantTests {
         #expect(offer.fields.count == StickerInstantOffer.maxData)
     }
 
-    @Test("un dessin PEUT vivre s'il porte l'heure ; les autres partent toujours figés")
-    func livableCarryTheHour() {
+    @Test("un dessin PEUT vivre s'il porte une donnée de l'horloge — l'heure, la date ou la saison (#23810)")
+    func livableCarryTheClock() {
         #expect(StickerVivant.allCases.filter { $0.livable != nil }
-                == [.horloge, .flip, .reveil, .neon, .calendrier, .billet, .bulle])
-        #expect(StickerVivant.calendrier.livable == .heure)
+                == [.horloge, .flip, .reveil, .neon, .calendrier, .billet, .epingle, .polaroid, .bulle])
         #expect(StickerVivant.meteo.livable == nil)
+        #expect(StickerVivant.pile.livable == nil)
         #expect(StickerVivant.horloge.instantOffer == StickerInstantOffer(tab: .heure, fields: [.heure, .lieu, .texte]))
     }
 
@@ -63,9 +63,29 @@ struct StickerVivantTests {
         #expect(StickerVivant.meteo.slots(shown: [.meteo: "Pluie"], live: true, timeZoneID: "Asia/Tokyo") == ["meteo": "Pluie"])
     }
 
+    @Test("le marqueur est élu par la priorité du direct, pas par l'ordre du dessin : un lecteur d'avant fait vivre l'heure")
+    func markerFollowsPriority() {
+        #expect(StickerVivant.calendrier.data.first == .date)
+        #expect(StickerVivant.calendrier.livable == .heure)
+        #expect(StickerVivant.epingle.livable == .date)
+        #expect(StickerVivant.epingle.slots(shown: [.lieu: "Lyon", .date: "13 déc."], live: true, timeZoneID: "Asia/Tokyo")
+                == ["lieu": "Lyon", "date": "13 déc.", StickerLive.slot: "date", StickerLive.timeZoneSlot: "Asia/Tokyo"])
+    }
+
+    @Test("le lecteur réécrit toutes les données de l'horloge que l'Instant porte, dans l'ordre de l'Instant")
+    func readerRefreshesEveryClockDatum() {
+        #expect(StickerLive.refreshed(in: [.date, .heure, .texte]) == [.date, .heure])
+        #expect(StickerLive.refreshed(in: [.saison, .date, .lieu]) == [.saison, .date])
+        #expect(StickerLive.refreshed(in: [.meteo, .temperature, .lieu]).isEmpty)
+    }
+
     @Test("le lecteur lit le direct dans les emplacements reçus, quelle que soit la famille")
     func readerReadsLive() {
-        #expect(StickerLive.data == [.heure])
+        #expect(StickerLive.data == [.heure, .date, .saison])
+        #expect(StickerLive.of(["vivant": "saison", "fuseau": "Australia/Sydney"])
+                == StickerLive(datum: .saison, timeZoneID: "Australia/Sydney"))
+        #expect(StickerLive.slots(.date, timeZoneID: " Asia/Tokyo ")
+                == [StickerLive.slot: "date", StickerLive.timeZoneSlot: "Asia/Tokyo"])
         #expect(StickerLive.of(["time": "18:42", "vivant": "heure", "fuseau": "Asia/Tokyo"])
                 == StickerLive(datum: .heure, timeZoneID: "Asia/Tokyo"))
         #expect(StickerLive.of(["vivant": "heure"]) == StickerLive(datum: .heure))
