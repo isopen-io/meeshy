@@ -3603,3 +3603,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   Gardes locales : house rules 42/42, cohésion, localisation, inscription des tests, accent, catalogue Swift : vertes.
   Le compilateur Swift n'est que dans la CI.
 - Reste sur #23697 : Android (geste de levée + liste des bannis).
+
+## 2026-12-13 — réveil de 19 h 13 UTC : le modérateur Android lit les bannis et lève depuis eux (#23697, moitié Android)
+
+- Reprise : toutes les PR de la routine fusionnées (#23777 la dernière, à 17 h 25 ; son `iOS SDK` 49140238422 a rendu
+  « failure » parce que sa construction a été ANNULÉE, pas sur un témoin). Lot pris : #23697 Android (`lot-libre.mjs` : LIBRE).
+- Lot (modèle + réseau + sdk-core + feature/chat) : `BannedParticipants.decode` (ligne illisible tombée seule, `canLift`
+  absent ⇒ non, nom vide ⇒ pseudo), `ParticipantUnbanOutcome` / `MembershipWithheld` / `UnbanWithheldNotice` (passerelle
+  antérieure ou cause illisible ⇒ rien de dit), `ConversationChatRestApi.bannedParticipants`, `BannedParticipantsRepository`
+  (lit la liste et lève par la ligne de participant — `ConversationChatRestApi.unban` a enfin un appelant).
+  `ConversationBannedMembersViewModel` : modérateur et plus seulement, lecture en panne gardée, levée optimiste remise à
+  sa place sur refus, relecture sur `participant-banned` / `-unbanned` de la conversation. Section « Bannis (n) » sous
+  les membres, dialogue de cause (douze codes adoptés du catalogue MeeshyUI, 7 langues, délai `MeasureFormat`),
+  « Ouvrir la conversation » câblé depuis le fil (`host.navigation.onOpenConversation`).
+- Cliquet des routes Android : 191 → 190 (`GET …/participants/banned` portée).
+- Témoins : `BannedParticipantsTest` (12, jvm-check vert, rouges avant le modèle), `BannedParticipantsRepositoryTest` (3),
+  `ConversationBannedMembersViewModelTest` (10), contrat de surface REST (+1). Ces trois derniers ne tournent qu'en CI.

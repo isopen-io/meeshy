@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.section.banned",
+          "androidName": "banned_members_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.member.unban",
+          "androidName": "banned_members_lift",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.toast.memberUnbanned",
+          "androidName": "banned_members_lifted",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.title",
+          "androidName": "unban_withheld_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.openConversation",
+          "androidName": "unban_withheld_open_conversation",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.retryAfter",
+          "androidName": "unban_withheld_retry_after",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.conversationClosed",
+          "androidName": "unban_withheld_conversation_closed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.conversationUnverifiable",
+          "androidName": "unban_withheld_conversation_unverifiable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.communityInviteForbidden",
+          "androidName": "unban_withheld_community_invite_forbidden",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.communityNotAddable",
+          "androidName": "unban_withheld_community_not_addable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.communityBudget",
+          "androidName": "unban_withheld_community_budget",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.communityAdmissionFailed",
+          "androidName": "unban_withheld_community_admission_failed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.communityWithdrawn",
+          "androidName": "unban_withheld_community_withdrawn",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.communityUnverifiable",
+          "androidName": "unban_withheld_community_unverifiable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.pairFull",
+          "androidName": "unban_withheld_pair_full",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "conversation.settings.unban.withheld.pairSuperseded",
+          "androidName": "unban_withheld_pair_superseded",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}
