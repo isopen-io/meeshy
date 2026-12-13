@@ -1,0 +1,172 @@
+package me.meeshy.core.kernel.vault
+
+import java.time.Instant
+import java.time.format.DateTimeParseException
+import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelServiceError
+import me.meeshy.core.kernel.service.KernelStatus
+
+/** L'état du Kernel vu par l'app : ce que l'écran rend à chaque instant (miroir de `KernelPhase` d'iOS). */
+public sealed interface KernelPhase {
+    public data object Loading : KernelPhase
+    public data object Unavailable : KernelPhase
+    public data object Intro : KernelPhase
+    public data class Locked(val info: KernelLockInfo) : KernelPhase
+    public data class PausedUntil(val untilEpochMs: Long, val failures: Int) : KernelPhase
+    public data class Destroyed(val atEpochMs: Long?, val byFailures: Boolean) : KernelPhase
+    public data object Open : KernelPhase
+    public data class Failed(val problem: KernelProblem) : KernelPhase
+}
+
+public data class KernelLockInfo(
+    val failures: Int,
+    val attemptsBeforeNextConsequence: Int,
+    val nextConsequenceIsDestroy: Boolean,
+    val nextPauseMs: Long,
+    val nextFailureDestroys: Boolean,
+)
+
+/** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, CATEGORY_CLOSED, DESTROYED, GENERIC }
+
+/**
+ * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas
+ * où l'état relu peut dire « créé par moi ». Un refus de la passerelle est `FAILED`.
+ */
+public enum class KernelCreateOutcome { CREATED, CREATED_BUT_LOCKED, UNCONFIRMED, FAILED }
+
+public sealed interface KernelUnlockOutcome {
+    public data object Opened : KernelUnlockOutcome
+    public data class Wrong(val info: KernelLockInfo) : KernelUnlockOutcome
+    public data class Paused(val untilEpochMs: Long) : KernelUnlockOutcome
+    public data object Destroyed : KernelUnlockOutcome
+    public data class Failed(val problem: KernelProblem) : KernelUnlockOutcome
+}
+
+/** Une catégorie à code propre pas encore ouverte dans cette session : on demande son code, on ne verrouille pas tout. */
+public class KernelCategoryClosed(public val category: KernelCategory) : Exception("kernel category closed")
+
+/** Le Kernel a été quitté pendant l'opération : ce qu'elle rapporte est jeté. */
+public class KernelLeftDuringOperation : Exception("kernel left during operation")
+
+/** `kernel:state` reçu : sa raison et l'origine que l'appareil auteur avait jointe à sa requête. */
+public data class KernelStateEvent(val reason: String, val origin: String?)
+
+public object KernelPhases {
+
+    public fun phase(status: KernelStatus, isOpen: Boolean, now: Long): KernelPhase = when (status.state) {
+        KernelStatus.State.NO_VAULT -> KernelPhase.Intro
+        KernelStatus.State.DESTROYED -> KernelPhase.Destroyed(epochMs(status.destroyedAt), byFailures = status.reason == "FAILURES")
+        KernelStatus.State.ACTIVE -> {
+            val until = epochMs(status.lockedUntil)
+            when {
+                status.ready != true -> KernelPhase.Intro
+                until != null && until > now -> KernelPhase.PausedUntil(until, status.consecutiveFailures ?: 0)
+                isOpen -> KernelPhase.Open
+                else -> KernelPhase.Locked(lockInfo(status))
+            }
+        }
+    }
+
+    public fun lockInfo(status: KernelStatus): KernelLockInfo = KernelLockInfo(
+        failures = status.consecutiveFailures ?: 0,
+        attemptsBeforeNextConsequence = status.attemptsBeforeNextConsequence ?: 0,
+        nextConsequenceIsDestroy = status.nextConsequence == "destroy",
+        nextPauseMs = (status.nextPauseMs ?: 0.0).toLong(),
+        nextFailureDestroys = status.nextFailureDestroys ?: false,
+    )
+
+    /**
+     * Après l'envoi de setupFinish, seule une réponse de la passerelle qui REFUSE prouve que rien n'a été créé. Un
+     * transport coupé, une réponse illisible ou un 5xx peuvent suivre une création appliquée : on relit l'état.
+     */
+    public fun mayHaveBeenApplied(error: Throwable): Boolean = when (error) {
+        is KernelServiceError.Unavailable -> true
+        is KernelServiceError.Server -> error.status >= 500 || error.status == 0
+        is KernelServiceError -> false
+        else -> true
+    }
+
+    public fun problem(error: Throwable): KernelProblem = when (error) {
+        is KernelServiceError.Unavailable -> KernelProblem.UNAVAILABLE
+        is KernelServiceError.SessionRequired -> KernelProblem.LOCKED
+        is KernelServiceError.InvalidPassword -> KernelProblem.PASSWORD
+        is KernelCategoryClosed -> KernelProblem.CATEGORY_CLOSED
+        is KernelServiceError.Destroyed -> KernelProblem.DESTROYED
+        else -> KernelProblem.GENERIC
+    }
+
+    /** Une date ISO servie, en millisecondes ; illisible ou absente ⇒ `null`. */
+    public fun epochMs(iso: String?): Long? = iso?.let {
+        try {
+            Instant.parse(it).toEpochMilli()
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+}
+
+/**
+ * L'écho de ses propres actions : la passerelle diffuse `kernel:state` à TOUS les appareils du compte, celui qui
+ * agit compris. Seul un événement qui porte une origine tirée ICI, pour la même raison et dans la fenêtre, est
+ * absorbé ; sans origine, tout événement verrouille. Une requête en échec retire son origine.
+ */
+public class KernelOwnEchoes {
+    private data class Expected(val reason: String, val origin: String, val at: Long)
+
+    private val expected = mutableListOf<Expected>()
+    private val absorbed = ArrayDeque<String>()
+
+    @Synchronized
+    public fun expect(reason: String, origin: String, at: Long) {
+        expected += Expected(reason, origin, at)
+    }
+
+    @Synchronized
+    public fun cancel(origin: String) {
+        expected.removeAll { it.origin == origin }
+    }
+
+    @Synchronized
+    public fun absorb(reason: String, origin: String?, now: Long): Boolean {
+        expected.removeAll { now - it.at > WINDOW_MS }
+        val index = expected.indexOfFirst { it.reason == reason && it.origin == origin }
+        if (origin == null || index < 0) return false
+        expected.removeAt(index)
+        absorbed.addLast(origin)
+        while (absorbed.size > 8) absorbed.removeFirst()
+        return true
+    }
+
+    @Synchronized
+    public fun wasAbsorbed(origin: String): Boolean = origin in absorbed
+
+    public companion object {
+        public const val WINDOW_MS: Long = 30_000
+
+        /** 128 bits aléatoires en base64url : jamais un secret, seulement un nom pour reconnaître son écho. */
+        public fun newOrigin(): String = KernelBase64Url.encode(java.security.SecureRandom().let { r -> ByteArray(16).also(r::nextBytes) })
+    }
+}
+
+/** K3 — la minute des dossiers à code propre dont on vient de sortir. */
+public class KernelCategoryGrace {
+    private val leftAt = mutableMapOf<KernelCategory, Long>()
+
+    @Synchronized public fun left(category: KernelCategory, at: Long) { leftAt[category] = at }
+
+    @Synchronized public fun entered(category: KernelCategory) { leftAt.remove(category) }
+
+    @Synchronized public fun expired(now: Long): Set<KernelCategory> = leftAt.filterValues { now - it >= DURATION_MS }.keys.toSet()
+
+    @Synchronized public fun drop(categories: Set<KernelCategory>) { categories.forEach(leftAt::remove) }
+
+    @Synchronized public fun reset() { leftAt.clear() }
+
+    @Synchronized public fun nextDeadline(): Long? = leftAt.values.minOrNull()?.plus(DURATION_MS)
+
+    public companion object {
+        public const val DURATION_MS: Long = 60_000
+    }
+}

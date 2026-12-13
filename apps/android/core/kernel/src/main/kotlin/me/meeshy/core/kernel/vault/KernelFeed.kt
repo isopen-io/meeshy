@@ -1,0 +1,102 @@
+package me.meeshy.core.kernel.vault
+
+import java.util.UUID
+import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelManifest
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelItemRow
+
+/** Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu. */
+public data class KernelEntry(val id: String, val row: KernelItemRow, val manifest: KernelManifest) {
+    /** L'instant de dépôt, pour trier du plus récent au plus ancien. */
+    val createdAtEpochMs: Long get() = KernelPhases.epochMs(row.createdAt) ?: 0L
+}
+
+/**
+ * Ce qu'on range dans le Kernel. Son identifiant CLIENT et sa DEK naissent avec lui, une fois : un nouvel essai
+ * retrouve l'élément du premier sur la passerelle (dépôt idempotent) au lieu d'en créer un second.
+ */
+public class KernelIncoming(
+    public val source: KernelPlainSource,
+    public val name: String,
+    public val mimeType: String,
+    public val category: KernelCategory,
+    public val width: Int? = null,
+    public val height: Int? = null,
+    public val durationMs: Long? = null,
+    public val thumbnail: ByteArray? = null,
+    public val origin: String? = null,
+    public val clientItemId: String = UUID.randomUUID().toString().uppercase(),
+) {
+    internal val itemKey: ByteArray = KernelCrypto.randomKey()
+
+    override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
+}
+
+/** Ce que l'envoi annonce à la zone d'envoi, sans confirmation : la pièce, sa progression, son contenu ou l'échec. */
+public sealed interface KernelPickEvent {
+    public val id: String
+
+    public data class Started(override val id: String, val name: String, val mimeType: String, val thumbnail: ByteArray?) : KernelPickEvent
+    public data class Progressed(override val id: String, val fraction: Double) : KernelPickEvent
+    public class Delivered(override val id: String, public val data: ByteArray, public val name: String, public val mimeType: String,
+                           public val thumbnail: ByteArray?) : KernelPickEvent {
+        override fun toString(): String = "Delivered($id, $mimeType)"
+    }
+    public data class Failed(override val id: String) : KernelPickEvent
+}
+
+/**
+ * Récents (#23820) : TOUTES les photos et vidéos des dossiers lisibles qui héritent du code du Kernel, du plus
+ * récent au plus ancien, servies par pages au défilement. Un dossier à code propre n'y montre rien.
+ */
+public object KernelFeed {
+    public val recentKinds: List<KernelCategory> = listOf(KernelCategory.IMAGE, KernelCategory.VIDEO)
+    public const val PAGE_SIZE: Int = 60
+
+    public fun recentFolders(readable: (KernelCategory) -> Boolean, mode: (KernelCategory) -> KernelCategoryMode): List<KernelCategory> =
+        recentKinds.filter { readable(it) && mode(it) == KernelCategoryMode.INHERITED }
+
+    public fun merged(lists: List<List<KernelEntry>>): List<KernelEntry> =
+        lists.flatten().sortedByDescending { it.createdAtEpochMs }
+
+    /** La fenêtre affichée, une page plus loin : jamais au-delà du contenu. */
+    public fun extended(shown: Int, total: Int): Int = minOf(maxOf(total, 0), shown + PAGE_SIZE)
+
+    /** Un dossier à relire : jamais lu, ou son compte servi a changé. Un compte inconnu ne relance rien. */
+    public fun needsListing(listed: Int?, served: Int?): Boolean = when {
+        listed == null -> true
+        served == null -> false
+        else -> listed != served
+    }
+}
+
+/** La sélection multiple (#23821) : l'appui long l'ouvre en cochant, un toucher coche ou décoche, l'ordre des coches est l'ordre d'envoi. */
+public data class KernelSelection(val ids: List<String> = emptyList(), val isActive: Boolean = false) {
+    public fun begin(id: String): KernelSelection = KernelSelection(if (id in ids) ids else ids + id, isActive = true)
+
+    public fun toggle(id: String): KernelSelection = when {
+        !isActive -> this
+        id in ids -> copy(ids = ids - id)
+        else -> copy(ids = ids + id)
+    }
+
+    public fun end(): KernelSelection = KernelSelection()
+
+    public operator fun contains(id: String): Boolean = id in ids
+
+    /** Les éléments cochés encore présents, dans l'ordre des coches. */
+    public fun picked(from: List<KernelEntry>): List<KernelEntry> = ids.mapNotNull { wanted -> from.firstOrNull { it.id == wanted } }
+}
+
+/** La lecture d'un élément : quelques parts EN MÊME TEMPS, et une progression qui garde le dernier dixième pour le déchiffrement. */
+public object KernelReading {
+    public const val WIDTH: Int = 4
+
+    public fun fraction(received: Int, of: Int): Double {
+        val total = maxOf(of, 1)
+        return 0.9 * minOf(received, total).toDouble() / total
+    }
+}
