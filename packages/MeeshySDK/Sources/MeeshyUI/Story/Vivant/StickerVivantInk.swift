@@ -53,7 +53,13 @@ struct StickerVivantValues: Equatable {
 
     /// Les mêmes données, celle-ci réécrite : l'heure d'un dessin en direct.
     func replacing(_ datum: StickerInstantData, with value: String) -> StickerVivantValues {
-        StickerVivantValues(slots: slots.merging([datum.rawValue: value]) { _, new in new })
+        replacing([datum: value])
+    }
+
+    /// Les mêmes données, celles-ci réécrites : l'horloge d'un dessin en direct (#23810).
+    func replacing(_ fresh: [StickerInstantData: String]) -> StickerVivantValues {
+        let written = Dictionary(uniqueKeysWithValues: fresh.map { ($0.key.rawValue, $0.value) })
+        return StickerVivantValues(slots: slots.merging(written) { _, new in new })
     }
 }
 
