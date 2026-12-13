@@ -40,6 +40,7 @@ import { MessagingService } from '../../services/MessagingService';
 import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
 import { carriesNonTextBody } from '../../services/messaging/nonTextBody';
+import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
@@ -1010,7 +1011,17 @@ export class MessageHandler {
         }).catch((err) => handlerLogger.warn('offline enqueue (edit) failed', { error: err }));
       }
 
-      callback?.({ success: true, data: { messageId: validated.messageId } });
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23639).
+      //
+      // Le champ ne part QUE sur l'accusé — jamais sur la diffusion plus haut :
+      // un lecteur tiers n'a rien à faire d'une mention non résolue, et la
+      // diffuser la lui apprendrait. C'est le pendant, côté AUTEUR, de
+      // l'omission de `validatedMentions` dans `editedPayload` : là on
+      // s'abstient d'effacer, ici on DIT pourquoi.
+      callback?.({
+        success: true,
+        data: { messageId: validated.messageId, ...mentionsResolutionField(editedMentions) },
+      });
       handlerLogger.debug('message:edit processed', { messageId: validated.messageId, userId, conversationId: message.conversationId });
     } catch (error: unknown) {
       handlerLogger.error('message:edit failed', { error });

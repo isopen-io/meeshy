@@ -10,6 +10,7 @@ import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_O
 import { emitMentionCreated } from '../socketio/emitMentionCreated';
 import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
+import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
 import {
   admitMessageEdit,
@@ -474,8 +475,20 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         onError: (err) => logger.error('Erreur lors de la diffusion Socket.IO', err as Error),
       });
 
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23639).
+      //
+      // C'est le chemin que le WEB emprunte pour éditer (`edit-message.ts`,
+      // `PUT /messages/:id`), et il n'a AUCUN schéma de réponse : le champ
+      // traverse donc tel quel, sans déclaration à ajouter — contrairement aux
+      // routes qui en portent un, où `fast-json-stringify` supprimerait une clé
+      // non déclarée (§ « Un schéma de réponse sans `properties` EFFACE »).
+      //
+      // Le marqueur ne part que vers l'AUTEUR : la diffusion `message:edited`
+      // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
+      // mention non résolue.
       return sendSuccess(reply, {
         ...transformedMessage,
+        ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
 

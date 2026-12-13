@@ -29,8 +29,20 @@ import type { Message } from './types';
  * vol : une rangée qui ne porte plus le texte optimiste n'est pas touchée.
  *
  * Un texte vide ou inchangé ne part pas.
+ *
+ * ─── L'ISSUE, DU POINT DE VUE DE L'AUTEUR ───────────────────────────────────
+ *
+ * `'ok-mentions-unresolved'` (#23639) : le texte est bien enregistré — c'est un
+ * `ok` — mais le serveur n'a PAS pu établir les mentions, donc un `@Alice` de ce
+ * message n'a peut-être atteint personne. Un état à part et non un drapeau
+ * ajouté à `'ok'` : ce qu'on en fait est d'en AVERTIR l'auteur, et une issue qui
+ * se dit dans la région vivante du fil n'a qu'une phrase à porter.
+ *
+ * **L'ABSENCE du marqueur ne vaut jamais cet état** — un serveur d'avant #23639
+ * n'en envoie aucun, et un client qui lirait son absence comme « non établi »
+ * avertirait à chaque édition.
  */
-export type MessageEditOutcome = 'ok' | 'unchanged' | 'offline' | 'refused';
+export type MessageEditOutcome = 'ok' | 'ok-mentions-unresolved' | 'unchanged' | 'offline' | 'refused';
 
 type EditedFields = Pick<Message, 'content' | 'isEdited' | 'translations'> & Partial<Pick<Message, 'validatedMentions'>>;
 
@@ -54,6 +66,14 @@ const quotesOf = (queryClient: QueryClient, conversationId: string, messageId: s
       .flatMap((page) => page.messages)
       .flatMap((m) => (m.replyTo !== undefined && m.replyTo !== null && m.replyTo.id === messageId ? [[m.id, m.replyTo] as const] : [])),
   );
+
+/**
+ * « LE SERVEUR N'A PAS PU ÉTABLIR LES MENTIONS » (#23639) — le marqueur, et lui
+ * seul, vaut cette lecture. Une clé absente, un `false`, ou toute autre valeur
+ * se lisent « rien à signaler », qui est le comportement d'avant ce lot.
+ */
+const saysMentionsUnresolved = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && (data as Record<string, unknown>).mentionsUnresolved === true;
 
 const isServedEdit = (data: unknown): data is { readonly id: string; readonly conversationId: string; readonly content: string } => {
   if (typeof data !== 'object' || data === null) return false;
@@ -82,7 +102,7 @@ export async function performMessageEdit(params: {
   const result = await transport.request<unknown>({ method: 'PUT', path: messagesEndpoints.byMessageId(message.id), body: { content } });
   if (result.ok) {
     if (isServedEdit(result.data) && result.data.id === message.id) applyMessageEdited(queryClient, { ...result.data, conversationId });
-    return 'ok';
+    return saysMentionsUnresolved(result.data) ? 'ok-mentions-unresolved' : 'ok';
   }
 
   patchThreadMessages(queryClient, conversationId, (messages) =>
