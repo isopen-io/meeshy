@@ -257,9 +257,14 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
         self.slots.contains { slots[$0.slot]?.trimmed.isEmpty == false }
     }
 
-    /// La donnée qui peut vivre chez le lecteur (l'heure), si le dessin l'écrit.
+    /// La donnée qui porte le marqueur du direct, si le dessin écrit une donnée de l'horloge (l'heure d'abord).
     public var livable: StickerInstantData? {
         StickerLive.data.first { datum in slots.contains { $0.datum == datum.rawValue } }
+    }
+
+    /// Les données de l'horloge que ce dessin écrit : celles que le lecteur réécrit en direct (#23810).
+    public var refreshed: [StickerInstantData] {
+        StickerLive.refreshed(in: slots.compactMap { StickerInstantData(rawValue: $0.datum) })
     }
 
     /// L'emplacement qu'écrit une donnée : le PREMIER qui la porte. Une valeur
@@ -285,8 +290,15 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
     /// Ce que le lecteur montre : les emplacements reçus, l'emplacement qui vit
     /// réécrit à `now` quand il est parti en direct.
     public func shownSlots(_ received: [String: String], liveText: String?) -> [String: String] {
-        guard let liveText, let livable, let slot = slot(of: livable) else { return received }
-        return received.merging([slot: liveText]) { _, now in now }
+        guard let liveText, let livable else { return received }
+        return shownSlots(received, liveTexts: [livable: liveText])
+    }
+
+    /// Ce que le lecteur montre d'un Instant en direct (#23810) : chaque donnée de
+    /// l'horloge réécrite dans le premier emplacement qui la porte.
+    public func shownSlots(_ received: [String: String], liveTexts: [StickerInstantData: String]) -> [String: String] {
+        let fresh = liveTexts.compactMap { datum, text in slot(of: datum).map { ($0, text) } }
+        return received.merging(Dictionary(fresh, uniquingKeysWith: { first, _ in first })) { _, now in now }
     }
 }
 

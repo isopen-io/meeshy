@@ -241,6 +241,25 @@ describe('performMessageEdit — le fait « mentions non établies » (#23639)',
     expect(await editWith(null)).toBe('ok');
   });
 
+  /**
+   * #23781 — **CE QUE `=== true` INTERDIT, ET QUE `false` NE MESURE PAS.**
+   *
+   * Les deux témoins au-dessus gardent la POLARITÉ (`false` et l'absence se
+   * taisent), et c'est juste. Ils ne gardent pas la **FORME** : sous une
+   * lecture truthy, `Boolean(false)` vaut encore `false` et `Boolean(null)`
+   * aussi, donc ils restent tous deux VERTS — mesuré sous la mutation.
+   *
+   * Les valeurs ci-dessous sont celles qu'une lecture truthy accepterait et que
+   * le contrat ne déclare pas. Le marqueur n'a qu'une forme écrite par un seul
+   * site (`mentionsUnresolved()`, passerelle) ; tout le reste arrive d'un
+   * serveur qui dit autre chose, ou ne dit rien.
+   */
+  test('aucune forme TRUTHY autre que le `true` littéral ne fait annoncer l’échec', async () => {
+    for (const value of ['true', 'false', 1, 0, [], {}, 'oui']) {
+      expect(await editWith({ id: 'm-1', conversationId: 'c-a', content: 'bonjour à toutes et tous', mentionsUnresolved: value })).toBe('ok');
+    }
+  });
+
   test('le marqueur n’empêche PAS l’édition d’être appliquée : c’est un `ok`, pas un refus', async () => {
     const queryClient = threadWith();
     const seen: HttpRequest[] = [];

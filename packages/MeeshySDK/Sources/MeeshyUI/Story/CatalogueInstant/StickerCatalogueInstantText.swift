@@ -8,8 +8,9 @@ import MeeshySDK
 /// Chaque ligne qui porte un emplacement s'écrit à la place que le relevé a
 /// mesurée, dans la police, la graisse, l'interlettrage, la peinture et la
 /// transformation du dessin. Une valeur plus longue rétrécit, puis se coupe.
-/// Parti EN DIRECT (`live`), l'emplacement de l'heure avance tant que le
-/// sticker est à l'écran, à l'heure du fuseau de l'expéditeur. Sur un cadran
+/// Parti EN DIRECT (`live`), chaque emplacement de l'horloge — l'heure, la
+/// date, la saison (#23810) — avance tant que le sticker est à l'écran, au
+/// fuseau de l'expéditeur. Sur un cadran
 /// (#23606), ce sont les aiguilles qui tournent jusqu'à l'heure de l'emplacement ;
 /// sur un afficheur (#23630), ses segments qui s'allument ; sur une jauge (#23532),
 /// sa pièce graduée qui se pose à la valeur écrite, sous le texte.
@@ -35,18 +36,18 @@ public struct StickerCatalogueInstantText: View {
     public var body: some View {
         if let live {
             TimelineView(.periodic(from: StickerVivantTick.minuteStart(of: Date()), by: 60)) { context in
-                canvas(instant.shownSlots(slots, liveText: liveText(at: context.date, live: live)))
+                canvas(instant.shownSlots(slots, liveTexts: liveTexts(at: context.date, live: live)))
             }
         } else {
             canvas(slots)
         }
     }
 
-    /// L'heure qui court : dans le cycle du lecteur quand elle s'écrit, sur 24 heures quand des aiguilles ou des segments la posent.
-    private func liveText(at date: Date, live: StickerLive) -> String {
-        instant.clock == nil && instant.display == nil
-            ? StickerVivantTick.text(at: date, timeZoneID: live.timeZoneID)
-            : StickerVivantTick.dialText(at: date, timeZoneID: live.timeZoneID)
+    /// L'horloge qui court. L'heure s'écrit dans le cycle du lecteur, et sur 24 heures quand des aiguilles ou des
+    /// segments la posent.
+    private func liveTexts(at date: Date, live: StickerLive) -> [StickerInstantData: String] {
+        StickerVivantTick.texts(instant.refreshed, at: date, timeZoneID: live.timeZoneID,
+                                dial: instant.clock != nil || instant.display != nil)
     }
 
     private func canvas(_ shown: [String: String]) -> some View {
