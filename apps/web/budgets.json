@@ -687,6 +687,14 @@
         "source": "Mesure de measure-weight.mjs le 2026-09-24 (`bun run build` puis `node scripts/measure-weight.mjs`) : 1,59 Ko gzip -9 -- le chunk COMMUN que Rollup forme pour les deux lecteurs qui montent la feuille de commentaires (`routes/story.tsx`, `routes/reels.tsx`) : la loi d hote (`lib/view/use-comments-sheet-host.ts`, focus, fermeture au changement de sujet), l unique appel `lazy()` de la feuille et son montage `Suspense` (`components/publication-comments-sheet-lazy.tsx`) avec la liste prechargee des chunks du fil. Aucun des deux lecteurs ne le paie deux fois. Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge, meme discipline que les chunks voisins."
       }
     },
+    "reader_loupe": {
+      "pattern": "^assets/reader-loupe-[A-Za-z0-9_-]{7}\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 3,
+        "source": "Mesure du 2026-12-13 (#23000, `bun run build` puis `node scripts/measure-weight.mjs`) : 1,95 Ko gzip -9 -- la loupe du lecteur de stories (`components/reader-loupe.tsx` : le dialogue, le sticker a la taille de l ecran, l image qui se zoome au doigt et a la molette, la video qui joue). CHARGEE A LA DEMANDE (`lazy()`) au premier appui long ou pincement sur un objet pose : le lecteur qui ne zoome rien ne la telecharge jamais. Nommee HORS du prefixe `story-` pour ne pas entrer dans le motif de `story_reader`. Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge, meme discipline que les chunks voisins."
+      }
+    },
     "publication_viewers_sheet": {
       "pattern": "^assets/publication-viewers-sheet-[A-Za-z0-9_-]{7}\\.js$",
       "dynamic_only": true,

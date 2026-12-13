@@ -6234,3 +6234,19 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 - **La porte du son reste** jusqu'à l'onglet Audio du panneau à neuf onglets (#22697), dont le studio héritera sans travail de plus.
 
 **Preuve.** Témoins `lib/stories/studio-add.test.ts`, `routes/story-compose-import.test.tsx`, `routes/story-compose-library-camera.test.tsx`, `routes/story-compose-plein-ecran.test.tsx` ; `scripts/check-story-plateau.mjs` § 1 bis et `scripts/check-story-studio.mjs` dans Chromium.
+
+## D-249 — Un appui long ou un pincement sur un objet posé l'ouvre en grand, la story en pause ; fermer rend la lecture dans l'état où on l'a trouvée (2026-12-13, #23000 ; complète D-245 et D-246)
+
+**Le contexte.** Demande du porteur du 2026-12-08 : tout objet posé sur une scène doit pouvoir se zoomer, à la lecture aussi. Aucun lecteur ne le permettait. D-245 donnait déjà deux gestes au lecteur de stories : tenir fige, glisser vers le haut passe en plein écran.
+
+**La décision.**
+- **Un appui long ou un second doigt posé SUR un objet zoomable ouvre la loupe** (`components/reader-loupe.tsx`), un `<dialog>` modal nommé « Vue agrandie » : piège de focus, Échap, voile et retour matériel passent par le même `onClose`. Le pincement n'attend pas les 0,45 s de l'appui long.
+- **Se zoome ce qui a un détail à voir : le sticker et le média posé** (`lib/stories/object-zoom.ts`). Le texte se lit déjà à sa taille, le lieu et le son sont des puces, le dessin couvre la scène : le doigt les traverse vers un objet zoomable dessous. Hors d'un objet zoomable, l'appui long reste la pause de D-245, chrome masqué.
+- **L'objet se désigne par sa place PEINTE** (`[data-scene-object]` de `SceneObjectFrame`, dans l'ordre de peinture, le plus haut gagne), jamais par un calcul parallèle de la pose : ce qu'on touche est ce qu'on voit, animation comprise.
+- **La story se fige sans masquer le chrome, et la fermeture la rend dans l'état trouvé** (`lib/view/use-story-object-zoom.ts`) : elle jouait, elle repart ; elle était en pause, elle y reste. La loupe appartient à une story et cesse de valoir quand la story change.
+- **Le sticker s'anime à la taille de l'écran** (`SceneStickerArt`, réduction des animations respectée) ; **l'image se zoome** au pincement, à la molette et au double toucher (1 à 5, déplacement borné au cadre) ; **la vidéo joue**, au muet du lecteur, avec ses commandes. Le média garde son recadrage et son filtre nommé : la loupe montre ce que l'auteur a posé, jamais ce qu'il a coupé. Les réglages fins (teinte, vignette, éclat) ne s'y rejouent pas.
+- **Le chunk de la loupe est nommé hors du préfixe `story-`** (`reader_loupe` dans `budgets.json`, 1,92 Ko) : le lecteur qui ne zoome rien ne le télécharge pas, et `story_reader` reste à 18,75 Ko.
+
+**Ce qui reste.** iOS (#23844) et Android (#23845).
+
+**Preuve.** `src/routes/story-object-zoom.test.tsx` (6 témoins sur la route entière, dont 4 rouges sans la loupe), `src/lib/stories/object-zoom.test.ts` (12), et le gate navigateur `scripts/check-story-loupe.mjs` (18 invariants : dialogue modal, objet plus grand que posé, molette, Échap, pincement par événements tactiles réels, texte et toucher de bord inchangés).

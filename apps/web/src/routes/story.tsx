@@ -83,6 +83,7 @@ import { chromeYields } from '@/lib/view/chrome-yields';
 import { sceneYieldOf, yieldingScene } from '@/lib/view/scene-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useElementSize } from '@/lib/view/use-element-size';
+import { useStoryObjectZoom } from '@/lib/view/use-story-object-zoom';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
@@ -94,6 +95,10 @@ import '@/styles/story-reader.css';
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
 const StorySceneLayer = lazy(() => import('./story-scene-layer'));
+/** La loupe du lecteur (#23000) — chargée au premier objet ouvert en grand, et
+ * nommée HORS du préfixe `story-` : le motif du chunk `story_reader` compterait
+ * sinon un fichier que l'ouverture du lecteur ne charge jamais. */
+const ReaderLoupe = lazy(() => import('@/components/reader-loupe'));
 /* Le fil de commentaires — `CommentsSheetPortal` (import ci-dessus) PARTAGE
  * l'appel `lazy()` et le montage `Suspense` avec `routes/reels.tsx` (#6484,
  * `publication-comments-sheet-lazy.tsx`), motif D-54. */
@@ -588,6 +593,9 @@ export default function StoryScreen() {
      langues (« un toucher n'importe où les referme »). Une feuille ouverte
      (commentaires ou « Vues ») est une couche : un toucher dedans ne reprend
      ni n'avance la story dessous. */
+  /* LA LOUPE (#23000) : un appui long ou un pincement sur un objet posé l'ouvre
+     en grand, la story en pause ; fermer rend la lecture. */
+  const objectZoom = useStoryObjectZoom({ storyId: currentStory?.id, document: sceneDocument, paused, pause, resume });
   const gestures = useStoryGestures({
     paused,
     pause,
@@ -595,7 +603,8 @@ export default function StoryScreen() {
     advance: userAdvance,
     setChromeHidden,
     onHoldPause: storyTelemetry.noteHoldPause,
-    layerOpen: sheetOpen,
+    zoomAt: objectZoom.openAt,
+    layerOpen: sheetOpen || objectZoom.open,
     swipe: swipe.handlers,
     dismissLayer: () => {
       if (!language.barOpen) return false;
@@ -623,7 +632,7 @@ export default function StoryScreen() {
      une flèche tapée pendant que « Vues » est ouverte ne doit pas faire
      avancer la story recouverte (D-91, même loi que la feuille de
      commentaires). */
-  const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen;
+  const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen || objectZoom.open;
   const languageBar = useLayerPresence(language.barOpen ? true : null);
   useStoryKeyboardShortcuts({
     advance: userAdvance,
@@ -1033,6 +1042,17 @@ export default function StoryScreen() {
       {removal.sheet}
       {acts.sheet}
       {storyRepost.sheet}
+      {objectZoom.object !== null && currentStory !== undefined ? (
+        <Suspense fallback={null}>
+          <ReaderLoupe
+            object={objectZoom.object}
+            story={playedScene?.carrierStory ?? currentStory}
+            language={interfaceLanguage}
+            muted={storySoundMuted}
+            onClose={objectZoom.close}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }
