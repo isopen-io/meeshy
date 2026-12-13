@@ -36,6 +36,7 @@ const pt = {
   'message.edit.field': 'Editar a mensagem',
   'message.edit.submit': 'Guardar a edição',
   'message.edit.done': 'Mensagem editada',
+  'message.edit.mentions-unresolved': 'Mensagem editada — menção não verificada',
   'message.edit.failed': 'Não foi possível editar a mensagem',
   'message.delete.action': 'Apagar',
   'message.delete.title': 'Apagar esta mensagem?',

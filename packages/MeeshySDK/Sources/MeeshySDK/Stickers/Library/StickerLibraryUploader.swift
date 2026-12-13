@@ -46,6 +46,9 @@ public actor StickerLibraryUploader: StickerLibraryUploading {
     }
 
     private var inFlight: [FlightKey: Task<String, Error>] = [:]
+    /// Les appels qui ont REJOINT un vol en cours au lieu d'en ouvrir un : deux collages simultanés d'une même
+    /// source n'en font qu'un, et c'est ce compte qui le prouve.
+    private(set) var joinedFlights = 0
 
     public init(api: StickerLibraryAPIProviding = StickerLibraryAPI.shared) {
         self.api = api
@@ -76,7 +79,10 @@ public actor StickerLibraryUploader: StickerLibraryUploading {
     private func serverID(for sourceKey: StickerSourceKey, origin: StickerLibraryOrigin, account: StickerLibraryAccount,
                           image: @escaping @Sendable () async -> StickerLibraryImage?) async throws -> String {
         let key = FlightKey(userID: account.userID, sourceKey: sourceKey)
-        if let running = inFlight[key] { return try await running.value }
+        if let running = inFlight[key] {
+            joinedFlights += 1
+            return try await running.value
+        }
         let api = self.api
         let task = Task<String, Error> {
             if let known = try await api.resolve(sourceKey, account: account) { return known }
