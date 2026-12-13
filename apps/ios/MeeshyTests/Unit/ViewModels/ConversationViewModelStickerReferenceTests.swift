@@ -170,7 +170,8 @@ final class ConversationViewModelStickerReferenceTests: XCTestCase {
     // MARK: - La porte de la conversation
 
     /// L'état du composeur tel que la vue le lie à la porte.
-    private final class ComposerBox: @unchecked Sendable {
+    @MainActor
+    private final class ComposerBox {
         var state = ConversationComposerState()
         var refusals: [String] = []
         var binding: Binding<ConversationComposerState> { Binding(get: { self.state }, set: { self.state = $0 }) }
