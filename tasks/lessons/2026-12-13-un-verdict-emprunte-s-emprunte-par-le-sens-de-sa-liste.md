@@ -35,6 +35,14 @@ rétractation y laisserait un point allumé SANS RECOURS, l'exact inverse de ce
 que l'analogie suggère. Le verdict se trouve identique parce que l'autre branche
 est pire des deux côtés, pas parce que les deux situations se ressemblent.
 
+**Et le lot qui a écrit ce corollaire l'a violé dans le même commit** : il a
+produit sa propre raison — « un point rétracté en trop se rallume au prochain
+pouls, dans les deux secondes » — sans la vérifier. Elle était FAUSSE, et
+vérifiable en lisant deux fichiers du client : le pouls n'allume aucun point, il
+fait pulser ce qui est déjà là. **Un arbitrage de fail-open se justifie par ce
+qui RATTRAPE l'erreur, donc sa prémisse est un comportement CLIENT, pas un
+raisonnement serveur.** Écrire une règle ne l'applique pas au lot qui l'écrit.
+
 Ce qui a forcé la vérification est une phrase de la décision de #23598 :
 « ils peuvent s'adosser à ce module, **mais pas sans instruire leur propre
 arbitrage d'`unproven`** ». Une décision qui nomme ce que son successeur devra

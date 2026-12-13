@@ -41,7 +41,15 @@ async function contextOf(deps: BatteryContextDeps, params: { readonly emitterId:
       orderBy: { createdAt: 'desc' },
       select: { senderId: true, createdAt: true },
     } as never) as Promise<{ readonly senderId: string | null; readonly createdAt: Date } | null>,
-    deps.isViewing(params.readerId, ids),
+    // LE `.catch` EST ICI, et non au-dessus (#23599, constat d'audit). Le
+    // `catch` de `batteryContextReaderOf` rend `NOTHING` pour les TROIS
+    // champs : un rejet de la sonde y emporterait `lastExchangeAt` et
+    // `awaitingReply`, deux faits qu'elle n'a pas calculés. La sonde est
+    // documentée « ne rejette pas » — pratiquement vrai, structurellement non
+    // garanti (son `io.in` n'est pas gardé synchroniquement) — et une garde
+    // dont la doctrine du dépôt est « un verdict ne couvre que les issues
+    // qu'une promesse A » se pose, elle ne se déduit pas d'un doc-comment.
+    deps.isViewing(params.readerId, ids).catch(() => false),
   ]);
   if (last === null) return { ...NOTHING, roomOpen };
   const fromReader = mine.some((row) => row.id === last.senderId);

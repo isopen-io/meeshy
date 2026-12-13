@@ -169,10 +169,19 @@ describe('#23599 — la rétractation respecte les appareils de l’AUTRE nœud'
     expect(stopsOf(a.emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
   });
 
-  it('un DÉPART simultané des deux appareils ne les fait pas se taire l’un l’autre', async () => {
-    // Le symptôme NEUF que le lot aurait introduit sans l'exclusion de la
-    // socket qui pose la question : chacune voyant l'autre « encore là », les
-    // deux se taisent, et le point reste allumé pour toujours.
+  it('un DÉPART simultané des deux appareils rétracte, et une seule fois', async () => {
+    // CE QUE CE TÉMOIN PROUVE, ET CE QU'IL NE PROUVE PAS. Il atteste qu'un
+    // départ simultané rétracte — mais PAS que `exceptSocketIds` y soit pour
+    // quelque chose : `untrack` vide le sac SYNCHRONEMENT avant que la lecture
+    // ne soit émise, donc le mutisme mutuel exigerait que chaque lecture soit
+    // servie avant le `untrack` de l'autre, ce qui est contradictoire. Le
+    // retrait de l'exclusion laisserait ce témoin VERT (constat d'audit).
+    //
+    // L'exclusion est de la défense en profondeur — elle rend structurel ce
+    // qui tient aujourd'hui par un ORDRE qu'aucun témoin ne nomme — et c'est
+    // au niveau du MODULE qu'elle est éprouvée
+    // (`viewingDeviceRegistry-23599.test.ts`, « exclut les sockets qui POSENT
+    // la question »).
     const { a, b, cluster } = makeGrappe();
     const phone = a.connect(ALICE, 's-phone');
     await a.handler.handleStart(phone.socket, { conversationId: CONV });
@@ -191,7 +200,14 @@ describe('#23599 — la rétractation respecte les appareils de l’AUTRE nœud'
     expect(annonces.map(e => e.data)).toEqual(annonces.map(() => ({ userId: ALICE, conversationId: CONV })));
   });
 
-  it('n’annonce pas DEUX FOIS l’arrivée d’un compte déjà présent sur un autre nœud', async () => {
+  it('ANNONCE l’arrivée même si un autre nœud héberge déjà un appareil de ce compte', async () => {
+    // L'INVERSE de ce qu'une première rédaction de ce lot faisait, et c'est
+    // délibéré. Taire l'annonce « redondante » ne gagne RIEN — les trois
+    // clients écrivent l'arrivée dans un ENSEMBLE, donc un doublon est un
+    // no-op exact — et perd beaucoup : `viewing:activity` n'allume aucun
+    // point, donc une annonce perdue ne se rattrape qu'au prochain instantané.
+    // Un sac périmé sur un nœud dont la file est bloquée aurait tu l'annonce
+    // de tous les autres appareils de ce compte.
     const { a, b } = makeGrappe();
     const phone = a.connect(ALICE, 's-phone');
     await a.handler.handleStart(phone.socket, { conversationId: CONV });
@@ -200,7 +216,25 @@ describe('#23599 — la rétractation respecte les appareils de l’AUTRE nœud'
     const laptop = b.connect(ALICE, 's-laptop');
     await b.handler.handleStart(laptop.socket, { conversationId: CONV });
 
-    expect(startsOf(b.emissions)).toEqual([]);
+    expect(startsOf(b.emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
+  });
+
+  it('une FIN D’APPARTENANCE éteint le point même si un appareil distant tient l’écran ouvert', async () => {
+    // LA RÉGRESSION QUE CE LOT A FAILLI LIVRER (constat d'audit). La ligne
+    // `if (isHere(...)) return` de `retractViewingForDepartedMember` était
+    // VACUEMENT FAUSSE avant le lot — elle lisait la carte locale après avoir
+    // retiré toutes les sockets concernées — et la rendre vivante à l'échelle
+    // de la grappe lui a fait dire « oui » pour la première fois : l'extinction
+    // d'un NON-MEMBRE redevenait coopérative, ce que #16654 est venu supprimer.
+    const { a, b } = makeGrappe();
+    const phone = a.connect(ALICE, 's-phone');
+    await a.handler.handleStart(phone.socket, { conversationId: CONV });
+    const laptop = b.connect(ALICE, 's-laptop');
+    await b.handler.handleStart(laptop.socket, { conversationId: CONV });
+
+    await a.handler.retractViewingForDepartedMember(CONV, ALICE);
+
+    expect(stopsOf(a.emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
   });
 });
 

@@ -30,7 +30,14 @@ export type Emission = { room: string; except: readonly string[]; event: string;
 export type ClusterSocket = {
   id: string;
   rooms: Set<string>;
-  data?: unknown;
+  /**
+   * REQUIS, comme le port de production l'exige (`ViewingDeviceSocket`).
+   * L'interdiction qu'il énonce — « un double qui omet `data` rend *personne
+   * ne regarde*, donc un témoin VERT sur une garde inerte » — ne valait QUE
+   * sur la production tant que ce double le déclarait facultatif : c'est-à-dire
+   * pas là où le doc-comment dit qu'elle sert (#23599, constat d'audit).
+   */
+  data: Record<string, unknown>;
   emit(event: string, data: unknown): void;
   leave(room: string): Promise<void>;
 };
@@ -79,6 +86,7 @@ export function makeViewingCluster() {
         ...(userId === null ? [] : [ROOMS.user(userId)]),
         ...conversationIds.map(id => ROOMS.conversation(id)),
       ]),
+      data: {},
       emit: (event: string, data: unknown) => direct.push({ event, data }),
       // `leave` MANQUAIT au double (#16654) : la room est une autorisation mise
       // en cache, et un double qui ne sait pas la quitter ne peut attester

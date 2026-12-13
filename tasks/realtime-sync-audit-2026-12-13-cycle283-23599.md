@@ -84,18 +84,111 @@ côtés**, pas parce que les deux situations se ressemblent.
 > bon code avec un commentaire faux, c'est-à-dire avec le piège exact que
 > #23600 désarmerait ensuite dans le mauvais sens.
 
-### 3. Un lot qui partage un registre doit chercher le symptôme qu'IL introduit
+### 3. Rendre vivante une garde MORTE n'est pas un no-op
 
-L'exclusion de la socket qui pose la question n'est pas une optimisation : sans
-elle, deux appareils du même compte qui partent ensemble se verraient regarder
-l'un l'autre et se tairaient **tous les deux**. Un point allumé pour toujours —
-un symptôme qui n'existait pas avant le lot.
+C'est le constat le plus grave de l'audit adversarial du lot, et le lot l'avait
+livré.
 
-L'ordre du code l'évitait déjà (`untrack` vide le sac avant toute lecture), et
-c'est précisément ce qui rend le piège vraisemblable : la propriété tenait, par
-un ordre qu'aucun témoin ne nommait. Elle est désormais structurelle, par un
-paramètre REQUIS — et un ENSEMBLE, parce que le chemin du membre parti rétracte
-plusieurs appareils en un geste.
+`retractViewingForDepartedMember` — l'extinction de l'état serveur quand un
+compte cesse d'être membre — portait depuis #16654 la ligne
+`if (this.isHere(userId, conversationId)) return;`. **Elle était VACUEMENT
+FAUSSE** : `socketIds` est l'ensemble EXACT des sockets locales de ce compte qui
+regardaient ce fil, les trois lignes du dessus venaient de les retirer toutes,
+donc la carte d'instance ne pouvait que répondre « non » et la diffusion partait
+TOUJOURS.
+
+Le lot a fait de cette lecture une lecture de GRAPPE. Elle a dit « oui » pour la
+première fois de sa vie — et l'extinction d'un NON-MEMBRE est redevenue
+COOPÉRATIVE, c'est-à-dire exactement ce que #16654 était venu supprimer (son
+commentaire, dix lignes plus haut : « sans aucune coopération de personne »).
+
+> **Avant d'étendre la portée d'une lecture, demander ce que son site d'appel
+> ferait de la réponse qu'elle ne pouvait pas rendre.** Une garde morte ne
+> ressemble pas à une décision à prendre : elle ressemble à du code qui marche.
+
+Et la distinction que le lot avait manquée est celle des DEUX questions : une
+fermeture d'écran demande « ce COMPTE regarde-t-il encore ? », et un autre
+appareil la rend « oui » — la présence est un signal par UTILISATEUR. Une fin
+d'appartenance ne demande pas cela : ce compte n'a plus le DROIT d'être là, donc
+ce qu'un de ses appareils tient ouvert est la raison d'éteindre, pas de se
+taire.
+
+### 4. Le symptôme que le lot croyait fermer n'avait jamais été ouvert
+
+La première rédaction de la décision présentait `exceptSocketIds` comme la
+fermeture d'un symptôme NEUF : deux appareils partant ensemble qui se taisent
+l'un l'autre. **Mesuré sur les quatre appelants : structurellement impossible,
+avec ou sans l'exclusion.** `untrack` vide le sac SYNCHRONEMENT avant que la
+lecture ne soit émise, donc le mutisme mutuel exigerait que chaque lecture soit
+servie avant le `untrack` de l'autre — une contradiction.
+
+L'exclusion reste bonne (elle rend structurel un ordre qu'aucun témoin ne
+nomme), et le témoin qui portait son nom **restait VERT si on la retirait**.
+
+> **Une défense en profondeur décrite comme la fermeture d'un défaut rend la
+> décision irrévisable pour qui vient après** : il ne saura pas qu'il peut la
+> retirer, ni ce qu'il perdrait. Le coût n'est pas le paramètre, c'est la
+> phrase.
+
+### 5. Un arbitrage de fail-open se justifie par ce qui RATTRAPE l'erreur — et c'est un fait CLIENT
+
+La décision écrivait : « un point rétracté en trop se rallume au prochain
+`viewing:activity` de son porteur, dans les deux secondes ». **FAUX**, et
+vérifiable en lisant deux fichiers du web : `viewing:activity` n'allume aucun
+point, il fait pulser ce qui est déjà là (`avatar.tsx` : « Sans `here`, rien ne
+pulse »), et son `stir` n'écrit que `activeByConversation`. Seul
+`viewing:start` appelle `arrive`, seul l'instantané appelle `replace`.
+
+Donc **aucune des deux erreurs ne se rattrape d'elle-même**, et l'arbitrage a dû
+se refonder : rétracter est le verdict d'AVANT le lot (donc le seul qui ne casse
+rien qui marchait), et entre deux erreurs qu'un instantané seul corrige, un
+point allumé AFFIRME faussement qu'une personne regarde là où un point éteint
+ne dit rien.
+
+Le même fait a retourné une autre décision du lot : `wasHere` ne consulte plus
+la grappe. Taire une annonce « redondante » ne gagne RIEN — `arrive` est une
+insertion dans un ENSEMBLE, donc un doublon est un no-op exact — et perd une
+annonce que rien ne rattrape.
+
+> La leçon de ce cycle était « une valeur d'arbitrage reproduite n'a pas
+> forcément reproduit sa raison ». Le lot l'a écrite, puis a produit sa propre
+> raison SANS LA VÉRIFIER, dans le même commit. Écrire une règle ne l'applique
+> pas au lot qui l'écrit.
+
+### 6. Et la monotonie se démontre sur les ÉTATS d'une lecture, pas sur sa justesse
+
+Le tableau du verdict avait quatre lignes et aucune pour « la grappe prouve à
+TORT ». Un sac périmé — une socket dont la file `inOrder` est bloquée, si bien
+que son `viewing:stop` est enfilé et jamais appliqué — fait dire « oui » à la
+grappe, et silence les rétractations de ce compte sur TOUTE la grappe depuis un
+seul nœud en difficulté. « Ce lot ne peut rien casser qui marchait » était donc
+écrit comme un absolu et ne l'est pas. Cinquième ligne ajoutée, suivi #23699.
+
+## Ce que l'audit adversarial a rendu, et ce qu'il a coûté
+
+Six constats, dont **un bloquant** (§ 3) et **deux affirmations fausses du lot**
+(§ 4, § 5). Les quatre autres sont dans le lot : le `.catch` de la sonde (un
+rejet emportait `lastExchangeAt` et `awaitingReply`, deux faits qu'elle ne
+calcule pas), l'instantané de reconnexion passé en `Promise.all` (N échéances
+d'une seconde se SUIVAIENT, dans la file du socket qui s'authentifie), le `data`
+du double rendu REQUIS (l'interdiction que le port énonce ne valait pas sur le
+seul double qui existe), et la trace qui nomme sa cause (`enhancedLogger` rend
+`{}` pour un `Error`).
+
+Trois constats ne sont pas dans le lot et ont leur issue : **#23699** (un sac
+périmé n'a pas d'horloge), **#23700** (le registre n'a aucun plafond, dans ses
+deux exemplaires), **#23701** (le `handshake` complet — donc le JWT et le jeton
+de session — voyage en clair sur le pub/sub Redis à chaque `fetchSockets`
+inter-nœuds ; antérieur au lot, vérifié dans l'adaptateur installé et dans le
+lecteur de la passerelle).
+
+**Et un double infidèle est tombé en réparant le lot** : le harnais de
+`batteryContext` portait l'ANCIENNE signature de la sonde — unitaire et
+synchrone — en restant vert, parce que `Promise.all` accepte un non-thenable et
+qu'un tableau d'UN élément se stringifie en cet élément. Les deux infidélités
+s'annulaient ; la seconde aurait menti dès qu'une paire partage deux
+tête-à-tête. **Un double qui porte une signature périmée peut rester vert pour
+des raisons qui ne sont pas la justesse.**
 
 ## Deux comptes corrigés en passant
 
@@ -120,12 +213,18 @@ plusieurs appareils en un geste.
   des occupants : **59 suites / 1 009 témoins** verts avant l'ajout des nouveaux.
 - Nouveaux témoins : **30** — 16 sur le module, 11 inter-nœuds, 3 sur deux
   instances Socket.IO INDÉPENDANTES et un `redis-server` RÉEL.
-- **ROUGE PROUVÉ** : sous la mutation qui remet le registre par processus
-  (`viewersOf` local, `isHere` local, sonde locale, `retract` local),
-  **6 des 11** témoins inter-nœuds tombent. Les 5 autres attestent par
-  construction le comportement d'AVANT le lot — dégradation monotone, fail-open,
-  sonde sans handler — donc ils DOIVENT rester verts, et ils le restent. Sous la
-  mutation du seul `viewersOf`, **3 tombent**.
+- **ROUGE PROUVÉ**, deux fois. Sous la mutation qui remet le registre par
+  processus, les témoins inter-nœuds du défaut tombent ; ceux qui attestent le
+  comportement d'AVANT le lot restent verts, et c'est leur rôle. Sous la
+  mutation qui REJOUE la régression du § 3 — consulter les appareils pairs
+  depuis la fin d'appartenance — le témoin « une FIN D'APPARTENANCE éteint le
+  point même si un appareil distant tient l'écran ouvert » tombe seul.
+- **Suite ENTIÈRE de la passerelle, en trois tranches comme la CI** :
+  3 503 suites vertes sur 3 511, 49 492 témoins. Les 8 rouges sont les sept
+  suites des binaires absents du conteneur (`heif-convert`, `jpegtran`,
+  `avifenc` — discriminant joué, les trois ABSENTS) plus
+  `tsc-never-loaded-tests-ratchet`, **VERT relancé seul** (151 s) — l'espèce 6
+  du `CLAUDE.md`.
 - Cliquets, balayages et gardes : **164 suites / 1 340 témoins** verts.
 
 ## Ce qui reste, nommé

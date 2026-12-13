@@ -92,6 +92,7 @@ pas.
 | la grappe PROUVE qu'un appareil distant regarde | taire / nommer | **le défaut** |
 | la grappe PROUVE que non | rétracter / ne pas nommer | identique |
 | la grappe n'a rien prouvé | rétracter / ne pas nommer | identique |
+| la grappe PROUVE à TORT (sac périmé) | taire | **PIRE qu'avant**, et ce lot ne le ferme pas |
 
 Deux exemplaires du même savoir dans un dépôt dont la règle est « UNE source de
 vérité », et c'est délibéré : la carte est le seul des deux qu'une
@@ -100,10 +101,26 @@ mono-nœud sur panne, c'est-à-dire la seule topologie déployée. Ce qui rend l
 dualité tenable est qu'**un SEUL site écrit les deux exemplaires** (`track` /
 `untrack`), donc leur divergence est structurellement impossible.
 
-**La dégradation est donc MONOTONE** : un `unproven` rend exactement le verdict
-d'avant le lot, jamais moins. Deux témoins de la suite inter-nœuds l'attestent,
-et ils RESTENT VERTS sous la mutation qui remet le registre par processus —
-c'est leur rôle.
+**La dégradation est MONOTONE SUR LES TROIS ÉTATS D'UNE LECTURE** — tenue,
+rejetée, non settle : un `unproven` rend exactement le verdict d'avant le lot,
+jamais moins. Deux témoins de la suite inter-nœuds l'attestent, et ils RESTENT
+VERTS sous la mutation qui remet le registre par processus — c'est leur rôle.
+
+**Elle ne l'est PAS d'une lecture TENUE dont la réponse est fausse**, et la
+première rédaction de cette décision écrivait « ce lot ne peut rien casser qui
+marchait » comme un absolu. C'est la cinquième ligne du tableau : un sac périmé
+— une socket dont la file `inOrder` est bloquée derrière une lecture Mongo en
+difficulté, si bien que son `viewing:stop` est enfilé et jamais appliqué — fait
+dire « oui » à la grappe, et silence alors les rétractations de ce compte sur
+TOUTE la grappe depuis un seul nœud en difficulté. Rien dans ce lot ne l'empêche
+structurellement : un sac ne porte pas d'horloge, et **un nœud ne peut pas
+écrire le sac d'une socket qu'il n'héberge pas** — limite de la décision 1 qui
+n'était écrite nulle part. Suivi : **#23699**.
+
+> **Une monotonie se démontre sur les ÉTATS d'une lecture, pas sur sa justesse.**
+> « Fail-open sur l'absence de preuve » et « sûr quelle que soit la réponse »
+> sont deux phrases, et c'est la seconde qu'un lecteur retient d'un tableau à
+> quatre lignes dont aucune ne dit « et si elle se trompe ? ».
 
 #### 7. `unproven` RÉTRACTE — fail-OPEN, l'inverse de `blockRelatedOf`
 
@@ -117,20 +134,54 @@ allumé chez un pair.
 valeur** — la décision de #23598 demandait précisément de l'instruire à part.
 Là-bas le pire cas est borné par les clients, qui périment une pastille
 « écrit… » en 15 s. **Ici rien ne le périme** : aucun client n'expire un point
-de présence de lui-même. Le symptôme non borné n'est donc pas celui qu'on
-croirait par analogie — c'est le point LAISSÉ allumé, sans recours, et c'est
-pour cela que `unproven` rétracte. Un point rétracté en trop se rallume au
-prochain `viewing:activity` de son porteur, dans les deux secondes.
+de présence de lui-même.
+
+**Et la première rédaction de cette décision a écrit une seconde prémisse, qui
+était FAUSSE** : « un point rétracté en trop se rallume au prochain
+`viewing:activity` de son porteur, dans les deux secondes ». Vérifié chez le
+client, et c'est faux — `viewing:activity` n'allume AUCUN point. Il ne fait
+pulser que ce qui est déjà là (`apps/web/src/components/avatar.tsx` : « Sans
+`here`, rien ne pulse »), et son `stir` n'écrit que `activeByConversation` ;
+seul `viewing:start` appelle `arrive` et seul l'instantané appelle `replace`.
+
+**Aucune des deux erreurs ne se rattrape donc d'elle-même**, et l'arbitrage doit
+se refonder sur deux arguments qui, eux, tiennent :
+
+1. **rétracter est le verdict d'AVANT le lot**, donc le seul qui ne puisse rien
+   casser qui marchait ;
+2. entre deux erreurs qu'un INSTANTANÉ seul corrige — la prochaine ouverture
+   d'écran d'un pair, ou sa reconnexion —, **un point allumé AFFIRME faussement
+   qu'une personne regarde**, là où un point éteint se contente de ne rien dire.
+
+> **Un arbitrage de fail-open se justifie par ce qui RATTRAPE l'erreur, donc la
+> prémisse à vérifier est un comportement CLIENT — pas un raisonnement
+> serveur.** Elle était vérifiable en lisant deux fichiers, et elle a été écrite
+> sans l'être, dans la décision même qui reprochait à #23598 d'avoir généralisé
+> sa raison.
 
 #### 8. La socket qui pose la question est EXCLUE, et c'est un ENSEMBLE
 
-Sans cette exclusion, deux appareils du même compte qui partent ensemble se
-verraient regarder l'un l'autre et se tairaient tous les deux : un point allumé
-pour toujours, **symptôme NEUF que le lot aurait introduit**. L'ordre du code
-l'évite déjà — `untrack` vide le sac avant toute lecture — mais l'exclusion rend
-la propriété STRUCTURELLE au lieu de la déduire d'un ordre qu'un lot voisin peut
-changer. Un ENSEMBLE et non une socket, parce que le chemin du membre parti
-rétracte plusieurs appareils en un geste.
+C'est de la DÉFENSE EN PROFONDEUR, et la première rédaction de cette décision
+l'a présentée comme la fermeture d'un symptôme ouvert — ce qu'elle n'est pas.
+
+Le symptôme imaginé : deux appareils du même compte partant ensemble se
+verraient regarder l'un l'autre et se tairaient tous les deux, un point allumé
+pour toujours. **Il est structurellement impossible, avec ou sans l'exclusion** :
+`untrack` vide le sac SYNCHRONEMENT avant que la lecture ne soit émise, donc le
+mutisme mutuel exigerait que chaque lecture soit servie avant le `untrack` de
+l'autre — une contradiction. Mesuré sur les quatre appelants : aucun n'a besoin
+de l'exclusion aujourd'hui.
+
+Ce qu'elle apporte reste réel : elle rend la propriété STRUCTURELLE au lieu de
+la déduire d'un ORDRE qu'aucun témoin ne nomme et qu'un lot voisin peut changer.
+Un ENSEMBLE et non une socket, parce que le chemin du membre parti rétracte
+plusieurs appareils en un geste. Elle est éprouvée au niveau du MODULE, et le
+témoin du handler qui portait son nom dit désormais ce qu'il prouve vraiment —
+il reste VERT si on retire l'exclusion.
+
+> **Une défense en profondeur décrite comme la fermeture d'un défaut rend la
+> décision irrévisable pour qui vient après** : il ne saura pas qu'il peut la
+> retirer, ni ce qu'il perdrait. Le coût n'est pas le paramètre, c'est la phrase.
 
 #### 9. La sonde devient PLURIELLE et asynchrone
 
@@ -140,9 +191,19 @@ conséquences du même fait. PLURIELLE parce que son unique consommateur réel �
 tête-à-tête qu'il partage avec l'émetteur ? » : posée conversation par
 conversation, elle coûterait une lecture de grappe par identifiant pour un
 savoir que la MÊME lecture rend d'un coup. ASYNCHRONE parce qu'aucune lecture de
-grappe ne l'est. Elle ne rejette pas, et sa lecture part AVEC les deux lectures
-de base de `contextOf` au lieu d'après elles — la sonde est posée par LECTEUR
-d'un éventail, donc sa latence se paie autant de fois qu'il y a de lecteurs.
+grappe ne l'est. Sa lecture part AVEC les deux lectures de base de `contextOf` au lieu d'après
+elles — la sonde est posée par LECTEUR d'un éventail, donc sa latence se paie
+autant de fois qu'il y a de lecteurs.
+
+**Et c'est ce parallélisme qui a exigé un `.catch` au site d'appel.** Le `catch`
+de `batteryContextReaderOf` rend `NOTHING` pour les TROIS champs : un rejet de
+la sonde y emporterait `lastExchangeAt` et `awaitingReply`, deux faits qu'elle
+n'a pas calculés. Avant le lot la sonde était un accès de carte SYNCHRONE placé
+APRÈS le `Promise.all` — elle ne pouvait pas les toucher. Son doc-comment dit
+« ne rejette pas » : pratiquement vrai, structurellement non garanti, son
+`io.in` n'étant pas gardé synchroniquement. La doctrine du module voisin — « un
+verdict fail-closed ne couvre que les issues qu'une promesse A » — s'applique à
+elle-même.
 
 #### 10. La course bornée a un cœur, `boundedRoomRead.ts`
 
@@ -188,11 +249,32 @@ passerelle.**
   avec les deux lectures de base de ce lecteur, et zéro quand le lecteur regarde
   déjà depuis ce nœud. À un nœud, l'adaptateur s'arrête à `numSub <= 1` : la
   lecture est locale (~65 µs d'aller-retour, relevé de #21082).
+- **L'instantané de RECONNEXION paie une lecture par conversation candidate**,
+  et cette boucle était synchrone avant le lot. Elles partent en PARALLÈLE
+  (`Promise.all`) : en série, N échéances d'une seconde se suivaient, à
+  l'intérieur de la file `inOrder` du socket qui vient de s'authentifier — tout
+  `viewing:start` qu'il envoie attend derrière. `occupied` n'est borné que par
+  le nombre de ses fils qui ont un lecteur local.
+- **`viewing:activity` ne paie RIEN** : le pouls de deux secondes (#9061) est le
+  chemin le plus fréquent de ce handler, et il ne touche aucune lecture de
+  grappe. Vérifié, pas supposé.
+- **Le registre d'une socket n'a aucun plafond, et il voyage maintenant.** Son
+  frère `pendingBySocket` est plafonné à 3 avec la raison qui vaut ici mot pour
+  mot (« un écran n'affiche qu'une conversation à la fois »). L'accumulation
+  fonctionnelle est antérieure au lot ; ce qui est NEUF est qu'une liste
+  contrôlée par le client est sérialisée sur Redis à chaque lecture de grappe
+  touchant une room de cette socket. Plafonner le seul sac ferait DIVERGER les
+  deux exemplaires, donc les deux se plafonnent ensemble : **#23700**.
 - Échéance de 1 s, redéclarée avec sa raison.
 - La référence de socket vit dans l'entrée du registre, avec exactement sa durée
   de vie : `untrack` la retire au départ de la socket.
 - **La famille n'est pas close** : #23600 (la carte des partages en direct) est
-  de la même forme, et son `unproven` s'instruit à part — un partage de position
-  non rejoué n'a pas de pouls qui le rattrape dans les deux secondes.
+  de la même forme, et son `unproven` s'instruit à part.
+- **Ce que l'audit adversarial a trouvé et que ce lot ne ferme pas** : #23699
+  (un sac périmé n'a pas d'horloge), #23700 (le registre n'a pas de plafond) et
+  #23701 (le `handshake` complet — donc le JWT et le jeton de session de chaque
+  socket — voyage en clair sur le pub/sub Redis à chaque `fetchSockets`
+  inter-nœuds ; antérieur au lot, dont la contribution est la FRÉQUENCE et le
+  choix de la room de conversation).
 
 Journal : `tasks/realtime-sync-audit-2026-12-13-cycle283-23599.md`.

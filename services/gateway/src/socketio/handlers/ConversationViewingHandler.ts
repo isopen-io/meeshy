@@ -303,7 +303,36 @@ export class ConversationViewingHandler {
       if (socketIds.length === 0) return;
 
       socketIds.forEach(socketId => this.untrack(socketId, [conversationId]));
-      if (await this.isHere(userId, conversationId, new Set(socketIds))) return;
+
+      // CETTE RÉTRACTATION NE CONSULTE PAS LES APPAREILS PAIRS, et c'est la
+      // seule des deux qui ne le fasse pas (#23599, constat d'audit).
+      //
+      // La question d'une FERMETURE D'ÉCRAN est « ce COMPTE regarde-t-il
+      // encore ? », et un autre appareil qui regarde la rend « oui » : la
+      // présence est un signal par UTILISATEUR. La question d'une FIN
+      // D'APPARTENANCE n'est pas celle-là. Ce compte n'a plus le DROIT d'être
+      // ici, donc ce qu'un de ses appareils tient encore ouvert n'est pas une
+      // raison de garder son point allumé — c'est la raison de l'éteindre.
+      //
+      // Le piège est que `isHere` avait l'air juste ici : avant #23599 la même
+      // ligne existait, et elle était VACUEMENT FAUSSE — `socketIds` est
+      // l'ensemble EXACT des sockets locales de ce compte qui regardaient ce
+      // fil, les trois lignes du dessus venaient de les retirer toutes, donc
+      // la carte d'instance ne pouvait que répondre « non » et la diffusion
+      // partait TOUJOURS. Rendre cette lecture vivante à l'échelle de la
+      // grappe lui a fait dire, pour la première fois, « oui » — et rendu
+      // l'extinction COOPÉRATIVE, c'est-à-dire exactement ce que #16654 est
+      // venu supprimer (« sans aucune coopération de personne »).
+      //
+      // > **Rendre vivante une garde morte n'est pas un no-op : c'est poser
+      // > une décision que personne n'a prise.** Avant d'étendre la portée
+      // > d'une lecture, demander ce que son site d'appel ferait de la réponse
+      // > qu'elle ne pouvait pas rendre.
+      //
+      // Et un nœud ne peut pas vider le sac d'une socket qu'il n'héberge pas :
+      // le registre distant de ce compte reste périmé jusqu'à son éviction de
+      // la room, qu'`endConversationMembership` fait juste après. La
+      // diffusion, elle, ne dépend plus de lui.
 
       // Sans exclusion, comme toute rétractation (#16752, cf. `retract`). Elle
       // ne lit donc plus la base — deux requêtes de moins sur un chemin dont le
@@ -377,11 +406,23 @@ export class ConversationViewingHandler {
     const announces = await this.privacyPreferencesService.shouldShowOnlineStatus(userId, user.isAnonymous);
     if (!announces) return;
 
-    // Le savoir local est RELU après l'attente ci-dessus : un autre appareil de
-    // ce compte a pu s'inscrire entre-temps, et la lecture de grappe, elle, est
-    // datée d'avant. L'union des deux est donc ≥ ce que ce site rendait avant
-    // le lot, ce qui garde la monotonie jusque dans la fenêtre d'attente.
-    const wasHere = viewers.includes(userId) || this.isHereLocally(userId, conversationId);
+    // `wasHere` RESTE LOCAL, et la lecture de grappe qu'on vient de faire ne
+    // l'alimente PAS (#23599, constat d'audit).
+    //
+    // Ce champ ne sert qu'à TAIRE une annonce d'arrivée jugée redondante. Or
+    // les trois clients écrivent cette arrivée dans un ENSEMBLE — le web par
+    // `withJoined` sur `arrive` —, donc une annonce en double est un no-op
+    // exact, pendant qu'une annonce PERDUE ne se rattrape pas : `viewing:activity`
+    // n'allume aucun point (« Sans `here`, rien ne pulse », `avatar.tsx`), il
+    // ne fait pulser que ce qui est déjà là. Seul un instantané la rétablit,
+    // c'est-à-dire la prochaine ouverture d'écran d'un pair ou sa reconnexion.
+    //
+    // Le faire décider par la grappe échangeait donc un gain NUL contre une
+    // perte RÉELLE : un sac périmé sur un nœud dont la file est bloquée aurait
+    // tu l'annonce de tous les autres appareils de ce compte, sur toute la
+    // grappe. L'asymétrie des deux erreurs décide, pas la symétrie des deux
+    // savoirs.
+    const wasHere = this.isHereLocally(userId, conversationId);
     this.track(socket, userId, conversationId, blockRelated);
     if (wasHere) return;
     this.broadcast(SERVER_EVENTS.VIEWING_START, { userId, conversationId }, blockRelated);
@@ -529,8 +570,19 @@ export class ConversationViewingHandler {
     // forme. C'est exactement de cette famille d'écart qu'est né #16752.
     const blockRelated = await this.blockRelatedOf(userId);
     if (blockRelated === null) return;
-    for (const conversationId of occupied) {
-      const userIds = (await this.viewersOf(conversationId)).filter(id => id !== userId && !blockRelated.has(id));
+    // EN PARALLÈLE, et non en série (#23599, constat d'audit) : cette boucle
+    // était SYNCHRONE avant le lot, et elle paie désormais une lecture de
+    // grappe par conversation candidate, à l'intérieur de la file `inOrder` de
+    // ce socket — donc tout `viewing:start` qu'il envoie attend derrière elle.
+    // `occupied` n'est borné que par le nombre de ses fils qui ont un lecteur
+    // local : en série, N échéances d'une seconde se SUIVENT.
+    const perConversation = await Promise.all(
+      occupied.map(async conversationId => ({
+        conversationId,
+        userIds: (await this.viewersOf(conversationId)).filter(id => id !== userId && !blockRelated.has(id)),
+      })),
+    );
+    for (const { conversationId, userIds } of perConversation) {
       if (userIds.length > 0) socket.emit(SERVER_EVENTS.VIEWING_SNAPSHOT, { conversationId, userIds });
     }
   }
@@ -666,7 +718,9 @@ export class ConversationViewingHandler {
     const cluster = await clusterViewersOf({
       io: this.io,
       conversationId,
-      onError: error => logger.warn('viewing cluster read failed', { error, conversationId }),
+      // `enhancedLogger` rend `{}` pour un `Error` : le message se passe à
+      // PLAT, sinon le journal ne dit pas pourquoi un point a disparu.
+      onError: error => logger.warn('viewing cluster read failed', { conversationId, cause: String(error) }),
       onDeadline: () => logger.warn('viewing cluster read timed out', { conversationId }),
       onSocketWithoutPersonalRoom: socketId =>
         logger.warn('viewing socket without a personal room is not named', { socketId, conversationId }),
@@ -701,8 +755,8 @@ export class ConversationViewingHandler {
   }
 
   /**
-   * Ce compte regarde-t-il encore, depuis un de ses appareils — SUR LA GRAPPE
-   * depuis #23599.
+   * « CE COMPTE REGARDE-T-IL ENCORE, DEPUIS UN DE SES APPAREILS ? » — LE SITE
+   * UNIQUE DE LA COMPOSITION (#23599).
    *
    * | ce qu'on sait | verdict | ce que ça valait AVANT le lot |
    * |---|---|---|
@@ -710,27 +764,41 @@ export class ConversationViewingHandler {
    * | la grappe PROUVE qu'un appareil distant regarde | taire | **le défaut** : on rétractait |
    * | la grappe PROUVE que non | rétracter | identique |
    * | la grappe n'a rien prouvé | rétracter | identique |
+   * | la grappe PROUVE à TORT — un sac périmé sur un nœud dont la file est bloquée | taire | **PIRE qu'avant**, et ce lot ne le ferme pas |
+   *
+   * **La cinquième ligne manquait à la première rédaction de ce lot**, qui
+   * écrivait « la dégradation est MONOTONE » comme un absolu. Elle ne l'est
+   * que des trois états d'une lecture — tenue, rejetée, non settle — et pas
+   * d'une lecture TENUE dont la réponse est fausse. Un `unproven` rend bien le
+   * verdict d'avant ; un sac périmé rend le contraire, et il silence alors les
+   * rétractations de ce compte sur TOUTE la grappe depuis un seul nœud en
+   * difficulté. Rien ici ne l'empêche structurellement : un sac ne porte pas
+   * d'horloge, et un nœud ne peut pas écrire celui d'une socket qu'il
+   * n'héberge pas. Suivi : voir la décision du lot.
    *
    * Le savoir local est interrogé D'ABORD, et pas seulement par économie :
    * c'est le seul des deux qu'une indisponibilité de Redis ne retire pas.
    *
    * **`unproven` RÉTRACTE — fail-OPEN — et c'est l'arbitrage inverse de
-   * `blockRelatedOf`, deux cents lignes plus haut.** Les deux sont justes parce
-   * qu'ils ne gardent pas la même chose : là-bas une CONFIDENTIALITÉ (la liste
-   * NOMINATIVE des présents), dont le pire cas n'est pas borné ; ici une UX,
-   * dont le pire cas est un point « ici » resté allumé chez un pair, que rien
-   * ne vient éteindre — aucun client ne périme ce signal de lui-même. Taire la
-   * rétractation sur la foi d'une panne choisirait donc le symptôme SANS
-   * recours ; la rétracter en trop ne coûte qu'un point qui se rallumera au
-   * prochain `viewing:activity` de son porteur, dans les deux secondes.
-   */
-  private async isHere(userId: string, conversationId: string, exceptSocketIds: ReadonlySet<string>): Promise<boolean> {
-    if (this.isHereLocally(userId, conversationId)) return true;
-    return this.isHereGiven(userId, conversationId, await this.peerDevices(userId, exceptSocketIds));
-  }
-
-  /**
-   * LE SITE UNIQUE DE LA COMPOSITION — le tableau ci-dessus, en une ligne.
+   * `blockRelatedOf`, trois cents lignes plus haut.** Là-bas une
+   * CONFIDENTIALITÉ (la liste NOMINATIVE des présents), dont le pire cas n'est
+   * pas borné ; ici un signal d'UX.
+   *
+   * **Et la raison n'est pas celle qu'on croirait.** La première rédaction de
+   * ce lot écrivait « un point rétracté en trop se rallume au prochain
+   * `viewing:activity` de son porteur, dans les deux secondes » : c'est FAUX,
+   * et vérifié chez le client — `viewing:activity` n'allume aucun point, il
+   * fait pulser ce qui est déjà là (« Sans `here`, rien ne pulse »,
+   * `apps/web/src/components/avatar.tsx`), et son `stir` n'écrit que
+   * `activeByConversation`. **Aucune des deux erreurs ne se rattrape d'elle-même** :
+   * seul un INSTANTANÉ corrige l'ensemble dans les deux sens, c'est-à-dire la
+   * prochaine ouverture d'écran d'un pair ou sa reconnexion.
+   *
+   * Ce qui décide est donc, dans cet ordre : (1) rétracter est le verdict
+   * d'AVANT le lot, donc le seul qui ne puisse rien casser qui marchait ;
+   * (2) entre deux erreurs qu'un instantané seul corrige, un point allumé
+   * AFFIRME faussement qu'une personne regarde, là où un point éteint se
+   * contente de ne rien dire.
    *
    * Il prend la lecture DÉJÀ FAITE plutôt que de la faire, parce que deux
    * appelants en ont besoin pour N conversations d'un seul geste (la fermeture
@@ -757,7 +825,7 @@ export class ConversationViewingHandler {
       io: this.io,
       personalRoomKey: userId,
       exceptSocketIds,
-      onError: error => logger.warn('viewing peer-device read failed', { error, userId }),
+      onError: error => logger.warn('viewing peer-device read failed', { userId, cause: String(error) }),
       onDeadline: () => logger.warn('viewing peer-device read timed out', { userId }),
     });
   }
