@@ -23,3 +23,14 @@ describe('apiDeps — le seul site qui résout apiConfig.source', () => {
     expect(apiDeps).toBe(apiDeps);
   });
 });
+
+/**
+ * #19492 — le transport que reçoivent les écrans DIT QUI PARLE : sans
+ * `identity`, `boundToIdentity` laisse tout passer et une opération d'Ada
+ * finirait sous le jeton de Bob. Une enveloppe qui l'oublierait tombe ici.
+ */
+describe('le transport de l’application dit qui parle (#19492)', () => {
+  test('apiDeps.transport expose son identité', () => {
+    expect(typeof apiDeps.transport.identity).toBe('function');
+  });
+});
