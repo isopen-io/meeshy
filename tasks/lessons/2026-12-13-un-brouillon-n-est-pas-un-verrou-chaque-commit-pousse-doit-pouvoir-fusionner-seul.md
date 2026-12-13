@@ -10,8 +10,15 @@ il ne l'est pas.
 
 | PR | ouverte | sortie du brouillon | fusionnée | à quel commit |
 |---|---|---|---|---|
-| #23743 (#23700) | brouillon posé à 12:07 | 12:14:15, attribuée à `jcnm` | après le verdict complet | la tête, par chance |
-| #23776 (#23639) | ouverte avec `draft: true` | — | **17:25:39** | `5cb9ac0b3`, **deuxième commit sur quatre** |
+| #23743 (#23700) | brouillon posé à 12:07 | **12:14:15** | après le verdict complet | la tête, par chance |
+| #23776 (#23639) | ouverte avec `draft: true` | **17:24:34** | **17:25:41** — 67 s plus tard | `5cb9ac0b3`, **deuxième commit sur quatre** |
+
+Les deux heures de la seconde ligne viennent des événements
+`pull_request.ready_for_review` et `pull_request.closed` reçus par cette session.
+Elles portent un acteur, **que le relais marque explicitement non fiable**
+(`untrusted-keys="actor,attributed_actor"`) : la leçon ne nomme donc personne, et
+elle n'en a pas besoin — ce qui compte n'est pas QUI lève le brouillon, mais que
+**n'importe qui le puisse**, et que la fusion suive en une minute.
 
 La seconde a coûté le cycle. `5cb9ac0b3` ne portait que le VOCABULAIRE —
 `mentionsResolutionField`, sa décision, ses sept témoins. Les trois commits qui
