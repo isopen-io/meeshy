@@ -80,6 +80,13 @@ const INVENTORIE = /readdirSync|globSync|fast-glob|\bwalk\(|ls-files|execFileSyn
  * Et une zone n'est PAS close sur elle-même : `shared-file-size-budget` vit
  * dans les tests de la passerelle et mesure `packages/shared`. Balayer une zone
  * ne garantit donc pas les cliquets qui la mesurent depuis ailleurs.
+ *
+ * SQUELETTE #23778 — l'extension à `packages/shared` et `apps/web` est en cours
+ * d'instruction. Mesuré : la dérivation actuelle y rend 18 / 502 et 43 / 1 591,
+ * et les signaux propres à bun et vite (`Bun.file`, `import.meta.glob`) en
+ * ajoutent UN au web. Reste à établir l'inventaire mesuré par zone et à donner
+ * son LANCEUR à chacune (`vitest run`, `bun test`), le code de sortie restant le
+ * contrat.
  */
 export const ZONES = {
   gateway: {
