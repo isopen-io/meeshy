@@ -205,8 +205,10 @@ class RouteManifestRatchetTest {
          * servie par la passerelle avant ses clients) ; #23227 la portera avec la bibliothèque.
          * 190 : moins `POST /relations/:userId/location/ask`, portée par `RelationsApi.askLocation` (#23317 : « Tu es
          * où ? » sur la fiche d'un ami) ; la réponse et le retrait restent à #23305.
+         * 191 : plus `GET /conversations/:id/participants/banned` (#23697 : la liste des bannis que le modérateur lit
+         * pour lever un bannissement), servie par la passerelle et lue par le web ; #23697 la portera avec le geste.
          */
-        const val TO_PORT_CEILING = 190
+        const val TO_PORT_CEILING = 191
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

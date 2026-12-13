@@ -16,6 +16,7 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn<any>().mockResolvedValue(null),
 }));
 
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { registerBannedParticipantsRoute, BANNED_PARTICIPANTS_PAGE } from '../../../routes/conversations/participants-banned';
 
 const ACTOR_ID = '507f1f77bcf86cd799439011';
@@ -79,11 +80,11 @@ describe('GET /conversations/:id/participants/banned — qui lit', () => {
     expect(res.statusCode).toBe(200);
   });
 
-  it("ne lit que l'acteur ACTIF de CETTE conversation", async () => {
+  it("ne lit que l'acteur à la participation VIVANTE (actif, non banni) de CETTE conversation", async () => {
     const prisma = makePrisma();
     await list(prisma);
     expect(prisma.participant.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { conversationId: CONV_ID, userId: ACTOR_ID, isActive: true },
+      where: { conversationId: CONV_ID, userId: ACTOR_ID, ...PARTICIPATION_VIVANTE },
     }));
   });
 });

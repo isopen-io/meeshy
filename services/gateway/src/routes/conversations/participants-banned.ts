@@ -7,6 +7,7 @@ import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy
 import type { UnifiedAuthRequest } from '../../middleware/auth'
 import { resolveConversationId } from '../../utils/conversation-id-cache'
 import { sendSuccess } from '../../utils/response'
+import { PARTICIPATION_VIVANTE } from './utils/access-control'
 import { participantActionRefusal } from './utils/participant-authority'
 import { accorder, refuser, type VerdictDeGeste } from './utils/participant-geste-verdict'
 import { repondreAuRefus } from './utils/participant-geste-reponse'
@@ -68,8 +69,9 @@ export async function listerBannis(demande: DemandeDeBannis): Promise<VerdictDeG
   const { prisma, currentUserId } = demande
   const conversationId = await resolveConversationId(prisma as PrismaClient, demande.conversationIdentifier) ?? demande.conversationIdentifier
 
+  // La participation VIVANTE : un modérateur banni-mais-actif (ligne héritée) ne relit pas les bannis.
   const acteur = await prisma.participant.findFirst({
-    where: { conversationId, userId: currentUserId, isActive: true },
+    where: { conversationId, userId: currentUserId, ...PARTICIPATION_VIVANTE },
     select: { id: true, role: true },
   })
   if (!acteur) return refuser(404, 'Vous ne participez pas à cette conversation')
