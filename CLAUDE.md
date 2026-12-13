@@ -499,6 +499,46 @@ vert à neuf commits de la tête ne dit rien des neuf. Un `schedule` de `ci.yml`
 rend un verdict complet toutes les deux heures hors du groupe des poussées —
 décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
 
+**ET « QUELS CLIQUETS TRANSVERSES MON DIFF PEUT-IL CASSER ? » SE LIT PAR UNE
+COMMANDE, jamais par une liste** (#23775) :
+
+```bash
+node scripts/ci/gates-transverses.mjs --liste gateway   # les chemins, un par ligne
+node scripts/ci/gates-transverses.mjs gateway           # les JOUE : 0 vert · 1 rouge · 2 lecture impossible
+node scripts/ci/gates-transverses.mjs --self-test       # la dérivation, prouvée sur un inventaire mesuré
+```
+
+La raison d'être est double, et MESURÉE le 2026-12-13 : deux lots du même run ont
+rendu `dev` ROUGE sur un cliquet que leurs gates ne contenaient pas —
+`gateway-file-size-budget` (#4426, un fichier passé de 999 à 1 005 lignes) et
+`tsc-never-loaded-tests-ratchet` (#6160, quatre `TS2741` sur des doubles d'un
+port élargi). Le second est le plus instructif : **`tsconfig.json` EXCLUT les
+tests**, donc le `tsc --noEmit` joué à chaque lot ne lisait AUCUN des fichiers
+fautifs.
+
+> **Un cliquet transverse ne se reconnaît pas à son SUJET, donc un choix de
+> gates « par domaine » ne l'atteint jamais** — aucun de leurs noms ne contient
+> un mot du domaine d'un lot. Et le premier remède écrit après la première
+> régression (« jouer les trois cliquets de budget ») était lui-même une LISTE
+> CHOISIE À LA MAIN, donc du même genre que l'erreur qu'il corrigeait : c'est un
+> balayage, pas une liste, qui a trouvé la seconde avant la CI.
+
+La liste se DÉRIVE du contenu, comme celle de `voie-parite.mjs` : un cliquet
+transverse est un test qui **INVENTORIE** (parcours d'arborescence,
+`git ls-files`, lancement d'un compilateur) au lieu d'exercer une unité, et la
+dérivation suit les imports d'un cran parce qu'« une loi portée par un helper
+devient illisible au balayage qui la garde ». Complémentaire de `voie-parite.mjs`
+et non son double : celle-ci relève les tests qui lisent HORS de leur zone,
+celui-ci ceux qui INVENTORIENT la leur — et c'est par là que les deux
+régressions sont passées.
+
+**Sa limite est écrite et gardée** : un inventaire n'est pas toujours un
+inventaire de FICHIERS (`route-manifest-ratchet` inventorie la table des routes
+du serveur ASSEMBLÉ), donc une courte liste DÉCLARE ce qu'aucun signal de contenu
+ne peut voir, chaque entrée avec sa raison — et l'auto-test refuse une entrée
+qui n'existe plus comme une entrée devenue dérivable. La portée est la
+passerelle ; `packages/shared` et `apps/web` restent dehors (#23778).
+
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et
 `node-pre-gyp` rend `Could not parse s3 bucket name from virtual host url` — l'install
