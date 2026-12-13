@@ -6,6 +6,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler, MAX_PENDING_OPENINGS } from '../ConversationViewingHandler';
 import { CLIENT_EVENTS, ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { makeViewingCluster, type Emission } from './viewing-cluster-fixture';
 
 const CONV = '507f1f77bcf86cd799439011';
 const OTHER_CONV = '507f1f77bcf86cd799439099';
@@ -33,8 +34,6 @@ const ROOM_ALICE = ROOMS.user(ALICE);
 const ROOM_BOB = ROOMS.user(BOB);
 const ROOM_CAROL = ROOMS.user(CAROL);
 
-type Emission = { room: string; except: readonly string[]; event: string; data: unknown };
-
 type World = {
   participants?: ReadonlyArray<{ userId: string; conversationId: string }>;
   blocks?: Readonly<Record<string, readonly string[]>>;
@@ -57,14 +56,10 @@ function makeWorld({
    * la seule chose que `activity()` n'a jamais eu à revérifier.
    */
   const roster = [...participants];
-  const emissions: Emission[] = [];
-  const io = {
-    to: (room: string) => ({
-      except: (except: string[]) => ({
-        emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
-      }),
-    }),
-  };
+  // #23599 — le double d'`io` et les sockets du monde viennent d'un site
+  // UNIQUE, qui MODÉLISE la grappe : la lecture `in(room).fetchSockets()` rend
+  // les sockets connectées ici, avec leurs rooms et leur sac.
+  const { io, emissions, open, close } = makeViewingCluster();
   const prisma = {
     conversation: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     participant: {
@@ -101,35 +96,20 @@ function makeWorld({
   const connect = (userId: string, socketId: string, rooms: readonly string[] = []) => {
     connectedUsers.set(userId, { id: userId, socketId, isAnonymous: false, language: 'fr' });
     socketToUser.set(socketId, userId);
-    const direct: Array<{ event: string; data: unknown }> = [];
-    const socket = {
-      id: socketId,
-      rooms: new Set([socketId, ...rooms.map(id => `conversation:${id}`)]),
-      emit: (event: string, data: unknown) => direct.push({ event, data }),
-      // `leave` MANQUAIT au double (#16654) : la room est une autorisation mise
-      // en cache, et un double qui ne sait pas la quitter ne peut attester
-      // aucune expiration. Socket.IO retire de `rooms` — le double aussi.
-      leave: async (room: string) => {
-        socket.rooms.delete(room);
-      },
-    };
+    const { socket, direct } = open(userId, socketId, rooms);
     return { socket: socket as any, direct };
   };
 
   /** Un socket ouvert dont l'authentification n'a pas encore abouti (#9047). */
   const arrive = (socketId: string, rooms: readonly string[] = []) => {
-    const direct: Array<{ event: string; data: unknown }> = [];
-    const socket = {
-      id: socketId,
-      rooms: new Set([socketId, ...rooms.map(id => `conversation:${id}`)]),
-      emit: (event: string, data: unknown) => direct.push({ event, data }),
-      leave: async (room: string) => {
-        socket.rooms.delete(room);
-      },
-    };
+    const { socket, direct } = open(null, socketId, rooms);
     const authenticate = (userId: string) => {
       connectedUsers.set(userId, { id: userId, socketId, isAnonymous: false, language: 'fr' });
       socketToUser.set(socketId, userId);
+      // `admitPersonalRooms` (#20817) joint la room personnelle À
+      // l'authentification, et c'est par elle qu'une lecture de grappe NOMME
+      // ce lecteur.
+      socket.rooms.add(ROOMS.user(userId));
     };
     return { socket: socket as any, direct, authenticate };
   };
