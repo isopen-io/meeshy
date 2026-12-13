@@ -53,6 +53,7 @@ import {
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { participantUserRooms } from '../socketio/emitToConversationParticipants';
 import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../services/talkie/talkieCut';
+import { endLiveLocationsOnEndToEnd } from '../services/liveLocation/liveLocationCut';
 import type { ConversationEncryptionChangedEventData } from '@meeshy/shared/types/socketio-events';
 import {
   ENCRYPTION_ALREADY_ENABLED_CODE,
@@ -264,6 +265,23 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
   };
 
   /**
+   * #13365 — le bout en bout vient d'être écrit : plus aucun lieu en clair ne se relaie
+   * dans ce fil, et les partages de position en cours s'éteignent. Comme la coupure du
+   * talkie, une extinction qui échoue ne défait pas la bascule : la loi d'admission
+   * refuse déjà tout nouveau partage et toute session inconnue.
+   */
+  const endClearLiveLocations = async (conversation: RegimeConversation): Promise<void> => {
+    try {
+      await endLiveLocationsOnEndToEnd({ conversationId: conversation.id });
+    } catch (error) {
+      logger.warn('end-to-end enabled but live locations were not ended', {
+        conversationId: conversation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+  /**
    * Après une bascule : l'avis système (auteur nommé, #12522) et l'événement
    * `conversation:encryption-changed` vers la room personnelle de chaque
    * membre actif. Ni l'un ni l'autre ne retient ni ne fait échouer le geste.
@@ -464,6 +482,7 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
 
         if (mode === 'e2ee') {
           await cutClearTalkies(conversation);
+          await endClearLiveLocations(conversation);
         }
 
         // Create system message to notify members

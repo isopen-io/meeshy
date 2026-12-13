@@ -76,7 +76,8 @@ import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { LocationLiveStoppedEventData } from '@meeshy/shared/types/socketio-events';
 import { BoundedTtlCache } from '../../utils/bounded-cache';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
-import { refusesMinorInConversation } from '../../services/messaging/globalMinorGate';
+import { refusesMinorInConversationOfType } from '../../services/messaging/globalMinorGate';
+import { admitLiveLocationIn } from './liveLocationAdmission';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
@@ -300,14 +301,33 @@ export class LiveLocationBlockCut<S extends CutSession> {
   ): Promise<UnknownSessionVerdict | null> {
     const retained = this.unknownSessionVerdicts.get(key);
     if (retained !== undefined) return retained;
-    const refused = await refusesMinorInConversation(this.deps.prisma, {
-      conversationId,
+    // #13365 — la loi du démarrage, clôture et bout en bout compris : une
+    // session qu'aucun démarrage n'a admise ne la contourne pas point par point.
+    const admission = await admitLiveLocationIn(this.deps.prisma, conversationId);
+    const refused = admission.refusal !== null || await refusesMinorInConversationOfType(this.deps.prisma, {
+      conversationType: admission.conversationType,
       userId: context.isAnonymous ? null : context.userId,
       now,
     });
     const verdict = refused ? 'refused' : await this.blockRelatedOf(context);
     if (verdict !== null) this.unknownSessionVerdicts.set(key, verdict);
     return verdict;
+  }
+
+  /**
+   * Une conversation qui cesse d'admettre un lieu en clair — clôture, ou bascule
+   * en bout en bout (#13365) : chaque verdict retenu d'une session INCONNUE de
+   * ce fil devient un refus sur-le-champ, sans attendre la fin de son pas. Sans
+   * cela, une minute de points partait encore en clair après la bascule. Rend
+   * les sessions dont les points partaient, pour que leur épingle se retire.
+   */
+  refuseUnknownSessionsIn(conversationId: string): ReadonlyArray<Pick<CutSession, 'conversationId' | 'userId'>> {
+    return [...this.unknownSessionVerdicts.keys()].flatMap(key => {
+      if (conversationOfSessionKey(key) !== conversationId) return [];
+      const verdict = this.unknownSessionVerdicts.get(key);
+      this.unknownSessionVerdicts.set(key, 'refused');
+      return verdict === undefined || verdict === 'refused' ? [] : [{ conversationId, userId: userOfSessionKey(key) }];
+    });
   }
 
   private async _retractPinFrom(session: Pick<CutSession, 'conversationId' | 'userId'>, peerId: string): Promise<void> {
