@@ -68,6 +68,7 @@ export const STICKER_VIVANTS: readonly StickerVivant[] = [
   { id: 'meteo', tab: 'meteo', data: ['meteo', 'temperature', 'lieu'], emoji: '🌤️' },
   { id: 'pile', tab: 'niveau', data: ['batterie', 'appareil', 'texte'], emoji: '🔋' },
   { id: 'route', tab: 'distance', data: ['distance', 'lieu', 'texte'], emoji: '🛣️' },
+  { id: 'tension', tab: 'niveau', data: ['tension', 'texte'], emoji: '🩺' },
   { id: 'bulle', tab: 'texte', data: ['texte', 'heure', 'lieu'], emoji: '💬' },
 ];
 
