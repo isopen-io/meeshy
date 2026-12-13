@@ -273,6 +273,13 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         CommunityPublication.offersCreation(isMember: isMember, isCreator: isCreator)
     }
 
+    /// Inviter (#22349) : la règle de `POST /communities/:id/invite`, lue sur
+    /// le rôle servi. Tant que la fiche n'est pas lue, rien n'est offert.
+    var canInvite: Bool {
+        guard let community, isMember else { return false }
+        return CommunityInviteRule.mayInvite(role: currentUserRole, isPrivate: community.isPrivate)
+    }
+
     /// Le créateur vaut admin quand aucun rôle n'est tenu.
     private func adopt(role served: MemberRole?) {
         let role = served ?? (isCreator ? .admin : nil)

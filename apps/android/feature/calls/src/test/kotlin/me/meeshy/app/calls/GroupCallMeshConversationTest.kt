@@ -90,12 +90,13 @@ class GroupCallMeshConversationTest {
     }
 
     @Test
-    fun `une bascule avant que le groupe se prouve sert la lecture qui viendra`() = runTest(UnconfinedTestDispatcher()) {
+    fun `une bascule avant que le groupe se prouve lit le groupe tout de suite, une fois, comme iOS (#23633)`() = runTest(UnconfinedTestDispatcher()) {
         val names = FakeNames()
         val h = Harness(names = names)
         h.bind(this, isOutgoing = false)
-        h.mesh.moveToConversation(CALL, "group-1")
         assertThat(names.reads).isEmpty()
+        h.mesh.moveToConversation(CALL, "group-1")
+        assertThat(names.reads).containsExactly("group-1" to CALL)
 
         h.signal("offer", from = "alice")
         h.signal("offer", from = "bob", negotiationId = 4)

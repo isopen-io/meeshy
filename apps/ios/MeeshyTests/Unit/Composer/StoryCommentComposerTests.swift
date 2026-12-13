@@ -38,8 +38,10 @@ final class StoryCommentSendsItsPieceTests: XCTestCase {
         let submit = try XCTUnwrap(source.range(of: "private func submitStoryComment("))
         let body = source[submit.lowerBound...]
         XCTAssertTrue(body.contains("let staged = commentAttachments"), "La zone de la story fait foi.")
-        XCTAssertTrue(body.contains("CommentComposerStaging.firstPendingMedia(in: staged)"),
-                      "Le média part de la zone, lue avant d'être vidée.")
+        let read = try XCTUnwrap(body.range(of: "CommentStickerWire.outgoing(zone: staged"),
+                                 "Le média part de la zone, par le site unique des commentaires (#23513).")
+        let cleared = try XCTUnwrap(body.range(of: "commentAttachments = []"))
+        XCTAssertLessThan(read.lowerBound, cleared.lowerBound, "La zone est lue avant d'être vidée.")
     }
 
     /// Le modèle de la feuille du fil (8cc2623a0d) : décider, puis vider.
