@@ -133,9 +133,17 @@ plusieurs appareils en un geste.
 - **#23692** — l'énumération des conversations candidates à l'instantané de
   reconnexion reste locale, par décision mesurée (son coût croîtrait avec
   l'appartenance). Raison écrite sur place.
-- **#23693** — `typingDeviceRegistry` (#23598) garde sa propre course bornée :
-  son fichier était écrit par une branche VIVANTE, et le lot qui n'a rien écrit
-  cède le fichier (#5243). À converger après la fusion de #23598.
+- **#23693 est FERMÉE dans ce lot, et c'est la fusion de `dev` qui l'a
+  permis.** La course bornée de `typingDeviceRegistry` avait été laissée en
+  place pour une raison de manœuvre — son fichier était écrit par une branche
+  VIVANTE, et le lot qui n'a rien écrit cède le fichier (#5243). Cette branche a
+  fusionné pendant le cycle ; la raison est tombée, et le troisième site a
+  rejoint le cœur. **Il n'en reste qu'UN dans la passerelle.**
+
+  > Une exemption de manœuvre PÉRIME, et rien ne le signale : elle est écrite
+  > comme une décision et elle n'en est pas une. Un lot qui en pose une gagne à
+  > la relire quand il fusionne `dev` — c'est le seul moment où son unique
+  > condition change.
 - **#23600** — la carte des partages en direct, même forme, `unproven` à
   instruire à part : un partage de position non rejoué n'a pas de pouls qui le
   rattrape dans les deux secondes.

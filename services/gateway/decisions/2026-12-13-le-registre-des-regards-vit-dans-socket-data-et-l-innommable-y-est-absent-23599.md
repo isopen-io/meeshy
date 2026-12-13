@@ -151,9 +151,12 @@ délibéré : l'ÉCHÉANCE de chaque famille (leur égalité de 1 s est une
 coïncidence de mesure, pas un invariant — un défaut partagé en ferait un
 invariant par accident) et la COMPOSITION de son verdict, qui est ce qui diffère
 d'une famille à l'autre et ce qu'un futur lot ira chercher chez elle.
-`typingDeviceRegistry` (#23598) garde la sienne : son fichier était écrit par une
-branche VIVANTE, et le lot qui n'a rien écrit cède le fichier (#5243). Sa
-convergence est **#23693**.
+`typingDeviceRegistry` (#23598) a été exempté le temps d'un cycle, pour une
+raison de manœuvre et non un arbitrage — son fichier était écrit par une branche
+VIVANTE, et le lot qui n'a rien écrit cède le fichier (#5243). Cette branche a
+fusionné pendant ce cycle, donc la raison est tombée et il a rejoint le cœur
+dans le même lot (#23693, fermée). **Il ne reste qu'UN site de la course dans la
+passerelle.**
 
 ### Alternatives rejetées
 
