@@ -11,6 +11,6 @@ import me.meeshy.sdk.model.call.HeaderCallEntry
 data class ChatRejoinRequest(val callId: String, val call: ChatCallRequest) {
     companion object {
         fun of(callEntry: HeaderCallEntry?, session: ActiveCallSession, peerName: String): ChatRejoinRequest =
-            ChatRejoinRequest(callId = session.id, call = ChatCallRequest(peerName = peerName, isVideo = session.isVideo, isGroupConversation = false))
+            ChatRejoinRequest(callId = session.id, call = ChatCallRequest.of(callEntry, peerName, session.isVideo))
     }
 }

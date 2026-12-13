@@ -113,6 +113,7 @@ object CallRoute {
             callerName = request.call.peerName,
             isVideo = request.call.isVideo,
             autoAnswer = true,
+            isGroupConversation = request.call.isGroupConversation,
         )
 
     /**
