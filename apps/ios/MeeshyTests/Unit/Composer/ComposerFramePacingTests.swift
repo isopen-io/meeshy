@@ -113,7 +113,7 @@ final class ComposerFramePacingTests: XCTestCase {
     }
 
     func test_preview_neverStacksTheSystemLayerUnderMetal() throws {
-        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         // La règle est lue par une propriété de la vue (#10307), que la couche système reçoit.
         XCTAssertTrue(apercu.contains("ComposerCaptureSurfaceRule.mirrorsSystemLayer(")
                       && apercu.contains("mirrorsFrames: mirrorsSystemLayer"),
