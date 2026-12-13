@@ -97,8 +97,8 @@ describe('les données d’un Instant', () => {
     expect(STICKER_INSTANT_DATA).toContain('pas');
   });
 
-  it('la tension artérielle rejoint les données, en dernier : aucune ne change de rang (#23816)', () => {
-    expect(STICKER_INSTANT_DATA[STICKER_INSTANT_DATA.length - 1]).toBe('tension');
+  it('la tension artérielle puis le moment de la journée rejoignent les données, en dernier : aucune ne change de rang (#23816, #23811)', () => {
+    expect(STICKER_INSTANT_DATA.slice(-2)).toEqual(['tension', 'moment']);
   });
 
   it('chaque donnée d’Instant du catalogue servi est déclarée', () => {
