@@ -98,6 +98,33 @@ describe('buildIncomingCallPushes', () => {
     }
   });
 
+  it('bounds a giant group title to 80 code points plus an ellipsis, so the push still fits', () => {
+    const [apple, fcm] = buildIncomingCallPushes(
+      input({ conversationType: 'group', isGroup: true, conversationTitle: 'x'.repeat(5000) })
+    );
+
+    for (const push of [apple, fcm]) {
+      const served = push?.payload.data?.conversationTitle ?? '';
+      expect(Array.from(served).length).toBeLessThanOrEqual(81);
+      expect(served).toBe(`${'x'.repeat(80)}…`);
+    }
+  });
+
+  it('serves an 80 code point title intact', () => {
+    const title = 'y'.repeat(80);
+    const [apple] = buildIncomingCallPushes(input({ conversationType: 'group', isGroup: true, conversationTitle: title }));
+
+    expect(apple?.payload.data?.conversationTitle).toBe(title);
+  });
+
+  it('never splits an emoji at the bound into a lone UTF-16 surrogate', () => {
+    const [apple] = buildIncomingCallPushes(
+      input({ conversationType: 'group', isGroup: true, conversationTitle: `${'z'.repeat(79)}🎉🎉🎉` })
+    );
+
+    expect(apple?.payload.data?.conversationTitle).toBe(`${'z'.repeat(79)}🎉…`);
+  });
+
   it('names the inviter of a person rung into a call already under way', () => {
     const pushes = buildIncomingCallPushes(
       input({ conversationType: 'direct', isGroup: true, invitedByUserId: 'caller-1' })

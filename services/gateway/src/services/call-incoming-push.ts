@@ -49,9 +49,21 @@ export type IncomingCallPushInput = {
   readonly conversationTitle?: string | null;
 };
 
+/**
+ * Aucun titre n'est borné en amont, et le push porte déjà `iceServers` sous la
+ * limite de 4 Ko d'APNs et de FCM : un titre géant ferait échouer l'envoi, donc
+ * la sonnerie. On coupe par points de code pour ne jamais séparer une paire de
+ * substitution.
+ */
+const SERVED_TITLE_MAX_CODE_POINTS = 80;
+
 function servedConversationTitle(input: IncomingCallPushInput): string | undefined {
   if (input.conversationType === 'direct') return undefined;
-  return input.conversationTitle?.trim() || undefined;
+  const title = input.conversationTitle?.trim();
+  if (!title) return undefined;
+  const codePoints = Array.from(title);
+  if (codePoints.length <= SERVED_TITLE_MAX_CODE_POINTS) return title;
+  return `${codePoints.slice(0, SERVED_TITLE_MAX_CODE_POINTS).join('')}…`;
 }
 
 export function buildIncomingCallPushes(input: IncomingCallPushInput): SendPushOptions[] {
