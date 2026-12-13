@@ -1,7 +1,8 @@
-Meeshy 1.2.0 – geteilte Inhalte werden zu Karten, und ein unbeantworteter Anruf hinterlässt eine Nachricht.
+Meeshy 1.2.2 – Momente werden lebendig, und Sticker reisen leichter.
 
-• Ein Link zu einem Post, Reel oder einer Story erscheint als Karte: mit einem Tippen senden, im Feed öffnen und mit einem Wisch vom Rand zurück zur Unterhaltung.
-• Niemand geht ran? Hinterlasse direkt nach dem Anruf eine Sprachnachricht.
-• Mehrere Konten: Eine Mitteilung öffnet das richtige Konto, ohne Passwort.
-• Eingefügte oder weitergeleitete Inhalte erkennst du am kleinen Symbol ⇲.
-• Im Spiel: deine „Für dich“-Mission und jede Woche drei Gruppen-Challenges zur Auswahl.
+• Momente schreiben deine Uhrzeit, deinen Ort, das Wetter oder deine Worte im Stil ihrer Zeichnung: Zeiger, die sich drehen, Anzeigen, die aufleuchten, Batterien, die sich leeren.
+• Ein lebendiger Moment hält die Uhrzeit für deine Freunde aktuell, in deiner Zeitzone. Halte den Sticker in der Eingabeleiste gedrückt, um alle Momente zu öffnen, und tippe auf „Lebendig“, um sie zu beleben.
+• Sticker, GIFs und Emoji gehen sofort raus, auch in einer Ende-zu-Ende-verschlüsselten Unterhaltung, und jetzt auch in Kommentaren.
+• Deine Genmoji, Tastatur-Sticker und eingefügten Bilder landen in deiner Bibliothek.
+• Das Profil eines Freundes zeigt auf einer Minikarte, wo er ist, und bietet „Wo bist du?“.
+• Communitys: aus den Details melden, alle Unterhaltungen erreichen und klarere Fehlermeldungen lesen.
