@@ -71,7 +71,7 @@ public actor UserStickerStore: UserStickerReading {
         let at: Date
     }
 
-    private let grant: @Sendable (String) async throws -> UserStickerGrant
+    private let grant: @concurrent @Sendable (String) async throws -> UserStickerGrant
     private let transport: any StickerPackTransporting
     private let serverOrigin: @Sendable () -> String
     private let reader: @Sendable () -> String?
@@ -84,7 +84,7 @@ public actor UserStickerStore: UserStickerReading {
     /// - Parameter reader: l'identité du LECTEUR courant, `nil` sans session ; par défaut l'empreinte du jeton
     ///   que porte le client d'API, la même qui accompagne la demande d'adresse.
     public init(
-        grant: @escaping @Sendable (String) async throws -> UserStickerGrant = UserStickerStore.grantFromGateway,
+        grant: @escaping @concurrent @Sendable (String) async throws -> UserStickerGrant = UserStickerStore.grantFromGateway,
         transport: any StickerPackTransporting = URLSessionStickerPackTransport(),
         serverOrigin: @escaping @Sendable () -> String = { MeeshyConfig.shared.serverOrigin },
         reader: @escaping @Sendable () -> String? = UserStickerStore.currentReader,
@@ -98,7 +98,7 @@ public actor UserStickerStore: UserStickerReading {
     }
 
     /// L'adresse signée, demandée sous le jeton du compte courant.
-    public static let grantFromGateway: @Sendable (String) async throws -> UserStickerGrant = { id in
+    public static let grantFromGateway: @concurrent @Sendable (String) async throws -> UserStickerGrant = { id in
         let response: APIResponse<UserStickerGrant> = try await APIClient.shared.request(StickersEndpoint.byId(id: id))
         return response.data
     }
@@ -163,7 +163,7 @@ public actor UserStickerStore: UserStickerReading {
         reader().map { "\(serverOrigin())|\($0)|\(id)" }
     }
 
-    private static func fetch(id: String, grant: @Sendable (String) async throws -> UserStickerGrant,
+    private static func fetch(id: String, grant: @concurrent @Sendable (String) async throws -> UserStickerGrant,
                               transport: any StickerPackTransporting, origin: String) async throws -> Data {
         let granted = try await grant(id)
         guard let url = address(granted.url, origin: origin) else { throw UserStickerReadingError.foreignAddress }
