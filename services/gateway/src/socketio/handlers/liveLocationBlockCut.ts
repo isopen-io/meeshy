@@ -69,6 +69,19 @@ type CutSession = {
 type LiveLocationBlockCutDeps<S extends CutSession> = {
   readonly io: SocketIOServer;
   readonly sessions: Map<string, S>;
+  /**
+   * LA PORTE D'ÉCRITURE du registre du handler (#23600), reçue en dépendance
+   * plutôt que remplacée par un `sessions.set` d'ici.
+   *
+   * Depuis que la carte est MIROITÉE dans le sac des sockets qui hébergent les
+   * partages, toute écriture doit republier le miroir. La coupure n'écrit
+   * aujourd'hui que `blockRelated`, qui ne voyage PAS — donc un `set` direct ne
+   * casserait rien d'aujourd'hui. C'est exactement pourquoi la porte est posée
+   * ici : une écriture qui sauterait le miroir ne ROUGIRAIT pas, et elle
+   * dériverait en silence le jour où un champ servi par le rattrapage rejoint
+   * cette unité.
+   */
+  readonly setSession: (key: string, session: S) => void;
   readonly now: () => Date;
   readonly ttlMs: number;
 };
@@ -150,7 +163,7 @@ export class LiveLocationBlockCut<S extends CutSession> {
       return peer === null ? [] : [{ key, session, peer }];
     });
     cut.forEach(({ key, session, peer }) =>
-      this.deps.sessions.set(key, { ...session, blockRelated: new Set([...session.blockRelated, peer]) }));
+      this.deps.setSession(key, { ...session, blockRelated: new Set([...session.blockRelated, peer]) }));
 
     const retractions = await Promise.allSettled([
       ...cut.filter(({ session }) => now < session.expiresAt).map(({ session, peer }) => this._retractPinFrom(session, peer)),

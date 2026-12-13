@@ -30,6 +30,7 @@ jest.mock('../../../utils/socket-rate-limiter.js', () => {
 import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
+import { withLocalSockets } from './location-local-sockets';
 
 const SOCKET_ID = 'socket-sharer';
 const USER_ID = '507f1f77bcf86cd799439001';
@@ -42,7 +43,7 @@ function build(options: { anonymous?: boolean; member?: boolean; closed?: boolea
   });
   const engagement = { recordActivity: jest.fn<any>().mockResolvedValue(undefined) };
   const handler = new LocationHandler({
-    io: { to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }) } as any,
+    io: withLocalSockets({ to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }) } as any),
     prisma: {
       participant: { findFirst: jest.fn<any>().mockResolvedValue(options.member === false ? null : { id: 'p-1' }) },
       conversation: {

@@ -201,6 +201,8 @@ import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rat
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { guardedTimeout } from '../../utils/guarded-timer.js';
 import { registerProcessLiveLocationCutter, unregisterProcessLiveLocationCutter } from '../../services/liveLocation/liveLocationCut';
+import { toWireSession, writeLiveLocationSessions } from '../liveLocationDeviceRegistry';
+import { LiveLocationReplay } from './liveLocationReplay';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -258,10 +260,21 @@ export class LocationHandler {
   private normalizeConversationId: (conversationId: string) => Promise<string>;
   private rateLimiter = getSocketRateLimiter();
   /**
-   * **PAR PROCESSUS — le FILTRE couvre la grappe (#21081), cette CARTE non**
-   * (#21127) : à deux nœuds, `replayLiveLocationsTo` manque les partages des
-   * autres, donc un pair qui ouvre le fil ne voit pas une position vivante.
-   * Omission, pas fuite ; à UN nœud elle EST la vérité. Partage : **#23600**.
+   * **PAR PROCESSUS, ET MIROITÉE SUR LA GRAPPE DEPUIS #23600.**
+   *
+   * Cette carte reste la SOURCE : elle porte le `blockRelated` du filtre
+   * d'annonce, la minuterie du terme et la propriété par socket, et c'est elle
+   * que les cinq fins de vie écrivent. Ce qui a changé est que chacune de ses
+   * écritures republie, dans le sac de la socket qui héberge le partage, la
+   * projection que `replayLiveLocationsTo` SERT — si bien qu'un pair servi par
+   * un AUTRE nœud voit désormais les partages de celui-ci.
+   *
+   * **Elle ne s'écrit donc plus directement : `_setSession` / `_deleteSession`
+   * sont les deux seules portes**, et `LiveLocationBlockCut` reçoit la première
+   * en dépendance pour que sa coupure ne soit pas une sixième. Une écriture qui
+   * sauterait la porte ne casserait rien d'AUJOURD'HUI — la coupure ne touche
+   * que `blockRelated`, qui ne voyage pas — mais elle ferait DÉRIVER le sac le
+   * jour où un champ servi la rejoint, et une dérive de miroir ne rougit pas.
    */
   private sessions = new Map<string, LiveLocationSession>();
   private expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -284,6 +297,7 @@ export class LocationHandler {
    */
   private readonly now: () => Date;
   private readonly blockCut: LiveLocationBlockCut<LiveLocationSession>;
+  private readonly replay: LiveLocationReplay<LiveLocationSession>;
 
   constructor(deps: LocationHandlerDependencies) {
     this.io = deps.io;
@@ -293,7 +307,15 @@ export class LocationHandler {
     this.normalizeConversationId = deps.normalizeConversationId;
     this.engagement = deps.engagement === undefined ? new EngagementService(deps.prisma) : deps.engagement;
     this.now = deps.now ?? (() => new Date());
-    this.blockCut = new LiveLocationBlockCut({ io: this.io, sessions: this.sessions, now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
+    this.blockCut = new LiveLocationBlockCut({ io: this.io, sessions: this.sessions, setSession: (key, session) => this._setSession(key, session), now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
+    this.replay = new LiveLocationReplay({
+      io: this.io,
+      socketToUser: this.socketToUser,
+      connectedUsers: this.connectedUsers,
+      sessions: this.sessions,
+      now: this.now,
+      blockRelatedOf: context => this._blockRelatedOf(context),
+    });
     // La route de blocage coupe les partages de CE processus (#16794) : le registre se déclare lui-même.
     registerProcessLiveLocationCutter(this);
   }
@@ -488,7 +510,7 @@ export class LocationHandler {
         // La dernière position connue est ce que le rattrapage rejouera : sans
         // ce rafraîchissement, un arrivant recevrait le point de DÉPART, qui
         // peut avoir des heures.
-        this.sessions.set(key, {
+        this._setSession(key, {
           ...current,
           latitude: validated.latitude,
           longitude: validated.longitude,
@@ -595,87 +617,16 @@ export class LocationHandler {
   }
 
   /**
-   * Rejoue les partages en cours au socket qui entre dans la conversation.
+   * Rejoue les partages en cours au socket qui entre dans la conversation —
+   * **sur toute la GRAPPE depuis #23600**.
    *
-   * Le seul rattrapage possible : `location:live-started` n'existe pas en
-   * version « snapshot », et les clients savent déjà le traiter. La position
-   * servie est la DERNIÈRE connue, pas celle du départ.
-   *
-   * Le partageur ne se reçoit jamais lui-même : les clients lisent tout
-   * `LOCATION_LIVE_*` comme l'état d'un pair DISTANT, un self-echo le ferait
-   * apparaître comme partageur distant sur sa propre carte (même raison que
-   * `socket.to` plutôt que `io.to` dans les trois diffusions).
-   *
-   * ─── LE BLOCAGE SE LIT DU CÔTÉ DE L'ARRIVANT (#16745) ──────────────────────
-   *
-   * C'était la pire des cinq portes : sa seule exclusion était
-   * `session.userId === joiner.realUserId`, si bien qu'un pair bloqué qui
-   * OUVRAIT le fil recevait la dernière position connue du partageur sans avoir
-   * rien demandé.
-   *
-   * La question est par PAIRE, et l'ensemble bidirectionnel de l'ARRIVANT y
-   * répond pour TOUS les partageurs d'un coup — une lecture par jonction, jamais
-   * une par session, et l'ensemble retenu côté partageur n'y suffirait pas (il
-   * peut avoir jusqu'à une minute, cf. `BLOCK_SET_REFRESH_MS`, alors qu'une
-   * jonction n'est pas un chemin chaud).
-   *
-   * FAIL-CLOSED : sans ensemble prouvé, aucun rattrapage. Un rejeu perdu se
-   * rattrape au `live-update` suivant ; une position servie à un pair bloqué ne
-   * se retire pas. C'est aussi ce que le site d'appel accepte déjà — « un rejeu
-   * perdu ne doit de toute façon jamais faire échouer une jonction ».
+   * Le corps vit dans `liveLocationReplay.ts` : c'est la seule unité de ce
+   * handler qui LIT la grappe, et la seule dont la question ne vient d'aucun
+   * verbe de socket. Elle reçoit le registre en LECTURE SEULE — aucune fin de
+   * vie ne se décide là-bas.
    */
-  async replayLiveLocationsTo(socket: Socket, conversationId: string): Promise<void> {
-    const userIdOrToken = this.socketToUser.get(socket.id);
-    if (!userIdOrToken) return;
-    const joiner = getConnectedUser(userIdOrToken, this.connectedUsers);
-    if (!joiner) return;
-
-    const now = this.now();
-    const live = [...this.sessions.values()].filter(session =>
-      session.conversationId === conversationId
-      && session.userId !== joiner.realUserId
-      && now < session.expiresAt
-    );
-    // La lecture n'a lieu que s'il y a quelque chose à rejouer : une jonction
-    // dans un fil sans partage en cours — le cas de l'immense majorité — ne
-    // coûte pas une requête de plus.
-    if (live.length === 0) return;
-
-    const hidden = await this._blockRelatedOf({
-      userId: joiner.realUserId,
-      isAnonymous: joiner.user.isAnonymous,
-    });
-    if (hidden === null) return;
-
-    // L'APPARTENANCE SE REVÉRIFIE APRÈS L'`await` (#16745). Avant ce lot cette
-    // unité était synchrone : il n'y avait aucune fenêtre entre le contrôle
-    // d'appartenance du site d'appel et l'émission. La lecture de blocage en
-    // ouvre une, et `socket.emit` vise le SOCKET, pas la room — donc une
-    // éviction concurrente (bannissement, retrait par un modérateur, départ)
-    // ne le retiendrait pas, et l'ex-membre recevrait la dernière position d'un
-    // tiers dans un fil dont il vient d'être exclu.
-    //
-    // La room EST l'autorisation mise en cache de ce chemin (#5947), et
-    // `endConversationMembership` en évince le partant : la relire est le
-    // contrôle le moins cher qui couvre les quatre chemins de sortie, sans une
-    // requête de plus.
-    if (!socket.rooms.has(ROOMS.conversation(conversationId))) return;
-
-    for (const session of live) {
-      if (hidden.has(session.userId)) continue;
-
-      const eventData: LocationLiveStartedEventData = {
-        conversationId: session.conversationId,
-        userId: session.userId,
-        username: session.username,
-        latitude: session.latitude,
-        longitude: session.longitude,
-        durationMinutes: session.durationMinutes,
-        expiresAt: session.expiresAt,
-        startedAt: session.startedAt,
-      };
-      socket.emit(SERVER_EVENTS.LOCATION_LIVE_STARTED, eventData);
-    }
+  replayLiveLocationsTo(socket: Socket, conversationId: string): Promise<void> {
+    return this.replay.replayTo(socket, conversationId);
   }
 
   /**
@@ -765,7 +716,7 @@ export class LocationHandler {
       clearTimeout(timer);
       this.expiryTimers.delete(key);
     }
-    this.sessions.set(key, { ...session, expiresAt: now });
+    this._setSession(key, { ...session, expiresAt: now });
     this._broadcastStopped(session);
   }
 
@@ -773,7 +724,10 @@ export class LocationHandler {
   dispose(): void {
     for (const timer of this.expiryTimers.values()) clearTimeout(timer);
     this.expiryTimers.clear();
-    this.sessions.clear();
+    // Les sacs se vident par la porte, pas par un `clear` qui les laisserait
+    // peuplés : `dispose` sert aussi à ISOLER un témoin, où les sockets
+    // survivent au handler.
+    for (const key of [...this.sessions.keys()]) this._deleteSession(key);
     unregisterProcessLiveLocationCutter(this);
   }
 
@@ -782,7 +736,7 @@ export class LocationHandler {
     // Un redémarrage remplace la session précédente : sa minuterie doit mourir
     // avec elle, sinon l'ancien terme retirerait le NOUVEAU partage.
     this._closeSession(key);
-    this.sessions.set(key, session);
+    this._setSession(key, session);
 
     const timer = guardedTimeout({ name: 'live-location-expiry', afterMs: Math.max(0, session.expiresAt.getTime() - session.startedAt.getTime()), logger, run: () => {
       this.expiryTimers.delete(key);
@@ -803,7 +757,50 @@ export class LocationHandler {
       clearTimeout(timer);
       this.expiryTimers.delete(key);
     }
+    this._deleteSession(key);
+  }
+
+  /**
+   * LA PORTE D'ÉCRITURE du registre (#23600) : la carte, puis le miroir de la
+   * socket qui héberge le partage.
+   *
+   * Le miroir se RECALCULE depuis la carte au lieu de se corriger d'un delta —
+   * la carte fait foi, et une republication complète ne peut pas dériver d'elle.
+   */
+  private _setSession(key: string, session: LiveLocationSession): void {
+    this.sessions.set(key, session);
+    this._publishSessionsOf(session.socketId);
+  }
+
+  /**
+   * Le retrait, miroir compris. Le `socketId` se lit sur l'entrée AVANT de la
+   * retirer : sans lui, la republication ne saurait pas quel sac vider — et une
+   * reprise par un SECOND appareil retire la session d'un socket qui n'est pas
+   * celui qui a demandé l'arrêt.
+   */
+  private _deleteSession(key: string): void {
+    const session = this.sessions.get(key);
     this.sessions.delete(key);
+    if (session) this._publishSessionsOf(session.socketId);
+  }
+
+  /**
+   * Republie, dans le sac de CETTE socket, les partages que le registre lui
+   * attribue — sa projection servie par le rattrapage, et rien de plus.
+   *
+   * La socket est cherchée dans le namespace LOCAL, et c'est correct par
+   * construction : une session n'est créée que par le nœud qui porte la socket
+   * du partageur. Une socket déjà disparue (déconnexion, redémarrage) n'a plus
+   * de sac à tenir, et son absence du registre de l'adaptateur dit déjà qu'elle
+   * ne partage plus — la propriété est STRUCTURELLE, pas réglée.
+   */
+  private _publishSessionsOf(socketId: string): void {
+    const socket = this.io.sockets.sockets.get(socketId);
+    if (!socket) return;
+    const mine = [...this.sessions.values()]
+      .filter(session => session.socketId === socketId)
+      .map(toWireSession);
+    writeLiveLocationSessions(socket, mine);
   }
 
   /**
