@@ -5,7 +5,7 @@ import android.os.Bundle
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.sdk.model.call.CallRecord
-import me.meeshy.sdk.model.call.group.GroupSignalRouting
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
 /**
  * Single source of truth for the call navigation route: how a caller (chat header,
@@ -184,7 +184,7 @@ object CallRoute {
             conversationId = record.conversationId,
             peerName = record.displayName,
             isVideo = isVideo,
-            isGroupConversation = GroupSignalRouting.declaredGroupConversation(record.conversationType, isGroup = false),
+            isGroupConversation = GroupCallEvidence.fromConversationType(record.conversationType),
         )
 
     /**
