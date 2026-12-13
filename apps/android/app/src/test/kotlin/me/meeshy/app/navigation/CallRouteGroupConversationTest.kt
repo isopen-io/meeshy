@@ -5,6 +5,7 @@ import android.os.Bundle
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
+import me.meeshy.app.chat.ChatRejoinRequest
 import me.meeshy.sdk.model.call.CallHistoryPeer
 import me.meeshy.sdk.model.call.CallRecord
 import me.meeshy.sdk.model.call.WaitingCall
@@ -173,5 +174,30 @@ class CallRouteGroupConversationTest {
             assertThat(route).isEqualTo("call?conversationId=conv-1&peerName=Ada&video=false")
             assertThat(configOf(route).isGroupConversation).isFalse()
         }
+    }
+
+    @Test
+    fun `#23745 rejoining a live call from a group chat routes the call screen as a group, answered at once`() {
+        val route = CallRoute.rejoinFromChat(
+            "g-1",
+            ChatRejoinRequest(callId = "call-7", call = ChatCallRequest(peerName = "Design", isVideo = true, isGroupConversation = true)),
+        )
+
+        assertThat(route).contains("&${CallRoute.GROUP_ARG}=true")
+        assertThat(route).contains("&${CallRoute.ANSWER_ARG}=true")
+        assertThat(configOf(route)).isEqualTo(
+            CallConfig("", "Design", isVideo = true, isOutgoing = false, conversationId = "g-1", callId = "call-7", isGroupConversation = true),
+        )
+    }
+
+    @Test
+    fun `#23745 rejoining a live call from a one-to-one chat is exactly the route it always was`() {
+        val route = CallRoute.rejoinFromChat(
+            "d-1",
+            ChatRejoinRequest(callId = "call-7", call = ChatCallRequest(peerName = "Ada", isVideo = false, isGroupConversation = false)),
+        )
+
+        assertThat(route).isEqualTo(CallRoute.incoming("call-7", "d-1", "Ada", isVideo = false, autoAnswer = true))
+        assertThat(configOf(route).isGroupConversation).isFalse()
     }
 }
