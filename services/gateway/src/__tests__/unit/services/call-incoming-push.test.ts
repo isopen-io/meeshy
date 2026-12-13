@@ -70,6 +70,34 @@ describe('buildIncomingCallPushes', () => {
     }
   });
 
+  it('names a titled group call on both families, trimmed', () => {
+    const pushes = buildIncomingCallPushes(
+      input({ conversationType: 'group', isGroup: true, conversationTitle: '  Équipe Design  ' })
+    );
+
+    for (const push of pushes) {
+      expect(push.payload.data).toMatchObject({ conversationTitle: 'Équipe Design' });
+    }
+  });
+
+  it('never names a direct call, even when a title lingers on the conversation', () => {
+    const pushes = buildIncomingCallPushes(input({ conversationType: 'direct', conversationTitle: 'Ancien titre' }));
+
+    for (const push of pushes) {
+      expect(push.payload.data).not.toHaveProperty('conversationTitle');
+    }
+  });
+
+  it('omits the title of a group call whose title is absent, empty or blank', () => {
+    for (const conversationTitle of [undefined, null, '', '   ']) {
+      const pushes = buildIncomingCallPushes(input({ conversationType: 'group', isGroup: true, conversationTitle }));
+
+      for (const push of pushes) {
+        expect(push.payload.data).not.toHaveProperty('conversationTitle');
+      }
+    }
+  });
+
   it('names the inviter of a person rung into a call already under way', () => {
     const pushes = buildIncomingCallPushes(
       input({ conversationType: 'direct', isGroup: true, invitedByUserId: 'caller-1' })
