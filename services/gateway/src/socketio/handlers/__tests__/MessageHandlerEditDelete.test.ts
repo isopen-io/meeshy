@@ -748,8 +748,22 @@ describe('MessageHandler — handleMessageEdit', () => {
 
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited' }, callback);
 
+    // LE MARQUEUR DE MENTION FAIT PARTIE DE LA FORME DE CET ACCUSÉ (#23639, #23791).
+    //
+    // Ces `deps` ne posent AUCUN service de mentions — `makeMentionService()`
+    // n'est fourni que par les témoins qui en ont besoin, plus bas — donc
+    // `reconcileEditedMentions` rend `UNRESOLVED` et l'accusé porte
+    // légitimement `mentionsUnresolved: true`. Ce n'est pas un détail de
+    // harnais à masquer : c'est le troisième état du contrat
+    // (`services/messaging/mentionsResolutionField.ts`), et son contrat PROPRE
+    // vit dans `MessageHandlerEditedContract.test.ts` § #23639.
+    //
+    // L'assertion reste sur l'objet ENTIER, et non sur un `objectContaining` :
+    // ce témoin existe pour geler la forme de l'accusé, et un
+    // `objectContaining` ne verrait plus un champ APPARAÎTRE — ce qui est
+    // exactement ce qui vient de se produire. Le gel est le service qu'il rend.
     expect(callback).toHaveBeenCalledWith({
-      success: true, data: { messageId: VALID_MSG_ID },
+      success: true, data: { messageId: VALID_MSG_ID, mentionsUnresolved: true },
     });
   });
 
