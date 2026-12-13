@@ -4488,3 +4488,9 @@ socket jusqu'au client.
 3. #23799, #23800, #23769, #23770.
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur.
+
+## Cycle 135 — 2026-12-13 (#23798 : la sonnerie Android réveillée par le push dit le nom du groupe)
+
+- **Base** : `origin/dev` @ `c242ee4d1`. **Branche** : `claude/determined-volta-mgxpe3`. `lot-libre.mjs 23798` rendait LIBRE à 20:35 UTC.
+- Vérifié en ouverture : #23801 (cycle 134) fusionnée à 19:36 UTC, #23709 fermée.
+- En cours.
