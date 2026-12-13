@@ -144,11 +144,14 @@ class SensitiveBodyLoggingGuard(
         /**
          * Familles de routes dont NI la requete NI la reponse ne se journalisent :
          * le protocole Signal publie et lit des paquets de cles et etablit des
-         * sessions chiffrees. Une famille se reconnait a un SEGMENT, pas a un
-         * suffixe, parce que `/signal/keys/{userId}` porte un identifiant.
+         * sessions chiffrees ; le coffre My Kernel echange ses messages OPAQUE,
+         * ses cles enveloppees et son jeton de session (en reponse comme dans
+         * l'en-tete `X-Kernel-Session`, que le niveau BASIC n'ecrit pas). Une
+         * famille se reconnait a un SEGMENT, pas a un suffixe, parce que
+         * `/signal/keys/{userId}` et `/me/kernel/items/{id}` portent un identifiant.
          */
         // api-path: inspection, pas emission — comme les chemins ci-dessus.
-        internal val SENSITIVE_SEGMENTS = setOf("/signal/")
+        internal val SENSITIVE_SEGMENTS = setOf("/signal/", "/me/kernel")
 
         /**
          * Le garde arme avec ses deux niveaux fixes — le seul montage correct.
