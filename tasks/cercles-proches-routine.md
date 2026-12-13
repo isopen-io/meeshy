@@ -3544,3 +3544,16 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   socket) et `tsc` passerelle : verts.
 - Prochain lot : #23697 (clients), #23620 si une mesure de staging devient possible ; le jalon 2 dès que #19682 /
   #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 05 h 13 UTC : le modérateur iOS lit pourquoi une levée n'a pas rendu l'appartenance (#23697, moitié iOS)
+
+- Reprise : toutes les PR de la routine fusionnées (#23698 la dernière). Lot pris : #23697 (`lot-libre.mjs` : LIBRE).
+- Constat : seul iOS porte le geste « lever le bannissement » (`ConversationSettingsViewModel.unbanParticipant`) ;
+  le web n'a aucun geste de levée, et Android déclare `ConversationChatRestApi.unban` sans écran qui l'appelle.
+- Lot (SDK + MeeshyUI + app) : `ParticipantUnbanOutcome` / `MembershipWithheld` décodés (cause illisible ou
+  passerelle antérieure = rien de dit) ; `UnbanWithheldNotice` traduit les douze codes en 7 langues, repli sur la
+  phrase servie ; `UnbanWithheldAlert` remplace le toast et propose « Ouvrir la conversation » sur
+  `existingConversationId` (les deux hôtes postent `.meeshyNavigateToConversation`).
+- Témoins : `ParticipantUnbanOutcomeDecodingTests` (5), `UnbanWithheldNoticeTests` (8). Gardes locales :
+  cohésion (body extrait en `ViewModifier`), house rules 42/42, localisation, accent : vertes. PR #23706.
+- Reste sur #23697 : web et Android (geste de levée + cause), rattrapage passerelle d'une fermeture qui lève.
