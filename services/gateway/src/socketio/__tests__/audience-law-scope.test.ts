@@ -77,7 +77,8 @@ describe('#20091 — le balayage des audiences voit tout `src/`, pas un réperto
     expect(inside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(3);
     expect(outside.length).toBeGreaterThanOrEqual(110);
     // #23572 : +1, la capture d'avant retour (`endToEndReturnTalkieCut.ts#0`), déclarée large.
-    expect(outside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(88);
+    // #23697 : +1, la liste des bannis (`participants-banned.ts#1`), déclarée large.
+    expect(outside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(89);
   });
 
   /**

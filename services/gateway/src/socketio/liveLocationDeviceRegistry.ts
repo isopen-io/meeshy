@@ -18,12 +18,18 @@ import { readRoomSockets } from './boundedRoomRead';
  * (`container_name` fixe, aucun `replicas` : N = 1, le compte de #21946).
  * Latent, pas mesuré ; il s'ouvre le jour où #9232 monte la seconde passerelle.
  *
- * **Ce lot porte la LECTURE, et l'ÉCRITURE reste par nœud (#23711).** Un
- * `location:live-stop` reçu par un nœud qui n'héberge pas le partage diffuse
- * bien la rétractation mais ne retire pas l'entrée de l'hôte : avant ce lot
- * elle n'était rejouée qu'aux arrivants de l'hôte, elle l'est désormais à ceux
- * de tous les nœuds. Le rayon d'un défaut existant s'élargit, et c'est écrit
- * plutôt que découvert — même famille et même borne (le terme) que #16800.
+ * **Ce lot a porté la LECTURE ; l'ÉCRITURE a suivi par #23711.** Un
+ * `location:live-stop` reçu par un nœud qui n'héberge pas le partage diffusait
+ * bien la rétractation sans retirer l'entrée de l'hôte : avant #23600 elle
+ * n'était rejouée qu'aux arrivants de l'hôte, après, à ceux de tous les nœuds —
+ * le rayon d'un défaut existant s'était élargi avec la lecture. Un canal
+ * (`liveLocationStopRelay.ts`, `serverSideEmit`) porte désormais l'ordre aux
+ * trois fins de vie qui n'arrivent pas par la socket du partageur.
+ *
+ * **Ce qui reste par nœud est NOMMÉ** : la PRÉEMPTION d'un démarrage (#23721 —
+ * deux appareils d'un même compte sur deux nœuds laissent deux entrées) et la
+ * coupure par BLOCAGE (#23722 — un FILTRE, pas une fin de vie, et la liste de
+ * blocage ne voyage pas, cf. plus bas).
  *
  * ─── POURQUOI `socket.data`, ET NON UN JEU DE CLÉS REDIS ─────────────────────
  *
