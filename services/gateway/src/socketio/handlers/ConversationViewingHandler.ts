@@ -128,6 +128,34 @@ type SocketViewing = {
 /** Ouvertures retenues au plus par socket en attente d'authentification (#9047). */
 export const MAX_PENDING_OPENINGS = 3;
 
+/**
+ * **CONVERSATIONS QU'UNE SOCKET PEUT TENIR OUVERTES À LA FOIS** (#23700).
+ *
+ * Le registre n'avait AUCUN plafond, dans ni l'un ni l'autre de ses deux
+ * exemplaires. Un client qui émet `viewing:start` et jamais `viewing:stop` —
+ * version ancienne, plantage, défaut — accumulait jusqu'à 60 identifiants par
+ * minute (`CONVERSATION_VIEWING`) pour toute la vie de sa socket. La part
+ * MÉMOIRE de cette accumulation est antérieure à #23599 ; ce qui est NEUF est
+ * que la liste, contrôlée par le client, est désormais sérialisée et publiée
+ * sur le pub/sub Redis à chaque lecture de grappe touchant une room de cette
+ * socket — mille identifiants de 24 hex font ~27 Ko par socket et par réponse.
+ *
+ * **3 est DÉRIVÉ de ce que les clients annoncent, pas emprunté à son voisin**
+ * (bien que `MAX_PENDING_OPENINGS` vaille la même chose, pour une raison
+ * voisine). Mesuré sur les deux clients qui émettent ce verbe :
+ *
+ * | client | ce qui annonce | combien à la fois |
+ * |---|---|---|
+ * | iOS | `ConversationViewingReporter.viewingConversationId`, un `String?` | **UNE** — les scènes multiples partagent le singleton |
+ * | web | `holders`, alimenté par le seul `useConversationViewing` de `routes/thread.tsx` | **UNE**, DEUX le temps d'une transition de fil |
+ *
+ * Le nominal est donc 1, la transition 2, et le troisième cran est la marge.
+ * Dépasser n'est pas une panne : l'éviction se RÉTRACTE (voir
+ * `evictViewedBeyondCap`), donc un client légitime perdrait au pire un point
+ * « ici » qu'un instantané rétablit.
+ */
+export const MAX_VIEWED_CONVERSATIONS = 3;
+
 export class ConversationViewingHandler {
   private readonly io: ViewingIO;
   private readonly prisma: PrismaClient;
@@ -422,6 +450,9 @@ export class ConversationViewingHandler {
     // tu l'annonce de tous les autres appareils de ce compte, sur toute la
     // grappe. L'asymétrie des deux erreurs décide, pas la symétrie des deux
     // savoirs.
+    // LE PLAFOND S'APPLIQUE AVANT L'INSCRIPTION, et par le site qui EFFACE
+    // les deux exemplaires (#23700) — voir `evictViewedBeyondCap`.
+    await this.evictViewedBeyondCap(socket.id, conversationId);
     const wasHere = this.isHereLocally(userId, conversationId);
     this.track(socket, userId, conversationId, blockRelated);
     if (wasHere) return;
@@ -828,6 +859,47 @@ export class ConversationViewingHandler {
       onError: error => logger.warn('viewing peer-device read failed', { userId, cause: String(error) }),
       onDeadline: () => logger.warn('viewing peer-device read timed out', { userId }),
     });
+  }
+
+  /**
+   * LE PLAFOND DU REGISTRE, APPLIQUÉ PAR LE SITE QUI EFFACE LES DEUX
+   * EXEMPLAIRES (#23700).
+   *
+   * **L'issue prescrivait `track`, et la mesure l'a retourné.** `track` est
+   * bien le site unique qui ÉCRIT les deux exemplaires, donc le seul endroit
+   * d'où un plafond ne peut pas les faire diverger — mais il est SYNCHRONE, et
+   * un plafond qui se contente de laisser tomber la plus ancienne entrée
+   * introduit le symptôme que toute cette feature existe pour supprimer :
+   *
+   * - `retract` ne diffuse `viewing:stop` que pour les conversations que la
+   *   carte porte ENCORE (`leaving`), donc un `viewing:stop` ultérieur du
+   *   client sur une entrée silencieusement tombée ne diffuse RIEN ;
+   * - `handleSocketDisconnecting` rétracte `[...viewing.conversationIds]`,
+   *   donc l'entrée tombée n'est pas rétractée non plus au départ de la socket ;
+   * - et aucun client n'expire une présence de lui-même — `viewing:activity`
+   *   « n'allume aucun point, il fait pulser ce qui est déjà là ».
+   *
+   * Le point « ici » resterait donc ALLUMÉ chez les pairs jusqu'à leur
+   * prochain instantané. D'où le plafond par le site qui EFFACE les deux
+   * exemplaires : `retract`, qui passe par `untrack` (carte, index, sac) puis
+   * diffuse la rétractation sous la MÊME règle qu'une fermeture d'écran — un
+   * autre appareil du compte qui tient encore l'évincée la TAIT.
+   *
+   * Appelé avant `track`, et seulement là : c'est le seul chemin qui fasse
+   * GROSSIR le registre (`afterAuthentication` rejoue ses ouvertures en
+   * attente par ce même `start`).
+   *
+   * L'ordre d'un `Set` est celui de l'insertion : la tête est la plus ancienne.
+   * Une ouverture DÉJÀ tenue ne fait rien grossir, donc n'évince rien — le
+   * plafond compte des conversations, pas des gestes.
+   */
+  private async evictViewedBeyondCap(socketId: string, incoming: string): Promise<void> {
+    const current = [...(this.bySocket.get(socketId)?.conversationIds ?? [])];
+    if (current.includes(incoming)) return;
+    const overflow = current.slice(0, current.length - MAX_VIEWED_CONVERSATIONS + 1);
+    if (overflow.length === 0) return;
+    logger.warn('viewing registry capped', { socketId, cap: MAX_VIEWED_CONVERSATIONS, evicted: overflow.length });
+    await this.retract(socketId, overflow);
   }
 
   private track(socket: ViewingCarrier, userId: string, conversationId: string, blockRelated: ReadonlySet<string>): void {
