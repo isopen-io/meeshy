@@ -6,6 +6,14 @@
  * et ferait tomber le job `quality` de `main` sur un dépôt correct. La base est
  * donc `github.base_ref` (PR) ou `github.ref_name` (push, dispatch).
  *
+ * **Et sur une POUSSÉE, la branche ne suffit pas : il faut un SHA** (#23753).
+ * Relire `origin/<branche>` au moment où le job tourne compare le commit testé à
+ * son propre FUTUR, la cadence de fusion de ce dépôt étant de quelques minutes.
+ * Mesuré : **13 violations** contre la branche relue, **0** contre le SHA d'avant
+ * la poussée. Le choix vit dans `scripts/ci/ratchet-baseline.sh`, site unique des
+ * deux cliquets, et c'est lui que cette garde exige — la forme était dupliquée
+ * dans deux étapes, et deux témoins en gelaient chacun une copie.
+ *
  * Même placement que `ios-pr-compile-gate.test.ts` : la suite `shared` tourne
  * sur chaque PR, c'est elle qui peut constater la dérive du workflow.
  */
@@ -43,9 +51,15 @@ describe('ci.yml — le cliquet des versions des packs de cadres lit la branche 
     expect(STEP).not.toMatch(/origin\/dev\b/);
   });
 
-  it('la base récupérée est celle que le cliquet confronte, dans ses deux commandes', () => {
-    expect(STEP).toMatch(/git fetch[^\n]*origin "\$\{?BASE_BRANCH\}?"/);
-    expect(STEP.match(/--baseline "origin\/\$\{?BASE_BRANCH\}?"/g) ?? []).toHaveLength(2);
+  it('sur une POUSSÉE, la base est le SHA d’AVANT la poussée, jamais la branche relue (#23753)', () => {
+    expect(STEP).toMatch(/BASE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/);
+  });
+
+  it('le choix de la base vient du site UNIQUE, et c’est lui que les deux commandes confrontent', () => {
+    expect(STEP).toMatch(/BASELINE="\$\(scripts\/ci\/ratchet-baseline\.sh\)"/);
+    expect(STEP.match(/--baseline "\$\{?BASELINE\}?"/g) ?? []).toHaveLength(2);
+    // La forme d'avant #23753 : la branche relue, confrontée telle quelle.
+    expect(STEP).not.toMatch(/--baseline "origin\//);
   });
 
   it('sous mutation, seule la sortie 1 (la preuve tient) passe : un plantage (2) ou une preuve incomplète (0) rougit l’étape', () => {
