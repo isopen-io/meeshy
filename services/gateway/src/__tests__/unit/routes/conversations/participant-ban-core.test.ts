@@ -219,7 +219,7 @@ describe('leverBannissementDeParticipant — appelé DIRECTEMENT, sans Fastify (
 
     const verdict = await leverBannissementDeParticipant(demande(prisma, socket.passerelle));
 
-    expect(verdict).toEqual({ genre: 'ok', donnees: { participantId: CIBLE_PART_ID, userId: CIBLE_USER_ID } });
+    expect(verdict).toEqual({ genre: 'ok', donnees: { participantId: CIBLE_PART_ID, userId: CIBLE_USER_ID, membershipRestored: true } });
     expect(socket.rejointes).toEqual([[CIBLE_USER_ID, CONV_ID]]);
     // L'ordre est le contrat : rebrancher d'abord, diffuser ensuite — sinon
     // l'événement de room part avant que la cible y soit rentrée.
@@ -338,8 +338,8 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
   });
 
   /** Un double de `participant` qui n'en rend que ce que le `select` demande, sur des lignes qu'il ÉVALUE. */
-  const prismaE2ee = (lignes: Ligne[], autreChiffreId?: string) => {
-    const conversation = { communityId: null, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION };
+  const prismaE2ee = (lignes: Ligne[], autreChiffreId?: string, regime: Ligne = {}) => {
+    const conversation = { communityId: null, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION, isActive: true, deletedAt: null, ...regime };
     const prisma = fabriquerPrisma();
     const conversationDouble = (prisma as unknown as { conversation?: Record<string, unknown> }).conversation ?? {};
     (prisma as unknown as { conversation: Record<string, unknown> }).conversation = {
@@ -394,6 +394,74 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
     expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: CIBLE_PART_ID }, data: { bannedAt: null } });
     expect(socket.rejointes).toEqual([]);
     expect(actifs(lignes)).toEqual([ACTEUR_ID]);
+  });
+
+  it('le refus de la paire est DIT au modérateur : code, conversation qui a pris la place, appartenance non rendue (#23621)', async () => {
+    const lignes = [ligne('part-acteur', ACTEUR_ID, null, 'moderator'), ligne(CIBLE_PART_ID, CIBLE_USER_ID, BANNI_APRES)];
+    const prisma = prismaE2ee(lignes, '507f1f77bcf86cd7994390c2');
+
+    const verdict = await leverBannissementDeParticipant(demande(prisma, fabriquerSocket().passerelle));
+
+    expect(verdict).toEqual({
+      genre: 'ok',
+      donnees: {
+        participantId: CIBLE_PART_ID,
+        userId: CIBLE_USER_ID,
+        membershipRestored: false,
+        membershipWithheld: {
+          code: 'E2EE_DIRECT_ALREADY_END_TO_END',
+          message: expect.any(String),
+          existingConversationId: '507f1f77bcf86cd7994390c2',
+        },
+      },
+    });
+  });
+
+  it('un tiers banni avant l’activation : la cause « la paire reste à deux » est dite, sans conversation nommée (#23621)', async () => {
+    const lignes = [ligne('part-acteur', ACTEUR_ID, null, 'moderator'), ligne('part-paire', PAIR_USER_ID, null), ligne(CIBLE_PART_ID, CIBLE_USER_ID, BANNI_AVANT)];
+    const prisma = prismaE2ee(lignes);
+
+    const verdict = await leverBannissementDeParticipant(demande(prisma, fabriquerSocket().passerelle));
+
+    expect(verdict.genre === 'ok' && verdict.donnees).toEqual({
+      participantId: CIBLE_PART_ID,
+      userId: CIBLE_USER_ID,
+      membershipRestored: false,
+      membershipWithheld: { code: 'E2EE_DIRECT_STAYS_A_PAIR', message: expect.any(String) },
+    });
+  });
+
+  it.each([
+    ['close', { type: 'group', encryptionMode: null, isActive: false, deletedAt: null }],
+    ['obsolète', { type: 'group', encryptionMode: null, isActive: false, deletedAt: new Date('2026-11-20T00:00:00.000Z') }],
+    ['obsolète encore marquée active (anomalie)', { type: 'group', encryptionMode: null, isActive: true, deletedAt: new Date('2026-11-20T00:00:00.000Z') }],
+    ['close, tête-à-tête de la paire', { isActive: false }],
+  ])('une conversation %s : le bannissement est levé, aucune appartenance n’est rendue, et la cause est dite (#23621)', async (_cas, regime) => {
+    const lignes = [ligne('part-acteur', ACTEUR_ID, null, 'moderator'), ligne(CIBLE_PART_ID, CIBLE_USER_ID, BANNI_APRES)];
+    const prisma = prismaE2ee(lignes, undefined, regime);
+    const socket = fabriquerSocket();
+
+    const verdict = await leverBannissementDeParticipant(demande(prisma, socket.passerelle));
+
+    expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: CIBLE_PART_ID }, data: { bannedAt: null } });
+    expect(socket.rejointes).toEqual([]);
+    expect(actifs(lignes)).toEqual([ACTEUR_ID]);
+    expect(verdict.genre === 'ok' && verdict.donnees).toEqual({
+      participantId: CIBLE_PART_ID,
+      userId: CIBLE_USER_ID,
+      membershipRestored: false,
+      membershipWithheld: { code: 'CONVERSATION_CLOSED', message: expect.any(String) },
+    });
+  });
+
+  it('un groupe ouvert rend l’appartenance et ne dit aucune cause (contrôle)', async () => {
+    const lignes = [ligne('part-acteur', ACTEUR_ID, null, 'moderator'), ligne(CIBLE_PART_ID, CIBLE_USER_ID, BANNI_AVANT)];
+    const prisma = prismaE2ee(lignes, undefined, { type: 'group', encryptionMode: null });
+
+    const verdict = await leverBannissementDeParticipant(demande(prisma, fabriquerSocket().passerelle));
+
+    expect(actifs(lignes)).toEqual([ACTEUR_ID, CIBLE_USER_ID]);
+    expect(verdict.genre === 'ok' && verdict.donnees).toEqual({ participantId: CIBLE_PART_ID, userId: CIBLE_USER_ID, membershipRestored: true });
   });
 
   it('un membre de la paire banni après l’activation retrouve sa place (contrôle)', async () => {

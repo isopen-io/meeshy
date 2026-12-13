@@ -78,10 +78,11 @@ final class StickerLibraryMigrationTests: XCTestCase {
     func test_migrate_concurrentCalls_portOnce() async {
         let (sut, api, _) = makeSUT()
         let ids = Array(library.keys)
+        let load = loader(library)
         async let first = sut.migrate(localIDs: ids, alt: "Sticker", account: .testA, limit: 50,
-                                      origin: { _ in .paste }, load: loader(library))
+                                      origin: { _ in .paste }, load: load)
         async let second = sut.migrate(localIDs: ids, alt: "Sticker", account: .testA, limit: 50,
-                                       origin: { _ in .paste }, load: loader(library))
+                                       origin: { _ in .paste }, load: load)
         _ = await (first, second)
         let uploads = await api.uploads
         let resolves = await api.resolveCallCount
