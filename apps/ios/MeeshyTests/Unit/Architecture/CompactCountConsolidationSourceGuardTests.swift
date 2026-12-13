@@ -68,6 +68,8 @@ final class CompactCountConsolidationSourceGuardTests: XCTestCase {
         // plus aucun compteur abrégé — il ne vit plus que dans le libellé VoiceOver, en toutes lettres. La garde
         // « aucun abrégé fait main » continue de couvrir le fichier.
         "CommunityListScreen.swift",
+        // #21899 — les compteurs du détail d'une communauté (membres, conversations).
+        "CommunityDetailScreen.swift",
     ]
 
     private func repoRoot() -> URL {
