@@ -17,6 +17,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 
 import { getUserInCommon } from '../../../../routes/users/in-common';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
+import { matchesNegation } from '../../../helpers/mongo-where';
 
 const V = '65a0000000000000000000a1'; // le lecteur
 const T = '65a0000000000000000000b2'; // la cible
@@ -36,7 +37,7 @@ const matches = (row: AnyRow | null | undefined, where: AnyRow | undefined): boo
   return Object.entries(where).every(([key, cond]) => {
     if (key === 'AND') return (cond as AnyRow[]).every((w) => matches(row, w));
     if (key === 'OR') return (cond as AnyRow[]).some((w) => matches(row, w));
-    if (key === 'NOT') return Array.isArray(cond) ? !cond.some((w) => matches(row, w)) : !matches(row, cond);
+    if (key === 'NOT') return matchesNegation(row, cond, matches);
     const value = row[key];
     if (cond === null) return key in row && value === null;
     if (cond instanceof Date) return value instanceof Date && value.getTime() === cond.getTime();

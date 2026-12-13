@@ -5,7 +5,7 @@
  * (seul `isSet: false` l'atteint), seuls les `@default` du schéma sont posés à la
  * création, un index unique rejette avec
  * `P2002`, une transaction s'annule en bloc, et **une négation n'apparie pas une
- * ligne dont la clé est ABSENTE** (§ `matchesNot`).
+ * ligne dont la clé est ABSENTE** (la loi partagée `matchesNegation`).
  *
  * Un faux qui traiterait l'absence comme un zéro ferait passer pour correct le
  * code qui incrémente une colonne (leçon #6428). Cette ligne-ci disait
@@ -16,6 +16,7 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { evaluateExpression, findAndModifyLikeMongo, type FindAndModifyCommand } from '../../engagement/__tests__/mongoLikeCounters';
+import { matchesNegation } from '../../../__tests__/helpers/mongo-where';
 
 type Row = Record<string, unknown> & { id: string };
 type Where = Record<string, unknown>;
@@ -54,23 +55,17 @@ const matchField = (actual: unknown, expected: unknown): boolean => {
   });
 };
 
-/** Les champs qu'une clause NOMME, combinateurs traversés — la forme de `mongo-where.ts` § `fieldsOf`. */
-const fieldsOf = (clause: Where): string[] =>
-  Object.entries(clause).flatMap(([key, value]) =>
-    key === 'AND' || key === 'OR' || key === 'NOT'
-      ? (Array.isArray(value) ? value : [value]).flatMap((branch) => fieldsOf(branch as Where))
-      : [key]
-  );
-
 /**
- * **Toute négation exige la clé PRÉSENTE**, et le faux le reproduit depuis #23627.
+ * **Toute négation exige la clé PRÉSENTE**, et le faux le reproduit depuis #23627
+ * — par la loi PARTAGÉE `matchesNegation` (`__tests__/helpers/mongo-where.ts`)
+ * depuis #23682, pour qu'il n'y ait plus de copie à faire dériver.
  *
  * `!matches(...)` était une négation LOGIQUE : sur une ligne SANS la clé,
  * `{ claimedSteps: { has: 3 } }` est faux, donc la négation rendait VRAI et la
  * ligne appariait — l'INVERSE de ce que fait le connecteur, qui reproduit la
  * logique trivaluée de SQL où l'absence est l'inconnu (mesuré contre `mongo:8`
  * avec le vrai client Prisma, #8309 ; loi partagée dans
- * `__tests__/helpers/mongo-where.ts` § `matchesNot`).
+ * `__tests__/helpers/mongo-where.ts` § `matchesNegation`).
  *
  * L'en-tête de ce fichier annonçait pourtant « `NOT`/absence ne s'inventent
  * pas » : c'est la forme d'affirmation que ce dépôt vérifie au lieu de la lire
@@ -78,16 +73,11 @@ const fieldsOf = (clause: Where): string[] =>
  * du jeu que cette sémantique décide — la réclamation d'une étape de saison, qui
  * perdait sa récompense pour toujours sur une saison écrite avant la colonne.
  */
-const matchesNot = (row: Row, condition: Where | Where[]): boolean =>
-  (Array.isArray(condition) ? condition : [condition]).every(
-    (clause) => fieldsOf(clause).every((field) => Object.prototype.hasOwnProperty.call(row, field)) && !matches(row, clause)
-  );
-
 const matches = (row: Row, where: Where): boolean =>
   Object.entries(where).every(([key, expected]) => {
     if (key === 'OR') return (expected as Where[]).some((clause) => matches(row, clause));
     if (key === 'AND') return (expected as Where[]).every((clause) => matches(row, clause));
-    if (key === 'NOT') return matchesNot(row, expected as Where | Where[]);
+    if (key === 'NOT') return matchesNegation(row, expected, matches);
     return matchField(row[key], expected);
   });
 

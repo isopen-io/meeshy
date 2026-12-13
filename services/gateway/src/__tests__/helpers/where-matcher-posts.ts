@@ -4,6 +4,8 @@
  * qui rendrait un nombre fixe accepterait une requête SANS audience : celui-ci
  * applique la requête, et un filtre retiré fait monter le nombre.
  */
+
+import { matchesNegation } from './mongo-where';
 type Row = Readonly<Record<string, unknown>>;
 
 const isOperatorObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -41,7 +43,7 @@ export const matchesPostWhere = (row: Row, where: unknown): boolean => {
   return Object.entries(where as Row).every(([key, condition]) => {
     if (key === 'AND') return (condition as readonly unknown[]).every((c) => matchesPostWhere(row, c));
     if (key === 'OR') return (condition as readonly unknown[]).some((c) => matchesPostWhere(row, c));
-    if (key === 'NOT') return !matchesPostWhere(row, condition);
+    if (key === 'NOT') return matchesNegation(row, condition, matchesPostWhere);
     return matchesField(row[key], condition);
   });
 };
