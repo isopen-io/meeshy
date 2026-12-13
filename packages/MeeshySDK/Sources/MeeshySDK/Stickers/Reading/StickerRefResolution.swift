@@ -9,6 +9,8 @@ public enum StickerRefResolution {
         public let item: StickerPackRevisionItem
         public let variant: StickerPackVariant
         public let texts: [StickerZoneText]
+        /// Les jauges de l'item posées à la valeur de leur zone (#23532).
+        public let gauges: [StickerGaugePose]
         public let title: String?
     }
 
@@ -23,7 +25,7 @@ public enum StickerRefResolution {
               let variant = StickerVariantResolver.variant(among: item.variants, prism: prism, senderLang: ref.lang)
         else { return nil }
         return PackItem(item: item, variant: variant, texts: zoneTexts(of: item, ref: ref),
-                        title: title(of: item, prism: prism, senderLang: ref.lang))
+                        gauges: gaugePoses(of: item, ref: ref), title: title(of: item, prism: prism, senderLang: ref.lang))
     }
 
     /// Les textes que montrent les zones, dans leur ordre : celui de l'expéditeur, sinon celui par défaut de la
@@ -33,6 +35,15 @@ public enum StickerRefResolution {
             let text = ref.slots[zone.slot] ?? zone.defaultText
             guard !StickerTextLaw.isBlank(text) else { return nil }
             return StickerZoneText(zone: zone, text: text, layout: StickerTextLayout.layout(text, in: zone))
+        }
+    }
+
+    /// Les jauges, chacune à la valeur que sa zone écrit : celle de l'expéditeur, sinon le texte par défaut. Un
+    /// texte qui ne dit aucune valeur ne pose rien.
+    static func gaugePoses(of item: StickerPackRevisionItem, ref: PackStickerRef) -> [StickerGaugePose] {
+        item.gauges.compactMap { gauge in
+            guard let zone = item.zones.first(where: { $0.slot == gauge.slot }) else { return nil }
+            return gauge.pose(for: ref.slots[gauge.slot] ?? zone.defaultText)
         }
     }
 

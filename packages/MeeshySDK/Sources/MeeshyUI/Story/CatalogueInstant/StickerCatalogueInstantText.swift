@@ -11,7 +11,8 @@ import MeeshySDK
 /// Parti EN DIRECT (`live`), l'emplacement de l'heure avance tant que le
 /// sticker est à l'écran, à l'heure du fuseau de l'expéditeur. Sur un cadran
 /// (#23606), ce sont les aiguilles qui tournent jusqu'à l'heure de l'emplacement ;
-/// sur un afficheur (#23630), ses segments qui s'allument.
+/// sur un afficheur (#23630), ses segments qui s'allument ; sur une jauge (#23532),
+/// sa pièce graduée qui se pose à la valeur écrite, sous le texte.
 public struct StickerCatalogueInstantText: View {
 
     let instant: StickerCatalogueInstant
@@ -52,9 +53,11 @@ public struct StickerCatalogueInstantText: View {
         let written = StickerCatalogueInstantInk.lines(of: instant, faces: faces, slots: shown)
         let clock = StickerCatalogueInstantHands.of(instant, slots: shown)
         let segments = StickerCatalogueInstantSegments.of(instant, slots: shown)
+        let gauge = instant.gaugePose(shown)
         return Canvas { context, _ in
             let k = side / max(box, 1)
             context.scaleBy(x: k, y: k)
+            if let gauge { StickerGaugePainter.paint(gauge, in: context) }
             for line in written {
                 var local = context
                 local.concatenate(line.transform)

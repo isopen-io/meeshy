@@ -1,0 +1,53 @@
+{
+  "$format": {
+    "source": "écrits à la main d'après la loi décrite dans packages/shared/types/sticker-gauge.ts (#23532) : chaque attendu est calculé à part, jamais obtenu en exécutant stickerGaugeValue, stickerGaugeFraction ou stickerGaugeShapes ; voir README.md",
+    "values": "{ _label, reading, text, expected } — stickerGaugeValue ; expected null quand le texte ne dit aucune valeur",
+    "fractions": "{ _label, gauge, text, expected } — stickerGaugeFraction ; null quand le texte ne dit aucune valeur",
+    "shapes": "{ _label, gauge, fraction, expected } — stickerGaugeShapes : une forme par pièce posée, comparée à 1e-9 près",
+    "tolerance": 1e-09
+  },
+  "values": [
+    {"_label": "un pourcentage", "reading": "pourcentage", "text": "80 %", "expected": 80},
+    {"_label": "des chiffres arabes-indiens", "reading": "pourcentage", "text": "٨٠٪", "expected": 80},
+    {"_label": "un signe moins typographique, détaché", "reading": "nombre", "text": "−2°", "expected": -2},
+    {"_label": "un tiret collé à un mot n'est pas un signe", "reading": "nombre", "text": "J-12", "expected": 12},
+    {"_label": "des milliers séparés d'une espace insécable", "reading": "nombre", "text": "1 234 pas", "expected": 1234},
+    {"_label": "une virgule décimale", "reading": "nombre", "text": "3,5 km", "expected": 3.5},
+    {"_label": "un texte sans nombre", "reading": "nombre", "text": "bientôt", "expected": null},
+    {"_label": "une fraction a/b", "reading": "fraction", "text": "3/7", "expected": 0.42857142857142855},
+    {"_label": "une fraction en mots", "reading": "fraction", "text": "4 sur 5", "expected": 0.8},
+    {"_label": "une fraction sur zéro ne dit rien", "reading": "fraction", "text": "2 von 0", "expected": null},
+    {"_label": "une durée en heures et minutes", "reading": "duree", "text": "4 h 12", "expected": 252},
+    {"_label": "une durée en heures seules", "reading": "duree", "text": "1h", "expected": 60},
+    {"_label": "une durée minutes:secondes", "reading": "duree", "text": "12:30", "expected": 12.5},
+    {"_label": "une durée en minutes", "reading": "duree", "text": "25 min", "expected": 25},
+    {"_label": "une durée en secondes", "reading": "duree", "text": "40 s", "expected": 0.6666666666666666},
+    {"_label": "une heure du jour", "reading": "heure", "text": "17:04", "expected": 1024},
+    {"_label": "une heure sans minutes", "reading": "heure", "text": "8h", "expected": 480},
+    {"_label": "une heure hors du jour ne dit rien", "reading": "heure", "text": "25:00", "expected": null},
+    {"_label": "une heure sur douze heures, l'après-midi (#23637)", "reading": "heure", "text": "7:53\u202fPM", "expected": 1193},
+    {"_label": "minuit et cinq sur douze heures", "reading": "heure", "text": "12:05 a.m.", "expected": 5},
+    {"_label": "une distance en kilomètres", "reading": "distance", "text": "3,2 km", "expected": 3.2},
+    {"_label": "une distance en mètres", "reading": "distance", "text": "850 m", "expected": 0.85},
+    {"_label": "une distance en miles", "reading": "distance", "text": "2 mi", "expected": 3.218688},
+    {"_label": "une unité qui ne s'arrête pas à une frontière se lit en kilomètres", "reading": "distance", "text": "12 min", "expected": 12},
+    {"_label": "des milliers séparés d'une espace fine insécable", "reading": "distance", "text": "1 200 km", "expected": 1200}
+  ],
+  "fractions": [
+    {"_label": "au milieu des bornes", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "text": "50 %", "expected": 0.5},
+    {"_label": "retournée : un compte à rebours", "gauge": {"slot": "ligne1", "reading": "nombre", "min": 0, "max": 30, "floor": 0.03, "ceil": 0.999, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}], "invert": true}, "text": "J-12", "expected": 0.6},
+    {"_label": "logarithmique : 100 km entre 100 m et 10 000 km", "gauge": {"slot": "ligne1", "reading": "distance", "min": 0.1, "max": 10000, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}], "log": true}, "text": "100 km", "expected": 0.6},
+    {"_label": "logarithmique : une distance nulle vaut le bas", "gauge": {"slot": "ligne1", "reading": "distance", "min": 0.1, "max": 10000, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}], "log": true}, "text": "0 km", "expected": 0},
+    {"_label": "sous la borne basse, la fraction garde son plancher", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0.03, "ceil": 0.999, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "text": "0 %", "expected": 0.03},
+    {"_label": "au-delà de la borne haute, son plafond", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0.03, "ceil": 0.999, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "text": "150 %", "expected": 0.999},
+    {"_label": "un texte sans valeur ne peint rien", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "text": "bientôt", "expected": null}
+  ],
+  "shapes": [
+    {"_label": "un anneau au quart, et son bouton à la fin de l'arc", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "arc", "cx": 120, "cy": 120, "r": 60, "start": -90, "sweep": 360, "width": 16, "cap": "round", "paint": {"color": "#0d9488"}, "opacity": 1}, {"kind": "bouton", "on": 0, "r": 6, "fill": "#ffffff", "stroke": "#0d9488", "strokeWidth": 2}]}, "fraction": 0.25, "expected": [{"kind": "arc", "cx": 120, "cy": 120, "r": 60, "from": -90, "to": 0, "width": 16, "cap": "round", "paint": {"color": "#0d9488"}, "opacity": 1}, {"kind": "bouton", "cx": 180, "cy": 120, "r": 6, "fill": "#ffffff", "stroke": "#0d9488", "strokeWidth": 2}]},
+    {"_label": "une aiguille à mi-course pointe vers le haut", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "aiguille", "cx": 120, "cy": 120, "from": 0, "to": 50, "start": 135, "sweep": 270, "width": 4, "cap": "round", "paint": {"color": "#1c1941"}, "opacity": 0.9}]}, "fraction": 0.5, "expected": [{"kind": "aiguille", "x1": 120, "y1": 120, "x2": 120, "y2": 70, "width": 4, "cap": "round", "paint": {"color": "#1c1941"}, "opacity": 0.9}]},
+    {"_label": "une barre presque vide garde sa longueur minimale et rougit", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "fraction": 0.05, "expected": [{"kind": "barre", "x": 40, "y": 100, "width": 16, "height": 20, "radius": 10, "paint": {"color": "#ef4444"}, "opacity": 1}]},
+    {"_label": "une barre à 20 % tout juste est encore rouge", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "fraction": 0.2, "expected": [{"kind": "barre", "x": 40, "y": 100, "width": 32, "height": 20, "radius": 10, "paint": {"color": "#ef4444"}, "opacity": 1}]},
+    {"_label": "une barre à 30 % est ambre", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "fraction": 0.3, "expected": [{"kind": "barre", "x": 40, "y": 100, "width": 48, "height": 20, "radius": 10, "paint": {"color": "#f59e0b"}, "opacity": 1}]},
+    {"_label": "une barre au-delà de la dernière bande prend sa peinture", "gauge": {"slot": "ligne1", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1, "pieces": [{"kind": "barre", "x": 40, "y": 100, "width": 160, "height": 20, "radius": 10, "floor": 16, "paint": {"color": "#22c55e"}, "bands": [{"upTo": 0.2, "paint": {"color": "#ef4444"}}, {"upTo": 0.5, "paint": {"color": "#f59e0b"}}], "opacity": 1}]}, "fraction": 0.75, "expected": [{"kind": "barre", "x": 40, "y": 100, "width": 120, "height": 20, "radius": 10, "paint": {"color": "#22c55e"}, "opacity": 1}]}
+  ]
+}

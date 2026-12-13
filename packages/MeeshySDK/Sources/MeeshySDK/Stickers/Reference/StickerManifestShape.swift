@@ -97,7 +97,8 @@ struct StickerManifestShape {
         let zones = fields["zones"] == nil ? []
             : array(fields["zones"], at: path + ["zones"], maximum: Limits.maxZones) { $0.zone($1, at: $2) }
         guard let key, let titles, let alt, let meaning, let variants, let zones else { return nil }
-        return StickerPackRevisionItem(key: key, titles: titles, alt: alt, meaning: meaning, variants: variants, zones: zones)
+        return StickerPackRevisionItem(key: key, titles: titles, alt: alt, meaning: meaning, variants: variants, zones: zones,
+                                       gauges: StickerGauge.read(fields["gauges"], slots: zones.map(\.slot)))
     }
 
     /// L'humeur et le moment ne se refusent pas : hors de `StickerMood`, ou illisible, ils s'effacent de la copie.

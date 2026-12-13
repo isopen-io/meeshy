@@ -19,7 +19,11 @@
  * (`packages/MeeshySDK/Sources/MeeshySDK/Stickers/StickerCatalogueInstant.swift`).
  */
 import { STICKER_CATALOGUE_ROOT } from './sticker-catalogue.js';
+import { catalogueInstantClockTime } from './sticker-clock-time.js';
+import type { StickerGauge } from './sticker-gauge.js';
 import { STICKER_VIVANT_MAX_LENGTH } from './sticker-vivant.js';
+
+export { catalogueInstantClockTime };
 
 export const STICKER_CATALOGUE_INSTANTS_PATH = `${STICKER_CATALOGUE_ROOT}/instants-lignes.json`;
 export const STICKER_CATALOGUE_INSTANTS_VERSION = 1;
@@ -147,6 +151,12 @@ export type CatalogueInstant = {
   readonly clock?: CatalogueInstantClock;
   /** L'afficheur, si le dessin montre l'heure par des segments. Un ancien client l'ignore, comme le cadran. */
   readonly display?: CatalogueInstantDisplay;
+  /**
+   * La jauge, si une pièce graduée du dessin montre la valeur d'un emplacement
+   * (#23532), dans le repère du dessin. Le film sans donnée retire la pièce ;
+   * un client qui ignore la jauge joue le film sans elle.
+   */
+  readonly gauge?: StickerGauge;
 };
 
 /**
@@ -197,24 +207,6 @@ export function catalogueInstantSlots(instant: CatalogueInstant): readonly { rea
   }, []);
   const drawn = [instant.clock, instant.display].flatMap((shown) => (shown === undefined ? [] : [shown]));
   return drawn.reduce((slots, shown) => (slots.some((s) => s.slot === shown.slot) ? slots : [...slots, { slot: shown.slot, datum: 'heure', text: shown.text }]), written);
-}
-
-/**
- * L'heure qu'une valeur saisie écrit, en heures et minutes : « 19:53 »,
- * « 7h15 », « 19 h 53 », « 20 h », et sur 12 heures « 7:53 PM », « 7:53 p.m. »
- * (ce que pré-remplit une locale américaine, #23637). `null` pour ce qui
- * n'est pas une heure.
- */
-export function catalogueInstantClockTime(value: string): { readonly hours: number; readonly minutes: number } | null {
-  const found = /^\s*(\d{1,2})\s*(?:[:h.]\s*(\d{2})?)\s*(?:([ap])\.?\s*m\.?)?\s*$/iu.exec(value);
-  if (found === null) return null;
-  const written = Number(found[1]);
-  const minutes = found[2] === undefined ? 0 : Number(found[2]);
-  const meridiem = found[3]?.toLowerCase();
-  if (minutes >= 60) return null;
-  if (meridiem === undefined) return written < 24 ? { hours: written, minutes } : null;
-  if (written < 1 || written > 12) return null;
-  return { hours: (written % 12) + (meridiem === 'p' ? 12 : 0), minutes };
 }
 
 /** L'angle d'une aiguille à cette heure, en degrés dans le sens des aiguilles depuis midi. */

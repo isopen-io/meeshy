@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { StickerGauge } from '@meeshy/shared/types/sticker-gauge';
 import type { StickerTextZone } from '@meeshy/shared/types/sticker-pack';
 
-import { renderInstantSvg, zoneText } from './render';
+import { gaugeSvg, renderInstantSvg, zoneText } from './render';
 
 const zone = (overrides: Partial<StickerTextZone> = {}): StickerTextZone => ({
   slot: 'ligne1',
@@ -60,5 +61,54 @@ describe('une zone écrit dans la police que son pack déclare (#23530)', () => 
 
   test('un Instant sans police connue ne déclare aucune police', () => {
     expect(renderInstantSvg({ title: 'Lieu', zones: [zone(), zone({ slot: 'ligne2', font: 'comic-sans' })] }, { imageHref: '/a.webp', slots: {}, uid: 'u' })).not.toContain('<style');
+  });
+});
+
+describe('la jauge d’un Instant se pose à la valeur écrite (#23532)', () => {
+  const ring: StickerGauge = {
+    slot: 'ligne1',
+    reading: 'pourcentage',
+    min: 0,
+    max: 100,
+    floor: 0,
+    ceil: 1,
+    m: [2, 0, 0, 2, 0, 0],
+    pieces: [{ kind: 'arc', cx: 120, cy: 120, r: 60, start: -90, sweep: 360, width: 16, cap: 'round', paint: { gradient: { from: '#db2777', to: '#f59e0b', x1: 0, y1: 0, x2: 1, y2: 1 } }, opacity: 1 }],
+  };
+  const bar: StickerGauge = {
+    slot: 'ligne1',
+    reading: 'pourcentage',
+    min: 0,
+    max: 100,
+    floor: 0,
+    ceil: 1,
+    pieces: [{ kind: 'barre', x: 40, y: 100, width: 160, height: 20, radius: 10, floor: 16, paint: { color: '#0d9488' }, opacity: 0.8 }],
+  };
+  const widthAt = (text: string): number => Number(gaugeSvg(bar, text, 'pk-a-g0').match(/width="([\d.]+)"/)?.[1]);
+
+  test('une barre s’allonge avec la valeur : au bord bas sa longueur minimale, au milieu la moitié, au bord haut toute sa longueur', () => {
+    expect(widthAt('0 %')).toBe(16);
+    expect(widthAt('50 %')).toBe(80);
+    expect(widthAt('100 %')).toBe(160);
+    expect(gaugeSvg(bar, '50 %', 'pk-a-g0')).toContain('opacity="0.8"');
+  });
+
+  test('un anneau se pose dans la matrice du dessin, son dégradé déclaré une fois, à sa clé', () => {
+    const svg = gaugeSvg(ring, '25 %', 'pk-a-g0');
+    expect(svg.startsWith('<g transform="matrix(2 0 0 2 0 0)">')).toBe(true);
+    expect(svg).toContain('<linearGradient id="pk-a-g0-0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#db2777"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>');
+    expect(svg).toContain('stroke="url(#pk-a-g0-0)"');
+    expect(svg).toContain('stroke-linecap="round"');
+  });
+
+  test('un texte sans valeur ne pose aucune jauge', () => {
+    expect(gaugeSvg(bar, 'bientôt', 'pk-a-g0')).toBe('');
+  });
+
+  test('l’Instant pose ses jauges sous ses textes, à la valeur de leur zone', () => {
+    const svg = renderInstantSvg({ title: 'Batterie', zones: [zone({ defaultText: '80 %' })], gauges: [bar] }, { imageHref: '/a.webp', slots: { ligne1: '50 %' }, uid: 'a' });
+    expect(svg.indexOf('<rect x="40"')).toBeGreaterThan(svg.indexOf('<image'));
+    expect(svg.indexOf('<rect x="40"')).toBeLessThan(svg.indexOf('data-zone='));
+    expect(svg).toContain('width="80"');
   });
 });

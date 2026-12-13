@@ -33,6 +33,7 @@ import {
   type StickerTextZone,
 } from '../types/sticker-pack.js';
 import { STICKER_CATALOGUE_PACKS } from '../types/sticker-catalogue.js';
+import { stickerGaugeSchema, type StickerGauge, type StickerGaugeMatrix } from '../types/sticker-gauge.js';
 import { STICKER_CATALOGUE_INSTANTS_VERSION, type CatalogueInstantIndex, type CatalogueInstantLine } from '../types/sticker-catalogue-instants.js';
 
 const num = z.number();
@@ -55,7 +56,7 @@ const lineSchema = z.object({
   form: z.optional(z.object({ template: z.string(), value: z.string() })),
   flow: z.optional(z.object({ index: num, widths: z.array(num) })),
 });
-const itemSchema = z.object({ src: z.string(), freeze: z.array(z.string()), lines: z.array(lineSchema), clock: z.optional(z.unknown()), display: z.optional(z.unknown()) });
+const itemSchema = z.object({ src: z.string(), freeze: z.array(z.string()), lines: z.array(lineSchema), clock: z.optional(z.unknown()), display: z.optional(z.unknown()), gauge: z.optional(z.unknown()) });
 const indexSchema = z.object({
   v: z.literal(STICKER_CATALOGUE_INSTANTS_VERSION),
   box: z.number().check(z.positive()),
@@ -63,11 +64,12 @@ const indexSchema = z.object({
   items: z.record(z.string(), itemSchema),
 });
 
-/** Ce que les zones lisent d'un dessin du relevé : ses lignes, et s'il montre l'heure autrement qu'en texte. */
+/** Ce que les zones lisent d'un dessin du relevé : ses lignes, s'il montre l'heure autrement qu'en texte, et sa jauge. */
 export type CatalogueInstantReading = {
   readonly lines: readonly CatalogueInstantLine[];
   readonly clock?: unknown;
   readonly display?: unknown;
+  readonly gauge?: unknown;
 };
 
 export type CatalogueInstantIndexReading = Pick<CatalogueInstantIndex, 'v' | 'box' | 'fonts'> & {
@@ -292,5 +294,37 @@ export function zonedCatalogueInstants(o: {
         const zones = catalogueInstantZones(instant, o.index);
         return zones === null ? [] : [[id, zones] as const];
       }),
+  );
+}
+
+const scaled = (m: StickerGaugeMatrix | undefined, k: number): StickerGaugeMatrix =>
+  m === undefined ? [k, 0, 0, k, 0, 0] : [m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * k, m[5] * k];
+
+/**
+ * La jauge d'un dessin du relevé (#23532), sur la toile de 512 : sous la clé de sa zone (`ligne.1` →
+ * `ligne1`), ses pièces dans le repère du relevé et sa matrice agrandie de la boîte du relevé à la toile.
+ * Une jauge illisible, ou qui lit un emplacement sans zone (`slots`), ne passe pas.
+ */
+export function catalogueInstantGauges(instant: CatalogueInstantReading, index: CatalogueInstantIndexReading, slots: readonly string[]): readonly StickerGauge[] {
+  if (instant.gauge === null || typeof instant.gauge !== 'object' || !('slot' in instant.gauge) || typeof instant.gauge.slot !== 'string') return [];
+  const parsed = stickerGaugeSchema.safeParse({ ...instant.gauge, slot: catalogueZoneSlot(instant.gauge.slot) });
+  if (!parsed.success || !slots.includes(parsed.data.slot)) return [];
+  return [{ ...parsed.data, m: scaled(parsed.data.m, L.canvas / index.box) }];
+}
+
+/**
+ * Les jauges des Instants du catalogue qui écrivent par zones, par identifiant de sticker. Le film sans donnée
+ * d'un dessin à jauge n'a plus sa pièce graduée (`apps/web/scripts/catalogue-instants/blank.ts`) : une jauge
+ * du relevé qui ne passe pas sur la toile arrête donc tout, plutôt qu'un dessin publié sans sa jauge.
+ */
+export function zonedCatalogueGauges(index: CatalogueInstantIndexReading, zoned: ReadonlyMap<string, readonly StickerTextZone[]>): ReadonlyMap<string, readonly StickerGauge[]> {
+  return new Map(
+    [...zoned].flatMap(([id, zones]) => {
+      const instant = index.items[id];
+      if (instant?.gauge === undefined) return [];
+      const gauges = catalogueInstantGauges(instant, index, zones.map((zone) => zone.slot));
+      if (gauges.length === 0) throw new Error(`${id} : sa jauge ne passe pas sur la toile de 512, et son film sans donnée n'a plus sa pièce graduée`);
+      return [[id, gauges] as const];
+    }),
   );
 }

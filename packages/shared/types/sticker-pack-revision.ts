@@ -59,6 +59,7 @@ import {
   type StickerTextZone,
 } from './sticker-pack.js';
 import { STICKER_REF_LIMITS, STICKER_VARIANT_ANY_LANGUAGE, isFilledStickerText } from './sticker-ref.js';
+import { readStickerGauges, type StickerGauge } from './sticker-gauge.js';
 
 export const STICKER_ASSET_FORMATS = ['lottie', 'webp'] as const;
 export type StickerAssetFormat = (typeof STICKER_ASSET_FORMATS)[number];
@@ -175,6 +176,11 @@ export type StickerPackItem = {
   readonly meaning: StickerPackItemMeaning;
   readonly variants: readonly StickerPackVariant[];
   readonly zones: readonly StickerTextZone[];
+  /**
+   * Les jauges qui montrent la valeur d'une zone (#23532), peintes par le client par-dessus l'actif. Absent
+   * sans jauge ; une jauge que ce lecteur ne comprend pas, ou qui lit un emplacement sans zone, se retire.
+   */
+  readonly gauges?: readonly StickerGauge[];
 };
 
 export type StickerPackRevision = {
@@ -304,6 +310,7 @@ const itemSchema = z.object({
   }),
   variants: z.array(variantSchema).check(z.minLength(1), z.maxLength(L.maxVariants)),
   zones: z.optional(z.array(zoneSchema).check(z.maxLength(L.maxZones))),
+  gauges: z.optional(z.unknown()),
 });
 
 const combinationKey = pattern(STICKER_ITEM_KEY_PATTERN, L.maxCombinationKeyLength);
@@ -470,14 +477,19 @@ const meaningOf = ({ mood, category, keywords, moment }: ParsedItem['meaning']):
   ...(isStickerMomentFace(moment) ? { moment: { ...moment } } : {}),
 });
 
-const itemOf = (item: ParsedItem): StickerPackItem => ({
-  key: item.key,
-  titles: item.titles,
-  alt: item.alt,
-  meaning: meaningOf(item.meaning),
-  variants: item.variants,
-  zones: item.zones ?? [],
-});
+const itemOf = (item: ParsedItem): StickerPackItem => {
+  const zones = item.zones ?? [];
+  const gauges = readStickerGauges(item.gauges, zones.map((zone) => zone.slot));
+  return {
+    key: item.key,
+    titles: item.titles,
+    alt: item.alt,
+    meaning: meaningOf(item.meaning),
+    variants: item.variants,
+    zones,
+    ...(gauges.length === 0 ? {} : { gauges }),
+  };
+};
 
 const revisionOf = (parsed: ParsedRevision): StickerPackRevision => ({
   pack: parsed.pack,

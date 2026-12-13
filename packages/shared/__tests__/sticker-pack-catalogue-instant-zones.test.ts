@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, STICKER_SLOT_PATTERN, fitStickerText, longestStickerText, stickerTextWidth, type StickerTextZone } from '../types/sticker-pack';
 import type { CatalogueInstant, CatalogueInstantIndex, CatalogueInstantLine } from '../types/sticker-catalogue-instants';
-import { catalogueInstantZones, catalogueZoneSlot, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
+import { catalogueInstantGauges, catalogueInstantZones, zonedCatalogueGauges, catalogueZoneSlot, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
+import type { StickerGauge } from '../types/sticker-gauge';
 
 const SCALE = STICKER_PACK_LIMITS.canvas / 240;
 
@@ -204,5 +205,44 @@ describe('les Instants du catalogue qui écrivent par zones', () => {
     expect(parseCatalogueInstantIndex(index(items)).items['instants.meteo-widget']?.lines[0]?.slot).toBe('ligne.1');
     expect(() => parseCatalogueInstantIndex({ v: 2, box: 240, fonts: {}, items: {} })).toThrow(/instants-lignes/);
     expect(() => parseCatalogueInstantIndex({ v: 1, box: 240, fonts: {}, items: { 'a.b': { lines: [{ slot: 'ligne.1' }] } } })).toThrow(/instants-lignes/);
+  });
+});
+
+describe('la jauge du relevé passe sur la toile de 512 (#23532)', () => {
+  const gauge: StickerGauge = {
+    slot: 'ligne.1',
+    reading: 'pourcentage',
+    min: 0,
+    max: 100,
+    floor: 0,
+    ceil: 1,
+    pieces: [{ kind: 'barre', x: 34, y: 120, width: 172, height: 16, radius: 8, floor: 16, paint: { color: '#0d9488' }, opacity: 1 }],
+  };
+
+  it('sous la clé de sa zone, sa matrice agrandie de 240 à 512, ses pièces inchangées', () => {
+    const [moved] = catalogueInstantGauges(instant([line()], { gauge }), index({}), ['ligne1']);
+    expect(moved?.slot).toBe('ligne1');
+    expect(moved?.m).toEqual([SCALE, 0, 0, SCALE, 0, 0]);
+    expect(moved?.pieces).toEqual(gauge.pieces);
+  });
+
+  it('une matrice de dessin se compose avec l’agrandissement', () => {
+    const [moved] = catalogueInstantGauges(instant([line()], { gauge: { ...gauge, m: [0, 1, -1, 0, 10, 20] } }), index({}), ['ligne1']);
+    expect(moved?.m).toEqual([0, SCALE, -SCALE, 0, 10 * SCALE, 20 * SCALE]);
+  });
+
+  it('une jauge sans zone pour la lire, ou illisible, ne passe pas', () => {
+    expect(catalogueInstantGauges(instant([line()], { gauge }), index({}), ['ligne2'])).toEqual([]);
+    expect(catalogueInstantGauges(instant([line()], { gauge: { ...gauge, min: 5, max: 1 } }), index({}), ['ligne1'])).toEqual([]);
+    expect(catalogueInstantGauges(instant([line()]), index({}), ['ligne1'])).toEqual([]);
+  });
+
+  it('les jauges des dessins à zones, et un dessin dont la jauge se perdrait arrête tout', () => {
+    const shelf = index({ 'instants.batterie-barre': instant([line()], { gauge }), 'instants.sans-jauge': instant([line()]) });
+    const zones = (id: string) => [id, catalogueInstantZones(shelf.items[id] as CatalogueInstant, shelf) ?? []] as const;
+    const gauges = zonedCatalogueGauges(shelf, new Map([zones('instants.batterie-barre'), zones('instants.sans-jauge')]));
+    expect([...gauges.keys()]).toEqual(['instants.batterie-barre']);
+    const lost = index({ 'instants.batterie-barre': instant([line()], { gauge: { ...gauge, slot: 'ligne.2' } }) });
+    expect(() => zonedCatalogueGauges(lost, new Map([['instants.batterie-barre', catalogueInstantZones(lost.items['instants.batterie-barre'] as CatalogueInstant, lost) ?? []]]))).toThrow(/batterie-barre/);
   });
 });

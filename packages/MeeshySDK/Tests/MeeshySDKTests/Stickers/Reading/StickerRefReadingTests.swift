@@ -29,6 +29,11 @@ struct StickerRefReadingTests {
             "defaultText": "Toi", "maxLength": 12, "maxLines": 1, "minFontSize": 20, "maxFontSize": 64,
             "color": "#1c1941", "weight": "black", "align": "center",
         ]
+        let gauge: [String: Any] = [
+            "slot": "prenom", "reading": "pourcentage", "min": 0, "max": 100, "floor": 0, "ceil": 1,
+            "pieces": [["kind": "barre", "x": 64, "y": 460, "width": 384, "height": 16, "radius": 8, "floor": 12,
+                        "paint": ["color": "#0d9488"], "opacity": 1]],
+        ]
         let manifest: [String: Any] = [
             "pack": slug, "rev": rev,
             "publisher": ["slug": "meeshy", "name": "Meeshy", "verified": true, "official": true],
@@ -39,7 +44,7 @@ struct StickerRefReadingTests {
                  "variants": [french.variant, english.variant, anyLanguage.variant].map(variantJSON)],
                 ["key": "carte", "titles": ["fr": "Carte"], "alt": "💌",
                  "meaning": ["keywords": ["fr": ["carte"]]],
-                 "variants": [variantJSON(arabicCard.variant)], "zones": [zone]],
+                 "variants": [variantJSON(arabicCard.variant)], "zones": [zone], "gauges": [gauge]],
                 ["key": "merci", "titles": ["fr": "Merci"], "alt": "🙏",
                  "meaning": ["keywords": ["fr": ["merci"]]],
                  "variants": [variantJSON(thanks.variant)]],
@@ -88,6 +93,25 @@ struct StickerRefReadingTests {
     func defaultTextOfAnUnfilledZone() throws {
         let resolved = try #require(StickerRefResolution.packItem(try Self.pack("carte", alt: "💌"), in: try Self.revision(), prism: ["fr"]))
         #expect(resolved.texts.map(\.text) == ["Toi"])
+    }
+
+    @Test("la jauge se pose à la valeur que sa zone écrit (#23532)")
+    func gaugeFollowsTheWrittenValue() throws {
+        let resolved = try #require(StickerRefResolution.packItem(try Self.pack("carte", alt: "💌", slots: ["prenom": "75 %"]),
+                                                                 in: try Self.revision(), prism: ["fr"]))
+        let pose = try #require(resolved.gauges.first)
+        guard case let .bar(x, _, width, _, _, _, _)? = pose.shapes.first else {
+            Issue.record("la barre n'est pas posée : \(pose.shapes)")
+            return
+        }
+        #expect(x == 64)
+        #expect(width == 288)
+    }
+
+    @Test("un texte qui ne dit aucune valeur ne pose aucune jauge")
+    func gaugeWithoutValueIsNotPosed() throws {
+        let resolved = try #require(StickerRefResolution.packItem(try Self.pack("carte", alt: "💌"), in: try Self.revision(), prism: ["fr"]))
+        #expect(resolved.gauges.isEmpty)
     }
 
     @Test("une référence qui ne se lit pas contre son manifeste ne se résout pas : autre version, clé absente, zone inconnue")

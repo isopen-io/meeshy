@@ -34,7 +34,8 @@ struct StickerArtworkView: View {
     }
 }
 
-/// Un item de pack : son actif, et les textes de ses zones par-dessus, dans le carré de référence (512).
+/// Un item de pack : son actif, ses jauges (#23532) puis les textes de ses zones par-dessus, dans le carré de
+/// référence (512).
 struct StickerPackArtworkView: View {
     let pack: StickerPackArtwork
 
@@ -44,6 +45,7 @@ struct StickerPackArtworkView: View {
             case .lottie: StickerLottieArtwork(data: pack.data, sha256: pack.sha256)
             case .webp: StickerImageArtwork(data: pack.data)
             }
+            if !pack.gauges.isEmpty { StickerGaugeOverlay(gauges: pack.gauges) }
             if !pack.texts.isEmpty { StickerZoneTextOverlay(texts: pack.texts) }
         }
     }

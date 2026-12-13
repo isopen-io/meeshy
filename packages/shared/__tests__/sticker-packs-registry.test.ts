@@ -27,7 +27,7 @@ import { fitStickerText } from '../types/sticker-pack';
 import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
 import { PUBLICATION_STICKER_FILM_BOUNDS, judgeStickerFilm } from '../utils/sticker-film-format';
 import { judgeStickerWebp } from '../utils/sticker-webp-format';
-import { catalogueInstantZones, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
+import { catalogueInstantGauges, catalogueInstantZones, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
 import { restPoseOf } from '../scripts/compose-sticker-pack-covers';
 import {
   COVERS_FILE,
@@ -110,13 +110,16 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * Les packs qui ont quitté leur version 1, et pourquoi : « Fait main » récrit, dans une police servie, les lignes
  * de donnée de 30 dessins que le relevé ne relisait pas (#23596) ; puis les Instants du catalogue écrivent par
  * des zones tirées de ce relevé, sur leur film sans donnée (#23796) : les treize packs d'Instants, « Fait main »,
- * « Animés » et « v1 » ; puis ces zones déclarent la police de leur dessin (#23530), dans les mêmes packs.
+ * « Animés » et « v1 » ; puis ces zones déclarent la police de leur dessin (#23530), dans les mêmes packs ; puis
+ * les pièces graduées quittent les films et deviennent des jauges que le client pose (#23532), dans onze packs
+ * d'Instants (« Voyage » et « Fêtes » n'en ont pas).
  */
+const GAUGED_THEMES = ['heure', 'jours', 'meteo', 'route', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'jeux'];
 const BUMPED: Readonly<Record<string, number>> = {
   'meeshy-fait-main': 4,
   'meeshy-animes': 3,
   'meeshy-v1': 3,
-  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 3])),
+  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, GAUGED_THEMES.includes(theme) ? 4 : 3])),
 };
 
 /**
@@ -138,7 +141,7 @@ describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en ve
     expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
   });
 
-  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé ; #23530 : celles d’avant leur police)', () => {
+  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé ; #23530 : celles d’avant leur police ; #23532 : celles d’avant leurs jauges)', () => {
     expect(retained.rejected).toBe(0);
     const left = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
     const departed = Object.entries(DEPARTED).flatMap(([slug, version]) => Array.from({ length: version }, (_, index) => `${slug}@${index + 1}`));
@@ -391,6 +394,19 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     expect(instant).toBeDefined();
     expect(item?.zones).toEqual(catalogueInstantZones(instant as NonNullable<typeof instant>, catalogueIndex));
     expect(item?.zones.map((zone) => zone.slot)).toEqual(['ligne1', 'ligne2']);
+  });
+
+  it('un Instant du catalogue à zones porte la jauge que son relevé décrit, sur la toile de 512, et aucun autre item n’en porte (#23532)', () => {
+    const gauged = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => (item.gauges ?? []).length > 0).map((item) => ({ slug, item })));
+    expect(gauged.length).toBeGreaterThanOrEqual(40);
+    for (const { slug, item } of gauged) {
+      const sticker = sources.core.find((candidate) => candidate.f === slug && candidate.id.endsWith(`.${item.key}`));
+      const instant = sticker === undefined ? undefined : catalogueIndex.items[sticker.id];
+      expect(instant?.gauge, `${slug}/${item.key}`).toBeDefined();
+      expect(item.gauges).toEqual(catalogueInstantGauges(instant as NonNullable<typeof instant>, catalogueIndex, item.zones.map((zone) => zone.slot)));
+    }
+    const fromRelevé = [...sources.catalogueInstants.keys()].filter((id) => catalogueIndex.items[id]?.gauge !== undefined);
+    expect(gauged.length).toBe(fromRelevé.length);
   });
 
   it('une ligne déplacée dans le relevé déplace la zone du pack à la régénération suivante : une seule description', () => {
