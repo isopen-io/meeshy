@@ -18,6 +18,10 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     /// La page suivante a échoué : rien ne repart seul (aucune boucle hors
     /// ligne), « Réessayer » la redemande.
     @Published private(set) var conversationsPageFailed = false
+    /// La première page a échoué sur une fiche lue (#21900) : l'onglet dit
+    /// l'échec et « Réessayer » ; une liste déjà lue reste, sans rien dire.
+    @Published private(set) var conversationsFirstPageFailed = false
+    @Published private(set) var isLoadingConversations = false
     @Published var isMember = false
     @Published var isCreator = false
     @Published var isAdmin = false
@@ -184,10 +188,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
             loadFailure = nil
 
             if isMember {
-                let firstPage = try await service.getConversations(
-                    communityId: communityId, offset: 0, limit: Self.conversationsPageSize
-                )
-                adoptFirstConversationsPage(firstPage)
+                await loadFirstConversationsPage()
             } else {
                 hasMoreConversations = false
             }
@@ -198,12 +199,35 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         }
     }
 
+    /// La première page des conversations (#21900) : son échec ne fait pas
+    /// tomber la fiche déjà lue. Une liste déjà lue reste affichée (rien ne
+    /// s'efface hors ligne) ; une liste vide dit l'échec.
+    private func loadFirstConversationsPage() async {
+        do {
+            let firstPage = try await service.getConversations(
+                communityId: communityId, offset: 0, limit: Self.conversationsPageSize
+            )
+            adoptFirstConversationsPage(firstPage)
+        } catch {
+            conversationsFirstPageFailed = conversations.isEmpty
+        }
+    }
+
+    /// « Réessayer » de l'onglet après une première page échouée.
+    func retryConversations() async {
+        guard isMember, conversationsFirstPageFailed, !isLoadingConversations else { return }
+        isLoadingConversations = true
+        defer { isLoadingConversations = false }
+        await loadFirstConversationsPage()
+    }
+
     private func adoptFirstConversationsPage(_ page: OffsetPaginatedAPIResponse<[APIConversation]>) {
         conversationsGeneration += 1
         conversations = page.data
         conversationsOffset = page.data.count
         hasMoreConversations = !page.data.isEmpty && page.pagination?.hasMore == true
         conversationsPageFailed = false
+        conversationsFirstPageFailed = false
     }
 
     private func forgetConversations() {
@@ -212,6 +236,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         conversationsOffset = 0
         hasMoreConversations = false
         conversationsPageFailed = false
+        conversationsFirstPageFailed = false
     }
 
     /// La page suivante, demandée en arrivant au bout de la liste (#23601).
