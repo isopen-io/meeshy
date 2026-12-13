@@ -66,7 +66,7 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
  * inventorier, et l'y mettre ferait passer l'heuristique de 4 % à un tiers du
  * corpus, donc cesser de trier.
  */
-const INVENTORIE = /readdirSync|globSync|fast-glob|\bwalk\(|ls-files|execFileSync|execSync|spawnSync/;
+const INVENTORIE = /readdirSync|globSync|fast-glob|\bwalk\(|ls-files|execFileSync|execSync|spawnSync|Bun\.file|import\.meta\.glob|new Glob\(/;
 
 /**
  * LA PORTÉE, et c'est une limite DÉCLARÉE.
@@ -80,11 +80,61 @@ const INVENTORIE = /readdirSync|globSync|fast-glob|\bwalk\(|ls-files|execFileSyn
  * Et une zone n'est PAS close sur elle-même : `shared-file-size-budget` vit
  * dans les tests de la passerelle et mesure `packages/shared`. Balayer une zone
  * ne garantit donc pas les cliquets qui la mesurent depuis ailleurs.
+ *
+ * ─── TROIS ZONES, TROIS LANCEURS (#23778) ───────────────────────────────────
+ *
+ * La passerelle est en jest, `packages/shared` en vitest, `apps/web` en
+ * `bun test`. Le code de sortie reste le contrat ; seule la commande change.
+ *
+ * **La dérivation, elle, est la MÊME, et c'est mesuré plutôt que supposé** :
+ * `INVENTORIE` rend 18 / 502 pour `shared` et 44 / 1 591 pour `web`, soit 3,6 %
+ * et 2,8 % — l'heuristique trie dans les trois zones. Les signaux propres à bun
+ * et à vite (`Bun.file`, `import.meta.glob`, `new Glob(`) ont été ajoutés au
+ * discriminant : ils rendent UN cliquet de plus au web, et aucun ailleurs.
+ *
+ * ─── IL Y A DEUX FAMILLES DE CLIQUET TRANSVERSE, ET LE DÉPÔT A DÉJÀ
+ *     L'INSTRUMENT DE L'AUTRE ─────────────────────────────────────────────────
+ *
+ * Trois cliquets manifestement transverses ne sont PAS dérivés ici, et la raison
+ * n'est pas un trou : ils ne lisent pas leur zone, ils lisent AILLEURS.
+ *
+ * | cliquet | ce qu'il lit |
+ * |---|---|
+ * | `shared/__tests__/ci/redis-server-installed-where-the-gateway-suite-runs` | le workflow de CI |
+ * | `web/src/lib/game/ios-catalog-parity` | les catalogues d'iOS |
+ * | `web/scripts/brand-assets` | les actifs de marque |
+ *
+ * C'est exactement ce que `voie-parite.mjs` (#12558) relève, et il le fait
+ * mieux : sa seconde regex nomme les racines hors zone, zone par zone.
+ *
+ * > **Un cliquet transverse l'est de DEUX façons : parce qu'il inventorie sa
+ * > zone, ou parce qu'il lit hors d'elle.** Les deux instruments sont
+ * > complémentaires et aucun ne subsume l'autre ; les composer ici doublerait
+ * > la voie de parité, qui est déjà le PREMIER job de la CI. La commande le dit
+ * > en finissant, plutôt que de le faire à la place de l'autre.
  */
 export const ZONES = {
   gateway: {
     repertoire: 'services/gateway',
     fichiers: ['src/*.test.ts', 'src/**/*.test.ts'],
+    lanceur: (chemins) => ['npx', ['jest', '--silent', '-w', '2', '--runTestsByPath', ...chemins]],
+  },
+  shared: {
+    repertoire: 'packages/shared',
+    fichiers: ['__tests__/*.test.ts', '__tests__/**/*.test.ts', 'utils/**/*.test.ts', 'types/**/*.test.ts'],
+    lanceur: (chemins) => ['npx', ['vitest', 'run', ...chemins]],
+  },
+  web: {
+    repertoire: 'apps/web',
+    fichiers: [
+      'src/*.test.ts',
+      'src/*.test.tsx',
+      'src/**/*.test.ts',
+      'src/**/*.test.tsx',
+      'scripts/*.test.ts',
+      'scripts/**/*.test.ts',
+    ],
+    lanceur: (chemins) => ['bun', ['test', ...chemins]],
   },
 };
 
@@ -145,6 +195,8 @@ const suitesDe = (zone) =>
  * liste à la main repousse en silence, ce que ce lot existe pour empêcher.
  */
 const DECLARES = {
+  shared: [],
+  web: [],
   gateway: [
     {
       fichier: 'src/__tests__/security/route-manifest-ratchet.test.ts',
@@ -174,6 +226,26 @@ const derives = (zone) =>
  * helper : elles gardent le second cran honnête.
  */
 const INVENTAIRE = {
+  /** Mesuré le 2026-12-13 : des cliquets de parité et de contrat, qui inventorient tous. */
+  shared: [
+    '__tests__/ci/ios-gates-ci-parity.test.ts',
+    '__tests__/ci/socket-event-name-gate.test.ts',
+    '__tests__/esm-relative-imports.test.ts',
+  ],
+  /**
+   * Idem côté web — dont `gate-ci-parity`, qui lit les workflows ET inventorie.
+   *
+   * `admin-catalog-loading` est là pour une raison précise : c'est le SEUL
+   * cliquet du dépôt que les signaux propres à bun et vite attrapent et que la
+   * regex d'origine ratait. Sans lui dans l'inventaire, retirer ces signaux ne
+   * ferait tomber aucun témoin, et l'ajout serait une décoration.
+   */
+  web: [
+    'src/gate-ci-parity.test.ts',
+    'src/routes/admin-catalog-loading.test.ts',
+    'scripts/check-capacitor-config.test.ts',
+    'scripts/lib/press-ratchet.test.ts',
+  ],
   gateway: [
     'src/__tests__/gateway-file-size-budget.test.ts',
     'src/__tests__/tsc-never-loaded-tests-ratchet.test.ts',
@@ -268,6 +340,9 @@ const autoTest = () => {
  * est incomplet, donc que le verdict ne peut pas être complet — code 3, le même
  * que « aucun verdict » de `dev-verte.mjs`.
  */
+/** Les zones que `voie-parite.mjs` connaît — mesuré dans ses `SUITES`. */
+const PARITE_CONNAIT = new Set(['web', 'gateway']);
+
 const BINAIRES = ['heif-convert', 'avifenc', 'jpegtran', 'ffmpeg', 'redis-server'];
 
 const binairesAbsents = () =>
@@ -280,7 +355,8 @@ const jouer = (zone) => {
     return 2;
   }
   console.log(`${zone} : ${gates.length} cliquets transverses, sur ${suitesDe(zone).length} suites.`);
-  const r = spawnSync('npx', ['jest', '--silent', '-w', '2', '--runTestsByPath', ...gates], {
+  const [commandeDeZone, argumentsDeZone] = ZONES[zone].lanceur(gates);
+  const r = spawnSync(commandeDeZone, argumentsDeZone, {
     cwd: join(RACINE, ZONES[zone].repertoire),
     encoding: 'utf8',
     stdio: 'inherit',
@@ -289,6 +365,20 @@ const jouer = (zone) => {
     console.error(`${zone} : jest n'a pas pu être lancé — ${r.error.message}`);
     return 2;
   }
+
+  // L'AUTRE famille, nommée plutôt que doublée : un cliquet transverse l'est
+  // aussi quand il lit HORS de sa zone, et c'est `voie-parite.mjs` qui le relève.
+  //
+  // **Elle ne connaît que `web` et `gateway`** (mesuré dans ses `SUITES`), et le
+  // dire est plus utile que de renvoyer vers une zone qu'elle ignore : pour
+  // `shared`, cette seconde famille n'a AUCUN instrument, ce qui est en soi le
+  // renseignement — trois cliquets manifestement transverses y échappent aux
+  // deux outils, dont `redis-server-installed-where-the-gateway-suite-runs`.
+  console.log(
+    PARITE_CONNAIT.has(zone)
+      ? `\n(l'autre famille — les cliquets qui lisent HORS de leur zone — se joue par : node scripts/ci/voie-parite.mjs --liste ${zone})`
+      : `\n(l'autre famille — les cliquets qui lisent HORS de leur zone — n'a PAS d'instrument pour « ${zone} » : voie-parite.mjs ne connaît que web et gateway.)`
+  );
 
   const absents = binairesAbsents();
   if (absents.length === 0) return r.status === 0 ? 0 : 1;
