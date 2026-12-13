@@ -87,8 +87,9 @@ enum ComposerRecentContact {
 
     @MainActor
     static func join(_ row: ComposerContactRow, with join: (CNContact) -> Void,
-                     usage: ComposerRecentsUsage? = .current) async -> Outcome {
-        guard let contact = await ComposerContactRows.card(id: row.id) else {
+                     usage: ComposerRecentsUsage? = .current,
+                     card: (String) async -> CNContact? = { await ComposerContactRows.card(id: $0) }) async -> Outcome {
+        guard let contact = await card(row.id) else {
             usage?.forget(contactIds: [row.id])
             return .gone
         }

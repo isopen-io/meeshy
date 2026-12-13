@@ -78,7 +78,7 @@ struct CallInAppBannerView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(callerName)
         .accessibilityAction(named: CallInAppBannerCopy.stow) { stow() }
-        .accessibilityAction(.escape) { stow() }
+        .dismissOnEscape { stow() }
         .onAppear {
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
@@ -200,7 +200,7 @@ struct CallInAppBannerView: View {
                 .meeshyGlass(in: Circle(), tint: MeeshyColors.success, isInteractive: true)
                 .frame(minWidth: CallInAppBannerMetrics.tapTarget, minHeight: CallInAppBannerMetrics.tapTarget)
         }
-        .pressable()
+        .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
         .accessibilityLabel(CallInAppBannerCopy.label(for: .answer, isOn: true))
     }
 
