@@ -3514,3 +3514,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   cause) ; rouges avant. Doubles de test recalés (`isActive: true` sur la conversation).
 - Prochain lot : #23654 (passerelle d'abord), #23620 si une mesure de staging devient possible ; le jalon 2 dès que
   #19682 / #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 01 h 13 UTC : la levée de bannissement refusée parle, menée jusqu'à la fusion (#23621)
+
+- Reprise : PR #23659 (#23621) ouverte, CI 49044749214 rouge sur le seul « Tests · shared », hérité de `dev`
+  (filtre de `sdk-tests.yml` qui ne couvrait pas les vecteurs de révision de sticker). `dev` l'a corrigé
+  (095682d01, puis 7cbecd2cc) : `dev` f43cf9d74 fusionnée dans la branche (b12f6996d), aucun fichier passerelle ni
+  shared apporté par la fusion.
+- CI 49050053082 sur b12f6996d : VERTE, verdict compris (gateway 3 tranches, shared, web, gardes navigateur,
+  cadres de gloire). `dev` fe8f56b1c fusionnée de nouveau avant la fusion (appels Android, notes iOS, sdk-tests :
+  chemins disjoints du lot).
+- Prochain lot : #23654 (moitié passerelle) ; #23620 exige une mesure en staging ; le jalon 2 dès que #19682 /
+  #18351 sont tranchées.
