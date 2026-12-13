@@ -48,6 +48,59 @@ final class CommunityMembersViewModelTests: XCTestCase {
         XCTAssertFalse(sut.canInvite)
     }
 
+    // #22349 — « Inviter » suit `POST /communities/:id/invite` : tout membre
+    // d'une communauté ouverte ; dans une privée, admin et modérateur seulement.
+    private func inviteSUT(reader: String, isPrivate: Bool, detail: Bool = true) -> CommunityMembersViewModel {
+        let service = MockCommunityService()
+        service.membersResult = .success(CommunityStubs.page([
+            CommunityStubs.member(id: "m1", userId: "u-member", role: "member"),
+            CommunityStubs.member(id: "m2", userId: "u-mod", role: "moderator"),
+            CommunityStubs.member(id: "m3", userId: "u-admin", role: "admin")
+        ]))
+        service.getResult = detail
+            ? .success(CommunityStubs.community(isPrivate: isPrivate))
+            : .failure(MeeshyError.network(.noConnection))
+        return CommunityMembersViewModel(communityId: "c1", service: service, currentUserId: { reader })
+    }
+
+    func test_canInvite_communauteOuverte_toutMembreInvite() async {
+        let sut = inviteSUT(reader: "u-member", isPrivate: false)
+
+        await sut.loadIfNeeded()
+
+        XCTAssertTrue(sut.canInvite)
+    }
+
+    func test_canInvite_communautePrivee_membreSimpleNInvitePas() async {
+        let sut = inviteSUT(reader: "u-member", isPrivate: true)
+
+        await sut.loadIfNeeded()
+
+        XCTAssertTrue(sut.isMember)
+        XCTAssertFalse(sut.canInvite)
+    }
+
+    func test_canInvite_communautePrivee_moderateurEtAdminInvitent() async {
+        for reader in ["u-mod", "u-admin"] {
+            let sut = inviteSUT(reader: reader, isPrivate: true)
+
+            await sut.loadIfNeeded()
+
+            XCTAssertTrue(sut.canInvite, reader)
+        }
+    }
+
+    func test_canInvite_detailIllisible_vautPrivee() async {
+        let member = inviteSUT(reader: "u-member", isPrivate: false, detail: false)
+        let moderator = inviteSUT(reader: "u-mod", isPrivate: false, detail: false)
+
+        await member.loadIfNeeded()
+        await moderator.loadIfNeeded()
+
+        XCTAssertFalse(member.canInvite)
+        XCTAssertTrue(moderator.canInvite)
+    }
+
     func test_loadMore_dedoublonne_etRecalculeLesSections() async {
         let (sut, service) = makeSUT(members: threeRoles(), hasMore: true)
         await sut.loadIfNeeded()

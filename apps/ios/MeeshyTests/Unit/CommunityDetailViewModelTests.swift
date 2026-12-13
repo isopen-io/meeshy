@@ -135,6 +135,38 @@ final class CommunityDetailViewModelTests: XCTestCase {
         }
     }
 
+    // #22349 — « Inviter » suit `POST /communities/:id/invite` : tout membre
+    // d'une communauté ouverte ; dans une privée, admin, modérateur et créateur.
+    func test_canInvite_suitLaRegleDeLaPasserelle() async {
+        let cas: [(reader: String, role: String?, isPrivate: Bool, attendu: Bool)] = [
+            ("u-member", "member", false, true),
+            ("u-member", "member", true, false),
+            ("u-mod", "moderator", true, true),
+            ("u-admin", "admin", true, true),
+            ("u-creator", nil, true, true),
+            ("u-visitor", nil, false, false),
+        ]
+        for (reader, role, isPrivate, attendu) in cas {
+            let service = MockCommunityService()
+            service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", members: nil, currentUserRole: role, isPrivate: isPrivate))
+            let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { reader })
+
+            await viewModel.load()
+
+            XCTAssertEqual(viewModel.canInvite, attendu, "\(reader) (\(role ?? "aucun rôle"), privée : \(isPrivate))")
+        }
+    }
+
+    func test_canInvite_ficheIllisible_nOffreRien() async {
+        let service = MockCommunityService()
+        service.getResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+
+        await viewModel.load()
+
+        XCTAssertFalse(viewModel.canInvite)
+    }
+
     func test_mayPublish_lecteurRetire_perdLAction() async {
         let (viewModel, service) = memberSUT()
         await viewModel.load()

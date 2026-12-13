@@ -11,7 +11,8 @@ enum CommunityStubs {
         requiresJoinApproval: Bool? = nil,
         currentUserJoinRequest: String? = nil,
         currentUserJoinRetryAt: String? = nil,
-        joinLinkPaused: Bool? = nil
+        joinLinkPaused: Bool? = nil,
+        isPrivate: Bool = false
     ) -> APICommunity {
         let membersJSON = members
             .flatMap { try? JSONEncoder().encode($0) }
@@ -22,7 +23,7 @@ enum CommunityStubs {
         let retryJSON = currentUserJoinRetryAt.map { "\"\($0)\"" } ?? "null"
         let pausedJSON = joinLinkPaused.map { "\($0)" } ?? "null"
         let json = """
-        {"id":"\(id)","identifier":"mshy_\(id)","name":"\(name)","isPrivate":false,
+        {"id":"\(id)","identifier":"mshy_\(id)","name":"\(name)","isPrivate":\(isPrivate),
          "createdBy":"\(createdBy)","createdAt":"2026-09-01T10:00:00.000Z","members":\(membersJSON),
          "currentUserRole":\(roleJSON),"requiresJoinApproval":\(approvalJSON),"currentUserJoinRequest":\(requestJSON),
          "currentUserJoinRetryAt":\(retryJSON),"joinLinkPaused":\(pausedJSON)}

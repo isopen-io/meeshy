@@ -114,6 +114,10 @@ nonisolated extension ComposableAttachment {
     /// recomposition : le plan ne porte aucun média, seulement la description,
     /// normalisée comme ailleurs. Une story n'a aucune colonne de protection,
     /// et le plan existe même sans texte — c'est la scène qui fait la graine.
+    /// **Ce qu'une CARTE sème** (#23013) : rien. La carte porte tout, et la
+    /// règle qui la refuse vit en amont (`MessageCardExportMenu.request`).
+    static var cardSeedPlan: SeedPlan { SeedPlan(media: nil, description: nil) }
+
     static func seedPlan(recomposingStoryWith description: String?) -> SeedPlan {
         let texte = (description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return SeedPlan(media: nil, description: texte.isEmpty ? nil : texte)
