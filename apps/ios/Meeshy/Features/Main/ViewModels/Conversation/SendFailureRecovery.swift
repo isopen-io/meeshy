@@ -15,21 +15,27 @@ struct SendRecoveryHooks {
 }
 
 extension SendRecoveryHooks {
-    /// Les effets d'une conversation. Une bulle retirée quitte aussi le fil :
-    /// la purge en base ne suffit pas, la relecture temps réel du
-    /// `MessageStore` fusionne la mémoire et garde ce qu'elle ne relit plus.
+    /// Les effets d'une conversation. Une bulle retirée quitte le fil comme
+    /// « Supprimer pour moi » la retire : de `messages` ET du `MessageStore`.
+    /// La purge en base ne suffit pas, et le masquage du magasin non plus :
+    /// la fusion du fil (`ConversationMessageMerge`) garde en mémoire toute
+    /// ligne que l'instantané ne contient plus.
     static func of(_ viewModel: ConversationViewModel) -> SendRecoveryHooks {
-        SendRecoveryHooks(
+        let dropBubble: @MainActor (String) -> Void = { [weak viewModel] id in
+            viewModel?.messages.removeAll { $0.id == id }
+            viewModel?.messageStore.conceal([id])
+        }
+        return SendRecoveryHooks(
             withdraw: { [weak viewModel] in
                 await viewModel?.withdrawRefusedMessage(tempId: $0, restriction: $1)
-                viewModel?.messageStore.conceal([$0])
+                dropBubble($0)
             },
             holdSlowMode: { [weak viewModel] in await viewModel?.holdForSlowMode(tempId: $0, slowMode: $1, error: $2) },
             registerServerId: { [weak viewModel] in viewModel?.pendingServerIds[$0] = $1 },
             adoptEndToEnd: { [ledger = viewModel.collaborators.regimeLedger, id = viewModel.conversationId] in
                 ledger.learnEndToEnd(for: id)
             },
-            dropBubble: { [weak viewModel] in viewModel?.messageStore.conceal([$0]) }
+            dropBubble: dropBubble
         )
     }
 }
