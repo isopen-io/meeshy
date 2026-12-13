@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.call
 
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
+
 /**
  * Identity of a **second** incoming call that arrives while another call is
  * already active — the "call waiting" scenario. iOS surfaces this as a
@@ -46,6 +48,7 @@ data class WaitingCall(
                 callerName = resolveName(initiator),
                 isVideo = payload.type == VIDEO_TYPE,
                 conversationId = payload.conversationId.orEmpty(),
+                isGroupConversation = payload.isGroup == true || GroupCallEvidence.fromConversationType(payload.conversationType),
             )
         }
 

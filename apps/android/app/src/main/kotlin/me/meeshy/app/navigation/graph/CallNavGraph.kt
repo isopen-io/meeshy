@@ -49,6 +49,7 @@ internal fun NavGraphBuilder.callNavGraph(
             navArgument(CallRoute.INCOMING_ARG) { type = NavType.BoolType; defaultValue = false },
             navArgument(CallRoute.ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
             navArgument(CallRoute.PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+            navArgument(CallRoute.GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
         ),
     ) { entry ->
         val args = entry.arguments
@@ -60,6 +61,7 @@ internal fun NavGraphBuilder.callNavGraph(
                 callId = args?.getString(CallRoute.CALL_ID_ARG)?.let(Uri::decode),
                 incoming = args?.getBoolean(CallRoute.INCOMING_ARG) ?: false,
                 peerId = args?.getString(CallRoute.PEER_ID_ARG)?.let(Uri::decode),
+                isGroupConversation = args?.getBoolean(CallRoute.GROUP_ARG) ?: false,
             ),
             autoAnswer = args?.getBoolean(CallRoute.ANSWER_ARG) ?: false,
             // Activity-scoped instance (see the hoist above) → the CALL

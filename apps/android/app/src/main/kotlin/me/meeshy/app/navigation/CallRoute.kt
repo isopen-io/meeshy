@@ -32,7 +32,7 @@ object CallRoute {
     const val PEER_ID_ARG: String = "peerId"
     const val GROUP_ARG: String = "group"
 
-    /** The `NavHost` route pattern: a static path with seven optional query placeholders. */
+    /** The `NavHost` route pattern: a static path with eight optional query placeholders. */
     const val PATTERN: String =
         "call?$CONVERSATION_ID_ARG={$CONVERSATION_ID_ARG}" +
             "&$PEER_NAME_ARG={$PEER_NAME_ARG}" +
@@ -40,7 +40,8 @@ object CallRoute {
             "&$CALL_ID_ARG={$CALL_ID_ARG}" +
             "&$INCOMING_ARG={$INCOMING_ARG}" +
             "&$ANSWER_ARG={$ANSWER_ARG}" +
-            "&$PEER_ID_ARG={$PEER_ID_ARG}"
+            "&$PEER_ID_ARG={$PEER_ID_ARG}" +
+            "&$GROUP_ARG={$GROUP_ARG}"
 
     /** Une route qui mène à l'écran d'appel, quels que soient ses arguments. */
     fun isCallRoute(route: String?): Boolean = route == CALL_PATH || route?.startsWith("$CALL_PATH?") == true
@@ -55,7 +56,15 @@ object CallRoute {
     fun path(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
         "call?$CONVERSATION_ID_ARG=${Uri.encode(conversationId)}" +
             "&$PEER_NAME_ARG=${Uri.encode(peerName)}" +
-            "&$VIDEO_ARG=$isVideo"
+            "&$VIDEO_ARG=$isVideo" +
+            groupArgument(isGroupConversation)
+
+    /**
+     * La conversation de groupe (#23632) : dite seulement quand elle l'est, si bien qu'une route qui ne la connaît pas
+     * reste exactement celle d'avant, et que l'écran d'appel la remet au maillage sans attendre sa sonde.
+     */
+    private fun groupArgument(isGroupConversation: Boolean): String =
+        if (isGroupConversation) "&$GROUP_ARG=true" else ""
 
     /**
      * Build the concrete route for an **incoming** call surfaced by a full-screen
@@ -78,7 +87,7 @@ object CallRoute {
         callerId: String = "",
         isGroupConversation: Boolean = false,
     ): String =
-        "${path(conversationId, callerName, isVideo)}" +
+        "${path(conversationId, callerName, isVideo, isGroupConversation)}" +
             "&$CALL_ID_ARG=${Uri.encode(callId)}" +
             "&$INCOMING_ARG=true" +
             "&$ANSWER_ARG=$autoAnswer" +
@@ -108,6 +117,7 @@ object CallRoute {
             isOutgoing = !incoming,
             conversationId = conversationId.orEmpty(),
             callId = callId.orEmpty(),
+            isGroupConversation = isGroupConversation,
         )
 
     /**
@@ -124,6 +134,7 @@ object CallRoute {
                 conversationId = config.conversationId,
                 peerName = config.peerName,
                 isVideo = config.isVideo,
+                isGroupConversation = config.isGroupConversation,
             )
         } else {
             incoming(
@@ -132,6 +143,7 @@ object CallRoute {
                 callerName = config.peerName,
                 isVideo = config.isVideo,
                 callerId = config.peerId,
+                isGroupConversation = config.isGroupConversation,
             )
         }
 

@@ -80,6 +80,7 @@ object LaunchRouter {
             isVideo = extras.isVideo,
             autoAnswer = extras.autoAnswer,
             callerId = extras.callerId.orEmpty(),
+            isGroupConversation = extras.isGroupConversation,
         )
         else -> tapRoute(extras, signedInUserId) ?: sharedMediaRoute(extras) ?: shortcutRoute(extras)
     }
@@ -151,6 +152,7 @@ object LaunchRouter {
                     callerId = offer.callerId,
                     callerName = offer.callerName,
                     isVideo = offer.isVideo,
+                    isGroupConversation = offer.isGroupConversation,
                 ),
             )
         }

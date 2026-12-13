@@ -84,8 +84,8 @@ internal fun NavGraphBuilder.chatDestination(
                     ) {
                     ChatScreen(
                         onBack = { navController.popFrom(entry) },
-                        onStartCall = { peerName, isVideo ->
-                            navController.pushFrom(entry, Routes.call(conversationId, peerName, isVideo))
+                        onStartCall = { peerName, isVideo, isGroup ->
+                            navController.pushFrom(entry, Routes.call(conversationId, peerName, isVideo, isGroupConversation = isGroup))
                         },
                         onRejoinCall = { call, peerName ->
                             // Rejoin an existing, still-live call: reuse the incoming
