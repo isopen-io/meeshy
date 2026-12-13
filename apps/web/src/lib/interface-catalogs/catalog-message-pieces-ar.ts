@@ -36,6 +36,7 @@ const ar = {
   'message.edit.field': 'تعديل الرسالة',
   'message.edit.submit': 'حفظ التعديل',
   'message.edit.done': 'تم تعديل الرسالة',
+  'message.edit.mentions-unresolved': 'تم تعديل الرسالة — لم يتم التحقق من الإشارة',
   'message.edit.failed': 'تعذّر تعديل الرسالة',
   'message.delete.action': 'حذف',
   'message.delete.title': 'حذف هذه الرسالة؟',

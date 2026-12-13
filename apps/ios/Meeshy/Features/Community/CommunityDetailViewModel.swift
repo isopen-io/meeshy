@@ -39,6 +39,8 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     @Published private(set) var joinLinkPaused = false
     /// Un signalement part (#21974) : un second toucher ne double rien.
     @Published private(set) var isReporting = false
+    @Published private(set) var isLeaving = false
+    @Published private(set) var leaveFailure: CommunityLeaveOutcome?
 
     let communityId: String
     /// Le lecteur est arrivé par l'adresse partagée (`?via=link`, #20332) :
@@ -331,13 +333,34 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         joinDeclinedUntil.map { $0 > now() } ?? false
     }
 
-    func leaveCommunity() async {
+    /// #22354, #18290 N1 — l'écran ne se ferme que sur `left`. Un 404 dit que
+    /// la communauté ou l'adhésion ne sont plus là : l'état voulu est atteint,
+    /// l'appareil l'oublie comme après un départ servi.
+    @discardableResult
+    func leaveCommunity() async -> CommunityLeaveOutcome {
+        guard !isLeaving else { return .ignored }
+        isLeaving = true
+        leaveFailure = nil
+        defer { isLeaving = false }
         do {
             try await service.leave(communityId: communityId)
-            await forgetCachedPosts()
-            await myCommunities.remove(communityId)
         } catch {
-            errorMessage = error.localizedDescription
+            let outcome = Self.leaveOutcome(of: error)
+            guard outcome == .left else {
+                leaveFailure = outcome
+                return outcome
+            }
+        }
+        await forgetCachedPosts()
+        await myCommunities.remove(communityId)
+        return .left
+    }
+
+    private static func leaveOutcome(of error: Error) -> CommunityLeaveOutcome {
+        switch MeeshyError.from(error) {
+        case .server(404, _): return .left
+        case .network: return .offline
+        default: return .failed
         }
     }
 

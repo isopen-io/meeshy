@@ -36,6 +36,7 @@ const de = {
   'message.edit.field': 'Nachricht bearbeiten',
   'message.edit.submit': 'Bearbeitung speichern',
   'message.edit.done': 'Nachricht bearbeitet',
+  'message.edit.mentions-unresolved': 'Nachricht bearbeitet — Erwähnung nicht bestätigt',
   'message.edit.failed': 'Die Nachricht konnte nicht bearbeitet werden',
   'message.delete.action': 'Löschen',
   'message.delete.title': 'Diese Nachricht löschen?',

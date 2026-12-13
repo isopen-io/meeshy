@@ -40,6 +40,7 @@ const fr = {
   'message.edit.field': 'Modifier le message',
   'message.edit.submit': 'Enregistrer la modification',
   'message.edit.done': 'Message modifié',
+  'message.edit.mentions-unresolved': 'Message modifié — mention non vérifiée',
   'message.edit.failed': 'Le message n’a pas pu être modifié',
   'message.delete.action': 'Supprimer',
   'message.delete.title': 'Supprimer ce message ?',

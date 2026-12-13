@@ -172,3 +172,56 @@ describe("le numéro d'une leçon de tasks/lessons/ identifie un texte UNIQUE, h
     expect(staleEntries).toEqual([]);
   });
 });
+
+/**
+ * ─── ET LA CARTE NE NOMME CHAQUE LEÇON QU'UNE FOIS (#23701, 2026-12-13) ──────
+ *
+ * `tasks/lessons.md` est une carte APPEND-ONLY : chaque leçon y a une ligne qui
+ * se termine par un lien vers son fichier. Rien ne garantissait qu'elle n'en ait
+ * qu'UNE — et le défaut n'est pas théorique.
+ *
+ * Mesuré : l'entrée de `une-directive-dit-l-intention-un-cliquet-dit-la-regle`
+ * a été DUPLIQUÉE par une fusion. Une branche avait ajouté la ligne ; une autre
+ * l'a ÉDITÉE pendant qu'une troisième la gardait intacte ; git a rendu les DEUX,
+ * et la carte a porté deux descriptions du même fichier — l'une périmée. Un
+ * doublon sur 1 064 entrées, qu'aucun cliquet ne voyait.
+ *
+ * > **Une liste append-only dont une branche ÉDITE une ligne pendant qu'une
+ * > autre la garde intacte ne fusionne pas : elle ACCUMULE.** La forme ne se
+ * > reconnaît pas au conflit — il n'y en a pas — mais au fait que la même clé
+ * > apparaît deux fois, dont une avec un contenu plus ancien.
+ *
+ * Le cliquet au-dessus garde l'identité d'une leçon par son NUMÉRO, dans les
+ * FICHIERS ; celui-ci garde son identité par son FICHIER, dans la CARTE. Les
+ * deux ne se subsument pas.
+ */
+const LESSONS_MAP = join(REPO_ROOT, 'tasks/lessons.md');
+const MAP_LINK = /\]\(lessons\/([A-Za-z0-9._-]+\.md)\)/g;
+const MINIMUM_EXPECTED_MAP_ENTRIES = 900;
+
+const mapTargets = (): readonly string[] =>
+  [...readFileSync(LESSONS_MAP, 'utf8').matchAll(MAP_LINK)].map(([, fichier]) => fichier);
+
+describe('la carte tasks/lessons.md ne nomme chaque leçon QU\'UNE FOIS (#23701)', () => {
+  it('voit bien des entrées — sinon un chemin cassé ou une regex morte passerait au vert', () => {
+    expect(mapTargets().length).toBeGreaterThanOrEqual(MINIMUM_EXPECTED_MAP_ENTRIES);
+  });
+
+  it('aucun fichier de leçon n\'est nommé par DEUX entrées', () => {
+    const vus = new Map<string, number>();
+    for (const cible of mapTargets()) vus.set(cible, (vus.get(cible) ?? 0) + 1);
+    const doublons = [...vus]
+      .filter(([, n]) => n > 1)
+      .map(([cible, n]) => `${cible} : ${n} entrées`)
+      .sort();
+
+    expect(doublons).toEqual([]);
+  });
+
+  it('chaque entrée de la carte désigne un fichier qui EXISTE', () => {
+    const presents = new Set(readdirSync(LESSONS_DIR));
+    const fantomes = [...new Set(mapTargets())].filter((cible) => !presents.has(cible)).sort();
+
+    expect(fantomes).toEqual([]);
+  });
+});
