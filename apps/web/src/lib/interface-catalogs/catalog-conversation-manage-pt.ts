@@ -78,6 +78,23 @@ const pt = {
   'conversationManage.header.muted': 'Notificações desativadas',
   'conversationManage.pinned.title': 'Mensagens fixadas',
   'conversationManage.pinned.see_all': 'Ver as {count} mensagens fixadas',
+  'conversationManage.banned.section': 'Banidos',
+  'conversationManage.banned.lift': 'Remover banimento',
+  'conversationManage.banned.lift_named': 'Remover o banimento de {name}',
+  'conversationManage.banned.lifted': 'Banimento removido',
+  'conversationManage.banned.withheld.title': 'Banimento removido, sem retorno à conversa',
+  'conversationManage.banned.withheld.conversation_closed': 'Esta conversa está encerrada: a pessoa não volta.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'Conversa não verificada: a pessoa não volta. Tente novamente.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'Só admins desta comunidade privada podem trazer alguém de volta.',
+  'conversationManage.banned.withheld.community_not_addable': 'Esta pessoa não pode mais entrar na comunidade desta conversa.',
+  'conversationManage.banned.withheld.community_budget': 'Muitas adições recentes na comunidade: a pessoa ainda não volta.',
+  'conversationManage.banned.withheld.community_admission_failed': 'A entrada na comunidade falhou: a pessoa não volta. Tente novamente.',
+  'conversationManage.banned.withheld.community_withdrawn': 'A pessoa foi retirada da comunidade nesse meio-tempo.',
+  'conversationManage.banned.withheld.community_unverifiable': 'Participação na comunidade não verificada: a pessoa não volta.',
+  'conversationManage.banned.withheld.pair_full': 'Esta conversa continua só entre duas pessoas: a pessoa não volta.',
+  'conversationManage.banned.withheld.pair_superseded': 'Você tem uma conversa mais recente com esta pessoa: abra essa.',
+  'conversationManage.banned.withheld.retry_after': 'Tente novamente em {delay}.',
+  'conversationManage.banned.withheld.open_conversation': 'Abrir a conversa',
 } satisfies ConversationManageCatalog;
 
 export default pt;

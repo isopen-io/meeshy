@@ -74,9 +74,11 @@ export type ConversationManagement = {
   readonly editPermissions: boolean;
   /** `POST /conversations/:id/participants` — MODÉRATEUR et plus. */
   readonly addMembers: boolean;
+  /** `GET …/participants/banned` puis `PATCH …/unban` — MODÉRATEUR et plus, le plancher de la levée (#23697). */
+  readonly liftBans: boolean;
 };
 
-const NOTHING: ConversationManagement = { editIdentity: false, editPermissions: false, addMembers: false };
+const NOTHING: ConversationManagement = { editIdentity: false, editPermissions: false, addMembers: false, liftBans: false };
 
 export function managementOf(conversation: { readonly type: string; readonly currentUserRole?: string | null | undefined }): ConversationManagement {
   if (UNMANAGED_TYPES.has(conversation.type)) return NOTHING;
@@ -86,5 +88,6 @@ export function managementOf(conversation: { readonly type: string; readonly cur
     editIdentity: moderator,
     editPermissions: hasMinimumMemberRole(role, MemberRole.ADMIN),
     addMembers: moderator,
+    liftBans: moderator,
   };
 }

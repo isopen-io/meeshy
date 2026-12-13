@@ -573,6 +573,8 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La liste des bannis (#23697) : le web la lit ; la fiche iOS la lira pour joindre « Lever le bannissement » hors de la seconde du ban.
+  'ConversationsEndpoint.byIdParticipantsBanned': { issue: 23697, reason: 'GET /conversations/:id/participants/banned — la section « Bannis » des réglages de conversation iOS' },
   // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
   'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
   'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },

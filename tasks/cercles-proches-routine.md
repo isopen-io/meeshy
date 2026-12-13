@@ -3557,3 +3557,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `ParticipantUnbanOutcomeDecodingTests` (5), `UnbanWithheldNoticeTests` (8). Gardes locales :
   cohésion (body extrait en `ViewModifier`), house rules 42/42, localisation, accent : vertes. PR #23706.
 - Reste sur #23697 : web et Android (geste de levée + cause), rattrapage passerelle d'une fermeture qui lève.
+
+## 2026-12-13 — réveil de 09 h 13 UTC : le web lève un bannissement et lit pourquoi l'appartenance n'est pas rendue (#23697, moitié web)
+
+- Reprise : toutes les PR de la routine fusionnées (#23706 la dernière). Lot pris : #23697 moitié web (`lot-libre.mjs` : LIBRE).
+- Constat : aucun client ne pouvait LISTER les bannis (`GET …/participants` ne sert que les lignes vivantes, un bannissement ferme la ligne). Prérequis posé pour les trois clients : `GET /conversations/:id/participants/banned` (modérateur et plus, `canLift` par ligne selon le rang, 100 plus récents, filtre `bannedAt { isSet, not: null }`).
+- Web : section « Bannis » des réglages de conversation (`liftBans` = modérateur), levée optimiste avec `cancelQueries` et relecture, cause de l'appartenance retenue traduite (12 codes, 7 langues, délai `Intl`), lien vers la conversation existante.
+- Audit adversarial : non bloquant ; m1 (`isSet`), m2 (témoins sur monde évalué), m6 (levée web sans écraser une lecture fraîche) corrigés. Restent : m3 (id mal formé ⇒ 500, comme la levée), m4 (index `(conversationId, bannedAt)`), m5 (la levée lit `isActive` nu), m7 (admin plateforme simple membre, conversations directes).
+- Reste de #23697 : Android (geste de levée + liste), iOS (lire la liste servie au lieu de la sienne), rattrapage passerelle m1 de #23654.
+
+## 2026-12-13 — réveil de 11 h 13 UTC : la levée web (#23697) menée vers la fusion
+
+- Reprise : PR #23726 ouverte (moitié web + route `GET …/participants/banned`). CI 49095854038 VERTE sur 5b4b79a1d
+  (26 tâches), Android natif 49094965058 VERT ; iOS et SDK en file depuis 09 h 51 (macOS affamés).
+- `dev` c500e8479 fusionnée dans la branche (deux commits iOS de remise au vert des témoins de l'app, chemins
+  disjoints du lot), puis iOS, SDK et CI relancés sur la tête fusionnée.
+- Reste sur #23697 : geste de levée et liste des bannis sur Android, lecture de la liste servie sur iOS,
+  rattrapage passerelle d'une fermeture qui lève.
