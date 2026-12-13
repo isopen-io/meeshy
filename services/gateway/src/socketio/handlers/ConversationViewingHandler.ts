@@ -52,6 +52,7 @@ import {
   viewingPeerDevices,
   type ViewingCarrier,
   type ViewingDeviceIO,
+  type ViewingPeerDevices,
 } from '../viewingDeviceRegistry';
 
 const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
@@ -572,9 +573,7 @@ export class ConversationViewingHandler {
     // avant toute lecture — l'ordre compte, et l'exclusion ci-dessous le rend
     // structurel plutôt que supposé (cf. `viewingPeerDevices`).
     const peers = await this.peerDevices(viewing.userId, new Set([socketId]));
-    const left = leaving.filter(
-      id => !this.isHereLocally(viewing.userId, id) && !(peers.kind === 'read' && peers.conversationIds.has(id)),
-    );
+    const left = leaving.filter(id => !this.isHereGiven(viewing.userId, id, peers));
     if (left.length === 0) return;
 
     // UNE RÉTRACTATION NE SE FILTRE PAS (#16752), et c'est le MÊME arbitrage
@@ -693,8 +692,7 @@ export class ConversationViewingHandler {
     // Aucune socket à exclure : la question ne vient d'aucune socket — c'est un
     // service qui la pose, hors de tout geste de ce compte.
     const peers = await this.peerDevices(userId, new Set());
-    if (peers.kind === 'unproven') return false;
-    return conversationIds.some(id => peers.conversationIds.has(id));
+    return conversationIds.some(id => this.isHereGiven(userId, id, peers));
   }
 
   /** Ce que CE PROCESSUS sait — la moitié qu'aucune panne de Redis ne retire. */
@@ -728,7 +726,24 @@ export class ConversationViewingHandler {
    */
   private async isHere(userId: string, conversationId: string, exceptSocketIds: ReadonlySet<string>): Promise<boolean> {
     if (this.isHereLocally(userId, conversationId)) return true;
-    const peers = await this.peerDevices(userId, exceptSocketIds);
+    return this.isHereGiven(userId, conversationId, await this.peerDevices(userId, exceptSocketIds));
+  }
+
+  /**
+   * LE SITE UNIQUE DE LA COMPOSITION — le tableau ci-dessus, en une ligne.
+   *
+   * Il prend la lecture DÉJÀ FAITE plutôt que de la faire, parce que deux
+   * appelants en ont besoin pour N conversations d'un seul geste (la fermeture
+   * d'un socket, la sonde) et qu'une lecture par conversation serait N lectures
+   * pour un savoir que la même rend d'un coup.
+   *
+   * Et il est unique parce que la règle était écrite à TROIS endroits à la
+   * première rédaction de ce lot : « une règle qui doit être retapée à chaque
+   * site est une règle qu'un site finira par ne pas avoir », et celle-ci décide
+   * si un point de présence s'éteint.
+   */
+  private isHereGiven(userId: string, conversationId: string, peers: ViewingPeerDevices): boolean {
+    if (this.isHereLocally(userId, conversationId)) return true;
     if (peers.kind === 'unproven') return false;
     return peers.conversationIds.has(conversationId);
   }
