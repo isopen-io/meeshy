@@ -483,7 +483,7 @@ export async function leverBannissementDeParticipant(
   // qu'elle ne retrouve pas. La ligne se referme à son état d'avant et le débit
   // se rend.
   const closedAfterWrite = unban.membershipRestored
-    ? await withheldByConversationClosedAfterWrite(prisma, { conversationId: id, participantId: targetParticipant.id, leftAtBefore: targetParticipant.leftAt })
+    ? await withheldByConversationClosedAfterWrite(prisma, { conversationId: id, participantId: targetParticipant.id, userId: targetParticipant.userId ?? null, leftAtBefore: targetParticipant.leftAt, now: new Date() })
     : null
   if (closedAfterWrite && spend && !throttled) await spend.rendre()
   // #20900 — une adhésion qui lève referme la ligne rendue (son `leftAt` d'avant) et rend le débit.
