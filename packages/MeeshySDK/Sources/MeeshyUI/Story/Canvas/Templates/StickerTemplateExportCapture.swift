@@ -22,6 +22,10 @@ import UIKit
 /// l'export le dit au lieu de graver une heure fixe dans un sticker.
 @MainActor
 final class StickerTemplateExportCapture {
+    // MeeshyUI compile sous isolation MainActor par défaut : la deinit
+    // synthétisée y est ISOLÉE et tue xctest au démontage (iOS 18.4+/26,
+    // Swift #85663). Garde : MeeshyUIDeinitSourceGuardTests + passe binaire.
+    nonisolated deinit {}
 
     struct Zone: Equatable {
         let slot: String
