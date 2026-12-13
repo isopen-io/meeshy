@@ -8,12 +8,13 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { ComposerGifSheet } from './composer-gif-sheet';
+import { GifPanel } from './composer-gif-panel';
 
 /**
- * LES GIF DU (+) (#22997) : tendances à l'ouverture, recherche au fil de la
- * frappe, un GIF choisi rendu à l'hôte comme un fichier, et des états dessinés
- * quand la recherche n'est pas configurée ou ne répond pas.
+ * LES GIF, PUCE DE LA FEUILLE DES STICKERS (#22997, #23058) : tendances à
+ * l'ouverture, recherche au fil de la frappe, un GIF choisi rendu à l'hôte comme
+ * un fichier, et des états dessinés quand la recherche n'est pas configurée ou
+ * ne répond pas.
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -51,13 +52,13 @@ const gif = (id: string): GifItem => ({
 
 const page = (ids: readonly string[], hasNext = false): ApiResult<GifPage> => ({ ok: true, data: { items: ids.map(gif), page: 1, hasNext } });
 
-type SheetProps = Parameters<typeof ComposerGifSheet>[0];
+type SheetProps = Parameters<typeof GifPanel>[0];
 
 const mountSheet = (props: Partial<SheetProps> & { readonly load: NonNullable<SheetProps['load']> }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return mounter.mount(
     <QueryClientProvider client={client}>
-      <ComposerGifSheet onPick={() => {}} onClose={() => {}} debounceMs={0} {...props} />
+      <GifPanel onPick={() => {}} debounceMs={0} {...props} />
     </QueryClientProvider>,
   );
 };

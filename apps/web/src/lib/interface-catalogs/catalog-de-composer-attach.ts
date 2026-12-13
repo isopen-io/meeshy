@@ -51,8 +51,6 @@ const deComposerAttach = {
   'sticker.window.range': '{start} bis {end} s',
   'sticker.window.seconds': '{value} s',
   'sticker.window.preview': 'Vorschau des gewählten Teils',
-  'composer.attach.gif': 'GIF',
-  'composer.attach.gif.action': 'GIF senden',
   'composer.gif.title': 'GIF',
   'composer.gif.search': 'GIF suchen',
   'composer.gif.loading': 'GIFs werden geladen',

@@ -54,8 +54,6 @@ const frComposerAttach = {
   'sticker.window.range': '{start} à {end} s',
   'sticker.window.seconds': '{value} s',
   'sticker.window.preview': 'Aperçu de la partie choisie',
-  'composer.attach.gif': 'GIF',
-  'composer.attach.gif.action': 'Envoyer un GIF',
   'composer.gif.title': 'GIF',
   'composer.gif.search': 'Rechercher un GIF',
   'composer.gif.loading': 'Chargement des GIF',
