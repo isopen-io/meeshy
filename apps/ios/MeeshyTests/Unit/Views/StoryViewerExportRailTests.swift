@@ -40,9 +40,14 @@ final class StoryViewerExportRailTests: XCTestCase {
     }
 
     func test_theRailReadsTheProgress_ofEveryStory_notOnlyTheAuthors() throws {
+        // Le contrôle d'enregistrement vit sous son nom ; le rail ne fait que le monter,
+        // avec la membership du plan et la story affichée.
+        let control = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryExportRailControl.swift")
+        XCTAssertTrue(control.contains("let exportSaveProgress = story.flatMap { saveService.progress(for: $0.id) }"))
+        XCTAssertFalse(control.contains("let exportSaveProgress = showsExport"))
         let rail = MyStoriesSourceCorpus.strippingComments(try sidebar())
-        XCTAssertTrue(rail.contains("let exportSaveProgress = currentStory.flatMap { saveService.progress(for: $0.id) }"))
-        XCTAssertFalse(rail.contains("let exportSaveProgress = railPlan.showsExport"))
+        XCTAssertTrue(rail.contains("StoryExportRailControl(story: currentStory, showsExport: railPlan.showsExport, saveService: saveService)"))
+        XCTAssertFalse(rail.contains("let exportSaveProgress"), "la progression se lit dans le contrôle, pas dans le rail")
     }
 
     // MARK: - Job de sauvegarde en vol
