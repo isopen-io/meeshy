@@ -277,9 +277,10 @@ const readingOf = (reading: Reading) => {
     if (placed !== null) return { ...placed, truncated: false };
     const parts = reading.truncation === 'code-points' ? [...value.trim()] : clusters(value.trim());
     const kept = (length: number): string => (reading.trimsBeforeEllipsis ? parts.slice(0, length).join('').trimEnd() : parts.slice(0, length).join(''));
-    const shortened = Array.from({ length: Math.max(0, parts.length - 1) }, (_, i) => parts.length - 1 - i)
-      .map((length) => fit(`${kept(length)}${constants.ellipsis}`, zone))
-      .find((candidate) => candidate !== null);
+    const shortened = Array.from({ length: Math.max(0, parts.length - 1) }, (_, i) => parts.length - 1 - i).reduce<Omit<Placement, 'truncated'> | null>(
+      (found, length) => found ?? fit(`${kept(length)}${constants.ellipsis}`, zone),
+      null,
+    );
     return shortened ? { ...shortened, truncated: true } : { fontSize: zone.minFontSize, lines: [], truncated: true };
   };
   return { fit, layout };
@@ -383,6 +384,22 @@ describe('la mise en page d’une zone de texte de sticker, rejouée à l’iden
   });
 });
 
+/**
+ * Le plafond du balayage couvre le facteur MESURÉ de la CI, jamais le temps du
+ * poste. L'oracle cherche son plus long début qui tienne en essayant chaque
+ * longueur, de la plus grande à la plus petite : un coût irréductible sans le
+ * rendre malin — et c'est sa naïveté qui le rend digne de foi, puisque c'est
+ * LUI qui dit ce que le code de production doit rendre. Mesuré le 2026-12-14
+ * sur les 1 004 tirages, dont 575 tronquent : oracle 10,5 s, code de production
+ * 0,26 s — le témoin ne mesure donc pas la lenteur d'une feature, il paie sa
+ * propre référence. Le `--coverage` seul le porte à 16,6 s (facteur 1,53), et la
+ * CONTENTION fait le reste : le fichier entier y prend 86 s sous `test:coverage`
+ * contre 22,9 s ici, soit un facteur 3,8 en tout (v8 + workers parallèles) ⇒
+ * ≈ 40 s attendues là-bas. Un plafond de 30 s n'avait donc AUCUNE marge, et le
+ * rouge qu'il rendait ne disait rien du dépôt (run 49296560108, #23960).
+ */
+const ORACLE_SWEEP_TIMEOUT_MS = 120_000;
+
 describe('la loi, qui mesure chaque mot une fois, rend exactement sa définition (#23144)', () => {
   it('sur six cents textes et zones tirés au sort, et sur les zones forgées hors du contrat', () => {
     const wrong = [...FORGED_EDGES, ...sampleCases(23144, 600), ...inFonts(sampleCases(23530, 400))].filter(({ text, zone }) => {
@@ -393,7 +410,7 @@ describe('la loi, qui mesure chaque mot une fois, rend exactement sa définition
       );
     });
     expect(wrong).toEqual([]);
-  }, 30_000);
+  }, ORACLE_SWEEP_TIMEOUT_MS);
 
   it('l’oracle tient les vecteurs calculés à part', () => {
     vectors.layouts.forEach((v) => expect({ ...definition.layout(v.text, v.zone), direction: v.expected.direction }).toEqual(v.expected));
