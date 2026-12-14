@@ -148,6 +148,7 @@ class IncomingCallNotificationPresenter @Inject constructor(
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle(push.title ?: push.displayName)
             .setContentText(push.body ?: fallbackBody)
+            .apply { push.groupTitle?.let { setSubText(it) } }
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
