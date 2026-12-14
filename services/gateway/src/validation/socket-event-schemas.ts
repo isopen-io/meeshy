@@ -16,6 +16,7 @@ import {
 } from './encryption-envelope.js';
 import { MENTIONED_USER_IDS_SHAPE } from './mention-list.js';
 import { EPHEMERAL_DURATION_SHAPE } from './ephemeral-duration';
+import { liveDeviceFieldsSchema } from './live-device-state';
 import { OBJECT_ID_REGEX } from '@meeshy/shared/utils/object-id';
 import { MAX_CONTENT_BYTES } from './content-limits.js';
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from './forwarded-attachments.js';
@@ -204,6 +205,8 @@ export const SocketLocationLiveStartSchema = z.object({
     .number({ error: LOCATION_DURATION_MSG })
     .gt(0, LOCATION_DURATION_MSG)
     .max(480, LOCATION_DURATION_MSG),
+  // #23812 — l'état du téléphone, jugé champ par champ : il ne refuse jamais la position.
+  device: liveDeviceFieldsSchema.optional(),
 });
 
 export type SocketLocationLiveStartData = z.infer<typeof SocketLocationLiveStartSchema>;
@@ -218,6 +221,7 @@ export const SocketLocationLiveUpdateSchema = z.object({
   accuracy: z.number().optional(),
   speed: z.number().optional(),
   heading: z.number().optional(),
+  device: liveDeviceFieldsSchema.optional(),
 });
 
 export type SocketLocationLiveUpdateData = z.infer<typeof SocketLocationLiveUpdateSchema>;

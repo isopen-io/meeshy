@@ -1,5 +1,7 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { readRoomSockets } from './boundedRoomRead';
+import type { LiveDeviceState } from '@meeshy/shared/types/socketio-events';
+import { servedLiveDeviceState, withDevice } from '../validation/live-device-state';
 
 /**
  * **LE REGISTRE DES PARTAGES DE POSITION EN DIRECT, LISIBLE DEPUIS TOUTE LA
@@ -101,6 +103,13 @@ import { readRoomSockets } from './boundedRoomRead';
  *    seule clé qu'il demande. Les quatre familles qui lisent ces sacs
  *    (occupants, regard, frappe, joignabilité) ne journalisent aucune d'elles ;
  *    un lot qui se mettrait à journaliser un sac ouvrirait cette porte-là.
+ * 3. **L'ÉTAT DU TÉLÉPHONE voyage aussi depuis #23812**, par le même chemin et
+ *    sous la même justification : il est diffusé à la room à chaque point, donc
+ *    le sac n'en porte rien que les pairs n'aient déjà. Il est minimal par
+ *    construction (batterie au palier de 5 %, charge, type de réseau, date de
+ *    réception en épochs), et un pair qui le relit le REJUGE champ par champ
+ *    (`servedLiveDeviceState`) : un sac écrit par une version plus ancienne ou
+ *    plus récente n'injecte jamais une clé que ce nœud ne nomme pas.
  *
  * ─── L'IDENTITÉ VIENT DU SAC, ICI, ET C'EST LÉGITIME ────────────────────────
  *
@@ -133,6 +142,8 @@ export type LiveLocationWireSession = {
   /** Épochs en MILLISECONDES — une `Date` arriverait en chaîne ISO (cf. l'en-tête). */
   readonly startedAtMs: number;
   readonly expiresAtMs: number;
+  /** #23812 — le dernier état du téléphone, que le rattrapage sert à l'arrivant. */
+  readonly device?: LiveDeviceState;
 };
 
 /**
@@ -149,6 +160,7 @@ export type LiveLocationSessionSource = {
   readonly durationMinutes: number;
   readonly startedAt: Date;
   readonly expiresAt: Date;
+  readonly device?: LiveDeviceState;
 };
 
 /**
@@ -174,6 +186,7 @@ export const toWireSession = (session: LiveLocationSessionSource): LiveLocationW
   durationMinutes: session.durationMinutes,
   startedAtMs: session.startedAt.getTime(),
   expiresAtMs: session.expiresAt.getTime(),
+  ...withDevice(session.device),
 });
 
 /**
@@ -226,6 +239,10 @@ function asWireSession(entry: unknown): LiveLocationWireSession | null {
     durationMinutes: candidate.durationMinutes,
     startedAtMs: candidate.startedAtMs,
     expiresAtMs: candidate.expiresAtMs,
+    // #23812 — l'état RE-JUGÉ à l'arrivée : un pair d'une version antérieure
+    // ou fautive ne fait pas voyager un pourcent exact ni une clé inconnue, et
+    // un état invalide retire l'état, jamais l'épingle.
+    ...withDevice(servedLiveDeviceState(candidate.device)),
   };
 }
 
