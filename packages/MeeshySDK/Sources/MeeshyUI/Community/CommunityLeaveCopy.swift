@@ -13,6 +13,21 @@ public nonisolated enum CommunityLeaveOutcome: Equatable, Sendable {
     case failed
 }
 
+/// Une adhésion qui n'est pas passée sans refus nommé (#18290 N4) : le
+/// refus de cooldown ou de lien en pause a ses propres mots
+/// (`CommunityJoinRefusal`), le reste se dit sous « Rejoindre ».
+public nonisolated enum CommunityJoinFailure: Equatable, Sendable {
+    case offline
+    case failed
+
+    var text: String {
+        switch self {
+        case .offline: return CommunityLeaveCopy.failureText(.offline) ?? ""
+        case .failed: return CommunityLeaveCopy.failureText(.failed) ?? ""
+        }
+    }
+}
+
 /// Ce que la confirmation « Quitter la communauté » annonce (#18139). Miroir de
 /// `leavingCommunityKeepsItsConversations` (`@meeshy/shared/utils/community-salons`) : le départ
 /// (`POST /communities/:id/leave`) ne fait sortir des conversations que d'une communauté qui les garde,

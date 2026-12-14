@@ -45,6 +45,8 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     @Published private(set) var isReporting = false
     @Published private(set) var isLeaving = false
     @Published private(set) var leaveFailure: CommunityLeaveOutcome?
+    @Published private(set) var isJoining = false
+    @Published private(set) var joinFailure: CommunityJoinFailure?
 
     let communityId: String
     /// Le lecteur est arrivé par l'adresse partagée (`?via=link`, #20332) :
@@ -320,30 +322,52 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     /// toucher, et le défait si le serveur refuse. Une demande ne fait membre de
     /// rien : ni rôle, ni effectif, ni « mes communautés » avant l'acceptation,
     /// qui arrive par `community:member-joined`.
+    ///
+    /// #18290 N4 — une adhésion en vol ne repart pas, et un échec qui n'est pas
+    /// un refus nommé se dit sous le bouton. Un 409 dit que le lecteur est déjà
+    /// membre : l'état voulu est atteint, la fiche servie le montre.
     func joinCommunity() async {
-        guard !joinRequestPending, !isDeclined else { return }
+        guard !isJoining, !joinRequestPending, !isDeclined else { return }
         let reader = currentUserId()
         let asksForEntry = requiresJoinApproval
         joinRefusal = nil
+        joinFailure = nil
+        isJoining = true
         if asksForEntry { joinRequestPending = true } else { isLoading = true }
-        defer { isLoading = false }
+        defer { isLoading = false; isJoining = false }
         do {
             switch try await service.join(communityId: communityId, viaLink: arrivesThroughLink) {
             case .pending:
                 requiresJoinApproval = true
                 joinRequestPending = !isMember
             case .joined:
-                joinRequestPending = false
-                await forgetCachedPosts()
-                // #18935 — la bande Communautés et le partage la voient au retour.
-                if let joined = await loadServed() { await addToMyCommunities(joined, joinedBy: reader) }
+                await settleJoined(by: reader)
             }
         } catch {
             joinRequestPending = false
+            if Self.isAlreadyMember(error) { await settleJoined(by: reader); return }
             joinRefusal = CommunityJoinRefusal.classify(error)
             if joinRefusal == .linkPaused { joinLinkPaused = true }
+            if joinRefusal == nil { joinFailure = Self.joinFailure(of: error) }
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func settleJoined(by reader: String) async {
+        joinRequestPending = false
+        await forgetCachedPosts()
+        // #18935 — la bande Communautés et le partage la voient au retour.
+        if let joined = await loadServed() { await addToMyCommunities(joined, joinedBy: reader) }
+    }
+
+    private static func isAlreadyMember(_ error: Error) -> Bool {
+        if case .server(409, _) = MeeshyError.from(error) { return true }
+        return false
+    }
+
+    private static func joinFailure(of error: Error) -> CommunityJoinFailure {
+        if case .network = MeeshyError.from(error) { return .offline }
+        return .failed
     }
 
     /// La pause se dit AVANT le geste, et seulement à qui arrive par le lien :

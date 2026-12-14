@@ -354,6 +354,27 @@ jobs:
             packages/KernelOpaque/rust/target
           key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
 
+      # #23866 — Robolectric télécharge À L'EXÉCUTION une image `android-all-instrumented` par niveau d'API, dans
+      # `~/.m2/repository` (MavenDependencyResolver), que setup-gradle ne garde pas : une coupure pendant ce
+      # téléchargement rougissait toutes les classes de ce niveau (≈ 619 tests sur 1 486), et relancer passait.
+      # Restauré ici, sauvé en fin de job MÊME sur tests rouges : Robolectric télécharge dans un répertoire temporaire,
+      # vérifie le SHA-512, puis déplace le jar dans le dépôt (et retire l'artefact sur échec) — un jar présent est vérifié.
+      - name: Version de Robolectric (catalogue)
+        id: robolectric
+        run: |
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          [ -n "$version" ] || { echo "::error::version de Robolectric introuvable dans gradle/libs.versions.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer les images Robolectric
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}-
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
@@ -403,6 +424,28 @@ jobs:
             done
           ) &
           ./gradlew testDebugUnitTest --continue --no-daemon
+
+      # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
+      # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
+      - name: Empreinte des images Robolectric
+        id: robolectric-images
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric"
+          jars="$(find "$dir" -name '*.jar' 2>/dev/null | sort || true)"
+          if [ -z "$jars" ]; then
+            echo "::warning::aucune image Robolectric dans $dir — le chemin du dépôt a-t-il changé ?"
+            exit 0
+          fi
+          echo "$jars" | sed "s|$dir/||"
+          echo "key=robolectric-${RUNNER_OS}-${{ steps.robolectric.outputs.version }}-$(echo "$jars" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Sauver les images Robolectric
+        if: ${{ !cancelled() && steps.robolectric-images.outputs.key != '' && steps.robolectric-images.outputs.key != steps.robolectric-restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-images.outputs.key }}
 
       # Gradle only says "There were failing tests. See the report at ..." and
       # points at an HTML file. The agents this gate exists for cannot download
@@ -566,12 +609,55 @@ jobs:
             packages/KernelOpaque/rust/target
           key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
 
+      # #23866 — Robolectric télécharge À L'EXÉCUTION une image `android-all-instrumented` par niveau d'API, dans
+      # `~/.m2/repository` (MavenDependencyResolver), que setup-gradle ne garde pas : une coupure pendant ce
+      # téléchargement rougissait toutes les classes de ce niveau (≈ 619 tests sur 1 486), et relancer passait.
+      # Restauré ici, sauvé en fin de job MÊME sur tests rouges : Robolectric télécharge dans un répertoire temporaire,
+      # vérifie le SHA-512, puis déplace le jar dans le dépôt (et retire l'artefact sur échec) — un jar présent est vérifié.
+      - name: Version de Robolectric (catalogue)
+        id: robolectric
+        run: |
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          [ -n "$version" ] || { echo "::error::version de Robolectric introuvable dans gradle/libs.versions.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer les images Robolectric
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}-
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
       # Le mode `record` réécrit les références ; le témoin reste vert. Seuls les témoins d'instantané tournent.
       - name: Record kit snapshots
         run: ./gradlew :feature:kit:testDebugUnitTest --tests '*SnapshotTest' -Pmeeshy.kit.snapshots=record --no-daemon
+
+      # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
+      # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
+      - name: Empreinte des images Robolectric
+        id: robolectric-images
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric"
+          jars="$(find "$dir" -name '*.jar' 2>/dev/null | sort || true)"
+          if [ -z "$jars" ]; then
+            echo "::warning::aucune image Robolectric dans $dir — le chemin du dépôt a-t-il changé ?"
+            exit 0
+          fi
+          echo "$jars" | sed "s|$dir/||"
+          echo "key=robolectric-${RUNNER_OS}-${{ steps.robolectric.outputs.version }}-$(echo "$jars" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Sauver les images Robolectric
+        if: ${{ !cancelled() && steps.robolectric-images.outputs.key != '' && steps.robolectric-images.outputs.key != steps.robolectric-restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-images.outputs.key }}
 
       - name: Publish recorded snapshots
         if: always()

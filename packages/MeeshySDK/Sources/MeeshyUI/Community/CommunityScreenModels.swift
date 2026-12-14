@@ -53,6 +53,10 @@ public protocol CommunityDetailModeling: ObservableObject {
     var isLeaving: Bool { get }
     /// Le dernier départ n'est pas passé : l'écran le dit, sans se fermer.
     var leaveFailure: CommunityLeaveOutcome? { get }
+    /// Une adhésion est en vol : « Rejoindre » ne repart pas (#18290 N4).
+    var isJoining: Bool { get }
+    /// La dernière adhésion n'est pas passée, sans refus nommé.
+    var joinFailure: CommunityJoinFailure? { get }
 
     func load() async
     func loadMoreConversations() async
