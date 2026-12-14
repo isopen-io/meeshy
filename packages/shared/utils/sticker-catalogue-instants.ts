@@ -1,80 +1,89 @@
 /**
- * Les zones de texte des Instants du CATALOGUE (#22816), tirées de la recette de chaque ligne que le dessin
- * écrit (`apps/web/public/stickers/catalogue/instants.json`, entré depuis l'atelier par `entrer-instants.mjs`).
+ * Les zones de texte des Instants du CATALOGUE (#23796), tirées du RELEVÉ des lignes de donnée de chaque
+ * dessin (`apps/web/public/stickers/catalogue/instants-lignes.json`, `apps/web/scripts/catalogue-instants.ts`,
+ * #23589) : la description que l'iOS réécrit déjà dans le style du dessin (#23591). Une seule description
+ * des lignes sert donc les deux lecteurs : le client qui connaît le catalogue, et toute lecture par
+ * référence de pack (web, Android, l'étagère installée d'iOS).
  *
- * Un Instant du pack « Instants » est un dessin à trois champs (haut, grand, petit). Chaque LIGNE dessinée
- * compose un ou plusieurs champs (`de`, joints par `sep`) ; `ecrit` dit quel champ de la bande
- * (`STICKER_INSTANT_FIELDS`) écrit chaque champ du dessin, ou `null` quand la donnée le rendrait faux.
+ *   - un emplacement du relevé (`ligne.1`) devient une zone sous la même clé, sans son point (`ligne1`) :
+ *     le message d'un Instant du catalogue et la référence de son pack nomment la même valeur ;
+ *   - sa boîte reprend la ligne dessinée : son centre, sa ligne de base, la place qu'elle occupait, sa taille,
+ *     et son inclinaison (`rotation`, autour du centre de la boîte), sur la toile de 512 ;
+ *   - sa couleur est l'encre de la ligne (la dernière couche peinte, le halo venant avant) ;
+ *   - ce qu'une zone ne sait pas écrire laisse le dessin ENTIER, sans aucune zone : un cadran, un afficheur à
+ *     segments, une part de valeur (« 12 » et « 00 »), un texte réparti sur plusieurs lignes, une heure en
+ *     toutes lettres, un emplacement dessiné deux fois, deux lignes qui se recouvrent.
  *
- *   - une ligne dont tous les champs sont écrits par la MÊME donnée devient une zone : sa clé est ce champ de
- *     la bande, sa boîte, sa taille, sa couleur et son alignement viennent de la ligne dessinée, sa graisse
- *     de sa police ;
- *   - une ligne dont tous les champs sont effacés (`null`) disparaît, sans zone ;
- *   - une ligne qui mêle une donnée écrite et un texte figé reste dessinée : une zone n'a pas de gabarit.
- *
- * Le film PUBLIÉ est tourné sans les lignes que la zone écrit ou efface (`catalogueInstantErasedGroups`) : la
- * zone rend au film ce que le dessin d'aujourd'hui écrit, comme pour les Instants de Mee
- * (`sticker-pack-instant-zones.ts`). Le film du catalogue, que lisent les anciens clients, garde son exemple.
- *
- * Une zone se pose sur la toile de 512 du sticker gardé ; la recette mesure dans la boîte de vue du dessin,
- * que le film reprend telle quelle. La loi est pure : le générateur des packs et la conversion vers la toile
- * de 512 (`apps/web/scripts/sticker-rescale`) lisent le fichier, chacun de son côté.
+ * Le film PUBLIÉ d'un Instant à zones est son film SANS donnée (`films-instants/`, #23590), celui que l'iOS
+ * joue déjà : la conversion vers la toile de 512 le prend à la place du film du catalogue
+ * (`zonedCatalogueInstants`, lue par `generate:sticker-packs` et par `apps/web/scripts/sticker-rescale`). Le
+ * film du catalogue, que lisent les anciens clients, garde son exemple.
  */
 import * as z from 'zod/mini';
 import {
   STICKER_LINE_HEIGHT,
   STICKER_PACK_LIMITS,
+  STICKER_SLOT_PATTERN,
+  STICKER_TEXT_BASELINE,
   fitStickerText,
   longestStickerText,
-  type StickerTextAlign,
+  stickerTextWidth,
   type StickerTextWeight,
   type StickerTextZone,
 } from '../types/sticker-pack.js';
-import { STICKER_INSTANT_FIELDS, type StickerInstantField } from '../types/sticker-instant-tabs.js';
+import { STICKER_CATALOGUE_PACKS } from '../types/sticker-catalogue.js';
+import { STICKER_CATALOGUE_INSTANTS_VERSION, type CatalogueInstantIndex, type CatalogueInstantLine } from '../types/sticker-catalogue-instants.js';
 
-const DRAWN_FIELDS = ['top', 'big', 'small'] as const;
-type DrawnField = (typeof DRAWN_FIELDS)[number];
-
-const FONTS = ['baloo', 'bebas', 'bungee', 'cap', 'caveat', 'fredoka', 'lalezar', 'mono', 'orbitron', 'pacifico', 'tilt', 'type'] as const;
-type Font = (typeof FONTS)[number];
-
-const champSchema = z.object({
-  t: z.number().check(z.int(), z.gte(0)),
-  de: z.array(z.enum(DRAWN_FIELDS)).check(z.minLength(1)),
-  font: z.enum(FONTS),
+const num = z.number();
+const layerSchema = z.object({ fill: z.nullable(z.string()), stroke: z.nullable(z.string()), sw: num, opacity: num });
+const lineSchema = z.object({
+  slot: z.nullable(z.string()),
+  datum: z.string(),
+  text: z.string(),
+  part: z.nullable(z.object({ separator: z.string(), index: num })),
+  up: z.boolean(),
+  font: z.string(),
   size: z.number().check(z.positive()),
-  x: z.number(),
-  cy: z.number(),
-  maxW: z.number().check(z.positive()),
-  anchor: z.optional(z.enum(['start', 'middle', 'end'])),
-  kind: z.optional(z.enum(['ligne', 'lignes', 'arc'])),
-  two: z.optional(z.number().check(z.positive())),
-  sep: z.optional(z.string()),
-  maj: z.optional(z.boolean()),
-  couleur: z.string().check(z.regex(/^#[0-9A-F]{6}$/)),
+  x: num,
+  y: num,
+  w: z.number().check(z.gte(0)),
+  ls: num,
+  m: z.tuple([num, num, num, num, num, num]),
+  layers: z.array(layerSchema),
+  pd: z.string(),
+  form: z.optional(z.object({ template: z.string(), value: z.string() })),
+  flow: z.optional(z.object({ index: num, widths: z.array(num) })),
+});
+const itemSchema = z.object({ src: z.string(), freeze: z.array(z.string()), lines: z.array(lineSchema), clock: z.optional(z.unknown()), display: z.optional(z.unknown()) });
+const indexSchema = z.object({
+  v: z.literal(STICKER_CATALOGUE_INSTANTS_VERSION),
+  box: z.number().check(z.positive()),
+  fonts: z.record(z.string(), z.object({ file: z.string(), weight: z.nullable(num) })),
+  items: z.record(z.string(), itemSchema),
 });
 
-const recipeSchema = z.object({
-  type: z.string(),
-  vue: z.object({ x: z.number(), y: z.number(), cote: z.number().check(z.positive()) }),
-  exemple: z.object({ top: z.optional(z.string()), big: z.optional(z.string()), small: z.optional(z.string()) }),
-  champs: z.array(champSchema),
-  ecrit: z.partialRecord(z.enum(DRAWN_FIELDS), z.nullable(z.enum(STICKER_INSTANT_FIELDS))),
-});
+/** Ce que les zones lisent d'un dessin du relevé : ses lignes, et s'il montre l'heure autrement qu'en texte. */
+export type CatalogueInstantReading = {
+  readonly lines: readonly CatalogueInstantLine[];
+  readonly clock?: unknown;
+  readonly display?: unknown;
+};
 
-const fileSchema = z.object({ version: z.literal(1), instants: z.record(z.string(), recipeSchema) });
+export type CatalogueInstantIndexReading = Pick<CatalogueInstantIndex, 'v' | 'box' | 'fonts'> & {
+  readonly items: Readonly<Record<string, CatalogueInstantReading>>;
+};
 
-export type CatalogueInstantRecipe = z.infer<typeof recipeSchema>;
-type Champ = CatalogueInstantRecipe['champs'][number];
-
-/** Les recettes du fichier, par identifiant de sticker (`instants.<nom>`) ; un fichier qui ne se lit pas arrête tout. */
-export function parseCatalogueInstants(value: unknown): ReadonlyMap<string, CatalogueInstantRecipe> {
-  const parsed = fileSchema.safeParse(value);
-  if (!parsed.success) throw new Error(`instants.json illisible : ${parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.')} ${issue.message}`).join(' ; ')}`);
-  return new Map(Object.entries(parsed.data.instants));
+/** Le relevé, lu au seuil : un fichier d'une autre forme arrête tout. */
+export function parseCatalogueInstantIndex(value: unknown): CatalogueInstantIndexReading {
+  const parsed = indexSchema.safeParse(value);
+  if (!parsed.success) throw new Error(`instants-lignes.json illisible : ${parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.')} ${issue.message}`).join(' ; ')}`);
+  return parsed.data;
 }
 
-const LABELS: Readonly<Record<StickerInstantField, string>> = {
+/** La clé d'une zone : l'emplacement du relevé sans son point (`ligne.1` → `ligne1`), qu'admet la clé d'une référence. */
+export const catalogueZoneSlot = (slot: string): string => slot.replace('.', '');
+
+const LABELS: Readonly<Record<string, string>> = {
   heure: 'Heure',
   date: 'Date',
   duree: 'Durée',
@@ -83,17 +92,19 @@ const LABELS: Readonly<Record<StickerInstantField, string>> = {
   temperature: 'Température',
   lieu: 'Lieu',
   distance: 'Distance',
-  pas: 'Pas',
-  batterie: 'Batterie',
+  evenement: 'Événement',
+  sante: 'Santé',
   appareil: 'Appareil',
+  batterie: 'Batterie',
+  jeu: 'Jeu',
+  musique: 'Musique',
   tension: 'Tension',
   moment: 'Moment',
   texte: 'Texte',
-  reference: 'Référence',
 };
 
-/** Ce qu'une valeur ordinaire de chaque champ demande, au plus, quand la boîte le permet. */
-const WANTED_LENGTH: Readonly<Record<StickerInstantField, number>> = {
+/** Ce qu'une valeur ordinaire de chaque donnée demande, au plus, quand la boîte le permet. */
+const WANTED_LENGTH: Readonly<Record<string, number>> = {
   heure: 8,
   date: 20,
   duree: 12,
@@ -102,147 +113,185 @@ const WANTED_LENGTH: Readonly<Record<StickerInstantField, number>> = {
   temperature: 8,
   lieu: 32,
   distance: 10,
-  pas: 9,
-  batterie: 6,
+  evenement: 30,
+  sante: 16,
   appareil: 20,
+  batterie: 6,
+  jeu: 24,
+  musique: 32,
   tension: 24,
   moment: 12,
   texte: 40,
-  reference: 30,
 };
+const DEFAULT_WANTED_LENGTH = 24;
 
-const WEIGHT_OF_FONT: Readonly<Record<Font, StickerTextWeight>> = {
-  baloo: 'black',
-  bebas: 'bold',
-  bungee: 'black',
-  cap: 'bold',
-  caveat: 'bold',
-  fredoka: 'bold',
-  lalezar: 'black',
-  mono: 'regular',
-  orbitron: 'black',
-  pacifico: 'regular',
-  tilt: 'regular',
-  type: 'bold',
-};
+const L = STICKER_PACK_LIMITS;
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
-const ALIGN_OF_ANCHOR: Readonly<Record<NonNullable<Champ['anchor']>, StickerTextAlign>> = { start: 'start', middle: 'center', end: 'end' };
+/** Deux lignes quand la boîte en loge deux à la plus petite taille : une longue valeur s'y coupe plutôt que de rapetisser. */
+const linesIn = (height: number): number => (height >= Math.ceil(2 * L.minFontSize * STICKER_LINE_HEIGHT) ? 2 : 1);
 
-const CANVAS = STICKER_PACK_LIMITS.canvas;
-const MIN_FONT = STICKER_PACK_LIMITS.minFontSize;
-
-/** Le texte de l'exemple, composé comme la ligne le compose (`chaineDe` de l'atelier). */
-const composedExample = (recipe: CatalogueInstantRecipe, champ: Champ): string => {
-  const text = champ.de.map((field) => recipe.exemple[field] ?? '').filter((part) => part !== '').join(champ.sep ?? '');
-  return champ.maj === true ? text.toUpperCase() : text;
-};
-
-const writtenBy = (recipe: CatalogueInstantRecipe, field: DrawnField): StickerInstantField | null | undefined => recipe.ecrit[field];
-
-/** La donnée qui écrit TOUTE la ligne ; `undefined` si un de ses champs reste figé ou que deux données s'y mêlent. */
-function lineField(recipe: CatalogueInstantRecipe, champ: Champ): StickerInstantField | undefined {
-  const fields = champ.de.map((field) => writtenBy(recipe, field));
-  const [first] = fields;
-  if (first === undefined || first === null) return undefined;
-  return fields.every((field) => field === first) ? first : undefined;
+/** Une police à graisse unique (`weight: null`) est une police d'affiche : la zone l'écrit grasse. */
+function weightOf(font: string, fonts: CatalogueInstantIndexReading['fonts']): StickerTextWeight {
+  const weight = fonts[font]?.weight ?? null;
+  if (weight === null) return 'bold';
+  return weight >= 800 ? 'black' : weight >= 600 ? 'bold' : 'regular';
 }
 
-const isErased = (recipe: CatalogueInstantRecipe, champ: Champ): boolean => champ.de.every((field) => writtenBy(recipe, field) === null);
+const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+/** L'encre : la dernière couche peinte, son remplissage sinon son trait, en `#RRGGBB`. */
+function inkOf(line: CatalogueInstantLine): string | null {
+  const ink = line.layers.at(-1);
+  const paint = ink?.fill ?? ink?.stroke ?? null;
+  if (paint === null || !HEX.test(paint)) return null;
+  const digits = paint.slice(1);
+  const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join('') : digits;
+  return `#${full.toUpperCase()}`;
+}
+
+/** Une ligne qu'aucune zone n'écrit telle quelle : une part de valeur, un texte réparti, une heure en lettres. */
+const isComposite = (line: CatalogueInstantLine): boolean => line.part !== null || line.flow !== undefined || line.form !== undefined;
 
 type Placed = Omit<StickerTextZone, 'maxLength'>;
 
 /**
- * Une ligne posée sur la toile, avant que ses voisines ne bornent sa hauteur : le centre vertical du dessin
- * (la recette pose la ligne de base à `cy` + la moitié de la hauteur de capitale, donc la lettre est centrée
- * sur `cy`), la hauteur d'UNE ligne à la taille dessinée, et celle que demanderait la ligne coupée en deux.
+ * La ligne posée sur la toile. La mise en page partagée écrit une ligne seule au milieu de sa boîte, sa
+ * ligne de base à `STICKER_TEXT_BASELINE` de la taille sous le haut de la ligne : le centre de la boîte est
+ * donc ce point de la ligne, transformé vers le dessin, puis vers la toile.
  */
-type Line = { readonly t: number; readonly zone: Placed; readonly center: number; readonly single: number; readonly wanted: number };
-
-function lineOf(recipe: CatalogueInstantRecipe, champ: Champ, slot: StickerInstantField): Line {
-  const scale = CANVAS / recipe.vue.cote;
-  const maxFontSize = clamp(Math.round(champ.size * scale), MIN_FONT, STICKER_PACK_LIMITS.maxFontSize);
-  const twoLines = champ.kind === 'lignes';
-  const single = Math.max(STICKER_PACK_LIMITS.minZoneEdge, Math.ceil(maxFontSize * STICKER_LINE_HEIGHT));
-  const wanted = twoLines ? Math.max(single, Math.ceil(2 * (champ.two ?? 0.5) * maxFontSize * STICKER_LINE_HEIGHT)) : single;
-  const width = clamp(Math.round(champ.maxW * scale), STICKER_PACK_LIMITS.minZoneEdge, CANVAS);
-  const anchor = champ.anchor ?? 'middle';
-  const x = (champ.x - recipe.vue.x) * scale;
-  const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
+function placed(line: CatalogueInstantLine & { readonly slot: string }, index: CatalogueInstantIndexReading): Placed | null {
+  const [a, b, c, d, e, f] = line.m;
+  const scale = Math.hypot(a, b);
+  const toCanvas = L.canvas / index.box;
+  const maxFontSize = clamp(Math.round(line.size * scale * toCanvas), L.minFontSize, L.maxFontSize);
+  const weight = weightOf(line.font, index.fonts);
+  const color = inkOf(line);
+  const slot = catalogueZoneSlot(line.slot);
+  const rotation = Math.round((Math.atan2(b, a) * 1800) / Math.PI) / 10;
+  if (color === null || !STICKER_SLOT_PATTERN.test(slot) || Math.abs(rotation) > L.maxZoneRotation) return null;
+  const middle = line.y - (STICKER_TEXT_BASELINE - STICKER_LINE_HEIGHT / 2) * line.size;
+  const centreX = (a * line.x + c * middle + e) * toCanvas;
+  const centreY = (b * line.x + d * middle + f) * toCanvas;
+  const height = clamp(Math.ceil(maxFontSize * STICKER_LINE_HEIGHT), L.minZoneEdge, L.canvas);
+  const width = clamp(Math.ceil(Math.max(line.w * scale * toCanvas, stickerTextWidth(line.text, maxFontSize, weight))), L.minZoneEdge, L.canvas);
   return {
-    t: champ.t,
-    center: (champ.cy - recipe.vue.y) * scale,
-    single,
-    wanted,
-    zone: {
-      slot,
-      label: LABELS[slot],
-      box: { x: clamp(Math.round(left), 0, CANVAS - width), y: 0, width, height: single },
-      defaultText: composedExample(recipe, champ),
-      maxLines: twoLines ? 2 : 1,
-      minFontSize: MIN_FONT,
-      maxFontSize,
-      color: champ.couleur,
-      weight: WEIGHT_OF_FONT[champ.font],
-      align: ALIGN_OF_ANCHOR[anchor],
-    },
+    slot,
+    label: LABELS[line.datum] ?? 'Texte',
+    box: { x: clamp(Math.round(centreX - width / 2), 0, L.canvas - width), y: clamp(Math.round(centreY - height / 2), 0, L.canvas - height), width, height },
+    defaultText: line.text,
+    maxLines: linesIn(height),
+    minFontSize: L.minFontSize,
+    maxFontSize,
+    color,
+    weight,
+    align: 'center',
+    ...(rotation === 0 ? {} : { rotation }),
   };
 }
 
-const sharesColumn = (a: Line, b: Line): boolean => a.zone.box.x < b.zone.box.x + b.zone.box.width && b.zone.box.x < a.zone.box.x + a.zone.box.width;
-
-/**
- * La frontière entre deux lignes voisines : l'écart de leurs centres se partage au prorata de la hauteur d'une
- * ligne de chacune, si bien qu'une grande valeur garde la place que le dessin lui donne.
- */
-const boundary = (above: Line, below: Line): number => above.center + ((below.center - above.center) * above.single) / (above.single + below.single);
-
-/** Chaque ligne prend la hauteur qu'elle demande, bornée par ses voisines de colonne ; elle ne chevauche jamais. */
-function framed(lines: readonly Line[]): readonly (Line & { readonly top: number; readonly bottom: number })[] {
-  return lines.map((line) => {
-    const neighbours = lines.filter((other) => other !== line && sharesColumn(line, other));
-    const ceiling = Math.max(0, ...neighbours.filter((other) => other.center < line.center).map((other) => Math.ceil(boundary(other, line))));
-    const floor = Math.min(CANVAS, ...neighbours.filter((other) => other.center >= line.center).map((other) => Math.floor(boundary(line, other))));
-    const top = Math.max(ceiling, Math.round(line.center - line.wanted / 2));
-    const bottom = Math.min(floor, top + line.wanted);
-    return { ...line, top, bottom };
-  });
-}
-
-/** La plus longue valeur que la zone loge entière, jusqu'à ce que son champ demande ; jamais sous son exemple. */
-function withLength(zone: Placed): StickerTextZone | undefined {
-  const wanted = Math.max(zone.defaultText.length, Math.min(WANTED_LENGTH[zone.slot as StickerInstantField], STICKER_PACK_LIMITS.maxTextLength));
+/** La plus longue valeur que la zone loge entière, jusqu'à ce que sa donnée demande ; jamais sous son texte. */
+function withLength(zone: Placed, datum: string): StickerTextZone | null {
+  const text = zone.defaultText.trim();
+  if (text === '' || zone.defaultText.length > L.maxTextLength || fitStickerText(zone.defaultText, zone) === null) return null;
+  const wanted = Math.max(zone.defaultText.length, Math.min(WANTED_LENGTH[datum] ?? DEFAULT_WANTED_LENGTH, L.maxTextLength));
   const lengths = Array.from({ length: wanted - zone.defaultText.length + 1 }, (_, i) => wanted - i);
   const maxLength = lengths.find((length) => fitStickerText(longestStickerText({ maxLength: length }), zone) !== null);
-  if (maxLength === undefined || fitStickerText(zone.defaultText, zone) === null) return undefined;
-  return { ...zone, maxLength };
+  return maxLength === undefined ? null : { ...zone, maxLength };
 }
 
-type Zoned = { readonly t: number; readonly zone: StickerTextZone };
+type Box = StickerTextZone['box'];
 
-/** Les lignes qui deviennent des zones, avec l'indice de leur groupe dans le film. */
-function zonedLines(recipe: CatalogueInstantRecipe): readonly Zoned[] {
-  const lines = recipe.champs.flatMap((champ) => {
-    const slot = champ.kind === 'arc' ? undefined : lineField(recipe, champ);
-    return slot === undefined ? [] : [lineOf(recipe, champ, slot)];
-  });
-  const unique = lines.filter((line, i) => lines.findIndex((other) => other.zone.slot === line.zone.slot) === i).slice(0, STICKER_PACK_LIMITS.maxZones);
-  return framed(unique).flatMap(({ t, zone, top, bottom }) => {
-    const height = bottom - top;
-    if (height < STICKER_PACK_LIMITS.minZoneEdge) return [];
-    const sized = withLength({ ...zone, box: { ...zone.box, y: clamp(top, 0, CANVAS - height), height } });
-    return sized === undefined ? [] : [{ t, zone: sized }];
-  });
+const overlaps = (left: Box, right: Box): boolean =>
+  left.x < right.x + right.width && right.x < left.x + left.width && left.y < right.y + right.height && right.y < left.y + left.height;
+
+/** La zone dans une boîte plus petite : sa taille la plus grande tient dans la hauteur qui lui reste. */
+const within = (zone: Placed, box: Box): Placed => ({
+  ...zone,
+  box,
+  maxLines: linesIn(box.height),
+  maxFontSize: clamp(Math.min(zone.maxFontSize, Math.floor(box.height / STICKER_LINE_HEIGHT)), L.minFontSize, L.maxFontSize),
+});
+
+/**
+ * Deux lignes voisines dont les boîtes se recouvrent (deux mots serrés l'un sous l'autre, deux mots côte à
+ * côte) se partagent l'écart de leurs centres au prorata de leur taille, sur l'axe où elles se recouvrent le
+ * moins : une grande valeur garde la place que le dessin lui donne.
+ */
+function apart(first: Placed, second: Placed): readonly [Placed, Placed] {
+  const a = first.box;
+  const b = second.box;
+  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  const vertical = across >= down;
+  const start = (box: Box): number => (vertical ? box.y : box.x);
+  const length = (box: Box): number => (vertical ? box.height : box.width);
+  const centre = (box: Box): number => start(box) + length(box) / 2;
+  const firstLeads = centre(a) <= centre(b);
+  const [lead, trail] = firstLeads ? [a, b] : [b, a];
+  const cut = Math.round(centre(lead) + ((centre(trail) - centre(lead)) * length(lead)) / (length(lead) + length(trail)));
+  const leading = vertical ? { ...lead, height: cut - lead.y } : { ...lead, width: cut - lead.x };
+  const trailing = vertical ? { ...trail, y: cut, height: trail.y + trail.height - cut } : { ...trail, x: cut, width: trail.x + trail.width - cut };
+  return firstLeads ? [within(first, leading), within(second, trailing)] : [within(first, trailing), within(second, leading)];
 }
 
-/** Les zones d'un Instant du catalogue, dans l'ordre de ses lignes : trois au plus, une par donnée. */
-export function catalogueInstantZones(recipe: CatalogueInstantRecipe): readonly StickerTextZone[] {
-  return zonedLines(recipe).map(({ zone }) => zone);
+/** Les zones séparées deux à deux ; `null` si une boîte n'y garde pas le côté minimal. */
+function separated(zones: readonly Placed[], rounds: number = L.maxZones): readonly Placed[] | null {
+  const pairs = zones.flatMap((zone, i) => zones.slice(0, i).flatMap((other, j) => (overlaps(zone.box, other.box) ? [[j, i] as const] : [])));
+  const [pair] = pairs;
+  if (pair === undefined) return zones.every((zone) => zone.box.width >= L.minZoneEdge && zone.box.height >= L.minZoneEdge) ? zones : null;
+  if (rounds === 0) return null;
+  const [j, i] = pair;
+  const [left, right] = apart(zones[j] as Placed, zones[i] as Placed);
+  return separated(zones.map((zone, k) => (k === j ? left : k === i ? right : zone)), rounds - 1);
 }
 
-/** Les groupes du film (`t:<i>`) que le film PUBLIÉ ne dessine plus : ceux que les zones écrivent, et ceux qu'une donnée efface. */
-export function catalogueInstantErasedGroups(recipe: CatalogueInstantRecipe): readonly string[] {
-  const zoned = new Set(zonedLines(recipe).map(({ t }) => t));
-  return recipe.champs.filter((champ) => zoned.has(champ.t) || isErased(recipe, champ)).map((champ) => `t:${champ.t}`);
+/**
+ * Les zones d'un dessin du relevé, une par emplacement, dans l'ordre des emplacements ; `null` quand le
+ * dessin écrit une donnée qu'une zone ne sait pas écrire : il reste alors entier, avec son exemple.
+ */
+export function catalogueInstantZones(instant: CatalogueInstantReading, index: CatalogueInstantIndexReading): readonly StickerTextZone[] | null {
+  if (instant.clock !== undefined || instant.display !== undefined) return null;
+  const written = instant.lines.flatMap((line) => (line.slot === null ? [] : [{ ...line, slot: line.slot }]));
+  const slots = [...new Set(written.map((line) => line.slot))].sort();
+  if (written.length === 0 || written.length !== slots.length || slots.length > L.maxZones || written.some(isComposite)) return null;
+  const lines = slots.map((slot) => written.find((candidate) => candidate.slot === slot) as (typeof written)[number]);
+  const placedZones = lines.map((line) => placed(line, index));
+  if (placedZones.some((zone) => zone === null)) return null;
+  const apartZones = separated(placedZones as readonly Placed[]);
+  if (apartZones === null) return null;
+  const zones = apartZones.map((zone, i) => withLength(zone, (lines[i] as (typeof lines)[number]).datum));
+  return zones.some((zone) => zone === null) ? null : (zones as readonly StickerTextZone[]);
+}
+
+type Shelves = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+/** Les dossiers du catalogue écrits en sept langues (`drawnIn`) : un dessin par langue, un seul relevé. */
+const WRITTEN_DIRS: ReadonlySet<string> = new Set(STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [pack.dir] : [])));
+
+/**
+ * Les Instants du catalogue qui écrivent par zones, par identifiant de sticker (`<dossier>.<nom>`), dans
+ * l'ordre des identifiants : ceux dont le relevé se projette en zones, qui ont un film au catalogue (`films`,
+ * que la toile de 512 convertit) ET un film sans donnée (`blank`, celui qui le remplace), hors des dossiers
+ * écrits en sept langues (`written`) — leur film sans donnée n'existe que dans leur langue d'écriture.
+ */
+export function zonedCatalogueInstants(o: {
+  readonly index: CatalogueInstantIndexReading;
+  readonly films: Shelves;
+  readonly blank: Shelves;
+  readonly written?: ReadonlySet<string>;
+}): ReadonlyMap<string, readonly StickerTextZone[]> {
+  const written = o.written ?? WRITTEN_DIRS;
+  return new Map(
+    Object.keys(o.index.items)
+      .sort()
+      .flatMap((id) => {
+        const dir = id.slice(0, id.indexOf('.'));
+        const name = id.slice(id.indexOf('.') + 1);
+        const instant = o.index.items[id] as CatalogueInstantReading;
+        if (written.has(dir) || o.films[dir]?.[name] === undefined || o.blank[dir]?.[name] === undefined) return [];
+        const zones = catalogueInstantZones(instant, o.index);
+        return zones === null ? [] : [[id, zones] as const];
+      }),
+  );
 }

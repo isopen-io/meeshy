@@ -21,7 +21,8 @@
  * moment. Ses variantes sont les actifs que C2a et C1 ont rangés au magasin : une pour toutes les langues
  * (`*`), et pour un pack ÉCRIT (Moqueurs, Calendrier) une par langue, sa variante `*` reprenant le dessin
  * de sa langue d'écriture. Les Instants de Mee portent leurs zones (`meeInstantZones`), ceux du catalogue
- * les leurs, tirées de la recette de leurs lignes (`catalogueInstantZones`, #22816) ; seuls les items
+ * les leurs, tirées du relevé de leurs lignes que l'iOS réécrit déjà (`zonedCatalogueInstants`, #23796) ;
+ * leur variante est alors leur film SANS donnée, que la toile de 512 convertit à la place. Seuls les items
  * marqués `u` se combinent (#23160 : Mee & Meo est un pack normal).
  *
  * L'étape d'un dossier (`stage`) dit sa place : tout pack est installé par défaut ; Mee, Meo et Mee & Meo
@@ -47,10 +48,10 @@ import { PACK_LANGUAGES, type PackAssetRef, type PackLanguage, type PackNames } 
 import { parsePackIndex } from '../types/content-pack-index.js';
 import { MEESHY_PUBLISHER } from '../types/pack-publisher.js';
 import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry, type StickerCatalogueLanguageDoc, type StickerMood } from '../types/sticker-catalogue.js';
-import { BUILTIN_STICKER_PACKS } from '../types/sticker-pack.js';
+import { BUILTIN_STICKER_PACKS, type StickerTextZone } from '../types/sticker-pack.js';
 import { readStickerPackRevision, type StickerAssetFormat } from '../types/sticker-pack-revision.js';
 import { meeInstantZones, parseMeeInstantIndex, type MeeInstant } from './sticker-pack-instant-zones.js';
-import { catalogueInstantZones, parseCatalogueInstants, type CatalogueInstantRecipe } from '../utils/sticker-catalogue-instants.js';
+import { parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '../../..');
@@ -65,7 +66,10 @@ export const STICKER_PACK_RETAINED_PATH = 'packages/shared/design/sticker-packs/
 const CATALOGUE_DIR = join(REPO_ROOT, 'apps/web/public/stickers/catalogue');
 const FILM_INDEX_FILE = join(REPO_ROOT, 'apps/web/scripts/sticker-rescale/legacy-films.json');
 const WEBP_INDEX_FILE = join(REPO_ROOT, 'apps/web/scripts/sticker-webp/catalogue-webp.json');
-export const CATALOGUE_INSTANTS_FILE = join(CATALOGUE_DIR, 'instants.json');
+/** Le relevé des lignes de donnée des Instants du catalogue (#23589), et les deux index de films qu'il départage. */
+export const CATALOGUE_INSTANT_LINES_FILE = join(CATALOGUE_DIR, 'instants-lignes.json');
+const CATALOGUE_FILMS_FILE = join(CATALOGUE_DIR, 'films.json');
+const CATALOGUE_BLANK_FILMS_FILE = join(CATALOGUE_DIR, 'films-instants.json');
 export const MEE_INSTANT_INDEX_FILE = join(REPO_ROOT, 'packages/MeeshySDK/Sources/MeeshyUI/Story/MeeInstantCatalog+Index.swift');
 
 /** La version du format de manifeste qu'un client doit savoir lire (`contractSchema`). */
@@ -114,8 +118,8 @@ export type StickerPackSources = {
   readonly assets: ReadonlyMap<string, ReadonlyMap<string, StickerAssetRecord>>;
   /** Les Instants de Mee mesurés, par leur nom. */
   readonly instants: ReadonlyMap<string, MeeInstant>;
-  /** Les recettes des Instants du catalogue qui écrivent, par l'identifiant du sticker (`instants.<nom>`, #22816). */
-  readonly catalogueInstants: ReadonlyMap<string, CatalogueInstantRecipe>;
+  /** Les zones des Instants du catalogue qui écrivent par zones, par l'identifiant du sticker (`<dossier>.<nom>`, #23796). */
+  readonly catalogueInstants: ReadonlyMap<string, readonly StickerTextZone[]>;
   readonly covers: Readonly<Record<string, StickerPackCover>>;
   /** Le registre COMMITÉ : la version de chaque pack et son manifeste. */
   readonly registry: readonly StickerRegistryEntry[];
@@ -237,8 +241,7 @@ function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources
   const key = itemKeyOf(sticker);
   const instant = sticker.r === 'mee' && sticker.d !== undefined ? sources.instants.get(key) : undefined;
   if (sticker.r === 'mee' && sticker.d !== undefined && instant === undefined) throw new Error(`l'Instant ${key} n'est pas dans l'index mesuré`);
-  const recipe = sticker.r === 'mee' ? undefined : sources.catalogueInstants.get(sticker.id);
-  const zones = instant !== undefined ? meeInstantZones(instant) : recipe !== undefined ? catalogueInstantZones(recipe) : [];
+  const zones = instant !== undefined ? meeInstantZones(instant) : sticker.r === 'mee' ? [] : (sources.catalogueInstants.get(sticker.id) ?? []);
   return {
     key,
     titles: titlesOf(sticker, sources),
@@ -333,8 +336,14 @@ function downloadBytesOf(manifest: PackAssetRef, cover: PackAssetRef, body: Body
 }
 
 /** L'actif d'où se compose la couverture d'un pack : celui que son premier item sert à toutes les langues. */
+/**
+ * L'item dont la couverture d'un pack vient : son premier item qui n'écrit pas par zones (#23796), sinon son
+ * premier. Un Instant du catalogue à zones n'a plus que son film SANS donnée : une vignette y montrerait un
+ * dessin à qui manque son texte.
+ */
 export function coverSourceOf(pack: MeeshyStickerPack, sources: StickerPackSources): { readonly key: string; readonly asset: StickerAssetRecord } {
-  const first = stickersOf(pack, sources)[0];
+  const stickers = stickersOf(pack, sources);
+  const first = stickers.find((sticker) => !sources.catalogueInstants.has(sticker.id)) ?? stickers[0];
   if (first === undefined) throw new Error(`le pack ${pack.slug} n'a aucun sticker`);
   const lang = pack.drawnIn === null ? ANY_LANGUAGE : (pack.drawnIn[0] ?? FRENCH);
   const asset = sources.assets.get(legacyIdentityOf(first))?.get(lang);
@@ -342,7 +351,7 @@ export function coverSourceOf(pack: MeeshyStickerPack, sources: StickerPackSourc
   return { key: itemKeyOf(first), asset };
 }
 
-/** La couverture d'un pack : le WebP fixe composé depuis l'actif `*` de son premier item. Périmée ⇒ on recompose. */
+/** La couverture d'un pack : le WebP fixe composé depuis l'actif `*` de l'item que `coverSourceOf` désigne. Périmée ⇒ on recompose. */
 function coverOf(pack: MeeshyStickerPack, sources: StickerPackSources): PackAssetRef {
   const { key, asset } = coverSourceOf(pack, sources);
   const cover = sources.covers[pack.slug];
@@ -435,6 +444,17 @@ export function assetsByIdentity(films: readonly IndexedAsset[], webps: readonly
   return assets;
 }
 
+type FilmShelves = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+const filmShelves = (path: string): FilmShelves => (readJson(path) as { readonly films: FilmShelves }).films;
+
+/** Les zones des Instants du catalogue, d'après le relevé et ses deux index de films (la conversion lit les mêmes). */
+export const catalogueInstantZonesOf = (): ReadonlyMap<string, readonly StickerTextZone[]> =>
+  zonedCatalogueInstants({
+    index: parseCatalogueInstantIndex(readJson(CATALOGUE_INSTANT_LINES_FILE)),
+    films: filmShelves(CATALOGUE_FILMS_FILE),
+    blank: filmShelves(CATALOGUE_BLANK_FILMS_FILE),
+  });
+
 /** Les sources versionnées du dépôt. */
 export function readStickerPackSources(): StickerPackSources {
   const core = (readJson(join(CATALOGUE_DIR, 'core.json')) as { readonly stickers: readonly StickerCatalogueEntry[] }).stickers;
@@ -449,7 +469,7 @@ export function readStickerPackSources(): StickerPackSources {
     combinations,
     assets: assetsByIdentity(films, webps),
     instants: new Map(parseMeeInstantIndex(readFileSync(MEE_INSTANT_INDEX_FILE, 'utf8')).map((instant) => [instant.id, instant] as const)),
-    catalogueInstants: parseCatalogueInstants(readJson(CATALOGUE_INSTANTS_FILE)),
+    catalogueInstants: catalogueInstantZonesOf(),
     covers,
     registry: existsSync(REGISTRY_FILE) ? (readJson(REGISTRY_FILE) as readonly StickerRegistryEntry[]) : [],
     retained: existsSync(RETAINED_FILE) ? (readJson(RETAINED_FILE) as Record<string, PackAssetRef>) : {},

@@ -12,6 +12,9 @@ public protocol LocationServiceProviding: Sendable {
     func updateLiveLocation(conversationId: String, latitude: Double, longitude: Double, altitude: Double?, accuracy: Double?, speed: Double?, heading: Double?,
                             device: LiveDeviceState?)
     func stopLiveLocation(conversationId: String)
+    /// Le démarrage AVEC l'accusé de la passerelle (#23812) : ce qu'un émetteur qui va suivre l'appareil doit appeler.
+    func startLiveLocationConfirmed(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int,
+                                    device: LiveDeviceState?) async -> LiveLocationStartVerdict
 }
 
 public final class LocationService: LocationServiceProviding, Sendable {
@@ -53,6 +56,17 @@ public final class LocationService: LocationServiceProviding, Sendable {
             device: device.flatMap { $0.isEmpty ? nil : $0 }
         )
         socketManager.emitLiveLocationStart(payload: payload)
+    }
+
+    public func startLiveLocationConfirmed(conversationId: String, latitude: Double, longitude: Double,
+                                           durationMinutes: Int, device: LiveDeviceState?) async -> LiveLocationStartVerdict {
+        let payload = LiveLocationStartPayload(
+            conversationId: conversationId,
+            latitude: latitude, longitude: longitude,
+            durationMinutes: durationMinutes,
+            device: device.flatMap { $0.isEmpty ? nil : $0 }
+        )
+        return await LiveLocationStartEmitter.shared.start(payload)
     }
 
     // MARK: - Update Live Location

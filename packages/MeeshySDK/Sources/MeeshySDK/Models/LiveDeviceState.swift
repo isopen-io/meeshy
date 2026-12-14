@@ -85,3 +85,28 @@ public struct LiveDeviceState: Codable, Sendable, Equatable {
         return Int((Double(clamped) / step).rounded()) * batteryStep
     }
 }
+
+// MARK: - Depuis les relevés de l'appareil
+
+extension LiveDeviceNetwork {
+    /// Le réseau tel que l'app le mesure, au grain que le partage publie : la qualité du cellulaire ne part pas.
+    public init(_ condition: NetworkCondition) {
+        switch condition {
+        case .wifi: self = .wifi
+        case .goodCellular, .badCellular: self = .cellular
+        case .offline: self = .offline
+        }
+    }
+}
+
+extension LiveDeviceState {
+    /// L'état publié depuis un relevé de batterie (`nil` quand le niveau est inconnu) et le réseau mesuré.
+    /// Le mode économie d'énergie ne part pas : il n'est pas dans le contrat.
+    public init(reading: BatteryReading?, network: NetworkCondition?) {
+        self.init(
+            battery: reading?.level,
+            charging: reading?.charging,
+            network: network.map(LiveDeviceNetwork.init)
+        )
+    }
+}
