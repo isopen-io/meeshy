@@ -3683,3 +3683,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `__tests__/helpers/bring-world.ts`. 6 suites Bring (57 témoins), web `src/lib/bring` 28/28, `tsc` passerelle vert ;
   `gates-transverses.mjs gateway` → 224/227, les 3 rouges sont la famille des binaires absents (PARTIEL).
 - Prochain : #23343 (alarme iOS dont l'arrêt arrive avant elle), puis #23953, #23954.
+
+## 2026-12-14 — réveil de 17 h 13 UTC : une alarme de Bring dont l'arrêt est arrivé avant elle ne sonne pas (#23343)
+
+- Reprise : #23966 (#23366) fusionnée (b0dde8442), #23366 fermée. Lot pris : #23343 (`lot-libre.mjs` : LIBRE), iOS
+  (extension de notification).
