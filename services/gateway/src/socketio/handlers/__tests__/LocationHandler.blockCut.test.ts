@@ -39,7 +39,7 @@ import { LocationHandler } from '../LocationHandler';
 import { cutLiveLocationsOnBlock } from '../../../services/liveLocation/liveLocationCut';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { withLocalSockets } from './location-local-sockets';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 const ALICE = '507f1f77bcf86cd7994390a1';
 const BOB = '507f1f77bcf86cd7994390b2';
@@ -122,6 +122,7 @@ function makeWorld() {
     socketToUser.set(socketId, userId);
     return {
       id: socketId,
+      ...ALIVE_SOCKET_FIELDS,
       rooms,
       emit: (event: string, data: unknown) => emissions.push({ target: socketId, except: [], event, data }),
       to: (target: string) => record(target, []),

@@ -17,6 +17,7 @@ import { LocationHandler } from '../../../socketio/handlers/LocationHandler';
 import type { SocketUser } from '../../../socketio/utils/socket-helpers';
 import { noBlocksUserSurface } from '../../../socketio/__tests__/helpers/no-blocks';
 import { withLocalSockets } from '../../../socketio/handlers/__tests__/location-local-sockets';
+import { ALIVE_SOCKET_FIELDS } from '../../../socketio/handlers/__tests__/location-local-sockets';
 
 const USER_ID = 'user-teen';
 const SOCKET_ID = 'socket-teen';
@@ -58,7 +59,8 @@ function setup(params: { readonly type: string; readonly birthDate: Date | null 
     now: () => NOW,
   });
   const emit = jest.fn();
-  const socket = { id: SOCKET_ID, to: jest.fn(() => ({ emit })), emit: jest.fn() };
+  // #23885 — fail-closed : une socket muette ne reçoit pas de session.
+  const socket = { ...ALIVE_SOCKET_FIELDS, id: SOCKET_ID, to: jest.fn(() => ({ emit })), emit: jest.fn() };
   return { handler, prisma, socket, emit, account, ioEmit };
 }
 

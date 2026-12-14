@@ -40,7 +40,7 @@ import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
-import { withLocalSockets } from './location-local-sockets';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 import {
   E2EE_PLAINTEXT_REFUSED,
   E2EE_PLAINTEXT_LOCATION_REFUSAL_MESSAGE,
@@ -63,6 +63,7 @@ function makeSocket(id: string): Socket {
   const toRoom = { emit: jest.fn() };
   return {
     id,
+    ...ALIVE_SOCKET_FIELDS,
     emit: jest.fn(),
     to: jest.fn<any>().mockReturnValue(toRoom),
     _toRoom: toRoom,
