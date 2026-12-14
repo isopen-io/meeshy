@@ -2,105 +2,118 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// K2 (#22450, simplifié par #23117) — les puces du Kernel ouvert : « Dossiers »
-/// (les quatre cartes et les récents), « Tout » (chaque élément lisible, à plat),
-/// puis « Réglages », qui ouvre les réglages au lieu de filtrer (une action,
-/// jamais la puce choisie). Plus aucune puce ne redouble une carte de dossier.
+/// K2 (#22450, refait par #23820) — les puces du Kernel ouvert FILTRENT un seul
+/// contenu : « Récents » (photos et vidéos), puis un type par dossier, puis
+/// « Réglages », qui ouvre les réglages au lieu de filtrer (une action, jamais la
+/// puce choisie). Aucune carte de dossier à ouvrir : le type est un filtre.
 /// « Réglages » est ÉPINGLÉE hors du défilement : la seule porte des réglages
 /// du Kernel reste à l'écran quelle que soit la largeur ou la taille du texte.
 nonisolated enum KernelHomeChip: Hashable, Sendable {
-    case folders
-    case all
+    case recents
+    case images
+    case videos
+    case documents
+    case music
     case settings
 
     /// Ce qui défile : les puces qui filtrent.
-    static let scrolling: [KernelHomeChip] = [.folders, .all]
+    static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
-    /// Le Kernel s'ouvre sur ses dossiers.
-    static let home: KernelHomeChip = .folders
+    /// Le Kernel s'ouvre sur ses Récents.
+    static let home: KernelHomeChip = .recents
 
     /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
     var filters: Bool { self != .settings }
+
+    /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
+    var folder: KernelCategory? {
+        switch self {
+        case .images: return .image
+        case .videos: return .video
+        case .documents: return .document
+        case .music: return .audio
+        case .recents, .settings: return nil
+        }
+    }
 }
 
-/// « Tout » (#23117) : chaque élément des dossiers lisibles QUI HÉRITENT du code
-/// du Kernel, du plus récent au plus ancien. Un dossier à code propre ne s'y
-/// montre pas — ses éléments se touchent depuis sa carte, où sa minute se compte.
-nonisolated enum KernelAllItems {
-    static func folders(_ all: [KernelCategory] = KernelCategory.allCases,
-                        readable: (KernelCategory) -> Bool,
-                        mode: (KernelCategory) -> KernelCategoryMode) -> [KernelCategory] {
-        KernelRecents.folders(all, readable: readable, mode: mode)
+/// Récents (#23820) : TOUTES les photos et vidéos des dossiers lisibles qui
+/// héritent du code du Kernel, du plus récent au plus ancien, servies par pages
+/// au défilement. Un dossier à code propre n'y montre rien : il se lit depuis sa
+/// puce, où sa minute se compte (K3).
+nonisolated enum KernelFeed {
+    /// Ce que Récents montre.
+    static let recentKinds: [KernelCategory] = [.image, .video]
+    /// Les tuiles ajoutées à chaque fois que la dernière paraît.
+    static let pageSize = 60
+
+    static func recentFolders(readable: (KernelCategory) -> Bool,
+                              mode: (KernelCategory) -> KernelCategoryMode) -> [KernelCategory] {
+        recentKinds.filter { readable($0) && mode($0) == .inherited }
     }
 
     static func merged<Item>(_ lists: [[Item]], createdAt: (Item) -> Date) -> [Item] {
         lists.flatMap { $0 }.sorted { createdAt($0) > createdAt($1) }
     }
+
+    /// La fenêtre affichée, une page plus loin : jamais au-delà du contenu.
+    static func extended(_ shown: Int, total: Int) -> Int {
+        min(max(total, 0), shown + pageSize)
+    }
+
+    /// Un dossier à relire : jamais lu, ou son compte servi a changé (ajout, retrait, autre appareil).
+    /// Un compte inconnu ne relance rien.
+    static func needsListing(listed: Int?, served: Int?) -> Bool {
+        guard let listed else { return true }
+        guard let served else { return false }
+        return listed != served
+    }
 }
 
-/// Toucher un élément (#23117) : gérer ouvre la visionneuse ; choisir montre
-/// l'élément AVANT « Envoyer une copie » (l'avertissement S7 vient ensuite).
+/// La sélection multiple (#23821) : un appui long l'ouvre en cochant la vignette
+/// tenue, un toucher coche ou décoche, « Annuler » la referme. L'ordre des
+/// coches est l'ordre d'envoi.
+nonisolated struct KernelSelection: Equatable, Sendable {
+    private(set) var ids: [String] = []
+    private(set) var isActive = false
+
+    mutating func begin(with id: String) {
+        isActive = true
+        if !ids.contains(id) { ids.append(id) }
+    }
+
+    mutating func toggle(_ id: String) {
+        guard isActive else { return }
+        if let index = ids.firstIndex(of: id) {
+            ids.remove(at: index)
+        } else {
+            ids.append(id)
+        }
+    }
+
+    mutating func end() {
+        isActive = false
+        ids = []
+    }
+
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+
+    /// Les éléments cochés encore présents, dans l'ordre des coches.
+    func picked<Entry>(from entries: [Entry], id: (Entry) -> String) -> [Entry] {
+        ids.compactMap { wanted in entries.first { id($0) == wanted } }
+    }
+}
+
+/// Toucher un élément (#23117, #23821) : gérer ouvre la visionneuse ; choisir
+/// montre l'élément avant de l'envoyer ; en sélection, un toucher coche.
 nonisolated enum KernelEntryTouch: Equatable, Sendable {
     case view
     case previewToSend
+    case toggle
 
-    static func resolve(picking: Bool) -> KernelEntryTouch {
-        picking ? .previewToSend : .view
-    }
-}
-
-/// K2 — la rangée « Récents » : les derniers éléments gardés, tous dossiers
-/// lisibles QUI HÉRITENT du code du Kernel confondus. Un dossier à code propre
-/// n'y montre rien, même pendant sa minute : ses éléments ne se touchent que
-/// depuis le dossier, où la minute se compte (K3).
-nonisolated enum KernelRecents {
-    static let limit = 4
-
-    static func folders(_ all: [KernelCategory] = KernelCategory.allCases,
-                        readable: (KernelCategory) -> Bool,
-                        mode: (KernelCategory) -> KernelCategoryMode) -> [KernelCategory] {
-        all.filter { readable($0) && mode($0) == .inherited }
-    }
-
-    /// Les `limit` lignes les plus récentes : seules elles seront déchiffrées.
-    static func latest(_ rows: [KernelItemRow], limit: Int = limit) -> [KernelItemRow] {
-        Array(rows.sorted { $0.createdAt > $1.createdAt }.prefix(limit))
-    }
-}
-
-/// K3 — « Quand le Kernel se referme », en quatre lignes, au pied d'un dossier
-/// qui a son propre code. Un dossier qui hérite du code du Kernel n'a pas de
-/// minute à expliquer.
-nonisolated enum KernelLockRules: CaseIterable, Sendable {
-    case leavingLocks
-    case folderMinute
-    case backInTime
-    case noPadlock
-
-    static let all: [KernelLockRules] = allCases
-
-    static func isShown(for mode: KernelCategoryMode) -> Bool { mode == .ownCode }
-
-    var text: String {
-        switch self {
-        case .leavingLocks:
-            return String(localized: "kernel.rules.leave", defaultValue: "On quitte le Kernel (autre puce, autre onglet, panneau fermé, app en arrière-plan) : tout se verrouille aussitôt.")
-        case .folderMinute:
-            return String(localized: "kernel.rules.minute", defaultValue: "On sort d'un dossier à code et on reste dans le Kernel : il reste ouvert 1 min, puis redemande son code.")
-        case .backInTime:
-            return String(localized: "kernel.rules.back", defaultValue: "On y revient avant la minute : pas de code.")
-        case .noPadlock:
-            return String(localized: "kernel.rules.noPadlock", defaultValue: "Aucun cadenas affiché : l'état se vit, il ne se décore pas.")
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .leavingLocks: return MeeshyColors.error
-        case .folderMinute: return MeeshyColors.warning
-        case .backInTime: return MeeshyColors.success
-        case .noPadlock: return .secondary
-        }
+    static func resolve(picking: Bool, selecting: Bool = false) -> KernelEntryTouch {
+        if selecting { return .toggle }
+        return picking ? .previewToSend : .view
     }
 }

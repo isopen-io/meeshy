@@ -252,6 +252,36 @@ export function searchStickers(index: StickerSearchIndex, query: string, options
   return rank(index, tallies, options);
 }
 
+/** Un résultat de recherche, et si son pack est déjà installé : sinon, l'utiliser installera le pack. */
+export type StickerSearchHit = StickerMatch & { readonly installed: boolean };
+
+export type StickerInstalledFirstOptions = {
+  /** Les packs que le lecteur a installés : leurs stickers passent d'abord. */
+  readonly installed: ReadonlySet<string>;
+  /** Les packs masqués de la boutique : jamais offerts à qui ne les a pas installés. */
+  readonly hidden?: ReadonlySet<string>;
+  /** La borne du résultat ENTIER, installés compris. */
+  readonly limit?: number;
+  readonly perCategory?: number;
+};
+
+/**
+ * La recherche de la feuille de stickers (#23736, directive du porteur du 2026-12-13) : les stickers des
+ * packs INSTALLÉS d'abord, puis le contenu des autres packs, que l'usage d'un sticker installera. Sur
+ * l'appareil, comme `searchStickers` : aucun texte tapé ne part au serveur.
+ */
+export function searchStickersInstalledFirst(index: StickerSearchIndex, query: string, options: StickerInstalledFirstOptions): readonly StickerSearchHit[] {
+  const limit = options.limit ?? 24;
+  const hidden = options.hidden ?? new Set<string>();
+  const perCategory = options.perCategory === undefined ? {} : { perCategory: options.perCategory };
+  const mine = searchStickers(index, query, { ...perCategory, limit, packs: options.installed }).map((match) => ({ ...match, installed: true }));
+  const room = limit - mine.length;
+  if (room <= 0) return mine;
+  const others = new Set(index.entries.map((entry) => entry.f).filter((pack) => !options.installed.has(pack) && !hidden.has(pack)));
+  const theirs = searchStickers(index, query, { ...perCategory, limit: room, packs: others }).map((match) => ({ ...match, installed: false }));
+  return [...mine, ...theirs];
+}
+
 /** Ce qu'un sticker VEUT DIRE dans une langue — titre, humeur, catégorie et mots-clés, pour la fiche et pour la copie. */
 export function stickerSemanticsIn(
   index: StickerSearchIndex,

@@ -8,7 +8,7 @@ import MeeshyUI
 /// preparation feedback is uniform across surfaces.
 ///
 /// Lifecycle is driven by the upstream `PreparingAttachment`:
-/// - `.loading` / `.compressing` / `.thumbnailing` / `.hashing` → spinner + label
+/// - `.loading` / `.compressing` / `.thumbnailing` / `.hashing` → anneau de pourcentage sur la vignette
 /// - `.failed` → red badge with retry-or-dismiss affordance
 /// - `.ready` → the tile is normally replaced by the caller's regular preview;
 ///   if it is still on screen, the final thumbnail is displayed without overlay.
@@ -112,37 +112,11 @@ struct AttachmentLoadingTile: View {
         }
     }
 
-    @ViewBuilder
+    /// Le pourcentage, par-dessus la vignette (#23823) : la part mesurée d'une pièce du Kernel, ou l'étape
+    /// de la préparation d'une photo ou d'une vidéo.
     private var loadingOverlay: some View {
-        if prep.thumbnail != nil {
-            // Image already visible — show only a small corner spinner so the
-            // tile keeps reading as the selected photo, processing in the
-            // background.
-            ProgressView()
-                .progressViewStyle(.circular)
-                .tint(.white)
-                .scaleEffect(0.7)
-                .padding(MeeshySpacing.xs)
-                .background(Circle().fill(Color.black.opacity(0.4)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(MeeshySpacing.xs)
-        } else {
-            // No preview yet (bytes still loading) — full placeholder + label.
-            VStack(spacing: MeeshySpacing.xxs) {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(.white)
-                    .scaleEffect(0.75)
-                Text(stageLabel)
-                    // Doctrine 86i : label d'étape borné par la tuile de dimension fixe
-                    // `size`×`size` (≈56) → figé (déjà `minimumScaleFactor` pour rétrécir).
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(MeeshyOpacity.intense))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, MeeshySpacing.xs)
-            }
-        }
+        MeeshyProgressRing(progress: prep.shownFraction, label: stageLabel,
+                           diameter: min(size * 0.64, MeeshyControlSize.tapTarget), scrim: true)
     }
 
     @ViewBuilder
