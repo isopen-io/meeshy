@@ -25,6 +25,11 @@ public protocol CommunityDetailModeling: ObservableObject {
     var isLoadingMoreConversations: Bool { get }
     /// La page suivante a échoué : rien ne repart seul, « Réessayer » la redemande.
     var conversationsPageFailed: Bool { get }
+    /// La première page des conversations a échoué alors que la fiche est lue
+    /// (#21900) : l'onglet le dit, jamais « Aucune conversation ».
+    var conversationsFirstPageFailed: Bool { get }
+    /// La première page est relue après un échec.
+    var isLoadingConversations: Bool { get }
     var isMember: Bool { get }
     var isCreator: Bool { get }
     var isAdmin: Bool { get }
@@ -52,6 +57,7 @@ public protocol CommunityDetailModeling: ObservableObject {
     func load() async
     func loadMoreConversations() async
     func retryMoreConversations() async
+    func retryConversations() async
     func joinCommunity() async
     func leaveCommunity() async -> CommunityLeaveOutcome
 }
@@ -67,6 +73,22 @@ public nonisolated enum CommunityDetailMenuEntry: Hashable, Sendable {
         let leave: [CommunityDetailMenuEntry] = isMember && !isCreator ? [.leave] : []
         let report: [CommunityDetailMenuEntry] = mayReport && !isCreator ? [.report] : []
         return settings + leave + report
+    }
+}
+
+/// Ce que dit l'onglet Conversations du détail (#21900). Une liste déjà lue
+/// reste affichée pendant qu'on la relit ; une liste vide en lecture n'est pas
+/// une communauté vide, et une première page échouée non plus.
+public nonisolated enum CommunityConversationsPhase: Equatable, Sendable {
+    case loading
+    case failed
+    case empty
+    case listed
+
+    public nonisolated static func of(conversationCount: Int, isLoading: Bool, firstPageFailed: Bool) -> CommunityConversationsPhase {
+        if conversationCount > 0 { return .listed }
+        if isLoading { return .loading }
+        return firstPageFailed ? .failed : .empty
     }
 }
 
