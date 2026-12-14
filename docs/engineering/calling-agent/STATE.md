@@ -4629,3 +4629,35 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée. La preuve passe par `workflow_dispatch` sur la branche, et un dispatch annule le précédent sur la même ref.
+
+## Cycle 140 — 2026-12-14 (#23866 : les images Robolectric d'`android.yml` sont mises en cache entre deux runs)
+
+- **Base** : `origin/dev` @ `fbde6911e`, avec `dev` refusionnée sur `22f2ef29d`. **Branche** : `claude/determined-volta-uefbjb`. `lot-libre.mjs 23866` rendait LIBRE.
+- Vérifié en ouverture : #23933 (cycle 139) est fusionnée (11:13 UTC) et #23710 est fermée.
+- **PR** : #23942.
+- **Livré** :
+  - Les jobs `android` et `kit-snapshots-record` restaurent `~/.m2/repository/org/robolectric` avant Setup Gradle :
+    - clé `robolectric-<os>-<version>` ;
+    - restore-keys sur le préfixe `…-<version>-`.
+  - Une étape calcule l'empreinte des jars après le dernier test. La sauvegarde se fait sous `!cancelled()`, donc aussi quand les tests rougissent, et seulement si l'ensemble des jars a changé.
+  - Robolectric 4.13 écrit de façon atomique (fichier temporaire, contrôle SHA-512, puis déplacement). Les sources de `MavenArtifactFetcher` ont été lues par deux agents.
+- **Tests** : témoin `packages/shared/__tests__/ci/android-robolectric-cache.test.ts`.
+  - Rouge : `10 failed | 3 passed (13)`. Vert : 14/14.
+  - `__tests__/ci` sur l'arbre fusionné : `31 files, 268 tests` verts.
+  - Six mutations attrapées, dont un chemin d'empreinte divergent (R1 de la QA).
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 soldée dans le lot.
+  - R2 (un jar tronqué se fige dans le cache) devient #23943.
+  - R3 (poids du cache et quota) devient #23944.
+  - R4 : la sauvegarde passe avant « Summarise failing tests ». Mineur.
+- **CI** : la CI des PR est gelée, donc `android.yml` (run 49278898465) et `ci.yml` ont été lancés à la main sur la branche.
+- **Limite** : le critère « dix runs consécutifs sans `Failed to fetch maven artifact` » ne se constate qu'après fusion. #23866 reste ouverte jusque-là.
+- **Agents** : 2 (`sre-infra`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23942. Lire dans le log de l'étape « Empreinte » le chemin réel et la taille du cache (#23944). Compter les runs `android.yml` de `dev` sans `Failed to fetch maven artifact`, et fermer #23866 à dix.
+1. #23906 (le brouillon décodé deux fois dans `ChatViewModel`), puis #23907 et #23943.
+2. #23843, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
