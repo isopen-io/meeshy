@@ -39,6 +39,7 @@ import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
 import { withLocalSockets } from './location-local-sockets';
 import { readLiveLocationSessions, writeLiveLocationSessions, toWireSession } from '../../liveLocationDeviceRegistry';
+import { judgedLiveDeviceFields } from '../../../validation/live-device-state';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -127,12 +128,23 @@ const startShare = (
 const sentBy = (socket: Socket, event: string) =>
   ((socket as any)._toRoom.emit.mock.calls as unknown[][]).filter(call => call[0] === event).map(call => call[1] as any);
 
+const T0 = new Date('2026-12-14T09:00:00.000Z');
+const T1 = new Date('2026-12-14T09:01:00.000Z');
+const at = (date: Date) => ({ reportedAtMs: date.getTime() });
+
+const updateShare = (handler: LocationHandler, socket: Socket, place: { latitude: number; longitude: number }, device?: unknown) =>
+  handler.handleLiveLocationUpdate(
+    socket,
+    { ...place, conversationId: CONV_ID, ...(device === undefined ? {} : { device }) } as any
+  );
+
 describe('LocationHandler — l’état du téléphone voyage avec le partage (#23812)', () => {
   let handler: LocationHandler;
 
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    jest.setSystemTime(T0);
     mockGetConnectedUser.mockImplementation((userId: string) => ({
       user: { id: userId, isAnonymous: false, displayName: userId === SHARER_ID ? 'Alice' : 'Bob' },
       realUserId: userId,
@@ -144,86 +156,147 @@ describe('LocationHandler — l’état du téléphone voyage avec le partage (#
     jest.useRealTimers();
   });
 
-  it('le démarrage diffuse l’état, la batterie arrondie au palier de 5 %', async () => {
-    const ctx = makeHandler();
-    handler = ctx.handler;
+  it('le démarrage diffuse l’état, la batterie arrondie au palier de 5 %, daté par le serveur', async () => {
+    handler = makeHandler().handler;
     const socket = makeSocket(SHARER_SOCKET);
     const callback = jest.fn();
 
-    await startShare(handler, socket, { battery: 87, charging: true, network: 'wifi' }, callback);
+    await startShare(handler, socket, { battery: 87, charging: true, network: 'wifi', reportedAtMs: 1 }, callback);
 
-    const expected = { battery: 85, charging: true, network: 'wifi' };
+    const expected = { battery: 85, charging: true, network: 'wifi', ...at(T0) };
     expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true, data: expect.objectContaining({ device: expected }) }));
     expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED)).toEqual([expect.objectContaining({ device: expected })]);
   });
 
   it('aucune clé hors contrat ne part : le serveur ne relaie que ce qu’il nomme', async () => {
-    const ctx = makeHandler();
-    handler = ctx.handler;
+    handler = makeHandler().handler;
     const socket = makeSocket(SHARER_SOCKET);
 
     await startShare(handler, socket, { battery: 50, imei: '356938035643809', carrier: 'Orange' });
 
-    expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED)[0].device).toEqual({ battery: 50 });
+    expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED)[0].device).toEqual({ battery: 50, ...at(T0) });
   });
 
   it('un client qui n’envoie aucun état reste servi comme avant, sans clé `device`', async () => {
-    const ctx = makeHandler();
-    handler = ctx.handler;
+    handler = makeHandler().handler;
     const socket = makeSocket(SHARER_SOCKET);
+    const callback = jest.fn();
 
-    await startShare(handler, socket);
+    await startShare(handler, socket, undefined, callback);
 
     const [started] = sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED);
-    expect(started).toBeDefined();
-    expect('device' in started && started.device !== undefined).toBe(false);
+    expect(Object.keys(started)).not.toContain('device');
+    expect(Object.keys((callback.mock.calls[0][0] as any).data)).not.toContain('device');
   });
 
   it.each([
-    ['une batterie hors bornes', { battery: 140 }],
-    ['un réseau inconnu', { network: '5g-ultra' }],
-    ['une charge qui n’est pas un booléen', { charging: 'yes' }],
-  ])('refuse %s, sans rien diffuser', async (_label, device) => {
-    const ctx = makeHandler();
-    handler = ctx.handler;
+    ['une batterie hors bornes', { battery: 140, network: 'wifi' }, { network: 'wifi' }],
+    ['la batterie « inconnue » du système (-1)', { battery: -1, charging: true }, { charging: true }],
+    ['une batterie nulle', { battery: null, network: 'cellular' }, { network: 'cellular' }],
+    ['une batterie en fraction', { battery: 0.73, charging: false }, { charging: false }],
+    ['un réseau d’une version future', { network: 'satellite', battery: 50 }, { battery: 50 }],
+    ['une charge qui n’est pas un booléen', { charging: 'yes', battery: 20 }, { battery: 20 }],
+  ])('retire %s, garde ses voisins, et le partage démarre', async (_label, device, kept) => {
+    handler = makeHandler().handler;
     const socket = makeSocket(SHARER_SOCKET);
     const callback = jest.fn();
 
     await startShare(handler, socket, device, callback);
 
-    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
-    expect(socket.to).not.toHaveBeenCalled();
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED)).toEqual([expect.objectContaining({ ...PARIS, device: { ...kept, ...at(T0) } })]);
   });
 
-  it('une mise à jour porte le NOUVEL état, et celle qui n’en porte pas garde le dernier connu', async () => {
-    const ctx = makeHandler();
-    handler = ctx.handler;
+  it.each([
+    ['nul', null],
+    ['vide', {}],
+    ['fait de clés inconnues', { thermal: 'hot' }],
+    ['qui n’est pas un objet', 'full'],
+    ['dont aucun champ ne tient', { battery: -1, network: 'satellite' }],
+  ])('un état %s compte comme absent : le partage démarre sans clé `device`', async (_label, device) => {
+    handler = makeHandler().handler;
+    const socket = makeSocket(SHARER_SOCKET);
+
+    await startShare(handler, socket, device);
+
+    const [started] = sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED);
+    expect(started).toEqual(expect.objectContaining(PARIS));
+    expect(Object.keys(started)).not.toContain('device');
+  });
+
+  it('une mise à jour FUSIONNE : elle remplace les champs qu’elle porte et date l’état', async () => {
+    handler = makeHandler().handler;
     const socket = makeSocket(SHARER_SOCKET);
     await startShare(handler, socket, { battery: 80, network: 'wifi' });
+    jest.setSystemTime(T1);
 
-    await handler.handleLiveLocationUpdate(socket, { ...LYON, conversationId: CONV_ID, device: { battery: 62, network: 'cellular' } } as any);
-    await handler.handleLiveLocationUpdate(socket, { ...PARIS, conversationId: CONV_ID } as any);
+    await updateShare(handler, socket, LYON, { charging: true, network: 'cellular' });
 
     expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_UPDATED).map(event => event.device)).toEqual([
-      { battery: 60, network: 'cellular' },
-      { battery: 60, network: 'cellular' },
+      { battery: 80, charging: true, network: 'cellular', ...at(T1) },
     ]);
   });
 
-  it('le rattrapage d’un arrivant rejoue le DERNIER état connu', async () => {
-    const ctx = makeHandler();
-    handler = ctx.handler;
+  it('une mise à jour sans état garde le dernier connu AVEC SA DATE : il n’est pas resservi comme frais', async () => {
+    handler = makeHandler().handler;
+    const socket = makeSocket(SHARER_SOCKET);
+    await startShare(handler, socket, { battery: 15, network: 'offline' });
+    jest.setSystemTime(T1);
+
+    await updateShare(handler, socket, LYON);
+
+    expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_UPDATED)).toEqual([
+      expect.objectContaining({ ...LYON, device: { battery: 15, network: 'offline', ...at(T0) } }),
+    ]);
+  });
+
+  it('un état invalide dans une mise à jour ne jette pas la POSITION, et n’efface pas l’état connu', async () => {
+    handler = makeHandler().handler;
+    const socket = makeSocket(SHARER_SOCKET);
+    await startShare(handler, socket, { battery: 80 });
+    jest.setSystemTime(T1);
+
+    await updateShare(handler, socket, LYON, { battery: 'plein', thermal: 'hot' });
+
+    expect(sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_UPDATED)).toEqual([
+      expect.objectContaining({ ...LYON, device: { battery: 80, ...at(T0) } }),
+    ]);
+  });
+
+  it('un nouveau partage sans état n’hérite pas de l’état du partage qu’il remplace', async () => {
+    handler = makeHandler().handler;
+    const socket = makeSocket(SHARER_SOCKET);
+    await startShare(handler, socket, { battery: 80, charging: true });
+
+    await startShare(handler, socket);
+    await updateShare(handler, socket, LYON);
+
+    const [, restarted] = sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_STARTED);
+    const [updated] = sentBy(socket, SERVER_EVENTS.LOCATION_LIVE_UPDATED);
+    expect(Object.keys(restarted)).not.toContain('device');
+    expect(Object.keys(updated)).not.toContain('device');
+  });
+
+  it('le rattrapage d’un arrivant rejoue le DERNIER état connu, avec sa date', async () => {
+    handler = makeHandler().handler;
     const socket = makeSocket(SHARER_SOCKET);
     await startShare(handler, socket, { battery: 80, charging: false });
-    await handler.handleLiveLocationUpdate(socket, { ...LYON, conversationId: CONV_ID, device: { battery: 41, charging: true } } as any);
+    jest.setSystemTime(T1);
+    await updateShare(handler, socket, LYON, { battery: 41, charging: true });
 
     const viewer = makeSocket(VIEWER_SOCKET);
     await handler.replayLiveLocationsTo(viewer, NORMALIZED_CONV_ID);
 
     expect(viewer.emit).toHaveBeenCalledWith(
       SERVER_EVENTS.LOCATION_LIVE_STARTED,
-      expect.objectContaining({ device: { battery: 40, charging: true } })
+      expect.objectContaining({ device: { battery: 40, charging: true, ...at(T1) } })
     );
+  });
+
+  it.each([
+    [0, 0], [2, 0], [3, 5], [62, 60], [87, 85], [98, 100], [100, 100],
+  ])('la batterie %i part au palier %i', (sent, served) => {
+    expect(judgedLiveDeviceFields({ battery: sent })).toEqual({ battery: served });
   });
 
   describe('le sac de la socket, qui traverse la grappe', () => {
@@ -238,19 +311,27 @@ describe('LocationHandler — l’état du téléphone voyage avec le partage (#
       expiresAt: new Date('2026-12-14T08:30:00Z'),
     };
 
-    it('porte l’état du partage', () => {
-      expect(toWireSession({ ...session, device: { battery: 55, network: 'offline' } }).device).toEqual({ battery: 55, network: 'offline' });
+    it('porte l’état du partage et sa date', () => {
+      const device = { battery: 55, network: 'offline' as const, ...at(T0) };
+      expect(toWireSession({ ...session, device }).device).toEqual(device);
     });
 
-    it('relu d’un autre nœud, un état hors contrat est rejugé : arrondi, ou jeté', () => {
+    it('relu d’un autre nœud, un état est rejugé champ par champ : arrondi, gardé, ou jeté', () => {
       const carrier = { id: 'remote', data: {} as unknown };
       const wire = toWireSession(session);
       writeLiveLocationSessions(carrier, [
-        { ...wire, device: { battery: 33, imei: 'x' } },
-        { ...wire, userId: 'other-user', device: { battery: 900 } },
+        { ...wire, device: { battery: 33, imei: 'x', ...at(T0) } },
+        { ...wire, userId: 'u2', device: { battery: 900 } },
+        { ...wire, userId: 'u3', device: { x: 1 } },
+        { ...wire, userId: 'u4', device: { battery: 50, reportedAtMs: 'hier' } },
       ] as any);
 
-      expect(readLiveLocationSessions(carrier).map(entry => entry.device)).toEqual([{ battery: 35 }, undefined]);
+      expect(readLiveLocationSessions(carrier).map(entry => entry.device)).toEqual([
+        { battery: 35, ...at(T0) },
+        undefined,
+        undefined,
+        { battery: 50 },
+      ]);
     });
   });
 });

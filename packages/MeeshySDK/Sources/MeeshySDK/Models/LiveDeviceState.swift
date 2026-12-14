@@ -16,6 +16,10 @@ public enum LiveDeviceNetwork: String, Codable, Sendable, Equatable, CaseIterabl
 /// part est minimal : la batterie est ramenée au palier de 5 % ici, et le serveur
 /// l'arrondit de nouveau, si bien qu'aucun pourcent exact ne voyage.
 ///
+/// Le serveur DATE l'état à sa réception (`reportedAt`) : une mise à jour qui n'en
+/// porte pas garde l'état connu avec SA date, si bien qu'un indicateur figé depuis
+/// une heure ne se présente pas comme frais. Le client ne l'envoie jamais.
+///
 /// La lecture est TOLÉRANTE : une valeur que ce client ne connaît pas (un réseau
 /// nommé par une version future, une batterie mal formée) retire ce champ seul,
 /// jamais l'événement qui le porte. Un partage de position ne disparaît pas
@@ -28,11 +32,19 @@ public struct LiveDeviceState: Codable, Sendable, Equatable {
     public let battery: Int?
     public let charging: Bool?
     public let network: LiveDeviceNetwork?
+    /// Quand le serveur a reçu cet état ; `nil` sur un état composé par ce client.
+    public let reportedAt: Date?
 
-    public init(battery: Int? = nil, charging: Bool? = nil, network: LiveDeviceNetwork? = nil) {
+    public init(
+        battery: Int? = nil,
+        charging: Bool? = nil,
+        network: LiveDeviceNetwork? = nil,
+        reportedAt: Date? = nil
+    ) {
         self.battery = battery.map(Self.stepped)
         self.charging = charging
         self.network = network
+        self.reportedAt = reportedAt
     }
 
     /// Un état depuis la fraction que rend le système (`0…1`, `-1` quand le niveau est inconnu).
@@ -44,7 +56,7 @@ public struct LiveDeviceState: Codable, Sendable, Equatable {
     /// Rien de connu : l'état ne vaut pas d'être envoyé.
     public var isEmpty: Bool { battery == nil && charging == nil && network == nil }
 
-    private enum CodingKeys: String, CodingKey { case battery, charging, network }
+    private enum CodingKeys: String, CodingKey { case battery, charging, network, reportedAtMs }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -53,7 +65,17 @@ public struct LiveDeviceState: Codable, Sendable, Equatable {
         let charging = try? container.decodeIfPresent(Bool.self, forKey: .charging)
         let network = (try? container.decodeIfPresent(String.self, forKey: .network))
             .flatMap(LiveDeviceNetwork.init(rawValue:))
-        self.init(battery: battery, charging: charging, network: network)
+        let reportedAt = (try? container.decodeIfPresent(Double.self, forKey: .reportedAtMs))
+            .flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0 / 1000) : nil }
+        self.init(battery: battery, charging: charging, network: network, reportedAt: reportedAt)
+    }
+
+    /// La date est posée par le serveur : ce client ne l'envoie jamais.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(battery, forKey: .battery)
+        try container.encodeIfPresent(charging, forKey: .charging)
+        try container.encodeIfPresent(network, forKey: .network)
     }
 
     /// Ramène un pourcentage au palier le plus proche, borné à `0…100`.

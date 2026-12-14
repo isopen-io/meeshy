@@ -169,7 +169,7 @@ import { hasSocketIOClusterAdapter } from '../redis-adapter';
 import { liveLocationAudienceFrom } from './liveLocationAudience';
 import { LiveLocationReplay } from './liveLocationReplay';
 import { admitLiveLocationIn, CONVERSATION_CLOSED_REFUSAL } from './liveLocationAdmission';
-import { withDevice } from '../../validation/live-device-state';
+import { mergedLiveDeviceState, withDevice } from '../../validation/live-device-state';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -387,6 +387,7 @@ export class LocationHandler {
       }
 
       const expiresAt = new Date(now.getTime() + validated.durationMinutes * 60_000);
+      const device = mergedLiveDeviceState(undefined, validated.device, now.getTime());
 
       const eventData: LocationLiveStartedEventData = {
         conversationId: normalizedId,
@@ -397,7 +398,7 @@ export class LocationHandler {
         durationMinutes: validated.durationMinutes,
         expiresAt,
         startedAt: now,
-        ...withDevice(validated.device),
+        ...withDevice(device),
       };
 
       // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `_openSession` ferme déjà
@@ -423,7 +424,7 @@ export class LocationHandler {
         durationMinutes: validated.durationMinutes,
         startedAt: now,
         expiresAt,
-        ...withDevice(validated.device),
+        ...withDevice(device),
         inGlobal: admission.conversationType === GLOBAL_CONVERSATION_TYPE,
         blockRelated,
         blockRelatedAt: now.getTime(),
@@ -532,7 +533,7 @@ export class LocationHandler {
           ...current,
           latitude: validated.latitude,
           longitude: validated.longitude,
-          ...withDevice(validated.device ?? current.device),
+          ...withDevice(mergedLiveDeviceState(current.device, validated.device, now.getTime())),
           blockRelated: hidden,
           blockRelatedAt: refreshed === undefined ? current.blockRelatedAt : now.getTime(),
         });
@@ -554,7 +555,7 @@ export class LocationHandler {
         speed: validated.speed,
         heading: validated.heading,
         timestamp: now,
-        ...withDevice(validated.device ?? this.sessions.get(key)?.device),
+        ...withDevice(this.sessions.get(key)?.device ?? mergedLiveDeviceState(undefined, validated.device, now.getTime())),
       };
 
       // Aux autres participants uniquement — le partageur est la source des

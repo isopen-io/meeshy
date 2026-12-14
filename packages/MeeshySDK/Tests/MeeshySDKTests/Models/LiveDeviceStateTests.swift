@@ -16,9 +16,12 @@ struct LiveDeviceStateTests {
         let event = try Self.decode(LiveLocationStartedEvent.self, #"""
             {"conversationId":"c1","userId":"u1","username":"alice","latitude":48.85,"longitude":2.35,
              "durationMinutes":60,"expiresAt":"2026-12-14T10:00:00.000Z","startedAt":"2026-12-14T09:00:00.000Z",
-             "device":{"battery":85,"charging":true,"network":"wifi"}}
+             "device":{"battery":85,"charging":true,"network":"wifi","reportedAtMs":1797238800000}}
             """#)
-        #expect(event.device == LiveDeviceState(battery: 85, charging: true, network: .wifi))
+        #expect(event.device == LiveDeviceState(
+            battery: 85, charging: true, network: .wifi,
+            reportedAt: Date(timeIntervalSince1970: 1_797_238_800)
+        ))
     }
 
     @Test("une charge d'avant #23812, sans état, se décode comme avant")
@@ -79,5 +82,19 @@ struct LiveDeviceStateTests {
         #expect(device["battery"] as? Int == 40)
         #expect(device["network"] as? String == "offline")
         #expect(device["charging"] == nil)
+    }
+
+    @Test("la date de réception est celle du serveur : le client ne la renvoie jamais")
+    func reportedAtIsNeverSent() throws {
+        let state = LiveDeviceState(battery: 50, reportedAt: Date(timeIntervalSince1970: 1_797_238_800))
+        let json = try #require(String(data: JSONEncoder().encode(state), encoding: .utf8))
+        #expect(!json.contains("reportedAt"))
+        #expect(json.contains("\"battery\":50"))
+    }
+
+    @Test("une date de réception mal formée retire la date seule")
+    func malformedReportedAtDropsTheDateOnly() throws {
+        let state = try Self.decode(LiveDeviceState.self, #"{"battery":20,"reportedAtMs":"hier"}"#)
+        #expect(state == LiveDeviceState(battery: 20))
     }
 }

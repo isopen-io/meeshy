@@ -103,6 +103,13 @@ import { servedLiveDeviceState, withDevice } from '../validation/live-device-sta
  *    seule clé qu'il demande. Les quatre familles qui lisent ces sacs
  *    (occupants, regard, frappe, joignabilité) ne journalisent aucune d'elles ;
  *    un lot qui se mettrait à journaliser un sac ouvrirait cette porte-là.
+ * 3. **L'ÉTAT DU TÉLÉPHONE voyage aussi depuis #23812**, par le même chemin et
+ *    sous la même justification : il est diffusé à la room à chaque point, donc
+ *    le sac n'en porte rien que les pairs n'aient déjà. Il est minimal par
+ *    construction (batterie au palier de 5 %, charge, type de réseau, date de
+ *    réception en épochs), et un pair qui le relit le REJUGE champ par champ
+ *    (`servedLiveDeviceState`) : un sac écrit par une version plus ancienne ou
+ *    plus récente n'injecte jamais une clé que ce nœud ne nomme pas.
  *
  * ─── L'IDENTITÉ VIENT DU SAC, ICI, ET C'EST LÉGITIME ────────────────────────
  *
