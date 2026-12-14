@@ -11,14 +11,15 @@ import Foundation
 /// `StickerInstantOffer.maxData` — l'heure tient les aiguilles, le lieu est
 /// écrit sur l'épingle, la batterie remplit la pile.
 ///
-/// Un dessin qui porte une donnée de l'horloge — l'heure, la date, la saison —
-/// PEUT vivre (`livable`, #23810) : c'est l'EXPÉDITEUR qui décide, à l'envoi,
-/// s'il part figé ou en direct (`StickerLive`).
+/// Un dessin qui porte une donnée de l'horloge — l'heure, la date, la saison,
+/// le moment de la journée (#23811) — PEUT vivre (`livable`, #23810) : c'est
+/// l'EXPÉDITEUR qui décide, à l'envoi, s'il part figé ou en direct (`StickerLive`).
 public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendable {
     case horloge
     case flip
     case reveil
     case neon
+    case ciel
     case calendrier
     case billet
     case epingle
@@ -26,6 +27,7 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
     case meteo
     case pile
     case route
+    case tension
     case bulle
 
     public static let prefix = "vivant."
@@ -44,6 +46,7 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
         case .flip: Spec(tab: .heure, data: [.heure, .lieu, .texte], emoji: "⏰")
         case .reveil: Spec(tab: .heure, data: [.heure, .texte, .lieu], emoji: "⏰")
         case .neon: Spec(tab: .heure, data: [.heure, .texte], emoji: "🌃")
+        case .ciel: Spec(tab: .heure, data: [.moment, .heure, .lieu], emoji: "🌅")
         case .calendrier: Spec(tab: .date, data: [.date, .heure, .texte], emoji: "📅")
         case .billet: Spec(tab: .date, data: [.texte, .date, .heure], emoji: "🎟️")
         case .epingle: Spec(tab: .lieu, data: [.lieu, .date, .texte], emoji: "📍")
@@ -51,6 +54,7 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
         case .meteo: Spec(tab: .meteo, data: [.meteo, .temperature, .lieu], emoji: "🌤️")
         case .pile: Spec(tab: .niveau, data: [.batterie, .appareil, .texte], emoji: "🔋")
         case .route: Spec(tab: .distance, data: [.distance, .lieu, .texte], emoji: "🛣️")
+        case .tension: Spec(tab: .niveau, data: [.tension, .texte], emoji: "🩺")
         case .bulle: Spec(tab: .texte, data: [.texte, .heure, .lieu], emoji: "💬")
         }
     }
@@ -126,7 +130,7 @@ public struct StickerLive: Equatable, Sendable {
     /// L'emplacement qui dit qu'un Instant est parti en direct, et quelle donnée vit.
     public static let slot = "vivant"
     /// Les données qu'un événement sait mettre à jour chez le lecteur, dans l'ordre où elles portent le marqueur.
-    public static let data: [StickerInstantData] = [.heure, .date, .saison]
+    public static let data: [StickerInstantData] = [.heure, .date, .saison, .moment]
     /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'un Instant en direct.
     public static let timeZoneSlot = "fuseau"
 

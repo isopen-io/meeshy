@@ -20,12 +20,16 @@ public enum StickerKind: String, CaseIterable, Hashable, Sendable {
 public enum StickerInstantData: String, CaseIterable, Hashable, Sendable {
     case heure, date, duree, distance, lieu, meteo, temperature, saison, batterie
     case evenement, combinaison, appareil, musique, sante, jeu, texte, pas, reference
+    /// La tension artérielle : saisie par l'auteur (#23816), lue dans Santé plus tard (#23846).
+    case tension
+    /// Le moment de la journée — aube, matin, midi, après-midi, soir, nuit (#23811) : une donnée de l'horloge.
+    case moment
 
     /// **Les champs de la bande Instant**, dans l'ordre où elle les présente :
     /// ce que l'auteur saisit ou que l'appareil récupère.
     public static let fields: [StickerInstantData] = [
-        .heure, .date, .duree, .saison, .meteo, .temperature, .lieu, .distance, .pas,
-        .batterie, .appareil, .texte, .reference,
+        .heure, .moment, .date, .duree, .saison, .meteo, .temperature, .lieu, .distance, .pas,
+        .batterie, .appareil, .tension, .texte, .reference,
     ]
 
     /// **Ce qu'un Mee écrit dans son dessin** — ses emplacements heure, lieu,
@@ -39,10 +43,10 @@ public enum StickerInstantData: String, CaseIterable, Hashable, Sendable {
     }
 
     /// Ce que l'appareil sait remplir seul ; le reste (durée, distance de,
-    /// message, référence) attend l'auteur.
+    /// tension, message, référence) attend l'auteur.
     public var isPrefilledByDevice: Bool {
         switch self {
-        case .heure, .date, .saison, .meteo, .temperature, .lieu, .pas, .batterie, .appareil: true
+        case .heure, .moment, .date, .saison, .meteo, .temperature, .lieu, .pas, .batterie, .appareil: true
         default: false
         }
     }

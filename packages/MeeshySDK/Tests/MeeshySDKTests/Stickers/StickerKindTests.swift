@@ -89,6 +89,7 @@ struct StickerInstantDataTests {
         #expect(StickerInstantData.allCases.map(\.rawValue) == [
             "heure", "date", "duree", "distance", "lieu", "meteo", "temperature", "saison", "batterie",
             "evenement", "combinaison", "appareil", "musique", "sante", "jeu", "texte", "pas", "reference",
+            "tension", "moment",
         ])
     }
 
@@ -102,18 +103,18 @@ struct StickerInstantDataTests {
         #expect(entry(nil).instantDatum == nil)
     }
 
-    @Test("les champs saisissables couvrent les treize données demandées, dans l'ordre de la bande")
+    @Test("les champs saisissables couvrent les quinze données demandées, dans l'ordre de la bande")
     func fieldsInOrder() {
         #expect(StickerInstantData.fields == [
-            .heure, .date, .duree, .saison, .meteo, .temperature, .lieu, .distance, .pas,
-            .batterie, .appareil, .texte, .reference,
+            .heure, .moment, .date, .duree, .saison, .meteo, .temperature, .lieu, .distance, .pas,
+            .batterie, .appareil, .tension, .texte, .reference,
         ])
     }
 
     @Test("l'appareil préremplit ce qu'il sait ; le reste se saisit")
     func devicePrefill() {
         let prefilled = StickerInstantData.fields.filter(\.isPrefilledByDevice)
-        #expect(prefilled == [.heure, .date, .saison, .meteo, .temperature, .lieu, .pas, .batterie, .appareil])
+        #expect(prefilled == [.heure, .moment, .date, .saison, .meteo, .temperature, .lieu, .pas, .batterie, .appareil])
     }
 
     @Test("une valeur saisie se pose sans muter l'original, et une valeur vide ou blanche ne compte pas")
