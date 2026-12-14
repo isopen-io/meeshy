@@ -8,6 +8,7 @@ import type { MembershipAction } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMembership, type CommunityMembershipCatalogKey } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -18,6 +19,10 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  * « Quitter la communauté », une bande au texte rouge sur un voile rouge
  * confirmée avant de partir, et la ligne d'avis : qui doit accepter la
  * demande, la date de la prochaine, ou le refus d'un geste, dans la langue.
+ *
+ * La ligne d'avis d'un refus entre et sort en fondu (`useLayerPresence`,
+ * #18318 M1) : retirée, elle reste tenue le temps de sa sortie au lieu de faire
+ * remonter d'un coup les onglets qui la suivent.
  *
  * `pending` nomme le geste en vol et ne grise que lui : l'adhésion optimiste
  * laisse « Quitter » actif, comme iOS, et un départ en vol garde la bande
@@ -73,10 +78,11 @@ export function CommunityMembershipAction({
   readonly onLeave: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const failureNote = useLayerPresence(failure);
   if (action === 'none') return null;
   const leaving = pending === 'leave';
   const leaveInert = leaving || !online;
-  const shownFailure = failure;
+  const shownFailure = failureNote.value;
 
   const retryDate = action === 'declined' ? retryDateOf(language, retryAt) : null;
   if (action !== 'leave' && action !== 'requested' && retryDate === null && shownFailure === null) return null;
@@ -109,7 +115,12 @@ export function CommunityMembershipAction({
         </p>
       )}
       {shownFailure === null ? null : (
-        <p role={shownFailure === 'offline' ? 'status' : 'alert'} data-community-membership-failure={shownFailure} className="text-center text-caption" style={{ color: shownFailure === 'offline' ? undefined : ERROR_INK }}>
+        <p
+          role={shownFailure === 'offline' ? 'status' : 'alert'}
+          data-community-membership-failure={shownFailure}
+          className="text-center text-caption"
+          {...layerMotion(failureNote.leaving, { ...INFORM_FADE, color: shownFailure === 'offline' ? undefined : ERROR_INK })}
+        >
           {translateMembership(language, FAILURE_KEY[shownFailure])}
         </p>
       )}

@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { MeeshySegmented, MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { CommunityPostsLoading } from '@/routes/community-posts-loading';
 
 /**
  * **LES DEUX ONGLETS DU DÉTAIL** (#6379, #21932) — miroir du
@@ -63,4 +64,12 @@ export function CommunityDetailPages({
       )}
     </MeeshySegmentedPages>
   );
+}
+
+/**
+ * Le panneau Publications est chargé à la demande (#18318 M1) : pendant ce
+ * temps, l'attente du panneau lui-même tient la place, jamais une zone vide.
+ */
+export function CommunityPostsSuspense({ language, children }: { readonly language: InterfaceLanguage; readonly children: ReactNode }) {
+  return <Suspense fallback={<CommunityPostsLoading language={language} />}>{children}</Suspense>;
 }
