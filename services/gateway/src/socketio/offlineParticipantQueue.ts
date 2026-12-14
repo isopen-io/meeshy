@@ -529,6 +529,12 @@ export async function enqueueForOfflineParticipants(
       // appelable pour une clé absente, et le court-circuit est ce qui le
       // garantit — hisser le `get` au-dessus du `has` a cassé le scellement au
       // repos de toute la file le temps d'une révision.
+      // Gelé depuis #23913 par un témoin qui le NOMME —
+      // `__tests__/offline-queue-reachability-probe-order-23913.test.ts`, une
+      // vue dont `get` JETTE pour toute clé que `has` refuse. Avant ce témoin,
+      // l'ordre n'était exercé que par le `Set` d'un double voisin, donc par
+      // accident : l'aligner sur la production (ce que #23911 fait, à raison)
+      // désarmait la seule chose qui voyait l'inversion.
       // #23892 — un départ DÉLIBÉRÉ du salon du fil (`conversation:leave`, que
       // les deux clients mobiles émettent à la fermeture du dernier écran de la
       // conversation) sort la socket de la room sans poser le moindre marqueur :
@@ -548,12 +554,19 @@ export async function enqueueForOfflineParticipants(
       // room personnelle non plus, mais sa valeur peut signer une socket qui
       // n'a rejoint AUCUNE room, et le régime d'avant ce lot — injoignable quelle
       // que soit l'adresse déclarée — reste le repli juste pour lui.
-      const reach = connectedUsers.get(queueKey);
+      //
+      // #23913 — le `get` est FACTORISÉ (un seul appel, comme #23892 le
+      // voulait) sans être HISSÉ : le ternaire le place derrière l'admission,
+      // là où le court-circuit `&&` le plaçait. Les deux propriétés sont
+      // compatibles ; c'est leur confusion qui a cassé le contrat deux fois.
+      // Le `?? {}` n'efface rien — les trois champs de la vue sont optionnels,
+      // donc une entrée admise mais vide répond déjà « joignable ».
+      const reach = connectedUsers.has(queueKey) ? connectedUsers.get(queueKey) ?? {} : null;
       const reachableHere =
-        connectedUsers.has(queueKey) &&
-        reach?.allConversationRoomsUnreachable !== true &&
-        !reach?.unreachableConversations?.has(conversationId) &&
-        (liveAudience === 'participant-rooms' || !reach?.leftConversations?.has(conversationId));
+        reach !== null &&
+        reach.allConversationRoomsUnreachable !== true &&
+        !reach.unreachableConversations?.has(conversationId) &&
+        (liveAudience === 'participant-rooms' || !reach.leftConversations?.has(conversationId));
       if (isActor || reachableHere || params.excludedQueueKeys?.has(queueKey)) continue;
       if (restrictToLanguage !== null) {
         // Échec OUVERT sur prisme vide : un participant dont aucune langue n'est
