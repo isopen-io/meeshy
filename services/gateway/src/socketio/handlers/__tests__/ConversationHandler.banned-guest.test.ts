@@ -72,6 +72,11 @@ const makeHandler = (participantRows: Parameters<typeof findFirstIn>[0]) => {
     prisma: prisma as any,
     connectedUsers,
     socketToUser: new Map([[SOCKET_ID, SESSION_TOKEN]]),
+    // #23892 — la carte des sockets par compte, requise depuis que l'entrée
+    // `connectedUsers` se DÉRIVE après une entrée ou une sortie de salon. Un
+    // double qui l'omet ne garde plus la moitié du contrat (leçon « double
+    // partiel » du `CLAUDE.md` de la passerelle).
+    userSockets: new Map([[SESSION_TOKEN, new Set([SOCKET_ID])]]),
     readStatusService: { getUnreadCount: jest.fn<any>().mockResolvedValue(0) } as any,
     presenceViewer: jest.fn<any>().mockImplementation(async (userId: string) => ({ userId, role: 'USER' })),
     presenceVisibility: { resolveForPresenceEvent: jest.fn<any>().mockResolvedValue(new Map()) },

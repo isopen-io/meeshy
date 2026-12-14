@@ -372,10 +372,15 @@ export async function deliverTextTranslation(
       // affirme — mais il est passé depuis la loi plutôt que fabriqué vide :
       // un site qui code en dur l'ensemble vide d'une loi cesse de suivre la
       // loi le jour où elle change d'avis.
+      // #23892 — l'expression UNIQUE dont dépendent à la fois l'adresse servie
+      // et sa DÉCLARATION à la file. Les deux se dérivant du même booléen, elles
+      // ne peuvent pas diverger : le jour où la restriction des messages protégés
+      // est levée (#20892), la déclaration suit sans qu'on y pense.
+      const roomBranchServes = readers.kind === 'room' && !protectedMessage(protection);
       const audience = await readershipAudienceRooms({
         prisma: deps.prisma,
         conversationId: normalizedId,
-        roomBranchServes: readers.kind === 'room' && !protectedMessage(protection),
+        roomBranchServes,
         readerBlocked: blockedReaderKeys(readers),
         onError: (error) => logger.warn('translation live audience failed — conversation room only', {
           messageId: result.messageId,
@@ -475,6 +480,13 @@ export async function deliverTextTranslation(
         restrictToReadersOfLanguage: targetLanguage,
         atRest,
         ...(readers.kind === 'readers' ? { excludedQueueKeys: readers.excludedQueueKeys } : {}),
+        // #23892 — la branche PAR LECTEUR n'adresse que des rooms personnelles,
+        // et la branche de room ne les porte que si `roomBranchServes`. Un
+        // message PROTÉGÉ (vue unique, flouté, éphémère — ou une lecture de
+        // protection nulle) rend l'adresse de room INERTE par décision
+        // (#20892) : là, et là seulement, c'est la file qui doit servir le pair
+        // connecté qui a fermé le fil.
+        liveAudience: readers.kind === 'readers' || roomBranchServes ? 'participant-rooms' : 'conversation-room',
       });
 
       // `message:translation` ne porte QUE la room de conversation. Un lecteur

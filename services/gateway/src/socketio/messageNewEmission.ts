@@ -34,6 +34,7 @@ import { safeBroadcast } from './serverEmit';
 
 import type { ServerEventPayload } from './serverEmit';
 import type { ReaderSignedPlan, ReaderSignedPlanOutcome } from './readerSignedDelivery';
+import type { LiveAudienceAddress } from './offlineParticipantQueue';
 
 type MessageNewPayload = ServerEventPayload<typeof SERVER_EVENTS.MESSAGE_NEW>;
 
@@ -86,6 +87,28 @@ export type MessageNewEmission<P extends MessageNewPayload> = {
    */
   readonly onEmissionError?: (error: unknown, label: string) => void;
 };
+
+/**
+ * #23892 — l'ADRESSE que cette unité va employer, déclarée au même endroit que
+ * la branche qui la choisit.
+ *
+ * Elle existe pour que `offlineParticipantQueue` sache si un pair CONNECTÉ mais
+ * sorti du salon du fil (`conversation:leave`) a été atteint. La poser ici,
+ * plutôt qu'au site d'enfilage, est la seule forme qui ne puisse pas diverger :
+ * le jour où le régime nominal gagne les rooms personnelles, ou où le régime par
+ * lecteur reprend une diffusion de room, la déclaration suit dans le même diff.
+ *
+ * - régime PAR LECTEUR ⇒ `participant-rooms` : chaque cible est adressée par sa
+ *   room personnelle, et il n'y a AUCUNE diffusion de room ;
+ * - régime NOMINAL ⇒ `conversation-room` : seuls l'expéditeur et les lecteurs
+ *   MASQUÉS ont leur room personnelle, les pairs ordinaires n'ont que le salon ;
+ * - `PLAN_UNAVAILABLE` ⇒ rien n'est émis, et les deux producteurs retiennent
+ *   aussi l'enfilage — la valeur rendue n'a alors pas de lecteur, et
+ *   `conversation-room` est le repli qui arme.
+ */
+export function messageNewLiveAudience(readerSigned: ReaderSignedPlanOutcome | undefined): LiveAudienceAddress {
+  return readerSigned && readerSigned !== PLAN_UNAVAILABLE ? 'participant-rooms' : 'conversation-room';
+}
 
 export function emitMessageNew<P extends MessageNewPayload>(input: MessageNewEmission<P>): void {
   if (input.readerSigned === PLAN_UNAVAILABLE) return;
