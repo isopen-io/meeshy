@@ -338,7 +338,9 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     func test_catalogueHolder_refresh_keepsWhatItRead_whenARereadFails() async throws {
         let source = try Self.source()
         let answers = CatalogueAnswers([source, nil])
-        let sut = ComposerStickerCatalogue(read: { await answers.next() })
+        let shop = PackShopStore.double(.installing(Array(Set(source.offered.map(\.pack)))))
+        let sut = ComposerStickerCatalogue(read: { await answers.next() }, readInstants: { nil }, shop: shop,
+                                           installedShelf: StickerShelfRefreshCounter())
         XCTAssertNil(sut.source)
 
         await sut.refresh()

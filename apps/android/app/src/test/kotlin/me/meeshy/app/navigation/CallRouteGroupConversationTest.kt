@@ -101,9 +101,9 @@ class CallRouteGroupConversationTest {
         assertThat(direct).isEqualTo(CallRoute.path("d-1", "Ada", isVideo = false))
     }
 
-    /** Les arguments tels que la `NavHost` les remet à l'écran d'appel : chaînes brutes, booléens typés. */
+    /** Les arguments tels que la `NavHost` les remet à l'écran d'appel : chaînes DÉJÀ décodées (#23799), booléens typés. */
     private fun navigationArguments(group: Boolean?) = Bundle().apply {
-        putString(CallRoute.CONVERSATION_ID_ARG, "g%2F1")
+        putString(CallRoute.CONVERSATION_ID_ARG, "g/1")
         putString(CallRoute.PEER_NAME_ARG, "Ada")
         putBoolean(CallRoute.VIDEO_ARG, true)
         putString(CallRoute.CALL_ID_ARG, "c-1")
@@ -134,12 +134,12 @@ class CallRouteGroupConversationTest {
         durationSec = 0, peer = CallHistoryPeer(userId = "u-ada", username = "ada", displayName = "Ada"),
     )
 
-    /** La route telle que la `NavHost` la remet à l'écran d'appel : chaînes brutes, booléens typés. */
+    /** La route telle que la `NavHost` la remet à l'écran d'appel : chaînes DÉJÀ décodées (#23799), booléens typés. */
     private fun navigationArgumentsOf(route: String): Bundle {
         val uri = Uri.parse(route)
         return Bundle().apply {
-            uri.getQueryParameter(CallRoute.CONVERSATION_ID_ARG)?.let { putString(CallRoute.CONVERSATION_ID_ARG, Uri.encode(it)) }
-            uri.getQueryParameter(CallRoute.PEER_NAME_ARG)?.let { putString(CallRoute.PEER_NAME_ARG, Uri.encode(it)) }
+            uri.getQueryParameter(CallRoute.CONVERSATION_ID_ARG)?.let { putString(CallRoute.CONVERSATION_ID_ARG, it) }
+            uri.getQueryParameter(CallRoute.PEER_NAME_ARG)?.let { putString(CallRoute.PEER_NAME_ARG, it) }
             uri.getQueryParameter(CallRoute.VIDEO_ARG)?.let { putBoolean(CallRoute.VIDEO_ARG, it.toBoolean()) }
             uri.getQueryParameter(CallRoute.GROUP_ARG)?.let { putBoolean(CallRoute.GROUP_ARG, it.toBoolean()) }
         }

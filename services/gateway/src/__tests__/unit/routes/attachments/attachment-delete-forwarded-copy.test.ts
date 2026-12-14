@@ -199,6 +199,7 @@ describe('DELETE /attachments/:id — diffusion', () => {
       actorUserId: USER_ID,
       messageId: MESSAGE_ID,
       eventType: 'attachment-deleted',
+      liveAudience: 'participant-rooms',
       payload: { conversationId: CONVERSATION_ID, messageId: MESSAGE_ID, attachmentId: ATTACHMENT_ID },
       dedupKey: ATTACHMENT_ID,
     }]);

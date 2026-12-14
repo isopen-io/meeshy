@@ -24,6 +24,8 @@ import type { PackAssetRef } from '@meeshy/shared/types/content-pack';
 import { stickerPackAssetRef, stickerPackFilm } from '@meeshy/shared/types/sticker-pack-asset';
 import { MEESHY_PUBLISHER, type PackPublisherRef } from '@meeshy/shared/types/pack-publisher';
 import type { CommunityPackStore, PackDomainSpec, PackViewer, RegistryPack } from './PackCatalog';
+import type { PackIndex } from './PackIndex';
+import { PACK_ASSET_PATH } from './gloryFramePackSpec';
 import { defaultPackPublishers, servedAuthor, withPublishers, type PackPublishers } from './PackPublishers';
 
 export type StickerItemRow = {
@@ -167,6 +169,44 @@ const STICKER_REGISTRY: readonly RegistryPack<StickerPackDetail>[] = BUILTIN_STI
   }),
 }));
 
+/**
+ * Les packs de stickers OFFICIELS versionnés (#23246, #23735), lus à l'index (`sticker-packs/packs.json`) :
+ * ceux que l'éditeur Meeshy publie, hors intégrés. Ils s'installent et se retirent au geste de l'utilisateur,
+ * et la vitrine unique les montre ; la boutique et les installés de `/sticker-packs`, figés à l'octet, jamais.
+ * Leur contenu vit dans leur manifeste de version, que le client lit par `/:slug/revisions/:rev` : la
+ * projection n'en sert ni les stickers ni les sortes.
+ */
+export const officialStickerRegistry = (index: PackIndex): readonly RegistryPack<StickerPackDetail>[] =>
+  index
+    .entries('sticker')
+    .filter((entry) => entry.origin === 'official')
+    .map((entry) => {
+      const fr = entry.names.fr ?? { name: entry.slug, description: '' };
+      const itemCount = index.itemCount(entry);
+      return {
+        slug: entry.slug,
+        installedByDefault: entry.installedByDefault,
+        removable: entry.removable,
+        hidden: entry.hidden,
+        version: entry.version,
+        project: (installed: boolean): StickerPackDetail => ({
+          slug: entry.slug,
+          name: fr.name,
+          description: fr.description,
+          author: STICKER_PACK_AUTHOR_MEESHY,
+          publisher: index.publisherOf(entry),
+          builtin: false,
+          status: 'approved',
+          itemCount,
+          kinds: [],
+          coverUrl: `${PACK_ASSET_PATH}/${entry.cover.src}`,
+          installed,
+          installCount: 0,
+          items: [],
+        }),
+      };
+    });
+
 /** Le magasin communautaire des stickers : la table `StickerPack`, ses packs publiés du plus installé au moins installé, chacun avec son éditeur (#16274). */
 export function prismaStickerPackStore(prisma: PrismaClient, publishers: PackPublishers = defaultPackPublishers(prisma)): CommunityPackStore<StickerPackDetail> {
   const publisherOf = async (row: StickerPackRow): Promise<PackPublisherRef | undefined> => (await publishers.servedFor([row])).get(row.submitterId);
@@ -199,11 +239,15 @@ export function prismaStickerPackStore(prisma: PrismaClient, publishers: PackPub
   };
 }
 
-/** Le domaine `sticker` : intégrés INCLUS (non retirables, #10738), magasin communautaire, aucune garde de retrait. */
-export function stickerPackSpec(prisma: PrismaClient, publishers?: PackPublishers): PackDomainSpec<StickerPackSummary, StickerPackDetail> {
+/**
+ * Le domaine `sticker` : intégrés INCLUS (non retirables, #10738), magasin communautaire, aucune garde de retrait.
+ * `official` : l'index qui porte les packs officiels versionnés, lu à la demande — absent, aucun n'est connu.
+ */
+export function stickerPackSpec(prisma: PrismaClient, publishers?: PackPublishers, official?: () => PackIndex): PackDomainSpec<StickerPackSummary, StickerPackDetail> {
   return {
     domain: 'sticker',
     registry: STICKER_REGISTRY,
+    ...(official === undefined ? {} : { versioned: () => officialStickerRegistry(official()) }),
     community: prismaStickerPackStore(prisma, publishers),
     removalGuard: null,
     toSummary: stickerPackSummary,

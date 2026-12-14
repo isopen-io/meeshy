@@ -12,16 +12,21 @@ import MeeshyUI
 /// RECHERCHE, elle, trouve aussi les Mee que ce binaire redessine (#22958) : on cherche un sens, pas une page.
 nonisolated struct StickerCatalogueSource: Sendable {
     let index: StickerSearchIndex
+    /// Tout ce que ce binaire sait dessiner, dans l'ordre du catalogue, installé ou non (#23737).
+    let renderable: [StickerCatalogueEntry]
+    let renderableIds: Set<String>
+    /// Ce que la vitrine permet d'atteindre ; `nil` : la feuille offre tout ce qui se dessine.
+    private(set) var reach: StickerPackReach?
     /// Les stickers offerts, dans l'ordre du catalogue.
-    let offered: [StickerCatalogueEntry]
-    let offeredIds: Set<String>
+    private(set) var offered: [StickerCatalogueEntry] = []
+    private(set) var offeredIds: Set<String> = []
     /// Les stickers offerts qui savent QUAND ils sont justes (#23125), dans l'ordre du catalogue : le moment
     /// ne relit qu'eux.
-    let faced: [StickerCatalogueEntry]
+    private(set) var faced: [StickerCatalogueEntry] = []
     /// Les séries qui ont au moins un sticker offert, dans l'ordre de la feuille.
-    let packs: [StickerCataloguePack]
+    private(set) var packs: [StickerCataloguePack] = []
     /// Les humeurs qui ont au moins un sticker offert, dans l'ordre du catalogue.
-    let moods: [String]
+    private(set) var moods: [String] = []
     /// Le document de la langue du lecteur : titres, noms des séries, libellés des humeurs.
     let document: StickerCatalogueLanguageDocument?
     /// Les Mee que le catalogue range ET que ce binaire redessine, par identifiant d'entrée (#22958). La page ne
@@ -33,19 +38,37 @@ nonisolated struct StickerCatalogueSource: Sendable {
 
     init(index: StickerSearchIndex, films: StickerFilmIndex, language: String,
          mee: (String) -> MeeSticker? = { MeeStickerCatalog.sticker(forTemplateID: $0) }) {
-        let offered = index.entries.filter { Self.offers($0, films: films) }
-        let moodsPresent = Set(offered.map(\.mood))
+        let renderable = index.entries.filter { Self.offers($0, films: films) }
         self.index = index
-        self.offered = offered
-        self.offeredIds = Set(offered.map(\.id))
-        self.faced = offered.filter { $0.moment != nil }
-        self.packs = StickerCataloguePack.offered(for: offered)
-        self.moods = index.moods.filter { moodsPresent.contains($0) }
+        self.renderable = renderable
+        self.renderableIds = Set(renderable.map(\.id))
         self.document = index.document(for: StickerCatalogueLanguages.language(for: language))
         self.mee = index.entries.reduce(into: [:]) { redrawn, entry in
             guard entry.render == .mee, let sticker = mee(entry.templateId) else { return }
             redrawn[entry.id] = sticker
         }
+        offer(renderable)
+    }
+
+    /// Le même catalogue, réduit à ce que la vitrine permet (#23737) : il n'offre que les packs installés, et sa
+    /// recherche nomme les packs à ajouter. Le catalogue lu n'est pas relu : installer un pack l'offre aussitôt,
+    /// et un Instant dont le sticker n'est plus offert n'est plus servi.
+    func reaching(_ reach: StickerPackReach) -> StickerCatalogueSource {
+        var served = self
+        served.reach = reach
+        served.offer(renderable.filter { reach.installed.contains($0.pack) })
+        let templateIds = Set(served.offered.map(\.templateId))
+        served.instants = instants.filter { templateIds.contains($0.key) }
+        return served
+    }
+
+    private mutating func offer(_ entries: [StickerCatalogueEntry]) {
+        let moodsPresent = Set(entries.map(\.mood))
+        offered = entries
+        offeredIds = Set(entries.map(\.id))
+        faced = entries.filter { $0.moment != nil }
+        packs = StickerCataloguePack.offered(for: entries)
+        moods = index.moods.filter { moodsPresent.contains($0) }
     }
 
     static func offers(_ entry: StickerCatalogueEntry, films: StickerFilmIndex) -> Bool {

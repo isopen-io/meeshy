@@ -1,0 +1,121 @@
+package me.meeshy.core.kernel.service
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Les modèles du fil `/me/kernel`, miroirs de `KernelService.swift`. Les dates restent les chaînes ISO servies. */
+@Serializable
+public enum class KernelCategory {
+    IMAGE, VIDEO, DOCUMENT, AUDIO;
+
+    public companion object {
+        /** La catégorie déduite d'un type MIME (modifiable par l'utilisateur). */
+        public fun inferred(mimeType: String): KernelCategory = when {
+            mimeType.startsWith("image/") -> IMAGE
+            mimeType.startsWith("video/") -> VIDEO
+            mimeType.startsWith("audio/") -> AUDIO
+            else -> DOCUMENT
+        }
+    }
+}
+
+@Serializable
+public enum class KernelCategoryMode { INHERITED, OWN_CODE }
+
+@Serializable
+public data class KernelStatus(
+    val state: State,
+    val vaultId: String? = null,
+    val epoch: Int? = null,
+    val ready: Boolean? = null,
+    val consecutiveFailures: Int? = null,
+    val lockedUntil: String? = null,
+    val attemptInProgress: Boolean? = null,
+    val attemptsBeforeNextConsequence: Int? = null,
+    val nextConsequence: String? = null,
+    val nextPauseMs: Double? = null,
+    val nextFailureDestroys: Boolean? = null,
+    val destroyAt: Int? = null,
+    val categories: List<Category>? = null,
+    val destroyedAt: String? = null,
+    val reason: String? = null,
+) {
+    @Serializable
+    public enum class State {
+        @SerialName("NONE") NO_VAULT,
+        ACTIVE,
+        DESTROYED,
+    }
+
+    @Serializable
+    public data class Category(val category: KernelCategory, val mode: KernelCategoryMode, val itemCount: Int)
+}
+
+@Serializable
+public data class KernelSessionGrant(
+    val sessionToken: String,
+    val expiresAt: String,
+    val epoch: Int,
+    val target: String? = null,
+    val wrappedMasterKey: String? = null,
+    val categories: List<CategoryKey>? = null,
+) {
+    @Serializable
+    public data class CategoryKey(val category: KernelCategory, val mode: KernelCategoryMode, val wrappedKey: String? = null)
+
+    override fun toString(): String = "KernelSessionGrant(epoch=$epoch, target=$target)"
+}
+
+@Serializable
+public data class KernelUnlockFailure(
+    val consecutiveFailures: Int,
+    val lockedUntil: String?,
+    val destroyed: Boolean,
+    val attemptsBeforeNextConsequence: Int,
+    val nextFailureDestroys: Boolean,
+)
+
+@Serializable
+public data class KernelItemRow(
+    val id: String,
+    /** L'identifiant tiré par l'appareil : la DEK est scellée sous lui. */
+    val clientItemId: String,
+    val category: KernelCategory,
+    val cipherSize: Long,
+    val partCount: Int,
+    val encryptedManifest: String,
+    val wrappedDek: String,
+    val createdAt: String,
+)
+
+@Serializable
+public data class KernelAttemptRow(
+    val kind: String,
+    val success: Boolean,
+    val at: String,
+    val device: String? = null,
+    val location: String? = null,
+    val ip: String? = null,
+)
+
+@Serializable
+public data class KernelWrappedCategory(val category: KernelCategory, val wrappedKey: String)
+
+@Serializable
+public data class KernelUnlockStarted(val loginId: String, val loginResponse: String, val expiresAt: String)
+
+/** Les refus du Kernel, lus dans le corps de l'erreur. */
+public sealed class KernelServiceError : Exception() {
+    public data object Unavailable : KernelServiceError()
+    public data object NoVault : KernelServiceError()
+    public data object AlreadyExists : KernelServiceError()
+    public data object Destroyed : KernelServiceError()
+    public data class Locked(val until: String?, val failures: Int) : KernelServiceError()
+    public data object AttemptInProgress : KernelServiceError()
+    public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
+    public data object SessionRequired : KernelServiceError()
+    public data object InvalidPassword : KernelServiceError()
+    public data class Invalid(val code: String?) : KernelServiceError()
+    public data class Server(val status: Int) : KernelServiceError()
+    public data object AccountSessionExpired : KernelServiceError()
+}

@@ -19,7 +19,8 @@ extension StickerCatalogueShelf {
             search: { source.hits(for: $0) },
             cell: cell,
             instants: source.instants,
-            instantCell: instantCell
+            instantCell: instantCell,
+            elsewhere: { source.elsewhere(for: $0) }
         )
     }
 }
@@ -33,8 +34,17 @@ extension StickerCatalogueSource {
     func hits(for query: String) -> Set<String> {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return [] }
-        let found = index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit)).map(\.entry)
-        return Set(found.compactMap(shelfId(of:)))
+        return Set(found(wanted).compactMap(shelfId(of:)))
+    }
+
+    /// Sous une vitrine, la recherche ne lit que les packs installés (#23737) : ceux à ajouter ne prennent pas les
+    /// places de la limite, `elsewhere(for:)` les sert à part. Les Mee que ce binaire redessine n'ont rien à installer.
+    private func found(_ wanted: String) -> [StickerCatalogueEntry] {
+        guard let reach else {
+            return index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit)).map(\.entry)
+        }
+        let owned = reach.installed.union(index.entries.lazy.filter { mee[$0.id] != nil }.map(\.pack))
+        return index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit, packs: owned)).map(\.entry)
     }
 
     private func shelfId(of entry: StickerCatalogueEntry) -> String? {
