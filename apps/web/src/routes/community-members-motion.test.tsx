@@ -6,6 +6,7 @@ import { communityMembersQueryKey, type CommunityMember } from '@/lib/api/commun
 import { appQueryClient } from '@/lib/api/query-client';
 import { EXIT_ATTRIBUTE } from '@/lib/view/exit-presence';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { REORDER_FLIP_DURATION_MS } from '@/lib/view/list-reorder-flip';
 import { communityFixture, setupCommunityScreenTests, tick, VIEWER_ID } from '@/test-support/community-screen-harness';
 import type { RoutedReply } from '@/test-support/routed-transport';
 
@@ -37,14 +38,14 @@ const awa = member({ id: 'row-awa', userId: 'u-awa', role: 'member', name: 'Awa'
 const writes: RoutedReply = (req) => (req.method === 'DELETE' || req.method === 'PATCH' ? ({ ok: true, data: null } as ApiResult<unknown>) : undefined);
 const held: RoutedReply = (req) => (req.method === 'GET' && req.path.endsWith('/members') ? (new Promise(() => undefined) as unknown as ApiResult<unknown>) : undefined);
 
-const open = () =>
+const open = (members: readonly CommunityMember[] = [member({}), bob, awa]) =>
   mountAt({
     url: '/communities/m-club/members',
     community: communityFixture(),
     ready: '[data-community-members-back]',
     replies: [held, writes],
     seed: () => {
-      appQueryClient.setQueryData(communityMembersQueryKey('m-club'), { pages: [{ members: [member({}), bob, awa], nextOffset: null }], pageParams: [0] });
+      appQueryClient.setQueryData(communityMembersQueryKey('m-club'), { pages: [{ members, nextOffset: null }], pageParams: [0] });
       appQueryClient.setQueryData(communityJoinRequestsQueryKey('m-club'), { pages: [{ requests: [], nextCursor: null }], pageParams: [null] });
     },
   });
@@ -110,7 +111,7 @@ describe('la ligne d’un membre', () => {
     expect(leaving?.hasAttribute('inert')).toBe(true);
     expect(rowOf(host, 'u-awa')?.hasAttribute(EXIT_ATTRIBUTE)).toBe(false);
 
-    await tick(50);
+    await tick(REORDER_FLIP_DURATION_MS * 2 + 50);
     expect(rowOf(host, 'u-bob')).toBeNull();
   });
 
@@ -132,5 +133,25 @@ describe('la ligne d’un membre', () => {
     await mounter.click(panelOf(host, 'u-bob')?.querySelector<HTMLElement>('[data-community-member-remove]') ?? null);
     await mounter.click(document.querySelector<HTMLElement>('[data-confirm-dialog="community-member-remove"] [data-confirm="confirm"]'));
     expect(rowOf(host, 'u-bob')).toBeNull();
+  });
+
+  test('la dernière ligne de sa section retirée, la section se replie avec elle', async () => {
+    const { host } = await open([member({}), bob]);
+    await mounter.click(manage(host, 'u-bob'));
+    await mounter.click(panelOf(host, 'u-bob')?.querySelector<HTMLElement>('[data-community-member-remove]') ?? null);
+    await mounter.click(document.querySelector<HTMLElement>('[data-confirm-dialog="community-member-remove"] [data-confirm="confirm"]'));
+
+    expect(host.querySelector('[data-community-member-section-host="member"]')?.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
+    await tick(REORDER_FLIP_DURATION_MS * 2 + 50);
+    expect(host.querySelector('[data-community-member-section-host="member"]')).toBeNull();
+  });
+
+  test('le seul membre d’une section changé de rôle : la section part sans fantôme, il n’est montré qu’une fois', async () => {
+    const { host } = await open([member({}), bob]);
+    await mounter.click(manage(host, 'u-bob'));
+    await mounter.click(panelOf(host, 'u-bob')?.querySelector<HTMLElement>('[data-community-member-make="moderator"]') ?? null);
+
+    expect(host.querySelectorAll('[data-community-member="u-bob"]').length).toBe(1);
+    expect(host.querySelector('[data-community-member-section-host="member"]')).toBeNull();
   });
 });

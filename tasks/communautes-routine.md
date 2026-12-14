@@ -54,6 +54,18 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-13 | Les compteurs du détail d'une communauté s'écrivent dans les chiffres de la langue (iOS) | voir réveil du 2026-12-13 01:37 | #21899 | voir réveil du 2026-12-13 01:37 |
 | 2026-12-13 | Une image de communauté, de groupe ou de profil téléversée pour un compte n'est jamais posée par un autre (web) | voir réveil du 2026-12-13 11:37 | #19492 | voir réveil du 2026-12-13 11:37 |
 | 2026-12-13 | L'onglet Conversations d'une communauté dit le chargement et l'échec de sa première page, jamais « aucune conversation » (iOS) | voir réveil du 2026-12-13 19:37 | #21900 | voir réveil du 2026-12-13 19:37 |
+| 2026-12-14 | Sur l'écran Membres, le panneau des gestes entre et sort en fondu, et la ligne d'un membre retiré se replie (web) | voir réveil du 2026-12-14 17:37 | #18318 (M1 « Membres ») | voir réveil du 2026-12-14 17:37 |
+
+## 2026-12-14 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23968 fusionnée à 15:57 UTC). `lot-libre.mjs 18318` : LIBRE.
+- Lot : #18318, constats M1 « Membres : panneau et lignes », web seul (le miroir iOS de #18290 est fusionné).
+- Le panneau des gestes d'un membre passe par `useLayerPresence` + `layerMotion` : il entre en fondu avec un court déplacement depuis la ligne, et refermé il reste monté, inerte (`data-leaving`), le temps de son fondu. `aria-expanded` passe à faux dès le geste.
+- Les lignes de chaque section sont sous une `ExitPresence` : un membre retiré se replie à sa place (`useExitMotion`), une ligne dont le membre vit encore ailleurs (changement de rôle) part sans fantôme. Une section vidée se replie avec sa dernière ligne, sauf si ce dernier membre vit dans une autre section (sinon il serait montré deux fois).
+- Sous « Réduire les animations », rien ne se met en scène (la règle d'`ExitPresence` et de `useLayerPresence`).
+- Témoins : `community-members-motion.test.tsx` (7, deux rouges poussés avant le code ; la garde « sans fantôme » de section prouvée en la retirant). `tsc --noEmit` vert, cliquets transverses web 1 022/1 022, voie de parité + suites des communautés 2 384/2 384, `check-animated-properties` vert.
+- Reste de #18318 : N5 (invitation en route ou décision D-n) et les autres fondus M1 (feuille d'invitation, confirmations, pastilles de création, messages d'état, onglets du détail).
+- Prochain lot recommandé : #18318 M1 « Détail : messages d'état et onglets » (web), ou backlog 3 (modération communautaire, #3703).
 
 ## 2026-12-13 — réveil 19:37 UTC
 
