@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -86,7 +88,13 @@ internal class KernelThumbnails {
         cache.get(entry.id)?.let { return it.asImageBitmap() }
         val bytes = entry.manifest.thumbnail ?: return null
         val options = BitmapFactory.Options().apply { inMutable = true }
-        val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) } ?: return null
+        val decoded = AtomicReference<Bitmap?>(null)
+        val bitmap = try {
+            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options).also(decoded::set) }
+        } catch (cancelled: CancellationException) {
+            decoded.get()?.eraseIfMutable()
+            throw cancelled
+        } ?: return null
         synchronized(categories) { categories[entry.id] = entry.row.category }
         cache.put(entry.id, bitmap)
         return bitmap.asImageBitmap()

@@ -7,7 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -17,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,15 +52,17 @@ class SheetSecureTest {
     @Test
     fun `the window that shows a protected sheet stays secure after the sheet recomposes`() {
         var window: Window? = null
-        var tick by mutableIntStateOf(0)
+        var dark by mutableStateOf(false)
         compose.setContent {
-            val nav = rememberNavController()
-            NavHost(nav, startDestination = "root") {
-                composable("root") { SideEffect { if (nav.currentDestination?.route == "root") nav.navigate("vault") } }
-                sheetComposable("vault", nav, secure = true) { _, _ ->
-                    val view = LocalView.current
-                    SideEffect { window = view.dialogWindow() }
-                    Text("vault $tick")
+            MeeshyTheme(darkTheme = dark) {
+                val nav = rememberNavController()
+                NavHost(nav, startDestination = "root") {
+                    composable("root") { SideEffect { if (nav.currentDestination?.route == "root") nav.navigate("vault") } }
+                    sheetComposable("vault", nav, secure = true) { _, _ ->
+                        val view = LocalView.current
+                        SideEffect { window = view.dialogWindow() }
+                        Text("vault")
+                    }
                 }
             }
         }
@@ -67,7 +70,7 @@ class SheetSecureTest {
         assertThat(window).isNotNull()
         assertThat(window!!.isSecure()).isTrue()
 
-        tick += 1
+        dark = true
         compose.waitForIdle()
 
         assertThat(window!!.isSecure()).isTrue()

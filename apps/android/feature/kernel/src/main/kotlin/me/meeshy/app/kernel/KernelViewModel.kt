@@ -123,6 +123,11 @@ class KernelViewModel @Inject constructor(
         vault?.leave()
     }
 
+    /** L'écran a quitté la composition sans la croix (recréation de l'activité) : sortir, puis relire la porte. */
+    fun screenLeft() {
+        vault?.screenLeft()
+    }
+
     override fun onCleared() {
         stopObserving?.invoke()
         stopObserving = null

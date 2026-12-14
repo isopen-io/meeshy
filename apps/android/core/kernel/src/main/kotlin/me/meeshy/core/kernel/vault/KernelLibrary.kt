@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -168,7 +169,13 @@ public class KernelLibrary internal constructor(
                 stillInside(startedAt)
                 throw error
             }
-            val data = withContext(crypto) { KernelCrypto.openParts(parts, dek) }
+            val opened = AtomicReference<ByteArray?>(null)
+            val data = try {
+                withContext(crypto) { KernelCrypto.openParts(parts, dek).also(opened::set) }
+            } catch (cancelled: CancellationException) {
+                opened.get()?.fill(0)
+                throw cancelled
+            }
             if (vault.epoch != startedAt) {
                 data.fill(0)
                 throw KernelLeftDuringOperation()

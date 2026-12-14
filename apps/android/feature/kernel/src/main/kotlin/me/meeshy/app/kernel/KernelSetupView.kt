@@ -94,6 +94,7 @@ internal fun KernelSetup(onCreate: suspend (String) -> KernelCreateOutcome, onCl
         SetupStep.CONSENT -> SetupConsent(
             failed = failed,
             onConfirm = {
+                if (step != SetupStep.CONSENT) return@SetupConsent
                 val code = chosen ?: return@SetupConsent
                 step = SetupStep.CREATING
                 scope.launch {
@@ -146,6 +147,8 @@ private fun SetupWelcome(onStart: () -> Unit, onClose: () -> Unit) {
 @Composable
 internal fun SetupConsent(failed: Boolean, onConfirm: () -> Unit, onRestart: () -> Unit) {
     var understood by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
+    val mayCreate = KernelConfirmLaw.mayCreate(understood, submitted)
     SetupColumn {
         SetupTitle(stringResource(R.string.kernel_setup_consent_title))
         Promise(MeeshyIcons.Warning, stringResource(R.string.kernel_setup_forgot_title), stringResource(R.string.kernel_setup_forgot_detail))
@@ -171,9 +174,14 @@ internal fun SetupConsent(failed: Boolean, onConfirm: () -> Unit, onRestart: () 
         }
         MeeshyButton(
             title = stringResource(if (failed) R.string.kernel_setup_retry else R.string.kernel_setup_continue),
-            onClick = { if (KernelConfirmLaw.mayCreate(understood, submitting = false)) onConfirm() },
+            onClick = {
+                if (KernelConfirmLaw.mayCreate(understood, submitted)) {
+                    submitted = true
+                    onConfirm()
+                }
+            },
             width = MeeshyButtonWidth.Fill,
-            enabled = KernelConfirmLaw.mayCreate(understood, submitting = false),
+            enabled = mayCreate,
             disabledReason = if (understood) null else stringResource(R.string.kernel_setup_consent_required),
         )
         MeeshyButton(title = stringResource(R.string.kernel_setup_restart), onClick = onRestart, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)

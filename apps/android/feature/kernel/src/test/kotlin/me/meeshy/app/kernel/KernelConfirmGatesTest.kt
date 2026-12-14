@@ -88,4 +88,17 @@ class KernelConfirmGatesTest {
 
         assertThat(confirmed).isEqualTo(1)
     }
+
+    @Test
+    fun `two taps on Continue create a single Kernel`() {
+        var confirmed = 0
+        compose.setContent { MeeshyTheme { SetupConsent(failed = false, onConfirm = { confirmed++ }, onRestart = {}) } }
+
+        compose.onAllNodesWithText("I understand that nobody can recover my code.").onFirst().performClick()
+        compose.onNodeWithText("Continue").performClick()
+        compose.onNodeWithText("Continue").performClick()
+        compose.waitForIdle()
+
+        assertThat(confirmed).isEqualTo(1)
+    }
 }

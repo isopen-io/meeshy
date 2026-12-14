@@ -102,6 +102,20 @@ class KernelVaultTest {
     }
 
     @Test
+    fun `l'écran quitté sans la croix referme le coffre puis relit son état, la porte et jamais un chargement sans fin`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+
+        vault.screenLeft().join()
+
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+        assertThat(gateway.revoked).isNotEmpty()
+        assertThat(vault.unlock("1234")).isEqualTo(KernelUnlockOutcome.Opened)
+    }
+
+    @Test
     fun `un dossier à code propre reste fermé à l'ouverture du coffre et s'ouvre par son code`() = runTest {
         val gateway = FakeGateway()
         val vault = vault(gateway)

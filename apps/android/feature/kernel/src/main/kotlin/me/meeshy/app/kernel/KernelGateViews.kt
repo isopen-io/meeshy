@@ -314,7 +314,7 @@ internal fun KernelDestroyConfirm(
             width = MeeshyButtonWidth.Fill,
             isPending = isWorking || submitting,
             enabled = mayDestroy,
-            disabledReason = if (mayDestroy) null else stringResource(R.string.kernel_destroy_incomplete),
+            disabledReason = if (mayDestroy || submitting || isWorking) null else stringResource(R.string.kernel_destroy_incomplete),
         )
         MeeshyButton(title = stringResource(R.string.kernel_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
     }

@@ -343,6 +343,18 @@ public class KernelVault(
         }
     }
 
+    /**
+     * L'écran quitte la composition sans la croix (recréation de l'activité : thème, langue, taille de texte) : le
+     * coffre se referme et RELIT son état, pour rendre la porte au retour plutôt qu'un chargement sans fin.
+     */
+    public fun screenLeft(): Job {
+        val revocation = leave()
+        return scope.launch {
+            revocation.join()
+            refresh()
+        }
+    }
+
     public fun becameActive() {
         isAway = false
     }

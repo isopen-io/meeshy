@@ -131,16 +131,20 @@ public object KernelCrypto {
     public fun openParts(parts: List<ByteArray>, dek: ByteArray): ByteArray {
         val sealed = concat(parts)
         val plain = ArrayList<ByteArray>()
-        var offset = 0
-        var index = 0L
-        while (offset < sealed.size) {
-            val end = minOf(offset + SEALED_SEGMENT_SIZE, sealed.size)
-            plain += openSegment(sealed.copyOfRange(offset, end), index, end == sealed.size, dek)
-            offset = end
-            index++
+        try {
+            var offset = 0
+            var index = 0L
+            while (offset < sealed.size) {
+                val end = minOf(offset + SEALED_SEGMENT_SIZE, sealed.size)
+                plain += openSegment(sealed.copyOfRange(offset, end), index, end == sealed.size, dek)
+                offset = end
+                index++
+            }
+            if (index == 0L) throw KernelCryptoException(KernelCryptoException.Failure.MALFORMED)
+            return concat(plain)
+        } finally {
+            plain.forEach { it.fill(0) }
         }
-        if (index == 0L) throw KernelCryptoException(KernelCryptoException.Failure.MALFORMED)
-        return concat(plain)
     }
 
     // Primitives

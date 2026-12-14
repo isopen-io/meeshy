@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.text.NumberFormat
+import java.util.concurrent.atomic.AtomicReference
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -66,7 +67,7 @@ internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Doubl
                 !holder.keep(plain) -> Viewing.Failed
                 !entry.manifest.mimeType.startsWith("image/") -> Viewing.NoPreview.also { holder.wipePlain() }
                 else -> {
-                    val image = withContext(Dispatchers.Default) { decode(plain) }
+                    val image = decodeErasingOnCancel(plain)
                     holder.wipePlain()
                     if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
                 }
@@ -140,6 +141,17 @@ private class PlainHolder {
         wipePlain()
         image?.eraseIfMutable()
         image = null
+    }
+}
+
+/** Une visionneuse fermée pendant le décodage écrase l'image décodée au lieu de la laisser au ramasse-miettes. */
+private suspend fun decodeErasingOnCancel(bytes: ByteArray): Bitmap? {
+    val decoded = AtomicReference<Bitmap?>(null)
+    return try {
+        withContext(Dispatchers.Default) { decode(bytes).also(decoded::set) }
+    } catch (cancelled: CancellationException) {
+        decoded.get()?.eraseIfMutable()
+        throw cancelled
     }
 }
 
