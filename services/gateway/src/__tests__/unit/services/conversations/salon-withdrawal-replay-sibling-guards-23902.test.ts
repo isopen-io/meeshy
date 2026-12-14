@@ -199,6 +199,55 @@ describe('#23902 — la réouverture relit les gardes VOISINES, pas la sienne se
     expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
   });
 
+  it('DROP PRÉCOCE — la garde de l’entrée ne s’applique plus, une VOISINE refuse : la ligne se referme', async () => {
+    // Le chemin dominant : la garde propre est inapplicable DÈS la première
+    // lecture, donc la réouverture n’est jamais atteinte. Sans la question
+    // posée aux voisines, la ligne est soldée ACTIVE et rien ne la referme.
+    const db = database({ member: false, closed: false });
+    await backlog.record(closedEntry);
+
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(false);
+    expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
+  });
+
+  it('DROP PRÉCOCE — aucune voisine ne refuse : l’entrée est soldée et la ligne reste active', async () => {
+    const db = database({ member: true, closed: false });
+    await backlog.record(closedEntry);
+
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
+  });
+
+  it('DROP PRÉCOCE — une voisine ILLISIBLE garde l’entrée pour la passe suivante', async () => {
+    const db = database({ member: false, closed: false, failConversationReadsFrom: 2 });
+    await backlog.record(closedEntry);
+
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(replayed).toEqual({ closed: 0, kept: 1, dropped: 0 });
+    expect(await backlog.pending(10, LATER)).toHaveLength(1);
+  });
+
+  it('EFFACEMENT (#23755) de bout en bout : la garde écrasée refuse encore, et la ligne se referme', async () => {
+    // Les deux gardes s’écrivent sur la même ligne ; la seconde EFFACE la
+    // première. L’entrée survivante (fil clos) ne s’applique plus — le fil a
+    // rouvert — mais la garde EFFACÉE (communauté) refuse toujours.
+    const db = database({ member: false, closed: false });
+    await backlog.record(salonEntry);
+    await backlog.record(closedEntry);
+    expect(await backlog.pending(10, LATER)).toHaveLength(1);
+
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(false);
+    expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
+  });
+
   it('MESURE — le registre ne garde qu’UNE garde par ligne : la seconde REMPLACE la première', async () => {
     const written = createSalonWithdrawalBacklog(() => null);
     await written.record(salonEntry);

@@ -25,6 +25,17 @@ premier ». La part en mémoire est une `Map` clé par `participantId`, et
 Un relevé de trois lignes le dit : deux `record()` sur une même ligne, puis
 `pending()` ⇒ **une** entrée, celle écrite en dernier.
 
+**Et la source de la prémisse est NOMMÉE dans l'issue elle-même : « qui
+coexistent depuis #23755 ».** #23755 est une issue **OUVERTE**, créée la veille,
+dont le CRITÈRE DE FIN est précisément *« deux gardes sur la même ligne
+coexistent »*. La prémisse de #23902 est donc le **résultat attendu** d'une issue
+non livrée, lu comme un fait acquis.
+
+> C'est la forme la plus facile à commettre et la plus facile à vérifier : un
+> numéro d'issue cité à l'appui d'un fait se vérifie par son **état**. Une issue
+> OUVERTE ne prouve rien de la base ; elle prouve qu'on a voulu que ce soit
+> vrai.
+
 ### Pourquoi ça change le lot
 
 Deux conséquences, et l'issue n'en portait aucune :
@@ -76,13 +87,31 @@ Trois marqueurs qui la rendent urgente, tous présents ici :
 |---|---|
 | le critère dit « les autres X **inscrits** » | suppose une coexistence, donc une forme de stockage |
 | la sévérité est bornée par un MÉCANISME (« une passe », « une heure ») | suppose que le mécanisme préserve ce qu'il diffère |
-| « depuis #Y » | un numéro à l'appui n'est pas une mesure — #23755 ne touche pas la clé du hachage |
+| « depuis #Y » | **#23755 est OUVERTE** : le fait invoqué est son critère de FIN, pas son effet |
 
 Et le corollaire de livraison : **quand la prémisse tombe, elle se dit, et le
 témoin la gèle.** Ce lot porte un témoin nommé `MESURE — le registre ne garde
 qu'UNE garde par ligne`, dont le seul rôle est d'empêcher le prochain cycle de
 rebâtir dessus. Corriger le code sans corriger la prémisse laisse l'issue
 suivante repartir du même modèle faux.
+
+### Et la prémisse fausse a coûté un SECOND demi-correctif
+
+Le lot a d'abord corrigé ce que l'issue décrit — la **réouverture** — et
+s'est arrêté là, parce que c'est là que l'issue plaçait le défaut. En allant
+lire #23755 (pour savoir si *elle* restait fondée) on découvre que la perte
+passe surtout par un AUTRE chemin : quand la garde de l'entrée survivante ne
+s'applique **jamais**, le rejeu solde l'entrée et laisse la ligne **ACTIVE** —
+la réouverture n'est jamais atteinte, donc la garde voisine n'est jamais
+consultée. Mesuré par un relevé : verdict `dropped: 1`, `isActive = true`.
+
+> **Une prémisse fausse ne fausse pas seulement la sévérité : elle fausse le
+> PÉRIMÈTRE du correctif.** L'issue plaçait le défaut dans une fenêtre
+> (« la passe suivante »), ce qui désigne mécaniquement le chemin où une
+> décision est DIFFÉRÉE — la réouverture. Le chemin où la décision n'est jamais
+> prise ne ressemble à aucune fenêtre, donc il ne figure nulle part dans
+> l'issue. Après avoir réfuté la prémisse, **re-dériver le périmètre** au lieu
+> de garder celui qu'elle prescrivait.
 
 ### Parenté
 

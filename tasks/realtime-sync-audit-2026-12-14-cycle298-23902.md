@@ -54,6 +54,19 @@ Donc : le défaut est **permanent**, pas d'une passe ; et le correctif demandé 
 a rien à relire. Détail :
 `tasks/lessons/la-premisse-d-une-issue-est-une-affirmation-comme-les-autres.md`.
 
+### Et la prémisse fausse avait faussé le PÉRIMÈTRE
+
+Premier jet : seule la **réouverture** corrigée, là où l'issue place le défaut.
+En relisant #23755 — **ouverte**, et dont le critère de fin EST la prémisse de
+#23902 — on trouve le chemin dominant : quand la garde de l'entrée survivante ne
+s'applique **jamais**, `replayOne` solde l'entrée au premier `stillRefused`
+faux et laisse la ligne **ACTIVE**. La réouverture n'est jamais atteinte.
+Mesuré : `{closed:0, kept:0, dropped:1}`, `isActive = true`.
+
+La question se pose donc aux **deux** points de décision. Une issue qui borne un
+défaut par une FENÊTRE désigne le chemin où la décision est différée ; celui où
+elle n'est jamais prise ne ressemble à aucune fenêtre.
+
 ### La réparation
 
 Les voisines se **dérivent de la base** (`siblingGuardsRefuse`), jamais des
@@ -72,13 +85,14 @@ ignore le `select` et ne rendait que `communityId`, donc `conversationIsClosed`
 lisait `isActive: undefined` et déclarait **close toute conversation**. Deux
 doubles complétés ; la production, elle, projette les colonnes.
 
-## ROUGE prouvé trois fois
+## ROUGE prouvé quatre fois
 
 | mutation | ce qui tombe |
 |---|---|
 | la réouverture ignore les voisines (le défaut d'origine) | **3** — les deux refus et le fail-closed |
 | fail-OPEN sur l'absence de preuve (`=== false` → `!== true`) | **1** — celui écrit pour elle, seul |
 | les deux gardes voisines INVERSÉES | **2** — les deux refus |
+| le DROP PRÉCOCE ne demande rien aux voisines | **3** — dont l'effacement de bout en bout |
 
 Aucune mutation ne fait tomber tous les témoins : un rouge **nomme** la moitié
 qui a cédé.
@@ -88,8 +102,8 @@ qui a cédé.
 | gate | résultat |
 |---|---|
 | `npx tsc --noEmit` (passerelle) | **0** |
-| témoins neufs | **6** |
-| suites `conversations` | **145 suites / 1 749 témoins verts** |
+| témoins neufs | **10** |
+| suites `conversations` + salon + unban | **152 suites / 1 825 témoins verts** |
 | `gates-transverses.mjs gateway` | 3 rouges, tous dans la famille des binaires absents — verdict PARTIEL annoncé par l'outil |
 | voie de parité `gateway` | **136 suites / 2 503 verts** ; 3 rouges = famille `heif-convert` documentée |
 | `dev` contenue | `d195d8ebe` |
@@ -99,9 +113,11 @@ Binaires sondés : `heif-convert`, `avifenc`, `jpegtran` **ABSENTS** ; `ffmpeg`,
 
 ## Ce qui reste, nommé
 
-- **La clé du registre reste `participantId` nu.** Dériver les voisines rend la
-  coexistence inutile pour la CORRECTION ; elle resterait utile pour la
-  TRAÇABILITÉ (quelle garde a échoué). Optimisation, pas garde — lot à part.
+- **#23755 reste ouverte, et sa justification de CORRECTION tombe.** Le rejeu ne
+  dépend plus de l'entrée qui a survécu : il dérive les gardes de la base aux
+  deux points de décision. La coexistence garderait une valeur de TRAÇABILITÉ
+  (savoir quelle garde a échoué), pas de correction — à re-scoper, pas à livrer
+  tel quel. Un commentaire le dit sur l'issue.
 - **L'ensemble des gardes est fermé à deux**, et `siblingGuardsRefuse` le dit par
   son `if`. Une troisième garde devra y entrer, et **aucun cliquet ne l'y
   forcera** : la dette se consigne ici.

@@ -339,8 +339,18 @@ async function replayOne(
   const refused = await stillRefused(deps.prisma, missed);
   if (refused === null) return 'kept';
   if (!refused) {
-    await backlog.settle(missed);
-    return 'dropped';
+    // #23902 — la garde de CETTE entrée ne s'applique plus, et c'est le chemin
+    // DOMINANT de la perte : une garde VOISINE peut refuser la même ligne, soit
+    // parce que son entrée a été EFFACÉE du registre (un champ par ligne
+    // `Participant`, #23755), soit parce qu'elle n'a jamais eu de fermeture à
+    // manquer, donc jamais d'entrée. Sans cette question, la ligne est soldée
+    // ACTIVE et plus rien ne la referme jamais.
+    const siblings = await siblingGuardsRefuse(deps.prisma, missed);
+    if (siblings === null) return 'kept';
+    if (!siblings) {
+      await backlog.settle(missed);
+      return 'dropped';
+    }
   }
   let closure: Closure | null;
   try {
