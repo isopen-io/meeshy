@@ -1,5 +1,4 @@
-import type { SerialQueue } from '../utils/serial-queue';
-import { SerialQueue as Queue } from '../utils/serial-queue';
+import { SerialQueue } from '../utils/serial-queue';
 
 /**
  * LES VERBES `location:live-*` D'UNE SOCKET S'APPLIQUENT DANS L'ORDRE OÙ ELLE
@@ -55,7 +54,7 @@ import { SerialQueue as Queue } from '../utils/serial-queue';
  * subsume l'autre.
  */
 export class LiveLocationVerbQueue {
-  private readonly queue: SerialQueue = new Queue();
+  private readonly queue = new SerialQueue();
 
   /** La socket, pas son identifiant : la clé est une décision de ce module. */
   inOrder<T>(socket: { readonly id: string }, verb: () => Promise<T>): Promise<T> {
