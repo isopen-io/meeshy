@@ -20,7 +20,7 @@ public nonisolated enum CommunityJoinFailure: Equatable, Sendable {
     case offline
     case failed
 
-    var text: String {
+    @MainActor var text: String {
         switch self {
         case .offline: return CommunityLeaveCopy.failureText(.offline) ?? ""
         case .failed: return CommunityLeaveCopy.failureText(.failed) ?? ""
