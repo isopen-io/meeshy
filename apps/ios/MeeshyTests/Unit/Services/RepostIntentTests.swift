@@ -538,16 +538,17 @@ final class RepostIntentTests: XCTestCase {
         )
     }
 
-    /// Depuis #9953, le repost du viewer vit dans `StoryViewerView+Sidebar.swift`
-    /// (Republier au rail, `StoryDirectRepost`) : l'ancre positive y est lue, et
-    /// la branche morte reste interdite dans les DEUX fichiers du viewer.
+    /// Depuis #9953, le repost du viewer est `StoryDirectRepost` (Republier au rail),
+    /// rangé sous son nom dans `StoryDirectRepost.swift` : l'ancre positive y est lue, et
+    /// la branche morte reste interdite dans le rail ET dans l'écrivain.
     func test_leViewerDeStory_neMappePlusSesRefus_surUnTypeQuePersonneNeLance() throws {
         // Le lecteur, ses extensions ET les types que la découpe par cohésion a rangés sous leur nom.
         let viewer = AppSourceGuard.stripComments(try StoryViewerSources.unit())
-        let source = AppSourceGuard.stripComments(try sourceDeProduction("StoryViewerView+Sidebar.swift"))
+        let rail = AppSourceGuard.stripComments(try sourceDeProduction("StoryViewerView+Sidebar.swift"))
+        let source = AppSourceGuard.stripComments(try sourceDeProduction("StoryDirectRepost.swift"))
 
         XCTAssertFalse(
-            (viewer + source).contains("catch APIError.serverError("),
+            (viewer + rail + source).contains("catch APIError.serverError("),
             "`APIClient` ne lance que `MeeshyError` : un `catch APIError.serverError(…)` est une branche "
                 + "MORTE, et les deux refus nommés du repost y tombaient dans le fourre-tout générique."
         )
@@ -607,7 +608,7 @@ final class RepostIntentTests: XCTestCase {
     /// **Neuf SITES, huit FICHIERS** — `StoryViewerView` en portait deux (la
     /// republication sèche du kebab et celle du composeur de citation) ; depuis
     /// #9953, « Citer en post » est retiré et le repost vit dans
-    /// `StoryViewerView+Sidebar.swift`. Le plan
+    /// `StoryDirectRepost.swift`, que le rail du viewer appelle. Le plan
     /// du lot 7 en recensait huit ; le neuvième — l'ancrage d'un mood,
     /// `StatusViewModel.anchorStatusAsPost` — est arrivé avec le lot 4.7, après
     /// la rédaction du plan. Le compter en moins aurait laissé un appel direct
@@ -616,7 +617,7 @@ final class RepostIntentTests: XCTestCase {
         let sites = [
             "FeedViewModel+PostActions.swift", "ReelsViewModel.swift", "StatusViewModel.swift",
             "PostDetailView.swift", "ProfileUserPostsViewModel.swift", "RootViewComponents+PostActions.swift",
-            "FeedView.swift", "StoryViewerView+Sidebar.swift"
+            "FeedView.swift", "StoryDirectRepost.swift"
         ]
 
         for site in sites {

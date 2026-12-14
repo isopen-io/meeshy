@@ -139,4 +139,56 @@ final class CommunityDetailConversationsPagingTests: XCTestCase {
         XCTAssertTrue(viewModel.hasMoreConversations)
         XCTAssertEqual(service.conversationPageOffsets, [0, 20, 0])
     }
+
+    // MARK: - #21900 — la première page dit son échec, jamais « aucune conversation »
+
+    func test_load_premierePageEchoue_laFicheResteLue_etLOngletDitLEchec() async {
+        let service = memberService(pages: [0: .failure(URLError(.notConnectedToInternet))])
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+
+        await viewModel.load()
+
+        XCTAssertNotNil(viewModel.community)
+        XCTAssertNil(viewModel.loadFailure)
+        XCTAssertTrue(viewModel.isMember)
+        XCTAssertTrue(viewModel.conversationsFirstPageFailed)
+        XCTAssertFalse(viewModel.isLoadingConversations)
+    }
+
+    func test_retryConversations_apresUnEchec_litLaPremierePage() async {
+        let service = memberService(pages: [0: .failure(URLError(.notConnectedToInternet))])
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+        await viewModel.load()
+        service.conversationPages[0] = .success(CommunityStubs.page(conversations(ids(1...2)), hasMore: false))
+
+        await viewModel.retryConversations()
+
+        XCTAssertEqual(viewModel.conversations.map(\.id), ids(1...2))
+        XCTAssertFalse(viewModel.conversationsFirstPageFailed)
+        XCTAssertFalse(viewModel.isLoadingConversations)
+        XCTAssertEqual(service.conversationPageOffsets, [0, 0])
+    }
+
+    func test_retryConversations_sansEchec_neDemandeRien() async {
+        let service = memberService(pages: [0: .success(CommunityStubs.page(conversations(ids(1...2)), hasMore: false))])
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+        await viewModel.load()
+
+        await viewModel.retryConversations()
+
+        XCTAssertEqual(service.conversationPageOffsets, [0])
+    }
+
+    func test_load_relectureEchouee_garde_laListeDejaLue_sansDireLEchec() async {
+        let service = memberService(pages: [0: .success(CommunityStubs.page(conversations(ids(1...3)), hasMore: false))])
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+        await viewModel.load()
+        service.conversationPages[0] = .failure(URLError(.notConnectedToInternet))
+
+        await viewModel.load()
+
+        XCTAssertEqual(viewModel.conversations.map(\.id), ids(1...3))
+        XCTAssertFalse(viewModel.conversationsFirstPageFailed)
+        XCTAssertNil(viewModel.loadFailure)
+    }
 }

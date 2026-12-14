@@ -571,7 +571,23 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     @ViewBuilder
     private var conversationsSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            if viewModel.conversations.isEmpty && !viewModel.isLoading {
+            switch conversationsPhase {
+            case .loading:
+                ProgressView()
+                    .tint(MeeshyColors.brandPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .accessibilityLabel(String(localized: "community.channels.loading", defaultValue: "Chargement des conversations", bundle: .module))
+                    .accessibilityIdentifier("community.channels.loading")
+            case .failed:
+                EmptyStateView(
+                    icon: "exclamationmark.bubble",
+                    title: String(localized: "community.channels.failed", defaultValue: "Impossible de charger les conversations", bundle: .module),
+                    actionLabel: String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module),
+                    onAction: { Task { await viewModel.retryConversations() } }
+                )
+                .frame(height: 200)
+                .accessibilityIdentifier("community.channels.failed")
+            case .empty:
                 EmptyStateView(
                     icon: "bubble.left.and.bubble.right",
                     title: String(localized: "community.detail.channels.empty.title", defaultValue: "Aucune conversation pour l’instant", bundle: .module),
@@ -579,7 +595,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                     onAction: viewModel.isAdmin ? { showAddChannel = true } : nil
                 )
                 .frame(height: 200)
-            } else {
+            case .listed:
                 LazyVStack(spacing: 0) {
                     ForEach(viewModel.conversations, id: \.id) { conversation in
                         Button { onSelectConversation?(conversation) } label: {
@@ -598,6 +614,14 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             }
         }
         .padding(.top, MeeshySpacing.sm)
+    }
+
+    private var conversationsPhase: CommunityConversationsPhase {
+        CommunityConversationsPhase.of(
+            conversationCount: viewModel.conversations.count,
+            isLoading: viewModel.isLoading || viewModel.isLoadingConversations,
+            firstPageFailed: viewModel.conversationsFirstPageFailed
+        )
     }
 
     /// #23601 — le bout de la liste demande la page suivante ; un échec se dit

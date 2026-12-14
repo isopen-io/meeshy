@@ -59,14 +59,17 @@ final class StoryRepublishWiringGuardTests: XCTestCase {
     func test_railRepostButton_republishesAsAStory_inOneTap() throws {
         let sidebar = AppSourceGuard.stripComments(
             try source("Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift"))
+        // L'écrivain unique est rangé sous son nom (`StoryDirectRepost.swift`) : le rail l'appelle.
+        let writer = AppSourceGuard.stripComments(
+            try source("Meeshy/Features/Stories/Views/StoryDirectRepost.swift"))
 
         XCTAssertTrue(sidebar.contains("StoryDirectRepost.publish(story, as: .story)"),
                       "Le bouton du rail republie en STORY d'un tap.")
-        XCTAssertFalse(sidebar.contains("republishStorySource"),
+        XCTAssertFalse(sidebar.contains("republishStorySource") || writer.contains("republishStorySource"),
                        "Le rail n'ouvre plus le composeur de republication.")
-        XCTAssertTrue(sidebar.contains("try await RepostPublisher.shared.publish("),
+        XCTAssertTrue(writer.contains("try await RepostPublisher.shared.publish("),
                       "La republication directe passe par l'écrivain unique, jamais par un appel réseau nu.")
-        XCTAssertFalse(sidebar.contains("PostService.shared.repost("))
+        XCTAssertFalse(sidebar.contains("PostService.shared.repost(") || writer.contains("PostService.shared.repost("))
         XCTAssertEqual(StoryRepostDestination.story.targetType, .story)
     }
 

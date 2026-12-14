@@ -196,6 +196,10 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Profile/Views/ProfileMembershipLine.swift",
         "apps/ios/Meeshy/Features/Settings/Views/VoiceProfileManageView.swift",  // 34
         "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift",  // 32
+        // #23908 — la republication directe et l'enregistrement photothèque du rail ont quitté le rail
+        // pour leur propre fichier : leurs clés les suivent (le cliquet suit le CODE, leçon 578).
+        "apps/ios/Meeshy/Features/Stories/Views/StoryDirectRepost.swift",
+        "apps/ios/Meeshy/Features/Stories/Views/StoryExportRailControl.swift",
         // #4084 — l'en-tête du viewer story a QUITTÉ le fichier ci-dessus pour
         // le sien. Le cliquet suit le CODE, pas le chemin : sans cette ligne,
         // les deux tiers des clés épinglées ici seraient sorties de la garde
