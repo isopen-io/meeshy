@@ -87,7 +87,9 @@ function database() {
       }),
     },
     communityMember: { findFirst: jest.fn(async () => (state.member ? { id: 'm1' } : null)) },
-    conversation: { findFirst: jest.fn(async () => ({ communityId: COMMUNITY })) },
+    // Le fil est OUVERT : `isActive`/`deletedAt` sont ce que le `select` du rejeu
+    // demande, et sans eux `conversationIsClosed` déclare close toute conversation.
+    conversation: { findFirst: jest.fn(async () => ({ communityId: COMMUNITY, isActive: true, deletedAt: null, closedAt: null })) },
     community: { findFirst: jest.fn(async () => ({ createdBy: CREATOR, isPrivate: true, isActive: true, members: [] })) },
   };
   return { state, prisma: prisma as never };
