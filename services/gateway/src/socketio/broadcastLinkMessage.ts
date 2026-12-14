@@ -11,16 +11,33 @@ import type { LiveAudienceAddress } from './offlineParticipantQueue';
  * accepts both the production manager and a test double, and so the link route
  * file never has to import the manager class.
  */
+/**
+ * Ce que l'enfilage d'un message de lien reçoit — **un type NOMMÉ, parce qu'il
+ * était recopié à deux endroits** : ici et dans la signature de
+ * `MeeshySocketIOManager.enqueueOfflineLinkMessage`. Même raison que
+ * `MessageMutationQueueParams` (#16964) : un relais qui recopie champ par champ
+ * est un inventaire à tenir à jour, et il retient en silence chaque champ ajouté
+ * en amont (leçon 279). C'est #23892, en ajoutant `liveAudience`, qui a fait
+ * payer la recopie une troisième fois.
+ */
+export type LinkMessageQueueParams = {
+  conversationId: string;
+  actorParticipantId: string | null | undefined;
+  messageId: string;
+  payload: QueuedPayloadFor<'link-message'>;
+  /** #12822 — la conversation est chiffrée au repos : l'entrée part scellée. */
+  atRest: boolean;
+  /**
+   * #23892 — l'adresse de l'émission vivante du même message. Le relais ne la
+   * DÉCIDE pas : seul `broadcastLinkMessage`, qui compose l'adresse, sait si la
+   * lecture d'audience était disponible.
+   */
+  liveAudience?: LiveAudienceAddress;
+};
+
 export interface LinkMessageManager {
   getIO(): ServerEmitIO | null | undefined;
-  enqueueOfflineLinkMessage(params: {
-    conversationId: string;
-    actorParticipantId: string | null | undefined;
-    messageId: string;
-    payload: QueuedPayloadFor<'link-message'>;
-    atRest: boolean;
-    liveAudience?: LiveAudienceAddress;
-  }): Promise<void>;
+  enqueueOfflineLinkMessage(params: LinkMessageQueueParams): Promise<void>;
   emitUnreadCountsToRecipients(params: {
     conversationId: string;
     senderId: string | null | undefined;

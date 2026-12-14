@@ -129,11 +129,31 @@ témoin le gèle.
 
 | gate | résultat |
 |---|---|
-| `npx tsc --noEmit` (passerelle) | **0** |
-| témoins neufs | **9** (5 sur la file, 4 sur le départ) |
-| suites `ConversationHandler` (5) | voir le commentaire de clôture |
-| suites `src/socketio/` | voir le commentaire de clôture |
-| `node scripts/ci/gates-transverses.mjs gateway` | voir le commentaire de clôture |
+| `npx tsc --noEmit` (passerelle), sur l'arbre FUSIONNÉ avec `dev` | **0** |
+| témoins neufs | **11** (6 sur la file, 4 sur le départ, 1 sur la déclaration du lien) |
+| `src/socketio/` + `unit/socketio` + les handlers touchés, arbre fusionné | **409 suites / 5 324 témoins verts** |
+| `node scripts/ci/gates-transverses.mjs gateway` | 3 rouges, tous dans la famille des binaires absents (`ExifStrip` ×2, `avif-variants`) — verdict PARTIEL annoncé par l'outil |
+| `gateway-file-size-budget` (#4426) | vert APRÈS extraction — voir ci-dessous |
+| `tsc-never-loaded-tests-ratchet` (#6160) | vert en RELANCE ISOLÉE (sixième espèce : la passe entière sature la mémoire du conteneur) |
+
+### Le cliquet transverse a mordu, et c'est la leçon de #23775 qui l'a attrapé
+
+Deux des fichiers que ce lot touche sont DÉJÀ hors budget (`MeeshySocketIOManager.ts`,
+`MessageHandler.ts`), et la règle du dépôt est sans appel : *ajouter à un fichier
+hors budget est interdit, on extrait d'abord*. Aucun gate « par domaine » ne
+l'aurait dit — c'est `gates-transverses.mjs gateway` qui l'a rendu, exactement
+l'usage pour lequel il a été écrit trois jours plus tôt.
+
+L'extraction retenue n'est pas une compression : le littéral de paramètres de
+`enqueueOfflineLinkMessage` était RECOPIÉ dans `broadcastLinkMessage.ts`, et
+#23892 — en ajoutant `liveAudience` — lui faisait payer la recopie une troisième
+fois. Il devient `LinkMessageQueueParams`, un type NOMMÉ, la même réparation que
+`MessageMutationQueueParams` (#16964) pour la même raison (leçon 279 : un relais
+qui recopie champ par champ retient en silence chaque champ ajouté en amont).
+Le reste des lignes vient de commentaires descendus à UNE ligne par site : le
+raisonnement vit à son site unique (`LiveAudienceAddress`,
+`messageNewLiveAudience`), et un renvoi vaut mieux qu'une paraphrase à quatre
+exemplaires.
 
 ### ROUGE prouvé cinq fois
 

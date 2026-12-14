@@ -1008,11 +1008,7 @@ export class MessageHandler {
           atRest: queuedEventSealsAtRest(message),
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
           ...queueSigningFields(signedEdit),
-          // #23892 — `readershipAudienceRooms` rend la room du fil PLUS la room
-          // personnelle de chaque participant admis, et la branche par lecteur
-          // n'adresse que des rooms personnelles : tout pair CONNECTÉ est servi
-          // en direct, y compris celui qui a fermé le fil. Lui enfiler une
-          // entrée serait un doublon à chaque édition.
+          // #23892 — `readershipAudienceRooms` porte les rooms personnelles : tout pair CONNECTÉ est servi en direct.
           liveAudience: 'participant-rooms',
         }).catch((err) => handlerLogger.warn('offline enqueue (edit) failed', { error: err }));
       }
@@ -1238,10 +1234,7 @@ export class MessageHandler {
         eventType: 'deleted',
         messageId: validated.messageId,
         payload: deletedPayload,
-        // #23892 — `emitMessageDeletedToAudience` adresse
-        // `conversationAudienceRooms(id, loadLiveAudience(...))` : la room du fil
-        // PLUS celle de chaque participant vivant. Un pair connecté hors salon
-        // est donc servi en direct.
+        // #23892 — `emitMessageDeletedToAudience` porte les rooms personnelles (`conversationAudienceRooms`).
         liveAudience: 'participant-rooms',
       }).catch((err) => handlerLogger.warn('offline enqueue (delete) failed', { error: err }));
 
@@ -1525,11 +1518,7 @@ export class MessageHandler {
           // et la signature, dans l'ordre qui les rend justes.
           ...(offlineSigned.kind === 'per-reader' ? { resolvePayloadForReader: offlineSigned.resolve } : {}),
           participants: sharedParticipants,
-          // #23892 — l'adresse que `emitMessageNewBestEffort` vient d'employer,
-          // dérivée du MÊME plan qui a choisi sa branche. En régime nominal elle
-          // vaut `conversation-room` : un pair qui a fermé le fil n'est ni dans
-          // la room ni adressé par sa room personnelle, donc c'est la file qui
-          // doit le servir.
+          // #23892 — l'adresse que l'émission vient d'employer, dérivée du MÊME plan (`messageNewLiveAudience`).
           liveAudience: messageNewLiveAudience(readerPlan),
         }
       );
@@ -1712,13 +1701,7 @@ export class MessageHandler {
     excludedQueueKeys?: ReadonlySet<string>;
     /** #19939 — la charge de ce lecteur, signée pour sa ligne `Participant` (`offlineParticipantQueue.ts`). */
     resolvePayloadForReader?: (queueKey: string, participantId: string) => Record<string, unknown>;
-    /**
-     * #23892 — l'adresse de l'émission vivante de cet événement, déclarée par
-     * l'appelant qui l'a composée. Les deux appelants de production (édition et
-     * suppression) servent les rooms personnelles ; le champ existe pour qu'un
-     * troisième ne puisse pas le taire par omission de TYPE — par défaut la file
-     * retombe sur `conversation-room`, la valeur qui ARME.
-     */
+    /** #23892 — l'adresse de l'émission, déclarée par l'appelant qui l'a composée (`LiveAudienceAddress`). */
     liveAudience?: LiveAudienceAddress;
   } & QueuedVariantFor<'edited' | 'deleted'>): Promise<void> {
     await enqueueForOfflineParticipants(
