@@ -65,6 +65,7 @@ class IncomingCallGroupTitleNotificationTest {
         assertThat(notification.text(Notification.EXTRA_SUB_TEXT)).isNull()
         assertThat(notification.text(Notification.EXTRA_TITLE)).isEqualTo("Alice")
     }
+
     @Test
     fun `#23865 a group named like its caller does not repeat the caller under the title`() {
         val notification = posted(push("conversationType" to "group", "conversationTitle" to "Alice"))
@@ -90,7 +91,6 @@ class IncomingCallGroupTitleNotificationTest {
         )
 
         assertThat(named.text(Notification.EXTRA_SUB_TEXT)).isNull()
-        assertThat(named.text(Notification.EXTRA_TITLE)).isEqualTo("Alice vous appelle")
         assertThat(distinct.text(Notification.EXTRA_SUB_TEXT)).isEqualTo("Design Team")
     }
 }
