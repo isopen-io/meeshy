@@ -4570,3 +4570,32 @@ socket jusqu'au client.
 3. #23843, #23800, #23769, #23770.
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur.
+
+## Cycle 138 — 2026-12-14 (#23865 : la notification d'appel Android ne répète pas l'appelant sous un groupe qui porte son nom)
+
+- **Base** : `origin/dev` @ `8676cb0c2`, avec `dev` refusionnée en `922a09295`. **Branche** : `claude/determined-volta-8e1soq`. `lot-libre.mjs 23865` rendait LIBRE.
+- Vérifié en ouverture : #23888 (cycle 137) fusionnée à 04:19 UTC, #23799 fermée.
+- **PR** : #23910.
+- **Livré** :
+  - Une seule loi, `GroupCallEvidence.shownGroupTitle(groupTitle, isGroupConversation, callerName)` (`core:model`), décide si le nom du groupe s'affiche sous celui de l'appelant.
+  - L'écran d'appel (`CallPresenter.groupNameOf`) et la notification (`IncomingCallNotificationPresenter`) la suivent tous les deux.
+  - La notification compare le groupe avec le nom de l'appelant (`push.displayName`), jamais avec `push.title` : la passerelle y met une phrase localisée (« Alice vous appelle »), qui ne serait jamais égale au nom du groupe.
+- **Tests** :
+  - Rouge : `7dfa27b62` (tests seuls), poussé avant le correctif. La CI ne l'a pas exécuté, car la PR n'était pas encore ouverte.
+  - Vert : `f322fa337`.
+  - `GroupSignalRoutingTest` couvre six cas de la loi.
+  - `IncomingCallGroupTitleNotificationTest` (Robolectric, API 28 et 34) ajoute trois cas pour #23865, dont un avec un titre localisé par le serveur.
+- **Leçon de CI** : une PR ouverte en brouillon voit tous ses jobs `skipped`. La preuve `android.yml` n'arrive qu'une fois la PR passée prête.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : la preuve de compilation n'existe qu'une fois la CI de la PR prête.
+  - R2 : la comparaison des noms est sensible à la casse, comme sur iOS (`CallManager+GroupMesh.swift:30`).
+- **Agents** : 2 (APPEL Android, QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier que `android.yml` est vert sur #23910, sa fusion, et la fermeture de #23865.
+1. #23906 (le brouillon décodé deux fois dans `ChatViewModel`), puis #23907.
+2. #23710 (`android.yml` en `--continue`) et #23866 (cache Robolectric).
+3. #23843, #23800, #23769, #23770.
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur.

@@ -106,6 +106,14 @@ object GroupCallEvidence {
     fun declaredGroupTitle(conversationTitle: String?, isGroupConversation: Boolean): String? =
         conversationTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() }
 
+    /**
+     * Le nom du groupe montré SOUS le nom de qui appelle (#23865) : celui d'un groupe déclaré, trimé, non blanc, et
+     * différent du nom de l'appelant trimé — un groupe nommé « Alice » appelé par Alice ne répète pas « Alice ». Une
+     * seule loi pour l'écran d'appel et la notification.
+     */
+    fun shownGroupTitle(groupTitle: String?, isGroupConversation: Boolean, callerName: String): String? =
+        declaredGroupTitle(groupTitle, isGroupConversation)?.takeIf { it != callerName.trim() }
+
     private const val OFFER = "offer"
 }
 
