@@ -3688,3 +3688,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 
 - Reprise : #23966 (#23366) fusionnée (b0dde8442), #23366 fermée. Lot pris : #23343 (`lot-libre.mjs` : LIBRE), iOS
   (extension de notification).
+- Constat : `BringAlarmPlan.action` ne lisait aucun état et l'extension traite chaque push dans un processus neuf ;
+  un `bring_stopped` reçu avant son `bring` laissait l'alarme AlarmKit sonner jusqu'à l'échéance. L'app vivante
+  (`BringCenter.seen`) et Android (`BringRingLedger`, registre du processus) l'ignoraient déjà.
+- Correctif : `BringAlarmPlan.settle` règle l'action contre des pierres tombales (`BringAlarmTombstones` : `bringId` →
+  instant de l'arrêt, rien d'autre ; deux fenêtres de sonnerie comme le registre Android ; 64 au plus, la plus ancienne
+  cède), gardées dans le groupe d'apps par `BringAlarmTombstoneStore`. Un arrêt grave et retire ; une sonnerie
+  enterrée ne pose rien. Illisible ⇒ rien d'enterré (l'alarme sonne comme avant). Android vérifié : rien à faire.
+- Limite assumée : deux processus de l'extension qui gravent au même instant peuvent perdre une pierre (lecture puis
+  écriture sans verrou) ; il faudrait deux arrêts de Bring distincts à la même milliseconde.
+- Témoins : `BringAlarmTombstonesTests` (9). iOS ne se compile pas en conteneur : preuve par la CI de la PR. Gardes
+  iOS (`check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent) vertes.
+- Prochain : #23953, #23954 (iOS : sonnerie reçue après son arrêt dans l'app vivante — à relire, `BringCenter.seen`).
