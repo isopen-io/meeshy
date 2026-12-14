@@ -420077,7 +420077,7 @@
         }
       }
     },
-    "location.live.share.hint": {
+    "location.live.share.a11y": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -420500,7 +420500,7 @@
         }
       }
     },
-    "location.live.stop.hint": {
+    "location.live.stop.a11y": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -420641,7 +420641,7 @@
         }
       }
     },
-    "location.live.peers.hint": {
+    "location.live.peers.a11y": {
       "extractionState": "manual",
       "localizations": {
         "ar": {

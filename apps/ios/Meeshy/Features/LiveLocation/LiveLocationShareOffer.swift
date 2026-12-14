@@ -103,7 +103,7 @@ enum LiveLocationShareCopy {
     }
 
     static var hint: String {
-        String(localized: "location.live.share.hint",
+        String(localized: "location.live.share.a11y",
                defaultValue: "Les membres de la conversation suivent votre position pendant la durée choisie.",
                bundle: .main)
     }
@@ -167,7 +167,7 @@ enum LiveLocationShareCopy {
     }
 
     static var stopHint: String {
-        String(localized: "location.live.stop.hint",
+        String(localized: "location.live.stop.a11y",
                defaultValue: "Les membres de la conversation ne verront plus votre position.", bundle: .main)
     }
 }

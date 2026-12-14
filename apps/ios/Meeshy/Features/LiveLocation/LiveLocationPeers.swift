@@ -61,7 +61,7 @@ enum LiveLocationPeersCopy {
     }
 
     static var pillHint: String {
-        String(localized: "location.live.peers.hint", defaultValue: "Ouvre la carte", bundle: .main)
+        String(localized: "location.live.peers.a11y", defaultValue: "Ouvre la carte", bundle: .main)
     }
 
     static var mapTitle: String {
