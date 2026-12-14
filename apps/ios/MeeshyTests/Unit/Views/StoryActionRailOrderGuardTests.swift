@@ -19,6 +19,22 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
 
     private static let sidebarPath = "Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift"
 
+    /// Le rail est une liste d'APPELS (`sidebarContent`) vers un bouton par
+    /// déclaration. L'ordre se lit donc dans la liste d'appels ; ce que chaque
+    /// bouton exige (son drapeau du plan) se lit dans SA déclaration. Les deux
+    /// moitiés sont gardées : mesurer l'une sans l'autre laisserait passer un
+    /// bouton rangé au bon endroit mais monté sous le mauvais drapeau.
+    private static let buttons: [(name: String, flag: String)] = [
+        ("soundButton", "railPlan.showsSound"),
+        ("reactButton", "railPlan.showsReact"),
+        ("replyButton", "railPlan.showsReply"),
+        ("forwardButton", "railPlan.showsForward"),
+        ("repostOrViewsButton", "railPlan.showsRepost"),
+        ("composeButton", "railPlan.showsCompose"),
+        ("commentsButton", "railPlan.showsComments"),
+        ("translationsButton", "railPlan.showsTranslations"),
+    ]
+
     private func sidebarSource() throws -> String {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.sidebarPath))
     }
@@ -30,20 +46,40 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
     /// l'ordre RÉEL ait bougé d'un pouce.
     func test_leSonEstMonteAvantToutesLesAutresActions() throws {
         let source = try sidebarSource()
-        guard let corps = corpsDeSidebarContent(source) else {
+        guard let corps = bloc(de: "private func sidebarContent(spacing: CGFloat) -> some View {", dans: source) else {
             return XCTFail("`sidebarContent` introuvable — la garde ne mesurerait rien.")
         }
-        guard let son = corps.range(of: "railPlan.showsSound") else {
-            return XCTFail("Le bouton du son a quitté le rail — ce n'est plus une question d'ordre.")
-        }
-        for suivant in ["railPlan.showsReact", "railPlan.showsForward",
-                        "railPlan.showsComments", "railPlan.showsTranslations"] {
-            guard let autre = corps.range(of: suivant) else { continue }
+        let son = try XCTUnwrap(corps.range(of: "soundButton"),
+                                "Le bouton du son a quitté le rail — ce n'est plus une question d'ordre.")
+        for suivant in ["reactButton", "forwardButton", "commentsButton", "translationsButton"] {
+            let autre = try XCTUnwrap(corps.range(of: suivant), "`\(suivant)` n'est plus monté par le rail.")
             XCTAssertLessThan(
                 son.lowerBound, autre.lowerBound,
                 "Le son se monte AVANT `\(suivant)` : il dit ce qui se PASSE, les autres disent ce "
                     + "qu'on peut FAIRE (#4508)."
             )
+        }
+        let declaration = try XCTUnwrap(
+            bloc(de: "private var soundButton: some View {", dans: source),
+            "`soundButton` n'est plus déclaré — le son ne serait plus monté.")
+        XCTAssertTrue(declaration.contains("railPlan.showsSound"),
+                      "Le bouton du son se monte sous `railPlan.showsSound` (une vidéo muette ne montre rien).")
+    }
+
+    /// Les huit boutons que le plan gouverne sont montés, dans l'ordre du rail,
+    /// chacun sous son drapeau.
+    func test_chaqueBoutonDuRail_estMonteDansLOrdre_sousSonDrapeau() throws {
+        let source = try sidebarSource()
+        let corps = try XCTUnwrap(bloc(de: "private func sidebarContent(spacing: CGFloat) -> some View {", dans: source))
+        var dernier = corps.startIndex
+        for (name, flag) in Self.buttons {
+            let appel = try XCTUnwrap(corps[dernier...].range(of: name),
+                                      "`\(name)` n'est plus monté, ou plus à sa place dans le rail.")
+            dernier = appel.upperBound
+            let declaration = try XCTUnwrap(bloc(de: "private var \(name): some View {", dans: source),
+                                            "`\(name)` n'est plus déclaré.")
+            XCTAssertTrue(declaration.contains("if \(flag) {") || declaration.contains("if \(flag),"),
+                          "`\(name)` doit se monter sous `\(flag)`.")
         }
     }
 
@@ -51,7 +87,7 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
     /// condition, il offrait sur une story EN ATTENTE un partage portant son
     /// identifiant local (`pending_…`) vers le serveur, alors que le plan l'éteint.
     func test_sidebarContent_pendingStory_mountsSendOnlyUnderTheForwardFlag() throws {
-        let corps = try XCTUnwrap(corpsDeSidebarContent(try sidebarSource()))
+        let corps = try XCTUnwrap(bloc(de: "private var forwardButton: some View {", dans: try sidebarSource()))
         let drapeau = try XCTUnwrap(corps.range(of: "if railPlan.showsForward {"),
                                     "« Envoyer » doit se monter sous `railPlan.showsForward`.")
         let bouton = try XCTUnwrap(corps.range(of: "\"paperplane.fill\""))
@@ -60,16 +96,23 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
 
     /// **Garde d'aveuglement.** Si `sidebarContent` est renommée ou déplacée, le
     /// témoin ci-dessus tomberait sur un `XCTFail` explicite plutôt que de
-    /// passer au vert sur une chaîne absente. Celui-ci le dit tout court.
+    /// passer au vert sur une chaîne absente. Celui-ci le dit tout court : le
+    /// rail, ses huit boutons et le contrôle d'enregistrement pèsent ensemble
+    /// autant que l'ancien corps unique.
     func test_laGardeMesureBienLeRailEtPasLeVide() throws {
-        let corps = corpsDeSidebarContent(try sidebarSource())
-        XCTAssertNotNil(corps, "Le corps de `sidebarContent` doit être trouvable.")
-        XCTAssertGreaterThan(corps?.count ?? 0, 2_000,
-                             "Un corps minuscule signale une extraction : repointer la garde.")
+        let source = try sidebarSource()
+        let rail = try XCTUnwrap(bloc(de: "private func sidebarContent(spacing: CGFloat) -> some View {", dans: source),
+                                 "Le corps de `sidebarContent` doit être trouvable.")
+        XCTAssertTrue(rail.contains("StoryExportRailControl("), "Le rail monte le contrôle d'enregistrement.")
+        let total = Self.buttons.reduce(rail.count) { somme, bouton in
+            somme + (bloc(de: "private var \(bouton.name): some View {", dans: source)?.count ?? 0)
+        }
+        XCTAssertGreaterThan(total, 2_000,
+                             "Un rail minuscule signale une extraction : repointer la garde.")
     }
 
-    private func corpsDeSidebarContent(_ source: String) -> String? {
-        guard let debut = source.range(of: "private func sidebarContent(spacing: CGFloat) -> some View {") else {
+    private func bloc(de declaration: String, dans source: String) -> String? {
+        guard let debut = source.range(of: declaration) else {
             return nil
         }
         var profondeur = 0

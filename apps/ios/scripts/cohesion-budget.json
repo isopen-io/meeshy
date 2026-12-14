@@ -174,7 +174,6 @@
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+Canvas.swift::StoryCardView.body": 357,
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+CanvasCaption.swift::StoryCardView.captionLayer": 137,
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+Header.swift::StoryHeaderView.body": 167,
-    "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift::StoryActionSidebarView.sidebarContent": 382,
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView.swift::StoryViewerView.storyCard": 120,
     "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView.swift::StoryViewerView.viewerContent": 148,
     "apps/ios/MeeshyNotificationExtension/NSEMessagePrePersister.swift::NSEMessagePrePersister.prePersist": 105,

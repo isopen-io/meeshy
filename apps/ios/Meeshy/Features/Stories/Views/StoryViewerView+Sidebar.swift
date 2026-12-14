@@ -15,91 +15,8 @@ import MeeshyUI
 // Le PLAN du rail (`StoryActionRailPlan`) vit dans `StoryActionRailPlan.swift`,
 // et `StoryExportRailButtons` dans `StoryExportRailButtons.swift` — des règles
 // pures, sans vue.
-
-// MARK: - Republier une story d'un tap (#9953)
-
-/// **Où part une republication directe.** Le rail republie en STORY ; la
-/// feuille de partage Meeshy qu'ouvre « Envoyer » offre aussi le post et le
-/// réel (#12644). La même mécanique pour les trois — `RepostIntent.simple`
-/// remis à `RepostPublisher` (jeton d'idempotence, file hors ligne, verrou par
-/// cible) — seule la cible change.
-nonisolated enum StoryRepostDestination: Hashable, CaseIterable {
-    case story
-    case post
-    case reel
-
-    init(_ target: PublicationTarget) {
-        switch target {
-        case .story: self = .story
-        case .post: self = .post
-        case .reel: self = .reel
-        }
-    }
-
-    var targetType: PostType {
-        switch self {
-        case .story: return .story
-        case .post: return .post
-        case .reel: return .reel
-        }
-    }
-}
-
-enum StoryDirectRepost {
-
-    /// Le geste du rail : republier, puis le DIRE par un toast local.
-    static func publish(_ story: StoryItem, as destination: StoryRepostDestination) {
-        HapticFeedback.light()
-        Task {
-            do {
-                try await republish(storyId: story.id, as: destination)
-                await MainActor.run {
-                    HapticFeedback.success()
-                    FeedbackToastManager.shared.show(successMessage(for: destination))
-                }
-            } catch {
-                let message = failureMessage(for: error)
-                await MainActor.run { FeedbackToastManager.shared.showError(message) }
-            }
-        }
-    }
-
-    /// Republication SÈCHE (`isQuote: false`) : le serveur hérite de
-    /// l'audience de l'original et fige le contenu d'une source éphémère. Le
-    /// seul écrivain — le rail et la feuille Meeshy (#12644) l'appellent.
-    static func republish(storyId: String, as destination: StoryRepostDestination) async throws {
-        try await RepostPublisher.shared.publish(
-            .simple(postId: storyId, targetType: destination.targetType, visibility: nil)
-        )
-        await MainActor.run {
-            StoryViewerParticipationStore.shared.note(.reposted, storyId: storyId)
-        }
-    }
-
-    /// Les refus NOMMÉS passent par `RepostFailure` : 404 = la source a
-    /// disparu, 403 = l'audience élargirait celle de l'original.
-    static func failureMessage(for error: Error) -> String {
-        switch RepostFailure.classify(error) {
-        case .sourceGone:
-            return String(localized: "story.repost.error.unavailable", defaultValue: "La story n'est plus disponible", bundle: .main)
-        case .audienceWidening:
-            return String(localized: "story.repost.error.forbidden", defaultValue: "Cette story ne peut pas être repartagée", bundle: .main)
-        case .other:
-            return String(localized: "story.repost.error.generic", defaultValue: "Échec du repartage", bundle: .main)
-        }
-    }
-
-    static func successMessage(for destination: StoryRepostDestination) -> String {
-        switch destination {
-        case .story:
-            return String(localized: "story.mine.repost.success", defaultValue: "Story repartagée", bundle: .main)
-        case .post:
-            return String(localized: "story.repost.success", defaultValue: "Repartagé dans ton feed", bundle: .main)
-        case .reel:
-            return String(localized: "story.repost.success.reel", defaultValue: "Repartagé dans tes réels", bundle: .main)
-        }
-    }
-}
+// La republication directe (`StoryDirectRepost`) vit dans `StoryDirectRepost.swift`,
+// et le contrôle d'enregistrement photothèque du rail dans `StoryExportRailControl.swift`.
 
 // MARK: - Story Action Sidebar
 
@@ -506,387 +423,355 @@ struct StoryActionSidebarView: View {
         resolvedRailPlan(commentCount: storyCommentCount, canCompose: railPlan.showsCompose)
     }
 
+    // Les blocs de ce rail ne sont plus NUMÉROTÉS. Ils l'étaient — « 1.
+    // Reaction », « 4. Mute/Unmute » — et déplacer le son d'un cran a
+    // suffi à rendre la moitié de la suite fausse. Un numéro écrit à la
+    // main est une liste recopiée à côté de la liste réelle : elle se
+    // périme au premier réordonnancement, en silence, et personne ne la
+    // corrige puisque rien ne rougit. L'ordre se lit dans le code ; il
+    // n'a pas besoin qu'on le compte à côté (`tasks/lessons.md` § 433).
     @ViewBuilder
     private func sidebarContent(spacing: CGFloat) -> some View {
         VStack(spacing: spacing) {
-            // Les blocs de ce rail ne sont plus NUMÉROTÉS. Ils l'étaient — « 1.
-            // Reaction », « 4. Mute/Unmute » — et déplacer le son d'un cran a
-            // suffi à rendre la moitié de la suite fausse. Un numéro écrit à la
-            // main est une liste recopiée à côté de la liste réelle : elle se
-            // périme au premier réordonnancement, en silence, et personne ne la
-            // corrige puisque rien ne rougit. L'ordre se lit dans le code ; il
-            // n'a pas besoin qu'on le compte à côté (`tasks/lessons.md` § 433).
-            //
-            // **Le son EN TÊTE** (#4508, arbitrage écrit avant d'être codé).
-            //
-            // Il occupait la 5ᵉ position, pour la seule raison qu'il avait été
-            // ajouté au rail après les autres. La cible `2f.png` le place au
-            // sommet, et la raison tient au-delà de la maquette :
-            //
-            // > Le son est le SEUL élément du rail qui décrit ce qui est en
-            // > train de SE PASSER ; tous les autres décrivent ce qu'on peut
-            // > FAIRE. Un état se lit en premier, une action s'atteint au
-            // > pouce.
-            //
-            // Seule la POSITION change : la membership reste
-            // `hasAudibleSound` (une vidéo muette ne montre rien), le geste
-            // reste le même, et le rail garde tous ses boutons — la
-            // composition appartient au porteur (#4508, points 3 et 4).
-            // Mute/Unmute — only shown when the story has genuinely audible
-            // sound (voice note, background audio, or a video carrying a real
-            // audio track). Silent videos keep the button hidden.
-            if railPlan.showsSound {
-                StoryActionButton(
-                    icon: isGlobalMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    label: isGlobalMuted
-                        ? String(localized: "story.viewer.action.mute", defaultValue: "Muet", bundle: .main)
-                        : String(localized: "story.viewer.action.sound", defaultValue: "Son", bundle: .main),
-                    isActive: !isGlobalMuted,
-                    outlineTint: outlineTint(.sound)
-                ) {
-                    // VoiceOver active un Button par son ACTION d'accessibilité,
-                    // il ne synthétise pas de `TapGesture` — laisser ce closure
-                    // vide rendait le mute inatteignable au lecteur d'écran :
-                    // le bouton était annoncé, focalisable, et le double-tap ne
-                    // faisait rien. Les deux chemins appellent donc le même
-                    // toggle. Pas de double déclenchement : un tap réel est
-                    // capté par le `highPriorityGesture` (qui gagne sur le tap
-                    // interne du Button), et une activation VoiceOver ne passe
-                    // que par ce closure.
-                    toggleGlobalMute()
-                }
-                .highPriorityGesture(
-                    // Le geste haute priorité reste nécessaire : sans lui, les
-                    // gestes parents du reader avalent le tap (cf. régression
-                    // « drags lents mangés par les Buttons »).
-                    TapGesture().onEnded { toggleGlobalMute() }
-                )
-            }
-
-            // Reaction (heart) — primary action, brand-colored when active
-            if railPlan.showsReact {
-                let reactLabel = String(localized: "story.viewer.action.react", defaultValue: "Réagir", bundle: .main)
-                let reactIsActive = showEmojiStrip || storyCurrentUserHasReacted
-                // LE CŒUR, pas l'émoji « + » (directive porteur 2026-10-01 : « le cœur
-                // et non réaction, car on ne voit pas ») : un glyphe qu'on lit, blanc,
-                // et c'est son CONTOUR qui dit l'état — l'avatar de l'auteur une fois
-                // la réaction posée, l'indigo tant que la barre est ouverte.
-                FullscreenActionButton.react(
-                    label: reactLabel,
-                    hint: StoryActionButton.hint(label: reactLabel, isActive: reactIsActive),
-                    caption: storyReactionCount > 0 ? "\(storyReactionCount)" : reactLabel,
-                    accessibilityValue: storyReactionCount > 0 ? LocalizedNumber.exact(storyReactionCount) : nil,
-                    systemImage: FullscreenChromeSymbol.likeActive,
-                    badgeSystemImage: nil,
-                    isOpen: reactIsActive,
-                    activeTint: nil,
-                    outlineTint: outlineTint(.react)
-                ) {
-                    // Tap simple = la barre s'ouvre.
-                    // L'émoji part au tap sur une tuile de la barre — plus de
-                    // ❤️ envoyé à l'aveugle, plus de longpress.
-                    toggleReactionBar()
-                }
-                .mediaChromeGlyph()
-                // Sonde NON isolée (#9456) : ce rail est un candidat de
-                // `ViewThatFits`, mesuré sur le rendu asynchrone d'iOS 26.
-                .background(
-                    GeometryReader(content: FramePreferenceProbe(StoryHeartFrameKey.self,
-                                                                 in: .named(StoryScrubSpace.name)) { $0 }.content)
-                )
-                .scaleEffect(heartScale)
-                // Bounce on every reaction that LANDS — via the quick strip
-                // or the full-screen picker — since heartBouncePulse
-                // ticks at the flight's arrival (+Canvas.swift Layer 9), the
-                // single impact seam regardless of origin.
-                .adaptiveOnChange(of: heartBouncePulse) { _, _ in
-                    bounceHeart()
-                }
-                .overlay(alignment: .trailing) {
-                    if showEmojiStrip {
-                        FullscreenReactionStrip(
-                            quickEmojis: quickEmojis,
-                            onReact: { emoji in
-                                let index = quickEmojis.firstIndex(of: emoji)
-                                triggerStoryReaction(emoji, index.flatMap { reactionTileFrames[$0] })
-                            },
-                            onDismiss: {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    showEmojiStrip = false
-                                }
-                            },
-                            onExpandFullPicker: {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    showEmojiStrip = false
-                                    showFullEmojiPicker = true
-                                }
-                            },
-                            highlightedIndex: nil,
-                            scrubFrameSpace: StoryScrubSpace.name,
-                            onTileFrames: { reactionTileFrames = $0 }
-                        )
-                        .frame(width: reactionStripWidth)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .simultaneousGesture(reactionStripDragGesture)
-                        .background(
-                            GeometryReader(content: FramePreferenceProbe(StoryReactionStripFrameKey.self,
-                                                                         in: .global) { $0 }.content)
-                        )
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.8, anchor: .trailing).combined(with: .opacity),
-                            removal: .opacity
-                        ))
-                        .offset(x: FullscreenChromeMetrics.reactionStripLeadingOffset)
-                    }
-                }
-                .zIndex(10)
-            }
-
-            // Répondre en privé, sur place (#21950) : la barre du lecteur remonte avec la story citée.
-            if railPlan.showsReply {
-                let replyLabel = String(localized: "story.viewer.action.reply", defaultValue: "Répondre", bundle: .main)
-                FullscreenActionButton.reply(
-                    label: replyLabel,
-                    hint: StoryActionButton.hint(label: replyLabel, isActive: false),
-                    caption: replyLabel
-                ) {
-                    HapticFeedback.light()
-                    guard let story = currentStory, let group = currentGroup else { return }
-                    EngagementTracker.shared.recordAction(.commented, surface: .storyViewer)
-                    let preview = story.content?.prefix(80).description ?? "Story"
-                    let thumbUrl = story.media.first?.thumbnailUrl ?? story.media.first?.url
-                    onReplyToStory?(.story(
-                        storyId: story.id,
-                        authorId: group.id,
-                        authorName: group.username,
-                        preview: preview,
-                        publishedAt: story.createdAt,
-                        reactionCount: storyReactionCount > 0 ? storyReactionCount : nil,
-                        commentCount: storyCommentCount > 0 ? storyCommentCount : nil,
-                        thumbnailUrl: thumbUrl
-                    ))
-                }
-                .mediaChromeGlyph()
-            }
-
-            // « Envoyer » : le compteur de partages quand il y en a, sinon le libellé.
-            if railPlan.showsForward {
-                StoryActionButton(
-                    icon: "paperplane.fill",
-                    label: storyShareCount > 0 ? "\(storyShareCount)" : String(localized: "story.viewer.action.send", defaultValue: "Envoyer", bundle: .main),
-                    outlineTint: outlineTint(.forward)
-                ) {
-                    HapticFeedback.light()
-                    if let story = currentStory, let group = currentGroup {
-                        EngagementTracker.shared.recordAction(.shared, surface: .storyViewer)
-                        sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id, authorName: group.username, authorId: group.id, isPublic: story.isPublic))
-                    }
-                }
-            }
-
-            // Republier la story EN STORY, d'un tap (#9953) —
-            // non-auteur, TOUTE audience : la loi d'audience du serveur borne le
-            // résultat (403 `REPOST_AUDIENCE_WIDENING`). Le menu « … » offre
-            // le post et le réel sous « Partager ▸ ».
-            if railPlan.showsRepost {
-                StoryActionButton(
-                    icon: "arrow.2.squarepath",
-                    label: storyRepostCount > 0 ? "\(storyRepostCount)" : String(localized: "story.viewer.action.repost", defaultValue: "Repartager", bundle: .main),
-                    outlineTint: outlineTint(.repost)
-                ) {
-                    guard let story = currentStory else { return }
-                    StoryDirectRepost.publish(story, as: .story)
-                }
-            } else if railPlan.showsViews {
-                StoryActionButton(
-                    icon: "eye.fill",
-                    label: storyViewCount > 0 ? "\(storyViewCount)" : String(localized: "story.viewer.action.views", defaultValue: "Vues", bundle: .main)
-                ) {
-                    HapticFeedback.light()
-                    showViewersSheet = true
-                }
-            }
-
-            // « Composer » au rail sur la story d'une AUTRE personne (#9953) :
-            // le même geste que l'entrée du menu « … » — la porte du conteneur.
-            if railPlan.showsCompose {
-                StoryActionButton(icon: FullscreenChromeSymbol.compose,
-                                  label: String(localized: "message.compose.title", defaultValue: "Composer", bundle: .main)) {
-                    guard let cible = composeTarget, let demanderComposer else { return }
-                    HapticFeedback.light()
-                    pauseTimer()
-                    demanderComposer(cible)
-                }
-            }
+            soundButton
+            reactButton
+            replyButton
+            forwardButton
+            repostOrViewsButton
+            composeButton
             imagerButton
+            StoryExportRailControl(story: currentStory, showsExport: railPlan.showsExport, saveService: saveService)
+            commentsButton
+            translationsButton
+        }
+    }
 
-            // Author-only Enregistrer → `StoryPhotoSaveService.shared.save(story:)`,
-            // EXACTEMENT comme sur la ligne « Mes stories » : un export lancé ici
-            // apparaît aussi dans la liste et réciproquement. Tant qu'un job est
-            // en vol pour cette story, ce bouton devient l'anneau de progression
-            // et son tap annule. NEVER uploads to the Meeshy backend.
-            //
-            // Le bouton « Partager » (export vidéo) a quitté le rail de l'auteur
-            // (#9953) : le menu « … » offre « Exporter en vidéo » à TOUT lecteur,
-            // la même feuille au choix de la langue. « Envoyer » reste au rail.
-            //
-            // Membership = `railPlan.showsExport` SEUL, jamais `currentStory` :
-            // un bouton n'apparaît ni ne disparaît en cours de lecture. Résolution
-            // PURE dans `StoryExportRailButtons` (`StoryViewerExportRailTests`).
-            let exportSaveProgress = currentStory.flatMap { saveService.progress(for: $0.id) }
-            let exportRailButtons = StoryExportRailButtons.resolve(
-                showsExport: railPlan.showsExport,
-                saveProgress: exportSaveProgress
+    // **Le son EN TÊTE** (#4508, arbitrage écrit avant d'être codé).
+    //
+    // Il occupait la 5ᵉ position, pour la seule raison qu'il avait été
+    // ajouté au rail après les autres. La cible `2f.png` le place au
+    // sommet, et la raison tient au-delà de la maquette :
+    //
+    // > Le son est le SEUL élément du rail qui décrit ce qui est en
+    // > train de SE PASSER ; tous les autres décrivent ce qu'on peut
+    // > FAIRE. Un état se lit en premier, une action s'atteint au
+    // > pouce.
+    //
+    // Seule la POSITION change : la membership reste
+    // `hasAudibleSound` (une vidéo muette ne montre rien), le geste
+    // reste le même, et le rail garde tous ses boutons — la
+    // composition appartient au porteur (#4508, points 3 et 4).
+    // Mute/Unmute — only shown when the story has genuinely audible
+    // sound (voice note, background audio, or a video carrying a real
+    // audio track). Silent videos keep the button hidden.
+    @ViewBuilder
+    private var soundButton: some View {
+        if railPlan.showsSound {
+            StoryActionButton(
+                icon: isGlobalMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                label: isGlobalMuted
+                    ? String(localized: "story.viewer.action.mute", defaultValue: "Muet", bundle: .main)
+                    : String(localized: "story.viewer.action.sound", defaultValue: "Son", bundle: .main),
+                isActive: !isGlobalMuted,
+                outlineTint: outlineTint(.sound)
+            ) {
+                // VoiceOver active un Button par son ACTION d'accessibilité,
+                // il ne synthétise pas de `TapGesture` — laisser ce closure
+                // vide rendait le mute inatteignable au lecteur d'écran :
+                // le bouton était annoncé, focalisable, et le double-tap ne
+                // faisait rien. Les deux chemins appellent donc le même
+                // toggle. Pas de double déclenchement : un tap réel est
+                // capté par le `highPriorityGesture` (qui gagne sur le tap
+                // interne du Button), et une activation VoiceOver ne passe
+                // que par ce closure.
+                toggleGlobalMute()
+            }
+            .highPriorityGesture(
+                // Le geste haute priorité reste nécessaire : sans lui, les
+                // gestes parents du reader avalent le tap (cf. régression
+                // « drags lents mangés par les Buttons »).
+                TapGesture().onEnded { toggleGlobalMute() }
             )
-            // MÊME booléen pour le rendu de l'anneau et pour `.disabled` : sur
-            // des `Shape` à couleur explicite, `.disabled` seul ne change
-            // strictement rien à l'écran (cf. `StorySaveProgressRing.appearance`).
-            let exportIsCancellable = currentStory.map { saveService.isCancellable(storyId: $0.id) } ?? false
+        }
+    }
 
-            if exportRailButtons.showsSaveProgressRing, let progress = exportSaveProgress {
-                // Même job, même source de vérité que la ligne « Mes
-                // stories » : un export lancé depuis l'une des deux
-                // surfaces progresse sur les deux.
-                Button {
-                    HapticFeedback.light()
-                    guard let story = currentStory else { return }
-                    saveService.cancel(storyId: story.id)
-                } label: {
-                    StorySaveProgressRing(progress: progress, tint: MeeshyColors.indigo400,
-                                          diameter: MeeshyControlSize.compact, isCancellable: exportIsCancellable)
-                }
-                .buttonStyle(.plain)
-                // Le tap cesse d'être actif dès que l'écriture photothèque a
-                // commencé : `PHPhotoLibrary.performChanges` n'est pas
-                // annulable (cf. `StoryPhotoSaveService.isCancellable`). Le
-                // rail suit la MÊME règle que la ligne « Mes stories », sinon
-                // les deux surfaces divergeraient sur le même job.
-                .disabled(!exportIsCancellable)
-                // Contrairement à la ligne « Mes stories »
-                // (`.accessibilityElement(children: .ignore)`, libellé
-                // composé au niveau de la LIGNE), ce bouton n'est enfant
-                // d'AUCUN élément fusionné ici : il doit porter lui-même
-                // son libellé et sa valeur, sinon VoiceOver n'annoncerait
-                // que son contenu visuel brut (un nombre nu).
-                .accessibilityLabel(String(localized: "story.mine.save.cancel.a11y",
-                                           defaultValue: "Annuler l'enregistrement", bundle: .main))
-                .accessibilityValue(Text(String(
-                    localized: "story.mine.save.progress.a11y",
-                    defaultValue: "Enregistrement \(StorySaveProgressRing.percent(progress)) %", bundle: .main)))
-            } else if exportRailButtons.showsSaveButton {
-                StoryActionButton(
-                    icon: "square.and.arrow.down.fill",
-                    label: String(localized: "story.viewer.action.save", defaultValue: "Enregistrer", bundle: .main)
-                ) {
-                    HapticFeedback.light()
-                    guard let story = currentStory else { return }
-                    saveService.save(story: story)
+    // Reaction (heart) — primary action, brand-colored when active
+    @ViewBuilder
+    private var reactButton: some View {
+        if railPlan.showsReact {
+            let reactLabel = String(localized: "story.viewer.action.react", defaultValue: "Réagir", bundle: .main)
+            let reactIsActive = showEmojiStrip || storyCurrentUserHasReacted
+            // LE CŒUR, pas l'émoji « + » (directive porteur 2026-10-01 : « le cœur
+            // et non réaction, car on ne voit pas ») : un glyphe qu'on lit, blanc,
+            // et c'est son CONTOUR qui dit l'état — l'avatar de l'auteur une fois
+            // la réaction posée, l'indigo tant que la barre est ouverte.
+            FullscreenActionButton.react(
+                label: reactLabel,
+                hint: StoryActionButton.hint(label: reactLabel, isActive: reactIsActive),
+                caption: storyReactionCount > 0 ? "\(storyReactionCount)" : reactLabel,
+                accessibilityValue: storyReactionCount > 0 ? LocalizedNumber.exact(storyReactionCount) : nil,
+                systemImage: FullscreenChromeSymbol.likeActive,
+                badgeSystemImage: nil,
+                isOpen: reactIsActive,
+                activeTint: nil,
+                outlineTint: outlineTint(.react)
+            ) {
+                // Tap simple = la barre s'ouvre.
+                // L'émoji part au tap sur une tuile de la barre — plus de
+                // ❤️ envoyé à l'aveugle, plus de longpress.
+                toggleReactionBar()
+            }
+            .mediaChromeGlyph()
+            // Sonde NON isolée (#9456) : ce rail est un candidat de
+            // `ViewThatFits`, mesuré sur le rendu asynchrone d'iOS 26.
+            .background(
+                GeometryReader(content: FramePreferenceProbe(StoryHeartFrameKey.self,
+                                                             in: .named(StoryScrubSpace.name)) { $0 }.content)
+            )
+            .scaleEffect(heartScale)
+            // Bounce on every reaction that LANDS — via the quick strip
+            // or the full-screen picker — since heartBouncePulse
+            // ticks at the flight's arrival (+Canvas.swift Layer 9), the
+            // single impact seam regardless of origin.
+            .adaptiveOnChange(of: heartBouncePulse) { _, _ in
+                bounceHeart()
+            }
+            .overlay(alignment: .trailing) {
+                if showEmojiStrip {
+                    FullscreenReactionStrip(
+                        quickEmojis: quickEmojis,
+                        onReact: { emoji in
+                            let index = quickEmojis.firstIndex(of: emoji)
+                            triggerStoryReaction(emoji, index.flatMap { reactionTileFrames[$0] })
+                        },
+                        onDismiss: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                showEmojiStrip = false
+                            }
+                        },
+                        onExpandFullPicker: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                showEmojiStrip = false
+                                showFullEmojiPicker = true
+                            }
+                        },
+                        highlightedIndex: nil,
+                        scrubFrameSpace: StoryScrubSpace.name,
+                        onTileFrames: { reactionTileFrames = $0 }
+                    )
+                    .frame(width: reactionStripWidth)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .simultaneousGesture(reactionStripDragGesture)
+                    .background(
+                        GeometryReader(content: FramePreferenceProbe(StoryReactionStripFrameKey.self,
+                                                                     in: .global) { $0 }.content)
+                    )
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.8, anchor: .trailing).combined(with: .opacity),
+                        removal: .opacity
+                    ))
+                    .offset(x: FullscreenChromeMetrics.reactionStripLeadingOffset)
                 }
             }
+            .zIndex(10)
+        }
+    }
 
+    // Répondre en privé, sur place (#21950) : la barre du lecteur remonte avec la story citée.
+    @ViewBuilder
+    private var replyButton: some View {
+        if railPlan.showsReply {
+            let replyLabel = String(localized: "story.viewer.action.reply", defaultValue: "Répondre", bundle: .main)
+            FullscreenActionButton.reply(
+                label: replyLabel,
+                hint: StoryActionButton.hint(label: replyLabel, isActive: false),
+                caption: replyLabel
+            ) {
+                HapticFeedback.light()
+                guard let story = currentStory, let group = currentGroup else { return }
+                EngagementTracker.shared.recordAction(.commented, surface: .storyViewer)
+                let preview = story.content?.prefix(80).description ?? "Story"
+                let thumbUrl = story.media.first?.thumbnailUrl ?? story.media.first?.url
+                onReplyToStory?(.story(
+                    storyId: story.id,
+                    authorId: group.id,
+                    authorName: group.username,
+                    preview: preview,
+                    publishedAt: story.createdAt,
+                    reactionCount: storyReactionCount > 0 ? storyReactionCount : nil,
+                    commentCount: storyCommentCount > 0 ? storyCommentCount : nil,
+                    thumbnailUrl: thumbUrl
+                ))
+            }
+            .mediaChromeGlyph()
+        }
+    }
 
-            // Comments toggle — visible UNIQUEMENT quand au moins un
-            // commentaire existe sur la story (pour TOUS, auteur inclus). Sous
-            // la sidebar, la zone d'écriture en bas permet déjà de laisser le
-            // premier commentaire, donc un bouton à 0 ne serait que du bruit
-            // visuel.
-            // MEMBERSHIP FIGÉE À L'ENTRÉE DU SLIDE: la
-            // réconciliation `loadStoryCommentCount()` (+Content) met toujours
-            // le COMPTEUR à jour (label + prochains slides), mais ne fait plus
-            // APPARAÎTRE ce bouton en cours de lecture — le set est décidé
-            // avant affichage, depuis le payload feed.
-            if railPlan.showsComments {
-                StoryActionButton(
-                    icon: FullscreenChromeSymbol.comments,
-                    label: "\(storyCommentCount)",
-                    isActive: showCommentsOverlay,
-                    outlineTint: outlineTint(.comments)
-                ) {
-                    HapticFeedback.light()
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showCommentsOverlay.toggle()
-                    }
-                    if showCommentsOverlay && isStoryCommentsEmpty {
-                        loadStoryComments()
-                    }
+    // « Envoyer » : le compteur de partages quand il y en a, sinon le libellé.
+    @ViewBuilder
+    private var forwardButton: some View {
+        if railPlan.showsForward {
+            StoryActionButton(
+                icon: "paperplane.fill",
+                label: storyShareCount > 0 ? "\(storyShareCount)" : String(localized: "story.viewer.action.send", defaultValue: "Envoyer", bundle: .main),
+                outlineTint: outlineTint(.forward)
+            ) {
+                HapticFeedback.light()
+                if let story = currentStory, let group = currentGroup {
+                    EngagementTracker.shared.recordAction(.shared, surface: .storyViewer)
+                    sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id, authorName: group.username, authorId: group.id, isPublic: story.isPublic))
                 }
             }
+        }
+    }
 
-            // Traductions — ouvre la BARRE RAPIDE horizontale des langues
-            // prêtes. Le tap toggle
-            //    `showLanguageOptions` ; la barre (rendue au-dessus du composer)
-            //    porte les langues prêtes + un « + » à droite qui ouvre la
-            //    liste complète (`showFullLanguagePicker`). Un badge accolé
-            //    montre la langue courante — il remplace le badge (EN) qui était
-            //    ancré en bas-gauche du canvas.
-            if railPlan.showsTranslations {
-                StoryActionButton(
-                    icon: "textformat.abc",
-                    label: String(localized: "story.viewer.action.translations", defaultValue: "Traductions", bundle: .main),
-                    isActive: showLanguageOptions || showFullLanguagePicker,
-                    outlineTint: outlineTint(.translations),
-                    handlesTapViaGesture: true
-                ) {
-                    HapticFeedback.light()
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showLanguageOptions.toggle()
-                    }
-                }
-                .highPriorityGesture(languageScrubGesture)
-                .overlay(alignment: .topLeading) {
-                    if let code = displayedLanguageCode, !code.isEmpty {
-                        Text(code.uppercased())
-                            .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold, design: .monospaced))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, MeeshySpacing.xs)
-                            .padding(.vertical, MeeshySpacing.xxs)
-                            .background(Capsule().fill(MeeshyColors.indigo500))
-                            .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.strong), lineWidth: MeeshyBorder.hairline))
-                            .offset(x: -18, y: -2)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-                // Barre rapide des langues — surgit À GAUCHE du bouton, EXACTEMENT
-                // comme le strip de réactions au-dessus (même overlay trailing,
-                // même transition scale-depuis-trailing, même offset -56). Défile
-                // horizontalement si la liste dépasse ; le « + » ouvre la liste
-                // complète.
-                .overlay(alignment: .trailing) {
-                    if showLanguageOptions {
-                        StoryLanguageQuickBar(
-                            languages: availableTranslationLanguages,
-                            activeLanguageCode: activeLanguageCode ?? displayedLanguageCode,
-                            onSelect: { lang in
-                                onSelectLanguageOverride(StoryLanguageQuickBar.override(afterTapping: lang, current: activeLanguageCode))
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    showLanguageOptions = false
-                                }
-                            },
-                            onOpenFullPicker: {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    showLanguageOptions = false
-                                    showFullLanguagePicker = true
-                                }
-                            },
-                            highlightedIndex: scrubHoveredLanguageIndex,
-                            scrubFrameSpace: StoryScrubSpace.name,
-                            onTileFrames: { languageTileFrames = $0 }
-                        )
-                        // Comme la barre de réaction : la pilule ÉPOUSE son contenu, et
-                        // quand la liste DÉFILE elle revendique le glissé horizontal, que
-                        // le lecteur prendrait sinon pour un changement de groupe (#12646).
-                        .fixedSize()
-                        .simultaneousGesture(reactionStripDragGesture)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.8, anchor: .trailing).combined(with: .opacity),
-                            removal: .opacity
-                        ))
-                        .offset(x: FullscreenChromeMetrics.reactionStripLeadingOffset)
-                    }
-                }
-                .zIndex(10)
+    // Republier la story EN STORY, d'un tap (#9953) —
+    // non-auteur, TOUTE audience : la loi d'audience du serveur borne le
+    // résultat (403 `REPOST_AUDIENCE_WIDENING`). Le menu « … » offre
+    // le post et le réel sous « Partager ▸ ».
+    @ViewBuilder
+    private var repostOrViewsButton: some View {
+        if railPlan.showsRepost {
+            StoryActionButton(
+                icon: "arrow.2.squarepath",
+                label: storyRepostCount > 0 ? "\(storyRepostCount)" : String(localized: "story.viewer.action.repost", defaultValue: "Repartager", bundle: .main),
+                outlineTint: outlineTint(.repost)
+            ) {
+                guard let story = currentStory else { return }
+                StoryDirectRepost.publish(story, as: .story)
             }
+        } else if railPlan.showsViews {
+            StoryActionButton(
+                icon: "eye.fill",
+                label: storyViewCount > 0 ? "\(storyViewCount)" : String(localized: "story.viewer.action.views", defaultValue: "Vues", bundle: .main)
+            ) {
+                HapticFeedback.light()
+                showViewersSheet = true
+            }
+        }
+    }
+
+    // « Composer » au rail sur la story d'une AUTRE personne (#9953) :
+    // le même geste que l'entrée du menu « … » — la porte du conteneur.
+    @ViewBuilder
+    private var composeButton: some View {
+        if railPlan.showsCompose {
+            StoryActionButton(icon: FullscreenChromeSymbol.compose,
+                              label: String(localized: "message.compose.title", defaultValue: "Composer", bundle: .main)) {
+                guard let cible = composeTarget, let demanderComposer else { return }
+                HapticFeedback.light()
+                pauseTimer()
+                demanderComposer(cible)
+            }
+        }
+    }
+
+    // Comments toggle — visible UNIQUEMENT quand au moins un
+    // commentaire existe sur la story (pour TOUS, auteur inclus). Sous
+    // la sidebar, la zone d'écriture en bas permet déjà de laisser le
+    // premier commentaire, donc un bouton à 0 ne serait que du bruit
+    // visuel.
+    // MEMBERSHIP FIGÉE À L'ENTRÉE DU SLIDE: la
+    // réconciliation `loadStoryCommentCount()` (+Content) met toujours
+    // le COMPTEUR à jour (label + prochains slides), mais ne fait plus
+    // APPARAÎTRE ce bouton en cours de lecture — le set est décidé
+    // avant affichage, depuis le payload feed.
+    @ViewBuilder
+    private var commentsButton: some View {
+        if railPlan.showsComments {
+            StoryActionButton(
+                icon: FullscreenChromeSymbol.comments,
+                label: "\(storyCommentCount)",
+                isActive: showCommentsOverlay,
+                outlineTint: outlineTint(.comments)
+            ) {
+                HapticFeedback.light()
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    showCommentsOverlay.toggle()
+                }
+                if showCommentsOverlay && isStoryCommentsEmpty {
+                    loadStoryComments()
+                }
+            }
+        }
+    }
+
+    // Traductions — ouvre la BARRE RAPIDE horizontale des langues
+    // prêtes. Le tap toggle
+    //    `showLanguageOptions` ; la barre (rendue au-dessus du composer)
+    //    porte les langues prêtes + un « + » à droite qui ouvre la
+    //    liste complète (`showFullLanguagePicker`). Un badge accolé
+    //    montre la langue courante — il remplace le badge (EN) qui était
+    //    ancré en bas-gauche du canvas.
+    @ViewBuilder
+    private var translationsButton: some View {
+        if railPlan.showsTranslations {
+            StoryActionButton(
+                icon: "textformat.abc",
+                label: String(localized: "story.viewer.action.translations", defaultValue: "Traductions", bundle: .main),
+                isActive: showLanguageOptions || showFullLanguagePicker,
+                outlineTint: outlineTint(.translations),
+                handlesTapViaGesture: true
+            ) {
+                HapticFeedback.light()
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    showLanguageOptions.toggle()
+                }
+            }
+            .highPriorityGesture(languageScrubGesture)
+            .overlay(alignment: .topLeading) {
+                if let code = displayedLanguageCode, !code.isEmpty {
+                    Text(code.uppercased())
+                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, MeeshySpacing.xs)
+                        .padding(.vertical, MeeshySpacing.xxs)
+                        .background(Capsule().fill(MeeshyColors.indigo500))
+                        .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.strong), lineWidth: MeeshyBorder.hairline))
+                        .offset(x: -18, y: -2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            // Barre rapide des langues — surgit À GAUCHE du bouton, EXACTEMENT
+            // comme le strip de réactions au-dessus (même overlay trailing,
+            // même transition scale-depuis-trailing, même offset -56). Défile
+            // horizontalement si la liste dépasse ; le « + » ouvre la liste
+            // complète.
+            .overlay(alignment: .trailing) {
+                if showLanguageOptions {
+                    StoryLanguageQuickBar(
+                        languages: availableTranslationLanguages,
+                        activeLanguageCode: activeLanguageCode ?? displayedLanguageCode,
+                        onSelect: { lang in
+                            onSelectLanguageOverride(StoryLanguageQuickBar.override(afterTapping: lang, current: activeLanguageCode))
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                showLanguageOptions = false
+                            }
+                        },
+                        onOpenFullPicker: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                showLanguageOptions = false
+                                showFullLanguagePicker = true
+                            }
+                        },
+                        highlightedIndex: scrubHoveredLanguageIndex,
+                        scrubFrameSpace: StoryScrubSpace.name,
+                        onTileFrames: { languageTileFrames = $0 }
+                    )
+                    // Comme la barre de réaction : la pilule ÉPOUSE son contenu, et
+                    // quand la liste DÉFILE elle revendique le glissé horizontal, que
+                    // le lecteur prendrait sinon pour un changement de groupe (#12646).
+                    .fixedSize()
+                    .simultaneousGesture(reactionStripDragGesture)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.8, anchor: .trailing).combined(with: .opacity),
+                        removal: .opacity
+                    ))
+                    .offset(x: FullscreenChromeMetrics.reactionStripLeadingOffset)
+                }
+            }
+            .zIndex(10)
         }
     }
 
