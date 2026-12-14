@@ -167,7 +167,7 @@ import {
 import { hasSocketIOClusterAdapter } from '../redis-adapter';
 import { liveLocationAudienceFrom } from './liveLocationAudience';
 import { LiveLocationReplay } from './liveLocationReplay';
-import { admitLiveLocationIn } from './liveLocationAdmission';
+import { admitLiveLocationIn, CONVERSATION_CLOSED_REFUSAL } from './liveLocationAdmission';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -345,6 +345,7 @@ export class LocationHandler {
       // Posée APRÈS l'appartenance, et c'est le seul ordre défendable : l'état
       // d'un fil ne se raconte pas à qui n'y est pas. Clôture et bout en bout
       // (#13365) : une lecture, deux refus (`liveLocationAdmission.ts`).
+      const endingMark = this.blockCut.endingMark();
       const admission = await admitLiveLocationIn(this.prisma, normalizedId);
       if (admission.refusal) {
         callback?.({ success: false, ...admission.refusal });
@@ -371,6 +372,13 @@ export class LocationHandler {
       const blockRelated = await this.blockCut.blockRelatedOf(context);
       if (blockRelated === null) {
         this._sendError(callback, 'Unable to resolve sharing audience');
+        return;
+      }
+      // #13365 — le fil s'est éteint (clôture, bascule e2ee) pendant les lectures :
+      // l'admission lue est périmée, et la relire dit pourquoi.
+      if (this.blockCut.endedSince(normalizedId, endingMark)) {
+        const late = await admitLiveLocationIn(this.prisma, normalizedId);
+        callback?.({ success: false, ...(late.refusal ?? { error: CONVERSATION_CLOSED_REFUSAL }) });
         return;
       }
 
@@ -498,10 +506,17 @@ export class LocationHandler {
       let hidden: ReadonlySet<string>;
       if (session) {
         const dueForRefresh = now.getTime() - session.blockRelatedAt >= BLOCK_SET_REFRESH_MS;
-        const refreshed = dueForRefresh ? await this.blockCut.blockRelatedOf(context) : undefined;
+        const refreshed = dueForRefresh ? await this.blockCut.refreshKnownSession(normalizedId, context) : undefined;
         // Relue APRÈS l'`await` : une coupure de blocage (`cutPair`, #16794)
         // tombée pendant la lecture ne doit pas être écrasée par l'ensemble d'avant.
         const current = this.sessions.get(key) ?? session;
+        // #13365 — le fil n'admet plus de lieu en clair : la session s'éteint au
+        // pas, et une extinction tombée pendant la lecture n'est pas défaite.
+        if (refreshed === 'refused') {
+          this._expireSessionNow(key, current, now);
+          return;
+        }
+        if (now >= current.expiresAt) return;
         hidden = refreshed ?? current.blockRelated;
 
         // La dernière position connue est ce que le rattrapage rejouera : sans

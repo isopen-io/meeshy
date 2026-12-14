@@ -268,7 +268,8 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
    * #13365 — le bout en bout vient d'être écrit : plus aucun lieu en clair ne se relaie
    * dans ce fil, et les partages de position en cours s'éteignent. Comme la coupure du
    * talkie, une extinction qui échoue ne défait pas la bascule : la loi d'admission
-   * refuse déjà tout nouveau partage et toute session inconnue.
+   * refuse tout nouveau partage et toute session inconnue, et le pas d'une minute
+   * de chaque session connue la rejoue — une extinction perdue tient au plus une minute.
    */
   const endClearLiveLocations = async (conversation: RegimeConversation): Promise<void> => {
     try {

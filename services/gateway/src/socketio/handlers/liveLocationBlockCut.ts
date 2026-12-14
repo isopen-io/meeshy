@@ -186,11 +186,32 @@ export class LiveLocationBlockCut<S extends CutSession> {
    * pas — l'audience ne s'élargit jamais sur un doute.
    */
   private readonly recentCuts: BoundedTtlCache<string, ReadonlySet<string>>;
+  /**
+   * Les fils qui ont cessé d'admettre un lieu en clair (clôture, bascule e2ee),
+   * datés par un compteur MONOTONE (#13365). Une lecture d'admission prend un
+   * repère AVANT de lire ; si le fil s'est éteint pendant ses `await`, ce
+   * qu'elle a lu est périmé et elle ne l'applique pas. Sans ce repère, un
+   * démarrage qui a lu `server` ouvrait sa session APRÈS que la bascule avait
+   * éteint le fil, pour toute sa durée.
+   */
+  private readonly endedConversations: BoundedTtlCache<string, number>;
+  private endSequence = 0;
 
   constructor(private readonly deps: LiveLocationBlockCutDeps<S>) {
     const cache = { maxSize: UNKNOWN_SESSION_VERDICT_MAX, ttlMs: deps.ttlMs, now: () => deps.now().getTime() };
     this.unknownSessionVerdicts = new BoundedTtlCache(cache);
     this.recentCuts = new BoundedTtlCache(cache);
+    this.endedConversations = new BoundedTtlCache(cache);
+  }
+
+  /** Le repère à prendre AVANT une lecture d'admission. */
+  endingMark(): number {
+    return this.endSequence;
+  }
+
+  /** Le fil s'est-il éteint depuis ce repère ? */
+  endedSince(conversationId: string, mark: number): boolean {
+    return (this.endedConversations.get(conversationId) ?? 0) > mark;
   }
 
   /** L'ensemble de blocage lu en base, augmenté des pairs coupés depuis moins d'un pas. */
@@ -301,6 +322,7 @@ export class LiveLocationBlockCut<S extends CutSession> {
   ): Promise<UnknownSessionVerdict | null> {
     const retained = this.unknownSessionVerdicts.get(key);
     if (retained !== undefined) return retained;
+    const mark = this.endingMark();
     // #13365 — la loi du démarrage, clôture et bout en bout compris : une
     // session qu'aucun démarrage n'a admise ne la contourne pas point par point.
     const admission = await admitLiveLocationIn(this.deps.prisma, conversationId);
@@ -309,19 +331,43 @@ export class LiveLocationBlockCut<S extends CutSession> {
       userId: context.isAnonymous ? null : context.userId,
       now,
     });
-    const verdict = refused ? 'refused' : await this.blockRelatedOf(context);
+    const read = refused ? 'refused' : await this.blockRelatedOf(context);
+    // Un fil éteint pendant la lecture a rendu un verdict périmé (#13365).
+    const verdict = this.endedSince(conversationId, mark) ? 'refused' : read;
     if (verdict !== null) this.unknownSessionVerdicts.set(key, verdict);
     return verdict;
   }
 
   /**
+   * Le pas d'une minute d'une session CONNUE : la loi d'admission rejouée, puis
+   * le blocage (#13365). Une session admise au départ ne l'est pas pour huit
+   * heures : si la coupure de la bascule a échoué, ou si l'ordre de la grappe
+   * s'est perdu (« le recours d'un ordre perdu est le terme », #23711), c'est ce
+   * pas qui l'éteint — au plus une minute après, jamais à son terme. `'refused'`
+   * = le fil n'admet plus de lieu en clair ; `null` = le blocage n'a rien prouvé.
+   */
+  async refreshKnownSession(
+    conversationId: string,
+    context: { readonly userId: string; readonly isAnonymous: boolean },
+  ): Promise<'refused' | ReadonlySet<string> | null> {
+    const mark = this.endingMark();
+    const admission = await admitLiveLocationIn(this.deps.prisma, conversationId);
+    if (admission.refusal !== null) return 'refused';
+    const related = await this.blockRelatedOf(context);
+    return this.endedSince(conversationId, mark) ? 'refused' : related;
+  }
+
+  /**
    * Une conversation qui cesse d'admettre un lieu en clair — clôture, ou bascule
-   * en bout en bout (#13365) : chaque verdict retenu d'une session INCONNUE de
-   * ce fil devient un refus sur-le-champ, sans attendre la fin de son pas. Sans
+   * en bout en bout (#13365) : le fil est daté (`endedSince`), et chaque verdict
+   * retenu d'une session INCONNUE de ce fil devient un refus sur-le-champ, sans
+   * attendre la fin de son pas. Sans
    * cela, une minute de points partait encore en clair après la bascule. Rend
    * les sessions dont les points partaient, pour que leur épingle se retire.
    */
   refuseUnknownSessionsIn(conversationId: string): ReadonlyArray<Pick<CutSession, 'conversationId' | 'userId'>> {
+    this.endSequence += 1;
+    this.endedConversations.set(conversationId, this.endSequence);
     return [...this.unknownSessionVerdicts.keys()].flatMap(key => {
       if (conversationOfSessionKey(key) !== conversationId) return [];
       const verdict = this.unknownSessionVerdicts.get(key);

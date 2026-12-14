@@ -269,8 +269,29 @@ describe('LocationHandler — la conversation chiffrée de bout en bout (#13365)
       ]);
     });
 
-    it('sans sockets montées, il n’y a rien à éteindre', async () => {
-      await expect(endLiveLocationsOnEndToEnd({ conversationId: NORMALIZED_CONV_ID }, null)).resolves.toBeUndefined();
+    it('sans sockets montées (aucun registre passé), rien ne s’éteint', async () => {
+      const ctx = makeHandler(row(null));
+      handler = ctx.handler;
+      await startShare(handler, makeSocket(SHARER_SOCKET), jest.fn());
+
+      await endLiveLocationsOnEndToEnd({ conversationId: NORMALIZED_CONV_ID }, null);
+
+      expect(roomEmissions(ctx.io, SERVER_EVENTS.LOCATION_LIVE_STOPPED)).toEqual([]);
+    });
+
+    it('une session connue s’éteint au pas d’une minute si l’extinction s’est perdue', async () => {
+      const ctx = makeHandler(row(null));
+      handler = ctx.handler;
+      const socket = makeSocket(SHARER_SOCKET);
+      await startShare(handler, socket, jest.fn());
+      ctx.prisma.conversation.findUnique.mockResolvedValue(row('e2ee'));
+      jest.setSystemTime(Date.now() + 61_000);
+      (socket.to as jest.Mock).mockClear();
+
+      await handler.handleLiveLocationUpdate(socket, { ...LYON, conversationId: CONV_ID });
+
+      expect(socket.to).not.toHaveBeenCalled();
+      expect(roomEmissions(ctx.io, SERVER_EVENTS.LOCATION_LIVE_STOPPED)).toHaveLength(1);
     });
   });
 });
