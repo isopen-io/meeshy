@@ -135,6 +135,7 @@ import type {
   LocationLiveUpdatedEventData,
   LocationLiveStopData,
   LocationLiveStoppedEventData,
+  LiveDeviceState,
 } from '@meeshy/shared/types/socketio-events';
 import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
 import {
@@ -168,6 +169,7 @@ import { hasSocketIOClusterAdapter } from '../redis-adapter';
 import { liveLocationAudienceFrom } from './liveLocationAudience';
 import { LiveLocationReplay } from './liveLocationReplay';
 import { admitLiveLocationIn, CONVERSATION_CLOSED_REFUSAL } from './liveLocationAdmission';
+import { withDevice } from '../../validation/live-device-state';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -206,6 +208,8 @@ interface LiveLocationSession {
   readonly durationMinutes: number;
   readonly startedAt: Date;
   readonly expiresAt: Date;
+  /** #23812 — le DERNIER état du téléphone publié ; absent si jamais publié. */
+  readonly device?: LiveDeviceState;
   /**
    * #9927 — le partage vit dans Meeshy Global : chaque mise à jour revérifie
    * que le partageur n'est pas devenu mineur déclaré entre-temps (une lecture
@@ -393,6 +397,7 @@ export class LocationHandler {
         durationMinutes: validated.durationMinutes,
         expiresAt,
         startedAt: now,
+        ...withDevice(validated.device),
       };
 
       // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `_openSession` ferme déjà
@@ -418,6 +423,7 @@ export class LocationHandler {
         durationMinutes: validated.durationMinutes,
         startedAt: now,
         expiresAt,
+        ...withDevice(validated.device),
         inGlobal: admission.conversationType === GLOBAL_CONVERSATION_TYPE,
         blockRelated,
         blockRelatedAt: now.getTime(),
@@ -526,6 +532,7 @@ export class LocationHandler {
           ...current,
           latitude: validated.latitude,
           longitude: validated.longitude,
+          ...withDevice(validated.device ?? current.device),
           blockRelated: hidden,
           blockRelatedAt: refreshed === undefined ? current.blockRelatedAt : now.getTime(),
         });
@@ -547,6 +554,7 @@ export class LocationHandler {
         speed: validated.speed,
         heading: validated.heading,
         timestamp: now,
+        ...withDevice(validated.device ?? this.sessions.get(key)?.device),
       };
 
       // Aux autres participants uniquement — le partageur est la source des

@@ -1,5 +1,7 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { readRoomSockets } from './boundedRoomRead';
+import type { LiveDeviceState } from '@meeshy/shared/types/socketio-events';
+import { servedLiveDeviceState, withDevice } from '../validation/live-device-state';
 
 /**
  * **LE REGISTRE DES PARTAGES DE POSITION EN DIRECT, LISIBLE DEPUIS TOUTE LA
@@ -133,6 +135,8 @@ export type LiveLocationWireSession = {
   /** Épochs en MILLISECONDES — une `Date` arriverait en chaîne ISO (cf. l'en-tête). */
   readonly startedAtMs: number;
   readonly expiresAtMs: number;
+  /** #23812 — le dernier état du téléphone, que le rattrapage sert à l'arrivant. */
+  readonly device?: LiveDeviceState;
 };
 
 /**
@@ -149,6 +153,7 @@ export type LiveLocationSessionSource = {
   readonly durationMinutes: number;
   readonly startedAt: Date;
   readonly expiresAt: Date;
+  readonly device?: LiveDeviceState;
 };
 
 /**
@@ -174,6 +179,7 @@ export const toWireSession = (session: LiveLocationSessionSource): LiveLocationW
   durationMinutes: session.durationMinutes,
   startedAtMs: session.startedAt.getTime(),
   expiresAtMs: session.expiresAt.getTime(),
+  ...withDevice(session.device),
 });
 
 /**
@@ -226,6 +232,10 @@ function asWireSession(entry: unknown): LiveLocationWireSession | null {
     durationMinutes: candidate.durationMinutes,
     startedAtMs: candidate.startedAtMs,
     expiresAtMs: candidate.expiresAtMs,
+    // #23812 — l'état RE-JUGÉ à l'arrivée : un pair d'une version antérieure
+    // ou fautive ne fait pas voyager un pourcent exact ni une clé inconnue, et
+    // un état invalide retire l'état, jamais l'épingle.
+    ...withDevice(servedLiveDeviceState(candidate.device)),
   };
 }
 
