@@ -1710,3 +1710,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Miroirs : le web quitte de façon optimiste avec retour arrière (`community-actions.ts`), les Réglages iOS ne se fermaient déjà que sur succès.
 - Témoins : `CommunityDetailViewModelTests` (+6, poussés rouges). Gardes locales : house rules, cohésion, inscription des tests, couleurs, localisation, verbosité native verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
 - Reste de #18290 : Rejoindre touché deux fois (N4), transitions du détail (M1), boutons ronds du kit (N6), ajout de channel (retrait animé), invitation (N5), retour de la création (N6).
+
+## 2026-12-14 — réveil 11:37 UTC
+
+- Début du run : #23818 (#21900) fusionnée, #21900 fermée ; aucune PR de la routine ouverte. `node scripts/ci/lot-libre.mjs 18290` : libre.
+- Lot : #18290, point N4 (majeur) « Rejoindre peut être touché deux fois », iOS seul.
+- Constat : `joinCommunity` ne gardait le double toucher que pour une demande d'entrée (`joinRequestPending`). Une adhésion directe repartait à chaque toucher, et son échec écrivait `errorMessage`, que l'écran ne lit pas.
+- Mise en œuvre : `isJoining` (protocole `CommunityDetailModeling`) désactive « Rejoindre » pendant le vol ; `joinFailure` (`CommunityJoinFailure` : `offline` · `failed`, MeeshyUI) se dit dans la notice sous le bouton, avec les chaînes existantes `community.members.gesture.*` (aucune nouvelle clé). Un refus nommé (délai, lien en pause) garde ses propres mots. Un 409 (« déjà membre ») vaut adhésion : la fiche est relue, comme le 404 d'un départ vaut départ.
+- Témoins : `CommunityDetailJoinTests` (7, nouveau fichier inscrit au pbxproj). Gardes locales : house rules, cohésion, inscription des tests, couleurs, localisation, verbosité native verts. iOS ne compile pas en conteneur : preuve par `ios.yml` / `sdk-tests.yml`.
+- Reste de #18290 : transitions du détail (M1), boutons ronds du kit (N6), ajout de channel (retrait animé), invitation (N5), retour de la création (N6).
