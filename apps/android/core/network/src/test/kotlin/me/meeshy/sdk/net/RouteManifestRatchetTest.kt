@@ -207,8 +207,10 @@ class RouteManifestRatchetTest {
          * où ? » sur la fiche d'un ami) ; la réponse et le retrait restent à #23305.
          * 191 : plus `GET /conversations/:id/participants/banned` (#23697 : la liste des bannis que le modérateur lit
          * pour lever un bannissement), servie par la passerelle et lue par le web ; #23697 la portera avec le geste.
+         * 190 : moins `GET /conversations/:id/participants/banned`, portée par `ConversationChatRestApi.bannedParticipants`
+         * (#23697 : la section « Bannis » de la feuille des membres).
          */
-        const val TO_PORT_CEILING = 191
+        const val TO_PORT_CEILING = 190
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

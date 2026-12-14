@@ -4513,3 +4513,31 @@ socket jusqu'au client.
 3. #23843, #23800, #23769, #23770.
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec la lecture de `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur.
+
+## Cycle 136 — 2026-12-14 (#23842 : la notification d'appel Android nomme le groupe qui sonne)
+
+- **Base** : `origin/dev` @ `708adc5ae`. **Branche** : `claude/determined-volta-vdblrs`. `lot-libre.mjs 23842` rendait LIBRE.
+- Vérifié en ouverture : #23829 (cycle 135) fusionnée à 22:00 UTC, #23798 fermée.
+- `dev` fusionnée dans la branche : `e1af238b5` (aucun fichier des `paths` d'`android.yml`, donc le vert de `5743ecd99` vaut aussi pour l'arbre fusionné).
+- **Livré** :
+  - `IncomingCallNotificationPresenter` ajoute `setSubText(groupTitle)` pour un groupe déclaré et titré.
+  - Le titre reste le nom de qui appelle, comme iOS à la sonnerie.
+  - Un tête-à-tête ou un groupe sans titre donne la même notification qu'avant.
+  - Le lot n'ajoute aucune chaîne.
+- **Tests** : `IncomingCallGroupTitleNotificationTest`, sous Robolectric aux API 28 et 34, avec trois cas.
+  - **Rouge**, run 49179621456 (`dc27408e6`) : `1486 tests completed, 2 failed`, et seul le cas du groupe titré tombe.
+  - **Vert**, run 49184377779 (`5743ecd99`) : success.
+  - Les deux runs ont échoué une première fois avant de passer : la panne Maven de Robolectric a rendu 619 échecs, puis la relance des jobs a réussi. Le suivi est **#23866**.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : un groupe qui porte le même nom que l'appelant affiche ce nom deux fois. L'écran d'appel, lui, le masque. Suivi : **#23865**.
+  - R2 : le rendu de CallStyle n'a pas été vu sur un appareil réel en API 31 et plus.
+- **Agents** : 2 (APPEL Android, QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 136 et la fermeture de #23842.
+1. #23799 (double `Uri.decode`), puis #23865.
+2. #23710 (`android.yml` en `--continue`) et #23866 (cache Robolectric) : ce sont les deux leviers sur la fiabilité de la CI Android.
+3. #23843, #23800, #23769, #23770.
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec la lecture de `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur.

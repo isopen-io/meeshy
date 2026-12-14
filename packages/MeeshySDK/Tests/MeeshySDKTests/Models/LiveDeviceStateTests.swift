@@ -97,4 +97,74 @@ struct LiveDeviceStateTests {
         let state = try Self.decode(LiveDeviceState.self, #"{"battery":20,"reportedAtMs":"hier"}"#)
         #expect(state == LiveDeviceState(battery: 20))
     }
+
+    @Test("le réseau mesuré se publie au grain du contrat : la qualité du cellulaire ne part pas")
+    func networkConditionMapsToTheContract() {
+        #expect(LiveDeviceNetwork(.wifi) == .wifi)
+        #expect(LiveDeviceNetwork(.goodCellular) == .cellular)
+        #expect(LiveDeviceNetwork(.badCellular) == .cellular)
+        #expect(LiveDeviceNetwork(.offline) == .offline)
+    }
+
+    @Test("un relevé de batterie devient un palier ; sans relevé, seul le réseau part")
+    func batteryReadingBecomesAState() {
+        let state = LiveDeviceState(reading: BatteryReading(level: 63, charging: true, lowPower: true), network: .badCellular)
+        #expect(state == LiveDeviceState(battery: 65, charging: true, network: .cellular))
+        #expect(LiveDeviceState(reading: nil, network: .wifi) == LiveDeviceState(network: .wifi))
+        #expect(LiveDeviceState(reading: nil, network: nil).isEmpty)
+    }
+
+    @Test("un partage en direct publie ses coordonnées au grain de la précision choisie")
+    func precisionCoarsensLiveCoordinates() {
+        let exact = LocationPrecision.exact.coarsened(latitude: 45.764_123, longitude: 4.835_659)
+        #expect(exact.latitude == 45.764_123)
+        #expect(exact.longitude == 4.835_659)
+        let around = LocationPrecision.around.coarsened(latitude: 45.764_123, longitude: 4.835_659)
+        #expect(around.latitude == 45.764)
+        #expect(around.longitude == 4.836)
+        let city = LocationPrecision.city.coarsened(latitude: -33.8678, longitude: 151.2073)
+        #expect(city.latitude == -33.9)
+        #expect(city.longitude == 151.2)
+    }
+
+    @Test("un partage en cours se resserre et ne se relâche jamais")
+    func coarserKeepsTheCoarsestPrecision() {
+        #expect(LocationPrecision.city.coarser(.exact) == .city)
+        #expect(LocationPrecision.exact.coarser(.around) == .around)
+        #expect(LocationPrecision.neighborhood.coarser(.city) == .city)
+        #expect(LocationPrecision.around.coarser(.neighborhood) == .neighborhood)
+        #expect(LocationPrecision.exact.coarser(.exact) == .exact)
+    }
+
+    @Test("un appareil immobile contre une frontière d'arrondi garde sa cellule publiée")
+    func heldCellIgnoresNoiseAcrossTheBoundary() {
+        let held = (latitude: 48.850, longitude: 2.350)
+        let noisy = LocationPrecision.around.coarsened(latitude: 48.850_6, longitude: 2.350_6, holding: held)
+        #expect(noisy.latitude == 48.850)
+        #expect(noisy.longitude == 2.350)
+    }
+
+    @Test("un vrai déplacement change la cellule publiée")
+    func heldCellMovesWhenThePointReallyLeaves() {
+        let held = (latitude: 48.850, longitude: 2.350)
+        let moved = LocationPrecision.around.coarsened(latitude: 48.851_2, longitude: 2.348_7, holding: held)
+        #expect(moved.latitude == 48.851)
+        #expect(moved.longitude == 2.349)
+    }
+
+    @Test("une cellule plus fine publiée avant un resserrement ne survit pas")
+    func heldCellIsSnappedToTheCurrentGrain() {
+        let held = (latitude: 45.764, longitude: 4.836)
+        let point = LocationPrecision.city.coarsened(latitude: 45.764_2, longitude: 4.836_1, holding: held)
+        #expect(point.latitude == 45.8)
+        #expect(point.longitude == 4.8)
+    }
+
+    @Test("l'accusé de démarrage dit si le partage est ouvert, refusé ou incertain")
+    func startVerdictReadsTheAck() {
+        #expect(LiveLocationStartVerdict.read(.accepted(SocketAckNoPayload())) == .started)
+        let refusal = SocketAckRefusal(response: ["success": false, "error": "refusé", "code": "E2EE_PLAINTEXT_REFUSED"])
+        #expect(LiveLocationStartVerdict.read(.refused(refusal)) == .refused(code: "E2EE_PLAINTEXT_REFUSED"))
+        #expect(LiveLocationStartVerdict.read(.timedOut) == .unconfirmed)
+    }
 }
