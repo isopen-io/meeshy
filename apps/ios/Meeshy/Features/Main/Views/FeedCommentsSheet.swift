@@ -103,12 +103,8 @@ struct CommentsSheetView: View {
     @State var commentLibrary = CommentLibraryLink()
     /// La détente de la feuille : elle grandit quand le composeur déborde (`CommentSheetFit`).
     @State var sheetDetent: PresentationDetent = .medium
-    @State var showCommentPhotoPicker: Bool = false
-    @State var commentPhotoItems: [PhotosPickerItem] = []
-    /// True while `commentPhotoItems` is being primed with the recent-media
-    /// strip's multi-selection before presenting the PhotosPicker — swallows
-    /// the priming onChange echo so only a user confirmation ingests items.
-    @State var commentPhotoPickerPriming: Bool = false
+    /// La demande d'ouverture de la photothèque : les assets choisis dans la grille (`commentLibraryDoor`, #23055).
+    @State var commentLibraryOpening: [String]? = nil
     @State var showCommentFilePicker: Bool = false
     @State var showCommentLocationPicker: Bool = false
     /// Lieu choisi via le picker, en attente d'envoi (Task 11/12).
@@ -117,8 +113,7 @@ struct CommentsSheetView: View {
     @State var commentPendingPlace: SharedPlace? = nil
     /// "Éditer" from the recent-media strip — the editor opens before staging;
     /// the edited output is ingested, never the original.
-    @State var commentRecentImageToEdit: UIImage? = nil
-    @State var commentRecentVideoToEdit: URL? = nil
+    @State var commentRecentEdit: RecentMediaPick? = nil
 
     /// Enregistreur vocal parent-managed — MÊME composant que les conversations
     /// (`ConversationView`). Produit un vrai fichier audio (pas un timer) déposé

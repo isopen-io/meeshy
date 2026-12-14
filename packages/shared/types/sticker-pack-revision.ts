@@ -101,6 +101,7 @@ export const STICKER_PACK_REVISION_LIMITS = {
   maxZones: STICKER_PACK_LIMITS.maxZones,
   canvas: STICKER_PACK_LIMITS.canvas,
   minZoneEdge: STICKER_PACK_LIMITS.minZoneEdge,
+  maxZoneRotation: STICKER_PACK_LIMITS.maxZoneRotation,
   maxZoneLabelLength: 24,
   maxSlotLength: STICKER_REF_LIMITS.maxSlotNameLength,
   maxZoneTextLength: STICKER_PACK_LIMITS.maxTextLength,
@@ -283,6 +284,7 @@ const zoneSchema = z.object({
   color: z.string().check(z.regex(COLOR_PATTERN)),
   weight: z.enum(STICKER_TEXT_WEIGHTS),
   align: z.enum(STICKER_TEXT_ALIGNS),
+  rotation: z.optional(z.number().check(z.gte(-L.maxZoneRotation), z.lte(L.maxZoneRotation))),
 });
 
 const itemSchema = z.object({

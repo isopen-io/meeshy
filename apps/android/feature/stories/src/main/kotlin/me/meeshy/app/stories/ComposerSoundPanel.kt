@@ -40,29 +40,20 @@ import me.meeshy.ui.theme.MeeshyPalette
 private const val BAR_COUNT = 14
 
 /**
- * Le panneau du Son : « Bibliothèque » ouvre l'étagère, puis une trace par piste de la slide — note, onde
- * (enregistrement seulement) OU titre et crédit (emprunt, sans onde : le crédit a besoin de la place), durée, muet
- * LOCAL et retrait. Le muet n'est pas une suppression : la piste reste posée, son niveau est mémorisé.
+ * Le panneau du Son : une trace par piste de la slide — note, onde (enregistrement seulement) OU titre et crédit
+ * (emprunt, sans onde : le crédit a besoin de la place), durée, muet LOCAL et retrait. Le muet n'est pas une
+ * suppression : la piste reste posée, son niveau est mémorisé. Il n'a plus de tuile « Bibliothèque » (#23059) :
+ * un son s'ajoute par la porte Son de la scène, qui ouvre l'étagère, et nulle part ailleurs.
  */
 @Composable
 internal fun ComposerSoundPanel(
     audio: List<StoryAudioPlayerObject>,
-    canAddSound: Boolean,
-    onOpenShelf: () -> Unit,
-    @androidx.annotation.StringRes capRefusal: Int = R.string.composer_scene_cap_sound,
     onToggleMute: (String) -> Unit,
     onRemove: (String) -> Unit,
     selectedId: String? = null,
     onSelect: ((String) -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BandTile(
-            icon = { Icon(MeeshyIcons.QueueMusic, contentDescription = null) },
-            label = stringResource(R.string.story_composer_soundLibrary),
-            enabled = true,
-            onClick = rememberGuardedAddition(canAddSound, capRefusal, onOpenShelf),
-            modifier = Modifier.fillMaxWidth(),
-        )
         audio.forEach { track ->
             SoundTraceRow(
                 sound = track,

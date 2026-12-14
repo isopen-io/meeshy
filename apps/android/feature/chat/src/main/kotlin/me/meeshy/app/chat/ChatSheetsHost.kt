@@ -360,6 +360,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationId = state.conversationId,
             accentColor = accentColor,
             onDismiss = { sheets.members = false },
+            onOpenConversation = host.navigation.onOpenConversation,
         )
     }
 
