@@ -99,6 +99,7 @@ const LABELS: Readonly<Record<string, string>> = {
   jeu: 'Jeu',
   musique: 'Musique',
   tension: 'Tension',
+  moment: 'Moment',
   texte: 'Texte',
 };
 
@@ -119,6 +120,7 @@ const WANTED_LENGTH: Readonly<Record<string, number>> = {
   jeu: 24,
   musique: 32,
   tension: 24,
+  moment: 12,
   texte: 40,
 };
 const DEFAULT_WANTED_LENGTH = 24;

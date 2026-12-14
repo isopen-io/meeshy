@@ -135,10 +135,10 @@ import type {
   LocationLiveUpdatedEventData,
   LocationLiveStopData,
   LocationLiveStoppedEventData,
+  LiveDeviceState,
 } from '@meeshy/shared/types/socketio-events';
 import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
 import {
-  isConversationClosed,
   GLOBAL_ADULTS_ONLY_CODE,
   MINOR_GLOBAL_REFUSAL_MESSAGE,
 } from '../../services/messaging/conversationWriteAdmission';
@@ -168,6 +168,8 @@ import {
 import { hasSocketIOClusterAdapter } from '../redis-adapter';
 import { liveLocationAudienceFrom } from './liveLocationAudience';
 import { LiveLocationReplay } from './liveLocationReplay';
+import { admitLiveLocationIn, CONVERSATION_CLOSED_REFUSAL } from './liveLocationAdmission';
+import { mergedLiveDeviceState, withDevice } from '../../validation/live-device-state';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -206,6 +208,8 @@ interface LiveLocationSession {
   readonly durationMinutes: number;
   readonly startedAt: Date;
   readonly expiresAt: Date;
+  /** #23812 — le DERNIER état du téléphone publié ; absent si jamais publié. */
+  readonly device?: LiveDeviceState;
   /**
    * #9927 — le partage vit dans Meeshy Global : chaque mise à jour revérifie
    * que le partageur n'est pas devenu mineur déclaré entre-temps (une lecture
@@ -343,13 +347,12 @@ export class LocationHandler {
       }
 
       // Posée APRÈS l'appartenance, et c'est le seul ordre défendable : l'état
-      // d'un fil ne se raconte pas à qui n'y est pas. La garde de clôture est
-      // celle des quatre portes d'entrée (cycles 70/71/72) — même prédicat,
-      // même source de vérité, et il lit les DEUX colonnes parce que les fils
-      // fermés par l'ancien `leave.ts` n'ont qu'`isActive: false`.
-      const conversation = await this._readConversationGate(normalizedId);
-      if (isConversationClosed(conversation)) {
-        this._sendError(callback, 'Conversation is closed');
+      // d'un fil ne se raconte pas à qui n'y est pas. Clôture et bout en bout
+      // (#13365) : une lecture, deux refus (`liveLocationAdmission.ts`).
+      const endingMark = this.blockCut.endingMark();
+      const admission = await admitLiveLocationIn(this.prisma, normalizedId);
+      if (admission.refusal) {
+        callback?.({ success: false, ...admission.refusal });
         return;
       }
 
@@ -357,7 +360,7 @@ export class LocationHandler {
       // déclaré ne la pose pas dans Meeshy Global (règle 5 de l'envoi).
       const now = this.now();
       const minorInGlobal = await refusesMinorInConversationOfType(this.prisma, {
-        conversationType: conversation?.type,
+        conversationType: admission.conversationType,
         userId: context.isAnonymous ? null : context.userId,
         now,
       });
@@ -375,8 +378,16 @@ export class LocationHandler {
         this._sendError(callback, 'Unable to resolve sharing audience');
         return;
       }
+      // #13365 — le fil s'est éteint (clôture, bascule e2ee) pendant les lectures :
+      // l'admission lue est périmée, et la relire dit pourquoi.
+      if (this.blockCut.endedSince(normalizedId, endingMark)) {
+        const late = await admitLiveLocationIn(this.prisma, normalizedId);
+        callback?.({ success: false, ...(late.refusal ?? { error: CONVERSATION_CLOSED_REFUSAL }) });
+        return;
+      }
 
       const expiresAt = new Date(now.getTime() + validated.durationMinutes * 60_000);
+      const device = mergedLiveDeviceState(undefined, validated.device, now.getTime());
 
       const eventData: LocationLiveStartedEventData = {
         conversationId: normalizedId,
@@ -387,6 +398,7 @@ export class LocationHandler {
         durationMinutes: validated.durationMinutes,
         expiresAt,
         startedAt: now,
+        ...withDevice(device),
       };
 
       // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `_openSession` ferme déjà
@@ -412,7 +424,8 @@ export class LocationHandler {
         durationMinutes: validated.durationMinutes,
         startedAt: now,
         expiresAt,
-        inGlobal: conversation?.type === GLOBAL_CONVERSATION_TYPE,
+        ...withDevice(device),
+        inGlobal: admission.conversationType === GLOBAL_CONVERSATION_TYPE,
         blockRelated,
         blockRelatedAt: now.getTime(),
       });
@@ -500,10 +513,17 @@ export class LocationHandler {
       let hidden: ReadonlySet<string>;
       if (session) {
         const dueForRefresh = now.getTime() - session.blockRelatedAt >= BLOCK_SET_REFRESH_MS;
-        const refreshed = dueForRefresh ? await this.blockCut.blockRelatedOf(context) : undefined;
+        const refreshed = dueForRefresh ? await this.blockCut.refreshKnownSession(normalizedId, context) : undefined;
         // Relue APRÈS l'`await` : une coupure de blocage (`cutPair`, #16794)
         // tombée pendant la lecture ne doit pas être écrasée par l'ensemble d'avant.
         const current = this.sessions.get(key) ?? session;
+        // #13365 — le fil n'admet plus de lieu en clair : la session s'éteint au
+        // pas, et une extinction tombée pendant la lecture n'est pas défaite.
+        if (refreshed === 'refused') {
+          this._expireSessionNow(key, current, now);
+          return;
+        }
+        if (now >= current.expiresAt) return;
         hidden = refreshed ?? current.blockRelated;
 
         // La dernière position connue est ce que le rattrapage rejouera : sans
@@ -513,6 +533,7 @@ export class LocationHandler {
           ...current,
           latitude: validated.latitude,
           longitude: validated.longitude,
+          ...withDevice(mergedLiveDeviceState(current.device, validated.device, now.getTime())),
           blockRelated: hidden,
           blockRelatedAt: refreshed === undefined ? current.blockRelatedAt : now.getTime(),
         });
@@ -534,6 +555,7 @@ export class LocationHandler {
         speed: validated.speed,
         heading: validated.heading,
         timestamp: now,
+        ...withDevice(this.sessions.get(key)?.device ?? mergedLiveDeviceState(undefined, validated.device, now.getTime())),
       };
 
       // Aux autres participants uniquement — le partageur est la source des
@@ -670,6 +692,9 @@ export class LocationHandler {
       if (session.conversationId !== conversationId) continue;
       this._expireSessionNow(key, session, now);
     }
+    // Une session INCONNUE n'a pas d'entrée à expirer : son verdict retenu se
+    // retourne, et l'épingle que ses points avaient posée se retire (#13365).
+    this.blockCut.refuseUnknownSessionsIn(conversationId).forEach(pinned => this._broadcastStopped(pinned));
   }
 
   /**
@@ -900,7 +925,7 @@ export class LocationHandler {
    * pas — un self-echo de `stopped` y est donc sans effet, et il est le seul
    * point d'accroche possible pour un client qui voudra arrêter sa minuterie.
    */
-  private _broadcastStopped(session: LiveLocationSession): void {
+  private _broadcastStopped(session: Pick<LiveLocationSession, 'conversationId' | 'userId'>): void {
     const eventData: LocationLiveStoppedEventData = {
       conversationId: session.conversationId,
       userId: session.userId,
@@ -963,30 +988,6 @@ export class LocationHandler {
       select: { id: true },
     });
     return participant?.id;
-  }
-
-  /**
-   * L'état terminal du fil ET son type (règle 5, #9927), sur le seul verbe qui
-   * les interroge.
-   *
-   * Une lecture de plus, et seulement au DÉPART — jamais sur `live-update` d'une
-   * session connue, qui est le chemin chaud (une position par seconde et par
-   * partageur ; seule une session INCONNUE du registre relit le type). Les mises à
-   * jour d'un partage ouvert AVANT la clôture sont tues par le terme avancé que
-   * `endSessionsForClosedConversation` leur pose, sans interroger la base.
-   *
-   * Le `select` demande les DEUX colonnes : `isConversationClosed` accepte une
-   * ligne qui n'en porte qu'une, si bien qu'en retirer une compile — et laisse
-   * passer toute la population héritée. C'est la garde de REQUÊTE du cycle
-   * 70-bis, et le témoin qui la tient est le seul que la mutation fait tomber.
-   */
-  private async _readConversationGate(
-    conversationId: string
-  ): Promise<{ isActive: boolean; closedAt: Date | null; type: string } | null> {
-    return this.prisma.conversation.findUnique({
-      where: { id: conversationId },
-      select: { isActive: true, closedAt: true, type: true },
-    });
   }
 
   private _sendError<T>(callback: ((response: SocketIOResponse<T>) => void) | undefined, message: string): void {
