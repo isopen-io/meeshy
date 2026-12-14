@@ -22,6 +22,8 @@ struct LocationPickerView: View {
     @Environment(\.meeshySheetClose) private var hostClose
     @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
     @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    /// Le partage EN DIRECT, servi par la conversation seule (#23886).
+    @Environment(\.liveLocationShareOffer) private var liveShareOffer
     @FocusState private var searchFocused: Bool
     /// En ligne, les lieux proches se listent sous la carte une fois la première position connue.
     @State private var listedNearby = false
@@ -154,6 +156,7 @@ struct LocationPickerView: View {
                     .overlay(alignment: .topTrailing) { floatingControls }
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
                     .padding(.horizontal, MeeshySpacing.md)
+                    liveShareRow
                     bottomCard
                     if !viewModel.nearbyPlaces.isEmpty {
                         searchResultsList(viewModel.nearbyPlaces)
@@ -192,6 +195,7 @@ struct LocationPickerView: View {
                 // par-dessus la colonne, c'est-à-dire le bug d'origine.
                 floatingControls
                 Spacer()
+                liveShareRow
                 bottomCard
             }
         }
@@ -542,6 +546,19 @@ struct LocationPickerView: View {
         .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .shadow(color: .black.opacity(MeeshyOpacity.light), radius: 10, y: 4)
         .padding(.horizontal, MeeshySpacing.lg)
+    }
+
+    // MARK: - Partage en direct
+
+    /// Absente sans offre (post, commentaire, story, conversation chiffrée) et quand la position est refusée : le
+    /// bandeau du refus dit déjà où l'autoriser.
+    @ViewBuilder private var liveShareRow: some View {
+        if let offer = liveShareOffer, !viewModel.isLocationRefused {
+            LiveLocationShareOfferRow(accentColor: accentColor) { minutes in
+                offer.start(minutes)
+                close()
+            }
+        }
     }
 
     // MARK: - Bottom Card
