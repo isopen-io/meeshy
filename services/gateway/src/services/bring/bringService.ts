@@ -519,8 +519,9 @@ async function mayHaveRung(deps: BringDeps, state: BringState): Promise<boolean>
  * Un Bring à phase (#23346) reçoit « arrêté » dans tous les cas — l'envoi ne peut plus sonner — et l'ancienne
  * valeur décide, pour TOUT arrêt : seule « en attente » prouve qu'il n'a pas sonné, et ce qui n'a pas sonné ne
  * s'annonce à personne — une annulation de l'expéditeur avant la sonnerie (second appui, #23351) comme un
- * blocage ; une phase illisible notifie. Les états d'avant gardent leur lecture (marque `bring:rang` pour un
- * blocage, toujours notifié pour un arrêt ordinaire).
+ * blocage ; une phase illisible notifie. « Arrêté » LU prouve qu'un autre arrêt a déjà pris la décision — il a
+ * annoncé ce qui avait sonné : celui-ci se tait, et deux arrêts croisés ne s'annoncent qu'une fois (#23366). Les
+ * états d'avant gardent leur lecture (marque `bring:rang` pour un blocage, toujours notifié pour un arrêt ordinaire).
  */
 type StopVerdict = { readonly rang: boolean; readonly unsealed?: unknown };
 
@@ -528,7 +529,7 @@ async function mayHaveRungBeforeStop(deps: BringDeps, state: BringState, audienc
   if (state.phased === true) {
     const swapped = await swapToStopped(deps, state);
     if (swapped.ok === false) return { rang: true, unsealed: swapped.error };
-    return { rang: swapped.previous !== PHASE_WAITING };
+    return { rang: swapped.previous !== PHASE_WAITING && swapped.previous !== PHASE_STOPPED };
   }
   return { rang: audience === 'both' || state.marked !== true || (await mayHaveRung(deps, state)) };
 }

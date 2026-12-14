@@ -3666,3 +3666,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `bring-annulation-avant-sonnerie-23351` (7, 3 rouges sans le correctif). 50 suites / 492 témoins
   (Bring, blocages, préférences) et `tsc` passerelle verts.
 - Prochain : #23343, #23366, puis #23953/#23954.
+
+## 2026-12-14 — réveil de 15 h 13 UTC : deux arrêts croisés d'un Bring qui a sonné ne s'annoncent qu'une fois (#23366)
+
+- Reprise : #23956 (#23351) fusionnée à 13 h 3x, #23351 fermée. Lot pris : #23366 (`lot-libre.mjs` : LIBRE).
+- Point 1 (passerelle) : deux `settle` croisés (suppression du destinataire et blocage, ou deux suppressions) lisaient
+  chacun « a sonné » et annonçaient deux fois. La phase de #23346 était déjà la prise atomique demandée par l'issue
+  (`swapStrict`, un GETSET) : l'arrêt qui y LIT « arrêté » sait qu'un autre a décidé et se tait. Pas de clé jumelle
+  `bring:stopped:<id>`. Phase évincée : toujours annoncée (doute).
+- Point 2 (sonnerie reçue après son arrêt) : le web l'ignorait déjà (`ended`, `bring-live.ts`) ; témoin d'ordre
+  inversé ajouté (arrêt reçu sans sonnerie préalable). iOS et Android : #23954.
+- Limite assumée : si le premier arrêt est un blocage ou une coupure de réception par le destinataire (expéditeur
+  non prévenu), la suppression croisée de l'expéditeur se tait aussi — ses autres appareils libèrent le bouton à
+  l'échéance. C'est ce que la loi du blocage demande déjà pour lui.
+- Témoins : `bring-double-arret-23366` (3, 2 rouges sans le correctif) ; monde de Bring partagé extrait dans
+  `__tests__/helpers/bring-world.ts`. 6 suites Bring (57 témoins), web `src/lib/bring` 28/28, `tsc` passerelle vert ;
+  `gates-transverses.mjs gateway` → 224/227, les 3 rouges sont la famille des binaires absents (PARTIEL).
+- Prochain : #23343 (alarme iOS dont l'arrêt arrive avant elle), puis #23953, #23954.
