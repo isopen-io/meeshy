@@ -4,7 +4,7 @@ import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StudioDoor } from '@/lib/stories/studio-page';
-import { chromeFade, StudioTile, TextMark } from '@/routes/story-compose-chrome';
+import { chromeFade, StudioTile, studioTileClass, TextMark } from '@/routes/story-compose-chrome';
 import { StudioDoorButton } from '@/routes/story-compose-parts';
 import { useDoorHold } from '@/routes/use-door-hold';
 
@@ -138,7 +138,7 @@ function StudioAddDoor({ lang, state, disabled }: { readonly lang: InterfaceLang
           event.preventDefault();
           state.onCamera();
         }}
-        className={`${state.open ? 'bg-[var(--color-ios-brand)]' : 'glass'} grid size-11 shrink-0 place-items-center rounded-full active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2`}
+        className={`${studioTileClass(state.open)} active:opacity-80`}
         style={{ outlineColor: 'var(--color-ios-brand)', color: state.open ? '#fff' : 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
       >
         <Glyph name="plus" size={22} />

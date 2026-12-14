@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { ComposerAttachmentPanel } from '@/components/composer-attachment-panel';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
@@ -55,14 +56,16 @@ export function StudioAddPanel({
   };
 
   return (
-    <div ref={frameRef} data-story-studio-add aria-label={translate(lang, 'story.studio.add')} role="group" className={`${STUDIO_PLATE} glass rounded-[22px]`}>
-      <ComposerAttachmentPanel
-        onPickPhotos={(files) => take([...(files ?? [])])}
-        onPickCamera={take}
-        onOpenCamera={onCamera}
-        onPickFile={(files) => take([...(files ?? [])])}
-        canLocate={false}
-      />
+    <div ref={frameRef} data-story-studio-add aria-label={translate(lang, 'story.studio.add')} role="group" className={STUDIO_PLATE}>
+      <MeeshyGlass className="rounded-[22px]">
+        <ComposerAttachmentPanel
+          onPickPhotos={(files) => take([...(files ?? [])])}
+          onPickCamera={take}
+          onOpenCamera={onCamera}
+          onPickFile={(files) => take([...(files ?? [])])}
+          canLocate={false}
+        />
+      </MeeshyGlass>
     </div>
   );
 }
