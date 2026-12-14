@@ -4,21 +4,40 @@ import { emitServerEvent, type ServerEmitIO } from './serverEmit';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import type { LiveAudienceAddress } from './offlineParticipantQueue';
 
 /**
  * The `MeeshySocketIOManager` surface this helper needs, kept structural so it
  * accepts both the production manager and a test double, and so the link route
  * file never has to import the manager class.
  */
+/**
+ * Ce que l'enfilage d'un message de lien reçoit — **un type NOMMÉ, parce qu'il
+ * était recopié à deux endroits** : ici et dans la signature de
+ * `MeeshySocketIOManager.enqueueOfflineLinkMessage`. Même raison que
+ * `MessageMutationQueueParams` (#16964) : un relais qui recopie champ par champ
+ * est un inventaire à tenir à jour, et il retient en silence chaque champ ajouté
+ * en amont (leçon 279). C'est #23892, en ajoutant `liveAudience`, qui a fait
+ * payer la recopie une troisième fois.
+ */
+export type LinkMessageQueueParams = {
+  conversationId: string;
+  actorParticipantId: string | null | undefined;
+  messageId: string;
+  payload: QueuedPayloadFor<'link-message'>;
+  /** #12822 — la conversation est chiffrée au repos : l'entrée part scellée. */
+  atRest: boolean;
+  /**
+   * #23892 — l'adresse de l'émission vivante du même message. Le relais ne la
+   * DÉCIDE pas : seul `broadcastLinkMessage`, qui compose l'adresse, sait si la
+   * lecture d'audience était disponible.
+   */
+  liveAudience?: LiveAudienceAddress;
+};
+
 export interface LinkMessageManager {
   getIO(): ServerEmitIO | null | undefined;
-  enqueueOfflineLinkMessage(params: {
-    conversationId: string;
-    actorParticipantId: string | null | undefined;
-    messageId: string;
-    payload: QueuedPayloadFor<'link-message'>;
-    atRest: boolean;
-  }): Promise<void>;
+  enqueueOfflineLinkMessage(params: LinkMessageQueueParams): Promise<void>;
   emitUnreadCountsToRecipients(params: {
     conversationId: string;
     senderId: string | null | undefined;
@@ -171,6 +190,14 @@ export async function broadcastLinkMessage(params: {
       messageId,
       payload,
       atRest,
+      // #23892 — l'adresse se DÉRIVE de la même condition que l'émission
+      // ci-dessus. Avec `prisma`, l'audience vivante porte les rooms
+      // personnelles et un pair connecté hors salon est servi en direct ; sans
+      // lui (aucun appelant de production ne l'omet), l'émission replie sur la
+      // room du fil seule et c'est la file qui doit le servir. Recopier
+      // `'participant-rooms'` en dur ferait mentir la déclaration sur le repli
+      // exact que #23834 a pris soin de garder.
+      liveAudience: prisma ? 'participant-rooms' : 'conversation-room',
     })?.catch((error: unknown) => onError?.(error));
   } catch (error) {
     onError?.(error);

@@ -355,9 +355,30 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         XCTAssertTrue(sheet.contains("onRecentLibraryAssetSelected:"),
                       "La galerie des commentaires garde l'ancien chemin sans identifiant d'asset.")
         XCTAssertTrue(sheet.contains("recentAttachedAssetIds:"), "La grille ne sait pas ce qui est déjà joint.")
-        let attachments = try source("Views/FeedCommentsSheet+Attachments.swift")
-        XCTAssertTrue(attachments.contains("commentLibrary.deselected("),
+        let door = try source("Views/CommentLibraryDoor.swift")
+        XCTAssertTrue(door.contains("library.deselected("),
                       "Décocher une image jointe dans la photothèque ne la retire pas de la zone.")
+    }
+
+    /// #23055 : le fil et le détail d'une publication ouvrent la photothèque par la MÊME porte — présélection de la
+    /// grille, photothèque partagée, écho d'amorçage avalé, pièces neuves liées à leur asset. Le détail n'avait ni
+    /// présélection ni `.shared()` : « Toute la photothèque » y perdait la sélection.
+    func test_bothCommentHosts_openThePhotoLibraryByTheSameDoor_keepingTheSelection() throws {
+        let mount = ".modifier(CommentLibraryDoor(opening: $commentLibraryOpening, attachments: $commentAttachments, library: $commentLibrary))"
+        for host in ["Views/FeedCommentsSheet+Composer.swift", "Views/PostDetailView+CommentComposer.swift"] {
+            let code = try source(host)
+            XCTAssertTrue(code.contains(mount), "\(host) n'ouvre pas la photothèque par la porte commune.")
+            XCTAssertTrue(code.contains("onPhotoLibraryPreselecting: {"), "\(host) perd la sélection de la grille.")
+            XCTAssertTrue(code.contains("onRecentMediaEdit: {"), "\(host) n'offre pas « Éditer » sur un média récent.")
+            XCTAssertTrue(code.contains(".commentRecentMediaScene(editing: $commentRecentEdit"),
+                          "\(host) n'ouvre pas la scène sur le média à retoucher.")
+            XCTAssertFalse(code.contains(".photosPicker("), "\(host) garde un sélecteur à lui, à côté de la porte.")
+        }
+        let door = try source("Views/CommentLibraryDoor.swift")
+        XCTAssertTrue(door.contains("photoLibrary: .shared()"), "Sans la photothèque partagée, la présélection ne retrouve rien.")
+        XCTAssertTrue(door.contains("RecentMediaAttachmentLink.pickerPreselection("), "La grille n'arrive pas cochée.")
+        XCTAssertTrue(door.contains("priming = false"), "L'écho de l'amorçage passerait pour une confirmation.")
+        XCTAssertTrue(door.contains("library.link(assetId, to: attachmentId"), "Les pièces neuves ne marquent pas leur tuile.")
     }
 }
 

@@ -89,6 +89,13 @@ describe('broadcastLinkMessage — les trois audiences', () => {
       actorParticipantId: PART_ID,
       messageId: MSG_ID,
       payload: PAYLOAD,
+      atRest: undefined,
+      // #23892 — cet appel N'A PAS de lecture d'audience, donc l'émission
+      // ci-dessus a replié sur la room du fil seule : la file doit alors servir
+      // le pair connecté qui a fermé la conversation. La déclaration se DÉRIVE
+      // de la même condition que l'adresse — la recopier en dur ferait mentir ce
+      // témoin sur le repli exact que #23834 a pris soin de garder.
+      liveAudience: 'conversation-room',
     });
   });
 
@@ -328,6 +335,20 @@ describe('#23834 — l’audience vivante d’un message de lien', () => {
       `user:${GUEST_PARTICIPANT}`,
     ]));
     expect(emit).toHaveBeenCalledWith('link:message:new', PAYLOAD);
+  });
+
+  it("déclare à la file l'adresse qu'elle vient d'employer", async () => {
+    const { manager, enqueueOfflineLinkMessage } = makeManager();
+
+    await callWithPrisma(manager, prismaWith(jest.fn<any>().mockResolvedValue(LIVE_ROWS)));
+
+    // #23892 — l'émission ci-dessus porte les rooms personnelles, donc le pair
+    // qui a fermé le fil est servi EN DIRECT : lui enfiler une entrée serait un
+    // doublon à chaque message. La déclaration et l'adresse se dérivent de la
+    // MÊME condition, et c'est ce qui les empêche de diverger.
+    expect(enqueueOfflineLinkMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ liveAudience: 'participant-rooms' }),
+    );
   });
 
   it('une seule émission par événement, jamais une par room', async () => {

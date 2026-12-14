@@ -137,9 +137,9 @@ extension UniversalComposerBar {
         }
     }
 
-    /// Les portes câblées que la graine offre : une porte non câblée, ou que la
-    /// graine de l'hôte n'offre pas, n'a pas d'onglet (loi 3, #22700).
-    private var drawerOffer: ComposerAttachmentOffer {
+    /// Les portes câblées que la graine offre (loi 3, #22700) ; la rangée la lit
+    /// aussi : sans onglet Stickers, la porte sticker revient à la barre (#23053).
+    var drawerOffer: ComposerAttachmentOffer {
         addPanelSeed.offer.served(by: wiredOffer)
     }
 
