@@ -4661,3 +4661,27 @@ socket jusqu'au client.
 2. #23843, #23800, #23769, #23770.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
+
+## Cycle 141 — 2026-12-14 (#23906 : sur Android, un brouillon partagé vers le fil arrive intact)
+
+- **Base** : `origin/dev` @ `b076714db`, puis `dev` refusionnée sur `ff3ad4b81` (aucun fichier Android touché par cette fusion). **Branche** : `claude/determined-volta-7u18ox`. `lot-libre.mjs 23906` rendait LIBRE.
+- Vérifié en ouverture : #23942 (cycle 140) fusionnée à 11:58 UTC, #23866 fermée.
+- **Livré** :
+  - `ChatViewModel.initialDraft` prend l'argument `draft` tel que Navigation l'a décodé. Le second `URLDecoder` est retiré ; le fichier passe de 1200 à 1197 lignes.
+  - Le widget de réponse rapide (`WidgetDeepLink.reply`) comptait sur ce second décodage : il encodait par `URLEncoder` (espace en `+`). Il encode maintenant par `DeepLinkQueryEncoder` (espace en `%20`, `+` en `%2B`).
+  - Producteurs inventoriés : `DeepLinkDispatcher.draftUri` (inchangé, déjà juste), `WidgetDeepLink.reply` (corrigé), `AssistantDeepLink.send` (sans appelant en production).
+- **Tests** : `ChatDraftNavigationDecodingTest` (Robolectric, vrai `NavHostController`, vraie destination chat, dix brouillons dont `50%41`, `a+b`, `&x=1`, emoji, arabe, hébreu). Seul le témoin de la puce de réponse rapide rougit sans le correctif ; les deux autres caractérisent un chemin inchangé. `ChatViewModelTest` : le témoin « verbatim » remplace les deux qui encodaient le double décodage. Rouge : `73c065dde`. Vert : `d483221a3`.
+- **CI** : la CI des PR est gelée. `android.yml` lancé à la main sur `d483221a3` (run 49311371598) : success, `:app:testDebugUnitTest` et `:feature:chat:testDebugUnitTest` exécutées.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : un widget dessiné avant la mise à jour garde son ancien lien (`Call+me`) jusqu'à son prochain rendu ; le brouillon affiche alors `Call+me`, modifiable, sans envoi. Pas de repli : relire `+` comme une espace casserait le cas que l'issue protège.
+  - R3 : `ChatViewModel.kt` est à 1197/1200. Le prochain lot sur ce fichier extrait d'abord.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 141 et la fermeture de #23906.
+1. #23907 (arguments de la route d'appel déclarés une seule fois), puis #23943.
+2. #23843, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
