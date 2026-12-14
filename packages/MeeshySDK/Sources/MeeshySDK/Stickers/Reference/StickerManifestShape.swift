@@ -145,11 +145,13 @@ struct StickerManifestShape {
         let color = string(fields["color"], at: path + ["color"], where: StickerRefPattern.isColor)
         let weight = choice(fields["weight"], at: path + ["weight"], StickerTextWeight.init(rawValue:))
         let align = choice(fields["align"], at: path + ["align"], StickerTextAlign.init(rawValue:))
+        let tilt = Double(Limits.maxZoneRotation)
+        let rotation = optionalNumber(fields["rotation"], at: path + ["rotation"], in: -tilt...tilt)
         guard let slot, let label, let box, let defaultText, let maxLength, let maxLines, let minFontSize, let maxFontSize,
-              let color, let weight, let align else { return nil }
+              let color, let weight, let align, let rotation else { return nil }
         return StickerPackTextZone(slot: slot, label: label, box: box, defaultText: defaultText, maxLength: maxLength,
                                    maxLines: maxLines, minFontSize: minFontSize, maxFontSize: maxFontSize, color: color,
-                                   weight: weight, align: align)
+                                   weight: weight, align: align, rotation: rotation)
     }
 
     private mutating func box(_ value: StickerJSONValue?, at path: [String]) -> StickerTextBox? {
@@ -221,6 +223,21 @@ extension StickerManifestShape {
     mutating func optionalString(_ value: StickerJSONValue?, at path: [String], where rule: (String) -> Bool) -> String?? {
         guard let value else { return .some(nil) }
         return string(value, at: path, where: rule).map(Optional.some)
+    }
+
+    /// `z.optional(z.number())` puis ses bornes : absent, il vaut `.some(nil)` ; un refus rend `nil`. Nul, ou
+    /// autre chose qu'un nombre, il arrête ; hors des bornes, il dit un problème.
+    mutating func optionalNumber(_ value: StickerJSONValue?, at path: [String], in range: ClosedRange<Double>) -> Double?? {
+        guard let value else { return .some(nil) }
+        guard case .number(let number) = value, number.isFinite else {
+            report(path, aborts: true)
+            return nil
+        }
+        guard range.contains(number) else {
+            report(path, aborts: false)
+            return nil
+        }
+        return .some(number)
     }
 
     /// `z.int()` puis ses bornes : un nombre qui n'est pas un entier arrête ; un entier hors des entiers sûrs

@@ -1,4 +1,4 @@
-import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, layoutStickerText } from '@meeshy/shared/types/sticker-pack';
+import { STICKER_LINE_HEIGHT, STICKER_PACK_LIMITS, STICKER_TEXT_BASELINE, layoutStickerText } from '@meeshy/shared/types/sticker-pack';
 import type { StickerPackItem, StickerTextZone } from '@meeshy/shared/types/sticker-pack';
 
 import { PAPER, escapeSvg } from '@/lib/mee/art';
@@ -34,17 +34,23 @@ export function packSlotsFor(item: Pick<StickerPackItem, 'zones'>, typed: PackSl
 const anchorX = (zone: StickerTextZone): number =>
   zone.align === 'start' ? zone.box.x : zone.align === 'end' ? zone.box.x + zone.box.width : zone.box.x + zone.box.width / 2;
 
-/** Le texte d'une zone, centré verticalement dans sa boîte, ligne par ligne. */
+/** Une zone penchée (#23796) tourne, découpe comprise, autour du centre de sa boîte. */
+const tilted = (zone: StickerTextZone, svg: string): string =>
+  zone.rotation === undefined || zone.rotation === 0
+    ? svg
+    : `<g transform="rotate(${zone.rotation} ${zone.box.x + zone.box.width / 2} ${zone.box.y + zone.box.height / 2})">${svg}</g>`;
+
+/** Le texte d'une zone, centré verticalement dans sa boîte, ligne par ligne, penché comme elle. */
 export function zoneText(zone: StickerTextZone, value: string, clipId: string): string {
   const layout = layoutStickerText(value, zone);
   const step = layout.fontSize * STICKER_LINE_HEIGHT;
   const top = zone.box.y + (zone.box.height - layout.lines.length * step) / 2;
   const x = anchorX(zone);
   const lines = layout.lines
-    .map((line, i) => `<tspan x="${x}" y="${(top + i * step + layout.fontSize * 0.92).toFixed(1)}">${escapeSvg(line)}</tspan>`)
+    .map((line, i) => `<tspan x="${x}" y="${(top + i * step + layout.fontSize * STICKER_TEXT_BASELINE).toFixed(1)}">${escapeSvg(line)}</tspan>`)
     .join('');
   const { x: bx, y: by, width, height } = zone.box;
-  return `<clipPath id="${clipId}"><rect x="${bx}" y="${by}" width="${width}" height="${height}"/></clipPath><g clip-path="url(#${clipId})"><text data-zone="${escapeSvg(zone.slot)}" text-anchor="${ANCHOR[zone.align]}" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="${layout.fontSize}" font-weight="${WEIGHT[zone.weight]}" fill="${zone.color}" stroke="${PAPER}" stroke-width="${(layout.fontSize * 0.14).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${lines}</text></g>`;
+  return tilted(zone, `<clipPath id="${clipId}"><rect x="${bx}" y="${by}" width="${width}" height="${height}"/></clipPath><g clip-path="url(#${clipId})"><text data-zone="${escapeSvg(zone.slot)}" text-anchor="${ANCHOR[zone.align]}" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="${layout.fontSize}" font-weight="${WEIGHT[zone.weight]}" fill="${zone.color}" stroke="${PAPER}" stroke-width="${(layout.fontSize * 0.14).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${lines}</text></g>`);
 }
 
 /**
