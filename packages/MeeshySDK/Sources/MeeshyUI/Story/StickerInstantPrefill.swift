@@ -3,9 +3,9 @@ import MeeshySDK
 
 // MARK: - Ce que l'appareil sait remplir dans la bande Instant (#23116)
 
-/// **Les champs que l'appareil préremplit** : l'heure, la date et la saison de
-/// l'ouverture, la batterie, le modèle d'appareil, le lieu déjà trouvé. Une
-/// fonction PURE : l'hôte lui remet ce qu'il a lu, elle ne lit rien elle-même.
+/// **Les champs que l'appareil préremplit** : l'heure, le moment de la journée
+/// (#23811), la date et la saison de l'ouverture, la batterie, le modèle
+/// d'appareil, le lieu déjà trouvé. Une fonction PURE : l'hôte lui remet ce qu'il a lu, elle ne lit rien elle-même.
 /// La météo et la température se lisent au toucher de leur icône, quand l'hôte
 /// sert une source météo (`StickerInstantBand`) ; les pas restent saisis.
 nonisolated public enum StickerInstantPrefill {
@@ -32,6 +32,7 @@ nonisolated public enum StickerInstantPrefill {
         let month = calendar.component(.month, from: date)
         let known: [StickerInstantData: String?] = [
             .heure: formatted(date, calendar: calendar, locale: locale, date: .none, time: .short),
+            .moment: momentName(StickerMomentOfDay.of(hour: calendar.component(.hour, from: date))),
             .date: formatted(date, calendar: calendar, locale: locale, date: .medium, time: .none),
             .saison: seasonName(season(month: month, timeZone: calendar.timeZone)),
             .batterie: battery?.text,
@@ -65,6 +66,19 @@ nonisolated public enum StickerInstantPrefill {
         case .spring: String(localized: "sticker.instant.season.spring", defaultValue: "Printemps", bundle: .module)
         case .summer: String(localized: "sticker.instant.season.summer", defaultValue: "Été", bundle: .module)
         case .autumn: String(localized: "sticker.instant.season.autumn", defaultValue: "Automne", bundle: .module)
+        }
+    }
+
+    /// Le nom du moment de la journée, dans la langue du lecteur (#23811).
+    @MainActor
+    public static func momentName(_ moment: StickerMomentOfDay) -> String {
+        switch moment {
+        case .aube: String(localized: "sticker.instant.moment.aube", defaultValue: "Aube", bundle: .module)
+        case .matin: String(localized: "sticker.instant.moment.matin", defaultValue: "Matin", bundle: .module)
+        case .midi: String(localized: "sticker.instant.moment.midi", defaultValue: "Midi", bundle: .module)
+        case .apresMidi: String(localized: "sticker.instant.moment.apres-midi", defaultValue: "Après-midi", bundle: .module)
+        case .soir: String(localized: "sticker.instant.moment.soir", defaultValue: "Soir", bundle: .module)
+        case .nuit: String(localized: "sticker.instant.moment.nuit", defaultValue: "Nuit", bundle: .module)
         }
     }
 

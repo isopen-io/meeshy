@@ -87,6 +87,7 @@ const LABELS: Readonly<Record<StickerInstantField, string>> = {
   batterie: 'Batterie',
   appareil: 'Appareil',
   tension: 'Tension',
+  moment: 'Moment',
   texte: 'Texte',
   reference: 'Référence',
 };
@@ -105,6 +106,7 @@ const WANTED_LENGTH: Readonly<Record<StickerInstantField, number>> = {
   batterie: 6,
   appareil: 20,
   tension: 24,
+  moment: 12,
   texte: 40,
   reference: 30,
 };

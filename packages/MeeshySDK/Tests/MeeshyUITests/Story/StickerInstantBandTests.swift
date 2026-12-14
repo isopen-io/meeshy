@@ -19,9 +19,9 @@ struct StickerInstantBandTests {
 
     // MARK: - Ce que l'icône va chercher
 
-    @Test("l'appareil relit l'heure, la date, la saison, la batterie et son modèle ; le message revient à la saisie")
+    @Test("l'appareil relit l'heure, le moment, la date, la saison, la batterie et son modèle ; le message revient à la saisie")
     func localFetches() {
-        for datum in [StickerInstantData.heure, .date, .saison, .batterie, .appareil] {
+        for datum in [StickerInstantData.heure, .moment, .date, .saison, .batterie, .appareil] {
             #expect(StickerInstantFetch.of(datum, map: false, weather: false) == .exact)
         }
         #expect(StickerInstantFetch.of(.texte, map: false, weather: false) == .message)

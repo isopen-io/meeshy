@@ -37,6 +37,13 @@ describe('la vue des Instants, rangée par donnée (#23220)', () => {
     expect(stickerInstantTabOf('reference')).toBe('texte');
   });
 
+  it('le moment de la journée a son champ, prérempli, dans l’onglet de l’heure, l’heure en petit (#23811)', () => {
+    expect(STICKER_INSTANT_FIELDS).toContain('moment');
+    expect(stickerInstantFieldOf('moment')).toBe('moment');
+    expect(stickerInstantTabOf('moment')).toBe('heure');
+    expect(stickerInstantCompanionOf('moment')).toBe('heure');
+  });
+
   it('la tension a son champ, saisi par l’auteur, dans l’onglet des niveaux, datée en petit (#23816)', () => {
     expect(STICKER_INSTANT_FIELDS).toContain('tension');
     expect(stickerInstantFieldOf('tension')).toBe('tension');
