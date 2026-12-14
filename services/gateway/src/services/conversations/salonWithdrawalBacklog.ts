@@ -55,15 +55,35 @@ export const COMMUNITY_SALON_GUARD = 'community-salon';
 
 export type MissedSalonWithdrawal = SalonGuarded | ClosedConversationGuarded;
 
-/** Ce que le registre relit : l'entrée, et sa forme EXACTE pour la solder sans effacer une réinscription. */
-export type PendingSalonWithdrawal = MissedSalonWithdrawal & { readonly raw: string };
+/**
+ * Ce que le registre relit : l'entrée, sa forme EXACTE pour la solder sans
+ * effacer une réinscription, et le champ où elle a été LUE (#23755).
+ */
+export type PendingSalonWithdrawal = MissedSalonWithdrawal & { readonly raw: string; readonly field: string };
+
+/** Ce qu'il faut pour solder ou compter une entrée lue ; sans `field`, la ligne nue (la forme d'avant #23755). */
+export type BacklogEntryRef = Pick<PendingSalonWithdrawal, 'participantId' | 'raw'> & { readonly field?: string };
+
+/**
+ * #23755 — le champ d'une entrée : la ligne pour la garde de salon (le champ
+ * d'avant, que lit encore une passerelle antérieure), la ligne suffixée de sa
+ * garde pour une conversation close. Deux gardes d'une même ligne coexistent ;
+ * un second échec sous la MÊME garde remplace le premier.
+ */
+export function backlogFieldOf(missed: MissedSalonWithdrawal): string {
+  return missed.guard === CONVERSATION_CLOSED_GUARD
+    ? `${missed.participantId}:${CONVERSATION_CLOSED_GUARD}`
+    : missed.participantId;
+}
+
+const fieldOfRef = (entry: BacklogEntryRef): string => entry.field ?? entry.participantId;
 
 export type SalonWithdrawalBacklog = {
   /** N'échoue jamais : une écriture perdue ici est la triple panne, journalisée. */
   record(missed: MissedSalonWithdrawal): Promise<void>;
   pending(limit: number, now: Date): Promise<readonly PendingSalonWithdrawal[]>;
   /** Solde l'entrée seulement si elle n'a pas été réinscrite depuis sa lecture (`raw`). */
-  settle(entry: Pick<PendingSalonWithdrawal, 'participantId' | 'raw'>): Promise<void>;
+  settle(entry: BacklogEntryRef): Promise<void>;
   /** Une passe à la fois, toutes instances confondues ; `true` si cette passe a la main. */
   claimPass(seconds: number): Promise<boolean>;
   /**
@@ -72,10 +92,10 @@ export type SalonWithdrawalBacklog = {
    * fenêtre, elle n'hérite d'aucune tentative et ne laisse aucun compteur
    * orphelin. Redis en panne : le compteur tient en mémoire. N'échoue jamais.
    */
-  noteKept(entry: Pick<PendingSalonWithdrawal, 'participantId' | 'raw'>): Promise<number>;
+  noteKept(entry: BacklogEntryRef): Promise<number>;
 };
 
-/** Le hachage Redis, un champ par ligne `Participant` : un second échec sur la même ligne remplace le premier. */
+/** Le hachage Redis, un champ par ligne `Participant` et par garde (`backlogFieldOf`). */
 export const SALON_WITHDRAWAL_BACKLOG_KEY = 'salon-withdrawal:pending';
 
 /**
@@ -217,13 +237,13 @@ async function purgeOrphanAttempts(
   stored: Readonly<Record<string, string>>,
   attempts: Readonly<Record<string, string>>,
 ): Promise<void> {
-  const orphans = Object.keys(attempts).filter((participantId) => !(participantId in stored));
+  const orphans = Object.keys(attempts).filter((field) => !(field in stored));
   if (orphans.length === 0) return;
   await redis.hdel(SALON_WITHDRAWAL_ATTEMPTS_KEY, ...orphans).catch(() => 0);
 }
 
-const attemptsOf = (stored: Readonly<Record<string, string>>, participantId: string): number => {
-  const value = Number(stored[participantId] ?? 0);
+const attemptsOf = (stored: Readonly<Record<string, string>>, field: string): number => {
+  const value = Number(stored[field] ?? 0);
   return Number.isFinite(value) && value > 0 ? value : 0;
 };
 
@@ -237,29 +257,30 @@ export function createSalonWithdrawalBacklog(resolveRedis: () => BacklogRedis | 
   const memory = new Map<string, string>();
   const memoryAttempts = new Map<string, number>();
 
-  const remember = (participantId: string, payload: string): void => {
-    memory.delete(participantId);
-    memory.set(participantId, payload);
+  const remember = (field: string, payload: string): void => {
+    memory.delete(field);
+    memory.set(field, payload);
     if (memory.size > SALON_WITHDRAWAL_MEMORY_CAP) {
       const oldest = memory.keys().next().value;
       if (oldest !== undefined) {
         memory.delete(oldest);
         memoryAttempts.delete(oldest);
       }
-      logger.error('salon withdrawal backlog memory full, oldest entry dropped', { participantId: oldest });
+      logger.error('salon withdrawal backlog memory full, oldest entry dropped', { field: oldest });
     }
   };
 
   const backlog: SalonWithdrawalBacklog = {
     async record(missed) {
       const payload = serializeMissedSalonWithdrawal(missed);
-      memoryAttempts.delete(missed.participantId);
+      const field = backlogFieldOf(missed);
+      memoryAttempts.delete(field);
       const redis = resolveRedis();
       if (redis) {
         try {
-          await redis.hset(SALON_WITHDRAWAL_BACKLOG_KEY, missed.participantId, payload);
-          // Une nouvelle décision sur la ligne : ses tentatives repartent de zéro.
-          await redis.hdel(SALON_WITHDRAWAL_ATTEMPTS_KEY, missed.participantId).catch(() => 0);
+          await redis.hset(SALON_WITHDRAWAL_BACKLOG_KEY, field, payload);
+          // Une nouvelle décision sous cette garde : ses tentatives repartent de zéro.
+          await redis.hdel(SALON_WITHDRAWAL_ATTEMPTS_KEY, field).catch(() => 0);
           // Le hachage écrit avant #21054 portait une expiration : la retirer le rend inévinçable.
           await redis.persist(SALON_WITHDRAWAL_BACKLOG_KEY).catch(() => 0);
           return;
@@ -267,7 +288,7 @@ export function createSalonWithdrawalBacklog(resolveRedis: () => BacklogRedis | 
           logger.warn('salon withdrawal backlog unreachable in Redis, kept in memory', { error });
         }
       }
-      remember(missed.participantId, payload);
+      remember(field, payload);
     },
 
     async pending(limit, now) {
@@ -285,46 +306,48 @@ export function createSalonWithdrawalBacklog(resolveRedis: () => BacklogRedis | 
         // Un hachage écrit avant #21054 garde son expiration jusqu'ici : chaque passe la retire.
         if (Object.keys(stored).length > 0) await redis.persist(SALON_WITHDRAWAL_BACKLOG_KEY).catch(() => 0);
       }
-      const triesOf = (participantId: string): number =>
-        Math.max(attemptsOf(attempts, participantId), memoryAttempts.get(participantId) ?? 0);
+      const triesOf = (field: string): number =>
+        Math.max(attemptsOf(attempts, field), memoryAttempts.get(field) ?? 0);
       if (memory.size > 0) logger.warn('salon withdrawal backlog holds entries in process memory only', { count: memory.size });
       const oldest = now.getTime() - SALON_WITHDRAWAL_RETENTION_SECONDS * 1000;
-      const entries = [...new Map<string, string>([...Object.entries(stored), ...memory.entries()]).values()]
-        .map((raw) => ({ raw, missed: parseMissedSalonWithdrawal(raw) }));
+      const entries = [...new Map<string, string>([...Object.entries(stored), ...memory.entries()]).entries()]
+        .map(([field, raw]) => ({ field, raw, missed: parseMissedSalonWithdrawal(raw) }));
       const unreadable = entries.filter(({ missed }) => missed === null).length;
       // Une garde inconnue (passerelle plus ancienne ou plus récente) n'est ni rejouée ni soldée : elle se DIT.
       if (unreadable > 0) logger.error('missed withdrawal entries unreadable by this gateway, left for a gateway that reads them', { count: unreadable });
       const expired = entries.filter(({ missed }) => missed !== null && missed.now.getTime() < oldest);
-      for (const { missed } of expired) {
+      for (const { field, missed } of expired) {
         logger.error('missed salon withdrawal abandoned after the retention window, never closed', {
           participantId: missed!.participantId,
           conversationId: missed!.conversationId,
-          attempts: triesOf(missed!.participantId),
+          attempts: triesOf(field),
         });
       }
-      await Promise.all(expired.map(({ raw, missed }) => backlog.settle({ participantId: missed!.participantId, raw })));
+      await Promise.all(expired.map(({ field, raw, missed }) => backlog.settle({ participantId: missed!.participantId, raw, field })));
       // La famine : un lot plein d'entrées qui restent gardées repousserait à jamais
       // les neuves. Les moins tentées d'abord, puis les plus anciennes.
       return entries
-        .filter((entry): entry is { raw: string; missed: MissedSalonWithdrawal } => entry.missed !== null && entry.missed.now.getTime() >= oldest)
-        .sort((a, b) =>
-          triesOf(a.missed.participantId) - triesOf(b.missed.participantId) || a.missed.now.getTime() - b.missed.now.getTime())
+        .filter((entry): entry is { field: string; raw: string; missed: MissedSalonWithdrawal } =>
+          entry.missed !== null && entry.missed.now.getTime() >= oldest)
+        .sort((a, b) => triesOf(a.field) - triesOf(b.field) || a.missed.now.getTime() - b.missed.now.getTime())
         .slice(0, limit)
-        .map(({ raw, missed }) => ({ ...missed, raw }));
+        .map(({ field, raw, missed }) => ({ ...missed, raw, field }));
     },
 
-    async settle({ participantId, raw }) {
-      if (memory.get(participantId) === raw) {
-        memory.delete(participantId);
-        memoryAttempts.delete(participantId);
+    async settle(entry) {
+      const { participantId, raw } = entry;
+      const field = fieldOfRef(entry);
+      if (memory.get(field) === raw) {
+        memory.delete(field);
+        memoryAttempts.delete(field);
       }
       const redis = resolveRedis();
       if (!redis) return;
       try {
-        if ((await redis.hget(SALON_WITHDRAWAL_BACKLOG_KEY, participantId)) !== raw) return;
-        await redis.hdel(SALON_WITHDRAWAL_BACKLOG_KEY, participantId);
-        memoryAttempts.delete(participantId);
-        await redis.hdel(SALON_WITHDRAWAL_ATTEMPTS_KEY, participantId).catch(() => 0);
+        if ((await redis.hget(SALON_WITHDRAWAL_BACKLOG_KEY, field)) !== raw) return;
+        await redis.hdel(SALON_WITHDRAWAL_BACKLOG_KEY, field);
+        memoryAttempts.delete(field);
+        await redis.hdel(SALON_WITHDRAWAL_ATTEMPTS_KEY, field).catch(() => 0);
       } catch (error) {
         logger.warn('salon withdrawal backlog entry not settled in Redis, replayed again', { participantId, error });
       }
@@ -340,20 +363,22 @@ export function createSalonWithdrawalBacklog(resolveRedis: () => BacklogRedis | 
       }
     },
 
-    async noteKept({ participantId, raw }) {
+    async noteKept(entry) {
+      const { participantId, raw } = entry;
+      const field = fieldOfRef(entry);
       const redis = resolveRedis();
-      if (memory.has(participantId)) {
-        if (memory.get(participantId) !== raw) return 0;
+      if (memory.has(field)) {
+        if (memory.get(field) !== raw) return 0;
       } else if (redis) {
         try {
-          if ((await redis.hget(SALON_WITHDRAWAL_BACKLOG_KEY, participantId)) !== raw) return 0;
-          return await redis.hincrby(SALON_WITHDRAWAL_ATTEMPTS_KEY, participantId, 1);
+          if ((await redis.hget(SALON_WITHDRAWAL_BACKLOG_KEY, field)) !== raw) return 0;
+          return await redis.hincrby(SALON_WITHDRAWAL_ATTEMPTS_KEY, field, 1);
         } catch (error) {
           logger.warn('salon withdrawal attempts not counted in Redis, counted in memory', { participantId, error });
         }
       }
-      const next = (memoryAttempts.get(participantId) ?? 0) + 1;
-      memoryAttempts.set(participantId, next);
+      const next = (memoryAttempts.get(field) ?? 0) + 1;
+      memoryAttempts.set(field, next);
       return next;
     },
   };

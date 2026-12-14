@@ -233,29 +233,30 @@ describe('#23902 — la réouverture relit les gardes VOISINES, pas la sienne se
     expect(await backlog.pending(10, LATER)).toHaveLength(1);
   });
 
-  it('EFFACEMENT (#23755) de bout en bout : la garde écrasée refuse encore, et la ligne se referme', async () => {
-    // Les deux gardes s’écrivent sur la même ligne ; la seconde EFFACE la
-    // première. L’entrée survivante (fil clos) ne s’applique plus — le fil a
-    // rouvert — mais la garde EFFACÉE (communauté) refuse toujours.
+  it('DEUX GARDES (#23755) de bout en bout : le fil a rouvert, la communauté refuse encore, et la ligne se referme', async () => {
+    // Les deux gardes d’une même ligne coexistent au registre (#23755). L’entrée
+    // du fil clos ne s’applique plus — le fil a rouvert — mais celle de la
+    // communauté refuse toujours, par elle-même comme par la relecture voisine.
     const db = database({ member: false, closed: false });
     await backlog.record(salonEntry);
     await backlog.record(closedEntry);
-    expect(await backlog.pending(10, LATER)).toHaveLength(1);
+    expect(await backlog.pending(10, LATER)).toHaveLength(2);
 
     const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
 
     expect(db.state.row.isActive).toBe(false);
-    expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
+    expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 1 });
+    expect(await backlog.pending(10, LATER)).toHaveLength(0);
   });
 
-  it('MESURE — le registre ne garde qu’UNE garde par ligne : la seconde REMPLACE la première', async () => {
+  it('MESURE — le registre garde les DEUX gardes d’une ligne (#23755) : la seconde ne remplace plus la première', async () => {
     const written = createSalonWithdrawalBacklog(() => null);
     await written.record(salonEntry);
     await written.record(closedEntry);
 
     const pending = await written.pending(10, LATER);
 
-    expect(pending).toHaveLength(1);
-    expect(pending[0]?.guard).toBe(CONVERSATION_CLOSED_GUARD);
+    expect(pending).toHaveLength(2);
+    expect(pending.map((entry) => entry.guard ?? null)).toEqual(expect.arrayContaining([CONVERSATION_CLOSED_GUARD, null]));
   });
 });
