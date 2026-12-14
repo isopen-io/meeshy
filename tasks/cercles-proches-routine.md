@@ -3649,3 +3649,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `salon-withdrawal-backlog-two-guards` (8, 6 rouges avant). 127 témoins ciblés, `tsc` passerelle verts ;
   `gates-transverses.mjs gateway` → 223/226, les 3 rouges sont la famille des binaires absents (verdict PARTIEL).
 - Prochain : #23902, puis le jalon 2 (Bring : #23351/#23343/#23366).
+
+## 2026-12-14 — réveil de 13 h 13 UTC : un Bring annulé avant sa sonnerie ne s'annonce pas (#23351)
+
+- Reprise : #23904 (#23755) fusionnée à 11 h 57, #23755 fermée. Lot pris : #23351 (`lot-libre.mjs` : LIBRE),
+  passerelle seule.
+- Constat : depuis #23346, la phase « en attente » empêchait déjà la sonnerie (l'arrêt y pose « arrêté », l'avance
+  échoue) ; mais un arrêt ORDINAIRE (expéditeur ou destinataire) annonçait toujours `bring:stopped` et un push d'arrêt
+  aux deux, pour un Bring qui n'avait jamais sonné. Désormais, pour un Bring à phase, seule l'ancienne valeur décide,
+  quel que soit l'arrêt : « en attente » ⇒ muet ; phase évincée ou illisible ⇒ annoncé. Les états d'avant #23346
+  gardent leur lecture. La « destinée » nommée par l'issue est la phase de #23346 : pas de clé jumelle.
+- Audit adversarial : aucun bloquant. Mineurs : bascule Redis asynchrone (une phase « arrêté » perdue sonnerait sans
+  arrêt — n'existe qu'avec réplica/Sentinel, exposition déjà vraie du blocage) ; témoin resserré (404 exigé, arrêt par
+  le destinataire joué) ; suivis #23953 (le premier appui affiche « échec » après l'annulation) et #23954 (sonnerie
+  tardive après un arrêt sur iOS/Android).
+- Témoins : `bring-annulation-avant-sonnerie-23351` (7, 3 rouges sans le correctif). 50 suites / 492 témoins
+  (Bring, blocages, préférences) et `tsc` passerelle verts.
+- Prochain : #23343, #23366, puis #23953/#23954.
