@@ -263,6 +263,17 @@ describe('call:invite-participant — inviter, c’est faire entrer dans la conv
     expect(h.admit).not.toHaveBeenCalled();
   });
 
+  it('#23843 — le titre du groupe d’arrivée sonne borné comme le push, et un titre blanc reste null', async () => {
+    const long = `  ${'a'.repeat(79)}😀${'b'.repeat(40)}  `;
+    const titled = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: long, created: true, memberUserIds: ['alice', 'bob', DAVE] } });
+    await titled.invite({ callId: CALL, userId: DAVE });
+    expect(titled.rings[0].event.conversationTitle).toBe(`${'a'.repeat(79)}😀…`);
+
+    const blank = harness({ route: 'rebranch', rebranch: { kind: 'rebranched', conversationId: GROUP, title: '   ', created: true, memberUserIds: ['alice', 'bob', DAVE] } });
+    await blank.invite({ callId: CALL, userId: DAVE });
+    expect(blank.rings[0].event.conversationTitle).toBeNull();
+  });
+
   it('course perdue : l’invité entre dans le groupe gagnant, et y sonne', async () => {
     const h = harness({ route: 'rebranch', rebranch: { kind: 'lost', conversationId: GROUP } });
 

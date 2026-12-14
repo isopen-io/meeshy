@@ -20,6 +20,7 @@ import { ACCEPTED, gatedCallControl, refused } from './call-control-gate';
 import { logger } from '../utils/logger';
 import { EngagementService } from '../services/engagement/EngagementService';
 import { creditCallInvitation } from '../services/calls/callEngagementCredits';
+import { servedCallTitle } from '../services/calls/served-call-title';
 import type { CallInvitationLifecycle, PendingCallInvitation } from './call-invite-lifecycle';
 import { rebranchCall, type RebranchInput, type RebranchOutcome } from '../services/calls/callConversationRebranch';
 import { admitConversationMember, type CommunityAdmissionBudget, type ParticipantAdmissionVerdict } from '../services/conversations/memberAdmission';
@@ -330,7 +331,7 @@ export function registerCallInviteEvents(
 
           const event: CallInitiatedEvent = {
             ...buildCallInitiatedEvent(grant.session, home.conversationId),
-            ...(home.moved ? { conversationType: 'group', conversationTitle: home.title } : {}),
+            ...(home.moved ? { conversationType: 'group', conversationTitle: servedCallTitle(home.title) } : {}),
             invitedBy: {
               userId: grant.inviter.userId,
               username: grant.inviter.username,
