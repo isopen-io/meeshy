@@ -76,3 +76,15 @@ public object KernelEntryAvailability {
     /** Un client sans OPAQUE embarqué n'ouvre jamais le Kernel, quoi que serve la passerelle. */
     public fun isShown(served: KernelServed, hasClient: Boolean): Boolean = hasClient && served == KernelServed.SERVED
 }
+
+/**
+ * Les deux gestes sans retour de l'écran — détruire le Kernel (N14), le créer sans recours (N1) — ne partent qu'une
+ * fois leurs conditions remplies, et une seule fois : l'écran éteint le bouton ET revérifie au toucher.
+ */
+public object KernelConfirmLaw {
+
+    public fun mayDestroy(word: String, expected: String, password: String, submitting: Boolean): Boolean =
+        !submitting && expected.isNotEmpty() && word == expected && password.isNotEmpty()
+
+    public fun mayCreate(understood: Boolean, submitting: Boolean): Boolean = understood && !submitting
+}

@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -70,24 +71,48 @@ private const val BYTES_PER_PIXEL = 4
 
 /**
  * Les vignettes DÉCHIFFRÉES du Kernel, en mémoire seulement et bornées : elles vivent le temps d'une ouverture
- * ([epoch]) et se jettent avec elle. Aucune n'est écrite sur le disque.
+ * ([epoch]) et se jettent avec elle. Aucune n'est écrite sur le disque. Jeter une vignette EFFACE ses pixels : un
+ * bitmap relâché garderait l'image en clair dans le tas natif jusqu'à ce que le système le réutilise.
  */
 internal class KernelThumbnails {
-    private val cache = object : LruCache<String, ImageBitmap>(THUMBNAIL_BUDGET_BYTES) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * BYTES_PER_PIXEL
+    private val categories = HashMap<String, KernelCategory>()
+    private val cache = object : LruCache<String, Bitmap>(THUMBNAIL_BUDGET_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.width * value.height * BYTES_PER_PIXEL
     }
 
-    fun cached(id: String): ImageBitmap? = cache.get(id)
+    fun cached(id: String): ImageBitmap? = cache.get(id)?.asImageBitmap()
 
     suspend fun load(entry: KernelEntry): ImageBitmap? {
-        cache.get(entry.id)?.let { return it }
+        cache.get(entry.id)?.let { return it.asImageBitmap() }
         val bytes = entry.manifest.thumbnail ?: return null
-        val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
-        bitmap?.let { cache.put(entry.id, it) }
-        return bitmap
+        val options = BitmapFactory.Options().apply { inMutable = true }
+        val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) } ?: return null
+        synchronized(categories) { categories[entry.id] = entry.row.category }
+        cache.put(entry.id, bitmap)
+        return bitmap.asImageBitmap()
     }
 
-    fun clear() = cache.evictAll()
+    /** Un dossier refermé (sa minute de grâce passée) emporte ses vignettes : seules restent celles d'un dossier lisible. */
+    fun retain(readable: Set<KernelCategory>) {
+        val closed = synchronized(categories) { categories.filterValues { it !in readable }.keys.toList() }
+        closed.forEach(::erase)
+    }
+
+    fun clear() {
+        val all = synchronized(categories) { categories.keys.toList() }
+        all.forEach(::erase)
+        cache.evictAll()
+    }
+
+    private fun erase(id: String) {
+        synchronized(categories) { categories.remove(id) }
+        cache.remove(id)?.eraseIfMutable()
+    }
+}
+
+/** Écrase les pixels d'une image déchiffrée avant de la rendre au système. */
+internal fun Bitmap.eraseIfMutable() {
+    if (isMutable && !isRecycled) eraseColor(android.graphics.Color.TRANSPARENT)
 }
 
 @Composable

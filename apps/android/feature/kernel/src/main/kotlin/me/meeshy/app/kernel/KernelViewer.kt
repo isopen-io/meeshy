@@ -1,7 +1,9 @@
 package me.meeshy.app.kernel
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.text.NumberFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,16 +55,21 @@ private sealed interface Viewing {
  */
 @Composable
 internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
     val holder = remember(entry.id) { PlainHolder() }
     DisposableEffect(entry.id) { onDispose { holder.wipe() } }
     val viewing by produceState<Viewing>(Viewing.Reading(0.0), entry.id) {
         value = try {
             val plain = read(entry) { value = Viewing.Reading(it) }
-            holder.plain = plain
             when {
                 plain == null -> Viewing.Failed
-                !entry.manifest.mimeType.startsWith("image/") -> Viewing.NoPreview
-                else -> withContext(Dispatchers.Default) { decode(plain) }?.let(Viewing::Picture) ?: Viewing.NoPreview
+                !holder.keep(plain) -> Viewing.Failed
+                !entry.manifest.mimeType.startsWith("image/") -> Viewing.NoPreview.also { holder.wipePlain() }
+                else -> {
+                    val image = withContext(Dispatchers.Default) { decode(plain) }
+                    holder.wipePlain()
+                    if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -100,23 +107,52 @@ private fun ViewerMessage(text: String, modifier: Modifier) {
     Text(text = text, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, modifier = modifier.padding(MeeshySpacing.xxl))
 }
 
-/** Le clair lu pour la visionneuse : il s'efface à la fermeture, jamais laissé au ramasse-miettes. */
+/**
+ * Le clair lu pour la visionneuse : ses octets s'effacent dès l'image décodée, et l'image elle-même à la fermeture —
+ * jamais laissés au ramasse-miettes. Une lecture qui aboutit APRÈS la fermeture est effacée aussitôt reçue.
+ */
 private class PlainHolder {
-    var plain: ByteArray? = null
+    private var plain: ByteArray? = null
+    private var image: Bitmap? = null
+    private var closed = false
 
-    fun wipe() {
+    @Synchronized
+    fun keep(bytes: ByteArray): Boolean {
+        if (closed) bytes.fill(0) else plain = bytes
+        return !closed
+    }
+
+    @Synchronized
+    fun keep(bitmap: Bitmap): Boolean {
+        if (closed) bitmap.eraseIfMutable() else image = bitmap
+        return !closed
+    }
+
+    @Synchronized
+    fun wipePlain() {
         plain?.fill(0)
         plain = null
     }
+
+    @Synchronized
+    fun wipe() {
+        closed = true
+        wipePlain()
+        image?.eraseIfMutable()
+        image = null
+    }
 }
 
-private fun decode(bytes: ByteArray): ImageBitmap? {
+private fun decode(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_VIEWER_EDGE) sample *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inMutable = true
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 private fun percent(fraction: Double): String = NumberFormat.getPercentInstance().format(fraction.coerceIn(0.0, 1.0))

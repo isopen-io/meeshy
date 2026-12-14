@@ -36,6 +36,7 @@ import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelAttemptPolicy
+import me.meeshy.core.kernel.screen.KernelConfirmLaw
 import me.meeshy.core.kernel.screen.KernelCreatedNotice
 import me.meeshy.core.kernel.screen.KernelDuration
 import me.meeshy.core.kernel.screen.KernelRemaining
@@ -278,6 +279,8 @@ internal fun KernelDestroyConfirm(
     var word by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    val mayDestroy = KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)
     GateColumn {
         GateTitle(stringResource(R.string.kernel_destroy_title))
         GateBody(stringResource(R.string.kernel_destroy_body))
@@ -296,14 +299,22 @@ internal fun KernelDestroyConfirm(
         MeeshyButton(
             title = stringResource(R.string.kernel_destroy_confirm),
             onClick = {
-                scope.launch {
-                    if (onDestroy(password)) onClose() else failed = true
+                if (KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)) {
+                    submitting = true
+                    scope.launch {
+                        try {
+                            if (onDestroy(password)) onClose() else failed = true
+                        } finally {
+                            submitting = false
+                        }
+                    }
                 }
             },
             kind = MeeshyButtonKind.Danger,
             width = MeeshyButtonWidth.Fill,
-            isPending = isWorking,
-            disabledReason = if (word == expected && password.isNotEmpty()) null else stringResource(R.string.kernel_destroy_incomplete),
+            isPending = isWorking || submitting,
+            enabled = mayDestroy,
+            disabledReason = if (mayDestroy) null else stringResource(R.string.kernel_destroy_incomplete),
         )
         MeeshyButton(title = stringResource(R.string.kernel_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
     }

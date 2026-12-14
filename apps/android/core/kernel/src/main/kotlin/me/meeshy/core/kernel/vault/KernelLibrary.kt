@@ -169,7 +169,10 @@ public class KernelLibrary internal constructor(
                 throw error
             }
             val data = withContext(crypto) { KernelCrypto.openParts(parts, dek) }
-            stillInside(startedAt)
+            if (vault.epoch != startedAt) {
+                data.fill(0)
+                throw KernelLeftDuringOperation()
+            }
             progress(1.0)
             data
         }

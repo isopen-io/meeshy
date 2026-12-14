@@ -17,7 +17,7 @@ import me.meeshy.app.navigation.sheetComposable
  */
 class KernelDestinations @Inject constructor() : NavGraphContributor {
     override fun contribute(builder: NavGraphBuilder, navController: NavHostController) {
-        builder.sheetComposable(ROUTE, navController) { _, dismiss -> KernelScreen(onClose = dismiss) }
+        builder.sheetComposable(ROUTE, navController, secure = true) { _, dismiss -> KernelScreen(onClose = dismiss) }
     }
 
     companion object {

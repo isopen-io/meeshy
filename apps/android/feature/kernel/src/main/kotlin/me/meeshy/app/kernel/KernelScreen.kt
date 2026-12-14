@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,12 +56,14 @@ private val NO_FAILURE = KernelLockInfo(
 
 /**
  * My Kernel (#23850), miroir de `KernelRootView` d'iOS : rend la phase courante du coffre. Le quitter, c'est SORTIR —
- * les clés s'effacent sur-le-champ et la session est révoquée ([KernelViewModel.leave]). La fenêtre est protégée des
- * captures tant qu'il est à l'écran ([KernelSecureWindow]).
+ * les clés s'effacent sur-le-champ et la session est révoquée ([KernelViewModel.leave]), par la croix comme par toute
+ * sortie de l'écran (un appel ou un lien qui passe devant, une recréation) : le ViewModel, lui, survit à ces sorties.
+ * La fenêtre est protégée des captures tant qu'il est à l'écran ([KernelSecureWindow]).
  */
 @Composable
 fun KernelScreen(onClose: () -> Unit, viewModel: KernelViewModel = hiltViewModel()) {
     KernelSecureWindow()
+    DisposableEffect(viewModel) { onDispose { viewModel.leave() } }
     val host by viewModel.host.collectAsStateWithLifecycle()
     val leave = {
         viewModel.leave()
@@ -89,6 +92,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     var destroying by remember { mutableStateOf(false) }
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
     DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
+    LaunchedEffect(thumbnails, state.openedCategories) { thumbnails.retain(state.openedCategories) }
 
     if (destroying) {
         KernelDestroyConfirm(

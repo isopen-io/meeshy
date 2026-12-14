@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelCodeRejection
+import me.meeshy.core.kernel.screen.KernelConfirmLaw
 import me.meeshy.core.kernel.screen.KernelNewCodeFlow
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.feature.kernel.R
@@ -143,7 +144,7 @@ private fun SetupWelcome(onStart: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SetupConsent(failed: Boolean, onConfirm: () -> Unit, onRestart: () -> Unit) {
+internal fun SetupConsent(failed: Boolean, onConfirm: () -> Unit, onRestart: () -> Unit) {
     var understood by remember { mutableStateOf(false) }
     SetupColumn {
         SetupTitle(stringResource(R.string.kernel_setup_consent_title))
@@ -170,8 +171,9 @@ private fun SetupConsent(failed: Boolean, onConfirm: () -> Unit, onRestart: () -
         }
         MeeshyButton(
             title = stringResource(if (failed) R.string.kernel_setup_retry else R.string.kernel_setup_continue),
-            onClick = onConfirm,
+            onClick = { if (KernelConfirmLaw.mayCreate(understood, submitting = false)) onConfirm() },
             width = MeeshyButtonWidth.Fill,
+            enabled = KernelConfirmLaw.mayCreate(understood, submitting = false),
             disabledReason = if (understood) null else stringResource(R.string.kernel_setup_consent_required),
         )
         MeeshyButton(title = stringResource(R.string.kernel_setup_restart), onClick = onRestart, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)

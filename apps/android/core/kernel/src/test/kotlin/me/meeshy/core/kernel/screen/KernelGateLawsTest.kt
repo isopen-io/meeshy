@@ -86,4 +86,25 @@ class KernelGateLawsTest {
         assertThat(KernelEntryAvailability.isShown(KernelServed.UNKNOWN, hasClient = true)).isFalse()
         assertThat(KernelEntryAvailability.isShown(KernelServed.NOT_SERVED, hasClient = true)).isFalse()
     }
+
+    @Test
+    fun `la destruction exige le mot tapé ET le mot de passe, et ne part qu'une fois`() {
+        assertThat(KernelConfirmLaw.mayDestroy(word = "DESTROY", expected = "DESTROY", password = "secret", submitting = false)).isTrue()
+        assertThat(KernelConfirmLaw.mayDestroy(word = "", expected = "DESTROY", password = "secret", submitting = false)).isFalse()
+        assertThat(KernelConfirmLaw.mayDestroy(word = "DESTRO", expected = "DESTROY", password = "secret", submitting = false)).isFalse()
+        assertThat(KernelConfirmLaw.mayDestroy(word = "DESTROY", expected = "DESTROY", password = "", submitting = false)).isFalse()
+        assertThat(KernelConfirmLaw.mayDestroy(word = "DESTROY", expected = "DESTROY", password = "secret", submitting = true)).isFalse()
+    }
+
+    @Test
+    fun `un mot attendu vide ne vaut jamais confirmation`() {
+        assertThat(KernelConfirmLaw.mayDestroy(word = "", expected = "", password = "secret", submitting = false)).isFalse()
+    }
+
+    @Test
+    fun `la création exige l'aveu que personne ne pourra rendre le code, et ne part qu'une fois`() {
+        assertThat(KernelConfirmLaw.mayCreate(understood = true, submitting = false)).isTrue()
+        assertThat(KernelConfirmLaw.mayCreate(understood = false, submitting = false)).isFalse()
+        assertThat(KernelConfirmLaw.mayCreate(understood = true, submitting = true)).isFalse()
+    }
 }
