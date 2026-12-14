@@ -511,6 +511,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             ) {
                 Task { await viewModel.joinCommunity() }
             }
+            .disabled(viewModel.isJoining)
+            .accessibilityIdentifier("community.join.action")
         }
     }
 
@@ -542,6 +544,9 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         }
         if viewModel.joinRefusal == .linkPaused || viewModel.linkArrivalPaused {
             return (Self.linkPausedText, true)
+        }
+        if let failure = viewModel.joinFailure {
+            return (failure.text, true)
         }
         if viewModel.joinRequestPending {
             return (String(localized: "community.join.requested.waiting", defaultValue: "Un administrateur ou un modérateur doit l’accepter.", bundle: .module), false)
