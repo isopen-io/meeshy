@@ -18,6 +18,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { CallService } from '../services/CallService';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildIncomingCallPushes } from '../services/call-incoming-push';
+import { servedCallTitle } from '../services/calls/served-call-title';
 import { resolveDeviceCountries, resolveNotificationLangs, resolveVoipCapableUsers } from './call-recipients';
 import { logger } from '../utils/logger';
 
@@ -74,7 +75,7 @@ export function buildCallInitiatedEvent(callSession: RingingSession, conversatio
     // (CallService.ts); the fallback only matters for a test double
     // that omits it, never for a real Prisma-backed session.
     conversationType: callSession.conversation?.type ?? 'direct',
-    conversationTitle: callSession.conversation?.title ?? null,
+    conversationTitle: servedCallTitle(callSession.conversation?.title),
     participants: callSession.participants.map(p => ({
       id: p.id,
       callSessionId: p.callSessionId,

@@ -2,11 +2,9 @@ package me.meeshy.app.navigation
 
 import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
-import androidx.navigation.navArgument
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.calls.CallConfig
 import org.junit.Test
@@ -32,17 +30,7 @@ class CallRouteNavigationDecodingTest {
                 composable(Routes.CONVERSATIONS) {}
                 composable(
                     route = Routes.CALL,
-                    arguments = listOf(
-                        navArgument(CallRoute.CONVERSATION_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                        navArgument(CallRoute.PEER_NAME_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                        navArgument(CallRoute.VIDEO_ARG) { type = NavType.BoolType; defaultValue = false },
-                        navArgument(CallRoute.CALL_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                        navArgument(CallRoute.INCOMING_ARG) { type = NavType.BoolType; defaultValue = false },
-                        navArgument(CallRoute.ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
-                        navArgument(CallRoute.PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                        navArgument(CallRoute.GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
-                        navArgument(CallRoute.GROUP_TITLE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-                    ),
+                    arguments = CallRoute.navArguments,
                 ) {}
             }
         }

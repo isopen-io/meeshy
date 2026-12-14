@@ -73,6 +73,7 @@ import { callErrorMessageOf, parseCallHandlerError } from './utils/call-error-pa
 import { buildCallSilentPush, shouldMirrorAnsweredElsewhere } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
 import { isInvitedToCall } from '../services/calls/callInvitation';
+import { servedCallTitle } from '../services/calls/served-call-title';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
@@ -1843,11 +1844,10 @@ export class CallEventsHandler {
               displayName: full.initiator.displayName || undefined,
               avatar: full.initiator.avatar
             },
-            // Same conversation context as the main call:initiate emit below
-            // — a client that (re)connects mid-ring must see the same group
-            // vs. direct presentation as one that was online from the start.
+            // Same conversation context as the main call:initiate emit below — a client that
+            // (re)connects mid-ring must see the same group vs. direct presentation (#23843).
             conversationType: full.conversation?.type ?? 'direct',
-            conversationTitle: full.conversation?.title ?? null,
+            conversationTitle: servedCallTitle(full.conversation?.title),
             participants: full.participants.map(p => ({
               id: p.id,
               callSessionId: p.callSessionId,

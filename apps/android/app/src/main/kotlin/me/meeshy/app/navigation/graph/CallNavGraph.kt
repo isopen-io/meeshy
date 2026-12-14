@@ -4,9 +4,7 @@ import me.meeshy.app.navigation.popFrom
 import me.meeshy.app.navigation.pushFrom
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.composable
-import androidx.navigation.navArgument
 import me.meeshy.app.calls.CallJournal
 import me.meeshy.app.calls.CallScreen
 import me.meeshy.app.calls.CallViewModel
@@ -40,17 +38,7 @@ internal fun NavGraphBuilder.callNavGraph(
     }
     composable(
         route = Routes.CALL,
-        arguments = listOf(
-            navArgument(CallRoute.CONVERSATION_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.PEER_NAME_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.VIDEO_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.CALL_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.INCOMING_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.GROUP_TITLE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-        ),
+        arguments = CallRoute.navArguments,
     ) { entry ->
         val args = entry.arguments
         CallScreen(
