@@ -355,7 +355,9 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
 
     expect(fake.redis.hset).toHaveBeenCalledWith(SALON_WITHDRAWAL_BACKLOG_KEY, PARTICIPANT, expect.any(String));
     expect(fake.redis.expire).not.toHaveBeenCalled();
-    expect((await backlog.pending(10, LATER)).map(({ raw: _raw, ...rest }) => rest)).toEqual([missed(PARTICIPANT)]);
+    const pending = await backlog.pending(10, LATER);
+    expect(pending.map(({ raw: _raw, field: _field, ...rest }) => rest)).toEqual([missed(PARTICIPANT)]);
+    expect(pending.map(({ field }) => field)).toEqual([PARTICIPANT]);
   });
 
   it('une réinscription entre la lecture et le solde n’est pas effacée (I4)', async () => {
