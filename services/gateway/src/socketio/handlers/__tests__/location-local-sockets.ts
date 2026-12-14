@@ -40,3 +40,28 @@ export function withLocalSockets<T extends object>(
   }
   return augmented as T & LocalSocketsDouble;
 }
+
+/**
+ * UNE SOCKET VIVANTE, pour les harnais qui démarrent un partage (#23885).
+ *
+ * `handleLiveLocationStart` franchit six lectures asynchrones avant d'ouvrir sa
+ * session, et `handleSocketDisconnecting` est SYNCHRONE : une socket morte
+ * pendant ces lectures a déjà été ramassée quand le verbe revient, si bien que
+ * la session ouverte après elle n'appartient plus à personne. La garde exige
+ * donc que la socket se DÉCLARE connectée — `socket.connected === true` —, et
+ * elle est **fail-closed** : une socket qui ne le dit pas ne reçoit pas de
+ * session.
+ *
+ * C'est exactement le même arbitrage que celui écrit en tête de ce fichier pour
+ * `io.sockets.sockets`, et pour la même raison : un `socket.connected !== false`
+ * défensif ferait disparaître la garde sous un double incomplet **sans qu'un
+ * témoin rougisse**. Ce qui manque est dans le HARNAIS.
+ *
+ * `ALIVE_SOCKET_FIELDS` est donc le site UNIQUE où ce champ se pose, et
+ * `DEAD_SOCKET_FIELDS` son miroir — le seul moyen de PROUVER la garde, puisqu'un double muet serait
+ * refusé pour la mauvaise raison.
+ */
+export const ALIVE_SOCKET_FIELDS = { connected: true } as const;
+
+/** Le miroir : la socket a été ramassée, et elle le DIT. */
+export const DEAD_SOCKET_FIELDS = { connected: false } as const;

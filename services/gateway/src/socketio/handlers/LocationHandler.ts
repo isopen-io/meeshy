@@ -137,7 +137,13 @@ import type {
   LocationLiveStoppedEventData,
   LiveDeviceState,
 } from '@meeshy/shared/types/socketio-events';
-import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
+import { type SocketUser } from '../utils/socket-helpers';
+import {
+  callerSocketStillAlive,
+  liveLocationCallerOf,
+  resolveLiveLocationParticipantId,
+  type LiveLocationCaller,
+} from './liveLocationCaller';
 import {
   GLOBAL_ADULTS_ONLY_CODE,
   MINOR_GLOBAL_REFUSAL_MESSAGE,
@@ -383,6 +389,18 @@ export class LocationHandler {
       if (this.blockCut.endedSince(normalizedId, endingMark)) {
         const late = await admitLiveLocationIn(this.prisma, normalizedId);
         callback?.({ success: false, ...(late.refusal ?? { error: CONVERSATION_CLOSED_REFUSAL }) });
+        return;
+      }
+
+      // #23885 — voir {@link callerSocketStillAlive} : une session ouverte après
+      // la mort de la socket n'appartient plus à personne. La garde est posée
+      // AVANT l'ordre de préemption ci-dessous, et cet ordre fait partie d'elle.
+      if (!callerSocketStillAlive(socket)) {
+        logger.warn('live location start abandoned — socket died during admission', {
+          conversationId: normalizedId,
+          socketId: socket.id,
+        });
+        this._sendError(callback, 'Socket disconnected before the share could open');
         return;
       }
 
@@ -955,39 +973,15 @@ export class LocationHandler {
       .catch((error: unknown) => logger.warn('tool.location live engagement credit failed', { conversationId, error }));
   }
 
-  private _getUserContext(socket: Socket): { userId: string; isAnonymous: boolean; participantId?: string; displayName: string } | null {
-    const userIdOrToken = this.socketToUser.get(socket.id);
-    if (!userIdOrToken) return null;
-
-    const result = getConnectedUser(userIdOrToken, this.connectedUsers);
-    if (!result) return null;
-
-    return {
-      userId: result.realUserId,
-      isAnonymous: result.user.isAnonymous,
-      participantId: result.user.participantId,
-      displayName: result.user.displayName || 'Unknown',
-    };
+  private _getUserContext(socket: Socket): LiveLocationCaller | null {
+    return liveLocationCallerOf(socket, this.socketToUser, this.connectedUsers);
   }
 
-  private async _resolveParticipantId(
-    context: { userId: string; isAnonymous: boolean; participantId?: string },
+  private _resolveParticipantId(
+    context: Pick<LiveLocationCaller, 'userId' | 'isAnonymous' | 'participantId'>,
     conversationId: string
   ): Promise<string | undefined> {
-    if (context.isAnonymous) {
-      if (!context.participantId) return undefined;
-      const participant = await this.prisma.participant.findFirst({
-        where: { id: context.participantId, conversationId, isActive: true },
-        select: { id: true },
-      });
-      return participant?.id;
-    }
-
-    const participant = await this.prisma.participant.findFirst({
-      where: { userId: context.userId, conversationId, isActive: true },
-      select: { id: true },
-    });
-    return participant?.id;
+    return resolveLiveLocationParticipantId(this.prisma, context, conversationId);
   }
 
   private _sendError<T>(callback: ((response: SocketIOResponse<T>) => void) | undefined, message: string): void {

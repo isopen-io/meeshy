@@ -1,4 +1,5 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { ALIVE_SOCKET_FIELDS, DEAD_SOCKET_FIELDS } from './location-local-sockets';
 
 /**
  * LE MONDE DE GRAPPE DU HARNAIS DES PARTAGES DE POSITION (#23600).
@@ -52,6 +53,8 @@ export type ClusterLocationBroadcast = {
 };
 
 export type ClusterLocationSocket = {
+  /** #23885 — la socket DÉCLARE si elle est encore là ; `close` la retourne. */
+  connected: boolean;
   readonly id: string;
   readonly rooms: Set<string>;
   data: Record<string, unknown>;
@@ -252,6 +255,9 @@ export function makeLiveLocationCluster() {
     const direct: Array<{ event: string; data: unknown }> = [];
     const broadcasts: ClusterLocationBroadcast[] = [];
     const socket: ClusterLocationSocket = {
+      // #23885 — une socket de la grappe est VIVANTE tant que `close` ne l'a
+      // pas ramassée : le démarrage d'un partage l'exige, fail-closed.
+      ...ALIVE_SOCKET_FIELDS,
       id: input.socketId,
       rooms: new Set([
         input.socketId,
@@ -278,6 +284,10 @@ export function makeLiveLocationCluster() {
     const entry = sockets.get(socketId);
     sockets.delete(socketId);
     if (!entry) return;
+    // La socket ne se contente pas de disparaître de l'adaptateur : elle le DIT
+    // (#23885). Sans ce champ, un verbe encore en vol la croirait vivante — et
+    // c'est précisément la fenêtre que la garde de démarrage ferme.
+    Object.assign(entry.socket, DEAD_SOCKET_FIELDS);
     const host = nodes.get(entry.nodeId);
     if (host) (host.io as { sockets: { sockets: Map<string, unknown> } }).sockets.sockets.delete(socketId);
   };

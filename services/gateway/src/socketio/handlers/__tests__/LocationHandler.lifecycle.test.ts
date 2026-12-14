@@ -46,7 +46,7 @@ import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
-import { withLocalSockets } from './location-local-sockets';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -65,6 +65,7 @@ function makeSocket(id: string): Socket {
   const toRoom = { emit: jest.fn() };
   return {
     id,
+    ...ALIVE_SOCKET_FIELDS,
     // `rooms` MANQUAIT au double (#16745) : le rattrapage revérifie
     // l'appartenance APRÈS son `await`, et la room EST l'autorisation mise en
     // cache de ce chemin. Un double qui ne sait pas dans quelles rooms il est
