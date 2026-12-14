@@ -390,6 +390,11 @@ export class AttachmentReactionHandler {
         messageId: data.messageId,
         payload,
         dedupKey: `${data.attachmentId}:${actorParticipantId ?? 'unknown'}:${data.emoji}`,
+        // #23892 — l'émission de ce handler passe par `reactionAudienceTarget`,
+        // la loi d'adresse de la famille : room du fil PLUS room personnelle de
+        // chaque participant vivant. Un pair connecté hors salon est donc servi
+        // en direct, et une entrée de file serait un doublon.
+        liveAudience: 'participant-rooms',
       }
     );
   }

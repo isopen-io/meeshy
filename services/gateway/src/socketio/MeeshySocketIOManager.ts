@@ -47,7 +47,7 @@ import { CallService } from '../services/CallService';
 import { AttachmentService } from '../services/attachments';
 import { attachmentSocketSelect } from '../services/attachments/attachmentIncludes';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
-import { emitMessageNewBestEffort } from './messageNewEmission';
+import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
@@ -59,7 +59,7 @@ import { validateSocketEvent, isValidationFailure } from '../middleware/validati
 import { SocketTranslationRequestSchema } from '../validation/socket-event-schemas.js';
 import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './reactionOfflineQueue';
 import { wireCallEvents } from './callEventsWiring';
-import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
+import { enqueueForOfflineParticipants, type LiveAudienceAddress, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
@@ -630,6 +630,10 @@ export class MeeshySocketIOManager {
       prisma: this.prisma,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
+      // #23892 — pour DÉRIVER l'entrée du compte après une entrée ou une sortie
+      // de salon : un compte reste joignable par la room tant qu'UNE de ses
+      // sockets y est, donc le verdict se prend sur l'ensemble de ses sockets.
+      userSockets: this.userSockets,
       readStatusService,
       // Quitter une conversation retracte la frappe qu'on y avait diffusée.
       // `disconnecting` était le seul autre chemin, et changer de conversation
@@ -1091,6 +1095,12 @@ export class MeeshySocketIOManager {
     payload: QueuedPayloadFor<'link-message'>;
     /** #12822 — la conversation est chiffrée au repos : l'entrée part scellée. */
     atRest: boolean;
+    /**
+     * #23892 — l'adresse de l'émission vivante du même message. Le relais ne la
+     * DÉCIDE pas : seul `broadcastLinkMessage`, qui compose l'adresse, sait si
+     * la lecture d'audience était disponible.
+     */
+    liveAudience?: LiveAudienceAddress;
   }): Promise<void> {
     await this._enqueueForOfflineParticipants({ ...params, eventType: 'link-message' });
   }
@@ -3152,6 +3162,12 @@ export class MeeshySocketIOManager {
             // UN seul hook par lecteur : la décision a composé le scellement et
             // la signature, dans l'ordre qui les rend justes (#18619).
             offlineSigned,
+            // #23892 — l'adresse de l'émission ci-dessus, dérivée du MÊME plan.
+            // Le délégué enfile pour le compte de ce producteur : sans elle, il
+            // déclarerait le défaut pour un message dont le régime par lecteur a
+            // servi toutes les rooms personnelles, et paierait un doublon par
+            // pair.
+            liveAudience: messageNewLiveAudience(readerPlan),
           }
         );
       } catch (syncError) {

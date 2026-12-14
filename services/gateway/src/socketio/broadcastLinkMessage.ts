@@ -4,6 +4,7 @@ import { emitServerEvent, type ServerEmitIO } from './serverEmit';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import type { LiveAudienceAddress } from './offlineParticipantQueue';
 
 /**
  * The `MeeshySocketIOManager` surface this helper needs, kept structural so it
@@ -18,6 +19,7 @@ export interface LinkMessageManager {
     messageId: string;
     payload: QueuedPayloadFor<'link-message'>;
     atRest: boolean;
+    liveAudience?: LiveAudienceAddress;
   }): Promise<void>;
   emitUnreadCountsToRecipients(params: {
     conversationId: string;
@@ -171,6 +173,14 @@ export async function broadcastLinkMessage(params: {
       messageId,
       payload,
       atRest,
+      // #23892 — l'adresse se DÉRIVE de la même condition que l'émission
+      // ci-dessus. Avec `prisma`, l'audience vivante porte les rooms
+      // personnelles et un pair connecté hors salon est servi en direct ; sans
+      // lui (aucun appelant de production ne l'omet), l'émission replie sur la
+      // room du fil seule et c'est la file qui doit le servir. Recopier
+      // `'participant-rooms'` en dur ferait mentir la déclaration sur le repli
+      // exact que #23834 a pris soin de garder.
+      liveAudience: prisma ? 'participant-rooms' : 'conversation-room',
     })?.catch((error: unknown) => onError?.(error));
   } catch (error) {
     onError?.(error);
