@@ -120,8 +120,8 @@ struct RootRouteDestination: View {
                 }
             )
         case .communityInvite(let communityId):
-            // Poussée dans la pile : `dismiss()` interne à son propre
-            // NavigationStack est inerte, « Done » ne fermait rien.
+            // Poussée dans la pile : l'hôte ferme (« Terminé » rend la page
+            // d'avant), et l'écran emprunte la barre de cette pile (#18290 N5).
             CommunityInviteView(communityId: communityId, onDone: { router.pop() })
         case .notifications:
             NotificationListView(

@@ -19,28 +19,36 @@ public struct CommunityInviteScreen<ViewModel: CommunityInviteModeling>: View {
         self.onDone = onDone
     }
 
-    public var body: some View {
-        NavigationStack {
-            ZStack {
-                theme.backgroundPrimary.ignoresSafeArea()
+    private var chrome: CommunityInviteChrome { CommunityInviteChrome.resolve(hostCloses: onDone != nil) }
 
-                VStack(spacing: 0) {
-                    searchBar
-                    if let notice = viewModel.inviteNotice {
-                        CommunityInviteNoticeRow(text: notice.text)
-                    }
-                    resultsList
+    public var body: some View {
+        if chrome.wrapsInNavigationStack {
+            NavigationStack { content }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        ZStack {
+            theme.backgroundPrimary.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                searchBar
+                if let notice = viewModel.inviteNotice {
+                    CommunityInviteNoticeRow(text: notice.text)
                 }
+                resultsList
             }
-            .navigationTitle(String(localized: "community.invite.title", defaultValue: "Invite Members", bundle: .module))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "common.done", defaultValue: "Terminé", bundle: .module)) {
-                        if let onDone { onDone() } else { dismiss() }
-                    }
-                        .foregroundStyle(theme.textSecondary)
+        }
+        .navigationTitle(String(localized: "community.invite.title", defaultValue: "Invite Members", bundle: .module))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(String(localized: "common.done", defaultValue: "Terminé", bundle: .module)) {
+                    if let onDone { onDone() } else { dismiss() }
                 }
+                    .foregroundStyle(theme.textSecondary)
             }
         }
     }
@@ -193,4 +201,19 @@ struct CommunityInviteNoticeRow: View {
         .accessibilityIdentifier("community.invite.notice")
         .task(id: text) { AdaptiveAccessibility.announce(text) }
     }
+}
+
+/// Qui porte la barre de l'écran d'invitation (#18290 N5). En feuille, l'écran tient sa
+/// propre pile ; poussé dans la pile du Router ou posé à la racine du panneau iPad, il
+/// emprunte celle de l'hôte, qui le ferme : SwiftUI ne prend pas en charge une pile
+/// imbriquée dans une destination de pile.
+nonisolated enum CommunityInviteChrome: Equatable, Sendable {
+    case ownStack
+    case hostStack
+
+    nonisolated static func resolve(hostCloses: Bool) -> CommunityInviteChrome {
+        hostCloses ? .hostStack : .ownStack
+    }
+
+    var wrapsInNavigationStack: Bool { self == .ownStack }
 }
