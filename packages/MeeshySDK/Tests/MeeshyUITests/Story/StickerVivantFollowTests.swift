@@ -26,13 +26,14 @@ struct StickerVivantFollowTests {
         #expect(symbols.count == LiveDeviceNetwork.allCases.count)
     }
 
-    @Test("ce que le partage écrit remplace la saisie, et le reste demeure")
+    @Test("la distance suit l'expéditeur jusqu'à la destination qu'il a écrite, qui demeure, comme le reste")
     func followedReplaceTyped() {
         let typed = StickerVivantValues(slots: ["distance": "12 km", "lieu": "Lyon", "texte": "On arrive"])
-        let state = StickerSenderState(latitude: 45.7578, longitude: 4.832, place: "Bellecour, Lyon")
-        let shown = typed.replacing(state.texts(StickerVivant.route.data, target: nil))
-        #expect(shown(.lieu) == "Bellecour, Lyon")
-        #expect(shown(.distance) == "12 km")
+        let state = StickerSenderState(latitude: 45.7578, longitude: 4.832)
+        let lyon = StickerLiveTarget(latitude: 45.764, longitude: 4.8357)
+        let shown = typed.replacing(state.texts(StickerVivant.route.data, target: lyon))
+        #expect(shown(.lieu) == "Lyon")
+        #expect(shown(.distance) != "12 km")
         #expect(shown(.texte) == "On arrive")
     }
 }

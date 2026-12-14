@@ -42,18 +42,19 @@ export const STICKER_LIVE_SLOT = 'vivant';
 export const STICKER_LIVE_CLOCK_DATA: readonly StickerInstantField[] = ['heure', 'date', 'saison', 'moment'];
 
 /**
- * Les données SUIVIES (#23813, #23815) : le lieu, la distance et la batterie de
+ * Les données SUIVIES (#23813, #23815) : la distance et la batterie de
  * l'expéditeur, que le lecteur lit dans le partage de position en direct de la
- * conversation, tant qu'il dure. Sans partage, la valeur saisie reste.
+ * conversation, tant qu'il dure. Sans partage, la valeur saisie reste. Seule la
+ * donnée MARQUÉE suit ; le lieu ne suit jamais : c'est ce que l'expéditeur a
+ * ÉCRIT (la destination d'une route), pas l'endroit où il se trouve.
  */
-export const STICKER_LIVE_FOLLOWED_DATA: readonly StickerInstantField[] = ['lieu', 'distance', 'batterie'];
+export const STICKER_LIVE_FOLLOWED_DATA: readonly StickerInstantField[] = ['distance', 'batterie'];
 
 /**
  * Les données qui PORTENT le marqueur, dans l'ordre où elles le portent :
  * l'horloge d'abord, pour qu'un lecteur d'avant #23813 fasse vivre ce qu'il
- * sait, puis la distance et la batterie. Le lieu ne porte jamais le marqueur :
- * il suit l'expéditeur dans un Instant qui vit déjà (une épingle vit par sa
- * date), et une météo ne part pas en direct pour son seul lieu (#23814).
+ * sait, puis la distance et la batterie. Une météo ne part pas en direct pour
+ * son seul lieu (#23814).
  */
 export const STICKER_LIVE_DATA: readonly StickerInstantField[] = [...STICKER_LIVE_CLOCK_DATA, 'distance', 'batterie'];
 

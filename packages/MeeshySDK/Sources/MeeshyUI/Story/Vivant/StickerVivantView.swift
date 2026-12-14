@@ -64,10 +64,11 @@ public struct StickerVivantView: View {
     }
 
     /// Le dessin EN DIRECT à l'instant `date` : chaque donnée de l'horloge qu'il porte cède la place à celle de
-    /// l'expéditeur, lue à son fuseau, et chaque donnée suivie à celle que son partage en direct montre.
+    /// l'expéditeur, lue à son fuseau, et la donnée suivie qu'il MARQUE à celle que son partage en direct montre.
+    /// Un Instant parti en direct pour son heure ne suit rien d'autre : ce que l'expéditeur a écrit reste.
     private func drawn(at date: Date, live: StickerLive) -> some View {
         let clock = StickerVivantTick.texts(vivant.data, at: date, timeZoneID: live.timeZoneID)
-        let followed = sender?.texts(vivant.data, target: target) ?? [:]
+        let followed = sender?.texts([live.datum], target: target) ?? [:]
         return drawn(StickerVivantClock.reading(at: date, timeZoneID: live.timeZoneID),
                      shown: values.replacing(clock.merging(followed) { time, _ in time }), live: true)
     }

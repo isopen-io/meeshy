@@ -19,7 +19,7 @@ extension ConversationView {
 
     /// La porte de la barre du haut ET l'onglet Stickers du tiroir : le choix part aussitôt en message (retour porteur 27), une référence sans image (#23147).
     func sendStickerChoice(_ choice: StickerSheetChoice) {
-        guard case .reference(let pick) = choice else { return ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) } }
+        guard case .reference(let pick) = choice else { return ConversationStickerPayload.deliver(choice, isEndToEnd: viewModel.endToEndSealer.requiresSeal) { sendPendingSticker($0) } }
         ConversationStickerCatalogue.armReply(ofReference: pick.reference, in: &composerState, viewModel: viewModel, authority: menuAuthority)
         StickerSendRoute.dispatch(pick.reference, route: outgoingReplyRoute, composer: $composerState, viewModel: viewModel) { FeedbackToastManager.shared.showError($0) }
     }

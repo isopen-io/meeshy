@@ -131,14 +131,15 @@ public struct StickerLive: Equatable, Sendable {
     public static let slot = "vivant"
     /// Les données de l'HORLOGE : le lecteur les lit au fuseau de l'expéditeur, sans serveur.
     public static let clock: [StickerInstantData] = [.heure, .date, .saison, .moment]
-    /// Les données SUIVIES (#23813, #23815) : le lieu, la distance et la batterie de l'expéditeur, que le lecteur
-    /// lit dans le partage de position en direct de la conversation, tant qu'il dure. Sans partage, la valeur
-    /// saisie reste.
-    public static let followed: [StickerInstantData] = [.lieu, .distance, .batterie]
+    /// Les données SUIVIES (#23813, #23815) : la distance et la batterie de l'expéditeur, que le lecteur lit dans
+    /// le partage de position en direct de la conversation, tant qu'il dure. Sans partage, la valeur saisie reste.
+    /// Seule la donnée MARQUÉE suit : un Instant envoyé avant ce suivi, ou parti en direct pour son heure, garde
+    /// tout ce que l'expéditeur a écrit. Le lieu ne suit pas : c'est ce que l'expéditeur a ÉCRIT (la destination
+    /// d'une route, le nom d'une épingle), jamais l'endroit où il se trouve.
+    public static let followed: [StickerInstantData] = [.distance, .batterie]
     /// Les données qui PORTENT le marqueur, dans l'ordre où elles le portent : l'horloge d'abord, pour qu'un
-    /// lecteur d'avant #23813 fasse vivre ce qu'il sait, puis la distance et la batterie. Le lieu ne porte jamais
-    /// le marqueur : il suit l'expéditeur dans un Instant qui vit déjà (une épingle vit par sa date), et une météo
-    /// ne part pas en direct pour son seul lieu (#23814).
+    /// lecteur d'avant #23813 fasse vivre ce qu'il sait, puis la distance et la batterie. Une météo ne part pas
+    /// en direct pour son seul lieu (#23814).
     public static let data: [StickerInstantData] = [.heure, .date, .saison, .moment, .distance, .batterie]
     /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'un Instant en direct.
     public static let timeZoneSlot = "fuseau"

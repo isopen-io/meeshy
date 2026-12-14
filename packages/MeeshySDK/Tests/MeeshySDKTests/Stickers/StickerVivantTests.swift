@@ -110,7 +110,7 @@ struct StickerVivantTests {
         #expect(StickerLive.refreshed(in: [.meteo, .temperature, .lieu]).isEmpty)
     }
 
-    @Test("la pile et la route vivent par ce que l'expéditeur partage en direct ; le lieu suit sans porter le marqueur")
+    @Test("la pile et la route vivent par ce que l'expéditeur partage en direct ; le lieu écrit ne suit jamais")
     func followedDataLive() {
         #expect(StickerLive.data == StickerLive.clock + [.distance, .batterie])
         #expect(StickerVivant.pile.livable == .batterie)
@@ -120,8 +120,9 @@ struct StickerVivantTests {
                                           timeZoneID: "Europe/Paris")
                 == ["distance": "12 km", "lieu": "Lyon", StickerLive.slot: "distance"])
         #expect(StickerLive.of(["vivant": "batterie"]) == StickerLive(datum: .batterie))
-        #expect(StickerLive.following(in: [.distance, .lieu, .texte]) == [.distance, .lieu])
-        #expect(StickerLive.following(in: [.lieu, .date, .texte]) == [.lieu])
+        #expect(StickerLive.followed == [.distance, .batterie])
+        #expect(StickerLive.following(in: [.distance, .lieu, .texte]) == [.distance])
+        #expect(StickerLive.following(in: [.lieu, .date, .texte]).isEmpty)
         #expect(StickerLive.refreshed(in: [.lieu, .date, .batterie]) == [.date])
     }
 

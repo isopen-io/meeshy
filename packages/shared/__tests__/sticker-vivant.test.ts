@@ -137,9 +137,10 @@ describe('le direct est un choix de l’expéditeur, pour tout Instant', () => {
     expect(stickerLiveOf({ batterie: '45 %', vivant: 'batterie' })).toEqual({ datum: 'batterie' });
   });
 
-  it('le lecteur lit dans le partage en direct toutes les données suivies que l’Instant porte, et elles seules', () => {
-    expect(stickerLiveFollowing(['distance', 'lieu', 'texte'])).toEqual(['distance', 'lieu']);
-    expect(stickerLiveFollowing(['lieu', 'date', 'texte'])).toEqual(['lieu']);
+  it('le lecteur suit la distance et la batterie, jamais le lieu que l’expéditeur a écrit', () => {
+    expect(STICKER_LIVE_FOLLOWED_DATA).toEqual(['distance', 'batterie']);
+    expect(stickerLiveFollowing(['distance', 'lieu', 'texte'])).toEqual(['distance']);
+    expect(stickerLiveFollowing(['lieu', 'date', 'texte'])).toEqual([]);
     expect(stickerLiveFollowing(['heure', 'texte'])).toEqual([]);
     expect(stickerLiveRefreshed(['lieu', 'date', 'batterie'])).toEqual(['date']);
   });
@@ -147,6 +148,7 @@ describe('le direct est un choix de l’expéditeur, pour tout Instant', () => {
   it('la destination d’une route en direct voyage à quatre décimales, et se relit', () => {
     expect(stickerLiveTargetSlots({ latitude: 45.764043, longitude: 4.835659 })).toEqual({ [STICKER_LIVE_TARGET_SLOT]: '45.7640,4.8357' });
     expect(stickerLiveTargetOf({ cible: ' 45.7640 , 4.8357 ' })).toEqual({ latitude: 45.764, longitude: 4.8357 });
+    expect(stickerLiveTargetOf({ cible: '45,,4' })).toBeNull();
     expect(stickerLiveTargetSlots({ latitude: 91, longitude: 0 })).toEqual({});
     expect(stickerLiveTargetOf({ cible: '91,0' })).toBeNull();
     expect(stickerLiveTargetOf({ cible: '45.7' })).toBeNull();

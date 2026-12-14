@@ -7,16 +7,16 @@ struct StickerSenderStateTests {
     private static let paris = Locale(identifier: "fr_FR")
     private static let lyon = StickerLiveTarget(latitude: 45.764, longitude: 4.8357)!
 
-    private func sender(place: String? = "Bellecour, Lyon", battery: Int? = 45, charging: Bool? = false,
+    private func sender(battery: Int? = 45, charging: Bool? = false,
                         network: LiveDeviceNetwork? = .wifi) -> StickerSenderState {
-        StickerSenderState(latitude: 45.7578, longitude: 4.832, place: place,
+        StickerSenderState(latitude: 45.7578, longitude: 4.832,
                            device: LiveDeviceState(battery: battery, charging: charging, network: network))
     }
 
-    @Test("le lieu, la distance jusqu'à la destination et la batterie s'écrivent depuis le partage")
+    @Test("la distance jusqu'à la destination et la batterie s'écrivent depuis le partage ; le lieu écrit reste")
     func followedTexts() {
         let texts = sender().texts([.distance, .lieu, .texte], target: Self.lyon, locale: Self.paris)
-        #expect(texts[.lieu] == "Bellecour, Lyon")
+        #expect(texts[.lieu] == nil)
         #expect(texts[.distance]?.hasSuffix("m") == true)
         #expect(texts[.texte] == nil)
         #expect(sender(charging: true).texts([.batterie, .appareil], target: nil)[.batterie] == "45 % ⚡")
@@ -25,7 +25,7 @@ struct StickerSenderStateTests {
 
     @Test("ce que l'état ne sait pas écrire laisse la saisie en place")
     func unknownKeepsTyped() {
-        let texts = sender(place: nil, battery: nil).texts([.distance, .lieu, .batterie], target: nil)
+        let texts = sender(battery: nil).texts([.distance, .lieu, .batterie], target: nil)
         #expect(texts.isEmpty)
         #expect(sender().texts([.heure, .meteo, .date], target: Self.lyon).isEmpty)
     }
@@ -60,6 +60,7 @@ struct StickerSenderStateTests {
         #expect(StickerLiveTarget(latitude: .nan, longitude: 0) == nil)
         #expect(StickerLiveTarget.of(["cible": "45.7"]) == nil)
         #expect(StickerLiveTarget.of(["cible": "a,b"]) == nil)
+        #expect(StickerLiveTarget.of(["cible": "45,,4"]) == nil)
         #expect(StickerLiveTarget.of([:]) == nil)
     }
 }
