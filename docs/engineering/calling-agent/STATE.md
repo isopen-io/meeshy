@@ -4685,3 +4685,32 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 142 — 2026-12-14 (#23907 : sur Android, la route d'appel déclare ses arguments une seule fois)
+
+- **Base** : `origin/dev` @ `2fde519f3`, aucune avance de `dev` avant la fusion. **Branche** : `claude/determined-volta-9o0crs`. `lot-libre.mjs 23907` rendait LIBRE.
+- Vérifié en ouverture : #23967 (cycle 141) est fusionnée (15:28 UTC) et #23906 est fermée.
+- **PR** : #23973.
+- **Livré** :
+  - `CallRoute.navArguments` déclare une fois les neuf `navArgument` de `PATTERN`.
+  - `CallNavGraph` et `CallRouteNavigationDecodingTest` lisent cette liste ; la copie du témoin est retirée.
+  - La chaîne de route, les types, les nullabilités et les défauts sont inchangés, donc le lot est rétrocompatible.
+- **Tests** : nouveau témoin `CallRouteNavArgumentsTest` (Robolectric).
+  - Il vérifie les noms et leur ordre face aux paramètres de `PATTERN`, puis le type, la nullabilité et le défaut de chaque argument.
+  - Rouge : `6d8e99eaa`. Le témoin ne compile pas sans la propriété ; ce rouge n'a pas été joué en CI, faute de dispatch sur ce SHA.
+  - Vert : `2cfddf4e0`.
+- **CI** : la CI des PR est gelée, donc `android.yml` a été lancé à la main sur `2cfddf4e0` (run 49349730768) : success. `:app:testDebugUnitTest` a été exécutée, et la release R8 est verte.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : la preuve CI attendait encore le run, qui est venu vert depuis.
+  - R2 : aucun test ne prouve que `CallNavGraph` lit bien `navArguments` ; c'est établi par lecture du code.
+  - R3 : le témoin tourne sous Robolectric alors qu'il pourrait s'en passer.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23973 et la fermeture de #23907 (`Closes` ne joue pas sur `dev` : fermer à la main avec la preuve).
+1. #23943 (un jar Robolectric tronqué ne se fige pas dans le cache).
+2. #23843, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
