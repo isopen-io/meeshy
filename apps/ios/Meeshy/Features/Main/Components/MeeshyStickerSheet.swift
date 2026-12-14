@@ -254,6 +254,12 @@ struct MeeshyStickerSheet: View {
         case catalogueInstantCell(StickerCatalogueInstantCell, title: String)
     }
 
+    /// Le sticker part tout de suite ; s'il vient d'un pack qu'on n'a pas, ce pack s'installe derrière (#23737).
+    private func adopting(_ entry: StickerCatalogueEntry, send: () -> Void) {
+        send()
+        Task { await catalogue.adopt(entry) }
+    }
+
     /// La vue reçoit ces pièces par l'environnement, qui ne porte aucun type générique : elles s'effacent ICI,
     /// en un seul site.
     private func erased(_ page: HostPage) -> AnyView {
@@ -266,9 +272,13 @@ struct MeeshyStickerSheet: View {
         case .shop:
             StickerPackShopScreen(store: packs, leadsToVitrine: destination.leadsToVitrine, installedShelf: installedShelf)
         case .catalogueCell(let entry, let title, let side):
-            StickerCatalogueCell(entry: entry, title: title, side: side) { destination.onChoice(.catalogue($0)) }
+            StickerCatalogueCell(entry: entry, title: title, side: side) { pick in
+                adopting(entry) { destination.onChoice(.catalogue(pick)) }
+            }
         case .catalogueInstantCell(let cell, let title):
-            StickerCatalogueInstantShelfCell(cell: cell, title: title) { destination.onChoice(.catalogue($0)) }
+            StickerCatalogueInstantShelfCell(cell: cell, title: title) { pick in
+                adopting(cell.entry) { destination.onChoice(.catalogue(pick)) }
+            }
         }
     }
 }

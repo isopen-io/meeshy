@@ -1,0 +1,267 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// Une grille de tuiles déchiffrées (#23820) : toucher ouvre ou coche, l'appui long ouvre la sélection (#23821).
+/// `onReachEnd` sert la page suivante quand la dernière tuile paraît.
+struct KernelEntryGrid: View {
+    let entries: [KernelEntry]
+    let selection: KernelSelection
+    let onTouch: (KernelEntry) -> Void
+    let onHold: (KernelEntry) -> Void
+    var onReachEnd: () -> Void = {}
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 2)], spacing: 2) {
+            ForEach(entries) { entry in
+                KernelSealedTile(entry: entry, checked: selection.isActive ? selection.contains(entry.id) : nil)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTouch(entry) }
+                    .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
+                    .onAppear { if entry.id == entries.last?.id { onReachEnd() } }
+            }
+        }
+    }
+}
+
+/// Documents et musique : une ligne par élément, les mêmes gestes que la grille.
+struct KernelEntryList: View {
+    @ObservedObject var model: KernelVaultModel
+    let entries: [KernelEntry]
+    let selection: KernelSelection
+    let onTouch: (KernelEntry) -> Void
+    let onHold: (KernelEntry) -> Void
+
+    var body: some View {
+        List(entries) { entry in
+            HStack(spacing: MeeshySpacing.sm) {
+                if selection.isActive { KernelCheckmark(isOn: selection.contains(entry.id)) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.manifest.name).lineLimit(1)
+                    Text(MediaFormat.bytes(Int64(entry.manifest.plainSize))).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { onTouch(entry) }
+            .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
+            .swipeActions {
+                Button(role: .destructive) { Task { await model.delete(entry) } } label: {
+                    Label(KernelHomeCopy.delete, systemImage: "trash")
+                }
+            }
+        }
+        .listStyle(.plain)
+    }
+}
+
+/// K59 — tuile d'un élément scellé : sa vignette, déchiffrée en mémoire et jamais écrite sur le disque ; une vidéo
+/// porte sa durée. `checked` n'est servi qu'en sélection.
+struct KernelSealedTile: View {
+    let entry: KernelEntry
+    var checked: Bool?
+    @State private var decoded: UIImage?
+
+    var body: some View {
+        Color(.secondarySystemBackground)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { thumbnail }
+            .clipped()
+            .overlay(alignment: .bottomLeading) { durationBadge }
+            .overlay(alignment: .topTrailing) {
+                if let checked { KernelCheckmark(isOn: checked).padding(MeeshySpacing.xs) }
+            }
+            .opacity(checked == false ? 0.75 : 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(entry.manifest.name)
+            .accessibilityAddTraits(checked == true ? .isSelected : [])
+            .task(id: entry.id) { await decodeIfEvicted() }
+    }
+
+    @ViewBuilder private var thumbnail: some View {
+        if let image = decoded ?? KernelThumbnailCache.shared.image(for: entry.id) {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else {
+            Image(systemName: KernelCategoryLabel.icon(entry.row.category)).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var durationBadge: some View {
+        if let ms = entry.manifest.durationMs {
+            Label(MediaFormat.duration(Double(ms) / 1000), systemImage: "play.fill")
+                .labelStyle(KernelDurationLabelStyle())
+                .padding(MeeshySpacing.xs)
+        }
+    }
+
+    /// Le cache des vignettes est borné : une vignette évincée se redécode depuis le manifeste, hors du fil principal.
+    private func decodeIfEvicted() async {
+        guard KernelThumbnailCache.shared.image(for: entry.id) == nil, let data = entry.manifest.thumbnail else { return }
+        guard let image = await Self.decode(data) else { return }
+        KernelThumbnailCache.shared.store(image, for: entry.id)
+        decoded = image
+    }
+
+    @concurrent nonisolated private static func decode(_ data: Data) async -> UIImage? {
+        UIImage(data: data)?.preparingForDisplay()
+    }
+}
+
+/// La durée d'une vidéo, posée sur la vignette : un glyphe ▶ et le temps, en blanc sur une capsule sombre.
+struct KernelDurationLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 2) {
+            configuration.icon.font(.caption2.weight(.bold)).imageScale(.small)
+            configuration.title.font(.caption2.monospacedDigit().weight(.semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, MeeshySpacing.xs)
+        .padding(.vertical, MeeshySpacing.xxs)
+        .background(Capsule().fill(.black.opacity(0.55)))
+    }
+}
+
+/// La coche de sélection, ronde, cochée ou non.
+struct KernelCheckmark: View {
+    let isOn: Bool
+
+    var body: some View {
+        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+            .font(.title3)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, isOn ? MeeshyColors.brandPrimary : .black.opacity(0.25))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Avant la première page : des tuiles vides, jamais un indicateur qui tourne.
+struct KernelTilePlaceholders: View {
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 2)], spacing: 2) {
+            ForEach(0..<12, id: \.self) { _ in
+                Color(.secondarySystemBackground).aspectRatio(1, contentMode: .fit)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(KernelHomeCopy.loading)
+    }
+}
+
+/// Un filtre sans contenu : une ligne, rien de plus.
+struct KernelEmptyFolder: View {
+    var body: some View {
+        MeeshyStateBlock(kind: .empty, title: KernelHomeCopy.empty, art: .none, size: .compact, announces: false)
+            .frame(maxHeight: .infinity)
+    }
+}
+
+/// La barre de la sélection (#23821) : Annuler · le compte · Envoyer (choisir) ou Supprimer (gérer).
+struct KernelSelectionBar: View {
+    let count: Int
+    let sends: Bool
+    let onCancel: () -> Void
+    let onSend: () -> Void
+    let onDelete: () -> Void
+    @State private var confirmsDelete = false
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            MeeshyButton(KernelHomeCopy.cancel, kind: .text, action: onCancel)
+            Spacer(minLength: 0)
+            Text(KernelHomeCopy.selected(count)).font(.subheadline.weight(.semibold)).monospacedDigit()
+            Spacer(minLength: 0)
+            if sends {
+                MeeshyButton(KernelHomeCopy.send, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
+                             action: onSend)
+                    .disabled(count == 0)
+            } else {
+                MeeshyButton(KernelHomeCopy.delete, kind: .danger, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
+                             action: { confirmsDelete = true })
+                    .disabled(count == 0)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.bottom, MeeshySpacing.sm)
+        .alert(KernelHomeCopy.deleteQuestion(count), isPresented: $confirmsDelete) {
+            Button(KernelHomeCopy.delete, role: .destructive, action: onDelete)
+            Button(KernelHomeCopy.cancel, role: .cancel) {}
+        }
+    }
+}
+
+/// K2 — les puces du Kernel ouvert : les filtres défilent, « Réglages » reste ÉPINGLÉE au bout, hors du
+/// défilement, quelle que soit la largeur ou la taille du texte.
+struct KernelHomeChipsBar: View {
+    let selected: KernelHomeChip
+    let onShow: (KernelHomeChip) -> Void
+    let onSettings: () -> Void
+
+    static let settingsIdentifier = "kernel.home.settings"
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            MeeshyChipRow(
+                KernelHomeChip.scrolling.map(Self.chip),
+                selection: [selected],
+                label: KernelHomeCopy.chips,
+                surface: .theme,
+                size: .compact,
+                inset: MeeshySpacing.lg,
+                onChange: { _, tapped in onShow(tapped) }
+            )
+            MeeshyChipRow(
+                KernelHomeChip.pinned.map(Self.chip),
+                selection: [],
+                label: KernelHomeCopy.settings,
+                mode: .actions,
+                layout: .equal,
+                surface: .theme,
+                size: .compact,
+                onChange: { _, _ in },
+                onAction: { _ in onSettings() }
+            )
+            .fixedSize()
+            .padding(.trailing, MeeshySpacing.lg)
+        }
+    }
+
+    private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
+        switch chip {
+        case .recents: return MeeshyChip(id: chip, title: KernelHomeCopy.recents)
+        case .settings: return MeeshyChip(id: chip, title: KernelHomeCopy.settings, accessibilityIdentifier: settingsIdentifier)
+        case .images, .videos, .documents, .music:
+            return MeeshyChip(id: chip, title: chip.folder.map(KernelCategoryLabel.title) ?? "")
+        }
+    }
+}
+
+enum KernelHomeCopy {
+    static var exit: String { String(localized: "kernel.home.exit", defaultValue: "Sortir") }
+    static var addHint: String {
+        String(localized: "kernel.home.addHint",
+               defaultValue: "Pour ajouter : appui long sur une photo, un fichier ou une publication, puis « Ajouter au Kernel ».")
+    }
+    static var settings: String { String(localized: "kernel.home.settings", defaultValue: "Réglages") }
+    static var chips: String { String(localized: "kernel.home.chips", defaultValue: "Dossiers du Kernel") }
+    static var recents: String { String(localized: "kernel.home.recents", defaultValue: "Récents") }
+    static var send: String { String(localized: "kernel.send", defaultValue: "Envoyer") }
+    static var delete: String { String(localized: "kernel.delete", defaultValue: "Supprimer") }
+    static var cancel: String { String(localized: "kernel.selection.cancel", defaultValue: "Annuler") }
+    static var select: String { String(localized: "kernel.selection.select", defaultValue: "Sélectionner") }
+    static var selectFirst: String { String(localized: "kernel.selection.empty", defaultValue: "Touchez les éléments à choisir") }
+    static var empty: String { String(localized: "kernel.category.empty", defaultValue: "Rien ici pour l'instant") }
+    static var loading: String { String(localized: "kernel.loading", defaultValue: "Ouverture du Kernel") }
+    static func selected(_ count: Int) -> String {
+        String(localized: "kernel.selection.count", defaultValue: "\(count) sélectionnés")
+    }
+    static func deleteQuestion(_ count: Int) -> String {
+        String(localized: "kernel.selection.deleteQuestion", defaultValue: "Supprimer \(count) éléments du Kernel ?")
+    }
+}

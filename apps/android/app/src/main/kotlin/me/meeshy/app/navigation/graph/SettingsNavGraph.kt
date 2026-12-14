@@ -4,6 +4,10 @@ import me.meeshy.app.navigation.popFrom
 import me.meeshy.app.navigation.pushFrom
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.app.kernel.KernelEntryViewModel
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -146,12 +150,15 @@ internal fun NavGraphBuilder.settingsNavGraph(
 /** Page Sécurité ; l'ancienne route `settings/account-contact` y mène aussi. */
 @androidx.compose.runtime.Composable
 private fun SecurityRoute(navController: NavHostController, entry: NavBackStackEntry, dismiss: () -> Unit) {
+    val kernelEntry = hiltViewModel<KernelEntryViewModel>()
+    val kernelShown by kernelEntry.isShown.collectAsStateWithLifecycle()
     SecurityScreen(
         onBack = dismiss,
         onOpenChangePassword = { navController.pushFrom(entry, Routes.CHANGE_PASSWORD) },
         onOpenTwoFactor = { step -> navController.pushFrom(entry, "${Routes.TWO_FACTOR}?step=$step") },
         onOpenSessions = { navController.pushFrom(entry, Routes.ACTIVE_SESSIONS) },
         onOpenEncryptedDevices = { navController.pushFrom(entry, Routes.ENCRYPTED_DEVICES) },
+        onOpenKernel = if (kernelShown) ({ navController.pushFrom(entry, KernelDestinations.ROUTE) }) else null,
     )
 }
 

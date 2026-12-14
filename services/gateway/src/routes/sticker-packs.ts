@@ -469,6 +469,7 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
       files: diskStickerFileStore(uploads),
       broadcast: packInstallationBroadcaster(fastify),
       publication: { files: diskStickerPackFileReader(uploads), store: diskStickerPackAssetStore(uploads), official: () => sources().index },
+      official: () => sources().index,
     });
   const requireModerator = requirePermission('canModerateContent');
 
@@ -504,8 +505,11 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
         description: 'Un pack de stickers et ses stickers (#9141). Un pack non publié n’est servi qu’à son auteur et aux modérateurs.',
         summary: 'Get a sticker pack',
       },
-      install: { description: 'Installe un pack de stickers publié (#9141).', summary: 'Install a sticker pack' },
-      uninstall: { description: 'Retire un pack de stickers — intégré compris (#9141).', summary: 'Uninstall a sticker pack' },
+      install: {
+        description: 'Installe un pack de stickers publié (#9141), ou un pack officiel versionné, au geste de l’utilisateur (#23246).',
+        summary: 'Install a sticker pack',
+      },
+      uninstall: { description: 'Retire un pack de stickers — intégré ou officiel retirable compris (#9141, #23246).', summary: 'Uninstall a sticker pack' },
     },
   });
 

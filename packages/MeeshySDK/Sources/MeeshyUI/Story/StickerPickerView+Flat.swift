@@ -217,13 +217,23 @@ extension StickerPickerView {
         let families = (StickerFlatChip.families(of: .normal, offered: offeredTabs)
             + StickerFlatChip.families(of: .instant, offered: offeredTabs))
             .filter { $0.matches(searchQuery) }
-        if found.isEmpty && families.isEmpty {
+        let elsewhere = catalogueShelf?.elsewhere(searchQuery) ?? []
+        if found.isEmpty && families.isEmpty && elsewhere.isEmpty {
             emptyState(symbole: "magnifyingglass",
                        texte: String(localized: "sticker.flat.search.empty",
                                      defaultValue: "Aucun sticker ne répond à cette recherche", bundle: .module))
         } else {
             moodSections(StickerFlatListing.sections(found, moods: moods, category: nil))
             familySections(families, includesTemplatesPackSection: false)
+            elsewhereSections(elsewhere)
+        }
+    }
+
+    /// Les packs qu'on n'a pas encore, après les siens (#23737), chacun sous son nom clair.
+    private func elsewhereSections(_ packs: [StickerCatalogueElsewhere]) -> some View {
+        ForEach(packs, id: \.slug) { pack in
+            sectionHeader(symbole: "square.stack.3d.down.right", titre: pack.title).padding(.top, MeeshySpacing.lg)
+            itemRows(pack.entries.map(StickerShelfItem.catalogue))
         }
     }
 }

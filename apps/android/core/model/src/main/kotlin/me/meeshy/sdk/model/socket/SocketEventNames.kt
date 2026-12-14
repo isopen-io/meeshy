@@ -186,6 +186,9 @@ object SocketEventNames {
     // e2ee (#14591) — vers la room de la GÉNÉRATION de l'appareil, jamais de l'utilisateur
     const val E2EE_ENVELOPE = "e2ee:envelope"
 
+    // kernel (#23850) — l'état du coffre My Kernel, vers `user:<moi>` seulement, sans aucun secret
+    const val KERNEL_STATE = "kernel:state"
+
     // location
     const val LOCATION_LIVE_START = "location:live-start"
     const val LOCATION_LIVE_STARTED = "location:live-started"
@@ -510,6 +513,7 @@ object SocketEventNames {
         GAME_UPDATED,
         GROUP_CHALLENGE_PROGRESSED,
         LOCATION_LIVE_START,
+        KERNEL_STATE,
         LOCATION_LIVE_STARTED,
         LOCATION_LIVE_STOP,
         LOCATION_LIVE_STOPPED,
