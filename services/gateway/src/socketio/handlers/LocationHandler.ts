@@ -121,6 +121,17 @@
  * qui restent dehors avec leur raison : `handleSocketDisconnecting` (le socket
  * mort EST local) et `cutPair` (un FILTRE, pas une fin de vie — #23722). Ce qui
  * reste par nœud du côté du DÉPART est #23721.
+ *
+ * ─── OÙ VIT LA PORTE D'ÉCRITURE (#23983) ────────────────────────────────────
+ *
+ * Plus ici. La carte, les minuteries du terme et les cinq gestes qui les
+ * écrivent forment `liveLocationRegistry.ts`, la cinquième unité du découpage
+ * de ce handler — et l'extraction fait d'une phrase de doc-comment une
+ * propriété du TYPE : la carte est PRIVÉE là-bas et ne sort qu'en
+ * `ReadonlyMap`, donc ses deux lecteurs (la coupure de blocage, le rattrapage)
+ * ne peuvent plus l'écrire, même par inadvertance. Ce handler garde ce dont
+ * l'extraction ne décide pas : les VERBES de socket, les cinq FINS DE VIE
+ * statuées ci-dessus, et le relais entre nœuds.
  */
 
 import type { MeeshySocket as Socket } from '../typed-socket';
@@ -160,9 +171,7 @@ import { BLOCK_SET_REFRESH_MS, LiveLocationBlockCut, sessionKey } from './liveLo
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { EngagementService } from '../../services/engagement/EngagementService';
-import { guardedTimeout } from '../../utils/guarded-timer.js';
 import { registerProcessLiveLocationCutter, unregisterProcessLiveLocationCutter } from '../../services/liveLocation/liveLocationCut';
-import { liveWireSessionsOf, writeLiveLocationSessions } from '../liveLocationDeviceRegistry';
 import {
   liveLocationInterServerOf,
   listenLiveLocationStopOrders,
@@ -177,6 +186,7 @@ import { LiveLocationReplay } from './liveLocationReplay';
 import { admitLiveLocationIn, CONVERSATION_CLOSED_REFUSAL } from './liveLocationAdmission';
 import { mergedLiveDeviceState, withDevice } from '../../validation/live-device-state';
 import { LiveLocationVerbQueue } from './liveLocationVerbQueue';
+import { LiveLocationRegistry } from './liveLocationRegistry';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -245,24 +255,17 @@ export class LocationHandler {
   private normalizeConversationId: (conversationId: string) => Promise<string>;
   private rateLimiter = getSocketRateLimiter();
   /**
-   * **PAR PROCESSUS, ET MIROITÉE SUR LA GRAPPE DEPUIS #23600.**
+   * **LA PORTE D'ÉCRITURE DU REGISTRE** (#23600, extraite par #23983) — la
+   * carte des partages, les minuteries du terme, et les cinq gestes qui les
+   * écrivent.
    *
-   * Cette carte reste la SOURCE : elle porte le `blockRelated` du filtre
-   * d'annonce, la minuterie du terme et la propriété par socket, et c'est elle
-   * que les cinq fins de vie écrivent. Ce qui a changé est que chacune de ses
-   * écritures republie, dans le sac de la socket qui héberge le partage, la
-   * projection que `replayLiveLocationsTo` SERT — si bien qu'un pair servi par
-   * un AUTRE nœud voit désormais les partages de celui-ci.
-   *
-   * **Elle ne s'écrit donc plus directement : `_setSession` / `_deleteSession`
-   * sont les deux seules portes**, et `LiveLocationBlockCut` reçoit la première
-   * en dépendance pour que sa coupure ne soit pas une sixième. Une écriture qui
-   * sauterait la porte ne casserait rien d'AUJOURD'HUI — la coupure ne touche
-   * que `blockRelated`, qui ne voyage pas — mais elle ferait DÉRIVER le sac le
-   * jour où un champ servi la rejoint, et une dérive de miroir ne rougit pas.
+   * La carte fait foi, et elle ne sort qu'en LECTURE SEULE
+   * (`registry.sessions`) : « `set` et `delete` sont les deux seules portes »
+   * était une phrase de doc-comment tant que la carte était un membre d'ici —
+   * c'est désormais une propriété du TYPE. La doctrine entière, et ce qu'une
+   * dérive de miroir coûte, vivent dans `liveLocationRegistry.ts`.
    */
-  private sessions = new Map<string, LiveLocationSession>();
-  private expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly registry: LiveLocationRegistry<LiveLocationSession>;
   private readonly engagement: Pick<EngagementService, 'recordActivity'> | null;
   /**
    * L'horloge du handler — `deps.now` en test, l'horloge murale en production.
@@ -271,7 +274,7 @@ export class LocationHandler {
    * goût : cinq sites appelaient `new Date()` en direct, dont les trois FINS DE
    * VIE d'un partage (déconnexion, clôture du fil, sortie d'un membre) et les
    * deux composeurs de `stoppedAt`. Un partage ouvert sous l'horloge injectée
-   * était donc jugé terminé sous l'horloge RÉELLE : `_expireSessionNow` sort
+   * était donc jugé terminé sous l'horloge RÉELLE : `registry.expireNow` sort
    * sur `now >= session.expiresAt`, et c'est le témoin de l'EXPIRATION qui l'a
    * montré — il ne voyait aucune rétractation partir au salon.
    *
@@ -296,12 +299,13 @@ export class LocationHandler {
     this.normalizeConversationId = deps.normalizeConversationId;
     this.engagement = deps.engagement === undefined ? new EngagementService(deps.prisma) : deps.engagement;
     this.now = deps.now ?? (() => new Date());
-    this.blockCut = new LiveLocationBlockCut({ io: this.io, prisma: this.prisma, sessions: this.sessions, setSession: (key, session) => this._setSession(key, session), now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
+    this.registry = new LiveLocationRegistry<LiveLocationSession>({ io: this.io, now: this.now });
+    this.blockCut = new LiveLocationBlockCut({ io: this.io, prisma: this.prisma, sessions: this.registry.sessions, setSession: (key, session) => this.registry.set(key, session), now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
     this.replay = new LiveLocationReplay({
       io: this.io,
       socketToUser: this.socketToUser,
       connectedUsers: this.connectedUsers,
-      sessions: this.sessions,
+      sessions: this.registry.sessions,
       now: this.now,
       blockRelatedOf: context => this.blockCut.blockRelatedOf(context),
     });
@@ -422,7 +426,7 @@ export class LocationHandler {
         ...withDevice(device),
       };
 
-      // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `_openSession` ferme déjà
+      // #23721 — LA PRÉEMPTION TRAVERSE LA GRAPPE. `registry.open` ferme déjà
       // l'entrée précédente, et son commentaire dit pourquoi — « sinon l'ancien
       // terme retirerait le NOUVEAU partage » — mais il ne ferme QUE la carte de
       // ce nœud. L'ordre `stopped` ferme la même paire `(fil, compte)` partout,
@@ -431,11 +435,11 @@ export class LocationHandler {
       // dessous écrase déjà l'épingle chez les clients — un `stopped` diffusé
       // arriverait APRÈS lui et retirerait celle qu'on vient de poser.
       //
-      // Au VERBE et non dans `_openSession` : un relais posé dans un EFFET est
+      // Au VERBE et non dans `registry.open` : un relais posé dans un EFFET est
       // ce que `liveLocationStopRelay.ts` interdit, et ce qui boucle.
       this._relayStopOrder({ kind: 'stopped', conversationId: normalizedId, userId: context.userId });
 
-      this._openSession({
+      this.registry.open({
         conversationId: normalizedId,
         userId: context.userId,
         username: context.displayName,
@@ -506,7 +510,7 @@ export class LocationHandler {
 
       const now = this.now();
       const key = sessionKey(normalizedId, context.userId);
-      const session = this.sessions.get(key);
+      const session = this.registry.get(key);
       // #9927 — une session CONNUE a passé la règle 5 à son départ. Une session
       // INCONNUE (redémarrage, ou client qui n'a jamais démarré) passe la même
       // vérification avant d'être relayée : sans elle, `live-update` seul
@@ -524,7 +528,7 @@ export class LocationHandler {
         userId: context.isAnonymous ? null : context.userId,
         now,
       })) {
-        this._expireSessionNow(key, session, now);
+        this.registry.expireNow(key, session, now);
         return;
       }
       // LE BLOCAGE, RAFRAÎCHI PAR PAS D'UNE MINUTE (#16745). Trois états, et
@@ -538,11 +542,11 @@ export class LocationHandler {
         const refreshed = dueForRefresh ? await this.blockCut.refreshKnownSession(normalizedId, context) : undefined;
         // Relue APRÈS l'`await` : une coupure de blocage (`cutPair`, #16794)
         // tombée pendant la lecture ne doit pas être écrasée par l'ensemble d'avant.
-        const current = this.sessions.get(key) ?? session;
+        const current = this.registry.get(key) ?? session;
         // #13365 — le fil n'admet plus de lieu en clair : la session s'éteint au
         // pas, et une extinction tombée pendant la lecture n'est pas défaite.
         if (refreshed === 'refused') {
-          this._expireSessionNow(key, current, now);
+          this.registry.expireNow(key, current, now);
           return;
         }
         if (now >= current.expiresAt) return;
@@ -551,7 +555,7 @@ export class LocationHandler {
         // La dernière position connue est ce que le rattrapage rejouera : sans
         // ce rafraîchissement, un arrivant recevrait le point de DÉPART, qui
         // peut avoir des heures.
-        this._setSession(key, {
+        this.registry.set(key, {
           ...current,
           latitude: validated.latitude,
           longitude: validated.longitude,
@@ -577,7 +581,7 @@ export class LocationHandler {
         speed: validated.speed,
         heading: validated.heading,
         timestamp: now,
-        ...withDevice(this.sessions.get(key)?.device ?? mergedLiveDeviceState(undefined, validated.device, now.getTime())),
+        ...withDevice(this.registry.get(key)?.device ?? mergedLiveDeviceState(undefined, validated.device, now.getTime())),
       };
 
       // Aux autres participants uniquement — le partageur est la source des
@@ -612,7 +616,7 @@ export class LocationHandler {
       const participantId = await this._resolveParticipantId(context, normalizedId);
       if (!participantId) return;
 
-      this._closeSession(sessionKey(normalizedId, context.userId));
+      this.registry.closeSilently(sessionKey(normalizedId, context.userId));
       // L'ARRÊT ATTEINT LE NŒUD QUI HÉBERGE LE PARTAGE (#23711) : la carte de
       // CE nœud peut n'en rien savoir — un second appareil du même compte est
       // servi par n'importe quelle instance. La rétractation ci-dessous part à
@@ -654,15 +658,15 @@ export class LocationHandler {
    */
   handleSocketDisconnecting(socketId: string): void {
     const now = this.now();
-    for (const [key, session] of [...this.sessions]) {
+    for (const [key, session] of [...this.registry.sessions]) {
       if (session.socketId !== socketId) continue;
       // Une entrée SURVIT à son terme — c'est elle qui fait taire les
       // `live-update` d'après, et c'est cette déconnexion qui la ramasse. Mais
       // son retrait a déjà été diffusé par la minuterie : le rediffuser ici
       // annoncerait deux fois la même fin.
       const wasLive = now < session.expiresAt;
-      this._closeSession(key);
-      if (wasLive) this._broadcastStopped(session);
+      this.registry.closeSilently(key);
+      if (wasLive) this.registry.broadcastStopped(session);
     }
   }
 
@@ -711,13 +715,13 @@ export class LocationHandler {
   /** L'effet LOCAL de la clôture — ce qu'un ordre REÇU applique, sans relayer. */
   private _expireConversationLocally(conversationId: string): void {
     const now = this.now();
-    for (const [key, session] of [...this.sessions]) {
+    for (const [key, session] of [...this.registry.sessions]) {
       if (session.conversationId !== conversationId) continue;
-      this._expireSessionNow(key, session, now);
+      this.registry.expireNow(key, session, now);
     }
     // Une session INCONNUE n'a pas d'entrée à expirer : son verdict retenu se
     // retourne, et l'épingle que ses points avaient posée se retire (#13365).
-    this.blockCut.refuseUnknownSessionsIn(conversationId).forEach(pinned => this._broadcastStopped(pinned));
+    this.blockCut.refuseUnknownSessionsIn(conversationId).forEach(pinned => this.registry.broadcastStopped(pinned));
   }
 
   /**
@@ -761,9 +765,9 @@ export class LocationHandler {
   /** L'effet LOCAL de la sortie — ce qu'un ordre reçu applique, sans relayer. */
   private _expireMemberLocally(conversationId: string, userId: string): void {
     const key = sessionKey(conversationId, userId);
-    const session = this.sessions.get(key);
+    const session = this.registry.get(key);
     if (!session) return;
-    this._expireSessionNow(key, session, this.now());
+    this.registry.expireNow(key, session, this.now());
   }
 
   /**
@@ -774,7 +778,7 @@ export class LocationHandler {
    */
   private _stopTarget(): LiveLocationStopTarget {
     return {
-      closeSilently: (conversationId, userId) => this._closeSession(sessionKey(conversationId, userId)),
+      closeSilently: (conversationId, userId) => this.registry.closeSilently(sessionKey(conversationId, userId)),
       expireMember: (conversationId, userId) => this._expireMemberLocally(conversationId, userId),
       expireConversation: (conversationId) => this._expireConversationLocally(conversationId),
       cutPairLocally: (userA, userB) => this._cutPairLocally({ userA, userB }),
@@ -827,145 +831,13 @@ export class LocationHandler {
     return this.blockCut.cutPair(pair);
   }
 
-  /**
-   * Avance le terme à MAINTENANT et diffuse le retrait — l'extinction, en un
-   * seul geste et pour les deux fins qui l'exigent.
-   *
-   * Avancer le terme plutôt que supprimer l'entrée est ce qui fait tenir les
-   * trois propriétés du cycle de vie sans en écrire une seule : les
-   * `live-update` d'après sont tus par la borne de `handleLiveLocationUpdate`,
-   * `replayLiveLocationsTo` saute l'entrée, et `handleSocketDisconnecting` la
-   * ramasse en voyant qu'elle n'est plus vive — donc sans rediffuser une fin
-   * déjà annoncée.
-   *
-   * Un partage DÉJÀ terminé est sauté : son retrait a été diffusé par la
-   * minuterie, et rien n'a à l'annoncer deux fois.
-   */
-  private _expireSessionNow(key: string, session: LiveLocationSession, now: Date): void {
-    if (now >= session.expiresAt) return;
-
-    const timer = this.expiryTimers.get(key);
-    if (timer) {
-      clearTimeout(timer);
-      this.expiryTimers.delete(key);
-    }
-    this._setSession(key, { ...session, expiresAt: now });
-    this._broadcastStopped(session);
-  }
-
   /** Désarme les minuteries — arrêt de la passerelle, et isolation des tests. */
   dispose(): void {
-    for (const timer of this.expiryTimers.values()) clearTimeout(timer);
-    this.expiryTimers.clear();
-    // Les sacs se vident par la porte, pas par un `clear` qui les laisserait
-    // peuplés : `dispose` sert aussi à ISOLER un témoin, où les sockets
-    // survivent au handler.
-    for (const key of [...this.sessions.keys()]) this._deleteSession(key);
+    this.registry.dispose();
     unregisterProcessLiveLocationCutter(this);
     // L'écoute se retire aussi : un handler jeté qui appliquerait encore des
     // ordres écrirait dans le registre du témoin suivant.
     this.stopOrdersOff();
-  }
-
-  private _openSession(session: LiveLocationSession): void {
-    const key = sessionKey(session.conversationId, session.userId);
-    // Un redémarrage remplace la session précédente : sa minuterie doit mourir
-    // avec elle, sinon l'ancien terme retirerait le NOUVEAU partage.
-    this._closeSession(key);
-    this._setSession(key, session);
-
-    const timer = guardedTimeout({ name: 'live-location-expiry', afterMs: Math.max(0, session.expiresAt.getTime() - session.startedAt.getTime()), logger, run: () => {
-      this.expiryTimers.delete(key);
-      // L'entrée SURVIT à son terme, elle n'est pas supprimée ici : c'est elle
-      // qui fait taire les `live-update` d'après (cf. handleLiveLocationUpdate).
-      // La déconnexion du partageur est ce qui la ramasse.
-      this._broadcastStopped(session);
-      // #23855 — ce chemin n'écrivait RIEN : l'extinction par terme ne passe par
-      // aucun `_setSession`, donc le sac gardait la position jusqu'à la
-      // déconnexion. Les deux extinctions republient la projection filtrée.
-      this._publishSessionsOf(session.socketId);
-    } });
-    if (typeof (timer as { unref?: () => void }).unref === 'function') {
-      (timer as { unref: () => void }).unref();
-    }
-    this.expiryTimers.set(key, timer);
-  }
-
-  private _closeSession(key: string): void {
-    const timer = this.expiryTimers.get(key);
-    if (timer) {
-      clearTimeout(timer);
-      this.expiryTimers.delete(key);
-    }
-    this._deleteSession(key);
-  }
-
-  /**
-   * LA PORTE D'ÉCRITURE du registre (#23600) : la carte, puis le miroir de la
-   * socket qui héberge le partage.
-   *
-   * Le miroir se RECALCULE depuis la carte au lieu de se corriger d'un delta —
-   * la carte fait foi, et une republication complète ne peut pas dériver d'elle.
-   */
-  private _setSession(key: string, session: LiveLocationSession): void {
-    this.sessions.set(key, session);
-    this._publishSessionsOf(session.socketId);
-  }
-
-  /**
-   * Le retrait, miroir compris. Le `socketId` se lit sur l'entrée AVANT de la
-   * retirer : sans lui, la republication ne saurait pas quel sac vider — et une
-   * reprise par un SECOND appareil retire la session d'un socket qui n'est pas
-   * celui qui a demandé l'arrêt.
-   */
-  private _deleteSession(key: string): void {
-    const session = this.sessions.get(key);
-    this.sessions.delete(key);
-    if (session) this._publishSessionsOf(session.socketId);
-  }
-
-  /**
-   * Republie, dans le sac de CETTE socket, les partages que le registre lui
-   * attribue — sa projection servie par le rattrapage, et rien de plus.
-   *
-   * La socket est cherchée dans le namespace LOCAL, et c'est correct par
-   * construction : une session n'est créée que par le nœud qui porte la socket
-   * du partageur. Une socket déjà disparue (déconnexion, redémarrage) n'a plus
-   * de sac à tenir, et son absence du registre de l'adaptateur dit déjà qu'elle
-   * ne partage plus — la propriété est STRUCTURELLE, pas réglée.
-   */
-  private _publishSessionsOf(socketId: string): void {
-    const socket = this.io.sockets.sockets.get(socketId);
-    if (!socket) return;
-    // #23855 — la projection NE PORTE QUE LES VIVANTS ; voir
-    // {@link liveWireSessionsOf}, qui dit ce qu'une coordonnée éteinte coûtait.
-    writeLiveLocationSessions(socket, liveWireSessionsOf(this.sessions.values(), socketId, this.now()));
-  }
-
-  /**
-   * Diffusion À TOUTE la room, partageur inclus — la seule des quatre à ne pas
-   * passer par `socket.to`. Elle porte une décision du SERVEUR (le terme est
-   * atteint, ou le socket est mort), pas le geste d'un pair : le partageur doit
-   * l'apprendre pour cesser d'émettre. Les clients rangent les
-   * `LOCATION_LIVE_*` par `userId` de pair distant, où sa propre entrée n'existe
-   * pas — un self-echo de `stopped` y est donc sans effet, et il est le seul
-   * point d'accroche possible pour un client qui voudra arrêter sa minuterie.
-   */
-  private _broadcastStopped(session: Pick<LiveLocationSession, 'conversationId' | 'userId'>): void {
-    const eventData: LocationLiveStoppedEventData = {
-      conversationId: session.conversationId,
-      userId: session.userId,
-      stoppedAt: this.now(),
-    };
-    // AUCUNE exclusion : une rétractation ne se filtre pas (#16745, cf.
-    // `liveLocationBlockCut.ts`). C'est aussi ce qui rend cette unité tenable là où elle est
-    // appelée — `handleSocketDisconnecting` est synchrone À DESSEIN (dernière
-    // fenêtre où le socket est dans ses rooms), et une seule `await` suffirait
-    // à laisser la diffusion partir après la sortie des rooms.
-    this.io.to(ROOMS.conversation(session.conversationId)).emit(
-      SERVER_EVENTS.LOCATION_LIVE_STOPPED,
-      eventData
-    );
   }
 
   /**
