@@ -169,6 +169,7 @@ autre issue.
 | `bash apps/ios/scripts/check_house_rules.sh` | vert — 42 règles tenues |
 | `node scripts/check-accent-color-hardcoding.mjs` | vert |
 | `bun test __tests__/ci/socket-event-platform-parity-gate.test.ts` (shared) | 5/5 verts |
+| `node scripts/ci/gates-transverses.mjs gateway` | **VERDICT PARTIEL** (code 3 → 0) — 224/227 suites vertes ; les 3 rouges sont la famille documentée des binaires absents, confirmée par le discriminant (`heif-convert`, `avifenc`, `jpegtran` ABSENTS ; `ffmpeg`, `redis-server` présents) et par le rejeu isolé des sept suites de la table du `CLAUDE.md` racine, toutes rouges pour cette seule raison |
 | `node scripts/ci/lot-libre.mjs 23950` | LIBRE avant la première ligne |
 | `node scripts/ci/dev-verte.mjs` | VERTE sur la tête, au démarrage |
 
