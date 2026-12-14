@@ -84,4 +84,14 @@ class GroupSignalRoutingTest {
         assertThat(GroupPeerLinkRestart.isExhausted(5)).isFalse()
         assertThat(GroupPeerLinkRestart.isExhausted(6)).isTrue()
     }
+    @Test
+    fun `the group name shows under the caller only for a titled group named otherwise than the caller`() {
+        assertThat(GroupCallEvidence.shownGroupTitle("  Design Team ", isGroupConversation = true, callerName = "Alice"))
+            .isEqualTo("Design Team")
+        assertThat(GroupCallEvidence.shownGroupTitle("Alice", isGroupConversation = true, callerName = "Alice")).isNull()
+        assertThat(GroupCallEvidence.shownGroupTitle("  Alice ", isGroupConversation = true, callerName = " Alice  ")).isNull()
+        assertThat(GroupCallEvidence.shownGroupTitle("Design Team", isGroupConversation = false, callerName = "Alice")).isNull()
+        assertThat(GroupCallEvidence.shownGroupTitle("   ", isGroupConversation = true, callerName = "Alice")).isNull()
+        assertThat(GroupCallEvidence.shownGroupTitle(null, isGroupConversation = true, callerName = "Alice")).isNull()
+    }
 }
