@@ -3709,3 +3709,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   et `CommunityDetailJoinTests.test_join_unDoubleToucher` (asynchrones, hors cercles). `dev` n'a pas de verdict iOS
   (ses deux derniers runs : « compilation abandoned »).
 - `dev` (84065de9e) fusionnée dans la branche, sans fichier iOS.
+- La tranche 1 du run 49345884123 et la relance ciblée 49373095169 (`only_testing=BringAlarmTombstonesTests,BringAlarmPlanTests`)
+  ont été ANNULÉES faute de runner macOS (« not acquired by Runner … capacity constraints ») ; la compilation des
+  produits de test, elle, est verte deux fois. Les témoins du lot n'ont donc pas encore tourné : PR NON fusionnée.
+  Relance ciblée re-dispatchée à la fin du réveil ; le prochain réveil lit son verdict et fusionne s'il est vert.
+- Prochain : fusionner #23972 dès un verdict vert de ses témoins, puis #23953, #23954.
