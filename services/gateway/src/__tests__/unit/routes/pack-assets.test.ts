@@ -25,13 +25,18 @@ const REPO = resolve(__dirname, '../../../../../..');
 const DESIGN = join(REPO, 'packages/shared/design');
 const ASSETS = join(REPO, 'services/gateway/assets/packs');
 
-const sampleIndex = (): PackIndex => loadPackIndex([DESIGN], { PACK_SAMPLES: '1' });
+/** Le dossier de design du dépôt ne change pas pendant la suite : son index se lit une fois par environnement, pas à chaque témoin. */
+const readOnce = <T,>(read: () => T): (() => T) => {
+  const cell: { value?: T } = {};
+  return () => (cell.value ??= read());
+};
+const sampleIndex = readOnce((): PackIndex => loadPackIndex([DESIGN], { PACK_SAMPLES: '1' }));
 const sampleEntry = () => {
   const entry = sampleIndex().entries('glory-frame').find((candidate) => candidate.slug === 'exemple-savane');
   if (entry === undefined) throw new Error('pack d’exemple absent');
   return entry;
 };
-const realIndex = (): PackIndex => loadPackIndex([DESIGN], {});
+const realIndex = readOnce((): PackIndex => loadPackIndex([DESIGN], {}));
 
 function tempAssets(files: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'meeshy-pack-assets-'));

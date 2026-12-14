@@ -111,19 +111,17 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * Les packs qui ont quitté leur version 1, et pourquoi : « Fait main » récrit, dans une police servie, les lignes
  * de donnée de 30 dessins que le relevé ne relisait pas (#23596) ; puis les Instants du catalogue écrivent par
  * des zones tirées de ce relevé, sur leur film sans donnée (#23796) : les treize packs d'Instants, « Fait main »,
- * « Animés » et « v1 » ; puis ces zones déclarent la police de leur dessin (#23530), dans les mêmes packs ; puis
- * les pièces graduées quittent les films et deviennent des jauges que le client pose (#23532), dans onze packs
- * d'Instants (« Voyage » et « Fêtes » n'en ont pas) ; puis les lignes d'un même emplacement deviennent une zone à
- * morceaux, et une étiquette serrée contre sa valeur garde sa place (#23531), dans « Fait main » et neuf packs
- * d'Instants.
+ * « Animés » et « v1 ». Les trois lots suivants partent ENSEMBLE, en une seule version au-dessus de celle de
+ * `dev`, parce qu'aucune version intermédiaire n'a été publiée : les zones y déclarent la police de leur dessin
+ * (#23530), les pièces graduées quittent les films et deviennent des jauges que le client pose (#23532), et les
+ * lignes d'un même emplacement deviennent une zone à morceaux (#23531). Retenir chaque étape aurait servi à la
+ * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index.
  */
-const GAUGED_THEMES = ['heure', 'jours', 'meteo', 'route', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'jeux'];
-const PIECED_THEMES = ['heure', 'jours', 'meteo', 'route', 'sport', 'routines', 'mobile', 'ecrans', 'jeux'];
 const BUMPED: Readonly<Record<string, number>> = {
-  'meeshy-fait-main': 5,
+  'meeshy-fait-main': 4,
   'meeshy-animes': 3,
   'meeshy-v1': 3,
-  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, (GAUGED_THEMES.includes(theme) ? 4 : 3) + (PIECED_THEMES.includes(theme) ? 1 : 0)])),
+  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 3])),
 };
 
 /**
