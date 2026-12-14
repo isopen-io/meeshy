@@ -52,22 +52,17 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
     private var navigationHeader: some View {
         HStack {
-            Button {
+            MeeshyGlassButton(
+                systemImage: "chevron.backward",
+                label: String(localized: "common.back", bundle: .module),
+                size: .s36
+            ) {
                 if let onDismiss {
                     onDismiss()
                 } else {
                     dismiss()
                 }
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
-                    .meeshyTapTarget()
             }
-            .accessibilityLabel(String(localized: "common.back", bundle: .module))
 
             Spacer()
 
@@ -77,10 +72,10 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
             Spacer()
 
-            Color.clear.frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            Color.clear.frame(width: CGFloat(MeeshyGlassButtonSize.s36.diameter), height: CGFloat(MeeshyGlassButtonSize.s36.diameter))
         }
-        .padding(.horizontal, MeeshySpacing.lg - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
-        .padding(.vertical, MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.vertical, MeeshySpacing.smPlus)
     }
 
     // MARK: - Scroll Content

@@ -177,22 +177,18 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     @ViewBuilder
     private func navigationHeader(_ community: MeeshyCommunity) -> some View {
         HStack {
-            Button {
+            MeeshyGlassButton(
+                systemImage: "chevron.backward",
+                label: String(localized: "common.back", bundle: .module),
+                size: .s36,
+                tone: .deep
+            ) {
                 if let onDismiss {
                     onDismiss()
                 } else {
                     dismiss()
                 }
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                    .background(Color.black.opacity(0.35))
-                    .clipShape(Circle())
-                    .meeshyTapTarget()
             }
-            .accessibilityLabel(String(localized: "common.back", bundle: .module))
 
             Spacer()
 
@@ -202,19 +198,14 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                         menuButton(entry)
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                        .background(Color.black.opacity(0.35))
-                        .clipShape(Circle())
-                        .meeshyTapTarget()
+                    MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s36, tone: .deep)
+                        .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s36.hitSlack))
                 }
                 .accessibilityLabel(String(localized: "community.menu.more", defaultValue: "Plus", bundle: .module))
             }
         }
-        .padding(.horizontal, MeeshySpacing.lg - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
-        .padding(.top, MeeshySpacing.xs - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.top, MeeshySpacing.xs)
     }
 
     /// Ce que le menu « … » offre à ce lecteur (#21974) : Réglages au créateur,
