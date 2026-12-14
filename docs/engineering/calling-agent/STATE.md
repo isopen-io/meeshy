@@ -4599,3 +4599,33 @@ socket jusqu'au client.
 3. #23843, #23800, #23769, #23770.
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur.
+
+## Cycle 139 — 2026-12-14 (#23710 : `android.yml` rapporte en un seul run les rouges de tous les modules)
+
+- **Base** : `origin/dev` @ `d195d8ebe`. **Branche** : `claude/determined-volta-z1yl34`. `lot-libre.mjs 23710` rendait LIBRE.
+- Vérifié en ouverture : #23910 (cycle 138) fusionnée à 08:23 UTC. #23865 était restée ouverte, car `Closes` ne joue pas sur `dev` ; fermée avec sa preuve.
+- **PR** : #23933. `dev` contenue : `f4b9b33a8`, la fusion de `dev` faite par le porteur, qui embarque #23937.
+- **Livré** :
+  - `--continue` sur la passe générale `testDebugUnitTest` et sur l'étape « Kit du catalogue » (`:sdk-ui` + `:feature:kit`). `assembleDebug` et `bundleRelease` restent sans : la compilation s'arrête net.
+  - « Unit tests » porte `if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}`. Un kit rouge ne saute donc plus la passe générale. C'était la réserve R1 de la QA, la moitié du critère.
+  - `meeshy.sh test` suit la CI. `check` est inchangé.
+- **Tests** : témoin `packages/shared/__tests__/ci/android-unit-tests-continue.test.ts`, 7 cas.
+  - Rouge : `2 failed | 2 passed (4)` avant le correctif, puis `1 failed | 6 passed (7)` pour R1.
+  - Vert : `7 passed`. Le dossier `__tests__/ci` passe entier : `30 files, 254 tests`.
+  - Quatre mutations (R2, R3) sont attrapées : `|| true`, `continue-on-error`, `--continue` en commentaire, `--continue-x`.
+- **Preuve de sémantique** : la QA a monté une maquette multi-projets, sous Gradle 8.14.3 local. Avec `--continue`, trois modules rouges donnent quatre XML et un code de sortie 1, le filtre `--tests` est gardé, et le script « Summarise » nomme les quatre rouges.
+- **CI réelle** : la CI des PR est gelée (`PR_CI_GEL`), donc tous les jobs `pull_request` sont `skipped`, ce qui n'est pas un vert. Les runs lancés à la main sur `f4b9b33a8` sont verts :
+  - Android 49253105393 : « Unit tests » a bien tourné, de 09:53:03 à 09:55:41 ;
+  - CI 49253100615 : 23 succès, 3 sautés.
+  - Les dispatches plus anciens ont été annulés par les suivants, ce que dit un commentaire de la PR.
+- **Limite** : le cas « deux modules rouges dans un vrai run » n'est prouvé que sur la maquette. Le premier lot Android rouge le montrera en CI.
+- **Agents** : 2 (`sre-infra`, relancé une fois pour les réserves ; `qa-regression` FAVORABLE AVEC RÉSERVES, réserves R1 à R3 soldées dans le lot, R4 soldée par les dispatches). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23933 et la fermeture de #23710.
+1. #23866 (cache Robolectric), le dernier levier de fiabilité de la CI Android. Ensuite #23906 et #23907.
+2. #23843, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée. La preuve passe par `workflow_dispatch` sur la branche, et un dispatch annule le précédent sur la même ref.
