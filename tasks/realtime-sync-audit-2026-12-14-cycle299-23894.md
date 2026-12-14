@@ -116,7 +116,9 @@ message.
 | `npx tsc --noEmit` (passerelle) | **0** |
 | témoins neufs | **3** (portée, sites nus, indécidables) |
 | suites de balayage voisines (`live-emission-before-enqueue`, `live-emission-sweep-traps`, `detached-promise-catch`) + la neuve | **4 suites / 13 témoins verts** |
-| `dev` contenue | `22f2ef29d` |
+| `gates-transverses.mjs gateway` | **227 cliquets — 224 verts, 3 rouges**, tous dans la famille des binaires absents (`heif-convert`, `avifenc`, `jpegtran`) ⇒ verdict PARTIEL annoncé par l'outil |
+| `gates-transverses.mjs --self-test` | VERT sur les trois zones ; le cliquet neuf est AUTO-DÉRIVÉ (227 = 226 dérivés + 1 déclaré, sur 3 561 suites) |
+| `dev` contenue | `7dcb90c06` (fusionnée dans la branche, gates rejoués sur l'arbre FUSIONNÉ) |
 
 ## Ce qui reste, nommé
 
