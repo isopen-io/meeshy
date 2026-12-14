@@ -68,6 +68,7 @@ function database(options: { member?: boolean } = {}) {
     community: { createdBy: CREATOR, isPrivate: true, isActive: true } as { createdBy: string; isPrivate: boolean; isActive: boolean } | null,
     writesFail: false,
     readsFail: false,
+    conversationClosed: false,
   };
   const updateMany = jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
     if (state.writesFail) throw new Error('mongo down');
@@ -88,7 +89,14 @@ function database(options: { member?: boolean } = {}) {
       findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => { guardRead(); return matches(state.row, where) ? { ...state.row } : null; }),
     },
     communityMember: { findFirst },
-    conversation: { findFirst: jest.fn(async () => { guardRead(); return { communityId: state.salonCommunityId }; }) },
+    // Idem : le fil de ces témoins est OUVERT, et le double doit le DIRE —
+    // un double partiel rendait `isActive: undefined`, donc « close ».
+    conversation: {
+      findFirst: jest.fn(async () => {
+        guardRead();
+        return { communityId: state.salonCommunityId, isActive: !state.conversationClosed, deletedAt: null, closedAt: state.conversationClosed ? NOW : null };
+      }),
+    },
     community: { findFirst: jest.fn(async () => { guardRead(); return state.community ? { ...state.community, members: [] } : null; }) },
   };
   return { state, prisma: prisma as never, deps: { prisma: prisma as never }, updateMany, findFirst };

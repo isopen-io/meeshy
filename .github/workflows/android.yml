@@ -365,6 +365,7 @@ jobs:
       # a failure below is a behavioural regression, and the routine's run log
       # needs to tell them apart without reading the raw log.
       - name: Assemble debug (./apps/android/meeshy.sh build)
+        id: assemble
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Room schema export matches the committed JSON
@@ -373,14 +374,22 @@ jobs:
       # Le kit de la planche (K00, #17335) : son verdict propre, AVANT la passe générale. Sans cette étape, un échec ailleurs
       # (Gradle arrête de planifier au premier test rouge) laisse le catalogue, ses gardes et ses instantanés sans verdict.
       # Les instantanés se COMPARENT ici (mode `verify`), ils ne s'enregistrent que par `record_snapshots`.
+      # `--continue` (#23710) : deux modules, deux verdicts ; un rouge de :sdk-ui ne doit pas taire :feature:kit.
       - name: Kit du catalogue (modèle, gardes, instantanés)
-        run: ./gradlew :sdk-ui:testDebugUnitTest --tests 'me.meeshy.ui.component.kit.*' :feature:kit:testDebugUnitTest --no-daemon
+        run: ./gradlew :sdk-ui:testDebugUnitTest --tests 'me.meeshy.ui.component.kit.*' :feature:kit:testDebugUnitTest --continue --no-daemon
 
       # Un test FIGÉ ne laisse aucune trace : Gradle n'écrit le résultat d'une classe qu'à sa fin, et le délai du job
       # annule tout d'un « The operation was canceled » sans nom (vu le 2026-11-02, #14650, quand les tests de
       # :sdk-core ont recompilé). Passé 15 min — une passe normale en prend 10 à 12 —, le chien de garde vide deux
       # fois les piles des exécuteurs de test, à 2 min d'écart : le cadre qui ne bouge pas nomme le test figé.
+      # `--continue` (#23710) : sans lui, Gradle s'arrête au premier module rouge et un lot qui touche :app,
+      # :core:model et :feature:calls payait un run de 30 à 60 min par module. Gradle sort quand même en échec
+      # si une tâche a échoué (le verdict reste rouge), et « Summarise failing tests » nomme alors TOUS les
+      # rouges. La compilation (assembleDebug, bundleRelease) ne continue pas : un défaut de build s'arrête net.
+      # Le `if` (#23710) : la passe tourne aussi quand le kit ou l'export Room ont rougi — leurs échecs gardent le
+      # job rouge, et ceux des autres modules restent visibles. Elle ne tourne pas sans compilation, ni sur annulation.
       - name: Unit tests (./apps/android/meeshy.sh test)
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         run: |
           (
             sleep 900
@@ -393,7 +402,7 @@ jobs:
               sleep 120
             done
           ) &
-          ./gradlew testDebugUnitTest --no-daemon
+          ./gradlew testDebugUnitTest --continue --no-daemon
 
       # Gradle only says "There were failing tests. See the report at ..." and
       # points at an HTML file. The agents this gate exists for cannot download
