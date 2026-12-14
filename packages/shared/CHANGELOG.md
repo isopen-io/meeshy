@@ -1,5 +1,441 @@
 # @meeshy/shared
 
+## 1.53.1
+
+### Patch Changes
+
+- Changements automatiques détectés :
+
+  - la file des verbes importe SerialQueue une seule fois (#23880)
+  - la porte d'acquittement de location:live-start se lit sur le contrat (#23880)
+  - les verbes d'un partage en direct s'appliquent dans l'ordre où la socket les a émis (#23880)
+  - la route d'appel déclare ses arguments une seule fois (#23907)
+  - le détail d'une communauté et l'ajout de conversation passent d'un état à l'autre en fondu (#18290 M1)
+  - le brouillon partagé vers le fil arrive intact (#23906)
+  - l'invitation poussée emprunte la barre de l'hôte, retours en verre du kit (#18290 N5, N6)
+  - pnpm-lock.yaml suit les manifestes après Dependabot (#23945/#23947/#23948)
+  - le build appareil repasse — isolation de CommunityJoinFailure.text et projet à jour
+  - « Rejoindre » ne part qu'une fois et dit son échec (#18290 N4)
+  - le DROP PRÉCOCE du rejeu interroge aussi les gardes voisines
+  - une réouverture du rejeu relit aussi les gardes VOISINES
+  - deux témoins de la file hors ligne suivent #23892/#23905
+  - la notification d'appel ne répète pas l'appelant sous le nom d'un groupe homonyme
+  - la carte « Ajouter » passe par le verre du kit, la porte reprend le disque des tuiles (#23033)
+  - la jauge d'un Instant s'appelle StickerValueGauge, le SDK ayant déjà un StickerGauge (gabarit de taille)
+  - le tiroir déplacé dans sdk-ui prend ses icônes de MeeshyIcons (#23034)
+  - les trois lots partent en UNE version au-dessus de `dev`, sans retenir d'étape jamais publiée
+  - contre-audit — une recréation rend la porte, le clair annulé s'efface, une seule création
+  - les indications VoiceOver du partage en direct sont des clés .a11y, pas des explications à l'écran (#23886, #23887)
+  - la route en direct borne son géocodeur par la course du SDK (#23813)
+  - un Instant en direct ne suit que ce qu'il marque, rien n'est géocodé en E2EE ni pour un pair (#23813, #23815)
+  - un Instant en direct suit la position et le téléphone de l'expéditeur (#23813, #23815)
+  - on voit qui partage sa position en direct dans la conversation, et on le suit sur la carte
+  - on partage sa position en direct depuis une conversation, et on l'arrête d'un geste
+  - deux fermetures manquées d'une même ligne coexistent au registre de rattrapage (#23755)
+  - la loupe du lecteur — un appui long ou un pincement sur un objet posé l'ouvre en grand, la story en pause
+  - la porte Média monte le tiroir de la barre de saisie, et ce qu'on y choisit se pose sur la scène
+  - la porte « Ajouter » monte le panneau de la barre de saisie, et ce qu'on y choisit se pose sans rien écraser
+  - la bibliothèque se pose dans la feuille Son, poser un son la referme d'un geste (#23057, Android)
+  - le son se choisit sur une seule page, la bibliothèque sous « Créer un son » (#23057, iOS)
+  - chaque hôte de la barre montre ses onglets sur place, plus seulement la conversation
+  - un démarrage retiré par un arrêt ne renaît pas en « remplacé »
+  - le partage en direct se referme des deux côtés sur un arrêt, une socket perdue ou un refus codé
+  - constats de l'audit adverse de l'écran — portes éteintes, feuille protégée, sortie toujours effacée
+  - le partage en direct sérialise ses démarrages et suit les fins décidées par la passerelle (#23861, #23862)
+  - l'émetteur attend l'accusé, fige la précision, tient la cellule et s'abandonne au changement de compte (#23812)
+  - l'émetteur du partage de position en direct (#23812)
+  - l'état du téléphone ne refuse jamais une position, fusionne et se date (#23812)
+  - l'état du téléphone du partageur atteint la session active (#23812)
+  - l'état du téléphone voyage avec le partage en direct (#23812)
+  - aucune lecture d'avant la bascule e2ee ne laisse passer un point d'après
+  - `DELETE /messages/:id` passe par la garde optimiste de #17079 (#19404)
+  - la position en direct est refusée dans une conversation chiffrée de bout en bout
+  - l'écran My Kernel — portes, création, Récents infini, sélection
+  - lois des portes du coffre et événement kernel:state
+  - corrige les constats de l'audit adverse du coffre
+  - les lois de l'écran My Kernel — pavé, nouveau code, puces, toucher, durée
+  - la bibliothèque JNA du Kernel vit dans [libraries], pas dans [bundles]
+  - le moment de la journée est une donnée d'Instant, et le ciel le montre (#23811)
+  - le coffre My Kernel s'ouvre, range, lit et envoie, ses clés en mémoire seulement
+  - le coffre My Kernel parle à /me/kernel, et ses échanges ne passent jamais par le journal
+  - le coffre My Kernel a son client OPAQUE natif et sa cryptographie, fil à fil avec iOS
+  - un Instant « tension » montre la suite des mesures que l'émetteur saisit (#23816)
+  - un run ANNULÉ rend INCOMPLET, il ne nomme plus des jobs annulés comme fautifs (#23802)
+  - une zone répartit sa valeur entre ses morceaux (mots, parts, heure)
+  - la pièce graduée d'un Instant suit la valeur écrite ; le client la pose, le film ne la porte plus
+  - les QUATRE entrées d'édition disent que les mentions n'ont pas pu être établies (#23795)
+  - le Kernel se parcourt comme une photothèque, tout déchiffré, sélection multiple, envoi sans confirmation
+  - une zone écrit dans la police de son dessin, et la loi mesure avec ses chasses
+  - la clé « Bannissement levé » sans lecteur sort du manifeste (#23697)
+  - le témoin des films sans donnée type son index comme la conversion le lit
+  - la date et la saison d'un Instant en direct avancent avec l'horloge de l'expéditeur (#23810)
+  - l'onglet Conversations dit le chargement et l'échec de sa première page, jamais « aucune conversation » (#21900)
+  - les zones des Instants du catalogue se tirent du relevé d'iOS, une seule description des lignes
+  - le modérateur Android lit la liste des bannis et lève depuis elle (#23697, moitié Android)
+  - retirer la barre de commentaire de story que plus rien ne montait et la tuile Bibliothèque du panneau du Son
+  - le fil et le détail d'une publication ouvrent la photothèque par la même porte, qui garde la sélection
+  - la réponse à une story offre le sticker, le message rapide d'une fiche montre les vidéos que sa graine accepte
+  - la carte ne nomme chaque leçon qu'une fois, et la cause du rouge était une somme de deux lots (#23701)
+  - la suite JUMELLE de l'accusé d'édition gèle la forme qu'il a vraiment (#23791)
+  - la sonnerie d'un appel de groupe affiche le nom du groupe servi par call:initiated (#23709)
+  - le web DIT à l'auteur que ses mentions n'ont pas pu être établies (#23781)
+  - l'accusé REST d'édition porte le fait « rien n'a pu être établi » (#23781)
+  - l'accusé d'édition socket porte le fait « rien n'a pu être établi » (#23781)
+  - le balayage des cliquets transverses couvre les trois zones (#23778)
+  - l'auteur web APPREND que sa mention n'a pas pu être établie (#23639)
+  - l'accusé REST d'édition porte « rien n'a pu être établi » (#23639)
+  - quitter ne ferme le détail que si le départ a abouti, et « Créer une conversation » n'est offert qu'à l'admin (#22354, #18290)
+  - « quels cliquets transverses mon diff peut-il casser ? » se lit par une commande (#23775)
+  - l'accusé d'édition socket porte le fait « rien n'a pu être établi » (#23639)
+  - « les mentions n'ont pas pu être établies » a un mot à lui, et un seul site l'écrit (#23639)
+  - le modérateur iOS lit la liste des bannis servie et lève depuis elle (#23697, moitié iOS)
+  - les quatre doubles de l'ordre d'arrêt reçoivent la quatrième forme (#23722, #6160)
+  - un démarrage préempte le partage hébergé ailleurs, et `dev` repasse au vert (#23721, #23701)
+  - AuthHandler repasse sous le seuil — son doc-comment ORPHELIN rejoint la fonction qu'il décrit (#23763)
+  - un blocage coupe le partage de position hébergé par un autre nœud (#23722)
+  - dev repasse au vert — la bulle d'un sticker refusé quitte VRAIMENT le fil, et trois gardes de tranche 2
+  - les créances d'une socket ne survivent pas à son authentification (#23701)
+  - la base d'un cliquet de version est un SHA sur une poussée, une branche sur une PR (#23753)
+  - CommunityListPhase est nonisolated, comme ses voisines de MeeshyUI (#18290)
+  - la couverture de « Instants », pack quitté, ne reste pas orpheline au magasin
+  - créer et parcourir les communautés respectent « réduire les animations », et le retour de la création ne dépile qu'un niveau (#18290)
+  - le rattrapage d'une levée ne referme que sous la MÊME clôture, et les entrées illisibles se disent (#23697)
+  - le magasin n'a plus de fichier qu'aucun registre ne nomme (#23752)
+  - une levée dont la fermeture lève dans un fil clos s'inscrit au rattrapage horaire (#23697)
+  - les 390 Instants se rangent en 13 packs de trente, sans perdre leur capacité d'Instant
+  - les 390 Instants se rangent en 13 packs de trente (squelette)
+  - les rayons du noyau passent sur MeeshyRadius, le plafond des rayons descend à 103
+  - la feuille n'offre que les packs installés, la recherche montre les autres sous leur nom
+  - la recherche sert les packs installés d'abord, puis le contenu des autres
+  - un pack officiel s'installe au geste, la vitrine le montre sous son nom
+  - le registre des regards d'une socket est plafonné dans ses DEUX exemplaires, et l'éviction se rétracte (#23700)
+  - le rappel lit le type par GroupCallEvidence, où la règle vit (#23708)
+  - un rappel lancé depuis le journal sait que sa conversation est de groupe (#23708)
+  - dev repasse au vert — tranches 1 et 3, la bulle d'un sticker refusé quitte le fil
+  - la doctrine du BLOCAGE déménage avec la classe qui la porte (#23711)
+  - un appel rattache par la passerelle est un groupe connu des le mouvement, comme iOS (#23633)
+  - dev repasse au vert — témoins des tests unitaires de l'app alignés, pastille de langue à 44 pt
+  - type la garde d'authentification de la liste des bannis (cliquet any, #23697)
+  - les quatre affirmations que l'audit adversarial a cassées, et le trou de son témoin de boucle (#23711)
+  - un appel deplace d'un groupe vers une directe n'est plus tenu pour un groupe (#23633)
+  - corrections de l'audit sur la levée des bannissements (#23697)
+  - « Inviter » ne s'offre dans une communauté privée qu'à ses admins et modérateurs (#22349)
+  - l'annonce `live-updated` repasse par le composeur d'exclusion (#16745)
+  - le journal et la décision du lot suivent « un fichier par entrée » (#7711)
+  - les deux entrées de journal du lot respectent le titre `## ` unique (#23711)
+  - le modérateur relit la liste des bannis d'une conversation (#23697)
+  - l'arrêt d'un partage de position atteint le nœud qui l'héberge, d'où qu'il vienne (#23711)
+  - le témoin de la retouche lit le recadrage aux doigts dans le chrome, où il est resté — run test
+  - KernelPinEntry est nonisolated, comme sa voisine KernelPinPadLook
+  - le témoin du catalogue du tiroir suit la case à deux arguments
+  - l'appel lancé depuis le fil lit sa conversation de groupe sur l'entrée d'appel, et un dm n'en est pas une (#23632)
+  - les témoins des stickers suivent les règles qu'ils gardent
+  - le témoin de l'étagère suit la cellule à deux arguments (rouge hérité de dev, même correction que #23676)
+  - le type de conversation parle avant le drapeau isGroup, et l'écran d'appel lit son argument group (#23632)
+  - les témoins de l'étagère du catalogue passent la fermeture à deux arguments que la vue attend — run test
+  - le registre des partages en direct se lit sur la GRAPPE — le rattrapage ne s'arrêtait plus au nœud (#23600)
+  - les causes d'appartenance retenue tiennent sous 80 caractères (cliquet de verbosité, #23697)
+  - le modérateur lit pourquoi une levée de bannissement n'a pas rendu l'appartenance (#23697, moitié iOS)
+  - trois fichiers repassent sous 800 lignes, chaque type déplacé dans son fichier [xcodegen]
+  - l'appel sait dès la sonnerie que sa conversation est de groupe, sans attendre une sonde (#23632)
+  - le témoin de l'étagère installée passe l'utilisateur courant sur le MainActor
+  - une fin d'appartenance éteint sans consulter les appareils pairs (#23599)
+  - la clôture concurrente se relit AVANT l'adhésion à la communauté — audit de #23654
+  - chaque cause d'appartenance retenue à la levée de bannissement est servie, et une clôture concurrente ne laisse rien rendu (#23654)
+  - la capture d'export des gabarits ne tue plus xctest au démontage
+  - la composition du verdict a UN site, elle en avait trois (#23599)
+  - le registre de frappe partage la course bornée de la famille (#23693)
+  - un média d'avant `isBlurred`/`isEncrypted` revient dans « En commun » et dans la recherche
+  - les cadrans et segments du catalogue se testent sur le MainActor, la bulle par référence via BubbleContent
+  - le registre des regards se lit sur la GRAPPE — l'instantané et la sonde ne s'arrêtaient plus au nœud (#23599)
+  - la sonnerie et le fil disent la conversation de groupe jusqu'à l'écran d'appel (#23632)
+  - le lot précédent a payé ses deux gardes — un témoin qui CITE un `requireActual`, et une ligne ajoutée à un fichier hors budget
+  - une lecture de room bornée a un cœur partagé (#23599)
+  - un cliquet qui lit une FENÊTRE blanchit un site par son voisin — 46 doubles partiels, pas 31
+  - la cloche perd une notification d'avant la colonne `isRead` — les deux mondes sont figés
+  - une migration de reprise s'exécute enfin — six tombaient sur leur première ligne, et le lanceur en ignorait dix
+  - un double qui évalue `NOT` délègue à la loi partagée — vingt-six réécrivaient la polarité à l'envers
+  - les compteurs du détail vivent dans CommunityDetailCounts, isolé comme Bundle.module (#21899)
+  - une négation de liste porte son verdict écrit — `@default([])` n'absout plus rien
+  - la migration concurrente de la bibliothèque ne capture plus self
+  - une étape de saison se réclame même sur une saison écrite avant la colonne
+  - la déconnexion n'attend pas une révocation bloquée, et une nouvelle ouverture révoque la session encore tenue
+  - les compteurs du détail d'une communauté s'écrivent dans les chiffres de la langue (#21899)
+  - la garde en arrière-plan ne survit à aucune sortie, et le dernier point ne rouvre rien hors de l'avant-plan
+  - le pavé remplit son dernier point, ondule pendant l'ouverture, et « Ajouter au Kernel » garde en arrière-plan
+  - le vol de call:initiate ne retient pas l'écran, et son contrat de thread est écrit (#22400)
+  - l'appui long sur le sticker de la barre sert TOUS les Instants, et la puce Vivant (#23669)
+  - le témoin du câblage ne fait pas grossir une suite hors budget (#23598)
+  - le câblage de la socket qui part ne fait pas grossir un fichier hors budget (#23598)
+  - la boîte du composeur des tests de référence vit sur le MainActor
+  - les produits de test du SDK compilent de nouveau
+  - la clé du cache de lecture porte la socket exclue, pas la seule room (#23598)
+  - la LECTURE du registre a son propre type, sans double cast (#23598)
+  - l'emplacement d'un Instant du catalogue se type-vérifie en temps raisonnable
+  - la clôture se juge fail-closed, le code retenu est typé ; journal de la routine (#23621)
+  - la suppression multi-appareil de la frappe traverse les nœuds (#23598)
+  - un appel quitté pendant la numérotation ferme quand même la session serveur (#22400)
+  - CatalogueInstantArtwork.swift est inscrit au projet Xcode committé
+  - un commentaire décrit un Instant en direct et un dessin Vivant
+  - une levée de bannissement dit pourquoi l'appartenance n'est pas rendue, et ne rouvre jamais une conversation close (#23621)
+  - les alertes d'échec des communautés montrent leur message et OK, sans titre « Erreur »
+  - une répartition de « Ton texte » sans largeur n'écrit rien
+  - « Ton texte » s'écrit dans douze contenants, et le texte peint par renvoi se relève à sa place
+  - une audience illisible n'est pas une audience vide
+  - deux témoins de messagerie rattrapent les contrats que dev a changés ce soir
+  - une messagerie n'est jamais lisible avant d'avoir été jugée, et répare trois suites de dev
+  - une heure en lettres dessinée sans « heures » le reçoit
+  - l'heure d'un Instant s'écrit en toutes lettres ou dans sa phrase
+  - une liste de mentionnables illisible n'établit rien
+  - une heure écrite en 12 heures règle les cadrans et les afficheurs
+  - les closures de l'index des Instants disent leur type de retour
+  - les afficheurs à segments allument les chiffres de l'heure saisie
+  - le néon « Dimanche » garde son tracé tant que son WebP n'est pas refait
+  - une citation malformée est refusée proprement, et la réponse de l'agent part quand même
+  - les aiguilles des cadrans et des montres tournent jusqu'à l'heure de l'Instant
+  - la forme pure du retour ne demande pas deletedAt ; seule la porte qui lit la ligne l'exige (#23563)
+  - la valeur saisie choisit le dessin de son palier — la pile se vide, le thermomètre change de couleur
+  - le nettoyage journalier ne lève plus sur un compte antérieur à la mesure
+  - le journal d'appels ne lève plus sur un appel antérieur à invitedUserIds
+  - le détail d'une communauté lit toutes ses conversations, page après page (#23601)
+  - l'autre fil de la paire se juge sur les documents, et la porte ne peut oublier deletedAt (#23563)
+  - revenir dans un tête-à-tête garde les deux moitiés de la règle de la paire (#23563)
+  - un appel dans une conversation de groupe est de groupe dès le départ, comme iOS (#23611)
+  - un budget de témoin se CHOISIT, il ne s'hérite jamais
+  - chaque emplacement d'un Instant porte la donnée que dit son texte
+  - une lecture par curseur ne dit « plus rien avant » que si sa lecture BRUTE le prouve
+  - l'index des lignes des Instants cède le chemin instants.json aux recettes de dev
+  - les dessins dont la police n'était pas retrouvée s'écrivent dans une police libre semblable
+  - le détail d'une communauté lit toutes ses conversations, page après page (#13251)
+  - « fin `missed` ⇒ notification » décide à UN endroit, pour les deux transports
+  - les Instants du catalogue écrivent leur donnée dans le style du dessin
+  - un cœur, cinq déclarations — le rendu de budget socket n'a plus de jumelle
+  - les films iOS des Instants du catalogue sont tournés sans leur donnée (#23590)
+  - chaque dessin du catalogue dit comment il écrit son texte (#23589)
+  - dev repasse au vert — une loi de clause s'ÉPELLE, elle ne s'appelle pas
+  - refuser un appel connecté envoie l'adieu en bande, jamais en groupe mesh, comme iOS endCall() (#23540)
+  - un appel vivant sans vol en cours ne prouve pas que le lecteur y est (#23393)
+  - le verdict d'un avis de capture dit LAQUELLE de ses cinq situations il décrit
+  - une audience illisible ne se fait plus passer pour une audience VIDE
+  - sonder des identifiants lisibles de communauté est borné par compte (#23541)
+  - une fin d'appel par REST classée « manqué » notifie, comme par socket (#23568)
+  - audit de #23572 — s'abstenir seulement si la paire était chiffrée avant ET après, juger tous les membres, couper si la capture échoue
+  - deux rentrées simultanées d'une paire ne s'abstiennent plus l'une pour l'autre (#23572)
+  - ne pas faire grossir un fichier de témoins déjà hors budget (#23570)
+  - le troisième écrivain terminal tient la paire d'un appel manqué (#23570)
+  - une branche sans ancêtre commun ne tue plus le relevé de réservation (#23575)
+  - un changement de rôle ou un retrait raté se dit sur la ligne du membre (#23565)
+  - le pont des anciennes adhésions coupe la voix en clair quand il fait entrer dans un tête-à-tête aveugle (#23534)
+  - un manque est une PAIRE, et la preuve de décroché vaut pour les deux verbes (#23559)
+  - call:leave d'un appelé qui a décroché rend le verdict de call:end (#23556)
+  - un 404 sur un changement de rôle se dit comme un refus et relit la liste (#23542)
+  - revenir dans un ancien tête-à-tête chiffré ne rend pas deux fils chiffrés à la paire (#23439)
+  - un appel que quelqu'un a DÉCROCHÉ n'est manqué par personne
+  - le cliquet des refus exige une DÉCLARATION pour chaque appel fait après l'écriture
+  - les quatre refus de PORTE entrent dans le jeu de preuve, chacun avec sa preuve mesurée
+  - on règle depuis la fiche d'une personne si l'on est prévenu de ses nouveautés (#23464)
+  - la loi des refus écrit ses codes en LITTÉRAL — le chunk call_engine repasse sous son plafond
+  - un départ dû dont l'accusé est perdu reste dû, et se rejoue à l'authentification suivante
+  - la rejointe de reconnexion ADOPTE la session, car elle peut être la seule jointure qui aboutit
+  - créer un salon dans une privée n'est plus un oracle, la garde des membres lit la seule ligne du lecteur (#21978)
+  - un sticker choisi part avec le texte en cours, Modifier quitte un commentaire à référence, la carte montre un commentaire-sticker (#23512)
+  - une communauté privée répond à un étranger comme un identifiant inventé (#21978)
+  - la dette d'une jointure appartient au VOL, et la relecture post-écriture ne sert plus un code de preuve
+  - les 28 Instants rendus en WebP gardent le dessin de leur rendu
+  - la coupure vise chaque paire du revenant, et le chemin du lien a son témoin (audit de #23438)
+  - les Instants du catalogue écrivent leur valeur par des zones, pack « Instants » v2
+  - lever un bannissement ou réadmettre dans un tête-à-tête chiffré coupe la voix en clair de la paire (#23438)
+  - « Notre cercle » montre une mini-carte de la position servie et du déplacement (#23522)
+  - l'icône de cercle du bouton Amis se peint par-dessus le disque de verre, en Chats comme en Feed
+  - un refus de la rejointe de RECONNEXION ne raccroche pas l'appel — chaque appelant déclare ce qu'un refus fait de l'appel local
+  - les Instants du catalogue nomment les champs que l'appareil réécrit
+  - l'identifiant de la section « Où se trouve » ne masque plus celui de la mini-carte
+  - un refus de call:join est classé par ce qu'il PROUVE, et un vol courant sans preuve quitte la ligne qu'il a peut-être créée
+  - « Notre lien » montre une mini-carte où se trouve la personne et comment elle se déplace
+  - le direct se choisit à l'envoi, pour tout Instant qui écrit l'heure (#23432)
+  - l'indice VoiceOver de « Tu es où ? » prend la clé a11y.\* de son espèce
+  - la mini-carte de « Notre cercle » dit comment la personne se déplace, quand c'est servi (#23521)
+  - un commentaire envoie et affiche un sticker, seul ou avec du texte, comme une bulle
+  - un sticker choisi avec un texte part en un seul commentaire, et Modifier quitte un commentaire à référence (#23514)
+  - les stickers vivants sont une famille à côté des Instants, et les douze dessins reviennent (#23432)
+  - le sticker d'un commentaire se dessine comme dans une bulle, texte compris (#23512)
+  - une sonde qui ne trouve pas son module n'est pas la preuve d'un navigateur cassé
+  - user:identity-updated repeint aussi le nom, et les interlocuteurs des directes sont relus au retour en ligne (#23311)
+  - un commentaire-sticker se dit « Sticker » partout, et une référence d'emoji voyage seule (#23325)
+  - l'étage de lancement de Playwright charge le paquet que la racine déclare
+  - le tirer-pour-rafraîchir va au bout du /sync au lieu d'être annulé par la vue
+  - épingler un favori laisse le panneau où il était, sans ouvrir Favoris
+  - « Tu es où ? » à côté de « Partager ma position » sur la fiche d'un ami
+  - la fiche d'un ami propose « Tu es où ? » à côté de « Partager ma position »
+  - le site unique Playwright s'appelle en absolu et respecte une version épinglée
+  - un seul sticker vivant pour l'exemple, l'horloge, et trois données au plus par Instant (#23432)
+  - un 403 d'apt ne fait plus rendre un verdict de garde à 16 gardes sans navigateur
+  - les fins des chiens de garde passent par la dette du call:join, refuser après décroché termine l'écran, décrocher une fois
+  - les deux libellés du retrait nommé sont classés android-only au manifeste (#22351)
+  - la confirmation du retrait nomme le membre, les alertes d'erreur n'ont qu'une source (#22351)
+  - le coût du `throw` était sous-estimé d'un facteur 2 — chaque essai de file dépense DEUX jetons
+  - le réessai serveur de #23409 est retiré — les deux clients rattrapaient déjà, mieux
+  - seul un refus qui prouve l'appel fini dispense de la fin due, et une jointure abandonnée ne ferme jamais l'appel rejoint depuis (#23462)
+  - réponse à l'audit adversarial de #23409 — quatre rouges, et une arithmétique qui m'arrangeait
+  - un jeton horaire pris pour un avis qui n'a rien écrit ne dépend plus du verdict de ses voisins
+  - mes deux leçons du jour rendent `dev` rouge sur son propre format
+  - la raison pour laquelle un avis SCELLÉ garde son jeton était fausse (#23406)
+  - un avis de capture que la base a refusé d'écrire rend son jeton horaire
+  - l'écran Invitation n'a plus qu'une sortie, la flèche (#22352)
+  - « Notifications de ses nouveautés » sur la fiche d'une personne (#23368)
+  - le port du limiteur de l'enregistrement déclare ce qu'il emploie
+  - la preuve qu'il n'y a rien à quitter est dans l'ACCUSÉ, jamais dans une fin servie
+  - l'upsert compare une ligne chiffrée telle qu'elle s'écrit
+  - « Réessayer » renvoie un sticker scellé scellé, depuis le clair du coffre
+  - un sticker scellé redirigé vers le tête-à-tête lisible repart par sa référence, sans texte
+  - une panne de transport ne fige pas le refus d'un sticker scellé
+  - la porte d'un sticker scellé ne retire la réponse qu'après le scellement, et suit la garde d'envoi
+  - un geste d'enregistrement sans effet ne consomme plus son budget
+  - le cœur du débit rendable est extrait par la famille qui en aurait écrit la cinquième copie
+  - le prisme du lecteur des preuves de sticker est isolé au MainActor
+  - la ligne de liste annonce un sticker scellé « Sticker » et son texte de repli
+  - un pré-vol de nettoyage qui ne nettoie rien ne consomme plus le budget qui terminera l'appel
+  - la référence d'un sticker scellé suit la loi des clairs E2EE sur le disque [xcodegen]
+  - le destinataire prouve le sticker scellé contre le manifeste de sa version [xcodegen]
+  - un sticker de pack, un emoji ou un GIF KLIPY part scellé dans une conversation chiffrée [xcodegen]
+  - une jointure en vol doit son départ, sauf preuve que l'appel est fini
+  - deux gardes de plus repassent au vert sur dev
+  - la colonne des pages d'accès se mesure une fois POSÉE, jamais 400 ms après
+  - la matrice servie à un témoin d'administration ne se retire plus par un voisin
+  - un accusé de call:join perdu sans raccroché quitte la participation, une fois (#22437)
+  - le texte de repli d'un sticker scellé s'exige à l'ENVOI, jamais au coffre des clairs reçus
+  - la requête des rappels et sa descente de cadrage restent dans la MÊME fonction (#23314)
+  - la lecture de la paire restaurée est bornée (cliquet unbounded-findmany, #18035)
+  - le contenu chiffré du SDK porte le sticker scellé et l'empreinte de son manifeste
+  - un sticker scellé exige son texte de repli, et un entier écrit 1.0 reste un entier
+  - la restauration ne coupe pas une voix scellée quand la paire a déjà un autre direct chiffré (#18035)
+  - relecture architecte du sticker scellé — ancien lecteur réel, ordre des clés gardé, formes équivalentes écrites, codes de refus
+  - la référence user des vecteurs scellés est valide, et tombe pour son genre
+  - restaurer pour soi un tête-à-tête chiffré coupe la voix en clair de la paire (#18035)
+  - le contenu chiffré porte la référence d'un sticker et l'empreinte de son manifeste
+  - les Instants vivants se dessinent avec leur donnée, l'horloge bat en direct (#23432)
+  - le contrat des Instants vivants — trois données au plus, et l'heure en direct au fuseau de l'expéditeur
+  - l'arrêt du contenu animé d'une couche de sticker tient en une aide, et la règle maison des animations tient
+  - l'auteur voit et anime son sticker par référence dans le composer, et seule une absence prouvée se garde
+  - un GIF KLIPY posé sur une scène s'anime, et le panneau ne propose que ce qui peut partir
+  - une image KLIPY n'entre jamais dans la couverture du brouillon ni dans l'export, et la résolution se borne
+  - un GIF ou un sticker KLIPY part par sa référence et se résout chez le destinataire [xcodegen]
+  - trois gardes rouges sur dev repassent au vert sans rien relâcher
+  - le rappel hebdomadaire sort de MaintenanceService, avec son interrupteur en tête (#23314)
+  - un « arrêté » qu'on n'a pas pu sceller se rejoue puis remonte, et le retrait efface la phase après la paire (#23346)
+  - la phase d'un Bring se départage sur une seule clé, et l'arrêt lit la paire sur Redis (#23346)
+  - un blocage arrête toujours un Bring qui sonne, même si sa marque a disparu (#23346)
+  - un refus d'admission d'un sticker par référence dit son code sur REST
+  - seul un refus codé de sticker retire la bulle, le tiroir tranche comme la feuille, le complément arme la réponse
+  - un sticker part par sa seule référence — conversation, commentaire, file hors ligne, transfert et Genmoji [xcodegen]
+  - un alt que la passerelle ne projette pas garde le repli générique sur la scène [xcodegen]
+  - la saisie juge la largeur comme la passerelle, la scène laisse la passerelle projeter l'alt, l'échelle vient de l'item [xcodegen]
+  - la feuille choisit et pose des références — zones bornées, pose sur la scène, gabarits du pack, boutique qui relit l'étagère [xcodegen]
+  - un Bring qui sonne pendant un déploiement s'arrête toujours quand on le bloque (#23414)
+  - la fin due d'un call:join en vol part à la destruction de l'écran, survit au décroché suivant et garde sa première raison (#23376)
+  - le témoin de l'étagère installée trouve les vecteurs communs
+  - la page des Instants connaît la case par référence, et la recherche vit sans lexique
+  - la traduction des favoris n'écrit plus les listes, et l'étagère appartient au compte qui l'a lue [xcodegen]
+  - la feuille se nourrit des packs installés, et les favoris hérités migrent une fois par la passerelle [xcodegen]
+  - la recherche, la suggestion et le moment se nourrissent des manifestes de pack
+  - le rendu d'écran sans valeurs devient la seconde référence du juge pour les deux cents gabarits
+  - chaque gabarit, à zones compris, se juge contre son rendu d'écran, et l'index exige sa liste de problèmes
+  - l'export des gabarits décide d'un emplacement sans zone par perturbation, lit le texte du PDF et écrit le rendu ordinaire
+  - un gabarit à problème ne publie aucun film, et un gabarit sans zone se juge aussi contre son rendu iOS
+  - le rendu ne couvre plus une declaration MIXTE, et son allocation descend a 6 (#23402)
+  - les deux cents gabarits s'exportent en PDF vectoriels, une langue par exécution, leurs emplacements relevés en zones
+  - les sept exports iOS s'assemblent en un index, et un mot qui découpe un dégradé se tourne aussi
+  - les PDF des gabarits se tournent en .lottie publiés, jugés contre le rendu de cairo, et leurs zones se posent sur le carré de 512
+  - le SVG de cairo d'un gabarit se pose sur la toile de 512, ses dégradés découpés rendus à leur forme
+  - une capture rejouee ne consomme plus le budget qui fait ecrire son avis
+  - seul un refus codé de call:join dispense de la fin due (#23376)
+  - la scène ne garde pas un sticker de bibliothèque, et une couche ne reste plus sur l'attente
+  - les duos par référence se forment, l'emoji garde sa taille et la scène garde son image publiée [xcodegen]
+  - la fin demandée pendant l'accusé de call:join part après lui et rien ne se rouvre (#23376)
+  - le fil, les commentaires, les duos et les scènes se lisent par référence [xcodegen]
+  - une coupure ne se retient pas comme le refus d'un sticker de bibliothèque
+  - un sticker de bibliothèque lu par un compte ne se peint pas pour un autre
+  - user:identity-updated inscrit aux asymétries (web #23311, Android #23312), mesure Swift 199
+  - un message sticker se lit par sa référence — modèle, StickerRefView et cache pré-rempli
+  - CommunityDetailMenuEntry est une loi pure, hors de l'acteur principal
+  - la leçon du cycle 245 est UNE entrée — titre `## ` en première ligne, et la carte y mène (#7711)
+  - la limite de débit de /stickers/file/:token déclare hook et skipOnError
+  - le jeton capturé ne part que vers son serveur, et le relais de la feuille garde la porte [xcodegen]
+  - la porte de la bibliothèque serveur consulte la garde du bout en bout à l'envoi
+  - la bibliothèque serveur ne reçoit rien d'une conversation chiffrée ni d'un autre compte
+  - Genmoji, stickers du clavier et collages rejoignent la bibliothèque du serveur [xcodegen]
+  - un contour changé atteint la ligne en cache sans attendre un message (#23312)
+  - le départ dû part au règlement du dernier vol, si une jointure a été admise (#22438)
+  - trois cliquets que `dev` portait rouges repassent au vert (#23310)
+  - deux jointures abandonnées du même appel n'émettent qu'un call:end (#22438)
+  - extraire le registre des jointures en vol de engine.ts (#22438)
+  - le repli emoji d'une scène ne remplace pas une image de repli
+  - relectures du lot G4b soldées
+  - POST /stickers/legacy-identities classée « à porter », plafond 191
+  - POST /stickers/legacy-identities entre dans « à porter », plafond 191 — dev rouge sur RouteManifestRatchetTest depuis 33efc206e
+  - un signalement de sticker porte sa référence et son texte
+  - une scène porte une référence admise, et la bannière dit « Sticker » et ce qu'il montre
+  - un commentaire porte une référence admise par la porte des messages
+  - l'offre suit le niveau d'accès, et seule ce qui se lit ensemble est proposé (#18817)
+  - la galerie ne propose que ce qui se lit ensemble (#18817)
+  - « Ajouter une conversation » complète le cache par les pages du serveur (#22348)
+  - le staging applique ses seuils abaissés de Proche et de Sang (#19838)
+  - audit #19434 — les suiveurs n'évincent personne, un « tais-toi » ne se perd pas, un auteur mineur garde son cran
+  - l'avis d'invitation peint sa dernière valeur pendant la sortie (MeeshyAnimatedVisibility, #22347)
+  - je peux être prévenu des nouveautés d'UNE personne, en exception au cran par cercle (#19434)
+  - le retrait des alertes de proximité se rejoue après l'écriture, une alerte en course est rattrapée (#20697)
+  - la relecture d'un sticker identifié à la volée rejoue la loi de la bibliothèque
+  - la marque « a sonné » se lit sur Redis seul, et dans le doute l'arrêt part (#14469)
+  - la route des identités héritées attend ses clients, déclarée, et une clé trop longue rend null
+  - on signale une communauté depuis son détail (#21974)
+  - « la paire est chiffrée de bout en bout » a une seule définition, partagée par la porte du talkie et la règle de la paire (#18036)
+  - le fantôme, la coupure de réception et la fin d'un accord d'équipe effacent les alertes de proximité (#20697)
+  - un blocage posé avant la sonnerie n'envoie aucun « Bring arrêté » (#14469)
+  - un favori de bibliothèque se retrouve, même quand sa ligne n'a jamais été retirée
+  - le menu d'un membre n'offre que ce que la passerelle accepte (#22354)
+  - un échec d'invitation se dit sous la recherche, avec les mots d'iOS (#22347)
+  - « Ajouter une conversation » et « Sur invitation » / « Ouverte à tous », les mots d'iOS (#22350)
+  - l'onglet Publications d'une communauté dit « Hors ligne » quand le réseau manque (#22346)
+  - une identité de sticker héritée se traduit en référence, depuis la table de la passerelle
+  - un sticker n'est plus absorbé par la fenêtre de déduplication, et un transfert n'est plus refusé
+  - l'ancien lecteur dessine l'alt d'un sticker par référence, jamais une bulle vide
+  - l'expéditeur d'un sticker se lit sous la loi de participation vivante
+  - un message sticker porte une référence admise, sur les trois transports
+  - l'admission d'une référence de sticker prouve pack, bibliothèque et fournisseur
+  - un commentaire de project.yml n'est plus pris pour une condition KERNEL_LOCAL
+  - « Tu es où ? » à côté de « Partager ma position » sur la fiche d'un ami (#23316)
+  - les rangées directes en cache prennent la nouvelle identité de l'interlocuteur
+  - une identité qui change s'annonce par user:identity-updated à l'audience des liés
+  - relecture G3b — l'adresse nue d'un sticker masqué ou purgé ne sert plus, l'export dit tout ce qui le concerne
+  - un sticker de bibliothèque ne se lit que par qui le voit cité — GET /stickers/:id remet une adresse signée courte, GET /stickers/file/:token rejoue la loi
+  - android.yml repasse au vert — routes de « Tu es où ? » classées, CGU des services tiers au manifeste, explication de la demande de position retirée
+  - un sticker de bibliothèque se lit par une adresse signée courte, liée à son lecteur
+  - les chiffres, les stories à la une, le fil d'un auteur et la carte og d'une personne paient le budget d'identités distinctes
+  - la synchronisation des versions de packs installées écrit l'isolement de ses fermetures async
+  - les messages, le fil et les commentaires complètent leurs personnes réduites, et chaque lecture qui sait les compléter annonce sa capacité
+  - les surfaces qui n'ont que l'identifiant d'une personne dessinent son contour depuis le cache, et résolvent les inconnues en tâche de fond
+  - Android garde chaque personne vue et résout dans son cache les personnes réduites de la liste
+  - le manifeste d'une version de pack et les versions installées quittent les entrées en attente de client, le SDK iOS les appelle
+  - la mémoire des versions garde le rejet de sa lecture détachée par .catch, comme dev le fait depuis 1d00557bf7
+  - un actif de pack se garde par son empreinte, les versions installées se synchronisent en 304, le cache pré-rempli se lit
+  - generate:sticker-packs publie les vingt packs Meeshy en version 1, un cliquet garde leurs versions, et le cache pré-rempli se synchronise
+  - approuver une proposition de pack publie sa version N+1, immuable, et ses actifs entrent au magasin adressé après le portail
+  - la bibliothèque de stickers vit sur le serveur, par compte : identité de source, téléversement unique, identifiant opaque
+  - les messages d'état du détail et des Membres entrent et sortent en fondu, et Publications attend sous un squelette (#18318 M1)
+  - sur l'écran Membres, le panneau des gestes entre et sort en fondu, et la ligne d'un membre retiré se replie (#18318 M1)
+  - une image téléversée pour un compte n'est jamais posée par un autre (#19492)
+  - le modérateur lève un bannissement et lit pourquoi l'appartenance n'est pas rendue (#23697)
+  - le témoin des données d'un Instant nomme ses contrevenants au lieu d'annoter son expect
+  - le rendu d'un singleton survit à une fenêtre happy-dom désenregistrée
+  - un cliquet refuse qu'un témoin laisse écrit un singleton de module
+  - la rejointe de reconnexion passe par le registre des vols
+  - le témoin du lecteur d'identité importe `bun:test`, comme les 3 132 autres (#23311)
+  - un contour, un avatar changés atteignent la liste en cache sans attendre un message (#23311)
+  - la route d'identités se cite par son entrée du catalogue, pas par son adresse
+  - le web garde chaque personne vue et résout dans son cache les personnes réduites de la liste
+  - les cliquets de parité socket suivent kernel:state (Android)
+  - les deux imports de valeur du catalogue d'Instants portent leur extension
+
 ## 1.53.0
 
 ### Minor Changes
