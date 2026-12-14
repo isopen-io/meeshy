@@ -80,7 +80,7 @@ final class CrashReportSheetBoundedTextTests: XCTestCase {
         let light = makeReport(detailsSize: 1_000)
         render(CrashReportSheet(reports: [heavy], initiallyExpanded: heavy.id))
 
-        let extra = medianRenderTime(of: heavy) - medianRenderTime(of: light)
+        let extra = extraRenderTime(of: heavy, over: light)
 
         XCTAssertLessThan(extra, .milliseconds(30))
         measure {
@@ -96,7 +96,7 @@ final class CrashReportSheetBoundedTextTests: XCTestCase {
         let light = makeReport(detailsSize: 1_000)
         render(CrashReportSheet(reports: [heavy], initiallyExpanded: heavy.id))
 
-        let extra = medianRenderTime(of: heavy) - medianRenderTime(of: light)
+        let extra = extraRenderTime(of: heavy, over: light)
 
         XCTAssertLessThan(extra, .milliseconds(30))
     }
@@ -113,14 +113,34 @@ final class CrashReportSheetBoundedTextTests: XCTestCase {
         )
     }
 
-    private func medianRenderTime(of report: CrashDiagnostic) -> Duration {
+    /// Ce que `heavy` coûte de plus que `light` au rendu de la feuille.
+    ///
+    /// Les rendus des deux rapports sont ENTRELACÉS, dans un ordre qui alterne
+    /// à chaque tour : une charge du runner qui monte en cours de mesure pèse
+    /// sur les deux séries à la fois au lieu d'entrer tout entière dans la
+    /// différence (#23923 — deux séries mesurées l'une après l'autre ont rendu
+    /// 33 et 41 ms sur un code inchangé). Le MINIMUM de chaque série est retenu :
+    /// le bruit d'un runner partagé ne fait qu'ajouter du temps, donc le plus
+    /// court des rendus est celui qui en porte le moins.
+    private func extraRenderTime(of heavy: CrashDiagnostic, over light: CrashDiagnostic) -> Duration {
         let clock = ContinuousClock()
-        let samples = (0..<7).map { _ in
+        let measureOnce = { (report: CrashDiagnostic) in
             clock.measure {
-                render(CrashReportSheet(reports: [report], initiallyExpanded: report.id))
+                self.render(CrashReportSheet(reports: [report], initiallyExpanded: report.id))
             }
-        }.sorted()
-        return samples[samples.count / 2]
+        }
+        var heavySamples: [Duration] = []
+        var lightSamples: [Duration] = []
+        for round in 0..<9 {
+            if round.isMultiple(of: 2) {
+                heavySamples.append(measureOnce(heavy))
+                lightSamples.append(measureOnce(light))
+            } else {
+                lightSamples.append(measureOnce(light))
+                heavySamples.append(measureOnce(heavy))
+            }
+        }
+        return (heavySamples.min() ?? .zero) - (lightSamples.min() ?? .zero)
     }
 
     private func render(_ sheet: CrashReportSheet) {
