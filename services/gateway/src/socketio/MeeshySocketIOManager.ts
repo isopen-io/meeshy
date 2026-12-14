@@ -47,7 +47,7 @@ import { CallService } from '../services/CallService';
 import { AttachmentService } from '../services/attachments';
 import { attachmentSocketSelect } from '../services/attachments/attachmentIncludes';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
-import { emitMessageNewBestEffort } from './messageNewEmission';
+import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
@@ -120,8 +120,8 @@ import { emitServerEvent, safeBroadcast } from './serverEmit';
 import { broadcastReactionMutation } from './broadcastReactionMutation';
 import { reactionUpdateEventBestEffort } from './reactionUpdateEventBestEffort.js';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
-import type { QueuedPayloadFor } from './queuedEventContract';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
+import type { LinkMessageQueueParams } from './broadcastLinkMessage';
 import { drainedEventName, isAddressableConversationId, isDeliverableQueuedPayload } from './queuedEventContract';
 import { dropQueuedEntriesWhoseMessageDied } from './queuedMessageLiveness';
 import { authorizeDrainedEntries } from './drainAuthorization';
@@ -630,6 +630,8 @@ export class MeeshySocketIOManager {
       prisma: this.prisma,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
+      // #23892 — pour DÉRIVER l'entrée du compte après une entrée ou une sortie de salon.
+      userSockets: this.userSockets,
       readStatusService,
       // Quitter une conversation retracte la frappe qu'on y avait diffusée.
       // `disconnecting` était le seul autre chemin, et changer de conversation
@@ -1084,14 +1086,7 @@ export class MeeshySocketIOManager {
    * live emit: a replay carrying the author's `clientMessageId` would leak
    * their local optimistic id into another user's id space.
    */
-  async enqueueOfflineLinkMessage(params: {
-    conversationId: string;
-    actorParticipantId: string | null | undefined;
-    messageId: string;
-    payload: QueuedPayloadFor<'link-message'>;
-    /** #12822 — la conversation est chiffrée au repos : l'entrée part scellée. */
-    atRest: boolean;
-  }): Promise<void> {
+  async enqueueOfflineLinkMessage(params: LinkMessageQueueParams): Promise<void> {
     await this._enqueueForOfflineParticipants({ ...params, eventType: 'link-message' });
   }
 
@@ -3152,6 +3147,8 @@ export class MeeshySocketIOManager {
             // UN seul hook par lecteur : la décision a composé le scellement et
             // la signature, dans l'ordre qui les rend justes (#18619).
             offlineSigned,
+            // #23892 — l'adresse de l'émission ci-dessus, dérivée du MÊME plan (`messageNewLiveAudience`).
+            liveAudience: messageNewLiveAudience(readerPlan),
           }
         );
       } catch (syncError) {

@@ -5,6 +5,7 @@ import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.FriendRequestListDestinations
 import me.meeshy.app.navigation.graph.FriendRequestsDestinations
 import me.meeshy.app.navigation.graph.GameRoutes
+import me.meeshy.app.navigation.graph.KernelDestinations
 import me.meeshy.app.navigation.graph.LinksRoutes
 import me.meeshy.app.navigation.graph.MyNetworkDestinations
 import me.meeshy.app.navigation.graph.PersonMapDestinations
@@ -76,6 +77,7 @@ internal object NavBackChrome {
     private fun feed(file: String) = "$FEATURE/feed/src/main/kotlin/me/meeshy/app/feed/$file"
     private fun profile(file: String) = "$FEATURE/profile/src/main/kotlin/me/meeshy/app/profile/$file"
     private fun game(file: String) = "$FEATURE/game/src/main/kotlin/me/meeshy/app/game/$file"
+    private fun kernel(file: String) = "$FEATURE/kernel/src/main/kotlin/me/meeshy/app/kernel/$file"
 
     private val contacts = "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/ContactsScreen.kt"
     private val people = "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/PeopleScreens.kt"
@@ -142,6 +144,7 @@ internal object NavBackChrome {
         sheet("Routes.ENCRYPTED_DEVICES", Routes.ENCRYPTED_DEVICES, IosPresentation.SHEET, settings("EncryptedDevicesScreen.kt")),
         arrow("BirthDateDestinations.ROUTE", BirthDateDestinations.ROUTE, settings("BirthDateDeclarationScreen.kt"), IosPresentation.NONE),
         sheet("VoiceProfileWizardDestinations.ROUTE", VoiceProfileWizardDestinations.ROUTE, IosPresentation.SHEET, settings("VoiceProfileWizardScreen.kt")),
+        sheet("KernelDestinations.ROUTE", KernelDestinations.ROUTE, IosPresentation.SHEET, kernel("KernelScreen.kt")),
         // Contacts, notifications, profils.
         // Mon réseau (#21588) : mes amis, la vue Amis, mes cercles et les personnes bloquées ont chacun leur écran.
         arrow("Routes.CONTACTS", Routes.CONTACTS, people),

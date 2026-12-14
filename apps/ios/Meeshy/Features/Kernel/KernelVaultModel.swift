@@ -84,8 +84,8 @@ final class KernelVaultModel: ObservableObject {
     /// La réponse de création s'est perdue et aucun écho de NOTRE origine n'est
     /// arrivé : le Kernel trouvé peut venir d'un autre appareil, le pavé le dit.
     @Published var creationUnconfirmed = false
-    /// Les Récents préchargés à l'ouverture (#23671), EN MÉMOIRE : l'accueil les prend une fois, la sortie les efface.
-    var warmRecents: [KernelEntry]?
+    /// Les dossiers en cours de lecture (#23824) : une grille vide qui se remplit n'est pas un dossier vide.
+    @Published private(set) var listing: Set<KernelCategory> = []
     /// L'app est passée en arrière-plan et n'est pas revenue (#23671) : aucune ouverture ni création ne part.
     /// Un code soumis après coup (le battement du dernier point) ne consomme pas d'essai et n'ouvre rien.
     private(set) var isAway = false
@@ -128,7 +128,12 @@ final class KernelVaultModel: ObservableObject {
     }
 
     func count(of category: KernelCategory) -> Int {
-        status?.categories?.first { $0.category == category }?.itemCount ?? 0
+        servedCount(of: category) ?? 0
+    }
+
+    /// Le compte que la passerelle sert pour un dossier ; `nil` tant qu'elle ne l'a pas dit.
+    func servedCount(of category: KernelCategory) -> Int? {
+        status?.categories?.first { $0.category == category }?.itemCount
     }
 
     func isReadable(_ category: KernelCategory) -> Bool { categoryKeys[category] != nil }
@@ -256,8 +261,8 @@ final class KernelVaultModel: ObservableObject {
         case error(String)
     }
 
-    /// `warmsRecents` (#23671) : le coffre ouvert précharge ses Récents AVANT de se dire ouvert — le pavé ondule
-    /// pendant ce temps, et l'accueil paraît rempli au lieu de les charger sous les yeux.
+    /// `warmsRecents` (#23671, #23824) : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se
+    /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
     func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         guard !isAway else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
@@ -280,9 +285,8 @@ final class KernelVaultModel: ObservableObject {
             guard let exportKey = Data(base64URLKernel: done.exportKey) else { return .error("") }
             try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
             if warmsRecents {
-                let recents = await recentEntries()
+                await decodeEverything(firstPagesOnly: true)
                 guard epoch == startedAt else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
-                warmRecents = recents
             }
             await refresh()
             // Une relecture en échec ne laisse pas au pavé un coffre que ses clés ont ouvert.
@@ -389,7 +393,7 @@ final class KernelVaultModel: ObservableObject {
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
-        warmRecents = nil
+        listing = []
         categoryGrace.reset()
         graceExpiry?.cancel()
         graceExpiry = nil
@@ -442,6 +446,10 @@ final class KernelVaultModel: ObservableObject {
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
 
+    func setListing(_ category: KernelCategory, _ isListing: Bool) {
+        if isListing { listing.insert(category) } else { listing.remove(category) }
+    }
+
     /// Moindre privilège (#23671) : une garde sans écran ne tient que les clés des dossiers qu'elle remplit.
     /// La clé maîtresse et les autres dossiers s'effacent ; la session reste, l'envoi en a besoin.
     func narrowKeys(to categories: Set<KernelCategory>) {
@@ -449,13 +457,6 @@ final class KernelVaultModel: ObservableObject {
         categoryKeys = categoryKeys.filter { categories.contains($0.key) }
         openedCategories.formIntersection(categories)
         entries = entries.filter { categories.contains($0.key) }
-        warmRecents = nil
-    }
-
-    /// Les Récents préchargés, une fois : un second appel ne rend rien.
-    func takeWarmRecents() -> [KernelEntry]? {
-        defer { warmRecents = nil }
-        return warmRecents
     }
 
     func handle(_ error: Error) {

@@ -1379,6 +1379,18 @@
       "words": 17,
       "long": 0,
       "explanations": 0
+    },
+    "android:feature/kernel": {
+      "labels": 100,
+      "words": 497,
+      "long": 5,
+      "explanations": 7
+    },
+    "ios:Meeshy/kernel": {
+      "labels": 197,
+      "words": 1133,
+      "long": 19,
+      "explanations": 26
     }
   }
 }

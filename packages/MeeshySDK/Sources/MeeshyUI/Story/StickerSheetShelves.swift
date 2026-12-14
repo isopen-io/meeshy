@@ -86,17 +86,22 @@ public struct StickerCatalogueShelf {
     public let instants: [String: StickerCatalogueInstant]
     /// La case d'un tel dessin, avec ce qu'il écrira.
     public let instantCell: ((StickerCatalogueInstantCell) -> AnyView)?
+    /// Ce que la requête trouve dans des packs que le lecteur n'a pas encore, pack par pack (#23737) : la
+    /// recherche les montre après les siens, et l'hôte installe le pack d'un sticker qu'on envoie.
+    public let elsewhere: (String) -> [StickerCatalogueElsewhere]
 
     public init(entries: [StickerCatalogueEntry], moodOrder: [String], completing: [String] = [],
                 moodTitle: @escaping (String) -> String, search: @escaping (String) -> Set<String>,
                 cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView,
                 instants: [String: StickerCatalogueInstant] = [:],
-                instantCell: ((StickerCatalogueInstantCell) -> AnyView)? = nil) {
+                instantCell: ((StickerCatalogueInstantCell) -> AnyView)? = nil,
+                elsewhere: @escaping (String) -> [StickerCatalogueElsewhere] = { _ in [] }) {
         self.entries = entries
         self.moodOrder = moodOrder
         self.completing = completing
         self.moodTitle = moodTitle
         self.search = search
+        self.elsewhere = elsewhere
         self.cell = cell
         self.instants = instants
         self.instantCell = instantCell
@@ -154,6 +159,26 @@ public struct StickerCatalogueInstantCell {
     public let side: CGFloat
     public let slots: [String: String]
     public let live: StickerLive?
+}
+
+/// **Un pack que le lecteur n'a pas, et ce que la recherche y a trouvé** (#23737) : son nom clair, et ses
+/// stickers dans l'ordre de la recherche.
+public struct StickerCatalogueElsewhere: Equatable, Sendable {
+    public let slug: String
+    public let name: String
+    public let entries: [StickerCatalogueEntry]
+
+    public init(slug: String, name: String, entries: [StickerCatalogueEntry]) {
+        self.slug = slug
+        self.name = name
+        self.entries = entries
+    }
+
+    /// L'en-tête de sa section dans la recherche : envoyer l'un de ses stickers installe le pack.
+    public var title: String {
+        String(format: String(localized: "sticker.flat.search.inPack", defaultValue: "Dans le pack « %@ »",
+                              bundle: .module), name)
+    }
 }
 
 public struct StickerCatalogueShelfKey: EnvironmentKey {

@@ -163,7 +163,7 @@ struct ConversationComposerPickers: ViewModifier {
                     }))
             case .kernel:
                 return ComposerBarSlot.erase(MyKernelPage(
-                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
+                    onKernelPick: { composerState.wrappedValue.receive($0) }))
             case .poll:
                 return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
             case .location:

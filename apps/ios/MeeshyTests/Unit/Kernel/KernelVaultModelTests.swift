@@ -112,100 +112,150 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
-    // MARK: - K2 · les récents ne déchiffrent pas le coffre
+    // MARK: - Tout se déchiffre dès le code (#23824)
 
-    func test_recentEntries_onePagePerFolder_onlyTheFourNewestOpened_entriesUntouched() async throws {
+    func test_decodeEverything_readsEveryReadableFolderAtTheSameTime_andTheirThumbnails() async throws {
         let thumbnails = KernelThumbnailCache()
         let ck = KernelCrypto.randomKey()
         let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
-        let rows = try (1...6).map { try Self.sealedRow(id: "p\($0)", categoryKey: ck, createdAt: "2026-12-0\($0)T10:00:00.000Z") }
-            + [try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")]
-        await service.serve(rows: rows)
-        await service.serveEndlessPages()
-
-        let recents = await model.recentEntries()
-
-        XCTAssertEqual(recents.map(\.id), ["doc", "p6", "p5", "p4"])
-        XCTAssertEqual(recents.first?.manifest.name, "secret-doc.jpg")
-        let requests = await service.itemRequests
-        XCTAssertEqual(requests.count, KernelCategory.allCases.count)
-        XCTAssertTrue(requests.allSatisfy { $0.cursor == nil })
-        XCTAssertNotNil(thumbnails.image(for: "p6"))
-        XCTAssertNil(thumbnails.image(for: "p3"))
-        XCTAssertTrue(model.entries.isEmpty)
-    }
-
-    func test_recentEntries_leaveDuringTheFetch_handsNothingBack() async throws {
-        let thumbnails = KernelThumbnailCache()
-        let ck = KernelCrypto.randomKey()
-        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
-        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck),
+                                   try Self.sealedRow(id: "doc", categoryKey: ck, category: .document)])
         await service.hold(.items)
 
-        let listing = Task { await model.recentEntries() }
-        await service.untilWaiting(at: .items)
-        await model.leave().value
-        await service.release(.items)
-
-        let recents = await listing.value
-        XCTAssertTrue(recents.isEmpty)
-        XCTAssertNil(thumbnails.image(for: "photo"))
-    }
-
-    func test_recentEntries_theFoldersAreAskedAtTheSameTime_notOneAfterTheOther() async throws {
-        let ck = KernelCrypto.randomKey()
-        let (model, service, _) = try await openedModel(categoryKey: ck)
-        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
-        await service.hold(.items)
-
-        let listing = Task { await model.recentEntries() }
+        let decoding = Task { await model.decodeEverything() }
         var simultaneous = 0
         for _ in 0..<200 where simultaneous < KernelCategory.allCases.count {
             simultaneous = await service.waiting(at: .items)
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         await service.release(.items)
-        let recents = await listing.value
+        await decoding.value
 
-        XCTAssertEqual(simultaneous, KernelCategory.allCases.count)
-        XCTAssertEqual(recents.map(\.id), ["photo"])
-    }
-
-    func test_recentEntries_oneFolderFails_theOthersAreStillShown_noErrorPublished() async throws {
-        let ck = KernelCrypto.randomKey()
-        let (model, service, _) = try await openedModel(categoryKey: ck)
-        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck),
-                                   try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")])
-        await service.failItems(of: .document, with: URLError(.timedOut))
-
-        let recents = await model.recentEntries()
-
-        XCTAssertEqual(recents.map(\.id), ["photo"])
+        XCTAssertEqual(simultaneous, KernelCategory.allCases.count, "les dossiers se lisent ensemble, pas l'un après l'autre")
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["photo"])
+        XCTAssertEqual(model.entries[.document]?.first?.manifest.name, "secret-doc.jpg")
+        XCTAssertNotNil(thumbnails.image(for: "photo"))
         XCTAssertNil(model.lastError)
     }
 
-    func test_recentEntries_cancelledRequests_publishNoError() async throws {
+    /// Sous le pavé qui ondule, l'ouverture ne lit que la PREMIÈRE page de chaque dossier : l'accueil lit le reste.
+    func test_decodeEverything_firstPagesOnly_asksOnePagePerFolder() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.serveEndlessPages()
+
+        await model.decodeEverything(firstPagesOnly: true)
+
+        let requests = await service.itemRequests
+        XCTAssertEqual(requests.count, KernelCategory.allCases.count)
+        XCTAssertTrue(requests.allSatisfy { $0.cursor == nil })
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["photo"])
+    }
+
+    /// Naviguer d'une puce à l'autre ne relit rien : un dossier lu dont le compte servi n'a pas changé reste en mémoire.
+    func test_decodeEverything_aFolderAlreadyReadWithItsServedCount_isNotReadAgain() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "p1", categoryKey: ck), try Self.sealedRow(id: "p2", categoryKey: ck)])
+        await model.decodeEverything()
+        let first = await service.itemRequests.count
+
+        await model.decodeEverything()
+
+        let second = await service.itemRequests.count
+        XCTAssertEqual(second, first, "le compte servi (2 images, 0 ailleurs) est celui qui est en mémoire")
+        XCTAssertEqual(Set(model.entries[.image]?.map(\.id) ?? []), ["p1", "p2"])
+    }
+
+    func test_decodeEverything_oneFolderFails_theOthersAreKept() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck),
+                                   try Self.sealedRow(id: "doc", categoryKey: ck, category: .document)])
+        await service.failItems(of: .document, with: URLError(.timedOut))
+
+        await model.decodeEverything()
+
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["photo"])
+        XCTAssertNil(model.entries[.document])
+    }
+
+    func test_decodeEverything_cancelledRequests_publishNoError() async throws {
         let ck = KernelCrypto.randomKey()
         let (model, service, _) = try await openedModel(categoryKey: ck)
         for category in KernelCategory.allCases {
             await service.failItems(of: category, with: category == .image ? CancellationError() : URLError(.cancelled))
         }
 
-        let recents = await model.recentEntries()
+        await model.decodeEverything()
 
-        XCTAssertTrue(recents.isEmpty)
+        XCTAssertTrue(model.entries.isEmpty)
         XCTAssertNil(model.lastError)
     }
 
-    func test_recentEntries_everyFolderFailsForReal_saysSo() async throws {
+    func test_decodeEverything_leaveDuringTheFetch_keepsNothing() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let decoding = Task { await model.decodeEverything() }
+        await service.untilWaiting(at: .items)
+        await model.leave().value
+        await service.release(.items)
+        await decoding.value
+
+        XCTAssertTrue(model.entries.isEmpty)
+        XCTAssertNil(thumbnails.image(for: "photo"))
+    }
+
+    // MARK: - La copie pour envoi (#23824)
+
+    /// Les parts se lisent EN MÊME TEMPS, se remettent dans l'ordre, et la progression monte jusqu'au bout.
+    func test_content_readsThePartsAtTheSameTime_reassemblesThemInOrder_andReportsItsProgress() async throws {
         let ck = KernelCrypto.randomKey()
         let (model, service, _) = try await openedModel(categoryKey: ck)
-        for category in KernelCategory.allCases { await service.failItems(of: category, with: URLError(.notConnectedToInternet)) }
+        let plain = Data((0..<(KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        let (row, parts) = try Self.sealedItem(id: "film", plain: plain, categoryKey: ck)
+        await service.serve(rows: [row], parts: parts)
+        await model.loadEntries(.image)
+        let entry = try XCTUnwrap(model.entries[.image]?.first)
+        await service.hold(.downloadPart)
+        let progress = ProgressRecord()
 
-        let recents = await model.recentEntries()
+        let reading = Task { try await model.content(of: entry) { progress.values.append($0) } }
+        var simultaneous = 0
+        for _ in 0..<200 where simultaneous < parts.count {
+            simultaneous = await service.waiting(at: .downloadPart)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await service.release(.downloadPart)
+        let data = try await reading.value
 
-        XCTAssertTrue(recents.isEmpty)
-        XCTAssertNotNil(model.lastError)
+        XCTAssertEqual(simultaneous, parts.count)
+        XCTAssertEqual(data, plain)
+        XCTAssertEqual(progress.values.last, 1)
+        XCTAssertEqual(progress.values, progress.values.sorted(), "la progression ne recule jamais")
+    }
+
+    /// Envoyer : la pièce paraît AUSSITÔT (nom, vignette), puis arrive en clair, sans confirmation.
+    func test_send_announcesThePieceAtOnce_thenDeliversIt() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)], part: Data("clair".utf8))
+        await model.loadEntries(.image)
+        let entry = try XCTUnwrap(model.entries[.image]?.first)
+        let record = PickRecord()
+
+        await model.send([entry]) { record.events.append($0) }.value
+
+        guard case .started(let start) = record.events.first else { return XCTFail("la pièce n'est pas annoncée d'abord") }
+        XCTAssertEqual(start.name, "secret-photo.jpg")
+        XCTAssertNotNil(start.thumbnail)
+        guard case .delivered(let id, _) = record.events.last else { return XCTFail("la pièce n'est pas arrivée") }
+        XCTAssertEqual(id, start.id)
     }
 
     // MARK: - Une opération en vol ne repeuple pas un Kernel quitté
@@ -538,6 +588,20 @@ final class KernelVaultModelTests: XCTestCase {
         return try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
     }
 
+    /// Un élément scellé en plusieurs parts, et ses parts telles que la passerelle les sert.
+    static func sealedItem(id: String, plain: Data, categoryKey: SymmetricKey) throws -> (KernelItemRow, [Data]) {
+        let dek = KernelCrypto.randomKey()
+        let manifest = KernelManifest(name: "\(id).mov", mimeType: "video/quicktime", plainSize: plain.count)
+        let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: categoryKey, clientItemId: "c-\(id)")
+        let parts = try KernelCrypto.sealParts(plain, dek: dek)
+        let json = """
+        {"id":"\(id)","clientItemId":"c-\(id)","category":"IMAGE","cipherSize":\(KernelCrypto.cipherSize(plainSize: plain.count)),
+         "partCount":\(parts.count),"encryptedManifest":"\(try KernelCrypto.sealManifest(manifest, dek: dek))",
+         "wrappedDek":"\(wrappedDek)","createdAt":"2026-12-07T10:00:00.000Z"}
+        """
+        return (try decoder.decode(KernelItemRow.self, from: Data(json.utf8)), parts)
+    }
+
     static func entry(id: String) throws -> KernelEntry {
         let json = """
         {"id":"\(id)","clientItemId":"c-\(id)","category":"IMAGE","cipherSize":64,"partCount":1,
@@ -564,6 +628,18 @@ final class RecordingBackgroundTasks: BackgroundTaskScheduling {
     }
 
     func endTask(_ identifier: UIBackgroundTaskIdentifier) { ended.append(identifier) }
+}
+
+/// La progression d'une copie pour envoi, dans l'ordre où elle est dite.
+@MainActor
+final class ProgressRecord {
+    var values: [Double] = []
+}
+
+/// Ce que l'accueil du Kernel remet à l'hôte, dans l'ordre.
+@MainActor
+final class PickRecord {
+    var events: [KernelPickEvent] = []
 }
 
 actor MockKernelOpaque: KernelOpaqueClient {
@@ -688,10 +764,18 @@ actor MockKernelService: KernelServiceProviding {
     /// Les lignes que `items` rend, et le contenu que `downloadPart` sert.
     private var rows: [KernelItemRow] = []
     private var partBytes = Data()
+    /// Les parts d'un élément en plusieurs morceaux, par rang ; vide ⇒ `partBytes` pour chaque rang.
+    private var partsByIndex: [Data] = []
 
     func serve(rows: [KernelItemRow], part: Data = Data()) {
         self.rows = rows
         self.partBytes = part
+        self.partsByIndex = []
+    }
+
+    func serve(rows: [KernelItemRow], parts: [Data]) {
+        self.rows = rows
+        self.partsByIndex = parts
     }
     func unlockAbort(loginId: String) async -> KernelServiceError { .server(status: 200) }
     /// Une révocation retenue répond à l'annulation, comme une requête `URLSession` en vol.
@@ -757,7 +841,7 @@ actor MockKernelService: KernelServiceProviding {
     }
     func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
         await pass(.downloadPart)
-        return partBytes
+        return partsByIndex.indices.contains(index) ? partsByIndex[index] : partBytes
     }
     func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
     func attempts(session: String) async throws -> [KernelAttemptRow] { [] }

@@ -4541,3 +4541,32 @@ socket jusqu'au client.
 3. #23843, #23800, #23769, #23770.
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec la lecture de `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 5. #23746 et #16615 attendent le porteur.
+
+## Cycle 137 — 2026-12-14 (#23799 : sur Android, un nom d'appelant ou de groupe contenant % s'affiche intact sur l'écran d'appel)
+
+- **Base** : `origin/dev` @ `e06a2ca07`. **Branche** : `claude/determined-volta-nkzm0w`. `lot-libre.mjs 23799` rendait LIBRE.
+- Vérifié en ouverture : #23867 (cycle 136) fusionnée, #23842 fermée.
+- **PR** : #23888 (brouillon à la réservation, passée prête après la QA). `dev` contenue : `f25bf6370`.
+- **Livré** :
+  - `CallRoute.config(Bundle)` ne rappelle plus `Uri::decode` sur les cinq arguments texte (conversationId, peerName, callId, peerId, groupTitle). Navigation les a déjà décodés.
+  - La construction des routes ne change pas : `Uri.encode` est appelé une seule fois, et une valeur simple donne la même route à l'octet près (témoin littéral).
+  - Les témoins qui figeaient le double décodage ont été corrigés : `CallRouteGroupTitleTest` et `CallRouteGroupConversationTest`.
+- **Tests** : `CallRouteNavigationDecodingTest` passe par un vrai `NavHostController` (avec `ComposeNavigator` et `createGraph` sur `CallRoute.PATTERN`) et une valeur hostile, `Promo %41 & co + a=b / c 🎉 مرحبا שלום %2F%`.
+  - **Rouge** : `b02d3e9a9`, run 49199603673. La première tentative est tombée sur la panne Maven de Robolectric (#23866). La relance donne `1490 tests completed, 3 failed` par assertion.
+  - **Vert** : `5970506f7` (run 49205272148), puis `34bb3003b` sur l'arbre fusionné (run 49208446356). Tous les jobs sont verts, y compris R8, ce que l'orchestrateur a vérifié.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Les onze producteurs de routes d'appel ont été relus. Aucun ne comptait sur le double décodage.
+  - Un back stack restauré se lit mieux qu'avant, pas moins bien.
+  - La QA a ajouté un témoin : un nom ou un identifiant hostile (`&answer=true…`) n'injecte aucun argument de route.
+  - R1 (la liste `navArgument` est recopiée dans le témoin) est suivie par **#23907**. R2 (une simulation de Navigation écrite à la main subsiste dans `CallRouteGroupConversationTest`) est mineure.
+- **Issue ouverte** : **#23906**. `ChatViewModel` applique `URLDecoder` au brouillon que Navigation a déjà décodé. C'est le même défaut, et `+` y devient en plus une espace.
+- **Agents** : 2 (APPEL Android, QA). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #23888 et la fermeture de #23799.
+1. #23865 (un groupe qui porte le même nom que l'appelant), puis #23906 et #23907.
+2. #23710 (`android.yml` en `--continue`) et #23866 (cache Robolectric), qui ont encore coûté une relance ce cycle.
+3. #23843, #23800, #23769, #23770.
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
+5. #23746 et #16615 attendent le porteur.

@@ -155,17 +155,18 @@ object CallRoute {
 
     /**
      * Les arguments de navigation de [PATTERN], déjà typés par la `NavHost`, en [CallConfig] : la lecture que
-     * l'écran d'appel fait de sa route, en un seul lieu testé (#23632).
+     * l'écran d'appel fait de sa route, en un seul lieu testé (#23632). La `NavHost` a DÉJÀ décodé les chaînes : les
+     * redécoder changerait « Promo %41 » en « Promo A » (#23799), d'où leur lecture telle quelle.
      */
     fun config(arguments: Bundle?): CallConfig = config(
-        conversationId = arguments?.getString(CONVERSATION_ID_ARG)?.let(Uri::decode),
-        peerName = arguments?.getString(PEER_NAME_ARG)?.let(Uri::decode),
+        conversationId = arguments?.getString(CONVERSATION_ID_ARG),
+        peerName = arguments?.getString(PEER_NAME_ARG),
         isVideo = arguments?.getBoolean(VIDEO_ARG),
-        callId = arguments?.getString(CALL_ID_ARG)?.let(Uri::decode),
+        callId = arguments?.getString(CALL_ID_ARG),
         incoming = arguments?.getBoolean(INCOMING_ARG) ?: false,
-        peerId = arguments?.getString(PEER_ID_ARG)?.let(Uri::decode),
+        peerId = arguments?.getString(PEER_ID_ARG),
         isGroupConversation = arguments?.getBoolean(GROUP_ARG) ?: false,
-        groupTitle = arguments?.getString(GROUP_TITLE_ARG)?.let(Uri::decode),
+        groupTitle = arguments?.getString(GROUP_TITLE_ARG),
     )
 
     /**
