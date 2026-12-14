@@ -14,7 +14,7 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { useExitMotion } from '@/lib/view/exit-presence';
-import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -124,15 +124,17 @@ export function MemberSection({
 export type RowFailure = { readonly text: string; readonly urgent: boolean };
 
 export function RowFailureNote({ failure }: { readonly failure: RowFailure | null | undefined }) {
-  if (failure === null || failure === undefined) return null;
+  const presence = useLayerPresence(failure ?? null);
+  const shown = presence.value;
+  if (shown === null) return null;
   return (
     <p
-      role={failure.urgent ? 'alert' : 'status'}
-      data-community-members-failure={failure.urgent ? 'error' : 'offline'}
+      role={shown.urgent ? 'alert' : 'status'}
+      data-community-members-failure={shown.urgent ? 'error' : 'offline'}
       className="px-3.5 pb-3 text-center text-caption"
-      style={{ color: failure.urgent ? ERROR_INK : INK_2 }}
+      {...layerMotion(presence.leaving, { ...INFORM_FADE, color: shown.urgent ? ERROR_INK : INK_2 })}
     >
-      {failure.text}
+      {shown.text}
     </p>
   );
 }
