@@ -90,6 +90,23 @@ export interface SocketUser {
    * n'était enfilé, pendant qu'aucune diffusion de room ne l'atteignait.
    */
   allConversationRoomsUnreachable?: boolean;
+  /**
+   * #23892 — les conversations dont le compte est SORTI délibérément : aucune
+   * de ses sockets vivantes n'est dans cette room, parce que chacune l'a
+   * quittée (`conversation:leave`, émis à la fermeture du dernier écran du
+   * fil).
+   *
+   * **DÉRIVÉ comme les deux champs ci-dessus** (`withCombinedReachability`),
+   * par la même intersection : un compte dont un SECOND appareil est resté dans
+   * le fil reste joignable, donc l'entrée ne porte rien.
+   *
+   * **Lu par `offlineParticipantQueue` SEULEMENT quand l'émetteur déclare
+   * n'avoir adressé que le salon du fil.** Un départ délibéré ne dit rien de la
+   * room personnelle `user:<id>` — c'est précisément pourquoi il ne partage pas
+   * le champ `unreachableConversations`, dont une valeur peut signer une socket
+   * qui n'a rejoint AUCUNE room.
+   */
+  leftConversations?: ReadonlySet<string>;
 }
 
 export interface ConnectedUserResult {

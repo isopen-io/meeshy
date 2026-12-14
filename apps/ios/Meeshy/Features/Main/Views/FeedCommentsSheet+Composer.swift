@@ -57,14 +57,14 @@ extension CommentsSheetView {
             addPanelSeed: .comment,
             externalAudioLevels: audioRecorder.audioLevels,
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,
-            onPhotoLibrary: { openCommentLibraryPreselecting([]) },
+            onPhotoLibrary: { commentLibraryOpening = [] },
             onFilePicker: { showCommentFilePicker = true },
             onShowAttachments: { growSheetForComposer() },
             onRecentMediaSelected: { pick in ingestCommentRecentMedia(pick) },
-            onRecentMediaEdit: { pick in editCommentRecentMedia(pick) },
+            onRecentMediaEdit: { pick in commentRecentEdit = pick },
             onRecentLibraryAssetSelected: { asset in ingestCommentLibraryAsset(asset) },
             recentAttachedAssetIds: attachedCommentAssetIds,
-            onPhotoLibraryPreselecting: { ids in openCommentLibraryPreselecting(ids) },
+            onPhotoLibraryPreselecting: { ids in commentLibraryOpening = ids },
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
@@ -77,16 +77,8 @@ extension CommentsSheetView {
     /// fichiers, lieu), retouche dans la scène, caméra et sticker.
     func commentAttachmentDoors<Bar: View>(on bar: Bar) -> some View {
         bar
-        // `photoLibrary: .shared()` est requis pour la présélection : les
-        // PhotosPickerItem(itemIdentifier:) injectés depuis le strip ne
-        // matchent les assets du picker que sur la photothèque partagée.
-        .photosPicker(
-            isPresented: $showCommentPhotoPicker,
-            selection: $commentPhotoItems,
-            maxSelectionCount: MAX_POST_MEDIA,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current,
-            photoLibrary: .shared()
-        )
+        // La photothèque, ce qui est joint et la sélection de la grille cochés : la porte des deux hôtes (#23055).
+        .modifier(CommentLibraryDoor(opening: $commentLibraryOpening, attachments: $commentAttachments, library: $commentLibrary))
         .fileImporter(
             isPresented: $showCommentFilePicker,
             allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
@@ -100,13 +92,9 @@ extension CommentsSheetView {
                 showCommentLocationPicker = false
             }
         }
-        .adaptiveOnChange(of: commentPhotoItems) { _, items in
-            handleCommentPhotoSelection(items)
-        }
         // « Éditer » sur un média récent ou sur une pièce jointe : la SCÈNE du
         // composeur, plus les anciens éditeurs (#9127).
-        .commentRecentMediaScene(image: $commentRecentImageToEdit, video: $commentRecentVideoToEdit,
-                                 onDone: { pick in ingestCommentRecentMedia(pick) })
+        .commentRecentMediaScene(editing: $commentRecentEdit, onDone: { pick in ingestCommentRecentMedia(pick) })
         .commentSceneRetouch(attachments: $commentAttachments)
         .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
         .adaptiveOnChange(of: commentAttachments.isEmpty) { _, isEmpty in if !isEmpty { growSheetForComposer() } }

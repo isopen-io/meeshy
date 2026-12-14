@@ -94,8 +94,8 @@ struct PostDetailView: View {
     // Comment attachments + real voice capture (parity with feed/reels composer).
     @State var commentAttachments: [ComposerAttachment] = []
     @State var commentLibrary = CommentLibraryLink()
-    @State var showCommentPhotoPicker: Bool = false
-    @State var commentPhotoItems: [PhotosPickerItem] = []
+    @State var commentLibraryOpening: [String]? = nil
+    @State var commentRecentEdit: RecentMediaPick? = nil
     @State var showCommentFilePicker: Bool = false
     @State var showCommentLocationPicker: Bool = false
     /// Lieu choisi via le picker, en attente d'envoi — transporté jusqu'au

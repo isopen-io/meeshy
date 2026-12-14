@@ -50,7 +50,7 @@ import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } fr
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
 import { emitMessageDeletedToAudience } from '../emitMessageDeletedToAudience';
-import { enqueueForOfflineParticipants } from '../offlineParticipantQueue';
+import { enqueueForOfflineParticipants, type LiveAudienceAddress } from '../offlineParticipantQueue';
 import { offlineSignedPayload } from '../offlineSignedPayload';
 import { offlineSignedEdit, queueSigningFields } from '../editedOfflineSigning';
 import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
@@ -73,7 +73,7 @@ import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource
 import { isServerAtRestMode, isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { resolvePeerBroadcastSplit } from '../peerBroadcastSplit.js';
 import { safeBroadcast } from '../serverEmit';
-import { emitMessageNewBestEffort } from '../messageNewEmission';
+import { emitMessageNewBestEffort, messageNewLiveAudience } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
@@ -1008,6 +1008,8 @@ export class MessageHandler {
           atRest: queuedEventSealsAtRest(message),
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
           ...queueSigningFields(signedEdit),
+          // #23892 — `readershipAudienceRooms` porte les rooms personnelles : tout pair CONNECTÉ est servi en direct.
+          liveAudience: 'participant-rooms',
         }).catch((err) => handlerLogger.warn('offline enqueue (edit) failed', { error: err }));
       }
 
@@ -1232,6 +1234,8 @@ export class MessageHandler {
         eventType: 'deleted',
         messageId: validated.messageId,
         payload: deletedPayload,
+        // #23892 — `emitMessageDeletedToAudience` porte les rooms personnelles (`conversationAudienceRooms`).
+        liveAudience: 'participant-rooms',
       }).catch((err) => handlerLogger.warn('offline enqueue (delete) failed', { error: err }));
 
       callback?.({ success: true, data: { messageId: validated.messageId } });
@@ -1514,6 +1518,8 @@ export class MessageHandler {
           // et la signature, dans l'ordre qui les rend justes.
           ...(offlineSigned.kind === 'per-reader' ? { resolvePayloadForReader: offlineSigned.resolve } : {}),
           participants: sharedParticipants,
+          // #23892 — l'adresse que l'émission vient d'employer, dérivée du MÊME plan (`messageNewLiveAudience`).
+          liveAudience: messageNewLiveAudience(readerPlan),
         }
       );
 
@@ -1695,6 +1701,8 @@ export class MessageHandler {
     excludedQueueKeys?: ReadonlySet<string>;
     /** #19939 — la charge de ce lecteur, signée pour sa ligne `Participant` (`offlineParticipantQueue.ts`). */
     resolvePayloadForReader?: (queueKey: string, participantId: string) => Record<string, unknown>;
+    /** #23892 — l'adresse de l'émission, déclarée par l'appelant qui l'a composée (`LiveAudienceAddress`). */
+    liveAudience?: LiveAudienceAddress;
   } & QueuedVariantFor<'edited' | 'deleted'>): Promise<void> {
     await enqueueForOfflineParticipants(
       { deliveryQueue: this.deliveryQueue, prisma: this.prisma, connectedUsers: this.connectedUsers },

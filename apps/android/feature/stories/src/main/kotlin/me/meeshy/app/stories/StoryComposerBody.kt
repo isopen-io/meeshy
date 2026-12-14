@@ -149,7 +149,7 @@ private fun SceneFirstFrame(
                         viewModel = viewModel,
                         comparison = comparison,
                         toolPanel = {
-                            StoryComposerPanel(state, viewModel, onPickMedia = doors.onPickMedia, onOpenSoundShelf = doors.onOpenSoundShelf)
+                            StoryComposerPanel(state, viewModel, onPickMedia = doors.onPickMedia)
                         },
                         onCloseLocal = { onMorePanel(null) },
                         zoom = zoom,

@@ -48,9 +48,13 @@ public struct StickerPackTextZone: Codable, Hashable, Sendable, StickerTextItemZ
     public let color: String
     public let weight: StickerTextWeight
     public let align: StickerTextAlign
+    /// L'inclinaison de la zone, en degrés dans le sens des aiguilles, autour du centre de sa boîte (#23796) ;
+    /// `nil` ⇒ droite.
+    public let rotation: Double?
 
     public init(slot: String, label: String, box: StickerTextBox, defaultText: String, maxLength: Int, maxLines: Int,
-                minFontSize: Int, maxFontSize: Int, color: String, weight: StickerTextWeight, align: StickerTextAlign) {
+                minFontSize: Int, maxFontSize: Int, color: String, weight: StickerTextWeight, align: StickerTextAlign,
+                rotation: Double? = nil) {
         self.slot = slot
         self.label = label
         self.box = box
@@ -62,6 +66,7 @@ public struct StickerPackTextZone: Codable, Hashable, Sendable, StickerTextItemZ
         self.color = color
         self.weight = weight
         self.align = align
+        self.rotation = rotation
     }
 }
 

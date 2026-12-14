@@ -516,13 +516,6 @@
     "PATCH /api/v1/uploads/*",
     "POST /api/v1/uploads/*"
    ]
-  },
-  {
-   "status": "a-porter",
-   "reason": "La liste des bannis d'une conversation (#23697) : le modérateur la lit pour lever un bannissement hors de la seconde qui suit le ban. La passerelle la sert et le web la lit ; Android la portera avec son geste « Lever le bannissement » (ConversationChatRestApi.unban n'a encore aucun écran).",
-   "routes": [
-    "GET /api/v1/conversations/:id/participants/banned"
-   ]
   }
  ],
  "retrofitExceptions": [

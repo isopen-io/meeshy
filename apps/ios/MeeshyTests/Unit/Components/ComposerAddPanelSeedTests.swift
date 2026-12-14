@@ -80,10 +80,19 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertNil(ComposerAddPanelSeed.mediaReply.openingTab(among: []))
     }
 
-    func test_seed_storyReply_account_offersMediaFilesLocationEmojiOpeningOnGallery() {
+    /// #23053 : la réponse à une story a l'onglet Stickers, comme un commentaire.
+    func test_seed_storyReply_account_offersMediaFilesStickersLocationEmojiOpeningOnGallery() {
         let seed = ComposerAddPanelSeed.storyReply
-        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location])
+        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .stickers, .location])
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
+    }
+
+    /// #23053 : le tiroir de stickers que la story confie à sa barre est servi par l'onglet.
+    func test_seed_storyReply_wiredStickerDrawer_servesTheStickersTab() {
+        let wired = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: false, file: true, sources: false,
+                                            contact: false, poll: false, location: true, emoji: true, sticker: true,
+                                            kernel: false)
+        XCTAssertTrue(ComposerAddPanelSeed.storyReply.offer.served(by: wired).sticker)
     }
 
     // MARK: - Publication, réel, scène (écran C1)
@@ -122,6 +131,29 @@ final class ComposerAddPanelSeedTests: XCTestCase {
 
     func test_seed_profileQuick_offersMediaFilesEmojiOnly() {
         XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.gallery, .meeshy])
+    }
+
+    // MARK: - La photothèque montre ce que la graine accepte (#23054)
+
+    func test_libraryKinds_areTheVisualKindsTheSeedServes() {
+        XCTAssertEqual(ComposerAddPanelSeed.profileQuick.libraryKinds, [.photo, .video])
+        XCTAssertEqual(ComposerAddPanelSeed.mediaReply.libraryKinds, [])
+        let photosOnly = ComposerAddPanelSeed(destination: .conversation, accepts: [.photo, .emoji], initialTab: nil,
+                                              selection: .single)
+        XCTAssertEqual(photosOnly.libraryKinds, [.photo])
+        var sealed = ComposerAddPanelSeed.profileQuick
+        sealed.isEndToEnd = true
+        XCTAssertEqual(sealed.libraryKinds, [], "chiffrée de bout en bout, l'emoji seul : la photothèque ne montre rien")
+    }
+
+    /// Le message rapide d'un profil acceptait la vidéo et n'en montrait aucune (`matching: .images`).
+    func test_profileQuick_pickerShowsWhatItsSeedAccepts_andImportsVideosByFile() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift"))
+        XCTAssertTrue(source.contains("matching: .accepting(ComposerAddPanelSeed.profileQuick.libraryKinds)"),
+                      "Le sélecteur ne lit pas la graine.")
+        XCTAssertFalse(source.contains("matching: .images"), "Le sélecteur cache les vidéos que la graine accepte.")
+        XCTAssertTrue(source.contains("PickedMedia.loadVideoFile("), "Une vidéo choisie doit entrer par son fichier.")
+        XCTAssertTrue(source.contains("ProfileQuickPieceImport.piece(staged:"), "La vidéo posée doit devenir une pièce.")
     }
 
     /// Écran C1 : Récents · Galerie · Meeshy · Stickers · Emoji · My Kernel — pas
