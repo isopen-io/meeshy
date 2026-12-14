@@ -65,4 +65,32 @@ class IncomingCallGroupTitleNotificationTest {
         assertThat(notification.text(Notification.EXTRA_SUB_TEXT)).isNull()
         assertThat(notification.text(Notification.EXTRA_TITLE)).isEqualTo("Alice")
     }
+
+    @Test
+    fun `#23865 a group named like its caller does not repeat the caller under the title`() {
+        val notification = posted(push("conversationType" to "group", "conversationTitle" to "Alice"))
+
+        assertThat(notification.text(Notification.EXTRA_SUB_TEXT)).isNull()
+        assertThat(notification.text(Notification.EXTRA_TITLE)).isEqualTo("Alice")
+    }
+
+    @Test
+    fun `#23865 a group named like its caller up to surrounding spaces carries no sub-text`() {
+        val notification = posted(
+            push("conversationType" to "group", "conversationTitle" to "  Alice ", "callerName" to " Alice  "),
+        )
+
+        assertThat(notification.text(Notification.EXTRA_SUB_TEXT)).isNull()
+    }
+
+    @Test
+    fun `#23865 a server-localized title still compares the group with the caller, not with the sentence`() {
+        val named = posted(push("conversationType" to "group", "conversationTitle" to "Alice", "title" to "Alice vous appelle"))
+        val distinct = posted(
+            push("conversationType" to "group", "conversationTitle" to "Design Team", "title" to "Alice vous appelle"),
+        )
+
+        assertThat(named.text(Notification.EXTRA_SUB_TEXT)).isNull()
+        assertThat(distinct.text(Notification.EXTRA_SUB_TEXT)).isEqualTo("Design Team")
+    }
 }
