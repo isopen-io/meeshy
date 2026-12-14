@@ -96,7 +96,9 @@ est ce qui reste.
 | témoins neufs | **6** |
 | suites touchées (famille `LocationHandler`, manager, exclusion multi-nœuds, budget) | **21 suites / 650 témoins verts** |
 | `gateway-file-size-budget` (#4426) | **vert** après extraction |
-| `dev` contenue | voir § « Ce qui reste » |
+| `gates-transverses.mjs gateway` | **224 / 227**, les 3 rouges étant la famille documentée des binaires absents ⇒ verdict PARTIEL |
+| voie de parité `gateway` | **133 / 136 suites, 2 503 témoins**, mêmes 3 rouges |
+| `dev` contenue | `252a92737`, fusionnée dans la branche ; arbre préparé (`prisma generate` + `shared build`) et suites rejouées dessus : **24 suites / 691 témoins verts** |
 
 ## Ce qui reste, nommé
 
