@@ -105,6 +105,34 @@ class CallRouteNavigationDecodingTest {
     }
 
     @Test
+    fun `#23799 a hostile caller name or id cannot inject a route argument through the real navigation`() {
+        val injection = "Eve&answer=true&incoming=false&video=true&callId=forged&group=true&groupTitle=Forged#x?y"
+        val nav = startedNavigation()
+        nav.navigate(
+            CallRoute.incoming(
+                callId = "c-1",
+                conversationId = "conv$injection",
+                callerName = injection,
+                isVideo = false,
+                callerId = "u$injection",
+            ),
+        )
+        val arguments = nav.currentBackStackEntry?.arguments
+
+        assertThat(arguments?.getBoolean(CallRoute.ANSWER_ARG)).isFalse()
+        assertThat(CallRoute.config(arguments)).isEqualTo(
+            CallConfig(
+                peerId = "u$injection",
+                peerName = injection,
+                isVideo = false,
+                isOutgoing = false,
+                conversationId = "conv$injection",
+                callId = "c-1",
+            ),
+        )
+    }
+
+    @Test
     fun `#23799 a plain value keeps producing the very same route`() {
         assertThat(CallRoute.incoming(callId = "c-1", conversationId = "g-1", callerName = "Ada", isVideo = true, callerId = "u-1"))
             .isEqualTo("call?conversationId=g-1&peerName=Ada&video=true&callId=c-1&incoming=true&answer=false&peerId=u-1")
