@@ -6,7 +6,7 @@ import { loadCommunityMembershipCatalog } from '@/lib/i18n-community-membership-
 
 import { CommunityDetailSkeleton, CommunityGridSkeleton, CommunityRowsSkeleton } from './communities-parts';
 import { MembersSkeleton } from './community-members-parts';
-import { CommunityPostsLoading } from './community-posts';
+import { CommunityPostsLoading } from './community-posts-loading';
 
 /**
  * LES ATTENTES DES COMMUNAUTÉS SONT LES SQUELETTES DU KIT (#21932) — un aplat

@@ -24,6 +24,7 @@ import { CommunityPostsSuspense } from './community-tabs';
  */
 
 const noop = () => undefined;
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 let mounted: { readonly container: HTMLDivElement; readonly root: Root } | null = null;
 let originalMatchMedia: typeof window.matchMedia;
@@ -62,6 +63,7 @@ const wait = (ms: number) =>
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
   await Promise.all([loadInterfaceCatalog('fr'), loadCommunityMembershipCatalog('fr')]);
 });
 
@@ -80,6 +82,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
 
