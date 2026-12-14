@@ -162,7 +162,7 @@ import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rat
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { guardedTimeout } from '../../utils/guarded-timer.js';
 import { registerProcessLiveLocationCutter, unregisterProcessLiveLocationCutter } from '../../services/liveLocation/liveLocationCut';
-import { toWireSession, writeLiveLocationSessions } from '../liveLocationDeviceRegistry';
+import { liveWireSessionsOf, writeLiveLocationSessions } from '../liveLocationDeviceRegistry';
 import {
   liveLocationInterServerOf,
   listenLiveLocationStopOrders,
@@ -875,6 +875,10 @@ export class LocationHandler {
       // qui fait taire les `live-update` d'après (cf. handleLiveLocationUpdate).
       // La déconnexion du partageur est ce qui la ramasse.
       this._broadcastStopped(session);
+      // #23855 — ce chemin n'écrivait RIEN : l'extinction par terme ne passe par
+      // aucun `_setSession`, donc le sac gardait la position jusqu'à la
+      // déconnexion. Les deux extinctions republient la projection filtrée.
+      this._publishSessionsOf(session.socketId);
     } });
     if (typeof (timer as { unref?: () => void }).unref === 'function') {
       (timer as { unref: () => void }).unref();
@@ -928,10 +932,9 @@ export class LocationHandler {
   private _publishSessionsOf(socketId: string): void {
     const socket = this.io.sockets.sockets.get(socketId);
     if (!socket) return;
-    const mine = [...this.sessions.values()]
-      .filter(session => session.socketId === socketId)
-      .map(toWireSession);
-    writeLiveLocationSessions(socket, mine);
+    // #23855 — la projection NE PORTE QUE LES VIVANTS ; voir
+    // {@link liveWireSessionsOf}, qui dit ce qu'une coordonnée éteinte coûtait.
+    writeLiveLocationSessions(socket, liveWireSessionsOf(this.sessions.values(), socketId, this.now()));
   }
 
   /**

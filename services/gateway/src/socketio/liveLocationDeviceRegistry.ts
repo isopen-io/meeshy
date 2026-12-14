@@ -190,6 +190,34 @@ export const toWireSession = (session: LiveLocationSessionSource): LiveLocationW
 });
 
 /**
+ * LA PROJECTION D'UNE SOCKET : ses partages ENCORE VIVANTS, et rien d'autre
+ * (#23855).
+ *
+ * Une entrée SURVIT à son terme dans la carte d'instance du handler, et c'est
+ * voulu — c'est elle qui fait taire les `live-update` d'après. Mais le sac est
+ * ce que la GRAPPE lit, et le rattrapage filtre déjà sur `expiresAtMs` : une
+ * entrée éteinte y restait donc **sans aucun lecteur**, en portant sa dernière
+ * latitude et sa dernière longitude jusqu'à la déconnexion du partageur — soit
+ * jusqu'à huit heures — et en voyageant sur le pub/sub Redis à chaque
+ * `fetchSockets` de grappe (`services/gateway/CLAUDE.md` § « Tout ce qu'une
+ * socket porte VOYAGE »).
+ *
+ * Le filtre vit ICI, avec la projection qu'il borne, et non chez l'appelant :
+ * c'est le même argument que celui de {@link toWireSession} — deux exemplaires
+ * d'une règle de projection sont une jumelle divergente dont la dérive ne
+ * rougit pas.
+ */
+export function liveWireSessionsOf<T extends LiveLocationSessionSource & { readonly socketId: string }>(
+  sessions: Iterable<T>,
+  socketId: string,
+  now: Date,
+): readonly LiveLocationWireSession[] {
+  return [...sessions]
+    .filter(session => session.socketId === socketId && now < session.expiresAt)
+    .map(toWireSession);
+}
+
+/**
  * Une socket dont on LIT le registre : locale ou distante.
  *
  * **`data` est REQUIS, et `unknown` ne le rend pas facultatif** — même raison
