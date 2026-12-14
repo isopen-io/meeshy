@@ -17,8 +17,10 @@ final class StickerPackReachTests: XCTestCase {
         id: "kawaii.chat", pack: "meeshy-kawaii", title: "Chat", mood: "joie", category: "animaux", keywords: ["chat"])
     private static let geekChat = StickerCatalogueEntry(
         id: "geek.chat", pack: "meeshy-geek", title: "Chat geek", mood: "joie", category: "geek", keywords: ["chat"])
+    /// Une humeur à lui (#23959) : quatre stickers sur cinq portent « chat » sous « joie », si bien que « chat » trahit
+    /// cette humeur (`StickerSearchIndex.moodEvidenceShare`) et ferait sortir « Bravo » sous la même humeur.
     private static let geekBravo = StickerCatalogueEntry(
-        id: "geek.bravo", pack: "meeshy-geek", title: "Bravo", mood: "joie", category: "geek", keywords: ["bravo"])
+        id: "geek.bravo", pack: "meeshy-geek", title: "Bravo", mood: "fierte", category: "geek", keywords: ["bravo"])
     private static let archiveChat = StickerCatalogueEntry(
         id: "v1.chat", pack: "meeshy-v1", title: "Vieux chat", mood: "joie", category: "archive", keywords: ["chat"])
     private static let droleChat = StickerCatalogueEntry(
@@ -33,7 +35,7 @@ final class StickerPackReachTests: XCTestCase {
         }
         let films: [String: Any] = ["version": 1, "fps": 30, "films": rows]
         let filmIndex = try XCTUnwrap(StickerFilmIndex(data: try JSONSerialization.data(withJSONObject: films)))
-        let index = StickerSearchIndex(core: StickerCatalogueCore(moods: ["joie"], stickers: stickers),
+        let index = StickerSearchIndex(core: StickerCatalogueCore(moods: ["joie", "fierte"], stickers: stickers),
                                        documents: [StickerCatalogueLanguageDocument(lang: "fr")])
         return StickerCatalogueSource(index: index, films: filmIndex, language: "fr", mee: { _ in nil })
     }
