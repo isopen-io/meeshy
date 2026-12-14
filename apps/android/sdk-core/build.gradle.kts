@@ -48,6 +48,8 @@ dependencies {
     implementation(project(":core:crypto"))
     // L'E2EE libsignal par appareil (#14591, ADR-030).
     api(project(":core:e2ee"))
+    // Le coffre My Kernel (#21489) : client OPAQUE natif, cryptographie et service `/me/kernel`.
+    api(project(":core:kernel"))
     implementation(project(":core:database"))
 
     implementation(libs.androidx.core.ktx)

@@ -19,6 +19,8 @@ nonisolated struct ImportedFileCopy: Sendable {
     var isKernelExit = false
     /// La clé du média Meeshy dont vient le fichier (#22448) : la zone la numérote dans l'onglet Meeshy.
     var sourceKey: String? = nil
+    /// La vignette d'une pièce du Kernel (#23823), déchiffrée en mémoire : la zone montre l'image dès l'arrivée.
+    var thumbnail: Data? = nil
 }
 
 /// Ce qui a empêché un fichier de rejoindre la zone d'attachement (#22103).
@@ -40,6 +42,9 @@ nonisolated struct FileImportRequest: Identifiable, Sendable {
     let urls: [URL]
     /// Les éléments sortis du Kernel, en mémoire jusqu'à leur seule copie (#22449).
     var kernelExits: [KernelPickedItem] = []
+
+    /// Les tuiles de la zone qui attendaient ces pièces : la copie admise les remplace.
+    var kernelArrivalIds: [String] { kernelExits.compactMap(\.arrivalId) }
 }
 
 nonisolated enum ComposerFileImporter {
@@ -85,7 +90,7 @@ nonisolated enum ComposerFileImporter {
         return FileImportReport(copies: files.copies + exits.copies, issues: files.issues + exits.issues)
     }
 
-    /// Un élément sorti du Kernel (S7 accepté) est écrit UNE fois, là où vit
+    /// Un élément sorti du Kernel est écrit UNE fois, là où vit
     /// la pièce jointe qui part, protégé tant que l'appareil est verrouillé —
     /// jamais dans un dossier intermédiaire.
     static func importKernelExits(_ items: [KernelPickedItem],
@@ -101,7 +106,8 @@ nonisolated enum ComposerFileImporter {
             } catch {
                 return .failure(Refusal(value: .unreadable(fileName: item.name)))
             }
-            return .success(ImportedFileCopy(tempURL: tempURL, fileName: item.name, mimeType: item.mimeType, fileSize: size, isKernelExit: true))
+            return .success(ImportedFileCopy(tempURL: tempURL, fileName: item.name, mimeType: item.mimeType, fileSize: size, isKernelExit: true,
+                                              thumbnail: item.thumbnail))
         }
         return FileImportReport(
             copies: outcomes.compactMap { if case .success(let copy) = $0 { copy } else { nil } },

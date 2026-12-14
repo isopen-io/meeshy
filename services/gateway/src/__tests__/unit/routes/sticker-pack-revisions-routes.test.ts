@@ -50,7 +50,7 @@ const fixture = (): Fixture => {
   };
 };
 
-async function buildApp(data: Fixture = fixture()) {
+async function buildApp(data: Fixture = fixture(), options: { readonly installsOfficial?: boolean } = {}) {
   const db = memoryPrisma();
   const reads: string[] = [];
   const index = buildPackIndex({
@@ -85,7 +85,7 @@ async function buildApp(data: Fixture = fixture()) {
         : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: who, registeredUser: { id: who, role: 'USER' } };
   });
   const files = { write: async () => undefined, remove: async () => undefined };
-  await app.register(stickerPacksRoutes, { prefix: '/sticker-packs', packs: new StickerPacks({ prisma: db.prisma, files, now: () => AT }), index, revisions });
+  await app.register(stickerPacksRoutes, { prefix: '/sticker-packs', packs: new StickerPacks({ prisma: db.prisma, files, now: () => AT, ...(options.installsOfficial === true ? { official: () => index } : {}) }), index, revisions });
   await app.ready();
   return { app, db, reads: () => [...reads] };
 }
@@ -223,6 +223,26 @@ describe('GET /sticker-packs/installed/revisions — les paires (slug, rev) des 
       expect(changed.statusCode).toBe(200);
       expect(changed.json().data).toEqual({ revisions: [{ slug: 'meteo', rev: 5 }] });
       expect(changed.headers.etag).not.toBe(etag);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('PUT puis DELETE d’un pack officiel écrivent le choix : les paires le reflètent et leur empreinte change (#23246)', async () => {
+    const { app } = await buildApp(fixture(), { installsOfficial: true });
+    try {
+      const pairs = () => app.inject({ method: 'GET', url: '/sticker-packs/installed/revisions', headers: { 'x-user': ALICE } });
+      const before = await pairs();
+
+      const installed = await app.inject({ method: 'PUT', url: '/sticker-packs/meteo/install', headers: { 'x-user': ALICE } });
+      expect(installed.statusCode).toBe(200);
+      expect(installed.json().data).toMatchObject({ slug: 'meteo', installed: true, builtin: false });
+      const after = await pairs();
+      expect(after.json().data).toEqual({ revisions: [{ slug: 'coucou', rev: 2 }, { slug: 'meteo', rev: 5 }] });
+      expect(after.headers.etag).not.toBe(before.headers.etag);
+
+      expect((await app.inject({ method: 'DELETE', url: '/sticker-packs/meteo/install', headers: { 'x-user': ALICE } })).statusCode).toBe(200);
+      expect((await pairs()).json().data).toEqual({ revisions: [{ slug: 'coucou', rev: 2 }] });
     } finally {
       await app.close();
     }
