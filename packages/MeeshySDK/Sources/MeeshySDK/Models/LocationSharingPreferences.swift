@@ -89,6 +89,13 @@ public enum LocationPrecision: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Les coordonnées d'un point au grain de ce palier, sans nom à remplacer : ce que publie un partage EN DIRECT,
+    /// qui n'envoie que des coordonnées. `.exact` les rend telles quelles.
+    public func coarsened(latitude: Double, longitude: Double) -> (latitude: Double, longitude: Double) {
+        guard let places = decimalPlaces else { return (latitude, longitude) }
+        return (Self.round(latitude, to: places), Self.round(longitude, to: places))
+    }
+
     /// Arrondi au plus proche en s'éloignant de zéro, donc symétrique :
     /// `-33.8678` et `33.8678` s'arrondissent au même écart.
     /// `Double.rounded()` applique déjà `.toNearestOrAwayFromZero`.

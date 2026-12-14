@@ -97,4 +97,33 @@ struct LiveDeviceStateTests {
         let state = try Self.decode(LiveDeviceState.self, #"{"battery":20,"reportedAtMs":"hier"}"#)
         #expect(state == LiveDeviceState(battery: 20))
     }
+
+    @Test("le réseau mesuré se publie au grain du contrat : la qualité du cellulaire ne part pas")
+    func networkConditionMapsToTheContract() {
+        #expect(LiveDeviceNetwork(.wifi) == .wifi)
+        #expect(LiveDeviceNetwork(.goodCellular) == .cellular)
+        #expect(LiveDeviceNetwork(.badCellular) == .cellular)
+        #expect(LiveDeviceNetwork(.offline) == .offline)
+    }
+
+    @Test("un relevé de batterie devient un palier ; sans relevé, seul le réseau part")
+    func batteryReadingBecomesAState() {
+        let state = LiveDeviceState(reading: BatteryReading(level: 63, charging: true, lowPower: true), network: .badCellular)
+        #expect(state == LiveDeviceState(battery: 65, charging: true, network: .cellular))
+        #expect(LiveDeviceState(reading: nil, network: .wifi) == LiveDeviceState(network: .wifi))
+        #expect(LiveDeviceState(reading: nil, network: nil).isEmpty)
+    }
+
+    @Test("un partage en direct publie ses coordonnées au grain de la précision choisie")
+    func precisionCoarsensLiveCoordinates() {
+        let exact = LocationPrecision.exact.coarsened(latitude: 45.764_123, longitude: 4.835_659)
+        #expect(exact.latitude == 45.764_123)
+        #expect(exact.longitude == 4.835_659)
+        let around = LocationPrecision.around.coarsened(latitude: 45.764_123, longitude: 4.835_659)
+        #expect(around.latitude == 45.764)
+        #expect(around.longitude == 4.836)
+        let city = LocationPrecision.city.coarsened(latitude: -33.8678, longitude: 151.2073)
+        #expect(city.latitude == -33.9)
+        #expect(city.longitude == 151.2)
+    }
 }
