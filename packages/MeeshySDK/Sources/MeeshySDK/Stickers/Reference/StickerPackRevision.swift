@@ -71,10 +71,10 @@ public struct StickerPackRevisionItem: Hashable, Sendable, Encodable {
     public let zones: [StickerPackTextZone]
     /// Les jauges qui montrent la valeur d'une zone (#23532), peintes par le client par-dessus l'actif. Vide sans
     /// jauge ; une jauge que ce lecteur ne comprend pas, ou qui lit un emplacement sans zone, s'est retirée.
-    public let gauges: [StickerGauge]
+    public let gauges: [StickerValueGauge]
 
     init(key: String, titles: [String: String], alt: String, meaning: StickerPackItemMeaning,
-         variants: [StickerPackVariant], zones: [StickerPackTextZone], gauges: [StickerGauge] = []) {
+         variants: [StickerPackVariant], zones: [StickerPackTextZone], gauges: [StickerValueGauge] = []) {
         self.key = key
         self.titles = titles
         self.alt = alt

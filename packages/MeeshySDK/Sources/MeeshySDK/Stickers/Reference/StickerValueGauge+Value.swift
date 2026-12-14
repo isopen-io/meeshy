@@ -3,7 +3,7 @@ import Foundation
 /// La valeur qu'un texte dit, et la fraction qu'une jauge en peint : `stickerGaugeValue` et
 /// `stickerGaugeFraction` de `packages/shared/types/sticker-gauge.ts`. Les motifs sont ceux du web, lus par ICU :
 /// ils s'écrivent sans `\b` ni `\d` (ICU les étend à tout Unicode, JavaScript non).
-extension StickerGauge {
+extension StickerValueGauge {
 
     /// La fraction que la jauge peint pour ce texte, entre `floor` et `ceil` ; `nil` quand le texte ne dit
     /// aucune valeur.

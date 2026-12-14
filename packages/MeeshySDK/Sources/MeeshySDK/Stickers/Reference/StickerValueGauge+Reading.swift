@@ -2,16 +2,16 @@ import Foundation
 
 /// La lecture d'une jauge comme la lit `stickerGaugeSchema` (zod) : chaque champ connu, typé et borné, les clés
 /// inconnues dehors. Une jauge illisible ne refuse rien : elle se retire (`readStickerGauges`).
-extension StickerGauge {
+extension StickerValueGauge {
 
     private typealias Limits = StickerGaugeLimits
 
     /// Les jauges qu'un lecteur comprend, dans l'ordre, au plus `maxGauges` ; une jauge qui lit un emplacement
     /// hors de `slots` se retire aussi.
-    public static func read(_ value: StickerJSONValue?, slots: [String]) -> [StickerGauge] {
+    public static func read(_ value: StickerJSONValue?, slots: [String]) -> [StickerValueGauge] {
         guard case .array(let entries)? = value else { return [] }
         return entries.prefix(Limits.maxGauges).compactMap { entry in
-            guard let gauge = StickerGauge(json: entry), slots.contains(gauge.slot) else { return nil }
+            guard let gauge = StickerValueGauge(json: entry), slots.contains(gauge.slot) else { return nil }
             return gauge
         }
     }
@@ -109,8 +109,8 @@ extension StickerGauge {
     }
 
     private static func bounded(_ value: StickerJSONValue?, _ range: ClosedRange<Double>) -> Double? {
-        guard let number = number(value), range.contains(number) else { return nil }
-        return number
+        guard let found = number(value), range.contains(found) else { return nil }
+        return found
     }
 
     private static func coordinate(_ value: StickerJSONValue?) -> Double? { bounded(value, Limits.minCoordinate...Limits.maxCoordinate) }

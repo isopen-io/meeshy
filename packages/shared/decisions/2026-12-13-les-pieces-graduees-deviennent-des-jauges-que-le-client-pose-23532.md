@@ -32,10 +32,10 @@ plein.
    l'expéditeur, sinon le texte par défaut. Un texte qui ne dit aucune valeur
    (« bientôt ») ne pose rien. La loi est une : `stickerGaugeValue`,
    `stickerGaugeFraction`, `stickerGaugeShapes`, miroir Swift
-   `StickerGauge+Value.swift` et `StickerGauge+Shapes.swift`, vecteurs écrits
+   `StickerValueGauge+Value.swift` et `StickerValueGauge+Shapes.swift` (le nom `StickerGauge` est déjà le gabarit de taille du SDK, #22875), vecteurs écrits
    à la main dans `fixtures/sticker-gauge/`. L'heure se lit par la loi des
    aiguilles d'un cadran (`catalogueInstantClockTime`, 12 heures comprises).
-3. **La lecture est indulgente** (`readStickerGauges`, `StickerGauge.read`) :
+3. **La lecture est indulgente** (`readStickerGauges`, `StickerValueGauge.read`) :
    une jauge d'un genre inconnu, ou qui lit un emplacement sans zone, se
    retire sans refuser le manifeste ; au plus deux par item.
 4. **Le relevé décrit la jauge, une fois.** `apps/web/scripts/catalogue-instants.ts`

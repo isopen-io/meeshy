@@ -28,7 +28,7 @@ public enum StickerGaugeShape: Hashable, Sendable {
     }
 }
 
-extension StickerGauge {
+extension StickerValueGauge {
 
     /// Les pièces de la jauge posées à cette fraction, dans l'ordre où elles se peignent ; un bouton se pose au
     /// bout de la pièce qu'il nomme.
@@ -76,7 +76,7 @@ public struct StickerGaugePose: Equatable, Sendable {
     }
 }
 
-extension StickerGauge {
+extension StickerValueGauge {
     /// La jauge posée pour ce texte ; `nil` quand il ne dit aucune valeur : rien ne se peint.
     public func pose(for text: String) -> StickerGaugePose? {
         fraction(for: text).map { StickerGaugePose(matrix: m, shapes: shapes(at: $0)) }

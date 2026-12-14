@@ -5,7 +5,7 @@ import Testing
 /// **Les jauges d'un Instant rejouent les vecteurs COMMUNS (#23532)** —
 /// `packages/shared/fixtures/sticker-gauge/sticker-gauge.vectors.json`, écrits à la main d'après la loi de
 /// `packages/shared/types/sticker-gauge.ts`, que `__tests__/sticker-gauge.vectors.test.ts` rejoue côté web.
-@Suite("StickerGauge — les vecteurs partagés des jauges")
+@Suite("StickerValueGauge — les vecteurs partagés des jauges")
 struct StickerGaugeVectorTests {
 
     static let path = "packages/shared/fixtures/sticker-gauge/sticker-gauge.vectors.json"
@@ -50,8 +50,8 @@ struct StickerGaugeVectorTests {
         try StickerReferenceFixtures.decode(File.self, from: path)
     }
 
-    static func gauge(_ value: StickerJSONValue) throws -> StickerGauge {
-        try #require(StickerGauge(json: value), "jauge des vecteurs illisible")
+    static func gauge(_ value: StickerJSONValue) throws -> StickerValueGauge {
+        try #require(StickerValueGauge(json: value), "jauge des vecteurs illisible")
     }
 
     @Test("la valeur qu'un texte dit")
@@ -59,7 +59,7 @@ struct StickerGaugeVectorTests {
         let file = try Self.file()
         #expect(!file.values.isEmpty)
         for vector in file.values {
-            let value = StickerGauge.value(vector.reading, in: vector.text)
+            let value = StickerValueGauge.value(vector.reading, in: vector.text)
             #expect(Self.close(value, vector.expected, tolerance: file.format.tolerance), "\(vector._label) : \(String(describing: value))")
         }
     }

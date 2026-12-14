@@ -18,7 +18,7 @@ struct StickerGaugeOverlay: View {
 }
 
 /// Le peintre des jauges, partagé par les items de pack et les Instants du catalogue : chaque forme posée par la
-/// loi (`StickerGauge.shapes(at:)`), dans la matrice du dessin. Aucun calcul de valeur ici.
+/// loi (`StickerValueGauge.shapes(at:)`), dans la matrice du dessin. Aucun calcul de valeur ici.
 enum StickerGaugePainter {
 
     static func paint(_ pose: StickerGaugePose, in context: GraphicsContext) {

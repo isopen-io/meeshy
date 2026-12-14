@@ -5,12 +5,12 @@ import Foundation
 /// Une pièce graduée (l'anneau d'une batterie, l'aiguille d'un compteur, la barre d'un sondage) MONTRE la
 /// valeur que l'Instant écrit. Le film publié ne la porte pas : comme le texte d'une zone, le client la peint
 /// par-dessus le film, à la valeur saisie dans l'emplacement `slot` :
-/// 1. `StickerGauge.value(_:in:)` tire un nombre du texte selon la lecture déclarée ;
+/// 1. `StickerValueGauge.value(_:in:)` tire un nombre du texte selon la lecture déclarée ;
 /// 2. `fraction(for:)` le porte entre les bornes, linéaire ou logarithmique, retourné avec `invert` ;
 /// 3. `shapes(at:)` pose chaque pièce à cette fraction, dans le repère de la jauge (`m` par-dessus).
 ///
 /// Une jauge que ce lecteur ne comprend pas se retire seule, sans refuser le manifeste (`read(_:slots:)`).
-public struct StickerGauge: Hashable, Sendable, Encodable {
+public struct StickerValueGauge: Hashable, Sendable, Encodable {
     public let slot: String
     public let reading: StickerGaugeReading
     public let min: Double
