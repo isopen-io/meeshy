@@ -56,15 +56,17 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
  * que `communityId`, donc `isActive` valait `undefined` et toute conversation
  * y était close au sens de `conversationIsClosed`).
  */
-function database(options: { member?: boolean; closed?: boolean; salonCommunity?: string | null } = {}) {
+function database(options: { member?: boolean; closed?: boolean; salonCommunity?: string | null; admitsAfterFirstRead?: boolean; reopensAfterFirstRead?: boolean; failConversationReadsFrom?: number } = {}) {
   const state = {
-    row: { id: PARTICIPANT, isActive: false, leftAt: NOW, type: 'user', role: 'member', language: 'fr', shareLinkId: null } as Row,
+    row: { id: PARTICIPANT, isActive: true, leftAt: null, type: 'user', role: 'member', language: 'fr', shareLinkId: null } as Row,
     member: options.member ?? false,
     salonCommunityId: options.salonCommunity === undefined ? COMMUNITY : options.salonCommunity,
     conversationClosed: options.closed ?? false,
     community: { createdBy: CREATOR, isPrivate: true, isActive: true } as { createdBy: string; isPrivate: boolean; isActive: boolean } | null,
     readsFail: false,
     conversationReadsFail: false,
+    memberReads: 0,
+    conversationReads: 0,
   };
   const guardRead = () => {
     if (state.readsFail) throw new Error('mongo down');
@@ -81,16 +83,30 @@ function database(options: { member?: boolean; closed?: boolean; salonCommunity?
         return matches(state.row, where) ? { ...state.row } : null;
       }),
     },
-    communityMember: { findFirst: jest.fn(async () => { guardRead(); return state.member ? { id: 'm1' } : null; }) },
+    communityMember: {
+      findFirst: jest.fn(async () => {
+        guardRead();
+        state.memberReads += 1;
+        const admitted = state.member || (options.admitsAfterFirstRead === true && state.memberReads > 1);
+        return admitted ? { id: 'm1' } : null;
+      }),
+    },
     conversation: {
       findFirst: jest.fn(async () => {
         guardRead();
+        state.conversationReads += 1;
         if (state.conversationReadsFail) throw new Error('mongo down');
+        // La garde VOISINE lit la conversation APRÈS la garde propre : n'échouer
+        // qu'à partir de son rang isole son échec de celui de la garde propre.
+        if (options.failConversationReadsFrom !== undefined && state.conversationReads >= options.failConversationReadsFrom) {
+          throw new Error('mongo down');
+        }
+        const closed = state.conversationClosed && !(options.reopensAfterFirstRead === true && state.conversationReads > 1);
         return {
           communityId: state.salonCommunityId,
-          isActive: !state.conversationClosed,
+          isActive: !closed,
           deletedAt: null,
-          closedAt: state.conversationClosed ? NOW : null,
+          closedAt: closed ? NOW : null,
         };
       }),
     },
@@ -130,8 +146,8 @@ describe('#23902 — la réouverture relit les gardes VOISINES, pas la sienne se
     useSalonWithdrawalBacklog(previous);
   });
 
-  it('garde de SALON levée, mais le fil est CLOS : la ligne ne se rouvre pas', async () => {
-    const db = database({ member: true, closed: true });
+  it('garde de SALON levée dans la fenêtre, mais le fil est CLOS : la ligne ne se rouvre pas', async () => {
+    const db = database({ member: false, closed: true, admitsAfterFirstRead: true });
     await backlog.record(salonEntry);
 
     const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
@@ -140,8 +156,8 @@ describe('#23902 — la réouverture relit les gardes VOISINES, pas la sienne se
     expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
   });
 
-  it('garde du FIL CLOS levée, mais la communauté refuse toujours : la ligne ne se rouvre pas', async () => {
-    const db = database({ member: false, closed: false });
+  it('garde du FIL CLOS levée dans la fenêtre, mais la communauté refuse : la ligne ne se rouvre pas', async () => {
+    const db = database({ member: false, closed: true, reopensAfterFirstRead: true });
     await backlog.record(closedEntry);
 
     const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
@@ -150,8 +166,8 @@ describe('#23902 — la réouverture relit les gardes VOISINES, pas la sienne se
     expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
   });
 
-  it('AUCUNE garde ne refuse plus : la ligne se rouvre comme avant (non-régression #21034)', async () => {
-    const db = database({ member: true, closed: false });
+  it('AUCUNE garde voisine ne refuse : la ligne se rouvre comme avant (non-régression #21034)', async () => {
+    const db = database({ member: false, closed: false, admitsAfterFirstRead: true });
     await backlog.record(salonEntry);
 
     const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
@@ -160,14 +176,27 @@ describe('#23902 — la réouverture relit les gardes VOISINES, pas la sienne se
     expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
   });
 
-  it('une garde voisine ILLISIBLE ne rouvre rien (fail-closed sur l’absence de preuve)', async () => {
-    const db = database({ member: true, closed: false });
-    await backlog.record(salonEntry);
-    db.state.conversationReadsFail = true;
+  it('la garde du fil clos rouverte, et la communauté admet : la ligne se rouvre', async () => {
+    const db = database({ member: true, closed: true, reopensAfterFirstRead: true });
+    await backlog.record(closedEntry);
 
-    await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
+  });
+
+  it('une garde voisine ILLISIBLE ne rouvre rien (fail-closed sur l’absence de preuve)', async () => {
+    // La garde propre (salon) lit la conversation aux rangs 1 et 2 et se lève
+    // dans la fenêtre ; la voisine (fil clos) lit au rang 3, et c'est elle qui
+    // ne conclut pas. Sans preuve que le fil est ouvert, la ligne reste fermée.
+    const db = database({ member: false, admitsAfterFirstRead: true, failConversationReadsFrom: 3 });
+    await backlog.record(salonEntry);
+
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
 
     expect(db.state.row.isActive).toBe(false);
+    expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
   });
 
   it('MESURE — le registre ne garde qu’UNE garde par ligne : la seconde REMPLACE la première', async () => {

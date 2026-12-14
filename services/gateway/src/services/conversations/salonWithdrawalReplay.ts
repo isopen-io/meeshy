@@ -99,6 +99,83 @@ async function conversationStillClosed(
 const sameClosure = (seen: { readonly closedAt: Date | null }, now: { readonly closedAt?: Date | null; readonly deletedAt?: Date | null }): boolean =>
   !!now.deletedAt || (seen.closedAt?.getTime() ?? null) === (now.closedAt?.getTime() ?? null);
 
+/**
+ * #23902 — LA GARDE VOISINE, relue à la date du rejeu.
+ *
+ * Une ligne `Participant` peut être refusée par PLUSIEURS gardes à la fois (le
+ * salon d'une communauté gardée, le fil clos). La relecture d'après fermeture
+ * (`settleAfterClosure`) ne relisait que la garde de l'entrée traitée : la
+ * ligne se rouvrait dès que CELLE-LÀ ne s'appliquait plus, pendant qu'une autre
+ * la refusait toujours — un occupant actif dans un fil clos, ou dans le salon
+ * d'une communauté dont il n'est pas membre.
+ *
+ * Les voisines se DÉRIVENT de la base, jamais des entrées inscrites. Mesuré :
+ * le registre porte un champ par ligne `Participant`, donc un second échec sur
+ * la même ligne REMPLACE le premier (`SALON_WITHDRAWAL_BACKLOG_KEY`) — la garde
+ * d'avant n'est inscrite nulle part, et la relire « parmi les entrées » ne
+ * rendrait rien. La dérivation couvre en prime la garde qui n'a JAMAIS été
+ * inscrite, puisqu'elle n'a jamais eu de fermeture à manquer.
+ *
+ * Elles se relisent sans la clause de CLÔTURE ni celle de COMMUNAUTÉ d'origine
+ * (`sameClosure`, `salon.communityId !== missed.communityId`) : ces deux
+ * clauses existent pour ne pas REJOUER une décision sur un état qui a changé, et
+ * la question posée ici est l'inverse — « cette ligne a-t-elle le droit d'être
+ * active AUJOURD'HUI ? ».
+ */
+type SiblingVerdict = boolean | null;
+
+/** Le fil est-il clos maintenant ? `null` quand la lecture lève — rien n'est prouvé. */
+async function conversationClosedNow(prisma: ReplayPrisma, conversationId: string): Promise<SiblingVerdict> {
+  try {
+    const conversation = await prisma.conversation.findFirst({
+      where: { id: conversationId },
+      select: { isActive: true, deletedAt: true },
+    });
+    return conversationIsClosed(conversation);
+  } catch (error) {
+    logger.warn('sibling guard unreadable (conversation), replayed row left closed', { conversationId, error });
+    return null;
+  }
+}
+
+/**
+ * La communauté du salon refuse-t-elle cette personne maintenant ? Un salon sans
+ * communauté, une communauté qui n'est plus gardée, son créateur et un invité
+ * SANS COMPTE ne refusent rien — ce dernier n'a aucune appartenance à relire, et
+ * son entrée ne s'inscrit jamais sous cette garde (`recordMissedWithdrawal` exige
+ * une communauté et un `userId`).
+ */
+async function salonCommunityRefusesNow(prisma: ReplayPrisma, missed: PendingSalonWithdrawal): Promise<SiblingVerdict> {
+  if (!missed.userId) return false;
+  const who = missed.userId;
+  try {
+    const salon = await prisma.conversation.findFirst({ where: { id: missed.conversationId }, select: { communityId: true } });
+    if (!salon?.communityId) return false;
+    const community = await loadSalonCommunity(prisma, { communityId: salon.communityId, actorId: who });
+    if (!community || community.createdBy === who) return false;
+    const member = await prisma.communityMember.findFirst({
+      where: { communityId: salon.communityId, userId: who, isActive: true },
+      select: { id: true },
+    });
+    return member === null;
+  } catch (error) {
+    logger.warn('sibling guard unreadable (salon community), replayed row left closed', { conversationId: missed.conversationId, error });
+    return null;
+  }
+}
+
+/**
+ * Les gardes AUTRES que celle de cette entrée. `true` dès qu'une refuse, `null`
+ * si l'une ne conclut pas, `false` quand aucune ne refuse. Fail-CLOSED par
+ * construction chez son appelant : seul un `false` franc rouvre une ligne.
+ */
+async function siblingGuardsRefuse(prisma: ReplayPrisma, missed: PendingSalonWithdrawal): Promise<SiblingVerdict> {
+  const verdict = missed.guard === CONVERSATION_CLOSED_GUARD
+    ? await salonCommunityRefusesNow(prisma, missed)
+    : await conversationClosedNow(prisma, missed.conversationId);
+  return verdict;
+}
+
 /** La room personnelle du partant : son compte, ou sa ligne quand il n'en a pas (invité de lien). */
 const personalRoomKey = (missed: PendingSalonWithdrawal): string => missed.userId ?? missed.participantId;
 
@@ -202,7 +279,9 @@ async function stillOurClosure(prisma: ReplayPrisma, missed: PendingSalonWithdra
  * la fermeture a écrit (une autre écriture entre-temps a le dernier mot), et
  * jamais sur une ligne bannie dans la fenêtre. Une ligne que quelqu'un d'autre
  * a réécrite (rallumée par une porte, refermée par une sortie) n'est ni
- * rouverte, ni annoncée partie : `rewritten`. Une participation rouverte
+ * rouverte, ni annoncée partie : `rewritten`. #23902 — et la réouverture relit
+ * aussi les gardes VOISINES (`siblingGuardsRefuse`) : une ligne qu'une AUTRE
+ * garde refuse toujours reste fermée. Une participation rouverte
  * n'est jamais dans la corbeille (`deletedForMe: null`, comme toute rentrée).
  * Les sockets n'ont pas quitté la room : la fin d'appartenance ne vient
  * qu'après la décision, donc rien n'est à rebrancher.
@@ -212,7 +291,7 @@ async function settleAfterClosure(
   missed: PendingSalonWithdrawal,
   closure: Closure,
 ): Promise<AfterClosure> {
-  if ((await stillRefused(prisma, missed)) === false) {
+  if ((await stillRefused(prisma, missed)) === false && (await siblingGuardsRefuse(prisma, missed)) === false) {
     try {
       const reopened = await prisma.participant.updateMany({
         where: { id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt, ...unsetOrNull('bannedAt') },
