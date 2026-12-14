@@ -2,6 +2,9 @@ package me.meeshy.app.navigation
 
 import android.net.Uri
 import android.os.Bundle
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.app.chat.ChatRejoinRequest
@@ -48,6 +51,22 @@ object CallRoute {
             "&$PEER_ID_ARG={$PEER_ID_ARG}" +
             "&$GROUP_ARG={$GROUP_ARG}" +
             "&$GROUP_TITLE_ARG={$GROUP_TITLE_ARG}"
+
+    /**
+     * Les arguments de [PATTERN], déclarés une seule fois (#23907) : la destination d'appel et ses témoins de
+     * navigation lisent cette liste, si bien qu'un type, une nullabilité ou un défaut ne peut diverger entre eux.
+     */
+    val navArguments: List<NamedNavArgument> = listOf(
+        navArgument(CONVERSATION_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument(PEER_NAME_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument(VIDEO_ARG) { type = NavType.BoolType; defaultValue = false },
+        navArgument(CALL_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument(INCOMING_ARG) { type = NavType.BoolType; defaultValue = false },
+        navArgument(ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
+        navArgument(PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument(GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
+        navArgument(GROUP_TITLE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+    )
 
     /** Une route qui mène à l'écran d'appel, quels que soient ses arguments. */
     fun isCallRoute(route: String?): Boolean = route == CALL_PATH || route?.startsWith("$CALL_PATH?") == true
