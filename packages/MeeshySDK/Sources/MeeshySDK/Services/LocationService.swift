@@ -7,8 +7,10 @@ public protocol LocationServiceProviding: Sendable {
     var liveLocationStarted: PassthroughSubject<LiveLocationStartedEvent, Never> { get }
     var liveLocationUpdated: PassthroughSubject<LiveLocationUpdatedEvent, Never> { get }
     var liveLocationStopped: PassthroughSubject<LiveLocationStoppedEvent, Never> { get }
-    func startLiveLocation(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int)
-    func updateLiveLocation(conversationId: String, latitude: Double, longitude: Double, altitude: Double?, accuracy: Double?, speed: Double?, heading: Double?)
+    func startLiveLocation(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int,
+                           device: LiveDeviceState?)
+    func updateLiveLocation(conversationId: String, latitude: Double, longitude: Double, altitude: Double?, accuracy: Double?, speed: Double?, heading: Double?,
+                            device: LiveDeviceState?)
     func stopLiveLocation(conversationId: String)
 }
 
@@ -41,12 +43,14 @@ public final class LocationService: LocationServiceProviding, Sendable {
 
     // MARK: - Start Live Location
 
+    /// `device` : l'état du téléphone (#23812), envoyé seulement s'il dit quelque chose.
     public func startLiveLocation(conversationId: String, latitude: Double, longitude: Double,
-                                   durationMinutes: Int) {
+                                   durationMinutes: Int, device: LiveDeviceState? = nil) {
         let payload = LiveLocationStartPayload(
             conversationId: conversationId,
             latitude: latitude, longitude: longitude,
-            durationMinutes: durationMinutes
+            durationMinutes: durationMinutes,
+            device: device.flatMap { $0.isEmpty ? nil : $0 }
         )
         socketManager.emitLiveLocationStart(payload: payload)
     }
@@ -55,12 +59,14 @@ public final class LocationService: LocationServiceProviding, Sendable {
 
     public func updateLiveLocation(conversationId: String, latitude: Double, longitude: Double,
                                     altitude: Double? = nil, accuracy: Double? = nil,
-                                    speed: Double? = nil, heading: Double? = nil) {
+                                    speed: Double? = nil, heading: Double? = nil,
+                                    device: LiveDeviceState? = nil) {
         let payload = LiveLocationUpdatePayload(
             conversationId: conversationId,
             latitude: latitude, longitude: longitude,
             altitude: altitude, accuracy: accuracy,
-            speed: speed, heading: heading
+            speed: speed, heading: heading,
+            device: device.flatMap { $0.isEmpty ? nil : $0 }
         )
         socketManager.emitLiveLocationUpdate(payload: payload)
     }

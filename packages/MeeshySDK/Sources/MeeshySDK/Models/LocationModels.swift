@@ -46,11 +46,15 @@ public struct LiveLocationStartPayload: Encodable {
     public let latitude: Double
     public let longitude: Double
     public let durationMinutes: Int
+    /// #23812 — l'état du téléphone, absent du fil quand il est `nil`.
+    public let device: LiveDeviceState?
 
-    public init(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int) {
+    public init(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int,
+                device: LiveDeviceState? = nil) {
         self.conversationId = conversationId
         self.latitude = latitude; self.longitude = longitude
         self.durationMinutes = durationMinutes
+        self.device = device
     }
 }
 
@@ -63,6 +67,8 @@ public struct LiveLocationStartedEvent: Decodable, Sendable {
     public let durationMinutes: Int
     public let expiresAt: Date?
     public let startedAt: Date?
+    /// #23812 — le dernier état du téléphone de l'expéditeur, s'il en publie un.
+    public var device: LiveDeviceState?
 }
 
 public struct LiveLocationUpdatePayload: Encodable {
@@ -73,14 +79,17 @@ public struct LiveLocationUpdatePayload: Encodable {
     public let accuracy: Double?
     public let speed: Double?
     public let heading: Double?
+    public let device: LiveDeviceState?
 
     public init(conversationId: String, latitude: Double, longitude: Double,
                 altitude: Double? = nil, accuracy: Double? = nil,
-                speed: Double? = nil, heading: Double? = nil) {
+                speed: Double? = nil, heading: Double? = nil,
+                device: LiveDeviceState? = nil) {
         self.conversationId = conversationId
         self.latitude = latitude; self.longitude = longitude
         self.altitude = altitude; self.accuracy = accuracy
         self.speed = speed; self.heading = heading
+        self.device = device
     }
 }
 
@@ -94,6 +103,8 @@ public struct LiveLocationUpdatedEvent: Decodable, Sendable {
     public let speed: Double?
     public let heading: Double?
     public let timestamp: Date?
+    /// #23812 — le serveur sert le DERNIER état connu, même quand cette mise à jour n'en portait pas.
+    public var device: LiveDeviceState?
 }
 
 public struct LiveLocationStoppedEvent: Decodable, Sendable {
@@ -115,16 +126,20 @@ public struct ActiveLiveLocation: Identifiable {
     public let expiresAt: Date
     public let startedAt: Date
     public var lastUpdated: Date
+    /// #23812 — l'état du téléphone du partageur, tel que le serveur l'a servi en dernier.
+    public var device: LiveDeviceState?
 
     public init(userId: String, username: String, latitude: Double, longitude: Double,
                 speed: Double? = nil, heading: Double? = nil,
-                expiresAt: Date, startedAt: Date, lastUpdated: Date = Date()) {
+                expiresAt: Date, startedAt: Date, lastUpdated: Date = Date(),
+                device: LiveDeviceState? = nil) {
         self.id = userId
         self.userId = userId; self.username = username
         self.latitude = latitude; self.longitude = longitude
         self.speed = speed; self.heading = heading
         self.expiresAt = expiresAt; self.startedAt = startedAt
         self.lastUpdated = lastUpdated
+        self.device = device
     }
 
     public var isExpired: Bool {
