@@ -1,0 +1,97 @@
+package me.meeshy.sdk.kernel
+
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Inject
+import javax.inject.Singleton
+import me.meeshy.core.kernel.service.KernelRequest
+import me.meeshy.core.kernel.service.KernelResponse
+import me.meeshy.core.kernel.service.KernelService
+import me.meeshy.core.kernel.service.KernelServiceProviding
+import me.meeshy.core.kernel.service.KernelTransport
+import me.meeshy.sdk.net.MeeshyApi
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.QueryMap
+import retrofit2.http.Url
+
+/**
+ * Les quatre verbes du coffre sur le client AUTHENTIFIÉ partagé (Bearer, rafraîchissement, épinglage SPKI). Le
+ * chemin arrive résolu de [me.meeshy.core.kernel.service.KernelRoute], relatif à `/api/v1/`, et la réponse reste
+ * brute : [KernelService] lit lui-même les refus.
+ */
+internal interface KernelHttpRoutes {
+    @GET
+    suspend fun get(
+        @Url path: String,
+        @QueryMap query: Map<String, String>,
+        @Header(SESSION_HEADER) session: String?,
+    ): Response<ResponseBody>
+
+    @POST
+    suspend fun post(@Url path: String, @Body body: RequestBody, @Header(SESSION_HEADER) session: String?): Response<ResponseBody>
+
+    @PUT
+    suspend fun put(@Url path: String, @Body body: RequestBody, @Header(SESSION_HEADER) session: String?): Response<ResponseBody>
+
+    @DELETE
+    suspend fun delete(@Url path: String, @Header(SESSION_HEADER) session: String?): Response<ResponseBody>
+
+    companion object {
+        /** Le jeton de session du coffre ; il ne remplace jamais la session du compte. */
+        const val SESSION_HEADER: String = "X-Kernel-Session"
+    }
+}
+
+internal class RetrofitKernelTransport(private val routes: KernelHttpRoutes) : KernelTransport {
+
+    @Inject
+    constructor(api: MeeshyApi) : this(api.service(KernelHttpRoutes::class.java))
+
+    override suspend fun send(request: KernelRequest): KernelResponse {
+        val response = when (request.method) {
+            "GET" -> routes.get(request.path, LinkedHashMap(request.query.toMap()), request.session)
+            "POST" -> routes.post(request.path, body(request), request.session)
+            "PUT" -> routes.put(request.path, body(request), request.session)
+            "DELETE" -> routes.delete(request.path, request.session)
+            else -> throw IllegalArgumentException("verbe non pris en charge : ${request.method}")
+        }
+        val bytes = if (response.isSuccessful) response.body()?.use { it.bytes() } else response.errorBody()?.use { it.bytes() }
+        return KernelResponse(response.code(), bytes ?: ByteArray(0))
+    }
+
+    private fun body(request: KernelRequest): RequestBody {
+        request.raw?.let { return it.toRequestBody(OCTET_STREAM) }
+        return (request.json ?: "{}").toRequestBody(JSON)
+    }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+        val OCTET_STREAM = "application/octet-stream".toMediaType()
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface KernelTransportModule {
+    @Binds
+    fun bindTransport(transport: RetrofitKernelTransport): KernelTransport
+
+    companion object {
+        @Provides
+        @Singleton
+        fun provideKernelService(transport: KernelTransport): KernelServiceProviding = KernelService(transport)
+    }
+}

@@ -53,12 +53,21 @@ const shopResponseJsonSchema = packEnvelope({
   },
 });
 
-/** Un pack de stickers INTÉGRÉ est inclus : jamais retirable, et nommé dans les sept langues (#10738). */
-const includedStickerPack = (domain: PackDomain, pack: object): Record<string, unknown> => {
+/**
+ * Un pack de stickers INTÉGRÉ est inclus : jamais retirable, et nommé dans les sept langues (#10738). Un pack
+ * OFFICIEL versionné (#23246) porte ses noms, sa loi d'installation et sa version, lus à l'index : la vitrine
+ * le montre sous un nom clair, et il ne s'installe qu'au geste de l'utilisateur.
+ */
+const servedStickerPack = (domain: PackDomain, pack: object, index: PackIndex): Record<string, unknown> => {
   const { slug, builtin } = pack as { readonly slug?: string; readonly builtin?: boolean };
-  if (domain !== 'sticker' || builtin !== true || slug === undefined) return {};
-  const names = builtinStickerPackNames(slug);
-  return { removable: false, ...(names === null ? {} : { names }) };
+  if (domain !== 'sticker' || slug === undefined) return {};
+  if (builtin === true) {
+    const names = builtinStickerPackNames(slug);
+    return { removable: false, ...(names === null ? {} : { names }) };
+  }
+  const entry = index.entries('sticker').find((candidate) => candidate.slug === slug && candidate.origin === 'official');
+  if (entry === undefined) return {};
+  return { origin: 'official', removable: entry.removable, installedByDefault: entry.installedByDefault, version: entry.version, names: entry.names };
 };
 
 export const parseShopDomains = (raw: string | undefined): readonly PackDomain[] | null => {
@@ -71,9 +80,14 @@ export const parseShopDomains = (raw: string | undefined): readonly PackDomain[]
  * que « Mes packs » (#19398) compte ce que CETTE vitrine liste installé : la
  * même source, jamais une copie.
  */
+/** La vitrine des stickers : la boutique du domaine ET ses packs officiels versionnés (#23246). */
+const officialStickerVitrine = (catalog: { vitrine(userId: string): Promise<readonly object[]> }): ShopCatalog => ({
+  catalogue: (userId) => catalog.vitrine(userId),
+});
+
 export function defaultShopCatalogs(fastify: FastifyInstance, index: PackIndex): ShopCatalogs {
   return {
-    sticker: new PackCatalog({ prisma: fastify.prisma, spec: stickerPackSpec(fastify.prisma) }),
+    sticker: officialStickerVitrine(new PackCatalog({ prisma: fastify.prisma, spec: stickerPackSpec(fastify.prisma, undefined, () => index) })),
     'glory-frame': new PackCatalog({ prisma: fastify.prisma, spec: gloryFramePackSpec({ index }) }),
     'capture-frame': new PackCatalog({ prisma: fastify.prisma, spec: captureFramePackSpec({ index }) }),
     ...Object.fromEntries(
@@ -108,7 +122,7 @@ export async function packsShopRoutes(fastify: FastifyInstance, options: PacksSh
       const wanted = parseShopDomains(request.query.domains);
       const served = PACK_DOMAINS.filter((domain) => catalogs[domain] !== undefined && (wanted === null || wanted.includes(domain)));
       const [packs, solde] = await Promise.all([
-        Promise.all(served.map(async (domain) => ({ domain, packs: (await (catalogs[domain] as ShopCatalog).catalogue(viewer.userId)).map((pack) => ({ domain, ...pack, ...includedStickerPack(domain, pack) })) }))),
+        Promise.all(served.map(async (domain) => ({ domain, packs: (await (catalogs[domain] as ShopCatalog).catalogue(viewer.userId)).map((pack) => ({ domain, ...pack, ...servedStickerPack(domain, pack, index) })) }))),
         balance(viewer.userId),
       ]);
       reply.header('Cache-Control', 'private, no-cache');

@@ -1,0 +1,218 @@
+package me.meeshy.core.kernel.service
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Les appels du Kernel dont l'orchestration de l'app a besoin ; ses témoins en injectent une doublure. */
+public interface KernelServiceProviding {
+    public suspend fun status(): KernelStatus
+    public suspend fun setupStart(registrationRequest: String): String
+    public suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant
+    public suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted
+    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant
+    public suspend fun unlockAbort(loginId: String): KernelServiceError
+    public suspend fun lock(session: String)
+    public suspend fun codeStart(target: String, registrationRequest: String, session: String): String
+    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?): KernelStatus
+    public suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem
+    public suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String)
+    public suspend fun commitItem(itemId: String, session: String)
+    public suspend fun items(category: KernelCategory, cursor: String?, session: String): KernelService.ItemPage
+    public suspend fun downloadPart(itemId: String, index: Int, session: String): ByteArray
+    public suspend fun deleteItem(itemId: String, session: String)
+    public suspend fun attempts(session: String): List<KernelAttemptRow>
+    public suspend fun destroy(accountPassword: String)
+}
+
+/**
+ * Les appels de `/me/kernel`, sans décision produit — miroir de `KernelService.swift`. Un refus devient un
+ * [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
+ */
+public class KernelService(private val transport: KernelTransport) : KernelServiceProviding {
+
+    /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
+    public data class CreatedItem(val id: String, val isCommitted: Boolean)
+
+    public data class ItemPage(val items: List<KernelItemRow>, val nextCursor: String?)
+
+    override suspend fun status(): KernelStatus = data(KernelStatus.serializer(), send("GET", KernelRoute.STATUS.path()))
+
+    override suspend fun setupStart(registrationRequest: String): String =
+        data(RegistrationResponse.serializer(), send("POST", KernelRoute.SETUP_START.path(), json = obj("registrationRequest" to registrationRequest))).registrationResponse
+
+    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant {
+        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(registrationRecord, wrappedMasterKey, categories, origin))
+        return data(KernelSessionGrant.serializer(), send("POST", KernelRoute.SETUP_FINISH.path(), json = body))
+    }
+
+    override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
+        data(KernelUnlockStarted.serializer(), send("POST", KernelRoute.UNLOCK_START.path(), json = obj("target" to target, "startLoginRequest" to startLoginRequest), session = session))
+
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant =
+        data(KernelSessionGrant.serializer(), send("POST", KernelRoute.UNLOCK_FINISH.path(), json = obj("loginId" to loginId, "finishLoginRequest" to finishLoginRequest), session = session))
+
+    /** Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée. */
+    override suspend fun unlockAbort(loginId: String): KernelServiceError = try {
+        send("POST", KernelRoute.UNLOCK_ABORT.path(), json = obj("loginId" to loginId))
+        KernelServiceError.Server(200)
+    } catch (error: KernelServiceError) {
+        error
+    }
+
+    override suspend fun lock(session: String) {
+        runCatching { send("POST", KernelRoute.LOCK.path(), json = "{}", session = session) }
+    }
+
+    override suspend fun codeStart(target: String, registrationRequest: String, session: String): String =
+        data(RegistrationResponse.serializer(), send("POST", KernelRoute.CODE_START.path(), json = obj("target" to target, "registrationRequest" to registrationRequest), session = session)).registrationResponse
+
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?): KernelStatus {
+        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin))
+        return data(KernelStatus.serializer(), send("POST", KernelRoute.CODE_FINISH.path(), json = body, session = session))
+    }
+
+    override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): CreatedItem {
+        val body = json.encodeToString(CreateItemBody.serializer(), CreateItemBody(clientItemId, category, encryptedManifest, wrappedDek, cipherSize, partCount))
+        val out = data(CreatedItemWire.serializer(), send("POST", KernelRoute.ITEMS.path(), json = body, session = session))
+        return CreatedItem(id = out.id, isCommitted = out.state == "COMMITTED")
+    }
+
+    override suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String) {
+        send("PUT", KernelRoute.ITEM_PART.path("id" to itemId, "n" to index.toString()), raw = bytes, session = session)
+    }
+
+    override suspend fun commitItem(itemId: String, session: String) {
+        send("POST", KernelRoute.ITEM_COMMIT.path("id" to itemId), json = "{}", session = session)
+    }
+
+    override suspend fun items(category: KernelCategory, cursor: String?, session: String): ItemPage {
+        val query = listOfNotNull("category" to category.name, "limit" to PAGE_SIZE.toString(), cursor?.let { "cursor" to it })
+        val page = decode(ItemPageWire.serializer(), send("GET", KernelRoute.ITEMS.path(), query = query, session = session))
+        return ItemPage(page.data, page.pagination?.nextCursor)
+    }
+
+    override suspend fun downloadPart(itemId: String, index: Int, session: String): ByteArray =
+        send("GET", KernelRoute.ITEM_PART.path("id" to itemId, "n" to index.toString()), session = session)
+
+    override suspend fun deleteItem(itemId: String, session: String) {
+        send("DELETE", KernelRoute.ITEM.path("id" to itemId), session = session)
+    }
+
+    override suspend fun attempts(session: String): List<KernelAttemptRow> =
+        data(ListSerializer(KernelAttemptRow.serializer()), send("GET", KernelRoute.ATTEMPTS.path(), session = session))
+
+    override suspend fun destroy(accountPassword: String) {
+        send("POST", KernelRoute.DESTROY.path(), json = obj("password" to accountPassword))
+    }
+
+    public suspend fun confirmDestroy(emailToken: String) {
+        send("POST", KernelRoute.DESTROY_CONFIRM.path(), json = obj("token" to emailToken))
+    }
+
+    // Transport
+
+    private suspend fun send(
+        method: String,
+        path: String,
+        query: List<Pair<String, String>> = emptyList(),
+        json: String? = null,
+        raw: ByteArray? = null,
+        session: String? = null,
+    ): ByteArray {
+        val response = transport.send(KernelRequest(method, path, query, json, raw, session))
+        if (isRouteAbsent(response)) throw KernelServiceError.Unavailable
+        if (response.status !in 200..299) throw refusal(response.status, response.body)
+        return response.body
+    }
+
+    private fun refusal(status: Int, body: ByteArray): KernelServiceError {
+        val err = runCatching { json.decodeFromString(ErrorBody.serializer(), body.decodeToString()) }.getOrNull()
+        val code = err?.code
+        return when {
+            status == 401 -> KernelServiceError.AccountSessionExpired
+            status == 503 -> KernelServiceError.Unavailable
+            code == "KERNEL_NO_VAULT" -> KernelServiceError.NoVault
+            code == "KERNEL_VAULT_EXISTS" -> KernelServiceError.AlreadyExists
+            code == "KERNEL_VAULT_DESTROYED" || status == 410 -> KernelServiceError.Destroyed
+            code == "KERNEL_LOCKED" || status == 423 -> KernelServiceError.Locked(err?.lockedUntil, err?.consecutiveFailures ?: 0)
+            code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress
+            code == "KERNEL_SESSION_REQUIRED" -> KernelServiceError.SessionRequired
+            code == "INVALID_PASSWORD" -> KernelServiceError.InvalidPassword
+            code == "KERNEL_WRONG_CODE" -> KernelServiceError.WrongCode(
+                KernelUnlockFailure(
+                    consecutiveFailures = err.consecutiveFailures ?: 0,
+                    lockedUntil = err.lockedUntil,
+                    destroyed = err.destroyed ?: false,
+                    attemptsBeforeNextConsequence = err.attemptsBeforeNextConsequence ?: 0,
+                    nextFailureDestroys = err.nextFailureDestroys ?: false,
+                ),
+            )
+            status == 400 -> KernelServiceError.Invalid(code)
+            else -> KernelServiceError.Server(status)
+        }
+    }
+
+    /** Le 404 de Fastify pour une route que cette passerelle ne connaît pas encore (miroir de `GatewayRouteAbsence`). */
+    private fun isRouteAbsent(response: KernelResponse): Boolean {
+        if (response.status != 404) return false
+        val body = runCatching { json.decodeFromString(FastifyNotFound.serializer(), response.body.decodeToString()) }.getOrNull() ?: return false
+        return body.statusCode == 404 && body.message.startsWith("Route ") && body.message.endsWith(" not found")
+    }
+
+    private fun <T> data(serializer: KSerializer<T>, body: ByteArray): T = decode(Envelope.serializer(serializer), body).data
+
+    private fun <T> decode(serializer: KSerializer<T>, body: ByteArray): T = try {
+        json.decodeFromString(serializer, body.decodeToString())
+    } catch (_: SerializationException) {
+        throw KernelServiceError.Invalid("DECODE")
+    } catch (_: IllegalArgumentException) {
+        throw KernelServiceError.Invalid("DECODE")
+    }
+
+    private fun obj(vararg fields: Pair<String, String>): String =
+        buildJsonObject { fields.forEach { (key, value) -> put(key, value) } }.toString()
+
+    @Serializable private data class Envelope<T>(val data: T)
+    @Serializable private data class RegistrationResponse(val registrationResponse: String)
+    @Serializable private data class CreatedItemWire(val id: String, val state: String? = null)
+    @Serializable private data class Pagination(val nextCursor: String? = null)
+    @Serializable private data class ItemPageWire(val data: List<KernelItemRow>, val pagination: Pagination? = null)
+    @Serializable private data class FastifyNotFound(val statusCode: Int, val message: String)
+
+    @Serializable
+    private data class ErrorBody(
+        val code: String? = null,
+        val lockedUntil: String? = null,
+        val consecutiveFailures: Int? = null,
+        val destroyed: Boolean? = null,
+        val attemptsBeforeNextConsequence: Int? = null,
+        val nextFailureDestroys: Boolean? = null,
+    )
+
+    /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
+    @Serializable
+    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?)
+
+    @Serializable
+    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?)
+
+    @Serializable
+    private data class CreateItemBody(val clientItemId: String, val category: KernelCategory, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)
+
+    private companion object {
+        const val PAGE_SIZE = 60
+        val json = Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+            coerceInputValues = true
+        }
+    }
+}
