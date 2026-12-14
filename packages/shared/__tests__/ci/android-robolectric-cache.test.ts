@@ -144,3 +144,18 @@ describe('android.yml garde les images Robolectric entre deux runs (#23866)', ()
     });
   });
 });
+
+describe('l’empreinte des images Robolectric lit le répertoire que le cache sauve (#23866)', () => {
+  const cachePaths = [
+    ...WORKFLOW.matchAll(/uses: actions\/cache\/(?:restore|save)@v6\n {8}with:\n {10}path: (\S*robolectric\S*)/g),
+  ].map((m) => m[1]);
+  const fingerprintDirs = [...WORKFLOW.matchAll(/dir="([^"]*robolectric[^"]*)"/g)].map((m) =>
+    m[1].replace(/^\$HOME/, '~'),
+  );
+
+  it('chaque job empreinte le chemin qu’il restaure et sauve', () => {
+    expect(cachePaths.length).toBe(4);
+    expect(fingerprintDirs.length).toBe(2);
+    expect(new Set([...cachePaths, ...fingerprintDirs])).toEqual(new Set(['~/.m2/repository/org/robolectric']));
+  });
+});
