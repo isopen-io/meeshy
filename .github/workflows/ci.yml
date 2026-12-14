@@ -31,6 +31,17 @@ on:
     - cron: '15 */2 * * *'
   workflow_dispatch:
     inputs:
+      # #23936 — `branche` (défaut) : hors `dev`, `main` et `ci/promotion-*`, ne lance que les zones que
+      # la branche touche depuis `origin/dev`, comme une PR. `complet` : tout, banc vocal et jeu complet
+      # des cibles compris. Sur `dev`, `main` et `ci/promotion-*`, un dispatch est toujours complet.
+      perimetre:
+        description: 'branche : les zones touchées depuis dev ; complet : tout'
+        required: false
+        type: choice
+        default: 'branche'
+        options:
+          - branche
+          - complet
       package_manager:
         description: 'Package manager to use'
         required: false
@@ -183,6 +194,7 @@ jobs:
       web_navigateur: ${{ steps.affected.outputs.web_navigateur }}
       tests_web: ${{ steps.affected.outputs.tests_web }}
       tests_gateway: ${{ steps.affected.outputs.tests_gateway }}
+      complet: ${{ steps.affected.outputs.complet }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -225,11 +237,32 @@ jobs:
         run: |
           node scripts/resolve-docker-detect-base.mjs | tee -a "$GITHUB_OUTPUT"
 
+      # #23936 — le dispatch d'une branche se confronte à `origin/dev` en trois points, comme une PR.
+      - name: Périmètre d'un dispatch
+        id: dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PERIMETRE_DEMANDE: ${{ github.event.inputs.perimetre || 'branche' }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev|main|ci/promotion-*) perimetre=complet ;;
+            *) perimetre="$PERIMETRE_DEMANDE" ;;
+          esac
+          base=""
+          if [ "$perimetre" = branche ]; then
+            base="$(git rev-parse --verify --quiet origin/dev || true)"
+            if [ -z "$base" ]; then perimetre=complet; fi
+          fi
+          echo "::notice title=Périmètre du dispatch::$perimetre${base:+ (base origin/dev $base)}"
+          echo "perimetre=$perimetre" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
       - name: Detect affected domains
         id: affected
         env:
           CI_EVENT: ${{ github.event_name }}
-          CI_BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.base }}
+          CI_PERIMETRE: ${{ steps.dispatch.outputs.perimetre }}
+          CI_BASE: ${{ github.event.pull_request.base.sha || steps.dispatch.outputs.base || steps.base.outputs.base }}
           CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
 
@@ -2013,15 +2046,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Cibles de fidélité — le jeu complet (workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Cibles de fidélité — le jeu complet (run complet)
+        if: needs.changes.outputs.complet == 'true'
         timeout-minutes: 40
         env:
           SHARP_MODULE: sharp
         run: node lib/cible.mjs --full --jobs 2
 
       - name: Publier le jeu complet des cibles
-        if: github.event_name == 'workflow_dispatch'
+        if: needs.changes.outputs.complet == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: cadres-de-gloire-cibles-completes-${{ github.run_number }}
@@ -2889,8 +2922,8 @@ jobs:
   test-voice-e2e:
     name: Traducteur · banc vocal de bout en bout
     runs-on: ubuntu-24.04
-    needs: [quality, test-voice-api]
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[e2e]')
+    needs: [quality, changes, test-voice-api]
+    if: needs.changes.outputs.complet == 'true' || contains(github.event.head_commit.message, '[e2e]')
     steps:
       - name: Checkout
         uses: actions/checkout@v7
