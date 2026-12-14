@@ -1,9 +1,9 @@
-# Une retenue de harnais prouve la chorégraphie, pas l'ordre
+## Une retenue de harnais prouve la CHORÉGRAPHIE, pas l'ordre (cycle 303, #23880)
 
 **Date** : 2026-12-14 · **Lot** : #23880 (cycle 303) · **Domaine** : témoins
 d'ORDRE, harnais socket
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 #23880 corrige une inversion : sur une même socket, `location:live-stop`
 s'appliquait avant le `location:live-start` qui le précédait, parce que le
@@ -23,7 +23,7 @@ rouge sur `dev` nu et vert avec le correctif — tout ce qu'on demande d'habitud
 le démarrage APRÈS un `await` — exactement ce que le doc-comment déclare
 interdit — **les quatre témoins restaient VERTS**.
 
-## Pourquoi
+### Pourquoi
 
 Le `setImmediate` intercalé vide la file de microtasks en entier. Après lui,
 « enfilé synchronément » et « enfilé à un tick » rendent le même état : les deux
@@ -35,7 +35,7 @@ RÉTABLISSAIT l'ordre que le code était censé garantir.
 > défaut où l'on croit qu'il est — et un témoin qui ouvre la fenêtre lui-même ne
 > peut pas dire si le code la refermerait.
 
-## La forme juste était plus SIMPLE
+### La forme juste était plus SIMPLE
 
 Émettre les deux verbes **dos à dos**, sans un `await` entre eux — c'est ainsi
 que Socket.IO livre deux événements reçus à la suite. L'asymétrie du dépôt (six
@@ -45,7 +45,7 @@ relâchement, aucun `setImmediate`.
 
 Le témoin réécrit tombe sous les DEUX mutations : `dev` nu, et l'enfilage tardif.
 
-## La règle à appliquer
+### La règle à appliquer
 
 Devant un témoin de COURSE ou d'ORDRE, poser deux questions, pas une :
 
@@ -58,7 +58,7 @@ main, relâcher —, demander **ce que cette organisation rétablit**. La plupar
 temps, la disposition la plus fidèle est aussi la plus courte : rejouer ce que le
 transport fait réellement, et laisser le code du dépôt produire sa propre course.
 
-## Voisinage
+### Voisinage
 
 - `tasks/lessons.md` § « un témoin qui ne peut pas tomber n'est pas un témoin » —
   même famille, autre cause : là-bas c'est une COPIE de la production qui rend le

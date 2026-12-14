@@ -145,6 +145,24 @@ et l'entrée de `LocationHandler` **quitte l'inventaire** — il en reste dix.
 > n'avait aucune raison d'ouvrir la question des portes d'acquittement, et il
 > repart en ayant drainé l'une des onze.
 
+## Un SECOND cliquet transverse, et il n'était pas dans le code
+
+`journal-one-file-per-entry-guard` (#7711) a rendu rouge le fichier de LEÇON de
+ce cycle : une entrée de `tasks/lessons/` doit commencer par son titre `## ` et
+ne porter **qu'un seul** titre de ce niveau. Le fichier était écrit en `#` avec
+des `##` en sous-titres.
+
+Deux choses à en retenir. D'abord, **la CI de la voie de parité n'avait qu'un
+seul rouge, et c'était celui-là** — 2 510 témoins sur 2 511. Ensuite, il
+n'était pas dans le premier relevé local : ce relevé tournait pendant que
+j'écrivais le fichier, donc il jugeait un arbre qui n'existait plus.
+
+> **Un gate lancé AVANT la dernière écriture juge un arbre qui n'est plus là.**
+> C'est le symétrique exact du § « UN ARTEFACT PÉRIMÉ » du `CLAUDE.md` racine :
+> là c'est l'artefact qui précède l'arbre, ici c'est le VERDICT. Les deux
+> rendent un rouge — ou un vert — qui ne parle pas de ce qu'on croit. Le relevé
+> a été rejoué sur l'arbre fusionné, et c'est lui qui fait foi.
+
 ## Preuve
 
 | gate | résultat |
@@ -156,7 +174,8 @@ et l'entrée de `LocationHandler` **quitte l'inventaire** — il en reste dix.
 | suites `ConversationViewing|AfterRead|LocationHandler|liveLocation|live-location|serial-queue|viewing` | **44/44 suites, 536/536 témoins verts** |
 | `gateway-file-size-budget` (4 suites) | **26/26 verts** — le fichier est à 998 |
 | `ack-door-sweep` | vert, avec **une entrée de moins** |
-| `node scripts/ci/gates-transverses.mjs gateway` | **verdict PARTIEL (code 3)** — seules restent les suites de la famille documentée des binaires absents (`heif-convert`, `avifenc`, `jpegtran` ABSENTS, mesuré) |
+| `node scripts/ci/gates-transverses.mjs gateway`, **arbre fusionné** | 227 cliquets, 2 034/2 047 témoins ; **verdict PARTIEL** — les trois suites restantes sont la famille documentée des binaires absents (`heif-convert`, `avifenc`, `jpegtran` ABSENTS, mesuré par la commande du `CLAUDE.md`) |
+| CI `ci.yml` dispatchée sur la branche (la CI des PR est GELÉE, `vars.PR_CI_GEL`) | Gardes du dépôt · Trivy · Zones touchées · Qualité TS (bun) **verts** ; voie de parité 2 510/2 511, l'unique rouge étant le gate de journal ci-dessus |
 | `tsc --noEmit` passerelle | vert |
 
 ## Dimensions (treize)
