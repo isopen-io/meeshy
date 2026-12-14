@@ -21,6 +21,9 @@ struct ConversationBodyCovers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Les partages en direct de la conversation, que les Instants en direct de ses bulles suivent (#23813).
+            .modifier(LiveSenderStatesHost(sessions: viewModel.activeLiveLocations,
+                                           isEndToEnd: viewModel.endToEndSealer.requiresSeal))
             .modifier(ConversationComposeCovers(composerState: $composerState, accentColor: accentColor))
             .modifier(ConversationMediaGalleryLayer(
                 viewModel: viewModel, scrollState: $scrollState,
