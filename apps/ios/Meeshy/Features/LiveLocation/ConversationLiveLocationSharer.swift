@@ -91,9 +91,10 @@ protocol ConversationLiveLocationSharing: AnyObject {
 /// - **le dernier partage arrêté rend l'appareil**, et un changement de compte arrête tout sans rien émettre au nom du
 ///   compte suivant.
 ///
-/// Ce qu'il ne fait PAS : il ne suit l'appareil que « pendant l'utilisation ». App en arrière-plan, les points cessent
-/// jusqu'au retour (l'arrière-plan exige le mode `location` et l'autorisation « Toujours », une décision produit et de
-/// revue App Store).
+/// Ce qu'il ne fait PAS : il ne suit l'appareil que « pendant l'utilisation », et il ne survit pas à une socket perdue —
+/// passage en arrière-plan, changement de réseau ou reconnexion forcée ARRÊTENT le partage, ils ne le suspendent pas
+/// (la reprise est #23881). L'arrière-plan exige le mode `location` et l'autorisation « Toujours », une décision produit
+/// et de revue App Store.
 @MainActor
 final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLocationSharing {
 
@@ -140,6 +141,10 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
 
     private var owner: String?
     private var starting: [String: UUID] = [:]
+    /// Ce qui retire un démarrage (arrêt, chiffrement, socket perdue, abandon) le retire POUR DE BON : un démarrage plus
+    /// récent ne le fait pas renaître en « remplacé ». Un retrait avance l'époque de la conversation, ou toutes.
+    private var withdrawals: [String: Int] = [:]
+    private var generation = 0
     private var turns: [String: Task<ConversationLiveLocationStartOutcome, Never>] = [:]
     private var encrypted: Set<String> = []
     private var lastSent: [String: SharedLocationUpdateGate.Sent] = [:]
@@ -187,12 +192,19 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     /// d'une même conversation passent l'un après l'autre.
     func start(conversationId: String, durationMinutes: Int, isEndToEnd: Bool) async -> ConversationLiveLocationStartOutcome {
         guard !isEndToEnd, !encrypted.contains(conversationId) else {
+            encrypted.insert(conversationId)
             closeForEncryption(conversationId)
             return .endToEndEncrypted
         }
         let account = currentAccount()
         if owner != nil, owner != account { releaseShares() }
-        let attempt = Attempt(conversationId: conversationId, token: UUID(), account: account, durationMinutes: durationMinutes)
+        let attempt = Attempt(
+            conversationId: conversationId,
+            token: UUID(),
+            account: account,
+            durationMinutes: durationMinutes,
+            epoch: epoch(of: conversationId)
+        )
         starting[conversationId] = attempt.token
         let previous = turns[conversationId]
         let turn = Task { [weak self] () -> ConversationLiveLocationStartOutcome in
@@ -211,6 +223,21 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
         let token: UUID
         let account: String?
         let durationMinutes: Int
+        let epoch: Epoch
+    }
+
+    private struct Epoch: Equatable {
+        let generation: Int
+        let withdrawals: Int
+    }
+
+    private func epoch(of conversationId: String) -> Epoch {
+        Epoch(generation: generation, withdrawals: withdrawals[conversationId, default: 0])
+    }
+
+    private func withdraw(_ conversationId: String) {
+        starting[conversationId] = nil
+        withdrawals[conversationId, default: 0] += 1
     }
 
     /// Où en est un démarrage : toujours voulu, remplacé par un démarrage plus récent, ou retiré (arrêt, compte changé).
@@ -221,7 +248,7 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     }
 
     private func standing(of attempt: Attempt) -> Standing {
-        guard currentAccount() == attempt.account else { return .withdrawn }
+        guard currentAccount() == attempt.account, epoch(of: attempt.conversationId) == attempt.epoch else { return .withdrawn }
         switch starting[attempt.conversationId] {
         case attempt.token: return .wanted
         case nil: return .withdrawn
@@ -321,7 +348,7 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     /// Arrête mon partage dans cette conversation, y compris un démarrage encore en cours ; le dernier arrêté rend
     /// l'appareil.
     func stop(conversationId: String) {
-        starting[conversationId] = nil
+        withdraw(conversationId)
         guard shares[conversationId] != nil else { return }
         sender.stopLiveLocation(conversationId: conversationId)
         end(conversationId)
@@ -332,6 +359,7 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     /// qu'elle portait.
     func abandon() {
         starting = [:]
+        generation += 1
         releaseShares()
     }
 
@@ -372,7 +400,7 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     /// Une conversation chiffrée de bout en bout ne reçoit plus aucune coordonnée en clair : le démarrage en cours est
     /// retiré, le partage en cours arrêté (l'arrêt ne porte aucune coordonnée).
     private func closeForEncryption(_ conversationId: String) {
-        starting[conversationId] = nil
+        withdraw(conversationId)
         guard shares[conversationId] != nil else { return }
         sender.stopLiveLocation(conversationId: conversationId)
         end(conversationId)

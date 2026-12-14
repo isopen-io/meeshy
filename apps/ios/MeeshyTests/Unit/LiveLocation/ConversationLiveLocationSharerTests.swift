@@ -533,7 +533,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         XCTAssertNil(sut.sharer.shares["c1"])
     }
 
-    func test_aServerStopNamingMe_duringARenewal_closesTheRenewalAtItsAck() async {
+    func test_aServerStopDuringARenewal_emitsASecondStopAtTheRenewalAck() async {
         let sut = makeSUT()
         let sharer = sut.sharer
         _ = await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
@@ -542,14 +542,50 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         await awaitHeld(sut, count: 1)
 
         sut.endings.send(.stopped(conversationId: "c1", userId: "u1"))
-        await drain()
+        let stopsBeforeAck = sut.sender.calls.filter { $0 == .stop("c1") }.count
         sut.sender.releaseVerdict()
         let outcome = await renewal.value
 
         XCTAssertEqual(outcome, .cancelled)
-        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertEqual(stopsBeforeAck, 1)
+        XCTAssertEqual(sut.sender.calls.filter { $0 == .stop("c1") }.count, 2, "l'accusé referme ce que le renouvellement ouvrait")
         XCTAssertNil(sharer.shares["c1"])
         XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    func test_aRenewalWithdrawnByAStop_thenARefusedRestart_leavesNothingShared() async {
+        let sut = makeSUT()
+        let sharer = sut.sharer
+        _ = await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.sender.holdsVerdicts = true
+        let renewal = Task { await sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false) }
+        await awaitHeld(sut, count: 1)
+
+        sharer.stop(conversationId: "c1")
+        let restart = Task { await sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false) }
+        await drain()
+        sut.sender.releaseVerdict()
+        await awaitHeld(sut, count: 1)
+        sut.sender.verdict = .refused(code: nil)
+        sut.sender.releaseVerdict()
+        let outcomes = (await renewal.value, await restart.value)
+        await move(sut, to: fix(48.9, 2.4), after: 10)
+
+        XCTAssertEqual(outcomes.0, .cancelled, "retiré par l'arrêt, il ne renaît pas en « remplacé »")
+        XCTAssertEqual(outcomes.1, .refused(code: nil))
+        XCTAssertNil(sharer.shares["c1"])
+        XCTAssertFalse(sut.fixes.isFollowing)
+        XCTAssertEqual(updates(sut), 0)
+    }
+
+    func test_anEndToEndStart_locksTheConversationForAStaleCaller() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: true)
+
+        let again = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(again, .endToEndEncrypted)
+        XCTAssertTrue(sut.sender.calls.isEmpty)
     }
 
     func test_aServerStopNamingSomeoneElse_keepsMyShare() async {
