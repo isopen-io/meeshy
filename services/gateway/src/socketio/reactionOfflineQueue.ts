@@ -66,5 +66,12 @@ export async function enqueueOfflineReactionEvent(
     // `payload` à deux unions indépendantes, et le relais perdrait la
     // vérification que la file vient d'acquérir.
     ...queuedVariantOf(params.eventType, params.payload),
+    // #23892 — l'adresse se déclare ICI pour la MÊME raison que le `dedupKey` :
+    // la famille a une loi d'adresse UNIQUE, `reactionAudienceTarget`
+    // (`reactionAudience.ts`), que les six transports partagent. Elle rend la
+    // room du fil PLUS la room personnelle de chaque participant vivant, donc un
+    // pair connecté qui a fermé le fil est servi en direct. La poser au site
+    // d'appel la ferait retaper six fois, et un septième transport la perdrait.
+    liveAudience: 'participant-rooms',
   });
 }
