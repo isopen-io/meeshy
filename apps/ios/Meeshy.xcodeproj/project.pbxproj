@@ -3998,6 +3998,7 @@
 		B9A8ADAB3698A9FE4B12D31D /* PostEditComposerRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EC3D4A4B0305D3F670031B0 /* PostEditComposerRules.swift */; };
 		B9B919E20B969F99E51EA3F6 /* OnboardingPushPermissionGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B0D524C1B14727604D8875 /* OnboardingPushPermissionGate.swift */; };
 		B9C0ED355781FC1738F4583D /* StorySaveProgressRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CECC60D86B762A6ADA4E56C9 /* StorySaveProgressRing.swift */; };
+		76C4D48C1607315F99C81B2B /* ConversationSocketHandlerLiveDeviceStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35A9E9EBFBE98E7DEB9AA4AA /* ConversationSocketHandlerLiveDeviceStateTests.swift */; };
 		B9C49C949A4F54E484893B8D /* ConversationSocketHandlerNoticeRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C4F5F3E45259E9C0565ADBC /* ConversationSocketHandlerNoticeRefreshTests.swift */; };
 		B9C4CCC953FA1B706ABA06D4 /* MeeshyAppLogoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F2CA9AD1B3992B470CD395A /* MeeshyAppLogoutTests.swift */; };
 		B9CA2438944A94B1658E7E00 /* FrameUsageCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A082F07E9AE9E67BF1303A /* FrameUsageCopyTests.swift */; };
@@ -8012,6 +8013,7 @@
 		6C230BDEA7DBC604090A9FD5 /* CommunityLinkDetailCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityLinkDetailCopy.swift; sourceTree = "<group>"; };
 		6C252D61090B063233AC6113 /* CallFrameDeclinationPager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallFrameDeclinationPager.swift; sourceTree = "<group>"; };
 		6C48CB666E9EFBBCC45805B1 /* ComposerObjectTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerObjectTiming.swift; sourceTree = "<group>"; };
+		35A9E9EBFBE98E7DEB9AA4AA /* ConversationSocketHandlerLiveDeviceStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSocketHandlerLiveDeviceStateTests.swift; sourceTree = "<group>"; };
 		6C4F5F3E45259E9C0565ADBC /* ConversationSocketHandlerNoticeRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSocketHandlerNoticeRefreshTests.swift; sourceTree = "<group>"; };
 		6C5D1AD7AF69D9D985279219 /* FeedViewModelPaginationRaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedViewModelPaginationRaceTests.swift; sourceTree = "<group>"; };
 		6C63CAB5E3EEA22218D4E2CE /* CallNetworkJournalBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallNetworkJournalBinding.swift; sourceTree = "<group>"; };
@@ -17533,6 +17535,7 @@
 				9BD47C6A2D01F6FD4719828E /* ConversationSocketHandlerAttachmentConsumptionTests.swift */,
 				191E75F6397119E526F349B6 /* ConversationSocketHandlerEphemeralClockTests.swift */,
 				B88824161E3F69CBCCF9A096 /* ConversationSocketHandlerEventOrderTests.swift */,
+				35A9E9EBFBE98E7DEB9AA4AA /* ConversationSocketHandlerLiveDeviceStateTests.swift */,
 				6C4F5F3E45259E9C0565ADBC /* ConversationSocketHandlerNoticeRefreshTests.swift */,
 				F47BC9CDD3A2DCC639E701B9 /* ConversationSocketHandlerTests.swift */,
 				184FF09F7295CBBCABD79C43 /* ConversationSocketHandlerTests+Attentes.swift */,
@@ -22784,6 +22787,7 @@
 				F747FD08224FA141B7D9C23B /* ConversationSocketHandlerAttachmentConsumptionTests.swift in Sources */,
 				5C02E91784064B9355BE3246 /* ConversationSocketHandlerEphemeralClockTests.swift in Sources */,
 				05FEFA867A8EDDF758990748 /* ConversationSocketHandlerEventOrderTests.swift in Sources */,
+				76C4D48C1607315F99C81B2B /* ConversationSocketHandlerLiveDeviceStateTests.swift in Sources */,
 				B9C49C949A4F54E484893B8D /* ConversationSocketHandlerNoticeRefreshTests.swift in Sources */,
 				022FDE1FF7E4DDC61A71A552 /* ConversationSocketHandlerTests+Attentes.swift in Sources */,
 				E01160125E09D2438391AE1C /* ConversationSocketHandlerTests.swift in Sources */,

@@ -401,7 +401,8 @@ final class ConversationSocketHandler {
                     latitude: event.latitude,
                     longitude: event.longitude,
                     expiresAt: event.expiresAt ?? Date().addingTimeInterval(TimeInterval(event.durationMinutes * 60)),
-                    startedAt: event.startedAt ?? Date()
+                    startedAt: event.startedAt ?? Date(),
+                    device: event.device
                 )
                 delegate.activeLiveLocations.removeAll { $0.userId == event.userId }
                 delegate.activeLiveLocations.append(session)
@@ -420,6 +421,9 @@ final class ConversationSocketHandler {
                 delegate.activeLiveLocations[idx].speed = event.speed
                 delegate.activeLiveLocations[idx].heading = event.heading
                 delegate.activeLiveLocations[idx].lastUpdated = event.timestamp ?? Date()
+                // #23812 — le serveur sert le dernier état connu ; un ancien serveur n'en sert aucun,
+                // et l'état d'avant reste alors affiché plutôt que d'être effacé.
+                if let device = event.device { delegate.activeLiveLocations[idx].device = device }
             }
             .store(in: &cancellables)
 

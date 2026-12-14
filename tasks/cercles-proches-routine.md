@@ -3603,3 +3603,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   Gardes locales : house rules 42/42, cohésion, localisation, inscription des tests, accent, catalogue Swift : vertes.
   Le compilateur Swift n'est que dans la CI.
 - Reste sur #23697 : Android (geste de levée + liste des bannis).
+
+## 2026-12-13 — réveil de 23 h 13 UTC : `dev` repasse sous le budget de taille des tests passerelle (#23851)
+
+- Reprise : #23806 (Android, bannis) et #23828 (iOS, gardes d'avatar) ouvertes, CI en file. `Tests · gateway ·
+  tranche 2/3` rouge sur #23806 sans aucun fichier passerelle : `dev` (fd3fbf7fe, #23833) avait porté
+  `CommentReactionHandler.test.ts` à 1 103 lignes, au-delà des 1 000 du cliquet #4531. Personne ne le tenait.
+- Lot #23851 (tests seuls) : les témoins d'AUDIENCE (post restreint, `postId` non cru, salon de fil de l'auteur)
+  passent dans `CommentReactionHandler.audience.test.ts`, les doubles dans `helpers/comment-reaction-handler-harness.ts`.
+  798 + 329 lignes, 38 témoins avant comme après, aucun seuil touché.
+- Gates : les deux suites (38/38) ; `gates-transverses.mjs gateway` → 223/226 suites, les 3 rouges sont la famille
+  des binaires absents (`ExifStrip` ×2, `avif-variants`), verdict PARTIEL attendu.
+- Prochain : fusionner #23828 puis #23806 quand leur CI est verte, fermer #23697 à la main.
