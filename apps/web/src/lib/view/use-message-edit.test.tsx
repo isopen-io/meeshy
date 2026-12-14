@@ -142,4 +142,32 @@ describe('useMessageEdit — armer, annuler, envoyer', () => {
     expect(announced).toHaveLength(1);
     expect(announced[0]).not.toBe('Le message n’a pas pu être modifié');
   });
+
+  /**
+   * #23781 — **CE QUE L'AUTEUR LIT QUAND SES MENTIONS N'ONT PAS PU ÊTRE
+   * ÉTABLIES.** C'est ici, et nulle part ailleurs, que la chaîne atteint un
+   * LECTEUR : « un correctif dont la valeur n'atteint aucun lecteur n'a corrigé
+   * personne » (cycle 122).
+   *
+   * Les témoins d'`edit-message.test.ts` prouvent que l'ISSUE change ; **aucun
+   * ne prouve que l'auteur VOIT quoi que ce soit.** Entre l'issue et la phrase
+   * il reste une table (`PIECE_OF_OUTCOME`), un catalogue chargé à la demande
+   * et sept traductions : une issue juste peut s'y annoncer comme un succès nu
+   * sans qu'un témoin d'issue tombe. Les deux ci-dessous ferment cet espace.
+   */
+  test('« rien n’a pu être établi » se dit, et autrement que le succès comme que l’échec', async () => {
+    const { state, announced } = mount({ ok: true, data: { id: 'm-1', conversationId: 'c-a', content: 'bonsoir à tous', mentionsUnresolved: true } });
+    act(() => state().begin('m-1'));
+    act(() => state().submit('bonsoir à tous'));
+    await settle();
+    expect(announced).toEqual(['Message modifié — mention non vérifiée']);
+  });
+
+  test('un accusé MUET se dit comme avant ce lot — le succès nu', async () => {
+    const { state, announced } = mount({ ok: true, data: { id: 'm-1', conversationId: 'c-a', content: 'bonsoir à tous' } });
+    act(() => state().begin('m-1'));
+    act(() => state().submit('bonsoir à tous'));
+    await settle();
+    expect(announced).toEqual(['Message modifié']);
+  });
 });

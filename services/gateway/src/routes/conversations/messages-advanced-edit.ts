@@ -19,6 +19,7 @@ import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { editedMessageResponseSchema, patchedMessageResponseSchema } from './messages-advanced-shared';
+import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { reconcileEditedMentions } from '../../services/messaging/messageMentions';
 import { mergeTrackingLinksIntoMetadata } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../../services/messaging/atRestEdit';
@@ -122,13 +123,33 @@ export function registerEditMessagePutRoute(
           // langue SOURCE de la retraduction — un texte anglais ressortant
           // alors traduit comme du français dans toutes les langues du Prisme.
           //
-          // **Piège armé, pas panne** — et la distinction est mesurée : les
-          // trois clients envoient aujourd'hui la clé (le web la passe en
-          // paramètre REQUIS de `handleEditMessage` ; iOS édite par
-          // `PUT /messages/:messageId` et Android par `PATCH /messages/:id`,
-          // deux routes qui ne portent pas ce champ). Personne ne déclenche
-          // donc le défaut — jusqu'au premier appelant qui omettra la clé, en
-          // lisant une garde qui a l'air de le couvrir.
+          // **Piège armé, pas panne** — mais pas pour la raison qui était
+          // écrite ici, et la correction change ce qu'il faut surveiller
+          // (#23795).
+          //
+          // Cette note affirmait que « les trois clients envoient aujourd'hui
+          // la clé, le web la passant en paramètre REQUIS de
+          // `handleEditMessage` ». **`handleEditMessage` n'existe nulle part
+          // dans `apps/web`** : c'était le chemin du legacy Next.js, parti du
+          // dépôt avec #7668. La démonstration reposait donc sur un appelant
+          // disparu.
+          //
+          // Remesuré : **AUCUN client n'appelle le verbe `PUT` de cette
+          // adresse.** Le web édite par `PUT /messages/:messageId`
+          // (`performMessageEdit`), iOS de même, Android par
+          // `PATCH /messages/:messageId` — et l'adresse
+          // `conversations.byIdMessagesByMessageId` est bien vivante dans le
+          // web, mais sous le verbe **`DELETE`** seul (`delete-message.ts`).
+          //
+          // La conclusion « personne ne déclenche le défaut » tient donc
+          // toujours, par un fait PLUS FORT et une fragilité DIFFÉRENTE : il
+          // n'y a pas d'appelant du tout, et le piège s'arme au premier client
+          // qui emploiera ce verbe — pas au premier qui omettra la clé.
+          //
+          // > Un commentaire qui prouve l'innocuité d'un piège par l'IDENTITÉ
+          // > de ses appelants se périme quand un appelant disparaît, et il se
+          // > périme en SILENCE : rien ne rougit, et la phrase continue de
+          // > rassurer.
           originalLanguage: { type: 'string', description: 'Language code' }
         }
       },
@@ -563,7 +584,16 @@ export function registerEditMessagePutRoute(
         onError: (err) => logger.error('[CONVERSATIONS] Erreur lors de la diffusion Socket.IO', err),
       });
 
-      return sendSuccess(reply, editorSealedAt ? withSealedQuote(messageResponse, editorSealedAt) : messageResponse);
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23795).
+      //
+      // Même champ, même site unique et même destinataire que sur les deux
+      // accusés de #23781 : l'AUTEUR seul. La diffusion posée juste au-dessus
+      // ne le porte pas — un lecteur tiers n'a rien à faire d'une mention non
+      // résolue, et la diffuser la lui apprendrait.
+      return sendSuccess(reply, {
+        ...(editorSealedAt ? withSealedQuote(messageResponse, editorSealedAt) : messageResponse),
+        ...mentionsResolutionField(editedMentions),
+      });
 
     } catch (error) {
       // P2025 = la garde `deletedAt: null` de l'écriture a mordu : le message a
@@ -926,7 +956,11 @@ export function registerEditMessagePatchRoute(
         onError: (err) => logger.error('[CONVERSATIONS] Erreur lors de la diffusion Socket.IO', err),
       });
 
-      return sendSuccess(reply, messageResponse);
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23795).
+      // C'est le transport qu'ANDROID emprunte (`@PATCH("messages/{id}")`) :
+      // sans cette ligne, l'éditeur Android resterait le seul des trois à ne
+      // jamais savoir que son `@Alice` n'a atteint personne.
+      return sendSuccess(reply, { ...messageResponse, ...mentionsResolutionField(editedMentions) });
 
     } catch (error) {
       // P2025 = la garde `deletedAt: null` de l'écriture a mordu : le message a

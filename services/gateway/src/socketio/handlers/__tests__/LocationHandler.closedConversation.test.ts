@@ -194,8 +194,8 @@ describe('LocationHandler — la conversation CLOSE', () => {
 
       expect(ctx.prisma.conversation.findUnique).toHaveBeenCalledWith({
         where: { id: NORMALIZED_CONV_ID },
-        // `type` en plus (#9927) : la règle des 13-17 ans lit le type sur la même lecture.
-        select: { isActive: true, closedAt: true, type: true },
+        // `type` en plus (#9927), `encryptionMode` (#13365) : une lecture, toutes les règles.
+        select: { isActive: true, closedAt: true, type: true, encryptionMode: true },
       });
     });
 
