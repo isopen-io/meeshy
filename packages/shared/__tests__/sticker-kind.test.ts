@@ -97,6 +97,10 @@ describe('les données d’un Instant', () => {
     expect(STICKER_INSTANT_DATA).toContain('pas');
   });
 
+  it('la tension artérielle puis le moment de la journée rejoignent les données, en dernier : aucune ne change de rang (#23816, #23811)', () => {
+    expect(STICKER_INSTANT_DATA.slice(-2)).toEqual(['tension', 'moment']);
+  });
+
   it('chaque donnée d’Instant du catalogue servi est déclarée', () => {
     const core = JSON.parse(
       readFileSync(join(__dirname, '../../../apps/web/public/stickers/catalogue/core.json'), 'utf8'),

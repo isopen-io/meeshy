@@ -10,7 +10,7 @@ import MeeshySDK
 /// FIGÉ, il montre ce que l'expéditeur a envoyé — une horloge met ses
 /// aiguilles à l'heure écrite —, et ne bat pas. EN DIRECT (l'expéditeur l'a
 /// décidé, `StickerLive`), chaque donnée de l'horloge qu'il porte — l'heure, la
-/// date, la saison (#23810) — est mise à jour, au fuseau de l'expéditeur,
+/// date, la saison (#23810), le moment de la journée (#23811) — est mise à jour, au fuseau de l'expéditeur,
 /// par l'événement « le temps passe », que `TimelineView` ne délivre qu'à une
 /// vue montée : une bulle qui défile hors de l'écran cesse de battre, et
 /// revient à l'heure juste. Le
@@ -88,6 +88,7 @@ public struct StickerVivantView: View {
         case .flip: StickerVivantFlipArt(values: shown, digits: digits, side: side)
         case .reveil: StickerVivantAlarmArt(values: shown, digits: digits, side: side)
         case .neon: StickerVivantNeonArt(values: shown, digits: digits, side: side)
+        case .ciel: StickerVivantDaylightArt(values: shown, hour: reading.hour, side: side)
         case .calendrier: StickerVivantCalendarArt(values: shown, side: side)
         case .billet: StickerVivantTicketArt(values: shown, side: side)
         case .epingle: StickerVivantPinArt(values: shown, side: side)
@@ -95,6 +96,7 @@ public struct StickerVivantView: View {
         case .meteo: StickerVivantWeatherArt(values: shown, side: side)
         case .pile: StickerVivantBatteryArt(values: shown, side: side)
         case .route: StickerVivantRoadArt(values: shown, side: side)
+        case .tension: StickerVivantPressureArt(values: shown, side: side)
         case .bulle: StickerVivantBubbleArt(values: shown, side: side)
         }
     }
@@ -147,6 +149,12 @@ enum StickerVivantTick {
         return StickerInstantPrefill.seasonName(StickerInstantPrefill.season(month: month, timeZone: zone))
     }
 
+    /// Le moment de la journée en direct (#23811) : celui de l'heure de l'expéditeur, à son fuseau.
+    static func momentText(at date: Date, timeZoneID: String?) -> String {
+        let hour = StickerVivantClock.reading(at: date, timeZoneID: timeZoneID).hour
+        return StickerInstantPrefill.momentName(StickerMomentOfDay.of(hour: hour))
+    }
+
     /// **Ce qu'un Instant en direct réécrit à `date`** : chaque donnée de l'horloge qu'il porte
     /// (`StickerLive.refreshed(in:)`), au fuseau de l'expéditeur. `dial` : l'heure sur 24 heures, pour des
     /// aiguilles ou des segments.
@@ -157,6 +165,7 @@ enum StickerVivantTick {
             case .heure: (datum, dial ? dialText(at: date, timeZoneID: timeZoneID) : text(at: date, timeZoneID: timeZoneID))
             case .date: (datum, dateText(at: date, timeZoneID: timeZoneID))
             case .saison: (datum, seasonText(at: date, timeZoneID: timeZoneID))
+            case .moment: (datum, momentText(at: date, timeZoneID: timeZoneID))
             default: nil
             }
         }

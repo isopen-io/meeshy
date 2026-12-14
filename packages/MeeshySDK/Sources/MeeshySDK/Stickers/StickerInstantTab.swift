@@ -26,12 +26,12 @@ extension StickerInstantData {
     /// L'onglet où vit un Instant qui écrit cette donnée.
     public var instantTab: StickerInstantTab {
         switch field {
-        case .heure, .duree: .heure
+        case .heure, .duree, .moment: .heure
         case .date, .saison: .date
         case .lieu: .lieu
         case .distance: .distance
         case .meteo, .temperature: .meteo
-        case .pas, .batterie, .appareil: .niveau
+        case .pas, .batterie, .appareil, .tension: .niveau
         case .texte, .reference: .texte
         default: .texte
         }
@@ -53,6 +53,8 @@ extension StickerInstantData {
         case .pas: .date
         case .batterie: .appareil
         case .appareil: .batterie
+        case .tension: .date
+        case .moment: .heure
         case .texte, .reference: .none
         default: .none
         }

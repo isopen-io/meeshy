@@ -11,8 +11,8 @@ import type { StickerInstantField, StickerInstantTab } from './sticker-instant-t
  * LE DIRECT EST UN CHOIX DE L'EXPÉDITEUR, À L'ENVOI, POUR TOUT INSTANT. Un
  * Instant qui porte une donnée qu'un ÉVÉNEMENT peut mettre à jour
  * (`STICKER_LIVE_DATA` : les données de l'HORLOGE — l'heure, la date, la
- * saison —, que l'événement « le temps passe » fait avancer, #23810) part soit
- * FIGÉ — la valeur saisie —, soit EN DIRECT : il ajoute alors `vivant` (le nom
+ * saison, le moment de la journée (#23811) —, que l'événement « le temps
+ * passe » fait avancer, #23810) part soit FIGÉ — la valeur saisie —, soit EN DIRECT : il ajoute alors `vivant` (le nom
  * de la donnée qui vit) et `fuseau` (celui de l'expéditeur) à ses
  * emplacements, et le lecteur RAFRAÎCHIT, tant que le sticker est à l'écran,
  * TOUTES les données de l'horloge que l'Instant porte (`stickerLiveRefreshed`),
@@ -22,7 +22,7 @@ import type { StickerInstantField, StickerInstantTab } from './sticker-instant-t
  * Le marqueur nomme UNE donnée, élue par la PRIORITÉ de `STICKER_LIVE_DATA` et
  * non par l'ordre du dessin : un calendrier en direct porte `vivant=heure`, et
  * un lecteur d'avant #23810, qui ne connaît que l'heure, la fait toujours
- * vivre. Un marqueur `date` ou `saison` lui est inconnu : il montre la valeur
+ * vivre. Un marqueur `date`, `saison` ou `moment` lui est inconnu : il montre la valeur
  * saisie (`stickerLiveOf` rend `null`), sans rien casser.
  *
  * Chaque famille range la donnée sous son propre nom d'emplacement — `heure`
@@ -39,7 +39,7 @@ export const STICKER_VIVANT_PREFIX = 'vivant.';
 export const STICKER_LIVE_SLOT = 'vivant';
 
 /** Les données qu'un événement sait mettre à jour chez le lecteur, dans l'ordre où elles portent le marqueur. */
-export const STICKER_LIVE_DATA: readonly StickerInstantField[] = ['heure', 'date', 'saison'];
+export const STICKER_LIVE_DATA: readonly StickerInstantField[] = ['heure', 'date', 'saison', 'moment'];
 
 /** L'emplacement qui porte le fuseau IANA de l'expéditeur d'un Instant en direct. */
 export const STICKER_VIVANT_TIME_ZONE_SLOT = 'fuseau';
@@ -61,6 +61,7 @@ export const STICKER_VIVANTS: readonly StickerVivant[] = [
   { id: 'flip', tab: 'heure', data: ['heure', 'lieu', 'texte'], emoji: '⏰' },
   { id: 'reveil', tab: 'heure', data: ['heure', 'texte', 'lieu'], emoji: '⏰' },
   { id: 'neon', tab: 'heure', data: ['heure', 'texte'], emoji: '🌃' },
+  { id: 'ciel', tab: 'heure', data: ['moment', 'heure', 'lieu'], emoji: '🌅' },
   { id: 'calendrier', tab: 'date', data: ['date', 'heure', 'texte'], emoji: '📅' },
   { id: 'billet', tab: 'date', data: ['texte', 'date', 'heure'], emoji: '🎟️' },
   { id: 'epingle', tab: 'lieu', data: ['lieu', 'date', 'texte'], emoji: '📍' },
@@ -68,6 +69,7 @@ export const STICKER_VIVANTS: readonly StickerVivant[] = [
   { id: 'meteo', tab: 'meteo', data: ['meteo', 'temperature', 'lieu'], emoji: '🌤️' },
   { id: 'pile', tab: 'niveau', data: ['batterie', 'appareil', 'texte'], emoji: '🔋' },
   { id: 'route', tab: 'distance', data: ['distance', 'lieu', 'texte'], emoji: '🛣️' },
+  { id: 'tension', tab: 'niveau', data: ['tension', 'texte'], emoji: '🩺' },
   { id: 'bulle', tab: 'texte', data: ['texte', 'heure', 'lieu'], emoji: '💬' },
 ];
 
