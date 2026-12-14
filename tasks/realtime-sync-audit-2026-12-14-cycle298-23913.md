@@ -101,6 +101,32 @@ l'absence de `throw` : « ça n'a pas jeté » est vrai de toute vue permissive,
 donc **vrai du défaut dès que le double est une `Map`** — c'est-à-dire vrai
 après #23912.
 
+## La preuve que l'argument n'était pas une hypothèse (arbre FUSIONNÉ, après #23912)
+
+#23912 a été fusionnée sur `dev` à 06:11 UTC, et le porteur a fusionné `dev`
+dans cette branche dans la même minute (`2a462ae235`, propre, les deux seules
+éditions de #23912 et rien d'autre). L'arbre porte donc **les deux moitiés**, et
+la question que ce lot posait devient MESURABLE au lieu d'être argumentée.
+
+Mutation : le hissage de `f25bf6370`, rejoué tel quel sur cet arbre.
+
+| suite | sous la mutation |
+|---|---|
+| `atRestDeliveryQueue.test.ts` — **avec la `Map` de #23912** | **VERT** |
+| `offline-queue-reachability-probe-order-23913.test.ts` | **ROUGE** |
+
+C'est exactement ce que l'issue affirmait, et ce n'est plus une affirmation : le
+témoin qui avait attrapé le défaut par ricochet **ne le voit plus du tout**, et
+le témoin nommé est désormais la seule chose du dépôt qui le voit. Si ce lot
+n'avait pas existé, le hissage serait revenu sans qu'aucun rouge le dise — la
+réparation de `dev` ayant retiré le seul détecteur en route.
+
+> **Une réparation qui rend le vert peut emporter le détecteur avec le symptôme,
+> et le constat ne se fait qu'APRÈS, sur l'arbre fusionné.** Le discriminant
+> n'est pas « ma suite passe-t-elle ? » mais **« sous la mutation d'origine, qui
+> tombe encore ? »** — question qu'on ne peut poser qu'une fois les deux lots
+> réunis, donc jamais depuis la branche d'un seul des deux.
+
 ## Ce que ce lot NE prouve pas, et qui est écrit pour ne pas se relire comme une garde complète
 
 **L'inversion est LATENTE en production, pas une panne constatée.** Les deux
