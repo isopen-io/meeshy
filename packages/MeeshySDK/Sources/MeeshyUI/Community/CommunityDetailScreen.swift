@@ -81,16 +81,34 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         }
     }
 
-    @ViewBuilder
+    private var phase: CommunityDetailPhase {
+        CommunityDetailPhase.of(
+            isLoading: viewModel.isLoading,
+            hasCommunity: viewModel.community != nil,
+            hasFailure: viewModel.loadFailure != nil
+        )
+    }
+
     private var mainContent: some View {
-        if viewModel.isLoading && viewModel.community == nil {
-            ProgressView()
-                .tint(MeeshyColors.brandPrimary)
-        } else if let community = viewModel.community {
-            loadedContent(community)
-        } else if let failure = viewModel.loadFailure {
-            loadFailureState(failure)
+        ZStack(alignment: .top) {
+            switch phase {
+            case .loading:
+                ProgressView()
+                    .tint(MeeshyColors.brandPrimary)
+                    .meeshyTransition(.opacity)
+            case .loaded:
+                if let community = viewModel.community {
+                    loadedContent(community)
+                        .meeshyTransition(.opacity)
+                }
+            case .failed:
+                if let failure = viewModel.loadFailure {
+                    loadFailureState(failure)
+                        .meeshyTransition(.opacity)
+                }
+            }
         }
+        .meeshyAnimation(MeeshyAnimation.springFast, value: phase)
     }
 
     /// #7816 — la cause, dans la langue du lecteur ; « Réessayer » seulement
@@ -127,11 +145,16 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .padding(.horizontal, MeeshySpacing.lg)
                 .padding(.vertical, MeeshySpacing.sm)
 
-                if selectedTab == 0 {
-                    conversationsSection
-                } else {
-                    postsTab()
+                Group {
+                    if selectedTab == 0 {
+                        conversationsSection
+                            .meeshyTransition(.opacity)
+                    } else {
+                        postsTab()
+                            .meeshyTransition(.opacity)
+                    }
                 }
+                .meeshyAnimation(MeeshyAnimation.springFast, value: selectedTab)
             }
         }
 
