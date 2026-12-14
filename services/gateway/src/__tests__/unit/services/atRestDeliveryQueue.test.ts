@@ -215,7 +215,7 @@ describe('l’unité de file hors ligne décide du sceau', () => {
     const deps = {
       deliveryQueue: { enqueue: jest.fn(async (...args: unknown[]) => { calls.push(args); }) },
       prisma: { participant: { findMany: jest.fn(async () => [{ id: 'p-1', userId: 'u-1' }]) } } as never,
-      connectedUsers: new Set<string>(),
+      connectedUsers: new Map(),
     };
     return { calls, deps };
   };
