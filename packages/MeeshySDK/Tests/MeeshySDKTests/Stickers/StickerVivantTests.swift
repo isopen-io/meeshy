@@ -29,9 +29,9 @@ struct StickerVivantTests {
     @Test("un dessin PEUT vivre s'il porte une donnée de l'horloge — l'heure, la date, la saison ou le moment (#23810, #23811)")
     func livableCarryTheClock() {
         #expect(StickerVivant.allCases.filter { $0.livable != nil }
-                == [.horloge, .flip, .reveil, .neon, .ciel, .calendrier, .billet, .epingle, .polaroid, .bulle])
+                == [.horloge, .flip, .reveil, .neon, .ciel, .calendrier, .billet, .epingle, .polaroid, .pile, .route,
+                    .bulle])
         #expect(StickerVivant.meteo.livable == nil)
-        #expect(StickerVivant.pile.livable == nil)
         #expect(StickerVivant.horloge.instantOffer == StickerInstantOffer(tab: .heure, fields: [.heure, .lieu, .texte]))
     }
 
@@ -110,9 +110,25 @@ struct StickerVivantTests {
         #expect(StickerLive.refreshed(in: [.meteo, .temperature, .lieu]).isEmpty)
     }
 
+    @Test("la pile et la route vivent par ce que l'expéditeur partage en direct ; le lieu écrit ne suit jamais")
+    func followedDataLive() {
+        #expect(StickerLive.data == StickerLive.clock + [.distance, .batterie])
+        #expect(StickerVivant.pile.livable == .batterie)
+        #expect(StickerVivant.route.livable == .distance)
+        #expect(StickerVivant.epingle.livable == .date)
+        #expect(StickerVivant.route.slots(shown: [.distance: "12 km", .lieu: "Lyon"], live: true,
+                                          timeZoneID: "Europe/Paris")
+                == ["distance": "12 km", "lieu": "Lyon", StickerLive.slot: "distance"])
+        #expect(StickerLive.of(["vivant": "batterie"]) == StickerLive(datum: .batterie))
+        #expect(StickerLive.followed == [.distance, .batterie])
+        #expect(StickerLive.following(in: [.distance, .lieu, .texte]) == [.distance])
+        #expect(StickerLive.following(in: [.lieu, .date, .texte]).isEmpty)
+        #expect(StickerLive.refreshed(in: [.lieu, .date, .batterie]) == [.date])
+    }
+
     @Test("le lecteur lit le direct dans les emplacements reçus, quelle que soit la famille")
     func readerReadsLive() {
-        #expect(StickerLive.data == [.heure, .date, .saison, .moment])
+        #expect(StickerLive.clock == [.heure, .date, .saison, .moment])
         #expect(StickerLive.of(["vivant": "moment"]) == StickerLive(datum: .moment))
         #expect(StickerLive.of(["vivant": "saison", "fuseau": "Australia/Sydney"])
                 == StickerLive(datum: .saison, timeZoneID: "Australia/Sydney"))

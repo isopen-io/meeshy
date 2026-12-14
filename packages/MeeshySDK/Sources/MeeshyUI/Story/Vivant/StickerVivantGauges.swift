@@ -54,22 +54,31 @@ enum StickerVivantSky {
     }
 }
 
-/// **La pile** : remplie à son niveau, verte, ambre puis rouge, l'appareil au-dessus.
+/// **La pile** : remplie à son niveau, verte, ambre puis rouge, l'appareil au-dessus — et, en direct, le
+/// réseau de l'expéditeur à côté de lui (#23815).
 struct StickerVivantBatteryArt: View {
     let values: StickerVivantValues
     let side: CGFloat
+    var network: LiveDeviceNetwork? = nil
 
     private let ink = StickerVivantInk.rgb(0x111827)
 
     var body: some View {
         let level = StickerVivantLevel.fraction(values(.batterie)) ?? 0
         VStack(spacing: side * 0.04) {
-            if let appareil = values(.appareil) {
-                Label(appareil, systemImage: "iphone")
-                    .font(StickerVivantInk.font(side * 0.065, .bold))
-                    .foregroundStyle(ink.opacity(0.7))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+            if values(.appareil) != nil || network != nil {
+                HStack(spacing: side * 0.03) {
+                    if let appareil = values(.appareil) {
+                        Label(appareil, systemImage: "iphone")
+                    }
+                    if let network {
+                        Image(systemName: Self.symbol(network))
+                    }
+                }
+                .font(StickerVivantInk.font(side * 0.065, .bold))
+                .foregroundStyle(ink.opacity(0.7))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             }
             HStack(spacing: side * 0.015) {
                 ZStack(alignment: .leading) {
@@ -93,6 +102,15 @@ struct StickerVivantBatteryArt: View {
         .frame(width: side * 0.94, height: side * 0.8)
         .background(RoundedRectangle(cornerRadius: side * 0.12, style: .continuous).fill(Color.white))
         .shadow(color: .black.opacity(0.18), radius: side * 0.025, y: side * 0.012)
+    }
+
+    /// Le glyphe du réseau de l'expéditeur.
+    static func symbol(_ network: LiveDeviceNetwork) -> String {
+        switch network {
+        case .wifi: "wifi"
+        case .cellular: "antenna.radiowaves.left.and.right"
+        case .offline: "wifi.slash"
+        }
     }
 
     static func color(_ level: Double) -> Color {

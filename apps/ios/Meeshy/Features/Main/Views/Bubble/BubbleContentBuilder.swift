@@ -450,7 +450,8 @@ extension BubbleContent {
                 picture: picture,
                 libraryStickerId: sticker.stickerId,
                 ref: sticker.ref,
-                readerPrism: readerPrism
+                readerPrism: readerPrism,
+                senderId: senderId
             )
         }
         if let whole = fusion.fusionRef {

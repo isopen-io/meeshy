@@ -370,6 +370,8 @@ nonisolated struct BubbleContent: Equatable {
         var ref: StickerReference? = nil
         /// La descente STRICTE du lecteur (`ReaderPrism.resolve(for:)`), qui élit la variante d'un item de pack.
         var readerPrism: [String] = []
+        /// L'expéditeur : un Instant parti en direct suit son partage de position (#23813, #23815).
+        var senderId: String? = nil
     }
 
     let messageId: String

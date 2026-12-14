@@ -108,7 +108,7 @@ struct StickerShelfItemTests {
     func liveInstantsHaveTheirOwnChip() throws {
         let moment = try #require(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
         let message = try #require(MeeInstantCatalog.all.first { !$0.slots.contains(.time) })
-        let base: [StickerShelfItem] = [.meeInstant(moment), .meeInstant(message), .vivant(.horloge), .vivant(.pile),
+        let base: [StickerShelfItem] = [.meeInstant(moment), .meeInstant(message), .vivant(.horloge), .vivant(.meteo),
                                         .mee(Self.mee("a", .mee))]
         let items = base + base.compactMap(\.offeredLive)
         #expect(StickerShelfItem.vivant(.horloge).chip == .instant)
@@ -123,10 +123,17 @@ struct StickerShelfItemTests {
     func assembledInstants() throws {
         let moment = try #require(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
         let normal = StickerShelfItem.catalogue(Self.entry("animes.a", pack: "meeshy-animes", mood: "joie"))
-        let items = StickerShelfItem.assembled(vivants: [.horloge, .pile], meeInstants: [moment], catalogue: [normal])
-        let head: [StickerShelfItem] = [.vivant(.horloge), .vivant(.pile), .meeInstant(moment)]
+        let items = StickerShelfItem.assembled(vivants: [.horloge, .meteo], meeInstants: [moment], catalogue: [normal])
+        let head: [StickerShelfItem] = [.vivant(.horloge), .vivant(.meteo), .meeInstant(moment)]
         #expect(items.map(\.id) == head.map(\.id) + head.compactMap(\.offeredLive).map(\.id) + [normal.id])
         #expect(StickerShelfItem.shown(by: .vivant, in: items).map(\.id) == ["live:\(head[0].id)", "live:\(head[2].id)"])
+    }
+
+    @Test("la pile et la route ont leur version EN DIRECT : elles suivent le partage de l'expéditeur (#23813, #23815)")
+    func pileAndRouteGoLive() {
+        #expect(StickerShelfItem.vivant(.pile).offeredLive?.id == "live:\(StickerShelfItem.vivant(.pile).id)")
+        #expect(StickerShelfItem.vivant(.route).offeredLive?.id == "live:\(StickerShelfItem.vivant(.route).id)")
+        #expect(StickerShelfItem.vivant(.meteo).offeredLive == nil)
     }
 
     @Test("les champs saisis nourrissent les emplacements de Mee : heure, lieu, météo et mots")

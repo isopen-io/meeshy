@@ -38,8 +38,32 @@ export const STICKER_VIVANT_PREFIX = 'vivant.';
 /** L'emplacement qui dit qu'un Instant est parti EN DIRECT, et quelle donnée vit. */
 export const STICKER_LIVE_SLOT = 'vivant';
 
-/** Les données qu'un événement sait mettre à jour chez le lecteur, dans l'ordre où elles portent le marqueur. */
-export const STICKER_LIVE_DATA: readonly StickerInstantField[] = ['heure', 'date', 'saison', 'moment'];
+/** Les données de l'HORLOGE : le lecteur les lit au fuseau de l'expéditeur, sans serveur. */
+export const STICKER_LIVE_CLOCK_DATA: readonly StickerInstantField[] = ['heure', 'date', 'saison', 'moment'];
+
+/**
+ * Les données SUIVIES (#23813, #23815) : la distance et la batterie de
+ * l'expéditeur, que le lecteur lit dans le partage de position en direct de la
+ * conversation, tant qu'il dure. Sans partage, la valeur saisie reste. Seule la
+ * donnée MARQUÉE suit ; le lieu ne suit jamais : c'est ce que l'expéditeur a
+ * ÉCRIT (la destination d'une route), pas l'endroit où il se trouve.
+ */
+export const STICKER_LIVE_FOLLOWED_DATA: readonly StickerInstantField[] = ['distance', 'batterie'];
+
+/**
+ * Les données qui PORTENT le marqueur, dans l'ordre où elles le portent :
+ * l'horloge d'abord, pour qu'un lecteur d'avant #23813 fasse vivre ce qu'il
+ * sait, puis la distance et la batterie. Une météo ne part pas en direct pour
+ * son seul lieu (#23814).
+ */
+export const STICKER_LIVE_DATA: readonly StickerInstantField[] = [...STICKER_LIVE_CLOCK_DATA, 'distance', 'batterie'];
+
+/**
+ * L'emplacement qui porte la DESTINATION d'une route en direct, posée à
+ * l'envoi : « lat,lon » en degrés à quatre décimales. La distance se
+ * recalcule jusqu'à elle ; un lecteur qui ne la connaît pas l'ignore.
+ */
+export const STICKER_LIVE_TARGET_SLOT = 'cible';
 
 /** L'emplacement qui porte le fuseau IANA de l'expéditeur d'un Instant en direct. */
 export const STICKER_VIVANT_TIME_ZONE_SLOT = 'fuseau';
@@ -89,7 +113,31 @@ export const stickerVivantLivable = (vivant: StickerVivant): StickerInstantField
 
 /** Les données qu'un lecteur réécrit dans un Instant parti en direct : toutes celles de l'horloge qu'il porte. */
 export const stickerLiveRefreshed = (data: readonly StickerInstantField[]): readonly StickerInstantField[] =>
-  data.filter((datum) => STICKER_LIVE_DATA.includes(datum));
+  data.filter((datum) => STICKER_LIVE_CLOCK_DATA.includes(datum));
+
+/** Les données qu'un lecteur lit dans le partage en direct de l'expéditeur : toutes celles qu'il suit et que l'Instant porte. */
+export const stickerLiveFollowing = (data: readonly StickerInstantField[]): readonly StickerInstantField[] =>
+  data.filter((datum) => STICKER_LIVE_FOLLOWED_DATA.includes(datum));
+
+export type StickerLiveTarget = { readonly latitude: number; readonly longitude: number };
+
+const onEarth = (latitude: number, longitude: number): boolean =>
+  Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+
+/** Ce qu'une route en direct ajoute à ses emplacements pour viser sa destination ; rien hors des bornes de la Terre. */
+export function stickerLiveTargetSlots(target: StickerLiveTarget): Readonly<Record<string, string>> {
+  if (!onEarth(target.latitude, target.longitude)) return {};
+  return { [STICKER_LIVE_TARGET_SLOT]: `${target.latitude.toFixed(4)},${target.longitude.toFixed(4)}` };
+}
+
+/** La destination qu'un sticker reçu porte ; `null` si elle manque ou est mal formée. */
+export function stickerLiveTargetOf(slots: Readonly<Partial<Record<string, string>>> | undefined): StickerLiveTarget | null {
+  const [first, second, ...rest] = (slots?.[STICKER_LIVE_TARGET_SLOT] ?? '').split(',').map((part) => part.trim());
+  if (first === undefined || second === undefined || first === '' || second === '' || rest.length > 0) return null;
+  const latitude = Number(first);
+  const longitude = Number(second);
+  return onEarth(latitude, longitude) ? { latitude, longitude } : null;
+}
 
 export type StickerLive = {
   /** La donnée que le lecteur rafraîchit. */
@@ -104,6 +152,7 @@ export type StickerLive = {
  */
 export function stickerLiveSlots(datum: StickerInstantField, timeZone?: string): Readonly<Record<string, string>> {
   if (!STICKER_LIVE_DATA.includes(datum)) return {};
+  if (!STICKER_LIVE_CLOCK_DATA.includes(datum)) return { [STICKER_LIVE_SLOT]: datum };
   const zone = timeZone?.trim() ?? '';
   return zone !== ''
     ? { [STICKER_LIVE_SLOT]: datum, [STICKER_VIVANT_TIME_ZONE_SLOT]: zone }

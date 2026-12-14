@@ -129,8 +129,18 @@ public enum StickerVivant: String, CaseIterable, Hashable, Identifiable, Sendabl
 public struct StickerLive: Equatable, Sendable {
     /// L'emplacement qui dit qu'un Instant est parti en direct, et quelle donnée vit.
     public static let slot = "vivant"
-    /// Les données qu'un événement sait mettre à jour chez le lecteur, dans l'ordre où elles portent le marqueur.
-    public static let data: [StickerInstantData] = [.heure, .date, .saison, .moment]
+    /// Les données de l'HORLOGE : le lecteur les lit au fuseau de l'expéditeur, sans serveur.
+    public static let clock: [StickerInstantData] = [.heure, .date, .saison, .moment]
+    /// Les données SUIVIES (#23813, #23815) : la distance et la batterie de l'expéditeur, que le lecteur lit dans
+    /// le partage de position en direct de la conversation, tant qu'il dure. Sans partage, la valeur saisie reste.
+    /// Seule la donnée MARQUÉE suit : un Instant envoyé avant ce suivi, ou parti en direct pour son heure, garde
+    /// tout ce que l'expéditeur a écrit. Le lieu ne suit pas : c'est ce que l'expéditeur a ÉCRIT (la destination
+    /// d'une route, le nom d'une épingle), jamais l'endroit où il se trouve.
+    public static let followed: [StickerInstantData] = [.distance, .batterie]
+    /// Les données qui PORTENT le marqueur, dans l'ordre où elles le portent : l'horloge d'abord, pour qu'un
+    /// lecteur d'avant #23813 fasse vivre ce qu'il sait, puis la distance et la batterie. Une météo ne part pas
+    /// en direct pour son seul lieu (#23814).
+    public static let data: [StickerInstantData] = [.heure, .date, .saison, .moment, .distance, .batterie]
     /// L'emplacement qui porte le fuseau IANA de l'expéditeur d'un Instant en direct.
     public static let timeZoneSlot = "fuseau"
 
@@ -144,9 +154,11 @@ public struct StickerLive: Equatable, Sendable {
         self.timeZoneID = timeZoneID
     }
 
-    /// Ce qu'un Instant envoyé en direct ajoute à ses emplacements ; rien pour une donnée qui ne vit pas.
+    /// Ce qu'un Instant envoyé en direct ajoute à ses emplacements ; rien pour une donnée qui ne vit pas. Le
+    /// fuseau ne suit qu'une donnée de l'horloge : une donnée suivie se lit chez l'expéditeur, pas à son heure.
     public static func slots(_ datum: StickerInstantData, timeZoneID: String?) -> [String: String] {
         guard data.contains(datum) else { return [:] }
+        guard clock.contains(datum) else { return [slot: datum.rawValue] }
         let zone = timeZoneID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return zone.isEmpty ? [slot: datum.rawValue] : [slot: datum.rawValue, timeZoneSlot: zone]
     }
@@ -154,7 +166,13 @@ public struct StickerLive: Equatable, Sendable {
     /// Les données qu'un lecteur réécrit dans un Instant parti en direct :
     /// toutes celles de l'horloge qu'il porte, dans l'ordre de l'Instant.
     public static func refreshed(in data: [StickerInstantData]) -> [StickerInstantData] {
-        data.filter { Self.data.contains($0) }
+        data.filter { clock.contains($0) }
+    }
+
+    /// Les données qu'un lecteur lit dans le partage en direct de l'expéditeur : toutes celles qu'il suit et que
+    /// l'Instant porte, dans l'ordre de l'Instant.
+    public static func following(in data: [StickerInstantData]) -> [StickerInstantData] {
+        data.filter { followed.contains($0) }
     }
 
     /// Le direct qu'un sticker reçu porte ; `nil` : il est figé, ou sa donnée vivante est inconnue de ce lecteur.

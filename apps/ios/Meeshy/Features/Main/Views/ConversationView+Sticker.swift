@@ -12,7 +12,7 @@ enum ConversationStickerPayload {
 
     /// Le choix de la feuille. Un sticker de pack lit ses octets dans le
     /// cache des images : introuvable, il ne part pas, et le dit.
-    static func of(_ choice: StickerSheetChoice) async -> PendingSticker? {
+    static func of(_ choice: StickerSheetChoice, isEndToEnd: Bool) async -> PendingSticker? {
         switch choice {
         case .emoji(let emoji):
             // Choisi dans la feuille : il entre dans la rangée rapide (#10842).
@@ -24,7 +24,8 @@ enum ConversationStickerPayload {
             return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return Self.mee(mee)
         case .instant(let instant, let slots, let live): return Self.instant(instant, slots: slots, live: live)
-        case .vivant(let vivant, let slots): return Self.vivant(vivant, slots: slots)
+        case .vivant(let vivant, let slots):
+            return Self.vivant(vivant, slots: await LiveRouteTarget.aimed(vivant, slots: slots, isEndToEnd: isEndToEnd))
         case .packItem(let pack, let item):
             guard let loaded = await StickerPackItemImages.load(item) else {
                 FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
@@ -40,10 +41,12 @@ enum ConversationStickerPayload {
     }
 
     /// Rend le choix puis le remet à sa porte, qui l'envoie ou le pose. Rien ne part d'une famille qui ne se
-    /// rend pas.
-    static func deliver(_ choice: StickerSheetChoice, to door: @escaping (PendingSticker) -> Void) {
+    /// rend pas. `isEndToEnd` : la conversation est chiffrée de bout en bout, et rien de ce qu'on y écrit ne part
+    /// vers un service tiers pendant le rendu.
+    static func deliver(_ choice: StickerSheetChoice, isEndToEnd: Bool,
+                        to door: @escaping (PendingSticker) -> Void) {
         Task {
-            guard let pending = await of(choice) else { return }
+            guard let pending = await of(choice, isEndToEnd: isEndToEnd) else { return }
             door(pending)
         }
     }

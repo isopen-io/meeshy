@@ -118,7 +118,7 @@ nonisolated public struct MeeInstant: Hashable, Identifiable, Sendable {
     /// La donnée de cet Instant qui PEUT vivre — l'heure d'un Instant qui
     /// l'écrit (#23432) ; `nil` : il part toujours figé.
     public var livable: StickerInstantData? {
-        StickerLive.data.first { datum in datum.meeSlot.map { slot in slots.contains(slot) } ?? false }
+        StickerLive.clock.first { datum in datum.meeSlot.map { slot in slots.contains(slot) } ?? false }
     }
 
     /// Le sticker de message. EN DIRECT (`live`, choisi par l'expéditeur), il
