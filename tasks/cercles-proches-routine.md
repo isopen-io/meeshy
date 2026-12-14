@@ -3633,3 +3633,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : les deux suites (38/38) ; `gates-transverses.mjs gateway` → 223/226 suites, les 3 rouges sont la famille
   des binaires absents (`ExifStrip` ×2, `avif-variants`), verdict PARTIEL attendu.
 - Prochain : fusionner #23828 puis #23806 quand leur CI est verte, fermer #23697 à la main.
+
+## 2026-12-14 — réveil de 03 h 13 UTC : deux gardes d'une même ligne coexistent au registre de rattrapage (#23755)
+
+- Reprise : #23828 (iOS, gardes d'avatar) et #23806 (Android, bannis) fusionnées dans la nuit, #23697 fermée.
+  Lot pris : #23755 (`lot-libre.mjs` : LIBRE), passerelle seule.
+- Lot : le registre des fermetures manquées est clé par `backlogFieldOf` — la ligne nue pour la garde de salon (le
+  champ d'avant, que lit une passerelle antérieure), `participantId:conversation-closed` pour la garde close.
+  `pending` rend le champ lu, `settle` et `noteKept` s'en servent ; une entrée close d'avant ce lot, écrite sous la
+  ligne nue, se relit et se solde là où elle est. Tentatives comptées par garde.
+- Audit adversarial : aucun bloquant. Majeur : une passerelle #23697 sans #23755 (déploiement mixte, même Redis) ne
+  solde pas une entrée suffixée et la rejoue à chaque passe qu'elle gagne, sans dommage sauf ligne rallumée sous la
+  même clôture ⇒ #23697 et #23755 se promeuvent ensemble. Mineur 1 (une réouverture par une garde ignore l'autre)
+  → #23902.
+- Témoins : `salon-withdrawal-backlog-two-guards` (8, 6 rouges avant). 127 témoins ciblés, `tsc` passerelle verts ;
+  `gates-transverses.mjs gateway` → 223/226, les 3 rouges sont la famille des binaires absents (verdict PARTIEL).
+- Prochain : #23902, puis le jalon 2 (Bring : #23351/#23343/#23366).
