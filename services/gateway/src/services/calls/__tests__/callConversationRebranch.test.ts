@@ -1,6 +1,8 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { rebranchCall, type CallRebranchDeps } from '../callConversationRebranch';
+import { servedCallTitle } from '../served-call-title';
+import { buildCallInitiatedEvent } from '../../../socketio/call-ring';
 
 const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const DIRECT = '64b7f0c2a1b2c3d4e5f60719';
@@ -27,7 +29,7 @@ const initial = (): State => ({
   ],
 });
 
-const harness = (options: { found?: string[]; state?: State; beforeSwap?: (state: State) => void } = {}) => {
+const harness = (options: { found?: string[]; groupTitle?: string | null; state?: State; beforeSwap?: (state: State) => void } = {}) => {
   const state = options.state ?? initial();
   const log: string[] = [];
   const emitted: Array<{ room: string; event: string; payload: any }> = [];
@@ -92,7 +94,7 @@ const harness = (options: { found?: string[]; state?: State; beforeSwap?: (state
       return true;
     }),
     notify: jest.fn(),
-    findGroups: jest.fn(async () => (options.found ?? []).map((id) => ({ id, title: 'Les trois', memberUserIds: ['alice', 'bob', 'dave'] }))),
+    findGroups: jest.fn(async () => (options.found ?? []).map((id) => ({ id, title: options.groupTitle === undefined ? 'Les trois' : options.groupTitle, memberUserIds: ['alice', 'bob', 'dave'] }))),
     createGroup: jest.fn(async ({ memberUserIds, callId }) => {
       created += 1;
       const id = `g-created-${created}`;
@@ -249,5 +251,27 @@ describe('rebranchCall — l’appel en tête-à-tête rejoint le groupe des pr�
 
     expect(await h.run()).toMatchObject({ kind: 'rebranched', conversationId: 'g-created-1' });
     expect(h.emitted.map((e) => e.event)).toEqual([SERVER_EVENTS.CALL_CONVERSATION_CHANGED]);
+  });
+
+  it('sert le titre de groupe BORNÉ, le même que celui que sonne call:initiated (#23980)', async () => {
+    const longTitle = `${'a'.repeat(79)}😀${'b'.repeat(40)}`;
+    const h = harness({ found: ['g-long'], groupTitle: longTitle });
+    await h.run();
+
+    const ringing = buildCallInitiatedEvent(
+      { id: CALL, mode: 'p2p', metadata: null, initiator: { id: 'bob', username: 'bob', displayName: null, avatar: null }, conversation: { type: 'group', title: longTitle }, participants: [] } as never,
+      'g-long'
+    );
+    expect(ringing.conversationTitle).toBe(servedCallTitle(longTitle));
+    expect(h.emitted[0].event).toBe(SERVER_EVENTS.CALL_CONVERSATION_CHANGED);
+    expect(h.emitted[0].payload.conversationTitle).toBe(ringing.conversationTitle);
+    expect(Array.from(h.emitted[0].payload.conversationTitle as string)).toHaveLength(81);
+  });
+
+  it('un titre de groupe blanc est servi null (#23980)', async () => {
+    const h = harness({ found: ['g-blank'], groupTitle: '   ' });
+    await h.run();
+
+    expect(h.emitted[0].payload.conversationTitle).toBeNull();
   });
 });
