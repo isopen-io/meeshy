@@ -3700,3 +3700,12 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `BringAlarmTombstonesTests` (9). iOS ne se compile pas en conteneur : preuve par la CI de la PR. Gardes
   iOS (`check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent) vertes.
 - Prochain : #23953, #23954 (iOS : sonnerie reçue après son arrêt dans l'app vivante — à relire, `BringCenter.seen`).
+
+## 2026-12-14 — réveil de 19 h 13 UTC : mener #23972 (#23343) à la fusion
+
+- CI iOS 49345884123 sur 521ce3eb8 : build et gardes verts ; tranches 3 et 4 rouges sur trois témoins ÉTRANGERS au
+  lot — `AppRelativeTimeSourceGuardTests` (hérité de `dev` : `LiveLocationPeers.swift` alloue un
+  `RelativeDateTimeFormatter`, corrigé par la PR ouverte #23971), `KernelVaultModelTests.test_send_announcesThePieceAtOnce`
+  et `CommunityDetailJoinTests.test_join_unDoubleToucher` (asynchrones, hors cercles). `dev` n'a pas de verdict iOS
+  (ses deux derniers runs : « compilation abandoned »).
+- `dev` (84065de9e) fusionnée dans la branche, sans fichier iOS.
