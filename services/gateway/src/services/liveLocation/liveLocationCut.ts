@@ -47,6 +47,7 @@
 
 export type LiveLocationCutter = {
   readonly cutPair: (pair: { readonly userA: string; readonly userB: string }) => Promise<void>;
+  readonly endSessionsForClosedConversation: (conversationId: string) => void;
 };
 
 let processCutter: LiveLocationCutter | null = null;
@@ -68,4 +69,23 @@ export async function cutLiveLocationsOnBlock(
 ): Promise<void> {
   if (!cutter) return;
   await cutter.cutPair({ userA: params.blockerId, userB: params.blockedId });
+}
+
+/**
+ * LA BASCULE EN BOUT EN BOUT (#13365) éteint les partages en cours du fil : à
+ * partir de cet instant, le serveur ne relaie plus aucun lieu en clair dans
+ * cette conversation, et une épingle laissée vivante continuerait d'en recevoir.
+ *
+ * L'extinction est celle de la CLÔTURE, et ce n'est pas un raccourci : les deux
+ * disent « ce fil n'admet plus de lieu en clair ». Le terme avancé tait les
+ * mises à jour d'après, le rattrapage saute l'entrée, l'ordre
+ * `expire-conversation` traverse la grappe (#23711), et le verdict retenu d'une
+ * session inconnue se retourne. Seule l'annonce `conversation:closed` n'en fait
+ * pas partie : elle est l'affaire de `announceConversationClosed`, pas d'ici.
+ */
+export async function endLiveLocationsOnEndToEnd(
+  params: { readonly conversationId: string },
+  cutter: LiveLocationCutter | null = processCutter,
+): Promise<void> {
+  cutter?.endSessionsForClosedConversation(params.conversationId);
 }

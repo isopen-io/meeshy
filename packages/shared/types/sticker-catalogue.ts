@@ -81,6 +81,10 @@ export const STICKER_INSTANT_DATA = [
   'texte',
   'pas',
   'reference',
+  /** La tension artérielle : saisie par l'auteur (#23816), lue dans Santé plus tard (#23846). */
+  'tension',
+  /** Le moment de la journée — aube, matin, midi, après-midi, soir, nuit (#23811) : une donnée de l'horloge. */
+  'moment',
 ] as const;
 export type StickerInstantData = (typeof STICKER_INSTANT_DATA)[number];
 

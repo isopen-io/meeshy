@@ -177,12 +177,30 @@ function makeNotificationService() {
 
 function makeIo() {
   const emit = jest.fn<any>();
-  // `except` depuis #20236 : l'activité d'un commentaire retire les rooms
-  // personnelles séparées de l'acteur et de l'auteur.
-  return {
-    to: jest.fn<any>().mockReturnValue({ emit, except: jest.fn<any>().mockReturnValue({ emit }) }),
-    _emit: emit,
-  };
+  /**
+   * `except` depuis #20236 : l'activité d'un commentaire retire les rooms
+   * personnelles séparées de l'acteur et de l'auteur.
+   *
+   * **Et le double est CHAÎNABLE depuis #23833**, parce que le contrat réel
+   * l'est : `io.to(a).to(b).except(c).emit()`. Un double dont `to` rend un
+   * objet SANS `.to` fait lever la chaîne au deuxième maillon — et ce `throw`
+   * est avalé par le `try` du handler, qui rend alors une réponse d'ERREUR. Le
+   * symptôme n'est donc pas « la mauvaise room » mais « la mauvaise réponse »,
+   * et les deux témoins qui assertaient `io.to` avec la room du post seraient
+   * restés VERTS, puisque le premier maillon, lui, est bien appelé.
+   *
+   * `_rooms` accumule TOUTES les adresses de la chaîne — c'est la seule façon
+   * d'asserter l'audience d'une émission qui en compose plusieurs.
+   */
+  const rooms: string[] = [];
+  const excepted: string[] = [];
+  const chain = (): any => ({
+    to: jest.fn<any>((room: string) => { rooms.push(room); return chain(); }),
+    except: jest.fn<any>((r: string | string[]) => { excepted.push(...(Array.isArray(r) ? r : [r])); return chain(); }),
+    emit,
+  });
+  const to = jest.fn<any>((room: string) => { rooms.push(room); return chain(); });
+  return { to, _emit: emit, _rooms: rooms, _excepted: excepted };
 }
 
 function makeConnectedUsers() {
@@ -618,3 +636,4 @@ describe('CommentReactionHandler', () => {
     });
   });
 });
+

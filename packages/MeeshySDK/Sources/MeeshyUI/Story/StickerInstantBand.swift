@@ -7,7 +7,7 @@ import MeeshySDK
 // MARK: - Ce que toucher l'icône d'un champ va chercher (#23188)
 
 /// **L'icône d'un champ récupère la donnée EXACTE** : l'appareil relit l'heure,
-/// la date, la saison, la batterie et son modèle ; le message revient au
+/// le moment, la date, la saison, la batterie et son modèle ; le message revient au
 /// brouillon de la zone de saisie ; le lieu et la destination de « Distance
 /// de » se posent sur la carte ; la température et la météo se lisent à la
 /// source météo que l'hôte sert. Sans carte ni source, l'icône reste un repère.
@@ -16,7 +16,7 @@ nonisolated public enum StickerInstantFetch: Equatable, Sendable {
 
     public static func of(_ datum: StickerInstantData, map: Bool, weather: Bool) -> StickerInstantFetch? {
         switch datum {
-        case .heure, .date, .saison, .batterie, .appareil: .exact
+        case .heure, .moment, .date, .saison, .batterie, .appareil: .exact
         case .texte: .message
         case .lieu: map ? .place : nil
         case .distance: map ? .destination : nil

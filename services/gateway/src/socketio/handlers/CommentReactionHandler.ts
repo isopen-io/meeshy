@@ -388,17 +388,48 @@ export class CommentReactionHandler {
   }
 
   /**
-   * La room du post, moins ce que la loi nomme.
+   * L'audience d'une réaction de commentaire : la room du POST **et le salon de
+   * fil de l'AUTEUR du commentaire** (#23833).
    *
-   * La branche sans `except()` est **morte pour ses deux appelants** depuis que
-   * l'acteur sort toujours de la diffusion (#20337) : `separated` porte au
-   * minimum `ROOMS.user(actorId)`. Elle reste parce que la fonction ne
-   * présuppose pas ses appelants — mais son doc-comment ne doit pas laisser
-   * croire qu'un `except()` est l'exception ici : il est la règle.
+   * ## Pourquoi la room du post ne suffit pas
+   *
+   * `ROOMS.post(<id>)` n'est rejointe que par `post:join`, c'est-à-dire **tant
+   * qu'un écran MONTRE cette publication**. `ROOMS.feed(<userId>)` est rejointe
+   * **inconditionnellement à l'authentification** de tout compte inscrit
+   * (`AuthHandler` → `admitPersonalRooms(…, { withFeedRoom: true })`).
+   *
+   * L'auteur d'un commentaire qui n'a pas la publication à l'écran était donc,
+   * par construction, hors de la seule adresse que ce transport servait — alors
+   * que son jumeau REST lui sert ce salon depuis toujours
+   * (`socialEmissionCore.emitCommentActivity`, dont le doc-comment nomme les
+   * deux adresses). Deux transports de la MÊME mutation, deux audiences.
+   *
+   * ## Une seule émission, et l'exclusion fait le travail du garde
+   *
+   * Socket.IO ne dédoublonne par socket que PAR ÉMISSION : les deux adresses
+   * partent donc ensemble, sans quoi l'auteur qui a AUSSI la publication à
+   * l'écran recevrait deux copies. Et `except(separated)` retire ses sockets
+   * quand la loi l'en sépare — là où le jumeau REST, qui émet le salon de fil
+   * dans une émission SÉPARÉE et sans `except`, doit poser un garde explicite.
+   * L'acteur y est toujours (#20337), donc le cas « on aime son propre
+   * commentaire » ne double pas non plus : il reçoit sa charge filtrée par
+   * `emitToActor`, et rien d'autre. La branche sans `except()` est donc
+   * **morte pour les deux appelants** — elle reste parce que la fonction ne
+   * présuppose pas ses appelants, mais `except()` est la règle ici, pas
+   * l'exception. (Note héritée de `postRoom`, que ce lot remplace.)
+   *
+   * Un auteur ABSENT (`null` / `undefined`) ne nomme aucune adresse de plus :
+   * la fonction retombe exactement sur `postRoom`.
    */
-  private postRoom(postId: string, separated: readonly string[]) {
-    const target = this.io.to(ROOMS.post(postId));
-    return separated.length > 0 ? target.except([...separated]) : target;
+  private commentActivityAudience(
+    postId: string,
+    commentAuthorId: string | null | undefined,
+    separated: readonly string[],
+  ) {
+    const base = commentAuthorId
+      ? this.io.to(ROOMS.post(postId)).to(ROOMS.feed(commentAuthorId))
+      : this.io.to(ROOMS.post(postId));
+    return separated.length > 0 ? base.except([...separated]) : base;
   }
 
   /**
@@ -553,7 +584,7 @@ export class CommentReactionHandler {
       const separated = await this.separationAround(userId, thread.authorId, this.rosterOf(updateEvent));
 
       if (separated !== null) {
-        this.postRoom(postId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_ADDED, updateEvent);
+        this.commentActivityAudience(postId, thread.authorId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_ADDED, updateEvent);
         /* L'acteur est hors de la room (voir `separationAround`) : sa charge
            SERVIE part sur sa room personnelle, donc sur tous ses appareils.
            C'est elle qui purge son delta optimiste. */
@@ -723,7 +754,7 @@ export class CommentReactionHandler {
       const separated = await this.separationAround(userId, thread.authorId, this.rosterOf(updateEvent));
 
       if (separated !== null) {
-        this.postRoom(postId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_REMOVED, updateEvent);
+        this.commentActivityAudience(postId, thread.authorId, separated).emit(SERVER_EVENTS.COMMENT_REACTION_REMOVED, updateEvent);
         this.emitToActor(userId, SERVER_EVENTS.COMMENT_REACTION_REMOVED, servedToActor);
       }
 

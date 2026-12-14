@@ -144,6 +144,38 @@ struct StickerVivantFaceTests {
                 == StickerInstantPrefill.seasonName(.winter))
     }
 
+    @Test("le moment en direct est celui de l'heure de l'expéditeur : le soir à Paris, la nuit à Tokyo (#23811)")
+    func liveMomentFollowsTheSendersClock() {
+        #expect(StickerVivantTick.momentText(at: Self.instant, timeZoneID: "Europe/Paris")
+                == StickerInstantPrefill.momentName(.soir))
+        #expect(StickerVivantTick.momentText(at: Self.instant, timeZoneID: "Asia/Tokyo")
+                == StickerInstantPrefill.momentName(.nuit))
+        let fresh = StickerVivantTick.texts(StickerVivant.ciel.data, at: Self.instant, timeZoneID: "Asia/Tokyo")
+        #expect(Set(fresh.keys) == [.moment, .heure])
+        #expect(fresh[.moment] == StickerInstantPrefill.momentName(.nuit))
+    }
+
+    @Test("le ciel montre le moment écrit s'il en est un, sinon celui de l'heure (#23811)")
+    func skyReadsTheWrittenMomentThenTheHour() {
+        let soir = StickerInstantPrefill.momentName(.soir)
+        #expect(StickerVivantDaylight.moment(written: soir, hour: 9) == .soir)
+        #expect(StickerVivantDaylight.moment(written: " \(soir.uppercased()) ", hour: 9) == .soir)
+        #expect(StickerVivantDaylight.moment(written: "Goûter", hour: 16) == .apresMidi)
+        #expect(StickerVivantDaylight.moment(written: nil, hour: 2) == .nuit)
+        #expect(StickerVivantDaylight.symbol(.nuit) == "moon.stars.fill")
+        #expect(StickerMomentOfDay.allCases.allSatisfy { !StickerInstantPrefill.momentName($0).isEmpty })
+    }
+
+    @Test("sans saisie, le ciel écrit le moment de l'instant, jamais une valeur vide (#23811)")
+    func skySampleIsTheMomentNow() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 7, minute: 10)))
+        let shown = StickerVivant.ciel.shown(over: [:], at: now)
+        #expect(shown[.moment] == StickerInstantPrefill.momentName(.aube))
+        #expect(shown[.heure] != nil)
+    }
+
     @Test("en direct, le lecteur réécrit chaque donnée de l'horloge que l'Instant porte, et rien d'autre (#23810)")
     func liveRewritesEveryClockDatum() {
         let fresh = StickerVivantTick.texts([.date, .heure, .texte], at: Self.instant, timeZoneID: "Asia/Tokyo")
@@ -154,6 +186,33 @@ struct StickerVivantFaceTests {
         let shown = StickerVivantValues(slots: ["date": "1 janv.", "texte": "RDV"]).replacing(fresh)
         #expect(shown(.date) == fresh[.date])
         #expect(shown(.texte) == "RDV")
+    }
+
+    @Test("le tensiomètre lit chaque mesure saisie, dans l'ordre, en mmHg (#23816)")
+    func pressureReadsTypedSeries() {
+        let reading = { (high: Int, low: Int) in StickerVivantPressureReading(systolic: high, diastolic: low) }
+        #expect(StickerVivantPressure.readings("120/80 118/79, 122 / 81") == [reading(120, 80), reading(118, 79), reading(122, 81)])
+        #expect(StickerVivantPressure.readings("12/8") == [reading(120, 80)])
+        #expect(StickerVivantPressure.readings("120/80/72") == [reading(120, 80)])
+        #expect(StickerVivantPressure.readings("١٢٠/٨٠") == [reading(120, 80)])
+        #expect(StickerVivantPressure.readings("1/2 80/120 999/80 bien 3/4/5/6").isEmpty)
+        #expect(StickerVivantPressure.readings(nil).isEmpty)
+    }
+
+    @Test("le tensiomètre ne garde que les dernières mesures, et sa courbe tient sur une échelle commune")
+    func pressureKeepsTheLastReadings() {
+        let typed = (0..<9).map { "\(110 + $0)/80" }.joined(separator: " ")
+        let readings = StickerVivantPressure.readings(typed)
+        #expect(readings.count == StickerVivantPressure.maxReadings)
+        #expect(readings.last == StickerVivantPressureReading(systolic: 118, diastolic: 80))
+        #expect(StickerVivantPressure.curve([80, 120], low: 80, high: 120) == [CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)])
+        #expect(StickerVivantPressure.curve([120], low: 80, high: 120).isEmpty)
+    }
+
+    @Test("sans saisie, le tensiomètre n'invente aucune mesure : rien ne part en son nom (#23816)")
+    func pressureNeverSendsASample() {
+        #expect(StickerVivant.tension.shown(over: [:])[.tension] == nil)
+        #expect(StickerVivant.tension.shown(over: [.tension: "130/85"])[.tension] == "130/85")
     }
 
     @Test("l'heure en direct bat à la minute ronde")

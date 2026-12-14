@@ -26,13 +26,43 @@ struct StickerVivantTests {
         #expect(offer.fields.count == StickerInstantOffer.maxData)
     }
 
-    @Test("un dessin PEUT vivre s'il porte une donnée de l'horloge — l'heure, la date ou la saison (#23810)")
+    @Test("un dessin PEUT vivre s'il porte une donnée de l'horloge — l'heure, la date, la saison ou le moment (#23810, #23811)")
     func livableCarryTheClock() {
         #expect(StickerVivant.allCases.filter { $0.livable != nil }
-                == [.horloge, .flip, .reveil, .neon, .calendrier, .billet, .epingle, .polaroid, .bulle])
+                == [.horloge, .flip, .reveil, .neon, .ciel, .calendrier, .billet, .epingle, .polaroid, .bulle])
         #expect(StickerVivant.meteo.livable == nil)
         #expect(StickerVivant.pile.livable == nil)
         #expect(StickerVivant.horloge.instantOffer == StickerInstantOffer(tab: .heure, fields: [.heure, .lieu, .texte]))
+    }
+
+    @Test("le tensiomètre écrit la suite des mesures saisies, dans l'onglet des niveaux, et part toujours figé (#23816)")
+    func pressureIsTypedAndStill() {
+        #expect(StickerVivant.tension.instantOffer == StickerInstantOffer(tab: .niveau, fields: [.tension, .texte]))
+        #expect(StickerVivant.tension.livable == nil)
+        #expect(StickerVivant.tension.emoji == "🩺")
+        #expect(StickerVivant.tension.slots(shown: [.tension: " 120/80 118/79 ", .texte: "Ce matin"], live: true,
+                                            timeZoneID: "Europe/Paris")
+                == ["tension": "120/80 118/79", "texte": "Ce matin"])
+        #expect(StickerInstantData.tension.field == .tension)
+        #expect(StickerInstantData.tension.instantTab == .niveau)
+        #expect(StickerInstantData.tension.plateCompanion == .date)
+        #expect(!StickerInstantData.tension.isPrefilledByDevice)
+    }
+
+    @Test("le ciel montre le moment de la journée, l'heure et le lieu, et vit par l'heure (#23811)")
+    func skyCarriesTheMomentOfDay() {
+        #expect(StickerVivant.ciel.instantOffer == StickerInstantOffer(tab: .heure, fields: [.moment, .heure, .lieu]))
+        #expect(StickerVivant.ciel.livable == .heure)
+        #expect(StickerVivant.ciel.emoji == "🌅")
+        #expect(StickerVivant.ciel.slots(shown: [.moment: "Soir", .heure: "19:30", .lieu: "Dakar"], live: true,
+                                         timeZoneID: "Africa/Dakar")
+                == ["moment": "Soir", "heure": "19:30", "lieu": "Dakar",
+                    StickerLive.slot: "heure", StickerLive.timeZoneSlot: "Africa/Dakar"])
+        #expect(StickerInstantData.moment.field == .moment)
+        #expect(StickerInstantData.moment.instantTab == .heure)
+        #expect(StickerInstantData.moment.plateCompanion == .heure)
+        #expect(StickerInstantData.moment.isPrefilledByDevice)
+        #expect(!StickerInstantData.moment.isLive)
     }
 
     @Test("un templateId « vivant.<id> » désigne son sticker, et rien d'autre n'en désigne")
@@ -76,12 +106,14 @@ struct StickerVivantTests {
     func readerRefreshesEveryClockDatum() {
         #expect(StickerLive.refreshed(in: [.date, .heure, .texte]) == [.date, .heure])
         #expect(StickerLive.refreshed(in: [.saison, .date, .lieu]) == [.saison, .date])
+        #expect(StickerLive.refreshed(in: [.moment, .heure, .lieu]) == [.moment, .heure])
         #expect(StickerLive.refreshed(in: [.meteo, .temperature, .lieu]).isEmpty)
     }
 
     @Test("le lecteur lit le direct dans les emplacements reçus, quelle que soit la famille")
     func readerReadsLive() {
-        #expect(StickerLive.data == [.heure, .date, .saison])
+        #expect(StickerLive.data == [.heure, .date, .saison, .moment])
+        #expect(StickerLive.of(["vivant": "moment"]) == StickerLive(datum: .moment))
         #expect(StickerLive.of(["vivant": "saison", "fuseau": "Australia/Sydney"])
                 == StickerLive(datum: .saison, timeZoneID: "Australia/Sydney"))
         #expect(StickerLive.slots(.date, timeZoneID: " Asia/Tokyo ")

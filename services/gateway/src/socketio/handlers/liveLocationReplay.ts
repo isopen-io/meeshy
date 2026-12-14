@@ -1,6 +1,7 @@
 import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { LocationLiveStartedEventData } from '@meeshy/shared/types/socketio-events';
+import { withDevice } from '../../validation/live-device-state';
 import type { SocketUser } from '../utils/socket-helpers';
 import type { ServerEmitSocket } from '../serverEmit';
 import { getConnectedUser } from '../utils/socket-helpers';
@@ -150,6 +151,7 @@ export class LiveLocationReplay<S extends ReplaySession> {
         durationMinutes: session.durationMinutes,
         expiresAt: new Date(session.expiresAtMs),
         startedAt: new Date(session.startedAtMs),
+        ...withDevice(session.device),
       };
       socket.emit(SERVER_EVENTS.LOCATION_LIVE_STARTED, eventData);
     }
