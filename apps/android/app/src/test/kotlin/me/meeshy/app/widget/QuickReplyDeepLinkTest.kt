@@ -4,11 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * Pure URI builder for a Quick Reply tap — `meeshy://conversation/{id}?draft={text}`,
- * consumed by [me.meeshy.app.chat.ChatViewModel]'s `initialDraft` (`java.net.URLDecoder`
- * on that end, see its own `NOTES.md` entry for why `android.net.Uri` is avoided in
- * JVM-unit-tested code — `java.net.URLEncoder` here is the matching, equally
- * JVM-testable counterpart).
+ * Pure URI builder for a Quick Reply tap — `meeshy://conversation/{id}?draft={text}`. Navigation decodes the
+ * `draft` query argument once (`Uri.decode`, which reads `+` literally), so a space travels as `%20`, never `+` (#23906).
  */
 class QuickReplyDeepLinkTest {
 
@@ -18,8 +15,8 @@ class QuickReplyDeepLinkTest {
     }
 
     @Test
-    fun `encodes spaces in the draft text`() {
-        assertThat(QuickReplyDeepLink.uri("c1", "Call me")).isEqualTo("meeshy://conversation/c1?draft=Call+me")
+    fun `encodes spaces in the draft text as percent-20, never as a plus`() {
+        assertThat(QuickReplyDeepLink.uri("c1", "Call me")).isEqualTo("meeshy://conversation/c1?draft=Call%20me")
     }
 
     @Test
