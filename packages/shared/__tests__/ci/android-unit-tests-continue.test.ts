@@ -10,6 +10,11 @@
 //
 // La compilation, elle, s'arrête au premier défaut : `assembleDebug` et
 // `:app:bundleRelease` ne prennent pas `--continue`.
+//
+// `--continue` ne vaut qu'à l'intérieur d'un appel Gradle : un kit rouge sautait
+// l'étape suivante, et les rouges des autres modules restaient muets. La passe
+// générale tourne donc dès que la compilation a réussi (sauf annulation), et
+// aucune des deux étapes n'avale son échec : le verdict du job reste rouge.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -39,8 +44,26 @@ const stepBlock = (job: string, name: string): string => {
   return steps.find((step) => step.includes(`name: ${name}`)) ?? '';
 };
 
+const withoutTrailingComment = (line: string): string => line.replace(/\s+#.*$/, '');
+
 const gradlewInvocations = (step: string, task: string): string[] =>
-  step.split('\n').filter((line) => /\.\/gradlew\b/.test(line) && line.includes(task));
+  step
+    .split('\n')
+    .map(withoutTrailingComment)
+    .filter((line) => /\.\/gradlew\b/.test(line) && line.includes(task));
+
+const CONTINUE = /\s--continue(\s|$)/;
+
+const lastCommand = (step: string): string => {
+  const lines = step.split('\n').map(withoutTrailingComment).map((line) => line.trim());
+  const start = lines.findIndex((line) => /^run:/.test(line));
+  const body = lines.slice(start).map((line) => line.replace(/^run:\s*\|?\s*/, ''));
+  return body.filter((line) => line !== '').at(-1) ?? '';
+};
+
+const stepCondition = (step: string): string => step.match(/\n {8}if: (.+)\n/)?.[1] ?? '';
+
+const SWALLOWS_FAILURE = /\|\|\s*(true|exit 0|:)\b|;\s*true\b/;
 
 const ANDROID = jobBlock(WORKFLOW, 'android');
 const RELEASE = jobBlock(WORKFLOW, 'release-r8');
@@ -54,13 +77,13 @@ describe('android.yml rapporte les témoins rouges de tous les modules en un seu
   it('la passe générale des tests unitaires continue après un module rouge', () => {
     const invocations = gradlewInvocations(UNIT_TESTS, 'testDebugUnitTest');
     expect(invocations).toHaveLength(1);
-    expect(invocations[0]).toMatch(/\s--continue\b/);
+    expect(invocations[0]).toMatch(CONTINUE);
   });
 
   it('le kit du catalogue, qui couvre deux modules, continue aussi', () => {
     const invocations = gradlewInvocations(KIT, ':feature:kit:testDebugUnitTest');
     expect(invocations).toHaveLength(1);
-    expect(invocations[0]).toMatch(/\s--continue\b/);
+    expect(invocations[0]).toMatch(CONTINUE);
   });
 
   it('la compilation s’arrête au premier défaut : ni assembleDebug ni bundleRelease ne continuent', () => {
@@ -68,10 +91,30 @@ describe('android.yml rapporte les témoins rouges de tous les modules en un seu
     const bundle = gradlewInvocations(BUNDLE, ':app:bundleRelease');
     expect(assemble).toHaveLength(1);
     expect(bundle).toHaveLength(1);
-    expect([...assemble, ...bundle].join('\n')).not.toContain('--continue');
+    expect([...assemble, ...bundle].join('\n')).not.toMatch(/--continue/);
   });
 
   it('le résumé des tests rouges tourne toujours sur échec', () => {
     expect(SUMMARY).toMatch(/\n {8}if: failure\(\)\n/);
+  });
+
+  it('la passe générale tourne après un kit rouge, jamais après une compilation rouge ou une annulation', () => {
+    expect(ASSEMBLE).toMatch(/\n {8}id: assemble\n/);
+    const condition = stepCondition(UNIT_TESTS).replace(/\s+/g, ' ');
+    expect(condition).toBe("${{ !cancelled() && steps.assemble.outcome == 'success' }}");
+  });
+
+  it('les rapports de test se publient toujours', () => {
+    expect(stepCondition(stepBlock(ANDROID, 'Upload test reports'))).toBe('always()');
+  });
+
+  it('le verdict reste rouge : ni le kit ni la passe générale n’avalent un échec', () => {
+    [KIT, UNIT_TESTS].forEach((step) => {
+      expect(step).not.toBe('');
+      expect(step).not.toMatch(/continue-on-error/);
+      const command = lastCommand(step);
+      expect(command).toMatch(/^\.\/gradlew\b.*testDebugUnitTest/);
+      expect(command).not.toMatch(SWALLOWS_FAILURE);
+    });
   });
 });

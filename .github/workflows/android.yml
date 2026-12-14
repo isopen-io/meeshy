@@ -365,6 +365,7 @@ jobs:
       # a failure below is a behavioural regression, and the routine's run log
       # needs to tell them apart without reading the raw log.
       - name: Assemble debug (./apps/android/meeshy.sh build)
+        id: assemble
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Room schema export matches the committed JSON
@@ -385,7 +386,10 @@ jobs:
       # :core:model et :feature:calls payait un run de 30 à 60 min par module. Gradle sort quand même en échec
       # si une tâche a échoué (le verdict reste rouge), et « Summarise failing tests » nomme alors TOUS les
       # rouges. La compilation (assembleDebug, bundleRelease) ne continue pas : un défaut de build s'arrête net.
+      # Le `if` (#23710) : la passe tourne aussi quand le kit ou l'export Room ont rougi — leurs échecs gardent le
+      # job rouge, et ceux des autres modules restent visibles. Elle ne tourne pas sans compilation, ni sur annulation.
       - name: Unit tests (./apps/android/meeshy.sh test)
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         run: |
           (
             sleep 900
