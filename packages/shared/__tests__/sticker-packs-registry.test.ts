@@ -24,10 +24,11 @@ import { PACK_LANGUAGES, type PackAssetRef } from '../types/content-pack';
 import { parsePackIndex, parseStickerPackRetained, type PackIndexEntry } from '../types/content-pack-index';
 import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry } from '../types/sticker-catalogue';
 import { fitStickerText } from '../types/sticker-pack';
+import { stickerZoneWritten } from '../types/sticker-zone-pieces';
 import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
 import { PUBLICATION_STICKER_FILM_BOUNDS, judgeStickerFilm } from '../utils/sticker-film-format';
 import { judgeStickerWebp } from '../utils/sticker-webp-format';
-import { catalogueInstantZones, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
+import { catalogueInstantGauges, catalogueInstantZones, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
 import { restPoseOf } from '../scripts/compose-sticker-pack-covers';
 import {
   COVERS_FILE,
@@ -110,13 +111,17 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * Les packs qui ont quitté leur version 1, et pourquoi : « Fait main » récrit, dans une police servie, les lignes
  * de donnée de 30 dessins que le relevé ne relisait pas (#23596) ; puis les Instants du catalogue écrivent par
  * des zones tirées de ce relevé, sur leur film sans donnée (#23796) : les treize packs d'Instants, « Fait main »,
- * « Animés » et « v1 ».
+ * « Animés » et « v1 ». Les trois lots suivants partent ENSEMBLE, en une seule version au-dessus de celle de
+ * `dev`, parce qu'aucune version intermédiaire n'a été publiée : les zones y déclarent la police de leur dessin
+ * (#23530), les pièces graduées quittent les films et deviennent des jauges que le client pose (#23532), et les
+ * lignes d'un même emplacement deviennent une zone à morceaux (#23531). Retenir chaque étape aurait servi à la
+ * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index.
  */
 const BUMPED: Readonly<Record<string, number>> = {
-  'meeshy-fait-main': 3,
-  'meeshy-animes': 2,
-  'meeshy-v1': 2,
-  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 2])),
+  'meeshy-fait-main': 4,
+  'meeshy-animes': 3,
+  'meeshy-v1': 3,
+  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 3])),
 };
 
 /**
@@ -138,7 +143,7 @@ describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en ve
     expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
   });
 
-  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé)', () => {
+  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé ; #23530 : celles d’avant leur police ; #23532 : celles d’avant leurs jauges ; #23531 : celles d’avant leurs morceaux)', () => {
     expect(retained.rejected).toBe(0);
     const left = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
     const departed = Object.entries(DEPARTED).flatMap(([slug, version]) => Array.from({ length: version }, (_, index) => `${slug}@${index + 1}`));
@@ -391,6 +396,31 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
     expect(instant).toBeDefined();
     expect(item?.zones).toEqual(catalogueInstantZones(instant as NonNullable<typeof instant>, catalogueIndex));
     expect(item?.zones.map((zone) => zone.slot)).toEqual(['ligne1', 'ligne2']);
+  });
+
+  it('un Instant du catalogue à zones porte la jauge que son relevé décrit, sur la toile de 512, et aucun autre item n’en porte (#23532)', () => {
+    const gauged = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => (item.gauges ?? []).length > 0).map((item) => ({ slug, item })));
+    expect(gauged.length).toBeGreaterThanOrEqual(40);
+    for (const { slug, item } of gauged) {
+      const sticker = sources.core.find((candidate) => candidate.f === slug && candidate.id.endsWith(`.${item.key}`));
+      const instant = sticker === undefined ? undefined : catalogueIndex.items[sticker.id];
+      expect(instant?.gauge, `${slug}/${item.key}`).toBeDefined();
+      expect(item.gauges).toEqual(catalogueInstantGauges(instant as NonNullable<typeof instant>, catalogueIndex, item.zones.map((zone) => zone.slot)));
+    }
+    const fromRelevé = [...sources.catalogueInstants.keys()].filter((id) => catalogueIndex.items[id]?.gauge !== undefined);
+    expect(gauged.length).toBe(fromRelevé.length);
+  });
+
+  it('un emplacement écrit en plusieurs lignes est publié en UNE zone à morceaux, lue telle quelle par la lecture des packs (#23531)', () => {
+    const pieced = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.flatMap((item) => item.zones.filter((zone) => zone.split !== undefined).map((zone) => ({ slug, key: item.key, zone }))));
+    expect(new Set(pieced.map(({ zone }) => zone.split?.by))).toEqual(new Set(['mots', 'parts', 'heure']));
+    pieced.forEach(({ slug, key, zone }) => {
+      const written = stickerZoneWritten(zone, zone.defaultText);
+      expect(written.length, `${slug}/${key}`).toBe(zone.split?.pieces.length);
+      written.forEach((writing) => expect(fitStickerText(writing.text, writing.zone), `${slug}/${key} « ${writing.text} »`).not.toBeNull());
+    });
+    const fromRelevé = [...sources.catalogueInstants.values()].flatMap((zones) => zones.filter((zone) => zone.split !== undefined));
+    expect(pieced.length).toBe(fromRelevé.length);
   });
 
   it('une ligne déplacée dans le relevé déplace la zone du pack à la régénération suivante : une seule description', () => {

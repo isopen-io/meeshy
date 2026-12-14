@@ -48,6 +48,12 @@ public protocol StickerTextFrame: Sendable {
     var minFontSize: Int { get }
     var maxFontSize: Int { get }
     var weight: StickerTextWeight { get }
+    /// La police de la zone, un identifiant de `StickerZoneFonts.table` (#23530) : inconnue, elle vaut absente.
+    var font: String? { get }
+}
+
+public extension StickerTextFrame {
+    var font: String? { nil }
 }
 
 /// Ce que la lecture d'une référence lit d'une zone : sa clé, et la longueur qu'elle admet en unités UTF-16.
@@ -136,6 +142,39 @@ public enum StickerTextMetrics {
     static let isolateCloser: UInt32 = 0x2069
 
     private static let regionalIndicators: ClosedRange<UInt32> = 0x1F1E6...0x1F1FF
+
+    /// Les classes d'une police de zone, que les vecteurs écrivent (`zoneFontWide`, `zoneFontCapitals`…).
+    static let zoneFontWide: Set<UInt32> = wide.union([0xC6, 0xE6, 0xDF])
+    static let zoneFontCapitals: [ClosedRange<UInt32>] = [0x41...0x5A, 0xC0...0xD6, 0xD8...0xDE]
+    static let zoneFontSmalls: [ClosedRange<UInt32>] = [0x30...0x39, 0x61...0x7A, 0xDF...0xF6, 0xF8...0xFF]
+    static let zoneFontSymbols: [ClosedRange<UInt32>] = [0x21...0x2F, 0x3A...0x40, 0x5B...0x60, 0x7B...0x7E]
+
+    /// La classe d'un glyphe dans une police de zone, dans cet ordre ; `nil` : la police ne le mesure pas.
+    public static func zoneGlyphClass(of glyph: Unicode.Scalar) -> StickerZoneGlyphClass? {
+        let code = glyph.value
+        if code == 0x20 { return .space }
+        if narrow.contains(code) { return .narrow }
+        if zoneFontWide.contains(code) { return .wide }
+        if zoneFontCapitals.contains(where: { $0.contains(code) }) { return .capital }
+        if zoneFontSmalls.contains(where: { $0.contains(code) }) { return .small }
+        return zoneFontSymbols.contains(where: { $0.contains(code) }) ? .symbol : nil
+    }
+
+    /// La police d'une zone, si le lecteur la connaît.
+    public static func zoneFont(_ font: String?) -> StickerZoneFont? {
+        font.flatMap { StickerZoneFonts.table[$0] }
+    }
+
+    /// La chasse d'un glyphe dans la police d'une zone : celle de sa classe, ou celle de la loi.
+    public static func advance(of glyph: Unicode.Scalar, in font: String?) -> Double {
+        guard let known = zoneFont(font), let glyphClass = zoneGlyphClass(of: glyph) else { return advance(of: glyph) }
+        return known.advances.advance(of: glyphClass)
+    }
+
+    /// Le facteur du poids : 1 dans une police connue, dont les chasses sont mesurées à sa graisse.
+    static func widthFactor(weight: StickerTextWeight, font: String?) -> Double {
+        zoneFont(font) == nil ? weight.factor : 1
+    }
 
     /// La chasse COMPTÉE d'un glyphe, en fraction de la taille de police. Les règles se lisent dans cet ordre.
     public static func advance(of glyph: Unicode.Scalar) -> Double {
@@ -230,6 +269,24 @@ public enum StickerTextMetrics {
         switch glyph.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
         default: false
+        }
+    }
+}
+
+/// Les classes de glyphe qu'une police de zone mesure (#23530).
+public enum StickerZoneGlyphClass: String, CaseIterable, Sendable {
+    case space, narrow, wide, capital, small, symbol
+}
+
+public extension StickerZoneFontAdvances {
+    func advance(of glyphClass: StickerZoneGlyphClass) -> Double {
+        switch glyphClass {
+        case .space: space
+        case .narrow: narrow
+        case .wide: wide
+        case .capital: capital
+        case .small: small
+        case .symbol: symbol
         }
     }
 }

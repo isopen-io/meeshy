@@ -190,10 +190,31 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
     public let clock: StickerCatalogueInstantClock?
     /// L'afficheur, si le dessin montre l'heure par des segments (#23630).
     public let display: StickerCatalogueInstantDisplay?
+    /// La jauge, si le dessin montre sa valeur par une pièce graduée (#23532) : son film sans donnée n'a plus
+    /// cette pièce, le client la pose à la valeur écrite. Une jauge illisible se retire, le dessin reste.
+    public let gauge: StickerValueGauge?
 
     enum CodingKeys: String, CodingKey {
         case source = "src"
-        case lines, clock, display
+        case lines, clock, display, gauge
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        source = try row.decode(String.self, forKey: .source)
+        lines = try row.decode([StickerCatalogueInstantLine].self, forKey: .lines)
+        clock = try row.decodeIfPresent(StickerCatalogueInstantClock.self, forKey: .clock)
+        display = try row.decodeIfPresent(StickerCatalogueInstantDisplay.self, forKey: .display)
+        gauge = (try? row.decodeIfPresent(StickerJSONValue.self, forKey: .gauge)).flatMap { StickerValueGauge(json: $0) }
+    }
+
+    /// La jauge posée à la valeur de son emplacement : celle saisie, sinon celle que le dessin écrit ; `nil`
+    /// sans jauge, ou quand le texte ne dit aucune valeur.
+    public func gaugePose(_ slots: [String: String]) -> StickerGaugePose? {
+        guard let gauge else { return nil }
+        let typed = slots[gauge.slot]?.trimmed ?? ""
+        let text = typed.isEmpty ? self.slots.first(where: { $0.slot == gauge.slot })?.text : typed
+        return text.flatMap { gauge.pose(for: $0) }
     }
 
     /// Les emplacements du dessin, dans l'ordre, le cadran ou l'afficheur en dernier. Les

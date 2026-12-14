@@ -43,6 +43,7 @@ import {
 import { pathDigest } from './catalogue-instants/blank';
 import { clockOf, type Disc, type Polygon } from './catalogue-instants/clock';
 import { displayOf } from './catalogue-instants/display';
+import { gaugeOf, type Graduated } from './catalogue-instants/gauge';
 import { scalesOf } from './catalogue-instants/scales';
 import { CATALOGUE_FONTS, readableCatalogueFonts } from './catalogue-instants/fonts';
 import { isCapsOnly, isTextPath, openReadableFont, readTextPath, type Reading } from './catalogue-instants/glyph-reader';
@@ -188,6 +189,81 @@ async function paintedShapes(page: import('@playwright/test').Page): Promise<{ r
   });
 }
 
+/**
+ * Les pièces graduées du dessin (`data-f`, #23532), dans l'ordre de leur rang :
+ * leur géométrie dans leur repère, leur matrice vers le repère du dessin, leur
+ * peinture (un dégradé se relit dans ses `<stop>`).
+ */
+async function graduatedPieces(page: import('@playwright/test').Page): Promise<readonly Graduated[]> {
+  return page.evaluate(() => {
+    const root = document.querySelector('svg') as SVGSVGElement;
+    const toRoot = (root.getScreenCTM() as DOMMatrix).inverse();
+    const hex = (color: string): string | null => {
+      const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(color);
+      if (m === null || m[4] === '0') return null;
+      return `#${[m[1], m[2], m[3]].map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
+    };
+    const unit = (value: string | null, fallback: number): number => {
+      if (value === null || value.trim() === '') return fallback;
+      return value.trim().endsWith('%') ? parseFloat(value) / 100 : parseFloat(value);
+    };
+    type Paint = { color: string } | { gradient: { from: string; to: string; x1: number; y1: number; x2: number; y2: number } };
+    const paint = (value: string): Paint | null => {
+      if (value === 'none') return null;
+      const reference = /url\(["']?#([^"')]+)["']?\)/.exec(value);
+      if (reference === null) {
+        const color = hex(value);
+        return color === null ? null : { color };
+      }
+      const gradient = document.getElementById(reference[1] as string);
+      if (!(gradient instanceof SVGLinearGradientElement) || gradient.getAttribute('gradientUnits') === 'userSpaceOnUse') return null;
+      const stops = Array.from(gradient.querySelectorAll('stop')).map((stop) => hex(getComputedStyle(stop).stopColor));
+      const [from, to] = [stops[0], stops.at(-1)];
+      if (from === null || from === undefined || to === null || to === undefined) return null;
+      return {
+        gradient: {
+          from,
+          to,
+          x1: unit(gradient.getAttribute('x1'), 0),
+          y1: unit(gradient.getAttribute('y1'), 0),
+          x2: unit(gradient.getAttribute('x2'), 1),
+          y2: unit(gradient.getAttribute('y2'), 0),
+        },
+      };
+    };
+    return Array.from(document.querySelectorAll('svg [data-f]'))
+      .filter((node): node is SVGGeometryElement => node instanceof SVGGeometryElement && node.closest('defs') === null)
+      .map((element) => {
+        const style = getComputedStyle(element);
+        const ctm = toRoot.multiply(element.getScreenCTM() as DOMMatrix);
+        let opacity = 1;
+        for (let node: Element | null = element; node !== null && node !== root; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+        const number = (name: string): number => parseFloat(element.getAttribute(name) ?? '0') || 0;
+        const tag = element.tagName.toLowerCase();
+        const sw = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
+        return {
+          index: Number(element.getAttribute('data-f')),
+          tag: tag === 'rect' ? 'rect' : tag === 'circle' ? 'circle' : 'path',
+          d: element.getAttribute('d'),
+          x: number('x'),
+          y: number('y'),
+          width: number('width'),
+          height: number('height'),
+          rx: number('rx'),
+          cx: number('cx'),
+          cy: number('cy'),
+          r: number('r'),
+          m: [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f],
+          fill: paint(style.fill),
+          stroke: sw > 0 ? paint(style.stroke) : null,
+          sw,
+          cap: style.strokeLinecap === 'round' ? 'round' : 'butt',
+          opacity: opacity * Number(style.fillOpacity || '1'),
+        } as const;
+      });
+  });
+}
+
 type Line = { readonly key: string; readonly reading: Reading; readonly painted: readonly Painted[] };
 
 const layerOf = (painted: Painted): CatalogueInstantLayer => ({ fill: painted.fill, stroke: painted.stroke, sw: round(painted.sw), opacity: round(painted.opacity) });
@@ -283,6 +359,23 @@ function withDisplay(
   return { ...written, instant: { ...base, freeze: [...new Set([...base.freeze, ...found.animated])].sort(), display: found.display } };
 }
 
+/**
+ * Un dessin dont une pièce graduée montre la valeur de son premier
+ * emplacement : la jauge s'y attache (#23532). Un refus laisse la pièce dans
+ * le film, et `--report` le dit.
+ */
+function withGauge(entry: StickerCatalogueEntry, written: ReturnType<typeof instantOf>, graduated: readonly Graduated[]): ReturnType<typeof instantOf> {
+  if (written.instant === null || graduated.length === 0) return written;
+  const [first] = catalogueInstantSlots(written.instant);
+  if (first === undefined) return written;
+  const verdict = gaugeOf(entry.id.slice(entry.id.indexOf('.') + 1), graduated, first.slot, first.text);
+  if ('refused' in verdict) {
+    if (report) console.log(`${entry.id} | jauge refusée : ${verdict.refused}`);
+    return written;
+  }
+  return { ...written, instant: { ...written.instant, gauge: verdict.gauge } };
+}
+
 const timed = async (entry: StickerCatalogueEntry, svg: string, written: ReturnType<typeof instantOf>, page: import('@playwright/test').Page): Promise<ReturnType<typeof instantOf>> => {
   const shapes = await paintedShapes(page);
   return withDisplay(entry, svg, withClock(entry, svg, written, shapes), shapes);
@@ -295,7 +388,8 @@ const tally = { drawings: 0, lines: 0, read: 0, instants: 0 };
 for (const entry of entries) {
   const svg = svgOf(entry.id);
   const written = instantOf(entry, svg, await paintedTextPaths(page, svg));
-  const result = entry.d === 'heure' ? await timed(entry, svg, written, page) : written;
+  const shown = entry.d === 'heure' ? await timed(entry, svg, written, page) : written;
+  const result = svg.includes('data-f=') ? withGauge(entry, shown, await graduatedPieces(page)) : shown;
   tally.drawings += 1;
   tally.lines += result.lines;
   tally.read += result.read;

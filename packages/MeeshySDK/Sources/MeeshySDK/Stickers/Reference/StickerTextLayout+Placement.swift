@@ -44,8 +44,8 @@ struct StickerTextPlacement {
         let advances: [Double]
         let sum: Double
 
-        init(_ glyphs: [Unicode.Scalar]) {
-            self.init(glyphs, advances: glyphs.map(StickerTextMetrics.advance(of:)))
+        init(_ glyphs: [Unicode.Scalar], font: String?) {
+            self.init(glyphs, advances: glyphs.map { StickerTextMetrics.advance(of: $0, in: font) })
         }
 
         init(_ glyphs: [Unicode.Scalar], advances: [Double]) {
@@ -65,8 +65,8 @@ struct StickerTextPlacement {
         let segments: [Int]
         let clusters: [Int]
 
-        init(_ glyphs: [Unicode.Scalar]) {
-            run = Run(glyphs)
+        init(_ glyphs: [Unicode.Scalar], font: String?) {
+            run = Run(glyphs, font: font)
             clusters = StickerTextMetrics.clusterStarts(glyphs)
             segments = StickerTextMetrics.segmentStarts(glyphs, clusters: clusters)
         }
@@ -78,7 +78,7 @@ struct StickerTextPlacement {
     }
 
     /// Une taille essayée : les lignes qu'elle offre, et ce qui tient sur une ligne — une somme de chasses
-    /// multipliée par la taille, PUIS par le facteur du poids.
+    /// multipliée par la taille, PUIS par le facteur du poids (1 dans une police de zone connue).
     private struct Size {
         let fontSize: Int
         let room: Double
@@ -98,7 +98,7 @@ struct StickerTextPlacement {
     }
 
     func place(_ text: [Unicode.Scalar]) -> (fontSize: Int, lines: [String])? {
-        let words = Self.trimmed(text).split(whereSeparator: StickerTextMetrics.isSpace).map { Word(Array($0)) }
+        let words = Self.trimmed(text).split(whereSeparator: StickerTextMetrics.isSpace).map { Word(Array($0), font: zone.font) }
         let sizes = candidateSizes(for: words)
         let unitRounds: [KeyPath<Word, [Int]>] = words.allSatisfy { $0.segments.count == $0.clusters.count }
             ? [\.segments] : [\.segments, \.clusters]
@@ -117,9 +117,10 @@ struct StickerTextPlacement {
         let widest = words.reduce(0.0) { widest, word in word.run.advances.reduce(widest, max) }
         let total = words.reduce(0.0) { $0 + $1.run.sum }
         let width = Double(zone.box.width)
+        let factor = StickerTextMetrics.widthFactor(weight: zone.weight, font: zone.font)
         return stride(from: zone.maxFontSize, through: zone.minFontSize, by: -1).compactMap { fontSize in
-            let size = Size(fontSize: fontSize, room: room(at: fontSize), factor: zone.weight.factor, width: width)
-            let tooLong = total * Double(fontSize) * zone.weight.factor > size.room * width * Self.roundingSlack
+            let size = Size(fontSize: fontSize, room: room(at: fontSize), factor: factor, width: width)
+            let tooLong = total * Double(fontSize) * factor > size.room * width * Self.roundingSlack
             let hopeless = size.room < 1 || (!words.isEmpty && fontSize >= 0 && (!size.fits(widest) || tooLong))
             return hopeless ? nil : size
         }
@@ -138,10 +139,11 @@ struct StickerTextPlacement {
     /// n'en offre ou qu'une ligne déborde ; le compte s'arrête dès la ligne de trop.
     private func wrap(_ words: [Word], units: KeyPath<Word, [Int]>, at size: Size) -> [String]? {
         var lines: [Line] = []
+        let space = StickerTextMetrics.advance(of: " ", in: zone.font)
         for word in words {
             let pieces = size.fits(word.run.sum) ? [word.run] : split(word.run, at: word[keyPath: units], size: size)
             for piece in pieces {
-                if let last = lines.last, case let sum = piece.advances.reduce(last.sum + StickerTextMetrics.spaceAdvance, +),
+                if let last = lines.last, case let sum = piece.advances.reduce(last.sum + space, +),
                    size.fits(sum) {
                     lines[lines.count - 1] = Line(glyphs: last.glyphs + [" "] + piece.glyphs, sum: sum)
                 } else {

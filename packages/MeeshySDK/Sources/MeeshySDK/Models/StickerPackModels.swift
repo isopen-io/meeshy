@@ -51,10 +51,16 @@ public struct StickerPackTextZone: Codable, Hashable, Sendable, StickerTextItemZ
     /// L'inclinaison de la zone, en degrés dans le sens des aiguilles, autour du centre de sa boîte (#23796) ;
     /// `nil` ⇒ droite.
     public let rotation: Double?
+    /// La police de la zone, un identifiant de `StickerZoneFonts.table` (#23530) ; `nil`, ou inconnue ⇒ la police
+    /// système à la graisse `weight`.
+    public let font: String?
+    /// Les morceaux de la zone (#23531), quand sa valeur s'écrit en plusieurs endroits du dessin ; `nil` ⇒ la
+    /// valeur s'écrit entière dans `box`.
+    public let split: StickerZoneSplit?
 
     public init(slot: String, label: String, box: StickerTextBox, defaultText: String, maxLength: Int, maxLines: Int,
                 minFontSize: Int, maxFontSize: Int, color: String, weight: StickerTextWeight, align: StickerTextAlign,
-                rotation: Double? = nil) {
+                rotation: Double? = nil, font: String? = nil, split: StickerZoneSplit? = nil) {
         self.slot = slot
         self.label = label
         self.box = box
@@ -67,6 +73,29 @@ public struct StickerPackTextZone: Codable, Hashable, Sendable, StickerTextItemZ
         self.weight = weight
         self.align = align
         self.rotation = rotation
+        self.font = font
+        self.split = split
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case slot, label, box, defaultText, maxLength, maxLines, minFontSize, maxFontSize, color, weight, align, rotation, font, split
+    }
+
+    /// Une répartition que ce lecteur ne lit pas se retire ; la zone reste, et écrit sa valeur entière.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let box = try container.decode(StickerTextBox.self, forKey: .box)
+        let minFontSize = try container.decode(Int.self, forKey: .minFontSize)
+        let pieces = try? container.decodeIfPresent(StickerJSONValue.self, forKey: .split)
+        self.init(slot: try container.decode(String.self, forKey: .slot), label: try container.decode(String.self, forKey: .label),
+                  box: box, defaultText: try container.decode(String.self, forKey: .defaultText),
+                  maxLength: try container.decode(Int.self, forKey: .maxLength), maxLines: try container.decode(Int.self, forKey: .maxLines),
+                  minFontSize: minFontSize, maxFontSize: try container.decode(Int.self, forKey: .maxFontSize),
+                  color: try container.decode(String.self, forKey: .color), weight: try container.decode(StickerTextWeight.self, forKey: .weight),
+                  align: try container.decode(StickerTextAlign.self, forKey: .align),
+                  rotation: try container.decodeIfPresent(Double.self, forKey: .rotation),
+                  font: try container.decodeIfPresent(String.self, forKey: .font),
+                  split: StickerZoneSplit.read(pieces, box: box, minFontSize: minFontSize))
     }
 }
 

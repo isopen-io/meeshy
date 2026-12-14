@@ -9,6 +9,8 @@ public enum StickerRefResolution {
         public let item: StickerPackRevisionItem
         public let variant: StickerPackVariant
         public let texts: [StickerZoneText]
+        /// Les jauges de l'item posées à la valeur de leur zone (#23532).
+        public let gauges: [StickerGaugePose]
         public let title: String?
     }
 
@@ -23,16 +25,27 @@ public enum StickerRefResolution {
               let variant = StickerVariantResolver.variant(among: item.variants, prism: prism, senderLang: ref.lang)
         else { return nil }
         return PackItem(item: item, variant: variant, texts: zoneTexts(of: item, ref: ref),
-                        title: title(of: item, prism: prism, senderLang: ref.lang))
+                        gauges: gaugePoses(of: item, ref: ref), title: title(of: item, prism: prism, senderLang: ref.lang))
     }
 
     /// Les textes que montrent les zones, dans leur ordre : celui de l'expéditeur, sinon celui par défaut de la
-    /// zone ; une zone sans texte ne montre rien.
+    /// zone ; une zone sans texte ne montre rien. Une zone à morceaux (#23531) montre un texte par morceau.
     static func zoneTexts(of item: StickerPackRevisionItem, ref: PackStickerRef) -> [StickerZoneText] {
-        item.zones.compactMap { zone in
+        item.zones.flatMap { zone -> [StickerZoneText] in
             let text = ref.slots[zone.slot] ?? zone.defaultText
-            guard !StickerTextLaw.isBlank(text) else { return nil }
-            return StickerZoneText(zone: zone, text: text, layout: StickerTextLayout.layout(text, in: zone))
+            guard !StickerTextLaw.isBlank(text) else { return [] }
+            return zone.written(text).map { writing in
+                StickerZoneText(zone: writing.zone, text: writing.text, layout: StickerTextLayout.layout(writing.text, in: writing.zone))
+            }
+        }
+    }
+
+    /// Les jauges, chacune à la valeur que sa zone écrit : celle de l'expéditeur, sinon le texte par défaut. Un
+    /// texte qui ne dit aucune valeur ne pose rien.
+    static func gaugePoses(of item: StickerPackRevisionItem, ref: PackStickerRef) -> [StickerGaugePose] {
+        item.gauges.compactMap { gauge in
+            guard let zone = item.zones.first(where: { $0.slot == gauge.slot }) else { return nil }
+            return gauge.pose(for: ref.slots[gauge.slot] ?? zone.defaultText)
         }
     }
 

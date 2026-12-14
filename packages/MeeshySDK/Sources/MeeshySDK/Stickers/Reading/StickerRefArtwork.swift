@@ -36,14 +36,18 @@ public struct StickerPackArtwork: Equatable, Sendable {
     public let sha256: String
     public let data: Data
     public let texts: [StickerZoneText]
+    /// Les jauges posées sous les textes (#23532) : la pièce graduée que l'actif n'a plus.
+    public let gauges: [StickerGaugePose]
     /// Le titre de l'item dans la langue du lecteur, pour VoiceOver.
     public let title: String?
 
-    public init(format: StickerAssetFormat, sha256: String, data: Data, texts: [StickerZoneText], title: String?) {
+    public init(format: StickerAssetFormat, sha256: String, data: Data, texts: [StickerZoneText],
+                gauges: [StickerGaugePose] = [], title: String?) {
         self.format = format
         self.sha256 = sha256
         self.data = data
         self.texts = texts
+        self.gauges = gauges
         self.title = title
     }
 }

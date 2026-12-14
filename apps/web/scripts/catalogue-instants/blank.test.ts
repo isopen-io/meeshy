@@ -34,6 +34,15 @@ describe('le dessin sans sa donnée', () => {
     expect(blank).toContain(INK);
   });
 
+  test('il retire les pièces graduées d’un dessin à jauge, que le client repeint à la valeur (#23532)', () => {
+    const graduated = svg.replace('<rect width="10" height="10"/>', '<rect data-f="0" x="1" y="2" width="3" height="4"/><circle data-f="1" cx="5" cy="5" r="2"/><path data-f="2" d="M0 0L5 5"/>');
+    const gauge = { slot: 'ligne.1', reading: 'pourcentage', min: 0, max: 100, floor: 0, ceil: 1, pieces: [] } as const;
+    const blank = blankSvg(graduated, { freeze: [], lines: [], gauge });
+    expect(blank).not.toContain('data-f');
+    expect(blank).toContain(INK);
+    expect(blankSvg(graduated, { freeze: [], lines: [] })).toContain('data-f="2"');
+  });
+
   test('il fige les supports animés de la donnée, sans toucher aux autres animations', () => {
     const blank = blankSvg(svg, { freeze: ['kd-card'], lines: [{ pd: pathDigest(INK) }] });
     expect(blank).toContain('<style>.kd-card{animation:none!important}</style></svg>');

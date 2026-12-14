@@ -97,7 +97,8 @@ struct StickerManifestShape {
         let zones = fields["zones"] == nil ? []
             : array(fields["zones"], at: path + ["zones"], maximum: Limits.maxZones) { $0.zone($1, at: $2) }
         guard let key, let titles, let alt, let meaning, let variants, let zones else { return nil }
-        return StickerPackRevisionItem(key: key, titles: titles, alt: alt, meaning: meaning, variants: variants, zones: zones)
+        return StickerPackRevisionItem(key: key, titles: titles, alt: alt, meaning: meaning, variants: variants, zones: zones,
+                                       gauges: StickerValueGauge.read(fields["gauges"], slots: zones.map(\.slot)))
     }
 
     /// L'humeur et le moment ne se refusent pas : hors de `StickerMood`, ou illisible, ils s'effacent de la copie.
@@ -147,11 +148,13 @@ struct StickerManifestShape {
         let align = choice(fields["align"], at: path + ["align"], StickerTextAlign.init(rawValue:))
         let tilt = Double(Limits.maxZoneRotation)
         let rotation = optionalNumber(fields["rotation"], at: path + ["rotation"], in: -tilt...tilt)
+        let font = optionalString(fields["font"], at: path + ["font"], where: StickerRefPattern.isZoneFont)
         guard let slot, let label, let box, let defaultText, let maxLength, let maxLines, let minFontSize, let maxFontSize,
-              let color, let weight, let align, let rotation else { return nil }
+              let color, let weight, let align, let rotation, let font else { return nil }
         return StickerPackTextZone(slot: slot, label: label, box: box, defaultText: defaultText, maxLength: maxLength,
                                    maxLines: maxLines, minFontSize: minFontSize, maxFontSize: maxFontSize, color: color,
-                                   weight: weight, align: align, rotation: rotation)
+                                   weight: weight, align: align, rotation: rotation, font: font,
+                                   split: StickerZoneSplit.read(fields["split"], box: box, minFontSize: minFontSize))
     }
 
     private mutating func box(_ value: StickerJSONValue?, at path: [String]) -> StickerTextBox? {

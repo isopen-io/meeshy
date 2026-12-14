@@ -87,6 +87,6 @@ public struct StickerRefLoader: StickerRefLoading {
 
     private static func packArtwork(_ resolved: StickerRefResolution.PackItem, data: Data) -> StickerRefArtwork {
         .pack(StickerPackArtwork(format: resolved.variant.format, sha256: resolved.variant.sha256, data: data,
-                                 texts: resolved.texts, title: resolved.title))
+                                 texts: resolved.texts, gauges: resolved.gauges, title: resolved.title))
     }
 }

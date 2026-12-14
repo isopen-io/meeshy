@@ -99,6 +99,13 @@ on:
       # ce vecteur littéralement.
       - 'packages/shared/fixtures/sticker-revision-adapters/**'
       - 'packages/shared/fixtures/sticker-text-layout/**'
+      # Les jauges d'un Instant (#23532) : StickerGaugeVectorTests rejoue ces vecteurs écrits à la main.
+      - 'packages/shared/fixtures/sticker-gauge/**'
+      - 'packages/shared/types/sticker-gauge.ts'
+      # Les morceaux d'une zone (#23531) : StickerZoneSplitVectorTests rejoue ces vecteurs écrits à la main.
+      - 'packages/shared/fixtures/sticker-zone-split/**'
+      - 'packages/shared/types/sticker-zone-split.ts'
+      - 'packages/shared/types/sticker-zone-pieces.ts'
       - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
@@ -204,6 +211,13 @@ on:
       # ce vecteur littéralement.
       - 'packages/shared/fixtures/sticker-revision-adapters/**'
       - 'packages/shared/fixtures/sticker-text-layout/**'
+      # Les jauges d'un Instant (#23532) : StickerGaugeVectorTests rejoue ces vecteurs écrits à la main.
+      - 'packages/shared/fixtures/sticker-gauge/**'
+      - 'packages/shared/types/sticker-gauge.ts'
+      # Les morceaux d'une zone (#23531) : StickerZoneSplitVectorTests rejoue ces vecteurs écrits à la main.
+      - 'packages/shared/fixtures/sticker-zone-split/**'
+      - 'packages/shared/types/sticker-zone-split.ts'
+      - 'packages/shared/types/sticker-zone-pieces.ts'
       - 'packages/shared/types/sticker-catalogue.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.

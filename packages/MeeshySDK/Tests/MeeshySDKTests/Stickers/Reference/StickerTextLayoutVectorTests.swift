@@ -23,6 +23,16 @@ struct StickerTextLayoutVectorTests {
         let close: String
     }
 
+    struct ZoneFontAdvances: Decodable, Sendable, Equatable {
+        let space, narrow, wide, capital, small, symbol: Double
+    }
+
+    struct ZoneFont: Decodable, Sendable, Equatable {
+        let file: String
+        let weight: Double?
+        let advances: ZoneFontAdvances
+    }
+
     struct Constants: Decodable, Sendable {
         let lineHeight: Double
         let ellipsis: String
@@ -33,6 +43,9 @@ struct StickerTextLayoutVectorTests {
         let clusterExtenders, clusterJoiners, ideographic, rtlRanges: [[String]]
         let directionMarks: Marks
         let isolates: Isolates
+        let zoneFontWide: [String]
+        let zoneFontCapitals, zoneFontSmalls, zoneFontSymbols: [[String]]
+        let zoneFonts: [String: ZoneFont]
     }
 
     struct Zone: Decodable, Sendable, StickerTextFrame {
@@ -41,6 +54,7 @@ struct StickerTextLayoutVectorTests {
         let minFontSize: Int
         let maxFontSize: Int
         let weight: StickerTextWeight
+        let font: String?
     }
 
     struct LayoutVector: Decodable, Sendable, CustomTestStringConvertible {
@@ -123,6 +137,47 @@ struct StickerTextLayoutVectorTests {
         #expect(points(constants.directionMarks.rtl) == StickerTextMetrics.rtlMarks)
         #expect(points(constants.isolates.open) == StickerTextMetrics.isolateOpeners)
         #expect(UInt32(constants.isolates.close, radix: 16) == StickerTextMetrics.isolateCloser)
+    }
+
+    // MARK: - Les polices de zone (#23530)
+
+    @Test("les polices de zone sont la table des vecteurs")
+    func zoneFonts() throws {
+        let constants = try #require(Self.loaded?.constants)
+        let mirrored = StickerZoneFonts.table.mapValues { font in
+            ZoneFont(file: font.file, weight: font.weight,
+                     advances: ZoneFontAdvances(space: font.advances.space, narrow: font.advances.narrow, wide: font.advances.wide,
+                                                capital: font.advances.capital, small: font.advances.small, symbol: font.advances.symbol))
+        }
+        #expect(mirrored == constants.zoneFonts)
+    }
+
+    @Test("la classe et la chasse de chaque point de code jusqu'aux pleins carrés, dans chaque police de zone")
+    func zoneFontAdvances() throws {
+        let constants = try #require(Self.loaded?.constants)
+        let ranges = StickerReferenceFixtures.ranges
+        let wide = Set(constants.zoneFontWide.flatMap { $0.unicodeScalars.map(\.value) })
+        let expectedClass = { (scalar: Unicode.Scalar) -> StickerZoneGlyphClass? in
+            let code = scalar.value
+            if code == 0x20 { return .space }
+            if StickerTextMetrics.narrow.contains(code) { return .narrow }
+            if StickerTextMetrics.wide.contains(code) || wide.contains(code) { return .wide }
+            if ranges(constants.zoneFontCapitals).contains(where: { $0.contains(code) }) { return .capital }
+            if ranges(constants.zoneFontSmalls).contains(where: { $0.contains(code) }) { return .small }
+            return ranges(constants.zoneFontSymbols).contains(where: { $0.contains(code) }) ? .symbol : nil
+        }
+        let scalars = (0...UInt32(0x2E80)).compactMap(Unicode.Scalar.init)
+        #expect(scalars.filter { StickerTextMetrics.zoneGlyphClass(of: $0) != expectedClass($0) }.isEmpty)
+        for (id, font) in constants.zoneFonts {
+            let table = [StickerZoneGlyphClass.space: font.advances.space, .narrow: font.advances.narrow, .wide: font.advances.wide,
+                         .capital: font.advances.capital, .small: font.advances.small, .symbol: font.advances.symbol]
+            let wrong = scalars.filter { scalar in
+                let expected = expectedClass(scalar).flatMap { table[$0] } ?? StickerTextMetrics.advance(of: scalar)
+                return StickerTextMetrics.advance(of: scalar, in: id) != expected
+            }
+            #expect(wrong.isEmpty, "\(id)")
+        }
+        #expect(StickerTextMetrics.advance(of: "i", in: "comic-sans") == StickerTextMetrics.advance(of: "i"))
     }
 
     // MARK: - Les vecteurs

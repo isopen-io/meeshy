@@ -10,7 +10,9 @@ import MeeshySDK
 /// - un WebP ou une image de bibliothèque donne sa première image, réduite hors du fil principal ;
 /// - un emoji donne son glyphe ;
 /// - les textes des ZONES d'un item se posent par-dessus, avec la mise en page PARTAGÉE : la même vue que
-///   `StickerRefView` (`StickerZoneTextOverlay`), rendue par `ImageRenderer` (iOS 16) dans le carré de référence.
+///   `StickerRefView` (`StickerZoneTextOverlay`), rendue par `ImageRenderer` (iOS 16) dans le carré de référence,
+///   dans la police de chaque zone, lue AVANT le rendu (`StickerZoneFaces`, #23530) : un rendu hors écran
+///   n'attend rien.
 ///
 /// Le résultat se garde dans un cache BORNÉ en octets, indexé par une clé STABLE (genre, identité, version,
 /// variante, textes triés par zone, prisme) : une couche reconfigurée à chaque image d'un geste retrouve son image
@@ -83,7 +85,9 @@ public enum StickerRefStill {
             return await firstFrame(data, maxPixelSize: pixelSide)?.cgImage
         case .pack(let pack):
             guard let base = await baseImage(of: pack) else { return nil }
-            return pack.texts.isEmpty ? base.cgImage : withZoneTexts(base, texts: pack.texts)
+            guard !pack.texts.isEmpty || !pack.gauges.isEmpty else { return base.cgImage }
+            await StickerZoneFaces.shared.load(pack.texts)
+            return withZoneTexts(base, texts: pack.texts, gauges: pack.gauges)
         case .providerMedia(_, let data):
             return await firstFrame(data, maxPixelSize: pixelSide)?.cgImage
         case .provider, .providerMissing, .unavailable:
@@ -121,12 +125,13 @@ public enum StickerRefStill {
         return image.preparingThumbnail(of: CGSize(width: width * ratio, height: height * ratio)) ?? image
     }
 
-    /// L'actif et les textes de ses zones, posés par la vue PARTAGÉE (`StickerZoneTextOverlay`), dans le carré
-    /// de référence : ni seconde mise en page, ni seconde typographie.
-    static func withZoneTexts(_ base: UIImage, texts: [StickerZoneText]) -> CGImage? {
+    /// L'actif, ses jauges et les textes de ses zones, posés par les vues PARTAGÉES (`StickerGaugeOverlay`,
+    /// `StickerZoneTextOverlay`), dans le carré de référence : ni seconde mise en page, ni seconde typographie.
+    static func withZoneTexts(_ base: UIImage, texts: [StickerZoneText], gauges: [StickerGaugePose] = []) -> CGImage? {
         let side = CGFloat(pixelSide)
         let renderer = ImageRenderer(content: ZStack {
             Image(uiImage: base).resizable().scaledToFit()
+            StickerGaugeOverlay(gauges: gauges)
             StickerZoneTextOverlay(texts: texts)
         }
         .frame(width: side, height: side))

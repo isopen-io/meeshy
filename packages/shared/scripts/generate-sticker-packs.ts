@@ -51,7 +51,8 @@ import { STICKER_CATALOGUE_PACKS, type StickerCatalogueEntry, type StickerCatalo
 import { BUILTIN_STICKER_PACKS, type StickerTextZone } from '../types/sticker-pack.js';
 import { readStickerPackRevision, type StickerAssetFormat } from '../types/sticker-pack-revision.js';
 import { meeInstantZones, parseMeeInstantIndex, type MeeInstant } from './sticker-pack-instant-zones.js';
-import { parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants.js';
+import { parseCatalogueInstantIndex, zonedCatalogueGauges, zonedCatalogueInstants, type CatalogueInstantIndexReading } from '../utils/sticker-catalogue-instants.js';
+import type { StickerGauge } from '../types/sticker-gauge.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '../../..');
@@ -120,6 +121,8 @@ export type StickerPackSources = {
   readonly instants: ReadonlyMap<string, MeeInstant>;
   /** Les zones des Instants du catalogue qui écrivent par zones, par l'identifiant du sticker (`<dossier>.<nom>`, #23796). */
   readonly catalogueInstants: ReadonlyMap<string, readonly StickerTextZone[]>;
+  /** Les jauges de ces Instants, sur la toile de 512, par l'identifiant du sticker (#23532). */
+  readonly catalogueGauges?: ReadonlyMap<string, readonly StickerGauge[]>;
   readonly covers: Readonly<Record<string, StickerPackCover>>;
   /** Le registre COMMITÉ : la version de chaque pack et son manifeste. */
   readonly registry: readonly StickerRegistryEntry[];
@@ -242,6 +245,7 @@ function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources
   const instant = sticker.r === 'mee' && sticker.d !== undefined ? sources.instants.get(key) : undefined;
   if (sticker.r === 'mee' && sticker.d !== undefined && instant === undefined) throw new Error(`l'Instant ${key} n'est pas dans l'index mesuré`);
   const zones = instant !== undefined ? meeInstantZones(instant) : sticker.r === 'mee' ? [] : (sources.catalogueInstants.get(sticker.id) ?? []);
+  const gauges = zones.length === 0 || sticker.r === 'mee' ? [] : (sources.catalogueGauges?.get(sticker.id) ?? []);
   return {
     key,
     titles: titlesOf(sticker, sources),
@@ -254,6 +258,7 @@ function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources
     },
     variants: variantsOf(sticker, pack, sources),
     ...(zones.length === 0 ? {} : { zones }),
+    ...(gauges.length === 0 ? {} : { gauges }),
   };
 }
 
@@ -447,13 +452,20 @@ export function assetsByIdentity(films: readonly IndexedAsset[], webps: readonly
 type FilmShelves = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const filmShelves = (path: string): FilmShelves => (readJson(path) as { readonly films: FilmShelves }).films;
 
+const catalogueInstantIndexOf = (): CatalogueInstantIndexReading => parseCatalogueInstantIndex(readJson(CATALOGUE_INSTANT_LINES_FILE));
+
 /** Les zones des Instants du catalogue, d'après le relevé et ses deux index de films (la conversion lit les mêmes). */
-export const catalogueInstantZonesOf = (): ReadonlyMap<string, readonly StickerTextZone[]> =>
+export const catalogueInstantZonesOf = (index: CatalogueInstantIndexReading = catalogueInstantIndexOf()): ReadonlyMap<string, readonly StickerTextZone[]> =>
   zonedCatalogueInstants({
-    index: parseCatalogueInstantIndex(readJson(CATALOGUE_INSTANT_LINES_FILE)),
+    index,
     films: filmShelves(CATALOGUE_FILMS_FILE),
     blank: filmShelves(CATALOGUE_BLANK_FILMS_FILE),
   });
+
+const catalogueInstantsOf = (index: CatalogueInstantIndexReading): Pick<StickerPackSources, 'catalogueInstants' | 'catalogueGauges'> => {
+  const zoned = catalogueInstantZonesOf(index);
+  return { catalogueInstants: zoned, catalogueGauges: zonedCatalogueGauges(index, zoned) };
+};
 
 /** Les sources versionnées du dépôt. */
 export function readStickerPackSources(): StickerPackSources {
@@ -469,7 +481,7 @@ export function readStickerPackSources(): StickerPackSources {
     combinations,
     assets: assetsByIdentity(films, webps),
     instants: new Map(parseMeeInstantIndex(readFileSync(MEE_INSTANT_INDEX_FILE, 'utf8')).map((instant) => [instant.id, instant] as const)),
-    catalogueInstants: catalogueInstantZonesOf(),
+    ...catalogueInstantsOf(catalogueInstantIndexOf()),
     covers,
     registry: existsSync(REGISTRY_FILE) ? (readJson(REGISTRY_FILE) as readonly StickerRegistryEntry[]) : [],
     retained: existsSync(RETAINED_FILE) ? (readJson(RETAINED_FILE) as Record<string, PackAssetRef>) : {},
