@@ -62,6 +62,7 @@ fun SecurityScreen(
     onOpenTwoFactor: (step: String) -> Unit,
     onOpenSessions: () -> Unit,
     onOpenEncryptedDevices: () -> Unit,
+    onOpenKernel: (() -> Unit)? = null,
     viewModel: SecurityViewModel = hiltViewModel(),
     contactViewModel: AccountContactViewModel = hiltViewModel(),
 ) {
@@ -129,6 +130,15 @@ fun SecurityScreen(
                     orientation = stringResource(R.string.security_sessions_orientation),
                 ) {
                     SecurityLinkRow(Icons.Filled.Devices, stringResource(R.string.security_sessions_manage), onOpenSessions)
+                }
+                if (onOpenKernel != null) {
+                    SecuritySectionCard(
+                        MeeshyIcons.LockFilled,
+                        stringResource(R.string.kernel_title),
+                        orientation = stringResource(R.string.kernel_entry_summary),
+                    ) {
+                        SecurityLinkRow(MeeshyIcons.LockFilled, stringResource(R.string.kernel_entry_open), onOpenKernel)
+                    }
                 }
                 Spacer(Modifier.height(MeeshySpacing.xl))
             }

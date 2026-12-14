@@ -22,6 +22,20 @@ enum AttachmentPreparationStage: Equatable, Sendable {
     case failed(String)
 }
 
+extension AttachmentPreparationStage {
+    /// La part montrée sur la tuile (#23823) quand rien ne mesure mieux : chaque étape avance l'anneau.
+    nonisolated var fraction: Double? {
+        switch self {
+        case .loading: return 0.1
+        case .compressing: return 0.4
+        case .thumbnailing: return 0.75
+        case .hashing: return 0.9
+        case .ready: return 1
+        case .failed: return nil
+        }
+    }
+}
+
 // MARK: - Prepared Attachment (final value)
 
 /// Fully prepared attachment with everything the composer / uploader needs.
@@ -58,6 +72,8 @@ final class PreparingAttachment: ObservableObject, Identifiable {
     @Published var stage: AttachmentPreparationStage = .loading
     @Published var thumbnail: UIImage?
     @Published private(set) var prepared: PreparedAttachment?
+    /// La part mesurée (copie d'une pièce du Kernel, #23823) ; absente, l'étape en tient lieu.
+    @Published var progress: Double?
     let accentColor: String
 
     /// Continuations parked in `awaitCompletion()`. We resume them all once
@@ -74,6 +90,9 @@ final class PreparingAttachment: ObservableObject, Identifiable {
         self.thumbnail = initialThumbnail
         self.accentColor = accentColor
     }
+
+    /// Le pourcentage de la tuile : la part mesurée, sinon celle de l'étape.
+    var shownFraction: Double? { progress ?? stage.fraction }
 
     /// Suspend until the preparation reaches a terminal state. Multiple
     /// callers can wait concurrently — all are resumed with the same result.

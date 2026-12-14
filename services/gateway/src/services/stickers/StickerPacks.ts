@@ -32,6 +32,7 @@ import { normalizeStickerFilm, type StickerFilmOutcome } from './stickerFilm';
 import { stickerPackCombinationsEnabled } from './stickerCombinationsFlag';
 import { stickerPackFilmsEnabled } from './stickerFilmsFlag';
 import type { StickerFileStore } from './StickerLibrary';
+import type { PackIndex } from '../packs/PackIndex';
 
 export type {
   StickerAssetRefusal,
@@ -66,6 +67,8 @@ export type StickerPacksDeps = {
   readonly publishers?: PackPublishers;
   /** Approuver publie la version suivante du slug (#23143) ; absent, approuver ne fait que changer l'état. */
   readonly publication?: StickerPackPublicationDeps;
+  /** L'index des packs officiels versionnés, qui s'installent par leur slug (#23246) ; absent, aucun n'est connu. */
+  readonly official?: () => PackIndex;
 };
 
 export class StickerPacks {
@@ -75,7 +78,7 @@ export class StickerPacks {
 
   constructor(deps: StickerPacksDeps) {
     const publishers = deps.publishers ?? defaultPackPublishers(deps.prisma);
-    this.catalog = new PackCatalog({ prisma: deps.prisma, spec: stickerPackSpec(deps.prisma, publishers), now: deps.now, broadcast: deps.broadcast });
+    this.catalog = new PackCatalog({ prisma: deps.prisma, spec: stickerPackSpec(deps.prisma, publishers, deps.official), now: deps.now, broadcast: deps.broadcast });
     this.proposals = new PackSubmissions({
       prisma: deps.prisma,
       publishers,

@@ -23,6 +23,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
+import type { LiveAudienceAddress } from './offlineParticipantQueue';
 import { queueSigningFields } from './editedOfflineSigning';
 import { stripClientMessageId } from './utils/message-ack-shaping';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
@@ -110,6 +111,15 @@ export type MessageMutationQueueParams = {
   excludedQueueKeys?: ReadonlySet<string>;
   /** Identité de déduplication de la file, quand plusieurs occurrences d'un même `eventType` comptent. */
   dedupKey?: string;
+  /**
+   * #23892 — l'adresse que l'émission vivante de cette mutation a employée.
+   *
+   * Déclarée par le site qui COMPOSE l'adresse, jamais par le relais : le relais
+   * ne sait pas si la lecture d'audience a abouti. Absente, elle vaut
+   * `conversation-room` — la valeur qui ARME la file pour un pair connecté mais
+   * sorti du salon du fil.
+   */
+  liveAudience?: LiveAudienceAddress;
 } & QueuedVariantFor<
   | 'edited'
   | 'deleted'
@@ -636,6 +646,14 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
             ? { resolvePayloadForReader: (queueKey: string) => sealedVariant(params.payload, sealed, queueKey) }
             : {}
           : queueSigningFields(signed)),
+        // #23892 — les deux branches d'émission de cette unité portent les rooms
+        // personnelles : `readershipAudienceRooms` pour `edited`,
+        // `conversationAudienceRooms(id, loadLiveAudience(...))` pour les quatre
+        // familles d'ids. Le seul repli room-du-fil-seulement de l'édition
+        // (`?? ROOMS.conversation(...)`) n'est atteignable que sur
+        // `readership.kind === 'unknown'`, où cet enfilage retourne trois lignes
+        // plus haut. Un pair connecté hors salon est donc servi en direct.
+        liveAudience: 'participant-rooms',
       })
     ).catch((error: unknown) => onError?.(error));
   } catch (error) {

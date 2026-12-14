@@ -480,17 +480,18 @@ struct SourcesJoinProgress: View {
 
 /// **L'onglet My Kernel** (#23087, #23117) : le Kernel seul, déverrouillage et coffre, monté EN LIGNE dans le
 /// panneau. Aucune porte vers la Galerie ni l'app Fichiers : on y ajoute par l'appui long « Ajouter au Kernel »
-/// des autres navigations. Un élément choisi part EN MÉMOIRE (`onKernelPick`, #22449). Quitter la page ou
+/// des autres navigations. Un élément envoyé part EN MÉMOIRE (`onKernelPick`, #22449), sans confirmation, annoncé
+/// à la zone d'envoi dès le geste (#23822, #23823). Quitter la page ou
 /// l'onglet, c'est quitter le Kernel (#22450) ; « Sortir » (et « Annuler » du pavé) verrouille PUIS rend
 /// l'onglet d'où l'on venait, sans fermer le panneau.
 struct MyKernelPage: View {
-    let onKernelPick: (KernelPickedItem) -> Void
+    let onKernelPick: @MainActor (KernelPickEvent) -> Void
     @StateObject private var kernel = KernelVaultModel()
     @Environment(\.composerPanelReturn) private var panelReturn
 
-    /// Choisir : l'élément, déchiffré en mémoire, part vers l'hôte après l'avertissement S7.
-    static func mode(onKernelPick: @escaping (KernelPickedItem) -> Void) -> KernelRootView.Mode {
-        .pick(exit: KernelExitNotice(), onKernelPick)
+    /// Choisir : chaque pièce envoyée est annoncée, déchiffrée en mémoire, puis remise à l'hôte.
+    static func mode(onKernelPick: @escaping @MainActor (KernelPickEvent) -> Void) -> KernelRootView.Mode {
+        .pick(onKernelPick)
     }
 
     var body: some View {

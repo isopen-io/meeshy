@@ -266,9 +266,9 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertTrue(toast.isTappable)
     }
 
-    // MARK: - L'ouverture précharge les Récents sous les points qui ondulent
+    // MARK: - L'ouverture déchiffre les premières pages sous les points qui ondulent
 
-    func test_unlock_warmingRecents_opensWithTheRecentsAlreadyRead_handedOverOnce() async throws {
+    func test_unlock_warming_opensWithTheFirstPagesAlreadyRead() async throws {
         let (model, service, ck) = try unopenedModel()
         await service.serve(rows: [try KernelVaultModelTests.sealedRow(id: "p1", categoryKey: ck)])
 
@@ -276,8 +276,7 @@ final class KernelBackgroundKeepTests: XCTestCase {
 
         XCTAssertEqual(outcome, .opened)
         XCTAssertTrue(model.isOpen)
-        XCTAssertEqual(model.takeWarmRecents()?.map(\.id), ["p1"])
-        XCTAssertNil(model.takeWarmRecents(), "l'accueil les prend une fois")
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["p1"], "l'accueil paraît rempli, sans rien relire")
     }
 
     func test_unlock_warmingRecents_staysOnThePadUntilTheRecentsAreRead() async throws {
@@ -295,14 +294,14 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertTrue(model.isOpen)
     }
 
-    func test_leave_forgetsTheWarmRecents() async throws {
+    func test_leave_forgetsWhatTheOpeningRead() async throws {
         let (model, service, ck) = try unopenedModel()
         await service.serve(rows: [try KernelVaultModelTests.sealedRow(id: "p1", categoryKey: ck)])
         _ = await model.unlock(code: "code-du-kernel-1", warmsRecents: true)
 
         model.leave()
 
-        XCTAssertNil(model.takeWarmRecents(), "rien de déchiffré ne survit à la sortie")
+        XCTAssertTrue(model.entries.isEmpty, "rien de déchiffré ne survit à la sortie")
     }
 
     func test_warmsRecents_onlyWhenTheKernelOpensToBeBrowsed() {
