@@ -2,12 +2,9 @@ package me.meeshy.app.navigation.graph
 
 import me.meeshy.app.navigation.popFrom
 import me.meeshy.app.navigation.pushFrom
-import android.net.Uri
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.composable
-import androidx.navigation.navArgument
 import me.meeshy.app.calls.CallJournal
 import me.meeshy.app.calls.CallScreen
 import me.meeshy.app.calls.CallViewModel
@@ -41,26 +38,11 @@ internal fun NavGraphBuilder.callNavGraph(
     }
     composable(
         route = Routes.CALL,
-        arguments = listOf(
-            navArgument(CallRoute.CONVERSATION_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.PEER_NAME_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.VIDEO_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.CALL_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-            navArgument(CallRoute.INCOMING_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.ANSWER_ARG) { type = NavType.BoolType; defaultValue = false },
-            navArgument(CallRoute.PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
-        ),
+        arguments = CallRoute.navArguments,
     ) { entry ->
         val args = entry.arguments
         CallScreen(
-            config = CallRoute.config(
-                conversationId = args?.getString(CallRoute.CONVERSATION_ID_ARG)?.let(Uri::decode),
-                peerName = args?.getString(CallRoute.PEER_NAME_ARG)?.let(Uri::decode),
-                isVideo = args?.getBoolean(CallRoute.VIDEO_ARG),
-                callId = args?.getString(CallRoute.CALL_ID_ARG)?.let(Uri::decode),
-                incoming = args?.getBoolean(CallRoute.INCOMING_ARG) ?: false,
-                peerId = args?.getString(CallRoute.PEER_ID_ARG)?.let(Uri::decode),
-            ),
+            config = CallRoute.config(args),
             autoAnswer = args?.getBoolean(CallRoute.ANSWER_ARG) ?: false,
             // Activity-scoped instance (see the hoist above) → the CALL
             // destination re-attaches to the live call instead of spinning

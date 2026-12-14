@@ -15,18 +15,23 @@ public protocol StickerFilmFetching: Sendable {
 public struct StickerFilmHTTPFetcher: StickerFilmFetching {
     private let session: URLSession
     private let origin: @Sendable () -> String
+    private let shelf: StickerFilmShelf
 
-    public init(origin: @escaping @Sendable () -> String = { MeeshyConfig.shared.webOrigin }) {
+    public init(
+        origin: @escaping @Sendable () -> String = { MeeshyConfig.shared.webOrigin },
+        shelf: StickerFilmShelf = .catalogue
+    ) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 30
         self.session = URLSession(configuration: configuration)
         self.origin = origin
+        self.shelf = shelf
     }
 
     public func fetchIndex() async throws -> Data {
-        try await get(StickerFilmIndex.path)
+        try await get(shelf.indexPath)
     }
 
     public func fetchFilm(_ film: StickerFilmRef) async throws -> Data {
@@ -103,18 +108,26 @@ public protocol StickerFilmIndexProviding: Sendable {
 /// le reprendre quand la place manque.
 public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProviding {
     public static let shared = StickerFilmStore()
+    /// Les films SANS donnée des Instants du catalogue (#23590), dans leur
+    /// propre dossier : chaque magasin efface ce que SON index n'annonce plus.
+    public static let instants = StickerFilmStore(
+        directory: StickerFilmStore.directory(named: "meeshy-sticker-films-instants"),
+        fetcher: StickerFilmHTTPFetcher(shelf: .instants),
+        ceiling: StickerFilmCeiling(bytes: 12 * 1024 * 1024),
+        shelf: .instants
+    )
 
     public static let indexLifetime: TimeInterval = 6 * 3600
     public static let retryFloor: TimeInterval = 600
     public static let coldRetryFloor: TimeInterval = 30
     public static let filmRetryFloor: TimeInterval = 60
-    static let indexFileName = "films.json"
     static let maxIndexBytes = 4 * 1024 * 1024
     static let maxFilmBytes = 1024 * 1024
     /// Ce que le dossier des films du catalogue peut peser.
     public static let ceiling = StickerFilmCeiling(bytes: 40 * 1024 * 1024)
 
     private let directory: URL
+    private let shelf: StickerFilmShelf
     private let fetcher: any StickerFilmFetching
     private let now: @Sendable () -> Date
     private var ledger: StickerFilmLedger
@@ -135,19 +148,23 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
         fetcher: any StickerFilmFetching = StickerFilmHTTPFetcher(),
         ceiling: StickerFilmCeiling = StickerFilmStore.ceiling,
         pinning: (any StickerFilmPinning)? = nil,
+        shelf: StickerFilmShelf = .catalogue,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.directory = directory
+        self.shelf = shelf
         self.fetcher = fetcher
         self.ledger = StickerFilmLedger(directory: directory, ceiling: ceiling)
         self.pinning = pinning
         self.now = now
     }
 
-    public static var defaultDirectory: URL {
+    public static var defaultDirectory: URL { directory(named: "meeshy-sticker-films") }
+
+    static func directory(named name: String) -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return caches.appendingPathComponent("meeshy-sticker-films", isDirectory: true)
+        return caches.appendingPathComponent(name, isDirectory: true)
     }
 
     public func film(forTemplateId templateId: String?) async -> StickerFilmFile? {
@@ -230,13 +247,13 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
     private func loadIndex() async -> Bool {
         guard let data = try? await fetcher.fetchIndex(),
               data.count <= Self.maxIndexBytes,
-              let fresh = StickerFilmIndex(data: data) else { return false }
+              let fresh = StickerFilmIndex(data: data, shelf: shelf) else { return false }
         let loaded = now()
         index = fresh
         indexDate = loaded
-        if write(data, name: Self.indexFileName) {
+        if write(data, name: shelf.indexName) {
             // La date de la copie est celle de SA lecture, par l'horloge du magasin.
-            let path = directory.appendingPathComponent(Self.indexFileName).path
+            let path = directory.appendingPathComponent(shelf.indexName).path
             try? FileManager.default.setAttributes([.modificationDate: loaded], ofItemAtPath: path)
         }
         prune(keeping: fresh.fileNames)
@@ -246,8 +263,8 @@ public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProvid
     private func primeFromDisk() {
         guard !primed else { return }
         primed = true
-        let url = directory.appendingPathComponent(Self.indexFileName)
-        guard let data = try? Data(contentsOf: url), let stored = StickerFilmIndex(data: data) else { return }
+        let url = directory.appendingPathComponent(shelf.indexName)
+        guard let data = try? Data(contentsOf: url), let stored = StickerFilmIndex(data: data, shelf: shelf) else { return }
         index = stored
         indexDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         lastIndexAttempt = indexDate

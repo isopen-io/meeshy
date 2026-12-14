@@ -26,12 +26,12 @@ extension StickerInstantData {
     /// L'onglet où vit un Instant qui écrit cette donnée.
     public var instantTab: StickerInstantTab {
         switch field {
-        case .heure, .duree: .heure
+        case .heure, .duree, .moment: .heure
         case .date, .saison: .date
         case .lieu: .lieu
         case .distance: .distance
         case .meteo, .temperature: .meteo
-        case .pas, .batterie, .appareil: .niveau
+        case .pas, .batterie, .appareil, .tension: .niveau
         case .texte, .reference: .texte
         default: .texte
         }
@@ -53,6 +53,8 @@ extension StickerInstantData {
         case .pas: .date
         case .batterie: .appareil
         case .appareil: .batterie
+        case .tension: .date
+        case .moment: .heure
         case .texte, .reference: .none
         default: .none
         }
@@ -62,12 +64,17 @@ extension StickerInstantData {
 /// **Ce qu'un Instant attend** : l'onglet qui le range et les champs qu'il
 /// écrit, dans l'ordre de la bande.
 public struct StickerInstantOffer: Equatable, Sendable {
+    /// **Le plafond d'un sticker Instant** : au plus trois données (#23432),
+    /// qu'il soit un Mee, un Meo ou un sticker vivant. Miroir de `STICKER_INSTANT_MAX_DATA`.
+    public static let maxData = 3
+
     public let tab: StickerInstantTab
     public let fields: [StickerInstantData]
 
+    /// Les champs se rangent dans l'ordre de la bande, et un Instant n'en demande jamais plus que `maxData`.
     public init(tab: StickerInstantTab, fields: [StickerInstantData]) {
         self.tab = tab
-        self.fields = StickerInstantData.fields.filter(Set(fields.map(\.field)).contains)
+        self.fields = Array(StickerInstantData.fields.filter(Set(fields.map(\.field)).contains).prefix(Self.maxData))
     }
 
     /// Un Instant qui écrit une seule donnée, et son compagnon quand il en a.
@@ -99,27 +106,16 @@ public enum StickerInstantTabs {
 
 // MARK: - La plaque d'un Instant du catalogue
 
-/// **La plaque qu'un dessin du catalogue porte** : `haut` nomme la donnée,
-/// `grand` la porte, `petit` porte son compagnon. Ses emplacements voyagent
-/// dans `MessageSticker.slots` ; un lecteur qui ne les connaît pas voit
-/// l'image jointe, plaque comprise. Sans valeur à porter, pas de plaque.
+/// **La plaque des messages envoyés avant #23432** : `haut` nommait la donnée,
+/// `grand` la portait, `petit` son compagnon, sous un dessin du catalogue figé
+/// sur sa propre valeur. Plus rien ne l'écrit — les stickers vivants dessinent
+/// leur donnée (`StickerVivant`) —, mais un message déjà reçu la porte encore
+/// dans `MessageSticker.slots`, et sa bulle la montre toujours.
 public enum StickerInstantPlate {
     public static let top = "instant.haut"
     public static let value = "instant.grand"
     public static let detail = "instant.petit"
     public static let keys = [top, value, detail]
-
-    public static func slots(writing datum: StickerInstantData, values: StickerInstantValues,
-                             label: (StickerInstantData) -> String) -> [String: String] {
-        let field = datum.field
-        guard let shown = values.filled[field] else { return [:] }
-        let pairs: [(String, String?)] = [
-            (top, field == .texte ? nil : label(field)),
-            (value, shown),
-            (detail, datum.plateCompanion.flatMap { values.filled[$0] }),
-        ]
-        return Dictionary(uniqueKeysWithValues: pairs.compactMap { key, text in text.map { (key, $0) } })
-    }
 
     /// Les seuls emplacements de la plaque d'un sticker reçu ; vide quand il n'en porte pas.
     public static func of(_ slots: [String: String]) -> [String: String] {

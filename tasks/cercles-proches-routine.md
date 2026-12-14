@@ -3209,3 +3209,477 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
   Bring qui a sonné) ou #22460.
+
+## 2026-12-11 — réveil de 13 h 01 UTC : un blocage posé avant la sonnerie n'envoie aucun « Bring arrêté » (#14469)
+
+- Reprise : PR #22513 (#14475) fusionnée le 2026-12-07. #19682, #18351 et #19419 attendent toujours une décision du
+  porteur : lot pris, #14469 (contre-audit du Bring, N4), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : `stopBringsOnBlock` (et `stopBringsOnReceptionCut`) lisait l'index de paire, posé dès l'étape 2 de l'envoi,
+  et notifiait un arrêt (socket + push) pour un Bring qui n'avait jamais sonné ; quand l'expéditeur bloque, le bloqué
+  apprenait ainsi qu'un Bring venait d'être tenté.
+- Lot (passerelle seule) : marque `bring:rang:<id>` posée APRÈS le rejugement, puis relecture de l'index de paire (la
+  pierre tombale qu'un arrêt pose en l'effaçant), puis sonnerie. Un arrêt de blocage efface l'index AVANT de lire la
+  marque : absente ⇒ effacement silencieux, et l'envoi en cours ne sonne plus. Un arrêt ordinaire (destinataire,
+  expéditeur) n'est pas touché.
+- Audit adversarial : `get`/`set` du `CacheStore` retombent sur la mémoire du processus en panne Redis — une marque
+  lue `null` sur un autre nœud aurait tu l'arrêt d'une sonnerie partie. Marque écrite et lue par `setStrict` /
+  `getStrict` ; dans le doute (marque illisible, paire qu'on n'a pas pu effacer), l'arrêt est NOTIFIÉ : le silence
+  n'est sûr que s'il est prouvé.
+- Suite iOS ouverte : #23347 (la NSE n'a aucune mémoire d'un arrêt reçu avant sa sonnerie). L'app vivante, iOS et web,
+  ignore déjà une sonnerie déjà arrêtée (`BringCenter.seen`, `ended`).
+- Témoins : `bring-service-races.test.ts` (+4 : A8 expéditeur qui bloque avant la sonnerie, destinataire qui bloque le
+  Bring avant, blocage après la sonnerie toujours notifié au seul destinataire, coupure de réception avant la
+  sonnerie, puis +5 : arrêt entre rejugement et marque, entre marque et relecture, marque illisible, paire
+  non effaçable, marque non écrite) ; `bring-reception-cut.test.ts` compte désormais l'index de paire au lieu du nombre de clés.
+- Prochain lot : #22460 (un Bring arrêté en silence se devine encore), ou le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-11 — réveil de 13 h 04 UTC : le staging applique ses seuils abaissés de Proche et de Sang (#19838)
+
+- Reprise : cinq PR de cette routine sont ouvertes et menées par leurs propres réveils (#23348, #23350, #23354, #23360,
+  #23371) ; `bringService.ts` est écrit par deux d'entre elles, donc #22460 cède. #19682, #18351 et #19419 attendent
+  toujours le porteur. Lot pris : #19838, LIBRE par `lot-libre.mjs` (issue et chemins).
+- Constat : les quatre lecteurs des seuils lisaient `DEPLOY_ENV ?? NODE_ENV` ; le conteneur de staging porte
+  `MEESHY_ENV=staging` et `NODE_ENV=production`, donc le staging attendait 4 et 12 semaines comme la production.
+- Lot (passerelle seule) : site unique `relationThresholdsNow.ts` — `MEESHY_ENV` décide dès qu'il est posé, par
+  `isStagingEnvironment` ; sans lui, l'ancienne lecture reste (rétrocompatible). `relationRequestGate.thresholdsNow`,
+  `relationProgress` (deux sites) et `autoAcquaintance` l'appellent.
+- Témoins : `relationThresholdsStaging-19838.test.ts` (6). Gates : relations services et routes (64 suites, 645
+  témoins), suites voisines (8 suites, 56 témoins), `tsc` passerelle : verts.
+- Reste : vérifier sur le staging redéployé qu'une paire Ami neuve rend `needed: 1` (critère de fin de l'issue).
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #14469 fusionnée.
+
+## 2026-12-11 — réveil de 13 h 03 UTC : je peux être prévenu des nouveautés d'UNE personne (#19434, serveur)
+
+- Reprise : deux runs parallèles menaient #14469 (PR #23340, #23344, poussées à 13 h 07 et 13 h 10) et #22460 écrit
+  le même `bringService.ts` : cédé. Lot pris : #19434 (chaîne serveur de l'interrupteur « Notifications de ses
+  nouveautés » que l'iOS de #19433 lit déjà), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Lot : `RelationFeatureSetting.newsNotify` (tri-état, sans migration, MA ligne sur l'auteur). L'entourage de la famille
+  « publication » lit les suiveurs (bornés, APRÈS l'entourage) et les muets (sur les candidats, une panne n'envoie
+  rien) ; un suiveur est jugé par la loi au plancher Connaissance, puis par l'admission de la publication ; un auteur
+  mineur déclaré garde son cran. `GET|PUT /relations/:userId/settings` servent l'état effectif (défaut par cercle sans
+  exception, jamais le cran réel de l'auteur ; lectures uniformes #20502) et écrivent `true | false | null`.
+- Audit adversarial : M1 (borne évincée par les suiveurs), M2 (muets oubliés au-delà de la borne ou en panne), M3
+  (« bouclier des mineurs » annoncé mais absent) corrigés dans le lot ; m2 (retour au cran) aussi.
+- Suites : #23368 (web et Android), #23369 (export RGPD des préférences de réception, index), décision #23370.
+- Témoins : `nouveautes-par-personne-19434.test.ts` (18), `relation-news-notify-19434.test.ts` (13) ; 8 857 + 1 224
+  témoins voisins verts (éventails, publications, réglages, Bring). `tsc` passerelle vert. Le cliquet
+  `tsc-never-loaded-tests-ratchet` rend 78 pour 76, identique sur `dev` (b6f24344a) : rouge étranger.
+- Prochain lot : #23368, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-11 — réveil de 13 h 04 UTC : « Regarder ensemble » entre comptes de l'équipe, et seuls les médias qui se lisent ensemble sont proposés (#18817)
+
+- Reprise : le run du 2026-12-08 a été coupé par une erreur d'API avant d'écrire quoi que ce soit. Cinq PR de la
+  routine étaient ouvertes depuis moins d'une heure par d'autres réveils (#23348 et #23350 portent toutes deux #14469,
+  #23354, #23360, #23371) : chacune est menée par sa session, aucune reprise. Lot pris : #18817 (`lot-libre.mjs` : LIBRE).
+- Passerelle : `GET /conversations/:id/attachments?together=true` applique en base la loi de `togetherGate` (pièce ou
+  message à vue unique, message éphémère) par `togetherPlayableAttachmentWhere`, posé au niveau de la pièce par
+  l'option `attachmentFilter` de `getConversationAttachments` (les invariants du porteur restent intouchables). Sans le
+  paramètre, rien ne change ; un ancien serveur l'ignore et la porte d'invitation refuse comme avant.
+- Web : la ligne lit `accessLevel` (`GET /relations/:userId`) quand le lien n'est pas Proche — deux comptes de l'équipe
+  se voient proposer l'écoute comme la passerelle l'accepte. Web et SDK iOS demandent `?together=true`.
+- Laissé à #23374 (iso iOS, avec #18816) : retirer l'état vide de la fiche et lancer depuis le média.
+- Témoins : passerelle `conversation-attachments-together.test.ts` (6) ; web `user-profile-together.test.tsx` (11) ;
+  SDK `TogetherTests.directPiecesAsksOnlyWhatPlaysTogether`.
+- 2026-12-12, réveil de 07 h 13 UTC : PR #23375 reprise (inactive depuis 04 h 40). `dev` fusionnée sans conflit
+  (tête 73a62c255) : le budget de `contentCaptureNotices.test.ts` et la langue laissée par un voisin, deux rouges venus
+  d'autres lots, y sont corrigés. Gates sur l'arbre fusionné : passerelle `together|attachments` 148/152 suites (les 4
+  rouges sont les binaires HEIC/AVIF/`jpegtran` absents du conteneur), `tsc` passerelle et web, web `together` 11/11.
+
+## 2026-12-11 — réveil de 17 h 13 UTC : un Bring qui sonne pendant un déploiement s'arrête toujours (#23414)
+
+- Reprise : la PR #23348 (#14469) a été retravaillée pour solder ses relectures (phase disputée par un nouveau
+  `CacheStore.setnxStrict`), puis la PR jumelle #23350 a été fusionnée dans `dev` par un autre réveil, avec une autre
+  forme : une marque `bring:rang:<id>` écrite par `setStrict` puis relecture de la paire, lue par `getStrict` à l'arrêt.
+  Ce dessin couvre déjà la panne Redis partielle, les arrêts concurrents et l'ordre envoi/arrêt. #23348 fermée sans
+  fusion.
+- Ce qui manquait encore à `dev` : un Bring posé par une passerelle d'avant ce lot (déploiement progressif, #9223) a
+  sonné sans marque, et un blocage traité par une passerelle à jour restait muet : le téléphone sonnait toute la
+  fenêtre. Lot : l'état porte `marked: true` ; un état sans ce champ notifie toujours son arrêt.
+- Témoin : `bring-service-races.test.ts` (déploiement progressif), rouge puis vert. Gates : Bring, talkie, relations,
+  CacheStore (110 suites, 1 294 témoins) et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 ou #23346.
+
+## 2026-12-11 — réveil de 13 h 03 UTC : la paire chiffrée de bout en bout a une seule définition (#18036)
+
+- Reprise : aucun réveil n'a écrit depuis le 2026-12-06 à 23 h 13 (celui du 2026-12-08 a été coupé par une erreur
+  d'API avant toute écriture). La PR #23340 (#14469, arrêt de Bring annoncé seulement s'il a sonné) venait d'être
+  ouverte par un autre réveil, encore actif : ce réveil ne la touche pas. #19682, #18351 et #19419 attendent toujours
+  le porteur : lot pris, #18036, qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : la porte du talkie (`pairHasE2eeDirectConversation`) comptait un tête-à-tête `e2ee` OBSOLÈTE (#14643)
+  comme chiffré, la règle de la paire (`otherEndToEndDirectOf`) l'écartait. La règle acceptait alors un second `e2ee`,
+  dont la coupure (#14490) tuait une voix scellée légitime.
+- Lot (passerelle seule) : `END_TO_END_DIRECT_CONVERSATION` (`directPair.ts`), lu par les deux sites.
+- Témoin : `pair-end-to-end-single-definition-18036.test.ts` (11 formes de paire, sur le double qui évalue le
+  `where`) ; rouge sur le cas obsolète avant le correctif.
+- Audit adversarial : non bloquant. Seul producteur de `Conversation.deletedAt` : `obsoleteConversation` (contenu
+  effacé, purge à 48 h) ; l'effet ne change que cette fenêtre. Écart consigné, cohérent des deux côtés : un `e2ee`
+  fermé (`closedAt`) reste « paire chiffrée ».
+- Gates : conversations, talkie, routes de conversation (136 suites, 1 798 témoins), `src/__tests__/security`
+  (386 témoins), cliquets d'audience, `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #18035 (restaurer « pour moi » un
+  tête-à-tête chiffré coupe le talkie en clair) ou #22460.
+- PR #23360 : CI verte en `workflow_dispatch` (run 48867272641, tête c0c12cfbb) après la correction sur `dev` des
+  rouges venus d'autres lots (#23385) ; `dev` fusionnée dans la branche, fusion dans `dev` le 2026-12-11 vers 22 h UTC.
+
+## 2026-12-11 — réveil de 23 h 13 UTC : restaurer pour soi un tête-à-tête chiffré coupe le talkie en clair (#18035)
+
+- Reprise : #23360 fusionnée ; trois PR de la routine (#23354, #23375, #23428) poussées dans l'heure par d'autres
+  réveils, CI en cours : cédées. Lot pris : #18035, LIBRE par `lot-libre.mjs`.
+- Constat : `restore-for-me` rallumait `isActive` sans couper. La porte du talkie juge la paire par ses tête-à-tête
+  chiffrés actifs des deux côtés : restaurer le fil `e2ee` refaisait passer la paire en bout en bout pendant qu'une
+  voix en clair continuait jusqu'au rejugement.
+- Lot (passerelle seule) : la restauration d'un `direct` que le serveur ne lit pas (`serverReadsMode`, même liste que
+  la porte), non obsolète et dont les deux côtés sont actifs, appelle `cutTalkiesOnEndToEnd` comme l'activation et la
+  création (#14490). Une coupure qui ne s'écrit pas ne défait pas la restauration. La lecture de la paire est rangée
+  `DELIBERATELY_WIDE` (liste qui fait taire, même paire que la porte).
+- Question produit de l'issue : supprimer pour soi un fil `e2ee` rouvre le talkie en clair entre les deux tant que
+  la ligne est inactive. C'est la règle actuelle de la porte (paire « active des deux côtés ») ; ce lot ne la change
+  pas, il ferme la fenêtre au retour.
+- Témoins : `restore-for-me-e2ee-talkie-cut-18035.test.ts` (7), rouge (3) avant le correctif. Gates : socketio,
+  conversations, talkie, suppressions/restaurations (186 suites, 2 397 témoins), `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #22460 une fois #23428 fusionnée.
+- Audit adversarial : M1 corrigé dans le lot (la paire avait déjà un autre direct chiffré actif : pas de coupure,
+  sinon une voix scellée légitime tombait), témoins de casse et de mode inconnu ajoutés. Suivis : #23438 (levée de
+  bannissement et réadmissions ne coupent pas), #23439 (deux directs chiffrés actifs après restauration ; deux
+  définitions de « chiffré » dans la garde de retour).
+
+## 2026-12-11 — réveil de 13 h 02 UTC : le fantôme et la coupure de réception effacent les alertes de proximité (#20697)
+
+- Reprise : aucune PR de la routine ouverte ; le run du 2026-12-08 a été coupé avant d'écrire quoi que ce soit.
+  #14469 (Bring) était le prochain lot, mais une autre session venait d'en pousser le témoin rouge sur
+  `claude/cercles-bring-arret-sonne` : cédé (« celui qui n'a rien écrit cède »). #19478 constatée déjà livrée par
+  #19454 puis remplacée par #20361 (à fermer). Lot pris : #20697, libre.
+- Lot (passerelle seule, aucun client à changer : le retrait voyage par `notification:deleted` et la révocation push
+  existants) : nouvelle portée `named` (toute alerte qui NOMME X, sa propre cloche gardée) ; le fantôme global la
+  joue dans `writeLocationGhost`, AVANT l'écriture (une panne lève, le rejeu solde) ; le fantôme ciblé et la coupure
+  de réception par le lecteur (`bloodLocationMuted`) jouent `at` ; la fin d'un accord d'équipe hors rituel
+  (`withdrawSharesTheLinkDoesNotOpen`) aussi, avant d'éteindre la colonne.
+- Audit adversarial : aucun bloquant ; majeur corrigé (une alerte jugée juste avant le geste et insérée pendant
+  l'écriture survivait) par un second retrait APRÈS l'écriture, témoin de course ajouté.
+- Témoins : `bloodProximityRetraction.paths-20697.test.ts` (8), deux dans `relation-team-consent-revocation-16814`,
+  deux dans `relation-person-settings`. 6 rouges avant, verts après.
+- Gates : 281 suites, 3 378 témoins (position Sang, position partagée, relations, Bring, admin, `me`) et `tsc`
+  passerelle : verts ; dette `any` inchangée.
+- Suite ouverte : #23353 (re-confirmation de rituel, échéance de la bannière, helper unique, témoin du vrai
+  producteur, décision écrite).
+- Prochain lot : #14469 si l'autre session l'a lâchée, sinon #22460 ; le jalon 2 dès que #19682 / #18351 sont
+  tranchées.
+
+## 2026-12-11 — réveil de 21 h 13 UTC : un blocage arrête toujours un Bring qui sonne, même si sa marque a disparu (#23346)
+
+- Reprise : les trois PR ouvertes de la routine (#23354, #23360, #23375) étaient menées en direct par d'autres
+  réveils (fusions de `dev` à 20 h 56, CI lancée à 20 h 17) : cédées. Lot pris : #23346, LIBRE par `lot-libre.mjs`.
+- Constat : la marque `bring:rang` portait un TTL ; sous `volatile-lru`, une marque évincée taisait l'arrêt d'une
+  sonnerie partie. Et la paire se réclamait (`setnx`) et se relisait (`get`) avec repli sur la mémoire du processus.
+- Lot (passerelle seule) : la PHASE d'un Bring sur une seule clé `bring:phase:<id>` — `attente` avant la
+  réclamation, `sonne` par un passage conditionnel (`advanceStrict`, script Lua), `stoppe` posé par l'arrêt qui lit
+  l'ancienne valeur d'un seul geste (`swapStrict`, `SET … GET`). Seule `attente` lue autorise le silence. Paire
+  réclamée par `setnxStrict` (porté de #23348), relue par `getStrict` ; les arrêts de blocage et de coupure lisent la
+  paire par `getStrict` et lèvent plutôt que de conclure « aucun Bring ». `bring:rang` reste écrite pour les
+  passerelles d'avant (déploiement progressif).
+- Audit adversarial (deux passes) : B1 (arrêt qui lit la paire en mémoire) et B2 (lecture en croix dépendant d'un
+  `del` non strict) corrigés ; contre-audit M1 (scellement avalé) corrigé — deux essais, puis l'arrêt notifie et
+  lève ; m2 (retrait qui efface la phase avant la paire) corrigé. Suivis : #23426 (éviction de la PAIRE), #23427
+  (réponse au blocage qui n'attend pas l'arrêt, paire fantôme).
+- Témoins : `bring-marque-perdue-23346.test.ts` (14), `CacheStore.phase-23346.test.ts` (5),
+  `CacheStore.phase-real-redis-23346.test.ts` (4, `redis-server` réel), `CacheStore.setnxStrict-14469.test.ts` (2).
+  Bring, talkie, CacheStore, relations (64 suites, 875 témoins) et `tsc` passerelle : verts.
+- PR #23428. Prochain lot : #22460, #23426 ou #23427 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 01 h 13 UTC : on règle depuis la fiche web d'une personne si l'on est prévenu de ses nouveautés (#23368)
+
+- Reprise : #23437 (#18035), #23428 (#23346) et #23375 (#18817) poussées moins d'une heure plus tôt par d'autres
+  réveils, CI en cours : cédées. #19682 / #18351 attendent toujours le porteur. Lot pris : #23368 (`lot-libre.mjs` :
+  LIBRE), scindé : le web ici, Android dans #23464 (preuve par `android.yml` seulement).
+- Lot (web seul, aucun changement serveur) : `decodeReceptionSettings` lit `newsNotify` servi, `null` s'il est absent ;
+  `setNewsNotify` écrit `{ newsNotify }` seul ; `ProfileNewsNotifyRow` suit « Son QR » dans « Sa fiche » (iso iOS
+  #19433), n'existe que servie, partage la lecture et le cache des coupures de réception, optimiste avec retour
+  arrière. Libellés (ceux d'iOS) dans le catalogue paresseux des cercles : le catalogue d'interface ne grossit pas.
+- Témoins : `user-profile-news-notify.test.tsx` (7), `person-settings.test.ts` (+4) ; rouges avant, verts après.
+- Prochain lot : #23464 (Android), sinon #23438 / #23439 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 09 h 13 UTC : lever un bannissement ou réadmettre dans un tête-à-tête chiffré coupe la voix en clair (#23438)
+
+- Reprise : #23375 (#18817) et #23428 (#23346) vertes, en attente de la fusion du porteur. Lot pris : #23438 (`lot-libre.mjs` : LIBRE).
+- Constat : trois écrivains rallumaient une participation dans un tête-à-tête que le serveur ne lit pas sans couper la
+  voix en clair de la paire : la levée de bannissement, la réadmission par ajout, la réadmission par lien (#18035
+  n'avait fait couper que `restore-for-me`).
+- Lot (passerelle seule) : la coupure sort de `restore-for-me` vers `services/conversations/endToEndReturnTalkieCut.ts`,
+  appelée par les quatre portes avec celui qui revient. Elle coupe chaque paire (revenant, autre membre actif inscrit)
+  que le retour rend chiffrée, sauf celles qui avaient déjà un autre tête-à-tête chiffré ; relit `deletedAt` quand
+  l'appelant ne l'a pas lu. Cliquet : chaque fichier du balayage des réactivations l'appelle (le rejeu de fermeture de
+  salon est exempté par écrit). Clé `DELIBERATELY_WIDE` déplacée avec la lecture.
+- Audit adversarial : non bloquant. M1 corrigé dans le lot (un direct à trois membres actifs, mode inconnu, ne coupait
+  rien : la porte ne compte pas les membres), témoin du chemin du lien ajouté (m1), motif de l'exemption du salon
+  réécrit. Suivi : #23534 (`ensureParticipantFromMember` crée sans couper ; course de deux rentrées, liée à #23439).
+- Témoins : `e2ee-direct-return-talkie-cut-23438.test.ts` (14), rouges avant (3 portes + cliquet), le témoin du lien
+  rougit sous la mutation qui retire l'appel. Gates : 1 036 suites, 13 682 témoins (conversations, socketio, talkie,
+  bannissement, liens, admission, participants, sécurité, Bring, relations) et `tsc` passerelle : verts.
+- Prochain lot : #23439 (un seul fil chiffré par paire, une seule définition de « chiffré » dans la garde de retour),
+  puis #23534, #23464 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 11 h 13 UTC : sur Android, on règle depuis la fiche d'une personne si l'on est prévenu de ses nouveautés (#23464)
+
+- Reprise : #23538 (#23438) poussée à 10 h 53 par un autre réveil, CI en cours : cédée. #23375 (#18817) verte, attend
+  la fusion du porteur (refusée au mode automatique le matin). Lot pris : #23464 (`lot-libre.mjs` : LIBRE).
+- Lot (Android seul, aucun changement serveur) : `RelationPersonSettings.newsNotify` (nul s'il est absent),
+  `RelationSubscription.NEWS` et l'interrupteur `RelationPersonSwitch.Subscription`, offert seulement servi
+  (`isServed`) ; `PUT { newsNotify }` seul (`NewsNotifyBody`, `BringGateway.setSubscribed`) ; le ViewModel des
+  interrupteurs par personne porte `isServed` et n'écrit rien tant qu'il est faux ; `ProfileNewsNotifyRow` se pose
+  dans « Sa fiche » entre « Partager » et « Notre cercle » (ordre iOS). Libellé adopté d'iOS
+  (`profile.actions.newsNotify`) par le manifeste.
+- Témoins : `RelationPersonSwitchTest` (+3, vert en `jvm-check` : 11/11), `BringRepositoryTest` (+1),
+  `CircleReceptionBlockViewModelTest` (+5) ; ces deux derniers ne se prouvent que par `android.yml`.
+- Prochain lot : #23439 une fois #23538 fusionnée ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 13 h 13 UTC : revenir dans un ancien tête-à-tête chiffré ne rend pas deux fils chiffrés à la paire (#23439)
+
+- Reprise : toutes les PR de la routine étaient fusionnées (#23375, #23428, #23437, #23538, #23553). Lot pris : #23439
+  (`lot-libre.mjs` : LIBRE).
+- Décision : REFUSER le retour plutôt que rendre l'ancien fil obsolète (rien ne s'efface, le refus est réversible) :
+  « restaurer pour moi » rend `409 E2EE_DIRECT_ALREADY_END_TO_END` (code déjà connu des anciens clients) avec un message
+  neuf (`E2EE_DIRECT_RETURN_SUPERSEDED_MESSAGE`) et `existingConversationId` ; la levée de bannissement lève le ban sans
+  rendre l'appartenance.
+- La garde de retour juge « chiffré » par `serverReadsMode`, comme la porte du talkie et sa coupure : un mode inconnu y
+  est chiffré. `newMemberRefusal` (ajouts, invitations d'appel) n'est pas élargie dans ce lot : #23563.
+- Audit adversarial : non bloquant. m1 (témoin qui ne regardait pas le `where`) corrigé dans le lot. Course entre
+  vérification et écriture : #23534. Suivis ouverts : #23562 (schéma d'erreur + clients qui ouvrent la conversation
+  nommée), #23563 (autres portes de retour, fil lisible, fil obsolète).
+- Témoins : `restore-for-me-e2ee-pair` (+2), `participant-ban-core` (+1), `newMemberAdmission` (+5) ; rouges avant.
+  729 suites, 9 985 témoins (conversations, participants, restauration, ban, talkie, admission, liens, communautés,
+  e2ee) et `tsc` passerelle : verts.
+- Prochain lot : #23534, puis #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 15 h 13 UTC : le pont des anciennes adhésions coupe la voix en clair quand il fait entrer dans un tête-à-tête aveugle (#23534)
+
+- Reprise : toutes les PR de la routine fusionnées (#23564 la dernière). Lot pris : #23534 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : `ensureParticipantFromMember` appelle `cutClearTalkieOnEndToEndReturn` après
+  `confirmSalonEntry` — un direct au mode inconnu, que `newMemberRefusal` laisse passer, rendait la paire chiffrée pour
+  la porte du talkie sans couper la voix en clair. Une coupure qui échoue ne défait ni l'entrée ni le message.
+- Audit adversarial : non bloquant. M1 (course de deux rentrées, cas 2 de l'issue) → #23572 ; m1 (la porte d'entrée
+  elle-même, `newMemberRefusal` trop étroite) relève de #23563 ; aucun autre chemin de création non couvert trouvé.
+- Témoins : `MessagingService.legacyMemberCommunityLaw.test.ts` (+4 ; 2 rouges avant, rougissent sans l'appel).
+  154 suites, 1 983 témoins (MessagingService, messaging, conversations, routes conversations, talkie) et `tsc`
+  passerelle : verts.
+- Prochain lot : #23572 ou #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 17 h 13 UTC : deux rentrées simultanées d'une paire dans deux tête-à-tête aveugles coupent sa voix en clair (#23572)
+
+- Reprise : toutes les PR de la routine fusionnées (#23573 la dernière). Lot pris : #23572 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : `pairsSealedBeforeReturn` capture, AVANT l'écriture, les paires déjà chiffrées ; les cinq
+  portes de rentrée la passent à `cutClearTalkieOnEndToEndReturn`. On ne s'abstient que si la paire était chiffrée
+  avant ET l'est encore après ; la capture juge tous les membres du fil (actifs ou non) ; une capture qui échoue vaut
+  « rien n'était chiffré » (la coupure part).
+- Audit adversarial : bloquant au premier jet (B1 : un départ concurrent de l'autre fil faisait taire la coupure, le
+  verdict d'avant faisant foi seul ; M1 : quatre rentrées croisées laissaient chaque paire sans verdict ; M2 : deux
+  portes gardées par le seul cliquet de texte). Tout corrigé dans le lot, chaque correction avec un témoin rouge sous
+  sa mutation.
+- Témoins : `e2ee-direct-return-race-23572.test.ts` (14), `MessagingService.legacyMemberCommunityLaw` (+1).
+  402 suites, 6 363 témoins (conversations, messaging, talkie, participants, restauration, ban, liens, admission,
+  e2ee) et `tsc` passerelle : verts.
+- Prochain lot : #23563 ; le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-12 — réveil de 21 h 13 UTC : revenir dans un tête-à-tête garde les deux moitiés de la règle de la paire (#23563)
+
+- Reprise : toutes les PR de la routine fusionnées (#23580 la dernière). Lot pris : #23563 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : `returningMemberRefusalFor` garde aussi « une paire, un fil LISIBLE » : revenir dans un
+  ancien lisible quand la paire en a ouvert un autre rend `409 DIRECT_READABLE_RETURN_SUPERSEDED` +
+  `existingConversationId` (code neuf, message lisible pour les anciens clients) ; un fil OBSOLÈTE n'est plus refusé
+  « remplacé » (un chiffré obsolète garde sa paire). `otherReadableDirectOf`, jumelle de `otherEndToEndDirectOf` sur
+  un helper commun borné (`take 1`, le plus récent) ; `ReturningConversation.deletedAt` requis.
+- Hors lot : élargir `newMemberRefusal` (portes d'ENTRÉE) à `serverReadsMode` exige une mesure en staging → #23620.
+- Audit adversarial : non bloquant. M1 (témoins sur le texte du `where`) corrigé : monde évalué par
+  `matchesMongoWhere`, rouge sous l'inversion de `NOT_OBSOLETE` et sous un `some` sans `isActive`. Suivis : #23621
+  (levée de ban refusée muette, appartenance rendue dans un fil clos), #23622 (décision porteur : l'historique d'un
+  fil remplacé), commentaire sur #23562 (clients qui ouvrent la conversation nommée).
+- Témoins : `direct-return-readable-pair-23563.test.ts` (20 ; 5 rouges avant). 2 072/2 073 suites passerelle (seul
+  rouge : HEIC, binaire absent du conteneur), `tsc` passerelle, shared 540/540 : verts.
+- Prochain lot : #23620 si la mesure de staging est faisable, sinon #23621 ; le jalon 2 dès que #19682 / #18351
+  sont tranchées.
+
+## 2026-12-12 — réveil de 23 h 13 UTC : une levée de bannissement dit pourquoi l'appartenance n'est pas rendue (#23621)
+
+- Reprise : toutes les PR de la routine fusionnées (#23623 la dernière). #23620 exige une mesure de staging des
+  `encryptionMode` des directs, hors de portée du conteneur : non pris. Lot pris : #23621 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle seule) : la levée sert `membershipRestored` et, quand une règle retient l'appartenance,
+  `membershipWithheld { code, message, existingConversationId? }`, déclarés dans les DEUX schémas (alias `…/unban`
+  et route fusionnée, `leveeServieResponseProperties`). Une conversation close ou obsolète ne rend d'appartenance à
+  personne (`CONVERSATION_CLOSED`, fail-closed comme `restore-for-me` : seule une conversation qui se dit active est
+  ouverte). Champs ajoutés seulement : un ancien client ne voit rien changer.
+- Audit adversarial : non bloquant. `existingConversationId` ne fuit pas (la paire est toujours {acteur, cible}, et
+  le fil nommé est un direct où l'acteur est actif). Mineurs appliqués : clôture fail-closed, code typé en union,
+  commentaire déplacé. Suivi #23654 : causes des autres refus (communauté, budget, adhésion), clôture concurrente,
+  constante partagée, affichage sur les trois clients.
+- Témoins : `participant-ban-core` (+8), `ban.test` (+2), `participant-patch` (+1, parité fusion = alias sur la
+  cause) ; rouges avant. Doubles de test recalés (`isActive: true` sur la conversation).
+- Prochain lot : #23654 (passerelle d'abord), #23620 si une mesure de staging devient possible ; le jalon 2 dès que
+  #19682 / #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 01 h 13 UTC : la levée de bannissement refusée parle, menée jusqu'à la fusion (#23621)
+
+- Reprise : PR #23659 (#23621) ouverte, CI 49044749214 rouge sur le seul « Tests · shared », hérité de `dev`
+  (filtre de `sdk-tests.yml` qui ne couvrait pas les vecteurs de révision de sticker). `dev` l'a corrigé
+  (095682d01, puis 7cbecd2cc) : `dev` f43cf9d74 fusionnée dans la branche (b12f6996d), aucun fichier passerelle ni
+  shared apporté par la fusion.
+- CI 49050053082 sur b12f6996d : VERTE, verdict compris (gateway 3 tranches, shared, web, gardes navigateur,
+  cadres de gloire). `dev` fe8f56b1c fusionnée de nouveau avant la fusion (appels Android, notes iOS, sdk-tests :
+  chemins disjoints du lot).
+- Prochain lot : #23654 (moitié passerelle) ; #23620 exige une mesure en staging ; le jalon 2 dès que #19682 /
+  #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 03 h 13 UTC : chaque cause d'appartenance retenue à la levée de bannissement se dit (#23654, moitié passerelle)
+
+- Reprise : toutes les PR de la routine fusionnées (#23659 la dernière). Lot pris : #23654 (`lot-libre.mjs` : LIBRE).
+- Lot (passerelle + shared) : chaque refus qui retient l'appartenance a son code servi dans `membershipWithheld` —
+  communauté (`COMMUNITY_INVITE_FORBIDDEN`, `COMMUNITY_PARTICIPANT_NOT_ADDABLE`), budget
+  (`COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `retryAfter`), adhésion en panne, retrait concurrent, relecture illisible.
+  Codes et phrases dans `@meeshy/shared/types/membership-withheld` ; fabrique `unbanMembershipWithheld.ts`
+  (passerelle). La conversation se relit juste après l'écriture de la ligne : close, introuvable ou illisible ⇒
+  ligne rendue à son `leftAt` d'avant, aucune annonce, et l'adhésion à la communauté n'est pas écrite (débit rendu).
+- Audit adversarial : non bloquant. M1 (la relecture passait APRÈS l'adhésion : entrée dans la communauté et débit
+  acquis pour un salon non rendu) corrigé avec témoin rouge avant ; m2 (phrase du budget) corrigé ; m3 (introuvable
+  = close) témoin ajouté ; m1 (rattrapage d'une fermeture qui lève) → #23697 avec l'affichage sur les trois clients.
+- Témoins : `community-salon-return-doors` (+10, 9 rouges avant), shared `membership-withheld` (9). Doubles de
+  test recalés (`conversation.findUnique` ouvert) dans 9 suites. 1 399 suites / 20 044 témoins (routes, sécurité,
+  socket) et `tsc` passerelle : verts.
+- Prochain lot : #23697 (clients), #23620 si une mesure de staging devient possible ; le jalon 2 dès que #19682 /
+  #18351 sont tranchées.
+
+## 2026-12-13 — réveil de 05 h 13 UTC : le modérateur iOS lit pourquoi une levée n'a pas rendu l'appartenance (#23697, moitié iOS)
+
+- Reprise : toutes les PR de la routine fusionnées (#23698 la dernière). Lot pris : #23697 (`lot-libre.mjs` : LIBRE).
+- Constat : seul iOS porte le geste « lever le bannissement » (`ConversationSettingsViewModel.unbanParticipant`) ;
+  le web n'a aucun geste de levée, et Android déclare `ConversationChatRestApi.unban` sans écran qui l'appelle.
+- Lot (SDK + MeeshyUI + app) : `ParticipantUnbanOutcome` / `MembershipWithheld` décodés (cause illisible ou
+  passerelle antérieure = rien de dit) ; `UnbanWithheldNotice` traduit les douze codes en 7 langues, repli sur la
+  phrase servie ; `UnbanWithheldAlert` remplace le toast et propose « Ouvrir la conversation » sur
+  `existingConversationId` (les deux hôtes postent `.meeshyNavigateToConversation`).
+- Témoins : `ParticipantUnbanOutcomeDecodingTests` (5), `UnbanWithheldNoticeTests` (8). Gardes locales :
+  cohésion (body extrait en `ViewModifier`), house rules 42/42, localisation, accent : vertes. PR #23706.
+- Reste sur #23697 : web et Android (geste de levée + cause), rattrapage passerelle d'une fermeture qui lève.
+
+## 2026-12-13 — réveil de 09 h 13 UTC : le web lève un bannissement et lit pourquoi l'appartenance n'est pas rendue (#23697, moitié web)
+
+- Reprise : toutes les PR de la routine fusionnées (#23706 la dernière). Lot pris : #23697 moitié web (`lot-libre.mjs` : LIBRE).
+- Constat : aucun client ne pouvait LISTER les bannis (`GET …/participants` ne sert que les lignes vivantes, un bannissement ferme la ligne). Prérequis posé pour les trois clients : `GET /conversations/:id/participants/banned` (modérateur et plus, `canLift` par ligne selon le rang, 100 plus récents, filtre `bannedAt { isSet, not: null }`).
+- Web : section « Bannis » des réglages de conversation (`liftBans` = modérateur), levée optimiste avec `cancelQueries` et relecture, cause de l'appartenance retenue traduite (12 codes, 7 langues, délai `Intl`), lien vers la conversation existante.
+- Audit adversarial : non bloquant ; m1 (`isSet`), m2 (témoins sur monde évalué), m6 (levée web sans écraser une lecture fraîche) corrigés. Restent : m3 (id mal formé ⇒ 500, comme la levée), m4 (index `(conversationId, bannedAt)`), m5 (la levée lit `isActive` nu), m7 (admin plateforme simple membre, conversations directes).
+- Reste de #23697 : Android (geste de levée + liste), iOS (lire la liste servie au lieu de la sienne), rattrapage passerelle m1 de #23654.
+
+## 2026-12-13 — réveil de 11 h 13 UTC : la levée web (#23697) menée vers la fusion
+
+- Reprise : PR #23726 ouverte (moitié web + route `GET …/participants/banned`). CI 49095854038 VERTE sur 5b4b79a1d
+  (26 tâches), Android natif 49094965058 VERT ; iOS et SDK en file depuis 09 h 51 (macOS affamés).
+- `dev` c500e8479 fusionnée dans la branche (deux commits iOS de remise au vert des témoins de l'app, chemins
+  disjoints du lot), puis iOS, SDK et CI relancés sur la tête fusionnée.
+- Reste sur #23697 : geste de levée et liste des bannis sur Android, lecture de la liste servie sur iOS,
+  rattrapage passerelle d'une fermeture qui lève.
+
+## 2026-12-13 — réveil de 13 h 13 UTC : une levée dont la fermeture lève dans un fil clos se rattrape (#23697, passerelle)
+
+- Reprise : toutes les PR de la routine fusionnées (#23726 la dernière). Lot pris : #23697, rattrapage passerelle
+  (m1 de l'audit de #23654) — `lot-libre.mjs` : LIBRE.
+- Lot (passerelle seule) : quand la fermeture d'après relecture lève, la ligne s'inscrit au registre existant des
+  fermetures manquées (`salonWithdrawalBacklog`, #20950) sous une seconde garde, `conversation-closed`, rejouée par le
+  balayage horaire. Pas de registre jumeau. Entrées d'avant (sans garde) relues comme des entrées de salon ; garde
+  inconnue illisible et journalisée ; invité de lien désigné par sa ligne (`userId ?? participantId`).
+- Audit adversarial : rien de bloquant. M1 corrigé avec témoin rouge avant : le rejeu exige la MÊME clôture
+  (`closedAt` vu par la levée), sans quoi une réouverture puis une refermeture fermait une ligne revenue
+  légitimement, antidatée. m2 (entrées illisibles muettes) corrigé par un journal. m3 (deux gardes sur une même
+  ligne s'écrasent) → #23755.
+- Témoins : `unban-closed-conversation-catch-up` (11, 7 rouges avant le lot, 1 rouge avant le correctif d'audit).
+  175 suites / 1 763 témoins ciblés et `tsc` passerelle : verts.
+- Reste sur #23697 : Android (geste de levée + liste des bannis), iOS (lire `GET …/participants/banned`).
+
+## 2026-12-13 — réveil de 17 h 13 UTC : le modérateur iOS lit la liste des bannis servie (#23697, moitié iOS)
+
+- Reprise : toutes les PR de la routine fusionnées (#23756 la dernière). Lot pris : #23697, iOS
+  (`lot-libre.mjs` : LIBRE).
+- Lot (SDK + MeeshyUI) : `BannedParticipant` décode `GET …/participants/banned` ligne par ligne ;
+  `listBannedParticipants` au service ; le ViewModel des réglages charge les bannis (modérateur et plus) et lève
+  depuis eux (optimiste, clé = ligne de participant, remise en place sur refus) ; section « Bannis (n) » sous les
+  membres. L'entrée en attente `byIdParticipantsBanned` du catalogue Swift est retirée (elle a son appelant).
+- Témoins : `BannedParticipantDecodingTests` (5), `ConversationServiceTests` (+2), `ConversationBannedMembersTests` (8).
+  Gardes locales : house rules 42/42, cohésion, localisation, inscription des tests, accent, catalogue Swift : vertes.
+  Le compilateur Swift n'est que dans la CI.
+- Reste sur #23697 : Android (geste de levée + liste des bannis).
+- Suite : #23777 a été fusionnée par jcnm à 17 h 25 sur sa première tête, avant le correctif des deux gardes
+  d'avatar (présence, contour) que la tranche 1 iOS a fait rougir ; ce correctif part dans #23828.
+
+## 2026-12-13 — réveil de 19 h 13 UTC : le modérateur Android lit les bannis et lève depuis eux (#23697, moitié Android)
+
+- Reprise : toutes les PR de la routine fusionnées (#23777 la dernière, à 17 h 25 ; son `iOS SDK` 49140238422 a rendu
+  « failure » parce que sa construction a été ANNULÉE, pas sur un témoin). Lot pris : #23697 Android (`lot-libre.mjs` : LIBRE).
+- Lot (modèle + réseau + sdk-core + feature/chat) : `BannedParticipants.decode` (ligne illisible tombée seule, `canLift`
+  absent ⇒ non, nom vide ⇒ pseudo), `ParticipantUnbanOutcome` / `MembershipWithheld` / `UnbanWithheldNotice` (passerelle
+  antérieure ou cause illisible ⇒ rien de dit), `ConversationChatRestApi.bannedParticipants`, `BannedParticipantsRepository`
+  (lit la liste et lève par la ligne de participant — `ConversationChatRestApi.unban` a enfin un appelant).
+  `ConversationBannedMembersViewModel` : modérateur et plus seulement, lecture en panne gardée, levée optimiste remise à
+  sa place sur refus, relecture sur `participant-banned` / `-unbanned` de la conversation. Section « Bannis (n) » sous
+  les membres, dialogue de cause (douze codes adoptés du catalogue MeeshyUI, 7 langues, délai `MeasureFormat`),
+  « Ouvrir la conversation » câblé depuis le fil (`host.navigation.onOpenConversation`).
+- Cliquet des routes Android : 191 → 190 (`GET …/participants/banned` portée).
+- Témoins : `BannedParticipantsTest` (12, jvm-check vert, rouges avant le modèle), `BannedParticipantsRepositoryTest` (3),
+  `ConversationBannedMembersViewModelTest` (10), contrat de surface REST (+1). Ces trois derniers ne tournent qu'en CI.
+
+## 2026-12-13 — réveil de 23 h 13 UTC : `dev` repasse sous le budget de taille des tests passerelle (#23851)
+
+- Reprise : #23806 (Android, bannis) et #23828 (iOS, gardes d'avatar) ouvertes, CI en file. `Tests · gateway ·
+  tranche 2/3` rouge sur #23806 sans aucun fichier passerelle : `dev` (fd3fbf7fe, #23833) avait porté
+  `CommentReactionHandler.test.ts` à 1 103 lignes, au-delà des 1 000 du cliquet #4531. Personne ne le tenait.
+- Lot #23851 (tests seuls) : les témoins d'AUDIENCE (post restreint, `postId` non cru, salon de fil de l'auteur)
+  passent dans `CommentReactionHandler.audience.test.ts`, les doubles dans `helpers/comment-reaction-handler-harness.ts`.
+  798 + 329 lignes, 38 témoins avant comme après, aucun seuil touché.
+- Gates : les deux suites (38/38) ; `gates-transverses.mjs gateway` → 223/226 suites, les 3 rouges sont la famille
+  des binaires absents (`ExifStrip` ×2, `avif-variants`), verdict PARTIEL attendu.
+- Prochain : fusionner #23828 puis #23806 quand leur CI est verte, fermer #23697 à la main.
+
+## 2026-12-14 — réveil de 03 h 13 UTC : deux gardes d'une même ligne coexistent au registre de rattrapage (#23755)
+
+- Reprise : #23828 (iOS, gardes d'avatar) et #23806 (Android, bannis) fusionnées dans la nuit, #23697 fermée.
+  Lot pris : #23755 (`lot-libre.mjs` : LIBRE), passerelle seule.
+- Lot : le registre des fermetures manquées est clé par `backlogFieldOf` — la ligne nue pour la garde de salon (le
+  champ d'avant, que lit une passerelle antérieure), `participantId:conversation-closed` pour la garde close.
+  `pending` rend le champ lu, `settle` et `noteKept` s'en servent ; une entrée close d'avant ce lot, écrite sous la
+  ligne nue, se relit et se solde là où elle est. Tentatives comptées par garde.
+- Audit adversarial : aucun bloquant. Majeur : une passerelle #23697 sans #23755 (déploiement mixte, même Redis) ne
+  solde pas une entrée suffixée et la rejoue à chaque passe qu'elle gagne, sans dommage sauf ligne rallumée sous la
+  même clôture ⇒ #23697 et #23755 se promeuvent ensemble. Mineur 1 (une réouverture par une garde ignore l'autre)
+  → #23902.
+- Témoins : `salon-withdrawal-backlog-two-guards` (8, 6 rouges avant). 127 témoins ciblés, `tsc` passerelle verts ;
+  `gates-transverses.mjs gateway` → 223/226, les 3 rouges sont la famille des binaires absents (verdict PARTIEL).
+- Prochain : #23902, puis le jalon 2 (Bring : #23351/#23343/#23366).
+
+## 2026-12-14 — réveil de 13 h 13 UTC : un Bring annulé avant sa sonnerie ne s'annonce pas (#23351)
+
+- Reprise : #23904 (#23755) fusionnée à 11 h 57, #23755 fermée. Lot pris : #23351 (`lot-libre.mjs` : LIBRE),
+  passerelle seule.
+- Constat : depuis #23346, la phase « en attente » empêchait déjà la sonnerie (l'arrêt y pose « arrêté », l'avance
+  échoue) ; mais un arrêt ORDINAIRE (expéditeur ou destinataire) annonçait toujours `bring:stopped` et un push d'arrêt
+  aux deux, pour un Bring qui n'avait jamais sonné. Désormais, pour un Bring à phase, seule l'ancienne valeur décide,
+  quel que soit l'arrêt : « en attente » ⇒ muet ; phase évincée ou illisible ⇒ annoncé. Les états d'avant #23346
+  gardent leur lecture. La « destinée » nommée par l'issue est la phase de #23346 : pas de clé jumelle.
+- Audit adversarial : aucun bloquant. Mineurs : bascule Redis asynchrone (une phase « arrêté » perdue sonnerait sans
+  arrêt — n'existe qu'avec réplica/Sentinel, exposition déjà vraie du blocage) ; témoin resserré (404 exigé, arrêt par
+  le destinataire joué) ; suivis #23953 (le premier appui affiche « échec » après l'annulation) et #23954 (sonnerie
+  tardive après un arrêt sur iOS/Android).
+- Témoins : `bring-annulation-avant-sonnerie-23351` (7, 3 rouges sans le correctif). 50 suites / 492 témoins
+  (Bring, blocages, préférences) et `tsc` passerelle verts.
+- Prochain : #23343, #23366, puis #23953/#23954.
+
+## 2026-12-14 — réveil de 15 h 13 UTC : deux arrêts croisés d'un Bring qui a sonné ne s'annoncent qu'une fois (#23366)
+
+- Reprise : #23956 (#23351) fusionnée à 13 h 3x, #23351 fermée. Lot pris : #23366 (`lot-libre.mjs` : LIBRE).
+- Point 1 (passerelle) : deux `settle` croisés (suppression du destinataire et blocage, ou deux suppressions) lisaient
+  chacun « a sonné » et annonçaient deux fois. La phase de #23346 était déjà la prise atomique demandée par l'issue
+  (`swapStrict`, un GETSET) : l'arrêt qui y LIT « arrêté » sait qu'un autre a décidé et se tait. Pas de clé jumelle
+  `bring:stopped:<id>`. Phase évincée : toujours annoncée (doute).
+- Point 2 (sonnerie reçue après son arrêt) : le web l'ignorait déjà (`ended`, `bring-live.ts`) ; témoin d'ordre
+  inversé ajouté (arrêt reçu sans sonnerie préalable). iOS et Android : #23954.
+- Limite assumée : si le premier arrêt est un blocage ou une coupure de réception par le destinataire (expéditeur
+  non prévenu), la suppression croisée de l'expéditeur se tait aussi — ses autres appareils libèrent le bouton à
+  l'échéance. C'est ce que la loi du blocage demande déjà pour lui.
+- Témoins : `bring-double-arret-23366` (3, 2 rouges sans le correctif) ; monde de Bring partagé extrait dans
+  `__tests__/helpers/bring-world.ts`. 6 suites Bring (57 témoins), web `src/lib/bring` 28/28, `tsc` passerelle vert ;
+  `gates-transverses.mjs gateway` → 224/227, les 3 rouges sont la famille des binaires absents (PARTIEL).
+- Prochain : #23343 (alarme iOS dont l'arrêt arrive avant elle), puis #23953, #23954.

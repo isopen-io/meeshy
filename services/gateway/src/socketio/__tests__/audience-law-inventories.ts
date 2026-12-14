@@ -27,6 +27,25 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
+  'routes/conversations/participants-banned.ts#1':
+    "Les BANNIS, pas une audience à servir (#23697) : la liste que le modérateur lit pour " +
+    "lever un bannissement ne sélectionne QUE les lignes dont `bannedAt` est posé, actives ou " +
+    "non. La loi de participation vivante les exclurait toutes par construction. L'acteur, lui, " +
+    "est lu sous `PARTICIPATION_VIVANTE` (#0), avec le plancher MODÉRATEUR avant cette lecture.",
+  'services/conversations/endToEndReturnTalkieCut.ts#0':
+    "Paires JUGÉES avant un retour, pas audience à servir (#23572) : la capture d'avant " +
+    "l'écriture lit TOUS les membres du tête-à-tête, actifs ou non, pour donner un verdict " +
+    "d'avant à chaque pair possible. Restreinte aux membres actifs, quatre rentrées croisées " +
+    "(A et B, chacun dans deux fils) laissaient chaque paire sans verdict, et aucune coupure " +
+    "ne partait (audit de #23572, M1). Elle ne sert rien à personne : elle ne décide que " +
+    "de COUPER une voix en clair, et un verdict de trop coupe, il n'ouvre rien.",
+  'services/conversations/endToEndReturnTalkieCut.ts#1':
+    "Paire à COUPER, pas audience à servir (#18035, #23438) : rallumer une participation " +
+    "dans un tête-à-tête chiffré (restaurer pour soi, lever un bannissement, réadmettre par " +
+    "ajout ou par lien) arrête la voix en clair de la paire. La porte du talkie juge la paire sur " +
+    "`isActive` nu (`bothActive`, `directPair.ts`) ; la coupure doit voir la même paire " +
+    "qu'elle, sans quoi un pair actif-et-banni garderait une voix en clair que la porte " +
+    "juge chiffrée. Une liste qui fait TAIRE se construit sur le sur-ensemble.",
   'routes/conversations/polls.ts#1':
     "Liste de REFUS du sondage en tête-à-tête (#12638) : les membres dont un blocage " +
     "ferme la création, la même lecture que `messages-send.ts` pour l'envoi. Une liste " +

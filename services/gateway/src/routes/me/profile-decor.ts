@@ -21,6 +21,7 @@ import { logError, logWarn } from '../../utils/logger';
 import { sendError, sendForbidden, sendInternalError, sendNotFound, sendSuccess, sendUnauthorized } from '../../utils/response.js';
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { announceProfileChanged } from '../../services/notifications/profile-changed';
+import { announceIdentityUpdated } from '../../services/notifications/identity-updated';
 
 export const DECOR_ITEM_NOT_FOUND_CODE = 'DECOR_ITEM_NOT_FOUND';
 
@@ -79,6 +80,10 @@ export default async function profileDecorRoutes(fastify: FastifyInstance, optio
         broadcastToUser(fastify, userId, SERVER_EVENTS.PROFILE_DECOR_UPDATED, { userId, decor, at: new Date().toISOString() });
         void announceProfileChanged(fastify, { userId })
           .catch((announceError: unknown) => logWarn(fastify.log, '[me/profile-decor] profile-changed announce failed', announceError));
+        if (request.body?.avatarRing !== undefined) {
+          void announceIdentityUpdated(fastify, { userId })
+            .catch((announceError: unknown) => logWarn(fastify.log, '[me/profile-decor] identity-updated announce failed', announceError));
+        }
         return sendSuccess(reply, decor);
       } catch (error) {
         logError(fastify.log, 'Error equipping profile decor:', error);

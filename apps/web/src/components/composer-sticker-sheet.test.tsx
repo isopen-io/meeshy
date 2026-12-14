@@ -440,3 +440,35 @@ describe('ComposerStickerSheet', () => {
     expect(note?.className).not.toContain('sr-only');
   });
 });
+
+describe('la puce « GIF » de la feuille des stickers (#23058)', () => {
+  const mountWithGifs = (onPickGif?: (file: File) => void) =>
+    mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <ComposerStickerSheet onPick={() => {}} {...(onPickGif === undefined ? {} : { onPickGif })} onClose={() => {}} fileDeps={fileDeps} />
+      </QueryClientProvider>,
+    );
+
+  test('un hôte qui envoie des GIF gagne la puce, après « Personnalisés » et avant la boutique, et elle montre la recherche', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    const host = await mountWithGifs(() => {});
+    const tabs = [...host.querySelectorAll('[data-sticker-tab]')].map((tab) => tab.getAttribute('data-sticker-tab'));
+
+    expect(tabs.slice(-3)).toEqual(['mine', 'meeshy:gif', 'shop']);
+    expect(host.querySelector('[data-sticker-tab="meeshy:gif"]')?.textContent).toBe('GIF');
+
+    await mounter.click(host.querySelector('[data-sticker-tab="meeshy:gif"]'));
+    for (let i = 0; i < 50 && host.querySelector('[data-gif-unavailable]') === null; i += 1) await act(settle);
+
+    expect(host.querySelector('[data-gif-panel]')).not.toBe(null);
+    expect(host.querySelector('[data-gif-unavailable]')?.textContent).toBe('La recherche de GIF n’est pas encore disponible.');
+    expect(host.querySelector('[data-gif-attribution]')?.textContent).toContain('KLIPY');
+  });
+
+  test('un hôte qui n’envoie pas de GIF n’a pas la puce : aucune porte ne mène nulle part', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    const host = await mountWithGifs();
+
+    expect(host.querySelector('[data-sticker-tab="meeshy:gif"]')).toBe(null);
+  });
+});

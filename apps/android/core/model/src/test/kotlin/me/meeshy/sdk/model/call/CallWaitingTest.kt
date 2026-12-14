@@ -43,6 +43,46 @@ class CallWaitingTest {
         assertThat(call?.conversationId).isEqualTo("conv-42")
     }
 
+    // --- #23632 : la sonnerie dit sa conversation de groupe -----------------
+
+    @Test
+    fun `#23632 a frame rung in a group conversation is known as a group from the ring`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "group"))?.isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a one-to-one frame stays no group, even when a gateway flags it as one - its type speaks first`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "dm", isGroup = true))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload().copy(conversationType = "DM"))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct", isGroup = true))?.isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 a frame without conversation type falls back on the gateway group flag`() {
+        assertThat(WaitingCall.from(payload().copy(isGroup = true))?.isGroupConversation).isTrue()
+    }
+
+    @Test
+    fun `#23632 a direct frame, or one from an older gateway that says nothing, declares no group`() {
+        assertThat(WaitingCall.from(payload().copy(conversationType = "direct"))?.isGroupConversation).isFalse()
+        assertThat(WaitingCall.from(payload())?.isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 the socket frame carries its conversation type and group flag through the decoder`() {
+        val group = CallSignalMapper.incomingOffer(
+            """{"callId":"c-1","conversationId":"g-1","type":"audio","conversationType":"group","initiator":{"userId":"u1"}}""",
+        )
+        val legacyOneToOne = CallSignalMapper.incomingOffer(
+            """{"callId":"c-2","conversationType":"dm","isGroup":true,"initiator":{"userId":"u1"}}""",
+        )
+        val older = CallSignalMapper.incomingOffer("""{"callId":"c-3","initiator":{"userId":"u1"}}""")
+
+        assertThat(group?.isGroupConversation).isTrue()
+        assertThat(legacyOneToOne?.isGroupConversation).isFalse()
+        assertThat(older?.isGroupConversation).isFalse()
+    }
+
     @Test
     fun `from a frame without conversation keeps a blank conversation`() {
         assertThat(WaitingCall.from(payload())?.conversationId).isEmpty()

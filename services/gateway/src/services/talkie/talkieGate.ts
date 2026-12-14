@@ -50,7 +50,7 @@ import { resolveRelationAccessWithReception } from '@meeshy/shared/utils/relatio
 import { bloodBundleAcceptedOf } from '../relations/relationConsent';
 import { isBlockedBetween } from '../../utils/blocking';
 import { niveauEffectif } from '../friendship';
-import { SERVER_BLIND_REGIME_FILTER } from '../conversations/encryptionRegime';
+import { END_TO_END_DIRECT_CONVERSATION } from '../conversations/directPair';
 import { accountParticipantIds, LIVE_CALL_PARTICIPATION } from '../calls/liveCallParticipations';
 import { isUsableAccount } from '../relations/usableAccount';
 
@@ -125,13 +125,13 @@ async function notificationPrefsOf(prisma: Pick<PrismaClient, 'userPreferences'>
 }
 
 /**
- * La paire partage-t-elle une conversation DIRECTE active que le serveur ne lit pas ? Le
- * filtre canonique (`SERVER_BLIND_REGIME_FILTER`) : `e2ee` en toute casse, ou tout mode
- * inconnu — jamais une jumelle qui ouvrirait sur un mode qu'elle ne connaît pas.
+ * La paire partage-t-elle un tête-à-tête chiffré de bout en bout ? La définition est celle
+ * de la règle de la paire (`END_TO_END_DIRECT_CONVERSATION`, #18036) : non obsolète, et que
+ * le serveur ne lit pas (`e2ee` en toute casse, ou tout mode inconnu).
  */
 export async function pairHasE2eeDirectConversation(prisma: Pick<PrismaClient, 'participant'>, a: string, b: string): Promise<boolean> {
   const mine = await prisma.participant.findMany({
-    where: { userId: a, isActive: true, conversation: { is: { type: 'direct', ...SERVER_BLIND_REGIME_FILTER } } },
+    where: { userId: a, isActive: true, conversation: { is: END_TO_END_DIRECT_CONVERSATION } },
     select: { conversationId: true },
   });
   if (mine.length === 0) return false;

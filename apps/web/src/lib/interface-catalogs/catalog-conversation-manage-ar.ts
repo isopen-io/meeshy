@@ -78,6 +78,23 @@ const ar = {
   'conversationManage.header.muted': 'الإشعارات متوقفة',
   'conversationManage.pinned.title': 'الرسائل المثبّتة',
   'conversationManage.pinned.see_all': 'عرض الرسائل المثبّتة ({count})',
+  'conversationManage.banned.section': 'المحظورون',
+  'conversationManage.banned.lift': 'رفع الحظر',
+  'conversationManage.banned.lift_named': 'رفع الحظر عن {name}',
+  'conversationManage.banned.lifted': 'تم رفع الحظر',
+  'conversationManage.banned.withheld.title': 'رُفع الحظر دون العودة إلى المحادثة',
+  'conversationManage.banned.withheld.conversation_closed': 'هذه المحادثة مغلقة: لن يعود الشخص إليها.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'تعذّر التحقق من المحادثة: لن يعود الشخص. أعد المحاولة.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'وحدهم مشرفو هذا المجتمع الخاص يمكنهم إعادة أحد إليه.',
+  'conversationManage.banned.withheld.community_not_addable': 'لم يعد بإمكان هذا الشخص الانضمام إلى مجتمع هذه المحادثة.',
+  'conversationManage.banned.withheld.community_budget': 'إضافات حديثة كثيرة إلى المجتمع: لن يعود الشخص بعد.',
+  'conversationManage.banned.withheld.community_admission_failed': 'فشل الانضمام إلى المجتمع: لن يعود الشخص. أعد المحاولة.',
+  'conversationManage.banned.withheld.community_withdrawn': 'أُزيل الشخص من المجتمع في الأثناء.',
+  'conversationManage.banned.withheld.community_unverifiable': 'تعذّر التحقق من العضوية في المجتمع: لن يعود الشخص.',
+  'conversationManage.banned.withheld.pair_full': 'هذه المحادثة تبقى بين شخصين: لن يعود الشخص إليها.',
+  'conversationManage.banned.withheld.pair_superseded': 'لديك محادثة أحدث مع هذا الشخص: افتحها.',
+  'conversationManage.banned.withheld.retry_after': 'أعد المحاولة بعد {delay}.',
+  'conversationManage.banned.withheld.open_conversation': 'فتح المحادثة',
 } satisfies ConversationManageCatalog;
 
 export default ar;

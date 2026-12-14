@@ -38,6 +38,12 @@ data class CallInitiatedPayload(
     /** Media type (`"audio"`/`"video"`); absence is treated as audio. */
     val type: String? = null,
     val initiator: CallInitiatorInfo? = null,
+    /** `Conversation.type` de l'appel (`direct` / `group`) — absent d'une passerelle antérieure (#23632). */
+    val conversationType: String? = null,
+    /** La passerelle dit l'appel de groupe (#8433) — absent : lire [conversationType]. */
+    val isGroup: Boolean? = null,
+    /** Le titre du groupe — `null` pour un tête-à-tête ou un groupe sans titre, absent d'une passerelle antérieure (#23709). */
+    val conversationTitle: String? = null,
 )
 
 @Serializable

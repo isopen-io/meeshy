@@ -219,4 +219,32 @@ final class CommentThreadViewModelSendTests: XCTestCase {
         XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["n1", "r0"])
         XCTAssertEqual(sut.roots.first?.replies, 2)
     }
+
+    // MARK: - The sticker (#23513)
+
+    func test_deliver_stickerComment_servedWithoutItsSticker_keepsTheSentSticker() async {
+        let (sut, spy) = makeSUT()
+        spy.publishResult = .success(Self.served)
+        sut.insertOptimistic(FeedComment.optimistic(id: "cmid_s", by: nil, content: "", parentId: nil,
+                                                    effectFlags: nil, originalLanguage: "fr", sticker: .emoji("🔥")))
+        let payload = CreateCommentPayload(clientMutationId: "cmid_s", postId: "p1", parentCommentId: nil,
+                                           content: "", originalLanguage: "fr", authorId: "me", sticker: .emoji("🔥"))
+
+        _ = await sut.deliver(payload, media: [])
+
+        XCTAssertEqual(spy.published.first?.sticker, .emoji("🔥"))
+        XCTAssertEqual(sut.roots.first?.sticker, .emoji("🔥"))
+    }
+
+    func test_deliver_stickerCommentOffline_entrustsTheSameSticker() async {
+        let (sut, spy) = makeSUT()
+        spy.publishResult = .failure(Offline())
+        let payload = CreateCommentPayload(clientMutationId: "cmid_o", postId: "p1", parentCommentId: nil,
+                                           content: "", originalLanguage: "fr", authorId: "me", sticker: .emoji("🔥"))
+
+        let outcome = await sut.deliver(payload, media: [])
+
+        XCTAssertEqual(outcome, .entrusted)
+        XCTAssertEqual(spy.entrusted.first?.sticker, .emoji("🔥"))
+    }
 }

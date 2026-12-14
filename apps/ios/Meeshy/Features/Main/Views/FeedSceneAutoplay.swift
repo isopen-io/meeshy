@@ -458,6 +458,7 @@ struct StoryRepostSurface: View {
         surface
             .contentShape(Rectangle())
             .onTapGesture { onTap?() }
+            .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap?() }
     }
 

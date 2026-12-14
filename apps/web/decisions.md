@@ -6206,3 +6206,47 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** Le studio n'a pas encore de porte d'ajout commune avec la barre de saisie : #23033, puis l'objet sticker du studio (#9081). Le zoom à la lecture : #23000.
 
 **Preuve.** Témoins `composer-catalogue-stickers.test.tsx`, `lib/stickers/catalogue.test.ts`, les témoins du collage, de la cascade de rendu et de la pose ; `packages/shared/__tests__/scene-object-scale.test.ts` rejoue les vecteurs partagés.
+
+## D-247 — Un accusé de `call:join` perdu quitte la participation ; un accusé de `call:initiate` perdu ne nomme rien (2026-12-11, #22437 ; complète #22196 et #22438)
+
+**Le contexte.** Quand l'accusé de `call:join` ne revient pas (`NO_ACK`) et que l'utilisateur n'a pas raccroché, l'appel finit en `failed`. La passerelle a pu traiter la jointure et créer la participation, qui restait ouverte jusqu'au ramasse-miettes du battement (`CALL_HEARTBEAT_TIMEOUT_MS`).
+
+**La décision.**
+- **Une jointure courante sans accusé doit son départ** (`lib/calls/join-flights.ts`). Elle devient une dette admise et suit la règle des jointures abandonnées : un seul `call:end {callId}` par appel, envoyé après le dernier accusé de cet appel. Elle garde l'événement d'une dette existante (`call:leave` si le raccroché l'avait choisi). Aucune charge ni aucun événement ne change. Pour la passerelle, un `call:end` qui ne trouve aucune participation est sans effet : elle répond `NOT_A_PARTICIPANT` et ne termine rien. En 1:1, ce départ termine l'appel pour l'autre, comme un raccroché.
+- **Un accusé de `call:initiate` perdu n'émet aucun départ.** L'identifiant d'appel n'existe que dans l'accusé, donc le client n'a rien à nommer. Deux filets s'appliquent :
+  - Chaque nouvel appel de la même conversation est précédé de `call:force-leave {conversationId}` (`engine.ts`, `start`).
+  - La passerelle passe en `missed` une session `initiated` ou `ringing` après `CALL_RING_GC_MS` (`CallCleanupService`, tier 1).
+
+**Ce qui reste.** Une jointure oubliée par une fin servie (`finish` → `clear()`) puis admise n'est pas quittée : #23443.
+
+**Preuve.** Témoins `engine-join-no-ack.test.ts`, `engine-join-no-ack-after-rejoin.test.ts` et `join-flights.test.ts`. Sans le correctif, 6 rouges. 14 mutations, toutes tuées.
+
+## D-248 — La porte « Ajouter » du studio monte le panneau de la barre de saisie ; ce qu'on y choisit se pose, rien ne s'écrase (2026-12-13, #23033, chantier #22411 ; relit #8681)
+
+**Le contexte.** Retour du porteur du 2026-12-08 : ce qu'on ajoute dans le studio ne s'affiche pas comme dans la zone de saisie. La prospection « Ajouter sans naviguer », validée par le porteur le 2026-12-13, retire du studio web les portes qui ouvrent chacune le sélecteur du système et y monte le panneau de la barre, comme iOS (#22454). Le relevé du jour : un fond, un calque et un son, chacun derrière sa porte de fichier, et la caméra seulement à l'appui long de la porte du fond (#10306).
+
+**La décision.**
+- **Une porte « Ajouter » en tête du couloir gauche** (`StudioAddDoor`, `routes/story-compose-rail.tsx`) ouvre `ComposerAttachmentPanel` lui-même, sans copie, dans une carte de verre posée à la place de la rangée du socle (`routes/story-compose-add.tsx`). Hors retouche, elle REMPLACE les portes du fond et du calque. La retouche d'une image garde ses deux portes : elle ne travaille qu'une image.
+- **Le panneau ne sert que ce qui a un effet sur une scène** : Photos, Caméra, Fichier. Position et Emoji deviennent des rappels optionnels du panneau (absents ⇒ pas de tuile), et le studio ne les passe pas ; Contact, Sondage, Sticker et GIF restent absents (Sticker et Emoji avec l'objet sticker du studio, #9081).
+- **Ce qu'on choisit se pose, rien ne s'écrase** (`lib/stories/studio-add.ts`, `studioAddPlan`) : sur une scène vide, les médias vont à l'import (#8533) ; une scène qui a déjà un fond reçoit le premier média en calque ; une scène pleine ouvre des scènes neuves ; un son devient le son de la scène ; ce qu'aucune porte ne prend est refusé et compté. La caméra ouverte depuis « Ajouter » pose sa prise de la même façon ; « Reprendre une photo » du menu du fond, lui, remplace toujours le fond.
+- **#8681 se relit** : « le premier outil image ouvre directement la photothèque » (porteur, 2026-09-29) devient « la première porte ouvre le panneau, dont la première tuile est la photothèque ». Deux touchers au lieu d'un pour une photo, et en échange la caméra et le fichier sont visibles au lieu d'être cachés derrière un appui long et une seconde porte.
+- **L'appui long garde la caméra** (#10306) : il est porté par la porte « Ajouter », qui tient désormais la photothèque, avec Maj+Entrée et son annonce au lecteur d'écran.
+- **La porte du son reste** jusqu'à l'onglet Audio du panneau à neuf onglets (#22697), dont le studio héritera sans travail de plus.
+
+**Preuve.** Témoins `lib/stories/studio-add.test.ts`, `routes/story-compose-import.test.tsx`, `routes/story-compose-library-camera.test.tsx`, `routes/story-compose-plein-ecran.test.tsx` ; `scripts/check-story-plateau.mjs` § 1 bis et `scripts/check-story-studio.mjs` dans Chromium.
+
+## D-249 — Un appui long ou un pincement sur un objet posé l'ouvre en grand, la story en pause ; fermer rend la lecture dans l'état où on l'a trouvée (2026-12-13, #23000 ; complète D-245 et D-246)
+
+**Le contexte.** Demande du porteur du 2026-12-08 : tout objet posé sur une scène doit pouvoir se zoomer, à la lecture aussi. Aucun lecteur ne le permettait. D-245 donnait déjà deux gestes au lecteur de stories : tenir fige, glisser vers le haut passe en plein écran.
+
+**La décision.**
+- **Un appui long ou un second doigt posé SUR un objet zoomable ouvre la loupe** (`components/reader-loupe.tsx`), un `<dialog>` modal nommé « Vue agrandie » : piège de focus, Échap, voile et retour matériel passent par le même `onClose`. Le pincement n'attend pas les 0,45 s de l'appui long.
+- **Se zoome ce qui a un détail à voir : le sticker et le média posé** (`lib/stories/object-zoom.ts`). Le texte se lit déjà à sa taille, le lieu et le son sont des puces, le dessin couvre la scène : le doigt les traverse vers un objet zoomable dessous. Hors d'un objet zoomable, l'appui long reste la pause de D-245, chrome masqué.
+- **L'objet se désigne par sa place PEINTE** (`[data-scene-object]` de `SceneObjectFrame`, dans l'ordre de peinture, le plus haut gagne), jamais par un calcul parallèle de la pose : ce qu'on touche est ce qu'on voit, animation comprise.
+- **La story se fige sans masquer le chrome, et la fermeture la rend dans l'état trouvé** (`lib/view/use-story-object-zoom.ts`) : elle jouait, elle repart ; elle était en pause, elle y reste. La loupe appartient à une story et cesse de valoir quand la story change.
+- **Le sticker s'anime à la taille de l'écran** (`SceneStickerArt`, réduction des animations respectée) ; **l'image se zoome** au pincement, à la molette et au double toucher (1 à 5, déplacement borné au cadre) ; **la vidéo joue**, au muet du lecteur, avec ses commandes. Le média garde son recadrage et son filtre nommé : la loupe montre ce que l'auteur a posé, jamais ce qu'il a coupé. Les réglages fins (teinte, vignette, éclat) ne s'y rejouent pas.
+- **Le chunk de la loupe est nommé hors du préfixe `story-`** (`reader_loupe` dans `budgets.json`, 1,92 Ko) : le lecteur qui ne zoome rien ne le télécharge pas, et `story_reader` reste à 18,75 Ko.
+
+**Ce qui reste.** iOS (#23844) et Android (#23845).
+
+**Preuve.** `src/routes/story-object-zoom.test.tsx` (6 témoins sur la route entière, dont 4 rouges sans la loupe), `src/lib/stories/object-zoom.test.ts` (12), et le gate navigateur `scripts/check-story-loupe.mjs` (18 invariants : dialogue modal, objet plus grand que posé, molette, Échap, pincement par événements tactiles réels, texte et toucher de bord inchangés).

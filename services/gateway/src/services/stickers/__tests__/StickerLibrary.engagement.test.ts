@@ -7,38 +7,15 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import sharp from 'sharp';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { StickerOrigin } from '@meeshy/shared/types/sticker-definition';
 import { StickerLibrary } from '../StickerLibrary';
+import { memoryStickerDb, memoryStickerFiles } from './stickerLibraryMemoryDb';
 
 const ALICE = '65f0c0ffee0000000000a11c';
 
-type Row = Record<string, unknown> & { id: string; userId: string; contentHash: string };
-
 function library() {
-  const rows: Row[] = [];
-  const matches = (row: Row, where: Record<string, unknown>) =>
-    Object.entries(where).every(([key, value]) => row[key] === value);
-  const userSticker = {
-    count: async ({ where }: { where: Record<string, unknown> }) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where }: { where: Record<string, unknown> }) => rows.find((row) => matches(row, where)) ?? null,
-    create: async ({ data }: { data: Omit<Row, 'id'> }) => {
-      const row = { ...data, id: `65f0c0ffee00000000${String(rows.length + 1).padStart(6, '0')}` } as Row;
-      rows.push(row);
-      return row;
-    },
-    update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
-      const index = rows.findIndex((row) => row.id === where.id);
-      rows[index] = { ...rows[index], ...data } as Row;
-      return rows[index];
-    },
-  };
   const engagement = { recordActivity: jest.fn<any>(async () => undefined) };
-  const lib = new StickerLibrary({
-    prisma: { userSticker } as unknown as PrismaClient,
-    files: { write: async () => undefined, remove: async () => undefined },
-    engagement,
-  });
+  const lib = new StickerLibrary({ prisma: memoryStickerDb().prisma, files: memoryStickerFiles().files, engagement });
   return { lib, engagement };
 }
 

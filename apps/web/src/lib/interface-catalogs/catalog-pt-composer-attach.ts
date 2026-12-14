@@ -51,8 +51,6 @@ const ptComposerAttach = {
   'sticker.window.range': 'De {start} a {end} s',
   'sticker.window.seconds': '{value} s',
   'sticker.window.preview': 'Pré-visualização da parte escolhida',
-  'composer.attach.gif': 'GIF',
-  'composer.attach.gif.action': 'Enviar um GIF',
   'composer.gif.title': 'GIF',
   'composer.gif.search': 'Pesquisar um GIF',
   'composer.gif.loading': 'A carregar GIF',

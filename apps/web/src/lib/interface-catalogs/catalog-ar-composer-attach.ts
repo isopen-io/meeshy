@@ -51,8 +51,6 @@ const arComposerAttach = {
   'sticker.window.range': 'من {start} إلى {end} ث',
   'sticker.window.seconds': '{value} ث',
   'sticker.window.preview': 'معاينة الجزء المختار',
-  'composer.attach.gif': 'GIF',
-  'composer.attach.gif.action': 'إرسال صورة GIF',
   'composer.gif.title': 'GIF',
   'composer.gif.search': 'ابحث عن صورة GIF',
   'composer.gif.loading': 'جارٍ تحميل صور GIF',

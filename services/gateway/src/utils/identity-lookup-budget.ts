@@ -54,7 +54,9 @@
  * identifiant puis par son pseudo ne coûte qu'une fois), ou le pseudo inconnu
  * tel quel (le 404 n'est pas un oracle gratuit). Sa propre fiche ne coûte
  * rien ; celle d'un ami reste servie quand le budget refuse
- * (`routes/users/profile-identity-budget.ts`).
+ * (`routes/users/profile-identity-budget.ts`). Depuis #23298, les chiffres d'un
+ * compte, ses stories à la une, le fil d'un auteur et la carte `og` d'une fiche
+ * puisent par le même site ; la carte `og` sert le générique au refus.
  *
  * ## Un ensemble effacé avant sa fenêtre REFUSE (#23292)
  *

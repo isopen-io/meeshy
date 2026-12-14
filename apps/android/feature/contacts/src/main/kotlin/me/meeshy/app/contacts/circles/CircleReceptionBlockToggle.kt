@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.relation.RelationPersonSwitch
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationShareGrant
+import me.meeshy.sdk.model.relation.RelationSubscription
+import me.meeshy.feature.contacts.R
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
@@ -34,6 +36,7 @@ internal const val CIRCLE_BLOCK_BRING_TAG = "circles.settings.blockBring"
 internal const val CIRCLE_BLOCK_TALKIE_TAG = "circles.settings.blockTalkie"
 internal const val CIRCLE_BLOCK_TOGETHER_TAG = "circles.settings.blockTogether"
 internal const val CIRCLE_SHARE_LISTENING_TAG = "circles.settings.listening"
+internal const val PROFILE_NEWS_NOTIFY_TAG = "profile.actions.newsNotify"
 
 private const val FAILURE_VISIBLE_MS = 4_000L
 
@@ -52,6 +55,7 @@ internal fun CircleReceptionBlockToggle(
 ) {
     LaunchedEffect(userId, personSwitch) { viewModel.load(userId, personSwitch) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    if (!state.isServed) return
     Column {
         Row(
             modifier = Modifier
@@ -105,4 +109,22 @@ private fun RelationPersonSwitch.tag(): String = when (this) {
     is RelationPersonSwitch.Share -> when (grant) {
         RelationShareGrant.LISTENING_CATEGORY -> CIRCLE_SHARE_LISTENING_TAG
     }
+    is RelationPersonSwitch.Subscription -> when (subscription) {
+        RelationSubscription.NEWS -> PROFILE_NEWS_NOTIFY_TAG
+    }
+}
+
+/**
+ * « Notifications de ses nouveautés » dans « Sa fiche » d'un autre (#23464, iso `ProfileNewsNotifyRow` iOS #19433 et web
+ * #23368) : une exception par personne au cran par cercle (#14062), servie et écrite par `GET|PUT /relations/:userId/settings`
+ * (#19434). Absente tant que la passerelle ne la sert pas ; optimiste, rendue à l'état d'avant sur un refus, qui se dit ;
+ * relue sur mes autres appareils (`relation:settings-changed`). L'auteur n'en est jamais prévenu.
+ */
+@Composable
+fun ProfileNewsNotifyRow(userId: String) {
+    CircleReceptionBlockToggle(
+        userId = userId,
+        personSwitch = RelationPersonSwitch.Subscription(RelationSubscription.NEWS),
+        title = stringResource(R.string.profile_actions_news_notify),
+    )
 }

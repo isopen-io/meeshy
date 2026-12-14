@@ -14,7 +14,7 @@ import { Glyph } from './glyph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyBadge, MeeshyBadgeAnchor } from './kit/meeshy-badge';
 import { MentionFieldPanel } from './mention-suggestions';
-import { ComposerEmojiSheet, ComposerGifSheet, ComposerStickerSheet } from './composer-sheets-lazy';
+import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
 import {
   acceptPendingFiles,
@@ -258,7 +258,6 @@ export const Composer = memo(function Composer({
   const locator = useLocationRequest();
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const [stickerSheetOpen, setStickerSheetOpen] = useState(false);
-  const [gifSheetOpen, setGifSheetOpen] = useState(false);
   /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
   const poll = usePollComposer({ onOpen: () => setPanelOpen(false) });
   const [capturing, setCapturing] = useState(false);
@@ -676,11 +675,11 @@ export const Composer = memo(function Composer({
     });
   };
 
+  /* L'EMOJI S'ÉCRIT D'UN CLIC, LA FEUILLE RESTE OUVERTE (#23058) : le suivant s'écrit après lui. */
   const insertEmoji = (emoji: string) => {
     const el = field.current;
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? text.length;
-    setEmojiSheetOpen(false);
     mention.write(`${text.slice(0, start)}${emoji}${text.slice(end)}`, start + emoji.length);
   };
 
@@ -691,9 +690,10 @@ export const Composer = memo(function Composer({
    * jointe, le descripteur (`{ stickerId }`, ou `{ templateId: 'mee.…' }`
    * pour Mee et Meo, #9034) dans le champ `sticker` du corps.
    */
-  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker : une pièce jointe animée, sans texte. */
+  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker : une pièce jointe animée, sans texte. Il se choisit dans
+     la puce « GIF » de la feuille des stickers (#23058), qui se referme. */
   const sendGif = (file: File) => {
-    setGifSheetOpen(false);
+    setStickerSheetOpen(false);
     onSend({ text: '', attachments: [pendingAttachmentOf(file)], language: compose.language, protection: effective, place: null });
   };
 
@@ -866,21 +866,21 @@ export const Composer = memo(function Composer({
 
       {emojiSheetOpen ? (
         <Suspense fallback={null}>
-          <ComposerEmojiSheet onPick={insertEmoji} onClose={() => setEmojiSheetOpen(false)} />
+          <ComposerEmojiSheet onPick={insertEmoji} onClose={() => setEmojiSheetOpen(false)} restoreFocusTo={field.current} />
         </Suspense>
       ) : null}
 
       {stickerSheetOpen ? (
         <Suspense fallback={null}>
-          <ComposerStickerSheet draft={text} onPick={sendSticker} onClose={() => setStickerSheetOpen(false)} />
+          <ComposerStickerSheet
+            draft={text}
+            onPick={sendSticker}
+            {...(guestAttachments === undefined ? { onPickGif: sendGif } : {})}
+            onClose={() => setStickerSheetOpen(false)}
+          />
         </Suspense>
       ) : null}
 
-      {gifSheetOpen ? (
-        <Suspense fallback={null}>
-          <ComposerGifSheet onPick={sendGif} onClose={() => setGifSheetOpen(false)} />
-        </Suspense>
-      ) : null}
 
       {fileHovering ? <ComposerDropVeil language={uiLanguage} /> : null}
 
@@ -1112,10 +1112,6 @@ export const Composer = memo(function Composer({
             onRequestSticker={() => {
               setPanelOpen(false);
               setStickerSheetOpen(true);
-            }}
-            onRequestGif={() => {
-              setPanelOpen(false);
-              setGifSheetOpen(true);
             }}
             contact={contact}
             {...(poll.tile === undefined ? {} : { poll: poll.tile })}

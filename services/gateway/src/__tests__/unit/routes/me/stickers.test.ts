@@ -9,52 +9,22 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import sharp from 'sharp';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }), error: jest.fn() },
 }));
 
+import { isStickerPublicId } from '@meeshy/shared/types/sticker-definition';
 import { meStickersRoutes } from '../../../../routes/me/stickers';
-import { StickerLibrary, type StickerFileStore } from '../../../../services/stickers/StickerLibrary';
+import { StickerLibrary } from '../../../../services/stickers/StickerLibrary';
+import { memoryStickerDb, memoryStickerFiles } from '../../../../services/stickers/__tests__/stickerLibraryMemoryDb';
 
 const ALICE = '68b0000000000000000000a1';
 const BOB = '68b0000000000000000000b2';
 
-type Row = Record<string, unknown> & { id: string; userId: string; lastUsedAt: Date };
-
-function memoryPrisma() {
-  const rows: Row[] = [];
-  let seq = 0;
-  const matches = (row: Row, where: Record<string, unknown>) => Object.entries(where).every(([k, v]) => row[k] === v);
-  const userSticker = {
-    findMany: async ({ where }: { where: Record<string, unknown> }) =>
-      rows.filter((r) => matches(r, where)).sort((a, b) => b.lastUsedAt.getTime() - a.lastUsedAt.getTime()),
-    count: async ({ where }: { where: Record<string, unknown> }) => rows.filter((r) => matches(r, where)).length,
-    findFirst: async ({ where }: { where: Record<string, unknown> }) => rows.find((r) => matches(r, where)) ?? null,
-    create: async ({ data }: { data: Omit<Row, 'id'> }) => {
-      seq += 1;
-      const row = { ...data, id: `68b00000000000000000${String(seq).padStart(4, '0')}` } as Row;
-      rows.push(row);
-      return row;
-    },
-    update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
-      const i = rows.findIndex((r) => r.id === where.id);
-      rows[i] = { ...rows[i], ...data } as Row;
-      return rows[i];
-    },
-    delete: async ({ where }: { where: { id: string } }) => rows.splice(rows.findIndex((r) => r.id === where.id), 1)[0],
-  };
-  return { prisma: { userSticker } as unknown as PrismaClient, rows };
-}
-
 async function buildApp(options: { userId?: string; anonymous?: boolean } = {}) {
-  const db = memoryPrisma();
-  const stored = new Map<string, Buffer>();
-  const files: StickerFileStore = {
-    write: async (p, b) => void stored.set(p, b),
-    remove: async (p) => void stored.delete(p),
-  };
+  const db = memoryStickerDb();
+  const { files, stored } = memoryStickerFiles();
   const app: FastifyInstance = Fastify({ logger: false });
   await app.register(multipart);
   app.decorate('prisma', db.prisma as never);
@@ -108,8 +78,10 @@ describe('POST /stickers', () => {
       animated: false,
     });
     expect(Object.keys(data).sort()).toEqual(
-      ['animated', 'createdAt', 'fileUrl', 'height', 'id', 'lastUsedAt', 'mimeType', 'name', 'origin', 'sizeBytes', 'width'].sort(),
+      ['animated', 'createdAt', 'fileUrl', 'height', 'id', 'lastUsedAt', 'mimeType', 'name', 'origin', 'publicId', 'sha256', 'sizeBytes', 'width'].sort(),
     );
+    expect(isStickerPublicId(data.publicId)).toBe(true);
+    expect(data.publicId).not.toBe(data.id);
     expect(stored.has(data.fileUrl)).toBe(true);
     await app.close();
   });
@@ -226,5 +198,31 @@ describe('GET /stickers, POST /stickers/:id/use, DELETE /stickers/:id', () => {
     expect(removed.json().data).toEqual({ id: created.id, removed: true });
     expect(alice.stored.size).toBe(0);
     await alice.app.close();
+  });
+
+  it('a removed sticker leaves the list, and removing it again answers 404', async () => {
+    const { app } = await buildApp();
+    const created = (await app.inject({ method: 'POST', url: '/stickers', ...multipartBody(await png(6)) })).json().data;
+
+    await app.inject({ method: 'DELETE', url: `/stickers/${created.id}` });
+
+    expect((await app.inject({ method: 'GET', url: '/stickers' })).json().data).toEqual([]);
+    expect((await app.inject({ method: 'DELETE', url: `/stickers/${created.id}` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `/stickers/${created.id}/use` })).statusCode).toBe(404);
+    await app.close();
+  });
+
+  it('the image of a sticker withdrawn by moderation is refused with 409, never resurrected (#23143)', async () => {
+    const { app, rows } = await buildApp();
+    const bytes = await png(7);
+    await app.inject({ method: 'POST', url: '/stickers', ...multipartBody(bytes) });
+    rows[0] = { ...rows[0]!, moderationHiddenAt: new Date() };
+
+    const res = await app.inject({ method: 'POST', url: '/stickers', ...multipartBody(bytes) });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('STICKER_WITHDRAWN');
+    expect(rows).toHaveLength(1);
+    await app.close();
   });
 });

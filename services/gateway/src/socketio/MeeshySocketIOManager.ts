@@ -47,7 +47,7 @@ import { CallService } from '../services/CallService';
 import { AttachmentService } from '../services/attachments';
 import { attachmentSocketSelect } from '../services/attachments/attachmentIncludes';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
-import { emitMessageNewBestEffort } from './messageNewEmission';
+import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
@@ -108,7 +108,6 @@ import { resolveWireSenderId } from './messageEditedPayload';
 import { callSummaryEditedPayload, deliverCallSummaryEdit } from './callSummaryEditedDelivery';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { socketIoCorsOrigin } from '../config/cors-origins';
-import { BoundedTtlCache } from '../utils/bounded-cache';
 import type { ZmqAgentClient } from '../services/zmq-agent/ZmqAgentClient';
 import { handleAgentResponse, type AgentResponsePayload } from './agent-response-bridge';
 import { MentionService, resolveUsernamesToIds } from '../services/MentionService';
@@ -120,14 +119,13 @@ import { emitServerEvent, safeBroadcast } from './serverEmit';
 import { broadcastReactionMutation } from './broadcastReactionMutation';
 import { reactionUpdateEventBestEffort } from './reactionUpdateEventBestEffort.js';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
-import type { QueuedPayloadFor } from './queuedEventContract';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
+import type { LinkMessageQueueParams } from './broadcastLinkMessage';
 import { drainedEventName, isAddressableConversationId, isDeliverableQueuedPayload } from './queuedEventContract';
 import { dropQueuedEntriesWhoseMessageDied } from './queuedMessageLiveness';
 import { authorizeDrainedEntries } from './drainAuthorization';
 import { floorRefusalIsProven } from './drainHistoryFloor';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
-import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { syncConversationListOnNewMessage } from './postMessageSyncFanOut';
 import { wireCallMessageBroadcasters } from './callMessageBroadcasters';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from './redis-adapter';
@@ -219,6 +217,7 @@ function _drainedEmissions(entry: QueuedMessagePayload): SocketEmission[] {
  * re-export de type s'efface à l'exécution.
  */
 import type { SocketUser } from './utils/socket-helpers.js';
+import { normalizeConversationId as normalizeConversationIdShared } from './utils/socket-helpers.js';
 import { admitUserToConversationRoom } from './midSessionRoomAdmission.js';
 export type { SocketUser };
 
@@ -305,8 +304,6 @@ export class MeeshySocketIOManager {
   private socketRateLimits: Map<string, number[]> = new Map();
 
   // Cache immutable identifier → ObjectId (populated on first lookup, bounded to 2000 entries FIFO)
-  private readonly CONVERSATION_ID_CACHE_MAX = 2000;
-  private conversationIdCache = new BoundedTtlCache<string, string>({ maxSize: this.CONVERSATION_ID_CACHE_MAX });
 
   // Cache presence snapshot par userId — évite 2 queries Prisma par reconnexion (TTL 60s)
   private presenceSnapshotCache = new Map<string, { users: Array<{ userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null }>; cachedAt: number }>();
@@ -630,6 +627,8 @@ export class MeeshySocketIOManager {
       prisma: this.prisma,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
+      // #23892 — pour DÉRIVER l'entrée du compte après une entrée ou une sortie de salon.
+      userSockets: this.userSockets,
       readStatusService,
       // Quitter une conversation retracte la frappe qu'on y avait diffusée.
       // `disconnecting` était le seul autre chemin, et changer de conversation
@@ -1084,14 +1083,7 @@ export class MeeshySocketIOManager {
    * live emit: a replay carrying the author's `clientMessageId` would leak
    * their local optimistic id into another user's id space.
    */
-  async enqueueOfflineLinkMessage(params: {
-    conversationId: string;
-    actorParticipantId: string | null | undefined;
-    messageId: string;
-    payload: QueuedPayloadFor<'link-message'>;
-    /** #12822 — la conversation est chiffrée au repos : l'entrée part scellée. */
-    atRest: boolean;
-  }): Promise<void> {
+  async enqueueOfflineLinkMessage(params: LinkMessageQueueParams): Promise<void> {
     await this._enqueueForOfflineParticipants({ ...params, eventType: 'link-message' });
   }
 
@@ -1178,27 +1170,19 @@ export class MeeshySocketIOManager {
   }
 
   /**
-   * Normalise l'identifiant de conversation pour créer une room cohérente
-   * Résout identifier/ObjectId vers l'identifier canonique
+   * Normalise l'identifiant de conversation pour créer une room cohérente.
+   *
+   * **DÉLÈGUE depuis #23855**, et la jumelle privée qui vivait ici est partie
+   * avec son cache : elle recopiait la règle de `utils/socket-helpers`, son
+   * cache, son plafond et son repli, et c'est par ELLE que passent tous les
+   * handlers que ce manager câble. Corriger la seule copie partagée aurait donc
+   * été un no-op sur chacun de leurs chemins — le défaut de casse de #23855
+   * serait resté entier sur la position en direct.
    */
-  private async normalizeConversationId(conversationId: string): Promise<string> {
-    try {
-      if (isValidObjectId(conversationId)) return conversationId;
-      const cached = this.conversationIdCache.get(conversationId);
-      if (cached) return cached;
-      const conversation = await this.prisma.conversation.findUnique({
-        where: { identifier: conversationId },
-        select: { id: true, identifier: true }
-      });
-      if (conversation) {
-        this.conversationIdCache.set(conversationId, conversation.id);
-        return conversation.id;
-      }
-      return conversationId;
-    } catch (error) {
-      logger.error('❌ [NORMALIZE] Erreur normalisation', error);
-      return conversationId;
-    }
+  private normalizeConversationId(conversationId: string): Promise<string> {
+    return normalizeConversationIdShared(conversationId, (where) =>
+      this.prisma.conversation.findUnique({ where, select: { id: true, identifier: true } })
+    );
   }
 
   /**
@@ -2043,7 +2027,7 @@ export class MeeshySocketIOManager {
                 : this.io.to(room);
               emitServerEvent(emitter, event, data);
             },
-            otherSocketIds.size > 0 ? otherSocketIds : undefined
+            otherSocketIds.size > 0 ? otherSocketIds : undefined, socket // #23598 — `departing`, raison dans son doc
           ).catch((error) => {
             // Defense-in-depth: handleSocketDisconnecting already swallows its
             // own failures, but keep the fire-and-forget call symmetric with
@@ -3152,6 +3136,8 @@ export class MeeshySocketIOManager {
             // UN seul hook par lecteur : la décision a composé le scellement et
             // la signature, dans l'ordre qui les rend justes (#18619).
             offlineSigned,
+            // #23892 — l'adresse de l'émission ci-dessus, dérivée du MÊME plan (`messageNewLiveAudience`).
+            liveAudience: messageNewLiveAudience(readerPlan),
           }
         );
       } catch (syncError) {

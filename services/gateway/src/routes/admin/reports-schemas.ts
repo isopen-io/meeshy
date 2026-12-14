@@ -21,6 +21,31 @@ import {
   personneSchema,
 } from './oversight-schemas';
 
+/**
+ * La référence d'un sticker signalé (#23142) : la forme UNIQUE des quatre genres, chaque clé déclarée.
+ * Un genre ne pose que les siennes, et le sérialiseur n'en fabrique aucune.
+ */
+const stickerRefSchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    kind: chaine,
+    pack: chaine,
+    rev: { type: 'integer' },
+    key: chaine,
+    alt: chaine,
+    lang: chaine,
+    slots: { type: 'object', additionalProperties: { type: 'string' } },
+    id: chaine,
+    provider: chaine,
+    media: chaine,
+    slug: chaine,
+    title: chaine,
+    width: { type: 'integer' },
+    height: { type: 'integer' },
+  },
+} as const;
+
 const reportedEntitySchema = {
   type: 'object',
   nullable: true,
@@ -30,6 +55,8 @@ const reportedEntitySchema = {
     label: chaineNulle,
     owner: personneSchema,
     excerpt: chaineNulle,
+    // #23142 — le sticker signalé, par sa référence ; son texte est l'extrait.
+    sticker: stickerRefSchema,
     isProtected: booleen,
     deleted: booleen,
     conversation: {

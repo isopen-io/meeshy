@@ -144,6 +144,17 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertFalse(ComposerGlassDoors.offersStickerDoor(opensSheet: false, drawerServesStickers: false))
     }
 
+    /// #23053 : « le tiroir sert les stickers » se lit sur l'onglet SERVI. Un tiroir
+    /// confié par l'environnement, que la graine de l'hôte n'offre pas, n'a pas
+    /// d'onglet : la rangée en garde la porte, sinon le sticker n'a plus de chemin.
+    func test_stickerDoor_readsTheServedTab_notTheInjectedDrawer() throws {
+        let toolbar = try source("UniversalComposerBar+Toolbar.swift")
+        XCTAssertTrue(toolbar.contains("drawerServesStickers: resolvedShowAttachment && drawerOffer.sticker"),
+                      "La porte sticker doit lire l'onglet que la graine et les portes servent.")
+        XCTAssertFalse(toolbar.contains("drawerServesStickers: resolvedShowAttachment && resolvedStickerDrawer != nil"),
+                       "Un tiroir injecté sans onglet cachait la porte sticker de la barre.")
+    }
+
     func test_toolbar_stickerReplacesTheMoodIndicator() throws {
         let toolbar = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
@@ -505,8 +516,8 @@ final class ComposerLanguagePillLabelTests: XCTestCase {
         let body = code[start.upperBound...].prefix(1400)
         XCTAssertTrue(body.contains("return Menu {"),
                       "Le toucher ouvre directement le menu des langues (Menu natif, #10366).")
-        XCTAssertTrue(body.contains("ComposerLanguagePillLabel(flag: current.flag, code: current.code)"),
-                      "La pastille de la barre pose le drapeau et son code.")
+        XCTAssertTrue(body.contains("ComposerLanguagePillLabel(flag: current.flag, code: current.code, showsFlag: false)"),
+                      "Dans le champ, la pastille ne pose que son code (#23181) ; VoiceOver en lit le nom.")
         XCTAssertTrue(body.contains(".accessibilityValue(current.name)"),
                       "VoiceOver lit le NOM de la langue, pas le code.")
     }

@@ -264,7 +264,8 @@ final class StoryDirectRepostTests: XCTestCase {
     }
 
     func test_theThreeGestures_shareOneWriter() throws {
-        let sidebar = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift")
+        // L'écrivain unique est rangé sous son nom : `StoryDirectRepost.swift`.
+        let sidebar = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryDirectRepost.swift")
         XCTAssertTrue(sidebar.contains(".simple(postId: storyId, targetType: destination.targetType, visibility: nil)"))
         XCTAssertTrue(sidebar.contains("StoryViewerParticipationStore.shared.note(.reposted, storyId: storyId)"),
                       "Le rail pose l'anneau « republié » comme le faisait la porte de republication.")

@@ -32,9 +32,6 @@ jest.mock('../../../services/TrackingLinkService', () =>
 );
 jest.mock('../../../middleware/auth', () => require('./links-messages.harness').authModule());
 jest.mock('@meeshy/shared/types/api-schemas', () => require('./links-messages.harness').apiSchemasModule());
-jest.mock('@meeshy/shared/types/socketio-events', () =>
-  require('./links-messages.harness').socketioEventsModule()
-);
 jest.mock('../../../services/ConversationStatsService', () =>
   require('./links-messages.harness').conversationStatsModule()
 );

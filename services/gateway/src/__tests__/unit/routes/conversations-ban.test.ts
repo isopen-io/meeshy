@@ -17,17 +17,6 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn<any>().mockResolvedValue(null),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_BANNED: 'conversation:participant-banned',
-    CONVERSATION_PARTICIPANT_UNBANNED: 'conversation:participant-unbanned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerBanRoutes } from '../../../routes/conversations/ban';
@@ -61,6 +50,8 @@ function makePrisma(overrides: any = {}) {
   // `...overrides.participant` prétend faire — tout défaut non redéclaré par le
   // test disparaissait silencieusement.
   return {
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     ...overrides,
     participant: {
       findFirst: jest.fn<any>(),

@@ -34,6 +34,7 @@ import { keepDiscoverable } from '../../services/profile-discoverability';
 import { AVATAR_RING_COLUMN, servedPerson } from '../../services/appearance/authorProfileDecor';
 import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS } from '../communities/serialization';
 import { targetHasBlockedViewer } from './profile-block-gate';
+import { admitProfileIdentity } from './profile-identity-budget';
 import { ownerIsActive } from '../../services/profile-addresses/address-link-gate';
 import { computeETag, ifNoneMatchMatches } from '../../utils/etag';
 
@@ -418,7 +419,9 @@ export async function getUserStats(fastify: FastifyInstance) {
         401: errorResponseSchema,
         403: errorResponseSchema,
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema
       }
     }
   }, async (request: FastifyRequest<{ Params: UserIdParams }>, reply: FastifyReply) => {
@@ -452,6 +455,9 @@ export async function getUserStats(fastify: FastifyInstance) {
           createdAt: true,
         }
       });
+
+      // #23298 — les chiffres d'une personne paient le budget d'identités distinctes, comme sa fiche (pseudo inconnu compris).
+      if (!(await admitProfileIdentity(fastify, request, reply, { handle: userIdOrUsername, targetId: user ? String(user.id) : undefined }))) return reply;
 
       if (!user) {
         return sendNotFound(reply, 'User not found');

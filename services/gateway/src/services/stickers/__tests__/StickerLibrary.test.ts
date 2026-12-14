@@ -1,80 +1,29 @@
 /**
  * « Mes stickers » côté serveur (#7938) — créer, retrouver, utiliser, retirer.
  *
- * La base est un double EN MÉMOIRE qui applique la contrainte d'unicité
- * `(userId, contentHash)` comme Mongo : un double qui accepterait un doublon
- * rendrait vert un dédoublonnage qui n'existe pas. La normalisation est la
- * VRAIE (sharp) : c'est elle qui décide ce qu'est une image.
+ * La base est le double EN MÉMOIRE de `stickerLibraryMemoryDb.ts`, qui applique
+ * les unicités comme Mongo : un double qui accepterait un doublon rendrait vert
+ * un dédoublonnage qui n'existe pas. La normalisation est la VRAIE (sharp) :
+ * c'est elle qui décide ce qu'est une image.
  *
  * @jest-environment node
  */
 import sharp from 'sharp';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
-import { StickerLibrary, type StickerFileStore } from '../StickerLibrary';
-
-type Row = Record<string, unknown> & { id: string; userId: string; contentHash: string; lastUsedAt: Date };
+import { StickerLibrary } from '../StickerLibrary';
+import { memoryStickerDb, memoryStickerFiles, stickerClock } from './stickerLibraryMemoryDb';
 
 const ALICE = '65f0c0ffee0000000000a11c';
 const BOB = '65f0c0ffee0000000000b0b0';
 
-function memoryPrisma() {
-  const rows: Row[] = [];
-  let seq = 0;
-  const matches = (row: Row, where: Record<string, unknown>) =>
-    Object.entries(where).every(([key, value]) => row[key] === value);
-  const userSticker = {
-    findMany: async ({ where, take }: { where: Record<string, unknown>; take: number }) =>
-      rows
-        .filter((row) => matches(row, where))
-        .sort((a, b) => b.lastUsedAt.getTime() - a.lastUsedAt.getTime())
-        .slice(0, take),
-    count: async ({ where }: { where: Record<string, unknown> }) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where }: { where: Record<string, unknown> }) => rows.find((row) => matches(row, where)) ?? null,
-    create: async ({ data }: { data: Omit<Row, 'id'> }) => {
-      if (rows.some((row) => row.userId === data.userId && row.contentHash === data.contentHash)) {
-        throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
-      }
-      seq += 1;
-      const row = { ...data, id: `65f0c0ffee00000000${String(seq).padStart(6, '0')}` } as Row;
-      rows.push(row);
-      return row;
-    },
-    update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
-      const index = rows.findIndex((row) => row.id === where.id);
-      rows[index] = { ...rows[index], ...data } as Row;
-      return rows[index];
-    },
-    delete: async ({ where }: { where: { id: string } }) => {
-      const index = rows.findIndex((row) => row.id === where.id);
-      return rows.splice(index, 1)[0];
-    },
-  };
-  return { prisma: { userSticker } as unknown as PrismaClient, rows };
-}
-
-function memoryFiles() {
-  const stored = new Map<string, Buffer>();
-  const files: StickerFileStore = {
-    write: async (path, bytes) => void stored.set(path, bytes),
-    remove: async (path) => void stored.delete(path),
-  };
-  return { files, stored };
-}
-
-function clock(start = Date.parse('2026-09-25T10:00:00Z')) {
-  let t = start;
-  return () => new Date((t += 1000));
-}
-
 function library() {
-  const db = memoryPrisma();
-  const disk = memoryFiles();
+  const db = memoryStickerDb();
+  const disk = memoryStickerFiles();
   let fileSeq = 0;
   const lib = new StickerLibrary({
     prisma: db.prisma,
     files: disk.files,
-    now: clock(),
+    now: stickerClock(Date.parse('2026-09-25T10:00:00Z')),
     newFileId: () => `file-${(fileSeq += 1)}`,
   });
   return { lib, ...db, ...disk };

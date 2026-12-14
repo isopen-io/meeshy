@@ -1,0 +1,294 @@
+{
+  "generated": "GÉNÉRÉ par `bun run compose:sticker-pack-covers` (#23144) — ne pas éditer. La couverture de chaque pack : l’image de repos de l’actif « * » de son premier item.",
+  "size": 256,
+  "covers": {
+    "mee": {
+      "key": "mee-coucou",
+      "source": "5f0059095167db8496bd8ca25ebad1adea3e462f767708d56d801bb4c38c18c4",
+      "cover": {
+        "src": "f8177ec0a0e589c2.webp",
+        "bytes": 12176,
+        "sha256": "f8177ec0a0e589c221ad3dc12586c5b08f87c7aecd6de3f19d98f1afb5a55060"
+      }
+    },
+    "meo": {
+      "key": "meo-salut",
+      "source": "58e47cb9aae19224c417ef005beb3873ca3e28dfc27779e4f4ee16e427a79b91",
+      "cover": {
+        "src": "80e9869850509d74.webp",
+        "bytes": 9822,
+        "sha256": "80e9869850509d74af010331ce71048990fde7bc46d92098b2a0be04dc2fa7f3"
+      }
+    },
+    "mee-et-meo": {
+      "key": "duo-mee-bisou",
+      "source": "8721142fdbac50fb64181b4c85687189b560eea4547c401eed455a448ef32d94",
+      "cover": {
+        "src": "61e975422fe3b813.webp",
+        "bytes": 13272,
+        "sha256": "61e975422fe3b81361cb90cdce44fc7653688e70ba90b8534d7ef4d4f98aeb32"
+      }
+    },
+    "meeshy-animes": {
+      "key": "calin",
+      "source": "b6d208d3aac1a9f3366e66dbe92ff686e0b31d3d9c7a252339230d7cdbe798e4",
+      "cover": {
+        "src": "6388394ccb7f9d17.webp",
+        "bytes": 13658,
+        "sha256": "6388394ccb7f9d176c7691648a4bfacca0735d6bdb2a965e359d0b15761fbeff"
+      }
+    },
+    "meeshy-moqueurs": {
+      "key": "mdr-bd",
+      "source": "1855a0ca78d1e50b929f7f5767f5a9945f40735c8983dae688d1e711693a3ed2",
+      "cover": {
+        "src": "33a60cd1edb9039d.webp",
+        "bytes": 10406,
+        "sha256": "33a60cd1edb9039d1ed2e664be9a86c5617b0fbacb515f959ede3454290c442b"
+      }
+    },
+    "meeshy-moqueurs-dessins": {
+      "key": "visage-mdr",
+      "source": "a33273e48802b44a04633467870c724e3032f4d54cc1e7d9ab9eca113e0ed59c",
+      "cover": {
+        "src": "5d0f7e8abb088766.webp",
+        "bytes": 9278,
+        "sha256": "5d0f7e8abb088766c329e8ce42da835658fe37e3afb9253b18da97bd6be05eb1"
+      }
+    },
+    "meeshy-fait-main": {
+      "key": "jeune-tkt",
+      "source": "8895406e39c5dff3a68f590d4d6789d35a6da7b66179547607d4ad5bd6a1a336",
+      "cover": {
+        "src": "230e107ee5c75221.webp",
+        "bytes": 14758,
+        "sha256": "230e107ee5c752218ebec717973551b4b8b9a6e61143b8dbddfa17a701a955f4"
+      }
+    },
+    "meeshy-instants-heure": {
+      "key": "heure-cadran",
+      "source": "01f06651d1a11347c132484572b3891644575260c98a708951ec1accc6fae573",
+      "cover": {
+        "src": "677bc960e9b5ca78.webp",
+        "bytes": 11152,
+        "sha256": "677bc960e9b5ca781d7c65a0a367d56830be0f11ef546814d279d374c3727381"
+      }
+    },
+    "meeshy-instants-jours": {
+      "key": "date-tampon",
+      "source": "d306e4a08856b91a1c0f1dbd75fc5fa3cd6a1bc4b4bfdbf658442bbd69d1a4b4",
+      "cover": {
+        "src": "596e20d28a7191ea.webp",
+        "bytes": 14242,
+        "sha256": "596e20d28a7191eaef95daae7c971b1b5497c80b63722c40d59e12560a43fbd8"
+      }
+    },
+    "meeshy-instants-meteo": {
+      "key": "meteo-papier",
+      "source": "87d726bbce8c1c2a50fd9eec604bbf51ad4033107fb2d2aa3b970fd1470b9dfc",
+      "cover": {
+        "src": "4aa2d10933b74803.webp",
+        "bytes": 7350,
+        "sha256": "4aa2d10933b748034a3d5550bf1da617361234487666076329e00cefaab8ebd6"
+      }
+    },
+    "meeshy-instants-route": {
+      "key": "arrivee-carte",
+      "source": "c456ec35eb95ebac9c4db1f1bb5654162c381a67519f4a3301e2182face3345d",
+      "cover": {
+        "src": "67cd7a4e53eb261a.webp",
+        "bytes": 8466,
+        "sha256": "67cd7a4e53eb261a2b3999adecb1f16f0c53b552c58f6d0f58d7c664aecf9e62"
+      }
+    },
+    "meeshy-instants-voyage": {
+      "key": "metro-volets",
+      "source": "024d4ce7ae724703293eb0fb20024e9476544b5e3479f8223bf87ad822141c6e",
+      "cover": {
+        "src": "1e7b3df9ffce8ab0.webp",
+        "bytes": 6886,
+        "sha256": "1e7b3df9ffce8ab01a04e8ead2f336fb3f48567f2119948a54e70817f597fc2d"
+      }
+    },
+    "meeshy-instants-sport": {
+      "key": "course-carte",
+      "source": "cc1d1564be7411578023bf6b9af2534d3baf30678e377d9f5c045eeda1f3f80e",
+      "cover": {
+        "src": "801aaf74a55c8641.webp",
+        "bytes": 8052,
+        "sha256": "801aaf74a55c86417962edb830d06e226960e1d70162c837ae256dd6da0ea291"
+      }
+    },
+    "meeshy-instants-routines": {
+      "key": "sommeil-papier",
+      "source": "76fa67815effeb8d0cd183d8bcaa5ba1e0ed115b9686559bfbb275afd0ed976b",
+      "cover": {
+        "src": "b490fd936c6c0b4c.webp",
+        "bytes": 7700,
+        "sha256": "b490fd936c6c0b4c3e44135ac2789e1f26f82b4390fcb6017e54b5b1bfc60045"
+      }
+    },
+    "meeshy-instants-mobile": {
+      "key": "batterie-pile",
+      "source": "c1d9aea04f30f0e5ba1a8b7a4e98e66145abfc31586902791338a01962362d6b",
+      "cover": {
+        "src": "52d0851c0a2346e3.webp",
+        "bytes": 8504,
+        "sha256": "52d0851c0a2346e3c01c9fa47e75d90a4302089142b5b4f9fe609ef553e5f50c"
+      }
+    },
+    "meeshy-instants-ecrans": {
+      "key": "musique-polaroid",
+      "source": "ab9d09abee47c6293e2edbdb60370a2b5654e0789aa7424c5b60df507d76a8ea",
+      "cover": {
+        "src": "e0a6bfc17c75beac.webp",
+        "bytes": 8332,
+        "sha256": "e0a6bfc17c75beac23cf7f9bfd36ae3dce049a0a70a83d75beaca5573ac8ac08"
+      }
+    },
+    "meeshy-instants-lien": {
+      "key": "langues-tampon",
+      "source": "484547d97ec95d60dfabebe464d73042a88fc4f2866bcc37a2a25fec826da020",
+      "cover": {
+        "src": "66001f121330eb65.webp",
+        "bytes": 13638,
+        "sha256": "66001f121330eb655a2923774cb7e08a97164d98320d48c8ab0f0527f882104a"
+      }
+    },
+    "meeshy-instants-pratique": {
+      "key": "colis-carte",
+      "source": "e6846ede2ccb814331725b2b80815aec8bd4e0afc495615704122cc3c0b7c34e",
+      "cover": {
+        "src": "41c2d1d6f48665ab.webp",
+        "bytes": 7758,
+        "sha256": "41c2d1d6f48665abf4582f34992f51b3e4f49f5c80974084a2b677c8257bafcb"
+      }
+    },
+    "meeshy-instants-fetes": {
+      "key": "fetes-papier",
+      "source": "3dd6d0efcf3d4a5868a7492b7d7aa7274f0b2175c030cd507574d9aef409fabf",
+      "cover": {
+        "src": "07781420ef64f028.webp",
+        "bytes": 6656,
+        "sha256": "07781420ef64f028971e48a95f6db1100fbc1ab13d4d6b4596a198cb480aa6b6"
+      }
+    },
+    "meeshy-instants-jeux": {
+      "key": "match-led",
+      "source": "8327cca5e38f0b9eeb500ad3efcebc2550dbc6d54c51a90f28d2085a87580c4a",
+      "cover": {
+        "src": "dd648cac6399b316.webp",
+        "bytes": 5158,
+        "sha256": "dd648cac6399b316213699e2c3b78d460d41daad6f56ddf0bfde565c63094401"
+      }
+    },
+    "meeshy-monde-reel": {
+      "key": "nuage-aplat",
+      "source": "ae2963c5d6d94f0114fda7d427b5d389fb954b6d914702f9c4615279965bcfe1",
+      "cover": {
+        "src": "3e1a11c03b105ecf.webp",
+        "bytes": 4204,
+        "sha256": "3e1a11c03b105ecfd009a9ad136307a8aaa5330dedb00416a9ad6d32fcadc15a"
+      }
+    },
+    "mee-meo-nouveau-trait": {
+      "key": "oeil-beurre-noir-meo",
+      "source": "4dee7b1724e29deb025e5528497f0ca3c5c5db2c25e6b0ffb784c393fe70c3e8",
+      "cover": {
+        "src": "7807ebc448939623.webp",
+        "bytes": 17908,
+        "sha256": "7807ebc448939623469dad052f13da41194273afbc04ee7f37816fe1fffb2681"
+      }
+    },
+    "meeshy-calendrier": {
+      "key": "jour-mardi",
+      "source": "2fb440e4baffff9b4f197df09ab138ba3947f3ab3de8e75b66e569bb2384b4db",
+      "cover": {
+        "src": "ee3f97380474869e.webp",
+        "bytes": 8992,
+        "sha256": "ee3f97380474869ef61335aa6ad78e9726f543713dfcaa62e178428206945ece"
+      }
+    },
+    "meeshy-meteo-fetes": {
+      "key": "meteo-soleil",
+      "source": "2fa2c19e045b51e68524f8f5d6e3953a8fa20c7f4aba4f848278f14811980422",
+      "cover": {
+        "src": "14dadd20dc672371.webp",
+        "bytes": 9982,
+        "sha256": "14dadd20dc672371456e9864dd9855224ea57ec3fe24d3b31a838d5816a150b9"
+      }
+    },
+    "meeshy-lieux": {
+      "key": "lieu-plaque",
+      "source": "4f45087cc348c048dc295dd4b5cf8d28e04e6f214923a7e7cbf37ddf72c3b073",
+      "cover": {
+        "src": "1898bb3261823b24.webp",
+        "bytes": 8794,
+        "sha256": "1898bb3261823b24f1583cb1a2a6f754d88805fade446bab028e8e2561269a5a"
+      }
+    },
+    "meeshy-monuments": {
+      "key": "monument-tour-eiffel",
+      "source": "5d7850a95a839660b324cddd2d5b164edc9e290961839daf4ef084335c65d5b0",
+      "cover": {
+        "src": "cbc5023249b6b495.webp",
+        "bytes": 8646,
+        "sha256": "cbc5023249b6b495efd0602814944b033e8d87224345d9b6f2897475d252842b"
+      }
+    },
+    "meeshy-duos": {
+      "key": "duo-decalage-a",
+      "source": "1e9f382141ea3bf0a66fe49bba003ade9c8aac0b91784ce200f24d157c9e6afe",
+      "cover": {
+        "src": "5ce0994e9ba8be12.webp",
+        "bytes": 13188,
+        "sha256": "5ce0994e9ba8be125b4556df51abca3a96b762a4b411cd76af44308677a04e83"
+      }
+    },
+    "meeshy-kawaii": {
+      "key": "kawaii-miam-onigiri-timide",
+      "source": "3d238e7e1bd155304382ce1c2616ddbf5706a05236292b3c66cab44b6dee0b1c",
+      "cover": {
+        "src": "63576ed0de566458.webp",
+        "bytes": 6518,
+        "sha256": "63576ed0de56645871edbcc61221a32d4a92fae499ae72a18d80cee6354f402a"
+      }
+    },
+    "meeshy-droles": {
+      "key": "drole-quotidien-tartine",
+      "source": "1f092e0aa6c3621b400d07edbd0459cdf9e0d0aa87a87484619b7ef925c396cf",
+      "cover": {
+        "src": "bf73f45836472cc1.webp",
+        "bytes": 5588,
+        "sha256": "bf73f45836472cc125ee120c6deba7b4317c72ae6cbda1b9566b86831cd410c4"
+      }
+    },
+    "meeshy-culture": {
+      "key": "culture-art-joconde",
+      "source": "12941355a8c5f67c8e810f2fe8c809f59cf85debb92eaddb9f6eb103d6ceba8d",
+      "cover": {
+        "src": "d9db876ea40284d0.webp",
+        "bytes": 9394,
+        "sha256": "d9db876ea40284d096c57926727cb194f79640076cac7ba027376ead558ff9cd"
+      }
+    },
+    "meeshy-geek": {
+      "key": "nerd-sciences-chat-schrodinger",
+      "source": "e80f9e1875613278ddb38b865b23a98e5456bfeb6fb89334ec5383d15cfc5451",
+      "cover": {
+        "src": "f99a167eb0886d0d.webp",
+        "bytes": 9420,
+        "sha256": "f99a167eb0886d0d7c52da46a1d0205952598d960bd510a5d1a9317e45b36a10"
+      }
+    },
+    "meeshy-v1": {
+      "key": "pizza-joie",
+      "source": "cd49863f86d28247614545158894d562fee4dca362c68eeb8ef3b7b3f4879c4e",
+      "cover": {
+        "src": "b9c5537b6d8df0b6.webp",
+        "bytes": 10546,
+        "sha256": "b9c5537b6d8df0b68f23d3a9e4997a3c518a8d9f7ce1f4560034d0e8c1c63b5d"
+      }
+    }
+  }
+}

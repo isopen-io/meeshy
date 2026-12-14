@@ -54,6 +54,8 @@ struct StoryCommentRowView: View, Equatable {
         lhs.comment.media.first?.id == rhs.comment.media.first?.id &&
         lhs.comment.media.first?.transcription?.text == rhs.comment.media.first?.transcription?.text &&
         lhs.comment.media.first?.translatedAudios.count == rhs.comment.media.first?.translatedAudios.count &&
+        lhs.comment.stickerRef == rhs.comment.stickerRef &&
+        lhs.readerLanguages == rhs.readerLanguages &&
         // #8709 — le menu « … » : l'éligibilité à l'édition et l'arbre
         // qu'« Imager » emporte font partie de ce que la ligne montre.
         (lhs.onCommitEdit == nil) == (rhs.onCommitEdit == nil) &&
@@ -100,12 +102,12 @@ struct StoryCommentRowView: View, Equatable {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                     if isEditing {
                         editor
-                    } else {
+                    } else if CommentStickerSlot<EmptyView>.showsText(comment.displayContent, of: comment) {
                         contentText
                     }
-                    // Média unique du commentaire (image/vidéo/audio) — inline + plein
+                    // Le sticker (#23513), puis le média unique du commentaire — inline + plein
                     // écran, identique aux autres surfaces de commentaires.
-                    if let media = comment.media.first {
+                    CommentStickerSlot(comment: comment, firstMediaOnly: true) { media in
                         CommentMediaView(
                             media: media,
                             accentColor: comment.authorColor,

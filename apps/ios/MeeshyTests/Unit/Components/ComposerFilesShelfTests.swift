@@ -89,7 +89,9 @@ final class ComposerFilesShelfTests: XCTestCase {
         XCTAssertEqual(ComposerFilesShelf.badge(for: Self.interview), "M4A")
         XCTAssertEqual(ComposerFilesShelf.badge(for: Self.compteRendu), "DOCX")
         XCTAssertEqual(ComposerFilesShelf.badge(for: Self.file("5", name: "sans-extension", mime: "application/octet-stream")), "DOC")
-        XCTAssertEqual(ComposerFilesShelf.badge(for: Self.file("6", name: "piste", mime: "audio/mpeg", kind: .audio)), "SON")
+        XCTAssertEqual(ComposerFilesShelf.badge(for: Self.file("6", name: "piste", mime: "audio/mpeg", kind: .audio)),
+                       String(localized: "composer.files.badge.sound", defaultValue: "SON", bundle: .main),
+                       "le badge d'un son se lit dans la langue de l'interface, jamais figé en français")
     }
 
     func test_direction_sentByMe_orReceivedFromItsSender() {

@@ -72,13 +72,6 @@ export function apiSchemasModule() {
   };
 }
 
-export function socketioEventsModule() {
-  return {
-    SERVER_EVENTS: { LINK_MESSAGE_NEW: 'link:message-new' },
-    ROOMS: { conversation: (id: string) => `conversation:${id}` },
-  };
-}
-
 // Post-save language stats: a real singleton driven by a mock prisma would only
 // exercise its own error path here. The route's obligation is that it FIRES,
 // which is what the double records.
@@ -172,6 +165,26 @@ export function makePrisma(overrides: Record<string, any> = {}) {
     },
     participant: {
       findFirst: jest.fn<any>().mockResolvedValue(mockAnonParticipant),
+      // LA LECTURE DES MENTIONNABLES, et elle HONORE son `where` (#23587).
+      // Elle manquait : l'appeler jetait, et le `catch` de
+      // `loadMentionParticipants` déguisait ce défaut en « aucun membre
+      // mentionnable ». Les témoins de mention de ce harnais passaient alors
+      // par le mode AGNOSTIQUE du parseur — celui qui, sur `@Alice Dupont`,
+      // nomme le membre dont le username est `alice`. Depuis #23587 une lecture
+      // illisible n'établit plus rien, donc le double doit dire la vérité.
+      //
+      // La ligne est COMPLÈTE (`user` compris) : un double partiel perd en
+      // silence ce que le module gagne, et ici la projection `user` est
+      // exactement ce que le chargeur consomme.
+      //
+      // Le `where` est honoré parce que `participant.findMany` sert PLUSIEURS
+      // lectures de ce flux (demandes en attente, plancher d'historique,
+      // audience) : leur rendre la ligne des mentionnables les ferait toutes
+      // mentir.
+      findMany: jest.fn<any>(async (args: any) =>
+        args?.where?.type === 'user'
+          ? [{ userId: PEER_USER_ID, displayName: null, user: { id: PEER_USER_ID, username: 'bob', displayName: 'Bob' } }]
+          : []),
       // Éventail de notifications : résolution de l'identité de l'expéditeur.
       // #14066 — et l'appartenance ACTIVE de l'expéditeur, sans laquelle il ne
       // cite personne.

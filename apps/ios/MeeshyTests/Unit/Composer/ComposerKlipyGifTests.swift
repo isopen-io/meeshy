@@ -5,8 +5,8 @@ import MeeshyUI
 @testable import Meeshy
 
 /// **La puce GIF du produit** (#22998, #22991, décision #22989) : elle n'existe
-/// que si `/integrations` sert une clé KLIPY à iOS ; le GIF choisi part avec
-/// son fichier ; une conversation chiffrée le dit.
+/// que si `/integrations` sert une clé KLIPY à iOS ; le GIF choisi part par sa
+/// référence, jamais par son fichier (#23146).
 @MainActor
 final class ComposerKlipyGifTests: XCTestCase {
 
@@ -41,33 +41,89 @@ final class ComposerKlipyGifTests: XCTestCase {
         XCTAssertTrue(with.chips.contains(.gif))
     }
 
-    // MARK: Le GIF part avec son fichier
+    // MARK: Le GIF part par sa référence, jamais par ses octets (#23146)
 
-    private static let gif: Data = {
-        let base64 = "R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="
-        return Data(base64Encoded: base64)!
-    }()
-
-    func test_pendingSticker_fromGifBytes_keepsTheGifFile() throws {
-        let pending = try XCTUnwrap(KlipyGifPayload.pending(from: Self.gif))
-        XCTAssertNil(pending.sticker)
-        XCTAssertEqual(pending.original?.mimeType, "image/gif")
-        XCTAssertEqual(pending.original?.data, Self.gif)
+    private static func media(_ slug: String = "chat-roux", kind: KlipyKind = .gifs) -> KlipyMedia {
+        KlipyMedia(id: slug, kind: kind, title: "Chat roux",
+                   preview: KlipyRendition(url: URL(string: "https://static.klipy.com/\(slug)-sm.webp")!, width: 220, height: 160),
+                   full: KlipyRendition(url: URL(string: "https://static.klipy.com/\(slug)-md.gif")!, width: 480, height: 350))
     }
 
-    /// Un GIF plus lourd que le plafond ne part pas : le téléchargement d'un média tiers reste borné.
-    func test_pendingSticker_fromAGifOverTheCeiling_doesNotLeave() {
-        let heavy = Self.gif + Data(count: KlipyGifPayload.maxBytes)
-        XCTAssertNil(KlipyGifPayload.pending(from: heavy))
+    func test_pick_ofAKlipyGif_isAProviderReferenceWithoutURL() throws {
+        let pick = try XCTUnwrap(KlipyReferencePick.pick(for: Self.media()))
+        guard case .provider(let ref) = pick.reference else { return XCTFail("une référence de fournisseur était attendue") }
+        XCTAssertEqual(ref.slug, "chat-roux")
+        XCTAssertEqual(ref.media, .gif)
+        let json = String(decoding: try JSONEncoder().encode(pick.reference), as: UTF8.self)
+        XCTAssertFalse(json.contains("http"))
     }
 
-    func test_pendingSticker_fromNonImageBytes_doesNotLeave() {
-        XCTAssertNil(KlipyGifPayload.pending(from: Data("<html>".utf8)))
+    func test_pick_ofAKlipySticker_isAStickerReference() throws {
+        let pick = try XCTUnwrap(KlipyReferencePick.pick(for: Self.media(kind: .stickers)))
+        guard case .provider(let ref) = pick.reference else { return XCTFail("une référence de fournisseur était attendue") }
+        XCTAssertEqual(ref.media, .sticker)
     }
 
-    func test_pendingSticker_fromPngBytes_doesNotLeaveLabelledAsGif() throws {
-        let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }.pngData())
-        XCTAssertNil(KlipyGifPayload.pending(from: png))
+    /// Hors chiffrement, la référence part en message `sticker` : une référence, AUCUNE pièce jointe, aucun
+    /// octet téléversé.
+    func test_sendRoute_ofAKlipyReference_sendsTheReferenceAlone() throws {
+        let pick = try XCTUnwrap(KlipyReferencePick.pick(for: Self.media()))
+        let sticker = MessageSticker.byReference(pick.reference)
+        guard case .reference(let routed) = StickerSendRoute.route(for: sticker, endToEnd: false) else {
+            return XCTFail("le GIF doit partir par sa référence")
+        }
+        let outgoing = StickerSendRoute.outgoing(sticker: routed, conversationId: ConversationID("c1"),
+                                                 relation: .none, protection: nil, originalLanguage: "fr")
+        XCTAssertEqual(outgoing.optimisticMessageType, .sticker)
+        XCTAssertNil(outgoing.attachments.ids)
+        XCTAssertNil(outgoing.attachments.previews)
+        XCTAssertEqual(outgoing.sticker?.ref, pick.reference)
+        XCTAssertEqual(outgoing.content, "")
+    }
+
+    func test_sendRoute_ofAKlipyReference_inAnEncryptedConversation_travelsSealed_neverInClear() throws {
+        let pick = try XCTUnwrap(KlipyReferencePick.pick(for: Self.media()))
+        XCTAssertEqual(StickerSendRoute.route(for: MessageSticker.byReference(pick.reference), endToEnd: true), .sealed(pick.reference))
+    }
+
+    func test_choosingInTheShelf_handsTheReferenceToTheDestination() throws {
+        let client = try XCTUnwrap(KlipyAvailability.client(for: ClientIntegrations(klipy: .init(key: Self.key))))
+        var received: [StickerReferencePick] = []
+        let shelf = try XCTUnwrap(KlipyReferencePick.shelf(client: client) { received.append($0) })
+        shelf.onPick(Self.media())
+        XCTAssertEqual(received.count, 1)
+        XCTAssertEqual(received.first, KlipyReferencePick.pick(for: Self.media()))
+    }
+
+    /// Une destination qui ne reçoit pas de référence (conversation chiffrée) n'a pas de puce GIF : absente,
+    /// jamais grisée.
+    func test_shelf_withoutReferenceDestination_isAbsent() throws {
+        let client = try XCTUnwrap(KlipyAvailability.client(for: ClientIntegrations(klipy: .init(key: Self.key))))
+        XCTAssertNil(KlipyReferencePick.shelf(client: client, onReference: nil))
+        XCTAssertNil(KlipyReferencePick.shelf(client: nil) { _ in })
+    }
+
+    func test_drawerGifChip_followsTheSameLaw() throws {
+        let client = try XCTUnwrap(KlipyAvailability.client(for: ClientIntegrations(klipy: .init(key: Self.key))))
+        let plain = StickerSheetDestination(diesCut: true) { _ in }
+        XCTAssertFalse(KlipyReferencePick.offersGif(client: client, drawer: plain))
+        XCTAssertFalse(KlipyReferencePick.offersGif(client: nil, drawer: plain.receivingReferences { _ in }))
+        XCTAssertTrue(KlipyReferencePick.offersGif(client: client, drawer: plain.receivingReferences { _ in }))
+    }
+
+    /// Aucun site de l'app ne télécharge plus le fichier d'un GIF choisi pour le renvoyer (réhébergement).
+    func test_noSite_downloadsTheChosenGifToSendIt() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        XCTAssertFalse(files.isEmpty)
+        let offenders = try files.filter {
+            let code = try String(contentsOf: $0, encoding: .utf8)
+            return code.contains("KlipyGifPayload") || code.contains("case gif(KlipyMedia)")
+        }.map(\.lastPathComponent)
+        XCTAssertEqual(offenders, [])
     }
 
     // MARK: Aucun avertissement d'adresse IP dans l'app (#23190)

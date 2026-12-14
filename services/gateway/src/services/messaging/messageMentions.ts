@@ -146,6 +146,16 @@ export interface ResolvedMentions extends ComputedMentions {
 
 const NOTHING: ComputedMentions = { validatedUserIds: [], validatedUsernames: [] };
 
+/**
+ * RIEN N'A PU ÊTRE ÉTABLI — distinct de `NOTHING`, qui dit « établi, et vide »
+ * (#23587). C'est la même distinction que `reconciled`, portée un cran plus
+ * bas : sans elle, une lecture en échec sortait sous un verdict établi, que
+ * l'appelant recopie dans sa réponse et dans sa diffusion socket, où le client
+ * le met en cache. À l'édition, elle faisait de TOUS les mentionnés des
+ * partants — donc supprimait leurs lignes `Mention`.
+ */
+const UNESTABLISHED = 'unestablished' as const;
+
 /** Rien à dire sur ce message : l'appelant garde ce que la base porte déjà. */
 const UNRESOLVED: ResolvedMentions = { ...NOTHING, newlyMentionedUserIds: [], reconciled: false };
 
@@ -153,18 +163,44 @@ const UNRESOLVED: ResolvedMentions = { ...NOTHING, newlyMentionedUserIds: [], re
 const NO_MENTIONS: ResolvedMentions = { ...UNRESOLVED, reconciled: true };
 
 /**
+ * Ce que la lecture des mentionnables PEUT dire, et elle a deux réponses —
+ * jamais une seule (#23587).
+ *
+ * Une liste VIDE est le cas nominal d'une conversation sans membre inscrit ;
+ * une lecture EN ÉCHEC n'établit rien. Les deux rendaient `[]`, et le vide
+ * d'une panne se lisait alors comme un fait.
+ */
+type MentionAudience =
+  | { readonly kind: 'read'; readonly participants: MentionParticipant[] }
+  | { readonly kind: 'unreadable' };
+
+/**
  * Les participants inscrits d'une conversation, sous la forme que le parseur de
  * mentions attend (il résout `@Display Name` autant que `@username`).
  *
- * Best-effort : une lecture en échec dégrade vers la liste vide, où seuls les
- * `@handle` bruts restent extractibles. Perdre les mentions par nom d'affichage
- * vaut mieux que perdre le message.
+ * UNE LECTURE EN ÉCHEC NE DÉGRADE PLUS VERS LA LISTE VIDE (#23587). La raison
+ * qui vivait ici — « perdre les mentions par nom d'affichage vaut mieux que
+ * perdre le message » — décrivait une PERTE que le code ne faisait pas. Mesuré
+ * sur la chaîne réelle : sans participants, `parseMentions('@Alice Dupont')`
+ * rend `['@Alice']` (l'espace n'est pas un caractère de nom),
+ * `extractMentionsWithParticipants` en retire le `@` et rend `['alice']`, et
+ * `resolveUsernames` apparie ce handle au compte dont le username EST `alice`
+ * — un membre DIFFÉRENT, qui reçoit la ligne `Mention`, le surlignage servi à
+ * tout le fil, et la notification qui perce la sourdine. Avec la liste lisible,
+ * la même phrase rend `['adupont']`. **Ce n'était donc pas une perte, c'était
+ * une méprise**, et une méprise ne se rattrape pas comme une perte : l'auteur
+ * peut renvoyer un message, il ne peut pas retirer la notification reçue par
+ * quelqu'un qu'il n'a pas nommé.
+ *
+ * Le vide ne peut pas distinguer `@bob` (un handle) de `@Alice` (le premier mot
+ * d'un nom d'affichage) — seule la liste le dirait, et c'est elle qui manque.
+ * Le verdict est donc `unreadable`, et le calcul s'abstient.
  */
 async function loadMentionParticipants(
   prisma: Pick<MentionPrisma, 'participant'>,
   conversationId: string,
   onError?: (error: unknown) => void
-): Promise<MentionParticipant[]> {
+): Promise<MentionAudience> {
   try {
     const participants = await prisma.participant.findMany({
       where: { conversationId, isActive: true, type: 'user' },
@@ -175,16 +211,19 @@ async function loadMentionParticipants(
       },
     });
 
-    return participants
-      .filter((p): p is typeof p & { user: NonNullable<typeof p.user> } => p.user !== null)
-      .map((p) => ({
-        userId: p.user.id,
-        username: p.user.username,
-        displayName: p.user.displayName ?? p.user.username,
-      }));
+    return {
+      kind: 'read',
+      participants: participants
+        .filter((p): p is typeof p & { user: NonNullable<typeof p.user> } => p.user !== null)
+        .map((p) => ({
+          userId: p.user.id,
+          username: p.user.username,
+          displayName: p.user.displayName ?? p.user.username,
+        })),
+    };
   } catch (error) {
     onError?.(error);
-    return [];
+    return { kind: 'unreadable' };
   }
 }
 
@@ -227,6 +266,10 @@ export async function resolveMessageMentions(params: MentionResolutionParams): P
 
   try {
     const resolved = await computeValidatedMentions(params, mentionService, explicit);
+    // #23587 — rien établi : on n'écrit rien et on ne CONCLUT rien. `NO_MENTIONS`
+    // dirait « établi, ce message ne nomme personne », et l'appelant le
+    // propagerait jusqu'au cache du client.
+    if (resolved === UNESTABLISHED) return UNRESOLVED;
     if (resolved.validatedUserIds.length === 0) return NO_MENTIONS;
 
     await mentionService.createMentions(message.id, [...resolved.validatedUserIds]);
@@ -302,6 +345,11 @@ export async function replaceMessageMentions(params: MentionResolutionParams): P
     ).map((row) => row.mentionedUserId);
 
     const resolved = await computeValidatedMentions(params, mentionService, explicit);
+    // #23587 — même abstention que pour l'ensemble précédent, dix lignes plus
+    // haut, et que #14183 pour l'expéditeur : la réconciliation ne peut pas
+    // garantir qu'elle ne détruit rien, donc elle ne touche à rien. Sans cette
+    // ligne, un vide non établi faisait de TOUS les mentionnés des partants.
+    if (resolved === UNESTABLISHED) return UNRESOLVED;
 
     const previous = new Set(previousUserIds);
     const retained = new Set(resolved.validatedUserIds);
@@ -609,7 +657,7 @@ async function computeValidatedMentions(
   params: MentionResolutionParams,
   mentionService: MentionResolver,
   explicit: readonly string[]
-): Promise<ComputedMentions> {
+): Promise<ComputedMentions | typeof UNESTABLISHED> {
   const { prisma, message, content, onError } = params;
 
   const usernameByUserId = new Map<string, string>();
@@ -635,8 +683,12 @@ async function computeValidatedMentions(
     // Le plafond compte des PERSONNES, comme son nom le dit.
     candidateUserIds = [...new Set(explicit)].slice(0, MAX_MENTIONS_PER_MESSAGE);
   } else {
-    const participants = await loadMentionParticipants(prisma, message.conversationId, onError);
-    const extracted = mentionService.extractMentionsWithParticipants(content, participants);
+    const audience = await loadMentionParticipants(prisma, message.conversationId, onError);
+    // #23587 — une liste illisible n'établit rien, et surtout elle ne se
+    // déguise pas en « personne à nommer » : extraite sans elle, `@Alice
+    // Dupont` devient le membre dont le username est `alice`.
+    if (audience.kind === 'unreadable') return UNESTABLISHED;
+    const extracted = mentionService.extractMentionsWithParticipants(content, audience.participants);
     if (extracted.length === 0) return NOTHING;
 
     const userMap = await mentionService.resolveUsernames(extracted);

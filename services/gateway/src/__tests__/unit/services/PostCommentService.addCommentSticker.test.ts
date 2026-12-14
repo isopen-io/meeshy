@@ -66,3 +66,46 @@ describe('PostCommentService.addComment — sticker', () => {
     expect(metadata.location).toBeDefined();
   });
 });
+
+describe('#23325 — sticker par RÉFÉRENCE sur un commentaire', () => {
+  it('une référence d’emoji SEULE s’écrit avec son glyphe HÉRITÉ : un ancien client lit `emoji`', async () => {
+    const { prisma, create } = buildPrisma();
+    const service = new PostCommentService(prisma, noopTrackingLinks);
+    await service.addComment('post-1', 'a1', '', { sticker: { ref: { kind: 'emoji', key: '1f525' } } });
+    expect(writtenMetadata(create)).toEqual({ sticker: { emoji: '🔥', ref: { kind: 'emoji', key: '1f525' } } });
+  });
+});
+
+const buildEditPrisma = (metadata: unknown) => ({
+  postComment: {
+    findFirst: jest.fn().mockResolvedValue({ id: 'c-1', postId: 'post-1', authorId: 'a1', content: 'avec texte', metadata }),
+    update: jest.fn().mockImplementation(async ({ data }: any) => ({
+      id: 'c-1', content: data.content, originalLanguage: null, isEdited: true, translations: {}, likeCount: 0,
+      replyCount: 0, effectFlags: 0, parentId: null, createdAt: new Date('2026-12-11T00:00:00Z'), metadata, postId: 'post-1',
+      author: { id: 'a1', username: 'al', displayName: 'Al', avatar: null },
+    })),
+  },
+  post: { findFirst: jest.fn().mockResolvedValue({ commentsDisabled: false, repostOf: null }) },
+  postMedia: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+} as unknown as PrismaClient);
+
+describe('#23325 — éditer le texte d’un commentaire « sticker + texte »', () => {
+  it('le texte se retire d’un sticker HÉRITÉ : le sticker reste, le commentaire n’est pas vide', async () => {
+    const prisma = buildEditPrisma({ sticker: { templateId: 'mee.mee-coucou', animation: 'wobble' } });
+    const service = new PostCommentService(prisma, noopTrackingLinks);
+    const edited = await service.updateComment('c-1', 'a1', { content: '' });
+    expect(edited?.content).toBe('');
+  });
+
+  it('un sticker stocké HORS loi ne compte pas : le texte seul ne se vide pas', async () => {
+    const prisma = buildEditPrisma({ sticker: { emoji: '🔥', animation: 'moonwalk' } });
+    const service = new PostCommentService(prisma, noopTrackingLinks);
+    await expect(service.updateComment('c-1', 'a1', { content: '  ' })).rejects.toThrow('EMPTY_CONTENT');
+  });
+
+  it('un commentaire TEXTE sans sticker ni média ne se vide toujours pas', async () => {
+    const prisma = buildEditPrisma(null);
+    const service = new PostCommentService(prisma, noopTrackingLinks);
+    await expect(service.updateComment('c-1', 'a1', { content: '' })).rejects.toThrow('EMPTY_CONTENT');
+  });
+});

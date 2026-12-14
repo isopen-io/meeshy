@@ -219,3 +219,75 @@ describe('la ligne branchée', () => {
     expect(document.querySelector('[data-share-location-replace-point]')).toBeNull();
   });
 });
+
+describe('« Tu es où ? » à côté de « Partager ma position » (#23316, iso #23315)', () => {
+  type Outcome = 'sent' | 'too-soon' | 'forbidden' | 'unavailable' | 'offline' | 'failed';
+  const deferred = () => {
+    let resolve: (outcome: Outcome) => void = () => undefined;
+    const promise = new Promise<Outcome>((done) => (resolve = done));
+    return { promise, resolve };
+  };
+
+  test('dès Ami, les deux gestes côte à côte, chacun nommé pour la personne', async () => {
+    const { center } = makeCenter();
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} ask={async () => 'sent'} />);
+    await settle();
+    const ask = host.querySelector<HTMLButtonElement>('[data-location-ask]');
+    expect(host.querySelector('[data-share-location]')).not.toBeNull();
+    expect(ask?.textContent).toContain('Tu es où ?');
+    expect(ask?.getAttribute('aria-label')).toBe('Demander sa position à Ada');
+    expect(ask?.disabled).toBe(false);
+  });
+
+  test('sous Ami, le geste est ABSENT — jamais grisé — même quand la ligne reste pour « Arrêter »', async () => {
+    const { center } = makeCenter();
+    await center.share({ userId: ADA_ID, precision: 'city', durationMinutes: 60 });
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered={false} onNotice={noop} center={center} ask={async () => 'sent'} />);
+    await settle();
+    expect(host.querySelector('[data-share-location-stop]')).not.toBeNull();
+    expect(host.querySelector('[data-location-ask]')).toBeNull();
+  });
+
+  test('pendant un partage, la ligne garde « Arrêter » et propose aussi « Tu es où ? »', async () => {
+    const { center } = makeCenter();
+    await center.share({ userId: ADA_ID, precision: 'city', durationMinutes: 60 });
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} ask={async () => 'sent'} />);
+    await settle();
+    expect(host.querySelector('[data-share-location-stop]')).not.toBeNull();
+    expect(host.querySelector('[data-location-ask]')).not.toBeNull();
+  });
+
+  test('la demande se dit envoyée AU GESTE, à côté du bouton, avant la réponse du serveur', async () => {
+    const { center } = makeCenter();
+    const asked: string[] = [];
+    const pending = deferred();
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} ask={(userId) => (asked.push(userId), pending.promise)} />);
+    await settle();
+    await click(host.querySelector<HTMLButtonElement>('[data-location-ask]'));
+    expect(asked).toEqual([ADA_ID]);
+    expect(host.querySelector('[data-location-ask-notice]')?.textContent).toBe('Demande envoyée à Ada');
+    expect(host.querySelector('[data-location-ask]')?.getAttribute('aria-busy')).toBe('true');
+    pending.resolve('sent');
+    await settle();
+    expect(host.querySelector('[data-location-ask-notice]')?.textContent).toBe('Demande envoyée à Ada');
+    expect(host.querySelector('[data-location-ask]')?.getAttribute('aria-busy')).toBe('false');
+  });
+
+  const REFUSALS = [
+    ['too-soon', 'Déjà demandé il y a moins de 30 minutes.'],
+    ['forbidden', 'Seul un ami peut vous demander où vous êtes.'],
+    ['unavailable', 'Demande indisponible pour le moment.'],
+    ['offline', 'Hors ligne : réessayez au retour du réseau.'],
+    ['failed', 'Demande non envoyée, réessayez.'],
+  ] as const;
+  for (const [outcome, said] of REFUSALS) test(`un refus « ${outcome} » retire l’annonce et se dit à sa place`, async () => {
+    const { center } = makeCenter();
+    const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={center} ask={async () => outcome} />);
+    await settle();
+    await click(host.querySelector<HTMLButtonElement>('[data-location-ask]'));
+    await settle();
+    const notice = host.querySelector('[data-location-ask-notice]');
+    expect(notice?.textContent).toBe(said);
+    expect(notice?.getAttribute('data-location-ask-notice')).toBe(outcome);
+  });
+});

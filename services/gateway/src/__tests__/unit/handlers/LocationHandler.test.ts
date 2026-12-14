@@ -14,13 +14,15 @@ import type { LocationHandlerDependencies } from '../../../socketio/handlers/Loc
 import type { SocketUser } from '../../../socketio/utils/socket-helpers';
 import { findFirstHonouringWhere } from '../../helpers/find-first-honouring-where';
 import { noBlocksUserSurface } from '../../../socketio/__tests__/helpers/no-blocks';
+import { withLocalSockets } from '../../../socketio/handlers/__tests__/location-local-sockets';
+import { ALIVE_SOCKET_FIELDS } from '../../../socketio/handlers/__tests__/location-local-sockets';
 
 // ===== MOCKS =====
 
 function createMockIO() {
   const mockEmit = jest.fn();
   const mockTo = jest.fn().mockReturnValue({ emit: mockEmit });
-  return { to: mockTo, emit: mockEmit };
+  return withLocalSockets({ to: mockTo, emit: mockEmit });
 }
 
 function createMockPrisma() {
@@ -41,7 +43,9 @@ function createMockSocket(socketId = 'socket-1') {
   // receive its own LOCATION_LIVE_* echo (see LocationHandler broadcast comments).
   const emit = jest.fn();
   const to = jest.fn().mockReturnValue({ emit });
-  return { id: socketId, to, emit } as any;
+  // #23885 — la socket DÉCLARE qu'elle est vivante : le démarrage l'exige,
+  // fail-closed (`__tests__/location-local-sockets.ts`, site unique du champ).
+  return { ...ALIVE_SOCKET_FIELDS, id: socketId, to, emit } as any;
 }
 
 function createConnectedUsers(entries: Array<{ key: string; user: SocketUser }>) {

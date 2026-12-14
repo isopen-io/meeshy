@@ -37,6 +37,10 @@ data class LaunchExtras(
     val composerSeed: String? = null,
     /** Le raccourci d'application touché ([LaunchShortcut]) : « Publier un post » ouvre le composeur du fil. */
     val shortcut: String? = null,
+    /** La sonnerie dit sa conversation de groupe (#23632) : l'appel le sait sans attendre la sonde. */
+    val isGroupConversation: Boolean = false,
+    /** Le nom du groupe que la sonnerie sert (#23709) : absent, la sonnerie est celle d'avant. */
+    val groupTitle: String? = null,
 ) {
     companion object {
         /** Le toucher d'une bannière rejoué après la bascule de compte qu'il a demandée (#21303). */
@@ -78,6 +82,8 @@ object LaunchRouter {
             isVideo = extras.isVideo,
             autoAnswer = extras.autoAnswer,
             callerId = extras.callerId.orEmpty(),
+            isGroupConversation = extras.isGroupConversation,
+            groupTitle = extras.groupTitle,
         )
         else -> tapRoute(extras, signedInUserId) ?: sharedMediaRoute(extras) ?: shortcutRoute(extras)
     }
@@ -149,6 +155,8 @@ object LaunchRouter {
                     callerId = offer.callerId,
                     callerName = offer.callerName,
                     isVideo = offer.isVideo,
+                    isGroupConversation = offer.isGroupConversation,
+                    groupTitle = offer.groupTitle,
                 ),
             )
         }

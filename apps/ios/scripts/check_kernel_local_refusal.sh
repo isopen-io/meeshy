@@ -102,7 +102,8 @@ if command -v xcodegen >/dev/null; then
     attendre "mode local : la cible garde son identifiant de bundle me.meeshy.app" oui "$([ "${garde_bundle:-0}" -gt 0 ] && echo oui || echo non)"
 else
     spec_local=$(grep -c 'SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KERNEL_LOCAL"' project.kernel-local.yml || true)
-    spec_commit=$(grep -cw 'KERNEL_LOCAL' project.yml Meeshy.xcodeproj/project.pbxproj | awk -F: '{s+=$2} END {print s+0}' || true)
+    # Un commentaire YAML (« # … KERNEL_LOCAL … ») ne pose aucune condition : seules les lignes actives comptent (#23323).
+    spec_commit=$(grep -vE '^[[:space:]]*#' project.yml | cat - Meeshy.xcodeproj/project.pbxproj | grep -cw 'KERNEL_LOCAL' || true)
 fi
 attendre "mode local : le projet pose la condition KERNEL_LOCAL" oui "$([ "${spec_local:-0}" -gt 0 ] && echo oui || echo non)"
 attendre "projet committé : aucune condition KERNEL_LOCAL" non "$([ "${spec_commit:-0}" -gt 0 ] && echo oui || echo non)"

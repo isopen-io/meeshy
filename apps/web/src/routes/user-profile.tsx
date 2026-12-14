@@ -389,6 +389,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                         name={name}
                         onSend={signedIn ? onSendProfile : undefined}
                         onCopied={announce}
+                        newsNotify={signedIn && !isSelf ? { userId: person.id } : undefined}
                       />
                       {signedIn ? <ProfileSafetySection language={language} kinds={safetyKinds} name={name} disabled={busy || !online} pending={pending} onAction={onAction} /> : null}
                     </ProfileFacePanel>

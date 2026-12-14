@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">Alle außer</string>
     <string name="audience_picker_only_title">Nur diese Personen</string>
     <string name="audience_picker_search">Suchen…</string>
+    <string name="composer_add_panel_scene_title">Zur Szene hinzufügen</string>
     <string name="composer_audience_apply">Übernehmen</string>
     <string name="composer_audience_hashtag_remove">Diesen Hashtag entfernen</string>
     <string name="composer_audience_hashtags">HASHTAGS</string>
@@ -497,6 +498,7 @@
     <string name="story_sound_library_trending">Trends</string>
     <string name="story_sound_library_untitled">Original-Sound</string>
     <string name="story_sound_library_use">Verwenden</string>
+    <string name="story_sound_sheet_browse">Durchsuchen…</string>
     <string name="story_sticker_make">Sticker erstellen</string>
     <string name="story_timeline_transport_zoomReset">Zoom zurücksetzen</string>
     <string name="story_tool_audio">Ton</string>

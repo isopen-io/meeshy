@@ -14,6 +14,8 @@ enum RealtimeRelays {
     static func arm() async {
         DependencyContainer.shared.feedSocketHandler.arm()
         await ConversationSyncEngine.shared.startSocketRelay()
+        await InterlocutorIdentityRelay.shared.start(
+            socket: MessageSocketManager.shared, listChanges: ConversationSyncEngine.shared.conversationsDidChange)
         ReceivedMediaAutoSaver.shared.startListening { AuthManager.shared.currentUser?.id }
         Task { @MainActor in await ReceivedMediaAutoSaveLegacyMigration.run() }
         CallLaunchResume.shared.arm()

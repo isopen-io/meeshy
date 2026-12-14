@@ -51,8 +51,6 @@ const enComposerAttach = {
   'sticker.window.range': '{start} to {end} s',
   'sticker.window.seconds': '{value} s',
   'sticker.window.preview': 'Preview of the chosen part',
-  'composer.attach.gif': 'GIF',
-  'composer.attach.gif.action': 'Send a GIF',
   'composer.gif.title': 'GIF',
   'composer.gif.search': 'Search GIFs',
   'composer.gif.loading': 'Loading GIFs',

@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">الجميع باستثناء</string>
     <string name="audience_picker_only_title">هؤلاء الأشخاص فقط</string>
     <string name="audience_picker_search">بحث…</string>
+    <string name="composer_add_panel_scene_title">إضافة إلى المشهد</string>
     <string name="composer_audience_apply">تطبيق</string>
     <string name="composer_audience_hashtag_remove">إزالة هذا الوسم</string>
     <string name="composer_audience_hashtags">الوسوم</string>
@@ -521,6 +522,7 @@
     <string name="story_sound_library_trending">الرائجة</string>
     <string name="story_sound_library_untitled">صوت أصلي</string>
     <string name="story_sound_library_use">استخدام</string>
+    <string name="story_sound_sheet_browse">تصفّح…</string>
     <string name="story_sticker_make">إنشاء ملصق</string>
     <string name="story_timeline_transport_zoomReset">إعادة ضبط التكبير</string>
     <string name="story_tool_audio">صوت</string>

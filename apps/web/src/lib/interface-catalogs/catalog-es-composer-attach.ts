@@ -51,8 +51,6 @@ const esComposerAttach = {
   'sticker.window.range': 'De {start} a {end} s',
   'sticker.window.seconds': '{value} s',
   'sticker.window.preview': 'Vista previa de la parte elegida',
-  'composer.attach.gif': 'GIF',
-  'composer.attach.gif.action': 'Enviar un GIF',
   'composer.gif.title': 'GIF',
   'composer.gif.search': 'Buscar un GIF',
   'composer.gif.loading': 'Cargando GIF',

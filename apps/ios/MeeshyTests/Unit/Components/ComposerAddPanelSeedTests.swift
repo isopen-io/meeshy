@@ -80,10 +80,68 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertNil(ComposerAddPanelSeed.mediaReply.openingTab(among: []))
     }
 
-    func test_seed_storyReply_account_offersMediaFilesLocationEmojiOpeningOnGallery() {
+    /// #23053 : la réponse à une story a l'onglet Stickers, comme un commentaire.
+    func test_seed_storyReply_account_offersMediaFilesStickersLocationEmojiOpeningOnGallery() {
         let seed = ComposerAddPanelSeed.storyReply
-        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location])
+        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .stickers, .location])
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
+    }
+
+    /// #23053 : le tiroir de stickers que la story confie à sa barre est servi par l'onglet.
+    func test_seed_storyReply_wiredStickerDrawer_servesTheStickersTab() {
+        let wired = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: false, file: true, sources: false,
+                                            contact: false, poll: false, location: true, emoji: true, sticker: true,
+                                            kernel: false)
+        XCTAssertTrue(ComposerAddPanelSeed.storyReply.offer.served(by: wired).sticker)
+    }
+
+    /// #23056 : la réponse à une story n'envoie qu'un média, sa Galerie n'en choisit qu'un.
+    func test_seed_storyReply_choosesOneMedia_likeItsSend() {
+        XCTAssertEqual(ComposerAddPanelSeed.storyReply.selection, .single)
+    }
+
+    // MARK: - Chaque hôte montre ses onglets sur place (#23056)
+
+    /// Un commentaire et une réponse à une story servent la Position sur place, et elle seule.
+    @MainActor
+    func test_placePages_serveThePositionTabInline_only() {
+        let pages = ComposerDrawerInlinePages.place(accentColor: MeeshyColors.brandPrimaryHex) { _ in }
+        XCTAssertTrue(pages.serves(.location))
+        XCTAssertEqual(ComposerDrawerPageRoute.route(.location, servedInline: pages.page(.location) != nil), .inline)
+        for tab in ComposerDrawerTab.allCases where tab != .location {
+            XCTAssertFalse(pages.serves(tab), "\(tab)")
+            XCTAssertNil(pages.page(tab), "\(tab)")
+        }
+    }
+
+    /// Chaque hôte qui offre la Position la sert sur place, sans feuille de lieu à côté : il n'en reste qu'une.
+    func test_hostsOfferingPosition_serveItInPlace_withoutALocationSheet() throws {
+        let hosts = [
+            "Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift": "commentPendingPlace = $0",
+            "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift": "pendingPlace = $0",
+            "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift": "pendingPlace = $0",
+        ]
+        for (path, landing) in hosts {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains(".environment(\\.composerDrawerPages, .place(accentColor: accentColor) { \(landing) })"),
+                          "\(path) ne sert pas la Position sur place.")
+            XCTAssertFalse(source.contains("LocationPickerView("), "\(path) garde une feuille de lieu à côté de l'onglet.")
+            XCTAssertFalse(source.contains("onLocationRequest:"), "\(path) garde une porte vers une feuille de lieu.")
+        }
+        let bar = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift"))
+        XCTAssertTrue(bar.contains("location: showLocation && (onLocationRequest != nil || drawerPages?.serves(.location) == true)"),
+                      "Une Position servie sur place doit ouvrir l'onglet sans porte vers une feuille.")
+    }
+
+    /// La Galerie montre ses médias sur place chez chaque hôte de la barre qui en accepte, plus seulement une porte.
+    func test_barHostsAcceptingMedia_showTheGalleryGridInPlace() throws {
+        for path in ["Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift",
+                     "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift",
+                     "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+                     "Meeshy/Features/Contacts/ProfileQuickComposer.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains("onRecentMediaSelected:"), "\(path) : la Galerie n'est qu'une porte vers la photothèque.")
+        }
     }
 
     // MARK: - Publication, réel, scène (écran C1)
@@ -122,6 +180,29 @@ final class ComposerAddPanelSeedTests: XCTestCase {
 
     func test_seed_profileQuick_offersMediaFilesEmojiOnly() {
         XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.gallery, .meeshy])
+    }
+
+    // MARK: - La photothèque montre ce que la graine accepte (#23054)
+
+    func test_libraryKinds_areTheVisualKindsTheSeedServes() {
+        XCTAssertEqual(ComposerAddPanelSeed.profileQuick.libraryKinds, [.photo, .video])
+        XCTAssertEqual(ComposerAddPanelSeed.mediaReply.libraryKinds, [])
+        let photosOnly = ComposerAddPanelSeed(destination: .conversation, accepts: [.photo, .emoji], initialTab: nil,
+                                              selection: .single)
+        XCTAssertEqual(photosOnly.libraryKinds, [.photo])
+        var sealed = ComposerAddPanelSeed.profileQuick
+        sealed.isEndToEnd = true
+        XCTAssertEqual(sealed.libraryKinds, [], "chiffrée de bout en bout, l'emoji seul : la photothèque ne montre rien")
+    }
+
+    /// Le message rapide d'un profil acceptait la vidéo et n'en montrait aucune (`matching: .images`).
+    func test_profileQuick_pickerShowsWhatItsSeedAccepts_andImportsVideosByFile() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift"))
+        XCTAssertTrue(source.contains("matching: .accepting(ComposerAddPanelSeed.profileQuick.libraryKinds)"),
+                      "Le sélecteur ne lit pas la graine.")
+        XCTAssertFalse(source.contains("matching: .images"), "Le sélecteur cache les vidéos que la graine accepte.")
+        XCTAssertTrue(source.contains("PickedMedia.loadVideoFile("), "Une vidéo choisie doit entrer par son fichier.")
+        XCTAssertTrue(source.contains("ProfileQuickPieceImport.piece(staged:"), "La vidéo posée doit devenir une pièce.")
     }
 
     /// Écran C1 : Récents · Galerie · Meeshy · Stickers · Emoji · My Kernel — pas

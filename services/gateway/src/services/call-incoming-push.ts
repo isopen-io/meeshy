@@ -17,6 +17,7 @@
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 
 import type { SendPushOptions } from './PushNotificationService';
+import { servedCallTitle } from './calls/served-call-title';
 
 export type IncomingCallPushInput = {
   readonly calleeUserId: string;
@@ -41,11 +42,23 @@ export type IncomingCallPushInput = {
   readonly isGroup: boolean;
   /** L'utilisateur qui invite dans un appel déjà en cours — absent pour un appel ordinaire. */
   readonly invitedByUserId?: string;
+  /**
+   * `Conversation.title`. Ne voyage que pour un appel déclaré de groupe
+   * (`conversationType` ≠ `'direct'`), trimé et non vide — la règle de
+   * `call:initiated`, que l'appelé réveillé par ce push ne reçoit pas.
+   */
+  readonly conversationTitle?: string | null;
 };
+
+function servedConversationTitle(input: IncomingCallPushInput): string | undefined {
+  if (input.conversationType === 'direct') return undefined;
+  return servedCallTitle(input.conversationTitle) ?? undefined;
+}
 
 export function buildIncomingCallPushes(input: IncomingCallPushInput): SendPushOptions[] {
   const title = notificationString(input.language, 'call.incoming.title', { actor: input.callerName });
   const body = notificationString(input.language, 'call.incoming.body', { callType: input.isVideo ? 'video' : 'audio' });
+  const conversationTitle = servedConversationTitle(input);
   const data = {
     type: 'call',
     callId: input.callId,
@@ -58,6 +71,7 @@ export function buildIncomingCallPushes(input: IncomingCallPushInput): SendPushO
     conversationType: input.conversationType,
     isGroup: String(input.isGroup),
     ...(input.invitedByUserId ? { invitedBy: input.invitedByUserId } : {}),
+    ...(conversationTitle ? { conversationTitle } : {}),
   };
   const common = {
     userId: input.calleeUserId,

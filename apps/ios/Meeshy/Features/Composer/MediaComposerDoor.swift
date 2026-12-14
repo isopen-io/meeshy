@@ -227,7 +227,7 @@ struct ComposerSeedTarget: Identifiable {
     /// déjà refusé ce qui ne s'image pas.
     init(card: ComposerCardSeed, messageId: String) {
         self.init(id: "card/\(messageId)/\(card.template)",
-                  plan: ComposableAttachment.SeedPlan(media: nil, description: nil),
+                  plan: ComposableAttachment.cardSeedPlan,
                   origin: .conversationMedia(messageId: messageId, attachmentId: nil))
         self.card = card
     }

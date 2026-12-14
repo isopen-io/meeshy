@@ -32,6 +32,7 @@ import type { Socket, Server as SocketIOServer } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { findFirstHonouringWhere } from '../../../__tests__/helpers/find-first-honouring-where';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -53,6 +54,7 @@ function makeSocket(): Socket {
   const toRoom = { emit: jest.fn() };
   return {
     id: SOCKET_ID,
+    ...ALIVE_SOCKET_FIELDS,
     emit: jest.fn(),
     // `socket.to(room)` excludes the emitter — the sharer must never receive
     // its own LOCATION_LIVE_* echo (see LocationHandler broadcast comments).
@@ -64,7 +66,7 @@ function makeSocket(): Socket {
 function makeIo() {
   const toRoom = { emit: jest.fn() };
   return {
-    io: { to: jest.fn<any>().mockReturnValue(toRoom), _toRoom: toRoom } as any,
+    io: withLocalSockets({ to: jest.fn<any>().mockReturnValue(toRoom), _toRoom: toRoom } as any),
     toRoom,
   };
 }

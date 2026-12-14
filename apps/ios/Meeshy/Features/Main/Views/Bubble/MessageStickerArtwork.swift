@@ -37,6 +37,8 @@ struct MessageStickerArtwork: View {
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Les partages en direct de la conversation, que suit un Instant en direct (#23813, #23815).
+    @Environment(\.liveSenderStates) private var liveSenderStates
 
     /// Rasterisation du gabarit — posée par `.task(id:)`, jamais dans `body`,
     /// qui se réévalue à chaque changement de l'hôte.
@@ -65,7 +67,7 @@ struct MessageStickerArtwork: View {
     /// un sticker plus petit bouge proportionnellement moins.
     private var artworkBox: CGSize {
         switch source {
-        case .fusion, .mee, .meeInstant, .filmed: return CGSize(width: side, height: side)
+        case .reference, .fusion, .mee, .meeInstant, .vivant, .filmed: return CGSize(width: side, height: side)
         case .template: return BubbleSticker.fittedSize(
             templateSize == .zero ? templateBox : templateSize, within: templateBox)
         case .picture:  return CGSize(width: side, height: side)
@@ -101,6 +103,12 @@ struct MessageStickerArtwork: View {
     @ViewBuilder
     private var artwork: some View {
         switch source {
+        case .reference(let ref):
+            // LA vue d'un sticker par sa référence (#23147) : cache d'abord, sans indicateur d'attente — le
+            // texte alternatif tient la place. Le mouvement de décoration reste celui du message (`animation`).
+            StickerRefView(ref: ref, prism: sticker.readerPrism, labels: .app)
+                .equatable()
+                .frame(width: side, height: side)
         case .fusion(let templateId, let halves, let ownPicture):
             // Le film du sticker ENTIER ; en l'attendant, les deux moitiés.
             // À l'arrêt, le film reste : une fusion n'a pas d'autre dessin.
@@ -120,25 +128,27 @@ struct MessageStickerArtwork: View {
             }
         case .meeInstant(let id):
             if let instant = MeeInstantCatalog.instant(forTemplateID: MeeStickerCatalog.templatePrefix + id) {
-                MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates)
+                // Parti EN DIRECT (#23432), son heure avance tant qu'il est à l'écran ; une surface figée garde celle de l'envoi.
+                MeeInstantView(instant: instant, slots: MeeSlot.slots(of: sticker.slots), side: side, animates: animates,
+                               live: animates ? StickerLive.of(sticker.slots) : nil)
+            }
+        case .vivant(let id):
+            // Parti en direct, l'heure avance ; une surface figée (capture, aperçu) montre celle de l'instant.
+            if let vivant = StickerVivant(rawValue: id) {
+                vivantArtwork(vivant)
             }
         case .template(let id):
-            if let templateImage {
-                let size = BubbleSticker.fittedSize(templateSize, within: templateBox)
-                Image(uiImage: templateImage).resizable()
-                    .frame(width: size.width, height: size.height)
-            } else {
-                // Avant la première rasterisation : RÉSERVER la place mesurée
-                // plutôt que laisser un trou, pour que la cellule ne saute pas.
-                let measured = StickerTemplateRenderer.measuredSize(
-                    templateID: id, slots: sticker.slots, metrics: metrics)
-                    .map { taille -> CGSize in
-                        let marge = StickerDieCut.margin(for: taille)
-                        return CGSize(width: taille.width + 2 * marge, height: taille.height + 2 * marge)
-                    }
-                    ?? CGSize(width: side, height: side)
-                let size = BubbleSticker.fittedSize(measured, within: templateBox)
-                Color.clear.frame(width: size.width, height: size.height)
+            templateArtwork(id: id)
+        case .filmed(let templateId, let picture) where StickerCatalogueInstant.writes(sticker.slots):
+            // Un Instant du catalogue (#23591) : son film sans donnée, et ce que l'auteur a écrit, dans le style
+            // du dessin. L'image jointe, qui porte déjà la valeur, tient la place en attendant.
+            CatalogueInstantArtwork(templateId: templateId, slots: sticker.slots, side: side, animates: animates,
+                                    live: animates ? StickerLive.of(sticker.slots) : nil) {
+                if let picture {
+                    pictureArtwork(picture)
+                } else {
+                    emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
+                }
             }
         case .filmed(let templateId, let picture):
             // Le FILM porte son propre mouvement, comme un Mee : un sticker du
@@ -156,6 +166,40 @@ struct MessageStickerArtwork: View {
             pictureArtwork(picture)
         case .emoji(let emoji):
             emojiArtwork(emoji)
+        }
+    }
+
+    /// Un dessin d'Instant ; parti en direct avec une donnée que le partage de son expéditeur écrit (le lieu, la
+    /// distance, la batterie), il la suit tant que ce partage dure.
+    @ViewBuilder
+    private func vivantArtwork(_ vivant: StickerVivant) -> some View {
+        let drawn = StickerVivantView(vivant: vivant, slots: sticker.slots, side: side, now: animates ? nil : Date())
+        if animates, let store = liveSenderStates, let senderId = sticker.senderId,
+           LiveSenderStates.follows(vivant, slots: sticker.slots) {
+            LiveSenderFollow(store: store, senderId: senderId) { drawn }
+        } else {
+            drawn
+        }
+    }
+
+    /// Un gabarit rasterisé ; avant la première rasterisation, la place mesurée est RÉSERVÉE plutôt que laissée
+    /// vide, pour que la cellule ne saute pas.
+    @ViewBuilder
+    private func templateArtwork(id: String) -> some View {
+        if let templateImage {
+            let size = BubbleSticker.fittedSize(templateSize, within: templateBox)
+            Image(uiImage: templateImage).resizable()
+                .frame(width: size.width, height: size.height)
+        } else {
+            let measured = StickerTemplateRenderer.measuredSize(
+                templateID: id, slots: sticker.slots, metrics: metrics)
+                .map { taille -> CGSize in
+                    let marge = StickerDieCut.margin(for: taille)
+                    return CGSize(width: taille.width + 2 * marge, height: taille.height + 2 * marge)
+                }
+                ?? CGSize(width: side, height: side)
+            let size = BubbleSticker.fittedSize(measured, within: templateBox)
+            Color.clear.frame(width: size.width, height: size.height)
         }
     }
 

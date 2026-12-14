@@ -76,7 +76,6 @@ struct LocationKnownPinsLayer: View {
     let pins: [LocationKnownPin]
     var menu: ((LocationKnownPin) -> LocationKnownPinMenu?)? = nil
 
-    @Environment(\.locale) private var locale
 
     var body: some View {
         if let viewport, !pins.isEmpty {
@@ -93,7 +92,7 @@ struct LocationKnownPinsLayer: View {
 
     @ViewBuilder
     private func placed(_ pin: LocationKnownPin, at point: CGPoint, now: Date) -> some View {
-        let view = LocationKnownPinView(pin: pin, age: LocationKnownAge.text(since: pin.at, now: now, locale: locale),
+        let view = LocationKnownPinView(pin: pin, age: LocationKnownAge.text(since: pin.at, now: now),
                                         opacity: pin.opacity(now: now))
         Group {
             if let actions = menu?(pin) {
@@ -125,13 +124,19 @@ struct LocationKnownPinMenu {
 /// Les gestes de « Tu es où ? » que les écrans partagent : la demande et le retrait, leur issue dite en toast.
 enum LocationAskGestures {
     static func ask(_ userId: String, asker: LocationAsking = LocationAskCenter.live) async {
-        let outcome = await asker.ask(userId: userId)
-        if let notice = LocationAskWording.notice(for: outcome) {
-            FeedbackToastManager.shared.showError(notice)
+        let note = await askedNote(userId, asker: asker)
+        if note.isSent {
+            FeedbackToastManager.shared.showSuccess(note.text)
         } else {
-            HapticFeedback.light()
-            FeedbackToastManager.shared.showSuccess(LocationAskWording.requested)
+            FeedbackToastManager.shared.showError(note.text)
         }
+    }
+
+    /// La même demande, son issue rendue à l'écran qui la dit à côté du geste (la fiche d'un ami, #23315).
+    static func askedNote(_ userId: String, asker: LocationAsking = LocationAskCenter.live) async -> LocationAskNote {
+        let note = LocationAskNote(await asker.ask(userId: userId))
+        if note.isSent { HapticFeedback.light() }
+        return note
     }
 
     static func withdraw(_ userId: String, asker: LocationAsking = LocationAskCenter.live) async {

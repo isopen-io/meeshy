@@ -54,14 +54,15 @@ extension ComposerAddPanelWiring {
     /// Avec `recent`, la grille des récents choisit et « Poser (n) » pose
     /// (écran C1). Sans espace Meeshy ni Kernel posable sur une scène, l'onglet
     /// Meeshy n'est que la porte des fichiers et My Kernel reste absent (loi 3) :
-    /// la scène ne sait pas encore les poser.
+    /// la scène ne sait pas encore les poser. La scène sait poser un sticker PAR SA RÉFÉRENCE (#23147) : la
+    /// feuille y sert les packs installés.
     static func scene(pose: @escaping (StickerSheetChoice) -> Void,
                       open: @escaping (ComposerMediaIntake) -> Void,
                       recent: ((RecentMediaPick) -> Void)? = nil) -> ComposerAddPanelWiring {
         ComposerAddPanelWiring(
             wired: ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: recent != nil, file: true, sources: false,
                                            contact: false, poll: false, location: false, emoji: true, sticker: true),
-            stickers: StickerSheetDestination(diesCut: false) { pose($0) },
+            stickers: StickerSheetDestination(diesCut: false) { pose($0) }.receivingReferences { pose(.reference($0)) },
             emoji: { pose(.emoji($0)) },
             door: { tab in if let source = sceneSource(for: tab) { open(source) } },
             recentPick: recent
@@ -404,11 +405,11 @@ struct ComposerAddPanelSheet: View {
                 filter: seed.mediaFilter(chosen: drawer.mediaFilter),
                 collection: drawer.galleryCollection,
                 jump: drawer.galleryJump,
-                onTopDate: recentMedia.gallery.topDateRelay(serves: true),
+                onTopDate: recentMedia.gallery.topDateRelay,
                 confirmsWithHostVerb: true,
                 commitRequest: commitRequest
             )
-            .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed, serves: true))
+            .modifier(ComposerGalleryLoading(holder: recentMedia, selection: $drawer, seed: seed))
         }
     }
 

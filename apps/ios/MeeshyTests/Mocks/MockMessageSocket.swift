@@ -79,6 +79,7 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     let userPreferencesConversationUpdated = PassthroughSubject<UserPreferencesConversationUpdatedSocketEvent, Never>()
     let conversationUpdated = PassthroughSubject<ConversationUpdatedEvent, Never>()
     let userUpdated = PassthroughSubject<UserUpdatedEvent, Never>()
+    let userIdentityUpdated = PassthroughSubject<UserIdentityUpdatedEvent, Never>()
     let participantJoined = PassthroughSubject<ParticipantJoinedEvent, Never>()
     let participantSelfLeft = PassthroughSubject<ParticipantLeftEvent, Never>()
     let participantBanned = PassthroughSubject<ParticipantBannedEvent, Never>()

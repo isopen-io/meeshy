@@ -11,7 +11,8 @@ enum CommunityStubs {
         requiresJoinApproval: Bool? = nil,
         currentUserJoinRequest: String? = nil,
         currentUserJoinRetryAt: String? = nil,
-        joinLinkPaused: Bool? = nil
+        joinLinkPaused: Bool? = nil,
+        isPrivate: Bool = false
     ) -> APICommunity {
         let membersJSON = members
             .flatMap { try? JSONEncoder().encode($0) }
@@ -22,7 +23,7 @@ enum CommunityStubs {
         let retryJSON = currentUserJoinRetryAt.map { "\"\($0)\"" } ?? "null"
         let pausedJSON = joinLinkPaused.map { "\($0)" } ?? "null"
         let json = """
-        {"id":"\(id)","identifier":"mshy_\(id)","name":"\(name)","isPrivate":false,
+        {"id":"\(id)","identifier":"mshy_\(id)","name":"\(name)","isPrivate":\(isPrivate),
          "createdBy":"\(createdBy)","createdAt":"2026-09-01T10:00:00.000Z","members":\(membersJSON),
          "currentUserRole":\(roleJSON),"requiresJoinApproval":\(approvalJSON),"currentUserJoinRequest":\(requestJSON),
          "currentUserJoinRetryAt":\(retryJSON),"joinLinkPaused":\(pausedJSON)}
@@ -139,12 +140,22 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
         return try addMemberResult.get()
     }
 
+    /// Levée par `updateMemberRole` seul ; `nil` ⇒ `addMemberResult` répond (#23565).
+    var updateRoleError: Error?
+    private(set) var updateRoleCallCount = 0
+    /// Appelé PENDANT un geste sur un membre, avant la réponse : un témoin y lit l'état optimiste (#23565).
+    var onMemberGesture: (@MainActor () -> Void)?
+
     func updateMemberRole(communityId: String, memberId: String, role: MemberRole) async throws -> APICommunityMember {
-        try addMemberResult.get()
+        updateRoleCallCount += 1
+        await onMemberGesture?()
+        if let updateRoleError { throw updateRoleError }
+        return try addMemberResult.get()
     }
 
     func removeMember(communityId: String, userId: String) async throws {
         removeMemberCallCount += 1
+        await onMemberGesture?()
         try voidResult.get()
     }
 
@@ -193,6 +204,17 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
     func getConversations(communityId: String) async throws -> [APIConversation] {
         getConversationsCallCount += 1
         return try conversationsResult.get()
+    }
+
+    /// Les pages servies par décalage (#23601). Sans page pour un décalage,
+    /// `conversationsResult` tient lieu de page unique, sans suite.
+    var conversationPages: [Int: Result<OffsetPaginatedAPIResponse<[APIConversation]>, Error>] = [:]
+    private(set) var conversationPageOffsets: [Int] = []
+    func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
+        getConversationsCallCount += 1
+        conversationPageOffsets.append(offset)
+        if let page = conversationPages[offset] { return try page.get() }
+        return CommunityStubs.page(try conversationsResult.get())
     }
 
     func addConversation(communityId: String, conversationId: String) async throws -> APIConversation {

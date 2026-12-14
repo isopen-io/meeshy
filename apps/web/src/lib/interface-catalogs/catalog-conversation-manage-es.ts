@@ -78,6 +78,23 @@ const es = {
   'conversationManage.header.muted': 'Notificaciones desactivadas',
   'conversationManage.pinned.title': 'Mensajes fijados',
   'conversationManage.pinned.see_all': 'Ver los {count} mensajes fijados',
+  'conversationManage.banned.section': 'Vetados',
+  'conversationManage.banned.lift': 'Quitar el veto',
+  'conversationManage.banned.lift_named': 'Quitar el veto a {name}',
+  'conversationManage.banned.lifted': 'Veto retirado',
+  'conversationManage.banned.withheld.title': 'Veto retirado, sin regreso a la conversación',
+  'conversationManage.banned.withheld.conversation_closed': 'Esta conversación está cerrada: la persona no vuelve.',
+  'conversationManage.banned.withheld.conversation_unverifiable': 'No se pudo comprobar la conversación: la persona no vuelve. Reinténtalo.',
+  'conversationManage.banned.withheld.community_invite_forbidden': 'Solo los admins de esta comunidad privada pueden hacer volver a alguien.',
+  'conversationManage.banned.withheld.community_not_addable': 'Esta persona ya no puede unirse a la comunidad de esta conversación.',
+  'conversationManage.banned.withheld.community_budget': 'Demasiadas incorporaciones recientes: la persona aún no vuelve.',
+  'conversationManage.banned.withheld.community_admission_failed': 'La entrada en la comunidad falló: la persona no vuelve. Reinténtalo.',
+  'conversationManage.banned.withheld.community_withdrawn': 'Mientras tanto, la persona fue retirada de la comunidad.',
+  'conversationManage.banned.withheld.community_unverifiable': 'No se pudo comprobar la pertenencia a la comunidad: la persona no vuelve.',
+  'conversationManage.banned.withheld.pair_full': 'Esta conversación sigue siendo entre dos: la persona no vuelve.',
+  'conversationManage.banned.withheld.pair_superseded': 'Tienes una conversación más reciente con esta persona: ábrela.',
+  'conversationManage.banned.withheld.retry_after': 'Vuelve a intentarlo en {delay}.',
+  'conversationManage.banned.withheld.open_conversation': 'Abrir la conversación',
 } satisfies ConversationManageCatalog;
 
 export default es;

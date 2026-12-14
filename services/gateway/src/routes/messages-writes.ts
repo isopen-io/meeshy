@@ -10,6 +10,7 @@ import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_O
 import { emitMentionCreated } from '../socketio/emitMentionCreated';
 import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
+import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
 import {
   admitMessageEdit,
@@ -26,6 +27,7 @@ import { GLOBAL_ADULTS_ONLY_CODE, MINOR_GLOBAL_REFUSAL_MESSAGE } from '../servic
 import { admitMessageDelete } from '../services/messaging/messageDeleteAdmission';
 import { completeModeratedMessageRemoval, moderationReasonOf, MODERATION_REASON_MESSAGE, MODERATION_REASON_REQUIRED } from '../services/moderation/contentRemoval';
 import { applyMessageRemovalEffects } from '../services/messaging/messageRemovalEffects';
+import { softDeleteMessage } from '../services/messaging/softDeleteMessage';
 import { applyMessageEditEffects } from '../services/messaging/messageEditEffects';
 import {
   admitEditedContent,
@@ -474,8 +476,20 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         onError: (err) => logger.error('Erreur lors de la diffusion Socket.IO', err as Error),
       });
 
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23639).
+      //
+      // C'est le chemin que le WEB emprunte pour éditer (`edit-message.ts`,
+      // `PUT /messages/:id`), et il n'a AUCUN schéma de réponse : le champ
+      // traverse donc tel quel, sans déclaration à ajouter — contrairement aux
+      // routes qui en portent un, où `fast-json-stringify` supprimerait une clé
+      // non déclarée (§ « Un schéma de réponse sans `properties` EFFACE »).
+      //
+      // Le marqueur ne part que vers l'AUTEUR : la diffusion `message:edited`
+      // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
+      // mention non résolue.
       return sendSuccess(reply, {
         ...transformedMessage,
+        ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
 
@@ -578,18 +592,6 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         return sendBadRequest(reply, MODERATION_REASON_MESSAGE, { code: MODERATION_REASON_REQUIRED });
       }
 
-      // Supprimer les attachments et leurs fichiers physiques
-      if (message.attachments && message.attachments.length > 0) {
-        for (const attachment of message.attachments) {
-          try {
-            await attachmentService.deleteAttachment(attachment.id);
-          } catch (error) {
-            logger.error('Erreur suppression attachment', error as Error);
-            // Continuer même en cas d'erreur pour supprimer les autres
-          }
-        }
-      }
-
       // UNE écriture — jumelle exacte de celle de `messages-advanced.ts`, et
       // même argument que la route d'ÉDITION de CE fichier deux cents lignes
       // plus haut : « `translations: null` appartient à CETTE écriture, pas à
@@ -606,19 +608,55 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // rend inoffensive en second : l'échec tombait du mauvais côté.
       //
       // Elle ferme aussi la course avec l'édition, dont la garde optimiste
-      // (`where: { id, deletedAt: null }`, décrite plus haut) lisait `deletedAt`
-      // encore nul pendant la fenêtre : l'édition était acceptée et diffusée
-      // pour une ligne que l'écriture suivante effaçait.
+      // (`where: { id, deletedAt: null }`) lisait `deletedAt` encore nul pendant
+      // la fenêtre : l'édition était acceptée et diffusée pour une ligne que
+      // l'écriture suivante effaçait.
       //
-      // Forme reprise du handler socket, seul des quatre écrivains à la porter
-      // avec les deux champs dans le même `update`.
       // Une seule heure pour le retrait : celle qui est écrite est celle qui
       // part sur le fil (#18159).
+      //
+      // ─── La garde optimiste, et pourquoi elle est ICI (#19404) ──────────────
+      //
+      // Ce site CITAIT la garde qu'il n'avait pas. `softDeleteMessage` est le
+      // site unique créé par #17079 pour cette course ; des TROIS transports de
+      // suppression que `atRestTranslationSource.ts` énumère, celui-ci — la
+      // route qu'ANDROID appelle, alimentée par `OutboxKind.DELETE_MESSAGE` —
+      // était le seul à ne pas l'appeler, et le cliquet n'en gardait que deux.
+      //
+      // La fenêtre est la plus large des trois : entre la lecture sous
+      // `deletedAt: null` et cette écriture, le handler fait `admitMessageDelete`
+      // (2 lectures) et `messageRefusesPlainErasure` (1 lecture). Deux retraits
+      // concurrents (double tap, vidange d'outbox qui double une requête en vol,
+      // auteur + modérateur) la franchissaient tous les deux et appliquaient tous
+      // deux `applyMessageRemovalEffects` → `onMessageDeleted`, un `$inc`
+      // atomique que `ConversationMessageStatsService` documente comme NON
+      // idempotent : les compteurs de `GET …/stats` sous-comptaient la valeur
+      // d'un message DÉFINITIVEMENT, `deletedAt` avançait — ce qui déplace la
+      // borne des flux de pierres tombales — et `message:deleted` partait deux
+      // fois, avec deux horodatages différents.
+      //
+      // L'écriture est HISSÉE au-dessus de la boucle de suppression des pièces
+      // jointes, qui fait des E/S fichier et objet : sans ce hissage, le perdant
+      // de la course détruirait les octets du gagnant avant d'apprendre qu'il a
+      // perdu. Les `mimeType` dont `applyMessageRemovalEffects` a besoin sont
+      // déjà en mémoire — le `select` les capture avec l'admission, et son
+      // commentaire le dit.
       const deletedAt = new Date();
-      await prisma.message.update({
-        where: { id: messageId },
-        data: { translations: null, deletedAt }
-      });
+      if (await softDeleteMessage(prisma, messageId, { translations: null, deletedAt }) === 'already-deleted') {
+        return sendNotFound(reply, 'Message non trouvé', { code: 'MESSAGE_NOT_FOUND' });
+      }
+
+      // Supprimer les attachments et leurs fichiers physiques
+      if (message.attachments && message.attachments.length > 0) {
+        for (const attachment of message.attachments) {
+          try {
+            await attachmentService.deleteAttachment(attachment.id);
+          } catch (error) {
+            logger.error('Erreur suppression attachment', error as Error);
+            // Continuer même en cas d'erreur pour supprimer les autres
+          }
+        }
+      }
 
       // Les effets DURABLES du retrait — recalcul de `lastMessageAt` et
       // désactivation des `/l/<token>` que ce message emporte. La liste vit

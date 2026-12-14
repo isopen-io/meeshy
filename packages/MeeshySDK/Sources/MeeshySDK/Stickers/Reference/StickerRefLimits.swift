@@ -69,6 +69,15 @@ enum StickerRefPattern {
         return bytes.count == count && bytes.allSatisfy { isDigit($0) || (0x61...0x66).contains($0) }
     }
 
+    /// `^[a-z0-9]+(?:-[a-z0-9]+)*$`, au plus `maxZoneFontLength` : l'identifiant de la police d'une zone (#23530).
+    static func isZoneFont(_ text: String) -> Bool {
+        let bytes = Array(text.utf8)
+        guard bytes.count <= StickerPackRevisionLimits.maxZoneFontLength, let first = bytes.first, let last = bytes.last,
+              !isHyphen(first), !isHyphen(last),
+              !zip(bytes, bytes.dropFirst()).contains(where: { isHyphen($0) && isHyphen($1) }) else { return false }
+        return bytes.allSatisfy { isLower($0) || isDigit($0) || isHyphen($0) }
+    }
+
     /// `^#[0-9a-fA-F]{6}$` : la couleur d'une zone.
     static func isColor(_ text: String) -> Bool {
         let bytes = Array(text.utf8)

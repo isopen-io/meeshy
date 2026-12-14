@@ -136,10 +136,31 @@ export function unmountAll(): void {
   });
 }
 
+/**
+ * CHOISIR UN FICHIER PAR LE CHEMIN DE L'AUTEUR — le son par sa porte ; un
+ * média par la porte « Ajouter » et la tuile Photos de son panneau (#23033),
+ * sauf en retouche, qui garde sa porte du fond.
+ */
 export function selectFile(host: ParentNode, door: 'visual' | 'sound', file: File): void {
-  const input = host.querySelector<HTMLInputElement>(`input[data-door="${door}"]`)!;
+  pickFiles(door === 'visual' ? photoInput(host) : host.querySelector<HTMLInputElement>('input[data-door="sound"]')!, [file]);
+}
+
+export const addDoor = (host: ParentNode): HTMLButtonElement | null => host.querySelector<HTMLButtonElement>('[data-story-option="add"]');
+
+/** Ouvre le panneau « Ajouter » s'il est fermé, et rend l'entrée de sa tuile `source`. */
+export function addPanelInput(host: ParentNode, source: 'photo' | 'file'): HTMLInputElement {
+  const door = addDoor(host);
+  if (door !== null && door.getAttribute('aria-pressed') !== 'true') act(() => door.click());
+  return host.querySelector<HTMLInputElement>(`[data-story-studio-add] [data-composer-source="${source}"] input`)!;
+}
+
+function photoInput(host: ParentNode): HTMLInputElement {
+  return host.querySelector<HTMLInputElement>('input[data-door="visual"]') ?? addPanelInput(host, 'photo');
+}
+
+export function pickFiles(input: HTMLInputElement, files: readonly File[]): void {
   const transfer = new DataTransfer();
-  transfer.items.add(file);
+  files.forEach((file) => transfer.items.add(file));
   act(() => {
     Object.defineProperty(input, 'files', { value: transfer.files, configurable: true });
     input.dispatchEvent(new Event('change', { bubbles: true }));

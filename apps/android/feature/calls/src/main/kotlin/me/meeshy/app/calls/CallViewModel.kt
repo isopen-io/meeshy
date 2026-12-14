@@ -123,6 +123,12 @@ class CallViewModel @Inject constructor(
     /** Chaque [start] admis ouvre une génération : un accusé de `call:initiate` d'une génération passée n'y touche pas. */
     private var startGeneration = 0
 
+    /** Les `call:join` des décrochés qui attendent leur accusé : une fin demandée pendant l'attente y est due, pas émise (#23376). */
+    private var joinFlights: List<CallJoinFlight> = emptyList()
+
+    /** Les `call:initiate` qui attendent leur accusé, lancés hors de l'écran : quitté avant, l'appel se ferme quand même (#22400). */
+    private val initiateFlights = CallInitiateFlights(endReconciler)
+
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
     private var mediaEstablished = false
@@ -209,6 +215,7 @@ class CallViewModel @Inject constructor(
         override val elapsedSeconds: Long get() = this@CallViewModel.elapsedSeconds
         override fun dispatch(event: CallEvent) = this@CallViewModel.dispatch(event)
         override fun endMedia() = releaseMedia()
+        override fun endOnWire(reason: String?) = this@CallViewModel.endOnWire(reason)
         override fun cancelSessionJobs() = this@CallViewModel.cancelSessionJobs()
         override fun restartMediaIce() = coordinator.retryIceRestart()
         override fun publish() = this@CallViewModel.publish()
@@ -422,6 +429,7 @@ class CallViewModel @Inject constructor(
         coordinator.startIncoming(
             viewModelScope, callId, iceServers, config.peerId, selfId, config.isVideo,
             ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
+            isGroupConversation = config.isGroupConversation,
         )
     }
 
@@ -522,7 +530,8 @@ class CallViewModel @Inject constructor(
         dispatch(CallEvent.StartOutgoing)
         val generation = startGeneration
         viewModelScope.launch {
-            val result = signalManager.emitInitiate(config.conversationId, config.isVideo)
+            val signals = signalManager
+            val result = initiateFlights.await { signals.emitInitiate(config.conversationId, config.isVideo) }
             if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
             when (result) {
                 is CallInitiateResult.Success -> {
@@ -530,6 +539,7 @@ class CallViewModel @Inject constructor(
                     coordinator.startOutgoing(
                         viewModelScope, callId, result.ack.iceServers, config.peerId, selfId,
                         config.isVideo, ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
+                        isGroupConversation = config.isGroupConversation,
                     )
                     preview.adoptIceServers(callId, result.ack.iceServers)
                     turnCredentials.schedule(result.ack.ttlSeconds?.toLong())
@@ -562,8 +572,9 @@ class CallViewModel @Inject constructor(
         accept()
     }
 
-    /** Local user accepts an incoming call — answer the FSM, join the room, open the media. */
+    /** Local user accepts an incoming call — answer the FSM, join the room, open the media. Once: a second tap is inert. */
     fun accept() {
+        if (callState != CallState.Ringing(isOutgoing = false)) return
         dispatch(CallEvent.LocalAnswer)
         selfPreview.handedOff()
         if (callId.isBlank()) return
@@ -572,13 +583,20 @@ class CallViewModel @Inject constructor(
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
         // is in the room AND carries the ICE servers, so media opens straight away.
         // A fire-and-forget join raced the room -> NOT_A_PARTICIPANT on answer.
+        val flight = CallJoinFlight(callId, startGeneration)
+        joinFlights = joinFlights + flight
         viewModelScope.launch {
-            when (val result = signalManager.emitJoinAwaitingAck(callId)) {
+            val result = signalManager.emitJoinAwaitingAck(flight.callId)
+            joinFlights = joinFlights - flight
+            if (flight.owedEnd != null || flight.generation != startGeneration || !callState.isActive) {
+                return@launch settleLateJoin(flight, result)
+            }
+            when (result) {
                 is CallJoinResult.Success -> {
                     coordinator.startIncoming(
                         viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
                         ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
-                        conversationId = config.conversationId,
+                        conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
                     )
                     if (config.isVideo && !opensCamera) emitIfIdentified { signalManager.emitToggleVideo(it, enabled = false) }
                     applyAnswerMuted()
@@ -592,6 +610,29 @@ class CallViewModel @Inject constructor(
         }
     }
 
+    /** iOS « ACK arrived after end » côté appelé : rien ne s'ouvre ; la fin due part une fois, sauf appel fini ou rejoint. */
+    private fun settleLateJoin(flight: CallJoinFlight, result: CallJoinResult) {
+        val owed = flight.owedEnd ?: return
+        if (!rejoined(flight) && CallJoinFlight.endStaysDue(result)) endReconciler.end(flight.callId, owed.reason)
+    }
+
+    /** Le même appel rejoint depuis (#23462) : un vol plus récent en attente, ou l'appel courant ouvert par lui. */
+    private fun rejoined(flight: CallJoinFlight): Boolean = flight.rejoinedBy(joinFlights) ||
+        (flight.generation != startGeneration && flight.callId == callId && callState.isActive)
+
+    /** Une fin locale : différée tant que le `call:join` de cet appel attend son accusé, émise sinon. */
+    private fun endOnWire(reason: String? = null) {
+        val flight = joinFlights.lastOrNull { it.callId == callId && it.generation == startGeneration }
+        if (flight != null) return flight.owe(CallOwedEnd(reason))
+        emitIfIdentified { endReconciler.end(it, reason) }
+    }
+
+    /** L'écran part avant l'accusé : la fin due part maintenant, en course avec `call:join` plutôt que perdue. */
+    private fun settleOwedJoinEnds() {
+        joinFlights.filterNot(::rejoined).forEach { flight -> flight.owedEnd?.let { endReconciler.end(flight.callId, it.reason) } }
+        joinFlights = emptyList()
+    }
+
     /** P17.9 : le micro coupé de la barre d'avant le décroché, posé juste après la réponse (jamais avant). */
     private fun applyAnswerMuted() {
         val muted = answerMuted
@@ -599,22 +640,29 @@ class CallViewModel @Inject constructor(
         if (muted && !media.isMuted) toggleMute()
     }
 
-    /** Local user declines an incoming call — reject the FSM and end it on the wire. */
+    /** Local user declines a call — `rejected` until it connects (else the gateway files it missed), a plain end after. */
     fun decline() {
+        val rejecting = callState == CallState.Ringing(isOutgoing = false) || callState == CallState.Connecting
+        sayByeInBand()
         selfPreview.handedOff()
         dispatch(CallEvent.Reject)
-        // reason=rejected: else the server resolves this pre-answer end as missed.
-        emitIfIdentified { endReconciler.end(it, reason = END_REASON_REJECTED) }
+        if (callState.isActive) dispatch(CallEvent.LocalHangUp)
+        endOnWire(reason = END_REASON_REJECTED.takeIf { rejecting })
         releaseMedia()
     }
 
     /** Local user hangs up an active call — end the FSM and the call on the wire. */
     fun hangUp() {
-        // Le bye in-band part AVANT la bascule en Ended : l'arête déclenche le démontage, qui ferme le canal.
-        coordinator.sendHangupBye()
+        sayByeInBand()
         dispatch(CallEvent.LocalHangUp)
-        emitIfIdentified { endReconciler.end(it) }
+        endOnWire()
         releaseMedia()
+    }
+
+    /** iOS `endCall()` : le bye in-band AVANT Ended ; jamais en sonnerie entrante (#23540) ni dans une conversation de groupe (#23611). */
+    private fun sayByeInBand() {
+        val channelMayBeOpen = callState.isActive && callState != CallState.Ringing(isOutgoing = false)
+        if (channelMayBeOpen && !coordinator.isGroupCall && !coordinator.isKnownGroupConversation) coordinator.sendHangupBye()
     }
 
     /** Feed a signalling event directly (peer joined, answer, stall, remote end…). */
@@ -826,6 +874,8 @@ class CallViewModel @Inject constructor(
                 isOutgoing = false,
                 conversationId = pending.conversationId,
                 callId = pending.callId,
+                isGroupConversation = pending.isGroupConversation,
+                groupTitle = pending.groupTitle,
             ),
         )
     }
@@ -895,6 +945,8 @@ class CallViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        settleOwedJoinEnds()
+        initiateFlights.handOff()
         preview.release()
         ongoing.detach()
         toneController.release()

@@ -28,7 +28,7 @@ import { join } from 'path';
 // neuve de cette loi doit rejoindre cette liste.
 jest.mock('../../../../services/messaging/messageReadAccess', () => ({
   ...(jest.requireActual('../../../../services/messaging/messageReadAccess') as object),
-  loadMessageReadableByParticipant: async () => ({ id: 'notice', conversationId: 'conv' }),
+  loadMessageReadableByParticipant: async () => ({ id: '6757aa0000000000000000ce', conversationId: 'conv' }),
   readerMayReadMessage: async () => true,
   readerParticipationForMessage: async () => ({ id: 'p-reader' }),
 }));
@@ -38,8 +38,17 @@ import { admitMessageForward } from '../../../../services/messaging/forwardAdmis
 import { MessageStarWriter } from '../../../../services/messaging/messageStars/MessageStarWriter';
 
 const CONV = 'conv';
+
+// #22270 — LA FORME AVANT LA LECTURE : `admitAttachmentReply` refuse un
+// `replyToId` qui n'est pas un ObjectId avant d'ouvrir la base. Des
+// identifiants lisibles (`'notice'`, `'plain'`) y tombent donc sur la garde de
+// FORME, et le témoin cesse de juger ce qu'il nomme : le cas ORDINAIRE se fait
+// refuser, et le cas de l'AVIS passe pour la mauvaise raison — vert sans rien
+// prouver. Les deux identifiants sont des ObjectIds depuis #23616.
+const NOTICE_ID = '6757aa0000000000000000ce';
+const PLAIN_ID = '6757aa00000000000000ba11';
 const NOTICE = {
-  id: 'notice',
+  id: NOTICE_ID,
   conversationId: CONV,
   senderId: 'p-capturer',
   deletedAt: null,
@@ -56,7 +65,7 @@ const NOTICE = {
   _count: { attachments: 0 },
 };
 const BEFORE_NOTICE_EXPIRY = new Date('2026-10-08T10:10:00.000Z');
-const PLAIN = { ...NOTICE, id: 'plain', messageType: 'text', metadata: null, expiresAt: null };
+const PLAIN = { ...NOTICE, id: PLAIN_ID, messageType: 'text', metadata: null, expiresAt: null };
 
 const prismaWith = (row: typeof NOTICE) => ({
   message: { findUnique: jest.fn<any>().mockResolvedValue(row) },
@@ -66,24 +75,24 @@ const prismaWith = (row: typeof NOTICE) => ({
 
 describe('un avis de capture ne se cite pas', () => {
   it('refuse la réponse qui le cite, admet celle qui cite un message ordinaire', async () => {
-    expect((await admitAttachmentReply(prismaWith(NOTICE) as never, { conversationId: CONV, replyToId: 'notice' })).ok).toBe(false);
-    expect((await admitAttachmentReply(prismaWith(PLAIN) as never, { conversationId: CONV, replyToId: 'plain' })).ok).toBe(true);
+    expect((await admitAttachmentReply(prismaWith(NOTICE) as never, { conversationId: CONV, replyToId: NOTICE_ID })).ok).toBe(false);
+    expect((await admitAttachmentReply(prismaWith(PLAIN) as never, { conversationId: CONV, replyToId: PLAIN_ID })).ok).toBe(true);
   });
 });
 
 describe('un avis de capture ne se transfère pas', () => {
   it('refuse le transfert d’un avis comme une source introuvable, admet celui d’un message ordinaire', async () => {
-    const params = { forwardedFromId: 'notice', senderParticipantId: 'p-capturer', at: BEFORE_NOTICE_EXPIRY, bodyOnlyFromSource: true };
+    const params = { forwardedFromId: NOTICE_ID, senderParticipantId: 'p-capturer', at: BEFORE_NOTICE_EXPIRY, bodyOnlyFromSource: true };
     expect(await admitMessageForward(prismaWith(NOTICE) as never, params)).toEqual({ admitted: false, reason: 'forward-source-unavailable' });
-    expect((await admitMessageForward(prismaWith(PLAIN) as never, { ...params, forwardedFromId: 'plain', bodyOnlyFromSource: false })).admitted).toBe(true);
+    expect((await admitMessageForward(prismaWith(PLAIN) as never, { ...params, forwardedFromId: PLAIN_ID, bodyOnlyFromSource: false })).admitted).toBe(true);
   });
 });
 
 describe('un avis de capture ne se met pas en favori', () => {
   it('rend « non mis en favori » pour un avis, pose l’étoile sur un message ordinaire', async () => {
     const beforeNoticeExpiry = () => BEFORE_NOTICE_EXPIRY;
-    expect(await new MessageStarWriter(prismaWith(NOTICE) as never, beforeNoticeExpiry).star('u-1', 'notice')).toEqual({ kind: 'not-starrable' });
-    expect((await new MessageStarWriter(prismaWith(PLAIN) as never, beforeNoticeExpiry).star('u-1', 'plain')).kind).toBe('starred');
+    expect(await new MessageStarWriter(prismaWith(NOTICE) as never, beforeNoticeExpiry).star('u-1', NOTICE_ID)).toEqual({ kind: 'not-starrable' });
+    expect((await new MessageStarWriter(prismaWith(PLAIN) as never, beforeNoticeExpiry).star('u-1', PLAIN_ID)).kind).toBe('starred');
   });
 });
 

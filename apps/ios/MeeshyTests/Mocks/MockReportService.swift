@@ -10,6 +10,7 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
     var reportUserResult: Result<Void, Error> = .success(())
     var reportStoryResult: Result<Void, Error> = .success(())
     var reportConversationResult: Result<Void, Error> = .success(())
+    var reportCommunityResult: Result<Void, Error> = .success(())
 
     // MARK: - Call Tracking
 
@@ -34,6 +35,11 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
     var lastReportConversationId: String?
     var lastReportConversationType: String?
     var lastReportConversationReason: String?
+
+    var reportCommunityCallCount = 0
+    var lastReportCommunityId: String?
+    var lastReportCommunityType: String?
+    var lastReportCommunityReason: String?
 
     // MARK: - Protocol Conformance
 
@@ -91,6 +97,16 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
         try reportConversationResult.get()
     }
 
+    nonisolated func reportCommunity(communityId: String, reportType: String, reason: String?) async throws {
+        await MainActor.run {
+            reportCommunityCallCount += 1
+            lastReportCommunityId = communityId
+            lastReportCommunityType = reportType
+            lastReportCommunityReason = reason
+        }
+        try reportCommunityResult.get()
+    }
+
     // MARK: - Reset
 
     func reset() {
@@ -111,5 +127,9 @@ final class MockReportService: ReportServiceProviding, @unchecked Sendable {
         lastReportConversationId = nil
         lastReportConversationType = nil
         lastReportConversationReason = nil
+        reportCommunityCallCount = 0
+        lastReportCommunityId = nil
+        lastReportCommunityType = nil
+        lastReportCommunityReason = nil
     }
 }

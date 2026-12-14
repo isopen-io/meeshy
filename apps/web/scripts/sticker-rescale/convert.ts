@@ -12,6 +12,13 @@
  * que lottie-ios et lottie-android cherchent. Un actif rangé ici, repassé
  * par le portail, redonne donc ses octets, et son adresse.
  *
+ * Le tournage nomme certains groupes d'un Instant du catalogue (`t:<i>` pour
+ * une ligne de donnée, `f:<i>` pour une jauge, #22816) ; le profil de
+ * publication n'admet aucun nom de groupe : ils sortent ici, à toute
+ * profondeur, et tout le dessin reste. Un Instant qui écrit par zones
+ * (#23796) arrive ici par son film SANS donnée (`films-instants/`, choisi par
+ * `sources.ts`) : rien n'y est à retirer.
+ *
  * Un film refusé n'est jamais écrit, et jamais tu : sa conversion porte ses
  * problèmes, chacun avec ce qui a été trouvé et la borne, et le rapport les
  * chiffre (`conversionReport`). Un film qui n'est pas celui que l'index du
@@ -60,6 +67,29 @@ const openedOrNothing = (bytes: Uint8Array): OpenedFilm | undefined => {
   }
 };
 
+type Rec = Readonly<Record<string, unknown>>;
+const isRec = (value: unknown): value is Rec => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Les groupes d'une liste de formes, sans leur nom, à toute profondeur. */
+const unnamedShapes = (items: readonly unknown[]): readonly unknown[] =>
+  items.map((item) => {
+    if (!isRec(item) || item['ty'] !== 'gr') return item;
+    const group = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'nm'));
+    return { ...group, it: Array.isArray(item['it']) ? unnamedShapes(item['it']) : item['it'] };
+  });
+
+const unnamedLayers = (layers: unknown): unknown =>
+  Array.isArray(layers) ? layers.map((layer) => (isRec(layer) && Array.isArray(layer['shapes']) ? { ...layer, shapes: unnamedShapes(layer['shapes']) } : layer)) : layers;
+
+/** Le film sans nom de groupe, dans ses calques comme dans ceux de ses précompositions. */
+export function unnamedGroups(animation: unknown): unknown {
+  if (!isRec(animation)) return animation;
+  const assets = Array.isArray(animation['assets'])
+    ? animation['assets'].map((asset) => (isRec(asset) && 'layers' in asset ? { ...asset, layers: unnamedLayers(asset['layers']) } : asset))
+    : animation['assets'];
+  return { ...animation, layers: unnamedLayers(animation['layers']), ...(assets === undefined ? {} : { assets }) };
+}
+
 const refusedAs = (film: LegacyFilm, source: string, problems: readonly ConversionProblem[]): FilmConversion => ({ ok: false, film, source, problems });
 
 /** Convertit un film hérité, à partir des octets de son `.lottie` d'origine. */
@@ -68,7 +98,7 @@ export function convertLegacyFilm(film: LegacyFilm, bytes: Uint8Array): FilmConv
   if (film.digest !== null && film.digest !== source) return refusedAs(film, source, [{ reason: 'source', path: '', found: source, expected: film.digest }]);
   const opened = openedOrNothing(bytes);
   if (opened === undefined) return refusedAs(film, source, [{ reason: 'malformed', path: '' }]);
-  const rescaled = rescaleStickerFilm(opened.animation, { loopFrom: film.loopFrom });
+  const rescaled = rescaleStickerFilm(unnamedGroups(opened.animation), { loopFrom: film.loopFrom });
   if (!rescaled.ok) return refusedAs(film, source, [{ reason: 'rescale', path: rescaled.problem.path, found: rescaled.problem.reason }]);
   const packed = packPublishedStickerFilm(rescaled.film.animation);
   const refusals = judgePackedFilm(packed, PUBLICATION_STICKER_FILM_BOUNDS);

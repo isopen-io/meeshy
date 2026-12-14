@@ -20,9 +20,22 @@ public protocol CommunityDetailModeling: ObservableObject {
     var community: MeeshyCommunity? { get }
     var conversations: [APIConversation] { get }
     var conversationTitles: [String: String] { get }
+    /// La passerelle sert les conversations par pages (#23601) : il en reste.
+    var hasMoreConversations: Bool { get }
+    var isLoadingMoreConversations: Bool { get }
+    /// La page suivante a échoué : rien ne repart seul, « Réessayer » la redemande.
+    var conversationsPageFailed: Bool { get }
+    /// La première page des conversations a échoué alors que la fiche est lue
+    /// (#21900) : l'onglet le dit, jamais « Aucune conversation ».
+    var conversationsFirstPageFailed: Bool { get }
+    /// La première page est relue après un échec.
+    var isLoadingConversations: Bool { get }
     var isMember: Bool { get }
     var isCreator: Bool { get }
     var isAdmin: Bool { get }
+    /// « Inviter » ne s'offre qu'à qui la passerelle l'accepte (#22349) :
+    /// `CommunityInviteRule`.
+    var canInvite: Bool { get }
     var isLoading: Bool { get }
     var loadFailure: CommunityLoadFailure? { get }
     var requiresJoinApproval: Bool { get }
@@ -34,14 +47,58 @@ public protocol CommunityDetailModeling: ObservableObject {
     /// Le lecteur arrive par le lien de la communauté et un intendant l'a mis
     /// en pause (#20332) : l'écran le dit avant le geste.
     var linkArrivalPaused: Bool { get }
+    /// « Signaler la communauté » s'offre à ce lecteur (#21974).
+    var mayReport: Bool { get }
+    /// Un départ est en vol : « Quitter » ne repart pas (#18290 N1).
+    var isLeaving: Bool { get }
+    /// Le dernier départ n'est pas passé : l'écran le dit, sans se fermer.
+    var leaveFailure: CommunityLeaveOutcome? { get }
+    /// Une adhésion est en vol : « Rejoindre » ne repart pas (#18290 N4).
+    var isJoining: Bool { get }
+    /// La dernière adhésion n'est pas passée, sans refus nommé.
+    var joinFailure: CommunityJoinFailure? { get }
 
     func load() async
+    func loadMoreConversations() async
+    func retryMoreConversations() async
+    func retryConversations() async
     func joinCommunity() async
-    func leaveCommunity() async
+    func leaveCommunity() async -> CommunityLeaveOutcome
+}
+
+/// Les entrées du menu « … » du détail d'une communauté (#21974), dans leur ordre.
+public nonisolated enum CommunityDetailMenuEntry: Hashable, Sendable {
+    case settings
+    case leave
+    case report
+
+    public nonisolated static func entries(isCreator: Bool, isMember: Bool, mayReport: Bool) -> [CommunityDetailMenuEntry] {
+        let settings: [CommunityDetailMenuEntry] = isCreator ? [.settings] : []
+        let leave: [CommunityDetailMenuEntry] = isMember && !isCreator ? [.leave] : []
+        let report: [CommunityDetailMenuEntry] = mayReport && !isCreator ? [.report] : []
+        return settings + leave + report
+    }
+}
+
+/// Ce que dit l'onglet Conversations du détail (#21900). Une liste déjà lue
+/// reste affichée pendant qu'on la relit ; une liste vide en lecture n'est pas
+/// une communauté vide, et une première page échouée non plus.
+public nonisolated enum CommunityConversationsPhase: Equatable, Sendable {
+    case loading
+    case failed
+    case empty
+    case listed
+
+    public nonisolated static func of(conversationCount: Int, isLoading: Bool, firstPageFailed: Bool) -> CommunityConversationsPhase {
+        if conversationCount > 0 { return .listed }
+        if isLoading { return .loading }
+        return firstPageFailed ? .failed : .empty
+    }
 }
 
 extension CommunityDetailModeling {
     public var linkArrivalPaused: Bool { false }
+    public var mayReport: Bool { false }
 }
 
 @MainActor
@@ -133,6 +190,11 @@ public protocol CommunityMembersModeling: ObservableObject {
     func loadMore() async
     func updateRole(memberId: String, role: MemberRole) async
     func removeMember(userId: String) async
+    /// Les gestes qu'une ligne offre au lecteur (#22354) : jamais un geste que
+    /// la passerelle refuserait (rôle « créateur », soi-même, le créateur).
+    func memberActions(for member: APICommunityMember) -> CommunityMemberActions
+    /// Ce que la ligne d'un membre dit après un geste raté sur elle (#23565).
+    var memberNotice: CommunityMemberNotice? { get }
 
     /// Les demandes d'entrée en attente (#19877) — vides pour tout lecteur
     /// qui n'est ni administrateur, ni modérateur, ni créateur.
@@ -152,6 +214,27 @@ public enum CommunityJoinRequestNotice: Equatable, Sendable {
     case accepted(name: String)
     case gone
     case failed
+}
+
+/// Un changement de rôle ou un retrait qui n'est pas passé, dit sur la ligne
+/// visée (#23565) : refusé par la passerelle (403, ou 404 d'un changement de
+/// rôle — la ligne, la communauté ou le droit du lecteur sont partis), passerelle
+/// injoignable, ou panne qu'un nouvel essai peut lever. Seule la panne invite à
+/// réessayer.
+public struct CommunityMemberNotice: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case refused
+        case offline
+        case failed
+    }
+
+    public let memberId: String
+    public let kind: Kind
+
+    public init(memberId: String, kind: Kind) {
+        self.memberId = memberId
+        self.kind = kind
+    }
 }
 
 @MainActor

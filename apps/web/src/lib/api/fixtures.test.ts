@@ -24,7 +24,8 @@ import {
   VIEW_ONCE_WITNESS_ID,
   messagesOf,
 } from './fixtures';
-import { CONVERSATION_ID, VIEWER_ID } from './fixtures-base';
+import { CONVERSATION_ID, VIEWER_ID, parisCalendarDay } from './fixtures-base';
+import { riverMessagesAt } from './fixtures-river';
 import { flagsOf } from './preferences';
 import { place } from '../grouping';
 import { unreadBoundaryOf } from '../view/unread-boundary';
@@ -79,6 +80,32 @@ test('le Salon Rivière porte une rangée de CONTINUATION (tail === false)', () 
   expect(witness).toBeDefined();
   expect(witness?.tail).toBe(false);
   expect((witness?.message.translations?.length ?? 0) > 0).toBe(true);
+});
+
+/**
+ * #23068 — LE TÉMOIN NE DÉPEND PLUS DE L'HEURE DE CHARGEMENT. Chargé à
+ * 00:44:30 UTC, l'ancien corpus posait `riv-5` à 23:59 et `riv-6` à 00:00 :
+ * un séparateur de jour entre eux, et la continuation redevenait une fin de
+ * groupe. Le corpus est désormais une fonction pure de l'instant.
+ */
+const utcCalendarDay = (date: Date): string => date.toISOString().slice(0, 10);
+
+test('chargé à 00:44:30 UTC, le Salon Rivière garde sa continuation et ne franchit aucun minuit (#23068)', () => {
+  const at = new Date('2026-12-14T00:44:30.000Z');
+  const river = riverMessagesAt(at);
+  const witness = place(river, { locale: 'fr' }).find((p) => p.message.id === RIVER_CONTINUATION_WITNESS_ID);
+  expect(witness?.tail).toBe(false);
+  const instants = river.map((m) => new Date(m.createdAt));
+  expect(new Set(instants.map(utcCalendarDay))).toEqual(new Set([utcCalendarDay(at)]));
+  expect(new Set(instants.map(parisCalendarDay))).toEqual(new Set([parisCalendarDay(at)]));
+  expect(instants.every((d) => d.getTime() <= at.getTime())).toBe(true);
+});
+
+test('loin de minuit, le Salon Rivière garde ses écarts d\'une minute et son ordre (#23068)', () => {
+  const at = new Date('2026-12-14T12:00:00.000Z');
+  const instants = riverMessagesAt(at).map((m) => new Date(m.createdAt).getTime());
+  expect(instants[0]).toBe(at.getTime() - 50 * 60_000);
+  expect(instants.slice(1).map((t, i) => t - (instants[i] as number))).toEqual(instants.slice(1).map(() => 60_000));
 });
 
 test('le Salon Rivière porte une rangée SANS traduction ni réaction', () => {

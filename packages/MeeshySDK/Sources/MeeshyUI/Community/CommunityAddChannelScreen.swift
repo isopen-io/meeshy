@@ -11,6 +11,14 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
         self.viewModel = viewModel
     }
 
+    private var phase: CommunityAddChannelPhase {
+        CommunityAddChannelPhase.of(
+            isLoading: viewModel.isLoading,
+            hasConversations: !viewModel.conversations.isEmpty,
+            hasShown: !filtered.isEmpty
+        )
+    }
+
     private var filtered: [APIConversation] {
         guard !viewModel.searchText.isEmpty else { return viewModel.conversations }
         return viewModel.conversations.filter { title(for: $0).localizedCaseInsensitiveContains(viewModel.searchText) }
@@ -25,21 +33,28 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
             ZStack {
                 theme.backgroundPrimary.ignoresSafeArea()
 
-                if viewModel.isLoading && viewModel.conversations.isEmpty {
+                switch phase {
+                case .loading:
                     ProgressView()
                         .tint(MeeshyColors.brandPrimary)
-                } else if filtered.isEmpty && !viewModel.isLoading {
+                        .meeshyTransition(.opacity)
+                case .empty:
                     emptyState
-                } else {
+                        .meeshyTransition(.opacity)
+                case .list:
                     VStack(spacing: 0) {
                         if let message = viewModel.errorMessage {
                             CommunityInviteNoticeRow(text: message)
                                 .padding(.top, MeeshySpacing.sm)
+                                .meeshyTransition(.opacity)
                         }
                         conversationList
                     }
+                    .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.errorMessage)
+                    .meeshyTransition(.opacity)
                 }
             }
+            .meeshyAnimation(MeeshyAnimation.springFast, value: phase)
             .navigationTitle(String(localized: "community.addChannel.title", defaultValue: "Ajouter une conversation", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $viewModel.searchText, prompt: String(localized: "community.addChannel.search.prompt", defaultValue: "Rechercher une conversation...", bundle: .module))
@@ -101,6 +116,7 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: filtered.map(\.id))
     }
 
     private func channelRow(_ conversation: APIConversation) -> some View {

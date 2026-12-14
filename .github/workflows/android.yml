@@ -32,6 +32,8 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android.yml'
+      # Le client OPAQUE natif de My Kernel se construit dans :core:kernel (#21489).
+      - 'packages/KernelOpaque/**'
       - 'scripts/check-verbosity-native.mjs'
       - 'scripts/verbosity-native-budgets.json'
       - 'apps/ios/Meeshy/Localizable.xcstrings'
@@ -65,6 +67,8 @@ on:
     paths:
       - 'apps/android/**'
       - '.github/workflows/android.yml'
+      # Le client OPAQUE natif de My Kernel se construit dans :core:kernel (#21489).
+      - 'packages/KernelOpaque/**'
       - 'apps/ios/Meeshy/Localizable.xcstrings'
       - 'apps/ios/Meeshy/InfoPlist.xcstrings'
       - 'packages/MeeshySDK/Sources/MeeshyUI/Resources/Localizable.xcstrings'
@@ -339,6 +343,37 @@ jobs:
           echo "Platforms published for API ${compile_sdk}:"
           sdkmanager --channel=3 --list 2>/dev/null \
             | grep -oE "platforms;android-${compile_sdk}[^ |]*" | sort -u
+      # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
+      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      - name: Cache Rust du client OPAQUE (My Kernel)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/KernelOpaque/rust/target
+          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
+
+      # #23866 — Robolectric télécharge À L'EXÉCUTION une image `android-all-instrumented` par niveau d'API, dans
+      # `~/.m2/repository` (MavenDependencyResolver), que setup-gradle ne garde pas : une coupure pendant ce
+      # téléchargement rougissait toutes les classes de ce niveau (≈ 619 tests sur 1 486), et relancer passait.
+      # Restauré ici, sauvé en fin de job MÊME sur tests rouges : Robolectric télécharge dans un répertoire temporaire,
+      # vérifie le SHA-512, puis déplace le jar dans le dépôt (et retire l'artefact sur échec) — un jar présent est vérifié.
+      - name: Version de Robolectric (catalogue)
+        id: robolectric
+        run: |
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          [ -n "$version" ] || { echo "::error::version de Robolectric introuvable dans gradle/libs.versions.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer les images Robolectric
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}-
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -351,6 +386,7 @@ jobs:
       # a failure below is a behavioural regression, and the routine's run log
       # needs to tell them apart without reading the raw log.
       - name: Assemble debug (./apps/android/meeshy.sh build)
+        id: assemble
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Room schema export matches the committed JSON
@@ -359,14 +395,22 @@ jobs:
       # Le kit de la planche (K00, #17335) : son verdict propre, AVANT la passe générale. Sans cette étape, un échec ailleurs
       # (Gradle arrête de planifier au premier test rouge) laisse le catalogue, ses gardes et ses instantanés sans verdict.
       # Les instantanés se COMPARENT ici (mode `verify`), ils ne s'enregistrent que par `record_snapshots`.
+      # `--continue` (#23710) : deux modules, deux verdicts ; un rouge de :sdk-ui ne doit pas taire :feature:kit.
       - name: Kit du catalogue (modèle, gardes, instantanés)
-        run: ./gradlew :sdk-ui:testDebugUnitTest --tests 'me.meeshy.ui.component.kit.*' :feature:kit:testDebugUnitTest --no-daemon
+        run: ./gradlew :sdk-ui:testDebugUnitTest --tests 'me.meeshy.ui.component.kit.*' :feature:kit:testDebugUnitTest --continue --no-daemon
 
       # Un test FIGÉ ne laisse aucune trace : Gradle n'écrit le résultat d'une classe qu'à sa fin, et le délai du job
       # annule tout d'un « The operation was canceled » sans nom (vu le 2026-11-02, #14650, quand les tests de
       # :sdk-core ont recompilé). Passé 15 min — une passe normale en prend 10 à 12 —, le chien de garde vide deux
       # fois les piles des exécuteurs de test, à 2 min d'écart : le cadre qui ne bouge pas nomme le test figé.
+      # `--continue` (#23710) : sans lui, Gradle s'arrête au premier module rouge et un lot qui touche :app,
+      # :core:model et :feature:calls payait un run de 30 à 60 min par module. Gradle sort quand même en échec
+      # si une tâche a échoué (le verdict reste rouge), et « Summarise failing tests » nomme alors TOUS les
+      # rouges. La compilation (assembleDebug, bundleRelease) ne continue pas : un défaut de build s'arrête net.
+      # Le `if` (#23710) : la passe tourne aussi quand le kit ou l'export Room ont rougi — leurs échecs gardent le
+      # job rouge, et ceux des autres modules restent visibles. Elle ne tourne pas sans compilation, ni sur annulation.
       - name: Unit tests (./apps/android/meeshy.sh test)
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         run: |
           (
             sleep 900
@@ -379,7 +423,29 @@ jobs:
               sleep 120
             done
           ) &
-          ./gradlew testDebugUnitTest --no-daemon
+          ./gradlew testDebugUnitTest --continue --no-daemon
+
+      # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
+      # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
+      - name: Empreinte des images Robolectric
+        id: robolectric-images
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric"
+          jars="$(find "$dir" -name '*.jar' 2>/dev/null | sort || true)"
+          if [ -z "$jars" ]; then
+            echo "::warning::aucune image Robolectric dans $dir — le chemin du dépôt a-t-il changé ?"
+            exit 0
+          fi
+          echo "$jars" | sed "s|$dir/||"
+          echo "key=robolectric-${RUNNER_OS}-${{ steps.robolectric.outputs.version }}-$(echo "$jars" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Sauver les images Robolectric
+        if: ${{ !cancelled() && steps.robolectric-images.outputs.key != '' && steps.robolectric-images.outputs.key != steps.robolectric-restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-images.outputs.key }}
 
       # Gradle only says "There were failing tests. See the report at ..." and
       # points at an HTML file. The agents this gate exists for cannot download
@@ -462,6 +528,16 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
+      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      - name: Cache Rust du client OPAQUE (My Kernel)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/KernelOpaque/rust/target
+          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -522,6 +598,37 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      # My Kernel (#21489) : `:core:kernel` construit libkernel_opaque_ffi.so depuis packages/KernelOpaque/rust
+      # (rustup du runner, NDK préinstallé). Le cache garde les crates et les objets entre deux passes.
+      - name: Cache Rust du client OPAQUE (My Kernel)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/KernelOpaque/rust/target
+          key: kernel-opaque-android-${{ runner.os }}-${{ hashFiles('packages/KernelOpaque/rust/Cargo.lock', 'packages/KernelOpaque/rust/rust-toolchain.toml') }}
+
+      # #23866 — Robolectric télécharge À L'EXÉCUTION une image `android-all-instrumented` par niveau d'API, dans
+      # `~/.m2/repository` (MavenDependencyResolver), que setup-gradle ne garde pas : une coupure pendant ce
+      # téléchargement rougissait toutes les classes de ce niveau (≈ 619 tests sur 1 486), et relancer passait.
+      # Restauré ici, sauvé en fin de job MÊME sur tests rouges : Robolectric télécharge dans un répertoire temporaire,
+      # vérifie le SHA-512, puis déplace le jar dans le dépôt (et retire l'artefact sur échec) — un jar présent est vérifié.
+      - name: Version de Robolectric (catalogue)
+        id: robolectric
+        run: |
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          [ -n "$version" ] || { echo "::error::version de Robolectric introuvable dans gradle/libs.versions.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer les images Robolectric
+        id: robolectric-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-${{ steps.robolectric.outputs.version }}-
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -529,6 +636,28 @@ jobs:
       # Le mode `record` réécrit les références ; le témoin reste vert. Seuls les témoins d'instantané tournent.
       - name: Record kit snapshots
         run: ./gradlew :feature:kit:testDebugUnitTest --tests '*SnapshotTest' -Pmeeshy.kit.snapshots=record --no-daemon
+
+      # #23866 — la clé est l'empreinte des jars présents : on ne sauve que si le run en a ajouté (une entrée par
+      # ensemble d'images, pas une par run). `!cancelled()` : un job annulé peut couper un déplacement en cours.
+      - name: Empreinte des images Robolectric
+        id: robolectric-images
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric"
+          jars="$(find "$dir" -name '*.jar' 2>/dev/null | sort || true)"
+          if [ -z "$jars" ]; then
+            echo "::warning::aucune image Robolectric dans $dir — le chemin du dépôt a-t-il changé ?"
+            exit 0
+          fi
+          echo "$jars" | sed "s|$dir/||"
+          echo "key=robolectric-${RUNNER_OS}-${{ steps.robolectric.outputs.version }}-$(echo "$jars" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Sauver les images Robolectric
+        if: ${{ !cancelled() && steps.robolectric-images.outputs.key != '' && steps.robolectric-images.outputs.key != steps.robolectric-restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-images.outputs.key }}
 
       - name: Publish recorded snapshots
         if: always()

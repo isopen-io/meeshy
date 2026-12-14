@@ -1,0 +1,58 @@
+{
+  "_doc": "My Kernel — KernelCrypto (packages/MeeshySDK/Sources/MeeshySDK/Kernel/KernelCrypto.swift, apps/android/core/kernel). Généré par packages/shared/scripts/generate-kernel-crypto-vectors.mjs (node:crypto, nonces fixés). Octets en hex, scellés en base64url sans bourrage : nonce(12) ‖ chiffré ‖ tag(16).",
+  "exportKeyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "kek": [
+    {
+      "target": "VAULT",
+      "keyHex": "5141f38bf0e64eb8604fce2d0a7af602d9e9fb57ab99d18991cc1c3725b7410a"
+    },
+    {
+      "target": "IMAGE",
+      "keyHex": "0038ad47cc1092ea7c10bbc0585d221ac9892cc605797261e6eb52a7c7e3ee41"
+    }
+  ],
+  "ownCategoryWrappingKey": {
+    "masterKeyHex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "categoryExportKeyHex": "09090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909",
+    "category": "DOCUMENT",
+    "keyHex": "89d10b021270514089014d7683420387f147add39ec47cd42e967d6eb14ccaae"
+  },
+  "wrappedMasterKey": {
+    "masterKeyHex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "kekTarget": "VAULT",
+    "sealed": "AQEBAQEBAQEBAQEBq_MiHjvyGd3rQTT22nqYi8LJyGymhmsgXRN172mbj6mnBPkknxJovhKxL-_ufGjF"
+  },
+  "wrappedCategoryKey": {
+    "categoryKeyHex": "2222222222222222222222222222222222222222222222222222222222222222",
+    "category": "IMAGE",
+    "wrappingKeyHex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "sealed": "AgICAgICAgICAgICYBIsDMRjFXiN6W096apl2zoxHDHIN76Ank-TKB0fJd8ns6xsGF7UkCpt3kYPXetf"
+  },
+  "wrappedItemKey": {
+    "dekHex": "3333333333333333333333333333333333333333333333333333333333333333",
+    "clientItemId": "item-1",
+    "categoryKeyHex": "2222222222222222222222222222222222222222222222222222222222222222",
+    "sealed": "AwMDAwMDAwMDAwMDaNKH4ZAqnJxtfa8pZ5iEqwsFkdbVgQv351jn9B6k4_JmnZw_Vl8ysP9ahZKMeDlV"
+  },
+  "manifest": {
+    "dekHex": "3333333333333333333333333333333333333333333333333333333333333333",
+    "json": "{\"name\":\"passeport.pdf\",\"mimeType\":\"application/pdf\",\"plainSize\":42,\"width\":640,\"height\":480,\"durationMs\":1500,\"thumbnail\":\"AQID\",\"addedAt\":787000000.5,\"source\":\"files\"}",
+    "sealed": "BAQEBAQEBAQEBAQE7xHon1iQYI53YDNwtKziWoCzz5-bp0zd6KwYv9iey8GhIhcGpX0n3VT1IlKTNIQhBUwIPuGYZFSCietE2q07NgQJ3951MpLj4IHi9SsDD9ygfNhy-kNDnbHPUnSB_9b3TXsQC2QXRqoOIdjrjQ9xIWdHLybCFLtbnGl6WXLQNVZP60Y74VxLCvhDI5hVymuEXjij-spURyImTL6mkSw_qaj41lrBmzkzcpLRODlR1azksfVqkZsrWh8",
+    "expected": {
+      "name": "passeport.pdf",
+      "mimeType": "application/pdf",
+      "plainSize": 42,
+      "width": 640,
+      "height": 480,
+      "durationMs": 1500,
+      "thumbnailHex": "010203",
+      "addedAtSecondsSince1970": 1765307200.5,
+      "source": "files"
+    }
+  },
+  "singleSegmentPart": {
+    "dekHex": "3333333333333333333333333333333333333333333333333333333333333333",
+    "plainHex": "426f6e6a6f7572204b65726e656c",
+    "sealed": "BQUFBQUFBQUFBQUF6TFJxnGBbdQWbSqN7u54_jHog8-0JxQqq9Sgd3H-"
+  }
+}

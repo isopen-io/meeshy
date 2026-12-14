@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
@@ -102,26 +103,88 @@ nonisolated extension ComposerStickerShelf {
 /// Le panneau le relit à chaque ouverture, la copie de l'appareil d'abord ; ce qu'il a déjà lu reste servi
 /// pendant la relecture, et une relecture qui échoue ne le retire pas. Le panneau s'ouvre donc avec ses
 /// sections complètes dès sa deuxième ouverture, sans attendre.
+///
+/// Il n'offre que les packs que la vitrine dit INSTALLÉS (#23737) : aucun pack ne se télécharge sans un geste.
+/// La recherche montre ensuite le contenu des packs à ajouter, et envoyer un de leurs stickers installe le pack.
 @MainActor
 final class ComposerStickerCatalogue: ObservableObject {
     static let shared = ComposerStickerCatalogue()
 
     @Published private(set) var source: StickerCatalogueSource?
+    /// Le catalogue tel qu'il a été lu, avant que la vitrine le réduise.
+    private var read: StickerCatalogueSource?
+    private var reach: StickerPackReach
     private var isReading = false
-    private let read: @MainActor () async -> StickerCatalogueSource?
+    private let readCatalogue: @MainActor () async -> StickerCatalogueSource?
+    private let readInstants: @MainActor () async -> (StickerCatalogueInstantIndex, StickerFilmIndex)?
+    private let shop: PackShopStore
+    private let installedShelf: any InstalledStickerShelfProviding
+    private let language: @MainActor () -> String
+    private var shopWatch: AnyCancellable?
 
-    init(read: @escaping @MainActor () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() }) {
-        self.read = read
+    init(read: @escaping @MainActor () async -> StickerCatalogueSource? = { await ComposerStickerShelf.loadCatalogue() },
+         readInstants: @escaping @MainActor () async -> (StickerCatalogueInstantIndex, StickerFilmIndex)? = {
+             await StickerCatalogueSource.loadInstants()
+         },
+         shop: PackShopStore = PackShopStore(),
+         installedShelf: any InstalledStickerShelfProviding = InstalledStickerShelfStore.shared,
+         language: @escaping @MainActor () -> String = { StickerCatalogueInterface.language }) {
+        self.readCatalogue = read
+        self.readInstants = readInstants
+        self.shop = shop
+        self.installedShelf = installedShelf
+        self.language = language
+        self.reach = .of(shop.state.sections, language: language())
+        shopWatch = shop.$state
+            .map(\.sections)
+            .removeDuplicates()
+            .sink { [weak self] sections in self?.serve(sections: sections) }
     }
 
-    /// Relit le catalogue. Un appel pendant une lecture en cours ne fait rien.
+    /// Relit le catalogue et la vitrine, ensemble. Un appel pendant une lecture en cours ne relit pas le
+    /// catalogue. Le catalogue se sert dès qu'il est lu ; ses Instants (#23591) s'y ajoutent ensuite.
     func refresh() async {
+        let shop = shop
+        async let shopRead: Void = shop.load(domains: [.sticker])
+        await refreshCatalogue()
+        await shopRead
+    }
+
+    /// Envoyer un sticker d'un pack à AJOUTER installe ce pack, à l'instant, sans retenir l'envoi (#23737). Un
+    /// sticker d'un pack déjà installé, ou que la vitrine ne sert pas, n'installe rien.
+    func adopt(_ entry: StickerCatalogueEntry) async {
+        guard let slug = source?.packToAdopt(for: entry) else { return }
+        await shop.tap(domain: .sticker, slug: slug)
+        guard reach.installed.contains(slug) else { return }
+        await installedShelf.refresh()
+    }
+
+    private func refreshCatalogue() async {
         guard !isReading else { return }
         isReading = true
-        let fresh = await read()
+        let fresh = await readCatalogue()
+        guard let fresh else {
+            isReading = false
+            return
+        }
+        serve(fresh.servingInstants(read?.instants ?? [:]))
+        let instants = await readInstants()
         isReading = false
-        guard let fresh else { return }
-        source = fresh
+        guard let (index, blankFilms) = instants else { return }
+        serve(fresh.servingInstants(index, blankFilms: blankFilms))
+    }
+
+    private func serve(_ read: StickerCatalogueSource) {
+        self.read = read
+        source = read.reaching(reach)
+    }
+
+    /// `$state` publie AVANT d'écrire : la vitrine se lit dans ce qu'il publie, jamais dans `shop.state`.
+    private func serve(sections: [PackShopSection]?) {
+        let reach = StickerPackReach.of(sections, language: language())
+        guard reach != self.reach || source == nil else { return }
+        self.reach = reach
+        source = read?.reaching(reach)
     }
 
     /// Une classe de l'app est isolée au MainActor par défaut : sans ceci, sa libération passerait par
@@ -149,10 +212,12 @@ struct ComposerStickerShelfServing<Content: View>: View {
 
     var body: some View {
         let servesShelf = state != nil
-        content(state?.serving(catalogue.source))
+        let served = state?.serving(catalogue.source)
+        content(served)
             .task(id: servesShelf) {
                 guard servesShelf else { return }
                 await catalogue.refresh()
             }
+            .adaptiveOnChange(of: served?.chips ?? []) { before, _ in served?.forgetsChoice(leaving: before) }
     }
 }

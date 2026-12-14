@@ -374,6 +374,64 @@ export const SCENE_STORIES: readonly StoryFeedPost[] = [
       ],
     },
   },
+  /**
+   * **LA LOUPE DU LECTEUR** (#23000) — un sticker et une image POSÉS, ce que
+   * l'appui long ou le pincement ouvre en grand, et un texte, qui ne s'ouvre
+   * pas. Un auteur à part, déjà vu et le plus ancien : la story n'ajoute
+   * aucune tuile au rail et ne s'intercale dans aucun groupe gardé ailleurs.
+   */
+  {
+    id: 'st-scene-objects',
+    type: 'STORY',
+    createdAt: hoursAgo(15),
+    expiresAt: hoursFromNow(5),
+    viewCount: 1,
+    isViewedByMe: true,
+    author: { id: 'u-lior', username: 'lior', firstName: 'Lior', lastName: 'Benali' },
+    originalLanguage: 'fr',
+    media: [scenePano('m-scene-objects-bg'), scenePano('m-scene-objects-photo')],
+    storyEffects: {
+      v: 3,
+      scenes: [
+        {
+          id: 's1',
+          thumbHash: STORY_SCENE_THUMB_HASH,
+          timelineDuration: 8,
+          objects: [
+            fitBackground('m-scene-objects-bg'),
+            {
+              id: 'photo',
+              kind: 'media',
+              anchor: { t: 'free', x: 0.5, y: 0.7 },
+              plane: 'content',
+              z: 1,
+              transform: identity,
+              payload: { postMediaId: 'm-scene-objects-photo', mediaType: 'image/svg+xml', aspectRatio: 16 / 9 },
+            },
+            {
+              id: 'sticker',
+              kind: 'sticker',
+              anchor: { t: 'free', x: 0.5, y: 0.25 },
+              plane: 'fg',
+              z: 2,
+              transform: identity,
+              payload: { emoji: '🔥', baseSize: 200 },
+            },
+            {
+              id: 'legende',
+              kind: 'text',
+              anchor: { t: 'free', x: 0.5, y: 0.45 },
+              plane: 'fg',
+              z: 3,
+              transform: identity,
+              locale: 'fr',
+              payload: { text: 'Tiens bon le zoom', textColor: '#FFFFFF', fontSize: 56 },
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 /**

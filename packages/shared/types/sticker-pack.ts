@@ -41,6 +41,8 @@ import {
   type PackSummaryBase,
 } from './content-pack.js';
 import type { StickerPackFilm } from './sticker-pack-asset.js';
+import { STICKER_ZONE_FONTS, type StickerZoneFont } from './sticker-zone-fonts.js';
+import type { StickerZoneSplit } from './sticker-zone-split.js';
 import { stickerCombinationTable, type StickerCombination, type StickerCombinationRefusal } from '../utils/sticker-combinations.js';
 
 export const STICKER_KINDS = ['static', 'cinematic', 'instant'] as const;
@@ -78,6 +80,11 @@ export const STICKER_PACK_LIMITS = {
   maxTextLength: 60,
   /** Une zone trop étroite ne loge pas même un mot court. */
   minZoneEdge: 32,
+  /**
+   * L'inclinaison d'une zone au plus, en degrés de part et d'autre (#23796) : celle d'une ligne penchée du
+   * dessin (un Instant du catalogue écrit souvent de 2 à 6° de travers). Au-delà, la boîte sort du dessin.
+   */
+  maxZoneRotation: 45,
   /** Les propositions en attente d'un même auteur. */
   maxPendingPerAuthor: PACK_LIMITS.maxPendingPerAuthor,
   maxReviewNoteLength: PACK_LIMITS.maxReviewNoteLength,
@@ -89,6 +96,11 @@ export const STICKER_ITEM_KEY_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 /** Les clés de zone deviennent les clés de `MessageSticker.slots` — même forme que la passerelle admet. */
 export const STICKER_SLOT_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+/** L'identifiant d'une police de zone (`STICKER_ZONE_FONTS`) : la lecture en admet un inconnu et l'écrit dans la police système. */
+export const STICKER_ZONE_FONT_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const STICKER_ZONE_FONT_MAX_LENGTH = 40;
+/** Les polices qu'un pack peut déclarer : la liste fermée que les clients savent servir (#23530). */
+export const STICKER_ZONE_FONT_IDS = Object.keys(STICKER_ZONE_FONTS);
 
 export type StickerTextBox = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
@@ -106,6 +118,23 @@ export type StickerTextZone = {
   readonly color: string;
   readonly weight: StickerTextWeight;
   readonly align: StickerTextAlign;
+  /**
+   * L'inclinaison de la zone, en degrés dans le sens des aiguilles, autour du centre de sa boîte (#23796).
+   * Absente ⇒ droite. Un lecteur qui ne la connaît pas écrit le texte droit, dans la même boîte.
+   */
+  readonly rotation?: number;
+  /**
+   * La police de la zone, un identifiant de `STICKER_ZONE_FONTS` (#23530) : la mise en page mesure avec ses
+   * chasses, et le rendu écrit dans son fichier, à sa graisse. Absente, ou inconnue du lecteur ⇒ la police
+   * système à la graisse `weight`, mesurée par la loi de classe.
+   */
+  readonly font?: string;
+  /**
+   * Les MORCEAUX de la zone (#23531), quand sa valeur s'écrit en plusieurs endroits du dessin (deux lignes,
+   * deux volets, une heure dans une phrase) : `sticker-zone-split.ts`. Absents ⇒ la valeur s'écrit entière
+   * dans `box`, et c'est aussi ce qu'écrit un lecteur qui ne les connaît pas.
+   */
+  readonly split?: StickerZoneSplit;
 };
 
 export type StickerPackItemManifest = {
@@ -167,6 +196,8 @@ const zoneSchema = z.object({
   color: z._default(z.string().check(z.regex(COLOR_PATTERN)), '#1c1941'),
   weight: z._default(z.enum(STICKER_TEXT_WEIGHTS), 'black'),
   align: z._default(z.enum(STICKER_TEXT_ALIGNS), 'center'),
+  rotation: z.optional(z.number().check(z.gte(-L.maxZoneRotation), z.lte(L.maxZoneRotation))),
+  font: z.optional(z.string().check(z.refine((id) => isStickerZoneFont(id)))),
 });
 
 const itemSchema = z.object({
@@ -349,6 +380,9 @@ export function validateStickerPackManifest(input: unknown): StickerPackValidati
 /** Interligne, en multiple de la taille de police. */
 export const STICKER_LINE_HEIGHT = 1.2;
 
+/** La ligne de base d'une ligne de texte, sous le haut de sa ligne, en multiple de la taille de police. */
+export const STICKER_TEXT_BASELINE = 0.92;
+
 const NARROW = new Set([...`il.,:;|!'’ı`]);
 const WIDE = new Set([...'MWmw@%&']);
 const WEIGHT_FACTOR: Readonly<Record<StickerTextWeight, number>> = { regular: 1, bold: 1.06, black: 1.1 };
@@ -359,7 +393,10 @@ const ELLIPSIS = '…';
  * partir de U+2E80 un peu plus d'un carré plein, une capitale A à Z trois
  * quarts. Elle ne majore pas toutes les polices qui dessinent (#23214).
  */
-export function stickerGlyphAdvance(char: string): number {
+export function stickerGlyphAdvance(char: string, font?: string): number {
+  const known = stickerZoneFont(font);
+  const glyphClass = known === undefined ? null : stickerZoneGlyphClass(char);
+  if (known !== undefined && glyphClass !== null) return known.advances[glyphClass];
   const code = char.codePointAt(0) ?? 0;
   if (char === ' ') return 0.34;
   if (NARROW.has(char)) return 0.36;
@@ -369,16 +406,49 @@ export function stickerGlyphAdvance(char: string): number {
   return 0.64;
 }
 
-const SPACE_ADVANCE = stickerGlyphAdvance(' ');
+/** Les classes de glyphe qu'une police de zone mesure : le latin de base et le latin-1, où écrivent les langues latines des packs. */
+export type StickerZoneGlyphClass = keyof StickerZoneFont['advances'];
+
+const FONT_WIDE = new Set([...WIDE, 'Æ', 'æ', 'ß']);
+type CodeSpans = readonly (readonly [number, number])[];
+const FONT_CAPITALS: CodeSpans = [[0x41, 0x5a], [0xc0, 0xd6], [0xd8, 0xde]];
+const FONT_SMALLS: CodeSpans = [[0x30, 0x39], [0x61, 0x7a], [0xdf, 0xf6], [0xf8, 0xff]];
+const FONT_SYMBOLS: CodeSpans = [[0x21, 0x2f], [0x3a, 0x40], [0x5b, 0x60], [0x7b, 0x7e]];
+const inSpans = (code: number, spans: CodeSpans): boolean => spans.some(([from, to]) => code >= from && code <= to);
+
+/**
+ * La classe d'un glyphe quand la zone déclare une police connue, dans cet ordre : l'espace, les étroits de la
+ * loi, ses larges plus « Æ », « æ » et « ß », les capitales de A à Z et du latin-1 (sans « × »), les chiffres et
+ * les minuscules du latin de base et du latin-1 (sans « ÷ »), puis la ponctuation et les symboles du latin de
+ * base. `null` : la police ne le mesure pas, la loi de classe le compte.
+ */
+export function stickerZoneGlyphClass(char: string): StickerZoneGlyphClass | null {
+  const code = char.codePointAt(0) ?? 0;
+  if (char === ' ') return 'space';
+  if (NARROW.has(char)) return 'narrow';
+  if (FONT_WIDE.has(char)) return 'wide';
+  if (inSpans(code, FONT_CAPITALS)) return 'capital';
+  if (inSpans(code, FONT_SMALLS)) return 'small';
+  return inSpans(code, FONT_SYMBOLS) ? 'symbol' : null;
+}
+
+/** La police d'une zone, si le lecteur la connaît : un identifiant inconnu vaut une zone sans police. */
+export const stickerZoneFont = (font: string | undefined): StickerZoneFont | undefined =>
+  font !== undefined && Object.prototype.hasOwnProperty.call(STICKER_ZONE_FONTS, font) ? STICKER_ZONE_FONTS[font] : undefined;
+
+export const isStickerZoneFont = (font: string): boolean => stickerZoneFont(font) !== undefined;
 
 /** La somme des chasses, de gauche à droite depuis `start` : un autre ordre ferait basculer une largeur posée sur le bord de la zone. */
 const sumAdvances = (start: number, advances: readonly number[]): number => advances.reduce((sum, advance) => sum + advance, start);
 
-/** Une somme de chasses multipliée par la taille, PUIS par le facteur du poids. */
-const scaledWidth = (advances: number, fontSize: number, weight: StickerTextWeight): number => advances * fontSize * WEIGHT_FACTOR[weight];
+/** Le facteur du poids : 1 dans une police connue, dont les chasses sont mesurées à sa graisse. */
+const widthFactor = (weight: StickerTextWeight, font: string | undefined): number => (stickerZoneFont(font) === undefined ? WEIGHT_FACTOR[weight] : 1);
 
-export const stickerTextWidth = (value: string, fontSize: number, weight: StickerTextWeight = 'regular'): number =>
-  scaledWidth(sumAdvances(0, [...value].map(stickerGlyphAdvance)), fontSize, weight);
+/** Une somme de chasses multipliée par la taille, PUIS par le facteur du poids. */
+const scaledWidth = (advances: number, fontSize: number, factor: number): number => advances * fontSize * factor;
+
+export const stickerTextWidth = (value: string, fontSize: number, weight: StickerTextWeight = 'regular', font?: string): number =>
+  scaledWidth(sumAdvances(0, [...value].map((char) => stickerGlyphAdvance(char, font))), fontSize, widthFactor(weight, font));
 
 /** Des plages de points de code, bornes comprises. */
 type CodeRanges = readonly (readonly [number, number])[];
@@ -551,7 +621,7 @@ export type StickerTextLayout = {
   readonly direction: StickerTextDirection;
 };
 
-type Fit = Pick<StickerTextZone, 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight'>;
+type Fit = Pick<StickerTextZone, 'box' | 'maxLines' | 'minFontSize' | 'maxFontSize' | 'weight' | 'font'>;
 
 /** Une taille et les lignes qu'elle pose. */
 type Placement = Pick<StickerTextLayout, 'fontSize' | 'lines'>;
@@ -565,15 +635,18 @@ type Word = Run & { readonly segments: readonly number[]; readonly clusters: rea
 /** Une ligne et la somme de ses chasses : la rallonger d'un mot n'additionne que les chasses de ce mot. */
 type Line = { readonly text: string; readonly sum: number };
 
-const runOf = (glyphs: readonly string[]): Run => {
-  const advances = glyphs.map(stickerGlyphAdvance);
+/** La chasse d'un glyphe dans la police d'une zone. */
+type Advance = (char: string) => number;
+
+const runOf = (glyphs: readonly string[], advance: Advance): Run => {
+  const advances = glyphs.map(advance);
   return { glyphs, advances, sum: sumAdvances(0, advances) };
 };
 
-const wordOf = (word: string): Word => {
+const wordOf = (word: string, advance: Advance): Word => {
   const glyphs = [...word];
   const clusters = clusterStarts(glyphs);
-  return { ...runOf(glyphs), segments: segmentStarts(glyphs, clusters), clusters };
+  return { ...runOf(glyphs, advance), segments: segmentStarts(glyphs, clusters), clusters };
 };
 
 /** Une tranche d'un mot déjà mesuré : ses chasses se reprennent, elles ne se remesurent pas. */
@@ -604,9 +677,9 @@ function splitRun(word: Run, units: readonly number[], fits: (sum: number) => bo
   return starts.map((start, k) => sliceRun(word, start, starts[k + 1]));
 }
 
-const joinLine = (last: Line | undefined, piece: Run, fits: (sum: number) => boolean): Line | null => {
+const joinLine = (last: Line | undefined, piece: Run, fits: (sum: number) => boolean, space: number): Line | null => {
   if (last === undefined) return null;
-  const sum = sumAdvances(last.sum + SPACE_ADVANCE, piece.advances);
+  const sum = sumAdvances(last.sum + space, piece.advances);
   return fits(sum) ? { text: `${last.text} ${piece.glyphs.join('')}`, sum } : null;
 };
 
@@ -616,11 +689,11 @@ const joinLine = (last: Line | undefined, piece: Run, fits: (sum: number) => boo
  * rejoint la ligne en cours s'il y tient. `null` s'il faut plus de `room`
  * lignes ou qu'une ligne déborde ; le compte s'arrête dès la ligne de trop.
  */
-function wrapRuns(words: readonly Word[], units: Units, fits: (sum: number) => boolean, room: number): readonly string[] | null {
+function wrapRuns(words: readonly Word[], units: Units, fits: (sum: number) => boolean, room: number, space: number): readonly string[] | null {
   const lines: Line[] = [];
   for (const word of words) {
     for (const piece of fits(word.sum) ? [word] : splitRun(word, units(word), fits)) {
-      const joined = joinLine(lines[lines.length - 1], piece, fits);
+      const joined = joinLine(lines[lines.length - 1], piece, fits, space);
       if (joined === null) lines.push({ text: piece.glyphs.join(''), sum: piece.sum });
       else lines[lines.length - 1] = joined;
       if (lines.length > room) return null;
@@ -658,21 +731,24 @@ const ROUNDING_SLACK = 1e-6;
  * avec le texte.
  */
 function place(value: string, zone: Fit): Placement | null {
-  const words = value.trim().split(/\s+/).filter((word) => word !== '').map(wordOf);
-  const widest = words.reduce((max, word) => word.advances.reduce((wider, advance) => Math.max(wider, advance), max), 0);
+  const advance: Advance = (char) => stickerGlyphAdvance(char, zone.font);
+  const space = advance(' ');
+  const factor = widthFactor(zone.weight, zone.font);
+  const words = value.trim().split(/\s+/).filter((word) => word !== '').map((word) => wordOf(word, advance));
+  const widest = words.reduce((max, word) => word.advances.reduce((wider, glyph) => Math.max(wider, glyph), max), 0);
   const total = words.reduce((sum, word) => sum + word.sum, 0);
   const sizes = Array.from({ length: zone.maxFontSize - zone.minFontSize + 1 }, (_, i) => zone.maxFontSize - i);
   const tries = sizes.flatMap((fontSize) => {
     const room = linesFor(zone, fontSize);
-    const fits = (sum: number): boolean => scaledWidth(sum, fontSize, zone.weight) <= zone.box.width;
-    const tooLong = scaledWidth(total, fontSize, zone.weight) > room * zone.box.width * (1 + ROUNDING_SLACK);
+    const fits = (sum: number): boolean => scaledWidth(sum, fontSize, factor) <= zone.box.width;
+    const tooLong = scaledWidth(total, fontSize, factor) > room * zone.box.width * (1 + ROUNDING_SLACK);
     const hopeless = room < 1 || (words.length > 0 && fontSize >= 0 && (!fits(widest) || tooLong));
     return hopeless ? [] : [{ fontSize, room, fits }];
   });
   const rounds = words.every((word) => word.segments.length === word.clusters.length) ? ROUNDS.slice(0, 1) : ROUNDS;
   for (const units of rounds) {
     for (const { fontSize, room, fits } of tries) {
-      const lines = wrapRuns(words, units, fits, room);
+      const lines = wrapRuns(words, units, fits, room, space);
       if (lines !== null) return { fontSize, lines };
     }
   }

@@ -9,7 +9,7 @@ import { previewFreshnessOf } from '@/lib/discover/friend-preview';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatDistance } from '@/lib/map/publications';
-import { remainingMinutes, shownMotion, type CardOverflow } from '@/lib/map/unified-map-people';
+import { remainingMinutes, shownMotion, SHOWN_MOTION_KEY, type CardOverflow } from '@/lib/map/unified-map-people';
 import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/unified-map-rules';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
@@ -70,8 +70,7 @@ export type PersonCardHandlers = {
 };
 
 const AVATAR = 48;
-const MOTION_KEY = { walking: 'map.motion.walking', running: 'map.motion.running', cycling: 'map.motion.cycling', automotive: 'map.motion.automotive' } as const;
-const MOTION_GLYPH: Readonly<Record<keyof typeof MOTION_KEY, GlyphShape>> = {
+const MOTION_GLYPH: Readonly<Record<keyof typeof SHOWN_MOTION_KEY, GlyphShape>> = {
   walking: UNIFIED_MAP_GLYPHS.personSimpleWalk,
   running: UNIFIED_MAP_GLYPHS.personSimpleRun,
   cycling: UNIFIED_MAP_GLYPHS.bicycle,
@@ -195,7 +194,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
         </button>
       )}
       <div className="flex flex-wrap gap-2">
-        {motion === null ? null : <Signal data="data-unified-map-card-motion" glyph={<GlyphSvg glyph={MOTION_GLYPH[motion]} size={14} />} text={translateCircles(language, MOTION_KEY[motion])} />}
+        {motion === null ? null : <Signal data="data-unified-map-card-motion" glyph={<GlyphSvg glyph={MOTION_GLYPH[motion]} size={14} />} text={translateCircles(language, SHOWN_MOTION_KEY[motion])} />}
         {model.battery === undefined ? null : <Signal data="data-unified-map-card-battery" glyph={null} text={percentOf(language, model.battery.level)} label={model.battery.spoken} />}
         {left === null ? null : (
           <Signal data="data-unified-map-card-remaining" glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.hourglass} size={14} />} text={translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, left) })} />

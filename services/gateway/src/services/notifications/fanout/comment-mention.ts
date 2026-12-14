@@ -2,9 +2,10 @@
  * COMMENT MENTION NOTIFICATIONS (Phase 2B) — extrait de
  * `NotificationService.ts` (#7093).
  */
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { notificationLogger } from '../../../utils/logger-enhanced';
 import { filterPostConsumers } from '../../posts/postAudience';
-import { textSynthesis } from '../content-synthesis';
+import { commentContentSynthesis } from '../content-synthesis';
 import type { FanoutDependencies } from './dependencies';
 import { mentionReceivers } from './entourage';
 
@@ -14,6 +15,8 @@ export type CommentMentionFanoutParams = {
   commenterId: string;
   mentionedUserIds: string[];
   commentExcerpt?: string;
+  /** #23325 — le sticker du commentaire : la bannière dit « Sticker ». */
+  commentSticker?: MessageSticker | null;
   /**
    * Type de l'entité portant le commentaire — discriminant qui décide de la
    * surface ouverte au tap côté client. Sans lui, une mention dans le
@@ -113,7 +116,7 @@ export async function createCommentMentionNotificationsBatch(
     if (userId === params.commenterId) continue;
     const lang = langs.get(userId) ?? 'fr';
     // #14318 — la SYNTHÈSE du commentaire, dans la langue de cadrage du destinataire.
-    const content = textSynthesis(lang, params.commentExcerpt);
+    const content = commentContentSynthesis(lang, params.commentExcerpt, params.commentSticker);
 
     if (!(await deps.consumeMentionBudget(params.commenterId, userId))) {
       notificationLogger.info('Comment mention notification blocked (rate limit)', {

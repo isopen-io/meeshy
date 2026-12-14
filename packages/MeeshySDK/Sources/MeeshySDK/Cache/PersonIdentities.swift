@@ -194,3 +194,29 @@ public actor IdentityRefResolver: PersonIdentityResolving {
         return true
     }
 }
+
+// MARK: - Relecture pour les lignes de liste (#23310)
+
+extension IdentityRefResolver: KnownIdentityRefreshing {
+    public func refreshed(_ ref: IdentityRef) async -> KnownPerson? {
+        _ = await resolveAll([ref])
+        guard let person = cache.person(for: ref.id), person.identityVersion == ref.identityVersion else { return nil }
+        return person
+    }
+
+    public func revalidated(_ ids: [String]) async -> [KnownPerson] {
+        var seen = Set<String>()
+        let unique = ids.filter { !$0.isEmpty && seen.insert($0).inserted }
+        let batches = stride(from: 0, to: unique.count, by: PersonIdentitiesService.maxIdsPerRequest).map {
+            Array(unique[$0 ..< min($0 + PersonIdentitiesService.maxIdsPerRequest, unique.count)])
+        }
+        var served: [KnownPerson] = []
+        for batch in batches {
+            guard let people = try? await service.identities(ids: batch) else { continue }
+            let known = people.map(\.knownPerson)
+            cache.remember(known)
+            served += known
+        }
+        return served
+    }
+}

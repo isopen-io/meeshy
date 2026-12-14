@@ -7,6 +7,7 @@
     <string name="community_add_channel_move_confirm_title">Déplacer cette conversation ?</string>
     <string name="community_add_channel_other_community">Autre communauté</string>
     <string name="community_add_channel_search_prompt">Rechercher une conversation...</string>
+    <string name="community_add_channel_title">Ajouter une conversation</string>
     <string name="community_addition_too_many">Au plus %1$d personnes peuvent entrer d’un coup dans une communauté.</string>
     <string name="community_back">Retour</string>
     <string name="community_common_cancel">Annuler</string>
@@ -39,6 +40,7 @@
     <string name="community_detail_leave_label">Quitter la communauté</string>
     <string name="community_detail_menu_leave">Quitter</string>
     <string name="community_detail_menu_settings">Réglages</string>
+    <string name="community_invite_failed">L’invitation a échoué. Réessayez.</string>
     <string name="community_invite_throttled">Trop d’ajouts pour l’instant. Réessayez plus tard.</string>
     <string name="community_join_link_paused">Les arrivées par ce lien sont suspendues.</string>
     <string name="community_leave_confirm_keeps_conversations">Vos conversations de cette communauté restent dans votre liste.</string>
@@ -60,7 +62,9 @@
     <string name="community_privacy_private">Privée</string>
     <string name="community_privacy_public">Publique</string>
     <string name="community_report_error">Impossible d\'envoyer le signalement</string>
+    <string name="community_report_menu">Signaler la communauté</string>
     <string name="community_report_nav_title">Signaler</string>
+    <string name="community_report_not_found">Cette communauté est introuvable.</string>
     <string name="community_report_reason_harassment">Harcèlement</string>
     <string name="community_report_reason_impersonation">Usurpation d\'identité</string>
     <string name="community_report_reason_inappropriate">Contenu inapproprié</string>
@@ -68,6 +72,7 @@
     <string name="community_report_reason_spam">Spam</string>
     <string name="community_report_send">Envoyer</string>
     <string name="community_report_success">Signalement envoyé</string>
+    <string name="community_report_title">Pourquoi signalez-vous cette communauté ?</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Créateur</string>
     <string name="community_role_moderator">Modérateur</string>

@@ -35,7 +35,6 @@ extension PostDetailView {
             onLanguageChange: { composerLanguage = $0 },
             onFocusChange: { composerIsFocused = $0 },
             onSendMessage: { text, attachments, _ in submitComment(text: text, attachments: attachments) },
-            onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $composerText,
             replyBanner: replyBannerView,
             customAttachmentsPreview: AnyView(PostDetailCommentZone(
@@ -56,21 +55,23 @@ extension PostDetailView {
             // éteint sur une citation posée serait un contrôle qui ment.
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || pendingPlace != nil
                 || CommentQuotationStore.shared.quotation(for: postId) != nil,
-            onPhotoLibrary: { showCommentPhotoPicker = true },
+            onPhotoLibrary: { commentLibraryOpening = [] },
             onFilePicker: { showCommentFilePicker = true },
             // Le panneau « + » retient la scène comme le clavier (#10544) :
             // dit AVANT qu'il ne se monte, relâché quand il se referme.
             onShowAttachments: { sceneMeasures = sceneMeasures.recordingInputPanel(open: true) },
             onAttachmentsVisibilityChange: { sceneMeasures = sceneMeasures.recordingInputPanel(open: $0) },
-            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments) },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }, onRecentMediaEdit: { commentRecentEdit = $0 },
             onRecentLibraryAssetSelected: { CommentAttachmentIntake.stageLinked($0, into: $commentAttachments, library: &commentLibrary) },
             recentAttachedAssetIds: commentLibrary.attachedAssetIds(liveAttachmentIds: commentAttachments.map(\.id)),
+            onPhotoLibraryPreselecting: { commentLibraryOpening = $0 },
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
             mentionSource: ComposerMentionHost.postDetail.source { .writing(into: $composerText, controller: mentionController) }
-        ).modifier(ComposerBarHostDeclaration(host: .postDetail)))
+        ).modifier(ComposerBarHostDeclaration(host: .postDetail))
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { pendingPlace = $0 }))
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }
         #endif
@@ -81,14 +82,8 @@ extension PostDetailView {
     /// Les portes de pièces jointes de la barre : sélecteurs, citation, retouche, caméra, sticker.
     func commentAttachmentDoors<Bar: View>(on bar: Bar) -> some View {
         bar
-        // **Le plafond du choix est celui de l'envoi** (#6578) : `MAX_POST_MEDIA`, la MÊME
-        // constante que le schéma du serveur — deux plafonds seraient deux vérités.
-        .photosPicker(
-            isPresented: $showCommentPhotoPicker,
-            selection: $commentPhotoItems,
-            maxSelectionCount: MAX_POST_MEDIA,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
-        )
+        // La photothèque, ce qui est joint et la sélection de la grille cochés : la porte des deux hôtes (#23055).
+        .modifier(CommentLibraryDoor(opening: $commentLibraryOpening, attachments: $commentAttachments, library: $commentLibrary))
         .fileImporter(
             isPresented: $showCommentFilePicker,
             allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
@@ -98,29 +93,17 @@ extension PostDetailView {
                 CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments)
             }
         }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                pendingPlace = place
-                showCommentLocationPicker = false
-            }
-        }
         // **Désigner depuis le plein écran doit AMENER au clavier** : sans ce relais, le
         // geste « commenter cette photo » s'arrête sur un champ à aller toucher soi-même.
         .adaptiveOnChange(of: CommentQuotationStore.shared.quotation(for: postId)?.postMediaId) { avant, apres in
             guard apres != nil, avant != apres else { return }
             composerFocusTrigger = true
         }
-        // Ce qu'on choisit REJOINT la zone, aussitôt (#9736) : il remplaçait
-        // ce qui s'y trouvait, et n'apparaissait qu'une fois son fichier lu.
-        .adaptiveOnChange(of: commentPhotoItems) { _, items in
-            guard !items.isEmpty else { return }
-            commentPhotoItems = []
-            CommentAttachmentIntake.stage(items, into: $commentAttachments)
-        }
-        // « Éditer » une pièce jointe : la scène du composeur (#9127).
+        // « Éditer » un média récent ou une pièce jointe : la scène du composeur (#9127).
+        .commentRecentMediaScene(editing: $commentRecentEdit) { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }
         .commentSceneRetouch(attachments: $commentAttachments)
-        // La caméra (#9736) et le sticker (#14335), comme dans un message.
-        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
+        // La caméra (#9736) et le sticker (#14335), comme dans un message ; une référence part seule (#23147).
+        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor, onReference: { reference in Task { await viewModel.sendStickerComment(reference, originalLanguage: composerLanguage, author: AuthManager.shared.currentUser) } })
     }
 
     // MARK: - Reply targeting
@@ -173,7 +156,6 @@ extension PostDetailView {
             return
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let media = CommentComposerStaging.pendingMedia(in: attachments)
         let staged = commentAttachments
         commentAttachments = CommentAttachmentIntake.stillLoading(commentAttachments)
         let place = pendingPlace
@@ -183,7 +165,8 @@ extension PostDetailView {
         // un réglage collant, alors qu'elle décrit UNE phrase.
         let citation = CommentQuotationStore.shared.quotation(for: postId)
         CommentQuotationStore.shared.clear(for: postId)
-        guard !trimmed.isEmpty || !media.isEmpty || place != nil || citation != nil else { return }
+        let (media, sticker) = CommentStickerWire.outgoing(zone: attachments, carriesPlaceOrCitation: place != nil || citation != nil)
+        guard !trimmed.isEmpty || !media.isEmpty || sticker != nil || place != nil || citation != nil else { return }
         let flags = commentEffects.flags.rawValue | (commentBlurEnabled ? MessageEffectFlags.blurred.rawValue : 0)
         commentEffects = .none
         commentBlurEnabled = false
@@ -194,8 +177,8 @@ extension PostDetailView {
         let lang = composerLanguage
         Task {
             let sent: Bool
-            if !media.isEmpty {
-                sent = await viewModel.submitCommentWithMedia(trimmed, originalLanguage: lang, effectFlags: effectFlags, parentId: parentId, pendingMedia: media, location: place, quoted: citation)
+            if !media.isEmpty || sticker != nil {
+                sent = await viewModel.submitCommentWithMedia(trimmed, originalLanguage: lang, effectFlags: effectFlags, parentId: parentId, pendingMedia: media, location: place, quoted: citation, sticker: sticker)
             } else if parentId != nil {
                 sent = await viewModel.sendReply(trimmed, originalLanguage: lang, effectFlags: effectFlags, location: place, quoted: citation)
             } else {

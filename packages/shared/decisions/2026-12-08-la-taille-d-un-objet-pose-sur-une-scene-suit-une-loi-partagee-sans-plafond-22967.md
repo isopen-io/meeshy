@@ -22,5 +22,5 @@ Le même objet ne pouvait donc pas atteindre la même taille selon l'appareil de
 
 - Le studio web applique la loi : `clampPose` assainit, `committedPose` applique le plancher selon le côté de l'objet (`apps/web/src/lib/stories/studio-object-side.ts`). Sa borne 0,3 à 4 a disparu.
 - Une ancienne story n'est pas touchée : une échelle déjà écrite se lit telle quelle, et aucune n'est réécrite.
-- Les miroirs Swift et Kotlin ne rejouent pas encore les vecteurs partagés : #23045. D'ici là, une divergence ne rougirait nulle part.
+- Les miroirs Swift et Kotlin rejouent les vecteurs partagés (#23045) : `SceneObjectScaleVectorTests` (MeeshySDK) et `SceneObjectScaleVectorParityTest` (`:core:model`). Le rejeu Kotlin a trouvé trois écarts, corrigés dans le même lot : l'échelle de départ n'était pas assainie dans `settled`, un côté non mesurable laissait encore réduire, et `settledBackground` manquait.
 - Le zoom à la LECTURE (pincer ou tenir un objet pour le voir en grand, la story en pause) est un autre lot : #23000.

@@ -15,11 +15,13 @@ import type { ContentCaptureAck } from '@meeshy/shared/types/content-capture';
 import { handleContentCapture, listenContentCapture, type ContentCaptureHandlerDeps } from '../ContentCaptureHandler';
 import type { SocketUser } from '../../utils/socket-helpers';
 import type { MeeshySocket } from '../../typed-socket';
+import { limiterSpendPortFrom } from '../../../__tests__/helpers/socket-rate-limiter-double';
 
 const CONV = '507f1f77bcf86cd799439011';
 const PARTICIPANT = '507f1f77bcf86cd7994390a1';
 const USER = '507f1f77bcf86cd7994390c1';
 const SENDER = '507f1f77bcf86cd7994390af';
+const SENDER_USER = '507f1f77bcf86cd7994390cf';
 const FLAME = '507f1f77bcf86cd799439031';
 const NOW = new Date('2026-10-07T12:00:00.000Z');
 
@@ -32,9 +34,23 @@ const socketUser: SocketUser = {
   userId: USER,
 };
 
+/** Une ligne d'audience, telle que `captureNoticeAudience` la projette. */
+const audienceRow = (id: string, userId: string) => ({
+  id,
+  userId,
+  role: 'member',
+  joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+  shareLinkId: null,
+  historyVisibleFrom: null,
+  permissions: null,
+  anonymousSession: null,
+  user: { role: 'USER' },
+});
+
 function harness(overrides: { authenticated?: boolean; member?: boolean; allowed?: boolean; closed?: boolean } = {}) {
   const created: Record<string, unknown>[] = [];
   const broadcasts: unknown[] = [];
+  const deliveries: { recipients: readonly { id: string }[]; unreadRecipients: readonly { id: string }[] }[] = [];
   const prisma = {
     conversation: {
       findUnique: async () => ({ id: CONV, identifier: 'mon-groupe', isActive: true, closedAt: overrides.closed ? NOW : null }),
@@ -49,6 +65,11 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
         }
         return null;
       },
+      // #23478 — l'audience de l'avis lit la TABLE. Un double qui ne porte que
+      // `findFirst` faisait jeter cette lecture, le `catch` rendait `[]`, et
+      // l'avis était « remis » à PERSONNE sous un témoin vert — il n'assertait
+      // que le nombre d'appels à `deliver`, jamais les destinataires.
+      findMany: async () => [audienceRow(PARTICIPANT, USER), audienceRow(SENDER, SENDER_USER)],
     },
     message: {
       findMany: async () => [
@@ -73,12 +94,18 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       },
     },
     messageStatusEntry: {
-      findFirst: async () => ({
-        readAt: NOW,
-        viewedOnceAt: null,
-        ephemeralExpiresAt: null,
-      }),
+      // #23409 — l'entrée d'écran est relevée en UNE lecture pour la
+      // déclaration entière. Un double qui ne porte que `findFirst` rend une
+      // preuve VIDE, donc un ack de SUCCÈS à zéro avis : c'est ce que ce double
+      // a fait pendant la première rédaction du lot.
+      findMany: async ({ where }: { where: { messageId: { in: readonly string[] } } }) =>
+        where.messageId.in.map((messageId) => ({ messageId, readAt: NOW, viewedOnceAt: null, ephemeralExpiresAt: null })),
     },
+    // Le masquage personnel et les retraits de vue : vides, mais LUS — sans
+    // eux, leur lecture tombe et l'audience se réduit aux deux intéressés par
+    // un chemin d'erreur, ce que le témoin ci-dessous ne distinguerait pas.
+    userConversationPreferences: { findMany: async () => [] },
+    userMessageDeletion: { findMany: async () => [] },
   } as unknown as PrismaClient;
 
   const keys = new Set<string>();
@@ -86,8 +113,9 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
     prisma,
     socketToUser: new Map(overrides.authenticated === false ? [] : [['socket-1', USER]]),
     connectedUsers: new Map([[USER, socketUser]]),
-    deliver: async ({ message }) => {
+    deliver: async ({ message, recipients, unreadRecipients }) => {
       broadcasts.push(message);
+      deliveries.push({ recipients, unreadRecipients });
     },
     dedup: {
       setnx: async (key) => (keys.has(key) ? false : (keys.add(key), true)),
@@ -97,11 +125,18 @@ function harness(overrides: { authenticated?: boolean; member?: boolean; allowed
       get: async () => null,
       set: async () => undefined,
     },
-    limiter: { checkLimit: async () => overrides.allowed ?? true },
-    mayRead: async () => true,
+    limiter: {
+      checkLimit: async () => overrides.allowed ?? true,
+      // #23402 — la déclaration passe désormais par `spend` : le verdict se
+      // pilote sur les DEUX, sans quoi le témoin de refus deviendrait inerte.
+      ...limiterSpendPortFrom({ allowed: () => overrides.allowed ?? true }),
+    },
+    // #23409 — la forme ENSEMBLISTE : `readerMayReadMessages` rend l'ensemble
+    // des identifiants lisibles, jamais un booléen.
+    mayRead: async (_prisma, { messages }) => new Set(messages.map((message) => message.id)),
     now: () => NOW,
   };
-  return { deps, created, broadcasts };
+  return { deps, created, broadcasts, deliveries };
 }
 
 const payload = (overrides: Record<string, unknown> = {}) => ({
@@ -120,6 +155,14 @@ describe('handleContentCapture', () => {
     expect(h.created).toHaveLength(1);
     expect(h.created[0]).toMatchObject({ conversationId: CONV, senderId: PARTICIPANT, messageType: 'system' });
     expect(h.broadcasts).toHaveLength(1);
+  });
+
+  it('porte l’avis à l’auteur du message capturé, et c’est à LUI que le non-lu compte (#23478)', async () => {
+    const h = harness();
+    await handleContentCapture('socket-1', payload(), h.deps);
+    expect(h.deliveries).toHaveLength(1);
+    expect(h.deliveries[0].recipients.map((r) => r.id).sort()).toEqual([PARTICIPANT, SENDER].sort());
+    expect(h.deliveries[0].unreadRecipients.map((r) => r.id)).toEqual([SENDER]);
   });
 
   it('relaie la durée d’un enregistrement déclarée par le socket (#18830)', async () => {

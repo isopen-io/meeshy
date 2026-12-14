@@ -20,6 +20,8 @@ import { sharedLocationsStore, type SharedLocationsStoreApi } from '@/lib/shared
 import { SHARED_LOCATIONS_WORLD, useSharedLocationsUpkeep } from '@/lib/shared-locations/use-shared-locations-upkeep';
 import { whereCaption, whereStampOf } from '@/lib/shared-locations/where-stamp';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
+import { useMotionHeadline } from '@/lib/motion/use-motion';
+import { whereMotionOf } from '@/lib/shared-locations/where-motion';
 import { initialsOf } from '@/lib/view/conversation';
 import { useMinute } from '@/lib/view/use-minute';
 
@@ -43,6 +45,11 @@ import { useMinute } from '@/lib/view/use-minute';
  * dernière position SERVIE, l'avatar en épingle, « Dernière position · il y a 7 min » sur le voile. La lecture était
  * déjà vivante sur le web (abonnement au magasin + rattrapage du monde à l'ouverture) : la cause iOS — une lecture
  * figée au premier rendu — n'y existait pas.
+ *
+ * LA MINI-CARTE DE « NOTRE CERCLE » (#23521, iso #23520) : sur le web, « Voir notre cercle » ouvre CETTE face, et la
+ * carte y est déjà — elle n'est pas redoublée, elle dit en plus comment la personne se déplace, quand c'est servi
+ * (`whereMotionOf` : le mode d'un Sang, lu dans le cache sans requête, sinon le déplacement du partage exact). Le
+ * lecteur d'écran l'entend entre le nom et l'heure : « Voir Léo sur la carte, À pied, Dernière position · il y a 3 min ».
  */
 export { MAP_PERSON_PARAM, mapHrefOf } from '@/lib/shared-locations/map-person';
 
@@ -76,6 +83,7 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   readonly now?: () => number;
 }) {
   const ready = useCirclesCatalog(language);
+  const headline = useMotionHeadline(personId, language);
   useSharedLocationsUpkeep({ store, watch });
   const caught = useQuery({ ...sharedLocationsQueryOptions(deps, SHARED_LOCATIONS_WORLD), staleTime: 15_000 }, appQueryClient);
   useEffect(() => {
@@ -95,6 +103,7 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   const precision = translateCircles(language, `positions.card.${card.precision}`);
   const remaining = translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, card.remainingMinutes) });
   const caption = whereCaption(language, whereStampOf(location.updatedAt, at), at);
+  const motion = whereMotionOf({ language, headline, location, now: at });
   return (
     <div data-see-on-map={personId}>
       <ProfileWhereHero
@@ -104,7 +113,8 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
         title={name}
         caption={caption}
         detail={`${precision} · ${remaining}`}
-        label={`${translateCircles(language, 'positions.seeOnMap.a11y', { name })}, ${caption}`}
+        motion={motion}
+        label={[translateCircles(language, 'positions.seeOnMap.a11y', { name }), motion?.text, caption].filter((part) => part !== undefined).join(', ')}
         attribution={translateCircles(language, 'positions.attribution')}
         pin={
           <MeeshyAvatarMorph id={personId} size={40}>

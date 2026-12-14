@@ -12,10 +12,17 @@ import type { StickerInstantData } from './sticker-catalogue';
 export const STICKER_INSTANT_TABS = ['heure', 'date', 'lieu', 'distance', 'meteo', 'niveau', 'texte'] as const;
 export type StickerInstantTab = (typeof STICKER_INSTANT_TABS)[number];
 
+/**
+ * LE PLAFOND D'UN STICKER INSTANT : il porte au plus TROIS données (#23432),
+ * qu'il soit un Mee, un Meo ou un sticker vivant, et la donnée qu'un événement
+ * met à jour compte parmi les trois. Miroir Swift : `StickerInstantOffer.maxData`.
+ */
+export const STICKER_INSTANT_MAX_DATA = 3;
+
 /** Les champs de la bande, dans l'ordre où elle les présente : ce que l'auteur saisit ou que l'appareil lit. */
 export const STICKER_INSTANT_FIELDS = [
-  'heure', 'date', 'duree', 'saison', 'meteo', 'temperature', 'lieu', 'distance', 'pas',
-  'batterie', 'appareil', 'texte', 'reference',
+  'heure', 'moment', 'date', 'duree', 'saison', 'meteo', 'temperature', 'lieu', 'distance', 'pas',
+  'batterie', 'appareil', 'tension', 'texte', 'reference',
 ] as const satisfies readonly StickerInstantData[];
 export type StickerInstantField = (typeof STICKER_INSTANT_FIELDS)[number];
 
@@ -27,12 +34,12 @@ export const stickerInstantFieldOf = (datum: StickerInstantData): StickerInstant
   isField(datum) ? datum : 'texte';
 
 const TAB_OF_FIELD: Readonly<Record<StickerInstantField, StickerInstantTab>> = {
-  heure: 'heure', duree: 'heure',
+  heure: 'heure', duree: 'heure', moment: 'heure',
   date: 'date', saison: 'date',
   lieu: 'lieu',
   distance: 'distance',
   meteo: 'meteo', temperature: 'meteo',
-  pas: 'niveau', batterie: 'niveau', appareil: 'niveau',
+  pas: 'niveau', batterie: 'niveau', appareil: 'niveau', tension: 'niveau',
   texte: 'texte', reference: 'texte',
 };
 
@@ -48,6 +55,8 @@ const COMPANION_OF_FIELD: Readonly<Partial<Record<StickerInstantField, StickerIn
   meteo: 'temperature', temperature: 'meteo',
   lieu: 'date', distance: 'lieu', pas: 'date',
   batterie: 'appareil', appareil: 'batterie',
+  tension: 'date',
+  moment: 'heure',
 };
 
 export const stickerInstantCompanionOf = (datum: StickerInstantData): StickerInstantField | undefined =>

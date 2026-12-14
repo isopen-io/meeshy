@@ -78,7 +78,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     /// Seul ce que ce binaire sait dessiner est servi : ni le sticker sans film, ni l'entier d'un duo.
     func test_shelf_servesOnlyWhatThisBuildDraws_withItsMoodsInTheReaderLanguage() throws {
         let source = try Self.source()
-        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.entries.map(\.id), ["animes.duo-calin-a", "fait-main.jeune-tkt", "fait-main.bravo-main"])
         XCTAssertEqual(shelf.moodOrder, ["joie", "tendresse", "cool"])
@@ -88,7 +88,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     /// La recherche unique de la vue trouve le catalogue par le sens, sans jamais rendre ce qui n'est pas offert.
     /// Elle rend les identifiants des CASES de la vue.
     func test_shelf_search_findsByMeaning_andOnlyWhatIsOffered() throws {
-        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: []) { _, _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: []) { _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.search("bravo"), [StickerShelfItem.catalogue(Self.bravo).id], "le sticker sans film n'est pas rendu")
         XCTAssertEqual(shelf.search("   "), [])
@@ -109,7 +109,7 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     func test_shelf_search_findsTheMeeThisBinaryRedraws_byMeaning_once() throws {
         let source = try Self.source(stickers: Self.stickers + [Self.coucouDeMee, Self.coucouEncore],
                                      redrawn: [Self.meeCoucou])
-        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.search("salut"), [StickerShelfItem.mee(Self.meeCoucou).id])
         XCTAssertFalse(shelf.entries.map(\.id).contains(Self.coucouDeMee.id), "un Mee ne se parcourt pas en double")
@@ -117,14 +117,14 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
 
     func test_shelf_search_aMeeThisBinaryDoesNotRedraw_isNotFound() throws {
         let source = try Self.source(stickers: Self.stickers + [Self.coucouDeMee])
-        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(source, completing: []) { _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.search("salut"), [])
     }
 
     /// Les compléments de la moitié qui attend ouvrent la vue sur Duo, en tête.
     func test_shelf_complements_areThoseOfTheAwaitedHalf() throws {
-        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: [Self.calinA.templateId]) { _, _, _ in AnyView(EmptyView()) }
+        let shelf = StickerCatalogueShelf.serving(try Self.source(), completing: [Self.calinA.templateId]) { _, _ in AnyView(EmptyView()) }
 
         XCTAssertEqual(shelf.complements.map(\.id), ["animes.duo-calin-a"])
     }
@@ -338,7 +338,9 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
     func test_catalogueHolder_refresh_keepsWhatItRead_whenARereadFails() async throws {
         let source = try Self.source()
         let answers = CatalogueAnswers([source, nil])
-        let sut = ComposerStickerCatalogue(read: { await answers.next() })
+        let shop = PackShopStore.double(.installing(Array(Set(source.offered.map(\.pack)))))
+        let sut = ComposerStickerCatalogue(read: { await answers.next() }, readInstants: { nil }, shop: shop,
+                                           installedShelf: StickerShelfRefreshCounter())
         XCTAssertNil(sut.source)
 
         await sut.refresh()
@@ -348,6 +350,43 @@ final class ComposerStickerShelfCatalogueTests: XCTestCase {
         XCTAssertEqual(sut.source?.offeredIds, source.offeredIds, "une relecture qui échoue ne retire pas ce qui est lu")
         let reads = await answers.reads
         XCTAssertEqual(reads, 2)
+    }
+
+    // MARK: - Épingler un favori ne change pas de puce (#23326)
+
+    func test_forgetsChoice_whenFavoritesLeaveTheOffer_pinningAgainKeepsThePanelWhereItWas() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+        let usage = StickerUsageStore(defaults: defaults, accountChanges: Just(nil).eraseToAnyPublisher())
+        let pinned = StickerUsageEntry.catalogue(templateId: Self.tkt.templateId)
+        usage.noteUse(pinned)
+        usage.toggleFavorite(pinned)
+        var chosen: StickerFlatChip? = .favorites
+        func state() -> ComposerStickerDrawerState {
+            ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: chosen,
+                                       usage: usage) { chosen = $0 }
+        }
+        let onFavorites = state()
+        XCTAssertEqual(onFavorites.chip, .favorites)
+
+        usage.toggleFavorite(pinned)
+        let fallenBack = state()
+        XCTAssertEqual(fallenBack.chip, .recents, "sans favori, la vue retombe sur Récents")
+        fallenBack.forgetsChoice(leaving: onFavorites.chips)
+
+        usage.toggleFavorite(pinned)
+        XCTAssertEqual(state().chip, .recents, "épingler depuis Récents laisse la vue sur Récents")
+    }
+
+    func test_forgetsChoice_keepsAChipNotYetServed() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.\(UUID().uuidString)"))
+        let usage = StickerUsageStore(defaults: defaults, accountChanges: Just(nil).eraseToAnyPublisher())
+        var chosen: StickerFlatChip? = .suggested
+        let state = ComposerStickerDrawerState(reading: ComposerTextReading(text: ""), pick: nil, chosen: chosen,
+                                               usage: usage) { chosen = $0 }
+
+        state.forgetsChoice(leaving: state.chips)
+
+        XCTAssertEqual(chosen, .suggested, "Suggérés attend le catalogue, il ne s'oublie pas avant d'avoir été servi")
     }
 }
 

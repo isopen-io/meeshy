@@ -18,6 +18,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { CallService } from '../services/CallService';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildIncomingCallPushes } from '../services/call-incoming-push';
+import { servedCallTitle } from '../services/calls/served-call-title';
 import { resolveDeviceCountries, resolveNotificationLangs, resolveVoipCapableUsers } from './call-recipients';
 import { logger } from '../utils/logger';
 
@@ -74,7 +75,7 @@ export function buildCallInitiatedEvent(callSession: RingingSession, conversatio
     // (CallService.ts); the fallback only matters for a test double
     // that omits it, never for a real Prisma-backed session.
     conversationType: callSession.conversation?.type ?? 'direct',
-    conversationTitle: callSession.conversation?.title ?? null,
+    conversationTitle: servedCallTitle(callSession.conversation?.title),
     participants: callSession.participants.map(p => ({
       id: p.id,
       callSessionId: p.callSessionId,
@@ -158,7 +159,20 @@ export type CallRingPushInput = {
   readonly conversationType: string;
   readonly isGroup: boolean;
   readonly invitedByUserId?: string;
+  readonly conversationTitle?: string | null;
 };
+
+/**
+ * Ce que le push d'appel entrant dit de la conversation, lu sur l'événement
+ * `call:initiated` qui sonne déjà les sockets : le push et la socket parlent
+ * du MÊME appel, depuis la même source.
+ */
+export function ringConversationFields(
+  event: Pick<CallInitiatedEvent, 'conversationType' | 'conversationTitle'>
+): Pick<CallRingPushInput, 'conversationType' | 'isGroup' | 'conversationTitle'> {
+  const conversationType = event.conversationType ?? 'direct';
+  return { conversationType, isGroup: conversationType !== 'direct', conversationTitle: event.conversationTitle };
+}
 
 /**
  * Le push d'appel entrant à chaque appelé qui n'est PAS confirmé au premier
@@ -214,6 +228,7 @@ export async function pushIncomingCall(
       conversationType: input.conversationType,
       isGroup: input.isGroup,
       invitedByUserId: input.invitedByUserId,
+      conversationTitle: input.conversationTitle,
     });
     for (const push of pushes) {
       deps.pushService.sendToUser(push).catch(err => {

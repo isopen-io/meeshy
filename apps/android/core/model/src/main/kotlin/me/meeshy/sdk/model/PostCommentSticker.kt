@@ -1,0 +1,27 @@
+package me.meeshy.sdk.model
+
+/**
+ * Le sticker qu'une ligne de commentaire dessine (#23512), et la pièce jointe qu'il CONSOMME : le PNG de repli d'un sticker
+ * hérité (#22970) se dessine par le sticker, jamais une seconde fois comme photo. `null` : la ligne est un commentaire ordinaire.
+ */
+data class CommentStickerPart(val spec: BubbleStickerSpec, val pictureMediaId: String?)
+
+/**
+ * La loi des bulles ([BubbleStickerSpec.resolve]) appliquée à un commentaire : sa recette, et sa première image jointe comme
+ * image de repli. [resolveUrl] rend absolue l'adresse servie.
+ */
+fun ApiPostComment.stickerPart(resolveUrl: (String) -> String = { it }): CommentStickerPart? {
+    val image = media.orEmpty().sortedBy { it.order ?: 0 }.firstOrNull { it.isStickerPicture }
+    val picture = image?.fileUrl?.takeIf { it.isNotBlank() }?.let {
+        StickerPicture(fileUrl = resolveUrl(it), thumbnailUrl = image.thumbnailUrl?.takeIf(String::isNotBlank)?.let(resolveUrl), thumbHash = image.thumbHash)
+    }
+    val spec = BubbleStickerSpec.resolve(sticker, picture) ?: return null
+    return CommentStickerPart(spec, image?.id?.takeIf { spec.picture != null })
+}
+
+/** Le sticker voyage par sa RÉFÉRENCE : la passerelle refuse d'en modifier le texte (`STICKER_CONTENT_NOT_EDITABLE`). */
+val ApiPostComment.carriesStickerReference: Boolean
+    get() = sticker?.ref != null
+
+private val ApiPostMedia.isStickerPicture: Boolean
+    get() = mimeType?.startsWith("image/") ?: true

@@ -60,6 +60,20 @@ export interface UserProfileChangedEventData {
   readonly userId: string;
 }
 
+/**
+ * Payload de `USER_IDENTITY_UPDATED` (#23310) — l'identité de `userId` (pseudo, nom
+ * affiché, avatar, contour) a changé, et `identityVersion` est sa NOUVELLE version,
+ * celle que `GET /users/identities` sert (`identityVersion()`, `utils/person-identity.ts`).
+ * Le delta de liste se règle sur `Conversation.updatedAt` : une conversation dont seule
+ * l'identité d'un participant change n'y est jamais resservie, d'où ce signal. Il ne
+ * porte aucun champ d'identité : le client compare la version à celle qu'il garde et
+ * relit par lot ce qui diffère. Audience : celle de `USER_PROFILE_CHANGED`.
+ */
+export interface UserIdentityUpdatedEventData {
+  readonly userId: string;
+  readonly identityVersion: string;
+}
+
 export interface UserPermissions {
   readonly canAccessAdmin: boolean;
   readonly canManageUsers: boolean;

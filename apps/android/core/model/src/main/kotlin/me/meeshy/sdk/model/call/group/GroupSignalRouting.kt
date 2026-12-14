@@ -92,6 +92,28 @@ object GroupCallEvidence {
      */
     fun fromConversationType(type: String?): Boolean = !type.isNullOrBlank() && !isDirectConversationType(type)
 
+    /**
+     * La conversation d'un appel est de groupe dès la sonnerie (#23632) : son type, quand la passerelle le dit, fait
+     * foi (`direct` et `dm` sont des 1:1) ; le drapeau `isGroup` ne parle qu'en son absence.
+     */
+    fun declaredGroupConversation(conversationType: String?, isGroup: Boolean): Boolean =
+        if (conversationType.isNullOrBlank()) isGroup else fromConversationType(conversationType)
+
+    /**
+     * Le nom du groupe qu'une sonnerie sert (#23709, #23798) : pour une conversation de groupe déclarée seulement, trimé,
+     * jamais blanc — `null` sinon, et la sonnerie reste celle d'avant. Une seule loi pour `call:initiated` et le push FCM.
+     */
+    fun declaredGroupTitle(conversationTitle: String?, isGroupConversation: Boolean): String? =
+        conversationTitle?.trim()?.takeIf { isGroupConversation && it.isNotEmpty() }
+
+    /**
+     * Le nom du groupe montré SOUS le nom de qui appelle (#23865) : celui d'un groupe déclaré, trimé, non blanc, et
+     * différent du nom de l'appelant trimé — un groupe nommé « Alice » appelé par Alice ne répète pas « Alice ». Une
+     * seule loi pour l'écran d'appel et la notification.
+     */
+    fun shownGroupTitle(groupTitle: String?, isGroupConversation: Boolean, callerName: String): String? =
+        declaredGroupTitle(groupTitle, isGroupConversation)?.takeIf { it != callerName.trim() }
+
     private const val OFFER = "offer"
 }
 

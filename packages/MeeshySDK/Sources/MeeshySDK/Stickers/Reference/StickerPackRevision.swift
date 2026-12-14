@@ -69,6 +69,34 @@ public struct StickerPackRevisionItem: Hashable, Sendable, Encodable {
     public let meaning: StickerPackItemMeaning
     public let variants: [StickerPackVariant]
     public let zones: [StickerPackTextZone]
+    /// Les jauges qui montrent la valeur d'une zone (#23532), peintes par le client par-dessus l'actif. Vide sans
+    /// jauge ; une jauge que ce lecteur ne comprend pas, ou qui lit un emplacement sans zone, s'est retirée.
+    public let gauges: [StickerValueGauge]
+
+    init(key: String, titles: [String: String], alt: String, meaning: StickerPackItemMeaning,
+         variants: [StickerPackVariant], zones: [StickerPackTextZone], gauges: [StickerValueGauge] = []) {
+        self.key = key
+        self.titles = titles
+        self.alt = alt
+        self.meaning = meaning
+        self.variants = variants
+        self.zones = zones
+        self.gauges = gauges
+    }
+
+    private enum CodingKeys: String, CodingKey { case key, titles, alt, meaning, variants, zones, gauges }
+
+    /// La copie du web : `gauges` n'est écrit que s'il en porte une.
+    public func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(key, forKey: .key)
+        try fields.encode(titles, forKey: .titles)
+        try fields.encode(alt, forKey: .alt)
+        try fields.encode(meaning, forKey: .meaning)
+        try fields.encode(variants, forKey: .variants)
+        try fields.encode(zones, forKey: .zones)
+        if !gauges.isEmpty { try fields.encode(gauges, forKey: .gauges) }
+    }
 }
 
 /// Le sens d'un item : une humeur, une catégorie du même manifeste, des mots-clés par langue et un moment.

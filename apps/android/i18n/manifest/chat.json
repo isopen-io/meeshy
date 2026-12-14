@@ -565,24 +565,6 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "composer.attach.file",
-          "androidName": "composer_attach_file_tile",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "composer.attach.location",
-          "androidName": "composer_attach_location",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "composer.attach.photo",
-          "androidName": "composer_attach_photo",
-          "status": "adopted"
-        },
-        {
           "androidName": "conversation_analysis_conflict",
           "status": "android-only"
         },

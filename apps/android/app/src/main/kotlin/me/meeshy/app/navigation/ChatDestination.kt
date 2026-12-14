@@ -84,25 +84,8 @@ internal fun NavGraphBuilder.chatDestination(
                     ) {
                     ChatScreen(
                         onBack = { navController.popFrom(entry) },
-                        onStartCall = { peerName, isVideo ->
-                            navController.pushFrom(entry, Routes.call(conversationId, peerName, isVideo))
-                        },
-                        onRejoinCall = { call, peerName ->
-                            // Rejoin an existing, still-live call: reuse the incoming
-                            // deep-link with autoAnswer so the shared join path adopts
-                            // the server callId and connects straight away — never a
-                            // new outgoing call.
-                            navController.pushFrom(
-                                entry,
-                                CallRoute.incoming(
-                                    callId = call.id,
-                                    conversationId = conversationId,
-                                    callerName = peerName,
-                                    isVideo = call.isVideo,
-                                    autoAnswer = true,
-                                ),
-                            )
-                        },
+                        onStartCall = { request -> navController.pushFrom(entry, CallRoute.forChat(conversationId, request)) },
+                        onRejoinCall = { request -> navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request)) },
                         onCreateShareLink = {
                             navController.pushFrom(entry, Routes.createShareLink(conversationId))
                         },

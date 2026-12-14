@@ -6,10 +6,6 @@ nonisolated enum LocationAskWording {
     static var action: String {
         String(localized: "location.ask.action", defaultValue: "Tu es où ?", bundle: .main)
     }
-    static func hint(name: String) -> String {
-        String(format: String(localized: "location.ask.hint",
-                              defaultValue: "Demande à %@ où il est ; ta position part avec la demande", bundle: .main), name)
-    }
     static var requested: String {
         String(localized: "location.ask.requested", defaultValue: "Demande envoyée", bundle: .main)
     }
@@ -27,6 +23,11 @@ nonisolated enum LocationAskWording {
     }
     static var failed: String {
         String(localized: "location.ask.failed", defaultValue: "Demande non envoyée, réessaie", bundle: .main)
+    }
+    /// VoiceOver, sur la fiche d'un ami : ce que le geste déclenche chez lui.
+    static func hint(name: String) -> String {
+        String(format: String(localized: "a11y.location.ask.hint",
+                              defaultValue: "%@ répond Oui ou Non ; seul un Oui t'envoie sa position", bundle: .main), name)
     }
     static func title(name: String) -> String {
         String(format: String(localized: "location.ask.sheet.title", defaultValue: "%@ demande où tu es", bundle: .main), name)
@@ -94,6 +95,25 @@ nonisolated enum LocationAskWording {
         case .noFix: return noFix
         case .failed: return answerFailed
         }
+    }
+}
+
+/// L'issue d'une demande dite par l'écran : « Demande envoyée », ou le refus dans les mots du menu de l'aperçu.
+nonisolated struct LocationAskNote: Equatable, Sendable {
+    let text: String
+    let isSent: Bool
+
+    init(text: String, isSent: Bool) {
+        self.text = text
+        self.isSent = isSent
+    }
+
+    init(_ outcome: LocationAskOutcome) {
+        guard let refusal = LocationAskWording.notice(for: outcome) else {
+            self.init(text: LocationAskWording.requested, isSent: true)
+            return
+        }
+        self.init(text: refusal, isSent: false)
     }
 }
 

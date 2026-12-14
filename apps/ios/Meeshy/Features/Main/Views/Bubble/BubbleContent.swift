@@ -363,6 +363,15 @@ nonisolated struct BubbleContent: Equatable {
 
         /// `nil` pour tout sticker qui n'est pas une fusion.
         var fusion: Fusion? = nil
+
+        /// **L'ADRESSE du sticker** (#23147) : un message qui la porte se dessine par `StickerRefView`, avant tout
+        /// autre chemin. `nil` pour un message hérité, qui garde son chemin d'hier. Pour une fusion d'items de
+        /// pack, le sticker ENTIER de la version que cite le message qui complète.
+        var ref: StickerReference? = nil
+        /// La descente STRICTE du lecteur (`ReaderPrism.resolve(for:)`), qui élit la variante d'un item de pack.
+        var readerPrism: [String] = []
+        /// L'expéditeur : un Instant parti en direct suit son partage de position (#23813, #23815).
+        var senderId: String? = nil
     }
 
     let messageId: String

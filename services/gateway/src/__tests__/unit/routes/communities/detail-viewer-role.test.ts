@@ -159,12 +159,12 @@ describe('GET /communities/:id — communauté privée', () => {
 
   it('un étranger est refusé', async () => {
     const response = await detailAs(STRANGER, community({ isPrivate: true }));
-    expect(response.statusCode).toBe(403);
+    expect(response.statusCode).toBe(404);
   });
 
   it('un ancien membre est refusé : quitter ferme la porte', async () => {
     const response = await detailAs(FORMER, community({ isPrivate: true }));
-    expect(response.statusCode).toBe(403);
+    expect(response.statusCode).toBe(404);
   });
 });
 

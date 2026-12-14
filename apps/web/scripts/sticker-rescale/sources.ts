@@ -61,18 +61,39 @@ const byIdentity = (a: LegacyFilm, b: LegacyFilm): number => {
   return a.lang < b.lang ? -1 : a.lang > b.lang ? 1 : 0;
 };
 
-/** Les films du catalogue, d'après les rayons de son index ; `root` est le dossier du catalogue. */
-export function catalogueFilms(o: { readonly root: string; readonly shelves: Shelves }): readonly LegacyFilm[] {
-  return Object.entries(o.shelves)
+/**
+ * Les Instants qui écrivent par zones (#23796) : leur identifiant (`<dossier>.<nom>`), et l'index de leurs
+ * films SANS donnée (`films-instants.json`, #23590), que la conversion prend à la place du film du catalogue.
+ */
+export type BlankFilms = { readonly shelves: Shelves; readonly ids: ReadonlySet<string> };
+
+/**
+ * Les films du catalogue, d'après les rayons de son index ; `root` est le dossier du catalogue. Un Instant de
+ * `blank` est tiré de son film sans donnée, dans son rayon de `films-instants/` : la zone y écrit la valeur,
+ * jamais par-dessus l'exemple. Un Instant à zones sans film sans donnée, d'un pack écrit (un dessin par
+ * langue, un seul relevé), ou qui ne nomme aucun film du catalogue arrête tout.
+ */
+export function catalogueFilms(o: { readonly root: string; readonly shelves: Shelves; readonly blank?: BlankFilms }): readonly LegacyFilm[] {
+  const blank = o.blank ?? { shelves: {}, ids: new Set<string>() };
+  const films = Object.entries(o.shelves)
     .flatMap(([shelf, entries]) => {
       const lang = languageOf(shelf);
       const dir = shelf.split('/')[0] as string;
       return Object.entries(entries).map(([name, [, loopFrom, digest]]): LegacyFilm => {
         if (!NAME.test(name)) throw new Error(`nom de sticker illisible : ${shelf}/${name}`);
-        return { identity: `cat.${dir}.${name}`, lang, path: join(o.root, 'films', shelf, `${name}.lottie`), loopFrom, digest };
+        const identity = `cat.${dir}.${name}`;
+        if (!blank.ids.has(`${dir}.${name}`)) return { identity, lang, path: join(o.root, 'films', shelf, `${name}.lottie`), loopFrom, digest };
+        if (shelf !== dir) throw new Error(`un Instant à zones d'un pack écrit, dont le film sans donnée n'existe qu'en une langue : ${shelf}/${name}`);
+        const entry = blank.shelves[dir]?.[name];
+        if (entry === undefined) throw new Error(`un Instant à zones sans film sans donnée : ${dir}.${name}`);
+        return { identity, lang, path: join(o.root, 'films-instants', shelf, `${name}.lottie`), loopFrom: entry[1], digest: entry[2] };
       });
     })
     .sort(byIdentity);
+  const named = new Set(films.map((film) => film.identity));
+  const orphan = [...blank.ids].find((id) => !named.has(`cat.${id}`));
+  if (orphan !== undefined) throw new Error(`un Instant à zones sans film au catalogue : ${orphan}`);
+  return films;
 }
 
 /** Les films de Mee, d'après les fichiers de leur dossier ; un fichier qui n'est pas un `.lottie` est ignoré. */

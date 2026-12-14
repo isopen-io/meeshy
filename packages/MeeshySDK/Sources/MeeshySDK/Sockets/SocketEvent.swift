@@ -274,6 +274,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case userPreferencesReordered = "user:preferences-reordered"
     case userPreferencesUpdated = "user:preferences-updated"
     case userStatus = "user:status"
+    case userIdentityUpdated = "user:identity-updated"
     case userUpdated = "user:updated"
     case viewingActivity = "viewing:activity"
     case viewingSnapshot = "viewing:snapshot"

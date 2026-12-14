@@ -7,6 +7,9 @@ import { LoginDoors, loginMethodFromSearch } from '@/routes/login';
 import { authColumnIn, strayFromAuthColumn } from '@/test-support/auth-column';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { controlledBy, perceivableText as perceivable } from '@/test-support/perceivable-text';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * LES DEUX PORTES DE `/login` (#6404) — directive porteur 2026-09-13 :

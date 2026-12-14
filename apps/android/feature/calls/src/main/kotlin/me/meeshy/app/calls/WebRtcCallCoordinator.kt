@@ -120,6 +120,9 @@ class WebRtcCallCoordinator @Inject constructor(
     /** L'appel est prouvé réunir plus de deux personnes (le plafond de reconnexion quitte au lieu de raccrocher). */
     val isGroupCall: Boolean get() = mesh.isGroup
 
+    /** L'appel vit dans une conversation de groupe, ou s'est prouvé groupe (#23611, iOS `isGroupConversation`). */
+    val isKnownGroupConversation: Boolean get() = mesh.isKnownGroupConversation
+
     /** Le principal a quitté un groupe qui continue : sa connexion n'est plus surveillée, l'appel tient par le maillage. */
     var onPrimaryVacated: (() -> Unit)? = null
 
@@ -181,9 +184,10 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = true,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
     /** Callee: opens the connection now; the remote offer arrives via the incoming signals. */
@@ -198,9 +202,10 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit = {},
         speakerOn: Boolean = isVideo,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) = begin(
         scope, callId, iceServers, peerId, selfId, isVideo, isCaller = false,
-        onMediaConnected, onMediaStalled, speakerOn, conversationId,
+        onMediaConnected, onMediaStalled, speakerOn, conversationId, isGroupConversation,
     )
 
     private fun begin(
@@ -215,6 +220,7 @@ class WebRtcCallCoordinator @Inject constructor(
         onMediaStalled: () -> Unit,
         speakerOn: Boolean,
         conversationId: String,
+        isGroupConversation: Boolean,
     ) {
         val mutedBeforeTrack = userMuted
         teardown()
@@ -241,7 +247,8 @@ class WebRtcCallCoordinator @Inject constructor(
         if (mutedBeforeTrack) signals.emitToggleAudio(callId, enabled = false)
         val sendsVideo = isVideo && !videoUnavailable
         mesh.bind(cs, callId, selfId, isOutgoing = isCaller, primaryUserId = peerId, iceServers = iceServers,
-            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId)
+            sendsAudio = !userMuted && !interrupted, sendsVideo = sendsVideo, conversationId = conversationId,
+            isGroupConversation = isGroupConversation)
         dataProfile?.let {
             it.onChanged = videoEncoding::reapply
             it.begin(cs)

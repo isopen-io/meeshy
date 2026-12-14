@@ -12,7 +12,7 @@ enum ConversationStickerPayload {
 
     /// Le choix de la feuille. Un sticker de pack lit ses octets dans le
     /// cache des images : introuvable, il ne part pas, et le dit.
-    static func of(_ choice: StickerSheetChoice) async -> PendingSticker? {
+    static func of(_ choice: StickerSheetChoice, isEndToEnd: Bool) async -> PendingSticker? {
         switch choice {
         case .emoji(let emoji):
             // Choisi dans la feuille : il entre dans la rangée rapide (#10842).
@@ -23,7 +23,9 @@ enum ConversationStickerPayload {
         case .locationTemplate(let lieu, let gabarit):
             return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return Self.mee(mee)
-        case .instant(let instant, let slots): return Self.instant(instant, slots: slots)
+        case .instant(let instant, let slots, let live): return Self.instant(instant, slots: slots, live: live)
+        case .vivant(let vivant, let slots):
+            return Self.vivant(vivant, slots: await LiveRouteTarget.aimed(vivant, slots: slots, isEndToEnd: isEndToEnd))
         case .packItem(let pack, let item):
             guard let loaded = await StickerPackItemImages.load(item) else {
                 FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
@@ -31,20 +33,20 @@ enum ConversationStickerPayload {
             }
             return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item), original: loaded.outgoingFile)
         case .catalogue(let pick): return Self.catalogue(pick)
-        case .gif(let media):
-            guard let pending = await KlipyGifPayload.pending(for: media) else {
-                FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
-                return nil
-            }
-            return pending
+        case .reference:
+            // Une référence n'a pas d'image à rendre : la porte l'envoie avant ce rendu (`sendStickerChoice`,
+            // `StickerSendRoute.dispatch(_:route:composer:viewModel:refused:)`, #23147).
+            return nil
         }
     }
 
     /// Rend le choix puis le remet à sa porte, qui l'envoie ou le pose. Rien ne part d'une famille qui ne se
-    /// rend pas.
-    static func deliver(_ choice: StickerSheetChoice, to door: @escaping (PendingSticker) -> Void) {
+    /// rend pas. `isEndToEnd` : la conversation est chiffrée de bout en bout, et rien de ce qu'on y écrit ne part
+    /// vers un service tiers pendant le rendu.
+    static func deliver(_ choice: StickerSheetChoice, isEndToEnd: Bool,
+                        to door: @escaping (PendingSticker) -> Void) {
         Task {
-            guard let pending = await of(choice) else { return }
+            guard let pending = await of(choice, isEndToEnd: isEndToEnd) else { return }
             door(pending)
         }
     }
@@ -77,10 +79,18 @@ enum ConversationStickerPayload {
         return PendingSticker(image: image, sticker: mee.messageSticker)
     }
 
-    /// Un Instant (#9069) : la première image du film avec le texte saisi.
-    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String]) -> PendingSticker? {
+    /// Un Instant (#9069) : la première image du film avec le texte saisi. En direct (#23432), le sticker emporte
+    /// en plus le marqueur et le fuseau de l'auteur : chez le lecteur, son heure avance.
+    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String], live: StickerLive? = nil) -> PendingSticker? {
         guard let image = instant.stillImage(slots: slots) else { return Self.emoji(instant.emoji) }
-        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots))
+        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots, live: live))
+    }
+
+    /// Un dessin d'Instant (#23432) : `templateId: "vivant.<id>"`, que iOS redessine — envoyé en direct, son heure
+    /// y avance à celle de l'auteur —, et le dessin tel qu'il est à l'envoi pour les lecteurs qui ne le redessinent pas encore.
+    static func vivant(_ vivant: StickerVivant, slots: [String: String]) -> PendingSticker? {
+        guard let image = vivant.stillImage(slots: slots) else { return Self.emoji(vivant.emoji) }
+        return PendingSticker(image: image, sticker: vivant.messageSticker(slots: slots))
     }
 
     /// « Mes stickers » : le PNG collé EST le sticker, avec son identifiant de
@@ -105,17 +115,14 @@ extension ConversationView {
     /// sans la préparation de tuiles ni la barre de progression : il n'y a
     /// qu'un fichier.
     ///
-    /// **La bulle part AVANT les octets** (#4947). Ce chemin postulait « un
-    /// fichier déjà prêt, déjà en mémoire » : vrai pour un sticker de la
-    /// librairie, faux pour un emoji ou un gabarit, dont le PNG n'existe pas
-    /// encore au moment du tap. Encoder puis écrire sur le fil principal
-    /// séparait donc le tap du premier pixel. L'image, elle, EST déjà
-    /// rasterisée : elle amorce le cache d'aperçu sous l'URL locale — connue
-    /// avant que le fichier existe — et la bulle peint sans rien attendre.
+    /// **La bulle part AVANT les octets** (#4947). Ce chemin postulait « un fichier déjà prêt, déjà en mémoire » :
+    /// vrai pour un sticker de la librairie, faux pour un emoji ou un gabarit, dont le PNG n'existe pas encore au
+    /// moment du tap. Encoder puis écrire sur le fil principal séparait donc le tap du premier pixel. L'image, elle,
+    /// EST déjà rasterisée : elle amorce le cache d'aperçu sous l'URL locale — connue avant que le fichier
+    /// existe — et la bulle peint sans rien attendre.
     ///
-    /// **Un sticker ANIMÉ part avec son fichier d'origine** (#9210) : `original`
-    /// porte les octets et le type du pack cinématique, écrits tels quels ;
-    /// `image`, sa première image, ne sert qu'à peindre la bulle tout de suite.
+    /// **Un sticker ANIMÉ part avec son fichier d'origine** (#9210) : `original` porte les octets et le type du
+    /// pack cinématique, écrits tels quels ; `image`, sa première image, peint la bulle tout de suite.
     func sendStickerImage(_ image: UIImage, sticker: MessageSticker?,
                           original: StickerSendPipeline.OriginalFile? = nil) {
         let attachmentId = UUID().uuidString

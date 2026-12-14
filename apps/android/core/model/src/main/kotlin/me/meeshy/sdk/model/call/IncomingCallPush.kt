@@ -39,10 +39,20 @@ data class IncomingCallPush(
     val isGroup: Boolean = false,
     /** L'utilisateur qui m'invite dans un appel déjà en cours. */
     val invitedBy: String? = null,
+    /** Le titre de la conversation, servi pour un groupe titré seulement — absent d'une passerelle antérieure (#23798). */
+    val conversationTitle: String? = null,
 ) {
     /** Un appel qui réunit plus de deux personnes — iOS `CallOfferData.isGroupCall`. */
     val isGroupCall: Boolean
         get() = isGroup || GroupCallEvidence.fromConversationType(conversationType)
+
+    /** La conversation de l'appel est de groupe (#23632) : son type d'abord, le drapeau seulement en son absence. */
+    val isGroupConversation: Boolean
+        get() = GroupCallEvidence.declaredGroupConversation(conversationType, isGroup)
+
+    /** Le nom du groupe que la sonnerie sert (#23798), par la loi de `call:initiated` (#23709). */
+    val groupTitle: String?
+        get() = GroupCallEvidence.declaredGroupTitle(conversationTitle, isGroupConversation)
 
     /** Le pair qui m'offrira, donc mon principal : l'invitant, sinon l'appelant — iOS `CallOfferData.principalUserId`. */
     val principalUserId: String?
@@ -97,6 +107,7 @@ object IncomingCallPushParser {
             conversationType = data["conversationType"]?.takeIf { it.isNotBlank() },
             isGroup = data["isGroup"].equals("true", ignoreCase = true),
             invitedBy = data["invitedBy"]?.takeIf { it.isNotBlank() },
+            conversationTitle = data["conversationTitle"]?.takeIf { it.isNotBlank() },
         )
     }
 

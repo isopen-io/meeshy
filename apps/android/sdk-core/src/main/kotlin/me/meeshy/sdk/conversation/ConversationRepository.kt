@@ -467,6 +467,13 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
+     * Une page brute de mes conversations telle que la passerelle la sert (`GET /conversations?offset=…&limit=…`),
+     * miroir de `ConversationService.list(offset:limit:)` iOS. Rien n'est écrit au cache : l'appelant choisit.
+     */
+    suspend fun listPage(offset: Int, limit: Int): NetworkResult<List<ApiConversation>> =
+        apiCall { conversationApi.list(offset = offset, limit = limit) }
+
+    /**
      * Les conversations que je partage avec [userId] (miroir de `ConversationService.listSharedWith`
      * iOS) : `GET /conversations?withUserId=…&limit=…`. Chaque ligne servie est rangée dans le cache
      * pour que l'écran de discussion l'ait sous la main — et que son rang LRU soit rafraîchi.

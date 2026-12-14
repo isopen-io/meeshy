@@ -10,6 +10,7 @@ import { navigate } from '@/lib/router';
 
 import { createActMounter } from './act-mount';
 import type { AdminIdentityFixture } from './admin-assertions';
+import { serveAdminMatrix, stopServingAdminMatrix } from './admin-matrix';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from './happy-dom-environment';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -49,11 +50,12 @@ export function setupAdminKitTests(options: { readonly languages?: readonly Admi
   afterEach(() => {
     mounter.unmountAll();
     appQueryClient.clear();
+    stopServingAdminMatrix();
     navigate('/', true);
   });
 
   const mount = (element: ReactElement, identity?: AdminIdentityFixture): Promise<HTMLDivElement> => {
-    if (identity !== undefined) appQueryClient.setQueryData(ADMIN_PERMISSIONS_QUERY_KEY, identity);
+    if (identity !== undefined) serveAdminMatrix(identity);
     else if (appQueryClient.getQueryState(ADMIN_PERMISSIONS_QUERY_KEY) === undefined) {
       /* Sans identité fournie, la matrice reste « en vol » : la lecture réelle ne PART pas
          (un `fetch` vers une passerelle absente finirait après le démontage), et le lecteur

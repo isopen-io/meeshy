@@ -178,7 +178,7 @@ jest.mock('../../../services/ConversationStatsService', () => ({
 }));
 jest.mock('../../../middleware/rate-limiter', () => ({
 }));
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 10000, MAX_MENTIONS: 50 },
 }));
 jest.mock('@meeshy/shared/types/api-schemas', () => ({
@@ -210,18 +210,6 @@ jest.mock('@meeshy/shared/utils/validation', () => {
     },
   };
 });
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    READ_STATUS_UPDATED: 'read-status:updated',
-    CONVERSATION_UNREAD_UPDATED: 'conversation:unread-updated',
-    MESSAGE_PINNED: 'message:pinned',
-    MESSAGE_UNPINNED: 'message:unpinned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
 jest.mock('@meeshy/shared/utils/client-message-id', () => ({
   CLIENT_MESSAGE_ID_REGEX: /^cid_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 }));

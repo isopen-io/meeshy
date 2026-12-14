@@ -65,7 +65,7 @@ class CommunityPendingCardsTest {
 
     @Test
     fun `with a pending send on screen, the tab says neither empty, nor failed, nor loading`() {
-        val bare = CommunityPostsUiState(showSkeleton = true, isEmpty = true, failed = true)
+        val bare = CommunityPostsUiState(showSkeleton = true, isEmpty = true, failed = true, offline = true)
 
         val held = bare.alongsidePending(pendingCount = 1)
         val alone = bare.alongsidePending(pendingCount = 0)
@@ -73,6 +73,7 @@ class CommunityPendingCardsTest {
         assertThat(held.showSkeleton).isFalse()
         assertThat(held.isEmpty).isFalse()
         assertThat(held.failed).isFalse()
+        assertThat(held.offline).isFalse()
         assertThat(alone).isEqualTo(bare)
     }
 }

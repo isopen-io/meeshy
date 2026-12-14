@@ -16,6 +16,9 @@ import {
   unmountAll,
   type Harness,
 } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * `StoryComposeScreen` — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT
@@ -369,7 +372,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     const el = await threeTypedPages(bench, 'STORY');
     const audience = () => el.querySelector<HTMLButtonElement>('[data-story-audience]');
     const addText = () => el.querySelector<HTMLButtonElement>('[data-story-option="add-text"]');
-    const door = (name: string) => el.querySelector<HTMLInputElement>(`input[data-door="${name}"]`);
+    const door = (name: 'add' | 'sound') => el.querySelector<HTMLInputElement | HTMLButtonElement>(name === 'add' ? '[data-story-option="add"]' : `input[data-door="${name}"]`);
     const stage = () => el.querySelector('[data-scene-stage]');
 
     // AVANT l'envoi : tout répond.
@@ -377,7 +380,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(addText()?.disabled).toBe(false);
     expect(textField(el)?.disabled).toBe(false);
     expect(audience()?.disabled).toBe(false);
-    expect(door('visual')?.disabled).toBe(false);
+    expect(door('add')?.disabled).toBe(false);
     expect(pageDelete(el)).not.toBeNull();
     expect(pageRail(el)?.hasAttribute('inert')).toBe(false);
     expect(stage()?.hasAttribute('inert')).toBe(false);
@@ -390,8 +393,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(addText()?.disabled).toBe(true);
     expect(textField(el)?.disabled).toBe(true);
     expect(audience()?.disabled).toBe(true);
-    expect(door('visual')?.disabled).toBe(true);
-    expect(door('overlay')?.disabled).toBe(true);
+    expect(door('add')?.disabled).toBe(true);
     expect(door('sound')?.disabled).toBe(true);
     // La corbeille est RETIRÉE, jamais grisée (loi 4) — elle n'a plus d'effet
     // honnête sur un plan déjà envoyé page par page.

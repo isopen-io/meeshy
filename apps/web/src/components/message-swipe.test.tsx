@@ -7,6 +7,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MessageSwipe, type MessageSwipeActions } from './message-swipe';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * **GLISSER UN MESSAGE POUR Y RÉPONDRE OU LE TRANSFÉRER** (#7559) et

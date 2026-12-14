@@ -26,7 +26,7 @@ struct ComposerRecentsSources {
 
 extension ComposerRecentsWiring {
     /// **Ce que la barre sert de Récents** (#22446) : des sections chez l'hôte
-    /// qui sert ses pages en ligne (la conversation), une par type qu'il sait
+    /// qui sert ses pages en ligne (conversation, commentaires, réponse à une story), une par type qu'il sait
     /// ajouter, rangées par l'usage LU À L'OUVERTURE (`ComposerDrawerSelection.recents`) ; ailleurs,
     /// Récents reste la grille. Sans accès au carnet, pas de section Contacts.
     static func bar(pages: ComposerDrawerInlinePages?, offer: ComposerAttachmentOffer,
@@ -87,8 +87,9 @@ enum ComposerRecentContact {
 
     @MainActor
     static func join(_ row: ComposerContactRow, with join: (CNContact) -> Void,
-                     usage: ComposerRecentsUsage? = .current) async -> Outcome {
-        guard let contact = await ComposerContactRows.card(id: row.id) else {
+                     usage: ComposerRecentsUsage? = .current,
+                     card: (String) async -> CNContact? = { await ComposerContactRows.card(id: $0) }) async -> Outcome {
+        guard let contact = await card(row.id) else {
             usage?.forget(contactIds: [row.id])
             return .gone
         }

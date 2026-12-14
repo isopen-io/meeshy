@@ -77,6 +77,10 @@ nonisolated struct ComposerAddPanelSeed: Equatable, Sendable {
         ComposerDrawerTabs.tabs(offer: offer)
     }
 
+    /// **Ce que la photothèque montre** (#23054) : les genres visuels que la graine
+    /// sert, ni plus ni moins. Le sélecteur de l'hôte se lit d'ici.
+    var libraryKinds: Set<Kind> { servedKinds.intersection([.photo, .video]) }
+
     /// L'onglet d'ouverture : celui que l'hôte demande s'il est servi, sinon le premier servi.
     func openingTab(among tabs: [ComposerDrawerTab]) -> ComposerDrawerTab? {
         guard let initialTab, tabs.contains(initialTab) else { return tabs.first }
@@ -149,10 +153,12 @@ nonisolated extension ComposerAddPanelSeed {
     static let mediaReply = ComposerAddPanelSeed(destination: .conversation, accepts: [], initialTab: nil,
                                                  selection: .single)
 
-    /// **La réponse à une story** : médias, fichiers, position, emoji.
+    /// **La réponse à une story** : médias, fichiers, sticker, position, emoji. Le sticker
+    /// a son onglet comme dans un commentaire (#23053) : la réponse en a le même tiroir.
+    /// Elle n'emporte qu'UN média (`StoryComposerBarView.mediaLimit`) : la Galerie n'en choisit qu'un (#23056).
     static let storyReply = ComposerAddPanelSeed(
-        destination: .conversation, accepts: [.photo, .video, .document, .audio, .location, .emoji],
-        initialTab: .gallery, selection: .multiple(limit: 10))
+        destination: .conversation, accepts: [.photo, .video, .document, .audio, .sticker, .location, .emoji],
+        initialTab: .gallery, selection: .single)
 
     /// **La publication** : la scène d'un post, jointe à la publication.
     static let publication = ComposerAddPanelSeed(destination: .publication, accepts: sceneKinds, initialTab: .gallery,

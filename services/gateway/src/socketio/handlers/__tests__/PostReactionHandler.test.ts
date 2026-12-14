@@ -15,19 +15,6 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    POST_REACTION_ADDED: 'post:reaction-added',
-    POST_REACTION_REMOVED: 'post:reaction-removed',
-    POST_LIKED: 'post:liked',
-    POST_UNLIKED: 'post:unliked',
-  },
-  ROOMS: {
-    post: (id: string) => `post:${id}`,
-    feed: (id: string) => `feed:${id}`,
-  },
-}));
-
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
     child: () => ({

@@ -72,10 +72,11 @@ final class PollMessageRecognitionTests: XCTestCase {
     }
 
     func test_toMessage_typeTheAppDoesNotKnow_staysText() throws {
-        let message = try servedMessage(messageType: "sticker").toMessage(currentUserId: "user-viewer")
+        let message = try servedMessage(messageType: "hologram").toMessage(currentUserId: "user-viewer")
 
         XCTAssertEqual(message.messageType, .text)
         XCTAssertEqual(MeeshyMessage.MessageType.served(nil), .text)
+        XCTAssertEqual(MeeshyMessage.MessageType.served("sticker"), .sticker, "#23147 : le type sticker est connu")
     }
 
     func test_messageType_pollSurvivesItsOwnCoding() throws {

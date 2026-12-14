@@ -1,12 +1,16 @@
 package me.meeshy.app.calls
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import me.meeshy.sdk.call.CallMeshPeerConfig
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalPayload
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.group.CallAudioLevels
+import me.meeshy.sdk.model.call.group.GroupCallDirectory
 import org.webrtc.IceCandidate
 import org.webrtc.SessionDescription
 
@@ -105,3 +109,27 @@ internal class Harness(
     fun signal(type: String, from: String, negotiationId: Int = 1, sdp: String? = "v=0 x") =
         mesh.claims(CallSignalEnvelope(CALL, CallSignalPayload(type = type, sdp = sdp, from = from, to = "m", negotiationId = negotiationId)))
 }
+
+/**
+ * Une sonde qui ne répond qu'à la main : tant qu'elle se tait, seule la déclaration parle. Annulable, pour que la
+ * fin de l'appel (ou d'un test qui échoue) ne laisse aucune lecture pendante.
+ */
+internal class SilentProbe : GroupCallNameSource {
+    val pending = HashMap<String, CompletableDeferred<Boolean>>()
+    override fun directoryFor(conversationId: String, callId: String): Flow<GroupCallDirectory> = emptyFlow()
+    override suspend fun isGroupConversation(conversationId: String): Boolean {
+        val answer = pending.getOrPut(conversationId) { CompletableDeferred() }
+        return answer.await()
+    }
+}
+
+internal fun Harness.bindIn(
+    scope: CoroutineScope,
+    callId: String = CALL,
+    conversationId: String = CONVERSATION,
+    declared: Boolean,
+    isOutgoing: Boolean = false,
+) = mesh.bind(
+    scope, callId, "m", isOutgoing = isOutgoing, primaryUserId = "ada", iceServers = emptyList(),
+    sendsAudio = true, sendsVideo = false, conversationId = conversationId, isGroupConversation = declared,
+)

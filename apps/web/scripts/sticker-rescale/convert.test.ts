@@ -139,6 +139,45 @@ describe('la conversion d’un film hérité en actif publié', () => {
   });
 });
 
+describe('les noms de groupe du tournage d’un Instant du catalogue sortent à la conversion (#22816, #23796)', () => {
+  const named = (nm: string, points: readonly (readonly [number, number])[]): Rec => ({ ty: 'gr', nm, it: [path(points), { ty: 'fl', c: fixed([0, 0, 1, 1]), o: fixed(100), r: 1 }, still] });
+  const pieces = (packed: Uint8Array): readonly unknown[] => {
+    const animation = openPackedFilm(packed)?.animation as { readonly layers: readonly { readonly shapes: readonly Rec[] }[] };
+    const walk = (items: readonly Rec[]): readonly unknown[] =>
+      items.flatMap((item) => (item['ty'] === 'gr' ? walk(item['it'] as readonly Rec[]) : item['ty'] === 'sh' ? [(item['ks'] as Rec)['k']] : []));
+    return animation.layers.flatMap((layer) => walk(layer.shapes));
+  };
+  const instant = (): Rec => {
+    const base = film();
+    const [layer] = base['layers'] as readonly Rec[];
+    const [art] = (layer?.['shapes'] as readonly Rec[]) ?? [];
+    const text = named('t:0', [[10, 10], [30, 10], [20, 20]]);
+    const gauge = named('f:0', [[50, 50], [70, 50], [60, 60]]);
+    const nested = { ty: 'gr', it: [named('t:1', [[90, 90], [110, 90], [100, 100]]), still] };
+    const cut = { ...layer, ind: 2, nm: 'cut', shapes: [named('t:0', [[12, 12], [32, 12], [22, 22]])] };
+    return { ...base, layers: [{ ...layer, shapes: [text, gauge, nested, art] }, cut] };
+  };
+
+  const groupNames = (packed: Uint8Array): readonly string[] => {
+    const animation = openPackedFilm(packed)?.animation as { readonly layers: readonly { readonly shapes: readonly Rec[] }[] };
+    const walk = (items: readonly Rec[]): readonly string[] =>
+      items.flatMap((item) => (item['ty'] === 'gr' ? [...('nm' in item ? [String(item['nm'])] : []), ...walk(item['it'] as readonly Rec[])] : []));
+    return animation.layers.flatMap((layer) => walk(layer.shapes));
+  };
+
+  test('les groupes nommés par le tournage (`t:<i>`, `f:<i>`) perdent leur nom, à toute profondeur, et tout le dessin reste', () => {
+    const source = packDotLottie({ id: 'instants.essai', animation: instant() });
+    const packed = written(convertLegacyFilm(legacy(), source)).packed;
+    expect(pieces(packed)).toHaveLength(5);
+    expect(groupNames(packed)).toEqual([]);
+  });
+
+  test('le film converti passe le juge de publication, qui n’admet aucun nom de groupe', () => {
+    const source = packDotLottie({ id: 'instants.essai', animation: instant() });
+    expect(convertLegacyFilm(legacy(), source).ok).toBe(true);
+  });
+});
+
 describe('un film au-delà de 96 Ko donne un rapport chiffré, jamais une coupe silencieuse', () => {
   const heavy = packDotLottie({ id: 'animes.lourd', animation: film({ shape: heavyPath(9000) }) });
   const refused = convertLegacyFilm(legacy({ identity: 'cat.animes.lourd' }), heavy);

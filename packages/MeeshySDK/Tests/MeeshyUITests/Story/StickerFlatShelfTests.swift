@@ -27,6 +27,18 @@ struct StickerFlatShelfTests {
         #expect(chips == [.suggested, .favorites, .recents, .normal, .instant, .duo, .gif])
     }
 
+    @Test("la puce Vivant se range juste après Instant, et n'existe que si un sticker vivant est servi (#23432)")
+    func vivantChipBesideInstant() {
+        let served = StickerFlatChip.offered(suggested: false, favorites: false, recents: false,
+                                             kinds: [.normal, .instant, .duo], vivant: true, gif: true)
+        #expect(served == [.normal, .instant, .vivant, .duo, .gif])
+        let absent = StickerFlatChip.offered(suggested: false, favorites: false, recents: false,
+                                             kinds: [.normal, .instant], gif: false)
+        #expect(!absent.contains(.vivant))
+        #expect(StickerFlatChip.vivant.kind == nil)
+        #expect(StickerFlatChip.families(of: .vivant, offered: StickerFlatChip.livingFamilies).isEmpty)
+    }
+
     @Test("une puce sans contenu n'apparaît pas — GIF compris tant que rien ne la sert")
     func emptyChipsAreAbsent() {
         let chips = StickerFlatChip.offered(suggested: false, favorites: false, recents: true,
@@ -60,6 +72,19 @@ struct StickerFlatShelfTests {
         #expect(StickerFlatChip.resolved(.favorites, opening: .normal, among: [.normal, .duo]) == .normal)
         #expect(StickerFlatChip.resolved(.duo, opening: .normal, among: [.normal, .duo]) == .duo)
         #expect(StickerFlatChip.resolved(nil, opening: .normal, among: [.normal, .duo]) == .normal)
+    }
+
+    @Test("une puce choisie qui QUITTE l'offre est oubliée : la rendre ne ramène pas la vue dessus (#23326)")
+    func keptForgetsAChipThatLeaves() {
+        #expect(StickerFlatChip.kept(.favorites, before: [.favorites, .recents], after: [.recents]) == nil)
+        #expect(StickerFlatChip.kept(.recents, before: [.favorites, .recents], after: [.recents]) == .recents)
+        #expect(StickerFlatChip.kept(nil, before: [.favorites], after: []) == nil)
+    }
+
+    @Test("une puce choisie pas encore servie reste retenue : Suggérés attend le catalogue (#23097)")
+    func keptHoldsAChipNotYetServed() {
+        #expect(StickerFlatChip.kept(.suggested, before: [.recents], after: [.recents]) == .suggested)
+        #expect(StickerFlatChip.kept(.suggested, before: [.recents], after: [.suggested, .recents]) == .suggested)
     }
 
     @Test("chaque puce de type montre les éléments de son type")
@@ -155,7 +180,7 @@ struct StickerFlatShelfTests {
 
     // MARK: - Les champs d'Instant
 
-    @Test("l'appareil préremplit l'heure, la date, la saison, la batterie, l'appareil et le lieu connu")
+    @Test("l'appareil préremplit l'heure, le moment, la date, la saison, la batterie, l'appareil et le lieu connu")
     func prefill() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
@@ -165,6 +190,7 @@ struct StickerFlatShelfTests {
             battery: StickerBatteryReading(level: 0.42, charging: false), device: "iPhone", place: "Lyon"
         )
         #expect(values.filled[.heure] == "14:05")
+        #expect(values.filled[.moment] == StickerInstantPrefill.momentName(.apresMidi))
         #expect(values.filled[.date]?.contains("2026") == true)
         #expect(values.filled[.saison] == StickerInstantPrefill.seasonName(.winter))
         #expect(values.filled[.batterie] == "42 %")

@@ -31,8 +31,43 @@ const logger = enhancedLogger.child({ module: 'offlineParticipantQueue' });
  */
 export type ReachabilityView = {
   has(key: string): boolean;
-  get(key: string): { readonly unreachableConversations?: ReadonlySet<string>; readonly allConversationRoomsUnreachable?: boolean } | undefined;
+  get(key: string): {
+    readonly unreachableConversations?: ReadonlySet<string>;
+    readonly allConversationRoomsUnreachable?: boolean;
+    readonly leftConversations?: ReadonlySet<string>;
+  } | undefined;
 };
+
+/**
+ * #23892 — l'ADRESSE que l'émission vivante de cet événement a employée.
+ *
+ * C'est le paramètre que `reachableHere` attendait depuis l'origine. Son
+ * arithmétique répond « ce compte a-t-il une socket ? » là où son nom promet
+ * « l'émission l'a-t-elle atteint ? », et les deux ne coïncident que pour la
+ * seconde valeur ci-dessous.
+ *
+ * | valeur | ce que l'émetteur déclare | qui est joignable |
+ * |---|---|---|
+ * | `conversation-room` | `io.to(ROOMS.conversation(id))` et rien de plus | les sockets RESTÉES dans ce salon |
+ * | `participant-rooms` | la room du fil PLUS `ROOMS.user(...)` de chaque participant vivant | tout compte connecté |
+ *
+ * **Le DÉFAUT est `conversation-room`, et c'est le cœur de la décision.** Une
+ * déclaration omise doit tomber du côté qui ENFILE : sur-enfiler coûte un
+ * doublon que les trois clients absorbent (le web fusionne par id, iOS garde un
+ * jeu de vus calé sur le TTL de la file, Android fait un upsert par clé
+ * primaire — la règle est écrite dans `__tests__/offlineParticipantQueue.test.ts`
+ * depuis #16687), là où sous-enfiler perd le message sans recours. C'est aussi
+ * ce qui rend l'énumération des sites déclarants INOFFENSIVE quand elle vieillit :
+ * une famille neuve qui oublie de déclarer paie des entrées inutiles, elle ne
+ * perd rien.
+ *
+ * Une famille qui déclare `participant-rooms` et dont la lecture d'audience
+ * TOMBE replie son adresse sur le salon du fil seul
+ * (`conversationAudienceRooms` avec `targets: []`) : la déclaration devient
+ * alors optimiste, et c'est une fenêtre connue, bornée à un accroc de base
+ * journalisé — pas un régime.
+ */
+export type LiveAudienceAddress = 'conversation-room' | 'participant-rooms';
 
 export interface OfflineParticipantQueueDeps {
   deliveryQueue: {
@@ -174,6 +209,17 @@ export type OfflineParticipantQueueParams = QueuedEventVariant & {
    * d'historique est postérieur au message (`translationReaders`, #9709).
    */
   excludedQueueKeys?: ReadonlySet<string>;
+  /**
+   * #23892 — l'adresse de l'émission vivante de CET événement. Voir
+   * {@link LiveAudienceAddress} : absente, elle vaut `conversation-room`, la
+   * valeur qui ARME.
+   *
+   * Elle se dérive, au site d'appel, de l'expression MÊME qui a composé
+   * l'adresse — jamais d'un commentaire ni d'une habitude de famille. C'est la
+   * seule forme qui ne puisse pas diverger : une adresse qui change sans que la
+   * déclaration suive serait précisément le défaut que ce champ ferme.
+   */
+  liveAudience?: LiveAudienceAddress;
 }
 
 /**
@@ -374,6 +420,8 @@ export async function enqueueForOfflineParticipants(
   const restrictToLanguage = params.restrictToReadersOfLanguage
     ? normalizeLanguageForDedup(params.restrictToReadersOfLanguage)
     : null;
+  // #23892 — le défaut est la valeur qui ARME (voir `LiveAudienceAddress`).
+  const liveAudience = params.liveAudience ?? 'conversation-room';
   // La garde d'ADMISSION, UNE fois pour tout l'éventail : la vivacité est une
   // propriété du MESSAGE, pas du destinataire, donc la demander par participant
   // serait N lectures pour un seul verdict.
@@ -481,10 +529,44 @@ export async function enqueueForOfflineParticipants(
       // appelable pour une clé absente, et le court-circuit est ce qui le
       // garantit — hisser le `get` au-dessus du `has` a cassé le scellement au
       // repos de toute la file le temps d'une révision.
+      // Gelé depuis #23913 par un témoin qui le NOMME —
+      // `__tests__/offline-queue-reachability-probe-order-23913.test.ts`, une
+      // vue dont `get` JETTE pour toute clé que `has` refuse. Avant ce témoin,
+      // l'ordre n'était exercé que par le `Set` d'un double voisin, donc par
+      // accident : l'aligner sur la production (ce que #23911 fait, à raison)
+      // désarmait la seule chose qui voyait l'inversion.
+      // #23892 — un départ DÉLIBÉRÉ du salon du fil (`conversation:leave`, que
+      // les deux clients mobiles émettent à la fermeture du dernier écran de la
+      // conversation) sort la socket de la room sans poser le moindre marqueur :
+      // les deux écrivains d'`unreachableConversations` sont des ÉCHECS de
+      // jonction. Le pair était donc hors de la room pour l'émission ET tenu
+      // pour joignable ici — les deux canaux le manquaient, et rien n'étant
+      // écrit, rien ne se rejouait.
+      //
+      // Le fait du départ n'est interrogé QUE si l'émetteur déclare n'avoir
+      // adressé que le salon du fil. Une famille qui adresse les rooms
+      // personnelles atteint ce pair en direct, et lui enfiler une entrée
+      // coûterait un doublon PAR ÉVÉNEMENT et PAR pair ayant fermé son fil —
+      // c'est-à-dire presque tout le monde presque tout le temps, puisqu'un
+      // client n'a qu'un fil ouvert à la fois.
+      //
+      // Les deux faits restent SÉPARÉS : un échec de jonction ne dit rien de la
+      // room personnelle non plus, mais sa valeur peut signer une socket qui
+      // n'a rejoint AUCUNE room, et le régime d'avant ce lot — injoignable quelle
+      // que soit l'adresse déclarée — reste le repli juste pour lui.
+      //
+      // #23913 — le `get` est FACTORISÉ (un seul appel, comme #23892 le
+      // voulait) sans être HISSÉ : le ternaire le place derrière l'admission,
+      // là où le court-circuit `&&` le plaçait. Les deux propriétés sont
+      // compatibles ; c'est leur confusion qui a cassé le contrat deux fois.
+      // Le `?? {}` n'efface rien — les trois champs de la vue sont optionnels,
+      // donc une entrée admise mais vide répond déjà « joignable ».
+      const reach = connectedUsers.has(queueKey) ? connectedUsers.get(queueKey) ?? {} : null;
       const reachableHere =
-        connectedUsers.has(queueKey) &&
-        connectedUsers.get(queueKey)?.allConversationRoomsUnreachable !== true &&
-        !connectedUsers.get(queueKey)?.unreachableConversations?.has(conversationId);
+        reach !== null &&
+        reach.allConversationRoomsUnreachable !== true &&
+        !reach.unreachableConversations?.has(conversationId) &&
+        (liveAudience === 'participant-rooms' || !reach.leftConversations?.has(conversationId));
       if (isActor || reachableHere || params.excludedQueueKeys?.has(queueKey)) continue;
       if (restrictToLanguage !== null) {
         // Échec OUVERT sur prisme vide : un participant dont aucune langue n'est

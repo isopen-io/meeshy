@@ -112,13 +112,7 @@ export function CommentComposerTools({ language, onAttach, onRecord, recordBusy,
       </button>
       {emojiOpen ? (
         <Suspense fallback={null}>
-          <ComposerEmojiSheet
-            onPick={(emoji) => {
-              setEmojiOpen(false);
-              onEmoji(emoji);
-            }}
-            onClose={() => setEmojiOpen(false)}
-          />
+          <ComposerEmojiSheet onPick={onEmoji} onClose={() => setEmojiOpen(false)} />
         </Suspense>
       ) : null}
       {stickerOpen && onSticker !== undefined ? (

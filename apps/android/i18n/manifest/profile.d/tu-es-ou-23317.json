@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "location.ask.action", "androidName": "location_ask_action", "status": "adopted" },
+        { "androidName": "location_ask_action_a11y", "status": "android-only" },
+        { "catalog": "app", "iosKey": "location.ask.requested", "androidName": "location_ask_requested", "status": "adopted" },
+        { "catalog": "app", "iosKey": "location.ask.tooSoon", "androidName": "location_ask_too_soon", "status": "adopted" },
+        { "catalog": "app", "iosKey": "location.ask.forbidden", "androidName": "location_ask_forbidden", "status": "adopted" },
+        { "catalog": "app", "iosKey": "location.ask.unavailable", "androidName": "location_ask_unavailable", "status": "adopted" },
+        { "catalog": "app", "iosKey": "location.ask.offline", "androidName": "location_ask_offline", "status": "adopted" },
+        { "catalog": "app", "iosKey": "location.ask.failed", "androidName": "location_ask_failed", "status": "adopted" }
+      ]
+    }
+  }
+}

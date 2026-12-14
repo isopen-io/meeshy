@@ -302,10 +302,13 @@ export function EmojiPickerSheet({
   title,
   onPick,
   onClose,
+  restoreFocusTo,
 }: {
   readonly title: string;
   readonly onPick: (emoji: string) => void;
   readonly onClose: () => void;
+  /** L'élément à qui rendre le focus à la fermeture (`Sheet`, #9563) : le champ d'un composeur qui garde la feuille ouverte. */
+  readonly restoreFocusTo?: HTMLElement | null;
 }) {
   const language = currentInterfaceLanguage();
   const text = (key: EmojiPickerCatalogKey) => emojiPickerText(language, key);
@@ -433,6 +436,7 @@ export function EmojiPickerSheet({
         setQuery(value);
       }}
       dialogData={{ 'data-emoji-picker': '' }}
+      {...(restoreFocusTo === undefined ? {} : { restoreFocusTo })}
       onClose={onClose}
     >
       <div

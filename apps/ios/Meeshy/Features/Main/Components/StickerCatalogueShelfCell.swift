@@ -9,14 +9,18 @@ extension StickerCatalogueShelf {
     /// langue du lecteur, sa recherche par le sens, et la case de l'app (`StickerCatalogueCell`), qui prépare
     /// l'image et l'envoie — effacée par l'hôte, au site unique où il efface ses pages.
     static func serving(_ source: StickerCatalogueSource, completing: [String],
-                        cell: @escaping (StickerCatalogueEntry, [String: String], CGFloat) -> AnyView) -> StickerCatalogueShelf {
+                        cell: @escaping (StickerCatalogueEntry, CGFloat) -> AnyView,
+                        instantCell: ((StickerCatalogueInstantCell) -> AnyView)? = nil) -> StickerCatalogueShelf {
         StickerCatalogueShelf(
             entries: source.offered,
             moodOrder: source.moods,
             completing: completing,
             moodTitle: { source.moodLabel($0) },
             search: { source.hits(for: $0) },
-            cell: cell
+            cell: cell,
+            instants: source.instants,
+            instantCell: instantCell,
+            elsewhere: { source.elsewhere(for: $0) }
         )
     }
 }
@@ -30,8 +34,17 @@ extension StickerCatalogueSource {
     func hits(for query: String) -> Set<String> {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return [] }
-        let found = index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit)).map(\.entry)
-        return Set(found.compactMap(shelfId(of:)))
+        return Set(found(wanted).compactMap(shelfId(of:)))
+    }
+
+    /// Sous une vitrine, la recherche ne lit que les packs installés (#23737) : ceux à ajouter ne prennent pas les
+    /// places de la limite, `elsewhere(for:)` les sert à part. Les Mee que ce binaire redessine n'ont rien à installer.
+    private func found(_ wanted: String) -> [StickerCatalogueEntry] {
+        guard let reach else {
+            return index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit)).map(\.entry)
+        }
+        let owned = reach.installed.union(index.entries.lazy.filter { mee[$0.id] != nil }.map(\.pack))
+        return index.search(wanted, options: StickerQueryOptions(limit: Self.searchLimit, packs: owned)).map(\.entry)
     }
 
     private func shelfId(of entry: StickerCatalogueEntry) -> String? {
@@ -48,8 +61,6 @@ extension StickerCatalogueSource {
 struct StickerCatalogueCell: View {
     let entry: StickerCatalogueEntry
     let title: String
-    /// La plaque d'un Instant (#23220) : la case la montre, l'image qui part la porte.
-    var slots: [String: String] = [:]
     let side: CGFloat
     let onPick: (StickerCataloguePick) -> Void
     var stills: any StickerCatalogueStillProviding = StickerCatalogueFilmStills()
@@ -70,7 +81,6 @@ struct StickerCatalogueCell: View {
             CatalogueStickerArtwork(templateId: entry.templateId, side: side, animates: true, holdsFilmAtRest: true) {
                 CatalogueStickerStill(templateId: entry.templateId, emoji: entry.emoji, emojiSize: Self.placeholderEmojiSize)
             }
-            .overlay { StickerInstantPlateView(slots: slots, side: side) }
             .opacity(isPreparing ? MeeshyOpacity.medium : 1)
             .overlay(alignment: .topTrailing) {
                 if Self.playsInPair(entry) { StickerPairSign() }
@@ -79,7 +89,7 @@ struct StickerCatalogueCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(Self.accessibilityValue(entry: entry, slots: slots))
+        .accessibilityValue(Self.playsInPair(entry) ? StickerCatalogueCopy.playsInPair : "")
         .accessibilityIdentifier(StickerAccessibilityID.catalogue(entry.id))
         .stickerFavoriteMenu(.catalogue(templateId: entry.templateId))
     }
@@ -98,17 +108,53 @@ struct StickerCatalogueCell: View {
                 return
             }
             StickerUsageStore.shared.noteUse(.catalogue(templateId: entry.templateId))
-            let plate = StickerInstantPlate.of(slots)
-            onPick(StickerCataloguePick(entry: entry, image: StickerInstantPlateImage.plated(image, slots: plate),
-                                        slots: plate))
+            onPick(StickerCataloguePick(entry: entry, image: image))
         }
     }
+}
 
-    /// Ce que VoiceOver lit après le titre : la moitié d'un duo, ou les valeurs qu'un Instant écrit.
-    static func accessibilityValue(entry: StickerCatalogueEntry, slots: [String: String]) -> String {
-        if playsInPair(entry) { return StickerCatalogueCopy.playsInPair }
-        let plate = StickerInstantPlate.of(slots)
-        return [StickerInstantPlate.value, StickerInstantPlate.detail].compactMap { plate[$0] }.joined(separator: ", ")
+/// **La case d'un Instant du catalogue** (#23591) : son film sans donnée et, par-dessus, ce que l'auteur a saisi
+/// dans la bande, écrit dans le style du dessin — la vignette montre ce qui partira. Le toucher rend l'image qui
+/// part, la donnée écrite dessus, et l'envoie avec ses emplacements.
+struct StickerCatalogueInstantShelfCell: View {
+    let cell: StickerCatalogueInstantCell
+    let title: String
+    let onPick: (StickerCataloguePick) -> Void
+    var stills = CatalogueInstantStills()
+
+    @State private var isPreparing = false
+
+    var body: some View {
+        Button(action: pick) {
+            CatalogueInstantArtwork(templateId: cell.entry.templateId, slots: cell.slots, side: cell.side,
+                                    animates: true, live: cell.live) {
+                CatalogueStickerStill(templateId: cell.entry.templateId, emoji: cell.entry.emoji,
+                                      emojiSize: StickerCatalogueCell.placeholderEmojiSize)
+            }
+            .opacity(isPreparing ? MeeshyOpacity.medium : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(cell.instant.spokenValues(cell.slots))
+        .accessibilityIdentifier(StickerAccessibilityID.catalogue(cell.live == nil ? cell.entry.id : "live.\(cell.entry.id)"))
+        .stickerFavoriteMenu(.catalogue(templateId: cell.entry.templateId))
+    }
+
+    private func pick() {
+        guard !isPreparing else { return }
+        isPreparing = true
+        HapticFeedback.light()
+        Task {
+            let image = await stills.image(templateId: cell.entry.templateId, slots: cell.slots)
+            isPreparing = false
+            guard let image else {
+                FeedbackToastManager.shared.showError(StickerCatalogueCopy.unavailable)
+                return
+            }
+            StickerUsageStore.shared.noteUse(.catalogue(templateId: cell.entry.templateId))
+            onPick(StickerCataloguePick(entry: cell.entry, image: image, slots: cell.slots))
+        }
     }
 }
 

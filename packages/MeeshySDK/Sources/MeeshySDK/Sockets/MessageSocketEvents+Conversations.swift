@@ -204,6 +204,19 @@ public struct UserUpdatedEvent: Decodable, Sendable {
     }
 }
 
+/// `user:identity-updated` (#23310) — l'identité d'un contact (pseudo, nom, avatar, contour) a changé, et
+/// `identityVersion` est la version que `GET /users/identities` sert désormais. Aucun champ d'identité ne voyage :
+/// le client compare à la version qu'il garde et relit par lot ce qui diffère.
+public struct UserIdentityUpdatedEvent: Decodable, Sendable, Equatable {
+    public let userId: String
+    public let identityVersion: String
+
+    public init(userId: String, identityVersion: String) {
+        self.userId = userId
+        self.identityVersion = identityVersion
+    }
+}
+
 /// `category:created` / `category:updated` — full category snapshot. The
 /// nested `category` object decodes straight into `ConversationCategory`
 /// (extra gateway keys userId/createdAt/updatedAt are ignored).

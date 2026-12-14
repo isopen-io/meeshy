@@ -76,7 +76,15 @@ describe('returningMemberRefusal', () => {
     expect(returningMemberRefusal({ conversation: undated, returningUserId: 'c', leftAt: before, memberUserIds: ['a', 'b'] })).not.toBeNull();
   });
 
+  it.each([['E2EE'], ['signal-v2'], ['']])('un tête-à-tête de mode « %s », que le serveur ne lit pas, garde sa paire (#23439)', (encryptionMode) => {
+    const conversation = { ...e2eeDirect, encryptionMode };
+    const refusal = returningMemberRefusal({ conversation, returningUserId: 'c', leftAt: before, memberUserIds: ['a', 'b'] });
+    expect(refusal?.code).toBe(E2EE_ERROR_CODES.DIRECT_STAYS_A_PAIR);
+  });
+
   it.each([
+    ['un tête-à-tête au repos `server`', { type: 'direct', encryptionMode: 'server', encryptionEnabledAt: ENABLED }],
+    ['un tête-à-tête au repos `hybrid`', { type: 'direct', encryptionMode: 'hybrid', encryptionEnabledAt: ENABLED }],
     ['un tête-à-tête en clair', { type: 'direct', encryptionMode: null, encryptionEnabledAt: null }],
     ['un groupe', { type: 'group', encryptionMode: 'e2ee', encryptionEnabledAt: ENABLED }],
     ['une conversation externe (son ouvreur revient)', { type: EXTERNAL_CONVERSATION_TYPE, encryptionMode: null, encryptionEnabledAt: null }],

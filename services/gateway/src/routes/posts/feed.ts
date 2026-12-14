@@ -20,6 +20,7 @@ import { NearbyQuerySchema, chargerPostsProches, verifierPlafondDecouverteScope 
 import { MineQuerySchema as SoundPostsQuerySchema, OBJECT_ID as SOUND_ID_PATTERN, chargerPostsParSon } from './sounds';
 import { logError } from '../../utils/logger.js';
 import { sendSurfaceSuccess } from '../identity-ref-surfaces';
+import { admitProfileIdentity, personLookupOf } from '../users/profile-identity-budget';
 
 /**
  * Le fil social — QUINZE routes qui lisent la même ligne `Post`, distinguée
@@ -670,6 +671,7 @@ export function registerFeedRoutes(
       }
       const { cursor, limit } = query.data;
 
+      if (!(await admitProfileIdentity(fastify, request, reply, personLookupOf(userId)))) return reply;
       const resultat = await chargerAuthor(
         userId,
         viewerUserId,
@@ -796,6 +798,8 @@ export function registerFeedRoutes(
       // d'accès réel (audience FRIENDS/COMMUNITY/ONLY) reste posé par
       // `PostFeedService` lui-même — inchangé, cf. son `buildVisibilityFilter`.
       if (q.scope === 'author') {
+        // #23298 — le fil d'un auteur paie le budget d'identités distinctes, comme sa fiche (soi exempté, ami servi au refus).
+        if (!(await admitProfileIdentity(fastify, request, reply, personLookupOf(q.authorId)))) return reply;
         const resultat = await chargerAuthor(q.authorId, registeredUserId, { cursor: q.cursor, limit: q.limit }, reader);
         return await envoyerFeedUnifie(fastify, request, reply, resultat, q.limit, q.scope);
       }

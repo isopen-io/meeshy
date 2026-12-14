@@ -10,6 +10,8 @@
  * sait pas lire.
  */
 
+import { matchesNegation } from '../../helpers/mongo-where';
+
 export type Doc = Record<string, unknown>;
 type Where = Record<string, unknown>;
 
@@ -50,7 +52,7 @@ export function matchesWhere(doc: Doc, where: Where | undefined): boolean {
   return Object.entries(where).every(([key, predicate]) => {
     if (key === 'AND') return (Array.isArray(predicate) ? predicate : [predicate]).every((w) => matchesWhere(doc, w as Where));
     if (key === 'OR') return (predicate as Where[]).some((w) => matchesWhere(doc, w));
-    if (key === 'NOT') return !(Array.isArray(predicate) ? predicate : [predicate]).some((w) => matchesWhere(doc, w as Where));
+    if (key === 'NOT') return matchesNegation(doc, predicate, matchesWhere);
     return fieldMatches(doc[key], key in doc, predicate);
   });
 }

@@ -26,6 +26,12 @@ object SceneObjectScalePolicy {
      */
     const val LAYOUT_SCALE_CEILING: Double = 4.0
 
+    /**
+     * Les bornes du cadrage d'un média de FOND (#22967, iso TypeScript `SCENE_BACKGROUND_SCALE_RANGE` et iOS
+     * `SceneObjectScalePolicy.backgroundRange`) : un fond remplit la scène, il ne rapetisse pas en vignette.
+     */
+    val BACKGROUND_RANGE: ClosedFloatingPointRange<Double> = 0.3..4.0
+
     private const val IDENTITY: Double = 1.0
 
     /** L'échelle sous laquelle un objet dont le plus petit côté vaut [smallestSideDesignPx] à l'échelle 1 passerait sous 5 pixels ; 0 si ce côté est inconnu. */
@@ -35,13 +41,29 @@ object SceneObjectScalePolicy {
     /**
      * L'échelle retenue pour [base] multipliée par le facteur du geste : sans plafond, jamais sous le plancher de
      * l'objet. Un facteur dégénéré (nul, négatif, NaN, ou un produit qui ne tient plus dans un nombre fini) laisse
-     * l'échelle où elle est : aucun geste ne veut dire « fais disparaître » ni « retourne ».
+     * l'échelle où elle est : aucun geste ne veut dire « fais disparaître » ni « retourne ». Une base illisible compte
+     * pour l'identité, et sans côté mesurable le geste grandit encore mais ne réduit plus — la loi TypeScript
+     * (`settledSceneObjectScale`), rejouée par ses vecteurs (#23045).
      */
     fun settled(base: Double, gestureScale: Double, smallestSideDesignPx: Double): Double {
-        val product = base * gestureScale
-        if (!(product > 0.0 && product.isFinite())) return served(base)
-        return max(product, floorFor(smallestSideDesignPx))
+        val start = served(base)
+        val wanted = start * gestureScale
+        if (!(wanted > 0.0 && wanted.isFinite())) return start
+        if (!isMeasurable(smallestSideDesignPx)) return max(start, wanted)
+        return max(wanted, floorFor(smallestSideDesignPx))
     }
+
+    /**
+     * L'échelle retenue pour le pincement du média de FOND : le produit, borné à [BACKGROUND_RANGE]. Un facteur
+     * dégénéré laisse le fond où il était — même hors plage, comme en TypeScript et sur iOS.
+     */
+    fun settledBackground(base: Double, gestureScale: Double): Double {
+        val wanted = served(base) * gestureScale
+        if (!(wanted > 0.0 && wanted.isFinite())) return served(base)
+        return min(BACKGROUND_RANGE.endInclusive, max(BACKGROUND_RANGE.start, wanted))
+    }
+
+    private fun isMeasurable(side: Double): Boolean = side > 0.0 && side.isFinite()
 
     /**
      * L'échelle retenue pour une valeur SAISIE (champ « Taille » de la frise, pas ±, curseur d'une image clé) depuis
@@ -53,7 +75,7 @@ object SceneObjectScalePolicy {
     fun entered(requested: Double, current: Double, smallestSideDesignPx: Double): Double {
         val start = served(current)
         if (!requested.isFinite()) return start
-        if (!(smallestSideDesignPx > 0.0 && smallestSideDesignPx.isFinite())) return max(start, requested)
+        if (!isMeasurable(smallestSideDesignPx)) return max(start, requested)
         return max(requested, floorFor(smallestSideDesignPx))
     }
 

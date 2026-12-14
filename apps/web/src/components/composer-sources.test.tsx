@@ -61,7 +61,6 @@ type Gestures = {
   location?: () => void;
   emoji?: () => void;
   sticker?: () => void;
-  gif?: () => void;
 };
 
 type PanelOptions = {
@@ -84,7 +83,6 @@ function mountPanel(gestures: Gestures = {}, options: PanelOptions = {}): HTMLDi
         onRequestLocation={gestures.location ?? (() => {})}
         onRequestEmoji={gestures.emoji ?? (() => {})}
         {...(gestures.sticker === undefined ? {} : { onRequestSticker: gestures.sticker })}
-        {...(gestures.gif === undefined ? {} : { onRequestGif: gestures.gif })}
         canLocate={options.canLocate ?? true}
         {...(options.contact === undefined ? {} : { contact: options.contact })}
         {...(options.rights === undefined ? {} : { rights: options.rights })}
@@ -248,22 +246,11 @@ describe('Sticker (#7938)', () => {
   });
 });
 
-describe('GIF (#22997)', () => {
-  test('la tuile PRODUIT un effet : elle ouvre la recherche de GIF', () => {
-    let calls = 0;
-    const el = mountPanel({ gif: () => (calls += 1) });
-    act(() => {
-      sourceOf(el, 'gif').click();
-    });
-    expect(calls).toBe(1);
-  });
-
-  test('sans droit d’envoyer une image, ou sans hôte qui monte la recherche, pas de tuile', () => {
-    expect(mountPanel().querySelector('[data-composer-source="gif"]')).toBeNull();
-    act(() => root.unmount());
-    container.remove();
-    const el = mountPanel({ gif: () => {} }, { rights: { ...DEFAULT_USER_PERMISSIONS, canSendImages: false } });
+describe('GIF (#22997, #23058)', () => {
+  test('le GIF n’a plus de tuile : il est une puce de la feuille des stickers', () => {
+    const el = mountPanel({ sticker: () => {} });
     expect(el.querySelector('[data-composer-source="gif"]')).toBeNull();
+    expect(el.querySelector('[data-composer-source="sticker"]')).not.toBeNull();
   });
 });
 

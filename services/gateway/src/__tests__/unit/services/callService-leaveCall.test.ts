@@ -19,24 +19,6 @@ jest.mock('../../../utils/logger', () => ({
   },
 }));
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_EVENTS: { ENDED: 'call:ended' },
-  CALL_ERROR_CODES: {
-    CALL_NOT_FOUND: 'CALL_NOT_FOUND',
-    NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT',
-    PERMISSION_DENIED: 'PERMISSION_DENIED',
-  },
-  ACTIVE_STATUSES: ['initiated', 'ringing', 'connecting', 'active', 'reconnecting'],
-  TERMINAL_STATUSES: ['ended', 'missed', 'rejected', 'failed'],
-  CALL_HISTORY_WINDOW_MS: 3 * 30 * 24 * 60 * 60 * 1000,
-}));
-
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  ROOMS: {
-    call: (id: string) => `call:${id}`,
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
 
 import { CallService } from '../../../services/CallService';
 import { CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
@@ -113,7 +95,12 @@ describe('CallService.leaveCall() — never-answered reconnecting call resolves 
     const participantId = 'part-1';
     const userId = 'user-1';
 
-    const callParticipantRow = { id: 'cp-1', callSessionId: callId, participantId, leftAt: null };
+    // #23559 — le ROLE est explicite parce qu'il DÉCIDE désormais : la sonnerie
+    // de ce scénario prod est celle de l'APPELANT (c'est son watchdog qui traîne
+    // la session `ringing`→`reconnecting`), donc le partant est l'initiateur, et
+    // sa ligne ne prouve aucun décroché. Une ligne sans rôle n'existe pas en
+    // production : `initiateCall` et `joinCall` en posent un chacun.
+    const callParticipantRow = { id: 'cp-1', callSessionId: callId, participantId, role: 'initiator', leftAt: null };
     const callRow = {
       id: callId,
       conversationId: 'conv-1',
@@ -553,12 +540,22 @@ describe('CallService.leaveCall() — endReasonHint (disconnect-grace vs explici
     expect(getData().endReason).toBe(CallEndReason.completed);
   });
 
-  it('main branch: a PRE-answer leave still resolves to missed regardless of endReasonHint', async () => {
+  /**
+   * #23559 — ce témoin reste VRAI, et sa participation est désormais EXPLICITE,
+   * parce que le rôle du partant décide : seule l'annulation d'un partant qui
+   * ne prouve aucun décroché vaut « manqué ». Un manque est une PAIRE
+   * (`missed` / `missed`) et elle ne se scinde pas — trois lecteurs d'aval la
+   * lisent par des moitiés différentes, dont `sendCallCancellationPushes`
+   * (`CallEventsHandler` :456) par la RAISON. Le départ pré-réponse d'un
+   * partant qui a DÉCROCHÉ est l'autre moitié de la loi, et il a ses témoins
+   * dans `CallService.preAnswerLeaveOutcome-23559`.
+   */
+  it('main branch: a PRE-answer leave by the INITIATOR resolves to missed regardless of endReasonHint', async () => {
     const callId = 'call-hint-3';
     const participantId = 'part-1';
     const userId = 'user-1';
 
-    const callParticipantRow = { id: 'cp-1', callSessionId: callId, participantId, leftAt: null };
+    const callParticipantRow = { id: 'cp-1', callSessionId: callId, participantId, role: 'initiator', leftAt: null };
     prisma.callParticipant.findFirst.mockResolvedValue(callParticipantRow);
     prisma.callSession.findUnique
       .mockResolvedValueOnce({

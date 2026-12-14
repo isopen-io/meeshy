@@ -68,6 +68,14 @@ export type DrawnMotion = Exclude<SharedLocationMotion, 'stationary'>;
 
 const isDrawn = (motion: SharedLocationMotion | undefined): motion is DrawnMotion => motion !== undefined && motion !== 'stationary';
 
+/** Le mot de chaque déplacement dessiné, dans le catalogue des cercles : la fiche de la carte et la mini-carte du profil le disent pareil. */
+export const SHOWN_MOTION_KEY = {
+  walking: 'map.motion.walking',
+  running: 'map.motion.running',
+  cycling: 'map.motion.cycling',
+  automotive: 'map.motion.automotive',
+} as const satisfies Readonly<Record<DrawnMotion, string>>;
+
 /** Le déplacement à montrer : servi, frais et dessiné. */
 export function shownMotion({ motion, updatedAt, now }: { readonly motion: SharedLocationMotion | undefined; readonly updatedAt: string; readonly now: number }): DrawnMotion | null {
   if (!isDrawn(motion)) return null;

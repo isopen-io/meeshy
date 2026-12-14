@@ -57,10 +57,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "story_sound_sheet_source_files",
-          "status": "android-only"
-        },
-        {
           "androidName": "story_sound_sheet_source_library",
           "status": "android-only"
         },

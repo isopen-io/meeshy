@@ -39,6 +39,7 @@ import { LocationHandler } from '../LocationHandler';
 import { cutLiveLocationsOnBlock } from '../../../services/liveLocation/liveLocationCut';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 const ALICE = '507f1f77bcf86cd7994390a1';
 const BOB = '507f1f77bcf86cd7994390b2';
@@ -74,10 +75,10 @@ function makeWorld() {
       emit: (event: string, data: unknown) => emissions.push({ target: id, except: [], event, data }),
     }));
 
-  const io = {
+  const io = withLocalSockets({
     to: (target: string) => record(target, []),
     in: (room: string) => ({ fetchSockets: async () => fetchSocketsOf(room) }),
-  } as any;
+  } as any);
 
   const findMany = jest.fn<any>().mockImplementation(async ({ where }: any) => {
     const snapshot = Object.keys(blocks)
@@ -121,6 +122,7 @@ function makeWorld() {
     socketToUser.set(socketId, userId);
     return {
       id: socketId,
+      ...ALIVE_SOCKET_FIELDS,
       rooms,
       emit: (event: string, data: unknown) => emissions.push({ target: socketId, except: [], event, data }),
       to: (target: string) => record(target, []),

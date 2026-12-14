@@ -61,7 +61,7 @@ shift || true
 
 case "$CMD" in
   build)    ./gradlew :app:assembleDebug "$@" ;;
-  test)     ./gradlew testDebugUnitTest "$@" ;;
+  test)     ./gradlew testDebugUnitTest --continue "$@" ;;
   lint)     ./gradlew :app:lintDebug "$@" ;;
   check)    ./gradlew assembleDebug testDebugUnitTest "$@" ;;
   clean)    ./gradlew clean "$@" ;;

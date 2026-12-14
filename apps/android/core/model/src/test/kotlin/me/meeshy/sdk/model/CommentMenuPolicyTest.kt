@@ -91,4 +91,14 @@ class CommentMenuPolicyTest {
             CommentMenuAction.COPY, CommentMenuAction.IMAGINE, CommentMenuAction.REPORT, CommentMenuAction.REMOVE,
         ).inOrder()
     }
+
+    @Test
+    fun `l'auteur d'un commentaire a sticker par reference ne le modifie pas, il le supprime`() {
+        val mine = CommentMenuPolicy.actions(
+            authorId = "u-author", viewerId = "u-author", platformRole = "USER", servedText = "Sticker", effectFlags = null,
+            canImagine = false, editable = true, deletable = true, carriesStickerReference = true,
+        )
+
+        assertThat(mine).containsExactly(CommentMenuAction.COPY, CommentMenuAction.DELETE).inOrder()
+    }
 }

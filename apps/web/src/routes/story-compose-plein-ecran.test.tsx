@@ -92,8 +92,9 @@ describe('le rail droit : des TUILES libellées, et l’historique', () => {
     // #8516 : le Texte est une porte du couloir GAUCHE (ce qu'on pose) ; le
     // rail droit ne garde que les outils de la scène.
     // #8713 : le (+) de scène a pris la place de l'éclair, dans la barre haute.
+    // #23033 : la porte « Ajouter » ouvre le panneau de la barre de saisie.
     const tiles = [...el.querySelectorAll('[data-story-studio-rail] [data-story-tile]')];
-    expect(tiles.map((tile) => tile.getAttribute('data-story-option'))).toEqual(['add-text']);
+    expect(tiles.map((tile) => tile.getAttribute('data-story-option'))).toEqual(['add', 'add-text']);
     expect(el.querySelector('[data-story-option="add-page"]')?.closest('[data-story-studio-rail]')).toBeNull();
     expect(tiles.every((tile) => tile.textContent === '' && tile.getAttribute('aria-label') !== null && tile.className.split(' ').includes('glass'))).toBe(true);
   });
@@ -196,7 +197,7 @@ describe('le panneau Cadre (#8414)', () => {
     click(el.querySelector('[data-story-option="frame"]'));
     await flush(() => el.querySelector('[data-story-frame-panel]') !== null);
     const tokens = (el.querySelector('[data-story-frame-panel]')?.className ?? '').split(/\s+/);
-    const door = (el.querySelector('label:has(input[data-door="visual"])')?.className ?? '').split(/\s+/);
+    const door = (el.querySelector('[data-story-option="add"]')?.className ?? '').split(/\s+/);
     expect(tokens).toContain('glass');
     expect(door).toContain('glass');
     expect(tokens).not.toContain('glass-prominent');
@@ -552,20 +553,26 @@ describe('lot 7 — le filtre d’un média posé ne s’applique qu’à lui', 
 });
 
 /** #8681 (jumelle de #8680, porteur 2026-09-29 : « lorsqu'on touche le premier
- * outil image, ça doit ouvrir directement la photothèque »). */
-describe('la première porte ouvre directement la photothèque', () => {
-  test('le premier contrôle du couloir est le sélecteur de fichiers des photos et vidéos, sans menu intermédiaire', () => {
+ * outil image, ça doit ouvrir directement la photothèque »), relue par #23033 :
+ * la prospection « Ajouter sans naviguer » (porteur, 2026-12-13) fait monter au
+ * studio le panneau de la barre de saisie à la place des portes de fichier, comme
+ * iOS (#22454). La première porte ouvre ce panneau, et sa première tuile est la
+ * photothèque : aucun menu entre les deux. */
+describe('la première porte ouvre le panneau d’ajout, dont la première tuile est la photothèque', () => {
+  test('le premier contrôle du couloir est la porte « Ajouter » ; son panneau commence par le sélecteur des photos et vidéos', () => {
     const el = mount(harness({}).deps);
     const rail = el.querySelector('[data-story-studio-rail="leading"]')!;
     const first = rail.querySelector('input, button, [role="button"], [aria-haspopup]');
-    expect(first?.tagName).toBe('INPUT');
-    expect(first?.getAttribute('type')).toBe('file');
-    expect(first?.getAttribute('data-door')).toBe('visual');
-    expect(first?.getAttribute('accept')).toBe('image/*,video/*');
-    // Le disque EST l'étiquette du champ : le toucher ouvre le sélecteur du
-    // système dans le même geste, sans feuille ni menu à traverser.
-    expect(first?.parentElement?.tagName).toBe('LABEL');
-    expect(first?.parentElement?.parentElement).toBe(rail);
+    expect(first?.getAttribute('data-story-option')).toBe('add');
+    expect(first?.getAttribute('aria-pressed')).toBe('false');
     expect(rail.querySelector('[aria-haspopup], [role="menu"]')).toBeNull();
+    click(first);
+    expect(first?.getAttribute('aria-pressed')).toBe('true');
+    const photos = el.querySelector('[data-story-studio-add] [data-composer-source]');
+    expect(photos?.getAttribute('data-composer-source')).toBe('photo');
+    const input = photos?.querySelector('input');
+    expect(input?.getAttribute('type')).toBe('file');
+    expect(input?.getAttribute('accept')).toBe('image/*,video/*');
+    expect(input?.multiple).toBe(true);
   });
 });

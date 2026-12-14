@@ -135,6 +135,38 @@ final class CommunityDetailViewModelTests: XCTestCase {
         }
     }
 
+    // #22349 — « Inviter » suit `POST /communities/:id/invite` : tout membre
+    // d'une communauté ouverte ; dans une privée, admin, modérateur et créateur.
+    func test_canInvite_suitLaRegleDeLaPasserelle() async {
+        let cas: [(reader: String, role: String?, isPrivate: Bool, attendu: Bool)] = [
+            ("u-member", "member", false, true),
+            ("u-member", "member", true, false),
+            ("u-mod", "moderator", true, true),
+            ("u-admin", "admin", true, true),
+            ("u-creator", nil, true, true),
+            ("u-visitor", nil, false, false),
+        ]
+        for (reader, role, isPrivate, attendu) in cas {
+            let service = MockCommunityService()
+            service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", members: nil, currentUserRole: role, isPrivate: isPrivate))
+            let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { reader })
+
+            await viewModel.load()
+
+            XCTAssertEqual(viewModel.canInvite, attendu, "\(reader) (\(role ?? "aucun rôle"), privée : \(isPrivate))")
+        }
+    }
+
+    func test_canInvite_ficheIllisible_nOffreRien() async {
+        let service = MockCommunityService()
+        service.getResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { "u-member" })
+
+        await viewModel.load()
+
+        XCTAssertFalse(viewModel.canInvite)
+    }
+
     func test_mayPublish_lecteurRetire_perdLAction() async {
         let (viewModel, service) = memberSUT()
         await viewModel.load()
@@ -221,6 +253,86 @@ final class CommunityDetailViewModelTests: XCTestCase {
         let cached = await store.load(for: "list").snapshot()?.map(\.id)
         await store.invalidate(for: "list")
         XCTAssertEqual(cached, ["c1", "c2"], "un départ refusé ne retire rien")
+    }
+
+    // #22354, #18290 N1 — un départ qui n'est pas passé ne ferme pas l'écran
+    // et se dit ; un 404 dit que l'état voulu est déjà atteint.
+
+    func test_leaveCommunity_success_returnsLeftWithoutFailure() async {
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: MockCommunityService())
+
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .left)
+        XCTAssertNil(viewModel.leaveFailure)
+        XCTAssertFalse(viewModel.isLeaving)
+    }
+
+    func test_leaveCommunity_offline_returnsOfflineAndSaysIt() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .offline)
+        XCTAssertEqual(viewModel.leaveFailure, .offline)
+        XCTAssertFalse(viewModel.isLeaving)
+    }
+
+    func test_leaveCommunity_serverFailure_returnsFailedAndSaysIt() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 500, message: "boom"))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(viewModel.leaveFailure, .failed)
+    }
+
+    func test_leaveCommunity_notFound_isAlreadyLeftAndForgetsTheCommunity() async throws {
+        let store = try await seedMyCommunities(["c1", "c2"])
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.server(statusCode: 404, message: "You are not a member of this community"))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+
+        let outcome = await viewModel.leaveCommunity()
+
+        let cached = await store.load(for: "list").snapshot()?.map(\.id)
+        await store.invalidate(for: "list")
+        XCTAssertEqual(outcome, .left)
+        XCTAssertNil(viewModel.leaveFailure)
+        XCTAssertEqual(cached, ["c2"])
+    }
+
+    func test_leaveCommunity_retryAfterFailure_clearsTheFailure() async {
+        let service = MockCommunityService()
+        service.voidResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service)
+        await viewModel.leaveCommunity()
+
+        service.voidResult = .success(())
+        let outcome = await viewModel.leaveCommunity()
+
+        XCTAssertEqual(outcome, .left)
+        XCTAssertNil(viewModel.leaveFailure)
+    }
+
+    func test_detailScreen_offersConversationCreationOnlyToAnAdmin() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityDetailScreen.swift"),
+            encoding: .utf8
+        ))
+
+        XCTAssertTrue(
+            source.contains(#"actionLabel: viewModel.isAdmin ? String(localized: "community.detail.channels.empty.action""#),
+            "l'état vide n'offre « Créer une conversation » qu'à qui peut l'ajouter, comme la tuile « Channel »"
+        )
+        XCTAssertTrue(source.contains("onAction: viewModel.isAdmin ? { showAddChannel = true } : nil"))
     }
 
     func test_joinCommunity_success_addsItToTheCachedCommunityList() async throws {
@@ -809,4 +921,93 @@ private final class RemovedCommunities {
 @MainActor
 private final class SeenFlags {
     var values: [Bool] = []
+}
+
+// MARK: - Signaler la communauté (#21974)
+
+@MainActor
+final class CommunityDetailReportTests: XCTestCase {
+
+    private func loadedSUT(reader: String, reports: MockReportService = MockReportService()) async -> CommunityDetailViewModel {
+        let service = MockCommunityService()
+        service.getResult = .success(CommunityStubs.community(id: "c1", createdBy: "u-creator", members: []))
+        let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, reports: reports, currentUserId: { reader })
+        await viewModel.load()
+        return viewModel
+    }
+
+    func test_mayReport_unLecteurQuiNEstPasLeCreateur_peutSignaler() async {
+        let viewModel = await loadedSUT(reader: "u-visitor")
+
+        XCTAssertTrue(viewModel.mayReport)
+    }
+
+    func test_mayReport_leCreateur_neSignalePasSaPropreCommunaute() async {
+        let viewModel = await loadedSUT(reader: "u-creator")
+
+        XCTAssertFalse(viewModel.mayReport)
+    }
+
+    func test_mayReport_avantQueLaFicheSoitLue_rienNeSOffre() {
+        let viewModel = CommunityDetailViewModel(communityId: "c1", reports: MockReportService(), currentUserId: { "u-visitor" })
+
+        XCTAssertFalse(viewModel.mayReport, "fail-closed : sans fiche, on ne sait pas qui l'a créée")
+    }
+
+    func test_report_envoieLaCommunauteLeMotifEtLeMot() async {
+        let reports = MockReportService()
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: "Arnaque")
+
+        XCTAssertEqual(outcome, .sent)
+        XCTAssertEqual(reports.reportCommunityCallCount, 1)
+        XCTAssertEqual(reports.lastReportCommunityId, "c1")
+        XCTAssertEqual(reports.lastReportCommunityType, "spam")
+        XCTAssertEqual(reports.lastReportCommunityReason, "Arnaque")
+    }
+
+    func test_report_unRefus404_seLitIntrouvable() async {
+        let reports = MockReportService()
+        reports.reportCommunityResult = .failure(MeeshyError.server(statusCode: 404, message: "Community not found"))
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: nil)
+
+        XCTAssertEqual(outcome, .unreachable)
+    }
+
+    func test_report_uneCoupureReseau_seLitEchouee() async {
+        let reports = MockReportService()
+        reports.reportCommunityResult = .failure(MeeshyError.network(.noConnection))
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: nil)
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertFalse(viewModel.isReporting, "un échec rend la main : on peut renvoyer")
+    }
+
+    func test_report_leCreateur_rienNePart() async {
+        let reports = MockReportService()
+        let viewModel = await loadedSUT(reader: "u-creator", reports: reports)
+
+        let outcome = await viewModel.report(type: "spam", reason: nil)
+
+        XCTAssertEqual(outcome, .ignored)
+        XCTAssertEqual(reports.reportCommunityCallCount, 0)
+    }
+
+    func test_report_unDoubleToucher_nEnvoieQuUnSignalement() async {
+        let reports = MockReportService()
+        let viewModel = await loadedSUT(reader: "u-visitor", reports: reports)
+
+        async let first = viewModel.report(type: "spam", reason: nil)
+        async let second = viewModel.report(type: "spam", reason: nil)
+        let outcomes = await [first, second]
+
+        XCTAssertEqual(reports.reportCommunityCallCount, 1)
+        XCTAssertTrue(outcomes.contains(.sent))
+        XCTAssertTrue(outcomes.contains(.ignored))
+    }
 }

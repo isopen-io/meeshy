@@ -401,12 +401,7 @@ extension ConversationViewModel {
             fallbackEligible: fallbackEligible
                 ?? outgoing.socketFallbackEligible(intent: context.intent, hasPendingEffects: pendingEffects.carriesFlags),
             coordinator: sendCoordinator,
-            hooks: SendRecoveryHooks(
-                withdraw: { [weak self] in await self?.withdrawRefusedMessage(tempId: $0, restriction: $1) },
-                holdSlowMode: { [weak self] in await self?.holdForSlowMode(tempId: $0, slowMode: $1, error: $2) },
-                registerServerId: { [weak self] in self?.pendingServerIds[$0] = $1 },
-                adoptEndToEnd: { [ledger = collaborators.regimeLedger, id = conversationId] in ledger.learnEndToEnd(for: id) }
-            )
+            hooks: .of(self)
         )
     }
 
@@ -440,7 +435,7 @@ extension ConversationViewModel {
         // (Phase 4 §6.2), so the gateway dedup `(conversationId,
         // clientMessageId)` catches a prior attempt that DID reach the server.
         await sendCoordinator.markRetrying(localId: messageId)
-        let succeeded = await send(FailedMessageReplay.outgoing(of: failedMsg, conversationId: conversationId)).isAccepted
+        let succeeded = await send(await endToEndSealer.replay(of: failedMsg)).isAccepted
         // #4042 — un retry RÉUSSI fait disparaître la ligne outbox D'ORIGINE
         // (même clientMessageId) que `SyncPillViewModel` surface tant qu'elle
         // reste `.failed`/`.exhausted`.

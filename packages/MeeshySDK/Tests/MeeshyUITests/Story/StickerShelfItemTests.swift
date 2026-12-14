@@ -31,8 +31,10 @@ struct StickerShelfItemTests {
     @Test("le catalogue suit sa règle, un pack tiers et Mes stickers sont normaux")
     func otherKinds() {
         #expect(StickerShelfItem.catalogue(Self.entry("animes.a", pack: "meeshy-animes", mood: "joie")).kind == .normal)
-        #expect(StickerShelfItem.catalogue(Self.entry("instants.h", pack: "meeshy-instants", mood: "quotidien", instantData: "heure")).kind == .instant,
-                "un dessin du catalogue qui déclare une donnée la porte sur sa plaque (#23220)")
+        #expect(StickerShelfItem.catalogue(Self.entry("instants.h", pack: "meeshy-instants", mood: "quotidien", instantData: "heure")).kind == .normal,
+                "un dessin du catalogue garde sa donnée figée : il devient Instant par l'index des Instants (#23432)")
+        #expect(StickerShelfItem.catalogue(Self.entry("mee.h", pack: "meeshy-mee", mood: "quotidien", instantData: "heure", render: .mee)).kind == .instant,
+                "un Mee qui écrit une donnée vivante est un Instant (#23432)")
         #expect(StickerShelfItem.pack(slug: "tiers", item: Self.packItem).kind == .normal)
         #expect(StickerShelfItem.library(StoryStickerLibraryItem(id: "l", thumbnail: UIImage())).kind == .normal)
     }
@@ -100,6 +102,38 @@ struct StickerShelfItemTests {
         #expect(StickerShelfItem.only(.normal, in: items).map(\.id) == [items[0].id, items[2].id, items[3].id])
         #expect(StickerShelfItem.only(.instant, in: items).map(\.id) == [items[1].id])
         #expect(StickerShelfItem.only(.duo, in: items).isEmpty)
+    }
+
+    @Test("un dessin d'Instant se range sous Instant, figé ; sous Vivant, la version EN DIRECT de chaque Instant qui porte l'heure (#23432)")
+    func liveInstantsHaveTheirOwnChip() throws {
+        let moment = try #require(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
+        let message = try #require(MeeInstantCatalog.all.first { !$0.slots.contains(.time) })
+        let base: [StickerShelfItem] = [.meeInstant(moment), .meeInstant(message), .vivant(.horloge), .vivant(.meteo),
+                                        .mee(Self.mee("a", .mee))]
+        let items = base + base.compactMap(\.offeredLive)
+        #expect(StickerShelfItem.vivant(.horloge).chip == .instant)
+        #expect(StickerShelfItem.live(.vivant(.horloge)).kind == .instant)
+        #expect(StickerShelfItem.shown(by: .instant, in: items).map(\.id) == [base[0].id, base[1].id, base[2].id, base[3].id])
+        #expect(StickerShelfItem.shown(by: .vivant, in: items).map(\.id) == ["live:\(base[0].id)", "live:\(base[2].id)"])
+        #expect(StickerShelfItem.shown(by: .normal, in: items).map(\.id) == [base[4].id])
+        #expect(StickerShelfItem.live(.meeInstant(moment)).instantOffer == moment.instantOffer)
+    }
+
+    @Test("l'étagère des Instants assemble vivants, Instants de Mee et catalogue, puis la version EN DIRECT de chacun (#23669)")
+    func assembledInstants() throws {
+        let moment = try #require(MeeInstantCatalog.all.first { $0.slots.contains(.time) })
+        let normal = StickerShelfItem.catalogue(Self.entry("animes.a", pack: "meeshy-animes", mood: "joie"))
+        let items = StickerShelfItem.assembled(vivants: [.horloge, .meteo], meeInstants: [moment], catalogue: [normal])
+        let head: [StickerShelfItem] = [.vivant(.horloge), .vivant(.meteo), .meeInstant(moment)]
+        #expect(items.map(\.id) == head.map(\.id) + head.compactMap(\.offeredLive).map(\.id) + [normal.id])
+        #expect(StickerShelfItem.shown(by: .vivant, in: items).map(\.id) == ["live:\(head[0].id)", "live:\(head[2].id)"])
+    }
+
+    @Test("la pile et la route ont leur version EN DIRECT : elles suivent le partage de l'expéditeur (#23813, #23815)")
+    func pileAndRouteGoLive() {
+        #expect(StickerShelfItem.vivant(.pile).offeredLive?.id == "live:\(StickerShelfItem.vivant(.pile).id)")
+        #expect(StickerShelfItem.vivant(.route).offeredLive?.id == "live:\(StickerShelfItem.vivant(.route).id)")
+        #expect(StickerShelfItem.vivant(.meteo).offeredLive == nil)
     }
 
     @Test("les champs saisis nourrissent les emplacements de Mee : heure, lieu, météo et mots")

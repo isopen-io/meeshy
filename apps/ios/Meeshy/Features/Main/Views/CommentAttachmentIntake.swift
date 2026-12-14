@@ -190,20 +190,21 @@ enum CommentAttachmentIntake {
         }
     }
 
-    /// Le résultat de la scène (« Éditer » sur un média récent) rejoint la
-    /// zone : une pièce neuve, sans asset.
+    /// Le résultat de la scène (« Éditer » sur un média récent), ou un média de la Galerie
+    /// d'un hôte non lié (la réponse à une story, #23056), rejoint la zone : une pièce neuve, sans asset.
     @discardableResult
-    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment]) -> [ComposerAttachment] {
+    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment],
+                       limit: Int = MAX_POST_MEDIA) -> [ComposerAttachment] {
         switch pick {
         case .image(let image):
             guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("comment_\(UUID().uuidString).jpg")
             guard (try? data.write(to: url)) != nil else { return [] }
-            return admit([ComposerAttachment.image(url: url)], into: &staged)
+            return admit([ComposerAttachment.image(url: url)], into: &staged, limit: limit)
         case .video(let url):
             var piece = placeholder(isVideo: true)
             piece.url = url
-            return admit([piece], into: &staged)
+            return admit([piece], into: &staged, limit: limit)
         }
     }
 
@@ -268,9 +269,16 @@ enum CommentAttachmentIntake {
     /// commentaire (#14335) : la pièce paraît au toucher, son fichier (le PNG
     /// du sticker, ou le fichier d'un pack) s'écrit ensuite.
     @discardableResult
+    ///
+    /// L'image SAIT ce qu'elle représente (#23513) : son descripteur part avec
+    /// elle, et `CommentStickerWire` décide à l'envoi si l'image voyage. Un
+    /// commentaire porte UN sticker : le nouveau remplace celui de la zone.
     static func stage(sticker choice: StickerSheetChoice, into attachments: Binding<[ComposerAttachment]>,
                       limit: Int = MAX_POST_MEDIA) -> ComposerAttachment? {
-        guard let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
+        remove(ids: attachments.wrappedValue.filter { $0.sticker != nil }.map(\.id), from: &attachments.wrappedValue)
+        var staged = placeholder(isVideo: false)
+        staged.sticker = CommentStickerPiece.descriptor(for: choice)
+        guard let piece = admit([staged], into: &attachments.wrappedValue, limit: limit).first else {
             return nil
         }
         Task { @MainActor in
@@ -437,9 +445,6 @@ enum CommentStickerPiece {
         if case .packItem(_, let item) = choice {
             return await StickerPackItemImages.load(item)?.data
         }
-        if case .gif(let media) = choice {
-            return await KlipyGifPayload.data(of: media)
-        }
         return still(choice)?.pngData()
     }
 
@@ -458,9 +463,11 @@ enum CommentStickerPiece {
                 ?? ConversationStickerRendering.emojiImage(gabarit.fallbackEmoji)
         case .mee(let mee):
             return MeeStickerCatalog.stillImage(mee) ?? ConversationStickerRendering.emojiImage(mee.emoji)
-        case .instant(let instant, let slots):
+        case .instant(let instant, let slots, _):
             return instant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(instant.emoji)
-        case .packItem, .gif:
+        case .vivant(let vivant, let slots):
+            return vivant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(vivant.emoji)
+        case .packItem, .reference:
             return nil
         case .catalogue(let pick):
             return pick.image

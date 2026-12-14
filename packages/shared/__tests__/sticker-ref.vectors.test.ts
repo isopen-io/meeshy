@@ -257,13 +257,41 @@ describe('StickerRef — un sticker est une référence à un item de pack, jama
       expect(emojiGlyphFromStickerKey(vector.key)).toBeNull();
     });
 
+    /**
+     * **CE TÉMOIN PORTE SON DÉLAI, parce que son coût est INTRINSÈQUE** (#23416).
+     *
+     * Il interroge le parseur de clé sur les **0x110000 points de code** de
+     * l'Unicode — c'est ce qui en fait une preuve et non un échantillon : la
+     * réciproque (« aucun point hors de la table ne fait une clé ») ne se
+     * démontre pas sur des bornes. Le prix est 1 114 112 `toString(16)` suivis
+     * d'autant d'analyses, et il ne se réduit pas sans réduire la couverture.
+     *
+     * **Mesuré** (conteneur au repos, 2026-12-12) : **443 ms** dans la forme
+     * `Array.from(…).filter(…)`, **385 ms** en boucle sans tableau
+     * intermédiaire — 13 % d'écart, donc la boucle n'était PAS le remède ; elle
+     * est gardée pour ce qu'elle retire vraiment, l'allocation d'un tableau de
+     * 1,1 million d'entrées, sous un job qui lance 540 workers.
+     *
+     * **Et c'est cette charge qui a fait tomber le témoin, pas son code** : le
+     * défaut de Vitest est de 5 s, et le job « Tests · shared » l'a dépassé
+     * deux fois sur `dev` sans qu'une ligne de `packages/shared` ait changé
+     * (runs 48856868778 et 49020610657 — 13 587 témoins verts sur 13 588).
+     *
+     * Le délai ci-dessous vaut **68 fois** la mesure au repos et **6 fois** le
+     * seuil que la CI a dépassé : aucune contention plausible ne l'atteint, et
+     * une vraie régression du parseur — soixante-dix fois plus lent — le
+     * franchit encore. Il est posé sur CE seul `it` : le défaut des 13 587
+     * autres ne bouge pas.
+     */
     it('un point de code seul fait une clé si et seulement s’il est un emoji, sur tout l’Unicode', () => {
-      const offenders = Array.from({ length: 0x110000 }, (_, point) => point).filter(
-        (point) => (emojiGlyphFromStickerKey(point.toString(16)) !== null) !== within(EMOJI_SCALARS, point),
-      );
+      const offenders: string[] = [];
+      for (let point = 0; point < 0x110000; point += 1) {
+        const key = point.toString(16);
+        if ((emojiGlyphFromStickerKey(key) !== null) !== within(EMOJI_SCALARS, point)) offenders.push(key);
+      }
 
-      expect(offenders.map((point) => point.toString(16))).toEqual([]);
-    });
+      expect(offenders).toEqual([]);
+    }, 30_000);
 
     it('un chiffre, # ou * n’entre dans une clé que fermé par la touche', () => {
       const bases = pointsOf(KEYCAP_BASES).map((point) => point.toString(16));

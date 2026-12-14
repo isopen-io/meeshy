@@ -87,6 +87,8 @@ struct ConversationComposerPickers: ViewModifier {
     var onRecordAudio: () -> Void = {}
     /// Un lien partagé de la conversation, posé dans le message par la puce Liens.
     var onLink: ((String) -> Void)?
+    /// Le partage EN DIRECT que le sélecteur de lieu offre (#23886) ; `nil` hors d'une conversation qui le permet.
+    var liveShareOffer: LiveLocationShareOffer?
     @Environment(\.routerCommands) var routerCommands
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @EnvironmentObject private var statusViewModel: StatusViewModel
@@ -113,6 +115,7 @@ struct ConversationComposerPickers: ViewModifier {
                 LocationPickerView(accentColor: accentColor) { place in
                     onLocation(place)
                 }
+                .environment(\.liveLocationShareOffer, liveShareOffer)
             }
             .sheet(isPresented: $composerState.showContactPicker) {
                 ContactPickerView(
@@ -160,11 +163,12 @@ struct ConversationComposerPickers: ViewModifier {
                     }))
             case .kernel:
                 return ComposerBarSlot.erase(MyKernelPage(
-                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) }))
+                    onKernelPick: { composerState.wrappedValue.receive($0) }))
             case .poll:
                 return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
             case .location:
-                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) })
+                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) }
+                    .environment(\.liveLocationShareOffer, liveShareOffer))
             case .recents, .gallery, .stickers, .emoji: return nil
             }
         }, onContact: onContact, served: ComposerDrawerInlinePages.conversationTabs)
@@ -214,11 +218,13 @@ struct ConversationComposerStickerSheet: ViewModifier {
     /// Ce que le catalogue de la feuille lit de la conversation (#22810). Posé ICI, autour du composer entier :
     /// la feuille de la barre du haut et l'onglet Stickers du tiroir le reçoivent tous deux.
     var catalogue: StickerCatalogueContext? = nil
+    /// La conversation reçoit un sticker PAR SA RÉFÉRENCE (#23147) : `ConversationStickerDestination.receivesReferences`.
+    var receivesReferences = false
     let onChoice: (StickerSheetChoice) -> Void
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $composerState.showStickerPicker) {
-            MeeshyStickerSheet(destination: ConversationStickerDestination.make { choice in
+            MeeshyStickerSheet(destination: ConversationStickerDestination.make(receivesReferences: receivesReferences) { choice in
                 composerState.showStickerPicker = false
                 onChoice(choice)
             }, accentColor: accentColor)

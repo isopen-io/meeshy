@@ -27,6 +27,7 @@ extension MessageSocketRoutes {
             m.route(.communityDeleted, CommunityDeletedEvent.self) { _, event in CommunityDeletedChannel.shared.publish(event) },
             m.route(.conversationEncryptionChanged, ConversationEncryptionChangedEvent.self) { _, event in ConversationEncryptionChannel.shared.changed.send(event) },
             m.route(.userUpdated, UserUpdatedEvent.self) { $0.userUpdated.send($1) },
+            m.route(.userIdentityUpdated, UserIdentityUpdatedEvent.self) { $0.userIdentityUpdated.send($1) },
             m.route(.userPreferencesReordered, UserPreferencesReorderedSocketEvent.self) { $0.userPreferencesReordered.send($1) },
             m.route(.conversationDeleted, ConversationDeletedSocketEvent.self) { $0.conversationDeleted.send($1) },
             m.route(.conversationRestored, ConversationRestoredSocketEvent.self) { $0.conversationRestored.send($1) },

@@ -52,8 +52,10 @@
           "status": "adopted"
         },
         {
+          "catalog": "ui",
+          "iosKey": "community.addChannel.title",
           "androidName": "community_add_channel_title",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "catalog": "app",
@@ -169,8 +171,6 @@
           "androidName": "community_create_preview_placeholder",
           "status": "adopted"
         },
-        { "androidName": "community_create_privacy_private_description", "status": "android-only" },
-        { "androidName": "community_create_privacy_public_description", "status": "android-only" },
         {
           "catalog": "ui",
           "iosKey": "community.create.privacy.title",

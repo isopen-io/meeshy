@@ -102,9 +102,9 @@ extension UniversalComposerBar {
                 filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
                 collection: drawerSelection.galleryCollection,
                 jump: drawerSelection.galleryJump,
-                onTopDate: recentMediaHolder.gallery.topDateRelay(serves: drawerPages != nil)
+                onTopDate: recentMediaHolder.gallery.topDateRelay
             )
-            .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed, serves: drawerPages != nil))
+            .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed))
         }
     }
 
@@ -137,9 +137,9 @@ extension UniversalComposerBar {
         }
     }
 
-    /// Les portes câblées que la graine offre : une porte non câblée, ou que la
-    /// graine de l'hôte n'offre pas, n'a pas d'onglet (loi 3, #22700).
-    private var drawerOffer: ComposerAttachmentOffer {
+    /// Les portes câblées que la graine offre (loi 3, #22700) ; la rangée la lit
+    /// aussi : sans onglet Stickers, la porte sticker revient à la barre (#23053).
+    var drawerOffer: ComposerAttachmentOffer {
         addPanelSeed.offer.served(by: wiredOffer)
     }
 
@@ -152,7 +152,7 @@ extension UniversalComposerBar {
             sources: drawerPages?.serves(.meeshy) == true,
             contact: onContactPicker != nil,
             poll: onPollRequest != nil,
-            location: showLocation && onLocationRequest != nil,
+            location: showLocation && (onLocationRequest != nil || drawerPages?.serves(.location) == true),
             emoji: showEmoji,
             sticker: resolvedStickerDrawer != nil, kernel: ComposerKernelTab.isServed(servedInline: drawerPages?.serves(.kernel) == true, hasClient: KernelOpaqueProvider.isEmbedded, verdict: drawerSelection.kernelVerdict)
         )
@@ -280,7 +280,7 @@ extension UniversalComposerBar {
     }
 
     var stickerDrawerState: ComposerStickerDrawerState {
-        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyAvailability.shared.client != nil, instantTab: drawerSelection.instantTab, chooseInstantTab: { drawerSelection.instantTab = $0 }) { drawerSelection.stickerFilter = $0 }
+        ComposerStickerDrawerState(reading: textReading, pick: shownSticker, chosen: drawerSelection.stickerFilter, gif: KlipyReferencePick.offersGif(client: KlipyAvailability.shared.client, drawer: resolvedStickerDrawer), instantTab: drawerSelection.instantTab, chooseInstantTab: { drawerSelection.instantTab = $0 }) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu

@@ -80,6 +80,13 @@ describe('le magasin des Brings en vol', () => {
     expect(store.getState().incoming).toEqual([]);
   });
 
+  test('un arrêt reçu AVANT sa sonnerie (ordre inversé du push, #23366) empêche la sonnerie de sonner', () => {
+    const store = createBringStore({ now: () => NOW });
+    store.getState().stop('b1');
+    store.getState().receive(ring());
+    expect(store.getState().incoming).toEqual([]);
+  });
+
   test('l’envoi est suivi par destinataire jusqu’à son arrêt', () => {
     const store = createBringStore({ now: () => NOW });
     store.getState().sent({ bringId: 'b2', toUserId: 'friend', sentAt: '2026-11-07T10:00:00.000Z', expiresAt: '2026-11-07T10:02:00.000Z', perDay: 1, remainingToday: 0 });

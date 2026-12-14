@@ -11,7 +11,6 @@ import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallRingGuard
 import me.meeshy.sdk.model.call.CallRingGuardPolicy
 import me.meeshy.sdk.model.call.CallState
-import me.meeshy.sdk.socket.CallSignalManager
 import javax.inject.Inject
 
 /** La couture de la garde de sonnerie : le ViewModel ne connaît que ce contrat. */
@@ -34,11 +33,10 @@ interface CallRingGuarding {
  * La garde locale de sonnerie (iOS `CallRingTimeouts`) : armée par la phase, désarmée par toute autre. La
  * passerelle a son propre délai et son `call:ended`, mais un événement perdu laissait l'appel à sonner sans
  * issue — chaque appel suivant se voyait « occupé ». À l'expiration l'appel se range en manqué
- * ([CallEvent.RingTimeout]) ; seul l'appelant le signale à la passerelle, l'appelé ne ferme pas l'appel d'un autre.
+ * ([CallEvent.RingTimeout]) ; seul l'appelant le signale à la passerelle, par [CallSessionHost.endOnWire] (rejoué
+ * socket coupée), l'appelé ne ferme pas l'appel d'un autre.
  */
-class CallRingGuardController @Inject constructor(
-    private val signals: CallSignalManager,
-) : CallRingGuarding {
+class CallRingGuardController @Inject constructor() : CallRingGuarding {
     private var host: CallSessionHost? = null
     private var armed: CallRingGuard? = null
     private var job: Job? = null
@@ -69,7 +67,7 @@ class CallRingGuardController @Inject constructor(
         job = null
         if (CallRingGuardPolicy.guardFor(host.callState) != guard) return
         host.dispatch(CallEvent.RingTimeout)
-        if (guard == CallRingGuard.Outgoing && host.callId.isNotBlank()) signals.emitEnd(host.callId)
+        if (guard == CallRingGuard.Outgoing && host.callId.isNotBlank()) host.endOnWire()
         host.endMedia()
     }
 

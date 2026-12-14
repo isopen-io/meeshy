@@ -16,13 +16,15 @@ import { COMMUNITIES_QUERY_ROOT } from './realtime-catch-up-keys';
  *   est créateur ou membre (`services/gateway/src/routes/communities/core.ts`),
  *   pagination à l'OFFSET, recherche serveur à partir de deux caractères (le
  *   schéma de la route refuse en deçà : elle ne part donc pas).
- * - `GET communities.byId` — par id OU identifiant ; 403 sur une
- *   communauté privée dont le lecteur n'est pas membre, 404 sinon.
+ * - `GET communities.byId` — par id OU identifiant ; 404 pour une
+ *   communauté absente ET pour une privée dont le lecteur n'est pas membre
+ *   (même réponse, #21978).
  * - `GET communities.byIdConversations` — celles dont le lecteur est
  *   participant, par page.
  * - `POST communities.root` — le créateur devient administrateur ; 201.
  * - `POST communities.byIdJoin` / `byIdLeave` (#6378) — rejoindre une
- *   communauté publique (403 si privée, 409 si déjà membre), la quitter (403
+ *   communauté publique (404 pour un étranger d'une privée, 403 pour un
+ *   membre, 409 si déjà membre), la quitter (403
  *   pour le créateur, 404 si déjà parti).
  *
  * **Le détail dit au lecteur ce qu'il y est** (`currentUserRole`, #6378) :

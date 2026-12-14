@@ -2,21 +2,42 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { linkMessageEmissions } from './linkMessageEmissions';
 import { emitServerEvent, type ServerEmitIO } from './serverEmit';
 import type { QueuedPayloadFor } from './queuedEventContract';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import type { LiveAudienceAddress } from './offlineParticipantQueue';
 
 /**
  * The `MeeshySocketIOManager` surface this helper needs, kept structural so it
  * accepts both the production manager and a test double, and so the link route
  * file never has to import the manager class.
  */
+/**
+ * Ce que l'enfilage d'un message de lien reçoit — **un type NOMMÉ, parce qu'il
+ * était recopié à deux endroits** : ici et dans la signature de
+ * `MeeshySocketIOManager.enqueueOfflineLinkMessage`. Même raison que
+ * `MessageMutationQueueParams` (#16964) : un relais qui recopie champ par champ
+ * est un inventaire à tenir à jour, et il retient en silence chaque champ ajouté
+ * en amont (leçon 279). C'est #23892, en ajoutant `liveAudience`, qui a fait
+ * payer la recopie une troisième fois.
+ */
+export type LinkMessageQueueParams = {
+  conversationId: string;
+  actorParticipantId: string | null | undefined;
+  messageId: string;
+  payload: QueuedPayloadFor<'link-message'>;
+  /** #12822 — la conversation est chiffrée au repos : l'entrée part scellée. */
+  atRest: boolean;
+  /**
+   * #23892 — l'adresse de l'émission vivante du même message. Le relais ne la
+   * DÉCIDE pas : seul `broadcastLinkMessage`, qui compose l'adresse, sait si la
+   * lecture d'audience était disponible.
+   */
+  liveAudience?: LiveAudienceAddress;
+};
+
 export interface LinkMessageManager {
   getIO(): ServerEmitIO | null | undefined;
-  enqueueOfflineLinkMessage(params: {
-    conversationId: string;
-    actorParticipantId: string | null | undefined;
-    messageId: string;
-    payload: QueuedPayloadFor<'link-message'>;
-    atRest: boolean;
-  }): Promise<void>;
+  enqueueOfflineLinkMessage(params: LinkMessageQueueParams): Promise<void>;
   emitUnreadCountsToRecipients(params: {
     conversationId: string;
     senderId: string | null | undefined;
@@ -67,14 +88,37 @@ export interface LinkMessageManager {
  * list with a new preview — the badge did not go stale, it lied.
  *
  * THREE audiences, not the four `broadcastMessageMutation` fans out to: the
- * conversation-list preview needs no separate channel on this path. `AuthHandler`
- * joins every conversation room at connection time, so a participant sitting on
- * the list is still IN the room, and the web `link:message:new` handler bumps
- * the conversation's preview and ordering from this very event. Emitting
- * `conversation:updated` too would cost a DB read per link message for an update
- * the clients already applied. Stated here so a reader does not mistake the
- * absence for the omission it looks like — and note that this argument is
- * exactly what does NOT hold for the badge, which that handler never applies.
+ * conversation-list preview needs no separate channel on this path, because the
+ * web `link:message:new` handler bumps the conversation's preview and ordering
+ * from this very event. Emitting `conversation:updated` too would cost a DB read
+ * per link message for an update the clients already applied. Stated here so a
+ * reader does not mistake the absence for the omission it looks like — and note
+ * that this argument is exactly what does NOT hold for the badge, which that
+ * handler never applies.
+ *
+ * ## #23834 — l'émission vive adresse l'audience VIVANTE, pas la seule room
+ *
+ * Ce paragraphe portait, jusqu'à #23834, la phrase « `AuthHandler` joins every
+ * conversation room at connection time, so a participant sitting on the list is
+ * still IN the room ». **C'est la prémisse que #20989 a mesurée FAUSSE**, et sa
+ * réfutation vit dans `reactionAudience.ts` : un client **quitte délibérément**
+ * cette room en fermant le fil (`ConversationHandler.handleConversationLeave`,
+ * que le SDK iOS émet à la fermeture), et un départ délibéré ne pose **aucun**
+ * marqueur d'injoignabilité — les seuls écrivains de `unreachableConversations`
+ * sont des ÉCHECS de jonction.
+ *
+ * Les DEUX canaux manquaient donc le même pair, et il n'y en a pas de
+ * troisième : hors de la room pour l'émission vive, `reachableHere` vrai dans
+ * `offlineParticipantQueue` donc `continue` pour la file. Ce qui se perdait
+ * n'était pas un compteur — c'était **le message**, et seule la réouverture du
+ * fil le ramenait, par relecture REST.
+ *
+ * L'émission passe donc par la loi que cinq jumeaux de cette famille appliquent
+ * déjà (`loadLiveAudience` + `conversationAudienceRooms`) : la room du fil PLUS
+ * les rooms personnelles des participants vivants, en **une seule** émission
+ * par événement, Socket.IO ne dédoublonnant par socket que par émission. Une
+ * lecture qui tombe rend la room du fil SEULE — le comportement d'avant ce lot,
+ * jamais « personne ».
  *
  * `payload` is the peer-facing body — the cid-stripped `{ message }` envelope.
  * Both payload-bearing audiences MUST receive the same object: a queued replay
@@ -87,6 +131,12 @@ export interface LinkMessageManager {
  */
 export async function broadcastLinkMessage(params: {
   manager: LinkMessageManager | null | undefined;
+  /**
+   * #23834 — la lecture qui nomme l'audience VIVANTE. Un `participant.findMany`
+   * borné sur `conversationId`, projeté à deux colonnes, qui ne lève pas :
+   * absente ou tombée, l'émission replie sur la room du fil seule.
+   */
+  prisma?: Pick<PrismaClient, 'participant'> | null;
   conversationId: string;
   senderParticipantId: string | null | undefined;
   messageId: string;
@@ -104,11 +154,17 @@ export async function broadcastLinkMessage(params: {
   atRest: boolean;
   onError?: (error: unknown) => void;
 }): Promise<void> {
-  const { manager, conversationId, senderParticipantId, messageId, payload, atRest, onError } = params;
+  const { manager, prisma, conversationId, senderParticipantId, messageId, payload, atRest, onError } = params;
   if (!manager) return;
 
   try {
-    const room = manager.getIO()?.to(ROOMS.conversation(conversationId));
+    const audience = prisma
+      ? conversationAudienceRooms(
+          conversationId,
+          await loadLiveAudience(prisma, conversationId, { onError, scanLabel: 'link-message-broadcast' }),
+        )
+      : ROOMS.conversation(conversationId);
+    const room = manager.getIO()?.to(audience);
     // DEUX events, pas un — cf. `linkMessageEmissions` : `link:message:new`
     // n'est écouté que par le web, et l'envoi par lien est le seul transport
     // d'un participant anonyme.
@@ -134,6 +190,14 @@ export async function broadcastLinkMessage(params: {
       messageId,
       payload,
       atRest,
+      // #23892 — l'adresse se DÉRIVE de la même condition que l'émission
+      // ci-dessus. Avec `prisma`, l'audience vivante porte les rooms
+      // personnelles et un pair connecté hors salon est servi en direct ; sans
+      // lui (aucun appelant de production ne l'omet), l'émission replie sur la
+      // room du fil seule et c'est la file qui doit le servir. Recopier
+      // `'participant-rooms'` en dur ferait mentir la déclaration sur le repli
+      // exact que #23834 a pris soin de garder.
+      liveAudience: prisma ? 'participant-rooms' : 'conversation-room',
     })?.catch((error: unknown) => onError?.(error));
   } catch (error) {
     onError?.(error);

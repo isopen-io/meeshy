@@ -29,6 +29,18 @@ struct ComposerDrawerInlinePages {
     /// sont depuis que leurs champs font céder le panneau au clavier
     /// (`composerPanelFieldFocus`, écran P5, #22112, #22785).
     nonisolated static let conversationTabs: Set<ComposerDrawerTab> = [.contact, .meeshy, .kernel, .poll, .location]
+
+    /// Les onglets qu'un commentaire ou une réponse à une story sert en ligne (#23056).
+    nonisolated static let placeTabs: Set<ComposerDrawerTab> = [.location]
+
+    /// **La Position en ligne d'un hôte qui pose un lieu en attente** (commentaire, réponse à une story, #23056) :
+    /// la carte de la conversation, montée sous la barre ; le lieu choisi rejoint la zone et le panneau se referme.
+    static func place(accentColor: String, onPlace: @escaping (SharedPlace) -> Void) -> ComposerDrawerInlinePages {
+        ComposerDrawerInlinePages(page: { tab in
+            guard placeTabs.contains(tab) else { return nil }
+            return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true, onSelect: onPlace))
+        }, served: placeTabs)
+    }
 }
 
 /// Ce que montre la page d'un onglet : son propre contenu (Récents, Stickers,

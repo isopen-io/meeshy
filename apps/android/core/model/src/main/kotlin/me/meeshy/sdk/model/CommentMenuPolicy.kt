@@ -11,6 +11,9 @@ enum class CommentMenuAction { COPY, IMAGINE, EDIT, REPORT, DELETE, REMOVE }
  *
  * Sur un fil FERMÉ (`commentsClosed`, règle porteur du 2026-11-08, #16930) l'auteur ne modifie plus : la passerelle
  * refuse la modification (`403 COMMENTS_DISABLED`). Aimer, supprimer, signaler et retirer restent.
+ *
+ * Un commentaire porté par une RÉFÉRENCE de sticker (`carriesStickerReference`, #23325, #23512) ne se modifie pas non
+ * plus : la passerelle refuse (`STICKER_CONTENT_NOT_EDITABLE`). Un sticker hérité (image jointe) reste modifiable.
  */
 object CommentMenuPolicy {
 
@@ -31,6 +34,7 @@ object CommentMenuPolicy {
         deletable: Boolean,
         removable: Boolean = false,
         commentsClosed: Boolean = false,
+        carriesStickerReference: Boolean = false,
     ): List<CommentMenuAction> {
         val mine = isAuthor(authorId, viewerId)
         val known = !viewerId.isNullOrEmpty()
@@ -39,7 +43,7 @@ object CommentMenuPolicy {
         return listOf(
             CommentMenuAction.COPY to copyable,
             CommentMenuAction.IMAGINE to canImagine,
-            CommentMenuAction.EDIT to (mine && editable && !commentsClosed),
+            CommentMenuAction.EDIT to (mine && editable && !commentsClosed && !carriesStickerReference),
             CommentMenuAction.REPORT to (known && !mine),
             CommentMenuAction.DELETE to (mine && deletable),
             CommentMenuAction.REMOVE to (known && !mine && removable && moderates),

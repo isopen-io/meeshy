@@ -46,7 +46,7 @@ class CallErrorController(
             }
             is CallErrorDisposition.Surface -> if (disposition.endsCall) {
                 host.dispatch(CallEvent.ConnectionFailed(error.message ?: error.code ?: GENERIC))
-                if (host.callId.isNotBlank()) signals.emitEnd(host.callId)
+                host.endOnWire()
                 host.endMedia()
             }
         }
