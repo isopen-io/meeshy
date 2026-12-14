@@ -15,11 +15,11 @@
  * - celui-ci garde qu'il n'y ait pas de DIXIÈME porte. Une porte relâchée et
  *   une porte contournée sont deux régressions distinctes, et la seconde est la
  *   plus probable : rien n'oblige un nouveau handler à lire `AckOf<…>`, et les
- *   onze rédactions manuelles qui subsistent prouvent qu'on l'écrit
+ *   DIX rédactions manuelles qui subsistent prouvent qu'on l'écrit
  *   spontanément à la main.
  *
  * **Pourquoi un inventaire GELÉ plutôt que VIDE**, et c'est une mesure, pas une
- * commodité : les onze sites restants ont été ouverts un par un et **aucun ne
+ * commodité : les sites restants ont été ouverts un par un et **aucun ne
  * ment**. `MessageHandler` déclare `SocketIOResponse<{ messageId: string }>` là
  * où le contrat déclare `MessageSendResponseData`, qui EST `{ messageId:
  * string }` ; les autres déclarent l'enveloppe nue, que le contrat déclare nue
@@ -58,8 +58,16 @@ import { sweepHandWrittenAckDoors } from './ack-door-sweep';
 const SRC_DIR = join(__dirname, '..', '..');
 
 /**
- * Les onze rédactions manuelles qui subsistent, mesurées non-divergentes
+ * Les DIX rédactions manuelles qui subsistent, mesurées non-divergentes
  * (cf. l'en-tête). À DRAINER, pas à faire grossir.
+ *
+ * `LocationHandler` en est sortie au cycle 303 (#23880), et pas par un lot de
+ * consistance : le lot y a dédoublé la déclaration (un verbe public enfilé, un
+ * corps privé), ce cliquet a rendu DEUX entrées là où il en gelait une, et sa
+ * consigne — « la réparation est de la remplacer par `AckOf<'…'>`, jamais de
+ * l'ajouter à l'inventaire » — a réglé les deux d'un coup. **Un cliquet
+ * d'inventaire tombe plus souvent sur un lot qui passe à côté que sur un lot
+ * qui le vise**, et c'est là qu'il rend son meilleur service.
  */
 const FROZEN_ACK_DOORS: readonly string[] = [
   'socketio/MeeshySocketIOManager.ts :: socket.on(CLIENT_EVENTS.FEED_SUBSCRIBE, async (callback?: (response: SocketIOResponse) => void) => {',
@@ -68,7 +76,6 @@ const FROZEN_ACK_DOORS: readonly string[] = [
   'socketio/MeeshySocketIOManager.ts :: socket.on(CLIENT_EVENTS.ADMIN_AGENT_UNSUBSCRIBE, (callback?: (response: SocketIOResponse) => void) => {',
   'socketio/handlers/AdminAgentHandler.ts :: async handleSubscribe(socket: Socket, callback?: (response: SocketIOResponse) => void): Promise<void> {',
   'socketio/handlers/AdminAgentHandler.ts :: handleUnsubscribe(socket: Socket, callback?: (response: SocketIOResponse) => void): void {',
-  'socketio/handlers/LocationHandler.ts :: callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void',
   'socketio/handlers/MessageHandler.ts :: callback?: (response: SocketIOResponse<{ messageId: string }>) => void',
   'socketio/handlers/MessageHandler.ts :: callback?: (response: SocketIOResponse<{ messageId: string }>) => void',
   'socketio/handlers/MessageHandler.ts :: callback?: (response: SocketIOResponse) => void',

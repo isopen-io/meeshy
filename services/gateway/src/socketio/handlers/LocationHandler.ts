@@ -128,7 +128,7 @@ import type { MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type {
-  SocketIOResponse,
+  AckOf, SocketIOResponse,
   LocationLiveStartData,
   LocationLiveStartedEventData,
   LocationLiveUpdateData,
@@ -319,12 +319,11 @@ export class LocationHandler {
     );
   }
 
-  /** Enfilé AVANT tout `await` — la forme, et pourquoi, dans `liveLocationVerbQueue.ts`. */
-  handleLiveLocationStart(socket: Socket, data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void): Promise<void> {
+  handleLiveLocationStart(socket: Socket, data: LocationLiveStartData, callback?: AckOf<'location:live-start'>): Promise<void> {
     return this.verbQueue.inOrder(socket, () => this._startInOrder(socket, data, callback));
   }
 
-  private async _startInOrder(socket: Socket, data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void): Promise<void> {
+  private async _startInOrder(socket: Socket, data: LocationLiveStartData, callback?: AckOf<'location:live-start'>): Promise<void> {
     try {
       // Frontière socket : même garde Zod que les onze jumelles. Le schéma borne
       // coordonnées et durée (ce que faisait `_validateCoordinates` + la garde

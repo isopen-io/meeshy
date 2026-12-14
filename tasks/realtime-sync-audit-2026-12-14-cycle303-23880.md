@@ -109,8 +109,9 @@ ficelle la voit.
 jet, avec sa doctrine écrite sur place, l'a porté à **1060** : gate rouge.
 
 La doctrine a déménagé dans `liveLocationVerbQueue.ts` — où elle appartient, ce
-module ÉTANT la décision de clé — et le fichier est à **999**. C'est vert, et
-c'est une ligne de marge : **la prochaine addition devra le DÉCOUPER**, ce que la
+module ÉTANT la décision de clé — et le fichier est à **998** — la lecture du
+contrat ci-dessus en a rendu une. C'est vert, et c'est **deux** lignes de marge,
+le plafond étant `>= 1000` : **la prochaine addition devra le DÉCOUPER**, ce que la
 directive demande déjà au-delà de 1000. Le candidat est nommé et chiffré dans
 #23983 (la porte d'écriture du registre : `_openSession`, `_closeSession`,
 `_setSession`, `_deleteSession`, `_publishSessionsOf`, `_expireSessionNow`,
@@ -121,6 +122,29 @@ Noté parce que compter des lignes pour tenir sous un plafond est exactement la
 posture que le dépôt reproche : le gate a eu raison, et la réponse n'est pas de
 raboter mais de découper — dans un lot qui le dit.
 
+## Le cliquet qui est tombé sans que le lot le vise
+
+`gates-transverses.mjs gateway` a rendu **`ack-door-sweep`** rouge — un cliquet
+transverse qui n'a aucun mot du domaine de ce lot, et que les suites de la
+famille des partages ne contenaient pas. C'est exactement ce que #23775 dit d'un
+cliquet transverse : *il ne se reconnaît pas à son SUJET*.
+
+Ce qu'il voyait : la porte d'acquittement de `location:live-start` était
+**rédigée à la main** (`callback?: (response:
+SocketIOResponse<LocationLiveStartedEventData>) => void`), gelée à UNE entrée
+parmi onze — et le lot venait de la DÉDOUBLER, le verbe public et son corps privé
+la déclarant chacun.
+
+Sa consigne règle les deux d'un coup : « une entrée EN TROP = une porte NEUVE
+vient d'entrer. La réparation est de la remplacer par `AckOf<'…'>`, **jamais de
+l'ajouter à l'inventaire** ». Les deux déclarations lisent désormais le contrat,
+et l'entrée de `LocationHandler` **quitte l'inventaire** — il en reste dix.
+
+> **Un cliquet d'inventaire tombe plus souvent sur un lot qui passe à côté que
+> sur un lot qui le vise**, et c'est là qu'il rend son meilleur service : ce lot
+> n'avait aucune raison d'ouvrir la question des portes d'acquittement, et il
+> repart en ayant drainé l'une des onze.
+
 ## Preuve
 
 | gate | résultat |
@@ -130,7 +154,9 @@ raboter mais de découper — dans un lot qui le dit.
 | mutation « le démarrage s'enfile après un `await` » | **3 rouges** — la propriété centrale est gardée |
 | mutations de `SerialQueue` (pas de file · maillon non absorbant · retrait sans identité · clé globale) | chacune fait tomber **le témoin qui la nomme**, et lui seul |
 | suites `ConversationViewing|AfterRead|LocationHandler|liveLocation|live-location|serial-queue|viewing` | **44/44 suites, 536/536 témoins verts** |
-| `gateway-file-size-budget` (4 suites) | **26/26 verts** |
+| `gateway-file-size-budget` (4 suites) | **26/26 verts** — le fichier est à 998 |
+| `ack-door-sweep` | vert, avec **une entrée de moins** |
+| `node scripts/ci/gates-transverses.mjs gateway` | **verdict PARTIEL (code 3)** — seules restent les suites de la famille documentée des binaires absents (`heif-convert`, `avifenc`, `jpegtran` ABSENTS, mesuré) |
 | `tsc --noEmit` passerelle | vert |
 
 ## Dimensions (treize)
