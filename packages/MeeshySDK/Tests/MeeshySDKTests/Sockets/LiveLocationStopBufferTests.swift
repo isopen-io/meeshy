@@ -7,32 +7,31 @@ import XCTest
 /// l'émission quand la socket n'était pas connectée : l'utilisateur appuie sur
 /// « arrêter », l'app ne dit rien, et l'épingle vit jusqu'à son terme.
 ///
-/// Les témoins portent sur la RÉTENTION et sur le DRAIN, pas sur le transport :
-/// le harnais n'a pas de socket (`socket == nil`), et c'est exactement ce que
-/// `TranslationRequestBufferTests` mesure déjà pour sa jumelle.
+/// Les témoins portent sur la RÉTENTION, le DRAIN et le DÉCLENCHEUR, pas sur le
+/// transport : le harnais n'a pas de socket (`manager.socket == nil`), exactement
+/// comme `TranslationRequestBufferTests` pour la jumelle des traductions.
 @MainActor
 final class LiveLocationStopBufferTests: XCTestCase {
 
-    /// Le manager est un singleton : vider la file entre deux cas.
+    /// Un émetteur par cas, qui n'écoute PAS la connexion : chaque témoin de file
+    /// pilote son drain lui-même. Le branchement a son propre témoin plus bas, et
+    /// c'est le seul qui touche le singleton du manager.
+    private func makeSUT() -> LiveLocationStopEmitter {
+        MessageSocketManager.shared.isConnected = false
+        return LiveLocationStopEmitter(manager: .shared, observesConnection: false)
+    }
+
     override func tearDown() async throws {
-        MessageSocketManager.shared.flushPendingLiveLocationStops(now: Date.distantFuture)
         MessageSocketManager.shared.isConnected = false
         try await super.tearDown()
     }
 
-    private func makeSUT() -> MessageSocketManager {
-        let sut = MessageSocketManager.shared
-        sut.flushPendingLiveLocationStops(now: Date.distantFuture)
-        sut.isConnected = false
-        return sut
-    }
-
-    func test_emitLiveLocationStop_whenDisconnected_retainsTheStop() {
+    func test_stop_whenDisconnected_retainsTheStop() {
         let sut = makeSUT()
 
-        sut.emitLiveLocationStop(conversationId: "conv-1")
+        sut.stop(conversationId: "conv-1")
 
-        XCTAssertEqual(sut.debug_pendingLiveLocationStops.map(\.conversationId), ["conv-1"],
+        XCTAssertEqual(sut.pendingConversationIds, ["conv-1"],
             "un arrêt émis hors ligne doit être RETENU, pas jeté")
     }
 
@@ -40,55 +39,54 @@ final class LiveLocationStopBufferTests: XCTestCase {
     /// traduction se rebuffe TOUJOURS (son résultat arrive par une diffusion sans
     /// accusé, qu'une coupure perd), un arrêt parti sur une socket connectée a été
     /// APPLIQUÉ. Le rejouer plus tard risquerait d'éteindre un partage ultérieur.
-    func test_emitLiveLocationStop_whenConnected_retainsNothing() {
+    func test_stop_whenConnected_retainsNothing() {
         let sut = makeSUT()
-        sut.isConnected = true
+        MessageSocketManager.shared.isConnected = true
 
-        sut.emitLiveLocationStop(conversationId: "conv-1")
+        sut.stop(conversationId: "conv-1")
 
-        XCTAssertTrue(sut.debug_pendingLiveLocationStops.isEmpty,
+        XCTAssertTrue(sut.pendingConversationIds.isEmpty,
             "un arrêt parti sur une socket connectée n'a rien à rejouer")
     }
 
-    func test_emitLiveLocationStop_twiceForTheSameConversation_retainsOne() {
+    func test_stop_twiceForTheSameConversation_retainsOne() {
         let sut = makeSUT()
 
-        sut.emitLiveLocationStop(conversationId: "conv-1")
-        sut.emitLiveLocationStop(conversationId: "conv-1")
-        sut.emitLiveLocationStop(conversationId: "conv-2")
+        sut.stop(conversationId: "conv-1")
+        sut.stop(conversationId: "conv-1")
+        sut.stop(conversationId: "conv-2")
 
-        XCTAssertEqual(Set(sut.debug_pendingLiveLocationStops.map(\.conversationId)), ["conv-1", "conv-2"],
+        XCTAssertEqual(sut.pendingConversationIds, ["conv-1", "conv-2"],
             "deux appuis sur la même conversation ne font qu'un arrêt à rejouer")
-        XCTAssertEqual(sut.debug_pendingLiveLocationStops.count, 2)
     }
 
     /// « part une fois, une seule » : le drain VIDE la file, donc une seconde
     /// reconnexion ne réémet rien.
-    func test_flushPendingLiveLocationStops_emitsOnceAndEmptiesTheQueue() {
+    func test_flushPending_emitsOnceAndEmptiesTheQueue() {
         let sut = makeSUT()
-        sut.emitLiveLocationStop(conversationId: "conv-1")
-        sut.emitLiveLocationStop(conversationId: "conv-2")
+        sut.stop(conversationId: "conv-1")
+        sut.stop(conversationId: "conv-2")
 
-        let firstFlush = sut.flushPendingLiveLocationStops()
-        let secondFlush = sut.flushPendingLiveLocationStops()
+        let firstFlush = sut.flushPending()
+        let secondFlush = sut.flushPending()
 
         XCTAssertEqual(firstFlush, ["conv-1", "conv-2"])
         XCTAssertEqual(secondFlush, [], "une seconde reconnexion ne réémet pas un arrêt déjà parti")
-        XCTAssertTrue(sut.debug_pendingLiveLocationStops.isEmpty)
+        XCTAssertTrue(sut.pendingConversationIds.isEmpty)
     }
 
     /// Le terme d'un partage est plafonné à 480 minutes côté passerelle
     /// (`durationMinutes ≤ 480`) : un arrêt plus vieux que cela ne peut plus
     /// concerner aucune session vivante.
-    func test_flushPendingLiveLocationStops_dropsStopsOlderThanTheLongestSession() {
+    func test_flushPending_dropsStopsOlderThanTheLongestSession() {
         let sut = makeSUT()
-        sut.emitLiveLocationStop(conversationId: "conv-stale")
+        sut.stop(conversationId: "conv-stale")
 
-        let waaayLater = Date().addingTimeInterval(MessageSocketManager.liveLocationStopBufferTTL + 5)
-        let drained = sut.flushPendingLiveLocationStops(now: waaayLater)
+        let waaayLater = Date().addingTimeInterval(LiveLocationStopBuffer.timeToLive + 5)
+        let drained = sut.flushPending(now: waaayLater)
 
         XCTAssertEqual(drained, [], "un arrêt périmé ne se rejoue pas")
-        XCTAssertTrue(sut.debug_pendingLiveLocationStops.isEmpty)
+        XCTAssertTrue(sut.pendingConversationIds.isEmpty)
     }
 
     /// Le plafond est DÉRIVÉ du seau de la passerelle (`LOCATION_LIVE_STOP`,
@@ -96,15 +94,41 @@ final class LiveLocationStopBufferTests: XCTestCase {
     /// silence. Retenir plus que ce que le serveur accepte n'ajoute rien.
     func test_buffer_capsAtTheGatewayStopBudget_droppingOldest() {
         let sut = makeSUT()
-        let overflow = MessageSocketManager.liveLocationStopBufferMaxSize + 3
+        let overflow = LiveLocationStopBuffer.maxSize + 3
 
-        for i in 0..<overflow {
-            sut.emitLiveLocationStop(conversationId: "conv-\(i)")
-        }
+        for i in 0..<overflow { sut.stop(conversationId: "conv-\(i)") }
 
-        let pending = sut.debug_pendingLiveLocationStops.map(\.conversationId)
-        XCTAssertEqual(pending.count, MessageSocketManager.liveLocationStopBufferMaxSize)
+        let pending = sut.pendingConversationIds
+        XCTAssertEqual(pending.count, LiveLocationStopBuffer.maxSize)
         XCTAssertEqual(pending.first, "conv-3")
         XCTAssertEqual(pending.last, "conv-\(overflow - 1)")
+    }
+
+    /// **Le branchement, et c'est la moitié que la file seule ne prouve pas.** Sans
+    /// lui, un arrêt retenu ne part jamais : le drain est juste et personne ne
+    /// l'appelle. Le déclencheur est le passage à VRAI d'`isConnected` — le même
+    /// drapeau qui décide de retenir.
+    func test_whenTheSocketReconnects_theRetainedStopIsReplayed() {
+        MessageSocketManager.shared.isConnected = false
+        let sut = LiveLocationStopEmitter(manager: .shared)
+        sut.stop(conversationId: "conv-offline")
+        XCTAssertEqual(sut.pendingConversationIds, ["conv-offline"])
+
+        MessageSocketManager.shared.isConnected = true
+
+        XCTAssertTrue(sut.pendingConversationIds.isEmpty,
+            "la reconnexion doit vider la file : un arrêt retenu PART")
+    }
+
+    /// Et elle ne part qu'à la RECONNEXION : une transition vers `false` ne
+    /// déclenche rien, sans quoi la rétention serait annulée par le geste même qui
+    /// l'a causée.
+    func test_whenTheSocketDisconnects_theRetainedStopIsKept() {
+        MessageSocketManager.shared.isConnected = true
+        let sut = LiveLocationStopEmitter(manager: .shared)
+        MessageSocketManager.shared.isConnected = false
+        sut.stop(conversationId: "conv-offline")
+
+        XCTAssertEqual(sut.pendingConversationIds, ["conv-offline"])
     }
 }

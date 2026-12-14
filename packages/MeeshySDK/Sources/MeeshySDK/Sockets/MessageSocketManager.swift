@@ -723,7 +723,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     }
 
     public func emitLiveLocationStop(conversationId: String) {
-        socket?.emit("location:live-stop", ["conversationId": conversationId])
+        LiveLocationStopEmitter.shared.stop(conversationId: conversationId)
     }
 
     /// Reports whether the app is in the FOREGROUND so the gateway can decide,
