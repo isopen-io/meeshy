@@ -30,10 +30,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -204,12 +200,12 @@ private fun AttachmentTileButton(
 }
 
 private fun AttachmentTileKind.icon(): ImageVector = when (this) {
-    AttachmentTileKind.Photo -> Icons.Filled.PhotoLibrary
+    AttachmentTileKind.Photo -> MeeshyIcons.PhotoLibrary
     AttachmentTileKind.Camera -> MeeshyIcons.Camera
-    AttachmentTileKind.File -> Icons.AutoMirrored.Filled.InsertDriveFile
+    AttachmentTileKind.File -> MeeshyIcons.InsertFile
     AttachmentTileKind.Contact -> MeeshyIcons.AccountFilled
     AttachmentTileKind.Poll -> MeeshyIcons.ChartBar
-    AttachmentTileKind.Location -> Icons.Filled.LocationOn
+    AttachmentTileKind.Location -> MeeshyIcons.LocationFilled
     AttachmentTileKind.Sticker -> MeeshyIcons.Sticker
 }
 
