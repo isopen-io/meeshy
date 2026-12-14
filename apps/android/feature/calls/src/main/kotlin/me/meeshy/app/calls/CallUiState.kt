@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.call.CallRetryPolicy
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallWaitingState
 import me.meeshy.sdk.model.call.ConnectionQuality
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
 /**
  * The coarse phase the call screen renders, derived from the pure
@@ -320,7 +321,7 @@ object CallPresenter {
 
     /** #23709 — le groupe sous le nom de qui appelle : un groupe, un titre servi, et qui dit autre chose que ce nom. */
     private fun groupNameOf(config: CallConfig): String? =
-        config.groupTitle?.trim()?.takeIf { config.isGroupConversation && it.isNotEmpty() && it != config.peerName.trim() }
+        GroupCallEvidence.shownGroupTitle(config.groupTitle, config.isGroupConversation, callerName = config.peerName)
 
     /**
      * The indicator is meaningful only while media is (or is being re-)negotiated;
