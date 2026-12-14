@@ -1,8 +1,8 @@
-# Un ROUGE prouvé sur un arbre REVENU ne prouve rien — et il a exactement la même forme qu'un rouge juste
+## Un ROUGE prouvé sur un arbre REVENU ne prouve rien — et il a exactement la même forme qu'un rouge juste (2026-12-13, #19404)
 
 **Date** : 2026-12-13 · **Lot** : #19404 (cycle 297) · **Mesuré** : deux fois dans la même session.
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le dépôt exige de **prouver le ROUGE** : une garde se livre en montrant qu'elle
 tombe sous la mutation qu'elle nomme. La boucle employée était :
@@ -28,7 +28,7 @@ Puis le même geste a recommencé, sur le fichier de TEST cette fois : un
 `git checkout --` de fin de boucle a effacé les cent cinquante lignes de témoins
 neufs, qu'il a fallu réécrire en entier.
 
-## Pourquoi c'est la forme la plus coûteuse
+### Pourquoi c'est la forme la plus coûteuse
 
 Un rouge est censé être la preuve. Celui-ci est **un rouge qui atteste la
 mutation qu'on n'a pas faite** :
@@ -52,7 +52,7 @@ script Python a JETÉ (`StopIteration`, `AssertionError` — le texte à remplac
 n'existait plus) **pendant que la suite rendait quand même ses ✕**. Sans ce
 hasard, trois mutations auraient été portées au journal comme preuves.
 
-## La règle
+### La règle
 
 1. **Le revert d'une mutation de preuve se fait depuis une COPIE, jamais depuis
    git.** `cp fichier $SCRATCH/fichier.fixed` avant la première mutation, `cp`
@@ -68,7 +68,7 @@ hasard, trois mutations auraient été portées au journal comme preuves.
 4. **Vérifier que la mutation a bien eu lieu avant de lire le verdict** —
    `git diff --stat` sur le fichier muté coûte une ligne et tranche.
 
-## Ce qui a été refait
+### Ce qui a été refait
 
 Les cinq mutations du lot ont été rejouées sur l'arbre CORRECT, avec revert par
 copie, après commit du correctif. Les verdicts tiennent : écriture directe sans
