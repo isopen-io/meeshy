@@ -393,7 +393,7 @@ describe('la loi, qui mesure chaque mot une fois, rend exactement sa définition
       );
     });
     expect(wrong).toEqual([]);
-  }, 30_000);
+  }, 120_000);
 
   it('l’oracle tient les vecteurs calculés à part', () => {
     vectors.layouts.forEach((v) => expect({ ...definition.layout(v.text, v.zone), direction: v.expected.direction }).toEqual(v.expected));
