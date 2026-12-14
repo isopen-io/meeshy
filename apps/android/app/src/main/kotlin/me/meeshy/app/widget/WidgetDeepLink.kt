@@ -1,6 +1,6 @@
 package me.meeshy.app.widget
 
-import java.net.URLEncoder
+import me.meeshy.sdk.model.DeepLinkQueryEncoder
 
 /**
  * Les liens `meeshy://` que posent les widgets. L'identifiant vient d'une ligne de cache, mais il
@@ -25,7 +25,7 @@ internal object WidgetDeepLink {
 
     fun reply(conversationId: String, draftText: String): String =
         if (SAFE_ID.matches(conversationId)) {
-            "meeshy://conversation/$conversationId?draft=${URLEncoder.encode(draftText, "UTF-8")}"
+            "meeshy://conversation/$conversationId?draft=${DeepLinkQueryEncoder.encode(draftText)}"
         } else {
             HOME
         }

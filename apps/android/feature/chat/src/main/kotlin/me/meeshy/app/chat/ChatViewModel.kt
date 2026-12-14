@@ -10,7 +10,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.net.URLDecoder
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -149,11 +148,9 @@ class ChatViewModel @Inject constructor(
      * function's own idle guard (`currentDraft.isNotBlank() -> null`) already refuses to
      * clobber a non-empty composer, so no separate precedence rule is needed here; a
      * blank/absent arg leaves the composer empty exactly as before, letting the stored
-     * draft restore normally.
+     * draft restore normally. Navigation has already decoded the arg: it is taken verbatim (#23906).
      */
-    private val initialDraft: String? = savedStateHandle.get<String>(DRAFT_ARG)
-        ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
-        ?.takeIf { it.isNotBlank() }
+    private val initialDraft: String? = savedStateHandle.get<String>(DRAFT_ARG)?.takeIf { it.isNotBlank() }
 
     private var landingMessageId: String? = savedStateHandle.get<String>(LANDING_MESSAGE_ID_ARG)?.takeIf { it.isNotBlank() }
 
