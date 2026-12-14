@@ -1,8 +1,8 @@
-# Une loi se vérifie par ses ÉCRIVAINS autant que par son énoncé
+## Une loi se vérifie par ses ÉCRIVAINS autant que par son énoncé (2026-12-14, #23892)
 
 *2026-12-14 — #23892, cycle 297 de la routine « messagerie temps réel ».*
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 `socketReachability.ts` tient la joignabilité d'un compte pour une conversation.
 Sa loi est juste, et elle est écrite : « un compte est joignable dès qu'UNE de ses
@@ -22,7 +22,7 @@ Conséquence : un pair connecté qui avait fermé le fil était hors de la room 
 ligne. Les deux canaux le manquaient, et rien n'étant écrit, rien ne se rejouait.
 Sur le producteur le plus chaud du service, ce qui se perdait était le MESSAGE.
 
-## Pourquoi personne ne l'a vu pendant cinq cycles
+### Pourquoi personne ne l'a vu pendant cinq cycles
 
 Parce que cinq familles l'ont contourné, chacune de son côté, en ÉLARGISSANT leur
 adresse d'émission — une par cycle, chacune avec sa justification écrite. Aucune
@@ -35,7 +35,7 @@ le fil, et un départ délibéré ne pose aucun marqueur d'injoignabilité ». E
 était lue comme le constat d'un contournement à faire, jamais comme la
 description d'un écrivain manquant.
 
-## La règle
+### La règle
 
 > **La question à poser à un fait DÉRIVÉ n'est pas « la dérivation est-elle
 > juste ? » mais « qui ÉCRIT le fait dont elle dérive, et ce "qui" couvre-t-il
@@ -52,7 +52,7 @@ Et c'est plus discret, parce qu'un producteur manquant ne laisse aucune trace :
 un fait jamais écrit ne ressemble pas à un fait faux, il ressemble à un fait
 absent, c'est-à-dire au cas nominal.
 
-## Le corollaire de forme
+### Le corollaire de forme
 
 Le prédicat fautif s'appelait `reachableHere`. **Un nom RELATIONNEL
 (`reachableHere`, `visibleTo`, `servedBy`) dont la signature ne reçoit qu'un seul

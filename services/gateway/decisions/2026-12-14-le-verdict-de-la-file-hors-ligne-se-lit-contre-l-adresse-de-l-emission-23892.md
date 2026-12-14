@@ -1,8 +1,8 @@
-# Le verdict de la file hors ligne se lit contre l'ADRESSE de l'émission, et un départ délibéré s'inscrit (#23892)
+## Le verdict de la file hors ligne se lit contre l'ADRESSE de l'émission, et un départ délibéré s'inscrit (#23892)
 
 *2026-12-14*
 
-## Contexte
+### Contexte
 
 `enqueueForOfflineParticipants` saute tout participant que `reachableHere` juge
 joignable. Son arithmétique interrogeait `connectedUsers` et les deux marqueurs
@@ -16,7 +16,7 @@ départ n'inscrivait RIEN : un pair connecté qui avait fermé le fil était hor
 la room pour l'émission et joignable pour la file. Sur le régime nominal de
 `message:new`, ce qui se perdait était le message.
 
-## Décision
+### Décision
 
 1. **Un départ délibéré est un fait de joignabilité, et il s'inscrit sur la
    SOCKET.** `SocketReachability.leftConversations`, écrit par
@@ -53,14 +53,14 @@ la room pour l'émission et joignable pour la file. Sur le régime nominal de
    écrit sur UNE socket déclarerait le compte entier hors du salon, et un second
    appareil resté dans le fil recevrait un doublon à chaque événement.
 
-## Portée mesurée
+### Portée mesurée
 
 Sur les 14 sites d'enfilage de production, l'adresse EFFECTIVE (lue sur
 l'expression `io.to(...)`) rend **douze** `participant-rooms` et **deux**
 room-only : les deux producteurs de `message:new` en régime nominal, et
 `message:translation` d'un message protégé (restriction délibérée, #20892).
 
-## Conséquences
+### Conséquences
 
 - La file arme désormais pour un pair connecté hors salon sur les familles
   room-only, présentes et futures (le défaut les couvre sans rien déclarer).
