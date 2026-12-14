@@ -238,7 +238,7 @@ public struct StickerCatalogueInstant: Decodable, Equatable, Sendable {
 
     /// La donnée qui porte le marqueur du direct, si le dessin écrit une donnée de l'horloge (l'heure d'abord).
     public var livable: StickerInstantData? {
-        StickerLive.data.first { datum in slots.contains { $0.datum == datum.rawValue } }
+        StickerLive.clock.first { datum in slots.contains { $0.datum == datum.rawValue } }
     }
 
     /// Les données de l'horloge que ce dessin écrit : celles que le lecteur réécrit en direct (#23810).

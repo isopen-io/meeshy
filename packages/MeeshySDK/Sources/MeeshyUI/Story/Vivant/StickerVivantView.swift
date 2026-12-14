@@ -23,8 +23,11 @@ public struct StickerVivantView: View {
     private let live: StickerLive?
     private let side: CGFloat
     private let now: Date?
+    private let target: StickerLiveTarget?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Ce que le partage en direct de l'expéditeur montre (#23813, #23815) ; `nil` sans partage en cours.
+    @Environment(\.stickerSenderState) private var sender
 
     public init(vivant: StickerVivant, slots: [String: String], side: CGFloat, now: Date? = nil) {
         self.vivant = vivant
@@ -32,6 +35,7 @@ public struct StickerVivantView: View {
         self.live = StickerLive.of(slots).flatMap { $0.datum == vivant.livable ? $0 : nil }
         self.side = side
         self.now = now
+        self.target = StickerLiveTarget.of(slots)
     }
 
     public var body: some View {
@@ -60,12 +64,16 @@ public struct StickerVivantView: View {
     }
 
     /// Le dessin EN DIRECT à l'instant `date` : chaque donnée de l'horloge qu'il porte cède la place à celle de
-    /// l'expéditeur, lue à son fuseau.
+    /// l'expéditeur, lue à son fuseau, et chaque donnée suivie à celle que son partage en direct montre.
     private func drawn(at date: Date, live: StickerLive) -> some View {
-        let fresh = StickerVivantTick.texts(vivant.data, at: date, timeZoneID: live.timeZoneID)
+        let clock = StickerVivantTick.texts(vivant.data, at: date, timeZoneID: live.timeZoneID)
+        let followed = sender?.texts(vivant.data, target: target) ?? [:]
         return drawn(StickerVivantClock.reading(at: date, timeZoneID: live.timeZoneID),
-                     shown: values.replacing(fresh), live: true)
+                     shown: values.replacing(clock.merging(followed) { time, _ in time }), live: true)
     }
+
+    /// Le réseau de l'expéditeur, que la pile en direct montre.
+    private var network: LiveDeviceNetwork? { live != nil && now == nil ? sender?.device?.network : nil }
 
     /// Le dessin à l'heure `reading`, avec les valeurs `shown`.
     private func drawn(_ reading: StickerVivantClock.Reading, shown: StickerVivantValues, live: Bool) -> some View {
@@ -73,7 +81,7 @@ public struct StickerVivantView: View {
                                             am: Calendar.current.amSymbol, pm: Calendar.current.pmSymbol)
         return art(shown, reading: reading, digits: digits, seconds: live && now == nil && !reduceMotion)
             .frame(width: side, height: side)
-            .voiced(StickerVivantSpeech.label(vivant, values: shown, live: live))
+            .voiced(StickerVivantSpeech.label(vivant, values: shown, live: live, network: live ? network : nil))
     }
 
     @ViewBuilder
@@ -94,7 +102,7 @@ public struct StickerVivantView: View {
         case .epingle: StickerVivantPinArt(values: shown, side: side)
         case .polaroid: StickerVivantPolaroidArt(values: shown, side: side)
         case .meteo: StickerVivantWeatherArt(values: shown, side: side)
-        case .pile: StickerVivantBatteryArt(values: shown, side: side)
+        case .pile: StickerVivantBatteryArt(values: shown, side: side, network: network)
         case .route: StickerVivantRoadArt(values: shown, side: side)
         case .tension: StickerVivantPressureArt(values: shown, side: side)
         case .bulle: StickerVivantBubbleArt(values: shown, side: side)
@@ -176,9 +184,11 @@ enum StickerVivantTick {
 /// **Ce que VoiceOver dit d'un dessin d'Instant** : son nom, ce qu'il écrit, et qu'il vit. Un dessin qui porte
 /// l'heure la dit en dernier (« en direct, il est 18:42 ») ; un autre dit « en direct » après ses données.
 enum StickerVivantSpeech {
-    static func label(_ vivant: StickerVivant, values: StickerVivantValues, live: Bool) -> String {
+    static func label(_ vivant: StickerVivant, values: StickerVivantValues, live: Bool,
+                      network: LiveDeviceNetwork? = nil) -> String {
         let clock = live && vivant.data.contains(.heure) ? values(.heure) : nil
         let written = vivant.data.filter { clock == nil || $0 != .heure }.compactMap { values($0) }
+            + [network.map(networkName)].compactMap { $0 }
         let tail: String? = if let clock {
             String(format: String(localized: "sticker.vivant.live.a11y", defaultValue: "en direct, il est %@",
                                   bundle: .module), clock)
@@ -188,6 +198,31 @@ enum StickerVivantSpeech {
             nil
         }
         return ([vivant.title] + written + [tail].compactMap { $0 }).joined(separator: ", ")
+    }
+
+    /// Le réseau de l'expéditeur, dit en clair.
+    static func networkName(_ network: LiveDeviceNetwork) -> String {
+        switch network {
+        case .wifi: String(localized: "sticker.vivant.network.wifi.a11y", defaultValue: "en Wi-Fi", bundle: .module)
+        case .cellular: String(localized: "sticker.vivant.network.cellular.a11y", defaultValue: "sur le réseau mobile",
+                               bundle: .module)
+        case .offline: String(localized: "sticker.vivant.network.offline.a11y", defaultValue: "hors ligne", bundle: .module)
+        }
+    }
+}
+
+// MARK: - L'expéditeur suivi par un Instant en direct
+
+/// **L'état de l'expéditeur, posé par l'hôte de la bulle** (#23813, #23815) : le SDK ne lit aucun partage, il
+/// dessine celui qu'on lui remet.
+public struct StickerSenderStateKey: EnvironmentKey {
+    public static let defaultValue: StickerSenderState? = nil
+}
+
+extension EnvironmentValues {
+    public var stickerSenderState: StickerSenderState? {
+        get { self[StickerSenderStateKey.self] }
+        set { self[StickerSenderStateKey.self] = newValue }
     }
 }
 

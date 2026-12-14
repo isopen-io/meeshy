@@ -37,6 +37,8 @@ struct MessageStickerArtwork: View {
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Les partages en direct de la conversation, que suit un Instant en direct (#23813, #23815).
+    @Environment(\.liveSenderStates) private var liveSenderStates
 
     /// Rasterisation du gabarit — posée par `.task(id:)`, jamais dans `body`,
     /// qui se réévalue à chaque changement de l'hôte.
@@ -133,7 +135,7 @@ struct MessageStickerArtwork: View {
         case .vivant(let id):
             // Parti en direct, l'heure avance ; une surface figée (capture, aperçu) montre celle de l'instant.
             if let vivant = StickerVivant(rawValue: id) {
-                StickerVivantView(vivant: vivant, slots: sticker.slots, side: side, now: animates ? nil : Date())
+                vivantArtwork(vivant)
             }
         case .template(let id):
             templateArtwork(id: id)
@@ -164,6 +166,19 @@ struct MessageStickerArtwork: View {
             pictureArtwork(picture)
         case .emoji(let emoji):
             emojiArtwork(emoji)
+        }
+    }
+
+    /// Un dessin d'Instant ; parti en direct avec une donnée que le partage de son expéditeur écrit (le lieu, la
+    /// distance, la batterie), il la suit tant que ce partage dure.
+    @ViewBuilder
+    private func vivantArtwork(_ vivant: StickerVivant) -> some View {
+        let drawn = StickerVivantView(vivant: vivant, slots: sticker.slots, side: side, now: animates ? nil : Date())
+        if animates, let store = liveSenderStates, let senderId = sticker.senderId,
+           LiveSenderStates.follows(vivant, slots: sticker.slots) {
+            LiveSenderFollow(store: store, senderId: senderId) { drawn }
+        } else {
+            drawn
         }
     }
 

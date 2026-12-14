@@ -4,13 +4,19 @@ import { describe, expect, it } from 'vitest';
 
 import { STICKER_INSTANT_FIELDS, STICKER_INSTANT_MAX_DATA, STICKER_INSTANT_TABS } from '../types/sticker-instant-tabs';
 import {
+  STICKER_LIVE_CLOCK_DATA,
   STICKER_LIVE_DATA,
+  STICKER_LIVE_FOLLOWED_DATA,
+  STICKER_LIVE_TARGET_SLOT,
   STICKER_LIVE_SLOT,
   STICKER_VIVANT_MAX_LENGTH,
   STICKER_VIVANT_TIME_ZONE_SLOT,
   STICKER_VIVANTS,
   stickerLiveOf,
+  stickerLiveFollowing,
   stickerLiveRefreshed,
+  stickerLiveTargetOf,
+  stickerLiveTargetSlots,
   stickerLiveSlots,
   stickerVivantClock,
   stickerVivantHands,
@@ -46,9 +52,15 @@ describe('les dessins d’Instants (#23432)', () => {
 
   it('un dessin PEUT vivre s’il porte une donnée de l’horloge — l’heure, la date ou la saison (#23810)', () => {
     const livable = STICKER_VIVANTS.filter((v) => stickerVivantLivable(v) !== undefined).map((v) => v.id);
-    expect(livable).toEqual(['horloge', 'flip', 'reveil', 'neon', 'ciel', 'calendrier', 'billet', 'epingle', 'polaroid', 'bulle']);
+    expect(livable).toEqual(['horloge', 'flip', 'reveil', 'neon', 'ciel', 'calendrier', 'billet', 'epingle', 'polaroid', 'pile', 'route', 'bulle']);
     expect(stickerVivantLivable(vivant('meteo'))).toBeUndefined();
-    expect(stickerVivantLivable(vivant('pile'))).toBeUndefined();
+  });
+
+  it('la pile et la route vivent par ce que l’expéditeur partage en direct (#23813, #23815)', () => {
+    expect(stickerVivantLivable(vivant('pile'))).toBe('batterie');
+    expect(stickerVivantLivable(vivant('route'))).toBe('distance');
+    expect(stickerVivantSlots(vivant('route'), { distance: '12 km', lieu: 'Lyon' }, { timeZone: 'Europe/Paris' }))
+      .toEqual({ distance: '12 km', lieu: 'Lyon', [STICKER_LIVE_SLOT]: 'distance' });
   });
 
   it('la donnée qui porte le marqueur est élue par la priorité du direct, pas par l’ordre du dessin', () => {
@@ -105,7 +117,7 @@ describe('les dessins d’Instants (#23432)', () => {
 
 describe('le direct est un choix de l’expéditeur, pour tout Instant', () => {
   it('les données de l’horloge vivent, l’heure d’abord (#23810), le moment de la journée en dernier (#23811)', () => {
-    expect(STICKER_LIVE_DATA).toEqual(['heure', 'date', 'saison', 'moment']);
+    expect(STICKER_LIVE_CLOCK_DATA).toEqual(['heure', 'date', 'saison', 'moment']);
   });
 
   it('le marqueur nomme la donnée, et le fuseau suit toute donnée de l’horloge', () => {
@@ -115,6 +127,32 @@ describe('le direct est un choix de l’expéditeur, pour tout Instant', () => {
     expect(stickerLiveSlots('moment', 'Africa/Dakar')).toEqual({ [STICKER_LIVE_SLOT]: 'moment', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Africa/Dakar' });
     expect(stickerLiveSlots('heure')).toEqual({ [STICKER_LIVE_SLOT]: 'heure' });
     expect(stickerLiveSlots('lieu', 'Europe/Paris')).toEqual({});
+  });
+
+  it('une donnée suivie porte le marqueur sans le fuseau : elle se lit chez l’expéditeur, pas à son heure', () => {
+    expect(STICKER_LIVE_DATA).toEqual([...STICKER_LIVE_CLOCK_DATA, 'distance', 'batterie']);
+    expect(stickerLiveSlots('distance', 'Europe/Paris')).toEqual({ [STICKER_LIVE_SLOT]: 'distance' });
+    expect(stickerLiveSlots('lieu', 'Europe/Paris')).toEqual({});
+    expect(stickerLiveSlots('batterie', 'Europe/Paris')).toEqual({ [STICKER_LIVE_SLOT]: 'batterie' });
+    expect(stickerLiveOf({ batterie: '45 %', vivant: 'batterie' })).toEqual({ datum: 'batterie' });
+  });
+
+  it('le lecteur lit dans le partage en direct toutes les données suivies que l’Instant porte, et elles seules', () => {
+    expect(stickerLiveFollowing(['distance', 'lieu', 'texte'])).toEqual(['distance', 'lieu']);
+    expect(stickerLiveFollowing(['lieu', 'date', 'texte'])).toEqual(['lieu']);
+    expect(stickerLiveFollowing(['heure', 'texte'])).toEqual([]);
+    expect(stickerLiveRefreshed(['lieu', 'date', 'batterie'])).toEqual(['date']);
+  });
+
+  it('la destination d’une route en direct voyage à quatre décimales, et se relit', () => {
+    expect(stickerLiveTargetSlots({ latitude: 45.764043, longitude: 4.835659 })).toEqual({ [STICKER_LIVE_TARGET_SLOT]: '45.7640,4.8357' });
+    expect(stickerLiveTargetOf({ cible: ' 45.7640 , 4.8357 ' })).toEqual({ latitude: 45.764, longitude: 4.8357 });
+    expect(stickerLiveTargetSlots({ latitude: 91, longitude: 0 })).toEqual({});
+    expect(stickerLiveTargetOf({ cible: '91,0' })).toBeNull();
+    expect(stickerLiveTargetOf({ cible: '45.7' })).toBeNull();
+    expect(stickerLiveTargetOf({ cible: 'a,b' })).toBeNull();
+    expect(stickerLiveTargetOf({ cible: ',4' })).toBeNull();
+    expect(stickerLiveTargetOf(undefined)).toBeNull();
   });
 
   it('le lecteur réécrit TOUTES les données de l’horloge que l’Instant porte, dans l’ordre de l’Instant', () => {
@@ -169,6 +207,9 @@ describe('le miroir Swift dit les mêmes stickers vivants et le même plafond', 
     expect(swift).toContain('public static let prefix = "vivant."');
     expect(swift).toContain(`public static let slot = "${STICKER_LIVE_SLOT}"`);
     expect(swift).toContain(`public static let data: [StickerInstantData] = [${STICKER_LIVE_DATA.map((d) => `.${d}`).join(', ')}]`);
+    expect(swift).toContain(`public static let clock: [StickerInstantData] = [${STICKER_LIVE_CLOCK_DATA.map((d) => `.${d}`).join(', ')}]`);
+    expect(swift).toContain(`public static let followed: [StickerInstantData] = [${STICKER_LIVE_FOLLOWED_DATA.map((d) => `.${d}`).join(', ')}]`);
+    expect(read('StickerSenderState.swift')).toContain(`public static let slot = "${STICKER_LIVE_TARGET_SLOT}"`);
     expect(swift).toContain(`public static let timeZoneSlot = "${STICKER_VIVANT_TIME_ZONE_SLOT}"`);
     expect(swift).toContain(`public static let maxLength = ${STICKER_VIVANT_MAX_LENGTH}`);
     expect(swift).toContain('public var livable: StickerInstantData? { StickerLive.data.first { data.contains($0) } }');

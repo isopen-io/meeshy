@@ -349,7 +349,7 @@ struct ConversationView: View {
     // MARK: - Body
 
     var body: some View {
-        bodyStage
+        bodyStage.modifier(LiveSenderStatesHost(sessions: viewModel.activeLiveLocations, isEndToEnd: viewModel.endToEndSealer.requiresSeal))
             .modifier(ConversationBodyLifecycle(
                 allowsEdgeSwipe: readingModeController.mode != .river,
                 accessRevoked: viewModel.accessRevoked,

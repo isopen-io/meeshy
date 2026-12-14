@@ -24,7 +24,7 @@ enum ConversationStickerPayload {
             return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
         case .mee(let mee): return Self.mee(mee)
         case .instant(let instant, let slots, let live): return Self.instant(instant, slots: slots, live: live)
-        case .vivant(let vivant, let slots): return Self.vivant(vivant, slots: slots)
+        case .vivant(let vivant, let slots): return Self.vivant(vivant, slots: await LiveRouteTarget.aimed(vivant, slots: slots))
         case .packItem(let pack, let item):
             guard let loaded = await StickerPackItemImages.load(item) else {
                 FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
