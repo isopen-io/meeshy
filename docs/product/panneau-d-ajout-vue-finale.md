@@ -176,6 +176,15 @@ Demandes du porteur du 2026-12-08. Elles valent pour les trois plateformes ; l'�
 | S3 | **Ce qui est posé sur une scène se redessine depuis son vecteur** : le lecteur peint un sticker du catalogue ou de Mee par la cascade de la bulle (gabarit, image jointe, emoji, glyphe), jamais 🖼️ (#22969). | C3 |
 | S4 | **La taille d'un objet posé n'a pas de plafond** et sa réduction s'arrête à 5 px de la scène 1080 × 1920 au plus petit côté rendu ; le fond garde son cadrage de 0,3 à 4. Une seule loi, `packages/shared/utils/scene-object-scale.ts`, et ses miroirs Swift et Kotlin (#22967, décision [`packages/shared/decisions/2026-12-08-la-taille-d-un-objet-pose-sur-une-scene-suit-une-loi-partagee-sans-plafond-22967.md`](../../packages/shared/decisions/2026-12-08-la-taille-d-un-objet-pose-sur-une-scene-suit-une-loi-partagee-sans-plafond-22967.md) ; rejeu des vecteurs par les miroirs : #23045). **Tout objet posé se zoome aussi à la lecture**, la story en pause (#23000). | C1, C3 |
 
+## Décisions du 2026-12-09 : ajouter sans naviguer
+
+Demande du porteur du 2026-12-09 (« trop de navigations, ce qu'il faut fusionner il faut fusionner ») ; prospection « Ajouter sans naviguer », chantier #22411. L'état de chaque lot vit dans son issue.
+
+| # | Décision | Écrans |
+|---|---|---|
+| S5 | **Le GIF est une puce « GIF » de l'onglet Stickers, pas un dixième onglet ni une feuille** (choix du porteur du 2026-12-09). La clé du fournisseur est distribuée par `GET /api/v1/integrations` (#22989) ; l'adresse IP que KLIPY voit se dit dans les conditions d'utilisation, jamais par un avertissement dans l'app (#23190). iOS #22998, web #23058. | P5 |
+| S6 | **Ce que la graine d'un hôte accepte, son panneau et son sélecteur le servent, ni plus ni moins.** La réponse à une story a l'onglet Stickers comme un commentaire, et la porte sticker de la barre lit l'onglet SERVI, jamais le seul tiroir confié par l'environnement (#23053) ; le message rapide d'une fiche montre les vidéos que sa graine accepte, son sélecteur se lisant de `ComposerAddPanelSeed.libraryKinds` (#23054) ; les deux hôtes de commentaires (le fil, le détail d'une publication) ouvrent la photothèque par la même porte, qui garde ce qui est joint et la sélection de la grille (#23055). | P, P2, P5 |
+
 ## Décisions du 2026-12-13 : le pavé et la garde en arrière-plan
 
 Demande du porteur du 2026-12-13 (#23671). Elle supplante, pour iOS, ce que les décisions 17 et 18 disaient du lanceur et de la feuille qui reste ouverte pendant la garde.

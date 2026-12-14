@@ -144,6 +144,17 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertFalse(ComposerGlassDoors.offersStickerDoor(opensSheet: false, drawerServesStickers: false))
     }
 
+    /// #23053 : « le tiroir sert les stickers » se lit sur l'onglet SERVI. Un tiroir
+    /// confié par l'environnement, que la graine de l'hôte n'offre pas, n'a pas
+    /// d'onglet : la rangée en garde la porte, sinon le sticker n'a plus de chemin.
+    func test_stickerDoor_readsTheServedTab_notTheInjectedDrawer() throws {
+        let toolbar = try source("UniversalComposerBar+Toolbar.swift")
+        XCTAssertTrue(toolbar.contains("drawerServesStickers: resolvedShowAttachment && drawerOffer.sticker"),
+                      "La porte sticker doit lire l'onglet que la graine et les portes servent.")
+        XCTAssertFalse(toolbar.contains("drawerServesStickers: resolvedShowAttachment && resolvedStickerDrawer != nil"),
+                       "Un tiroir injecté sans onglet cachait la porte sticker de la barre.")
+    }
+
     func test_toolbar_stickerReplacesTheMoodIndicator() throws {
         let toolbar = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
