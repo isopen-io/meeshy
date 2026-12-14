@@ -96,6 +96,40 @@ public enum LocationPrecision: String, Codable, CaseIterable, Sendable {
         return (Self.round(latitude, to: places), Self.round(longitude, to: places))
     }
 
+    /// La plus GROSSIÈRE des deux précisions : un partage en cours peut se resserrer, jamais se relâcher (#23812).
+    public func coarser(_ other: LocationPrecision) -> LocationPrecision {
+        switch (decimalPlaces, other.decimalPlaces) {
+        case (nil, _): return other
+        case (_, nil): return self
+        case let (mine?, theirs?): return mine <= theirs ? self : other
+        }
+    }
+
+    /// La part d'une cellule que le point doit franchir AU-DELÀ de sa frontière avant que la cellule publiée change.
+    public static let cellHysteresis = 0.25
+
+    /// Les coordonnées au grain de ce palier, en TENANT la cellule déjà publiée (#23812).
+    ///
+    /// Sans cette tenue, un appareil immobile à quelques mètres d'une frontière d'arrondi fait basculer la cellule
+    /// publiée au gré du bruit GPS, et l'alternance situe la personne contre cette ligne, bien plus finement que le
+    /// grain annoncé. La cellule publiée ne change donc que si le point s'éloigne de son centre de plus d'une
+    /// demi-cellule PLUS `cellHysteresis` de cellule, axe par axe. Le point tenu est d'abord ramené au grain de ce
+    /// palier : une cellule plus fine publiée avant un resserrement ne survit pas.
+    public func coarsened(
+        latitude: Double,
+        longitude: Double,
+        holding held: (latitude: Double, longitude: Double)?
+    ) -> (latitude: Double, longitude: Double) {
+        guard let places = decimalPlaces else { return (latitude, longitude) }
+        guard let held else { return coarsened(latitude: latitude, longitude: longitude) }
+        let reach = pow(10.0, -Double(places)) * (0.5 + Self.cellHysteresis)
+        func axis(_ raw: Double, _ kept: Double) -> Double {
+            let anchor = Self.round(kept, to: places)
+            return abs(raw - anchor) <= reach ? anchor : Self.round(raw, to: places)
+        }
+        return (axis(latitude, held.latitude), axis(longitude, held.longitude))
+    }
+
     /// Arrondi au plus proche en s'éloignant de zéro, donc symétrique :
     /// `-33.8678` et `33.8678` s'arrondissent au même écart.
     /// `Double.rounded()` applique déjà `.toNearestOrAwayFromZero`.

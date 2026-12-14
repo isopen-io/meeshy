@@ -13,6 +13,11 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
     }
 
+    private final class Box<Value> {
+        var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
     private struct SUT {
         let sharer: ConversationLiveLocationSharer
         let fixes: FakeSharedLocationFixSource
@@ -20,6 +25,9 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sender: RecordingLiveLocationSender
         let wakes: FakeSharedLocationWakeScheduler
         let clock: Clock
+        let precision: Box<LocationPrecision>
+        let account: Box<String?>
+        let accountChanges: PassthroughSubject<Void, Never>
     }
 
     private func makeSUT(
@@ -32,16 +40,22 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sender = RecordingLiveLocationSender()
         let wakes = FakeSharedLocationWakeScheduler()
         let clock = Clock()
+        let chosen = Box(precision)
+        let account = Box<String?>("u1")
+        let accountChanges = PassthroughSubject<Void, Never>()
         let sharer = ConversationLiveLocationSharer(
             fixes: fixes,
             battery: battery,
             network: { network },
             sender: sender,
-            precision: { precision },
+            precision: { chosen.value },
+            currentAccount: { account.value },
+            accountChanges: accountChanges.eraseToAnyPublisher(),
             wakes: wakes,
             now: { clock.now }
         )
-        return SUT(sharer: sharer, fixes: fixes, battery: battery, sender: sender, wakes: wakes, clock: clock)
+        return SUT(sharer: sharer, fixes: fixes, battery: battery, sender: sender, wakes: wakes, clock: clock,
+                   precision: chosen, account: account, accountChanges: accountChanges)
     }
 
     private func fix(_ latitude: Double, _ longitude: Double, accuracy: Double? = 12) -> SharedLocationFix {
@@ -63,7 +77,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
     func test_start_withAFix_publishesTheFirstPointWithThePhoneState() async {
         let sut = makeSUT()
 
-        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 30)
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
 
         XCTAssertEqual(outcome, .started)
         XCTAssertEqual(sut.sender.calls, [
@@ -77,7 +91,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
     func test_start_recordsTheShareUntilItsDeadline() async {
         let sut = makeSUT()
 
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
 
         let share = sut.sharer.shares["c1"]
         XCTAssertEqual(share?.durationMinutes, 30)
@@ -89,7 +103,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sut = makeSUT()
         sut.fixes.result = .denied
 
-        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
 
         XCTAssertEqual(outcome, .locationDenied)
         XCTAssertTrue(sut.sender.calls.isEmpty)
@@ -101,7 +115,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sut = makeSUT()
         sut.fixes.result = .unavailable
 
-        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
 
         XCTAssertEqual(outcome, .locationUnavailable)
         XCTAssertTrue(sut.sender.calls.isEmpty)
@@ -110,7 +124,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
     func test_start_withoutABatteryReading_publishesTheNetworkAlone() async {
         let sut = makeSUT(network: .badCellular, reading: nil)
 
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
 
         XCTAssertEqual(sut.sender.calls.first?.device, LiveDeviceState(network: .cellular))
     }
@@ -121,7 +135,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sut = makeSUT(precision: .city)
         sut.fixes.result = .fix(fix(45.764, 4.835))
 
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
 
         XCTAssertEqual(sut.sender.calls.first?.latitude, 45.8)
         XCTAssertEqual(sut.sender.calls.first?.longitude, 4.8)
@@ -129,7 +143,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_update_atCoarsePrecision_dropsTheReadingAccuracy() async {
         let sut = makeSUT(precision: .neighborhood)
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
 
         await move(sut, to: fix(48.95, 2.45, accuracy: 8), after: 10)
 
@@ -141,7 +155,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_update_movedFarEnough_afterTheMinimumInterval_isSent() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
 
         await move(sut, to: fix(48.851, 2.35, accuracy: 9), after: 6)
 
@@ -151,7 +165,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_update_tooSoon_isHeldBack() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
 
         await move(sut, to: fix(48.851, 2.35), after: 2)
 
@@ -160,7 +174,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_update_gpsNoise_isHeldBack_untilTheHeartbeat() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
 
         await move(sut, to: fix(48.85009, 2.35), after: 30)
         XCTAssertEqual(sut.sender.calls.count, 1)
@@ -171,7 +185,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_update_carriesThePhoneStateAsItIsNow() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
         sut.battery.reading = BatteryReading(level: 41, charging: true, lowPower: false)
 
         await move(sut, to: fix(48.86, 2.35), after: 10)
@@ -183,7 +197,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_deadline_stopsTheShareAndReleasesTheDevice() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
 
         await sut.wakes.fireLast()
 
@@ -194,8 +208,8 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_stop_oneOfTwoShares_keepsFollowingForTheOther() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
-        _ = await sut.sharer.start(conversationId: "c2", durationMinutes: 15)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
+        _ = await sut.sharer.start(conversationId: "c2", durationMinutes: 15, isEndToEnd: false)
 
         sut.sharer.stop(conversationId: "c1")
         XCTAssertTrue(sut.fixes.isFollowing)
@@ -217,12 +231,160 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     func test_afterStop_aNewPointIsNotPublished() async {
         let sut = makeSUT()
-        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
         sut.sharer.stop(conversationId: "c1")
 
         await move(sut, to: fix(48.9, 2.4), after: 10)
 
         XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+    }
+
+    // MARK: - Ce que la passerelle décide
+
+    func test_start_inAnEndToEndConversation_neverAsksTheDeviceNorSendsAnything() async {
+        let sut = makeSUT()
+
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: true)
+
+        XCTAssertEqual(outcome, .endToEndEncrypted)
+        XCTAssertEqual(sut.fixes.asks, 0)
+        XCTAssertTrue(sut.sender.calls.isEmpty)
+        XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    func test_start_refusedByTheGateway_followsNothingAndSaysWhy() async {
+        let sut = makeSUT()
+        sut.sender.verdict = .refused(code: "E2EE_PLAINTEXT_REFUSED")
+
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .refused(code: "E2EE_PLAINTEXT_REFUSED"))
+        XCTAssertFalse(sut.fixes.isFollowing)
+        XCTAssertNil(sut.sharer.shares["c1"])
+        XCTAssertTrue(sut.wakes.delays.isEmpty)
+    }
+
+    func test_start_offline_followsNothing() async {
+        let sut = makeSUT()
+        sut.sender.verdict = .offline
+
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .offline)
+        XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    func test_start_unconfirmed_stopsByCaution() async {
+        let sut = makeSUT()
+        sut.sender.verdict = .unconfirmed
+
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .unconfirmed)
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertFalse(sut.fixes.isFollowing)
+        XCTAssertNil(sut.sharer.shares["c1"])
+    }
+
+    // MARK: - Un arrêt pendant le démarrage
+
+    func test_stop_whileTheDeviceLooksForItsPosition_winsOverTheStart() async {
+        let sut = makeSUT()
+        let sharer = sut.sharer
+        sut.fixes.onAsk = { sharer.stop(conversationId: "c1") }
+
+        let outcome = await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertTrue(sut.sender.calls.isEmpty)
+        XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    func test_stop_whileTheGatewayAnswers_closesWhatItOpened() async {
+        let sut = makeSUT()
+        let sharer = sut.sharer
+        sut.sender.beforeVerdict = { sharer.stop(conversationId: "c1") }
+
+        let outcome = await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertNil(sut.sharer.shares["c1"])
+        XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    // MARK: - La précision du partage
+
+    func test_update_afterThePreferenceLoosens_keepsTheSharePrecision() async {
+        let sut = makeSUT(precision: .city)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.precision.value = .exact
+
+        await move(sut, to: fix(46.012_345, 4.835_659, accuracy: 8), after: 10)
+
+        XCTAssertEqual(sut.sender.calls.last, .update("c1", latitude: 46.0, longitude: 4.8, accuracy: nil,
+                                                      device: LiveDeviceState(battery: 85, charging: false, network: .wifi)))
+    }
+
+    func test_update_afterThePreferenceTightens_appliesTheCoarserGrain() async {
+        let sut = makeSUT(precision: .exact)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.precision.value = .city
+
+        await move(sut, to: fix(45.764_123, 4.835_659, accuracy: 8), after: 10)
+
+        XCTAssertEqual(sut.sender.calls.last, .update("c1", latitude: 45.8, longitude: 4.8, accuracy: nil,
+                                                      device: LiveDeviceState(battery: 85, charging: false, network: .wifi)))
+    }
+
+    func test_update_noiseAcrossARoundingBoundary_keepsThePublishedCell() async {
+        let sut = makeSUT(precision: .around)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        await move(sut, to: fix(48.850_6, 2.350_6), after: 10)
+        XCTAssertEqual(sut.sender.calls.count, 1)
+
+        await move(sut, to: fix(48.850_6, 2.350_6), after: 120)
+        XCTAssertEqual(sut.sender.calls.last?.latitude, 48.85)
+        XCTAssertEqual(sut.sender.calls.last?.longitude, 2.35)
+    }
+
+    // MARK: - Le compte
+
+    func test_accountChange_abandonsEverythingWithoutEmittingForTheNextAccount() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        sut.accountChanges.send(())
+        await drain()
+
+        XCTAssertTrue(sut.sharer.shares.isEmpty)
+        XCTAssertFalse(sut.fixes.isFollowing)
+        XCTAssertEqual(sut.sender.calls.count, 1)
+    }
+
+    func test_aPointAfterTheAccountLeft_isNotPublished() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.account.value = "u2"
+
+        await move(sut, to: fix(48.9, 2.4), after: 10)
+
+        XCTAssertEqual(sut.sender.calls.count, 1)
+        XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    // MARK: - La batterie
+
+    func test_update_afterAnotherReaderTurnedMonitoringOff_stillCarriesTheBattery() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.battery.disableMonitoring()
+
+        await move(sut, to: fix(48.86, 2.35), after: 10)
+
+        XCTAssertTrue(sut.battery.monitoringEnabled)
+        XCTAssertEqual(sut.sender.calls.last?.device, LiveDeviceState(battery: 85, charging: false, network: .wifi))
     }
 }
 
@@ -244,7 +406,7 @@ final class FakeLiveShareBattery: BatteryDeviceReading {
 
     func enableMonitoring() { monitoringEnabled = true }
     func disableMonitoring() { monitoringEnabled = false }
-    func currentReading() -> BatteryReading? { reading }
+    func currentReading() -> BatteryReading? { monitoringEnabled ? reading : nil }
     var changes: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
 }
 
@@ -286,6 +448,9 @@ final class RecordingLiveLocationSender: LocationServiceProviding, @unchecked Se
     let liveLocationUpdated = PassthroughSubject<LiveLocationUpdatedEvent, Never>()
     let liveLocationStopped = PassthroughSubject<LiveLocationStoppedEvent, Never>()
     private(set) var calls: [Call] = []
+    var verdict: LiveLocationStartVerdict = .started
+    /// Ce qui se passe pendant que la passerelle répond.
+    var beforeVerdict: (@MainActor @Sendable () -> Void)?
 
     func startLiveLocation(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int,
                            device: LiveDeviceState?) {
@@ -300,5 +465,13 @@ final class RecordingLiveLocationSender: LocationServiceProviding, @unchecked Se
 
     func stopLiveLocation(conversationId: String) {
         calls.append(.stop(conversationId))
+    }
+
+    func startLiveLocationConfirmed(conversationId: String, latitude: Double, longitude: Double, durationMinutes: Int,
+                                    device: LiveDeviceState?) async -> LiveLocationStartVerdict {
+        calls.append(.start(conversationId, latitude: latitude, longitude: longitude,
+                            durationMinutes: durationMinutes, device: device))
+        if let hook = beforeVerdict { await hook() }
+        return verdict
     }
 }
