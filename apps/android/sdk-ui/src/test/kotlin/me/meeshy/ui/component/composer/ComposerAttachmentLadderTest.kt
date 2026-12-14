@@ -1,4 +1,4 @@
-package me.meeshy.app.chat
+package me.meeshy.ui.component.composer
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -10,7 +10,7 @@ import org.junit.Test
  * L'échelle du (+), devenue l'onglet « Plus » du tiroir (#21965, iOS `ComposerAttachmentLadder`) :
  * photothèque (sans bande des récents), fichier, contact, sondage, position. Une feature, une porte :
  * la caméra vit à l'angle de la plaque, le vocal au micro du champ, l'emoji dans son onglet, le sticker
- * dans la rangée d'outils (#22113).
+ * dans la rangée d'outils (#22113). Sur une scène, le même tiroir sert la caméra et le sticker (#23034).
  */
 class ComposerAttachmentLadderTest {
 
@@ -48,9 +48,52 @@ class ComposerAttachmentLadderTest {
     }
 
     @Test
-    fun `ni caméra, ni vocal, ni emoji, ni sticker ne redoublent leur porte dans l'échelle (#22113)`() {
-        assertThat(AttachmentTileKind.entries.map { it.name })
-            .containsExactly("Photo", "File", "Contact", "Poll", "Location").inOrder()
+    fun `ni caméra ni sticker ne redoublent leur porte dans l'échelle d'une conversation (#22113)`() {
+        val everything = ComposerAttachmentLadder.tiles(ComposerAttachmentPolicy.affordances(null), showPoll = true)
+
+        assertThat(kinds(everything)).containsNoneOf(AttachmentTileKind.Camera, AttachmentTileKind.Sticker)
+    }
+
+    @Test
+    fun `sur une scène, le tiroir sert la photothèque, la caméra, les fichiers puis le sticker (#23034)`() {
+        val tiles = ComposerAttachmentLadder.sceneTiles(picksMedia = true, cameraServed = true, posesStickers = true)
+
+        assertThat(kinds(tiles)).containsExactly(
+            AttachmentTileKind.Photo,
+            AttachmentTileKind.Camera,
+            AttachmentTileKind.File,
+            AttachmentTileKind.Sticker,
+        ).inOrder()
+        assertThat(tiles.associate { it.kind to it.colorHex })
+            .containsExactly(
+                AttachmentTileKind.Photo, "9B59B6",
+                AttachmentTileKind.Camera, "F8B500",
+                AttachmentTileKind.File, "45B7D1",
+                AttachmentTileKind.Sticker, "6C5CE7",
+            )
+    }
+
+    @Test
+    fun `une scène sans caméra n'a pas sa tuile, le reste demeure`() {
+        val tiles = ComposerAttachmentLadder.sceneTiles(picksMedia = true, cameraServed = false, posesStickers = true)
+
+        assertThat(kinds(tiles)).containsExactly(AttachmentTileKind.Photo, AttachmentTileKind.File, AttachmentTileKind.Sticker).inOrder()
+    }
+
+    @Test
+    fun `une diapo sans place pour un média ne garde que le sticker, et sans place pour rien le tiroir est vide`() {
+        assertThat(kinds(ComposerAttachmentLadder.sceneTiles(picksMedia = false, cameraServed = true, posesStickers = true)))
+            .containsExactly(AttachmentTileKind.Sticker)
+        assertThat(kinds(ComposerAttachmentLadder.sceneTiles(picksMedia = true, cameraServed = true, posesStickers = false)))
+            .containsExactly(AttachmentTileKind.Photo, AttachmentTileKind.Camera, AttachmentTileKind.File).inOrder()
+        assertThat(ComposerAttachmentLadder.sceneTiles(picksMedia = false, cameraServed = true, posesStickers = false)).isEmpty()
+    }
+
+    @Test
+    fun `une scène ne sert ni contact, ni sondage, ni position, qu'elle ne sait pas poser`() {
+        val tiles = ComposerAttachmentLadder.sceneTiles(picksMedia = true, cameraServed = true, posesStickers = true)
+
+        assertThat(kinds(tiles)).containsNoneOf(AttachmentTileKind.Contact, AttachmentTileKind.Poll, AttachmentTileKind.Location)
     }
 
     @Test
@@ -124,13 +167,6 @@ class ComposerAttachmentLadderTest {
 
         assertThat(kinds(hostOff)).doesNotContain(AttachmentTileKind.Contact)
         assertThat(kinds(hostOff)).contains(AttachmentTileKind.File)
-    }
-
-    @Test
-    fun `an end-to-end conversation never offers the contact tile so no card reaches the server in clear`() {
-        val state = ChatUiState(encryptionMode = "e2ee")
-
-        assertThat(kinds(ComposerAttachmentLadder.tiles(state.composerAffordances))).doesNotContain(AttachmentTileKind.Contact)
     }
 
     @Test

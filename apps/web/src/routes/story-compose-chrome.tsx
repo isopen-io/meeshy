@@ -105,13 +105,19 @@ export function StudioTile({
       {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
       disabled={disabled}
       onClick={onPress}
-      className={`${pressed === true ? PRESSED_TILE : 'glass'} grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2`}
+      className={`${studioTileClass(pressed === true)} active:opacity-80`}
       style={{ outlineColor: 'var(--color-ios-brand)', color: pressed === true ? '#fff' : 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
     >
       {children}
     </button>
   );
 }
+
+/** Le disque d'une tuile de rail, en verre au repos, plein de la marque une
+ * fois enfoncé : le même pour toute tuile, y compris la porte « Ajouter ».
+ * Chaque bouton qui le porte pose aussi sa réponse d'appui. */
+export const studioTileClass = (pressed: boolean): string =>
+  `${pressed ? PRESSED_TILE : 'glass'} grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2`;
 
 /** Une tuile ENFONCÉE (Réglages ou Cadre ouverts) n'est plus du verre : elle
  * prend la couleur de marque pleine, comme la puce pressée du studio. */

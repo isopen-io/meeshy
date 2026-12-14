@@ -1,4 +1,4 @@
-package me.meeshy.app.chat
+package me.meeshy.ui.component.composer
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test

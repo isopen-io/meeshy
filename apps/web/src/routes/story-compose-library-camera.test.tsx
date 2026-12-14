@@ -7,8 +7,11 @@ import { flush, harness, image, mount, registerStudioBench, selectFile } from '@
 /**
  * #10306 — **UN APPUI LONG SUR LA PHOTOTHÈQUE OUVRE LA CAMÉRA** (directive
  * porteur 2026-10-12) : la seconde entrée de la caméra, là où la scène porte
- * déjà quelque chose et n'offre plus sa capture rapide. Le clic court ouvre
- * toujours la photothèque ; le clavier et le lecteur d'écran nomment l'action.
+ * déjà quelque chose et n'offre plus sa capture rapide. La photothèque vit
+ * désormais dans le panneau de la porte « Ajouter » (#23033) : c'est cette
+ * porte qui, tenue, ouvre la caméra. Le clic court ouvre toujours le panneau ;
+ * le clavier et le lecteur d'écran nomment l'action. Et la tuile Caméra du
+ * panneau ouvre la même caméra, dont la prise se POSE sans remplacer le fond.
  */
 registerStudioBench();
 
@@ -32,8 +35,8 @@ function camera(): { readonly engine: CameraEngine; readonly journal: string[] }
   return { engine, journal };
 }
 
-const libraryInput = (host: ParentNode) => host.querySelector<HTMLInputElement>('input[data-door="visual"]');
-const libraryDoor = (host: ParentNode) => libraryInput(host)?.closest('label') ?? null;
+const libraryDoor = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-story-option="add"]');
+const addPanel = (host: ParentNode) => host.querySelector('[data-story-studio-add]');
 const cameraScreen = () => document.querySelector('[data-story-camera]');
 
 function pointer(target: Element | null, type: 'pointerdown' | 'pointerup' | 'pointermove', at: { readonly x: number; readonly y: number } = { x: 20, y: 20 }) {
@@ -67,9 +70,10 @@ describe('la photothèque, tenue, ouvre la caméra (#10306)', () => {
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     act(() => door?.dispatchEvent(click));
     expect(click.defaultPrevented).toBe(true);
+    expect(addPanel(el)).toBeNull();
   });
 
-  test('un clic court reste la photothèque : aucune caméra ne s’ouvre', async () => {
+  test('un clic court ouvre le panneau de la photothèque : aucune caméra ne s’ouvre', async () => {
     const { el, journal } = await sceneWithMedia();
     const door = libraryDoor(el);
     pointer(door, 'pointerdown');
@@ -79,6 +83,7 @@ describe('la photothèque, tenue, ouvre la caméra (#10306)', () => {
     act(() => door?.dispatchEvent(click));
     await wait(550);
     expect(click.defaultPrevented).toBe(false);
+    expect(addPanel(el)).not.toBeNull();
     expect(cameraScreen()).toBeNull();
     expect(journal).toEqual([]);
   });
@@ -95,7 +100,7 @@ describe('la photothèque, tenue, ouvre la caméra (#10306)', () => {
 
   test('le lecteur d’écran entend l’action, et le clavier l’a : Maj+Entrée ouvre la caméra', async () => {
     const { el, journal } = await sceneWithMedia();
-    const input = libraryInput(el);
+    const input = libraryDoor(el);
     const describedBy = input?.getAttribute('aria-describedby') ?? '';
     expect(describedBy).not.toBe('');
     expect(el.querySelector(`[id="${describedBy}"]`)?.textContent).toBe('Maintenir : ouvrir la caméra');
@@ -103,5 +108,31 @@ describe('la photothèque, tenue, ouvre la caméra (#10306)', () => {
     act(() => input?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', shiftKey: true })));
     await flush(() => cameraScreen() !== null);
     expect(journal).toEqual(['open:environment']);
+  });
+});
+
+describe('la tuile Caméra du panneau « Ajouter » (#23033)', () => {
+  test('elle ouvre la caméra par-dessus le panneau ; la prise se POSE en calque sans remplacer le fond, et referme le panneau', async () => {
+    const { el, journal } = await sceneWithMedia();
+    act(() => libraryDoor(el)?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-story-studio-add] [data-composer-source="camera"]')?.click());
+    await flush(() => document.querySelector('[data-story-camera="live"]') !== null);
+    expect(journal).toEqual(['open:environment']);
+    act(() => document.querySelector<HTMLElement>('[data-story-camera-preview]')?.click());
+    await flush(() => el.querySelector('[data-story-object-edit="overlay"]') !== null);
+    expect(cameraScreen()).toBeNull();
+    expect(addPanel(el)).toBeNull();
+    expect(el.querySelector('[data-story-option="frame"]')).not.toBeNull();
+  });
+
+  test('annuler la caméra ramène au panneau, et rien n’est posé', async () => {
+    const { el } = await sceneWithMedia();
+    act(() => libraryDoor(el)?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-story-studio-add] [data-composer-source="camera"]')?.click());
+    await flush(() => document.querySelector('[data-story-camera-close]') !== null);
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-close]')?.click());
+    await flush(() => cameraScreen() === null);
+    expect(addPanel(el)).not.toBeNull();
+    expect(el.querySelector('[data-story-object-edit="overlay"]')).toBeNull();
   });
 });

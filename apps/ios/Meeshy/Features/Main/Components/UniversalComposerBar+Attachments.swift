@@ -102,9 +102,9 @@ extension UniversalComposerBar {
                 filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
                 collection: drawerSelection.galleryCollection,
                 jump: drawerSelection.galleryJump,
-                onTopDate: recentMediaHolder.gallery.topDateRelay(serves: drawerPages != nil)
+                onTopDate: recentMediaHolder.gallery.topDateRelay
             )
-            .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed, serves: drawerPages != nil))
+            .modifier(ComposerGalleryLoading(holder: recentMediaHolder, selection: $drawerSelection, seed: addPanelSeed))
         }
     }
 
@@ -152,7 +152,7 @@ extension UniversalComposerBar {
             sources: drawerPages?.serves(.meeshy) == true,
             contact: onContactPicker != nil,
             poll: onPollRequest != nil,
-            location: showLocation && onLocationRequest != nil,
+            location: showLocation && (onLocationRequest != nil || drawerPages?.serves(.location) == true),
             emoji: showEmoji,
             sticker: resolvedStickerDrawer != nil, kernel: ComposerKernelTab.isServed(servedInline: drawerPages?.serves(.kernel) == true, hasClient: KernelOpaqueProvider.isEmbedded, verdict: drawerSelection.kernelVerdict)
         )

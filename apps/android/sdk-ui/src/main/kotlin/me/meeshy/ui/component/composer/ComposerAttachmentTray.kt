@@ -1,4 +1,4 @@
-package me.meeshy.app.chat
+package me.meeshy.ui.component.composer
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -30,10 +30,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import me.meeshy.feature.chat.R
+import me.meeshy.ui.R
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -58,9 +54,12 @@ import me.meeshy.ui.theme.hexColor
  * ([MeeshySegmented], rôle onglets) et leurs pages en dessous, balayables — le glissement horizontal suit le doigt et
  * change d'onglet. Un seul onglet servi : pas d'en-tête, la page seule. Pure colle : les onglets viennent de
  * [ComposerDrawerTabs], les tuiles de [ComposerAttachmentLadder], et la grille de l'onglet Plus rappelle [onTileClick].
+ *
+ * Il vit dans le kit parce que deux hôtes le montent (#23034, décision S1 de `docs/product/panneau-d-ajout-vue-finale.md`) :
+ * la barre de saisie, sous elle, et le studio, dans sa feuille ancrée — seul le contenant change.
  */
 @Composable
-internal fun ComposerAttachmentTray(
+public fun ComposerAttachmentTray(
     tabs: List<ComposerDrawerTab>,
     tiles: List<AttachmentTile>,
     onTileClick: (AttachmentTileKind) -> Unit,
@@ -200,18 +199,22 @@ private fun AttachmentTileButton(
     }
 }
 
-internal fun AttachmentTileKind.icon(): ImageVector = when (this) {
-    AttachmentTileKind.Photo -> Icons.Filled.PhotoLibrary
-    AttachmentTileKind.File -> Icons.AutoMirrored.Filled.InsertDriveFile
+private fun AttachmentTileKind.icon(): ImageVector = when (this) {
+    AttachmentTileKind.Photo -> MeeshyIcons.PhotoLibrary
+    AttachmentTileKind.Camera -> MeeshyIcons.Camera
+    AttachmentTileKind.File -> MeeshyIcons.InsertFile
     AttachmentTileKind.Contact -> MeeshyIcons.AccountFilled
     AttachmentTileKind.Poll -> MeeshyIcons.ChartBar
-    AttachmentTileKind.Location -> Icons.Filled.LocationOn
+    AttachmentTileKind.Location -> MeeshyIcons.LocationFilled
+    AttachmentTileKind.Sticker -> MeeshyIcons.Sticker
 }
 
 private fun AttachmentTileKind.labelRes(): Int = when (this) {
     AttachmentTileKind.Photo -> R.string.composer_attach_photo
+    AttachmentTileKind.Camera -> R.string.composer_attach_camera_tile
     AttachmentTileKind.File -> R.string.composer_attach_file_tile
     AttachmentTileKind.Contact -> R.string.composer_attach_contact
     AttachmentTileKind.Poll -> R.string.poll_tile
     AttachmentTileKind.Location -> R.string.composer_attach_location
+    AttachmentTileKind.Sticker -> R.string.composer_attach_sticker_tile
 }

@@ -155,9 +155,10 @@ nonisolated extension ComposerAddPanelSeed {
 
     /// **La réponse à une story** : médias, fichiers, sticker, position, emoji. Le sticker
     /// a son onglet comme dans un commentaire (#23053) : la réponse en a le même tiroir.
+    /// Elle n'emporte qu'UN média (`StoryComposerBarView.mediaLimit`) : la Galerie n'en choisit qu'un (#23056).
     static let storyReply = ComposerAddPanelSeed(
         destination: .conversation, accepts: [.photo, .video, .document, .audio, .sticker, .location, .emoji],
-        initialTab: .gallery, selection: .multiple(limit: 10))
+        initialTab: .gallery, selection: .single)
 
     /// **La publication** : la scène d'un post, jointe à la publication.
     static let publication = ComposerAddPanelSeed(destination: .publication, accepts: sceneKinds, initialTab: .gallery,

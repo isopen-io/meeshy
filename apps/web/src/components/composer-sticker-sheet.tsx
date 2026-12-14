@@ -62,6 +62,7 @@ const MeeStickerPanel = lazy(() => import('./composer-mee-stickers').then((m) =>
 const PackStickerPanel = lazy(() => import('./composer-pack-stickers').then((m) => ({ default: m.PackStickerPanel })));
 const CatalogueStickerPanel = lazy(() => import('./composer-catalogue-stickers').then((m) => ({ default: m.CatalogueStickerPanel })));
 const StickerShop = lazy(() => import('./composer-sticker-shop').then((m) => ({ default: m.StickerShop })));
+const GifPanel = lazy(() => import('./composer-gif-panel').then((m) => ({ default: m.GifPanel })));
 
 /**
  * Les onglets de la feuille (directive porteur 2026-10-02, #9068, #9069,
@@ -83,7 +84,7 @@ const StickerShop = lazy(() => import('./composer-sticker-shop').then((m) => ({ 
  * Un onglet de pack porte le SLUG du pack ; `favorites`, `mine` et `shop` sont
  * des slugs réservés (`isReservedStickerPackSlug`) — aucun pack ne les prend.
  */
-type StickerTab = 'favorites' | 'mine' | 'shop' | typeof CATALOGUE_TAB | (string & {});
+type StickerTab = 'favorites' | 'mine' | 'shop' | typeof CATALOGUE_TAB | typeof GIF_TAB | (string & {});
 
 /**
  * Le catalogue complet (#22809) — son onglet porte un deux-points, qu'aucun
@@ -92,9 +93,23 @@ type StickerTab = 'favorites' | 'mine' | 'shop' | typeof CATALOGUE_TAB | (string
  * en cours d'écriture, parce que c'est lui qui propose les stickers du texte.
  */
 const CATALOGUE_TAB = 'meeshy:catalogue';
+/**
+ * La puce « GIF » (#23058, décision du porteur du 2026-12-09) : le GIF n'a ni
+ * tuile ni feuille à lui, il vit ici, après « Personnalisés » et avant la
+ * boutique, comme sur iOS. Elle n'existe que si l'hôte sait envoyer un GIF
+ * (`onPickGif`, loi 4) ; son id porte un deux-points, comme le catalogue.
+ */
+const GIF_TAB = 'meeshy:gif';
 const NO_TEMPLATES: readonly string[] = [];
 
-const tabsOf = (packs: readonly StickerPackDetail[]): readonly StickerTab[] => ['favorites', CATALOGUE_TAB, ...packs.map((pack) => pack.slug), 'mine', 'shop'];
+const tabsOf = (packs: readonly StickerPackDetail[], gifs: boolean): readonly StickerTab[] => [
+  'favorites',
+  CATALOGUE_TAB,
+  ...packs.map((pack) => pack.slug),
+  'mine',
+  ...(gifs ? [GIF_TAB] : []),
+  'shop',
+];
 
 /** Ce que la feuille rend à l'hôte : l'image à joindre et le descripteur du champ `sticker`. */
 export type PickedSticker = { readonly file: File; readonly sticker: MessageSticker };
@@ -110,6 +125,7 @@ const ACTION_STYLE = {
 export function ComposerStickerSheet({
   draft = '',
   onPick,
+  onPickGif,
   onClose,
   fileDeps,
 }: {
@@ -119,6 +135,8 @@ export function ComposerStickerSheet({
   readonly draft?: string;
   /** Le sticker CHOISI et son image — l'hôte l'envoie tel quel. */
   readonly onPick: (picked: PickedSticker) => void;
+  /** Le GIF CHOISI dans la puce « GIF » (#23058) — ABSENT ⇒ PAS DE PUCE (loi 4). */
+  readonly onPickGif?: (file: File) => void;
   readonly onClose: () => void;
 }) {
   const language = currentInterfaceLanguage();
@@ -163,7 +181,7 @@ export function ComposerStickerSheet({
     placeholderData: DEFAULT_INSTALLED_PACKS,
   });
   const packs = installed.data ?? DEFAULT_INSTALLED_PACKS;
-  const tabs = tabsOf(packs);
+  const tabs = tabsOf(packs, onPickGif !== undefined);
   const tab = tabs.includes(chosenTab) ? chosenTab : 'mine';
   const pack = packs.find((candidate) => candidate.slug === tab);
   /* Les packs des tiers qui ont un sticker épinglé ; ceux de Mee et Meo passent par leurs favoris `mee`. */
@@ -331,6 +349,10 @@ export function ComposerStickerSheet({
             )}
           </Suspense>
         </div>
+      ) : tab === GIF_TAB && onPickGif !== undefined ? (
+        <Suspense fallback={MEE_FALLBACK}>
+          <GifPanel onPick={onPickGif} />
+        </Suspense>
       ) : tab === 'shop' ? (
         <div className="px-4 pb-4">
           <Suspense fallback={MEE_FALLBACK}>
@@ -423,6 +445,7 @@ const tabLabel = (tab: StickerTab, packs: readonly StickerPackDetail[], language
   if (tab === 'mine') return translate(language, 'composer.sticker.tab.custom');
   if (tab === 'shop') return translateStickerPacks(language, 'stickerPacks.tab.shop');
   if (tab === CATALOGUE_TAB) return translateStickerPacks(language, 'stickerPacks.catalogue.tab');
+  if (tab === GIF_TAB) return translate(language, 'composer.gif.title');
   const pack = packs.find((candidate) => candidate.slug === tab);
   return pack === undefined ? tab : stickerPackText(pack, language).name;
 };

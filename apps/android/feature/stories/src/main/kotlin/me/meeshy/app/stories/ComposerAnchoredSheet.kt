@@ -15,10 +15,11 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * Les feuilles que le compositeur fait monter (#13838) : une seule à la fois. Cinq servent l'élément sélectionné
  * (#13836) — son Modifier (média, son), son Temps, l'échange d'un sticker, le lieu qu'une pastille désigne (#13902), les
- * sources de « Remplacer » du fond et sa description (#13973) — et n'existent pas sans lui.
+ * sources de « Remplacer » du fond et sa description (#13973) — et n'existent pas sans lui. [ADD] est le tiroir de la
+ * barre de saisie, monté par la porte Média (#23034).
  */
 internal enum class StoryComposerSheet {
-    STICKERS, SOUND, AUDIENCE, OBJECT_TIME, STICKER_SWAP, MENTION, HASHTAGS, PLACE, PLACE_REPOINT, BACKGROUND_SOURCE, BACKGROUND_DESCRIPTION;
+    ADD, STICKERS, SOUND, AUDIENCE, OBJECT_TIME, STICKER_SWAP, MENTION, HASHTAGS, PLACE, PLACE_REPOINT, BACKGROUND_SOURCE, BACKGROUND_DESCRIPTION;
 
     val servesSelection: Boolean
         get() = this == OBJECT_TIME || this == STICKER_SWAP || this == PLACE_REPOINT || this == BACKGROUND_SOURCE ||

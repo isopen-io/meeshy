@@ -18,7 +18,6 @@
     <string name="story_sound_sheet_trim">قص</string>
     <string name="story_sound_sheet_ducking">خفض صوت الفيديوهات تحت صوت الخلفية</string>
     <string name="story_sound_sheet_source_record">تسجيل</string>
-    <string name="story_sound_sheet_source_files">الملفات</string>
     <string name="story_sound_sheet_source_library">المكتبة</string>
     <string name="story_sound_sheet_recording">جارٍ التسجيل %1$s</string>
     <string name="story_sound_sheet_stop">إيقاف</string>

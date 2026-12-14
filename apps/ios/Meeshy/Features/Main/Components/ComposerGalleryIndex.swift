@@ -189,11 +189,10 @@ final class ComposerGalleryIndex: ObservableObject {
         visibleMonth = month
     }
 
-    /// Ce que la grille rapporte de sa première rangée visible ; `nil` pour un
-    /// hôte qui ne sert pas la Galerie (rien n'est suivi).
-    func topDateRelay(serves: Bool) -> ((Date?) -> Void)? {
-        guard serves else { return nil }
-        return { [weak self] in self?.see(top: $0) }
+    /// Ce que la grille rapporte de sa première rangée visible : chaque hôte qui montre la grille sert la Galerie
+    /// entière, albums et repère de date compris (#23056).
+    var topDateRelay: (Date?) -> Void {
+        { [weak self] in self?.see(top: $0) }
     }
 
     private func read(_ scope: RecentMediaScope) {
@@ -360,37 +359,31 @@ extension ComposerDrawerSelection {
     }
 }
 
-/// Relit l'index de la Galerie à chaque portée montrée, quand l'hôte la sert ;
-/// le relit aussi quand l'accès aux photos vient d'être accordé dans le
+/// Relit l'index de la Galerie à chaque portée montrée ; le relit aussi quand l'accès aux photos vient d'être accordé dans le
 /// panneau, et garde la collection choisie d'accord avec la photothèque.
 struct ComposerGalleryLoading: ViewModifier {
     let index: ComposerGalleryIndex
     let media: RecentMediaStripModel
     @Binding var selection: ComposerDrawerSelection
     let scope: RecentMediaScope
-    let serves: Bool
 
     /// `media` est le modèle de la GRILLE : c'est lui qui demande l'accès aux photos.
-    init(holder: RecentMediaStripModelHolder, selection: Binding<ComposerDrawerSelection>,
-         seed: ComposerAddPanelSeed, serves: Bool) {
+    init(holder: RecentMediaStripModelHolder, selection: Binding<ComposerDrawerSelection>, seed: ComposerAddPanelSeed) {
         self.index = holder.gallery
         self.media = holder.model
         self._selection = selection
         self.scope = selection.wrappedValue.gridScope(seed: seed)
-        self.serves = serves
     }
 
     func body(content: Content) -> some View {
         content
-            .task(id: scope) { if serves { index.load(scope) } }
-            .onReceive(media.$status.removeDuplicates().dropFirst()) { _ in
-                if serves { index.authorizationDidChange() }
-            }
+            .task(id: scope) { index.load(scope) }
+            .onReceive(media.$status.removeDuplicates().dropFirst()) { _ in index.authorizationDidChange() }
             .onReceive(index.$collections.dropFirst()) { fresh in
-                guard serves, index.hasReadCollections else { return }
+                guard index.hasReadCollections else { return }
                 let next = selection.reconciledGallery(with: fresh)
                 if next != selection { selection = next }
             }
-            .onDisappear { if serves { index.suspend() } }
+            .onDisappear { index.suspend() }
     }
 }

@@ -34,6 +34,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import me.meeshy.ui.component.composer.AttachmentTileKind
+import me.meeshy.ui.component.composer.ComposerAttachmentLadder
+import me.meeshy.ui.component.composer.ComposerAttachmentTray
+import me.meeshy.ui.component.composer.ComposerDrawerTabs
+import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
 import me.meeshy.ui.component.composer.LocalComposerStickerSheet
 import kotlinx.coroutines.launch
@@ -677,6 +682,7 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
                                 AttachmentTileKind.Poll -> onPollRequest?.invoke()
+                                AttachmentTileKind.Camera, AttachmentTileKind.Sticker -> Unit
                             }
                         },
                     )

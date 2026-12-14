@@ -7,16 +7,19 @@ import type { ApiResult } from '@/lib/api/http';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
-import { Sheet } from './sheet';
-
 /**
- * **LES GIF DU (+)** (#22997) — tendances à l'ouverture, recherche au fil de
- * la frappe, grille sans espace. Les GIF viennent du relais KLIPY de la
- * passerelle (#22996), et l'attribution que KLIPY exige est en pied de
- * feuille. Le GIF choisi est téléchargé puis rendu à l'hôte comme un fichier,
- * qui part comme une pièce jointe animée.
+ * **LES GIF, PUCE « GIF » DE LA FEUILLE DES STICKERS** (#22997, puis #23058) —
+ * tendances à l'ouverture, recherche au fil de la frappe, grille sans espace.
+ * Décision du porteur du 2026-12-09 (décision S5 de
+ * `docs/product/panneau-d-ajout-vue-finale.md`) : le GIF n'a ni tuile ni feuille
+ * à lui, il est une puce de la feuille des stickers, qui monte ce panneau.
  *
- * Une passerelle sans clé répond `GIFS_UNAVAILABLE` : la feuille le dit,
+ * Les GIF viennent du relais KLIPY de la passerelle (#22996), et l'attribution
+ * que KLIPY exige est en pied de panneau. Le GIF choisi est téléchargé puis
+ * rendu à l'hôte comme un fichier, qui part comme une pièce jointe animée —
+ * jusqu'à ce que #23223 le fasse partir par référence, sans réhébergement.
+ *
+ * Une passerelle sans clé répond `GIFS_UNAVAILABLE` : le panneau le dit,
  * jamais une erreur brute.
  */
 
@@ -32,15 +35,13 @@ class GifLoadError extends Error {
   }
 }
 
-export function ComposerGifSheet({
+export function GifPanel({
   onPick,
-  onClose,
   load = defaultLoad,
   fileOf = gifFileOf,
   debounceMs = SEARCH_DEBOUNCE_MS,
 }: {
   readonly onPick: (file: File) => void;
-  readonly onClose: () => void;
   /** TÉMOIN : la lecture d'une page de GIF. */
   readonly load?: LoadGifs;
   /** TÉMOIN : le téléchargement du GIF choisi. */
@@ -89,7 +90,7 @@ export function ComposerGifSheet({
   const muted = { color: 'var(--color-ios-ink-2)' } as const;
 
   return (
-    <Sheet title={translate(language, 'composer.gif.title')} bodyAs="div" onClose={onClose}>
+    <div data-gif-panel>
       <div className="px-4 pb-3">
         <input
           type="search"
@@ -168,6 +169,6 @@ export function ComposerGifSheet({
       <p data-gif-attribution className="px-4 pb-4 pt-2 text-center text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
         {translate(language, 'composer.gif.attribution')}
       </p>
-    </Sheet>
+    </div>
   );
 }

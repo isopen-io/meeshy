@@ -55,15 +55,14 @@ class StoryComposerSceneLegibilityUiTest {
     }
 
     @Test
-    fun `the three sound sources say their whole name on a 360 dp phone`() {
+    fun `the sound sources say their whole name on a 360 dp phone`() {
         compose.setContent {
-            MeeshyTheme { StorySoundSources(onRecord = {}, onFiles = {}, onLibrary = {}) }
+            MeeshyTheme { StorySoundSources(onRecord = {}, onFiles = {}, library = { browse -> browse() }) }
         }
 
         listOf(
             R.string.story_sound_sheet_source_record,
-            R.string.story_sound_sheet_source_files,
-            R.string.story_sound_sheet_source_library,
+            R.string.story_sound_sheet_browse,
         ).forEach { label ->
             val layout = compose.onNodeWithText(string(label)).layout()
             assertThat(layout.multiParagraph.intrinsics.maxIntrinsicWidth).isAtMost(layout.layoutInput.constraints.maxWidth.toFloat())

@@ -1,5 +1,6 @@
 import type { Conversation, Message } from './types';
 import {
+  FIXTURES_LOADED_AT,
   VIEWER_ID,
   amina,
   bruno,
@@ -7,7 +8,8 @@ import {
   fatou,
   kwame,
   message,
-  minutesAgo,
+  resolveThreadAnchor,
+  resolveThreadMoment,
   translation,
   viewer,
 } from './fixtures-base';
@@ -217,7 +219,31 @@ export const RIVER_NO_TRANSLATION_WITNESS_ID = `riv-${RIVER_NO_TRANSLATION_INDEX
 const RIVER_REACTION_INDEX = 18;
 export const RIVER_REACTION_WITNESS_ID = `riv-${RIVER_REACTION_INDEX}`;
 
-export const RIVER_MESSAGES: readonly Message[] = RIVER_LINES.map((content, i) => {
+/**
+ * LES HEURES DU SALON NE FRANCHISSENT JAMAIS MINUIT (#23068) — le corpus se
+ * datait par `minutesAgo(50 - i)`, calculé au CHARGEMENT du module : chargé
+ * entre 00:44:00 et 00:44:59 UTC, `riv-5` tombait à 23:59 et `riv-6` à 00:00,
+ * `place()` posait un séparateur de jour entre eux et le témoin de
+ * continuation redevenait une fin de groupe. Une minute par jour, un rouge
+ * sans aucun changement de code.
+ *
+ * Même remède que le fil « Équipe déploiement » (`threadMoment`) : une ancre
+ * qui garde la fenêtre de 50 minutes dans le jour de `at`, à Paris comme dans
+ * le fuseau du programme, et une échelle COMPRIMÉE entre l'ancre et `at`. Hors
+ * de la fenêtre de minuit, chaque instant reste exactement `minutesAgo(50 - i)`
+ * — mêmes écarts, même ordre. Fonction PURE de `at`, pour qu'un témoin épingle
+ * l'heure de chargement sans dépendre du moment où le module s'est chargé.
+ */
+const RIVER_SPAN_MINUTES = 50;
+
+export const riverMessagesAt = (at: Date): readonly Message[] => {
+  const anchor = resolveThreadAnchor(at, RIVER_SPAN_MINUTES);
+  const moment = (minutesAgo: number): Date =>
+    resolveThreadMoment({ at, anchor, spanMinutes: RIVER_SPAN_MINUTES, minutesAgo });
+  return RIVER_LINES.map((content, i) => riverMessage(content, i, moment(RIVER_SPAN_MINUTES - i)));
+};
+
+const riverMessage = (content: string, i: number, createdAt: Date): Message => {
   // Le message suivant `RIVER_CONTINUATION_INDEX` est forcé au MÊME auteur
   // que lui (`amina`, la valeur que l'alternance lui donne déjà à cet
   // index) : c'est ce qui rend ce message non-`tail` — une continuation.
@@ -238,10 +264,12 @@ export const RIVER_MESSAGES: readonly Message[] = RIVER_LINES.map((content, i) =
       : speaksEnglish
         ? [translation(id, 'fr', content)]
         : [translation(id, 'en', RIVER_LINES_EN[i] ?? content)],
-    createdAt: minutesAgo(50 - i),
+    createdAt,
     ...(i === RIVER_REACTION_INDEX ? { reactionSummary: { '👍': 2, '🎉': 1 }, reactionCount: 3 } : {}),
   });
-});
+};
+
+export const RIVER_MESSAGES: readonly Message[] = riverMessagesAt(FIXTURES_LOADED_AT);
 
 const riverLastMessage = RIVER_MESSAGES[RIVER_MESSAGES.length - 1] as Message;
 

@@ -42,6 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,23 +64,24 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
- * L'étagère des sons du composeur — miroir de `SoundLibraryPicker` (iOS) : « Mes sons » / « Tendances », recherche,
- * aperçu un à la fois, renommer, retirer (retrait LOGIQUE : les publications qui le jouent déjà continuent), puis
- * « Utiliser » pose le son en fond de la slide. Le contenu d'une feuille ancrée du compositeur ([ComposerAnchoredSheet],
- * #13838), sans voile : « Annuler » en haut, toucher la scène ou glisser vers le bas pour fermer ; l'aperçu est coupé en la
- * quittant.
+ * La bibliothèque des sons, POSÉE dans la feuille Son sous « Créer un son » — miroir de `SoundLibraryBrowser` (iOS,
+ * #23057) : « Mes sons » / « Tendances », recherche, aperçu un à la fois, renommer, retirer (retrait LOGIQUE : les
+ * publications qui le jouent déjà continuent), puis « Utiliser » pose le son. Elle ne s'ouvre plus en page à part :
+ * son en-tête « Bibliothèque » range à droite ce que la feuille lui confie ([headingAccessory], « Parcourir… »), et sa
+ * liste défile dans sa propre hauteur ([LIST_MAX_HEIGHT]) — la feuille garde la hauteur de son contenu (#16225).
+ * L'aperçu est coupé en la quittant.
  */
 @Composable
-internal fun SoundShelfSheet(
+internal fun SoundShelfLibrary(
     onUse: (ApiSound) -> Unit,
-    onDismiss: () -> Unit,
+    headingAccessory: @Composable () -> Unit,
     viewModel: SoundShelfViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val preview = rememberSoundPreviewController()
     LaunchedEffect(Unit) { viewModel.loadIfNeeded() }
-    Column(modifier = Modifier.fillMaxSize()) {
-        ShelfHeader(onCancel = { preview.stop(); onDismiss() })
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ShelfHeading(headingAccessory)
         ShelfTabs(state.tab) { preview.stop(); viewModel.onTabChange(it) }
         ShelfSearch(state.query, viewModel::onQueryChange)
         AnimatedVisibility(visible = state.removalFailed, enter = fadeIn(), exit = fadeOut()) {
@@ -85,7 +89,7 @@ internal fun SoundShelfSheet(
                 stringResource(R.string.story_sound_library_removeFailed),
                 color = MeeshyPalette.Error,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
         ShelfContent(
@@ -116,17 +120,19 @@ internal fun SoundShelfSheet(
     }
 }
 
+/** La hauteur où la liste défile : au-delà, la scène au-dessus de la feuille rapetisserait sans rien montrer de plus. */
+private val LIST_MAX_HEIGHT = 280.dp
+
 @Composable
-private fun ShelfHeader(onCancel: () -> Unit) {
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterStart)) {
-            Text(stringResource(R.string.story_composer_cancel))
-        }
+private fun ShelfHeading(accessory: @Composable () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            stringResource(R.string.story_sound_library_title),
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
+            stringResource(R.string.story_sound_sheet_source_library),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
+        accessory()
     }
 }
 
@@ -136,7 +142,7 @@ private fun ShelfTabs(selected: SoundShelfTab, onSelect: (SoundShelfTab) -> Unit
         SoundShelfTab.MINE to R.string.story_sound_library_mine,
         SoundShelfTab.TRENDING to R.string.story_sound_library_trending,
     )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         tabs.forEachIndexed { index, (tab, label) ->
             SegmentedButton(
                 selected = tab == selected,
@@ -164,7 +170,7 @@ private fun ShelfSearch(query: String, onChange: (String) -> Unit) {
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onSearch = {}),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     )
 }
 
@@ -181,11 +187,11 @@ private fun ShelfContent(
 ) {
     val haptics = rememberMeeshyHaptics()
     when {
-        state.isLoading && state.sounds.isEmpty() -> Box(Modifier.fillMaxSize().heightIn(min = 240.dp), Alignment.Center) {
+        state.isLoading && state.sounds.isEmpty() -> Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), Alignment.Center) {
             CircularProgressIndicator()
         }
         state.sounds.isEmpty() -> EmptyShelf(state.empty)
-        else -> LazyColumn(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        else -> LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = LIST_MAX_HEIGHT).padding(top = 4.dp)) {
             items(state.sounds, key = { it.id }) { sound ->
                 val row: @Composable () -> Unit = {
                     SoundShelfRow(
@@ -248,7 +254,7 @@ private fun EmptyShelf(kind: SoundShelfEmpty) {
         SoundShelfEmpty.NoneTrending -> R.string.story_sound_library_emptyTrending
     }
     Column(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(horizontal = 32.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

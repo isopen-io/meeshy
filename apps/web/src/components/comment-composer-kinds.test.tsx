@@ -229,7 +229,7 @@ describe('CommentComposer — le vocal (#9318)', () => {
 });
 
 describe('CommentComposer — l’emoji (#9318)', () => {
-  test('la grille insère l’emoji AU CURSEUR, puis se ferme', async () => {
+  test('la grille insère l’emoji AU CURSEUR et reste ouverte : le suivant s’écrit après lui (#23058)', async () => {
     const host = await monter({});
     const field = host.querySelector<HTMLTextAreaElement>('[data-comment-field]');
     if (field === null) throw new Error('champ absent');
@@ -242,10 +242,13 @@ describe('CommentComposer — l’emoji (#9318)', () => {
     expect(open?.getAttribute('aria-label')).toBe('Insérer un emoji');
     await cliquer(open);
     const emoji = EXTENDED_REACTIONS[0] ?? '';
+    const next = EXTENDED_REACTIONS[1] ?? '';
     await attendre(() => document.querySelector(`button[aria-label="${emoji}"]`) !== null);
     await cliquer(document.querySelector(`button[aria-label="${emoji}"]`));
     expect(field.value).toBe(`a${emoji}b`);
-    expect(document.querySelector(`button[aria-label="${emoji}"]`)).toBeNull();
+    expect(document.querySelector(`button[aria-label="${next}"]`)).not.toBeNull();
+    await cliquer(document.querySelector(`button[aria-label="${next}"]`));
+    expect(field.value).toBe(`a${emoji}${next}b`);
   });
 });
 

@@ -171,6 +171,12 @@
     <string name="common_done">Concluído</string>
     <string name="common_selected">Selecionado</string>
     <string name="components_characterCount_a11y">%1$d de %2$d caracteres</string>
+    <string name="composer_attach_camera_tile">Câmera</string>
+    <string name="composer_attach_contact">Contato</string>
+    <string name="composer_attach_file_tile">Arquivo</string>
+    <string name="composer_attach_location">Localização</string>
+    <string name="composer_attach_photo">Fotos</string>
+    <string name="composer_attach_sticker_tile">Figurinha</string>
     <string name="composer_recording_cancel">Cancelar a gravação</string>
     <string name="composer_recording_send">Enviar a mensagem de voz</string>
     <string name="composer_recording_stop_and_attach">Parar e adicionar aos anexos</string>

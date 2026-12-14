@@ -694,6 +694,13 @@ fait :
   rendent le même cadre ajusté, coins droits.
 - Données : `hold_pause` part à l'appui long, `swipe_next_author` au cube
   (`STORY_ACTIONS`, `packages/shared/types/social-events-v2.ts`).
+- **Sur un objet posé zoomable (sticker, média), l'appui long ou un second
+  doigt ouvre la LOUPE** (demande porteur du 2026-12-08, #23000) : la story se
+  fige sans masquer le chrome, l'objet s'ouvre en grand dans un dialogue (le
+  sticker s'anime, l'image se zoome au doigt ou à la molette, la vidéo joue) ;
+  fermer rend la lecture dans l'état trouvé. Le texte, le lieu, le son et le
+  dessin ne s'ouvrent pas : sur eux, l'appui long reste la pause ci-dessus. Un
+  toucher court navigue comme ailleurs. Web : D-249 ; iOS #23844, Android #23845.
 
 ### Le composant : `SceneCard`
 

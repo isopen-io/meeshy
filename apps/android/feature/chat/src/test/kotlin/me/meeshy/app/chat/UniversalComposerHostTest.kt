@@ -12,6 +12,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.R as UiR
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.ui.component.composer.ComposerStickerPick
@@ -107,7 +108,7 @@ class UniversalComposerHostTest {
     @Test fun `en commentaire, le champ dit Commenter, la caméra et le vocal sont là, la photothèque dans l'appui long de la caméra`() {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithText("Commenter...").assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_photo)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertIsDisplayed()
     }
@@ -142,7 +143,7 @@ class UniversalComposerHostTest {
     @Test fun `un hôte qui ne sait pas joindre n'offre ni photothèque, ni caméra, ni vocal`() {
         show(spec(ComposerConfiguration.COMMENT, attaches = false))
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_photo)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertDoesNotExist()
     }
