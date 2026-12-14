@@ -102,6 +102,30 @@ Le témoin réécrit tombe sous les deux mutations : le code de `dev` nu, et
 l'enfilage tardif. C'est la seconde qui comptait, et seule la version sans
 ficelle la voit.
 
+## Un défaut de plus, trouvé en refusant une décoration
+
+Le lot enfile les TROIS verbes, et le témoin n'en couvrait que deux. Écrire le
+troisième a d'abord produit une décoration : comparer la séquence
+`started` / `updated` vue par les pairs **ne peut pas tomber**, parce qu'une mise
+à jour qui ne trouve PAS de session franchit une lecture de plus que le
+démarrage (`unknownSessionVerdict`, qui rejoue la règle du salon global et le
+blocage). Mesuré : sorti de la file, le verbe laissait les cinq témoins verts.
+
+Chercher où l'inversion coûte VRAIMENT a nommé un défaut que l'issue ne décrit
+pas, et que le handler documente pourtant à l'endroit exact où il écrit la
+position — *« sans ce rafraîchissement, un arrivant recevrait le point de
+DÉPART, qui peut avoir des heures »* : **une mise à jour qui précède l'ouverture
+de la session ne l'écrit pas.** Elle est relayée au salon, puis oubliée. Le pair
+qui ouvre le fil ensuite reçoit le point de départ, jamais la position courante.
+
+> **Deux verbes peuvent avoir le bon ORDRE d'annonce et le mauvais ordre
+> d'EFFET.** La question n'est pas « qu'est-ce que les pairs ont entendu ? » mais
+> **« qu'est-ce que le registre a RETENU ? »** — et c'est lui que le rattrapage
+> sert. Un témoin d'ordre posé sur les annonces ne voit pas cette moitié-là.
+
+Le témoin réécrit assert donc sur ce qu'un arrivant reçoit (Lyon, pas Paris), et
+il tombe sous la seule mutation qui le nomme — sortir la mise à jour de la file.
+
 ## Le budget de taille, touché à UNE ligne
 
 `LocationHandler.ts` était à **993** lignes pour un plafond DUR de 1000

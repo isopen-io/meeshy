@@ -79,6 +79,7 @@ const JOINER = 'user-joiner-23880';
 const PHONE = 'socket-phone-23880';
 const TABLET = 'socket-tablet-23880';
 const PARIS = { latitude: 48.8566, longitude: 2.3522 };
+const LYON = { latitude: 45.764, longitude: 4.8357 };
 const NOW = new Date('2026-12-14T09:00:00.000Z');
 /** Le plafond du verbe, et la durée du symptôme que l'issue mesure. */
 const EIGHT_HOURS_MINUTES = 480;
@@ -176,9 +177,14 @@ const peerSequence = (opened: {
   opened.broadcasts
     .filter(e => e.room === ROOMS.conversation(CONV))
     .map(e => e.event)
-    .filter(
-      event =>
-        event === SERVER_EVENTS.LOCATION_LIVE_STARTED || event === SERVER_EVENTS.LOCATION_LIVE_STOPPED,
+    .filter(event =>
+      (
+        [
+          SERVER_EVENTS.LOCATION_LIVE_STARTED,
+          SERVER_EVENTS.LOCATION_LIVE_UPDATED,
+          SERVER_EVENTS.LOCATION_LIVE_STOPPED,
+        ] as readonly string[]
+      ).includes(event),
     );
 
 const announcedByNode = (world: World, event: string) =>
@@ -228,6 +234,53 @@ async function startThenStop(world: World) {
 
   await Promise.all([started, stopped]);
   return { opened, acks };
+}
+
+/**
+ * Le démarrage puis une MISE À JOUR, dos à dos sur la même socket.
+ *
+ * ─── Ce que ce témoin regarde, et pourquoi PAS l'ordre des annonces ─────────
+ *
+ * Le premier jet de ce témoin comparait la séquence `started` / `updated` vue
+ * par les pairs, comme son voisin le fait pour l'arrêt. **Il ne pouvait pas
+ * tomber** : hors de la file, une mise à jour qui ne trouve PAS de session
+ * franchit une lecture de PLUS que le démarrage (`unknownSessionVerdict`, qui
+ * rejoue la règle du salon global et le blocage), si bien qu'elle arrive après
+ * lui de toute façon. Mesuré : sorti de la file, le verbe laissait les cinq
+ * témoins verts.
+ *
+ * Ce que l'inversion coûte vraiment est AILLEURS, et le handler le dit lui-même
+ * à l'endroit où il écrit la position (« sans ce rafraîchissement, un arrivant
+ * recevrait le point de DÉPART, qui peut avoir des heures ») : une mise à jour
+ * qui précède l'ouverture de la session **ne l'écrit pas**. Elle est relayée au
+ * salon, puis oubliée — et le pair qui ouvre le fil ensuite reçoit le point de
+ * départ, jamais la position courante.
+ *
+ * > **Deux verbes peuvent avoir le bon ORDRE d'annonce et le mauvais ordre
+ * > d'EFFET.** La question n'est pas « qu'est-ce que les pairs ont entendu ? »
+ * > mais « qu'est-ce que le registre a RETENU ? » — et c'est lui que le
+ * > rattrapage sert.
+ */
+async function startThenUpdate(world: World) {
+  const opened = world.cluster.open({
+    nodeId: 'A',
+    socketId: PHONE,
+    userId: SHARER,
+    conversationIds: [CONV],
+  });
+
+  const started = world.handler.handleLiveLocationStart(
+    opened.socket as unknown as Socket,
+    { conversationId: CONV, ...PARIS, durationMinutes: 60 } as never,
+    () => undefined,
+  );
+  const updated = world.handler.handleLiveLocationUpdate(opened.socket as unknown as Socket, {
+    conversationId: CONV,
+    ...LYON,
+  } as never);
+
+  await Promise.all([started, updated]);
+  return { opened };
 }
 
 describe("#23880 — un arrêt émis après un démarrage s'applique après lui", () => {
@@ -281,6 +334,29 @@ describe("#23880 — un arrêt émis après un démarrage s'applique après lui"
     // c'est elle qui, chez les pairs, retirait au bout de huit heures une
     // épingle que l'utilisateur croyait avoir retirée tout de suite.
     expect(announcedByNode(world, SERVER_EVENTS.LOCATION_LIVE_STOPPED)).toEqual([]);
+  });
+
+  it("une mise à jour émise après le démarrage est ÉCRITE dans la session qu'il ouvre", async () => {
+    const world = makeWorld();
+    await startThenUpdate(world);
+
+    const { socket, direct } = world.cluster.open({
+      nodeId: 'A',
+      socketId: 'socket-joiner-23880',
+      userId: JOINER,
+      conversationIds: [CONV],
+    });
+    await world.handler.replayLiveLocationsTo(socket as unknown as Socket, CONV);
+
+    // Le rattrapage sert ce que le REGISTRE a retenu. Hors de la file, la mise à
+    // jour ne trouvait pas encore de session : elle partait au salon et
+    // n'écrivait rien, donc l'arrivant recevait Paris — le point de départ —
+    // pendant que le partageur était déjà à Lyon.
+    const served = direct.filter(e => e.event === SERVER_EVENTS.LOCATION_LIVE_STARTED);
+    expect(served).toHaveLength(1);
+    expect(served[0].data).toEqual(
+      expect.objectContaining({ latitude: LYON.latitude, longitude: LYON.longitude }),
+    );
   });
 
   it("deux sockets ne s'attendent pas : la file est par socket, pas par compte", async () => {
