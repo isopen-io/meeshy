@@ -72,11 +72,18 @@ protocol ConversationLiveLocationSharing: AnyObject {
 ///   qui PASSE en chiffré pendant le partage l'arrête aussitôt ; et la passerelle refuse aussi (#13365, #23862) ;
 /// - **l'appareil ne suit rien tant que la passerelle n'a pas ouvert le partage** : le démarrage attend son accusé, un
 ///   refus remonte avec son code, et un accusé perdu arrête le partage par prudence ;
-/// - **une fin décidée par la passerelle est suivie** : `location:live-stopped` qui me nomme arrête le partage local ;
+/// - **une fin décidée par la passerelle est suivie, et fermée des deux côtés** : `location:live-stopped` qui me nomme
+///   arrête le partage local ET émet un arrêt — l'événement peut être celui d'une session plus ancienne que l'accusé
+///   qui l'a doublé, et l'arrêt referme alors ce que la passerelle tiendrait encore (#23862) ;
+/// - **une socket perdue arrête tout** : la passerelle ferme les sessions de la socket morte, et ce qui a été manqué
+///   pendant la coupure (un arrêt, un passage en chiffré) ne se rattrape pas ; rien n'est donc republié sur une session
+///   que la passerelle ne connaît plus ;
+/// - **un refus passager ne coupe pas un partage sain** : seul un refus CODÉ arrête le partage qu'un renouvellement
+///   remplaçait, et le refus d'un clair (`E2EE_PLAINTEXT_REFUSED`) verrouille la conversation comme chiffrée ;
 /// - **deux démarrages d'une même conversation passent l'un après l'autre** : le second n'émet qu'une fois le premier
 ///   conclu, et un démarrage remplacé ne ferme jamais celui qui le remplace (#23861) ;
 /// - **la précision est celle du partage** : figée au démarrage, elle peut se resserrer si le réglage devient plus
-///   grossier, et le resserrement reste acquis ; un partage « Ville » ne révèle jamais la rue ;
+///   grossier, et le resserrement reste acquis, renouvellement compris ; un partage « Ville » ne révèle jamais la rue ;
 /// - **la cellule publiée tient** (`LocationPrecision.coarsened(…holding:)`) contre le bruit GPS à une frontière ;
 /// - **le débit est celui du partage de personne à personne** (`SharedLocationUpdateGate`) ;
 /// - **il s'arrête seul à l'échéance**, sans couper un renouvellement en cours, et un arrêt demandé PENDANT le
@@ -109,6 +116,13 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
             .merge(with: ConversationEncryptionChannel.shared.changed
                 .filter { EndToEndSendGate.requiresSeal(conversationEncryptionModes: [$0.mode]) }
                 .map { LiveLocationShareEnding.encrypted(conversationId: $0.conversationId) })
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher(),
+        disconnections: MessageSocketManager.shared.$isConnected
+            .removeDuplicates()
+            .dropFirst()
+            .filter { !$0 }
+            .map { _ in () }
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()
     )
@@ -144,6 +158,7 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
         currentAccount: @escaping @MainActor () -> String?,
         accountChanges: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         endings: AnyPublisher<LiveLocationShareEnding, Never> = Empty().eraseToAnyPublisher(),
+        disconnections: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         wakes: SharedLocationWakeScheduling = TaskSharedLocationWakeScheduler(),
         now: @escaping () -> Date = Date.init
     ) {
@@ -160,6 +175,9 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
             .store(in: &watches)
         endings
             .sink { [weak self] ending in self?.handle(ending) }
+            .store(in: &watches)
+        disconnections
+            .sink { [weak self] _ in self?.abandon() }
             .store(in: &watches)
     }
 
@@ -216,7 +234,7 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
         guard standing(of: attempt) == .wanted else { return .cancelled }
         let fixResult = await fixes.currentFix()
         guard standing(of: attempt) == .wanted else { return .cancelled }
-        let chosen = precision()
+        let chosen = shares[id].map { $0.precision.coarser(precision()) } ?? precision()
         guard case .fix(let raw) = fixResult, let published = Self.coarsened(raw, at: chosen, holding: heldCell(id)) else {
             starting[id] = nil
             return fixResult == .denied ? .locationDenied : .locationUnavailable
@@ -256,16 +274,29 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
             record(attempt, published: published, precision: chosen)
             return .started
         case .refused(let code):
-            if shares[id] != nil { sender.stopLiveLocation(conversationId: id); end(id) }
+            refuse(id, code: code)
             return .refused(code: code)
         case .offline:
-            if shares[id] != nil { end(id) }
             return .offline
         case .unconfirmed:
             sender.stopLiveLocation(conversationId: id)
             if shares[id] != nil { end(id) }
             return .unconfirmed
         }
+    }
+
+    /// Un refus laisse la session d'avant ouverte côté passerelle : il n'arrive qu'avant l'ouverture. Un refus sans code
+    /// (débit, audience introuvable) est passager et ne coupe donc pas le partage en cours ; un refus codé le juge
+    /// inadmissible et l'arrête. Le refus d'un clair dit que la conversation est chiffrée.
+    private func refuse(_ conversationId: String, code: String?) {
+        if code == EndToEndSendGate.serverPlaintextRefusalCode {
+            encrypted.insert(conversationId)
+            closeForEncryption(conversationId)
+            return
+        }
+        guard code != nil, shares[conversationId] != nil else { return }
+        sender.stopLiveLocation(conversationId: conversationId)
+        end(conversationId)
     }
 
     private func record(_ attempt: Attempt, published: SharedLocationFix, precision chosen: LocationPrecision) {
@@ -297,7 +328,8 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     }
 
     /// Tout s'arrête ICI, démarrages en cours compris, sans rien émettre ; un démarrage que la passerelle ouvrirait
-    /// encore est refermé à son accusé.
+    /// encore est refermé à son accusé. C'est aussi ce que fait une socket perdue : la passerelle a fermé les sessions
+    /// qu'elle portait.
     func abandon() {
         starting = [:]
         releaseShares()
@@ -326,8 +358,11 @@ final class ConversationLiveLocationSharer: ObservableObject, ConversationLiveLo
     private func handle(_ ending: LiveLocationShareEnding) {
         switch ending {
         case .stopped(let id, let userId):
+            // Un arrêt qui me nomme ferme mon partage ICI et LÀ-BAS : rien ne dit qu'il vise la session que l'accusé le
+            // plus récent a ouverte, donc on retire aussi un renouvellement en cours, que son accusé refermera. Sans
+            // partage, il vise la session d'un autre appareil, que mon démarrage remplacera.
             guard userId == owner, shares[id] != nil else { return }
-            end(id)
+            stop(conversationId: id)
         case .encrypted(let id):
             encrypted.insert(id)
             closeForEncryption(id)

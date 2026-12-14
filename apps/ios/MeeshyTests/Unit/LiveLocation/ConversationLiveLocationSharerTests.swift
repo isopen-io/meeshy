@@ -29,6 +29,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let account: Box<String?>
         let accountChanges: PassthroughSubject<Void, Never>
         let endings: PassthroughSubject<LiveLocationShareEnding, Never>
+        let disconnections: PassthroughSubject<Void, Never>
     }
 
     private func makeSUT(
@@ -45,6 +46,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let account = Box<String?>("u1")
         let accountChanges = PassthroughSubject<Void, Never>()
         let endings = PassthroughSubject<LiveLocationShareEnding, Never>()
+        let disconnections = PassthroughSubject<Void, Never>()
         let sharer = ConversationLiveLocationSharer(
             fixes: fixes,
             battery: battery,
@@ -54,11 +56,13 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
             currentAccount: { account.value },
             accountChanges: accountChanges.eraseToAnyPublisher(),
             endings: endings.eraseToAnyPublisher(),
+            disconnections: disconnections.eraseToAnyPublisher(),
             wakes: wakes,
             now: { clock.now }
         )
         return SUT(sharer: sharer, fixes: fixes, battery: battery, sender: sender, wakes: wakes, clock: clock,
-                   precision: chosen, account: account, accountChanges: accountChanges, endings: endings)
+                   precision: chosen, account: account, accountChanges: accountChanges, endings: endings,
+                   disconnections: disconnections)
     }
 
     private func fix(_ latitude: Double, _ longitude: Double, accuracy: Double? = 12) -> SharedLocationFix {
@@ -67,6 +71,16 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     private func drain() async {
         for _ in 0..<200 { await Task.yield() }
+    }
+
+    /// Attend que `count` accusés soient retenus, sans dépendre d'un nombre de tours fixe.
+    private func awaitHeld(_ sut: SUT, count: Int, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<10_000 where sut.sender.heldCount < count { await Task.yield() }
+        XCTAssertEqual(sut.sender.heldCount, count, "accusés retenus", file: file, line: line)
+    }
+
+    private func updates(_ sut: SUT) -> Int {
+        sut.sender.calls.filter { if case .update = $0 { return true }; return false }.count
     }
 
     private func move(_ sut: SUT, to fix: SharedLocationFix, after seconds: TimeInterval) async {
@@ -398,13 +412,13 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sharer = sut.sharer
         sut.sender.holdsVerdicts = true
         let first = Task { await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false) }
-        await drain()
+        await awaitHeld(sut, count: 1)
         let second = Task { await sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false) }
         await drain()
         XCTAssertEqual(sut.sender.calls.count, 1, "le second n'émet qu'une fois le premier conclu")
 
         sut.sender.releaseVerdict()
-        await drain()
+        await awaitHeld(sut, count: 1)
         sut.sender.releaseVerdict()
         let outcomes = (await first.value, await second.value)
 
@@ -422,7 +436,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         _ = await sharer.start(conversationId: "c1", durationMinutes: 15, isEndToEnd: false)
         sut.sender.holdsVerdicts = true
         let renewal = Task { await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false) }
-        await drain()
+        await awaitHeld(sut, count: 1)
 
         await sut.wakes.fireLast()
         sut.sender.releaseVerdict()
@@ -479,7 +493,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sharer = sut.sharer
         sut.sender.holdsVerdicts = true
         let start = Task { await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false) }
-        await drain()
+        await awaitHeld(sut, count: 1)
 
         sut.account.value = "u2"
         sut.sender.releaseVerdict()
@@ -493,7 +507,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
     // MARK: - Ce que la passerelle décide en cours de partage (#23862)
 
-    func test_aServerStopNamingMe_endsTheShareWithoutEmitting() async {
+    func test_aServerStopNamingMe_endsTheShareAndClosesWhatTheGatewayMightStillHold() async {
         let sut = makeSUT()
         _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
 
@@ -502,7 +516,40 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
 
         XCTAssertNil(sut.sharer.shares["c1"])
         XCTAssertFalse(sut.fixes.isFollowing)
-        XCTAssertEqual(sut.sender.calls.count, 1)
+        XCTAssertEqual(sut.sender.calls.count, 2)
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+    }
+
+    func test_aStaleServerStop_afterANewerAck_closesTheNewSessionToo() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false)
+
+        sut.endings.send(.stopped(conversationId: "c1", userId: "u1"))
+        await move(sut, to: fix(48.9, 2.4), after: 10)
+
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertEqual(updates(sut), 0)
+        XCTAssertNil(sut.sharer.shares["c1"])
+    }
+
+    func test_aServerStopNamingMe_duringARenewal_closesTheRenewalAtItsAck() async {
+        let sut = makeSUT()
+        let sharer = sut.sharer
+        _ = await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.sender.holdsVerdicts = true
+        let renewal = Task { await sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false) }
+        await awaitHeld(sut, count: 1)
+
+        sut.endings.send(.stopped(conversationId: "c1", userId: "u1"))
+        await drain()
+        sut.sender.releaseVerdict()
+        let outcome = await renewal.value
+
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertNil(sharer.shares["c1"])
+        XCTAssertFalse(sut.fixes.isFollowing)
     }
 
     func test_aServerStopNamingSomeoneElse_keepsMyShare() async {
@@ -535,7 +582,7 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         let sharer = sut.sharer
         sut.sender.holdsVerdicts = true
         let start = Task { await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false) }
-        await drain()
+        await awaitHeld(sut, count: 1)
 
         sut.endings.send(.encrypted(conversationId: "c1"))
         sut.sender.releaseVerdict()
@@ -547,6 +594,19 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         XCTAssertFalse(sut.fixes.isFollowing)
     }
 
+    func test_aPlaintextRefusal_locksTheConversationAsEncrypted() async {
+        let sut = makeSUT()
+        sut.sender.verdict = .refused(code: EndToEndSendGate.serverPlaintextRefusalCode)
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.sender.verdict = .started
+
+        let again = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        XCTAssertEqual(again, .endToEndEncrypted)
+        XCTAssertEqual(sut.fixes.asks, 1)
+        XCTAssertEqual(sut.sender.calls.count, 1)
+    }
+
     func test_anEndToEndStart_overAnExistingShare_stopsIt() async {
         let sut = makeSUT()
         _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
@@ -556,6 +616,108 @@ final class ConversationLiveLocationSharerTests: XCTestCase {
         XCTAssertEqual(outcome, .endToEndEncrypted)
         XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
         XCTAssertNil(sut.sharer.shares["c1"])
+    }
+
+    // MARK: - Un renouvellement refusé ou hors ligne
+
+    func test_aTransientRefusal_ofARenewal_keepsTheHealthyShare() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.sender.verdict = .refused(code: nil)
+
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .refused(code: nil))
+        XCTAssertFalse(sut.sender.calls.contains(.stop("c1")))
+        XCTAssertEqual(sut.sharer.shares["c1"]?.durationMinutes, 30)
+        XCTAssertTrue(sut.fixes.isFollowing)
+    }
+
+    func test_aCodedRefusal_ofARenewal_endsTheShare() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.sender.verdict = .refused(code: "GLOBAL_ADULTS_ONLY")
+
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false)
+
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertNil(sut.sharer.shares["c1"])
+        XCTAssertFalse(sut.fixes.isFollowing)
+    }
+
+    func test_anOfflineRenewal_keepsTheShare() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.sender.verdict = .offline
+
+        let outcome = await sut.sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false)
+
+        XCTAssertEqual(outcome, .offline)
+        XCTAssertEqual(sut.sharer.shares["c1"]?.durationMinutes, 30)
+        XCTAssertTrue(sut.fixes.isFollowing)
+    }
+
+    func test_aRenewal_keepsTheTightenedPrecision() async {
+        let sut = makeSUT(precision: .exact)
+        sut.fixes.result = .fix(fix(45.764_123, 4.835_659))
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.precision.value = .city
+        await move(sut, to: fix(45.764_123, 4.835_659), after: 10)
+        sut.precision.value = .exact
+
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 60, isEndToEnd: false)
+
+        XCTAssertEqual(sut.sharer.shares["c1"]?.precision, .city)
+        XCTAssertEqual(sut.sender.calls.last?.latitude, 45.8)
+        XCTAssertEqual(sut.sender.calls.last?.longitude, 4.8)
+    }
+
+    // MARK: - La socket perdue
+
+    func test_aLostSocket_endsEveryShareWithoutPublishingAgain() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+
+        sut.disconnections.send(())
+        await move(sut, to: fix(48.9, 2.4), after: 10)
+
+        XCTAssertTrue(sut.sharer.shares.isEmpty)
+        XCTAssertFalse(sut.fixes.isFollowing)
+        XCTAssertEqual(sut.sender.calls.count, 1)
+    }
+
+    func test_aLostSocket_whileTheGatewayAnswers_closesWhatItOpened() async {
+        let sut = makeSUT()
+        let sharer = sut.sharer
+        sut.sender.holdsVerdicts = true
+        let start = Task { await sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false) }
+        await awaitHeld(sut, count: 1)
+
+        sut.disconnections.send(())
+        await drain()
+        sut.sender.releaseVerdict()
+        let outcome = await start.value
+
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertEqual(sut.sender.calls.last, .stop("c1"))
+        XCTAssertNil(sharer.shares["c1"])
+    }
+
+    // MARK: - Le compte suivant
+
+    func test_aStartByTheNextAccount_survivesTheLateAccountChange() async {
+        let sut = makeSUT()
+        _ = await sut.sharer.start(conversationId: "c1", durationMinutes: 30, isEndToEnd: false)
+        sut.account.value = "u2"
+
+        let outcome = await sut.sharer.start(conversationId: "c2", durationMinutes: 30, isEndToEnd: false)
+        sut.accountChanges.send(())
+        await drain()
+
+        XCTAssertEqual(outcome, .started)
+        XCTAssertNil(sut.sharer.shares["c1"])
+        XCTAssertNotNil(sut.sharer.shares["c2"])
+        XCTAssertTrue(sut.fixes.isFollowing)
     }
 }
 
@@ -625,9 +787,14 @@ final class RecordingLiveLocationSender: LocationServiceProviding, @unchecked Se
     /// Retient chaque accusé jusqu'à `releaseVerdict()`, dans l'ordre des démarrages.
     var holdsVerdicts = false
     private var held: [CheckedContinuation<Void, Never>] = []
+    var heldCount: Int { held.count }
 
-    func releaseVerdict() {
-        guard !held.isEmpty else { return }
+    /// Rend le plus ancien accusé retenu ; n'en retenir aucun est une erreur du témoin, pas une attente.
+    func releaseVerdict(file: StaticString = #filePath, line: UInt = #line) {
+        guard !held.isEmpty else {
+            XCTFail("aucun accusé retenu à rendre", file: file, line: line)
+            return
+        }
         held.removeFirst().resume()
     }
 
