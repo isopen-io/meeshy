@@ -161,6 +161,7 @@ struct StickerZoneTextView: View {
             .frame(width: CGFloat(box.width) * scale, height: CGFloat(box.height) * scale,
                    alignment: StickerZoneStyle.frameAlignment(zoneText.zone.align))
             .environment(\.layoutDirection, zoneText.layout.direction == .rtl ? .rightToLeft : .leftToRight)
+            .rotationEffect(.degrees(zoneText.zone.rotation ?? 0))
             .position(x: (CGFloat(box.x) + CGFloat(box.width) / 2) * scale,
                       y: (CGFloat(box.y) + CGFloat(box.height) / 2) * scale)
     }

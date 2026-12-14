@@ -51,7 +51,7 @@ extension UniversalComposerBar {
             // **Le sticker à la place de l'humeur** (#9082) — sauf si le (+) visible a l'onglet
             // Stickers (#22113, loi 1) : derrière un (+) caché (aperçu), l'onglet n'est pas un chemin.
             if ComposerGlassDoors.offersStickerDoor(opensSheet: resolvedOnStickerPicker != nil,
-                                                    drawerServesStickers: resolvedShowAttachment && resolvedStickerDrawer != nil),
+                                                    drawerServesStickers: resolvedShowAttachment && drawerOffer.sticker),
                let openStickers = resolvedOnStickerPicker {
                 glassDoorButton(
                     symbol: "rectangle.portrait.on.rectangle.portrait.angled",

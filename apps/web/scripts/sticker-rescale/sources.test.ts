@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { catalogueFilms, meeFilms, type LegacyFilm } from './sources';
+import { catalogueFilms, meeFilms, type BlankFilms, type LegacyFilm } from './sources';
 
 const CATALOGUE = '/depot/catalogue';
 const MEE = '/depot/MeeStickers';
@@ -41,13 +41,20 @@ describe('les films hérités du catalogue, lus dans son index', () => {
     expect(() => catalogueFilms({ root: CATALOGUE, shelves: { 'animes/en': { a: ['00000000', 0, '0000000000000000'] } } })).toThrow('animes/en');
   });
 
-  test('un Instant qui écrit reçoit, dans chacune de ses variantes, les pièces que ses zones écrivent (#22816) ; les autres n’en ont aucune', () => {
-    const films = catalogueFilms({ root: CATALOGUE, shelves, erase: { 'moqueurs.abandonne': ['t:0', 't:2'] } });
-    expect(films.map((film) => film.erase ?? null)).toEqual([null, null, ['t:0', 't:2'], ['t:0', 't:2']]);
+  test('un Instant qui écrit par zones (#23796) est tiré de son film SANS donnée, à l’image et à l’empreinte de son index ; les autres de leur film', () => {
+    const blank: BlankFilms = { shelves: { animes: { bisou: ['aaaaaaaa', 4, '1111111111111111'] } }, ids: new Set(['animes.bisou']) };
+    const [bisou, arc] = catalogueFilms({ root: CATALOGUE, shelves, blank });
+    expect(bisou).toEqual({ identity: 'cat.animes.bisou', lang: '*', path: `${CATALOGUE}/films-instants/animes/bisou.lottie`, loopFrom: 4, digest: '1111111111111111' });
+    expect(arc?.path).toBe(`${CATALOGUE}/films/animes/duo-arc.lottie`);
   });
 
-  test('une liste de pièces qui ne nomme aucun film du catalogue est une erreur, jamais un Instant oublié', () => {
-    expect(() => catalogueFilms({ root: CATALOGUE, shelves, erase: { 'instants.fantome': ['t:0'] } })).toThrow('instants.fantome');
+  test('un Instant à zones sans film sans donnée, ou d’un pack écrit en sept langues, est une erreur, jamais un exemple écrit sous la zone', () => {
+    expect(() => catalogueFilms({ root: CATALOGUE, shelves, blank: { shelves: {}, ids: new Set(['animes.bisou']) } })).toThrow('animes.bisou');
+    expect(() => catalogueFilms({ root: CATALOGUE, shelves, blank: { shelves: { moqueurs: { abandonne: ['aaaaaaaa', 0, '1111111111111111'] } }, ids: new Set(['moqueurs.abandonne']) } })).toThrow('moqueurs/ar');
+  });
+
+  test('un Instant à zones qui ne nomme aucun film du catalogue est une erreur, jamais un Instant oublié', () => {
+    expect(() => catalogueFilms({ root: CATALOGUE, shelves, blank: { shelves: {}, ids: new Set(['instants.fantome']) } })).toThrow('instants.fantome');
   });
 
   test('un nom ou un dossier hors de la forme d’une identité est refusé', () => {

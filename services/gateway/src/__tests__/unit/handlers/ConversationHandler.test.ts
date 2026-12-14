@@ -101,6 +101,7 @@ function makeDeps(overrides: Partial<{
   prisma: ReturnType<typeof makePrisma>;
   connectedUsers: Map<string, unknown>;
   socketToUser: Map<string, string>;
+  userSockets: Map<string, Set<string>>;
   readStatusService: ReturnType<typeof makeReadStatusService>;
   presenceViewer: ConversationHandlerDependencies['presenceViewer'];
   presenceVisibility: ConversationHandlerDependencies['presenceVisibility'];
@@ -109,6 +110,11 @@ function makeDeps(overrides: Partial<{
     prisma: (overrides.prisma ?? makePrisma()) as any,
     connectedUsers: (overrides.connectedUsers ?? makeConnectedUsers()) as any,
     socketToUser: overrides.socketToUser ?? makeSocketToUser(),
+    // #23892 — la carte des sockets par compte, requise depuis que l'entrée
+    // `connectedUsers` se DÉRIVE après une entrée ou une sortie de salon. Un
+    // double qui l'omet ne garde plus la moitié du contrat (leçon « double
+    // partiel » du `CLAUDE.md` de la passerelle).
+    userSockets: overrides.userSockets ?? new Map([[USER_ID, new Set([SOCKET_ID])]]),
     readStatusService: (overrides.readStatusService ?? makeReadStatusService()) as any,
     // La loi de visibilité, FERMÉE par défaut : sans relation déclarée, la
     // liste `onlineUsers` ne nomme personne. Les témoins de projection vivent
