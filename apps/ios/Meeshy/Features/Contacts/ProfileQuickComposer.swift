@@ -50,7 +50,9 @@ struct ProfileQuickComposer: View {
             guard case .success(let urls) = result else { return }
             urls.compactMap(ProfileQuickPieceImport.piece(from:)).forEach(model.add)
         }
-        .photosPicker(isPresented: $picksPhotos, selection: $photoItems, matching: .images)
+        // Ce que la graine accepte, le sélecteur le montre (#23054) : photos ET vidéos.
+        .photosPicker(isPresented: $picksPhotos, selection: $photoItems,
+                      matching: .accepting(ComposerAddPanelSeed.profileQuick.libraryKinds), preferredItemEncoding: .current)
         .adaptiveOnChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
             photoItems = []
@@ -98,8 +100,14 @@ struct ProfileQuickComposer: View {
         .accessibilityIdentifier("profile.compose.bar")
     }
 
+    /// Une vidéo entre par son FICHIER (`PickedMedia`, #9870), une photo par ses octets.
     private func importPhotos(_ items: [PhotosPickerItem]) async {
         for item in items {
+            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                guard let staged = try? await PickedMedia.loadVideoFile(item) else { continue }
+                if let piece = ProfileQuickPieceImport.piece(staged: staged) { model.add(piece) }
+                continue
+            }
             guard let data = try? await PickedMedia.loadImageData(item) else { continue }
             let type = item.supportedContentTypes.first ?? .jpeg
             if let piece = ProfileQuickPieceImport.piece(data: data, type: type) { model.add(piece) }
@@ -133,6 +141,17 @@ nonisolated enum ProfileQuickPieceImport {
         return make(copy, type: type, name: url.lastPathComponent)
     }
 
+    /// Une vidéo de la photothèque est déjà posée dans notre `tmp` (`PickedMedia`) : elle s'y DÉPLACE, sans seconde
+    /// copie d'un film de plusieurs centaines de Mo. Un déplacement raté ne laisse rien derrière lui.
+    static func piece(staged url: URL) -> ProfileQuickPiece? {
+        let target = folder().appendingPathComponent(url.lastPathComponent)
+        guard (try? FileManager.default.moveItem(at: url, to: target)) != nil else {
+            try? FileManager.default.removeItem(at: url)
+            return nil
+        }
+        return make(target, type: UTType(filenameExtension: target.pathExtension) ?? .movie, name: target.lastPathComponent)
+    }
+
     static func piece(data: Data, type: UTType) -> ProfileQuickPiece? {
         let name = "\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")"
         let destination = folder().appendingPathComponent(name)
@@ -158,6 +177,16 @@ nonisolated enum ProfileQuickPieceImport {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("profile-compose", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
+    }
+}
+
+// MARK: - Le sélecteur lit la graine
+
+extension PHPickerFilter {
+    /// Le filtre de la photothèque, lu des genres visuels d'une graine (#23054) : la graine dit ce que l'hôte accepte,
+    /// le sélecteur n'en montre ni plus ni moins.
+    static func accepting(_ kinds: Set<ComposerAddPanelSeed.Kind>) -> PHPickerFilter {
+        .any(of: (kinds.contains(.photo) ? [PHPickerFilter.images] : []) + (kinds.contains(.video) ? [.videos] : []))
     }
 }
 

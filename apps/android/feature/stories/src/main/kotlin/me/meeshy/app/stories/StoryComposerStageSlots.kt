@@ -329,7 +329,6 @@ internal fun StoryComposerPanel(
     state: StoryComposerUiState,
     viewModel: StoryComposerViewModel,
     onPickMedia: () -> Unit,
-    onOpenSoundShelf: () -> Unit,
 ) {
         if (ComposerBandTools.showsPanel(state.isDrawingActive, state.isEditingTextElement)) {
             ComposerToolPanel(
@@ -349,9 +348,6 @@ internal fun StoryComposerPanel(
                 onFilterIntensityChange = viewModel::onFilterIntensityChange,
                 onSelectBackground = viewModel::onSlideBackgroundChange,
                 audio = state.selectedSlideAudio,
-                canAddSound = state.canBorrowSound,
-                soundCapRefusal = state.soundCapRefusal,
-                onOpenSoundShelf = onOpenSoundShelf,
                 selectedSoundId = state.selectedSoundId,
                 onSelectSound = { id -> viewModel.onSceneReduce { s -> StoryComposerSelectionReducer.soundSelected(s, id) } },
                 mediaExtras = { SlideMediaRows(state, viewModel) },

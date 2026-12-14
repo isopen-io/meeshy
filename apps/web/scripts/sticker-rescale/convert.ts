@@ -12,12 +12,12 @@
  * que lottie-ios et lottie-android cherchent. Un actif rangé ici, repassé
  * par le portail, redonne donc ses octets, et son adresse.
  *
- * Un Instant du catalogue (#22816) perd ici le texte d'exemple que ses
- * zones écrivent : les groupes nommés par sa liste (`erase`, les `t:<i>` du
- * tournage) sortent de chaque calque, à toute profondeur, et aucun groupe
- * gardé ne garde son nom, que le profil de publication n'admet pas. Une pièce
- * à retirer que le film ne porte pas est un refus : le film précéderait le
- * marquage, et le client écrirait sa valeur par-dessus l'exemple.
+ * Le tournage nomme certains groupes d'un Instant du catalogue (`t:<i>` pour
+ * une ligne de donnée, `f:<i>` pour une jauge, #22816) ; le profil de
+ * publication n'admet aucun nom de groupe : ils sortent ici, à toute
+ * profondeur, et tout le dessin reste. Un Instant qui écrit par zones
+ * (#23796) arrive ici par son film SANS donnée (`films-instants/`, choisi par
+ * `sources.ts`) : rien n'y est à retirer.
  *
  * Un film refusé n'est jamais écrit, et jamais tu : sa conversion porte ses
  * problèmes, chacun avec ce qui a été trouvé et la borne, et le rapport les
@@ -70,34 +70,24 @@ const openedOrNothing = (bytes: Uint8Array): OpenedFilm | undefined => {
 type Rec = Readonly<Record<string, unknown>>;
 const isRec = (value: unknown): value is Rec => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Les groupes d'une liste de formes, sans ceux que `erase` nomme, et sans nom ; `seen` reçoit chaque nom retiré. */
-const keptShapes = (items: readonly unknown[], erase: ReadonlySet<string>, seen: Set<string>): readonly unknown[] =>
-  items.flatMap((item) => {
-    if (!isRec(item) || item['ty'] !== 'gr') return [item];
-    const name = item['nm'];
-    if (typeof name === 'string' && erase.has(name)) {
-      seen.add(name);
-      return [];
-    }
+/** Les groupes d'une liste de formes, sans leur nom, à toute profondeur. */
+const unnamedShapes = (items: readonly unknown[]): readonly unknown[] =>
+  items.map((item) => {
+    if (!isRec(item) || item['ty'] !== 'gr') return item;
     const group = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'nm'));
-    return [{ ...group, it: Array.isArray(item['it']) ? keptShapes(item['it'], erase, seen) : item['it'] }];
+    return { ...group, it: Array.isArray(item['it']) ? unnamedShapes(item['it']) : item['it'] };
   });
 
-const keptLayers = (layers: unknown, erase: ReadonlySet<string>, seen: Set<string>): unknown =>
-  Array.isArray(layers)
-    ? layers.map((layer) => (isRec(layer) && Array.isArray(layer['shapes']) ? { ...layer, shapes: keptShapes(layer['shapes'], erase, seen) } : layer))
-    : layers;
+const unnamedLayers = (layers: unknown): unknown =>
+  Array.isArray(layers) ? layers.map((layer) => (isRec(layer) && Array.isArray(layer['shapes']) ? { ...layer, shapes: unnamedShapes(layer['shapes']) } : layer)) : layers;
 
-/** Le film sans les pièces que ses zones écrivent, et les noms à retirer qu'il ne portait pas. */
-export function erasedFilm(animation: unknown, erase: readonly string[]): { readonly animation: unknown; readonly absent: readonly string[] } {
-  if (!isRec(animation)) return { animation, absent: [...erase] };
-  const wanted = new Set(erase);
-  const seen = new Set<string>();
+/** Le film sans nom de groupe, dans ses calques comme dans ceux de ses précompositions. */
+export function unnamedGroups(animation: unknown): unknown {
+  if (!isRec(animation)) return animation;
   const assets = Array.isArray(animation['assets'])
-    ? animation['assets'].map((asset) => (isRec(asset) && 'layers' in asset ? { ...asset, layers: keptLayers(asset['layers'], wanted, seen) } : asset))
+    ? animation['assets'].map((asset) => (isRec(asset) && 'layers' in asset ? { ...asset, layers: unnamedLayers(asset['layers']) } : asset))
     : animation['assets'];
-  const layers = keptLayers(animation['layers'], wanted, seen);
-  return { animation: { ...animation, layers, ...(assets === undefined ? {} : { assets }) }, absent: erase.filter((name) => !seen.has(name)) };
+  return { ...animation, layers: unnamedLayers(animation['layers']), ...(assets === undefined ? {} : { assets }) };
 }
 
 const refusedAs = (film: LegacyFilm, source: string, problems: readonly ConversionProblem[]): FilmConversion => ({ ok: false, film, source, problems });
@@ -108,9 +98,7 @@ export function convertLegacyFilm(film: LegacyFilm, bytes: Uint8Array): FilmConv
   if (film.digest !== null && film.digest !== source) return refusedAs(film, source, [{ reason: 'source', path: '', found: source, expected: film.digest }]);
   const opened = openedOrNothing(bytes);
   if (opened === undefined) return refusedAs(film, source, [{ reason: 'malformed', path: '' }]);
-  const erased = erasedFilm(opened.animation, film.erase ?? []);
-  if (erased.absent.length > 0) return refusedAs(film, source, erased.absent.map((name) => ({ reason: 'erase', path: name, found: 'absent' })));
-  const rescaled = rescaleStickerFilm(erased.animation, { loopFrom: film.loopFrom });
+  const rescaled = rescaleStickerFilm(unnamedGroups(opened.animation), { loopFrom: film.loopFrom });
   if (!rescaled.ok) return refusedAs(film, source, [{ reason: 'rescale', path: rescaled.problem.path, found: rescaled.problem.reason }]);
   const packed = packPublishedStickerFilm(rescaled.film.animation);
   const refusals = judgePackedFilm(packed, PUBLICATION_STICKER_FILM_BOUNDS);

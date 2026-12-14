@@ -78,6 +78,11 @@ export const STICKER_PACK_LIMITS = {
   maxTextLength: 60,
   /** Une zone trop étroite ne loge pas même un mot court. */
   minZoneEdge: 32,
+  /**
+   * L'inclinaison d'une zone au plus, en degrés de part et d'autre (#23796) : celle d'une ligne penchée du
+   * dessin (un Instant du catalogue écrit souvent de 2 à 6° de travers). Au-delà, la boîte sort du dessin.
+   */
+  maxZoneRotation: 45,
   /** Les propositions en attente d'un même auteur. */
   maxPendingPerAuthor: PACK_LIMITS.maxPendingPerAuthor,
   maxReviewNoteLength: PACK_LIMITS.maxReviewNoteLength,
@@ -106,6 +111,11 @@ export type StickerTextZone = {
   readonly color: string;
   readonly weight: StickerTextWeight;
   readonly align: StickerTextAlign;
+  /**
+   * L'inclinaison de la zone, en degrés dans le sens des aiguilles, autour du centre de sa boîte (#23796).
+   * Absente ⇒ droite. Un lecteur qui ne la connaît pas écrit le texte droit, dans la même boîte.
+   */
+  readonly rotation?: number;
 };
 
 export type StickerPackItemManifest = {
@@ -167,6 +177,7 @@ const zoneSchema = z.object({
   color: z._default(z.string().check(z.regex(COLOR_PATTERN)), '#1c1941'),
   weight: z._default(z.enum(STICKER_TEXT_WEIGHTS), 'black'),
   align: z._default(z.enum(STICKER_TEXT_ALIGNS), 'center'),
+  rotation: z.optional(z.number().check(z.gte(-L.maxZoneRotation), z.lte(L.maxZoneRotation))),
 });
 
 const itemSchema = z.object({
@@ -348,6 +359,9 @@ export function validateStickerPackManifest(input: unknown): StickerPackValidati
 
 /** Interligne, en multiple de la taille de police. */
 export const STICKER_LINE_HEIGHT = 1.2;
+
+/** La ligne de base d'une ligne de texte, sous le haut de sa ligne, en multiple de la taille de police. */
+export const STICKER_TEXT_BASELINE = 0.92;
 
 const NARROW = new Set([...`il.,:;|!'’ı`]);
 const WIDE = new Set([...'MWmw@%&']);

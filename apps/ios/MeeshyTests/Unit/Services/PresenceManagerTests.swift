@@ -149,6 +149,7 @@ final class PresenceManagerTests: XCTestCase {
         "MeeshyUI/JoinFlow/JoinFlowScreen.swift": "la passerelle ne sert aucune présence à cette charge (créateur d'un lien expiré, vu par un visiteur)",
         "MeeshyUI/Profile/LinksFaceStack.swift": "visage d'un lien — il dit qui est venu, jamais qui est en ligne ; `LinksFaceMember` ne porte aucune présence",
         "MeeshyUI/Profile/ProfileInCommonParts.swift": "amis en commun — `InCommonFriend` ne porte aucune présence servie",
+        "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": "banni — la ligne est fermée, la liste servie ne porte aucune présence, par contrat (#23697)",
         "MeeshyUI/Community/CommunityJoinRequestsSection.swift": "demande d'entrée — `APICommunityJoinRequest` ne porte aucune présence servie (non-membre)",
         "SharedLocation/Map/LocationMapPinsLayer.swift": "fond du badge d'une épingle — l'épingle porte déjà la présence servie, l'avatar complet ne la redouble pas (#21325)",
         "Contacts/FriendSuggestionCard.swift": "suggestion d'ami — `FriendSuggestion` ne porte aucune présence, par contrat (#21314)",

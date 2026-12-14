@@ -116,7 +116,7 @@ struct StickerPackRevisionVectorTests {
             "maxKeyLength": L.maxKeyLength, "maxTitleLength": L.maxTitleLength, "maxAltLength": L.maxAltLength,
             "maxKeywords": L.maxKeywords, "maxKeywordLength": L.maxKeywordLength, "maxVariants": L.maxVariants,
             "maxVariantBytes": L.maxVariantBytes, "maxZones": L.maxZones, "canvas": L.canvas, "minZoneEdge": L.minZoneEdge,
-            "maxZoneLabelLength": L.maxZoneLabelLength, "maxSlotLength": L.maxSlotLength,
+            "maxZoneRotation": L.maxZoneRotation, "maxZoneLabelLength": L.maxZoneLabelLength, "maxSlotLength": L.maxSlotLength,
             "maxZoneTextLength": L.maxZoneTextLength, "maxZoneLines": L.maxZoneLines, "minFontSize": L.minFontSize,
             "maxFontSize": L.maxFontSize, "maxCombinations": L.maxCombinations,
             "maxCombinationKeyLength": L.maxCombinationKeyLength,

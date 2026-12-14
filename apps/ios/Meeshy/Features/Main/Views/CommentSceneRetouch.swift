@@ -90,11 +90,11 @@ extension View {
         modifier(CommentSceneRetouchModifier(attachments: attachments))
     }
 
-    /// « Éditer » sur un média de la bande des récents : la scène s'ouvre AVANT
-    /// la pose, et seul ce qu'elle rend rejoint le commentaire.
-    func commentRecentMediaScene(image: Binding<UIImage?>, video: Binding<URL?>,
+    /// « Éditer » sur un média de la bande des récents : la scène s'ouvre AVANT la pose,
+    /// et seul ce qu'elle rend rejoint le commentaire ; l'hôte ne garde que `pick` (#23055).
+    func commentRecentMediaScene(editing pick: Binding<RecentMediaPick?>,
                                  onDone: @escaping (RecentMediaPick) -> Void) -> some View {
-        modifier(CommentRecentMediaSceneModifier(image: image, video: video, onDone: onDone))
+        modifier(CommentRecentMediaSceneModifier(pick: pick, onDone: onDone))
     }
 }
 
@@ -154,31 +154,40 @@ private struct CommentSceneRetouchModifier: ViewModifier {
 }
 
 private struct CommentRecentMediaSceneModifier: ViewModifier {
-    @Binding var image: UIImage?
-    @Binding var video: URL?
+    @Binding var pick: RecentMediaPick?
     let onDone: (RecentMediaPick) -> Void
+
+    private var image: UIImage? {
+        guard case .image(let image)? = pick else { return nil }
+        return image
+    }
+
+    private var video: URL? {
+        guard case .video(let url)? = pick else { return nil }
+        return url
+    }
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: Binding(get: { image != nil }, set: { if !$0 { image = nil } })) {
+            .fullScreenCover(isPresented: Binding(get: { image != nil }, set: { if !$0 { pick = nil } })) {
                 if let image {
                     ConversationPieceRetouch(source: .image(image), onDone: { media in
-                        self.image = nil
-                        onDone(Self.pick(media))
-                    }, onRemove: { self.image = nil }, onCancel: { self.image = nil })
+                        pick = nil
+                        onDone(Self.recentPick(of: media))
+                    }, onRemove: { pick = nil }, onCancel: { pick = nil })
                 }
             }
-            .fullScreenCover(isPresented: Binding(get: { video != nil }, set: { if !$0 { video = nil } })) {
+            .fullScreenCover(isPresented: Binding(get: { video != nil }, set: { if !$0 { pick = nil } })) {
                 if let video {
                     ConversationPieceRetouch(source: .video(video), onDone: { media in
-                        self.video = nil
-                        onDone(Self.pick(media))
-                    }, onRemove: { self.video = nil }, onCancel: { self.video = nil })
+                        pick = nil
+                        onDone(Self.recentPick(of: media))
+                    }, onRemove: { pick = nil }, onCancel: { pick = nil })
                 }
             }
     }
 
-    private static func pick(_ media: ComposerReturnedMedia) -> RecentMediaPick {
+    private static func recentPick(of media: ComposerReturnedMedia) -> RecentMediaPick {
         switch media {
         case .image(let image): return .image(image)
         case .video(let url): return .video(url)

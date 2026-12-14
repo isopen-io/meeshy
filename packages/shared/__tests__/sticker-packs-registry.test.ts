@@ -27,7 +27,7 @@ import { fitStickerText } from '../types/sticker-pack';
 import { STICKER_PACK_REVISION_LIMITS, readStickerPackRevision, stickerAssetFile, type StickerPackItem, type StickerPackRevision } from '../types/sticker-pack-revision';
 import { PUBLICATION_STICKER_FILM_BOUNDS, judgeStickerFilm } from '../utils/sticker-film-format';
 import { judgeStickerWebp } from '../utils/sticker-webp-format';
-import { catalogueInstantZones, type CatalogueInstantRecipe } from '../utils/sticker-catalogue-instants';
+import { catalogueInstantZones, parseCatalogueInstantIndex, zonedCatalogueInstants } from '../utils/sticker-catalogue-instants';
 import { restPoseOf } from '../scripts/compose-sticker-pack-covers';
 import {
   COVERS_FILE,
@@ -54,6 +54,11 @@ const generated = buildStickerPacks(sources);
 const versioned = readJson(REGISTRY_FILE) as readonly StickerRegistryEntry[];
 const { entries, rejected } = parsePackIndex(versioned);
 const retained = parseStickerPackRetained(readJson(RETAINED_FILE));
+const CATALOGUE_ROOT = join(REPO_ROOT, 'apps/web/public/stickers/catalogue');
+const catalogueIndex = parseCatalogueInstantIndex(readJson(join(CATALOGUE_ROOT, 'instants-lignes.json')));
+type FilmShelves = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+const catalogueFilms = (readJson(join(CATALOGUE_ROOT, 'films.json')) as { readonly films: FilmShelves }).films;
+const blankFilms = (readJson(join(CATALOGUE_ROOT, 'films-instants.json')) as { readonly films: FilmShelves }).films;
 
 const manifestOf = (ref: PackAssetRef): StickerPackRevision => {
   const reading = readStickerPackRevision(readJson(join(PACK_ASSETS_DIR, ref.src)));
@@ -103,9 +108,16 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
 
 /**
  * Les packs qui ont quitté leur version 1, et pourquoi : « Fait main » récrit, dans une police servie, les lignes
- * de donnée de 30 dessins que le relevé ne relisait pas (#23596).
+ * de donnée de 30 dessins que le relevé ne relisait pas (#23596) ; puis les Instants du catalogue écrivent par
+ * des zones tirées de ce relevé, sur leur film sans donnée (#23796) : les treize packs d'Instants, « Fait main »,
+ * « Animés » et « v1 ».
  */
-const BUMPED: Readonly<Record<string, number>> = { 'meeshy-fait-main': 2 };
+const BUMPED: Readonly<Record<string, number>> = {
+  'meeshy-fait-main': 3,
+  'meeshy-animes': 2,
+  'meeshy-v1': 2,
+  ...Object.fromEntries(['heure', 'jours', 'meteo', 'route', 'voyage', 'sport', 'routines', 'mobile', 'ecrans', 'lien', 'pratique', 'fetes', 'jeux'].map((theme) => [`meeshy-instants-${theme}`, 2])),
+};
 
 /**
  * Les packs qui ont QUITTÉ le registre, et la dernière version qu'ils ont publiée : « Instants » (v1, puis v2 qui
@@ -126,7 +138,7 @@ describe('le registre publie les trente-deux packs de l’éditeur Meeshy, en ve
     expect(entries.every((entry) => entry.domain === 'sticker' && entry.version === (BUMPED[entry.slug] ?? 1) && entry.contractSchema === 1)).toBe(true);
   });
 
-  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2)', () => {
+  it('chaque version quittée est retenue, et rien d’autre (#23596 : « Fait main » v1 ; #23748 : « Instants » v1 et v2 ; #23796 : les versions d’avant les zones du relevé)', () => {
     expect(retained.rejected).toBe(0);
     const left = Object.entries(BUMPED).flatMap(([slug, version]) => Array.from({ length: version - 1 }, (_, index) => `${slug}@${index + 1}`));
     const departed = Object.entries(DEPARTED).flatMap(([slug, version]) => Array.from({ length: version }, (_, index) => `${slug}@${index + 1}`));
@@ -342,12 +354,14 @@ describe('les 390 Instants se rangent en treize packs de trente, sans rien perdr
     expect(packsOfTheme.size).toBe(65);
   });
 
-  it('chaque item garde à l’identique la clé, les variantes, le sens et les zones qu’il avait dans « Instants » v2', () => {
+  it('chaque item garde la clé, les titres et le sens qu’il avait dans « Instants » v2 ; celui qui n’écrivait ni n’écrit par zones garde tout', () => {
     const before = new Map(departedManifest().items.map((item) => [item.key, item] as const));
     const after = INSTANT_PACKS.flatMap((slug) => itemsOf(slug));
     expect(after.map((item) => item.key).sort()).toEqual([...before.keys()].sort());
-    const changed = after.filter((item) => JSON.stringify(item) !== JSON.stringify(before.get(item.key))).map((item) => item.key);
-    expect(changed).toEqual([]);
+    const meaning = (item: StickerPackItem | undefined) => (item === undefined ? null : { key: item.key, titles: item.titles, alt: item.alt, meaning: item.meaning });
+    expect(after.filter((item) => JSON.stringify(meaning(item)) !== JSON.stringify(meaning(before.get(item.key)))).map((item) => item.key)).toEqual([]);
+    const untouched = after.filter((item) => item.zones.length === 0 && (before.get(item.key)?.zones.length ?? 0) === 0);
+    expect(untouched.filter((item) => JSON.stringify(item) !== JSON.stringify(before.get(item.key))).map((item) => item.key)).toEqual([]);
   });
 
   it('chaque ancienne identité d’un Instant mène à son nouveau pack, sous la même clé, et sa recette d’Instant tient toujours', () => {
@@ -356,11 +370,7 @@ describe('les 390 Instants se rangent en treize packs de trente, sans rien perdr
       const key = sticker.id.slice('instants.'.length);
       expect({ identity: legacyIdentityOf(sticker), target: table[legacyIdentityOf(sticker)] }).toEqual({ identity: `cat.${sticker.id}`, target: { pack: sticker.f, key } });
     }
-    const writing = instants.filter((sticker) => {
-      const recipe = sources.catalogueInstants.get(sticker.id);
-      return recipe !== undefined && catalogueInstantZones(recipe).length > 0;
-    });
-    expect(writing.length).toBeGreaterThanOrEqual(60);
+    expect(instants.filter((sticker) => sources.catalogueInstants.has(sticker.id)).length).toBeGreaterThanOrEqual(300);
   });
 });
 
@@ -369,20 +379,39 @@ describe('les capacités : zones des Instants de Mee, combinaisons des seuls sti
 
   it('les cent Instants de Mee et de Meo, et les Instants du catalogue qui écrivent, portent leurs zones ; aucun autre item n’en porte', () => {
     expect(meeInstants).toHaveLength(100);
-    const writing = sources.core.filter((sticker) => {
-      const recipe = sources.catalogueInstants.get(sticker.id);
-      return recipe !== undefined && catalogueInstantZones(recipe).length > 0;
-    });
-    expect(writing.length).toBeGreaterThanOrEqual(60);
+    const writing = sources.core.filter((sticker) => sticker.r !== 'mee' && sources.catalogueInstants.has(sticker.id));
+    expect(writing.length).toBeGreaterThanOrEqual(500);
     const zoned = [...current.entries()].flatMap(([slug, manifest]) => manifest.items.filter((item) => item.zones.length > 0).map((item) => `${slug}/${item.key}`));
     expect(zoned.sort()).toEqual([...meeInstants, ...writing].map((sticker) => `${sticker.f}/${sticker.id.slice(sticker.id.indexOf('.') + 1)}`).sort());
   });
 
-  it('la zone d’un Instant du catalogue est celle que la loi tire de sa recette (#22816)', () => {
+  it('la zone d’un Instant du catalogue est celle que la loi tire de sa ligne du relevé (#23796)', () => {
     const item = current.get('meeshy-instants-meteo')?.items.find((candidate) => candidate.key === 'meteo-widget');
-    const recipe = sources.catalogueInstants.get('instants.meteo-widget');
-    expect(recipe).toBeDefined();
-    expect(item?.zones).toEqual(catalogueInstantZones(recipe as CatalogueInstantRecipe));
+    const instant = catalogueIndex.items['instants.meteo-widget'];
+    expect(instant).toBeDefined();
+    expect(item?.zones).toEqual(catalogueInstantZones(instant as NonNullable<typeof instant>, catalogueIndex));
+    expect(item?.zones.map((zone) => zone.slot)).toEqual(['ligne1', 'ligne2']);
+  });
+
+  it('une ligne déplacée dans le relevé déplace la zone du pack à la régénération suivante : une seule description', () => {
+    const instant = catalogueIndex.items['instants.meteo-widget'] as NonNullable<(typeof catalogueIndex.items)[string]>;
+    const moved = { ...catalogueIndex, items: { ...catalogueIndex.items, 'instants.meteo-widget': { ...instant, lines: instant.lines.map((line) => (line.slot === 'ligne.1' ? { ...line, x: line.x - 6 } : line)) } } };
+    const regenerated = buildStickerPacks({ ...sources, catalogueInstants: zonedCatalogueInstants({ index: moved, films: catalogueFilms, blank: blankFilms }) });
+    const entry = regenerated.registry.find((candidate) => candidate['slug'] === 'meeshy-instants-meteo') as StickerRegistryEntry;
+    const manifest = JSON.parse(regenerated.files.get(entry.contract?.src ?? '') ?? '{}') as { readonly items: readonly StickerPackItem[] };
+    const zones = manifest.items.find((candidate) => candidate.key === 'meteo-widget')?.zones ?? [];
+    expect(zones).toEqual(catalogueInstantZones(moved.items['instants.meteo-widget'], moved));
+    expect(zones[0]?.box.x).toBeLessThan(itemsOf('meeshy-instants-meteo').find((candidate) => candidate.key === 'meteo-widget')?.zones[0]?.box.x ?? 0);
+  });
+
+  it('un Instant à zones n’a pour variante que son film SANS donnée : la zone n’écrit jamais par-dessus l’exemple', () => {
+    const films = (readJson(join(REPO_ROOT, 'apps/web/scripts/sticker-rescale/legacy-films.json')) as { readonly films: readonly { readonly id: string; readonly source: string }[] }).films;
+    const sourceOf = new Map(films.map((film) => [film.id, film.source] as const));
+    const drawn = [...sources.catalogueInstants.keys()].filter((id) => {
+      const [dir = '', name = ''] = [id.slice(0, id.indexOf('.')), id.slice(id.indexOf('.') + 1)];
+      return sourceOf.get(`cat.${id}`) !== (blankFilms[dir]?.[name] as readonly unknown[] | undefined)?.[2];
+    });
+    expect(drawn).toEqual([]);
   });
 
   it('chaque zone loge son texte par défaut et le plus long texte admis, sans déborder la toile', () => {
@@ -429,9 +458,11 @@ describe('la couverture de chaque pack est un WebP fixe de son premier item', ()
     }
   });
 
-  it('elle vient du premier item du pack, de l’actif qu’il sert aujourd’hui à toutes les langues', () => {
+  it('elle vient du premier item du pack qui n’écrit pas par zones (sinon du premier), de l’actif qu’il sert aujourd’hui à toutes les langues (#23796)', () => {
     for (const entry of entries) {
-      const first = itemsOf(entry.slug)[0];
+      const items = itemsOf(entry.slug);
+      const writes = (item: StickerPackItem): boolean => sources.catalogueInstants.has(`${STICKER_CATALOGUE_PACKS.find((pack) => pack.slug === entry.slug)?.dir}.${item.key}`);
+      const first = items.find((item) => !writes(item)) ?? items[0];
       const any = first?.variants.find((variant) => variant.lang === '*');
       expect({ slug: entry.slug, cover: covers.covers[entry.slug] }).toEqual({ slug: entry.slug, cover: { key: first?.key, source: any?.sha256, cover: entry.cover } });
     }
