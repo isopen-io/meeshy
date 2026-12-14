@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 
 import { RingedAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -13,6 +13,8 @@ import { communityAccent } from '@/lib/communities/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { useExitMotion } from '@/lib/view/exit-presence';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -27,6 +29,11 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  * atteignable au clavier et nommé, sans couche flottante qu'une liste qui
  * défile couperait. Il n'existe que si un geste existe (`memberGesturesOf`).
  *
+ * Le panneau entre et sort en fondu (`useLayerPresence`), la ligne d'un membre
+ * retiré se replie avant de partir, et la section qu'il vide avec elle
+ * (`useExitMotion`, sous les `ExitPresence` de l'écran) : la liste ne saute
+ * plus (#18318, M1).
+ *
  * La présence est celle que la passerelle SERT : un point vert pour un membre
  * dit en ligne, rien sinon — jamais un gris d'« hors ligne » sur un avatar.
  */
@@ -34,6 +41,8 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 const INK = SECTION_INK;
 const INK_2 = SECTION_INK_2;
 const ERROR_INK = 'var(--color-error)';
+/** Le panneau descend de sous la ligne qui l'ouvre, sans grandir : il pousse les lignes du dessous, il ne flotte pas. */
+const PANEL_SHIFT = { '--layer-shift': '0 -6px', '--layer-scale': '1' } as CSSProperties;
 const ROW_SEPARATOR = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 
 const SECTION_KEY = {
@@ -96,15 +105,19 @@ export function MemberSection({
   readonly count: number;
   readonly children: ReactNode;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitMotion(ref);
   return (
-    <GroupedSection
-      id={`community-members-${role}`}
-      title={translateMembership(language, SECTION_KEY[role])}
-      trail={<SectionCount count={new Intl.NumberFormat(language).format(count)} marker="data-community-member-section-count" />}
-      icon={ROLE_GLYPH[role]}
-    >
-      <ul data-community-member-section={role}>{children}</ul>
-    </GroupedSection>
+    <div ref={ref} data-community-member-section-host={role}>
+      <GroupedSection
+        id={`community-members-${role}`}
+        title={translateMembership(language, SECTION_KEY[role])}
+        trail={<SectionCount count={new Intl.NumberFormat(language).format(count)} marker="data-community-member-section-count" />}
+        icon={ROLE_GLYPH[role]}
+      >
+        <ul data-community-member-section={role}>{children}</ul>
+      </GroupedSection>
+    </div>
   );
 }
 
@@ -151,8 +164,11 @@ export function MemberRow({
 }) {
   const manageable = gestures.canRemove || gestures.roles.length > 0;
   const panelId = `community-member-${member.id}-gestures`;
+  const panel = useLayerPresence(manageable && expanded ? true : null);
+  const ref = useRef<HTMLLIElement>(null);
+  useExitMotion(ref);
   return (
-    <li data-community-member={member.userId} data-row={member.id} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
+    <li ref={ref} data-community-member={member.userId} data-row={member.id} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
       <div className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
         <span aria-hidden="true" className="shrink-0">
           <RingedAvatar
@@ -192,8 +208,8 @@ export function MemberRow({
           </button>
         ) : null}
       </div>
-      {manageable && expanded ? (
-        <div id={panelId} data-community-member-gestures className="grid gap-1 px-3.5 pb-3">
+      {panel.value === null ? null : (
+        <div id={panelId} data-community-member-gestures className="grid gap-1 px-3.5 pb-3" {...layerMotion(panel.leaving, PANEL_SHIFT)}>
           {gestures.roles.map((role) => (
             <button
               key={role}
@@ -222,7 +238,7 @@ export function MemberRow({
             </button>
           ) : null}
         </div>
-      ) : null}
+      )}
       <RowFailureNote failure={failure} />
     </li>
   );
