@@ -93,7 +93,7 @@ describe('#23351 — second appui puis annulation avant la sonnerie', () => {
   it('rien ne sonne : le premier envoi n’émet ni bring:ring ni push de sonnerie', async () => {
     const { first, emits, pushes } = await secondTapThenCancel(() => MOI);
 
-    expect(first).toMatchObject({ ok: false });
+    expect(first).toMatchObject({ ok: false, status: 404 });
     expect(emits.filter((e) => e.endsWith(':bring:ring'))).toEqual([]);
     expect(pushes).toEqual([]);
   });
@@ -101,6 +101,14 @@ describe('#23351 — second appui puis annulation avant la sonnerie', () => {
   it('rien n’ayant sonné, aucun « Bring arrêté » ne part, ni en socket ni en push, vers personne', async () => {
     const { emits, pushes } = await secondTapThenCancel(() => MOI);
 
+    expect(emits).toEqual([]);
+    expect(pushes).toEqual([]);
+  });
+
+  it('un arrêt par le destinataire qui tient déjà l’identifiant, avant la sonnerie, reste muet lui aussi', async () => {
+    const { first, emits, pushes } = await secondTapThenCancel(() => AUTRE);
+
+    expect(first).toMatchObject({ ok: false, status: 404 });
     expect(emits).toEqual([]);
     expect(pushes).toEqual([]);
   });
