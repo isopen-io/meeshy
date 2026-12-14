@@ -19,7 +19,7 @@ import type { RoutedReply } from '@/test-support/routed-transport';
  * animations », rien ne se met en scène.
  */
 
-const { mounter, mountAt } = setupCommunityScreenTests();
+const { mounter, mountAt, waitFor } = setupCommunityScreenTests();
 
 const member = (over: Partial<CommunityMember>): CommunityMember => ({
   id: 'row-owner',
@@ -63,13 +63,27 @@ const reduceMotion = (on: boolean) => {
   }) as typeof window.matchMedia;
 };
 
+/**
+ * L'ANIMATION EST TENUE PAR LE TÉMOIN : sa fin ne vient que du repli minuté
+ * d'`useExitMotion`. Sans elle, un moteur sans `animate` (ou dont une suite
+ * voisine a retiré l'espion) fait partir la ligne au même tour que le clic, et
+ * la sortie ne s'observe plus — mesuré sur la suite complète de la CI.
+ */
+let ownAnimate: PropertyDescriptor | undefined;
+
 beforeEach(() => {
   originalMatchMedia = window.matchMedia;
   reduceMotion(false);
+  const proto = HTMLElement.prototype;
+  ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+  proto.animate = (() => ({ finished: new Promise(() => undefined), cancel: () => undefined }) as unknown as Animation) as typeof proto.animate;
 });
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  const proto = HTMLElement.prototype;
+  if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+  else Object.defineProperty(proto, 'animate', ownAnimate);
 });
 
 describe('le panneau des gestes d’un membre', () => {
@@ -106,7 +120,7 @@ describe('la ligne d’un membre', () => {
     await mounter.click(panelOf(host, 'u-bob')?.querySelector<HTMLElement>('[data-community-member-remove]') ?? null);
     await mounter.click(document.querySelector<HTMLElement>('[data-confirm-dialog="community-member-remove"] [data-confirm="confirm"]'));
 
-    const leaving = rowOf(host, 'u-bob');
+    const leaving = await waitFor(host, `[data-community-member="u-bob"][${EXIT_ATTRIBUTE}]`);
     expect(leaving?.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
     expect(leaving?.hasAttribute('inert')).toBe(true);
     expect(rowOf(host, 'u-awa')?.hasAttribute(EXIT_ATTRIBUTE)).toBe(false);
@@ -141,7 +155,8 @@ describe('la ligne d’un membre', () => {
     await mounter.click(panelOf(host, 'u-bob')?.querySelector<HTMLElement>('[data-community-member-remove]') ?? null);
     await mounter.click(document.querySelector<HTMLElement>('[data-confirm-dialog="community-member-remove"] [data-confirm="confirm"]'));
 
-    expect(host.querySelector('[data-community-member-section-host="member"]')?.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
+    const section = await waitFor(host, `[data-community-member-section-host="member"][${EXIT_ATTRIBUTE}]`);
+    expect(section?.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
     await tick(REORDER_FLIP_DURATION_MS * 2 + 50);
     expect(host.querySelector('[data-community-member-section-host="member"]')).toBeNull();
   });
