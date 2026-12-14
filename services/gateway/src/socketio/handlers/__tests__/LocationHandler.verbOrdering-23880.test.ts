@@ -155,16 +155,6 @@ function makeWorld() {
     holdNextStart: () => {
       holdNext = true;
     },
-    /**
-     * Laisse le verbe émis en second franchir TOUTES ses lectures.
-     *
-     * `setImmediate` n'est pas simulé (`doNotFake`), donc y céder vide la file
-     * de microtasks en entier : c'est la seule façon de placer l'arrêt au bout
-     * de ses trois lectures sans compter les ticks à la main. Sans cette
-     * attente, le relâchement arrivait AVANT que l'arrêt ait commencé, et les
-     * trois premiers témoins passaient au vert en n'exerçant aucune course.
-     */
-    settleShortVerb: () => new Promise<void>(resolve => setImmediate(resolve)),
     /** Rend la main quand la lecture de blocage a été atteinte. */
     blockReadReached: () =>
       new Promise<void>(resolve => {
@@ -195,14 +185,30 @@ const announcedByNode = (world: World, event: string) =>
   world.node.emissions.filter(e => e.event === event && e.room === ROOMS.conversation(CONV));
 
 /**
- * Le démarrage LENT, puis l'arrêt, émis dans cet ordre sur la MÊME socket —
- * exactement ce que fait le client iOS quand l'accusé du démarrage tarde.
+ * Le démarrage puis l'arrêt, émis **DOS À DOS** sur la même socket, sans un seul
+ * `await` entre les deux — c'est ainsi que Socket.IO livre deux événements
+ * reçus à la suite, et c'est ce que fait le client iOS quand l'accusé du
+ * démarrage tarde au-delà de 8 s.
  *
- * L'arrêt est émis pendant que le démarrage est retenu : c'est la seule
- * disposition où l'inversion est observable, et elle n'a rien d'artificiel —
- * c'est la fenêtre que six lectures contre trois ouvrent à chaque partage.
+ * ─── Pourquoi aucune retenue de harnais ici ─────────────────────────────────
+ *
+ * La première version de cette suite parquait le démarrage sur sa dernière
+ * lecture, puis cédait la main avant d'émettre l'arrêt. L'inversion se
+ * produisait bien — mais la chorégraphie MASQUAIT la propriété que le correctif
+ * revendique : sous une mutation qui enfile le démarrage **après** un `await`,
+ * les quatre témoins restaient VERTS, parce qu'un `settleShortVerb` intercalé
+ * rend indiscernable l'enfilage synchrone de l'enfilage à un tick.
+ *
+ * L'asymétrie du dépôt suffit, et elle est le défaut lui-même : six lectures
+ * contre trois, toutes résolues au microtask près. Émis dos à dos, l'arrêt
+ * atteint sa fin avant que le démarrage atteigne la sienne — sans qu'aucune
+ * ficelle de harnais n'y soit pour rien.
+ *
+ * > **Une retenue de harnais place le défaut où l'on croit qu'il est.** Quand la
+ * > propriété tient à un ORDRE, la faire tenir par la chorégraphie du témoin
+ * > revient à prouver la chorégraphie.
  */
-async function startThenStopWhileStartIsSlow(world: World) {
+async function startThenStop(world: World) {
   const opened = world.cluster.open({
     nodeId: 'A',
     socketId: PHONE,
@@ -211,24 +217,15 @@ async function startThenStopWhileStartIsSlow(world: World) {
   });
   const acks: Array<{ success: boolean; error?: string }> = [];
 
-  const reached = world.blockReadReached();
-  world.holdNextStart();
   const started = world.handler.handleLiveLocationStart(
     opened.socket as unknown as Socket,
     { conversationId: CONV, ...PARIS, durationMinutes: EIGHT_HOURS_MINUTES } as never,
     (response: any) => acks.push(response),
   );
-
-  await reached;
   const stopped = world.handler.handleLiveLocationStop(opened.socket as unknown as Socket, {
     conversationId: CONV,
   } as never);
 
-  // L'arrêt ne franchit que TROIS lectures, toutes résolues au microtask près :
-  // lui céder la main ici le fait arriver au bout AVANT que le démarrage
-  // reprenne, ce qui est précisément la course que l'issue décrit.
-  await world.settleShortVerb();
-  world.releaseAll();
   await Promise.all([started, stopped]);
   return { opened, acks };
 }
@@ -247,7 +244,7 @@ describe("#23880 — un arrêt émis après un démarrage s'applique après lui"
   it("les pairs voient le départ PUIS la fin, jamais l'inverse", async () => {
     const world = makeWorld();
 
-    const { opened } = await startThenStopWhileStartIsSlow(world);
+    const { opened } = await startThenStop(world);
 
     // Le témoin le plus proche du symptôme : dans l'ordre inversé, le `stopped`
     // arrive AVANT le `started`, donc il ne retire rien et c'est l'épingle qui
@@ -261,7 +258,7 @@ describe("#23880 — un arrêt émis après un démarrage s'applique après lui"
 
   it("aucune session ne survit à l'arrêt : le rattrapage d'un arrivant ne sert rien", async () => {
     const world = makeWorld();
-    await startThenStopWhileStartIsSlow(world);
+    await startThenStop(world);
 
     const { socket, direct } = world.cluster.open({
       nodeId: 'A',
@@ -276,7 +273,7 @@ describe("#23880 — un arrêt émis après un démarrage s'applique après lui"
 
   it("et HUIT HEURES plus tard, aucune minuterie n'annonce la fin d'un partage déjà arrêté", async () => {
     const world = makeWorld();
-    await startThenStopWhileStartIsSlow(world);
+    await startThenStop(world);
 
     jest.advanceTimersByTime(EIGHT_HOURS_MINUTES * 60_000 + 1_000);
 

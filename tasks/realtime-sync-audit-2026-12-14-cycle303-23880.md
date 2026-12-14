@@ -1,0 +1,144 @@
+# Cycle 303 — un arrêt plus court que son démarrage s'appliquait avant lui (#23880)
+
+**Date** : 2026-12-14 · **Branche** : `claude/exciting-planck-58ymb7` ·
+**`dev` contenue** : `c354d2473` · **Issue** : #23880
+
+## Relevé de terrain
+
+`node scripts/ci/dev-verte.mjs` au démarrage : **`dev` VERTE** — verdict
+`success` du 2026-12-14T20:16:21Z, sha `c354d247`, run 49382721721, **portant sur
+la tête**. Aucun rouge vivant à solder avant un lot.
+
+`node scripts/ci/lot-libre.mjs 23880 --chemins …` : libre par issue ET par
+contenu, sur les cinq fichiers envisagés. Le squelette (témoin rouge) a été
+poussé avant la première ligne de production.
+
+## Le défaut
+
+`handleLiveLocationStart` franchit **six** lectures asynchrones avant
+`_openSession` ; `handleLiveLocationStop` n'en franchit que **trois**. Les deux
+verbes partaient chacun dans sa propre course, et **la plus courte gagnait** :
+un arrêt émis APRÈS un démarrage, sur la même socket, se terminait AVANT lui et
+ne fermait rien — au moment où il cherche la session, le démarrage ne l'a pas
+encore ouverte.
+
+L'ordre d'ARRIVÉE était pourtant garanti (Socket.IO délivre les événements d'une
+socket dans l'ordre d'émission) ; c'est l'ordre d'**APPLICATION** qui manquait.
+
+Mesuré, sur l'arbre de `dev` : les pairs reçoivent `stopped` **puis** `started`,
+le rattrapage d'un arrivant sert l'épingle, et huit heures plus tard la minuterie
+de la session orpheline annonce une fin que l'utilisateur croyait avoir demandée
+tout de suite. C'est le symptôme de #23864 — le client iOS arrête par prudence
+quand l'accusé du démarrage tarde au-delà de 8 s, sans attendre d'accusé.
+
+## Le correctif, et la contrainte qui en décide la forme
+
+Une file par clé, entrée **AVANT le premier `await`**, keyée sur la **SOCKET**.
+
+Le critère de fin de l'issue dit « (conversation, compte) ». La clé est la
+socket, et ce n'est pas un choix de granularité mais une contrainte de
+mécanique :
+
+> **Une file ne préserve l'ordre d'arrivée que si l'on y entre avant le premier
+> `await`.** Le fil NORMALISÉ est le fruit d'une lecture asynchrone, et
+> `normalizeConversationId` est un **cache** : le premier verbe d'un fil paie une
+> lecture que le second ne paie pas. Keyer sur `(fil, compte)` ferait donc entrer
+> deux verbes dans la file dans l'ordre où leurs CLÉS se résolvent — l'ordre
+> s'inverserait exactement là où on prétend le garantir.
+
+Et entre DEUX sockets il n'y a aucun ordre d'émission à préserver : la course
+entre deux appareils d'un même compte est un défaut de PROPRIÉTÉ, pas d'ordre
+(#23858, #23879), qu'aucune file ne corrige. Une file keyée sur le compte ferait
+seulement de l'appareil le plus lent le frein de tous les autres — d'où le
+quatrième témoin, qui exige que deux sockets ne s'attendent pas.
+
+Par socket, la propriété est **strictement plus forte** que celle demandée : tout
+ce qu'une socket émet s'applique dans l'ordre, fil par fil comme entre fils.
+
+`handleSocketDisconnecting` n'entre PAS dans la file — il est synchrone à
+dessein, sur la dernière fenêtre où la socket est encore dans ses rooms. Un verbe
+resté dans la file après cette mort est refusé par la garde de #23885, qui relit
+la socket juste avant d'ouvrir : les deux gardes se composent.
+
+## Une cinquième copie évitée
+
+L'idiome — « la précédente, puis la mienne ; la carte se vide d'elle-même » —
+était écrit **QUATRE fois** dans `socketio/` : `ConversationViewingHandler.inOrder`,
+`AfterReadDepartureTracker.inOrder`, `serializePerCall` (`call-invite-events.ts`)
+et la chaîne par compte d'`emitWithSeq`. Ce lot allait écrire la cinquième, et
+c'est le seuil que `undoable-socket-budget.ts` a fixé pour cette famille (#23405).
+
+`socketio/utils/serial-queue.ts` est l'unité ; les deux `inOrder` de `socketio/`
+y délèguent. **Ce qui n'a pas déménagé est délibéré** : la POLITIQUE D'ERREUR
+reste chez chaque appelant, et les deux divergent — l'un laisse l'échec remonter
+à l'émetteur du verbe, l'autre le remet à son `onError`. La file ne garantit
+qu'une chose, et c'est celle dont les quatre copies avaient besoin : **un rejet
+n'empoisonne jamais la file**.
+
+`serializePerCall` (clé = `callId`) et `emitWithSeq` (délai, dégradation, et une
+chaîne qui pointe la TÂCHE et non un maillon absorbant) ne migrent pas ici :
+#23982.
+
+## L'erreur de méthode du cycle, et c'est la leçon
+
+Le premier jet du témoin parquait le démarrage sur sa dernière lecture, puis
+cédait la main avant d'émettre l'arrêt. L'inversion se produisait bien, et les
+quatre témoins étaient rouges puis verts — **mais la chorégraphie masquait la
+propriété que le correctif revendique.** Mesuré : sous la mutation qui enfile le
+démarrage APRÈS un `await` — exactement ce que le doc-comment déclare
+interdit — **les quatre témoins restaient VERTS**.
+
+Le `settleShortVerb` intercalé rendait indiscernable l'enfilage synchrone de
+l'enfilage à un tick. Le témoin prouvait donc la chorégraphie, pas l'ordre.
+
+> **Une retenue de harnais place le défaut où l'on croit qu'il est.** Quand la
+> propriété tient à un ORDRE, la faire tenir par la chorégraphie du témoin
+> revient à prouver la chorégraphie. La forme juste était plus SIMPLE : émettre
+> les deux verbes **dos à dos**, comme Socket.IO les livre. L'asymétrie du dépôt
+> — six lectures contre trois, toutes résolues au microtask près — suffit, et
+> elle EST le défaut.
+
+Le témoin réécrit tombe sous les deux mutations : le code de `dev` nu, et
+l'enfilage tardif. C'est la seconde qui comptait, et seule la version sans
+ficelle la voit.
+
+## Le budget de taille, touché à UNE ligne
+
+`LocationHandler.ts` était à **993** lignes pour un plafond DUR de 1000
+(`gateway-file-size-budget`, plus strict que la directive de 1200). Le premier
+jet, avec sa doctrine écrite sur place, l'a porté à **1060** : gate rouge.
+
+La doctrine a déménagé dans `liveLocationVerbQueue.ts` — où elle appartient, ce
+module ÉTANT la décision de clé — et le fichier est à **999**. C'est vert, et
+c'est une ligne de marge : **la prochaine addition devra le DÉCOUPER**, ce que la
+directive demande déjà au-delà de 1000. Le candidat est nommé et chiffré dans
+#23983 (la porte d'écriture du registre : `_openSession`, `_closeSession`,
+`_setSession`, `_deleteSession`, `_publishSessionsOf`, `_expireSessionNow`,
+`_broadcastStopped` — ~130 lignes qui ont déjà leur doc-comment de
+responsabilité).
+
+Noté parce que compter des lignes pour tenir sous un plafond est exactement la
+posture que le dépôt reproche : le gate a eu raison, et la réponse n'est pas de
+raboter mais de découper — dans un lot qui le dit.
+
+## Preuve
+
+| gate | résultat |
+|---|---|
+| témoin #23880 sur `dev` NU (`LocationHandler.ts` à `HEAD`) | **3 rouges / 4** — l'inversion, la session survivante, la minuterie orpheline |
+| témoin #23880 avec le correctif | **4 verts** |
+| mutation « le démarrage s'enfile après un `await` » | **3 rouges** — la propriété centrale est gardée |
+| mutations de `SerialQueue` (pas de file · maillon non absorbant · retrait sans identité · clé globale) | chacune fait tomber **le témoin qui la nomme**, et lui seul |
+| suites `ConversationViewing|AfterRead|LocationHandler|liveLocation|live-location|serial-queue|viewing` | **44/44 suites, 536/536 témoins verts** |
+| `gateway-file-size-budget` (4 suites) | **26/26 verts** |
+| `tsc --noEmit` passerelle | vert |
+
+## Dimensions (treize)
+
+| dimension | état |
+|---|---|
+| **Sécurité** (1) | mûre — une coordonnée GPS vivante ne survit plus à l'arrêt qui la retire ; aucune porte d'audience n'est touchée |
+| **Maintenabilité** (11) | mûre — quatre copies d'un mécanisme ramenées à une unité, chaque politique d'erreur restant chez elle, et la clé tenue par le module qui la décide |
+| **Complétude** (13) | **partielle** — #23982 (les deux copies restantes), #23983 (le découpage de `LocationHandler`) |
+| **Performance** (2) | sans objet mesuré — la file sérialise les verbes d'UNE socket, dont les mises à jour sont déjà séquentielles depuis un appareil (plafond 120/min) ; aucune mesure avant/après n'a été prise, et aucune n'est revendiquée |
+| les neuf autres | sans objet — aucune surface, aucune route, aucune donnée, aucun contrat de fil changé |

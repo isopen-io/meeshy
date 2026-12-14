@@ -176,6 +176,7 @@ import { liveLocationAudienceFrom } from './liveLocationAudience';
 import { LiveLocationReplay } from './liveLocationReplay';
 import { admitLiveLocationIn, CONVERSATION_CLOSED_REFUSAL } from './liveLocationAdmission';
 import { mergedLiveDeviceState, withDevice } from '../../validation/live-device-state';
+import { LiveLocationVerbQueue } from './liveLocationVerbQueue';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
 
@@ -284,6 +285,8 @@ export class LocationHandler {
   private readonly replay: LiveLocationReplay<LiveLocationSession>;
   private readonly interServer: LiveLocationInterServer | null;
   private readonly stopOrdersOff: () => void;
+  /** L'ordre d'application des trois verbes de cette socket (#23880) — doctrine : `liveLocationVerbQueue.ts`. */
+  private readonly verbQueue = new LiveLocationVerbQueue();
 
   constructor(deps: LocationHandlerDependencies) {
     this.io = deps.io;
@@ -316,11 +319,12 @@ export class LocationHandler {
     );
   }
 
-  async handleLiveLocationStart(
-    socket: Socket,
-    data: LocationLiveStartData,
-    callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void
-  ): Promise<void> {
+  /** Enfilé AVANT tout `await` — la forme, et pourquoi, dans `liveLocationVerbQueue.ts`. */
+  handleLiveLocationStart(socket: Socket, data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._startInOrder(socket, data, callback));
+  }
+
+  private async _startInOrder(socket: Socket, data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void): Promise<void> {
     try {
       // Frontière socket : même garde Zod que les onze jumelles. Le schéma borne
       // coordonnées et durée (ce que faisait `_validateCoordinates` + la garde
@@ -477,10 +481,11 @@ export class LocationHandler {
     }
   }
 
-  async handleLiveLocationUpdate(
-    socket: Socket,
-    data: LocationLiveUpdateData
-  ): Promise<void> {
+  handleLiveLocationUpdate(socket: Socket, data: LocationLiveUpdateData): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._updateInOrder(socket, data));
+  }
+
+  private async _updateInOrder(socket: Socket, data: LocationLiveUpdateData): Promise<void> {
     try {
       // Frontière socket : même garde Zod que les jumelles. Un stream sans
       // callback — un refus se traduit par un `return` silencieux, comme le
@@ -585,10 +590,11 @@ export class LocationHandler {
     }
   }
 
-  async handleLiveLocationStop(
-    socket: Socket,
-    data: LocationLiveStopData
-  ): Promise<void> {
+  handleLiveLocationStop(socket: Socket, data: LocationLiveStopData): Promise<void> {
+    return this.verbQueue.inOrder(socket, () => this._stopInOrder(socket, data));
+  }
+
+  private async _stopInOrder(socket: Socket, data: LocationLiveStopData): Promise<void> {
     try {
       // Frontière socket : la PREMIÈRE garde de ce verbe (il n'en avait aucune).
       // Sans callback — refus = `return` silencieux.
