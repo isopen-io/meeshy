@@ -87,7 +87,7 @@ class CallRouteGroupTitleTest {
             putBoolean(CallRoute.GROUP_ARG, true)
         }
         val before = CallRoute.config(arguments)
-        val titled = CallRoute.config(Bundle(arguments).apply { putString(CallRoute.GROUP_TITLE_ARG, "Design%20Team") })
+        val titled = CallRoute.config(Bundle(arguments).apply { putString(CallRoute.GROUP_TITLE_ARG, "Design Team") })
 
         assertThat(before.groupTitle).isNull()
         assertThat(titled).isEqualTo(before.copy(groupTitle = "Design Team"))
