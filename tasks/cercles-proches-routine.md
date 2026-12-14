@@ -3603,3 +3603,33 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   Gardes locales : house rules 42/42, cohésion, localisation, inscription des tests, accent, catalogue Swift : vertes.
   Le compilateur Swift n'est que dans la CI.
 - Reste sur #23697 : Android (geste de levée + liste des bannis).
+- Suite : #23777 a été fusionnée par jcnm à 17 h 25 sur sa première tête, avant le correctif des deux gardes
+  d'avatar (présence, contour) que la tranche 1 iOS a fait rougir ; ce correctif part dans #23828.
+
+## 2026-12-13 — réveil de 19 h 13 UTC : le modérateur Android lit les bannis et lève depuis eux (#23697, moitié Android)
+
+- Reprise : toutes les PR de la routine fusionnées (#23777 la dernière, à 17 h 25 ; son `iOS SDK` 49140238422 a rendu
+  « failure » parce que sa construction a été ANNULÉE, pas sur un témoin). Lot pris : #23697 Android (`lot-libre.mjs` : LIBRE).
+- Lot (modèle + réseau + sdk-core + feature/chat) : `BannedParticipants.decode` (ligne illisible tombée seule, `canLift`
+  absent ⇒ non, nom vide ⇒ pseudo), `ParticipantUnbanOutcome` / `MembershipWithheld` / `UnbanWithheldNotice` (passerelle
+  antérieure ou cause illisible ⇒ rien de dit), `ConversationChatRestApi.bannedParticipants`, `BannedParticipantsRepository`
+  (lit la liste et lève par la ligne de participant — `ConversationChatRestApi.unban` a enfin un appelant).
+  `ConversationBannedMembersViewModel` : modérateur et plus seulement, lecture en panne gardée, levée optimiste remise à
+  sa place sur refus, relecture sur `participant-banned` / `-unbanned` de la conversation. Section « Bannis (n) » sous
+  les membres, dialogue de cause (douze codes adoptés du catalogue MeeshyUI, 7 langues, délai `MeasureFormat`),
+  « Ouvrir la conversation » câblé depuis le fil (`host.navigation.onOpenConversation`).
+- Cliquet des routes Android : 191 → 190 (`GET …/participants/banned` portée).
+- Témoins : `BannedParticipantsTest` (12, jvm-check vert, rouges avant le modèle), `BannedParticipantsRepositoryTest` (3),
+  `ConversationBannedMembersViewModelTest` (10), contrat de surface REST (+1). Ces trois derniers ne tournent qu'en CI.
+
+## 2026-12-13 — réveil de 23 h 13 UTC : `dev` repasse sous le budget de taille des tests passerelle (#23851)
+
+- Reprise : #23806 (Android, bannis) et #23828 (iOS, gardes d'avatar) ouvertes, CI en file. `Tests · gateway ·
+  tranche 2/3` rouge sur #23806 sans aucun fichier passerelle : `dev` (fd3fbf7fe, #23833) avait porté
+  `CommentReactionHandler.test.ts` à 1 103 lignes, au-delà des 1 000 du cliquet #4531. Personne ne le tenait.
+- Lot #23851 (tests seuls) : les témoins d'AUDIENCE (post restreint, `postId` non cru, salon de fil de l'auteur)
+  passent dans `CommentReactionHandler.audience.test.ts`, les doubles dans `helpers/comment-reaction-handler-harness.ts`.
+  798 + 329 lignes, 38 témoins avant comme après, aucun seuil touché.
+- Gates : les deux suites (38/38) ; `gates-transverses.mjs gateway` → 223/226 suites, les 3 rouges sont la famille
+  des binaires absents (`ExifStrip` ×2, `avif-variants`), verdict PARTIEL attendu.
+- Prochain : fusionner #23828 puis #23806 quand leur CI est verte, fermer #23697 à la main.

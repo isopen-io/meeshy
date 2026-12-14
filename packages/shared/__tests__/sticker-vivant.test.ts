@@ -10,6 +10,7 @@ import {
   STICKER_VIVANT_TIME_ZONE_SLOT,
   STICKER_VIVANTS,
   stickerLiveOf,
+  stickerLiveRefreshed,
   stickerLiveSlots,
   stickerVivantClock,
   stickerVivantHands,
@@ -43,10 +44,32 @@ describe('les dessins d’Instants (#23432)', () => {
     STICKER_INSTANT_TABS.forEach((tab) => expect(STICKER_VIVANTS.some((v) => v.tab === tab), tab).toBe(true));
   });
 
-  it('un dessin PEUT vivre s’il porte l’heure ; les autres partent toujours figés', () => {
+  it('un dessin PEUT vivre s’il porte une donnée de l’horloge — l’heure, la date ou la saison (#23810)', () => {
     const livable = STICKER_VIVANTS.filter((v) => stickerVivantLivable(v) !== undefined).map((v) => v.id);
-    expect(livable).toEqual(['horloge', 'flip', 'reveil', 'neon', 'calendrier', 'billet', 'bulle']);
+    expect(livable).toEqual(['horloge', 'flip', 'reveil', 'neon', 'ciel', 'calendrier', 'billet', 'epingle', 'polaroid', 'bulle']);
     expect(stickerVivantLivable(vivant('meteo'))).toBeUndefined();
+    expect(stickerVivantLivable(vivant('pile'))).toBeUndefined();
+  });
+
+  it('la donnée qui porte le marqueur est élue par la priorité du direct, pas par l’ordre du dessin', () => {
+    expect(vivant('calendrier').data[0]).toBe('date');
+    expect(stickerVivantLivable(vivant('calendrier'))).toBe('heure');
+    expect(stickerVivantLivable(vivant('epingle'))).toBe('date');
+  });
+
+  it('le ciel montre le moment de la journée, l’heure et le lieu, et vit par l’heure (#23811)', () => {
+    expect(vivant('ciel')).toEqual({ id: 'ciel', tab: 'heure', data: ['moment', 'heure', 'lieu'], emoji: '🌅' });
+    expect(stickerVivantLivable(vivant('ciel'))).toBe('heure');
+    expect(stickerVivantSlots(vivant('ciel'), { moment: 'Soir', heure: '19:30', lieu: 'Dakar' }, { timeZone: 'Africa/Dakar' })).toEqual({
+      moment: 'Soir', heure: '19:30', lieu: 'Dakar', [STICKER_LIVE_SLOT]: 'heure', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Africa/Dakar',
+    });
+  });
+
+  it('le tensiomètre écrit la suite des mesures saisies, dans l’onglet des niveaux, et part toujours figé (#23816)', () => {
+    expect(vivant('tension')).toEqual({ id: 'tension', tab: 'niveau', data: ['tension', 'texte'], emoji: '🩺' });
+    expect(stickerVivantLivable(vivant('tension'))).toBeUndefined();
+    expect(stickerVivantSlots(vivant('tension'), { tension: ' 120/80 118/79 ', texte: 'Ce matin' }, { timeZone: 'Europe/Paris' }))
+      .toEqual({ tension: '120/80 118/79', texte: 'Ce matin' });
   });
 
   it('un templateId « vivant.<id> » désigne son dessin, et rien d’autre n’en désigne', () => {
@@ -81,19 +104,31 @@ describe('les dessins d’Instants (#23432)', () => {
 });
 
 describe('le direct est un choix de l’expéditeur, pour tout Instant', () => {
-  it('seule l’heure vit aujourd’hui', () => {
-    expect(STICKER_LIVE_DATA).toEqual(['heure']);
+  it('les données de l’horloge vivent, l’heure d’abord (#23810), le moment de la journée en dernier (#23811)', () => {
+    expect(STICKER_LIVE_DATA).toEqual(['heure', 'date', 'saison', 'moment']);
   });
 
-  it('le marqueur nomme la donnée, et le fuseau suit l’heure', () => {
+  it('le marqueur nomme la donnée, et le fuseau suit toute donnée de l’horloge', () => {
     expect(stickerLiveSlots('heure', ' Europe/Paris ')).toEqual({ [STICKER_LIVE_SLOT]: 'heure', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Europe/Paris' });
+    expect(stickerLiveSlots('date', 'Asia/Tokyo')).toEqual({ [STICKER_LIVE_SLOT]: 'date', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Asia/Tokyo' });
+    expect(stickerLiveSlots('saison', 'Australia/Sydney')).toEqual({ [STICKER_LIVE_SLOT]: 'saison', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Australia/Sydney' });
+    expect(stickerLiveSlots('moment', 'Africa/Dakar')).toEqual({ [STICKER_LIVE_SLOT]: 'moment', [STICKER_VIVANT_TIME_ZONE_SLOT]: 'Africa/Dakar' });
     expect(stickerLiveSlots('heure')).toEqual({ [STICKER_LIVE_SLOT]: 'heure' });
     expect(stickerLiveSlots('lieu', 'Europe/Paris')).toEqual({});
+  });
+
+  it('le lecteur réécrit TOUTES les données de l’horloge que l’Instant porte, dans l’ordre de l’Instant', () => {
+    expect(stickerLiveRefreshed(['date', 'heure', 'texte'])).toEqual(['date', 'heure']);
+    expect(stickerLiveRefreshed(['saison', 'date', 'lieu'])).toEqual(['saison', 'date']);
+    expect(stickerLiveRefreshed(['moment', 'heure', 'lieu'])).toEqual(['moment', 'heure']);
+    expect(stickerLiveRefreshed(['meteo', 'temperature', 'lieu'])).toEqual([]);
   });
 
   it('le lecteur lit le direct dans les emplacements reçus, quelle que soit la famille', () => {
     expect(stickerLiveOf({ time: '18:42', message: 'Hey', vivant: 'heure', fuseau: 'Asia/Tokyo' })).toEqual({ datum: 'heure', timeZone: 'Asia/Tokyo' });
     expect(stickerLiveOf({ vivant: 'heure' })).toEqual({ datum: 'heure' });
+    expect(stickerLiveOf({ date: '13 déc.', vivant: 'date', fuseau: 'Asia/Tokyo' })).toEqual({ datum: 'date', timeZone: 'Asia/Tokyo' });
+    expect(stickerLiveOf({ moment: 'Soir', vivant: 'moment' })).toEqual({ datum: 'moment' });
   });
 
   it('sans marqueur, ou avec une donnée que ce lecteur ne sait pas faire vivre, le sticker est figé', () => {
@@ -136,6 +171,8 @@ describe('le miroir Swift dit les mêmes stickers vivants et le même plafond', 
     expect(swift).toContain(`public static let data: [StickerInstantData] = [${STICKER_LIVE_DATA.map((d) => `.${d}`).join(', ')}]`);
     expect(swift).toContain(`public static let timeZoneSlot = "${STICKER_VIVANT_TIME_ZONE_SLOT}"`);
     expect(swift).toContain(`public static let maxLength = ${STICKER_VIVANT_MAX_LENGTH}`);
+    expect(swift).toContain('public var livable: StickerInstantData? { StickerLive.data.first { data.contains($0) } }');
+    expect(swift).toContain('public static func refreshed(in data: [StickerInstantData]) -> [StickerInstantData]');
   });
 
   it('chaque dessin, avec son onglet, ses données et son repli, dans le même ordre', () => {

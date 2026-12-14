@@ -81,4 +81,41 @@ describe("call:invite-participant — le push d'appel entrant de l'invité", () 
       });
     }
   });
+
+  it("nomme le groupe dans lequel on l'invite, depuis le titre de l'événement de sonnerie", async () => {
+    const { deps, sendToUser } = harness();
+
+    await deps.ring({
+      callId: 'call-1',
+      conversationId: 'conv-1',
+      inviterUserId: INVITER,
+      inviterName: 'Inviter',
+      inviteeUserId: INVITEE,
+      event: event({ conversationType: 'group', conversationTitle: 'Équipe' }),
+    });
+
+    expect(sendToUser).toHaveBeenCalledTimes(2);
+    for (const [push] of sendToUser.mock.calls as Array<[{ payload: { data: Record<string, string> } }]>) {
+      expect(push.payload.data).toMatchObject({ conversationType: 'group', conversationTitle: 'Équipe' });
+    }
+  });
+
+  it("ne nomme jamais le duo dans lequel on invite, même si un titre traîne sur l'événement, et le dit toujours de groupe", async () => {
+    const { deps, sendToUser } = harness();
+
+    await deps.ring({
+      callId: 'call-1',
+      conversationId: 'conv-1',
+      inviterUserId: INVITER,
+      inviterName: 'Inviter',
+      inviteeUserId: INVITEE,
+      event: event({ conversationType: 'direct', conversationTitle: 'Ancien titre' }),
+    });
+
+    expect(sendToUser).toHaveBeenCalledTimes(2);
+    for (const [push] of sendToUser.mock.calls as Array<[{ payload: { data: Record<string, string> } }]>) {
+      expect(push.payload.data).toMatchObject({ conversationType: 'direct', isGroup: 'true' });
+      expect(push.payload.data).not.toHaveProperty('conversationTitle');
+    }
+  });
 });

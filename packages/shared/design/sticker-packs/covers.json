@@ -75,12 +75,12 @@
       }
     },
     "meeshy-instants-jours": {
-      "key": "date-calendrier",
-      "source": "d2a191d24ec9e6ab9c5dce4b6f5bcd14ea1f54829dc5163d39eb29473b632bf6",
+      "key": "date-tampon",
+      "source": "d306e4a08856b91a1c0f1dbd75fc5fa3cd6a1bc4b4bfdbf658442bbd69d1a4b4",
       "cover": {
-        "src": "2b2f8eda61e655dd.webp",
-        "bytes": 7500,
-        "sha256": "2b2f8eda61e655dd849065a4b8b5f3028d46eeb24172696538d83896fd16c65d"
+        "src": "596e20d28a7191ea.webp",
+        "bytes": 14242,
+        "sha256": "596e20d28a7191eaef95daae7c971b1b5497c80b63722c40d59e12560a43fbd8"
       }
     },
     "meeshy-instants-meteo": {
@@ -93,48 +93,48 @@
       }
     },
     "meeshy-instants-route": {
-      "key": "arrivee-route",
-      "source": "3e1372f3b8fbcd3333596f7bbbb4c8034f4d90988234081fa2ddb88a87731057",
+      "key": "arrivee-carte",
+      "source": "c456ec35eb95ebac9c4db1f1bb5654162c381a67519f4a3301e2182face3345d",
       "cover": {
-        "src": "cc4a3c91f8c79774.webp",
-        "bytes": 8344,
-        "sha256": "cc4a3c91f8c79774d0bdc3808f2903e2ec9b7849feab94b2bec98ee2e166e544"
+        "src": "67cd7a4e53eb261a.webp",
+        "bytes": 8466,
+        "sha256": "67cd7a4e53eb261a2b3999adecb1f16f0c53b552c58f6d0f58d7c664aecf9e62"
       }
     },
     "meeshy-instants-voyage": {
-      "key": "metro-metro",
-      "source": "215e3a86fdcc6d8d72bb9e21457604e3673e1916f61d82bc3598e463d0b6f0df",
+      "key": "metro-volets",
+      "source": "024d4ce7ae724703293eb0fb20024e9476544b5e3479f8223bf87ad822141c6e",
       "cover": {
-        "src": "cc7493b77a93ebe7.webp",
-        "bytes": 7670,
-        "sha256": "cc7493b77a93ebe7ab51be2d570f35df6dfbedadff499f24dff8876519d99e2f"
+        "src": "1e7b3df9ffce8ab0.webp",
+        "bytes": 6886,
+        "sha256": "1e7b3df9ffce8ab01a04e8ead2f336fb3f48567f2119948a54e70817f597fc2d"
       }
     },
     "meeshy-instants-sport": {
-      "key": "vitesse-cadran",
-      "source": "a26f6fde0f7b10f45c3874308b85f255f85d68e0580f9d1d082588d50bc8e9d9",
+      "key": "course-carte",
+      "source": "cc1d1564be7411578023bf6b9af2534d3baf30678e377d9f5c045eeda1f3f80e",
       "cover": {
-        "src": "a00abea1c30b802e.webp",
-        "bytes": 10678,
-        "sha256": "a00abea1c30b802ea494c40c5ce7d21f83a0e9865509469917d5e3dad4551f68"
+        "src": "801aaf74a55c8641.webp",
+        "bytes": 8052,
+        "sha256": "801aaf74a55c86417962edb830d06e226960e1d70162c837ae256dd6da0ea291"
       }
     },
     "meeshy-instants-routines": {
-      "key": "sommeil-widget",
-      "source": "15db1833da62c03a14ed3c86b603074d9b0be01911d0da4ea90e05e1c37156a0",
+      "key": "sommeil-papier",
+      "source": "76fa67815effeb8d0cd183d8bcaa5ba1e0ed115b9686559bfbb275afd0ed976b",
       "cover": {
-        "src": "9473a775bb98ad90.webp",
-        "bytes": 7296,
-        "sha256": "9473a775bb98ad90359bf7f205a327efb6ccaf7283bdf0e68aefc2f04f3da272"
+        "src": "b490fd936c6c0b4c.webp",
+        "bytes": 7700,
+        "sha256": "b490fd936c6c0b4c3e44135ac2789e1f26f82b4390fcb6017e54b5b1bfc60045"
       }
     },
     "meeshy-instants-mobile": {
-      "key": "batterie-pile",
-      "source": "068667358e63258970f05cb4323e40321d22c9ebc4ab919335746700a0e95685",
+      "key": "appel-cassette",
+      "source": "d6d1b072a8699d328471d9c002c524d26e77ac091c5c5f38b3771d9984b769fa",
       "cover": {
-        "src": "bbfc98af7cda2434.webp",
-        "bytes": 8910,
-        "sha256": "bbfc98af7cda2434aad7a1cdcfd061e051cd0fd22d580e44d0cbf989f99e53f2"
+        "src": "8da9752d6d178fdb.webp",
+        "bytes": 9236,
+        "sha256": "8da9752d6d178fdbf37a2464902ee2258843498f0a0254ecd2e82d59b9209e01"
       }
     },
     "meeshy-instants-ecrans": {
@@ -147,30 +147,30 @@
       }
     },
     "meeshy-instants-lien": {
-      "key": "langues-billet",
-      "source": "60b616601471c7b21ffcb65685f09eb7bcf048268d1ea661930b73d866f305c0",
+      "key": "langues-tampon",
+      "source": "484547d97ec95d60dfabebe464d73042a88fc4f2866bcc37a2a25fec826da020",
       "cover": {
-        "src": "52716b894fc81544.webp",
-        "bytes": 9638,
-        "sha256": "52716b894fc81544ff572730a2ad475ba41aca2aeb6b929d6fb942eb85326910"
+        "src": "66001f121330eb65.webp",
+        "bytes": 13638,
+        "sha256": "66001f121330eb655a2923774cb7e08a97164d98320d48c8ab0f0527f882104a"
       }
     },
     "meeshy-instants-pratique": {
-      "key": "prix-recu",
-      "source": "fcfaf7c9dbba3ecbf2f5d2a658bab89d875d463bd1ea9ebccbd74c60e306ed21",
+      "key": "colis-carte",
+      "source": "e6846ede2ccb814331725b2b80815aec8bd4e0afc495615704122cc3c0b7c34e",
       "cover": {
-        "src": "56d850b0126894f9.webp",
-        "bytes": 7124,
-        "sha256": "56d850b0126894f9933d395e84fa765113168ceed3191dbaad61cb602b82618b"
+        "src": "41c2d1d6f48665ab.webp",
+        "bytes": 7758,
+        "sha256": "41c2d1d6f48665abf4582f34992f51b3e4f49f5c80974084a2b677c8257bafcb"
       }
     },
     "meeshy-instants-fetes": {
-      "key": "anniversaire-badge",
-      "source": "48e27cba4b5170b17befbe3cf31708574bc5c4ccecd0d2049ab20cd6c6ce341a",
+      "key": "fetes-papier",
+      "source": "3dd6d0efcf3d4a5868a7492b7d7aa7274f0b2175c030cd507574d9aef409fabf",
       "cover": {
-        "src": "e9f4b72404e16f4c.webp",
-        "bytes": 12276,
-        "sha256": "e9f4b72404e16f4c375aa33f467dd6ba06c19935aab3201bda110c131ae10b16"
+        "src": "07781420ef64f028.webp",
+        "bytes": 6656,
+        "sha256": "07781420ef64f028971e48a95f6db1100fbc1ab13d4d6b4596a198cb480aa6b6"
       }
     },
     "meeshy-instants-jeux": {

@@ -18,6 +18,7 @@ import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_CALLER_ID
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_CALLER_NAME
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_CALL_ID
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_CONVERSATION_ID
+import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_GROUP_TITLE
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_GROUP_CONVERSATION
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_VIDEO
 import me.meeshy.sdk.model.call.CallStopPush
@@ -99,6 +100,7 @@ class IncomingCallNotificationPresenter @Inject constructor(
             putExtra(EXTRA_CALLER_NAME, push.displayName)
             putExtra(EXTRA_IS_VIDEO, push.isVideo)
             if (push.isGroupConversation) putExtra(EXTRA_IS_GROUP_CONVERSATION, true)
+            push.groupTitle?.let { putExtra(EXTRA_GROUP_TITLE, it) }
         }
         // La preuve (#13504) : sans elle, MainActivity jette les extras d'appel, comme ceux d'un intent forgé.
         launchProof.stamp(fullScreenIntent)
@@ -146,6 +148,7 @@ class IncomingCallNotificationPresenter @Inject constructor(
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle(push.title ?: push.displayName)
             .setContentText(push.body ?: fallbackBody)
+            .apply { push.groupTitle?.let { setSubText(it) } }
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
