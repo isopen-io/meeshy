@@ -42,6 +42,7 @@ import { resolveParticipant } from '../utils/participant-resolver';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingActivitySchema, SocketViewingSchema } from '../../validation/socket-event-schemas.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { SerialQueue } from '../utils/serial-queue';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { setConversationViewingProbe } from '../conversationViewingProbe';
@@ -225,7 +226,7 @@ export class ConversationViewingHandler {
    * précédaient, puis le `start` réinscrivait un lecteur parti — voire un
    * socket mort, à jamais « ici ».
    */
-  private readonly queueBySocket = new Map<string, Promise<void>>();
+  private readonly queueBySocket = new SerialQueue();
   private readonly rateLimiter = getSocketRateLimiter();
 
   constructor(deps: ConversationViewingHandlerDependencies) {
@@ -379,16 +380,13 @@ export class ConversationViewingHandler {
     });
   }
 
+  /**
+   * Le mécanisme vit dans `utils/serial-queue.ts` depuis #23880 — il y était
+   * écrit QUATRE fois. La politique d'erreur reste ici : l'échec remonte à
+   * l'émetteur du verbe, et la file avance quand même.
+   */
   private inOrder(socketId: string, task: () => Promise<void>): Promise<void> {
-    const previous = this.queueBySocket.get(socketId) ?? Promise.resolve();
-    const run = previous.then(task);
-    const settled: Promise<void> = run
-      .catch(() => undefined)
-      .then(() => {
-        if (this.queueBySocket.get(socketId) === settled) this.queueBySocket.delete(socketId);
-      });
-    this.queueBySocket.set(socketId, settled);
-    return run;
+    return this.queueBySocket.inOrder(socketId, task);
   }
 
   private async start(socket: Socket, data: unknown): Promise<void> {
