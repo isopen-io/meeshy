@@ -23,6 +23,7 @@ import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_GROUP_CONVERSATION
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_VIDEO
 import me.meeshy.sdk.model.call.CallStopPush
 import me.meeshy.sdk.model.call.IncomingCallPush
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -148,7 +149,10 @@ class IncomingCallNotificationPresenter @Inject constructor(
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle(push.title ?: push.displayName)
             .setContentText(push.body ?: fallbackBody)
-            .apply { push.groupTitle?.let { setSubText(it) } }
+            .apply {
+                GroupCallEvidence.shownGroupTitle(push.groupTitle, push.isGroupConversation, callerName = push.displayName)
+                    ?.let { setSubText(it) }
+            }
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
