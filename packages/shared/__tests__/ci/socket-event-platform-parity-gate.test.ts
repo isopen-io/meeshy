@@ -168,10 +168,10 @@ const ASYMETRIES: readonly {
     events: ['bring:ring'],
   },
   {
-    absents: ['web', 'android'],
+    absents: ['web'],
     raison:
-      "le coffre My Kernel (#21480, PR #21482 et #21484) : iOS porte le premier lot client ; le web et "
-      + 'Android ouvriront le coffre avec leurs propres lots, sous la même issue.',
+      "le coffre My Kernel (#21480, PR #21482 et #21484) : iOS porte le premier lot client, Android l'a "
+      + 'rejoint (#21489, PR #23850) ; le web ouvrira le coffre avec son propre lot, sous la même issue.',
     events: ['kernel:state'],
   },
   {
