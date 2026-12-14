@@ -4714,3 +4714,32 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`), avec `conversationTitle` dans le push VoIP. Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 143 — 2026-12-14 (#23843 : la sonnerie par push et la sonnerie par socket disent le même nom de groupe)
+
+- **Base** : `origin/dev` @ `c354d2473`, aucune avance de `dev` avant la PR. **Branche** : `claude/determined-volta-stj4vz`. `lot-libre.mjs 23843` rendait LIBRE.
+- Vérifié en ouverture : #23973 (cycle 142) fusionnée (18:07 UTC) et #23907 fermée. #23943 reportée : elle couvre un cas hypothétique de la CI, et #23843 touche ce que voit l'utilisateur.
+- **Livré** :
+  - `servedCallTitle` (`services/gateway/src/services/calls/served-call-title.ts`) trime le titre et le coupe à 80 points de code, puis ajoute « … » ; un titre blanc donne `null`.
+  - Cette fonction est la seule borne. Le push l'applique (sa règle « pas de titre pour `direct` » est inchangée), ainsi que les trois émetteurs de `call:initiated` : `call-ring.ts`, le rattrapage de `CallEventsHandler.ts` et la bascule de groupe de `call-invite-events.ts`.
+  - Le type `string | null` est inchangé, donc le lot est rétrocompatible. Un titre blanc arrive désormais `null` : le web retombe alors sur le nom de l'appelant.
+  - `CallEventsHandler.ts` garde ses 4073 lignes.
+- **Tests** : `call-title-push-socket-parity.test.ts` (initiation et rattrapage par un vrai `CallEventsHandler`, titre de 79 « a », puis 😀, puis 40 « b »), plus un cas d'invitation.
+  - Rouge : `c7acefbd2`, 5 témoins sur 31 rouges, confirmé une seconde fois par QA en contre-épreuve.
+  - Vert : `8e792f739`, 31/31.
+  - Les 97 suites qui touchent ces fichiers : 97/97 et 1898/1898. `tsc --noEmit` : 0. `gates-transverses gateway` : verdict partiel (3), les seuls rouges venant des suites à binaires absents.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - R1 : `call:conversation-changed` sert encore le titre entier. Ouverte en #23980.
+  - R2 : l'historique des appels et la recherche servent le titre entier, ce qui reste voulu (ces écrans ne sonnent pas).
+  - R3 : le commentaire d'en-tête du nouveau module. Mineur.
+- **Découvert** : le rattrapage de `CallEventsHandler.ts` reconstruit `call:initiated` à la main au lieu d'appeler `buildCallInitiatedEvent`. Ouverte en #23979.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 143 et la fermeture de #23843 (à fermer à la main avec la preuve si `Closes` ne joue pas).
+1. #23980 (une ligne et un témoin), puis #23979.
+2. #23943, #23800, #23769, #23770.
+3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
+4. #23746 et #16615 attendent le porteur.
+5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
