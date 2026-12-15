@@ -326,12 +326,13 @@ struct PackExampleView: View {
 
     @ViewBuilder
     private func served(_ image: String, key: String, side: CGFloat) -> some View {
-        if let file = PackAssetFile(servedPath: image) {
-            StoredPackImage(file: file, maxPixelSize: Int(side * 3))
-        } else if let mee = MeeStickerCatalog.sticker(forTemplateID: MeeStickerCatalog.templatePrefix + key) {
+        if let mee = PublisherShopCatalog.meeSticker(packSlug: sample.pack.slug, key: key) {
             MeeStickerFilmView(sticker: mee, side: side * 0.9, animates: false, pixelCap: MeeStickerFilmView.gridPixelCap)
-        } else if image.hasSuffix("." + MeeStickerCatalog.filmExtension) {
-            placeholder
+        } else if let file = PackAssetFile(servedPath: image), PublisherShopCatalog.isFilm(file) {
+            PackExampleFilm(file: file)
+                .frame(width: side * 0.9, height: side * 0.9)
+        } else if let file = PackAssetFile(servedPath: image) {
+            StoredPackImage(file: file, maxPixelSize: Int(side * 3))
         } else {
             CachedAsyncImage(url: image, targetSize: CGSize(width: side, height: side), showsStatusOverlays: false, autoLoad: true) {
                 placeholder
@@ -352,6 +353,30 @@ struct PackExampleView: View {
 
     private var placeholder: some View {
         RoundedRectangle(cornerRadius: MeeshyRadius.sm).fill(Color.primary.opacity(0.06))
+    }
+}
+
+/// Le film d'un sticker de pack, tenu à son image de repos — et coupé à sa case par le lecteur.
+/// Il vient du magasin adressé par contenu (le disque d'abord, le réseau une fois, vérifié).
+struct PackExampleFilm: View {
+    let file: PackAssetFile
+    var store: ContentAddressedStore = .shared
+
+    @State private var source: LottieFilmSource?
+
+    var body: some View {
+        ZStack {
+            if let source {
+                StickerFilmPlayer(film: source, isPlaying: false)
+            } else {
+                RoundedRectangle(cornerRadius: MeeshyRadius.sm).fill(Color.primary.opacity(0.06))
+            }
+        }
+        .task(id: file) {
+            guard let url = try? await store.fileURL(for: file),
+                  let loaded = await LottieFilm.load(url: url), !Task.isCancelled else { return }
+            source = loaded
+        }
     }
 }
 

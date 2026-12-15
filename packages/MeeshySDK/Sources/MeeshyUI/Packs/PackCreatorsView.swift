@@ -114,7 +114,8 @@ public struct PackCreatorsView: View {
     }
 
     static func voiceOver(_ creator: PublisherDirectoryEntry) -> String {
-        let name = creator.publisher.verified ? PackPublisherLabel.voiceOver(creator.publisher) : creator.publisher.name
+        let verified = String(localized: "shop.publisher.verified", defaultValue: "éditeur vérifié", bundle: .module)
+        let name = creator.publisher.verified ? creator.publisher.name + ", " + verified : creator.publisher.name
         return name + ", " + shopsLine(creator.shops)
     }
 

@@ -112,9 +112,26 @@ final class PublisherShopCatalogTests: XCTestCase {
                        PublisherShopKind.stickers.title + " · " + PublisherShopKind.achievements.title)
         let entry = try? XCTUnwrap(PublisherDirectory.entries(in: state([(.sticker, [pack("amour")])])).first)
         let spoken = entry.map(PackCreatorsView.voiceOver) ?? ""
-        XCTAssertTrue(spoken.contains("Meeshy"))
+        XCTAssertTrue(spoken.hasPrefix("Meeshy, "), "le créateur se dit par son nom, pas « par Meeshy »")
         XCTAssertTrue(spoken.hasSuffix(PublisherShopKind.stickers.title))
         XCTAssertFalse(spoken.contains(PublisherShopKind.decorations.title))
+    }
+
+    func test_aBuiltinMeeExample_findsItsFilmInTheEmbeddedCatalogue_byItsCharacterPrefix() {
+        XCTAssertEqual(PublisherShopCatalog.meeSticker(packSlug: "mee", key: "coucou")?.id, "mee-coucou")
+        XCTAssertEqual(PublisherShopCatalog.meeSticker(packSlug: "meo", key: "salut")?.id, "meo-salut")
+        XCTAssertEqual(PublisherShopCatalog.meeSticker(packSlug: "mee-et-meo", key: "duo-coucou")?.id, "duo-coucou")
+        XCTAssertNil(PublisherShopCatalog.meeSticker(packSlug: "animes", key: "calin"),
+                     "hors des packs intégrés, le film se lit au magasin des packs")
+        XCTAssertNil(PublisherShopCatalog.meeSticker(packSlug: "mee", key: "inconnu"))
+    }
+
+    func test_aServedFilmExample_isAContentAddressedFilm_neverDecodedAsAnImage() throws {
+        let film = try XCTUnwrap(PackAssetFile(servedPath: "/api/v1/pack-assets/0123456789abcdef.lottie"))
+        let still = try XCTUnwrap(PackAssetFile(servedPath: "/api/v1/pack-assets/0123456789abcdef.webp"))
+        XCTAssertTrue(PublisherShopCatalog.isFilm(film))
+        XCTAssertFalse(PublisherShopCatalog.isFilm(still))
+        XCTAssertNil(PackAssetFile(servedPath: "/api/v1/pack-assets/0123456789abcdef.exe"))
     }
 
     // MARK: Le magasin du créateur

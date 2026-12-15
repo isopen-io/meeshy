@@ -70,6 +70,13 @@ public actor ContentAddressedStore {
         return data
     }
 
+    /// Le fichier `file` sur le disque, vérifié — téléchargé une fois s'il n'y était pas : ce qu'un
+    /// lecteur qui lit un CHEMIN (un film `.lottie`) attend.
+    public func fileURL(for file: PackAssetFile) async throws -> URL {
+        _ = try await data(for: file)
+        return directory.appendingPathComponent(file.name)
+    }
+
     /// Les octets de `file` s'ils sont déjà sur le disque et intacts, sans attendre ni télécharger :
     /// la lecture synchrone d'un rendu (cache d'abord). Un fichier altéré ne se lit pas.
     public nonisolated func storedData(for file: PackAssetFile) -> Data? {

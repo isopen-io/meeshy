@@ -72,6 +72,22 @@ public enum PublisherShopCatalog {
         return Array(interleaved.prefix(limit))
     }
 
+    /// Le Mee qu'un exemple désigne dans un pack intégré de Mee et Meo : la clé du pack (`coucou`)
+    /// porte, dans le catalogue embarqué, le préfixe de son personnage (`mee-coucou`) ; un duo la
+    /// porte telle quelle. `nil` hors de ces packs : le film se lit alors au magasin des packs.
+    public static func meeSticker(packSlug: String, key: String) -> MeeSticker? {
+        guard let cast = MeeStickerCatalog.cast(forPackSlug: packSlug) else { return nil }
+        let candidates = [key, cast.rawValue + "-" + key]
+        return candidates.lazy.compactMap { MeeStickerCatalog.sticker(forTemplateID: MeeStickerCatalog.templatePrefix + $0) }
+            .first { $0.tab == cast }
+    }
+
+    /// Un exemple servi en film (`.lottie`) — un pack qui n'a pas d'image fixe — se lit par le lecteur
+    /// de films, jamais comme une image.
+    public static func isFilm(_ file: PackAssetFile) -> Bool {
+        file.name.hasSuffix("." + MeeStickerCatalog.filmExtension)
+    }
+
     private static func items(in domains: [PackDomain], of state: PackShopState) -> [PublisherShopItem] {
         domains.flatMap { domain in
             (state.packs(in: domain) ?? []).map { PublisherShopItem(domain: domain, pack: $0) }

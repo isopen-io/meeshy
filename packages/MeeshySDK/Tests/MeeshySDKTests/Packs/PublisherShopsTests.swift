@@ -1,5 +1,10 @@
+import CryptoKit
 import XCTest
 @testable import MeeshySDK
+
+private enum SHA256Hex {
+    static func of(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+}
 
 /// **Les trois boutiques d'un créateur** (#24017, contrat #24020) : stickers, décorations
 /// (bannière et avatar) et achievements, chacune présente SEULEMENT si le créateur y a des
@@ -150,6 +155,32 @@ final class PublisherShopsTests: XCTestCase {
 
         PackShopSnapshotStore(defaults: defaults).clearAll()
         guard case .empty = meeshy.read(domains: nil) else { return XCTFail("l'instantané part avec la session") }
+    }
+
+    // MARK: Le film d'un exemple, lu au magasin adressé
+
+    private struct StubFetcher: PackAssetFetching {
+        let bytes: Data
+        func fetch(file name: String) async throws -> Data { bytes }
+    }
+
+    func test_store_givesAVerifiedFilmAPath_andRefusesBytesThatAreNotTheNamedOnes() async throws {
+        let bytes = Data("{\"v\":\"5.7\"}".utf8)
+        let digest = SHA256Hex.of(bytes)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ContentAddressedStore(directory: directory, fetcher: StubFetcher(bytes: bytes))
+        let film = try XCTUnwrap(PackAssetFile(servedPath: "/api/v1/pack-assets/\(digest.prefix(16)).lottie"))
+
+        let url = try await store.fileURL(for: film)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+
+        let forged = try XCTUnwrap(PackAssetFile(name: "0123456789abcdef.lottie"))
+        do {
+            _ = try await store.fileURL(for: forged)
+            XCTFail("des octets qui ne sont pas ceux du nom ne s'écrivent pas")
+        } catch {
+            XCTAssertEqual(error as? ContentAddressedStoreError, .digestMismatch)
+        }
     }
 
     // MARK: Les créateurs, lus dans la vitrine
