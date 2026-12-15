@@ -140,6 +140,11 @@ const accessibleName = (root: HTMLElement | null | undefined): string =>
     .join(', ');
 
 describe('la fiche d’une personne', () => {
+  test('l’avatar de la fiche porte le cercle, que la fiche n’écrit plus', async () => {
+    const node = await mount(card({ model: model({ circle: 'BLOOD' }) }));
+    expect(node.querySelector('[data-avatar-circle="BLOOD"]')).not.toBeNull();
+  });
+
   test('sous le nom, l’âge seul de la position : ni précision, ni badge de cercle', async () => {
     const node = await mount(card());
     const section = node.querySelector<HTMLElement>('[data-unified-map-card="leo"]');

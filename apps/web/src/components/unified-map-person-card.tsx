@@ -12,7 +12,7 @@ import { remainingMinutes, shownMotion, SHOWN_MOTION_KEY, type CardOverflow } fr
 import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/unified-map-rules';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
-import { relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { remainingWords } from '@/lib/shared-locations/position-card';
 import { whereStampOf, whereStampText } from '@/lib/shared-locations/where-stamp';
 import { initialsOf } from '@/lib/view/conversation';
@@ -165,6 +165,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
             {...(model.presence === undefined ? {} : { presence: model.presence })}
             {...(model.battery === undefined ? {} : { battery: model.battery })}
             {...(model.listening === undefined ? {} : { listening: model.listening })}
+            {...(model.circle === undefined ? {} : { circle: { level: model.circle, icon: relationLevelIcon(model.circle), spoken: relationLevelLabel(language, model.circle) } })}
           />
         </span>
         <div className="grid min-w-0 flex-1 gap-0.5">
