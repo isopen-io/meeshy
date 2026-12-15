@@ -50379,6 +50379,53 @@
         }
       }
     },
+    "locationMap.directions.appleMaps": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخرائط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plans"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappe"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas"
+          }
+        }
+      }
+    },
     "locationMap.action.history": {
       "extractionState": "manual",
       "localizations": {
@@ -66281,43 +66328,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير متصل · آخر المواقع المعروفة"
+            "value": "غير متصل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · letzte bekannte Standorte"
+            "value": "Offline"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · last known positions"
+            "value": "Offline"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin conexión · últimas posiciones conocidas"
+            "value": "Sin conexión"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne · dernières positions connues"
+            "value": "Hors ligne"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · ultime posizioni note"
+            "value": "Offline"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline · últimas posições conhecidas"
+            "value": "Offline"
           }
         }
       }
@@ -66882,100 +66929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fechar a área"
-          }
-        }
-      }
-    },
-    "unifiedMap.zone.fromMe": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ مني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ von mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ from me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ de mí"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ de moi"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ da me"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a %@ de mim"
-          }
-        }
-      }
-    },
-    "unifiedMap.zone.fromMeApprox": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "نحو %@ مني"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "etwa %@ von mir"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "about %@ from me"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a unos %@ de mí"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "environ %@ de moi"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a circa %@ da me"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a cerca de %@ de mim"
           }
         }
       }
@@ -403501,53 +403454,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "às %@"
-          }
-        }
-      }
-    },
-    "profile.where.hero.lastKnown": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخر موقع معروف"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzte Position"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last known position"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Última posición"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dernière position"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultima posizione"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Última posição"
           }
         }
       }

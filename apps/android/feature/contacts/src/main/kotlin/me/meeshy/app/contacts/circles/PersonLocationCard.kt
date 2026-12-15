@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -34,17 +35,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.location.GeoPoint
-import me.meeshy.sdk.model.relation.SharedLocationCircle
+import me.meeshy.sdk.model.location.ProfileWhereStamp
 import me.meeshy.sdk.model.relation.SharedLocationFix
-import me.meeshy.sdk.model.relation.SharedLocationFreshness
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.UnifiedMapPersonRemaining
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.circles.levelIcon
-import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyActionGrid
 import me.meeshy.ui.component.kit.MeeshyBadge
@@ -63,7 +61,7 @@ import me.meeshy.ui.R as UiR
 
 internal object PersonCardTags {
     const val HEADER = "map.card.header"
-    const val CIRCLE = "map.card.circle"
+    const val AGE = "map.card.age"
     const val MORE = "map.card.more"
     const val DISTANCE = "map.card.distance"
     const val AUTHORIZE = "map.card.authorize"
@@ -76,12 +74,14 @@ internal object PersonCardTags {
 }
 
 private const val AVATAR_DP = 48
+private val TAP_TARGET = 48.dp
 
 /**
- * LA FICHE D'UNE PERSONNE SUR LA CARTE (#22517), iso `UnifiedMapPersonCard.swift` : qui (l'avatar du kit, le cercle) et
- * ⋯ ; où et depuis quand ; à quelle distance de moi ; ce que le lien montre (déplacement, temps de partage restant) ; puis
- * les actions sous le pouce — Appeler · Écrire · Talkie · Bring. Itinéraire et « Partager la mienne » vivent derrière ⋯.
- * Ce qui est fermé est absent. L'heure qui passe se relit sans réseau ([rememberNowMillis]).
+ * LA FICHE D'UNE PERSONNE SUR LA CARTE (#22517, épurée #24046), iso `UnifiedMapPersonCard.swift` : qui (l'avatar du kit,
+ * qui porte déjà le cercle) et ⋯ ; l'âge de sa position, seul ; la distance, qui lance l'itinéraire d'un toucher ; ce que
+ * le lien montre (déplacement, temps de partage restant) ; puis les actions sous le pouce — Appeler · Écrire · Talkie ·
+ * Bring. « Partager la mienne » vit derrière ⋯. Le cercle et la précision servie restent dits au lecteur d'écran. Ce qui
+ * est fermé est absent. L'heure qui passe se relit sans réseau ([rememberNowMillis]).
  */
 @Composable
 @Suppress("LongParameterList")
@@ -90,21 +90,19 @@ internal fun PersonLocationCard(
     updatedAtMillis: Long?,
     own: GeoPoint?,
     actions: LocationMapActions,
-    onDirections: (String) -> Unit,
+    onDirections: (PersonDirections) -> Unit,
     onAuthorizeLocation: (() -> Unit)?,
     nowMillis: Long = rememberNowMillis(),
 ) {
     val fix = own?.let { SharedLocationFix.of(it.latitude, it.longitude) }
     val plan = PersonLocationSheetPlan.of(pin, updatedAtMillis, fix, nowMillis)
-    val layout = PersonCardLayout.of(actions)
+    val distance = PersonCardLayout.distance(plan.distanceMeters, pin.precision, canAuthorize = onAuthorizeLocation != null)
+    val layout = PersonCardLayout.of(actions, distance)
     val tint = pin.circle?.level?.tint() ?: MeeshyPalette.Indigo500
+    val directions = { onDirections(plan.directions) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PersonCardHeader(pin, plan, layout.more, actions, nowMillis, onDirections = { onDirections(plan.directionsUri) })
-        PersonCardDistanceLine(
-            distance = PersonCardLayout.distance(plan.distanceMeters, pin.precision, canAuthorize = onAuthorizeLocation != null),
-            tint = tint,
-            onAuthorize = onAuthorizeLocation,
-        )
+        PersonCardHeader(pin, updatedAtMillis, layout.more, actions, nowMillis, onDirections = directions)
+        PersonCardDistanceLine(distance = distance, tint = tint, onDirections = directions, onAuthorize = onAuthorizeLocation)
         PersonCardSignals(pin, plan, nowMillis, tint)
         PersonCardActions(layout.actions, actions, tint)
     }
@@ -114,7 +112,7 @@ internal fun PersonLocationCard(
 @Suppress("LongParameterList")
 private fun PersonCardHeader(
     pin: SharedLocationPin,
-    plan: PersonLocationSheetPlan,
+    updatedAtMillis: Long?,
     more: List<PersonCardMore>,
     actions: LocationMapActions,
     nowMillis: Long,
@@ -122,6 +120,8 @@ private fun PersonCardHeader(
 ) {
     val name = pin.name ?: stringResource(R.string.circles_locations_someone)
     val spokenActions = personCardSpokenActions(more, actions, onDirections)
+    val spoken = personSaid(pin, updatedAtMillis, nowMillis)
+    val age = positionAge(updatedAtMillis, nowMillis)
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.HEADER),
         verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +140,10 @@ private fun PersonCardHeader(
             Modifier
                 .weight(1f)
                 .testTag(PersonCardTags.SPOKEN)
-                .semantics(mergeDescendants = true) { customActions = spokenActions },
+                .semantics(mergeDescendants = true) {
+                    contentDescription = spoken
+                    customActions = spokenActions
+                },
         ) {
             Text(
                 text = name,
@@ -150,33 +153,38 @@ private fun PersonCardHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = whereAndWhen(pin, plan.freshness, nowMillis),
-                style = MaterialTheme.typography.bodySmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                maxLines = 2,
-            )
+            age?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(PersonCardTags.AGE),
+                )
+            }
         }
-        pin.circle?.let { CircleBadge(it) }
-        MoreMenu(more, actions, onDirections)
+        if (more.isNotEmpty()) MoreMenu(more, actions, onDirections)
     }
 }
 
 /**
- * Les actions de la fiche en actions d'accessibilité (#22683, iso `spokenActions`) : Appeler et Écrire, puis ce que ⋯ porte.
- * Talkie se tient et Bring se confirme : ils restent des tuiles.
+ * Les actions de la fiche en actions d'accessibilité (#22683, iso `spokenActions`) : Appeler et Écrire, Itinéraire (toujours,
+ * que la ligne de distance soit là ou non), puis ce que ⋯ porte. Talkie se tient et Bring se confirme : ils restent des tuiles.
  */
 @Composable
 private fun personCardSpokenActions(more: List<PersonCardMore>, actions: LocationMapActions, onDirections: () -> Unit): List<CustomAccessibilityAction> {
     val call = stringResource(R.string.location_map_call)
     val write = stringResource(R.string.location_map_write)
+    val directions = stringResource(R.string.location_map_directions)
     val menu = more.map { item -> item to stringResource(moreTitleRes(item)) }
     return listOfNotNull(
         actions.onCall?.let { onCall -> CustomAccessibilityAction(call) { onCall(); true } },
         actions.onWrite?.let { onWrite -> CustomAccessibilityAction(write) { onWrite(); true } },
+        CustomAccessibilityAction(directions) { onDirections(); true },
     ) + menu.mapNotNull { (item, title) ->
         val run = when (item) {
-            PersonCardMore.DIRECTIONS -> onDirections
+            PersonCardMore.DIRECTIONS -> return@mapNotNull null
             PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@mapNotNull null
             PersonCardMore.ASK_EXTEND -> actions.onAskExtend?.takeIf { !actions.hasAskedExtend } ?: return@mapNotNull null
         }
@@ -184,27 +192,21 @@ private fun personCardSpokenActions(more: List<PersonCardMore>, actions: Locatio
     }
 }
 
-/** « Quartier · mise à jour il y a 2 min » : la précision servie, puis la fraîcheur (iso `whereAndWhen`). */
+/**
+ * L'ÂGE de la position servie, seul (#24046) : « à l'instant », « il y a 11 min », puis « à 14:05 » — les mots de l'épingle
+ * hors ligne ([locationStampText]). Une position servie sans heure ne dit aucun âge.
+ */
 @Composable
-internal fun whereAndWhen(pin: SharedLocationPin, freshness: SharedLocationFreshness?, nowMillis: Long): String {
-    val where = withMotion(pin, nowMillis, stringResource(precisionWordRes(pin.precision)))
-    val fresh = when (freshness) {
-        is SharedLocationFreshness.Live -> stringResource(R.string.location_map_fresh_live, freshness.secondsAgo)
-        is SharedLocationFreshness.Stale -> stringResource(R.string.location_map_fresh_stale, freshness.minutesAgo)
-        null -> null
-    }
-    return listOfNotNull(where, fresh).joinToString(" · ")
+internal fun positionAge(updatedAtMillis: Long?, nowMillis: Long): String? {
+    val stamp = updatedAtMillis?.let { ProfileWhereStamp.of(it, nowMillis) } ?: return null
+    return locationStampText(stamp)
 }
 
+/** « À pied · Au quartier près · il y a 2 min » : ce que la VOIX garde — le mouvement, la précision servie, puis l'âge. */
 @Composable
-private fun CircleBadge(circle: SharedLocationCircle) {
-    MeeshyBadge(
-        content = MeeshyBadgeContent.Label("${levelIcon(circle.level, null)} ${levelTitle(circle.level, null)}"),
-        surface = MeeshyBadgeSurface.Outline,
-        tint = circle.level.tint(),
-        size = MeeshyBadgeSize.S28,
-        modifier = Modifier.testTag(PersonCardTags.CIRCLE),
-    )
+internal fun whereAndWhen(pin: SharedLocationPin, updatedAtMillis: Long?, nowMillis: Long): String {
+    val where = withMotion(pin, nowMillis, stringResource(precisionWordRes(pin.precision)))
+    return listOfNotNull(where, positionAge(updatedAtMillis, nowMillis)).joinToString(" · ")
 }
 
 @Composable
@@ -238,28 +240,32 @@ private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, on
     }
 }
 
+/**
+ * « (itinéraire) 2,4 km » (#24046) : la distance nue, et la ligne entière est le bouton qui lance l'itinéraire. La voix dit
+ * « Itinéraire, environ 3 km de moi » : ce que l'icône montre et ce que le chiffre arrondit.
+ */
 @Composable
-private fun PersonCardDistanceLine(distance: PersonCardDistance, tint: Color, onAuthorize: (() -> Unit)?) {
+private fun PersonCardDistanceLine(distance: PersonCardDistance, tint: Color, onDirections: () -> Unit, onAuthorize: (() -> Unit)?) {
     when (distance) {
-        is PersonCardDistance.Known -> Row(
-            modifier = Modifier.testTag(PersonCardTags.DISTANCE),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(MeeshyIcons.Directions, contentDescription = null, modifier = Modifier.size(16.dp), tint = MeeshyTheme.tokens.textPrimary)
-            Text(
-                text = stringResource(
-                    if (distance.isApproximate) R.string.location_map_distance_about else R.string.location_map_distance_from_me,
-                    formatDistance(distance.meters),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MeeshyTheme.tokens.textPrimary,
-            )
+        is PersonCardDistance.Known -> {
+            val shown = formatShortDistance(distance.meters, distance.isApproximate, LocalConfiguration.current.locales[0])
+            val spoken = "${stringResource(R.string.location_map_directions)}, ${personDistanceSaid(distance)}"
+            Row(
+                modifier = Modifier
+                    .sizeIn(minWidth = TAP_TARGET, minHeight = TAP_TARGET)
+                    .clickable(role = Role.Button, onClick = onDirections)
+                    .semantics { contentDescription = spoken }
+                    .testTag(PersonCardTags.DISTANCE),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(MeeshyIcons.Directions, contentDescription = null, modifier = Modifier.size(16.dp), tint = tint)
+                Text(text = shown, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = tint)
+            }
         }
         PersonCardDistance.Invite -> Row(
             modifier = Modifier
-                .heightIn(min = 48.dp)
+                .sizeIn(minHeight = TAP_TARGET)
                 .clickable(role = Role.Button, onClick = { onAuthorize?.invoke() })
                 .testTag(PersonCardTags.AUTHORIZE),
             verticalAlignment = Alignment.CenterVertically,

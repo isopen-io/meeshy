@@ -252,7 +252,7 @@ struct FriendPreviewFacts: Equatable {
             UnifiedMapPersonCardModel.make(pin: $0, place: place, me: me, isOffline: false,
                                            served: UnifiedMapCardServed(battery: live.battery, listening: live.listening))
         }
-        let detail = [level.map(CircleLevelNames.title(of:)), card.map { UnifiedMapPeopleCopy.whereAndWhen($0, now: now) }]
+        let detail = [level.map(CircleLevelNames.title(of:)), card.flatMap { UnifiedMapPeopleCopy.whereAndWhen($0, now: now) }]
             .compactMap { $0 }
             .joined(separator: " · ")
         let bloodDistance = level == .blood

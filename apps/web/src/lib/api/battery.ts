@@ -97,7 +97,10 @@ export function decodeBatteryCleared(raw: unknown): BatteryClearedEventData | nu
 
 /** `GET /relations/battery` — le rattrapage des épisodes en cours, à chaque socket accrochée. */
 export async function loadBatterySnapshot(deps: BatteryDeps): Promise<ApiResult<readonly BatteryReaderState[]>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: [] };
+  if (__FIXTURES__ && deps.source === 'fixtures') {
+    const { fixtureBatterySnapshot } = await import('./fixtures-map');
+    return { ok: true, data: fixtureBatterySnapshot() };
+  }
   const result = await deps.transport.request<unknown>({ method: 'GET', path: relationsEndpoints.battery });
   if (!result.ok) return result;
   const items = objectOf(result.data)?.items;

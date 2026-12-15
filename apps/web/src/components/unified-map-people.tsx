@@ -96,6 +96,7 @@ export function usePersonCardModel({
     expiresAt: location.expiresAt,
     motion: location.motion,
     distance: resolveDistance({ from: me, to: location, precision: location.precision }),
+    directions: directionsHref(location),
     actions: offeredPersonActions({ circle, offline, bringAvailable: asksBring && bringOffered({ availability: availability.data ?? null, ringing }) }),
     overflow: cardOverflow({ circle, offline, sharesMineByDefault: !shareOffered, canAskExtend: true }),
     battery: opens.battery ? battery : undefined,
@@ -164,10 +165,6 @@ export function cardHandlers({
 }): PersonCardHandlers {
   const userId = location.userId;
   const overflow = (item: CardOverflow): void => {
-    if (item === 'directions') {
-      window.open(directionsHref(location), '_blank', 'noopener');
-      return;
-    }
     if (item === 'shareMine') return onShareMine();
     if (item === 'askExtend') {
       void requestSharedLocation({ deps, userId, kind: 'extend' }).then((outcome) => announce(requestNotice(language, outcome, name)));

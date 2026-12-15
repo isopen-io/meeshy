@@ -85,7 +85,10 @@ const queryOf = (frame: NearbyFrame): Record<string, string> => ({ lat: String(f
 const withSignal = (signal: AbortSignal | undefined) => (signal === undefined ? {} : { signal });
 
 export async function loadNearbyPublications(deps: NearbyDeps & { readonly frame: NearbyFrame; readonly signal?: AbortSignal }): Promise<ApiResult<readonly MapPublication[]>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: [] };
+  if (__FIXTURES__ && deps.source === 'fixtures') {
+    const { fixtureNearbyPublications } = await import('./fixtures-map');
+    return { ok: true, data: fixtureNearbyPublications(deps.frame) };
+  }
   const query = new URLSearchParams({ scope: 'nearby', ...queryOf(deps.frame), limit: String(PAGE_LIMIT) });
   const result = await deps.transport.request<unknown>({ method: 'GET', path: `${socialEndpoints.posts}?${query.toString()}`, headers: CANVAS_CAPS_HEADERS, ...withSignal(deps.signal) });
   if (!result.ok) return result;
@@ -93,7 +96,10 @@ export async function loadNearbyPublications(deps: NearbyDeps & { readonly frame
 }
 
 export async function loadNearbyDensity(deps: NearbyDeps & { readonly frame: NearbyFrame; readonly signal?: AbortSignal }): Promise<ApiResult<readonly NearbyDensityCell[]>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: [] };
+  if (__FIXTURES__ && deps.source === 'fixtures') {
+    const { fixtureNearbyDensity } = await import('./fixtures-map');
+    return { ok: true, data: fixtureNearbyDensity(deps.frame) };
+  }
   const query = new URLSearchParams({ ...queryOf(deps.frame), cellSizeKm: String(densityCellSize(deps.frame.radiusKm).km) });
   const result = await deps.transport.request<unknown>({ method: 'GET', path: `${postsEndpoints.nearbyDensity}?${query.toString()}`, ...withSignal(deps.signal) });
   if (!result.ok) return result;

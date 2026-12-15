@@ -83,7 +83,10 @@ export function decodeSharedLocationEnded(raw: unknown): SharedLocationEndedItem
 async function loadSharedLocationsServed(
   deps: SharedLocationDeps & { readonly bbox: GeoBbox; readonly includeEnded?: boolean; readonly signal?: AbortSignal },
 ): Promise<ApiResult<SharedLocationsServed>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: { items: [], ended: [] } };
+  if (__FIXTURES__ && deps.source === 'fixtures') {
+    const { fixtureSharedLocations } = await import('./fixtures-map');
+    return { ok: true, data: { items: fixtureSharedLocations(deps.bbox), ended: [] } };
+  }
   const result = await deps.transport.request<unknown>({
     method: 'GET',
     path: `${relationsEndpoints.locations}?bbox=${bboxQuery(deps.bbox)}${deps.includeEnded === true ? '&include=ended' : ''}`,

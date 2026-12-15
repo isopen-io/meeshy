@@ -83,11 +83,13 @@ struct ProfileWhereCard: View {
         let tint = LocationMapTint.color(for: pin.circle)
         let place = places.name(for: pin)
         let window = LocationMapCopy.whereDetail(pin.precision, window: SharedLocationWindow(deadline: pin.deadline, now: now))
-        let detail = [ProfileWhereStamp.of(pin.updatedAt, now: now).map { ProfileWhereStamp.caption($0, now: now) }, window]
+        let stamp = ProfileWhereStamp.of(pin.updatedAt, now: now)
+        let detail = [stamp?.text(now: now), window].compactMap { $0 }.joined(separator: " · ")
+        let spokenDetail = [stamp.map { LocationMapCopy.lastKnown($0, now: now) }, window]
             .compactMap { $0 }
             .joined(separator: " · ")
-        let spoken = place.map { LocationMapCopy.whereLabel(name: displayName, place: $0, detail: detail) }
-            ?? [displayName, detail].joined(separator: ", ")
+        let spoken = place.map { LocationMapCopy.whereLabel(name: displayName, place: $0, detail: spokenDetail) }
+            ?? [displayName, spokenDetail].joined(separator: ", ")
         return MeeshyGroupCard(
             layout: .preview, tint: tint,
             accessory: { EmptyView() },

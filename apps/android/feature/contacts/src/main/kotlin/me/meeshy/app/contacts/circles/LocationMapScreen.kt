@@ -407,6 +407,7 @@ internal fun LocationMapScreen(
                 },
                 onDismiss = { selectedId = null },
             ) { pin ->
+                val directionsTitle = stringResource(R.string.location_map_directions)
                 PersonLocationCard(
                     pin,
                     updatedAt[pin.userId],
@@ -415,7 +416,7 @@ internal fun LocationMapScreen(
                         onAskExtend = { viewModel.extend(pin.userId) }.takeIf { reasks.offers(pin.userId) && !layer.isOffline },
                         hasAskedExtend = pin.userId in asked,
                     ),
-                    { openDirections(context, it) },
+                    { openDirections(context, it, directionsTitle) },
                     if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 )
             }
@@ -719,16 +720,6 @@ private fun openAppSettings(context: Context) {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         // Aucun écran de réglages : rien ne s'ouvre plutôt que de planter.
-    }
-}
-
-/** « Itinéraire » : l'application de cartes de l'appareil, vers la position SERVIE (jamais plus fine). */
-private fun openDirections(context: Context, uri: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        // Aucune application de cartes : l'action ne fait rien plutôt que de planter.
     }
 }
 

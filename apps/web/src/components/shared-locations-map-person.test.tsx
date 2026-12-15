@@ -123,22 +123,15 @@ describe('la carte posée sur la personne de la fiche', () => {
     expect(node.querySelector('[data-shared-locations]')?.getAttribute('data-map-center')).toBe('38.71100,-9.13100');
   });
 
-  test('l’itinéraire vit derrière ⋯ et s’ouvre ailleurs, sans rien laisser fuir', async () => {
+  test('l’itinéraire est un lien de la fiche, plus une entrée de ⋯ : il s’ouvre ailleurs, sans rien laisser fuir', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()] });
     await settle();
-    const opened: string[] = [];
-    const original = window.open;
-    window.open = ((url?: string | URL) => {
-      opened.push(String(url));
-      return null;
-    }) as typeof window.open;
-    try {
-      act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card="u-leo"] button[aria-label="Plus d’actions"]')?.click());
-      act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card-more="directions"]')?.click());
-    } finally {
-      window.open = original;
-    }
-    expect(opened).toEqual(['https://www.google.com/maps/dir/?api=1&destination=38.711%2C-9.131']);
+    const link = node.querySelector<HTMLAnchorElement>('[data-unified-map-card="u-leo"] a[data-unified-map-card-directions], [data-unified-map-card="u-leo"] a[data-unified-map-card-distance]');
+    expect(link?.getAttribute('href')).toBe('https://www.google.com/maps/dir/?api=1&destination=38.711%2C-9.131');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card="u-leo"] button[aria-label="Plus d’actions"]')?.click());
+    expect(node.querySelector('[data-unified-map-card-more="directions"]')).toBeNull();
   });
 
   test('toucher une autre épingle choisit cette personne : sa fiche s’arrête au centre', async () => {

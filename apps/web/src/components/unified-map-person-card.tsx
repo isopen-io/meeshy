@@ -5,7 +5,6 @@ import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor'
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import type { BatteryBadge } from '@/lib/battery/battery-view';
-import { previewFreshnessOf } from '@/lib/discover/friend-preview';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { formatDistance } from '@/lib/map/publications';
@@ -13,8 +12,9 @@ import { remainingMinutes, shownMotion, SHOWN_MOTION_KEY, type CardOverflow } fr
 import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/unified-map-rules';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { remainingWords } from '@/lib/shared-locations/position-card';
+import { whereStampOf, whereStampText } from '@/lib/shared-locations/where-stamp';
 import { initialsOf } from '@/lib/view/conversation';
 import { talkieHoldHandlers } from '@/routes/user-profile-talkie';
 
@@ -27,10 +27,15 @@ import { MeeshyActionGrid, MeeshyLabeledAction } from './kit/meeshy-labeled-acti
 
 /**
  * **LA FICHE D'UNE PERSONNE SUR LA CARTE** (#22652, iso `UnifiedMapPersonCard` d'iOS, vues A2 à A4) : qui (l'avatar
- * complet, le cercle), où et depuis quand, à quelle distance de moi (« à environ » pour un partage flou, une invitation
- * à autoriser ma position sans elle), ce que le lien montre (déplacement frais, batterie, écoute — seulement servis et
- * ouverts), le temps restant, et les actions sous le pouce ; le reste derrière ⋯. Ce qui est fermé est absent, sans
+ * complet), depuis quand, à quelle distance de moi, ce que le lien montre (déplacement frais, écoute — seulement servis
+ * et ouverts), le temps restant, et les actions sous le pouce ; le reste derrière ⋯. Ce qui est fermé est absent, sans
  * cadenas. ↑ et ↓ passent à la personne voisine, Échap rend la carte.
+ *
+ * ÉPURE (#24044) : des glyphes et des mots simples. Sous le nom, l'ÂGE seul de la position (« il y a 4 min »). Le
+ * cercle et la batterie vivent sur l'AVATAR, jamais une seconde fois en toutes lettres. La distance est le chiffre seul
+ * derrière son glyphe (« ≈ » pour un partage flou) et c'est le LIEN d'itinéraire ; sans ma position, le lien reste, au
+ * glyphe seul, à côté de l'invitation à l'autoriser. Ce que l'œil ne lit plus — cercle, précision, niveau de batterie —
+ * reste dans le nom accessible de la fiche.
  *
  * Au clavier et au lecteur d'écran (#22715, iso des actions d'accessibilité d'iOS) : la fiche annonce ses touches, sa
  * grille d'actions est un seul arrêt de Tab que les flèches parcourent (et dont ↑ ↓ ne changent pas de personne), et
@@ -48,6 +53,8 @@ export type PersonCardModel = {
   readonly expiresAt: string;
   readonly motion: SharedLocationMotion | undefined;
   readonly distance: UnifiedMapDistance;
+  /** L'itinéraire vers sa position telle que servie (`directionsHref`). */
+  readonly directions: string;
   readonly actions: readonly PersonAction[];
   readonly overflow: readonly CardOverflow[];
   /** Déjà filtrés par le cercle (`cardSignalsOpen`) : la fiche ne montre que ce qu'elle reçoit. */
@@ -76,17 +83,19 @@ const MOTION_GLYPH: Readonly<Record<keyof typeof SHOWN_MOTION_KEY, GlyphShape>> 
   cycling: UNIFIED_MAP_GLYPHS.bicycle,
   automotive: UNIFIED_MAP_GLYPHS.car,
 };
-const OVERFLOW_KEY = { directions: 'positions.card.directions', shareMine: 'positions.card.shareMine', askExtend: 'map.card.askExtend', pullBattery: 'map.card.pullBattery' } as const satisfies Readonly<Record<CardOverflow, string>>;
+const OVERFLOW_KEY = { shareMine: 'positions.card.shareMine', askExtend: 'map.card.askExtend', pullBattery: 'map.card.pullBattery' } as const satisfies Readonly<Record<CardOverflow, string>>;
 const PRECISION_KEY = { exact: 'positions.card.exact', neighborhood: 'positions.card.neighborhood', city: 'positions.card.city' } as const satisfies Readonly<Record<SharedLocationPrecision, string>>;
 
-function distanceText(language: InterfaceLanguage, distance: UnifiedMapDistance): string | null {
+type SaidDistance = { readonly shown: string; readonly spoken: string };
+
+function distanceOf(language: InterfaceLanguage, distance: UnifiedMapDistance): SaidDistance | null {
   if (distance.kind === 'unknown') return null;
-  const said = formatDistance(language, distance.meters);
-  if (distance.kind === 'approximate') return translateCircles(language, 'map.card.distanceApprox', { distance: said });
-  return distance.walkingMinutes === null
-    ? translateCircles(language, 'map.card.distanceFar', { distance: said })
-    : translateCircles(language, 'map.card.distanceWalk', { distance: said, minutes: String(distance.walkingMinutes) });
+  const figure = formatDistance(language, distance.meters);
+  if (distance.kind === 'exact') return { shown: figure, spoken: figure };
+  return { shown: `≈ ${figure}`, spoken: translateCircles(language, 'map.card.distanceApprox', { distance: figure }) };
 }
+
+const LINK_OUT = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
 const tint = (circle: RelationLevel | undefined): string => (circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle));
 
@@ -98,19 +107,21 @@ function Signal({ data, glyph, text, label }: { readonly data: `data-${string}`;
   );
 }
 
-const percentOf = (language: InterfaceLanguage, level: number): string => new Intl.NumberFormat(language, { style: 'percent' }).format(level / 100);
-
 export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ language, model, now, handlers }: { readonly language: InterfaceLanguage; readonly model: PersonCardModel; readonly now: number; readonly handlers: PersonCardHandlers }) {
   const [more, setMore] = useState(false);
   const section = useRef<HTMLElement>(null);
   const moreId = useId();
   const titleId = useId();
+  const detailId = useId();
   const motion = shownMotion({ motion: model.motion, updatedAt: model.updatedAt, now });
   const left = remainingMinutes({ expiresAt: model.expiresAt, now });
-  const distance = distanceText(language, model.distance);
-  const freshness = previewFreshnessOf(language, Date.parse(model.updatedAt), now);
+  const distance = distanceOf(language, model.distance);
+  const stamp = whereStampOf(model.updatedAt, now);
+  const directions = translateCircles(language, 'positions.card.directions');
   const ring = useRingDesign(model.ringRef ?? null);
-  const where = [translateCircles(language, PRECISION_KEY[model.precision]), freshness].filter((part): part is string => part !== null && part !== '').join(' · ');
+  const detail = [model.circle === undefined ? undefined : relationLevelLabel(language, model.circle), translateCircles(language, PRECISION_KEY[model.precision]), model.battery?.spoken]
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join(', ');
   const action = (kind: PersonAction, node: ReactNode) => (
     <span key={kind} data-unified-map-card-action={kind} className="contents">
       {node}
@@ -120,7 +131,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
     <section
       ref={section}
       data-unified-map-card={model.id}
-      aria-labelledby={titleId}
+      aria-labelledby={`${titleId} ${detailId}`}
       aria-keyshortcuts="ArrowUp ArrowDown Escape"
       {...{ 'aria-description': translateCircles(language, 'map.card.keys') }}
       tabIndex={-1}
@@ -160,42 +171,62 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
           <h3 id={titleId} className="truncate text-body font-semibold">
             {model.name}
           </h3>
-          <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-            {where}
-          </p>
-        </div>
-        {model.circle === undefined ? null : (
-          <span data-unified-map-card-circle={model.circle} className="shrink-0">
-            <MeeshyBadge content={{ label: relationLevelLabel(language, model.circle) }} leading={{ glyph: <span aria-hidden="true">{relationLevelIcon(model.circle)}</span> }} surface="outline" tint={tint(model.circle)} />
+          {stamp === null ? null : (
+            <p data-unified-map-card-age="" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+              {whereStampText(language, stamp, now)}
+            </p>
+          )}
+          <span id={detailId} className="sr-only">
+            {detail}
           </span>
+        </div>
+        {model.overflow.length === 0 ? null : (
+          <MeeshyGlassButton
+            size={44}
+            tone="plain"
+            label={translateCircles(language, 'map.card.more')}
+            glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.dotsThree} size={20} />}
+            activation={{ expanded: more, controls: moreId }}
+            onPress={() => setMore((open) => !open)}
+          />
         )}
-        <MeeshyGlassButton
-          size={44}
-          tone="plain"
-          label={translateCircles(language, 'map.card.more')}
-          glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.dotsThree} size={20} />}
-          activation={{ expanded: more, controls: moreId }}
-          onPress={() => setMore((open) => !open)}
-        />
       </div>
       {distance !== null ? (
-        <p data-unified-map-card-distance="" className="flex items-center gap-1.5 text-body font-semibold">
-          <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={16} />
-          {distance}
-        </p>
-      ) : (
-        <button
-          type="button"
-          onClick={handlers.onAuthorizeLocation}
-          className="btn-press min-h-[44px] justify-self-start text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        <a
+          data-unified-map-card-distance=""
+          href={model.directions}
+          {...LINK_OUT}
+          aria-label={`${directions}, ${distance.spoken}`}
+          className="btn-press inline-flex min-h-[44px] items-center gap-1.5 justify-self-start text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ color: tint(model.circle) }}
         >
-          {translateCircles(language, 'map.card.authorize')}
-        </button>
+          <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={16} />
+          {distance.shown}
+        </a>
+      ) : (
+        <div className="flex items-center gap-2">
+          <a
+            data-unified-map-card-directions=""
+            href={model.directions}
+            {...LINK_OUT}
+            aria-label={directions}
+            className="btn-press grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ color: tint(model.circle) }}
+          >
+            <GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={20} />
+          </a>
+          <button
+            type="button"
+            onClick={handlers.onAuthorizeLocation}
+            className="btn-press min-h-[44px] text-start text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ color: tint(model.circle) }}
+          >
+            {translateCircles(language, 'map.card.authorize')}
+          </button>
+        </div>
       )}
       <div className="flex flex-wrap gap-2">
         {motion === null ? null : <Signal data="data-unified-map-card-motion" glyph={<GlyphSvg glyph={MOTION_GLYPH[motion]} size={14} />} text={translateCircles(language, SHOWN_MOTION_KEY[motion])} />}
-        {model.battery === undefined ? null : <Signal data="data-unified-map-card-battery" glyph={null} text={percentOf(language, model.battery.level)} label={model.battery.spoken} />}
         {left === null ? null : (
           <Signal data="data-unified-map-card-remaining" glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.hourglass} size={14} />} text={translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, left) })} />
         )}

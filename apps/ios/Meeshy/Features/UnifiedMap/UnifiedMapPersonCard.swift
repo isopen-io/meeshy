@@ -15,19 +15,22 @@ struct UnifiedMapCardHandlers {
     var onStep: (UnifiedMapRail.Direction) -> Void
 }
 
-/// LA FICHE D'UNE PERSONNE, DANS LA RANGÉE (#21325, vues A2 à A4) : qui (l'avatar complet, le cercle), où et depuis
-/// quand, à quelle distance de moi, ce que le lien montre (déplacement, batterie, écoute — seulement servis), et les
-/// actions sous le pouce ; le reste derrière ⋯. Ce qui est fermé est absent. L'heure qui passe se relit toutes les
-/// quinze secondes, sans réseau.
+/// LA FICHE D'UNE PERSONNE, DANS LA RANGÉE (#21325, vues A2 à A4 ; épurée par #24045) : qui (l'avatar complet, qui
+/// porte le cercle), son nom et sa batterie servie, l'âge de sa position, la distance qui ouvre l'itinéraire, ce que
+/// le lien montre (déplacement, temps restant, écoute — seulement servis), et les actions sous le pouce ; le reste
+/// derrière ⋯. Ce qui est fermé est absent. L'heure qui passe se relit toutes les quinze secondes, sans réseau.
 struct UnifiedMapPersonCard: View, Equatable {
     let model: UnifiedMapPersonCardModel
     let face: UnifiedMapPersonFace
     /// Le talkie de la rangée : un seul pour toutes les fiches.
     let talkie: TalkieSender
     let handlers: UnifiedMapCardHandlers
+    /// Ce qui ouvre l'itinéraire dans l'app de navigation choisie.
+    let directions: any DirectionsLauncherProviding
 
     @StateObject private var bring: ProfileBringViewModel
     @State private var talkieHeldAt: Date?
+    @State private var directionsApps: [DirectionsApp] = []
     @Environment(\.locale) private var locale
 
     static let avatarSize: CGFloat = 48
@@ -35,11 +38,12 @@ struct UnifiedMapPersonCard: View, Equatable {
     private var tint: Color { LocationMapTint.color(for: model.circle) }
 
     init(model: UnifiedMapPersonCardModel, face: UnifiedMapPersonFace, talkie: TalkieSender,
-         handlers: UnifiedMapCardHandlers) {
+         handlers: UnifiedMapCardHandlers, directions: (any DirectionsLauncherProviding)? = nil) {
         self.model = model
         self.face = face
         self.talkie = talkie
         self.handlers = handlers
+        self.directions = directions ?? DirectionsLauncher.shared
         _bring = StateObject(wrappedValue: ProfileBringViewModel(userId: model.id))
     }
 
@@ -60,6 +64,9 @@ struct UnifiedMapPersonCard: View, Equatable {
             guard model.actions.contains(.bring) else { return }
             await bring.load()
         }
+        .modifier(DirectionsChooser(apps: $directionsApps) { app in
+            directions.launch(app, to: model.destination)
+        })
         .accessibilityIdentifier("unifiedMap.card.\(model.id)")
     }
 
@@ -70,14 +77,21 @@ struct UnifiedMapPersonCard: View, Equatable {
             UnifiedMapPersonAvatar(userId: model.id, face: face, size: Self.avatarSize, showsLife: true,
                                    onViewStory: handlers.onViewStory)
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(verbatim: model.name)
-                    .font(.headline)
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                Text(verbatim: UnifiedMapPeopleCopy.whereAndWhen(model, now: now))
-                    .font(.footnote)
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(2)
+                HStack(spacing: MeeshySpacing.sm) {
+                    Text(verbatim: model.name)
+                        .font(.headline)
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    if let battery = model.shownBattery(now: now) {
+                        batteryMark(battery)
+                    }
+                }
+                if let line = UnifiedMapPeopleCopy.whereAndWhen(model, now: now) {
+                    Text(verbatim: line)
+                        .font(.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
@@ -87,8 +101,29 @@ struct UnifiedMapPersonCard: View, Equatable {
                 handlers.onStep(direction == .increment ? .next : .previous)
             }
             .accessibilityActions { spokenActions }
-            circleBadge
-            overflowMenu
+            if model.hasMore {
+                overflowMenu
+            }
+        }
+    }
+
+    /// La batterie SERVIE, juste après le nom : son glyphe et « 34 % ». Le lecteur d'écran la dit dans la phrase de
+    /// la fiche.
+    private func batteryMark(_ battery: BatteryReaderState) -> some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            Image(systemName: BatteryAnnouncementWording.iconName(for: battery))
+            Text(verbatim: UnifiedMapPeopleCopy.battery(battery, locale: locale))
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(theme.textSecondary)
+        .fixedSize()
+    }
+
+    /// Une seule app de navigation ouvre aussitôt ; plusieurs se choisissent.
+    private func startDirections() {
+        switch directions.offer() {
+        case .open(let app): directions.launch(app, to: model.destination)
+        case .choose(let apps): directionsApps = apps
         }
     }
 
@@ -102,26 +137,29 @@ struct UnifiedMapPersonCard: View, Equatable {
         if model.actions.contains(.write) || model.moreActions.contains(.write), let onWrite = handlers.onWrite {
             Button(LocationMapCopy.write, action: onWrite)
         }
+        if model.directionsBehindMore {
+            Button(LocationMapCopy.directions, action: startDirections)
+        }
         ForEach(model.overflow, id: \.self) { item in
             Button(Self.title(of: item, hasAsked: model.hasAskedExtend)) { handlers.onOverflow(item) }
         }
     }
 
-    @ViewBuilder
-    private var circleBadge: some View {
-        if let circle = model.circle {
-            MeeshyBadge(.label(CircleLevelNames.title(of: circle)),
-                        leading: .systemImage(PersonLocationCard.circleSymbol(circle)),
-                        surface: .outline, tint: tint, size: .s28)
-        }
-    }
-
+    /// La distance EST le bouton d'itinéraire : son glyphe et « 2 km », rien d'autre.
     @ViewBuilder
     private var distanceLine: some View {
         if let distance = UnifiedMapPeopleCopy.distance(model, locale: locale) {
-            Label(distance, systemImage: "location.north.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.textPrimary)
+            Button(action: startDirections) {
+                Label(distance, systemImage: "location.north.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget,
+                           alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(UnifiedMapPeopleCopy.directionsLabel(distance))
+            .accessibilityIdentifier("unifiedMap.card.directions")
         } else if model.invitesMyPosition {
             Button(action: handlers.onAuthorizeLocation) {
                 Label(UnifiedMapPeopleCopy.authorizeDistance, systemImage: "location.slash")
@@ -141,12 +179,6 @@ struct UnifiedMapPersonCard: View, Equatable {
             if let motion = model.shownMotion(now: now), let symbol = LocationMotionGlyph.symbol(for: motion) {
                 MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
                             surface: .outline, tint: tint, size: .s28)
-            }
-            if let battery = model.shownBattery(now: now) {
-                MeeshyBadge(.label(UnifiedMapPeopleCopy.battery(battery, locale: locale)),
-                            leading: .systemImage(BatteryAnnouncementWording.iconName(for: battery)),
-                            surface: .outline, tint: tint, size: .s28)
-                    .accessibilityLabel(BloodLocationCopy.battery(level: battery.level))
             }
             if let window = model.remaining(now: now) {
                 MeeshyBadge(.label(LocationMapCopy.remaining(window)), leading: .systemImage("hourglass"),
@@ -205,6 +237,11 @@ struct UnifiedMapPersonCard: View, Equatable {
             ForEach(model.moreActions, id: \.self) { action in
                 moreAction(action)
             }
+            if model.directionsBehindMore {
+                Button(action: startDirections) {
+                    Label(LocationMapCopy.directions, systemImage: "location.north.fill")
+                }
+            }
             ForEach(model.overflow, id: \.self) { item in
                 Button(action: { handlers.onOverflow(item) }) {
                     Label(Self.title(of: item, hasAsked: model.hasAskedExtend), meeshySymbol: Self.symbol(of: item))
@@ -242,7 +279,6 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     static func title(of item: UnifiedMapCardOverflow, hasAsked: Bool) -> String {
         switch item {
-        case .directions: return LocationMapCopy.directions
         case .shareMine: return LocationMapCopy.shareMine
         case .askExtend: return hasAsked ? SharedLocationAskWording.asked : SharedLocationAskWording.extend
         case .history: return LocationMapCopy.history
@@ -254,7 +290,6 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     static func symbol(of item: UnifiedMapCardOverflow) -> String {
         switch item {
-        case .directions: return "location.north.fill"
         case .shareMine: return MeeshySymbol.pin
         case .askExtend: return "hourglass"
         case .history: return "clock.arrow.circlepath"
