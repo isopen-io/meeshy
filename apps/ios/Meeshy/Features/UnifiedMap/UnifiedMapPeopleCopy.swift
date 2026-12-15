@@ -15,6 +15,11 @@ enum UnifiedMapPeopleCopy {
         String(localized: "unifiedMap.rail.me", defaultValue: "Ma position", bundle: .main)
     }
 
+    /// Mon nom, en petit sous ma pastille du rail (#24115).
+    static var railMeName: String {
+        String(localized: "common.me", defaultValue: "Moi", bundle: .main)
+    }
+
     static func railEnded(name: String) -> String {
         String(format: String(localized: "unifiedMap.rail.ended", defaultValue: "%@, partage terminé", bundle: .main), name)
     }

@@ -3,7 +3,7 @@ import MeeshySDK
 @testable import Meeshy
 
 /// Ce que l'écran de la carte unifiée monte (#21326, #21420) : les bannières E2 à E4, et rien d'autre que ce qui existe
-/// — pas de rail sans personne, pas de liste sans zone, aucun état vide ; ma carte de configuration ouverte d'office ; la
+/// — le rail toujours, mon profil en tête (#24115), pas de liste sans zone, aucun état vide ; ma carte de configuration ouverte d'office ; la
 /// densité pleine tant qu'aucun ami n'est localisé ; la disposition (rail, ou colonne libellée sur grand écran).
 @MainActor
 final class UnifiedMapStageTests: XCTestCase {
@@ -15,11 +15,11 @@ final class UnifiedMapStageTests: XCTestCase {
     }
 
     private func stage(mode: UnifiedMapPublicationMode = .density, focus: UnifiedMapFocus = .friends,
-                       selected: String? = nil, rail: [String] = ["awa", "lina"], railEntries: Int? = nil,
+                       selected: String? = nil, rail: [String] = ["awa", "lina"],
                        zones: Int = 3, publications: Int = 0,
                        selfPanel: UnifiedMapSelfPanel = .folded) -> UnifiedMapStage {
         UnifiedMapStage.make(mode: mode, focus: focus, selectedPersonId: selected, rail: rail,
-                             railEntryCount: railEntries ?? rail.count, zoneCount: zones,
+                             zoneCount: zones,
                              publicationCount: publications, selfPanel: selfPanel)
     }
 
@@ -61,20 +61,16 @@ final class UnifiedMapStageTests: XCTestCase {
 
     // MARK: - Aucun état vide : ce qui n'existe pas ne se monte pas (#21420)
 
-    func test_stage_noOneLocatedNorEnded_mountsNoRail() {
-        XCTAssertFalse(stage(rail: [], railEntries: 0).showsRail)
+    func test_stage_noOneLocatedNorEnded_stillMountsTheRail_myProfileLeadsIt() {
+        XCTAssertTrue(stage(rail: []).showsRail, "mon profil se touche toujours dans le rail (#24115)")
     }
 
     func test_stage_someoneLocated_mountsTheRail() {
         XCTAssertTrue(stage(rail: ["lina"]).showsRail)
     }
 
-    func test_stage_onlyEndedShares_keepsTheRail_theirPositionWasKnown() {
-        XCTAssertTrue(stage(rail: [], railEntries: 1).showsRail)
-    }
-
     func test_stage_noOneLocated_mountsNothingAtTheBottom() {
-        let shown = stage(rail: [], railEntries: 0)
+        let shown = stage(rail: [])
 
         XCTAssertFalse(shown.showsCards)
         XCTAssertFalse(shown.showsZoneList)
@@ -90,7 +86,7 @@ final class UnifiedMapStageTests: XCTestCase {
     // MARK: - La densité, pleine tant qu'aucun ami ne la recouvre
 
     func test_stage_noOneLocated_densityStaysFull_evenOnFriendsFocus() {
-        XCTAssertEqual(stage(focus: .friends, rail: [], railEntries: 0).densityOpacity, 1)
+        XCTAssertEqual(stage(focus: .friends, rail: []).densityOpacity, 1)
     }
 
     func test_stage_friendsLocatedOnFriendsFocus_densityYields() {
@@ -158,7 +154,7 @@ final class UnifiedMapStageTests: XCTestCase {
     /// Directive porteur 2026-12-06 (#22199) : ma carte de configuration ne dépend plus de ma position — sans elle,
     /// c'est la carte qui propose de l'activer.
     func test_stage_myCard_doesNotNeedMyPosition() {
-        XCTAssertTrue(stage(rail: [], railEntries: 0, selfPanel: .open).showsSelfCard)
+        XCTAssertTrue(stage(rail: [], selfPanel: .open).showsSelfCard)
     }
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)

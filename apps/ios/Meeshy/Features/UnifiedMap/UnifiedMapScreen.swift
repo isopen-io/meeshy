@@ -111,7 +111,7 @@ struct UnifiedMapStageView: View {
     @State private var zonePlacement = UnifiedMapZonePlacement.sheet
 
     static let zoneListMaximumHeight: CGFloat = 280
-    static let railVisibleEntries = 7
+    static let railVisibleEntries = 6
 
     var body: some View {
         GeometryReader { proxy in
@@ -197,7 +197,7 @@ struct UnifiedMapStageView: View {
                              onFrameSettled: { frameSettled($0) }, onTouch: { touched($0) },
                              onMotion: { motion.publish($0) })
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
-                                people: CirclePeopleDirectory.shared, opacity: mounted.peopleOpacity)
+                                people: UnifiedMapConfiguredPeople.live, opacity: mounted.peopleOpacity)
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
@@ -247,13 +247,16 @@ struct UnifiedMapStageView: View {
         placeTitler.moved(frame)
     }
 
+    /// Ma pastille est choisie quand ma fiche est ouverte (#24115).
     private var railEntries: [UnifiedMapRailEntry] {
-        UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id), selected: model.selectedPersonId)
+        let selected = model.selectedPersonId ?? (mounted.showsSelfCard ? UnifiedMapRailModel.meId : nil)
+        return UnifiedMapRailModel.entries(rail: model.rail, ended: people.ended.map(\.id), selected: selected)
     }
 
     private var railSide: some View {
         let entries = railEntries
         return UnifiedMapPeopleRail(isExpanded: model.focus.expandsRail, entries: entries, faces: faces, me: myFace,
+                                    myBattery: battery.battery,
                                     onMe: { openSelf() }, onPerson: { choose($0, by: .rail) },
                                     onEnded: { actions.ask($0, kind: .reask) }, onExpand: { model.touched(.rail) })
             .frame(height: model.focus.expandsRail ? Self.railHeight(entries: entries.count) : nil)
@@ -419,7 +422,7 @@ struct UnifiedMapStageView: View {
         let links = (try? await RelationsService.shared.links()) ?? []
         circleLinks = links
         let circle = links.filter { $0.effectiveLevel >= UnifiedMapShareCandidates.floor }.map(\.userId)
-        viewerPeople = await CirclePeopleDirectory.shared.people(for: Array(Set(recipientIds + circle)))
+        viewerPeople = await UnifiedMapConfiguredPeople.live.people(for: Array(Set(recipientIds + circle)))
     }
 
     /// Le lieu de la zone ouverte, à la maille de sa cellule (#22641) : il remplace « Dans cette zone » dès qu'il est connu.
@@ -559,8 +562,7 @@ struct UnifiedMapStageView: View {
 
     private var mounted: UnifiedMapStage {
         UnifiedMapStage.make(mode: model.publicationMode, focus: model.focus, selectedPersonId: model.selectedPersonId,
-                             rail: model.rail, railEntryCount: railEntries.filter { $0.kind != .me }.count,
-                             zoneCount: model.zones.count, publicationCount: model.listPublications.count,
+                             rail: model.rail, zoneCount: model.zones.count, publicationCount: model.listPublications.count,
                              selfPanel: selfPanel)
     }
 
@@ -665,6 +667,6 @@ struct UnifiedMapStageView: View {
 
     private static func railHeight(entries: Int) -> CGFloat {
         let shown = CGFloat(min(entries, railVisibleEntries))
-        return shown * (MeeshyControlSize.tapTarget + MeeshySpacing.xsPlus) + MeeshySpacing.sm * 2
+        return shown * (UnifiedMapPeopleRail.entryHeight + MeeshySpacing.xsPlus) + MeeshySpacing.sm * 2
     }
 }

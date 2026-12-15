@@ -98,7 +98,7 @@ final class UnifiedMapSelfPresenceTests: XCTestCase {
     private func stage(mode: UnifiedMapPublicationMode = .density, selected: String? = nil,
                        rail: [String] = [], panel: UnifiedMapSelfPanel) -> UnifiedMapStage {
         UnifiedMapStage.make(mode: mode, focus: .friends, selectedPersonId: selected, rail: rail,
-                             railEntryCount: rail.count, zoneCount: 3, selfPanel: panel)
+                             zoneCount: 3, selfPanel: panel)
     }
 
     func test_panel_isOpenAtOpening() {

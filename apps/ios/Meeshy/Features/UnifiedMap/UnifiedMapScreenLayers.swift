@@ -134,7 +134,7 @@ struct UnifiedMapPeoplePins: View {
                              meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
                              onSelectMe: onSelectMe, friendsOpacity: friendsOpacity,
                              isOffline: isOffline, onSelect: onSelect, talkie: talkie, dress: dress,
-                             onGroup: onGroup)
+                             onGroup: onGroup, showsNames: true)
     }
 }
 

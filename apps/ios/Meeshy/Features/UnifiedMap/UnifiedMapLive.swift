@@ -51,7 +51,7 @@ extension UnifiedMapViewModel {
     convenience init(entry: UnifiedMapEntry) {
         self.init(
             entry: entry,
-            people: SharedLocationsMapViewModel(),
+            people: SharedLocationsMapViewModel(people: UnifiedMapConfiguredPeople.live),
             density: UnifiedMapDensityLoader(store: UnifiedMapDensityStoreHolder.store()),
             publications: UnifiedMapPublicationsLoader(store: UnifiedMapDensityStoreHolder.publications()),
             zonePublications: UnifiedMapPublicationsLoader(store: UnifiedMapDensityStoreHolder.publications()),

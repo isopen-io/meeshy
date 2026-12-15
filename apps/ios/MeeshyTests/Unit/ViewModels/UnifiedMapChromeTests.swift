@@ -61,14 +61,15 @@ final class UnifiedMapChromeTests: XCTestCase {
     }
 
     func test_moving_neverBringsBackWhatASituationRemoved() {
-        XCTAssertEqual(presence(.rail, .personCard, moving: true), .absent)
+        XCTAssertEqual(presence(.kindChips, .personCard, moving: true), .absent)
         XCTAssertEqual(presence(.viewersCapsule, .selfCard, moving: true), .absent)
     }
 
     // MARK: - Ce qu'une fiche retire
 
-    func test_personCard_removesTheRailTheChipsAndTheModeButton() {
-        XCTAssertEqual(UnifiedMapChrome.absent(in: .personCard), [.rail, .kindChips, .modeButton, .selfHandle])
+    func test_personCard_keepsTheRail_removesTheChipsAndTheModeButton() {
+        XCTAssertEqual(UnifiedMapChrome.absent(in: .personCard), [.kindChips, .modeButton, .selfHandle])
+        XCTAssertEqual(presence(.rail, .personCard), .shown, "toucher une autre personne, ou moi, change de fiche (#24115)")
         XCTAssertEqual(presence(.viewersCapsule, .personCard), .shown, "la transparence reste dite")
         XCTAssertEqual(presence(.locateButton, .personCard), .shown)
         XCTAssertEqual(presence(.styleButton, .personCard), .shown)

@@ -97,6 +97,8 @@ struct LocationMapPinsLayer: View {
     var dress: LocationMapPinDress?
     /// Au-delà de 30 épingles, toucher la pastille d'un groupe (#22664) ; `nil` : la carte ne regroupe pas.
     var onGroup: (([String]) -> Void)?
+    /// Le nom de chaque personne, en petit sous son épingle (#24115, carte unifiée).
+    var showsNames = false
     /// La fin du dernier appui long (`.distantFuture` pendant qu'il dure) : le relâchement qui le termine n'ouvre pas la
     /// personne.
     @State private var heldAt: Date?
@@ -152,9 +154,9 @@ struct LocationMapPinsLayer: View {
         return ZStack {
             pinBody(pin, precision: precision, freshness: freshness, stamp: stamp)
                 .position(x: point.x, y: point.y - CGFloat(lift))
-            if let stamp {
+            if let caption = Self.caption(name: showsNames ? pin.name : nil, stamp: stamp) {
                 let drop = Self.stampDrop(precision: precision, isSelected: pin.id == selectedId)
-                LocationMapPinStamp(text: stamp)
+                LocationMapPinStamp(text: caption, isName: showsNames)
                     .position(x: point.x, y: point.y + CGFloat(drop))
             }
         }
@@ -185,12 +187,13 @@ struct LocationMapPinsLayer: View {
     /// Le point de présence, et par-dessus l'avatar ce que vit la personne (#19885). L'épingle découpe son contenu en
     /// cercle : la vie se pose dans son badge, qui ne l'est pas, à la taille de l'avatar. L'habit complet s'y pose
     /// aussi (#21325) : son contour, son décor et sa pastille de cercle débordent du disque. Le point de présence
-    /// reste celui de l'épingle, et le mouvement monte en haut à gauche pour laisser sa place à la pastille de cercle.
+    /// reste celui de l'épingle, la batterie tient le coin haut gauche et le mouvement monte en haut à droite pour
+    /// laisser à la pastille de cercle le coin bas gauche (#24115).
     private func pinLife(_ pin: SharedLocationPin, isStale: Bool) -> some View {
         let diameter = CGFloat(Self.diameter(pin.id == selectedId))
         return LocationMapPinDressedFace(pin: pin, diameter: diameter, isStale: isStale, dress: dress)
             .overlay(alignment: .bottomTrailing) { MeeshyMapPinPresenceDot(color: pin.presence?.dotColor) }
-            .overlay(alignment: dress == nil ? .bottomLeading : .topLeading) {
+            .overlay(alignment: Self.motionCorner(dressed: dress != nil)) {
                 if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) { LocationMotionBadge(motion: motion) }
             }
             .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter))
@@ -209,17 +212,43 @@ struct LocationMapPinsLayer: View {
                              UnifiedMapPersonAvatar(userId: meId, face: meFace, size: CGFloat(Self.diameter(meIsSelected)))
                                  .accessibilityHidden(true)
                          },
-                         badge: { EmptyView() }, above: { EmptyView() },
-                         below: {
-                             if let meBattery {
-                                 UnifiedMapSelfBatteryBadge(battery: meBattery).equatable().allowsHitTesting(false)
-                             }
-                         })
+                         badge: { ownBattery(diameter: CGFloat(Self.diameter(meIsSelected))) },
+                         above: { EmptyView() }, below: { EmptyView() })
         } else {
             MeeshyMapPin(label: label, kind: .own, isSelected: meIsSelected, hint: hint, onPress: onSelectMe) {
                 MeeshyMapPinOwnContent()
             }
         }
+    }
+
+    /// Ma batterie en haut à gauche de mon avatar, comme celle d'un ami (#24115) ; le pourcentage est sur ma fiche.
+    /// Le badge de l'épingle se pose à son coin bas droit : un cadre à la taille de l'avatar le ramène sur lui.
+    @ViewBuilder
+    private func ownBattery(diameter: CGFloat) -> some View {
+        if let meBattery {
+            Color.clear
+                .frame(width: diameter, height: diameter)
+                .overlay(alignment: .topLeading) {
+                    UnifiedMapSelfBatteryGlyph(battery: meBattery, avatarSize: diameter).equatable()
+                        .modifier(AvatarBatteryPlacement(avatarSize: diameter))
+                }
+                .offset(x: -2, y: -2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Ce qui pend sous une épingle : le nom de la personne en petit, puis l'âge d'une dernière position connue.
+    static func caption(name: String?, stamp: String?) -> String? {
+        let shownName = name.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        let parts = [shownName, stamp].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Le coin du mouvement : en bas à gauche sur l'épingle nue ; sur l'avatar complet, en haut à droite, la batterie
+    /// tenant le haut gauche et la pastille de cercle le bas gauche (#24115).
+    static func motionCorner(dressed: Bool) -> Alignment {
+        dressed ? .topTrailing : .bottomLeading
     }
 
     /// Le nom et la précision, puis ce que fait la personne quand son mouvement est frais et dessiné (#19887).
@@ -306,14 +335,20 @@ struct LocationMapPinAvatar: View {
 /// d'écran, qui entend l'âge dans le libellé de l'épingle.
 struct LocationMapPinStamp: View {
     let text: String
+    /// Le nom de la personne, en petit (#24115) : un poids plus léger que l'âge seul.
+    var isName = false
 
     static let height: Double = 22
+    /// Un nom long se coupe : l'étiquette ne couvre pas les épingles voisines.
+    static let nameMaxWidth: CGFloat = 120
 
     var body: some View {
         Text(verbatim: text)
-            .meeshyScaledFont(MeeshyFont.footnoteSize, weight: .bold)
+            .meeshyScaledFont(MeeshyFont.footnoteSize, weight: isName ? .semibold : .bold)
             .lineLimit(1)
-            .fixedSize()
+            .truncationMode(.tail)
+            .fixedSize(horizontal: !isName, vertical: false)
+            .frame(maxWidth: isName ? Self.nameMaxWidth : nil)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .frame(height: CGFloat(Self.height))
             .meeshyGlass(in: Capsule(), tone: .theme)

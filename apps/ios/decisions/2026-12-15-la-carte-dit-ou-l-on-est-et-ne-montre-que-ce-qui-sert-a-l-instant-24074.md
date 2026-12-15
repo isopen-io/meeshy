@@ -24,7 +24,7 @@
    | titre, sortie, bannières | oui | oui | oui | oui | oui | oui |
    | « qui me voit » | oui | estompé | oui | non | oui | non |
    | puces de type | oui | estompé | non | oui | oui | non |
-   | rail d'avatars | oui | estompé | non | oui | non | non |
+   | rail d'avatars | oui | estompé | oui (#24115) | oui | non | non |
    | mode d'affichage | oui | estompé | non | oui | non | non |
    | fond de carte, ma position, outil d'équipe | oui | estompé | oui | oui | oui | non |
    | ma poignée repliée | oui | estompé | non | non | non | non |
