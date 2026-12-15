@@ -102,6 +102,11 @@ export type PackRule = {
   readonly drawnIn?: readonly Language[];
   readonly from?: string;
   readonly names?: Names;
+  /**
+   * La clé de l'item dont la couverture vient, quand le premier ne convient pas : un film qui ENTRE dans sa
+   * toile (un avion, une voiture qui arrive) n'a rien à montrer à son image 0.
+   */
+  readonly cover?: string;
 };
 
 const n = (fr: Named, en: Named, es: Named, pt: Named, de: Named, it: Named, ar: Named): Names => ({ fr, en, es, pt, de, it, ar });
@@ -202,7 +207,8 @@ export const PACKS: readonly PackRule[] = [
 ];
 
 function faitMain(): readonly PackRule[] {
-  const pack = (slug: string, names: Names): PackRule => ({ slug, dir: 'fait-main', render: 'svg', stage: 'stable', names });
+  const covers: Readonly<Record<string, string>> = { 'metiers-route': 'conducteur-road-trip' };
+  const pack = (slug: string, names: Names): PackRule => ({ slug, dir: 'fait-main', render: 'svg', stage: 'stable', names, ...(covers[slug] === undefined ? {} : { cover: covers[slug] }) });
   const hand = (fr: string, en: string, es: string, pt: string, de: string, it: string, ar: string): readonly string[] => [fr, en, es, pt, de, it, ar];
   const d = {
     fr: (what: string) => `Dessinés à la main, au feutre, au pinceau et à la bombe : ${what}.`,

@@ -86,6 +86,8 @@ export type MeeshyStickerPack = {
   readonly stage: 'stable' | 'apercu' | 'archive';
   /** Les langues d'un pack ÉCRIT, sa langue d'écriture en tête ; `null` pour un pack dessiné sans texte. */
   readonly drawnIn: readonly PackLanguage[] | null;
+  /** La clé de l'item dont la couverture vient (#23999), quand le premier n'a rien à montrer à son image 0. */
+  readonly cover: string | null;
 };
 
 export const MEESHY_STICKER_PACKS: readonly MeeshyStickerPack[] = STICKER_CATALOGUE_PACKS.map((pack) => ({
@@ -94,6 +96,7 @@ export const MEESHY_STICKER_PACKS: readonly MeeshyStickerPack[] = STICKER_CATALO
   origin: pack.render === 'mee' ? 'builtin' : 'official',
   stage: pack.stage,
   drawnIn: 'drawnIn' in pack ? pack.drawnIn : null,
+  cover: 'cover' in pack ? pack.cover : null,
 }));
 
 /** Un actif du magasin, tel que les index de C2a et C1 le rangent. */
@@ -153,12 +156,18 @@ export function addressedJson(value: unknown): { readonly ref: PackAssetRef; rea
 
 export const jsonText = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Le nom d'un sticker dans son pack : ce qui suit son dossier (`meo.meo-salut` → `meo-salut`). */
-export const itemKeyOf = (sticker: Pick<StickerCatalogueEntry, 'id'>): string => sticker.id.slice(sticker.id.indexOf('.') + 1);
+/** Le nom d'un sticker dans son dossier : ce qui suit le dossier (`meo.meo-salut` → `meo-salut`), qui adresse ses dessins. */
+export const legacyNameOf = (sticker: Pick<StickerCatalogueEntry, 'id'>): string => sticker.id.slice(sticker.id.indexOf('.') + 1);
+
+/**
+ * La clé d'un sticker dans son pack : celle que le découpage thématique lui a donnée (`n`, #23999 :
+ * `meo.meo-salut` → `meo-emotions/salut`), son nom de dossier pour un catalogue d'avant le découpage.
+ */
+export const itemKeyOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'n'>): string => sticker.n ?? legacyNameOf(sticker);
 
 /** L'identité qu'un message d'aujourd'hui porte (`templateId`) : `mee.<nom>` pour Mee, Meo et Mee & Meo, `cat.<dossier>.<nom>` sinon. */
 export const legacyIdentityOf = (sticker: Pick<StickerCatalogueEntry, 'id' | 'r'>): string =>
-  sticker.r === 'mee' ? `mee.${itemKeyOf(sticker)}` : `cat.${sticker.id}`;
+  sticker.r === 'mee' ? `mee.${legacyNameOf(sticker)}` : `cat.${sticker.id}`;
 
 /**
  * L'emoji de repli d'un sticker que le catalogue n'a pas doté du sien : celui de son humeur. Une
@@ -242,8 +251,9 @@ function variantsOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sou
 
 function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources: StickerPackSources) {
   const key = itemKeyOf(sticker);
-  const instant = sticker.r === 'mee' && sticker.d !== undefined ? sources.instants.get(key) : undefined;
-  if (sticker.r === 'mee' && sticker.d !== undefined && instant === undefined) throw new Error(`l'Instant ${key} n'est pas dans l'index mesuré`);
+  const legacyName = legacyNameOf(sticker);
+  const instant = sticker.r === 'mee' && sticker.d !== undefined ? sources.instants.get(legacyName) : undefined;
+  if (sticker.r === 'mee' && sticker.d !== undefined && instant === undefined) throw new Error(`l'Instant ${legacyName} n'est pas dans l'index mesuré`);
   const zones = instant !== undefined ? meeInstantZones(instant) : sticker.r === 'mee' ? [] : (sources.catalogueInstants.get(sticker.id) ?? []);
   const gauges = zones.length === 0 || sticker.r === 'mee' ? [] : (sources.catalogueGauges?.get(sticker.id) ?? []);
   return {
@@ -259,6 +269,7 @@ function itemOf(sticker: StickerCatalogueEntry, pack: MeeshyStickerPack, sources
     variants: variantsOf(sticker, pack, sources),
     ...(zones.length === 0 ? {} : { zones }),
     ...(gauges.length === 0 ? {} : { gauges }),
+    ...(sticker.o === undefined ? {} : { sort: sticker.o }),
   };
 }
 
@@ -348,7 +359,8 @@ function downloadBytesOf(manifest: PackAssetRef, cover: PackAssetRef, body: Body
  */
 export function coverSourceOf(pack: MeeshyStickerPack, sources: StickerPackSources): { readonly key: string; readonly asset: StickerAssetRecord } {
   const stickers = stickersOf(pack, sources);
-  const first = stickers.find((sticker) => !sources.catalogueInstants.has(sticker.id)) ?? stickers[0];
+  const chosen = pack.cover === null ? undefined : stickers.find((sticker) => itemKeyOf(sticker) === pack.cover);
+  const first = chosen ?? stickers.find((sticker) => !sources.catalogueInstants.has(sticker.id)) ?? stickers[0];
   if (first === undefined) throw new Error(`le pack ${pack.slug} n'a aucun sticker`);
   const lang = pack.drawnIn === null ? ANY_LANGUAGE : (pack.drawnIn[0] ?? FRENCH);
   const asset = sources.assets.get(legacyIdentityOf(first))?.get(lang);

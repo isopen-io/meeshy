@@ -203,7 +203,8 @@ function namedIn(rule: PackRule, language: Language, docs: SplitSources['docs'])
 function packsModuleOf(rules: readonly PackRule[]): string {
   const line = (rule: PackRule): string => {
     const drawnIn = rule.drawnIn === undefined ? '' : `, drawnIn: [${rule.drawnIn.map((language) => `'${language}'`).join(', ')}]`;
-    return `  { slug: '${rule.slug}', dir: '${rule.dir}', render: '${rule.render}', stage: '${rule.stage}'${drawnIn} },`;
+    const cover = rule.cover === undefined ? '' : `, cover: '${rule.cover}'`;
+    return `  { slug: '${rule.slug}', dir: '${rule.dir}', render: '${rule.render}', stage: '${rule.stage}'${drawnIn}${cover} },`;
   };
   return [
     '/**',
@@ -236,6 +237,8 @@ export function decoupe(sources: SplitSources): Split {
   });
   const empty = PACKS.filter((rule) => !placed.some((sticker) => sticker.pack === rule.slug)).map((rule) => rule.slug);
   if (empty.length > 0) throw new Error(`packs sans sticker : ${empty.join(', ')}`);
+  const coverless = PACKS.filter((rule) => rule.cover !== undefined && !placed.some((sticker) => sticker.pack === rule.slug && sticker.key === rule.cover));
+  if (coverless.length > 0) throw new Error(`couverture hors du pack : ${coverless.map((rule) => `${rule.slug}/${rule.cover}`).join(', ')}`);
 
   const stickers = placed.map(({ entry, pack, key, sort }) => {
     const { id, f: _f, n: _n, o: _o, ...rest } = entry;

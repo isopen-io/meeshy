@@ -61,6 +61,7 @@ import {
 import { STICKER_REF_LIMITS, STICKER_VARIANT_ANY_LANGUAGE, isFilledStickerText } from './sticker-ref.js';
 import { readStickerGauges, type StickerGauge } from './sticker-gauge.js';
 import { readStickerZoneSplit } from './sticker-zone-pieces.js';
+import { isStickerSort, type StickerSort } from './sticker-pack-aliases.js';
 
 export const STICKER_ASSET_FORMATS = ['lottie', 'webp'] as const;
 export type StickerAssetFormat = (typeof STICKER_ASSET_FORMATS)[number];
@@ -182,6 +183,11 @@ export type StickerPackItem = {
    * sans jauge ; une jauge que ce lecteur ne comprend pas, ou qui lit un emplacement sans zone, se retire.
    */
   readonly gauges?: readonly StickerGauge[];
+  /**
+   * Sa sorte, DÉCLARÉE (#23999) : fixe, animé, instant (rempli à l'envoi) ou live (mis à jour en direct).
+   * Absente d'un manifeste d'avant la norme ; une sorte que ce lecteur ne connaît pas se retire.
+   */
+  readonly sort?: StickerSort;
 };
 
 export type StickerPackRevision = {
@@ -313,6 +319,7 @@ const itemSchema = z.object({
   variants: z.array(variantSchema).check(z.minLength(1), z.maxLength(L.maxVariants)),
   zones: z.optional(z.array(zoneSchema).check(z.maxLength(L.maxZones))),
   gauges: z.optional(z.unknown()),
+  sort: z.optional(z.unknown()),
 });
 
 const combinationKey = pattern(STICKER_ITEM_KEY_PATTERN, L.maxCombinationKeyLength);
@@ -498,6 +505,7 @@ const itemOf = (item: ParsedItem): StickerPackItem => {
     variants: item.variants,
     zones,
     ...(gauges.length === 0 ? {} : { gauges }),
+    ...(isStickerSort(item.sort) ? { sort: item.sort } : {}),
   };
 };
 

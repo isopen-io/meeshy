@@ -19,7 +19,7 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'famille', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'travail', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'metiers', dir: 'fait-main', render: 'svg', stage: 'stable' },
-  { slug: 'metiers-route', dir: 'fait-main', render: 'svg', stage: 'stable' },
+  { slug: 'metiers-route', dir: 'fait-main', render: 'svg', stage: 'stable', cover: 'conducteur-road-trip' },
   { slug: 'ecole', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'ras-le-bol', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'bouderie', dir: 'fait-main', render: 'svg', stage: 'stable' },
