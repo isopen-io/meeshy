@@ -7,9 +7,10 @@ import MeeshySDK
 @MainActor
 final class UnifiedMapPlaceTitleTests: XCTestCase {
 
-    private func paris(district: String? = "Le Marais", landmark: String? = "Place des Vosges") -> UnifiedMapPlaceParts {
-        UnifiedMapPlaceParts(country: "France", region: "Île-de-France", city: "Paris", district: district,
-                             landmark: landmark, water: nil)
+    private func paris(district: String? = "Le Marais", landmark: String? = "Place des Vosges",
+                       street: String? = "12 rue des Francs-Bourgeois") -> UnifiedMapPlaceParts {
+        UnifiedMapPlaceParts(continent: "Europe", country: "France", region: "Île-de-France", city: "Paris",
+                             district: district, landmark: landmark, street: street, water: nil)
     }
 
     private func frame(_ latitude: Double = 48.8566, radiusKm: Double) -> UnifiedMapFrame {
@@ -24,7 +25,9 @@ final class UnifiedMapPlaceTitleTests: XCTestCase {
     // MARK: - Le grain selon le zoom
 
     func test_level_readsTheRadius_atEachThreshold() {
-        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 2_000), .country)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 6_000), .continent)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 2_000), .continent)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 1_999), .country)
         XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 400), .country)
         XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 399.9), .region)
         XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 60), .region)
@@ -32,19 +35,19 @@ final class UnifiedMapPlaceTitleTests: XCTestCase {
         XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 6), .city)
         XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 5.9), .district)
         XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 0.8), .district)
-        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 0.79), .landmark)
-        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 0), .landmark)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 0.79), .street)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: 0), .street)
     }
 
     func test_level_unreadableRadius_isTheWidestGrain() {
-        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: .nan), .country)
-        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: .infinity), .country)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: .nan), .continent)
+        XCTAssertEqual(UnifiedMapPlaceTitle.level(radiusKm: .infinity), .continent)
     }
 
     func test_resolve_eachGrain_namesItsOwnPart() {
         let expected: [(Double, UnifiedMapPlaceLevel, String)] = [
-            (900, .country, "France"), (120, .region, "Île-de-France"), (12, .city, "Paris"),
-            (2, .district, "Le Marais"), (0.3, .landmark, "Place des Vosges"),
+            (5_000, .continent, "Europe"), (900, .country, "France"), (120, .region, "Île-de-France"),
+            (12, .city, "Paris"), (2, .district, "Le Marais"), (0.3, .street, "12 rue des Francs-Bourgeois"),
         ]
         for (radius, level, text) in expected {
             XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: radius, parts: paris()),
@@ -60,27 +63,34 @@ final class UnifiedMapPlaceTitleTests: XCTestCase {
         XCTAssertEqual(title, UnifiedMapPlaceTitle(level: .city, text: "Paris"))
     }
 
-    func test_resolve_missingLandmark_fallsBackToTheDistrict_thenTheCity() {
-        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 0.3, parts: paris(landmark: nil))?.text, "Le Marais")
-        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 0.3, parts: paris(district: "  ", landmark: ""))?.text, "Paris")
+    func test_resolve_missingStreet_fallsBackToTheLandmark_thenTheDistrict_thenTheCity() {
+        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 0.3, parts: paris(street: nil))?.text, "Place des Vosges")
+        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 0.3, parts: paris(landmark: nil, street: nil))?.text, "Le Marais")
+        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 0.3, parts: paris(district: "  ", landmark: "", street: nil))?.text, "Paris")
     }
 
     func test_resolve_nothingWider_fallsBackToTheNearestFinerGrain() {
         let parts = UnifiedMapPlaceParts(country: nil, region: nil, city: "Paris", district: "Le Marais")
 
         XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 900, parts: parts), UnifiedMapPlaceTitle(level: .city, text: "Paris"))
+        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 5_000, parts: parts)?.text, "Paris")
     }
 
     func test_resolve_atSea_namesTheWater_andNothingKnownNamesNothing() {
         let sea = UnifiedMapPlaceParts(water: "Océan Atlantique")
 
+        XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 5_000, parts: sea)?.text, "Océan Atlantique")
         XCTAssertEqual(UnifiedMapPlaceTitle.resolve(radiusKm: 900, parts: sea)?.text, "Océan Atlantique")
         XCTAssertNil(UnifiedMapPlaceTitle.resolve(radiusKm: 12, parts: UnifiedMapPlaceParts()))
     }
 
     func test_fallbackOrder_widerFirst_nearestFirst() {
-        XCTAssertEqual(UnifiedMapPlaceTitle.fallbackOrder(from: .district), [.district, .city, .region, .country, .landmark])
-        XCTAssertEqual(UnifiedMapPlaceTitle.fallbackOrder(from: .country), [.country, .region, .city, .district, .landmark])
+        XCTAssertEqual(UnifiedMapPlaceTitle.fallbackOrder(from: .district),
+                       [.district, .city, .region, .country, .continent, .landmark, .street])
+        XCTAssertEqual(UnifiedMapPlaceTitle.fallbackOrder(from: .street),
+                       [.street, .landmark, .district, .city, .region, .country, .continent])
+        XCTAssertEqual(UnifiedMapPlaceTitle.fallbackOrder(from: .continent),
+                       [.continent, .country, .region, .city, .district, .landmark, .street])
     }
 
     // MARK: - La maille de la mémoire
@@ -93,7 +103,43 @@ final class UnifiedMapPlaceTitleTests: XCTestCase {
         XCTAssertEqual(UnifiedMapPlaceTitle.cacheKey(center: here, level: .city), UnifiedMapPlaceTitle.cacheKey(center: near, level: .city))
         XCTAssertNotEqual(UnifiedMapPlaceTitle.cacheKey(center: here, level: .city), UnifiedMapPlaceTitle.cacheKey(center: far, level: .city))
         XCTAssertNotEqual(UnifiedMapPlaceTitle.cacheKey(center: here, level: .city), UnifiedMapPlaceTitle.cacheKey(center: here, level: .district))
-        XCTAssertNotEqual(UnifiedMapPlaceTitle.cacheKey(center: here, level: .landmark), UnifiedMapPlaceTitle.cacheKey(center: near, level: .landmark))
+        XCTAssertNotEqual(UnifiedMapPlaceTitle.cacheKey(center: here, level: .street), UnifiedMapPlaceTitle.cacheKey(center: near, level: .street))
+        XCTAssertEqual(UnifiedMapPlaceTitle.cacheKey(center: here, level: .continent), UnifiedMapPlaceTitle.cacheKey(center: far, level: .continent))
+    }
+
+    // MARK: - Le continent et la rue (#24117)
+
+    func test_continent_isReadFromTheCountry_andTheAmericasSplitNorthAndSouth() {
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "FR"), "150")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "CM"), "002")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "JP"), "142")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "US"), "003")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "MX"), "003")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "BR"), "005")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentCode(isoCountryCode: "AU"), "009")
+        XCTAssertNil(UnifiedMapPlaceParts.continentCode(isoCountryCode: nil))
+    }
+
+    func test_continent_isNamedInTheReadersLanguage() {
+        XCTAssertEqual(UnifiedMapPlaceParts.continentName(isoCountryCode: "FR", locale: Locale(identifier: "fr_FR")), "Europe")
+        XCTAssertEqual(UnifiedMapPlaceParts.continentName(isoCountryCode: "BR", locale: Locale(identifier: "fr_FR")),
+                       "Amérique du Sud")
+    }
+
+    func test_street_putsTheNumberWhereTheCountryWritesIt() {
+        XCTAssertEqual(UnifiedMapPlaceParts.street(name: "rue de Rivoli", number: "12", isoCountryCode: "FR"),
+                       "12 rue de Rivoli")
+        XCTAssertEqual(UnifiedMapPlaceParts.street(name: "Baker Street", number: "221B", isoCountryCode: "GB"),
+                       "221B Baker Street")
+        XCTAssertEqual(UnifiedMapPlaceParts.street(name: "Calle Mayor", number: "5", isoCountryCode: "ES"),
+                       "Calle Mayor 5")
+        XCTAssertEqual(UnifiedMapPlaceParts.street(name: "Hauptstraße", number: "3", isoCountryCode: nil),
+                       "Hauptstraße 3")
+    }
+
+    func test_street_withoutNumber_isTheStreet_withoutStreet_isNothing() {
+        XCTAssertEqual(UnifiedMapPlaceParts.street(name: "rue de Rivoli", number: " ", isoCountryCode: "FR"), "rue de Rivoli")
+        XCTAssertNil(UnifiedMapPlaceParts.street(name: nil, number: "12", isoCountryCode: "FR"))
     }
 
     // MARK: - Le teneur du titre

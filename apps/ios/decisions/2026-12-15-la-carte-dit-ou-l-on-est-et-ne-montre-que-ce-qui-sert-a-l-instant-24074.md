@@ -8,13 +8,14 @@
 
    | rayon | grain | champ du géocodage | zoom indicatif (téléphone) |
    |---|---|---|---|
-   | ≥ 400 km | pays | `country` | ≤ 7 |
+   | ≥ 2 000 km | continent (en mer : l'océan) | `isoCountryCode` → `Locale.Region.continent` (UN M.49 ; les Amériques en Nord « 003 » et Sud « 005 »), nommé dans la langue de l'app | ≤ 3 |
+   | 400 à 2 000 km | pays | `country` | 4 à 7 |
    | 60 à 400 km | région | `administrativeArea`, sinon `subAdministrativeArea` | 8 à 10 |
    | 6 à 60 km | ville | `locality`, sinon `subAdministrativeArea` | 10 à 13 |
-   | 0,8 à 6 km | quartier | `subLocality` | 13 à 16 |
-   | < 0,8 km | lieu d'intérêt | `areasOfInterest[0]` | ≥ 16 |
+   | 0,8 à 6 km | quartier ou arrondissement | `subLocality` | 13 à 16 |
+   | < 0,8 km | rue, avec son numéro (#24117) | `subThoroughfare` + `thoroughfare`, le numéro avant la rue là où le pays l'écrit ainsi (FR, US, GB…), après ailleurs ; sans rue, le lieu d'intérêt (`areasOfInterest[0]`) | ≥ 16 |
 
-   Repli quand un grain n'a pas de nom : le grain plus LARGE le plus proche (quartier absent : la ville), puis, sans rien de plus large, le plus fin le plus proche ; en mer, l'étendue d'eau. Géocodage inverse du CENTRE, 400 ms après que le cadre s'est posé ; un cadre plus récent annule l'attente du précédent et une réponse en retard ne se publie pas. Mémoire par maille (1°, 0,25°, 0,05°, 0,01°, 0,002° selon le grain), bornée à 120 mailles. Hors ligne ou en échec, le dernier titre reste : ni vide, ni attente affichée. Le titre est posé dans la rangée de tête, centré, à même la carte : 20 pt gras (`heavy`), une ligne, réduit jusqu'à 70 %, un contour de 1 pt et une ombre de 4 pt de la teinte opposée ; clair sur le satellite et en sombre, foncé sur le plan clair ; il ne prend pas le doigt, VoiceOver le lit comme en-tête. Un changement de nom est un fondu de 200 ms (aucun sous « Réduire les animations »).
+   Repli quand un grain n'a pas de nom : le grain plus LARGE le plus proche (quartier absent : la ville ; rue absente : le lieu d'intérêt, rangé juste au-dessus d'elle), puis, sans rien de plus large, le plus fin le plus proche ; en mer, l'étendue d'eau. Géocodage inverse du CENTRE, 400 ms après que le cadre s'est posé ; un cadre plus récent annule l'attente du précédent et une réponse en retard ne se publie pas. Mémoire par maille (10°, 1°, 0,25°, 0,05°, 0,01°, 0,002°, 0,0005° selon le grain), bornée à 120 mailles. Hors ligne ou en échec, le dernier titre reste : ni vide, ni attente affichée. Le titre est posé dans la rangée de tête, centré, à même la carte : 20 pt gras (`heavy`), une ligne, réduit jusqu'à 70 %, un contour de 1 pt et une ombre de 4 pt de la teinte opposée ; clair sur le satellite et en sombre, foncé sur le plan clair ; il ne prend pas le doigt, VoiceOver le lit comme en-tête. Un changement de nom est un fondu de 200 ms (aucun sous « Réduire les animations »).
 
 2. **Loi du chrome** (`UnifiedMapChrome`). Le titre, la sortie et les bannières d'état sont toujours là. Pendant que le DOIGT déplace ou zoome la carte (un cadrage posé par l'app ne compte pas), le reste s'estompe à sa place — fondu de 120 ms à l'aller, 220 ms au retour, sans remise en page — et ne prend plus ni le doigt ni la voix.
 

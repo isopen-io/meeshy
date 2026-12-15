@@ -9,20 +9,32 @@ protocol UnifiedMapPlaceGeocoderProviding: AnyObject {
     func parts(latitude: Double, longitude: Double) async -> UnifiedMapPlaceParts?
 }
 
-/// Le géocodage inverse du système.
+/// Le géocodage inverse du système, dans la langue de l'app : les noms de lieu et de continent se lisent comme le reste
+/// de l'interface.
 @MainActor
 final class UnifiedMapPlaceGeocoder: UnifiedMapPlaceGeocoderProviding {
+    private let locale: Locale
+
     nonisolated deinit {}
+
+    init(locale: Locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr")) {
+        self.locale = locale
+    }
 
     func parts(latitude: Double, longitude: Double) async -> UnifiedMapPlaceParts? {
         let location = CLLocation(latitude: latitude, longitude: longitude)
-        guard let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first else { return nil }
+        guard let placemark = try? await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: locale).first
+        else { return nil }
+        let country = placemark.isoCountryCode
         return UnifiedMapPlaceParts(
+            continent: UnifiedMapPlaceParts.continentName(isoCountryCode: country, locale: locale),
             country: placemark.country,
             region: placemark.administrativeArea ?? placemark.subAdministrativeArea,
             city: placemark.locality ?? placemark.subAdministrativeArea,
             district: placemark.subLocality,
             landmark: placemark.areasOfInterest?.first,
+            street: UnifiedMapPlaceParts.street(name: placemark.thoroughfare, number: placemark.subThoroughfare,
+                                                isoCountryCode: country),
             water: placemark.inlandWater ?? placemark.ocean
         )
     }

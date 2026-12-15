@@ -39,9 +39,10 @@ final class MapChromePhotoTests: XCTestCase {
 
     // MARK: - Le titre de lieu, à chaque grain
 
-    private static let paris = UnifiedMapPlaceParts(country: "France", region: "Île-de-France", city: "Paris",
-                                                    district: "Le Marais", landmark: "Place des Vosges")
-    private static let radii: [Double] = [900, 120, 12, 2, 0.3]
+    private static let paris = UnifiedMapPlaceParts(continent: "Europe", country: "France", region: "Île-de-France",
+                                                    city: "Paris", district: "Le Marais", landmark: "Place des Vosges",
+                                                    street: "12 rue des Francs-Bourgeois")
+    private static let radii: [Double] = [5_000, 900, 120, 12, 2, 0.3]
 
     private func fakeMap(isImagery: Bool) -> some View {
         LinearGradient(colors: isImagery ? [MeeshyColors.indigo950, MeeshyColors.success, MeeshyColors.indigo900]
@@ -170,10 +171,11 @@ final class MapChromePhotoTests: XCTestCase {
 
     // MARK: - Ce que les photos montrent tient aux lois
 
-    func test_photographedTitles_coverTheFiveGrains() {
+    /// Le lieu d'intérêt n'est qu'un repli de la rue (#24117) : aucun zoom ne le demande.
+    func test_photographedTitles_coverEveryZoomGrain() {
         let levels = Self.radii.compactMap { UnifiedMapPlaceTitle.resolve(radiusKm: $0, parts: Self.paris)?.level }
 
-        XCTAssertEqual(levels, UnifiedMapPlaceLevel.allCases)
+        XCTAssertEqual(levels, UnifiedMapPlaceLevel.allCases.filter { $0 != .landmark })
     }
 
     func test_photographedStage_carriesAVoice() {
